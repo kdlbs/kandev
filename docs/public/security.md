@@ -25,11 +25,16 @@ Kandev is a developer workbench that runs agents with access to repositories, to
 | A trusted team | Dedicated host or service account, identity-aware proxy, private network, scoped credentials, and separate deployments for different trust groups | Treating the Kandev UI as a tenant or role boundary |
 | Unattended automation | Dedicated agent and executor profiles, narrow repository credentials, workflow limits, and provider-side branch protection | Reusing a developer's broad personal token or enabling unrestricted approval bypasses |
 
-The default backend host is `0.0.0.0`. Plain `kandev`, `kandev run`, and `npx kandev@latest` commands inherit that all-interface bind unless you override it. For local-only access, set `KANDEV_SERVER_HOST=127.0.0.1` before launch; configure an equivalent protected bind for a managed service. Browser origin and CORS checks reduce accidental cross-site access, but they do not identify or authorize a user. `auth.jwtSecret` is compatibility configuration and does not enable product login.
+Standalone CLI launches listen only on `127.0.0.1` by default. The official
+container and Kandev-managed services default to `0.0.0.0`. Every launch
+honors explicit bind settings. For a host service that serves only local
+clients, set `server.host: "127.0.0.1"` in its configuration.
 
-```bash
-KANDEV_SERVER_HOST=127.0.0.1 kandev
-```
+If you used remote access through a standalone instance with no explicit bind,
+configure its listener before upgrading. Prefer a specific private address, or
+keep the loopback bind and use a protected tunnel. Browser origin and CORS
+checks do not authorize users. The `auth.jwtSecret` setting does not enable
+product login.
 
 For remote access, protect the whole origin, including:
 
@@ -55,6 +60,7 @@ An executor decides where the agent process runs. It does not reduce permissions
 
 Use separate profiles for different trust levels. Do not give a routine documentation or review task the same environment, secrets, and permission bypasses as a production automation. Review [Executors](executors.md) before changing from the seeded Worktree profile.
 
+## Scope agent profiles and MCP definitions
 ### Separate Kubernetes control and workload identities
 
 The Kubernetes executor has two identities with different jobs:
@@ -76,9 +82,8 @@ Only Kandev administrators can create, edit, delete, or test Kubernetes executor
 
 Use the opt-in least-privilege example and review the live diagnostic behavior in [Kubernetes](k8s.md#configure-the-kubernetes-executor).
 
-## Scope agent profiles
 
-An agent profile combines a CLI, model, mode, flags, environment values, secret references, permissions, and optional MCP servers. Treat it as a reusable authority package.
+An agent profile combines a CLI, model, mode, flags, environment values, secret references, permissions, and runtime policy. Treat it as a reusable authority package. Workspace MCP definitions are separate reusable authority inputs. They can contain remote endpoints, exact managed package identities, existing commands, and references to workspace secrets.
 
 The configurable ACP command prefix is currently a launch-customization
 feature, not an isolation boundary. Kandev does not yet have a separate
@@ -97,11 +102,12 @@ share the operator origin.
 2. Select the least-privileged Git, provider, and cloud credentials that purpose needs.
 3. Leave approval or sandbox bypasses disabled unless the executor is disposable and the task is trusted.
 4. Allow only required MCP transports and servers in the executor policy.
-5. Test the profile on a disposable repository before enabling workflow auto-start or scheduled automation.
+5. Review every workspace MCP definition before selecting it for a profile, repository, task, or session. Saving a definition does not download or test its endpoint, and marketplace metadata is not a Kandev security review.
+6. Test the profile on a disposable repository before enabling workflow auto-start or scheduled automation.
 
 Agent CLIs can also discover authentication from their normal home-directory files, environment, keychain, or provider CLI. Removing a Kandev secret does not revoke a token stored elsewhere. Revoke credentials at the provider and remove retained executor copies when access should end.
 
-See [Agents and profiles](agents-and-profiles.md) for exact profile fields and [Automation and MCP](automation-and-mcp.md) for unattended and external-client boundaries.
+See [Agents and profiles](agents-and-profiles.md) for exact profile fields and workspace MCP setup, and [Automation and MCP](automation-and-mcp.md) for unattended and external-client boundaries.
 
 ### Treat copied agent configuration as an authority grant
 
@@ -184,7 +190,7 @@ Task MCP is scoped to an active Kandev agent session, but it can still create or
 ## Isolated web applications
 
 > [!EXPERIMENTAL]
-> Agent-authored canvases are in progress. Enable `features.canvases` only for a trusted test instance and review every permission request.
+> Canvases are experimental and enabled by default. Review the canvas source and each permission request before approval.
 
 An isolated web app is a packaged static app that runs inside a sandboxed
 iframe. It is different from a native plugin bundle. Native bundles run as

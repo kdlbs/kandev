@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -34,6 +37,25 @@ const (
 // works since it only needs to be consistent across process restarts, never
 // shared with another namespace.
 var usageEventIDNamespace = uuid.MustParse("2f6a6f8c-6c1b-4b8a-9e3e-7a6d2c5b9f10")
+
+// continuationActivityEventFrom copies the bounded stream fields the
+// continuation-activity observer needs without leaking runtime payload types
+// into the orchestrator's neutral activity record.
+func continuationActivityEventFrom(data *lifecycle.AgentStreamEventData) continuationActivityEvent {
+	if data == nil {
+		return continuationActivityEvent{}
+	}
+	return continuationActivityEvent{
+		Type:                        data.Type,
+		PromptGeneration:            data.PromptGeneration,
+		Text:                        data.Text,
+		Role:                        data.Role,
+		ProviderDiagnosticCandidate: data.ProviderDiagnosticCandidate,
+		ToolCallID:                  data.ToolCallID,
+		ParentToolCallID:            data.ParentToolCallID,
+		Normalized:                  data.Normalized,
+	}
+}
 
 // handleAgentStreamEvent handles agent stream events (tool calls, message chunks, etc.)
 func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
@@ -73,7 +95,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		eventExecutionID,
 		payload.Data.PromptGeneration,
 	) {
-		s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
+		if eventType != streams.EventTypeMCPStartupWarning {
+			s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
+		}
 		s.logger.Debug("ignoring stream event for execution outside cancellation identity",
 			zap.String("task_id", payload.TaskID),
 			zap.String("session_id", payload.SessionID),
@@ -116,6 +140,14 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			return
 		}
 	}
+	if eventType == streams.EventTypeCopilotInterruptionNotice {
+		s.handleCopilotInterruptionStatus(ctx, payload)
+		return
+	}
+	if eventType == streams.EventTypeMCPStartupWarning {
+		s.handleCodexMCPStartupWarning(ctx, payload, eventExecutionID)
+		return
+	}
 	switch eventType {
 	case streams.EventTypeMessageChunk:
 		if payload.Data.Role == "user" {
@@ -141,13 +173,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		}
 	case streams.EventTypeReasoning:
 		observedOutput = strings.TrimSpace(payload.Data.Text) != ""
-		s.observePromptAttempt(
-			payload.SessionID,
-			eventExecutionID,
-			payload.Data.PromptGeneration,
-			observedOutput,
-			false,
-		)
+		if observedOutput {
+			s.observePromptReasoning(payload.SessionID, eventExecutionID, payload.Data.PromptGeneration)
+		}
 	case agentEventToolCall, agentEventToolUpdate:
 		observedEffect = true
 		s.observePromptAttempt(
@@ -158,7 +186,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			true,
 		)
 	}
-	if observedOutput || observedEffect {
+	if eventType != agentEventToolCall {
+		s.observeContinuationActivity(ctx, taskID, sessionID, eventExecutionID, continuationActivityEventFrom(payload.Data))
+	}
+	if (observedOutput && eventType != streams.EventTypeReasoning) || observedEffect {
 		resetEvent := watcher.AgentEventData{
 			TaskID: taskID, SessionID: sessionID, OwnerKind: string(payload.OwnerKind),
 			AgentExecutionID: eventExecutionID, PromptGeneration: payload.Data.PromptGeneration,
@@ -211,6 +242,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	case agentEventToolCall:
 		s.saveAgentTextIfPresent(ctx, payload)
 		s.handleToolCallEvent(ctx, payload)
+		// Observe after the handler records the finalized tool ownership. This
+		// prevents an unclassified or background call from confirming recovery.
+		s.observeContinuationActivity(ctx, taskID, sessionID, eventExecutionID, continuationActivityEventFrom(payload.Data))
 
 	case agentEventToolUpdate:
 		s.handleToolUpdateEvent(ctx, payload)
@@ -247,6 +281,8 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 
 	case streams.EventTypeSessionInfo:
 		s.handleSessionInfoEvent(ctx, payload)
+	case streams.EventTypePromptSuggestion:
+		s.handlePromptSuggestionEvent(ctx, payload)
 	case streams.EventTypeBackgroundWorkUpdated:
 		s.handleBackgroundWorkUpdatedEvent(ctx, payload)
 
@@ -270,6 +306,14 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 
 	case streams.EventTypeUsageObservation:
 		s.publishNativeUsageObservation(ctx, payload)
+
+	case streams.EventTypeContextCompactionObservation:
+		if payload != nil && payload.Data != nil {
+			s.publishCommittedContextCompaction(
+				ctx, payload.TaskID, payload.SessionID,
+				payload.Data.CanonicalProjection, payload.Data.Data,
+			)
+		}
 
 	case "plan":
 		s.handleSessionTodosEvent(ctx, payload)
@@ -306,6 +350,15 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	}
 	if sessionID != "" && (eventType == agentEventComplete || eventType == agentEventError) {
 		settlementCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		if streamGuard != nil && streamGuard.locked {
+			settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
+		}
+		if eventType == agentEventComplete {
+			// The streaming completion path defers the running->waiting
+			// decision to agent.ready. Changing it here would make that ready
+			// event look stale and skip its workflow and queue work.
+			settlementCtx = withSettledDeliverySessionStateConvergenceSkipped(settlementCtx)
+		}
 		if err := s.reconcileAgentDeliverySettlements(settlementCtx, sessionID); err != nil {
 			s.logger.Warn("failed to finish durable delivery terminal settlement",
 				zap.String("task_id", taskID),
@@ -460,6 +513,9 @@ func (s *Service) completeTurnForStreamEvent(
 	if len(capturedTurnIDs) > 0 {
 		capturedTurnID = capturedTurnIDs[0]
 	}
+	if capturedTurnID != "" && payload.Data != nil && payload.Data.TurnID == capturedTurnID {
+		ctx = withConfigurationCommandResult(ctx, payload.Data.ConfigurationCommandResult)
+	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, payload.TaskID, payload.SessionID, capturedTurnID)
 	if capturedTurnID != "" {
 		// A durable turn ID is authoritative. If the event is stale and an
@@ -475,11 +531,14 @@ func (s *Service) completeTurnForStreamEvent(
 			s.completeTurnForTaskSessionWithSuccessorPolicy(ctx, payload.TaskID, payload.SessionID, true)
 			return
 		}
+		fixedResourceKey := s.fixedResourceForCleanStreamCompletion(ctx, payload, capturedTurnID)
 		if err := s.completeTurnForTaskSessionCheckedOwned(ctx, payload.TaskID, payload.SessionID, capturedTurnID); err != nil {
 			s.logger.Warn("failed to complete stream event's captured turn",
 				zap.String("session_id", payload.SessionID),
 				zap.String("turn_id", capturedTurnID),
 				zap.Error(err))
+		} else {
+			s.profileExecutionResolver.ResetFixedProfileCircuitFailures(ctx, fixedResourceKey)
 		}
 		if successorTurnID == capturedTurnID {
 			s.clearAcceptedQueuedDispatch(payload.SessionID)
@@ -503,14 +562,20 @@ func (s *Service) handleAgentErrorEvent(ctx context.Context, payload *lifecycle.
 		executionID = payload.AgentID
 	}
 	if sessionID != "" {
+		// Stream AgentID is an execution identity; classification uses the transport type.
+		agentType := payload.AgentType
+		if agentType == "" {
+			agentType = payload.AgentID
+		}
 		failure := watcher.AgentEventData{
 			TaskID:             taskID,
 			SessionID:          sessionID,
 			OwnerKind:          string(payload.OwnerKind),
 			AgentExecutionID:   executionID,
-			AgentID:            payload.AgentID,
+			AgentID:            agentType,
 			AgentProfileID:     payload.AgentProfileID,
 			ExecutionProfileID: payload.ExecutionProfileID,
+			ResourceCircuitKey: payload.ResourceCircuitKey,
 			PromptGeneration:   payload.Data.PromptGeneration,
 			ErrorMessage:       payload.Data.Error,
 			ProviderError:      payload.Data.ProviderError,
@@ -520,7 +585,7 @@ func (s *Service) handleAgentErrorEvent(ctx context.Context, payload *lifecycle.
 		}
 		failure = s.withPromptAttemptEvidence(failure)
 		result := s.routeDynamicAgentFailureWithEvidence(
-			ctx, failure, classifyKanbanFailure(failure), nil, true,
+			ctx, failure, s.classifyKanbanFailure(failure), nil, true,
 		)
 		if result.handled && !result.manualRecovery {
 			return
@@ -558,7 +623,9 @@ func (s *Service) handleSessionStatusEvent(ctx context.Context, payload *lifecyc
 	taskID := payload.TaskID
 	sessionID := payload.SessionID
 	if sessionID != "" && payload.Data.ACPSessionID != "" {
-		s.storeResumeToken(ctx, taskID, sessionID, payload.ExecutionID, payload.Data.ACPSessionID, "", payload.AttemptID)
+		s.storeResumeTokenFromStreamEvent(
+			ctx, taskID, sessionID, payload.ExecutionID, payload.AgentType, payload.Data.ACPSessionID, "", payload.AttemptID,
+		)
 	}
 	if sessionID == "" || s.messageCreator == nil {
 		return
@@ -657,7 +724,9 @@ func (s *Service) handleToolCallEvent(ctx context.Context, payload *lifecycle.Ag
 	}
 
 	if s.messageCreator != nil {
-		if err := s.messageCreator.CreateToolCallMessage(
+		if payload.Data.CanonicalProjection {
+			s.publishCanonicalMessageEvent(ctx, payload)
+		} else if err := s.messageCreator.CreateToolCallMessage(
 			ctx,
 			payload.TaskID,
 			payload.Data.ToolCallID,
@@ -815,14 +884,14 @@ func (s *Service) handleStreamingEventKind(
 	appendFn func(context.Context, string, string) error,
 	createFn func(context.Context, string, string, string, string, string) error,
 ) {
-	if payload.Data.Text == "" || payload.SessionID == "" {
+	if payload.SessionID == "" {
 		return
 	}
 	if payload.Data.CanonicalProjection {
 		s.publishCanonicalMessageEvent(ctx, payload)
 		return
 	}
-	if s.messageCreator == nil {
+	if payload.Data.Text == "" || s.messageCreator == nil {
 		return
 	}
 	messageID := payload.Data.MessageID
@@ -841,7 +910,7 @@ func (s *Service) handleStreamingEventKind(
 }
 
 type canonicalMessageEventPublisher interface {
-	PublishMessageEvent(context.Context, string, *models.Message) error
+	PublishMessageEvent(context.Context, string, *models.Message, ...*models.ConversationMutationReceipt) error
 }
 
 type canonicalMessageReader interface {
@@ -870,7 +939,7 @@ func (s *Service) publishCanonicalMessageEvent(
 			zap.String("message_id", payload.Data.MessageID))
 		return
 	}
-	message, err := reader.GetMessage(ctx, payload.Data.MessageID)
+	message, receipt, err := canonicalMessageNotification(ctx, reader, payload)
 	if err != nil || message == nil {
 		s.logger.Warn("failed to load canonical message for notification",
 			zap.String("session_id", payload.SessionID),
@@ -882,7 +951,7 @@ func (s *Service) publishCanonicalMessageEvent(
 	if !payload.Data.IsAppend {
 		eventType = events.MessageAdded
 	}
-	if err := publisher.PublishMessageEvent(ctx, eventType, message); err != nil {
+	if err := publisher.PublishMessageEvent(ctx, eventType, message, receipt); err != nil {
 		s.logger.Warn("failed to publish canonical message notification",
 			zap.String("session_id", payload.SessionID),
 			zap.String("message_id", payload.Data.MessageID),
@@ -897,6 +966,52 @@ func (s *Service) handleMessageStreamingEvent(ctx context.Context, payload *life
 	s.handleStreamingEventKind(ctx, payload, "message",
 		s.messageCreator.AppendAgentMessage,
 		s.messageCreator.CreateAgentMessageStreaming)
+}
+
+func (s *Service) handleCopilotInterruptionStatus(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || s.messageCreator == nil || payload.TaskID == "" ||
+		payload.SessionID == "" || payload.ExecutionID == "" || payload.Data.Text == "" {
+		return
+	}
+	noticeType := streams.CopilotInterruptionNoticeType(payload.Data.Data)
+	if noticeType == "" {
+		return
+	}
+	turnID := payload.Data.TurnID
+	if turnID == "" {
+		payload.Data.Type = "message_streaming"
+		payload.Data.MessageType = string(v1.MessageTypeMessage)
+		if payload.Data.MessageID == "" {
+			payload.Data.MessageID = copilotInterruptionMessageID(
+				payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration,
+			)
+		}
+		s.handleMessageStreamingEvent(ctx, payload)
+		return
+	}
+	messageID := copilotInterruptionMessageID(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	metadata := map[string]interface{}{
+		"variant": streams.EventTypeCopilotInterruptionNotice,
+		streams.AgentEventDataCopilotInterruptionNotice: noticeType,
+	}
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, payload.TaskID, payload.Data.Text, payload.SessionID,
+		string(v1.MessageTypeStatus), turnID, metadata, false,
+	); err != nil {
+		s.logger.Error("failed to persist Copilot interruption status",
+			zap.String("task_id", payload.TaskID),
+			zap.String("session_id", payload.SessionID),
+			zap.Error(err))
+	}
+}
+
+func copilotInterruptionMessageID(sessionID, executionID string, promptGeneration uint64) string {
+	identity := fmt.Sprintf("%s\x00%s\x00%d", sessionID, executionID, promptGeneration)
+	digest := sha256.Sum256([]byte(identity))
+	return "copilot-interruption-" + hex.EncodeToString(digest[:16])
 }
 
 // handleThinkingStreamingEvent handles streaming thinking events for real-time reasoning updates.
@@ -941,7 +1056,7 @@ func (s *Service) handleToolUpdateEvent(ctx context.Context, payload *lifecycle.
 	// call; missing parent metadata on an incremental update cannot promote a
 	// child or unknown tool to foreground.
 	if isTerminalToolStatus(payload.Data.ToolStatus) &&
-		len(payload.Data.ToolCallContents) > 0 &&
+		(len(payload.Data.ToolCallContents) > 0 || (payload.Data.CanonicalProjection && payload.Data.ShellOutputHasContent)) &&
 		ownership == toolOwnershipForeground &&
 		s.markForegroundGenerating(payload.SessionID, payload.ExecutionID) {
 		s.publishForegroundActivityChanged(ctx, payload.TaskID, payload.SessionID)
@@ -972,17 +1087,19 @@ func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecyc
 	terminal := isTerminalToolStatus(status)
 	turnID := ""
 	if terminal {
-		var err error
-		turnID, err = s.peekActiveTurnID(ctx, payload.SessionID)
-		if err != nil {
-			s.logger.Warn("failed to look up active turn for terminal tool update",
-				zap.String("task_id", payload.TaskID),
-				zap.String("session_id", payload.SessionID),
-				zap.String("tool_call_id", payload.Data.ToolCallID),
-				zap.Error(err))
-			// Fail closed: without a confirmed active turn, this must be an
-			// update-only reconciliation and cannot wake a settled session.
-			turnID = ""
+		if !isMonitorPresentationOnlyToolUpdate(payload) {
+			var err error
+			turnID, err = s.peekActiveTurnID(ctx, payload.SessionID)
+			if err != nil {
+				s.logger.Warn("failed to look up active turn for terminal tool update",
+					zap.String("task_id", payload.TaskID),
+					zap.String("session_id", payload.SessionID),
+					zap.String("tool_call_id", payload.Data.ToolCallID),
+					zap.Error(err))
+				// Fail closed: without a confirmed active turn, this must be an
+				// update-only reconciliation and cannot wake a settled session.
+				turnID = ""
+			}
 		}
 	} else if s.messageCreator != nil {
 		// Only message creation needs a turn to attach a fallback-created
@@ -1003,7 +1120,9 @@ func (s *Service) persistToolUpdateMessage(ctx context.Context, payload *lifecyc
 			// create a message (and implicitly a turn) after the turn settled.
 			fallbackMsgType = ""
 		}
-		if err := s.messageCreator.UpdateToolCallMessage(
+		if payload.Data.CanonicalProjection {
+			s.publishCanonicalMessageEvent(ctx, payload)
+		} else if err := s.messageCreator.UpdateToolCallMessage(
 			ctx,
 			payload.TaskID,
 			payload.Data.ToolCallID,
@@ -1051,8 +1170,16 @@ func (s *Service) trackBackgroundToolUpdate(
 		// signal arrives. Monitor terminal payloads are no longer classified as
 		// active, and synchronous subagents do not carry IsAsync.
 		if normalizedIsDetachedLaunch(payload.Data.Normalized) {
+			// Only the original async-launch result attests a new child.
+			// Settlement and resume updates describe its card, not liveness.
+			if isSubagentPresentationUpdate(payload) {
+				return
+			}
 			kind := backgroundWorkKind(payload.Data.Normalized)
-			if kind == streams.BackgroundWorkKindShell {
+			// Only attest the parked projection for a workload whose provider
+			// can confirm later liveness on this connection. An identified but
+			// unverified launch stays inspectable without claiming to be live.
+			if kind == streams.BackgroundWorkKindShell && payload.Data.Normalized.IsVerifiedBackgroundWork() {
 				// Waiting-attribution spec (docs/specs/disambiguate-waiting):
 				// this is the recognised condition for "a detached
 				// background-shell launch happened during this turn" — the
@@ -1144,7 +1271,30 @@ func (s *Service) resolveToolUpdateOwnership(payload *lifecycle.AgentStreamEvent
 		)
 		return toolOwnershipBackground
 	}
+	if terminalBackgroundWorkToolUpdate(payload) {
+		s.recordToolOwnership(
+			payload.SessionID,
+			payload.Data.ToolCallID,
+			payload.ExecutionID,
+			toolOwnershipBackground,
+		)
+		return toolOwnershipBackground
+	}
 	return s.toolOwnership(payload.SessionID, payload.Data.ToolCallID, payload.ExecutionID)
+}
+
+// terminalBackgroundWorkToolUpdate reports whether a tool update carries a
+// typed terminal workload observation for its own call. The launch tool's
+// earlier terminal result clears ownership, so the later job-end frame needs
+// this explicit evidence to reach the registration that still holds the turn
+// open. The source-call check keeps a mismatched observation from retiring a
+// different job.
+func terminalBackgroundWorkToolUpdate(payload *lifecycle.AgentStreamEventPayload) bool {
+	observation := payload.Data.BackgroundWork
+	if observation == nil || !observation.State.IsTerminal() || payload.Data.ToolCallID == "" {
+		return false
+	}
+	return observation.SourceCallID == "" || observation.SourceCallID == payload.Data.ToolCallID
 }
 
 func backgroundWorkID(payload *streams.NormalizedPayload) string {
@@ -1168,6 +1318,25 @@ func backgroundWorkKind(payload *streams.NormalizedPayload) streams.BackgroundWo
 		return ""
 	}
 	return payload.BackgroundWork().Kind
+}
+
+// subagentStatusAsyncLaunched is the subagent status carried only by the
+// original launch result of a detached Claude subagent.
+const subagentStatusAsyncLaunched = "async_launched"
+
+// isSubagentPresentationUpdate reports whether a terminal tool update only
+// re-presents a detached subagent card (settlement or resume) rather than
+// attesting its launch. Such updates must not record or publish background
+// work, because they carry no tool title and describe an existing child.
+func isSubagentPresentationUpdate(payload *lifecycle.AgentStreamEventPayload) bool {
+	if !isTerminalToolStatus(payload.Data.ToolStatus) || !normalizedIsDetachedLaunch(payload.Data.Normalized) {
+		return false
+	}
+	if backgroundWorkKind(payload.Data.Normalized) != streams.BackgroundWorkKindSubagent {
+		return false
+	}
+	subagent := payload.Data.Normalized.SubagentTask()
+	return subagent == nil || subagent.Status != subagentStatusAsyncLaunched
 }
 
 // isTerminalToolStatus reports whether a tool_update status marks the tool call
@@ -1336,9 +1505,8 @@ func (s *Service) updateTaskSessionStateWithHook(
 				zap.Error(err))
 		}
 	}
-	// Entering STARTING/RUNNING only records a recovery attempt. The durable
-	// interruption marker is cleared after the provider confirms boot/readiness,
-	// so failed or cancelled attempts remain visible to the user.
+	// Entering STARTING/RUNNING records a recovery attempt. The durable warning
+	// remains until the session accepts a prompt.
 	if nextState == models.TaskSessionStateStarting || nextState == models.TaskSessionStateRunning {
 		s.clearTaskAutoStartFailedMarker(ctx, taskID)
 	}
@@ -1488,12 +1656,25 @@ func (s *Service) transitionTaskSessionState(
 			return changed, finalState, err
 		}
 	}
+	launchFailureSession, hasLaunchFailureOwnership := executor.WorkflowLaunchFailureOwnershipFromContext(ctx)
+	launchFailureTransition := nextState == models.TaskSessionStateFailed && hasLaunchFailureOwnership &&
+		launchFailureSession.ID == sessionID
+	ctx, releaseLaunchFailureGuard, ownsLaunchFailureGuard := s.lockLaunchFailureTransition(
+		ctx, sessionID, launchFailureTransition,
+	)
+	defer releaseLaunchFailureGuard()
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		return false, "", fmt.Errorf("get session before state transition: %w", err)
 	}
 	if session == nil {
 		return false, "", fmt.Errorf("get session before state transition: session %q is nil", sessionID)
+	}
+	if launchFailureTransition {
+		expectedState, err = launchFailureExpectedState(sessionID, launchFailureSession, session)
+		if err != nil {
+			return false, session.State, err
+		}
 	}
 	if expectedState != nil && session.State != *expectedState {
 		return false, session.State, nil
@@ -1503,9 +1684,22 @@ func (s *Service) transitionTaskSessionState(
 	}
 
 	oldState := session.State
-	changed, refreshed, authoritativeUpdatedAt, err := s.persistStrictTaskSessionState(
-		ctx, sessionID, session, nextState, errorMessage,
-	)
+	var changed bool
+	var refreshed *models.TaskSession
+	var authoritativeUpdatedAt *time.Time
+	if launchFailureTransition {
+		changed, refreshed, authoritativeUpdatedAt, err = s.persistLaunchFailureTaskSessionState(
+			ctx, taskID, sessionID, launchFailureSession, session, errorMessage,
+		)
+	} else {
+		changed, refreshed, authoritativeUpdatedAt, err = s.persistStrictTaskSessionState(
+			ctx, sessionID, session, nextState, errorMessage,
+		)
+	}
+	releaseLaunchFailureGuard()
+	if ownsLaunchFailureGuard {
+		ctx = withoutWorkflowProfileSwitchGuard(ctx)
+	}
 	if err != nil {
 		return false, oldState, err
 	}
@@ -1531,6 +1725,39 @@ func (s *Service) transitionTaskSessionState(
 		refreshed,
 	)
 	return true, nextState, nil
+}
+
+func (s *Service) lockLaunchFailureTransition(
+	ctx context.Context,
+	sessionID string,
+	ownsLaunchFailure bool,
+) (context.Context, func(), bool) {
+	if !ownsLaunchFailure || workflowProfileSwitchGuardIsHeld(ctx, sessionID) {
+		return ctx, func() {}, false
+	}
+	guard, release := s.acquireCancelInFlightGuard(sessionID)
+	guard.Lock()
+	locked := true
+	releaseGuard := func() {
+		if !locked {
+			return
+		}
+		locked = false
+		guard.Unlock()
+		release()
+	}
+	return withWorkflowProfileSwitchGuardHeld(ctx, sessionID, ""), releaseGuard, true
+}
+
+func launchFailureExpectedState(
+	sessionID string,
+	launchSession, currentSession *models.TaskSession,
+) (*models.TaskSessionState, error) {
+	if models.WorkflowParkingSupersedesLaunch(launchSession, currentSession, launchSession.State) {
+		return nil, &executor.SessionStateSwitchedError{SessionID: sessionID, State: currentSession.State}
+	}
+	expected := launchSession.State
+	return &expected, nil
 }
 
 type resumeStateAttemptUpdater interface {
@@ -1888,6 +2115,42 @@ func (s *Service) persistConditionalTaskSessionState(
 	return true, persisted, &t, nil
 }
 
+func (s *Service) persistLaunchFailureTaskSessionState(
+	ctx context.Context,
+	taskID, sessionID string,
+	launchSession, session *models.TaskSession,
+	errorMessage string,
+) (bool, *models.TaskSession, *time.Time, error) {
+	attemptID := models.StringFromAny(launchSession.Metadata[models.SessionMetaKeyAgentStartAttemptID])
+	if attemptID == "" {
+		return false, session, nil, nil
+	}
+	updater, ok := s.repo.(launchFailureAttemptStateUpdater)
+	if !ok {
+		return false, session, nil, fmt.Errorf("session repository does not support start-attempt-fenced failure writes")
+	}
+	changed, updatedAt, err := updater.UpdateTaskSessionStateIfCurrentStartAttempt(
+		ctx, taskID, sessionID, attemptID, launchSession.State, models.TaskSessionStateFailed, errorMessage,
+	)
+	if err != nil {
+		return false, session, nil, err
+	}
+	if !changed {
+		refreshed, readErr := s.repo.GetTaskSession(ctx, sessionID)
+		if readErr != nil {
+			return false, session, nil, fmt.Errorf("get session after rejected launch failure: %w", readErr)
+		}
+		if refreshed == nil {
+			return false, session, nil, fmt.Errorf("get session after rejected launch failure: session %q is nil", sessionID)
+		}
+		return false, refreshed, nil, nil
+	}
+	persisted := taskSessionAfterStateWrite(session, models.TaskSessionStateFailed, errorMessage, updatedAt)
+	persisted = s.refreshTaskSessionOr(ctx, sessionID, persisted)
+	t := updatedAt.UTC()
+	return true, persisted, &t, nil
+}
+
 func (s *Service) cancelActiveTaskSessionState(
 	ctx context.Context,
 	canceller activeTaskSessionCanceller,
@@ -1940,21 +2203,24 @@ type bootstrapFailureAttemptCommitter interface {
 	) (changed bool, updatedAt time.Time, err error)
 }
 
-type startAttemptSessionUpdater interface {
-	UpdateTaskSessionIfCurrentStateWithStartAttempt(
-		context.Context,
-		*models.TaskSession,
-		models.TaskSessionState,
-		string,
-	) (bool, error)
-}
-
 type conditionalTaskSessionStateUpdater interface {
 	UpdateTaskSessionStateIfCurrent(
 		ctx context.Context,
 		sessionID string,
 		expected, next models.TaskSessionState,
 		errorMessage string,
+	) (bool, time.Time, error)
+}
+
+type launchFailureAttemptStateUpdater interface {
+	UpdateTaskSessionStateIfCurrentStartAttempt(
+		context.Context,
+		string,
+		string,
+		string,
+		models.TaskSessionState,
+		models.TaskSessionState,
+		string,
 	) (bool, time.Time, error)
 }
 
@@ -2466,8 +2732,8 @@ func (s *Service) setSessionStartingWithOptions(
 	}
 
 	// The launch path moves a session to STARTING without going through
-	// updateTaskSessionStateWithHook. It records an attempt only; the
-	// interruption marker is cleared after confirmed provider readiness.
+	// updateTaskSessionStateWithHook. It records an attempt only; the warning
+	// remains until the session accepts a prompt.
 	s.clearTaskAutoStartFailedMarker(ctx, taskID)
 
 	if publishSession != nil {
@@ -2476,65 +2742,10 @@ func (s *Service) setSessionStartingWithOptions(
 	return nil
 }
 
-// clearTaskInterruptedMarker removes the startup interruption marker from a
-// task and republishes task.updated when it was actually present, so open
-// clients drop the warning icon. Callers invoke it only after provider
-// readiness confirms that recovery succeeded. No-op when the marker is absent.
-func (s *Service) clearTaskInterruptedMarker(
-	ctx context.Context,
-	taskID string,
-	expectedMarker string,
-) {
-	if taskID == "" {
-		return
-	}
-	var (
-		removed bool
-		err     error
-	)
-	if strings.TrimSpace(expectedMarker) == "" {
-		// A recovery callback without a valid immutable marker snapshot fails
-		// closed. There is no safe unconditional removal path.
-		return
-	}
-	if remover, ok := s.repo.(interface {
-		RemoveTaskMetadataKeyIfValue(context.Context, string, string, string) (bool, error)
-	}); ok {
-		removed, err = remover.RemoveTaskMetadataKeyIfValue(
-			ctx, taskID, models.MetaKeyInterruptedAt, expectedMarker,
-		)
-	} else {
-		// A read followed by an unconditional legacy removal is not a
-		// compare-and-set. Refuse to clear when the adapter cannot provide the
-		// guarded primitive so a delayed callback cannot erase a newer marker.
-		s.logger.Warn("skipping interrupted-marker clear without compare-and-set support",
-			zap.String("task_id", taskID))
-		return
-	}
-	if err != nil {
-		s.logger.Warn("failed to clear interrupted marker",
-			zap.String("task_id", taskID),
-			zap.Error(err))
-		return
-	}
-	if !removed {
-		return
-	}
-	task, err := s.repo.GetTask(ctx, taskID)
-	if err != nil || task == nil {
-		s.logger.Warn("failed to load task for interrupted-clear publish",
-			zap.String("task_id", taskID),
-			zap.Error(err))
-		return
-	}
-	s.publishTaskUpdated(ctx, task)
-}
-
 // clearTaskAutoStartFailedMarker removes the auto-start-failure marker from a
 // task and republishes task.updated when it was actually present, so open
-// clients drop the failure badge. It shares the session-start funnel with the
-// interruption marker, but remains clear at launch admission because it means
-// the auto-start request itself was accepted.
+// clients drop the failure badge. The interruption warning clears only after
+// prompt acceptance.
 // No-op when the marker is absent.
 func (s *Service) clearTaskAutoStartFailedMarker(ctx context.Context, taskID string) {
 	if taskID == "" {
@@ -2567,15 +2778,19 @@ func (s *Service) persistFullTaskSessionIfCurrent(
 ) error {
 	var changed bool
 	var err error
-	if attemptID := models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]); attemptID != "" {
-		updater, ok := s.repo.(startAttemptSessionUpdater)
-		if !ok {
-			return fmt.Errorf("session start requires a startup-attempt-aware repository write")
-		}
-		changed, err = updater.UpdateTaskSessionIfCurrentStateWithStartAttempt(ctx, session, expected, attemptID)
-	} else {
-		changed, err = s.repo.UpdateTaskSessionIfCurrentState(ctx, session, expected)
+	updater, ok := s.repo.(interface {
+		UpdateTaskSessionIfCurrentStateForLaunch(
+			context.Context,
+			*models.TaskSession,
+			models.TaskSessionState,
+			string,
+		) (bool, error)
+	})
+	if !ok {
+		return fmt.Errorf("session start requires parking-aware repository writes")
 	}
+	attemptID := models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID])
+	changed, err = updater.UpdateTaskSessionIfCurrentStateForLaunch(ctx, session, expected, attemptID)
 	if err != nil {
 		return err
 	}
@@ -2591,6 +2806,9 @@ func (s *Service) persistFullTaskSessionIfCurrent(
 	}
 	if isTerminalSessionState(latest.State) {
 		return &executor.SessionStateSupersededError{SessionID: session.ID, State: latest.State}
+	}
+	if models.WorkflowParkingSupersedesLaunch(session, latest, expected) {
+		return &executor.SessionStateSwitchedError{SessionID: session.ID, State: latest.State}
 	}
 	if latest.State == models.TaskSessionStateRunning {
 		return fmt.Errorf(
@@ -3369,7 +3587,10 @@ func (s *Service) storeCompleteEventResumeToken(ctx context.Context, payload *li
 			lastMsgUUID = uuid
 		}
 	}
-	s.storeResumeToken(ctx, payload.TaskID, payload.SessionID, payload.ExecutionID, payload.Data.ACPSessionID, lastMsgUUID, payload.AttemptID)
+	s.storeResumeTokenFromStreamEvent(
+		ctx, payload.TaskID, payload.SessionID, payload.ExecutionID, payload.AgentType,
+		payload.Data.ACPSessionID, lastMsgUUID, payload.AttemptID,
+	)
 }
 
 func (s *Service) resolveCompleteEventTurnID(
@@ -3577,9 +3798,10 @@ func emptyTurnCompletionFromPayload(payload *lifecycle.AgentStreamEventPayload) 
 			ExecutionProfileID: payload.ExecutionProfileID,
 			PromptGeneration:   payload.Data.PromptGeneration,
 		},
-		stopReason:     extractStopReason(payload),
-		isError:        extractCompleteIsError(payload),
-		completeOutput: completeFrameCarriesOutput(payload),
+		stopReason:                 extractStopReason(payload),
+		isError:                    extractCompleteIsError(payload),
+		completeOutput:             completeFrameCarriesOutput(payload),
+		configurationCommandResult: payload.Data.ConfigurationCommandResult,
 	}
 }
 
@@ -4176,6 +4398,7 @@ func (s *Service) handleSessionModeEvent(ctx context.Context, payload *lifecycle
 	defer settingsLock.Unlock()
 	identity := sessionSettingsEventIdentity{
 		AttemptID: payload.AttemptID, ExecutionID: payload.ExecutionID,
+		ExecutionProfileID: payload.ExecutionProfileID,
 		SourceGeneration:   payload.SessionSettingsSourceGeneration,
 		SettingsGeneration: payload.Data.SessionSettingsGeneration,
 	}
@@ -4237,25 +4460,39 @@ func (s *Service) handleAgentCapabilitiesEvent(ctx context.Context, payload *lif
 	if sessionID == "" {
 		return
 	}
+	// A capability event from an obsolete execution or resume attempt must not
+	// restore a native suggestion source. The stream dispatcher filters this
+	// too; the check stays here because recording is admission state, not only
+	// a broadcast.
+	if !s.resumeAttemptAllowsExecution(sessionID, payload.ExecutionID, payload.AttemptID) {
+		s.logger.Debug("ignoring agent capabilities from a stale resume attempt",
+			zap.String("session_id", sessionID),
+			zap.String("execution_id", payload.ExecutionID),
+			zap.String("attempt_id", payload.AttemptID))
+		return
+	}
 	// Record the negotiated prompt-queueing advertisement before the event-bus
 	// guard. It gates prompt handoff and mid-turn steering, so it must land as
 	// soon as the agent advertises it — recording is admission state, whereas the
 	// bus below is only broadcast. Skipping it when no bus is configured would
 	// silently make a capable agent ineligible.
 	s.recordSessionPromptQueueing(sessionID, payload.Data.SupportsPromptQueueing)
+	s.recordPromptSuggestionSource(ctx, sessionID, payload.Data.SupportsPromptSuggestions)
 	if s.eventBus == nil {
 		return
 	}
 	eventPayload := lifecycle.AgentCapabilitiesEventPayload{
-		TaskID:                  payload.TaskID,
-		SessionID:               sessionID,
-		AgentID:                 payload.AgentID,
-		SupportsImage:           payload.Data.SupportsImage,
-		SupportsAudio:           payload.Data.SupportsAudio,
-		SupportsEmbeddedContext: payload.Data.SupportsEmbeddedContext,
-		SupportsPromptQueueing:  payload.Data.SupportsPromptQueueing,
-		AuthMethods:             payload.Data.AuthMethods,
-		Timestamp:               time.Now().UTC().Format(time.RFC3339),
+		TaskID:                           payload.TaskID,
+		SessionID:                        sessionID,
+		AgentID:                          payload.AgentID,
+		SupportsImage:                    payload.Data.SupportsImage,
+		SupportsAudio:                    payload.Data.SupportsAudio,
+		SupportsEmbeddedContext:          payload.Data.SupportsEmbeddedContext,
+		SupportsPromptQueueing:           payload.Data.SupportsPromptQueueing,
+		SupportsPromptSuggestions:        payload.Data.SupportsPromptSuggestions,
+		NativePromptSuggestionsSupported: payload.Data.NativePromptSuggestionsSupported,
+		AuthMethods:                      payload.Data.AuthMethods,
+		Timestamp:                        time.Now().UTC().Format(time.RFC3339),
 	}
 	subject := events.BuildAgentCapabilitiesSubject(sessionID)
 	_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.AgentCapabilitiesUpdated, "orchestrator", eventPayload))
@@ -4274,6 +4511,7 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 	defer settingsLock.Unlock()
 	identity := sessionSettingsEventIdentity{
 		AttemptID: payload.AttemptID, ExecutionID: payload.ExecutionID,
+		ExecutionProfileID: payload.ExecutionProfileID,
 		SourceGeneration:   payload.SessionSettingsSourceGeneration,
 		SettingsGeneration: payload.Data.SessionSettingsGeneration,
 	}
@@ -4341,11 +4579,11 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 			ctx, sessionID, identity,
 			payload.Data.CurrentModelID, payload.Data.SessionModels, payload.Data.ConfigOptions, settled,
 		)
-	} else {
-		s.persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
-			ctx, sessionID, payload.Data.CurrentModelID, "", payload.Data.SessionModels, payload.Data.ConfigOptions, settled,
-			identity,
-		)
+	} else if !s.persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
+		ctx, sessionID, payload.Data.CurrentModelID, "", payload.Data.SessionModels, payload.Data.ConfigOptions, settled,
+		identity, runtimeOptionsFromModelEvent(payload, configOptionsSource),
+	) {
+		return
 	}
 
 	eventPayload := lifecycle.SessionModelsEventPayload{
@@ -4374,6 +4612,7 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 type sessionSettingsEventIdentity struct {
 	AttemptID          string
 	ExecutionID        string
+	ExecutionProfileID string
 	SourceGeneration   uint64
 	SettingsGeneration uint64
 }
@@ -4432,6 +4671,12 @@ func sessionSettingsEventIsStale(
 	session, err := repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil {
 		return false
+	}
+	// A dynamic session that switched concrete candidates must not accept
+	// settings reported by the previous candidate's execution.
+	if identity.ExecutionProfileID != "" && session.ExecutionProfileID != "" &&
+		identity.ExecutionProfileID != session.ExecutionProfileID {
+		return true
 	}
 	snapshot, ok := lifecycle.LoadSessionModelsSnapshot(session.Metadata[models.SessionMetaKeyACPModelState])
 	if !ok {
@@ -5011,6 +5256,7 @@ func (s *Service) persistSessionModelAndRuntimeConfigWithSettlement(
 ) {
 	s.persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
 		ctx, sessionID, model, mode, availableModels, options, configOptionsSettled, sessionSettingsEventIdentity{},
+		runtimeConfigOptionsUpdate{options: options},
 	)
 }
 
@@ -5021,22 +5267,27 @@ func (s *Service) persistSessionModelAndRuntimeConfigWithSettlementAndAttempt(
 	options []streams.ConfigOption,
 	configOptionsSettled bool,
 	identity sessionSettingsEventIdentity,
-) {
+	runtimeOptions runtimeConfigOptionsUpdate,
+) bool {
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		s.logger.Warn("failed to load session for session model persistence",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return
+		return false
 	}
 	if session == nil {
-		return
+		return false
 	}
 	if model != "" {
 		s.persistSessionModelOnSession(ctx, sessionID, session, model)
 	}
-	s.persistSessionRuntimeConfigOnSession(ctx, sessionID, session, model, mode, options)
+	persisted := s.persistSessionRuntimeConfigOnSession(ctx, session, model, mode, runtimeOptions)
+	if !persisted && (identity.SettingsGeneration > 0 || runtimeOptions.complete) {
+		return false
+	}
 	s.persistSessionModelsSnapshot(ctx, sessionID, session, model, availableModels, options, configOptionsSettled, identity, "")
+	return true
 }
 
 func (s *Service) persistProviderRestoredSessionModelsSnapshot(
@@ -5214,22 +5465,20 @@ func (s *Service) persistSessionRuntimeConfig(ctx context.Context, sessionID, mo
 	if session == nil {
 		return
 	}
-	s.persistSessionRuntimeConfigOnSession(ctx, sessionID, session, model, mode, options)
+	s.persistSessionRuntimeConfigOnSession(ctx, session, model, mode, runtimeConfigOptionsUpdate{options: options})
 }
 
-func (s *Service) persistSessionRuntimeConfigOnSession(ctx context.Context, sessionID string, session *models.TaskSession, model, mode string, options []streams.ConfigOption) {
-	cfg, _ := models.LoadSessionRuntimeConfig(session.Metadata)
-	previousModel := cfg.Model
-	applySessionRuntimeConfigUpdate(&cfg, model, mode, options)
-	if cfg.IsZero() {
-		return
-	}
+func (s *Service) persistSessionRuntimeConfigOnSession(ctx context.Context, session *models.TaskSession, model, mode string, options runtimeConfigOptionsUpdate) bool {
+	sessionID := session.ID
 	writeCtx := context.WithoutCancel(ctx)
-	if err := s.repo.SetSessionMetadataKey(writeCtx, sessionID, models.SessionMetaKeyRuntimeConfig, cfg); err != nil {
+	cfg, previousModel, err := repository.UpdateSessionRuntimeConfig(writeCtx, s.repo, session, func(config *models.SessionRuntimeConfig) {
+		applySessionRuntimeConfigUpdate(config, model, mode, options)
+	})
+	if err != nil {
 		s.logger.Warn("failed to persist session runtime config",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return
+		return false
 	}
 	if cfg.Model != "" {
 		s.runtimeModelBySession.Store(sessionID, cfg.Model)
@@ -5243,6 +5492,7 @@ func (s *Service) persistSessionRuntimeConfigOnSession(ctx context.Context, sess
 				zap.Error(err))
 		}
 	}
+	return true
 }
 
 func (s *Service) persistSessionModelOnSession(ctx context.Context, sessionID string, session *models.TaskSession, model string) {
@@ -5272,23 +5522,34 @@ type taskSessionAgentProfileSnapshotUpdater interface {
 	) error
 }
 
-func applySessionRuntimeConfigUpdate(cfg *models.SessionRuntimeConfig, model, mode string, options []streams.ConfigOption) {
+func applySessionRuntimeConfigUpdate(cfg *models.SessionRuntimeConfig, model, mode string, update runtimeConfigOptionsUpdate) {
 	if model != "" {
 		cfg.Model = model
 	}
 	if mode != "" {
 		cfg.Mode = mode
 	}
-	for _, option := range options {
-		if option.ID == "" || option.CurrentValue == "" {
+	previous := cfg.ConfigOptions
+	if update.complete {
+		cfg.ConfigOptions = make(map[string]string, len(update.options))
+	}
+	for _, option := range update.options {
+		if option.ID == "" {
+			continue
+		}
+		value := option.CurrentValue
+		if value == "" && update.complete {
+			value = previous[option.ID]
+		}
+		if value == "" {
 			continue
 		}
 		if cfg.ConfigOptions == nil {
 			cfg.ConfigOptions = make(map[string]string)
 		}
-		cfg.ConfigOptions[option.ID] = option.CurrentValue
+		cfg.ConfigOptions[option.ID] = value
 		if option.ID == sessionModelConfigKey || option.Category == sessionModelConfigKey {
-			cfg.Model = option.CurrentValue
+			cfg.Model = value
 		}
 	}
 }

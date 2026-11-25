@@ -29,7 +29,7 @@ func (r *Repository) resolveTransferPendingState(
 		if err := tx.GetContext(ctx, &sourceName, r.db.Rebind(
 			`SELECT name FROM workflow_steps WHERE id = ? AND workflow_id = ?`),
 			sourceStepID, command.ExpectedSourceWorkflowID); err != nil {
-			return "", taskTransferConflict(err, "pending lane unavailable")
+			return "", taskTransferConflict(err, repoerrors.TaskTransferPendingStepUnmapped, "pending lane unavailable")
 		}
 		var destinations []string
 		if err := tx.SelectContext(ctx, &destinations, r.db.Rebind(
@@ -38,14 +38,14 @@ func (r *Repository) resolveTransferPendingState(
 			return "", err
 		}
 		if len(destinations) != 1 {
-			return "", fmt.Errorf("%w: pending lane mapping is not unique", repoerrors.ErrTaskTransferConflict)
+			return "", repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferPendingStepUnmapped, "pending lane mapping is not unique")
 		}
 		equivalent, _, err := r.transferStepsEquivalent(ctx, tx, sourceStepID, destinations[0])
 		if err != nil {
-			return "", err
+			return "", repoerrors.RetagTaskTransferConflict(err, repoerrors.TaskTransferPendingStepUnmapped)
 		}
 		if !equivalent {
-			return "", fmt.Errorf("%w: pending lane changes task semantics", repoerrors.ErrTaskTransferConflict)
+			return "", repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferPendingStepUnmapped, "pending lane changes task semantics")
 		}
 		mapped[sourceStepID] = destinations[0]
 		return destinations[0], nil
@@ -65,7 +65,7 @@ func (r *Repository) resolveTransferPendingState(
 		}
 		for _, row := range rows {
 			if row.WorkflowID != command.ExpectedSourceWorkflowID {
-				return "", nil, fmt.Errorf("%w: pending move source changed", repoerrors.ErrTaskTransferConflict)
+				return "", nil, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferPendingStepUnmapped, "pending move source changed")
 			}
 			if _, err := mapStep(row.StepID); err != nil {
 				return "", nil, err
@@ -115,8 +115,7 @@ func (r *Repository) updateTaskTransferRelations(
 	inventory transferRelationInventory,
 ) error {
 	for _, projection := range projections {
-		query := fmt.Sprintf(`UPDATE %s SET workspace_id = ? WHERE %s = ?`, projection.table, projection.taskColumn)
-		if _, err := tx.ExecContext(ctx, r.db.Rebind(query), command.DestinationWorkspaceID, command.TaskID); err != nil {
+		if err := r.updateTaskTransferProjection(ctx, tx, command, projection); err != nil {
 			return err
 		}
 	}
@@ -154,4 +153,14 @@ func (r *Repository) updateTaskTransferRelations(
 		}
 	}
 	return nil
+}
+
+func (r *Repository) updateTaskTransferProjection(ctx context.Context, tx *sqlx.Tx, command models.TaskTransferCommand, projection transferWorkspaceProjection) error {
+	if projection.table == "task_builtin_mcp_preferences" && command.ExpectedSourceWorkspaceID != command.DestinationWorkspaceID {
+		_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE task_builtin_mcp_preferences SET workspace_id = ?, packages_json = '{}', revision = revision + 1, updated_by = ?, updated_at = ? WHERE task_id = ?`), command.DestinationWorkspaceID, command.Actor.ID, r.nowUTC(), command.TaskID)
+		return err
+	}
+	query := fmt.Sprintf(`UPDATE %s SET workspace_id = ? WHERE %s = ?`, projection.table, projection.taskColumn)
+	_, err := tx.ExecContext(ctx, r.db.Rebind(query), command.DestinationWorkspaceID, command.TaskID)
+	return err
 }

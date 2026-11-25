@@ -108,10 +108,10 @@ func (r *Repository) ClaimRouteStateFrom(
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE dynamic_route_states
 		SET logical_profile_id = ?, execution_profile_id = ?,
-			route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
+			route_generation = ?, profile_version = ?, state = ?, policy_state_json = ?, updated_at = ?
 		WHERE session_id = ? AND route_generation = ? AND state = ?
 	`), state.LogicalProfileID, state.ExecutionProfileID,
-		state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt,
+		state.Generation, state.ProfileVersion, state.Status, state.PolicyStateJSON, state.UpdatedAt,
 		state.SessionID, expectedGeneration, expectedStatus)
 	if err != nil {
 		return false, err
@@ -137,10 +137,10 @@ func (r *Repository) ClaimRouteStateFromSnapshot(
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE dynamic_route_states
 		SET logical_profile_id = ?, execution_profile_id = ?,
-			route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
+			route_generation = ?, profile_version = ?, state = ?, policy_state_json = ?, updated_at = ?
 		WHERE session_id = ? AND route_generation = ? AND state = ? AND policy_state_json = ?
 	`), state.LogicalProfileID, state.ExecutionProfileID,
-		state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt,
+		state.Generation, state.ProfileVersion, state.Status, state.PolicyStateJSON, state.UpdatedAt,
 		state.SessionID, expectedGeneration, expectedStatus, expectedPolicyState)
 	if err != nil {
 		return false, err
@@ -528,26 +528,31 @@ func (r *Repository) SaveRouteContinuation(ctx context.Context, record dynamicru
 }
 
 func (r *Repository) SaveCircuit(ctx context.Context, snapshot dynamicruntime.CircuitSnapshot) error {
+	updatedAt := snapshot.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = time.Now()
+	}
 	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO dynamic_resource_circuits
-			(resource_key, state, until_at, code, probe_until, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+			(resource_key, state, until_at, code, probe_until, failure_count, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(resource_key) DO UPDATE SET
 			state = excluded.state,
 			until_at = excluded.until_at,
 			code = excluded.code,
 			probe_until = excluded.probe_until,
+			failure_count = excluded.failure_count,
 			updated_at = excluded.updated_at
-	`), snapshot.Key, snapshot.State, nullableTime(snapshot.Until), snapshot.Code,
-		nullableTime(snapshot.ProbeUntil), time.Now().UTC())
+	`), snapshot.Key, snapshot.State, nullableTime(snapshot.Until.UTC()), snapshot.Code,
+		nullableTime(snapshot.ProbeUntil.UTC()), snapshot.Failures, updatedAt.UTC())
 	return err
 }
 
 func (r *Repository) LoadCircuits(ctx context.Context) ([]dynamicruntime.CircuitSnapshot, error) {
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT resource_key, state, until_at, code, probe_until
+		SELECT resource_key, state, until_at, code, probe_until, failure_count, updated_at
 		FROM dynamic_resource_circuits
-		WHERE state <> ? ORDER BY resource_key
+		WHERE state <> ? OR failure_count > 0 ORDER BY resource_key
 	`), dynamicruntime.CircuitClosed)
 	if err != nil {
 		return nil, err
@@ -559,16 +564,19 @@ func (r *Repository) LoadCircuits(ctx context.Context) ([]dynamicruntime.Circuit
 		var until, probeUntil sql.NullTime
 		var state string
 		var code string
-		if err := rows.Scan(&snapshot.Key, &state, &until, &code, &probeUntil); err != nil {
+		if err := rows.Scan(
+			&snapshot.Key, &state, &until, &code, &probeUntil, &snapshot.Failures,
+			&snapshot.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		snapshot.State = dynamicruntime.CircuitState(state)
 		snapshot.Code = routingerr.Code(code)
 		if until.Valid {
-			snapshot.Until = until.Time
+			snapshot.Until = until.Time.UTC()
 		}
 		if probeUntil.Valid {
-			snapshot.ProbeUntil = probeUntil.Time
+			snapshot.ProbeUntil = probeUntil.Time.UTC()
 		}
 		snapshots = append(snapshots, snapshot)
 	}

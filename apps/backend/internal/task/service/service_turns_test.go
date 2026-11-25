@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -674,7 +675,8 @@ func TestStartTurnPersistsImmutableEffectiveRuntimeConfigSnapshot(t *testing.T) 
 	if err := svc.CompleteTurn(ctx, first.ID); err != nil {
 		t.Fatalf("CompleteTurn first: %v", err)
 	}
-	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low"); err != nil {
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
+	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low", owner); err != nil {
 		t.Fatalf("PersistSessionRuntimeConfigOption: %v", err)
 	}
 	second, err := svc.StartTurn(ctx, session.ID)
@@ -789,6 +791,16 @@ func TestStringConfigOptionsCompatibility(t *testing.T) {
 
 func (nilTaskSessionRepo) GetTaskSession(context.Context, string) (*models.TaskSession, error) {
 	return nil, nil
+}
+
+func (nilTaskSessionRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	context.Context,
+	string,
+	models.SessionRuntimeConfigOwner,
+	time.Time,
+	map[string]interface{},
+) (bool, error) {
+	return false, nil
 }
 
 func (nilTaskSessionRepo) SetSessionMetadataKey(context.Context, string, string, interface{}) error {
@@ -941,6 +953,30 @@ func TestGetWorkspaceInfoForSessionRestoresOfficeAgentIdentityFromRuntimeInvento
 	if info.AgentProfileID != "reviewer" {
 		t.Fatalf("AgentProfileID = %q, want reviewer from runtime inventory", info.AgentProfileID)
 	}
+}
+
+func TestGetWorkspaceInfoForSessionCarriesRetainedBuiltinBinding(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	now := time.Now().UTC()
+	sessionID := "session-builtin-binding"
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: sessionID, TaskID: "task-123", AgentProfileID: "profile",
+		State: models.TaskSessionStateRunning, StartedAt: now, UpdatedAt: now,
+	}))
+	binding := map[string]interface{}{"builtin_packages": map[string]interface{}{"task_id": "task-123"}}
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+		ID: sessionID, SessionID: sessionID, TaskID: "task-123",
+		Runtime: agentruntime.RuntimeStandalone, Status: models.ExecutorRunningStatusReady,
+		AgentExecutionID: "execution-builtin",
+		Metadata:         map[string]interface{}{mcpprofile.BuiltinBindingMetadataKey: binding},
+	}))
+
+	info, err := svc.GetWorkspaceInfoForSession(ctx, "task-123", sessionID)
+	require.NoError(t, err)
+	require.Equal(t, binding, info.Metadata[mcpprofile.BuiltinBindingMetadataKey],
+		"workspace restore must carry the persisted binding as retained evidence")
 }
 
 func TestApplyTaskEnvironmentToWorkspaceInfoUsesEnvironmentProfileAsFallback(t *testing.T) {
@@ -1096,14 +1132,15 @@ func TestGetWorkspaceInfoForSession_UsesRepositoryDefaultBranchIdentity(t *testi
 		t.Fatalf("CreateTaskSession: %v", err)
 	}
 	createTestEnvironmentWithRepos(t, repo, "env-default-branch", "task-123", []*models.TaskEnvironmentRepo{
-		{ID: "session-worktree-default-branch", TaskEnvironmentID: "env-default-branch", WorktreeID: "worktree-default-branch", RepositoryID: "repo-default-branch", BranchSlug: "main", CreatedAt: now},
+		{ID: "session-worktree-default-branch", TaskEnvironmentID: "env-default-branch", WorktreeID: "worktree-default-branch", RepositoryID: "repo-default-branch", CreatedAt: now},
 	})
 
 	info, err := svc.GetWorkspaceInfoForSession(ctx, "task-123", "session-default-branch")
 	if err != nil {
 		t.Fatalf("GetWorkspaceInfoForSession: %v", err)
 	}
-	if got := info.WorkspaceRepositories[0]; got.WorktreeID != "worktree-default-branch" || got.BranchIdentitySlug != "main" {
+	if got := info.WorkspaceRepositories[0]; got.TaskEnvironmentRepoID != "session-worktree-default-branch" ||
+		got.WorktreeID != "worktree-default-branch" || got.BranchIdentitySlug != "main" {
 		t.Fatalf("default branch recovery identity = %+v, want persisted main worktree", got)
 	}
 }
@@ -1275,7 +1312,8 @@ func TestPersistSessionRuntimeConfigOptionWritesExplicitOverride(t *testing.T) {
 	if err := repo.CreateTaskSession(ctx, session); err != nil {
 		t.Fatalf("CreateTaskSession: %v", err)
 	}
-	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low"); err != nil {
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
+	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low", owner); err != nil {
 		t.Fatalf("PersistSessionRuntimeConfigOption: %v", err)
 	}
 
@@ -1306,17 +1344,18 @@ func TestPersistSessionRuntimeOverridesMergeConcurrentSelections(t *testing.T) {
 	}
 	start := make(chan struct{})
 	errs := make(chan error, 2)
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		<-start
-		errs <- svc.PersistSessionRuntimeModel(ctx, session.ID, "mock-smart")
+		errs <- svc.PersistSessionRuntimeModel(ctx, session.ID, "mock-smart", owner)
 	}()
 	go func() {
 		defer wg.Done()
 		<-start
-		errs <- svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "effort", "low")
+		errs <- svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "effort", "low", owner)
 	}()
 	close(start)
 	wg.Wait()
@@ -1340,7 +1379,9 @@ func TestPersistSessionRuntimeOverridesMergeConcurrentSelections(t *testing.T) {
 func TestPersistSessionRuntimeModelMissingSessionDoesNotPanic(t *testing.T) {
 	svc := &Service{sessions: nilTaskSessionRepo{}}
 
-	err := svc.PersistSessionRuntimeModel(context.Background(), "missing-session", "gpt-5.3-codex-spark")
+	err := svc.PersistSessionRuntimeModel(
+		context.Background(), "missing-session", "gpt-5.3-codex-spark", models.SessionRuntimeConfigOwner{},
+	)
 
 	if err == nil {
 		t.Fatal("expected missing session error")

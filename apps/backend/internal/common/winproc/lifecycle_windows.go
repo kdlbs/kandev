@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -60,7 +61,13 @@ func InstallKillOnCloseJobForProcess(pid int) (KillOnCloseJob, error) {
 }
 
 func InstallKillOnCloseJobForSuspendedProcess(pid int) (KillOnCloseJob, error) {
-	job, err := createKillOnCloseJob()
+	return InstallNamedKillOnCloseJobForSuspendedProcess(pid, "")
+}
+
+// InstallNamedKillOnCloseJobForSuspendedProcess retains the job's kernel name
+// so a saved runtime owner can inspect containment after its launcher exits.
+func InstallNamedKillOnCloseJobForSuspendedProcess(pid int, name string) (KillOnCloseJob, error) {
+	job, err := createNamedKillOnCloseJob(name)
 	if err != nil {
 		return KillOnCloseJob{}, errors.Join(err, terminateSuspendedProcess(pid))
 	}
@@ -207,8 +214,30 @@ func activeJobProcesses(job windows.Handle) (uint32, error) {
 }
 
 func createKillOnCloseJob() (windows.Handle, error) {
-	job, err := windows.CreateJobObject(nil, nil)
-	if err != nil {
+	return createNamedKillOnCloseJob("")
+}
+
+var createJobObjectW = windows.NewLazySystemDLL("kernel32.dll").NewProc("CreateJobObjectW")
+
+func createNamedKillOnCloseJob(name string) (windows.Handle, error) {
+	var jobName *uint16
+	if name != "" {
+		var err error
+		jobName, err = windows.UTF16PtrFromString(name)
+		if err != nil {
+			return 0, err
+		}
+	}
+	rawHandle, _, err := createJobObjectW.Call(0, uintptr(unsafe.Pointer(jobName)))
+	runtime.KeepAlive(jobName)
+	job := windows.Handle(rawHandle)
+	if job == 0 {
+		return 0, fmt.Errorf("CreateJobObject: %w", err)
+	}
+	// CreateJobObjectW can succeed by opening an existing named object.
+	// Reject that handle before changing its limits or assigning a process.
+	if jobName != nil && errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		_ = windows.CloseHandle(job)
 		return 0, fmt.Errorf("CreateJobObject: %w", err)
 	}
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
@@ -245,6 +274,33 @@ func assignProcessToJob(job windows.Handle, pid int) error {
 }
 
 func ResumeSuspendedProcess(pid int) error {
+	if err := resumeSuspendedProcessByHandle(pid); err == nil {
+		return nil
+	}
+	return resumeSuspendedProcessThreads(pid)
+}
+
+var procNtResumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
+
+// resumeSuspendedProcessByHandle resumes every thread of pid with one ntdll
+// call. The thread-snapshot fallback walks every thread on the machine, which
+// costs tens of milliseconds per command on a busy host.
+func resumeSuspendedProcessByHandle(pid int) error {
+	if err := procNtResumeProcess.Find(); err != nil {
+		return err
+	}
+	process, err := windows.OpenProcess(windows.PROCESS_SUSPEND_RESUME, false, uint32(pid))
+	if err != nil {
+		return fmt.Errorf("OpenProcess(pid=%d) for resume: %w", pid, err)
+	}
+	defer func() { _ = windows.CloseHandle(process) }()
+	if status, _, _ := procNtResumeProcess.Call(uintptr(process)); status != 0 {
+		return fmt.Errorf("NtResumeProcess(pid=%d): NTSTATUS 0x%08x", pid, uint32(status))
+	}
+	return nil
+}
+
+func resumeSuspendedProcessThreads(pid int) error {
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
 	if err != nil {
 		return fmt.Errorf("CreateToolhelp32Snapshot: %w", err)

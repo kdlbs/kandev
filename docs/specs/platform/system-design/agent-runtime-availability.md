@@ -81,7 +81,10 @@ An adopted endpoint can recover its connection without spawning a new process wh
 Persist or reuse an owner-scoped process identity record for controlled child cleanup.
 Identify installation, execution, runtime epoch, OS process birth identity, and process group/job where supported.
 A PID or port alone cannot authorize termination. Revalidate identity at the kill boundary.
-Windows keeps the existing suspended-start Job Object path.
+Windows keeps the existing suspended-start Job Object path. The launcher names that kill-on-close job `Local\kandev-agentctl-<uuid>`, records the name in the agentctl process identity, and passes it to the child in `KANDEV_INTERNAL_WINDOWS_JOB_NAME` (Windows launches only; any inherited copy is removed). At startup agentctl takes the name and removes the variable from its environment before it starts any process, so agents, scripts, and a nested agentctl never inherit the outer job name; agentctl records the taken name in its own identity only after `IsProcessInJob` confirms membership.
+The original server counts as gone when `Inspect` reports `StateExited` (the PID no longer opens, or the process has an exit time) or `StateReused` (the PID now belongs to a process with a different creation time). Then `OwnedSessionTerminated` opens the named job and reports termination when it has no active process or no longer exists; `TerminateOwnedSession` terminates the remaining job members and waits. A reused PID does not weaken this proof, because the named job contains only the original server and its descendants. A live owner, unknown state, legacy identity without a job name, foreign name, or unreadable job stays unverified (AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.7).
+
+The job lives in the `Local\` namespace of the Windows session that started agentctl. The proof assumes the backend that reads the identity runs in that same Windows session, as the launcher and its restarted backend do. A reader in another session (for example a backend moved to a service in session 0) would get `ERROR_FILE_NOT_FOUND` for a live job and report termination; Kandev does not support moving a backend between Windows sessions with live runtimes.
 Linux retains parent-death handling and verifies remaining owned children; do not assume SIGTERM killed every descendant.
 macOS/BSD needs explicit owned-process-group containment after confirmed server death.
 If evidence is absent, preserve the process and block the affected session rather than killing an unrelated process.
@@ -113,6 +116,15 @@ Five minutes of healthy availability resets the start budget. Successful publica
 At exhaustion, publish unavailable. An authorized explicit retry starts a new bounded episode.
 Duplicate retry requests join the existing episode; they do not reset its budget.
 Initial backend startup uses existing startup failure semantics.
+
+Candidate provisioning uses a bounded attempt context for health checks,
+authentication, adoption and owner-record persistence. Ownership renewal for
+both fresh and adopted servers, and monitoring of an adopted server, use the
+backend lifetime context. Returning from a replacement attempt cancels only
+its provisioning work. The runtime binding retains explicit cleanup for the
+renewal loop and monitor: abort, retirement and backend shutdown stop those
+resources even while the backend lifetime context remains live. Startup
+defaults the lifetime context to its existing launch context.
 
 ## Session recovery
 

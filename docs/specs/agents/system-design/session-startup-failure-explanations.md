@@ -2,9 +2,10 @@
 status: current
 system: agents
 created: 2026-09-30
-updated: 2026-10-06
+updated: 2026-11-29
 requirements:
   - REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006
+  - REQ-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001
 owners:
   - Kandev
 ---
@@ -26,12 +27,17 @@ and contribution admission. There is one recovery system and one active owner.
 | .30-.31 | Empty-turn feedback |
 | .32-.33 | Recovery success and history |
 | .34 | Desktop and phone composition |
+| UNKNOWN-BOOTSTRAP-CLASS-001.1-.4 | Unknown bootstrap classes |
 
 The [implementation package](../../../plans/session-startup-failure-explanations/plan.md)
 records the implementation sequence and verification results. This design
 documents the delivered behavior and remains the authority for its boundaries.
 
 ## Verified baseline and failure path
+
+[Session setting semantics](session-setting-semantics.md) adds proposed thinking-specific
+causes for qualified Pi sessions. Existing historical permission causes retain
+their stored meaning; the extension does not weaken permission confirmation.
 
 The planning checkout starts at `ff917a370ac9127fee6f8d7cee80b6b7b9b6175b`.
 `git merge-base --is-ancestor fa729f2d7653f4480c107c6a6d50a5452eb3dd0e HEAD`
@@ -97,6 +103,15 @@ cases within that code. Existing timeout, authentication, and cancellation
 handling retains its precedence. Context cancellation and terminal-session
 sentinels remain outside bootstrap error conversion; a deadline must retain
 its timeout meaning instead of being relabelled an application rejection.
+Fail-closed model branches return caller cancellation, deadlines, and errors
+wrapping `agentctl.ErrAgentStreamNotConnected` unchanged. These errors retain
+transport/context identity rather than acquiring model application evidence.
+Do not reuse session/load's transport phrase matcher here: provider replies may
+mention a closed connection, and the ACP SDK also flattens some local write
+failures into the same `RequestError` envelope as a provider reply. Opaque ACP
+errors remain model application failures until their origin can be attested.
+The generic bootstrap cause therefore covers proven host-stream loss; this
+change does not claim to distinguish all remote ACP transport failures.
 
 Produce typed evidence at the decision branch. Keep `Cause` for `errors.Is` and
 `errors.As`; no persistence consumer uses its `Error()` as user detail.
@@ -188,6 +203,41 @@ must retain all optional fields. Extend frontend `AgentErrorCause`,
 `readAgentErrorCauses`, active-error adapters, history metadata parsing, and
 hydration/store merges. A partial event omitting cause fields cannot erase a
 newer accepted snapshot. Unknown fields are ignored, not trusted.
+
+## Unknown bootstrap classes
+
+A failure without an allowlisted code used to persist `cause=unknown` with the
+generic detail, so a failed session never said why the agent did not start.
+`ClassifyUnknownBootstrapError` in `lifecycle/bootstrap_failure.go` derives a
+bounded class for unwrapped start and resume errors, including admission errors
+that return before the start wrapper:
+
+| Class | Evidence |
+| --- | --- |
+| `agentctl_start_rejected` | `agentctl.StartRejectedError` from a non-success start response |
+| `agentctl_unreachable` | A typed request transport error from the agentctl client |
+| `passthrough_cli_unavailable` | The passthrough CLI sentinel |
+| `remote_initial_prompt_uncertain` | The remote initial prompt sentinel |
+| `unclassified` | Anything else |
+
+The agentctl client wraps request transport failures in
+`AgentctlTransportError`. `WaitForReady` retains the latest probe failure and
+returns its typed transport evidence when the readiness window expires. An
+unhealthy HTTP response remains a readiness timeout. A caller cancellation or
+deadline remains the caller error. Other provider and plugin network errors do
+not become agentctl transport evidence.
+
+The executor projection writes `cause=<class>` and copies the bounded class to
+the existing unknown cause's `reason`. The Go and TypeScript normalizers accept
+only these five values for unknown start or resume causes. Existing
+`SessionErrorDetails` formats this reason in both active recovery and historical
+recovery entries, and uses the same safe text for display and copy. This avoids
+parsing redacted free text or weakening the detail sanitizer.
+
+Only `agentctl_start_rejected` adds a summary detail: its HTTP status and, when
+present, a recognized fixed server request reason. Unclassified agentctl text
+stays in backend logs. Other wrapped errors keep the generic detail. The cause
+code, message, recovery actions, and log text are unchanged.
 
 ## Correlation and visible explanations
 

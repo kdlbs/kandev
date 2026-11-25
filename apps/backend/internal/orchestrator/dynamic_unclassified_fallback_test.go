@@ -21,6 +21,149 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+func TestKeywordObservationHistoryBoundaries(t *testing.T) {
+	svc := &Service{config: ServiceConfig{ProviderKeywordContext: true}}
+	data := watcher.AgentEventData{SessionID: "keyword-session", AgentExecutionID: "execution", PromptGeneration: 1,
+		ExecutionProfileID: "candidate", ProviderError: &streams.ProviderError{Message: "Error: capacity busy"}}
+	c := routingerr.KeywordContext{PathID: "path", ModelID: "model"}
+	svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+	for repeat := 0; repeat < 2; repeat++ {
+		if got := svc.observeKeywordFailure(data, c, "capacity"); got.ConsecutiveFailures != 1 {
+			t.Fatalf("duplicate event incremented count: %+v", got)
+		}
+	}
+	data.PromptGeneration = 2
+	svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+	if got := svc.observeKeywordFailure(data, c, "capacity"); got.ConsecutiveFailures != 2 {
+		t.Fatalf("next attempt lost consecutive history: %+v", got)
+	}
+	stale := data
+	stale.PromptGeneration = 1
+	if got := svc.observeKeywordFailure(stale, c, "capacity"); got.ConsecutiveFailures != 0 {
+		t.Fatal("stale generation changed observation context")
+	}
+	data.PromptGeneration = 3
+	svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+	if got := svc.observeKeywordFailure(data, c, "limit"); got.ConsecutiveFailures != 1 {
+		t.Fatal("different semantic group inherited capacity streak")
+	}
+	data.ExecutionProfileID, c.PathID = "other-candidate", "other-path"
+	for generation := uint64(4); generation <= 25; generation++ {
+		data.PromptGeneration = generation
+		svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, generation, true)
+		got := svc.observeKeywordFailure(data, c, "capacity")
+		if generation == 4 && (got.ConsecutiveFailures != 1 || got.OtherPaths != 1 || got.OtherModels != 0) {
+			t.Fatalf("cross-path observation conflated with repeated candidate: %+v", got)
+		}
+	}
+	attempt, _ := svc.promptAttemptForSession(data.SessionID)
+	if len(attempt.keywordHistory) != 16 {
+		t.Fatalf("history length=%d, want bounded16", len(attempt.keywordHistory))
+	}
+	copyHistory := svc.previousKeywordHistory(data.SessionID)
+	copyHistory[0].candidate = "mutated"
+	if attempt.keywordHistory[0].candidate == "mutated" {
+		t.Fatal("history snapshot aliases live attempt")
+	}
+	attempt.effect = true
+	if got := svc.previousKeywordHistory(data.SessionID); got != nil {
+		t.Fatal("effectful attempt retained replay observation history")
+	}
+	attempt.effect, svc.config.ProviderKeywordContext = false, false
+	if got := svc.previousKeywordHistory(data.SessionID); got != nil {
+		t.Fatal("OFF retained keyword history")
+	}
+}
+
+func TestKeywordHistorySurvivesPromptEvidenceCleanup(t *testing.T) {
+	svc := &Service{config: ServiceConfig{ProviderKeywordContext: true}}
+	data := watcher.AgentEventData{
+		SessionID: "keyword-cleanup-session", AgentExecutionID: "execution",
+		PromptGeneration: 1, ExecutionProfileID: "candidate",
+		ProviderError: &streams.ProviderError{Message: "Error: capacity busy"},
+	}
+	c := routingerr.KeywordContext{PathID: "path", ModelID: "model"}
+	svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+	if got := svc.observeKeywordFailure(data, c, "capacity"); got.ConsecutiveFailures != 1 {
+		t.Fatalf("first failure count=%d, want 1", got.ConsecutiveFailures)
+	}
+	svc.clearPromptAttemptEvidence(data.SessionID, data.AgentExecutionID, data.PromptGeneration)
+	if _, ok := svc.promptAttemptForSession(data.SessionID); ok {
+		t.Fatal("terminal cleanup retained prompt authorization evidence")
+	}
+
+	data.PromptGeneration = 2
+	svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+	if history := svc.previousKeywordHistory(data.SessionID); len(history) != 1 {
+		t.Fatalf("successor history length=%d, want 1", len(history))
+	}
+	if got := svc.observeKeywordFailure(data, c, "capacity"); got.ConsecutiveFailures != 2 {
+		t.Fatalf("successor failure count=%d, want 2", got.ConsecutiveFailures)
+	}
+}
+
+func TestKeywordHistoryClearsAfterOutputOrEffect(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		output bool
+		effect bool
+	}{
+		{name: "output", output: true},
+		{name: "effect", effect: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &Service{config: ServiceConfig{ProviderKeywordContext: true}}
+			data := watcher.AgentEventData{
+				SessionID: "keyword-output-session", AgentExecutionID: "execution",
+				PromptGeneration: 1, ExecutionProfileID: "candidate",
+				ProviderError: &streams.ProviderError{Message: "Error: capacity busy"},
+			}
+			c := routingerr.KeywordContext{PathID: "path", ModelID: "model"}
+			svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+			svc.observeKeywordFailure(data, c, "capacity")
+			svc.clearPromptAttemptEvidence(data.SessionID, data.AgentExecutionID, data.PromptGeneration)
+
+			data.PromptGeneration = 2
+			svc.beginPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, true)
+			svc.observePromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration, tc.output, tc.effect)
+			svc.keywordFailureHistoryMu.Lock()
+			remaining := len(svc.keywordFailureHistory[data.SessionID])
+			svc.keywordFailureHistoryMu.Unlock()
+			if remaining != 0 {
+				t.Fatalf("history after %s remains stored with %d entries", tc.name, remaining)
+			}
+			if history := svc.previousKeywordHistory(data.SessionID); len(history) != 0 {
+				t.Fatalf("history after %s = %+v, want empty", tc.name, history)
+			}
+		})
+	}
+}
+
+func TestConsecutiveKeywordCountIdentityBoundaries(t *testing.T) {
+	current := keywordObservation{group: "capacity", candidate: "candidate", text: "diagnostic", path: "path", model: "model"}
+	for _, change := range []string{"group", "candidate", "text", "path", "model"} {
+		previous := current
+		switch change {
+		case "group":
+			previous.group = "limit"
+		case "candidate":
+			previous.candidate = "other"
+		case "text":
+			previous.text = "other"
+		case "path":
+			previous.path = "other"
+		case "model":
+			previous.model = "other"
+		}
+		if got := consecutiveKeywordCount([]keywordObservation{current, previous, current}, current); got != 1 {
+			t.Fatalf("%s boundary retained older nonconsecutive failures: %d", change, got)
+		}
+	}
+	if got := consecutiveKeywordCount(nil, current); got != 0 {
+		t.Fatalf("empty history count=%d", got)
+	}
+}
+
 func TestUnclassifiedFallbackEvidenceAdmission(t *testing.T) {
 	ctx := context.Background()
 	const (
@@ -98,6 +241,53 @@ func TestUnclassifiedFallbackEvidenceAdmission(t *testing.T) {
 	}
 	if decision.ExecutionProfileID != "candidate-a" {
 		t.Fatalf("pre-threshold candidate = %q, want candidate-a", decision.ExecutionProfileID)
+	}
+}
+
+// @covers AC-AGENTS-PROVIDER-ERROR-SIGNATURES-001.7
+func TestNamedProviderFailureExactConsumerBoundary(t *testing.T) {
+	for _, message := range []string{
+		"Error: maximum context length is 8192 tokens",
+		"Error: The tool definitions or tool call payload were rejected (invalid_tools)",
+	} {
+		for _, tc := range []struct {
+			name   string
+			change func(*watcher.AgentEventData)
+		}{
+			{"complete pre-result", nil},
+			{"ordinary failure", func(d *watcher.AgentEventData) { d.DynamicRouteAttempt = false }},
+			{"unknown evidence", func(d *watcher.AgentEventData) { d.EvidenceKnown = false }},
+			{"output observed", func(d *watcher.AgentEventData) { d.OutputObserved = true }},
+			{"effect observed", func(d *watcher.AgentEventData) { d.EffectObserved = true }},
+			{"incomplete diagnostic", func(d *watcher.AgentEventData) { d.ProviderError.DiagnosticIdentityComplete = false }},
+			{"missing diagnostic source", func(d *watcher.AgentEventData) { d.ProviderError.Source = "" }},
+		} {
+			t.Run(message+"/"+tc.name, func(t *testing.T) {
+				data := watcher.AgentEventData{
+					TaskID: "context-task", SessionID: "context-session", OwnerKind: "task",
+					AgentID: "catalogue-provider", AgentExecutionID: "context-execution", PromptGeneration: 7,
+					DynamicRouteAttempt: true, EvidenceKnown: true, ErrorMessage: message,
+					ProviderError: &streams.ProviderError{
+						Source: streams.ProviderErrorSourceACPPrompt, ProviderID: "catalogue-provider",
+						Message: message, DiagnosticIdentityComplete: true, OccurredAt: time.Now().UTC(),
+					},
+				}
+				if tc.change != nil {
+					tc.change(&data)
+				}
+				got := classifyKanbanFailure(data)
+				want := routingerr.CodeAgentRuntime
+				if tc.change == nil {
+					want = routingerr.CodeUnknownProvider
+					if got.Class != routingerr.ClassUnclassified {
+						t.Fatalf("exact consumer class = %s", got.Class)
+					}
+				}
+				if got.Code != want || got.FallbackAllowed || got.AutoRetryable {
+					t.Fatalf("classification = %+v, want %s without global replay permission", got, want)
+				}
+			})
+		}
 	}
 }
 
