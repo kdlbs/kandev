@@ -209,7 +209,12 @@ test.describe("Background work viewer", () => {
       ws,
     );
 
-    await openBackgroundWorkFromPanelMenu(testPage);
+    await testPage.getByTestId("dockview-add-panel-btn").first().press("Enter");
+    const menuItem = testPage.getByTestId("add-panel-background-work");
+    await expect(menuItem).toBeVisible();
+    await testPage.keyboard.type("background");
+    await expect(menuItem).toBeFocused();
+    await testPage.keyboard.press("Enter");
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
       "active",
@@ -218,8 +223,13 @@ test.describe("Background work viewer", () => {
     await expect(testPage.getByTestId(`background-workload-card-${COMPLETED_ID}`)).toBeVisible();
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
 
-    const row = testPage.getByTestId(`background-workload-card-${UNKNOWN_ID}`);
-    await row.getByRole("button").press("Enter");
+    const row = testPage.getByTestId(`background-workload-card-${UNKNOWN_ID}`).getByRole("button");
+    for (let tabsRemaining = 25; tabsRemaining > 0; tabsRemaining--) {
+      if (await row.evaluate((element) => element.matches(":focus"))) break;
+      await testPage.keyboard.press("Tab");
+    }
+    await expect(row).toBeFocused();
+    await testPage.keyboard.press("Enter");
     const detail = testPage.getByTestId(`background-work-detail-${UNKNOWN_ID}`);
     await expect(detail).toBeVisible();
     await expect(testPage.getByTestId("background-work-detail-command")).toContainText(
