@@ -48,6 +48,28 @@ type httpTaskTransferResponse struct {
 	Receipt *models.TaskTransferReceipt `json:"receipt"`
 }
 
+type httpTaskTransferCompatibilityResponse struct {
+	CompatibleStepIDsByWorkflow map[string][]string `json:"compatible_step_ids_by_workflow"`
+}
+
+// httpTaskTransferCompatibility lists the destination steps whose saved
+// settings match the task's current step. It is advisory; a transfer
+// revalidates at commit.
+func (h *TaskHandlers) httpTaskTransferCompatibility(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	workspaceID := c.Query("workspace_id")
+	if workspaceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{dependencyKeyError: taskTransferErrorInvalid})
+		return
+	}
+	compatible, err := h.service.TaskTransferCompatibleSteps(c.Request.Context(), c.Param("id"), workspaceID)
+	if err != nil {
+		h.writeHTTPTaskTransferError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, httpTaskTransferCompatibilityResponse{CompatibleStepIDsByWorkflow: compatible})
+}
+
 // httpTransferTask exposes the audited cross-workspace transfer command to a
 // human Web caller. It never patches placement or composes same-workspace moves.
 func (h *TaskHandlers) httpTransferTask(c *gin.Context) {

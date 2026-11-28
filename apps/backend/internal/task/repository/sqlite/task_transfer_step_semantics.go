@@ -2,11 +2,14 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
@@ -14,6 +17,90 @@ import (
 // referenced step's name, so template copies that mint new step IDs compare
 // equal.
 const transferStepReferencePrefix = "step-name:"
+
+// TaskTransferCompatibleSteps lists, for each workflow of the destination
+// workspace that has steps, the steps whose lane semantics equal the task's
+// current lane, in workflow order. The result is advisory: TransferTask
+// revalidates equivalence under its own locks.
+func (r *Repository) TaskTransferCompatibleSteps(
+	ctx context.Context, taskID, destinationWorkspaceID string,
+) (map[string][]string, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var sourceStepID string
+	if err := tx.GetContext(ctx, &sourceStepID, r.db.Rebind(`SELECT workflow_step_id FROM tasks WHERE id = ?`), taskID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, repoerrors.ErrTaskNotFound
+		}
+		return nil, err
+	}
+	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID)
+	if err != nil {
+		return nil, err
+	}
+	var steps []struct {
+		ID         string `db:"id"`
+		WorkflowID string `db:"workflow_id"`
+	}
+	if err := tx.SelectContext(ctx, &steps, r.db.Rebind(`
+		SELECT s.id, s.workflow_id FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id
+		WHERE w.workspace_id = ? ORDER BY s.workflow_id, s.position, s.id`), destinationWorkspaceID); err != nil {
+		return nil, err
+	}
+	compatible := make(map[string][]string)
+	for _, step := range steps {
+		if _, seen := compatible[step.WorkflowID]; !seen {
+			compatible[step.WorkflowID] = []string{}
+		}
+		destination, err := r.readTransferStepSemantics(ctx, tx, step.ID)
+		if err != nil {
+			return nil, err
+		}
+		if destination != source {
+			continue
+		}
+		equal, err := r.transferStepParticipantsEquivalent(ctx, tx, sourceStepID, step.ID)
+		if err != nil {
+			return nil, err
+		}
+		if equal {
+			compatible[step.WorkflowID] = append(compatible[step.WorkflowID], step.ID)
+		}
+	}
+	return compatible, nil
+}
+
+// readTransferStepSemantics reads the lane settings that transfer equivalence
+// compares, with workflow-local step references normalized.
+func (r *Repository) readTransferStepSemantics(
+	ctx context.Context, tx *sqlx.Tx, stepID string,
+) (transferStepSemantics, error) {
+	var step transferStepSemantics
+	err := tx.GetContext(ctx, &step, r.db.Rebind(`
+		SELECT COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
+			COALESCE(s.events, '') AS events,
+			COALESCE(NULLIF(s.agent_profile_id, ''), w.agent_profile_id, '') AS effective_agent_profile_id,
+			COALESCE(s.stage_type, 'custom') AS stage_type,
+			COALESCE((SELECT p.name FROM workflow_steps p WHERE p.id = s.pull_from_step_id), '') AS pull_from_name,
+			COALESCE(s.allow_manual_move, 1) AS allow_manual_move, COALESCE(s.is_start_step, 0) AS is_start_step,
+			COALESCE(s.auto_archive_after_hours, 0) AS auto_archive_after_hours,
+			COALESCE(s.auto_advance_requires_signal, 0) AS auto_advance_requires_signal,
+			COALESCE(s.cancel_triggers_turn_complete, 0) AS cancel_triggers_turn_complete,
+			COALESCE(s.wip_limit, 0) AS wip_limit,
+			COALESCE(s.profile_session_start_policy, 'reuse') AS profile_session_start_policy,
+			COALESCE(s.profile_session_end_policy, 'park') AS profile_session_end_policy,
+			COALESCE(s.disable_unclassified_fallback, 0) AS disable_unclassified_fallback,
+			COALESCE(s.complete_task_on_enter, 0) AS complete_task_on_enter,
+			COALESCE(s.session_target, '') AS session_target
+		FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id WHERE s.id = ?`), stepID)
+	if err != nil {
+		return step, taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "lane unavailable")
+	}
+	return step, r.normalizeTransferStepReferences(ctx, tx, stepID, &step)
+}
 
 // normalizeTransferStepReferences rewrites workflow-local step IDs in events
 // and the session target to step names, and collapses every unset session

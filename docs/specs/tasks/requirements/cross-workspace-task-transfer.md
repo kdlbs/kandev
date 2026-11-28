@@ -168,9 +168,11 @@ phone task actions.
   selection shall not offer a workspace transfer.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-004.2:** The workspace form shall show the
   task's current placement and let the user choose a different accessible
-  workspace, a visible workflow in it, and a step in that workflow. A selector
-  offering exactly one option shall pre-select it: the workspace when the form
-  opens, and each next selector after the previous choice loads its options.
+  workspace, a visible workflow in it, and a step in that workflow. Steps whose
+  saved settings do not match the current step, and workflows with no such
+  step, shall be shown disabled. A selector left with exactly one selectable
+  option shall pre-select it: the workspace when the form opens, and each next
+  selector after the previous choice loads its options.
   Steps shall follow workflow order, including personally hidden steps.
   Changing a workspace shall clear the workflow and step; changing a workflow
   shall clear the step. Browsing choices shall not switch the active workspace

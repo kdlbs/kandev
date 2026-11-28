@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   listWorkflows: vi.fn(),
   fetchWorkflowSnapshot: vi.fn(),
   transferTask: vi.fn(),
+  fetchTaskTransferCompatibility: vi.fn(),
 }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -104,6 +105,8 @@ beforeEach(() => {
     },
   });
   api.fetchTask.mockResolvedValue(task);
+  // An unavailable advisory read greys nothing out; the server still decides.
+  api.fetchTaskTransferCompatibility.mockRejectedValue(new Error("unavailable"));
   api.fetchWorkflowSnapshot.mockImplementation(async (id: string) => snapshotFor(id));
   api.listWorkflows.mockImplementation(async (workspaceId: string) => ({
     workflows: [{ id: `wf-${workspaceId.slice(3)}`, workspace_id: workspaceId, name: "Flow" }],

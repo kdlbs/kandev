@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   fetchTask: vi.fn(),
   listWorkflows: vi.fn(),
   fetchWorkflowSnapshot: vi.fn(),
+  fetchTaskTransferCompatibility: vi.fn(),
 }));
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -52,6 +53,12 @@ function render() {
   );
 }
 
+function compatibleSteps(byWorkflow: Record<string, string[]>) {
+  api.fetchTaskTransferCompatibility.mockResolvedValue({
+    compatible_step_ids_by_workflow: byWorkflow,
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   window.sessionStorage.clear();
@@ -68,6 +75,11 @@ beforeEach(() => {
     steps: [step(`${workflowId}-first`, 0), step(`${workflowId}-later`, 1)],
     tasks: [],
   }));
+  compatibleSteps({
+    "wf-b": ["wf-b-first", "wf-b-later"],
+    "wf-b2": ["wf-b2-first", "wf-b2-later"],
+    "wf-c": ["wf-c-first", "wf-c-later"],
+  });
 });
 
 describe("single-option pre-selection", () => {
@@ -78,6 +90,7 @@ describe("single-option pre-selection", () => {
       steps: [step(`${workflowId}-only`, 0)],
       tasks: [],
     }));
+    compatibleSteps({ "wf-c": ["wf-c-only"] });
     const hook = render();
     await waitFor(() => expect(hook.result.current.selectedStepId).toBe("wf-c-only"));
     expect(hook.result.current.selectedWorkspaceId).toBe("ws-c");
@@ -98,5 +111,47 @@ describe("single-option pre-selection", () => {
     act(() => hook.result.current.changeWorkspace("ws-b"));
     await waitFor(() => expect(hook.result.current.workflows).toHaveLength(2));
     expect(hook.result.current.selectedWorkflowId).toBe("");
+  });
+});
+
+describe("compatibility greying", () => {
+  it("greys out incompatible steps and pre-selects the only compatible one", async () => {
+    compatibleSteps({ "wf-c": ["wf-c-later"] });
+    const hook = render();
+    await waitFor(() => expect(hook.result.current.taskStatus).toBe("success"));
+    act(() => hook.result.current.changeWorkspace("ws-c"));
+    await waitFor(() => expect(hook.result.current.selectedStepId).toBe("wf-c-later"));
+    expect([...hook.result.current.incompatibleStepIds]).toEqual(["wf-c-first"]);
+    expect(api.fetchTaskTransferCompatibility).toHaveBeenCalledWith("task-1", "ws-c");
+  });
+
+  it("greys out workflows without a compatible step and pre-selects the only one left", async () => {
+    compatibleSteps({ "wf-b": [], "wf-b2": ["wf-b2-first"] });
+    const hook = render();
+    await waitFor(() => expect(hook.result.current.taskStatus).toBe("success"));
+    act(() => hook.result.current.changeWorkspace("ws-b"));
+    await waitFor(() => expect(hook.result.current.selectedWorkflowId).toBe("wf-b2"));
+    expect([...hook.result.current.incompatibleWorkflowIds]).toEqual(["wf-b"]);
+    await waitFor(() => expect(hook.result.current.selectedStepId).toBe("wf-b2-first"));
+  });
+
+  it("reports a workspace with no compatible workflow and selects nothing", async () => {
+    compatibleSteps({ "wf-c": [] });
+    const hook = render();
+    await waitFor(() => expect(hook.result.current.taskStatus).toBe("success"));
+    act(() => hook.result.current.changeWorkspace("ws-c"));
+    await waitFor(() => expect(hook.result.current.noCompatibleWorkflow).toBe(true));
+    expect(hook.result.current.selectedWorkflowId).toBe("");
+  });
+
+  it("keeps every option selectable when the advisory read fails", async () => {
+    api.fetchTaskTransferCompatibility.mockRejectedValue(new Error("unavailable"));
+    const hook = render();
+    await waitFor(() => expect(hook.result.current.taskStatus).toBe("success"));
+    act(() => hook.result.current.changeWorkspace("ws-c"));
+    await waitFor(() => expect(hook.result.current.selectedWorkflowId).toBe("wf-c"));
+    await waitFor(() => expect(hook.result.current.stepsStatus).toBe("success"));
+    expect(hook.result.current.incompatibleStepIds.size).toBe(0);
+    expect(hook.result.current.selectedStepId).toBe("");
   });
 });

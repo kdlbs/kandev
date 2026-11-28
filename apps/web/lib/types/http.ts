@@ -958,6 +958,15 @@ export type TaskTransferRequest = {
   idempotency_key: string;
 };
 
+/**
+ * Response of `GET /api/v1/tasks/:id/transfer-compatibility`: per destination
+ * workflow that has steps, the step IDs whose saved settings match the task's
+ * current step. Advisory; the transfer revalidates at commit.
+ */
+export type TaskTransferCompatibility = {
+  compatible_step_ids_by_workflow: Record<string, string[]>;
+};
+
 /** The committed operation result; not necessarily the task's latest placement. */
 export type TaskTransferReceipt = {
   operation_id: string;

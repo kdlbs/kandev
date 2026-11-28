@@ -19,6 +19,7 @@ import type {
   MoveTaskResponse,
   ReorderBand,
   ReorderStepTasksResponse,
+  TaskTransferCompatibility,
   TaskTransferReceipt,
   TaskTransferRequest,
 } from "@/lib/types/http";
@@ -508,6 +509,19 @@ export async function transferTask(
     cache: "no-store",
     init: { method: "POST", body: JSON.stringify(body), ...(options?.init ?? {}) },
   });
+}
+
+/** Destination steps whose saved settings match the task's current step; advisory. */
+export async function fetchTaskTransferCompatibility(
+  taskId: string,
+  workspaceId: string,
+  options?: ApiRequestOptions,
+): Promise<TaskTransferCompatibility> {
+  const query = new URLSearchParams({ workspace_id: workspaceId });
+  return fetchJson<TaskTransferCompatibility>(
+    `/api/v1/tasks/${taskId}/transfer-compatibility?${query.toString()}`,
+    { ...options, cache: "no-store" },
+  );
 }
 
 export async function previewWorkflowMove(

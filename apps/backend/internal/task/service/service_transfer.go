@@ -31,6 +31,44 @@ type taskTransferPrecheckRepository interface {
 	TaskTransferPrecheck(context.Context, models.TaskTransferCommand) (*models.TaskTransferReceipt, error)
 }
 
+type taskTransferCompatibilityRepository interface {
+	TaskTransferCompatibleSteps(context.Context, string, string) (map[string][]string, error)
+}
+
+// TaskTransferCompatibleSteps lists, per destination workflow, the steps whose
+// lane settings match the task's current lane. It needs the same access as a
+// transfer and is advisory: TransferTask revalidates at commit.
+func (s *Service) TaskTransferCompatibleSteps(
+	ctx context.Context, taskID, destinationWorkspaceID string,
+) (map[string][]string, error) {
+	repository, ok := s.tasks.(taskTransferCompatibilityRepository)
+	if !ok {
+		return nil, fmt.Errorf("task transfer compatibility repository is unavailable")
+	}
+	if err := s.authorizeTaskScope(ctx, taskID, authz.ScopeTaskWrite); err != nil {
+		return nil, err
+	}
+	if err := s.AuthorizeWorkspaceScope(ctx, destinationWorkspaceID, authz.ScopeTaskWrite); err != nil {
+		return nil, err
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	source, err := s.workspaces.GetWorkspace(ctx, task.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	destination, err := s.workspaces.GetWorkspace(ctx, destinationWorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if source.OwnerID != destination.OwnerID {
+		return nil, repoerrors.ErrWorkspaceNotFound
+	}
+	return repository.TaskTransferCompatibleSteps(ctx, taskID, destinationWorkspaceID)
+}
+
 // TransferTask preserves one task identity while atomically rebinding its
 // workspace, workflow, and semantically equivalent lane. The caller needs
 // task.write in the task's current workspace and in the destination, checked

@@ -298,18 +298,28 @@ selected-workspace workflows through `listWorkflows`. Load steps with
 `fetchWorkflowSnapshot`, following `use-change-workflow-data.ts` request
 generation guards. Reads live in domain hooks, not component effects.
 Exclude the source workspace and hidden workflows. Include personally hidden
-steps in workflow order. A selector that offers exactly one option and has no
+steps in workflow order. After a workspace is chosen, read
+`GET /api/v1/tasks/:id/transfer-compatibility?workspace_id=` (same access and
+same-owner rule as the transfer; `compatible_step_ids_by_workflow` per
+workflow that has steps). The repository evaluates it with the same
+lane-equivalence reads the transfer uses, so TypeScript never mirrors the
+rules. Steps outside the list and workflows with no listed step are disabled
+with a reason; when every workflow is disabled the form says so. A failed
+read disables nothing. The read is advisory: the transfer revalidates at
+commit and its rejection outcomes still apply.
+
+A selector whose selectable options settle to exactly one and that has no
 choice yet pre-selects it: the workspace when the form opens, the workflow once
-the chosen workspace's catalog loads, and the step once the chosen workflow's
-steps load. A frozen operation keeps its recorded choices. Empty lists,
-failed reads with retry, and loading each disable submission appropriately.
-Late workspace-A/workflow-A responses cannot replace workspace-B choices.
-Never call `setActiveWorkspace` merely to browse destination catalogs.
+the chosen workspace's catalog and compatibility are read, and the step once
+the chosen workflow's steps are read. A frozen operation keeps its recorded
+choices. Empty lists, failed reads with retry, and loading each disable
+submission appropriately. Late workspace-A/workflow-A responses cannot replace
+workspace-B choices. Never call `setActiveWorkspace` merely to browse
+destination catalogs.
 
 Show current placement, then Workspace, Workflow, and Step selectors, a short
 preservation/compatibility notice, any submit error, and Cancel/Move actions.
-Do not add a new eligibility-preview endpoint or mirror SQL equivalence rules
-in TypeScript. The server is authoritative and revalidates at commit.
+The server is authoritative and revalidates at commit.
 All copy uses `t()`/`Trans` in English and six shipped translations; generate
 the Traditional Chinese pair through the existing locale script.
 

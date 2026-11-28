@@ -197,10 +197,12 @@ The read needs the same workspace access as opening the task; an unknown or inac
 Choose **Move to** > **Different workspace...** for one task. The form shows the
 task's current workspace, workflow, and step. Choose a destination workspace,
 then a workflow, then a step; changing a workspace clears the workflow and step,
-and changing a workflow clears the step. A list with only one option is filled
-in for you, so with a single other workspace the form opens with it selected.
-Browsing destinations does not switch your active workspace. On a phone, the
-form opens in a bottom drawer.
+and changing a workflow clears the step. Steps whose settings differ from the
+current step are greyed out, and so are workflows with no such step. A list
+left with only one option you can pick is filled in for you, so with a single
+other workspace the form opens with it selected. Browsing destinations does
+not switch your active workspace. On a phone, the form opens in a bottom
+drawer.
 
 The same task moves with its history, plan, sessions, repositories, and pull
 requests, including an agent turn that is still running. A workspace move does

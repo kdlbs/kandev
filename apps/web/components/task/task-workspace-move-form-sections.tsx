@@ -114,12 +114,18 @@ export function WorkspaceMoveCurrentPlacement({ state, isTouchSurface }: Section
   );
 }
 
-function stepOptions(steps: readonly WorkflowStepDTO[]): ComboboxOption[] {
+function stepOptions(
+  steps: readonly WorkflowStepDTO[],
+  incompatible: ReadonlySet<string>,
+  disabledReason: string,
+): ComboboxOption[] {
   return steps.map((step) => {
     const color = parseWorkflowStepColor(step.color);
     return {
       value: step.id,
       label: step.name,
+      disabled: incompatible.has(step.id),
+      disabledReason,
       renderLabel: () => (
         <span className="flex min-w-0 items-center gap-2">
           <span
@@ -202,7 +208,12 @@ function WorkflowPicker({ state, isTouchSurface, id }: PickerProps) {
   return (
     <Field label={t("task:workspaceMoveWorkflowLabel")} isTouchSurface={isTouchSurface}>
       <Combobox
-        options={state.workflows.map((workflow) => ({ value: workflow.id, label: workflow.name }))}
+        options={state.workflows.map((workflow) => ({
+          value: workflow.id,
+          label: workflow.name,
+          disabled: state.incompatibleWorkflowIds.has(workflow.id),
+          disabledReason: t("task:workspaceMoveWorkflowNoMatchingStep"),
+        }))}
         value={state.selectedWorkflowId}
         onValueChange={state.changeWorkflow}
         ariaLabel={t("task:workspaceMoveWorkflowLabel")}
@@ -217,6 +228,15 @@ function WorkflowPicker({ state, isTouchSurface, id }: PickerProps) {
         testId="workspace-move-workflow"
         popoverPortal
       />
+      {state.noCompatibleWorkflow && (
+        <p
+          role="status"
+          className="text-sm text-muted-foreground"
+          data-testid="workspace-move-no-compatible-workflow"
+        >
+          {t("task:workspaceMoveNoCompatibleWorkflows")}
+        </p>
+      )}
     </Field>
   );
 }
@@ -250,7 +270,11 @@ function StepPicker({ state, isTouchSurface, id }: PickerProps) {
   return (
     <Field label={t("task:workspaceMoveStepLabel")} isTouchSurface={isTouchSurface}>
       <Combobox
-        options={stepOptions(state.steps)}
+        options={stepOptions(
+          state.steps,
+          state.incompatibleStepIds,
+          t("task:workspaceMoveStepSettingsDiffer"),
+        )}
         value={state.selectedStepId}
         onValueChange={state.chooseStep}
         ariaLabel={t("task:workspaceMoveStepLabel")}

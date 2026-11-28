@@ -619,35 +619,11 @@ func (r *Repository) validateTransferWorkspaceRelations(
 func (r *Repository) transferStepsEquivalent(
 	ctx context.Context, tx *sqlx.Tx, sourceStepID, destinationStepID string,
 ) (bool, transferStepSemantics, error) {
-	read := func(stepID string) (transferStepSemantics, error) {
-		var step transferStepSemantics
-		err := tx.GetContext(ctx, &step, r.db.Rebind(`
-			SELECT COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
-				COALESCE(s.events, '') AS events,
-				COALESCE(NULLIF(s.agent_profile_id, ''), w.agent_profile_id, '') AS effective_agent_profile_id,
-				COALESCE(s.stage_type, 'custom') AS stage_type,
-				COALESCE((SELECT p.name FROM workflow_steps p WHERE p.id = s.pull_from_step_id), '') AS pull_from_name,
-				COALESCE(s.allow_manual_move, 1) AS allow_manual_move, COALESCE(s.is_start_step, 0) AS is_start_step,
-				COALESCE(s.auto_archive_after_hours, 0) AS auto_archive_after_hours,
-				COALESCE(s.auto_advance_requires_signal, 0) AS auto_advance_requires_signal,
-				COALESCE(s.cancel_triggers_turn_complete, 0) AS cancel_triggers_turn_complete,
-				COALESCE(s.wip_limit, 0) AS wip_limit,
-				COALESCE(s.profile_session_start_policy, 'reuse') AS profile_session_start_policy,
-				COALESCE(s.profile_session_end_policy, 'park') AS profile_session_end_policy,
-				COALESCE(s.disable_unclassified_fallback, 0) AS disable_unclassified_fallback,
-				COALESCE(s.complete_task_on_enter, 0) AS complete_task_on_enter,
-				COALESCE(s.session_target, '') AS session_target
-			FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id WHERE s.id = ?`), stepID)
-		if err != nil {
-			return step, taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "lane unavailable")
-		}
-		return step, r.normalizeTransferStepReferences(ctx, tx, stepID, &step)
-	}
-	source, err := read(sourceStepID)
+	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID)
 	if err != nil {
 		return false, transferStepSemantics{}, err
 	}
-	destination, err := read(destinationStepID)
+	destination, err := r.readTransferStepSemantics(ctx, tx, destinationStepID)
 	if err != nil {
 		return false, transferStepSemantics{}, err
 	}
