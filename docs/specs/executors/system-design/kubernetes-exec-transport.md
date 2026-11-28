@@ -52,11 +52,8 @@ bound to the accepted connection:
 backend client ── 127.0.0.1 listener ── pods/exec stream ── agentctl tcp-stdio ── 127.0.0.1:<port> in the Pod
 ```
 
-The two directions end independently. Unlike containerd's CRI port-forward,
-which does not half-close and closes both directions about one second after
-either one ends
-([`portForward`](https://github.com/containerd/containerd/blob/59228e1af476a2b67cd80319e7e7249842413a05/internal/cri/server/sandbox_portforward_linux.go#L83-L125)),
-there is no drain deadline:
+The two directions end independently. The bridge half-closes its TCP write
+side and keeps relaying the response with no drain deadline:
 
 1. The backend client half-closes. Reading the accepted connection returns EOF,
    and the client-go executor closes the stream's stdin (SPDY half-close or the
@@ -103,7 +100,7 @@ probes remain for `port_forward`.
 
 ## Verification
 
-- `internal/agentctl/tcpstdio`: the real bridge half-closes on stdin EOF and
+- `internal/common/tcpstdio`: the real bridge half-closes on stdin EOF and
   delivers a delayed, chunked response in full.
 - `internal/agent/kubernetes`: the forwarder with the real bridge in process
   keeps the response after the client half-closes. `AgentctlContainer` tests

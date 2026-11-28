@@ -69,19 +69,29 @@ func ParseArgs(args []string, stderr io.Writer) (int, error) {
 // finished its request: the bridge half-closes the TCP write side so the
 // server sees EOF, and keeps copying the response until the server closes the
 // connection. There is no drain deadline, so a slow or chunked response after
-// the request ends is delivered in full. (containerd's CRI port-forward, by
-// contrast, does not half-close and closes both directions about one second
-// after either one ends.) The bridge
-// returns when the TCP peer closes (EOF on conn) or a write to stdout fails.
+// the request ends is delivered in full. A stdin read or TCP write failure
+// closes conn at once, which ends the response copy, and Bridge returns that
+// failure. The bridge also returns when the TCP peer closes (EOF on conn) or a
+// write to stdout fails.
 func Bridge(conn net.Conn, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = conn.Close() }()
+	inputErr := make(chan error, 1)
 	go func() {
-		_, _ = io.Copy(conn, stdin)
+		if _, err := io.Copy(conn, stdin); err != nil {
+			inputErr <- err
+			_ = conn.Close()
+			return
+		}
 		if halfCloser, ok := conn.(interface{ CloseWrite() error }); ok {
 			_ = halfCloser.CloseWrite()
 		}
 	}()
 	_, err := io.Copy(stdout, conn)
+	select {
+	case copyErr := <-inputErr:
+		return fmt.Errorf("copy stdin to tcp: %w", copyErr)
+	default:
+	}
 	if err == nil || errors.Is(err, net.ErrClosed) {
 		return nil
 	}

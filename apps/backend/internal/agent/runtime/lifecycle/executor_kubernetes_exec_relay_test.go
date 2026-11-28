@@ -23,7 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/httpstream/spdy"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/agentctl/tcpstdio"
+	"github.com/kandev/kandev/internal/common/tcpstdio"
 )
 
 // fakeKubeletExec stands in for the apiserver and kubelet behind

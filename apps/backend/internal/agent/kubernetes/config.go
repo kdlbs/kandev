@@ -41,8 +41,9 @@ const (
 	// StreamTransportPortForward uses pods/portforward (the default).
 	StreamTransportPortForward StreamTransport = "port_forward"
 	// StreamTransportExec carries each connection over its own pods/exec
-	// stream into `agentctl tcp-stdio`. It serves runtimes without CRI
-	// PortForward support, such as Kata Containers and gVisor.
+	// stream into `agentctl tcp-stdio`. It serves runtimes whose PortForward
+	// cannot reach Pod loopback ports, such as some Kata Containers and gVisor
+	// configurations.
 	StreamTransportExec StreamTransport = "exec"
 )
 

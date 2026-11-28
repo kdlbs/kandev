@@ -40,7 +40,7 @@ agreed in kdlbs/kandev#5505.
 
 Add `ExecPortForwarder` behind the existing `PortForwarder` seam, so
 `startKubernetesForward` and every agentctl client stay unchanged. Put the
-bridge in a standard-library-only package, `internal/agentctl/tcpstdio`, which
+bridge in a standard-library-only package, `internal/common/tcpstdio`, which
 agentctl runs as a subcommand before configuration loading and which tests
 import directly. Resolve the target container from the Kandev-reserved
 `kandev-agentctl` port, and only for the exec transport, so port-forward
@@ -48,7 +48,7 @@ requests stay unchanged.
 
 ## Tests
 
-- `internal/agentctl/tcpstdio/tcpstdio_test.go`:
+- `internal/common/tcpstdio/tcpstdio_test.go`:
   `TestRunPreservesResponseAfterRequestEnds` (EXEC-002.1, 002.2),
   `TestRunExitsWhenPeerClosesWhileStdinStaysOpen`, and
   `TestBridgeStopsWhenStdoutFails` (EXEC-002.3), plus argument and dial

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -15,8 +16,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 
-	"github.com/kandev/kandev/internal/agentctl/tcpstdio"
 	"github.com/kandev/kandev/internal/common/securityutil"
+	"github.com/kandev/kandev/internal/common/tcpstdio"
 )
 
 // TCPStdioSubcommand is the agentctl subcommand that bridges its stdin and
@@ -107,12 +108,13 @@ func (f *ExecPortForwarder) bridge(ctx context.Context, request PortForwardReque
 	err := f.Executor.Exec(connCtx, ExecRequest{
 		Namespace: request.Namespace, Pod: request.Pod, Container: request.Container,
 		Command: ExecBridgeCommand(f.BridgePath, request.RemotePort),
-		Stdin:   conn, Stdout: conn, Stderr: stderr,
+		Stdin:   conn, Stdout: cancelOnWriteFailure{writer: conn, cancel: cancel}, Stderr: stderr,
 	})
 	elapsed := time.Since(started)
-	// A cancelled session context means Close or the parent ended the
-	// stream on purpose; only failures of a live session are warnings.
-	if err != nil && ctx.Err() == nil {
+	// A cancelled session or connection context means Close, the parent, or
+	// a failed client write ended the stream on purpose; only failures of a
+	// live connection in a live session are warnings.
+	if err != nil && ctx.Err() == nil && connCtx.Err() == nil {
 		log.Warn("exec transport stream failed",
 			zap.Duration("duration", elapsed),
 			zap.String("stderr", stderr.redacted()),
@@ -135,6 +137,23 @@ func (f *ExecPortForwarder) connectionLogger(request PortForwardRequest, conn ne
 		zap.String("container", request.Container), zap.Uint16("remote_port", request.RemotePort),
 		zap.String("local_peer", peer),
 	)
+}
+
+// cancelOnWriteFailure ends the exec stream when the local client can no
+// longer receive its output. Exec clients otherwise keep draining the remote
+// output after a stdout write fails, which holds the stream open until the
+// remote command ends.
+type cancelOnWriteFailure struct {
+	writer io.Writer
+	cancel context.CancelFunc
+}
+
+func (w cancelOnWriteFailure) Write(p []byte) (int, error) {
+	n, err := w.writer.Write(p)
+	if err != nil {
+		w.cancel()
+	}
+	return n, err
 }
 
 // boundedTail keeps the last limit bytes written to it. Exec streams write

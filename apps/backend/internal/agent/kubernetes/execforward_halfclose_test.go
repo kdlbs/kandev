@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kandev/kandev/internal/agentctl/tcpstdio"
+	"github.com/kandev/kandev/internal/common/tcpstdio"
 )
 
 // inPodBridgeExecutor runs the real `agentctl tcp-stdio` bridge in process on

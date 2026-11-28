@@ -10,7 +10,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"go.uber.org/goleak"
 )
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 
 // startPeer accepts one connection on Pod-style loopback and hands it to serve.
 func startPeer(t *testing.T, serve func(net.Conn)) int {
@@ -149,6 +153,53 @@ func TestBridgeStopsWhenStdoutFails(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("bridge kept running after stdout failed")
+	}
+}
+
+var errStdinBroken = errors.New("stdin broke")
+
+// brokenReader yields its data and then fails, as an exec stream does when
+// the API server drops it mid-request.
+type brokenReader struct{ data string }
+
+func (r *brokenReader) Read(p []byte) (int, error) {
+	if r.data == "" {
+		return 0, errStdinBroken
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+func TestBridgeReturnsStdinFailureAndClosesConnection(t *testing.T) {
+	serverRead := make(chan []byte, 1)
+	port := startPeer(t, func(conn net.Conn) {
+		got, _ := io.ReadAll(conn)
+		serverRead <- got
+	})
+	conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+
+	go func() { done <- Bridge(conn, &brokenReader{data: "partial"}, io.Discard) }()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, errStdinBroken) {
+			t.Fatalf("bridge error = %v, want the stdin failure", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("bridge kept copying the response after stdin failed")
+	}
+	select {
+	case got := <-serverRead:
+		if string(got) != "partial" {
+			t.Fatalf("server received %q, want the bytes before the failure", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server never saw the connection close after stdin failed")
 	}
 }
 

@@ -11,8 +11,8 @@ owners:
 ## Overview
 
 Sandboxed runtimes that run each Pod in a VM or a user-space kernel, such as
-Kata Containers and gVisor, do not implement the CRI `PortForward` call. On
-those nodes the backend can bootstrap a session Pod over `pods/exec` but never
+Kata Containers and gVisor, cannot forward Pod loopback ports through the CRI `PortForward`
+call. On those nodes the backend can bootstrap a session Pod over `pods/exec` but never
 reaches agentctl over `pods/portforward`. Administrators need an opt-in way to
 carry the same loopback connections over `pods/exec`. Existing executors keep
 port-forward unchanged.
@@ -22,7 +22,8 @@ port-forward unchanged.
 ### REQ-EXECUTORS-K8S-EXEC-001: Opt-in exec stream transport
 
 **Intent:** An administrator can run Kubernetes sessions on runtimes without
-CRI port-forward support, and every existing executor behaves as before.
+CRI PortForward cannot reach Pod loopback ports, and every existing executor
+behaves as before.
 
 #### Acceptance criteria
 
@@ -81,8 +82,9 @@ bytes.
 #### Acceptance criteria
 
 - **AC-EXECUTORS-K8S-EXEC-004.1:** With `exec`, the streaming step shall check
-  only the exec permissions and shall pass only after random bytes sent
-  through an exec stream in the probe Pod return unchanged. The probe shall
+  only the exec permissions. When a profile is supplied, it shall pass only
+  after random bytes sent through an exec stream in the probe Pod return
+  unchanged. Without a profile, it shall report that the live probe was not run. The probe shall
   keep stdin open until the echo is complete or a bounded wait passes, so a
   runtime that drops in-flight stdout at stdin EOF does not fail a working path.
 - **AC-EXECUTORS-K8S-EXEC-004.2:** Public executor documentation shall describe

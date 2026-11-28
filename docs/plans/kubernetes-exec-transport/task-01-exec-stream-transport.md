@@ -37,7 +37,7 @@ in **Test Kubernetes**, and public documentation.
 
 ## In scope
 
-- `internal/agentctl/tcpstdio` and its agentctl subcommand dispatch.
+- `internal/common/tcpstdio` and its agentctl subcommand dispatch.
 - `ExecutorConfig.Transport`, `ExecPortForwarder`, `AgentctlContainer`, and
   `StreamOperations.ForwardsOverExec` in `internal/agent/kubernetes`.
 - Transport selection, connection metadata, and container resolution in
@@ -63,7 +63,17 @@ in **Test Kubernetes**, and public documentation.
 From `apps/backend`:
 
 ```bash
-go test -trimpath ./internal/agentctl/tcpstdio ./cmd/agentctl ./internal/agent/kubernetes ./internal/kubernetes -count=1
+go test -trimpath ./internal/common/tcpstdio ./cmd/agentctl ./internal/agent/kubernetes ./internal/kubernetes -count=1
 go test -trimpath ./internal/agent/runtime/lifecycle -run 'Kubernetes|Exec|Forward' -count=1
-go vet ./internal/agentctl/tcpstdio ./internal/agent/kubernetes ./internal/agent/runtime/lifecycle ./internal/kubernetes
+go vet ./internal/common/tcpstdio ./internal/agent/kubernetes ./internal/agent/runtime/lifecycle ./internal/kubernetes
 ```
+
+## Results
+
+Recorded for the review remediation that moved the bridge to `internal/common/tcpstdio`, fixed stdin and client-write failures, and kept `transport` through the settings form:
+
+- `go build -trimpath ./...`, `go vet -trimpath` on the changed packages: passed.
+- `go test -trimpath -race -count=1` on `internal/common/tcpstdio`, `internal/agent/kubernetes`, `internal/kubernetes`, `internal/agent/runtime/lifecycle`, and `cmd/agentctl`: passed.
+- `bash scripts/lint-go-changed` on the changed Go files: 0 issues.
+- `apps/web` Vitest for `kubernetes-config`, `kubernetes-validation`, and `kubernetes-settings-cards`: 33 passed. `oxlint --deny-warnings` on the changed files and `pnpm run typecheck`: passed.
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all`: passed.
