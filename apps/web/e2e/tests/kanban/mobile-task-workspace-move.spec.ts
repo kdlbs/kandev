@@ -2,7 +2,11 @@ import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForFiniteAnimations } from "../../helpers/animations";
-import { seedWorkspaceMove } from "../../helpers/workspace-move";
+import {
+  divergeStepSettings,
+  restoreStepSettings,
+  seedWorkspaceMove,
+} from "../../helpers/workspace-move";
 import { WorkspaceMovePage } from "../../pages/workspace-move-page";
 
 async function openSourceBoard(page: Page, workflowId: string) {
@@ -102,8 +106,11 @@ test.describe("Phone task workspace move", () => {
     await form.choose(
       fixture.destination.id,
       fixture.destinationWorkflow.id,
-      fixture.incompatibleStep.id,
+      fixture.destinationStep.id,
     );
+    await form.expectStepDisabled(fixture.incompatibleStep.id);
+    // The compatibility read is advisory; the transfer revalidates at commit.
+    await divergeStepSettings(apiClient, fixture.destinationStep.id);
     await form.submit();
     await expect(testPage.getByTestId("workspace-move-rejection")).toHaveAttribute(
       "data-code",
@@ -112,7 +119,7 @@ test.describe("Phone task workspace move", () => {
     await expectPhoneGeometry(testPage, form);
     await testPage.screenshot({ path: testInfo.outputPath("ui-03-phone-rejected.png") });
 
-    await form.chooseStep(fixture.destinationStep.id);
+    await restoreStepSettings(apiClient, fixture.destinationStep.id);
     await testPage.screenshot({ path: testInfo.outputPath("ui-03-phone-ready.png") });
     await form.submit();
     await expect(form.outcome).toHaveAttribute("data-status", "committed");

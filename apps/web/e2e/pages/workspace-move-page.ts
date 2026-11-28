@@ -34,6 +34,15 @@ export class WorkspaceMovePage {
     await this.select("workspace-move-step", stepId);
   }
 
+  /** Asserts that a step whose saved settings differ is offered but not selectable. */
+  async expectStepDisabled(stepId: string) {
+    const trigger = this.form.getByTestId("workspace-move-step");
+    await this.open(trigger);
+    await expect(this.option(stepId)).toHaveAttribute("aria-disabled", "true");
+    await this.page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  }
+
   async submit() {
     await expect(this.submitButton).toBeEnabled();
     await this.press(this.submitButton);
@@ -44,22 +53,35 @@ export class WorkspaceMovePage {
     else await target.click();
   }
 
-  private async select(testId: string, value: string) {
-    const trigger = this.form.getByTestId(testId);
+  private option(value: string): Locator {
+    return this.page.locator(`[role="option"][data-value="${value}"]`);
+  }
+
+  private async open(trigger: Locator) {
     await expect(trigger).toBeEnabled();
     if (this.mobile) await waitForFiniteAnimations(this.phoneDrawer);
     if ((await trigger.getAttribute("aria-expanded")) !== "true") await this.press(trigger);
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const option = this.page.locator(`[role="option"][data-value="${value}"]`);
-    // The shared Combobox clears a value when its selected option is chosen again,
-    // so an already-selected choice is confirmed in place rather than re-picked.
-    const optionText = (await option.innerText()).trim();
-    if (optionText === (await trigger.innerText()).trim()) {
-      await this.page.keyboard.press("Escape");
-      await expect(trigger).toHaveAttribute("aria-expanded", "false");
-      return;
+  }
+
+  private async select(testId: string, value: string) {
+    const trigger = this.form.getByTestId(testId);
+    // A selector that settles to one selectable option pre-selects it, possibly
+    // while this choice is in flight, and the shared Combobox clears a value when
+    // its selected option is chosen again. Confirm the final selection and retry.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await this.open(trigger);
+      const option = this.option(value);
+      const optionText = (await option.innerText()).trim();
+      if (optionText === (await trigger.innerText()).trim()) {
+        await this.page.keyboard.press("Escape");
+        await expect(trigger).toHaveAttribute("aria-expanded", "false");
+        return;
+      }
+      await this.press(option);
+      await expect(option).toBeHidden();
+      if ((await trigger.innerText()).trim() === optionText) return;
     }
-    await this.press(option);
-    await expect(option).toBeHidden();
+    throw new Error(`could not select ${value} in ${testId}`);
   }
 }

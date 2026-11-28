@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { WorkspaceMovePage } from "../../pages/workspace-move-page";
-import { runningTurnScript, seedWorkspaceMove, transferBody } from "../../helpers/workspace-move";
+import {
+  divergeStepSettings,
+  restoreStepSettings,
+  runningTurnScript,
+  seedWorkspaceMove,
+  transferBody,
+} from "../../helpers/workspace-move";
 import { OfficeApiClient } from "../../helpers/office-api-client";
 
 const TRANSFER_ROUTE = "**/api/v1/tasks/*/transfer";
@@ -82,7 +88,6 @@ test.describe("Task workspace move", () => {
       const form = new WorkspaceMovePage(testPage);
       await expect(form.desktopDialog).toBeVisible();
       await expect(form.form.getByTestId("workspace-move-current")).toContainText("Work");
-      await expect(form.submitButton).toBeDisabled();
       await form.choose(
         fixture.destination.id,
         fixture.destinationWorkflow.id,
@@ -140,8 +145,8 @@ test.describe("Task workspace move", () => {
     }
   });
 
-  // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.2, 004.3, 005.2
-  test("explains an incompatible step and keeps the task where it is", async ({
+  // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.2, 004.2, 004.3, 005.2
+  test("refuses a step whose settings changed after the form opened and keeps the task", async ({
     testPage,
     apiClient,
     seedData,
@@ -159,8 +164,11 @@ test.describe("Task workspace move", () => {
     await form.choose(
       fixture.destination.id,
       fixture.destinationWorkflow.id,
-      fixture.incompatibleStep.id,
+      fixture.destinationStep.id,
     );
+    await form.expectStepDisabled(fixture.incompatibleStep.id);
+    // The compatibility read is advisory; the transfer revalidates at commit.
+    await divergeStepSettings(apiClient, fixture.destinationStep.id);
     await form.submit();
 
     await expect(testPage.getByTestId("workspace-move-rejection")).toHaveAttribute(
@@ -172,7 +180,7 @@ test.describe("Task workspace move", () => {
     expect((await apiClient.getTask(task.id)).workspace_id).toBe(seedData.workspaceId);
     await expect(kanban.taskCard(task.id)).toBeVisible();
 
-    await form.chooseStep(fixture.destinationStep.id);
+    await restoreStepSettings(apiClient, fixture.destinationStep.id);
     await form.submit();
     await expect(form.outcome).toHaveAttribute("data-status", "committed");
     const keys = transferKeys(requests);
@@ -259,8 +267,9 @@ test.describe("Task workspace move", () => {
     await form.choose(
       fixture.destination.id,
       fixture.destinationWorkflow.id,
-      fixture.incompatibleStep.id,
+      fixture.destinationStep.id,
     );
+    await divergeStepSettings(apiClient, fixture.destinationStep.id);
     await form.submit();
     await expect(form.outcome).toHaveAttribute("data-status", "uncertain");
 
@@ -269,6 +278,7 @@ test.describe("Task workspace move", () => {
     await expect(form.submitButton).toBeDisabled();
     expect((await apiClient.getTask(task.id)).workspace_id).toBe(seedData.workspaceId);
 
+    await restoreStepSettings(apiClient, fixture.destinationStep.id);
     await form.press(testPage.getByTestId("workspace-move-refresh-task"));
     await form.chooseStep(fixture.destinationStep.id);
     await form.submit();

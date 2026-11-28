@@ -25,6 +25,19 @@ export async function seedWorkspaceMove(api: ApiClient, seed: SeedData, label: s
   };
 }
 
+/**
+ * Changes a destination step's saved settings after the form's advisory
+ * compatibility read, so the transfer is refused when it revalidates at commit.
+ */
+export async function divergeStepSettings(api: ApiClient, stepId: string) {
+  await api.updateWorkflowStep(stepId, { prompt: "Changed after the move form opened" });
+}
+
+/** Restores the default step settings changed by divergeStepSettings. */
+export async function restoreStepSettings(api: ApiClient, stepId: string) {
+  await api.updateWorkflowStep(stepId, { prompt: "" });
+}
+
 /** A running mock turn that writes a marker before and waits on the gate file before finishing. */
 export function runningTurnScript(label: string, gatePath: string) {
   return [
