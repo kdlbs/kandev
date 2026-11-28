@@ -61,6 +61,20 @@ describe("settleWorkspaceMove submit outcomes", () => {
       code: "relations_busy",
     });
   });
+
+  it("keeps an unreadable success response uncertain so the same request can be checked", () => {
+    const unreadable = new ApiError("Request failed: 200 OK", 200, null);
+    expect(settleWorkspaceMove(submitting(), { error: unreadable })).toEqual({
+      status: "uncertain",
+      taskId: "task-1",
+      body,
+    });
+    expect(settleWorkspaceMove(checking(), { error: unreadable })).toEqual({
+      status: "uncertain",
+      taskId: "task-1",
+      body,
+    });
+  });
 });
 
 describe("WorkspaceMoveOperations reconcile overlay", () => {

@@ -83,6 +83,8 @@ export function settleWorkspaceMove(
   if ("receipt" in outcome) return { status: "committed", taskId, body, receipt: outcome.receipt };
   const error = outcome.error;
   const status = error instanceof ApiError ? error.status : 0;
+  // A success status whose body could not be read may hide a committed move.
+  if (status >= 200 && status < 300) return { status: "uncertain", taskId, body };
   if (operation.attempt === "check") return settleCheckAttempt(taskId, body, error, status);
   if (!(error instanceof ApiError) || status >= 500 || status === 0 || status === 499) {
     return { status: "uncertain", taskId, body };

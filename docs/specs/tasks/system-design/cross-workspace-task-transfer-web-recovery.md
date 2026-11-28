@@ -33,10 +33,11 @@ independent of render timing. No optimistic workspace removal occurs.
 - A definitive rejection received for the original submission keeps still-valid
   draft choices. A `source_changed` response offers Refresh and requires a new
   explicit submit. A new reviewed attempt gets a fresh key.
-- A network interruption or 5xx makes the submitted operation uncertain. Freeze
-  destination choices and show `Check result`; that explicit action retries the
-  identical body/key. Record that this is resolution of an uncertain operation,
-  not a fresh submission, before interpreting its response.
+- A network interruption, a 5xx, or a success status whose body cannot be read
+  as a receipt makes the submitted operation uncertain. Freeze destination
+  choices and show `Check result`; that explicit action retries the identical
+  body/key. Record that this is resolution of an uncertain operation, not a
+  fresh submission, before interpreting its response.
 - A result check returning 403/404 means unavailable to verify, not that the
   original transfer did not commit. Keep the immutable body/key across
   close/reopen, show no rollback or unchanged-placement claim, and do not enable
