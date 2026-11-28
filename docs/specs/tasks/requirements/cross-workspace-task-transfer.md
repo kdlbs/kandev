@@ -40,7 +40,9 @@ is server-attested, never taken from a request payload.
   source lane: name, effective prompt, inherited workflow prompt, events,
   effective agent profile, stage type, pull source, manual-move and start flags,
   archive timer, signal-gating, cancel-completion behavior, WIP limit, and the
-  durable participant slate.
+  durable participant slate. Step references inside events and the session
+  target compare by the referenced step's name, so copies of one workflow
+  template match; an unset session target matches however it is stored.
 - **Idempotency key:** A caller-supplied identity for one transfer request. An
   exact retry returns the stored receipt; the same key with a changed request,
   actor, or session conflicts.

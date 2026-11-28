@@ -84,7 +84,13 @@ and runner-seat binding.
 
 Lane equivalence includes session start/end policy, session target, completion
 on entry, and the unclassified fallback veto, alongside prompts, events,
-participants, completion signals, and WIP policy.
+participants, completion signals, and WIP policy. Before comparison, workflow-
+local step IDs in events and the session target are rewritten to the
+referenced step's name, and SQL NULL, empty text, and JSON `null` session
+targets are all unset. References to a name shared by several steps of one
+workflow, and unparseable values, compare raw.
+Template-created steps store an unset session target as SQL NULL; a startup
+migration rewrites legacy JSON `null` rows.
 
 Relation discovery inventories and locks every task-keyed table. An unmapped
 workspace-owned relation blocks transfer when it contains rows for the selected

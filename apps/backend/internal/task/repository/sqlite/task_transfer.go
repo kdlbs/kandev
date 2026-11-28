@@ -642,7 +642,7 @@ func (r *Repository) transferStepsEquivalent(
 		if err != nil {
 			return step, taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "lane unavailable")
 		}
-		return step, nil
+		return step, r.normalizeTransferStepReferences(ctx, tx, stepID, &step)
 	}
 	source, err := read(sourceStepID)
 	if err != nil {
