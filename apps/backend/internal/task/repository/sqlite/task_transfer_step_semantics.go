@@ -37,7 +37,8 @@ func (r *Repository) TaskTransferCompatibleSteps(
 		}
 		return nil, err
 	}
-	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID)
+	names := transferStepNames{}
+	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID, names)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +56,7 @@ func (r *Repository) TaskTransferCompatibleSteps(
 		if _, seen := compatible[step.WorkflowID]; !seen {
 			compatible[step.WorkflowID] = []string{}
 		}
-		destination, err := r.readTransferStepSemantics(ctx, tx, step.ID)
+		destination, err := r.readTransferStepSemantics(ctx, tx, step.ID, names)
 		if err != nil {
 			return nil, err
 		}
@@ -73,14 +74,22 @@ func (r *Repository) TaskTransferCompatibleSteps(
 	return compatible, nil
 }
 
+// transferStepNames caches, per workflow, the step-reference map used to
+// normalize lane settings, so one read normalizes many steps of a workflow
+// with a single sibling query.
+type transferStepNames map[string]map[string]string
+
 // readTransferStepSemantics reads the lane settings that transfer equivalence
 // compares, with workflow-local step references normalized.
 func (r *Repository) readTransferStepSemantics(
-	ctx context.Context, tx *sqlx.Tx, stepID string,
+	ctx context.Context, tx *sqlx.Tx, stepID string, names transferStepNames,
 ) (transferStepSemantics, error) {
-	var step transferStepSemantics
-	err := tx.GetContext(ctx, &step, r.db.Rebind(`
-		SELECT COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
+	var row struct {
+		WorkflowID string `db:"workflow_id"`
+		transferStepSemantics
+	}
+	err := tx.GetContext(ctx, &row, r.db.Rebind(`
+		SELECT s.workflow_id, COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
 			COALESCE(s.events, '') AS events,
 			COALESCE(NULLIF(s.agent_profile_id, ''), w.agent_profile_id, '') AS effective_agent_profile_id,
 			COALESCE(s.stage_type, 'custom') AS stage_type,
@@ -97,41 +106,49 @@ func (r *Repository) readTransferStepSemantics(
 			COALESCE(s.session_target, '') AS session_target
 		FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id WHERE s.id = ?`), stepID)
 	if err != nil {
-		return step, taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "lane unavailable")
+		return row.transferStepSemantics, taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "lane unavailable")
 	}
-	return step, r.normalizeTransferStepReferences(ctx, tx, stepID, &step)
+	references, err := r.transferStepReferences(ctx, tx, row.WorkflowID, names)
+	if err != nil {
+		return row.transferStepSemantics, err
+	}
+	step := row.transferStepSemantics
+	step.Events = normalizeTransferStepEvents(step.Events, references)
+	step.SessionTarget = normalizeTransferSessionTarget(step.SessionTarget, references)
+	return step, nil
 }
 
-// normalizeTransferStepReferences rewrites workflow-local step IDs in events
-// and the session target to step names, and collapses every unset session
-// target encoding (SQL NULL, empty text, JSON null) to the empty string.
-// A name shared by several steps of one workflow keeps its raw IDs, and
+// transferStepReferences maps a workflow's step IDs to name-based references,
+// so lane settings normalized with it collapse every unset session target
+// encoding (SQL NULL, empty text, JSON null) and compare step references by
+// name. A name shared by several steps of one workflow keeps its raw IDs, and
 // unparseable values stay raw, so both only match byte-identical values.
-func (r *Repository) normalizeTransferStepReferences(
-	ctx context.Context, tx *sqlx.Tx, stepID string, step *transferStepSemantics,
-) error {
+func (r *Repository) transferStepReferences(
+	ctx context.Context, tx *sqlx.Tx, workflowID string, names transferStepNames,
+) (map[string]string, error) {
+	if references, cached := names[workflowID]; cached {
+		return references, nil
+	}
 	var siblings []struct {
 		ID   string `db:"id"`
 		Name string `db:"name"`
 	}
 	if err := tx.SelectContext(ctx, &siblings, r.db.Rebind(`
-		SELECT id, name FROM workflow_steps
-		WHERE workflow_id = (SELECT workflow_id FROM workflow_steps WHERE id = ?)`), stepID); err != nil {
-		return err
+		SELECT id, name FROM workflow_steps WHERE workflow_id = ?`), workflowID); err != nil {
+		return nil, err
 	}
 	counts := make(map[string]int, len(siblings))
 	for _, sibling := range siblings {
 		counts[sibling.Name]++
 	}
-	names := make(map[string]string, len(siblings))
+	references := make(map[string]string, len(siblings))
 	for _, sibling := range siblings {
 		if counts[sibling.Name] == 1 {
-			names[sibling.ID] = transferStepReferencePrefix + sibling.Name
+			references[sibling.ID] = transferStepReferencePrefix + sibling.Name
 		}
 	}
-	step.Events = normalizeTransferStepEvents(step.Events, names)
-	step.SessionTarget = normalizeTransferSessionTarget(step.SessionTarget, names)
-	return nil
+	names[workflowID] = references
+	return references, nil
 }
 
 func normalizeTransferStepEvents(raw string, names map[string]string) string {

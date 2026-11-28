@@ -619,11 +619,12 @@ func (r *Repository) validateTransferWorkspaceRelations(
 func (r *Repository) transferStepsEquivalent(
 	ctx context.Context, tx *sqlx.Tx, sourceStepID, destinationStepID string,
 ) (bool, transferStepSemantics, error) {
-	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID)
+	names := transferStepNames{}
+	source, err := r.readTransferStepSemantics(ctx, tx, sourceStepID, names)
 	if err != nil {
 		return false, transferStepSemantics{}, err
 	}
-	destination, err := r.readTransferStepSemantics(ctx, tx, destinationStepID)
+	destination, err := r.readTransferStepSemantics(ctx, tx, destinationStepID, names)
 	if err != nil {
 		return false, transferStepSemantics{}, err
 	}
