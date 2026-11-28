@@ -22,6 +22,8 @@ import {
   SingleSelectionMenuItems,
 } from "./task-switcher-context-menu-items";
 import { useMenuTouchDragCancel } from "./task-switcher-touch-drag-cancel";
+import { useTaskFlagRemoval, type TaskFlagMenuActions } from "./task-flag-menu-item";
+import { useOpenTaskFlag } from "./task-flag-editor-provider";
 import { ChangeWorkflowDialog } from "./change-workflow-dialog";
 import { useAppStoreApi } from "@/components/state-provider";
 import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
@@ -118,6 +120,20 @@ function createChangeWorkflowOpenHandler(
   };
 }
 
+/** Opens the workspace transfer form for a task with a known source workspace. */
+function createChangeWorkspaceHandler(
+  store: object,
+  task: { id: string; workspaceId?: string | null },
+  closeMenu: () => void,
+) {
+  const sourceWorkspaceId = task.workspaceId;
+  if (!sourceWorkspaceId) return undefined;
+  return () => {
+    closeMenu();
+    requestTaskWorkspaceMove(store, task.id, sourceWorkspaceId);
+  };
+}
+
 function buildTaskRowUnlinkEntries(
   menu: ReturnType<typeof useTaskPRUnlinkMenu>,
   translateChoice: (choice: (typeof menu.choices)[number]) => string,
@@ -179,23 +195,41 @@ function useTaskRowMoveMenu(
   };
 }
 
-function useRenameAfterMenuClose(
+function useTaskRowMenuHandoff(
+  task: TaskSwitcherItem,
   onRenameTask: ContextMenuProps["onRenameTask"],
   onCloseAutoFocus: (event: Event) => void,
 ) {
   const pending = useRef<(() => void) | null>(null);
+  const invoker = useRef<HTMLElement | null>(null);
+  const openFlag = useOpenTaskFlag();
+  const flagRemoval = useTaskFlagRemoval(task.id);
   return {
-    request: onRenameTask
+    markInvoker: (event: React.MouseEvent<HTMLElement>) => {
+      invoker.current =
+        (event.target instanceof Element &&
+          event.target.closest<HTMLElement>("button, [data-task-row-id]")) ||
+        event.currentTarget;
+    },
+    flag: openFlag
+      ? {
+          ...flagRemoval,
+          edit: () => {
+            pending.current = () => openFlag(task, invoker.current);
+          },
+        }
+      : undefined,
+    rename: onRenameTask
       ? (taskId: string, title: string) => {
           pending.current = () => onRenameTask(taskId, title);
         }
       : undefined,
     close: (event: Event) => {
-      const rename = pending.current;
-      if (!rename) return onCloseAutoFocus(event);
+      const action = pending.current;
+      if (!action) return onCloseAutoFocus(event);
       pending.current = null;
       event.preventDefault();
-      queueMicrotask(rename);
+      queueMicrotask(action);
     },
   };
 }
@@ -208,7 +242,6 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
   const { t } = useTranslation();
   const prUnlinkMenu = useTaskPRUnlinkMenu(task.id, task.prInfo?.number);
   const store = useAppStoreApi();
-  const sourceWorkspaceId = task.workspaceId;
   const { contextOpen, setContextOpen, openedNestSources, handleContextOpenChange } =
     useContextMenuOpenState(props);
   const [menuKey, setMenuKey] = useState(0);
@@ -230,7 +263,7 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
     isArchiving,
     closeMenu,
   });
-  const rename = useRenameAfterMenuClose(props.onRenameTask, archive.handleMenuCloseAutoFocus);
+  const handoff = useTaskRowMenuHandoff(task, props.onRenameTask, archive.handleMenuCloseAutoFocus);
   const changeWorkflowTriggerRef = archive.archiveAnchorRef;
   const archiveConfirmation = archive.archiveOpen ? archive.archiveConfirmation : undefined;
   const inlineArchiveConfirmation = isMobile || isFinePointer ? undefined : archiveConfirmation;
@@ -249,13 +282,18 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
     <>
       <ContextMenu key={menuKey} onOpenChange={handleOpenChange}>
         <ContextMenuTrigger asChild>
-          <div ref={archive.archiveAnchorRef} tabIndex={-1} {...triggerProps}>
+          <div
+            ref={archive.archiveAnchorRef}
+            tabIndex={-1}
+            onContextMenuCapture={handoff.markInvoker}
+            {...triggerProps}
+          >
             {cloneWithMenuOpen(children, contextOpen, inlineArchiveConfirmation)}
             {(isMobile || isFinePointer) && archiveConfirmation}
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent
-          onCloseAutoFocus={rename.close}
+          onCloseAutoFocus={handoff.close}
           className="w-48"
           onInteractOutside={keepWorkflowMoveOpen}
           onMouseDown={stopMenuEvent}
@@ -265,7 +303,8 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
         >
           <TaskContextMenuItems
             {...contextMenuProps}
-            onRenameTask={rename.request}
+            onRenameTask={handoff.rename}
+            flagActions={handoff.flag}
             nativeUnlinkEntries={nativeUnlinkEntries}
             onArchiveTask={archive.requestArchive}
             onChangeWorkflow={createChangeWorkflowOpenHandler(
@@ -274,14 +313,7 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
               closeMenu,
               setChangeWorkflowOpen,
             )}
-            onChangeWorkspace={
-              sourceWorkspaceId
-                ? () => {
-                    closeMenu();
-                    requestTaskWorkspaceMove(store, task.id, sourceWorkspaceId);
-                  }
-                : undefined
-            }
+            onChangeWorkspace={createChangeWorkspaceHandler(store, task, closeMenu)}
           />
         </ContextMenuContent>
       </ContextMenu>
@@ -316,6 +348,7 @@ export type TaskContextMenuItemsProps = Omit<
   onChangeWorkflow?: () => void;
   /** Opens the workspace transfer form for this single task. */
   onChangeWorkspace?: () => void;
+  flagActions?: TaskFlagMenuActions;
   closeMenu: () => void;
   moveTasks: ReturnType<typeof useTaskWorkflowMove>;
   onMoveToStepWithOptions?: (targetStepId: string) => void;
