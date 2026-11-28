@@ -125,6 +125,7 @@ func newSendNowUnrecoverableFixture(t *testing.T) *sendNowUnrecoverableFixture {
 		claim:   claim,
 		creator: creator,
 		svc: &Service{
+			repo:           repo,
 			logger:         testLogger(),
 			messageQueue:   queue,
 			messageCreator: creator,

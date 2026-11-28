@@ -98,14 +98,17 @@ The regression fixture places `builtin_mcp_binding` before the supported blocks
 and asserts each expected state independently. The snapshot test covers a block
 created during delivery. The mixed-block Send Now test confirms that an open
 `unknown_send_now_outcome` keeps its claim parked even when continuation resolves
-another block.
+another block. The recovery-path fixtures provide their SQLite repositories so
+the claim guard can confirm there are no open unsupported blocks before it
+releases an unrecoverable claim.
 
 Verification passed:
 
 - The mixed-block Send Now regression failed before the claim guard and passed after it.
+- The focused race selection passed with `TestSendNowRecoveryUnrecoverableClaimMarksNotDelivered` included.
 - `go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestContinuationResolvesOnlyCapturedRecoveryBlocks|TestSessionRecoveryKeepsUnsupportedSendNowClaimParked|TestUndeliveredPrompt|TestRecoverSession_Context|TestSessionRecovery' -count=1`
 - `go build -trimpath ./...`
-- `GOMAXPROCS=4 GOMEMLIMIT=4GiB bash scripts/lint-go-changed apps/backend/internal/orchestrator/agent_delivery_submission.go apps/backend/internal/orchestrator/session_launch.go apps/backend/internal/orchestrator/undelivered_prompt_test.go apps/backend/internal/orchestrator/continuation_recovery_blocks_test.go apps/backend/internal/orchestrator/queue_send_now_claim.go apps/backend/internal/orchestrator/queue_send_now_recovery_test.go`
+- `GOMAXPROCS=4 GOMEMLIMIT=4GiB bash scripts/lint-go-changed apps/backend/internal/orchestrator/agent_delivery_submission.go apps/backend/internal/orchestrator/session_launch.go apps/backend/internal/orchestrator/undelivered_prompt_test.go apps/backend/internal/orchestrator/continuation_recovery_blocks_test.go apps/backend/internal/orchestrator/queue_send_now_claim.go apps/backend/internal/orchestrator/queue_send_now_recovery_test.go apps/backend/internal/orchestrator/queue_send_now_unrecoverable_test.go apps/backend/internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go`
 - `python3 scripts/list-docs.py validate`
 - `python3 scripts/lint-spec-files.py --all`
 - `git diff --check`
