@@ -100,7 +100,8 @@ created during delivery. The mixed-block Send Now test confirms that an open
 `unknown_send_now_outcome` keeps its claim parked even when continuation resolves
 another block. The recovery-path fixtures provide their SQLite repositories so
 the claim guard can confirm there are no open unsupported blocks before it
-releases an unrecoverable claim.
+releases an unrecoverable claim. The startup fallback test leaves its
+repository unset so it continues to exercise the no-recovery-store path.
 
 Verification passed:
 

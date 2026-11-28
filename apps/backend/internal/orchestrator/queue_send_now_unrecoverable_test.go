@@ -125,7 +125,6 @@ func newSendNowUnrecoverableFixture(t *testing.T) *sendNowUnrecoverableFixture {
 		claim:   claim,
 		creator: creator,
 		svc: &Service{
-			repo:           repo,
 			logger:         testLogger(),
 			messageQueue:   queue,
 			messageCreator: creator,
@@ -208,6 +207,7 @@ func TestSendNowExecuteUnrecoverableClaimMarksNotDelivered(t *testing.T) {
 
 func TestSendNowRecoveryUnrecoverableClaimMarksNotDelivered(t *testing.T) {
 	fixture := newSendNowUnrecoverableFixture(t)
+	fixture.svc.repo = fixture.repo
 
 	require.NoError(t, fixture.svc.restorePendingSendNowClaimsForRecovery(context.Background(), "session-1"))
 
