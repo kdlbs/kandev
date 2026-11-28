@@ -155,7 +155,9 @@ export class KanbanPage {
 
   async sendTaskToWorkflow(taskId: string, workflowId: string, stepId: string) {
     await this.selectFromTaskContextMenu(taskId, async () => {
-      await expect(this.contextMoveTo().or(this.contextChangeWorkflowSelection())).toBeVisible();
+      await expect(
+        this.contextMoveTo().or(this.contextChangeWorkflowSelection()).first(),
+      ).toBeVisible();
       if (await this.contextChangeWorkflowSelection().isVisible()) {
         await this.selectBulkWorkflowStep(workflowId, stepId);
         return;
