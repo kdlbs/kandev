@@ -59,13 +59,15 @@ Task creation depends on the caller surface and the destination workspace:
 
 Office sessions do not receive an MCP task-creation tool. A direct backend call from an Office session is also denied. External MCP uses the same `create_task_kandev` contract for both workspace modes, subject to the client's authorization. The `workspace_mode` argument controls materialized workspace behavior, not Kanban or Office mode. `agent_profile_id` selects a launch profile and is not an Office assignee.
 
-The optional `workspace_mode` field advertises exactly two values: `inherit_parent` reuses the parent's materialized workspace/worktree and requires `parent_id`; `new_workspace` requests a separate workspace/worktree. Omitting the field for a subtask selects `inherit_parent`. There is no unconditional schema default for top-level tasks.
+The optional `workspace_mode` field advertises exactly two values: `inherit_parent` reuses the parent's exact materialized checkouts and files and requires `parent_id`; `new_workspace` requests a separate workspace/worktree. Omitting the field for a subtask selects `new_workspace`, including when the parent has a saved child-workspace preference. Omission on a top-level task keeps its existing behavior.
+
+If a new launch for an inherited child selects a different non-Kubernetes executor from the parent's materialized environment, Kandev creates a separate workspace owned by the child. Uncommitted parent changes are not copied into that workspace. A session that is still bound to the inherited environment must resume with its original executor. Kubernetes environments remain task-owned and cannot be shared across tasks.
 
 For a Kubernetes parent, use `workspace_mode: "new_workspace"` when creating a child that will run. Kubernetes Pods belong to one task, so a child cannot attach to the parent's environment.
 
-Queued creation with `start_agent: false` still succeeds with the default `inherit_parent`, but opening or launching that child returns `workspace_reuse_unsupported` before a session is created. Create a separate-workspace task to proceed; retrying or restoring the healthy parent does not enable cross-task attachment. Additional sessions on the same Kubernetes task remain supported.
+Queued creation with `start_agent: false` omits the materialized workspace until launch. If you explicitly select `inherit_parent`, creation still succeeds, but opening or launching that child returns `workspace_reuse_unsupported` before a session is created. Select `new_workspace` to proceed; retrying or restoring the healthy parent does not enable cross-task attachment. Additional sessions on the same Kubernetes task remain supported.
 
-Omit `workspace_mode` to use defaulting instead of sending an empty string. MCP schema validation rejects empty, whitespace-only, and padded values before backend dispatch, even though the backend policy resolver still trims strings. `shared` and `shared_group` are not supported by this MCP endpoint.
+Omit `workspace_mode` to create an isolated subtask by default; send `inherit_parent` to share the parent's existing files and checkout. Use omission instead of an empty string to request defaulting. MCP schema validation rejects empty, whitespace-only, and padded values before backend dispatch, even though the backend policy resolver still trims strings. `shared` and `shared_group` are not supported by this MCP endpoint.
 
 ## Quick path
 
@@ -96,36 +98,54 @@ Open **Settings > Workspaces > _Workspace_ > Automations** (`/settings/workspace
 
 ![Settings > Workspaces > Default > Automations showing enabled scheduled and webhook automations, export, new automation, and run actions.](../screenshots/automation-list.png)
 
-1. Enter a required name and optional description.
-2. Select an agent profile and executor profile. Passthrough profiles are not offered. Worktree and Local-compatible profiles can run without a repository in a task-owned scratch workspace.
-3. Choose the run destination:
-   - **Run in automation history only** keeps each generated task out of Kanban and the sidebar. Workflow selection is optional.
-   - **Create a normal task** creates ordinary workflow work that appears in Kanban and the sidebar. A workflow is required; an empty starting step uses that workflow's configured starting step.
-   - **Send to a managed conversation** delivers each firing to a retained plugin conversation. Select the plugin installation and conversation instance in this workspace. This destination does not create a task, and task-only repository, workflow, context-between-runs, and retry settings are hidden. Selecting it resets the unsaved retry draft to disabled; switching back to another destination does not restore discarded settings. For an existing automation with a previously saved enabled retry policy, the saved value remains unchanged until you explicitly save the reset. Generic retry admission can still use that saved policy before the reset is saved.
-4. Add one or more repository and base-branch pairs, or leave the list empty. The selector is the same searchable paired-chip control used by New Task. A discovered repository is registered in the workspace when the automation is saved. An empty list uses a task-scoped scratch workspace and does not create a Git worktree. Kandev never selects the workspace's first repository for you.
-5. Enter a prompt and optional task-title template.
-6. Choose **Context between runs**:
-   - **Start a new task for every run** creates a separate task, conversation, and task environment for each firing. In the hidden destination, those tasks do not appear in Kanban or the sidebar; in the normal-task destination, they do.
-   - **Continue the previous session** reuses one task, primary session, conversation, and worktree across firings. The destination and exact repository/base-branch pairs remain part of continuation compatibility.
-7. Keep the default maximum concurrency of 1 unless parallel work is safe. Reused sessions always use one active run.
-8. Choose a schedule and optional GitHub condition, or switch to webhook mode.
-9. Save, use **Run now** on the automation's page, then read what it said before widening credentials or scope.
+The editor reads top to bottom, and each choice sits above the fields it changes.
 
-![Automation editor showing repository access, run destination, context between runs, concurrency, and Save changes.](../screenshots/automation-editor.png)
+1. Enter a required name. The **Enabled** switch sits beside it.
+2. Under **When**, choose a schedule and optional GitHub condition, or switch to webhook mode. **No schedule** stays available after you pick a schedule, so you can remove it again.
+3. Under **Where runs go**, choose the **Run destination**. One line describes the selected option. With a mouse or keyboard, hover or focus another option to read what it does.
+   - **Automation history** keeps each generated task out of Kanban and the sidebar. The **Workflow** below it is optional.
+   - **Normal task** creates ordinary workflow work that appears in Kanban and the sidebar. The **Workflow** below it is required; an empty starting step uses that workflow's configured starting step.
+   - **Managed conversation** delivers each firing to a retained plugin conversation. Select the plugin installation and conversation instance in this workspace. This destination does not create a task, so the workflow, task-for-each-run, task title, **Agent**, and **If a run fails** settings are hidden. Selecting it resets the unsaved retry draft to disabled; switching back to another destination does not restore discarded settings. For an existing automation with a previously saved enabled retry policy, the saved value remains unchanged until you explicitly save the reset. Generic retry admission can still use that saved policy before the reset is saved.
+4. Under **Repeat runs**, choose the **Task for each run**:
+   - **New task each run** creates a separate task, conversation, and task environment for each firing. Runs can overlap.
+   - **One shared task** reuses one task, primary session, conversation, and worktree across every firing, whatever triggered it. With a GitHub PR condition, different pull requests share that task. The destination and exact repository/base-branch pairs remain part of continuation compatibility.
+   - **One task per pull request** appears when the automation has a GitHub PR condition. Each pull request keeps its own task, so different pull requests never share one and can run in parallel. See [Following up on a pull request](#following-up-on-a-pull-request).
+
+   **Max concurrent runs** follows in the same card. Keep the default of 1 unless parallel work is safe. **One shared task** locks it to 1.
+5. Under **Instructions**, enter an optional task-title template and the instructions. **Show placeholders** lists the trigger's placeholders; typing `{{` in a prompt also offers them.
+6. Under **Agent**, select an agent profile and executor profile. Passthrough profiles are not offered. Worktree and Local-compatible profiles can run without a repository in a task-owned scratch workspace.
+7. Add one or more repository and base-branch pairs, or leave the list empty. The selector is the same searchable paired-chip control used by New Task. A discovered repository is registered in the workspace when the automation is saved. An empty list uses a task-scoped scratch workspace and does not create a Git worktree. Kandev never selects the workspace's first repository for you.
+8. The **Tools** row names the enabled tools. Select it to choose [MCP access](#choose-mcp-access) and, for automation-history runs, [plugin tools](#opt-in-plugin-tools). It opens by itself when MCP choices cannot load, saved MCP choices conflict, or approved plugin tools need review.
+9. Under **If a run fails**, choose [automatic retries](#automatic-retries).
+10. Save, use **Run now** on the automation's page, then read what it said before widening credentials or scope.
+
+![Automation editor showing Where runs go with a Normal task destination and its workflow, Repeat runs with the task for each run and max concurrent runs, Instructions, and Save changes.](../screenshots/automation-editor.png)
 
 The form can save an empty agent or executor selection, but launch still needs a usable profile. Scheduled, manual, webhook, and provider-triggered runs can remain repository-free. When a provider event supplies an exact repository through its established contract, Kandev uses that event context. A GitHub pull-request run with configured repository access checks out that PR's head branch and uses its base branch.
+
+### Automation credentials
+
+When an automation is enabled, **Save** checks that its known agent-profile, executor-profile, and repository secret references are readable by its creator. A failed check names the field and source, then keeps the draft in the editor. Turn **Enabled** off to save the draft while you repair access. Kandev checks the current references again before each launch, including scheduled and manual runs.
+
+Credential choices apply to automation-history runs that create a new task, use fixed agent and executor profiles, and start from a manual or scheduled trigger. Task-based webhook and provider-event runs keep checking their existing references. Continued-task runs and managed-conversation delivery do not use these choice controls.
+
+For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review.
+
+A Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
 
 ### What a firing produces
 
 Every firing produces a distinct `AutomationRun` with exact task, session, and turn identity. A hidden destination uses `origin = automation_run`; that origin, not `is_ephemeral`, keeps its persistent task out of Kanban and task lists. A normal-task destination uses a separate visible automation origin, enters the selected workflow at its configured start step, and follows the ordinary task lifecycle. The workflow selector shows the same ordered step preview as New Task; automations do not have a separate step selector. The trigger is the start signal, so the agent starts immediately rather than waiting for a workflow step's `auto_start_agent` action.
 
-With **Start a new task for every run**, each firing gets its own task, primary session, worktree or scratch workspace, and conversation. With **Continue the previous session**, the first firing creates one task and later firings send a new turn to its primary session. Kandev does not reset or rebase a reused checkout. If the saved task, session, runtime, or task environment is missing or incompatible, the firing creates a replacement thread and records that action on the run. A reused task keeps its creation title; each run keeps its own rendered `display_title` snapshot.
+With **New task each run**, each firing gets its own task, primary session, worktree or scratch workspace, and conversation. With **One shared task**, the first firing creates one task and later firings send a new turn to its primary session. Kandev does not reset or rebase a reused checkout. If the saved task, session, runtime, or task environment is missing or incompatible, the firing creates a replacement thread and records that action on the run. A reused task keeps its creation title; each run keeps its own rendered `display_title` snapshot.
 
 A finished run parks in `WAITING_FOR_INPUT` rather than `COMPLETED`, so you can reply to it and the agent continues in the same session and worktree. A run is a thread, not a receipt. Worktrees are retained for the ten most recent finished task IDs of each automation and reclaimed beyond that, so an older run stays readable but can no longer be answered.
 
 The run destination and ordered repository/base-branch pairs are explicit saved settings. Existing empty repository selections migrate to scratch execution; there is no workspace-default fallback. Existing selected repositories use their configured default branch until the automation is saved with an explicit branch. Changing the destination, workflow, repository pairs, or runtime profiles replaces an incompatible reusable continuation on its next firing. Visible automation tasks survive automation deletion; hidden tasks use the automation cleanup lifecycle.
 
-Selecting a run opens the complete shared transcript and focuses its exact turn. Replies sent from that transcript create a new turn in the same conversation and remain visible; run selection does not filter away newer replies.
+Selecting an unprotected run opens the shared transcript and focuses its exact turn. Replies sent from that transcript create a new turn in the same conversation and remain visible; run selection does not filter away newer replies. When a run uses a personal or Workspace credential choice, only its creator can open or reply to the transcript. Other workspace members see safe run status without task or session details. The workspace owner can stop a protected live run but cannot read its transcript.
+
+CLI passthrough output does not appear in the run transcript. You cannot recover this output from the run transcript. To record output in future sessions, disable CLI passthrough in the automation's agent profile.
 
 A run cannot wait for a permission response. Kandev rejects the request and marks the run failed. Use only a profile whose intended, constrained actions can complete without a prompt.
 
@@ -160,7 +180,7 @@ The editor has two exclusive layouts:
 - **Scheduled**: one schedule plus at most one GitHub condition;
 - **Webhook**: one authenticated webhook trigger. Switching to webhook deletes the schedule and condition, and switching back deletes the webhook trigger.
 
-In the current backend, the schedule and GitHub PR condition are independent triggers. A non-empty schedule creates generic scheduled runs, while the PR trigger separately polls GitHub. Adding a PR condition does not constrain the scheduled run. Clear the schedule expression if the automation should run only for matching PRs.
+In the current backend, the schedule and GitHub PR condition are independent triggers. A non-empty schedule creates generic scheduled runs, while the PR trigger separately polls GitHub. Adding a PR condition does not constrain the scheduled run. Choose **No schedule** if the automation should run only for matching PRs.
 
 ### Webhook delivery contract
 
@@ -194,13 +214,25 @@ confirmed completion or Stop before another execution can start.
 
 ### Automatic retries
 
-Task automations can disable retries, retry a finite number of times, or keep retrying without a count limit. Fixed delay keeps the same interval; exponential delay increases the interval between attempts. Attempts and timeline views retain the original firing and its related history.
+Task automations can choose **Don't retry**, **Fixed number of times**, or **Until it succeeds**. Attempt, delay, backoff, and history settings appear once retries are on. Fixed delay keeps the same interval; exponential delay increases the interval between attempts. **Every attempt** lists each retry as its own run; **Retry timeline** groups them into one entry. Both retain the original firing and its related history.
 
 A retry keeps one task, session, turn and submission identity through queued starts and backend recovery. If provider acceptance cannot be established, the run remains pending with an error and is not automatically sent again. It continues to occupy capacity until its exact turn completes or the observed execution is confirmed stopped. Stop, disable and delete can therefore report pending ownership instead of silently releasing a possibly live run. Retrying a failed Stop targets that same execution. Older retries without sufficient acceptance evidence also remain pending.
 
 ### Schedule
 
 The scheduler checks every 30 seconds and computes each expression's next calendar fire time in its configured timezone. A schedule created part-way through the day first fires at its next scheduled occurrence after creation (not immediately). A schedule missed while the backend was stopped fires once on the next check rather than once per missed occurrence.
+
+Editing a saved schedule starts the new definition at its first occurrence after the successful save. Earlier occurrences of the replacement expression do not run, so changing a weekday or time does not replay history.
+
+- **Replacement:** a changed cron expression or effective timezone starts a new schedule boundary.
+- **Not a replacement:** JSON formatting, expression whitespace, an empty timezone versus `UTC`, or a timezone field that an `@every` or `TZ=`/`CRON_TZ=` expression ignores. These saves keep the pending occurrence.
+
+Clearing the expression stops automatic runs. Entering a non-empty expression later starts from that later save.
+
+An automation can be enabled while its schedule trigger is disabled. In Run
+detail, select **Turn on schedule** to enable only the trigger without changing
+its schedule. If the current schedule has a missed occurrence, it can run once
+on the next scheduler check.
 
 <DocsVideo
   webm="./media/feature-guides/scheduled-workflow-automation.webm"
@@ -218,16 +250,31 @@ A non-empty schedule must have a next occurrence within the supported five-year 
 
 ### GitHub pull requests
 
-The GitHub evaluator polls every 60 seconds and requires a working GitHub integration. It searches open PRs and supports:
+The GitHub evaluator polls every 60 seconds and requires a working GitHub integration. It lists each selected repository's open PRs and supports:
 
 - an explicit list of repositories;
 - base-branch glob filters, including `*` and a trailing wildcard such as `release/*`;
 - exact author-login filters;
+- label filters (saved through the API, MCP, or YAML; the form does not offer them), which match a PR that has at least one listed label;
 - draft exclusion.
 
-Select at least one repository. Although the UI offers **All repos**, an empty repository list is not evaluated, so it produces no PR runs. The editor exposes only the **Opened** event, which must be selected for PR polling and firing. Clearing that checkbox stops PR polling and firing; a missing, null, or empty event selection also stays inactive. The first evaluation considers every currently open matching PR rather than only PRs opened after the automation was enabled. Each matching PR is then deduplicated once per automation by repository and PR number.
+Select at least one repository. Although the UI offers **All repos**, an empty repository list is not evaluated, so it produces no PR runs. A missing, null, or empty event selection stays inactive. The condition offers three events:
 
-The current evaluator does not apply label filters, and the current form does not offer them.
+- **Opened** (`opened`) fires once per matching PR opened after the trigger was created. PRs that were already open, including ones open before you added **Opened** to an existing trigger, are skipped. Check **Also run on pull requests already open** (`include_existing_prs`) to also run once for each matching PR that is open now. Each PR is deduplicated once per automation by repository and PR number.
+- **New commits** (`new_commits`) fires once for each new head commit of an open PR. The first time a trigger sees a PR, Kandev only records its head, so enabling the event does not review every open PR. Pushes made while a PR does not match the filters do not fire later. **Wait until pushes stop for** (`quiet_period_minutes`, 0 to 1440) fires only after the head stays unchanged that long; a newer push restarts the wait.
+- **Review requested** (`review_requested`) fires when a matching reviewer is newly requested, including **Re-request review** after an earlier review. **Reviewers** (`reviewers`) accepts user logins and `org/team-slug` values; empty matches any reviewer.
+
+Kandev fires at most one of these per PR per poll, in the order above. Every filter applies to every event.
+
+#### Following up on a pull request
+
+With **One task per pull request** (`reuse_per_pr`), the first firing for a PR creates its task, and later firings for the same PR send a new turn to that task's session. A firing without a PR, such as **Run now** or a schedule, starts a new task. If the PR's task is deleted, archived, incompatible, or its session ended, Kandev creates a replacement task and records that on the run.
+
+- **Follow-up instructions** (`follow_up_prompt`) appear directly under the instructions and replace them when a firing continues the PR's task. Leave them empty to send the main instructions.
+- **Move to step when continuing** (`pr_continuation_step_id`, normal tasks only) moves the task to a workflow step, such as a review column, before the follow-up. The step's own auto-start prompt does not run; its other entry actions, such as resetting the agent context, still apply.
+- **When merged** and **When closed without merging** (`pr_merged_action`, `pr_closed_action`) keep, archive, or delete the PR's task. Kandev applies them directly, without an agent run, within about a minute of the PR ending. Deleting removes the task's conversation and files.
+
+When the PR's task is busy, because a run is open or someone is using its session, Kandev holds new firings and checks again each minute. The next check after the task is free fires once, for the PR's latest state. Maximum concurrent runs still applies to the whole automation.
 
 ### GitHub pull requests merged
 
@@ -298,7 +345,7 @@ A trigger can succeed and still run nothing. A disabled automation, an already-f
 
 Every trigger supports `{{trigger.type}}`, `{{trigger.timestamp}}`, and `{{data.<path>}}`.
 
-GitHub PR runs additionally support `{{pr.number}}`, `{{pr.title}}`, `{{pr.url}}`, `{{pr.author}}`, `{{pr.repo}}`, `{{pr.branch}}`, `{{pr.base_branch}}`, and `{{pr.body}}`.
+GitHub PR runs additionally support `{{pr.number}}`, `{{pr.title}}`, `{{pr.url}}`, `{{pr.author}}`, `{{pr.repo}}`, `{{pr.branch}}`, `{{pr.base_branch}}`, `{{pr.body}}`, `{{pr.head_sha}}`, `{{pr.previous_head_sha}}` (the head the previous firing saw; empty for `opened`), `{{pr.event}}` (`opened`, `new_commits`, or `review_requested`), and `{{pr.requested_reviewers}}` (newly requested reviewers for `review_requested`).
 
 Webhook runs support `{{webhook.body}}` and `{{webhook.<path>}}`. Dot segments traverse nested objects, and a numeric segment indexes an array, for example `{{webhook.commits.0.message}}`. Scalar values are converted to text; objects and arrays become JSON. Missing or unresolved placeholders are removed rather than sent literally.
 
@@ -308,6 +355,8 @@ Trigger payloads are untrusted input. Do not let a PR body or webhook field sile
 
 **Automations** in the sidebar lists the workspace's automations with a health dot. Picking one opens it. **`/automations`** is the agenda across all of them, what fires next, and the recent runs of every automation in one feed. **`/automations/<id>`** is one automation's conversation: it opens on the newest run's transcript, carries the run's title snapshot and a reply box, and groups runs as Running / Completed in a rail or mobile drawer. A selected open run exposes **Stop current run**, which cancels its exact task, session, and turn without touching another run in a shared session. Configuration is behind **Details**, because an automation is configured once and read continuously.
 
+The Automations section, agenda, and phone navigation prioritize running work (blue), then a paused automation or disabled schedule (gray); otherwise the indicator follows the newest run: red for failure or a retry that could not be scheduled, green for success, amber for cancellation or a scheduled retry, and gray for skipped or archived runs. Non-success outcomes remain visible even when paused: the desktop sidebar shows the outcome before its age, such as **Failed, 4m ago**, while the agenda keeps its next-firing information and phone rows show status without adding an age. A newer success clears an earlier failure after refresh; an automation that has never run retains its idle or paused indication without an outcome label or last-run age.
+
 ![Kandev sidebar showing the Automations section with workspace automation shortcuts.](../screenshots/automation-sidebar.png)
 
 `/runs` still resolves to the same places, so older links keep working.
@@ -315,6 +364,8 @@ Trigger payloads are untrusted input. Do not let a PR body or webhook field sile
 ## Concurrency, history, and cleanup
 
 Maximum concurrent runs defaults to 1 and cannot be less than 1. An admitted `triggered` run and a bound `task_created` run are both open until their exact turn is settled. An unresolved retry launch continues to count as active even if its task is archived or cancellation was requested. Other runs count as active while their task is neither deleted, archived, nor explicitly cancelled, the same definition the UI uses when it says an automation will not fire because a run is still open, so the reason shown and the cap causing it cannot disagree. `reuse_thread` requires `max_concurrent_runs = 1`. When the cap is reached, Kandev records a `skipped` run and advances the schedule's evaluation time rather than retrying every 30 seconds.
+
+The Automations page and an automation's history page show a newly recorded run within a couple of seconds, without a reload, whether a schedule, a webhook, or the GitHub poller recorded it.
 
 Run history can report `triggered`, `task_created`, `succeeded`, `failed`, `skipped`, `archived`, or `cancelled`. `triggered` means that admission succeeded but task/session/turn binding is not complete. When the instance session limit delays a run's start, Kandev keeps the run `triggered` and retries the start automatically; the run holds its concurrency slot for as long as the limit stays full. Stopping the run cancels the waiting start. For legacy runs, a backend restart or deletion of the waiting task marks the unbound run `failed` and drops its start. Retry-enabled runs can remain held after restart while Kandev reconciles their start. If start acceptance or stopping is unresolved, restarting, waiting for a lease to expire or deleting the task does not authorize a replacement start; use the existing run/session recovery controls. The last two are derived at read time, not stored: a `task_created` run whose task was deleted or whose primary session was cancelled reads as `cancelled`, and one whose task was archived reads as `archived`. That derivation is defined once and shared by every view, so two surfaces cannot disagree about the same run.
 
@@ -328,9 +379,37 @@ Native session continuation and provider-managed compaction remain authoritative
 
 ### Automation coordinator MCP
 
-Automation sessions receive one fixed, workspace-scoped coordinator MCP surface. The server resolves the trusted automation principal before dispatch and uses that principal for workspace, caller task, caller session, surface, and audit identity; a prompt or tool argument cannot forge those values. The catalog includes coordination and pending-question or permission actions needed by an automation, but excludes task deletion, configuration mutation, task-local authoring, provider PR/MR actions, diagnostics, plugins, and arbitrary capability settings.
+Private automation sessions receive required, workspace-scoped Core tools for coordination and pending blockers. The backend binds the automation, workspace, task, and session identities. Tool arguments cannot replace them.
 
-The automation's own hidden task and every session on it are invalid targets for messaging, stopping, spawning, and blocker discovery or resolution, and for every mutation except archiving. An automation can archive its own hidden task; that is its normal end-of-run completion signal, not a self-mutation. Foreign-workspace targets return the same not-found result as unknown targets. The archive exemption covers only the automation's own hidden task; sessions on it remain invalid targets. A task spawned on another allowed task receives that target task's normal MCP profile and never inherits the automation surface. Reused worktrees are not reset or rebased by coordinator actions.
+### Choose MCP access
+
+1. Open **Settings > Workspaces > your workspace > Automations** and select an automation.
+2. Under **Agent**, select the **Tools** row. Under **MCP access**, use the **On** or **Off** switch in each package row. Select a package name to read its details, including what Configuration can change. Configuration, Rich Output, Walkthroughs, and Diagnostics are optional. Core stays required.
+3. Select additional **Workspace MCP servers** from that workspace's saved catalog. Repository and agent-profile inheritance remains additive.
+4. Use **Save changes**. Use **Reset** to remove unsaved edits.
+
+**Configuration grants mutation access** to authorized workflows, profiles, prompts, executors, and automations. The private run keeps its automation identity and workspace restrictions. Native Configuration tools cannot change package grants, automation MCP selections, plugin approvals, or profile MCP server access. Selected third-party servers use their own tools and credentials. The native dispatcher does not sandbox those servers.
+
+Private-run choices apply from the **next agent start**. Saving does not restart a run. A continued task keeps its accepted selection until its agent restarts. A fresh process, including a retry or replacement, reads current choices. Use the MCP plug icon to inspect MCP information when the viewer is available. The run conversation has no separate MCP access summary.
+
+Built-in package switches use explicit **On** or **Off** selections directly in the package list. Select a package name to inspect its details. Automations do not offer a package inheritance action. Core remains required.
+
+For **normal task** automations, MCP choices form a template for newly created tasks. Workspace task-package limits still apply. Reusing an existing task preserves that task's later customization. Managed conversations use their destination's tool policy.
+
+Existing automations keep their current tools until an explicit selection is saved. Portable exports omit access selections, so imports require a native configuration save. An older helper that cannot enforce explicit automation selection reports an upgrade error before starting.
+
+An unavailable definition remains visible for removal. Selecting a server does not create credentials or prove a connection. Confirmed catalog deletion leaves its automation reference unavailable until you remove it in the editor. See [Built-in MCP packages](builtin-mcp-packages.md) for package identities and application timing.
+
+### Opt-in plugin tools
+
+A private automation can also use exact plugin tools that its owner selected in the editor. The `Plugin tools (optional)` section under **Agent > Tools** lists active, configured plugins whose manifests declare `automation` tools. Only those plugins appear; third-party plugins remain unsupported until their authors add and accept the surface. Select individual tools and use the editor's existing **Save** action; that save is the approval. Saving an unrelated field leaves the stored selection unchanged.
+
+Access is bounded to the automation, workspace, plugin installation, and plugin policy version shown at save time. Reinstalling a plugin or saving its configuration, including a secret-only change, requires review and reselection. Previously selected tools stay visible for reference but grant nothing until the owner selects current tools again. Clearing a plugin's selection removes its access.
+
+Discovery and every call re-read the current approval. Removed tools, disabled plugins, stale policy versions, and unreadable approval data fail closed. Plugin tools add no core or administrative MCP capability, and results stay in automation history: a hidden run never adds a task to Kanban or the sidebar without an explicit task-creation action.
+
+
+The automation's own hidden task and every session on it are invalid targets for messaging, stopping, spawning, and blocker discovery or resolution, and for coordination mutations except archiving. Selected authoring packages can write output and walkthroughs for the current hidden task. An automation can archive its own hidden task; that is its normal end-of-run completion signal, not a self-mutation. Foreign-workspace targets return the same not-found result as unknown targets. The archive exemption covers only the automation's own hidden task; sessions on it remain invalid targets. A task spawned on another allowed task receives that target task's normal MCP profile and never inherits the automation surface. Reused worktrees are not reset or rebased by coordinator actions.
 
 ## Export automations
 
@@ -343,6 +422,26 @@ The same data is available directly over REST for scripting: `GET /api/v1/worksp
 Workspace MCP definitions are reusable, workspace-owned server configurations. Open **Settings > Workspaces > _workspace_ > MCP servers** to use the **Configured** and **Marketplace** views. This page manages MCP servers that Kandev delivers to agents. **External MCP** is separate and exposes Kandev's own MCP endpoint to outside clients.
 
 Add a custom definition as a remote endpoint, an exact-version managed npm package, or an existing executable. Bind secrets by workspace-secret reference. Saving a definition does not download, connect to, or start a server. Managed npm packages are materialized lazily in a Kandev-owned task-executor cache and do not change repository files or lockfiles.
+
+After adding a custom or marketplace server, **Saved to _workspace_** confirms
+its name in **Configured**. Choose **Done** to leave it saved, or **Use in** to
+choose a repository, an enabled agent profile in this workspace, or an existing
+task session. **Use in** is also available on saved catalog cards.
+
+Review the scope, then choose **Open MCP settings**. This only opens the existing
+editor and highlights the server once. Select its checkbox to add it. Repository
+and profile edits use **Save changes** and affect future sessions in that scope.
+A session link opens the named conversation; open its plug menu and **Customize**
+to select the server. That selection saves automatically for this session and
+uses the provider's existing application timing.
+
+If owner discovery fails or the owner becomes unavailable, the definition stays
+saved. Retry reads the current choices; it does not register another server or
+start an agent. Enable disabled definitions before using **Use in**.
+
+If Kandev cannot confirm the save, choose **Review saved servers**. This refreshes
+the catalog before you can add another server. Check for the server you intended
+to save; Kandev does not repeat an uncertain registration automatically.
 
 For an executable, each **Arguments** row is one argument, including spaces or an empty value. Configure non-secret environment values or HTTP headers in the editor. Use **Secret bindings** to choose a workspace or global secret reference for a credential. Only the reference is saved in the definition; the task executor receives the bound value when the server is prepared.
 
@@ -384,6 +483,21 @@ An active turn keeps its current MCP list. Existing task sessions save a desired
 
 Kandev automatically injects a task-aware MCP server into supported agent sessions. You do not need to add it to the profile. It lets the active agent use current IDs and structured operations instead of inferring board state from text.
 
+### Discover executors and profiles
+
+Call `list_executors_kandev` without arguments to list the executors and
+profiles available to the task caller. The catalogue includes custom executor
+IDs. It filters foreign-owned executors and profiles, including foreign
+profiles on a shared executor. A visible executor can have no visible profiles.
+
+Use a returned profile ID as `executor_profile_id` in `create_task_kandev`.
+`list_executor_profiles_kandev(executor_id)` remains available when you need
+to look up profiles for one known executor. Discovery does not authorize a
+future launch: task creation and executor admission check current ownership.
+With authentication disabled, the existing single-user identity can see all
+resources. See [Private executors and profiles](executors.md#private-executors-and-profiles)
+for the ownership rules.
+
 ### Manage linked pull and merge requests
 
 Task MCP provides one shared contract for GitHub pull requests and GitLab merge
@@ -394,7 +508,21 @@ Use `manage_task_change_request_kandev` with `operation` set to `link`, `unlink`
 or `replace`. Every mutation needs `task_id`, `provider` (`github` or `gitlab`),
 the canonical `repository_id`, and a positive request number. A number by itself
 is rejected, so a fork and its canonical repository can safely have the same
-number. For example:
+number.
+
+For a new `link`, use the Kandev ID in `repositories[].repository_id` from
+`list_tasks_kandev`. The repository must be attached to the target task. An
+unmatched ID returns a validation error for `repository_id`.
+
+For `unlink`, use the repository ID from the stored association. Unlink can
+remove that association after its repository is detached. The management tool
+is available only in task-mode sessions whose calling task has at least one
+attached GitHub or GitLab repository. If the calling task has none, attach a
+supported repository and start or resume its task session to restore the tool.
+Then unlink the target task's association with its stored provider, repository
+ID, and request number.
+
+For example:
 
 ```json
 {
@@ -428,6 +556,13 @@ GitHub auto-fix turn; it does not report manual work or GitLab auto-fix turns.
 `list_tasks_kandev` and `list_related_tasks_kandev` expose active GitHub PR and
 GitLab MR associations in the provider-neutral `change_requests` field; the
 legacy `prs` field remains GitHub-only for compatibility.
+
+`list_related_tasks_kandev` defaults to the current task. Another target is
+readable only when it is an ancestor, a descendant, a sibling with a shared
+non-empty parent, or a blocker of the caller in the same workspace. An
+unrelated task is denied, including in the same workspace. The compact output
+option is not a separate permission: `verbose` adds descriptions and never
+widens access.
 
 Unlinking changes only the active association and its matching automation
 state. It does not delete conversation history, terminal receipts, or the
@@ -536,9 +671,9 @@ or task tree.
 
 ### Native rich output
 
-Task and Office agents can call `show_rich_output_kandev` when a workspace file,
+Task and Office agents with the Rich Output package can call `show_rich_output_kandev` when a workspace file,
 trend, comparison, or small metric group is materially clearer as a native
-presentation than as prose. The injected agent context requires this tool for
+presentation than as prose. When that package is selected, the injected agent context requires this tool for
 structured comparisons, recorded checks, charts, graphs, plots, file previews
 and KPI or metric requests when suitable data is available. Prefer plain text or Markdown for ordinary answers. Small textual comparisons can remain Markdown tables. For structured multi-row
 comparisons, verification findings or a prominent observation, agents can use
@@ -555,6 +690,8 @@ field and expected shape for the selected component and source form. Ambiguous
 forms report separate alternatives. Agents can correct a rejected call using
 that feedback and discovered examples; rejected values and file contents are
 not included in the diagnostic.
+If a rich-output call fails, select its error icon to read the diagnostic
+before you correct the call.
 
 | Component | Purpose |
 | --- | --- |
@@ -566,7 +703,7 @@ not included in the diagnostic.
 | `StatusList` | Up to 20 ordered, static verification findings with visible status labels and icons. |
 | `Callout` | A static info, success, warning or error note with optional title and plain text. |
 | `Metrics` | One to six label/value pairs with optional details. |
-| `FilePreview` | A workspace-relative file path with optional `repo`, title, and caption. |
+| `FilePreview` | A workspace-relative file path with optional `repo`, title, and caption. Use a path such as `reports/snapshots.diff` for a unified patch. Native previews for `.diff` and `.patch` expand automatically in side-by-side view and support switching to Unified. |
 
 Agents choose hierarchy and ordering from this catalog. Kandev owns styling,
 axes, legends, tooltips, and responsive behavior. HTML, Markdown, JavaScript,
@@ -714,16 +851,19 @@ change the accepted chart or table.
 File bytes do not persist. Image file cards expand and load automatically when
 they appear in the conversation. Select **Hide preview** to collapse an image
 and **Preview** to reopen it. Click or tap the image to inspect it in a larger
-dialog, as with image attachments. Close the dialog to return to the preview.
+dialog, as with image attachments. Select **Actual size** to inspect image
+details and scroll within the dialog; select **Fit** to see the whole image
+again. Close the dialog to return to the preview. Each opening starts in Fit.
 To start image cards collapsed, turn off **Show image previews by default** in
 **Settings > Preferences > Appearance** and select **Save changes**. This
 preference is saved on this device and applies when a card has no retained
 Show/Hide choice. You can always select **Preview**, then click or tap the
 visible image to open the larger dialog.
 Other files load only after you select
-**Preview**. **Open file** uses the native desktop or mobile viewer. If the
-workspace disappears, the report remains and the file preview reports that it
-is unavailable.
+**Preview**. For a text preview, select **Hide preview**, then **Preview** to
+read the current workspace contents. **Open file** uses the native desktop or
+mobile viewer. If the workspace disappears, the report remains and the file
+preview reports that it is unavailable.
 
 Historical version 1 reports still render, including their stored CSV snapshots.
 New version 1 calls are rejected with guidance to refresh tool discovery and
@@ -856,6 +996,31 @@ Every create response from both the MCP tool result and the REST response body a
 
 Deleting or archiving the task that holds an identity does not carry the identity forward: archiving leaves it in place, but deleting the task frees the identity for reuse by a later create. `external_id` cannot be changed after creation; update requests that include it leave the task's identity untouched. The WebSocket `task.create` action and the plugin host's `Tasks().Create` do not accept `external_id`; use `create_task_kandev` or `POST /api/v1/tasks` for idempotent creates.
 
+### Select repositories when you create a task
+
+`POST /api/v1/tasks` accepts an ordered `repositories` array. Each entry can use
+`repository_id`, `base_branch`, `checkout_branch`, `branch_policy_id`,
+`pr_number`, and `checkout_options`. Local execution also accepts the fresh
+branch fields `fresh_branch`, `new_branch_name`, `confirm_discard`, and
+`consented_dirty_files`. Use this form when a repository needs its own settings.
+
+For ID-only selections, send `repository_ids` instead. The server attaches the
+listed repositories in the given order, with the same defaults as entries that
+contain only `repository_id`.
+
+An empty array skips automatic project sources for a root task. A subtask with
+an empty repository list can still inherit its parent's repositories.
+
+Treat an omitted or `null` field as no selection. If neither field contains an
+array, a root task can use its project's repository sources and a subtask can
+inherit its parent's repositories. If one field contains an array, that array
+supplies the selection, subject to subtask inheritance when it is empty.
+
+Send only one of `repositories` or `repository_ids`. If both fields contain
+arrays, the server returns HTTP `400` with `creation_rejected: true`, even when
+one or both arrays are empty. A malformed ID list or a repository outside the
+workspace also rejects task creation.
+
 For normal deletion when workspace inspection fails, `delete_task_kandev`
 requires both `discard_worktree_changes: true` and
 `allow_unverified_workspace_changes: true`. These flags acknowledge possible
@@ -877,7 +1042,7 @@ A task session currently registers these tool groups:
 
 | Group                               | Available operations                                                                                                                                                                                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Board lookups and task lifecycle    | List workspaces, workflows, workflow steps, tasks, agents, and executor profiles; create, update, move, archive, or delete tasks; halt all live work on a direct child. This mode does not mutate workflows, profiles, or executors.                               |
+| Board lookups and task lifecycle    | List workspaces, workflows, workflow steps, tasks, agents, executors, and executor profiles; create, update, move, archive, or delete tasks; halt all live work on a direct child. This mode does not mutate workflows, profiles, or executors.                               |
 | Coordination                        | Message a task or targeted session, spawn a named session on the current or another same-workspace task, and read task conversation. See [Agent Communication](agent-communication.md) for delivery semantics, bidirectional reply patterns, and a worked example. |
 | User interaction                    | Ask a structured question when the current agent/session supports it.                                                                                                                                                                                              |
 | Plans                               | Create, get, update, and delete the current task plan; apply exact edits; list, read, and restore revisions.                                                                                                                                                        |
@@ -950,10 +1115,13 @@ After an accepted stop, Kandev attempts to move an unarchived, non-Office task f
 - The task must be repository-backed and have no active turn or tool call.
 - Exact normalized retries are idempotent. Contradictory duplicates, unsupported sources, or failed sources roll back the batch.
 
-`add_branch_to_task_kandev` is a Worktree-only compatibility path for adding one repository and branch during an active turn:
+`add_branch_to_task_kandev` adds one repository and branch during an active turn on host Worktree and Local executors:
 
 - It creates a sibling worktree, makes its parent the Files root, and rescans without restarting the agent or workspace processes.
+- Pass `worktree_path` to attach a linked Git worktree the agent already created inside the task workspace. Kandev validates the path, repository, and branch, attaches it in place, and never moves, recreates, or rewrites it. The response adds `adopted: true` and `already_attached: true` when an existing root is reused.
+- A `worktree_path` report on a Docker, SSH, Kubernetes, or Sprites executor is rejected with an actionable error. Detection never adopts paths outside the task workspace root, foreign repositories, submodules, detached `HEAD`, or a path the user removed from the task.
 - The response includes `worktree_path`, `task_workspace_path`, and `agent_cwd_changed: false`. Deferred pre-launch materialization omits both paths.
+- The running agent keeps its original working directory. Repository-relative chat links emitted before or after attachment therefore continue to open the original checkout under the new Files root. Explicit source prefixes such as `master/docs/guide.md` are preserved, and Kandev never searches sibling repositories for a duplicate filename.
 - The original repository stays a separate worktree, so Git does not report the sibling as embedded or untracked files.
 - Use `add_workspace_sources_kandev` for mixed source batches on an idle task. `update_repository_base_branch_kandev` changes Kandev's diff base, not a pull request's target.
 
@@ -983,7 +1151,9 @@ The HTTP equivalent is `POST /api/v1/tasks/:id/workspace-sources`, with `{ "sour
 
 `step_complete_kandev` is registered and discoverable in every task-mode session, and in Office sessions per ADR 0015. Kandev includes its completion instruction, and acts on its signal, only on steps whose auto-advance action explicitly requires that signal: on Kanban boards this is opt-in per step, while office-default's `work` step ships with the requirement on. A user message arriving before transition can cancel that automatic move.
 
-If an agent resumes itself after background work finishes, its new output turn can signal completion for the workflow entry in which that turn started. An older turn stays tied to its original entry, including when the task leaves and returns to the same step.
+The tool result separates acceptance from movement. `accepted: true` with a `pending` outcome means the signal is durably recorded. It does not prove that a transition committed, that the task entered the workflow step named Review, or that a reviewer received the handoff. A committed result includes the exact `transition` ledger and destination. A duplicate returns `already_signaled` with the retained `signal_id`, `source`, `outcome`, `transition` when one exists, and a `current` snapshot of the task route.
+
+If an agent resumes itself after background work finishes, its new output turn can signal completion for the workflow entry in which that turn started. A later turn in the same entry can replace an unconsumed earlier signal with its own summary and handoff. An older turn stays tied to its original entry, including when the task leaves and returns to the same step. A native verification turn without another completion call leaves the accepted handoff unchanged.
 
 When the response says that the workflow step or entry changed, the calling turn is stale. A step-change error identifies the launch and current steps. Retrying the same stale turn cannot recover. End the turn and have the user resume the session, then complete the current step and call the tool from the fresh turn. A normal manual workflow move remains available to an operator after verifying the work and destination. This recovery path does not grant an agent automatic move authority.
 
@@ -1005,6 +1175,12 @@ Every attempt writes a redacted audit row. A successful receipt includes the ope
 
 Configuration access is derived from the calling session's stored purpose. Office CEO authority requires an enabled, active profile. Lane equivalence also checks session start/end policy, session target, completion on entry, and the unclassified fallback veto. An unmapped workspace-owned record blocks its task's transfer; empty tables and records for other tasks do not. After a denied or failed attempt, that caller must supply a fresh idempotency key.
 
+A busy PostgreSQL transfer reservation returns a conflict and leaves the task
+unchanged. This can happen while another task's related rows are being written.
+After that operation finishes, manually retry the same unchanged request and
+idempotency key. Kandev does not automatically retry this conflict. Denied or
+failed attempts still require a fresh key as described above.
+
 The database migration is additive. Rolling back the application binary leaves transfer receipts and audit rows intact for a later upgrade; do not drop the transfer ledger tables during an application rollback.
 
 <details>
@@ -1012,7 +1188,7 @@ The database migration is additive. Rolling back the application binary leaves t
 
 ## Office MCP and runtime CLI
 
-Office runs use a smaller MCP surface than regular task-mode sessions. The built-in Office server registers exactly these tools:
+Office runs use a smaller MCP surface than regular task-mode sessions. Core registers the required Office tools below; `show_rich_output_kandev` belongs to the optional Rich Output package, which is on by default. See [Built-in MCP packages](builtin-mcp-packages.md).
 
 - `ask_user_question_kandev`;
 - `create_task_plan_kandev`, `get_task_plan_kandev`, `update_task_plan_kandev`, and `delete_task_plan_kandev`;
@@ -1079,6 +1255,13 @@ $KANDEV_CLI kandev task create \
   --assignee "$AGENT_ID"
 ```
 
+`task create` also accepts two relation flags:
+
+- `--blocked-by ID,ID` makes the new task wait for the listed tasks. Each one must be the run's own task, a task in the run's scope, or a task the run's task can read (the run task's ancestors, descendants, siblings, or blockers). Anything else is refused without revealing whether the task exists. Blockers can only be declared on the task being created.
+- `--workspace-mode new_workspace` gives the new task its own workspace and worktree. `inherit_parent` (valid only with `--parent`) shares the parent's. Omit the flag to keep the default: a subtask shares its parent's workspace.
+
+`--priority`, `--workspace-group-id`, `--default-child-workspace`, and `--default-child-ordering` are not available to Office runs.
+
 Project list and create operations are forced to the workspace in the validated Office run token; the agent cannot select another workspace in these commands. Office runs cannot create or administer workspaces. Create additional workspaces through Kandev's user-facing setup and settings surfaces.
 
 An Office run can read tasks in its signed workspace with:
@@ -1101,7 +1284,7 @@ Taskless launch and session creation remain separate Office scheduler work.
 
 ## Profile and executor MCP
 
-An agent profile can add `stdio`, `http`, `sse`, or `streamable_http` servers when that agent supports MCP. The built-in Kandev task server is injected separately and cannot be replaced by a profile entry named `kandev`.
+An agent profile can add `stdio`, `http`, `sse`, or `streamable_http` servers when that agent supports MCP. Kandev injects its [built-in packages](builtin-mcp-packages.md) separately. Their native server names, including `kandev`, are reserved and cannot be replaced by profile entries.
 
 Stdio normally starts per session and cannot be shared. Network servers can be shared or per-session. The executor's MCP policy can deny transports/server names, rewrite URLs, or inject environment. See [Agents and profiles](agents-and-profiles.md) for configuration, secret handling, and failure behavior.
 
@@ -1116,7 +1299,7 @@ The explorer has server, tool-list, and tool-detail levels. On desktop, the
 server list stays visible beside the active level. On touch devices, select a
 server to open its tool list. Select **Back to servers** to return.
 
-Select `kandev` after Kandev serves `tools/list`. The tool list is sorted and
+Select a native package server after it serves `tools/list`. The tool list is sorted and
 scrolls independently from the explorer header. Each row shows the tool name
 and an estimated token value. Select a tool to open its description and
 arguments. Select **Back to tools** to return to the same list position.
@@ -1185,7 +1368,7 @@ notifications sent when a client restores a conversation.
 Tool requests still require their normal metadata. Explicitly supplied metadata,
 duplicate JSON members, and noncanonical field spellings retain SDK validation.
 
-Agent-attached MCP servers keep `/mcp`, `/sse`, and `/message` on the agentctl port. The external server keeps `/mcp`, `/mcp/sse`, and `/mcp/message`.
+New managed agentctl instances negotiate helper-scoped native MCP routes during creation. Core routes use `/i/<helper-id>/mcp`, `/i/<helper-id>/sse`, and `/i/<helper-id>/message`; optional built-in package routes add `/packages/<package-id>` after the transport path. Older helpers that omit this mode continue to use the bare agentctl routes. The external server keeps `/mcp`, `/mcp/sse`, and `/mcp/message`.
 
 ### Configured third-party MCP servers
 
@@ -1259,6 +1442,39 @@ at runtime instead of assuming that a domain's full schema is present in the
 tool definition. Existing lifecycle tools and compatibility MCP tools remain
 available where documented.
 
+Repository clone URLs use the same tools. Read the saved value with
+`get_settings_kandev`, then preview one replacement without writing:
+
+```json
+{
+  "target": {
+    "resource_type": "repository",
+    "resource_id": "repository-id",
+    "workspace_id": "workspace-id"
+  },
+  "changes": { "remote_url": "git@github.com:acme/widget.git" },
+  "options": { "validate_only": true }
+}
+```
+
+The result carries a `validation` object with the saved and effective URLs,
+provider identity, and `validation_scope`. Repeat the same call without
+`options`, or with `"validate_only": false`, to commit the change. A committed
+update republishes `settings.remote_url` and a `repository.updated` event. With
+`validate_only` set to `true`, the option accepts only a repository target with
+exactly one `remote_url` change. With `validate_only` set to `false`, ordinary
+repository settings updates and combined URL/settings or binding writes remain
+available. Unknown options, non-boolean values, mixed preview changes, and null
+or blank URLs are rejected without a write.
+
+Built-in GitHub, GitLab, and Azure DevOps providers verify the credential-free
+locator against the saved provider, host, namespace or project, and repository
+name. An active plugin provider must instead return its exact HTTPS clone URL
+and matching immutable descriptor. The preview is advisory: every update repeats
+validation. The repair changes registration data only. It does not rewrite an
+existing checkout or restart a task. See
+[Repair a registered clone URL](git-operations.md#repair-a-registered-clone-url).
+
 `export_workflow_kandev` takes `workflow_id` and returns one version 2
 `kandev_workflow` JSON document with explicit step completion booleans. It omits
 instance IDs and timestamps. Pass its JSON text unchanged as `document` to
@@ -1304,17 +1520,22 @@ of an existing, case-sensitive name and cannot rename it. Names allow up to 512
 UTF-8 bytes, content up to 1 MiB; surrounding whitespace is trimmed. Success
 returns the same saved-prompt fields as `get_shared_prompt_kandev`.
 
-**Built-in prompts cannot be changed by agents.** Existing custom prompts and
-prompts created in Settings default to human-only editing. An operator can edit a
-custom prompt in **Settings > Prompts**, enable **Allow agent edits**, and save.
-MCP-created prompts allow later agent edits by default; an operator can turn that
-off. MCP cannot change this permission, and generic `update_settings_kandev`
-prompt writes enforce the same protection.
+**Built-in prompts cannot be changed by agents.** Every custom prompt can be
+updated through the existing authorized MCP write tools, including prompts
+created in Settings and prompts that were previously marked as protected. The
+`allow_agent_edits` response field remains for compatibility: it is `true` for
+custom prompts and `false` for built-ins. It does not control a stored permission.
+Generic `update_settings_kandev` writes can change custom prompt names and
+content, but cannot change agent-edit eligibility.
 
-Apply shared prompt changes before changing workflow steps that inject them, then
-read back both the prompts and steps. Successful writes refresh open prompt
-settings pages and affect future `@name` expansions. They preserve unsaved editor
-drafts and do not rewrite instructions already captured by a running turn.
+Configuration assistants should create or update a shared prompt only when the
+operator explicitly requests or agrees to the change. The backend does not
+verify that request or agreement. Authorized prompt writes require
+`org.config.manage`. Read the saved prompt back after writing it. Apply requested
+shared prompt changes before changing workflow steps that inject them, then read
+back both the prompts and steps. Successful writes refresh open prompt settings
+pages and affect future `@name` expansions. They preserve unsaved editor drafts
+and do not rewrite instructions already captured by a running turn.
 There is no shared-prompt deletion tool.
 
 ### Answer a pending clarification question
@@ -1454,7 +1675,7 @@ workspace. Unknown and unauthorized task/session IDs return the same not-found r
 
 ## Troubleshooting
 
-- **No scheduled run:** confirm the cron expression is valid five-field or `@`-shorthand text and the automation/trigger is enabled; a schedule fires at its next occurrence after creation, not immediately.
+- **No scheduled run:** confirm the cron expression is valid five-field or `@`-shorthand text and the automation/trigger is enabled; a schedule fires at its next occurrence after creation or after its expression or effective timezone changes, not immediately.
 - **No GitHub push or CI runs:** connect a workspace GitHub App whose installation is subscribed to `push`/`check_run` events, reinstall a pre-existing App so it receives them, and select explicit repositories (an empty repository list is not evaluated).
 - **Scheduled run happened as well as a PR run:** clear the schedule expression. The two stored triggers fire independently.
 - **No GitHub PR runs:** connect GitHub and select explicit repositories; **All repos** currently evaluates none.

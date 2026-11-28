@@ -55,6 +55,12 @@ describe("toSheetItem repository projection", () => {
     expect(item.priority).toBe("critical");
   });
 
+  it("carries a saved flag note into the phone task drawer row", () => {
+    const item = toSheetItem(task({ flagNote: "Look at the build" }), emptyCtx());
+
+    expect(item.flagNote).toBe("Look at the build");
+  });
+
   it("marks active rows covered by a pending archive", () => {
     const item = toSheetItem(task(), {
       ...emptyCtx(),
@@ -134,5 +140,27 @@ describe("toSheetItem Office identity projection", () => {
     const item = toSheetItem(task({ isFromOffice: true }), emptyCtx());
 
     expect(item.isFromOffice).toBe(true);
+  });
+});
+
+describe("toSheetItem unread projection", () => {
+  const UPDATED_AT = "2026-07-22T00:00:00Z";
+
+  it("carries the summary unread aggregate onto the phone row", () => {
+    const item = toSheetItem(
+      task({
+        statusSummary: { revision: 1, updated_at: UPDATED_AT, unread_session_ids: ["session-1"] },
+      }),
+      emptyCtx(),
+    );
+    expect(item.unreadSessionIds).toEqual(["session-1"]);
+  });
+
+  it("reports no unread sessions without a summary or with an empty list", () => {
+    expect(toSheetItem(task(), emptyCtx()).unreadSessionIds).toBeUndefined();
+    const cleared = task({
+      statusSummary: { revision: 2, updated_at: UPDATED_AT, unread_session_ids: [] },
+    });
+    expect(toSheetItem(cleared, emptyCtx()).unreadSessionIds).toBeUndefined();
   });
 });

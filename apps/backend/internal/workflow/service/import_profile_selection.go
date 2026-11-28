@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"time"
 
@@ -60,6 +61,7 @@ type ImportProfilePreview struct {
 	Skipped  []string                 `json:"skipped"`
 	Profiles []ImportProfileCandidate `json:"profiles"`
 	Steps    []ImportProfileStep      `json:"steps"`
+	Warnings []ImportWarning          `json:"warnings,omitempty"`
 }
 
 type ImportProfileBinding struct {
@@ -109,7 +111,13 @@ var (
 )
 
 func samePortableProfile(a, b *models.AgentProfilePortable) bool {
-	return a != nil && b != nil && a.AgentName == b.AgentName && a.Model == b.Model && a.Mode == b.Mode
+	if a == nil || b == nil || a.AgentName != b.AgentName || a.Model != b.Model || a.Mode != b.Mode {
+		return false
+	}
+	if a.ConfigOptions == nil || b.ConfigOptions == nil {
+		return a.ConfigOptions == nil && b.ConfigOptions == nil
+	}
+	return maps.Equal(*a.ConfigOptions, *b.ConfigOptions)
 }
 
 func importProfileKey(workflowIndex, stepPosition int) string {
@@ -185,7 +193,7 @@ func (s *Service) importProfileCandidates(ctx context.Context) ([]ImportProfileC
 }
 
 func (s *Service) matchImportProfileSteps(preview *ImportProfilePreview) {
-	if s.matchProfile == nil {
+	if s.matchProfile == nil && s.lookupProfile == nil {
 		return
 	}
 	byID := make(map[string]ImportProfileCandidate, len(preview.Profiles))
@@ -194,7 +202,7 @@ func (s *Service) matchImportProfileSteps(preview *ImportProfilePreview) {
 	}
 	for index := range preview.Steps {
 		requested := preview.Steps[index].RequestedProfile
-		id := s.matchProfile(requested.AgentName, requested.Model, requested.Mode, "")
+		id := s.matchPortableProfile(&requested, "")
 		profile, ok := byID[id]
 		if !ok {
 			continue
@@ -241,7 +249,7 @@ func (s *Service) prepareImportedWorkflow(
 	steps := make([]*models.WorkflowStep, 0, len(pw.Steps))
 	for _, sp := range pw.Steps {
 		step := s.stepFromPortableWithMatcherOptions(
-			"pending-workflow", sp, posToID, s.matchProfile, "", false,
+			"pending-workflow", sp, posToID, s.matchProfile, "", false, false,
 		)
 		if profileID := directProfileIDs[sp.Position]; profileID != "" {
 			step.AgentProfileID = profileID
@@ -259,13 +267,8 @@ func (s *Service) prepareImportedWorkflow(
 	}
 
 	workflowProfileID := ""
-	if pw.AgentProfile != nil && s.matchProfile != nil {
-		workflowProfileID = s.matchProfile(
-			pw.AgentProfile.AgentName,
-			pw.AgentProfile.Model,
-			pw.AgentProfile.Mode,
-			"",
-		)
+	if pw.AgentProfile != nil && (s.matchProfile != nil || s.lookupProfile != nil) {
+		workflowProfileID = s.matchPortableProfile(pw.AgentProfile, "")
 	}
 	return preparedImportedWorkflow{
 		portable:          pw,
@@ -355,6 +358,7 @@ func (s *Service) importProfilePreviewData(
 		Skipped:  selection.skipped,
 		Profiles: make([]ImportProfileCandidate, 0),
 		Steps:    collectImportProfileSteps(export, selection.indexes),
+		Warnings: s.exclusionWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes)),
 	}
 	if len(preview.Steps) == 0 {
 		return preview, nil
@@ -536,6 +540,9 @@ func (s *Service) ImportWorkflowsWithBindings(
 	if err := s.AuthorizeWorkspace(ctx, workspaceID); err != nil {
 		return nil, err
 	}
+	if err := s.EnsureWorkspaceMutable(ctx, workspaceID); err != nil {
+		return nil, err
+	}
 	if err := validateImportExport(export); err != nil {
 		return nil, err
 	}
@@ -565,6 +572,7 @@ func (s *Service) ImportWorkflowsWithBindings(
 	if err := s.persistImportedWorkflows(ctx, workspaceID, prepared); err != nil {
 		return nil, err
 	}
+	result.Warnings = s.exclusionWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
 	s.logger.Info("imported workflows",
 		zap.String("workspace_id", workspaceID),
 		zap.Int("created", len(result.Created)),

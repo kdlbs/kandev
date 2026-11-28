@@ -8,8 +8,8 @@ plan: "plan.md"
 requirements:
   - REQ-INTEGRATIONS-GITLAB-INTEGRATION-001
 acceptance_criteria:
-  - AC-INTEGRATIONS-GITLAB-INTEGRATION-001.28
-  - AC-INTEGRATIONS-GITLAB-INTEGRATION-001.29
+  - AC-INTEGRATIONS-GITLAB-INTEGRATION-001.36
+  - AC-INTEGRATIONS-GITLAB-INTEGRATION-001.37
 system_design:
   - ../../specs/integrations/system-design/gitlab-integration-02.md
 ---

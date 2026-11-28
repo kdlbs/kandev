@@ -5,6 +5,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -40,6 +41,7 @@ CANONICAL_HELPERS = (
     "agentctl-linux-arm64",
     "agentctl-darwin-amd64",
     "agentctl-darwin-arm64",
+    "agentctl-windows-amd64.exe",
 )
 HELPER_VERSION = "v1.2.3"
 HELPER_COMMIT = "a" * 40
@@ -98,6 +100,115 @@ def step_run_script(block: str) -> str:
 
 
 class ReleaseWorkflowContractTest(unittest.TestCase):
+    # @covers AC-CI-ACTIONS-SECURITY-002.1
+    def test_publication_metadata_stays_in_arguments_without_shell_execution(self):
+        cases = (
+            ("docker-universal-manifest", "Promote staging to final tags"),
+            ("publish-release", "Generate and verify updater manifest"),
+            ("publish-npm", "Publish npm packages"),
+            ("publish-npm-nightly", "Publish npm nightly packages"),
+            ("update-homebrew-tap", "Update Homebrew tap formula"),
+            ("update-scoop-bucket", "Update Scoop bucket"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            log = root / "calls.jsonl"
+            stub = tools / "stub"
+            stub.write_text(
+                "#!/usr/bin/env python3\nimport json,os,sys\n"
+                "with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                "if sys.argv[1:2] == ['show']: print('2026-10-26T00:00:00Z')\n"
+            )
+            stub.chmod(0o755)
+            for name in ("git", "node", "bash"):
+                (tools / name).symlink_to(stub)
+            assets = root / "dist/release-assets"
+            assets.mkdir(parents=True)
+            (assets / "latest.json").write_text("{}")
+            payload = "v1.2.3$(touch marker)`touch marker`\"'\nwith space"
+            env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "CALLS": str(log),
+                   "RELEASE_TAG": payload, "RELEASE_VERSION": payload, "NIGHTLY_VERSION": payload,
+                   "GITHUB_REPOSITORY": "fixture/repository", "AMD64_REF": "sha256:amd64", "ARM64_REF": "sha256:arm64",
+                   "NIGHTLY_BASELINE": "1.2.3", "NIGHTLY_AT_START": "", "NIGHTLY_TAGS_AT_START": ""}
+            for job, step in cases:
+                with self.subTest(job=job):
+                    log.unlink(missing_ok=True)
+                    script = step_run_script(job_step_block(job, step))
+                    script = re.sub(r"\$\{\{ needs\.[\w-]+\.outputs\.(?:tag|version) \}\}", payload, script)
+                    script = script.replace("${{ github.repository }}", "fixture/repository")
+                    result = subprocess.run(
+                        [shutil.which("bash"), "-c", script], env=env,
+                        text=True, cwd=root, capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertFalse((root / "marker").exists())
+                    calls = [json.loads(line) for line in log.read_text().splitlines()]
+                    self.assertTrue(any(payload in arg for call in calls for arg in call), calls)
+
+    # @covers AC-CI-ACTIONS-SECURITY-002.2
+    def test_every_release_checkout_disables_credential_persistence(self):
+        checkouts = list(re.finditer(r"(?m)^      - uses: actions/checkout@", WORKFLOW))
+        self.assertGreater(len(checkouts), 6)
+        for checkout in checkouts:
+            suffix = WORKFLOW[checkout.start():]
+            end = re.search(r"(?m)^      - |^  [\w-]+:", suffix[1:])
+            block = suffix if end is None else suffix[:end.start() + 1]
+            self.assertIn("persist-credentials: false", block)
+
+    def test_release_pushes_use_only_command_scoped_git_authentication(self):
+        for name in ("Create release PR", "Create and push signed release tag"):
+            block = step_block(name)
+            self.assertIn("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}", block)
+            script = step_run_script(block)
+            self.assertIn("credential.helper=", script)
+            self.assertIn("credential.helper=!gh auth git-credential", script)
+            self.assertNotIn("git config credential", script)
+            self.assertNotIn("gh auth setup-git", script)
+
+    def test_authenticated_pushes_preserve_branch_creation_and_tag_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            log = root / "git-calls"
+            git = tools / "git"
+            git.write_text(
+                "#!/usr/bin/env python3\nimport json,os,sys\nfrom pathlib import Path\n"
+                "args=sys.argv[1:]\n"
+                "with open(os.environ['CALLS'],'a') as f: f.write(json.dumps(args)+'\\n')\n"
+                "if 'push' in args:\n"
+                " assert args[:4] == ['-c','credential.helper=','-c','credential.helper=!gh auth git-credential']\n"
+                " assert os.environ.get('GH_TOKEN') == 'fixture-token'\n"
+                " if args[-1:] == ['v1.2.3']:\n"
+                "  marker=Path('tag-attempted')\n"
+                "  if not marker.exists(): marker.touch(); sys.exit(1)\n"
+                "if args[:2] == ['rev-parse','HEAD']: print('a'*40)\n"
+            )
+            git.chmod(0o755)
+            gh = tools / "gh"
+            gh.write_text("#!/usr/bin/env python3\nprint('https://github.com/fixture/repo/pull/1')\n")
+            gh.chmod(0o755)
+            sleep = tools / "sleep"
+            sleep.write_text("#!/usr/bin/env python3\n")
+            sleep.chmod(0o755)
+            for name in ("Create release PR", "Create and push signed release tag"):
+                block = step_block(name)
+                env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "CALLS": str(log),
+                       "NEXT": "1.2.3", "TAG": "v1.2.3", "GITHUB_OUTPUT": str(root / "outputs")}
+                env.pop("GH_TOKEN", None)
+                if "GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in block:
+                    env["GH_TOKEN"] = "fixture-token"
+                result = subprocess.run([shutil.which("bash"), "-c", step_run_script(block)], env=env,
+                                        text=True, cwd=root, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            calls = [json.loads(line) for line in log.read_text().splitlines()]
+            pushes = [call[call.index("push") + 1:] for call in calls if "push" in call]
+            self.assertEqual(pushes, [["origin", "--delete", "release/v1.2.3"],
+                                     ["-u", "origin", "release/v1.2.3"],
+                                     ["origin", "v1.2.3"], ["origin", "v1.2.3"]])
+
     def test_browser_demo_is_optional_only_for_legacy_tags_and_absent_on_nightly(self):
         job = job_block("build-web")
         self.assertIn("browser_demo: ${{ steps.demo_support.outputs.available }}", job)
@@ -186,7 +297,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         job = job_block("notify-contributors")
         condition = job_condition("notify-contributors")
         self.assertIn(
-            "needs: [prepare, publish-release, publish-npm, update-homebrew-tap, update-scoop-bucket]",
+            "needs: [prepare, publish-release, publish-npm, update-homebrew-tap, update-scoop-bucket, publish-plugin-sdk, stable-complete]",
             job,
         )
         success_gates = (
@@ -278,13 +389,16 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             check=False,
         )
 
-    def run_helper_restoration(self, job_name: str, root: Path) -> subprocess.CompletedProcess[str]:
+    def run_helper_restoration(
+        self, job_name: str, root: Path, windows_helper: bool = True
+    ) -> subprocess.CompletedProcess[str]:
         restore = step_run_script(
             job_step_block(job_name, "Restore canonical helper executable modes")
         )
         return subprocess.run(
             ["bash", "-euo", "pipefail", "-c", restore],
             cwd=root,
+            env={**os.environ, "WINDOWS_HELPER": str(windows_helper).lower()},
             capture_output=True,
             text=True,
             check=False,
@@ -357,6 +471,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             "linux/arm64/0",
             "darwin/amd64/0",
             "darwin/arm64/0",
+            "windows/amd64/0",
             "linux/amd64/1",
             "linux/arm64/1",
             "darwin/amd64/1",
@@ -618,6 +733,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
                 "agentctl-linux-arm64.gz",
                 "agentctl-darwin-amd64.gz",
                 "agentctl-darwin-arm64.gz",
+                "agentctl-windows-amd64.exe.gz",
             ):
                 (assets_dir / name).write_bytes(b"data")
                 asset_names.append(name)
@@ -634,6 +750,43 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             for name in asset_names:
                 with self.subTest(asset=name):
                     self.assertIn(f"`{name}`", contents)
+
+    def test_runtime_size_report_omits_windows_helper_for_pre_windows_tags(self) -> None:
+        report_step = step_block("Record runtime asset sizes")
+        self.assertIn("WINDOWS_HELPER: ${{ needs.prepare.outputs.windows_helper }}", report_step)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            assets_dir = Path(temp_dir)
+            for platform in ("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "windows-x64"):
+                for suffix in ("", "-full"):
+                    (assets_dir / f"kandev-{platform}{suffix}.tar.gz").write_bytes(b"data")
+            for suffix in ("", "-full"):
+                (assets_dir / f"kandev-windows-x64{suffix}.zip").write_bytes(b"data")
+            for helper in CANONICAL_HELPERS[:-1]:
+                (assets_dir / f"{helper}.gz").write_bytes(b"data")
+
+            output = assets_dir / "runtime-size-report.md"
+            command = ["bash", str(RUNTIME_SIZE_REPORT_SCRIPT_PATH), str(assets_dir), str(output)]
+            legacy = subprocess.run(
+                command,
+                env={**os.environ, "WINDOWS_HELPER": "false"},
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(legacy.returncode, 0, legacy.stderr)
+            contents = output.read_text()
+            self.assertIn("`agentctl-darwin-arm64.gz`", contents)
+            self.assertNotIn("agentctl-windows-amd64.exe.gz", contents)
+
+            current = subprocess.run(
+                command,
+                env={**os.environ, "WINDOWS_HELPER": "true"},
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(current.returncode, 0)
 
     def test_homebrew_formula_requires_the_stable_remote_helper_manifest(self) -> None:
         formula = HOMEBREW_FORMULA_PATH.read_text()
@@ -659,6 +812,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             "agentctl-linux-arm64.gz",
             "agentctl-darwin-amd64.gz",
             "agentctl-darwin-arm64.gz",
+            "agentctl-windows-amd64.exe.gz",
         ):
             self.assertIn(name, verify)
         self.assertIn('sidecar="dist/release-assets/$asset.sha256"', verify)
@@ -784,7 +938,8 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("fetch-depth: 0", nightly)
         self.assertIn("pattern: bundle-*", nightly)
         self.assertIn("merge-multiple: true", nightly)
-        self.assertIn('--version "${{ needs.nightly-prepare.outputs.version }}"', nightly)
+        self.assertIn('NIGHTLY_VERSION: ${{ needs.nightly-prepare.outputs.version }}', nightly)
+        self.assertIn('--version "${NIGHTLY_VERSION}"', nightly)
         self.assertIn('--assets-dir dist/nightly-assets', nightly)
         publish = step_block("Publish npm nightly packages")
         self.assertIn("bash scripts/release/nightly-release.sh publish", publish)
@@ -798,9 +953,11 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("npm-view-version.sh", publish)
         self.assertNotIn("publish-npm.sh", publish)
 
-        self.assertIn('--version "${{ needs.prepare.outputs.version }}"', stable)
+        self.assertIn('RELEASE_VERSION: ${{ needs.prepare.outputs.version }}', stable)
+        self.assertIn('--version "${RELEASE_VERSION}"', stable)
         self.assertIn('--dist-tag latest', stable)
-        self.assertIn('--release-tag "${{ needs.prepare.outputs.tag }}"', stable)
+        self.assertIn('RELEASE_TAG: ${{ needs.prepare.outputs.tag }}', stable)
+        self.assertIn('--release-tag "${RELEASE_TAG}"', stable)
 
         self.assertIn('elif [[ "$DIST_TAG" == "latest" && -z "$RELEASE_TAG" ]]', PUBLISH_NPM)
         self.assertIn(
@@ -821,8 +978,10 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             scoop,
         )
         self.assertIn("bash scripts/release/update-scoop-bucket.sh", scoop)
-        self.assertIn('"${{ needs.prepare.outputs.version }}"', scoop)
-        self.assertIn('"${{ needs.prepare.outputs.tag }}"', scoop)
+        self.assertIn('RELEASE_VERSION: ${{ needs.prepare.outputs.version }}', scoop)
+        self.assertIn('"${RELEASE_VERSION}"', scoop)
+        self.assertIn('RELEASE_TAG: ${{ needs.prepare.outputs.tag }}', scoop)
+        self.assertIn('"${RELEASE_TAG}"', scoop)
         self.assertIn("!inputs.dry_run", scoop)
         self.assertIn("!inputs.desktop_validation_only", scoop)
         self.assertNotIn("inputs.backfill_tag == ''", scoop)
@@ -1008,7 +1167,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn('git tag -s "$TAG" -m "release: $NEXT"', tag)
         self.assertIn('git tag -v "$TAG"', tag)
         self.assertLess(tag.index('git tag -s "$TAG"'), tag.index('git tag -v "$TAG"'))
-        self.assertLess(tag.index('git tag -v "$TAG"'), tag.index('git push origin "$TAG"'))
+        self.assertLess(tag.index('git tag -v "$TAG"'), tag.index('push origin "$TAG"'))
         self.assertNotIn('git tag -a "$TAG"', tag)
 
         self.assertLess(prepare.index(preflight_public_key), prepare.index(preflight))
@@ -1499,6 +1658,47 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("- name: Verify existing helper assets", publisher)
         self.assertIn("needs.verify-release-assets.result == 'success'", publisher)
 
+    def test_pre_windows_backfill_publishes_the_tag_helper_set(self) -> None:
+        self.assertIn("windows_helper:", job_block("prepare"))
+        compute = step_block("Compute next version")
+        self.assertIn(
+            'git show "${BACKFILL_REF}:scripts/release/remote-helper-assets.mjs"', compute
+        )
+        self.assertIn('echo "windows_helper=$WINDOWS_HELPER"', compute)
+        self.assertIn('echo "windows_helper=true"', compute)
+
+        gate = 'if [ "$WINDOWS_HELPER" = "true" ]; then'
+        for job_name, step_name, gated in (
+            ("build-remote-helpers", "Build and verify canonical remote helpers", "agentctl-windows-amd64.exe"),
+            ("build-bundles", "Restore canonical helper executable modes", "agentctl-windows-amd64.exe"),
+            ("build-bundles", "Package bundle", "agentctl-windows-amd64.exe"),
+            ("verify-release-assets", "Restore canonical helper executable modes", "agentctl-windows-amd64.exe"),
+            ("verify-release-assets", "Verify staged release assets", "agentctl-windows-amd64.exe.gz"),
+        ):
+            with self.subTest(job=job_name, step=step_name):
+                block = job_step_block(job_name, step_name)
+                self.assertIn("WINDOWS_HELPER: ${{", block)
+                self.assertIn("needs.prepare.outputs.windows_helper", block)
+                for line in block.splitlines():
+                    if gated in line:
+                        self.assertLess(block.index(gate), block.index(line), line)
+        verify = job_step_block("publish-release", "Verify immutable release assets")
+        self.assertIn('--windows-helper "$WINDOWS_HELPER"', verify)
+
+        for job_name in ("build-bundles", "verify-release-assets"):
+            with self.subTest(job=job_name), tempfile.TemporaryDirectory() as temp:
+                bin_dir = Path(temp) / "dist" / "remote-helper-artifact" / "bin"
+                bin_dir.mkdir(parents=True)
+                for helper in CANONICAL_HELPERS[:-1]:
+                    (bin_dir / helper).write_bytes(b"helper")
+                    (bin_dir / helper).chmod(0o644)
+                legacy = self.run_helper_restoration(job_name, Path(temp), windows_helper=False)
+                self.assertEqual(legacy.returncode, 0, legacy.stderr)
+                for helper in CANONICAL_HELPERS[:-1]:
+                    self.assertEqual((bin_dir / helper).stat().st_mode & 0o777, 0o755)
+                current = self.run_helper_restoration(job_name, Path(temp))
+                self.assertNotEqual(current.returncode, 0)
+
     def test_updater_signing_validation_uses_workflow_control_revision(self) -> None:
         build_desktop = job_block("build-desktop")
         self.assertIn("ref: ${{ needs.prepare.outputs.ref }}", build_desktop)
@@ -1508,7 +1708,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("gh api", detect)
         self.assertIn("$RUNNER_TEMP/updater-signing-ready.sh", detect)
         self.assertIn(
-            "scripts/release/updater-signing-ready.sh?ref=${{ github.workflow_sha }}",
+            "scripts/release/updater-signing-ready.sh?ref=${GITHUB_WORKFLOW_SHA}",
             detect,
         )
         self.assertIn('if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]', detect)
@@ -1525,7 +1725,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
             self.assertIn("ref: ${{ needs.prepare.outputs.ref }}", block)
             self.assertIn("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}", block)
             self.assertIn(
-                "scripts/release/verify-desktop-assets.sh?ref=${{ github.workflow_sha }}",
+                "scripts/release/verify-desktop-assets.sh?ref=${GITHUB_WORKFLOW_SHA}",
                 block,
             )
             self.assertIn("DESKTOP_ASSET_VERIFIER=$helper", block)
@@ -1538,12 +1738,49 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("xdg-utils", install)
         self.assertIn("command -v xdg-open", install)
 
+    def test_immutable_host_release_is_verified_without_publication_writes(self) -> None:
+        inspect = job_step_block("publish-release", "Inspect published release")
+        self.assertIn("id: existing_release", inspect)
+        self.assertIn("existing-release.mjs inspect", inspect)
+        verify = job_step_block("publish-release", "Verify immutable release assets")
+        self.assertIn("if: steps.existing_release.outputs.reuse == 'true'", verify)
+        self.assertIn("existing-release.mjs verify", verify)
+        self.assertNotIn("continue-on-error", verify)
+        for name in (
+            "Generate release notes",
+            "Add unsigned desktop warning to release notes",
+            "Generate and verify updater manifest",
+            "Publish release",
+        ):
+            block = job_step_block("publish-release", name)
+            self.assertIn("if: steps.existing_release.outputs.reuse != 'true'", block)
+        load = job_step_block("publish-release", "Load publication helpers")
+        self.assertIn('git checkout "$GITHUB_WORKFLOW_SHA" -- scripts/release', load)
+        self.assertIn("needs.publish-release.result == 'success'", job_block("prepare-plugin-sdk"))
+
+    def test_updater_verifier_uses_installed_supported_toolchain(self) -> None:
+        install = step_block("Install updater signature verifier toolchain")
+        generate = step_block("Generate and verify updater manifest")
+        installed = re.search(r"rustup toolchain install (\d+\.\d+\.\d+)", install)
+        selected = re.search(r"RUSTUP_TOOLCHAIN: (\d+\.\d+\.\d+)", generate)
+        self.assertIsNotNone(installed)
+        self.assertIsNotNone(selected)
+        self.assertEqual(selected[1], installed[1])
+
+        manifest = (REPO_ROOT / "apps/desktop/src-tauri/Cargo.toml").read_text()
+        minimum = re.search(r'^rust-version = "([\d.]+)"', manifest, re.MULTILINE)
+        self.assertIsNotNone(minimum)
+        self.assertGreaterEqual(
+            tuple(map(int, selected[1].split("."))),
+            tuple(map(int, minimum[1].split("."))),
+        )
+
     def test_updater_manifest_date_dereferences_annotated_tag(self) -> None:
         generate = step_block("Generate and verify updater manifest")
         self.assertIn("git show -s --format=%cI", generate)
         self.assertRegex(
             generate,
-            r"needs\.prepare\.outputs\.tag \}\}\^\{commit\}",
+            r'"\$\{RELEASE_TAG\}\^\{commit\}"',
         )
 
     def test_macos_signed_build_selects_app_bundle_for_updater(self) -> None:
@@ -1623,7 +1860,7 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
 
         helper = step_block("Prepare macOS desktop diagnostics helper")
         self.assertIn("continue-on-error: true", helper)
-        self.assertIn("github.workflow_sha", helper)
+        self.assertIn("${GITHUB_WORKFLOW_SHA}", helper)
         self.assertIn("DESKTOP_DIAGNOSTICS_SCRIPT=$helper", helper)
 
         collect = step_block("Collect macOS desktop diagnostics")
@@ -1697,6 +1934,280 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn("scripts/release/retry-ghcr-command.test.sh", LINT_WORKFLOW)
         makefile = (REPO_ROOT / "Makefile").read_text()
         self.assertIn("bash scripts/release/retry-ghcr-command.test.sh", makefile)
+
+
+class PluginSDKReleaseTests(unittest.TestCase):
+    def test_sdk_signing_and_oidc_are_separate_required_jobs(self):
+        prepare = job_block("prepare-plugin-sdk")
+        publish = job_block("publish-plugin-sdk")
+        self.assertIn("needs: [prepare, publish-release]", prepare)
+        self.assertIn("environment: release", prepare)
+        self.assertIn("contents: write", prepare)
+        self.assertIn("RELEASE_GPG_PRIVATE_KEY", prepare)
+        self.assertNotIn("id-token: write", prepare)
+        self.assertNotIn("gh auth setup-git", prepare)
+        self.assertIn("id-token: write", publish)
+        self.assertIn(
+            "name: Publish and verify public plugin SDK for ${{ needs.prepare.outputs.tag }}",
+            publish,
+        )
+        self.assertIn("contents: read", publish)
+        self.assertNotIn("RELEASE_GPG_PRIVATE_KEY", publish)
+        self.assertIn("timeout-minutes: 30", publish)
+        for name in ("prepare-plugin-sdk", "publish-plugin-sdk"):
+            block = job_block(name)
+            self.assertIn("runs-on: ubuntu-latest", block)
+            self.assertIn("!inputs.dry_run", block)
+            self.assertIn("!inputs.desktop_validation_only", block)
+            self.assertIn("inputs.channel == 'stable'", block)
+            self.assertNotIn("inputs.backfill_tag == ''", block)
+            self.assertIn("SDK_WORKFLOW_SHA: ${{ github.workflow_sha }}", block)
+            self.assertIn('git checkout "$SDK_WORKFLOW_SHA" --', block)
+            self.assertIn("--mode tools", block)
+            self.assertIn("steps.sdk_tools.outputs.node", block)
+            self.assertIn("steps.sdk_tools.outputs.npm", block)
+            self.assertNotIn("NODE_AUTH_TOKEN", block)
+            self.assertNotIn("NPM_TOKEN", block)
+
+    def test_sdk_upload_is_gated_by_retained_intent_and_stable_completion(self):
+        publish = job_block("publish-plugin-sdk")
+        self.assertIn("environment: release", publish)
+        self.assertIn("actions: read", publish)
+        self.assertIn("id-token: write", publish)
+        self.assertIn('SDK_UPLOAD_ATTEMPT_PROTOCOL: "1"', publish)
+        self.assertNotIn("SDK_UPLOAD_STATE_DIR: ${{ runner.temp }}", publish)
+        self.assertIn("SDK_BACKFILL_TAG: ${{ inputs.backfill_tag }}", publish)
+        self.assertNotIn("contents: write", publish)
+        self.assertNotIn("NODE_AUTH_TOKEN", publish)
+        self.assertNotIn("NPM_TOKEN", publish)
+
+        steps = (
+            "Set SDK upload state directory",
+            "Authorize SDK upload or resume registry observation",
+            "Retain SDK upload intent",
+            "Publish exact SDK archive",
+            "Retain SDK upload result",
+            "Complete SDK publication or resume observation",
+        )
+        positions = [publish.index(f"- name: {name}") for name in steps]
+        self.assertEqual(positions, sorted(positions))
+
+        state_directory = job_step_block(
+            "publish-plugin-sdk", "Set SDK upload state directory"
+        )
+        self.assertIn(
+            "SDK_UPLOAD_STATE_DIR=$RUNNER_TEMP/sdk-upload-attempts",
+            state_directory,
+        )
+        self.assertIn('"$GITHUB_ENV"', state_directory)
+
+        intent = job_step_block("publish-plugin-sdk", "Retain SDK upload intent")
+        self.assertIn("actions/upload-artifact@", intent)
+        self.assertIn("steps.sdk_authorize.outputs.upload == 'true'", intent)
+        self.assertIn(
+            "sdk-npm-upload-intent-v${{ steps.sdk_tools.outputs.sdk_version }}",
+            intent,
+        )
+        self.assertIn("retention-days: 90", intent)
+
+        upload = job_step_block("publish-plugin-sdk", "Publish exact SDK archive")
+        self.assertIn("steps.sdk_authorize.outputs.upload == 'true'", upload)
+        self.assertIn("SDK_UPLOAD_INTENT_ARTIFACT_ID", upload)
+        self.assertIn("SDK_UPLOAD_INTENT_ARTIFACT_DIGEST", upload)
+        self.assertIn("--mode upload", upload)
+
+        result = job_step_block("publish-plugin-sdk", "Retain SDK upload result")
+        self.assertIn("always()", result)
+        self.assertIn("steps.sdk_authorize.outputs.upload == 'true'", result)
+        self.assertIn(
+            "sdk-npm-upload-result-v${{ steps.sdk_tools.outputs.sdk_version }}",
+            result,
+        )
+        self.assertIn("retention-days: 90", result)
+
+        completion = job_block("stable-complete")
+        self.assertIn(
+            "publish-plugin-sdk",
+            completion.split("needs:", 1)[1].split("\n", 1)[0],
+        )
+        self.assertIn("needs.publish-plugin-sdk.result == 'success'", completion)
+        self.assertIn("group: release-npm-publication", WORKFLOW)
+        self.assertIn("cancel-in-progress: false", WORKFLOW)
+
+    def test_sdk_failure_blocks_completion_and_notices_but_not_sibling_channels(self):
+        for name in ("stable-complete", "notify-contributors", "announce-discord", "discord-recovery-notice"):
+            self.assertIn("needs.publish-plugin-sdk.result == 'success'", job_block(name))
+        for name in ("publish-npm", "update-homebrew-tap", "update-scoop-bucket"):
+            self.assertNotIn("publish-plugin-sdk", job_block(name))
+    def test_sdk_metadata_is_preflighted_stamped_and_staged(self):
+        block = step_block("Validate plugin SDK release intent")
+        self.assertIn("--preflight", block)
+        self.assertIn("BACKFILL_TAG", block)
+        self.assertIn("--ref", block)
+        self.assertIn("--stamp", step_block("Bump version + generate CHANGELOG (in working tree)"))
+        for path in ("pluginsdk/sdk-release.json", "apps/packages/plugin-sdk/sdk-release.json"):
+            self.assertIn(path, step_block("Create release PR"))
+
+
+class NpmAuthPreflightWorkflowTests(unittest.TestCase):
+    def evaluate_condition(
+        self,
+        job_name: str,
+        *,
+        cancelled: bool = False,
+        event: str = "workflow_dispatch",
+        channel: str = "stable",
+        dry_run: bool = False,
+        desktop_validation_only: bool = False,
+        backfill_tag: str = "",
+        preflight: str = "success",
+    ) -> bool:
+        condition = job_condition(job_name)
+        expression = condition.split("${{", 1)[1].rsplit("}}", 1)[0]
+        replacements = {
+            "needs.npm-auth-preflight.result": repr(preflight),
+            "github.event_name": repr(event),
+            "inputs.channel": repr(channel),
+            "inputs.dry_run": repr(dry_run),
+            "inputs.desktop_validation_only": repr(desktop_validation_only),
+            "inputs.backfill_tag": repr(backfill_tag),
+            "cancelled()": repr(cancelled),
+        }
+        for token, value in sorted(
+            replacements.items(), key=lambda item: len(item[0]), reverse=True
+        ):
+            expression = expression.replace(token, value)
+        expression = expression.replace("!=", " __NE__ ")
+        expression = (
+            expression.replace("&&", " and ")
+            .replace("||", " or ")
+            .replace("!", " not ")
+        )
+        expression = expression.replace("__NE__", "!=")
+        return bool(eval(expression, {"__builtins__": {}}, {}))
+
+    def test_preflight_job_is_protected_read_only_and_trusted(self):
+        job = job_block("npm-auth-preflight")
+        step = job_step_block(
+            "npm-auth-preflight", "Verify package-scoped npm authentication"
+        )
+        self.assertIn("runs-on: ubuntu-latest", job)
+        self.assertIn("environment: release", job)
+        self.assertIn("      contents: read\n      id-token: write", job)
+        self.assertRegex(
+            job, r"uses: actions/checkout@[0-9a-f]{40} # v\d+"
+        )
+        self.assertRegex(
+            job, r"uses: actions/setup-node@[0-9a-f]{40} # v\d+"
+        )
+        self.assertIn("ref: ${{ github.workflow_sha }}", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn("GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}", job)
+        self.assertIn('node-version: "24"', job)
+        self.assertIn("package-manager-cache: false", job)
+        self.assertIn("source scripts/release/npm-packages.sh", step)
+        self.assertIn('"${NIGHTLY_PACKAGES[@]}"', step)
+        self.assertIn("node scripts/release/npm-auth-preflight.mjs", step)
+        self.assertIn('--sdk-package "@kdlbs/plugin-sdk"', step)
+        self.assertIn('--checkout-sha "$(git rev-parse HEAD)"', step)
+        self.assertIn(
+            "SDK_SCOPE_OWNERSHIP_CONFIRMED: ${{ vars.SDK_SCOPE_OWNERSHIP_CONFIRMED }}",
+            step,
+        )
+        for forbidden in (
+            "secrets.",
+            "contents: write",
+            "pull-requests: write",
+            "RELEASE_GPG",
+            "npm publish",
+            "npm dist-tag",
+            "persist-credentials: true",
+        ):
+            self.assertNotIn(forbidden, job)
+
+    def test_preflight_runs_only_for_normal_stable_releases(self):
+        cases = (
+            ("normal", dict(), True),
+            ("dry run", dict(dry_run=True), False),
+            ("desktop validation", dict(desktop_validation_only=True), False),
+            ("backfill", dict(backfill_tag="v1.2.3"), False),
+            ("nightly", dict(channel="nightly"), False),
+            ("scheduled", dict(event="schedule"), False),
+        )
+        for label, overrides, expected in cases:
+            with self.subTest(mode=label):
+                self.assertEqual(
+                    self.evaluate_condition("npm-auth-preflight", **overrides),
+                    expected,
+                )
+
+    def test_prepare_gate_requires_success_and_permits_only_mode_skips(self):
+        cases = (
+            ("normal success", dict(preflight="success"), True),
+            ("normal rejected", dict(preflight="failure"), False),
+            ("normal unexpected skip", dict(preflight="skipped"), False),
+            ("dry run", dict(dry_run=True, preflight="skipped"), True),
+            (
+                "desktop validation",
+                dict(desktop_validation_only=True, preflight="skipped"),
+                True,
+            ),
+            ("backfill", dict(backfill_tag="v1.2.3", preflight="skipped"), True),
+            ("nightly", dict(channel="nightly", preflight="skipped"), False),
+            ("scheduled", dict(event="schedule", preflight="skipped"), False),
+            (
+                "cancelled",
+                dict(cancelled=True, preflight="skipped"),
+                False,
+            ),
+        )
+        for label, overrides, expected in cases:
+            with self.subTest(mode=label):
+                self.assertEqual(
+                    self.evaluate_condition("prepare", **overrides), expected
+                )
+        prepare = job_block("prepare")
+        self.assertIn("needs: [npm-auth-preflight]", prepare)
+        self.assertIn("!cancelled()", job_condition("prepare"))
+
+    def test_prepare_dependency_reaches_every_build_and_publication_job(self):
+        for name in (
+            "build-web",
+            "build-remote-helpers",
+            "build-bundles",
+            "build-desktop",
+            "docker-amd64",
+            "docker-arm64",
+            "docker-manifest",
+            "docker-universal-amd64",
+            "docker-universal-arm64",
+            "docker-universal-manifest",
+            "verify-release-assets",
+            "publish-release",
+            "publish-npm",
+            "update-homebrew-tap",
+            "update-scoop-bucket",
+            "prepare-plugin-sdk",
+            "publish-plugin-sdk",
+            "stable-complete",
+            "notify-contributors",
+            "announce-discord",
+            "discord-recovery-notice",
+        ):
+            with self.subTest(job=name):
+                needs = re.search(
+                    r"(?ms)^    needs:.*?(?=\n    [a-z])", job_block(name)
+                )
+                self.assertIsNotNone(needs, f"{name} has no needs block")
+                self.assertIn("prepare", needs.group())
+                if name == "stable-complete":
+                    self.assertIn(
+                        "needs.prepare.result == 'success'", job_block(name)
+                    )
+                else:
+                    self.assertIn(
+                        "needs.prepare.result == 'success'", job_condition(name)
+                    )
 
 
 if __name__ == "__main__":

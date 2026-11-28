@@ -79,12 +79,7 @@ func (c *PATClient) recordRateHeaders(resp *http.Response, endpoint string) {
 	if c.rateTracker == nil || resp == nil {
 		return
 	}
-	defaultResource := ResourceCore
-	if strings.HasPrefix(endpoint, "/search/") {
-		defaultResource = ResourceSearch
-	} else if strings.HasPrefix(endpoint, "/graphql") {
-		defaultResource = ResourceGraphQL
-	}
+	defaultResource := resourceForEndpoint(endpoint)
 	snap, headersOK := parseRateHeaders(resp, defaultResource)
 	if headersOK {
 		c.rateTracker.Record(snap)
@@ -258,7 +253,7 @@ func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]
 		return nil, err
 	}
 	var raw []patPR
-	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", owner, repo)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("list PRs: %w", err)
 	}
@@ -269,6 +264,26 @@ func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]
 		}
 	}
 	return result, nil
+}
+
+func (c *PATClient) ListOpenPRs(ctx context.Context, owner, repo string) ([]*PR, bool, error) {
+	var result []*PR
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if result == nil {
+				return nil, false, fmt.Errorf("list open PRs: %w", err)
+			}
+			return result, false, nil
+		}
+		for i := range page {
+			result = append(result, convertPatPR(&page[i], owner, repo))
+		}
+		endpoint = next
+	}
+	return result, true, nil
 }
 
 func (c *PATClient) ListReviewRequestedPRs(ctx context.Context, scope, filter, customQuery string) ([]*PR, error) {
@@ -848,6 +863,23 @@ func (c *PATClient) DeleteGist(ctx context.Context, gistID string) error {
 	return c.delete(ctx, "/gists/"+gistID)
 }
 
+// ResolveRepoRefSHA returns the latest commit SHA for a repository branch,
+// tag, or commit ref.
+func (c *PATClient) ResolveRepoRefSHA(ctx context.Context, owner, repo, ref string) (string, error) {
+	if strings.TrimSpace(ref) == "" {
+		return "", errors.New("resolve repository ref: empty ref")
+	}
+	endpoint := fmt.Sprintf("/repos/%s/%s/commits?sha=%s&per_page=1", owner, repo, url.QueryEscape(ref))
+	var commits []repoCommitSHA
+	if err := c.get(ctx, endpoint, &commits); err != nil {
+		return "", fmt.Errorf("resolve repository ref: %w", err)
+	}
+	if len(commits) == 0 || commits[0].SHA == "" {
+		return "", errors.New("resolve repository ref: no commit found")
+	}
+	return commits[0].SHA, nil
+}
+
 // ListRepoDirectory lists the entries of a directory in a repository at the
 // given ref via the REST contents API. A 404 (missing directory) surfaces as
 // a *GitHubAPIError via the shared get() helper.
@@ -878,7 +910,7 @@ func (c *PATClient) GetRepoFileContent(ctx context.Context, owner, repo, path, r
 		return nil, fmt.Errorf("get repo file content: %w", err)
 	}
 	if raw.Encoding != "base64" {
-		return nil, fmt.Errorf("get repo file content: unsupported encoding %q", raw.Encoding)
+		return nil, unsupportedRepoFileEncoding(raw.Encoding)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(stripBase64Whitespace(raw.Content))
 	if err != nil {
@@ -903,7 +935,10 @@ func (c *PATClient) post(ctx context.Context, endpoint string, body []byte) erro
 		return err
 	}
 	defer release()
-	u := githubAPIBase + endpoint
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -911,7 +946,7 @@ func (c *PATClient) post(ctx context.Context, endpoint string, body []byte) erro
 	c.setGitHubHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request POST %s: %w", endpoint, err)
 	}
@@ -944,7 +979,10 @@ func (c *PATClient) requestJSON(
 		return err
 	}
 	defer release()
-	u := githubAPIBase + endpoint
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, u, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -952,7 +990,7 @@ func (c *PATClient) requestJSON(
 	c.setGitHubHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request %s %s: %w", method, endpoint, err)
 	}
@@ -978,14 +1016,17 @@ func (c *PATClient) delete(ctx context.Context, endpoint string) error {
 		return err
 	}
 	defer release()
-	u := githubAPIBase + endpoint
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
 	if err != nil {
 		return err
 	}
 	c.setGitHubHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request DELETE %s: %w", endpoint, err)
 	}
@@ -1014,14 +1055,17 @@ func (c *PATClient) get(ctx context.Context, endpoint string, result interface{}
 		return err
 	}
 	defer release()
-	url := githubAPIBase + endpoint
+	url, err := c.restURL(endpoint)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	c.setGitHubHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return fmt.Errorf("request %s: %w", endpoint, err)
 	}
@@ -1045,14 +1089,17 @@ func (c *PATClient) getPaginated(ctx context.Context, endpoint string, result in
 		return "", err
 	}
 	defer release()
-	u := githubAPIBase + endpoint
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return "", err
 	}
 	c.setGitHubHeaders(req)
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
 		return "", fmt.Errorf("request %s: %w", endpoint, err)
 	}
@@ -1067,7 +1114,13 @@ func (c *PATClient) getPaginated(ctx context.Context, endpoint string, result in
 	if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
 		return "", err
 	}
-	return parseNextLink(resp.Header.Get("Link")), nil
+	next := parseNextLink(resp.Header.Get("Link"))
+	if next != "" {
+		if _, err := c.restURL(next); err != nil {
+			return "", err
+		}
+	}
+	return next, nil
 }
 
 // parseNextLink extracts the "next" URL path+query from a GitHub Link header.
@@ -1163,6 +1216,9 @@ type patPR struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
 	} `json:"requested_teams"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
@@ -1297,6 +1353,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		MergedByLogin:        mergedByLogin,
 		AutoMergeEnabled:     raw.AutoMerge != nil,
 		RequestedReviewers:   convertPatRequestedReviewers(raw),
+		Labels:               convertPatLabels(raw),
 		CreatedAt:            raw.CreatedAt,
 		UpdatedAt:            raw.UpdatedAt,
 	}
@@ -1375,6 +1432,19 @@ func convertPatIssue(raw *patIssue, owner, repo string) *Issue {
 		issue.ClosedAt = parseTimePtr(*raw.ClosedAt)
 	}
 	return issue
+}
+
+func convertPatLabels(raw *patPR) []string {
+	if len(raw.Labels) == 0 {
+		return nil
+	}
+	labels := make([]string, 0, len(raw.Labels))
+	for _, label := range raw.Labels {
+		if label.Name != "" {
+			labels = append(labels, label.Name)
+		}
+	}
+	return labels
 }
 
 func convertPatRequestedReviewers(raw *patPR) []RequestedReviewer {
