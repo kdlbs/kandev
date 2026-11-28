@@ -7,6 +7,7 @@ requirements:
 system_design:
   - ../../specs/platform/system-design/undelivered-prompt-recovery.md
   - ../../specs/agents/system-design/session-recovery-guidance.md
+  - ../../specs/agents/system-design/harness-session-continuity.md
 legacy_specs: []
 ---
 
@@ -77,7 +78,8 @@ the resolution of all supported blocks (`Admission and presentation`).
 
 ## Work orders
 
-One work order with two small edits. No delegation is authorized.
+One work order covers continuation admission, recovery-block resolution, and
+parked Send Now claim handling. No delegation is authorized.
 
 - [x] [Task 01: Let continue from history clear its blocks](task-01-unblock-continuation.md)
 
@@ -86,7 +88,7 @@ One work order with two small edits. No delegation is authorized.
 From `apps/backend`:
 
 ```bash
-go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestRecoverSession_Context|TestSessionRecovery|TestUndeliveredPrompt' -count=1
+go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestContinuationResolvesOnlyCapturedRecoveryBlocks|TestSessionRecoveryKeepsUnsupportedSendNowClaimParked|TestRecoverSession_Context|TestSessionRecovery|TestUndeliveredPrompt' -count=1
 ```
 
 From the repository root:

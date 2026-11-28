@@ -674,12 +674,16 @@ func (s *Service) resolveSessionRecoveryBlock(ctx context.Context, sessionID, ac
 	if !ok {
 		return nil
 	}
+	if action == sessionRecoveryActionContinueFromHistory {
+		blocks, err := s.listHistoryContinuationBlocks(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		return s.resolveHistoryContinuationBlocks(ctx, sessionID, blocks)
+	}
 	incarnationID, generation, err := s.recoverySessionIdentity(ctx, sessionID)
 	if err != nil {
 		return err
-	}
-	if action == sessionRecoveryActionContinueFromHistory {
-		return s.resolveHistoryContinuationBlocks(ctx, store, sessionID, incarnationID, generation)
 	}
 	block, err := store.GetOpenSessionRecoveryBlock(ctx, sessionID, incarnationID, generation)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -713,17 +717,12 @@ func (s *Service) resolveSessionRecoveryBlock(ctx context.Context, sessionID, ac
 
 func (s *Service) resolveHistoryContinuationBlocks(
 	ctx context.Context,
-	store sessionRecoveryBlockStore,
-	sessionID, incarnationID string,
-	generation int64,
+	sessionID string,
+	blocks []*models.SessionRecoveryBlock,
 ) error {
-	blockLister, ok := s.repo.(taskrepo.SessionRecoveryBlockListRepository)
+	store, ok := s.repo.(sessionRecoveryBlockStore)
 	if !ok {
-		return fmt.Errorf("list session recovery blocks for resolution: repository does not support block listing")
-	}
-	blocks, err := blockLister.ListOpenSessionRecoveryBlocks(ctx, sessionID, incarnationID, generation)
-	if err != nil {
-		return fmt.Errorf("load session recovery blocks for resolution: %w", err)
+		return fmt.Errorf("resolve session recovery blocks: repository does not support block resolution")
 	}
 	completedAt := time.Now().UTC()
 	resolvedAny := false
@@ -746,6 +745,46 @@ func (s *Service) resolveHistoryContinuationBlocks(
 		return nil
 	}
 	return s.finishSessionRecovery(ctx, sessionID)
+}
+
+func (s *Service) listHistoryContinuationBlocks(
+	ctx context.Context,
+	sessionID string,
+) ([]*models.SessionRecoveryBlock, error) {
+	blockLister, ok := s.repo.(taskrepo.SessionRecoveryBlockListRepository)
+	if !ok {
+		return nil, fmt.Errorf("list session recovery blocks for resolution: repository does not support block listing")
+	}
+	incarnationID, generation, err := s.recoverySessionIdentity(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	blocks, err := blockLister.ListOpenSessionRecoveryBlocks(ctx, sessionID, incarnationID, generation)
+	if err != nil {
+		return nil, fmt.Errorf("load session recovery blocks for resolution: %w", err)
+	}
+	return blocks, nil
+}
+
+func (s *Service) hasUnsupportedOpenSessionRecoveryBlock(ctx context.Context, sessionID string) (bool, error) {
+	blockLister, ok := s.repo.(taskrepo.SessionRecoveryBlockListRepository)
+	if !ok {
+		return true, nil
+	}
+	incarnationID, generation, err := s.recoverySessionIdentity(ctx, sessionID)
+	if err != nil {
+		return false, err
+	}
+	blocks, err := blockLister.ListOpenSessionRecoveryBlocks(ctx, sessionID, incarnationID, generation)
+	if err != nil {
+		return false, fmt.Errorf("load open session recovery blocks before releasing Send Now claims: %w", err)
+	}
+	for _, block := range blocks {
+		if block != nil && !supportsHistoryContinuationReason(block.Reason) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Service) finishSessionRecovery(ctx context.Context, sessionID string) error {
@@ -1902,6 +1941,14 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		return nil, normalizeRecoverSessionError(err)
 	}
+	continuationRecoveryBlocks, err := s.listHistoryContinuationBlocks(context.WithoutCancel(ctx), sessionID)
+	if err != nil {
+		settleErr := s.settleContinuationCheckpoint(context.WithoutCancel(ctx), checkpoint, models.ContinuitySnapshotUncertain)
+		if settleErr != nil {
+			err = errors.Join(err, settleErr)
+		}
+		return nil, normalizeRecoverSessionError(err)
+	}
 	if _, err := s.promptTask(
 		context.WithoutCancel(ctx), taskID, sessionID, continuation.Prompt, "", false, nil, true, launchOriginManual,
 		promptTaskOptions{
@@ -1920,7 +1967,7 @@ func (s *Service) RecoverSessionWithOptions(
 	if err := s.settleContinuationCheckpoint(ctx, checkpoint, models.ContinuitySnapshotConsumed); err != nil {
 		return nil, normalizeRecoverSessionError(err)
 	}
-	if err := s.resolveSessionRecoveryBlock(ctx, sessionID, action); err != nil {
+	if err := s.resolveHistoryContinuationBlocks(ctx, sessionID, continuationRecoveryBlocks); err != nil {
 		return nil, normalizeRecoverSessionError(err)
 	}
 	continuationSucceeded = true

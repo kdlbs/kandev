@@ -15,24 +15,25 @@ acceptance_criteria:
   - AC-AGENTS-HARNESS-SESSION-CONTINUITY-002.2
 system_design:
   - ../../specs/platform/system-design/undelivered-prompt-recovery.md
+  - ../../specs/agents/system-design/harness-session-continuity.md
 ---
 
 # Task 01: Let continue from history clear its blocks
 
 ## Summary and scope
 
-Two small edits in `apps/backend/internal/orchestrator`. No new types or files
-except the test.
+Changes stay within `apps/backend/internal/orchestrator`, plus this work order.
 
 1. `agent_delivery_submission.go`, `prepareAgentDeliverySubmission`: run
    `checkUnknownPromptAdmission` only when
    `options.recoveryAction != sessionRecoveryActionContinueFromHistory`.
-2. `session_launch.go`, `resolveSessionRecoveryBlock`: for
-   `continue_from_history`, keep resolving with the existing
-   `GetOpenSessionRecoveryBlock` and `ResolveSessionRecoveryBlock` calls. Stop
-   when no block is left or the next block's reason fails
-   `supportsHistoryContinuationReason`. Then call `finishSessionRecovery` once.
-   Resume and other actions keep the single-block path.
+2. `session_launch.go`, `resolveSessionRecoveryBlock`: list open recovery blocks
+   once and resolve each supported reason in list order, skipping unsupported
+   reasons. For a sent continuation, capture that list before prompt admission
+   so a later delivery callback remains fenced.
+3. `queue_send_now_claim.go`: keep pending Send Now claims parked while an open
+   block unsupported by history continuation remains for the current generation.
+   Resume and other actions keep the single-block resolution path.
 
 ## Out of scope
 
@@ -44,7 +45,10 @@ interrupted submission, which stays `interrupted_unknown`.
 - A continuation prompt is admitted while an `unknown_prompt_outcome` block is
   open. A user prompt is still refused.
 - The continuation resolves open `unknown_prompt_outcome` and
-  `unresolved_durable_work` blocks. A block with an unsupported reason stays open.
+  `unresolved_durable_work` blocks that existed before prompt admission. A block
+  created during prompt delivery, or with an unsupported reason, stays open.
+- A mixed set of supported and unsupported blocks cannot release a pending Send
+  Now claim while an unsupported block remains open.
 
 ## Regression tests (write first, both fail on main)
 
@@ -52,18 +56,21 @@ interrupted submission, which stays `interrupted_unknown`.
   existing refusal assertions, prepare `"continuation"` with
   `recoveryAction: sessionRecoveryActionContinueFromHistory`. Assert no error
   and an unchanged block.
-- Add `TestContinuationResolvesSupportedRecoveryBlocks` in a new
-  `continuation_recovery_blocks_test.go`. Seed open `unknown_prompt_outcome`,
-  `unresolved_durable_work`, and `builtin_mcp_binding` blocks, then call
-  `resolveSessionRecoveryBlock` with the continuation action. Assert that the
-  first two are resolved and the third is open.
+- Add `TestContinuationResolvesSupportedRecoveryBlocks` in
+  `continuation_recovery_blocks_test.go`. Seed an earliest `builtin_mcp_binding`
+  block followed by `unknown_prompt_outcome` and `unresolved_durable_work`; assert
+  explicit expected states for all three.
+- Add `TestContinuationResolvesOnlyCapturedRecoveryBlocks` to prove a block
+  created after the snapshot stays open.
+- Extend `TestSessionRecoveryKeepsUnsupportedSendNowClaimParked` with a supported
+  block that resolves alongside the unsupported Send Now block.
 
 ## Verification
 
 From `apps/backend`:
 
 ```bash
-go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestUndeliveredPrompt|TestRecoverSession_Context|TestSessionRecovery' -count=1
+go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestContinuationResolvesOnlyCapturedRecoveryBlocks|TestSessionRecoveryKeepsUnsupportedSendNowClaimParked|TestUndeliveredPrompt|TestRecoverSession_Context|TestSessionRecovery' -count=1
 ```
 
 From the repository root:
@@ -73,27 +80,32 @@ From the repository root:
 
 - `apps/backend/internal/orchestrator/agent_delivery_submission.go`
 - `apps/backend/internal/orchestrator/session_launch.go`
+- `apps/backend/internal/orchestrator/queue_send_now_claim.go`
 - `apps/backend/internal/orchestrator/undelivered_prompt_test.go`
-- `apps/backend/internal/orchestrator/continuation_recovery_blocks_test.go` (new)
+- `apps/backend/internal/orchestrator/continuation_recovery_blocks_test.go`
+- `apps/backend/internal/orchestrator/queue_send_now_recovery_test.go`
 
 ## Results
 
 Implemented the exact `continue_from_history` admission exemption while keeping
-ordinary prompt admission blocked. History continuation loads open blocks once,
-resolves every supported reason in list order, and leaves unsupported reasons
-open. Recovery finishing runs only when at least one block was resolved. The
-original interrupted submission remains `interrupted_unknown`.
+ordinary prompt admission blocked. The manual continuation captures open blocks
+for its committed generation before prompt admission, then resolves only that
+snapshot in list order. Unsupported reasons and blocks created during delivery
+remain open. Recovery finishing runs only when at least one captured block was
+resolved. The original interrupted submission remains `interrupted_unknown`.
 
-The regression fixture places `builtin_mcp_binding` before the supported blocks.
-The Send Now recovery test confirms that an unsupported `unknown_send_now_outcome`
-block keeps its claim parked when continuation resolves no block.
+The regression fixture places `builtin_mcp_binding` before the supported blocks
+and asserts each expected state independently. The snapshot test covers a block
+created during delivery. The mixed-block Send Now test confirms that an open
+`unknown_send_now_outcome` keeps its claim parked even when continuation resolves
+another block.
 
 Verification passed:
 
-- The new regression tests failed before the implementation and passed after it.
-- `go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestUndeliveredPrompt|TestRecoverSession_Context|TestSessionRecovery' -count=1`
+- The mixed-block Send Now regression failed before the claim guard and passed after it.
+- `go test -trimpath -race ./internal/orchestrator -run 'TestBlockedPromptAdmission|TestContinuationResolvesSupportedRecoveryBlocks|TestContinuationResolvesOnlyCapturedRecoveryBlocks|TestSessionRecoveryKeepsUnsupportedSendNowClaimParked|TestUndeliveredPrompt|TestRecoverSession_Context|TestSessionRecovery' -count=1`
 - `go build -trimpath ./...`
-- `bash scripts/lint-go-changed apps/backend/internal/orchestrator/agent_delivery_submission.go apps/backend/internal/orchestrator/session_launch.go apps/backend/internal/orchestrator/undelivered_prompt_test.go apps/backend/internal/orchestrator/continuation_recovery_blocks_test.go apps/backend/internal/orchestrator/queue_send_now_recovery_test.go`
+- `GOMAXPROCS=4 GOMEMLIMIT=4GiB bash scripts/lint-go-changed apps/backend/internal/orchestrator/agent_delivery_submission.go apps/backend/internal/orchestrator/session_launch.go apps/backend/internal/orchestrator/undelivered_prompt_test.go apps/backend/internal/orchestrator/continuation_recovery_blocks_test.go apps/backend/internal/orchestrator/queue_send_now_claim.go apps/backend/internal/orchestrator/queue_send_now_recovery_test.go`
 - `python3 scripts/list-docs.py validate`
 - `python3 scripts/lint-spec-files.py --all`
 - `git diff --check`

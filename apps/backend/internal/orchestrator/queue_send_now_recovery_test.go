@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync/atomic"
+	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
-	"github.com/kandev/kandev/internal/task/models"
-	"testing"
-
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestSendNowOrdinaryClaimRestoresAfterProcessRestart(t *testing.T) {
@@ -266,12 +266,24 @@ func TestSessionRecoveryKeepsUnsupportedSendNowClaimParked(t *testing.T) {
 		incarnationID = session.ID
 	}
 	if err := repo.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
-		ID:                 "block-send-now-recovery",
+		ID:                 "block-send-now-recovery-supported",
+		SessionID:          session.ID,
+		IncarnationID:      incarnationID,
+		ExpectedGeneration: 0,
+		Reason:             unknownPromptOutcome,
+		State:              models.RecoveryBlockOpen,
+		CreatedAt:          time.Unix(1, 0).UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
+		ID:                 "block-send-now-recovery-unsupported",
 		SessionID:          session.ID,
 		IncarnationID:      incarnationID,
 		ExpectedGeneration: 0,
 		Reason:             "unknown_send_now_outcome",
 		State:              models.RecoveryBlockOpen,
+		CreatedAt:          time.Unix(2, 0).UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -300,12 +312,19 @@ func TestSessionRecoveryKeepsUnsupportedSendNowClaimParked(t *testing.T) {
 	if len(claims) != 1 {
 		t.Fatalf("pending Send Now claims after unsupported history continuation = %#v, want one parked claim for %s", claims, source.ID)
 	}
-	block, err := repo.GetSessionRecoveryBlock(ctx, "block-send-now-recovery")
+	block, err := repo.GetSessionRecoveryBlock(ctx, "block-send-now-recovery-unsupported")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if block.State != models.RecoveryBlockOpen {
 		t.Fatalf("unsupported recovery block state = %q, want open", block.State)
+	}
+	supportedBlock, err := repo.GetSessionRecoveryBlock(ctx, "block-send-now-recovery-supported")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if supportedBlock.State != models.RecoveryBlockResolved {
+		t.Fatalf("supported recovery block state = %q, want resolved", supportedBlock.State)
 	}
 }
 
