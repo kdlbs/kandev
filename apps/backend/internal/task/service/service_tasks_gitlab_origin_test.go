@@ -64,3 +64,36 @@ func TestCreateTaskGitLabRepositoryOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateTaskGitLabRepositoryOrigin_MultiRepoRejectionLeavesNoPersistedRows(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	createRepositorySelectionWorkspace(t, repo)
+
+	verifier := &gitLabOriginVerifierStub{
+		err: NewRepositorySelectionError(RepositorySelectionErrorInvalid, errors.New("mismatched origin")),
+	}
+	svc.SetGitLabRepositoryOriginVerifier(verifier)
+
+	_, err := svc.CreateTask(ctx, &CreateTaskRequest{
+		WorkspaceID:    "ws-1",
+		WorkflowID:     "wf-1",
+		WorkflowStepID: "step-1",
+		Title:          "Multi-repo task with failing GitLab origin",
+		Repositories: []TaskRepositoryInput{
+			{RemoteURL: "https://github.com/acme/valid-repo.git", Provider: "github", BaseBranch: "main"},
+			{RemoteURL: "https://gitlab.example.test:8443/acme/invalid-repo.git", Provider: "gitlab", BaseBranch: "main"},
+		},
+	})
+	assertRepositorySelectionError(t, err, RepositorySelectionErrorInvalid, "mismatched origin")
+
+	tasks, listErr := repo.ListTasks(ctx, "wf-1")
+	if listErr != nil || len(tasks) != 0 {
+		t.Fatalf("tasks=%+v err=%v, want no persisted tasks", tasks, listErr)
+	}
+
+	repositories, listErr := repo.ListRepositories(ctx, "ws-1")
+	if listErr != nil || len(repositories) != 0 {
+		t.Fatalf("repositories=%+v err=%v, want no persisted repositories", repositories, listErr)
+	}
+}

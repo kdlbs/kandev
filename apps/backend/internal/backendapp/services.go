@@ -2678,6 +2678,14 @@ type codeHostBranchListerAdapter struct {
 
 const codeHostRemoteBranchType = "remote"
 
+func toRemoteBranches[T any](items []T, getName func(T) string) []taskservice.Branch {
+	out := make([]taskservice.Branch, 0, len(items))
+	for _, item := range items {
+		out = append(out, taskservice.Branch{Name: getName(item), Type: codeHostRemoteBranchType})
+	}
+	return out
+}
+
 func (a codeHostBranchListerAdapter) ListRepoBranches(
 	ctx context.Context, source taskservice.RemoteBranchSource,
 ) ([]taskservice.Branch, error) {
@@ -2699,11 +2707,7 @@ func (a codeHostBranchListerAdapter) ListRepoBranches(
 		if err != nil {
 			return nil, err
 		}
-		out := make([]taskservice.Branch, 0, len(remote))
-		for _, branch := range remote {
-			out = append(out, taskservice.Branch{Name: branch.Name, Type: codeHostRemoteBranchType})
-		}
-		return out, nil
+		return toRemoteBranches(remote, func(b gitlab.RepoBranch) string { return b.Name }), nil
 	}
 	if a.plugins == nil {
 		return nil, fmt.Errorf("plugin repository branch provider is unavailable")
@@ -2721,9 +2725,5 @@ func (a codeHostBranchListerAdapter) ListRepoBranches(
 	if err != nil {
 		return nil, err
 	}
-	out := make([]taskservice.Branch, 0, len(remote))
-	for _, branch := range remote {
-		out = append(out, taskservice.Branch{Name: branch.Name, Type: codeHostRemoteBranchType})
-	}
-	return out, nil
+	return toRemoteBranches(remote, func(b plugins.RepositoryProviderBranch) string { return b.Name }), nil
 }
