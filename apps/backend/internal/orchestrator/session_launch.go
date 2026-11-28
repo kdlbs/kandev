@@ -678,6 +678,9 @@ func (s *Service) resolveSessionRecoveryBlock(ctx context.Context, sessionID, ac
 	if err != nil {
 		return err
 	}
+	if action == sessionRecoveryActionContinueFromHistory {
+		return s.resolveHistoryContinuationBlocks(ctx, store, sessionID, incarnationID, generation)
+	}
 	block, err := store.GetOpenSessionRecoveryBlock(ctx, sessionID, incarnationID, generation)
 	if errors.Is(err, sql.ErrNoRows) {
 		if action == recoveryActionResume {
@@ -704,6 +707,43 @@ func (s *Service) resolveSessionRecoveryBlock(ctx context.Context, sessionID, ac
 			return sessionRecoveryBlockResolutionGuidance(ctx, store, sessionID, incarnationID, generation, block, handled)
 		}
 		return fmt.Errorf("resolve session recovery block: block changed or recovery evidence is incomplete")
+	}
+	return s.finishSessionRecovery(ctx, sessionID)
+}
+
+func (s *Service) resolveHistoryContinuationBlocks(
+	ctx context.Context,
+	store sessionRecoveryBlockStore,
+	sessionID, incarnationID string,
+	generation int64,
+) error {
+	blockLister, ok := s.repo.(taskrepo.SessionRecoveryBlockListRepository)
+	if !ok {
+		return fmt.Errorf("list session recovery blocks for resolution: repository does not support block listing")
+	}
+	blocks, err := blockLister.ListOpenSessionRecoveryBlocks(ctx, sessionID, incarnationID, generation)
+	if err != nil {
+		return fmt.Errorf("load session recovery blocks for resolution: %w", err)
+	}
+	completedAt := time.Now().UTC()
+	resolvedAny := false
+	for _, block := range blocks {
+		if block == nil || !supportsHistoryContinuationReason(block.Reason) {
+			continue
+		}
+		resolved, err := store.ResolveSessionRecoveryBlock(
+			ctx, block.ID, sessionRecoveryActionContinueFromHistory, completedAt,
+		)
+		if err != nil {
+			return fmt.Errorf("resolve session recovery block: %w", err)
+		}
+		if !resolved {
+			return fmt.Errorf("resolve session recovery block: block changed or recovery evidence is incomplete")
+		}
+		resolvedAny = true
+	}
+	if !resolvedAny {
+		return nil
 	}
 	return s.finishSessionRecovery(ctx, sessionID)
 }

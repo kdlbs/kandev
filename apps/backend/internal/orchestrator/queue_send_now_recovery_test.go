@@ -248,7 +248,7 @@ func TestUnknownSendNowOutcomeParksWithRecoveryBlock(t *testing.T) {
 	}
 }
 
-func TestSessionRecoveryResolutionRestoresPendingSendNowClaim(t *testing.T) {
+func TestSessionRecoveryKeepsUnsupportedSendNowClaimParked(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-send-now-recovery", "session-send-now-recovery", "step-1")
@@ -290,15 +290,22 @@ func TestSessionRecoveryResolutionRestoresPendingSendNowClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := svc.messageQueue.GetStatus(ctx, session.ID)
-	if len(status.Entries) != 1 || status.Entries[0].ID != source.ID {
-		t.Fatalf("queue after session recovery = %#v, want source %s", status.Entries, source.ID)
+	if len(status.Entries) != 0 {
+		t.Fatalf("queue after unsupported history continuation = %#v, want claim to remain parked", status.Entries)
 	}
 	claims, err := svc.messageQueue.ListPendingSendNowClaims(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(claims) != 0 {
-		t.Fatalf("pending Send Now claim was not settled after recovery: %#v", claims)
+	if len(claims) != 1 {
+		t.Fatalf("pending Send Now claims after unsupported history continuation = %#v, want one parked claim for %s", claims, source.ID)
+	}
+	block, err := repo.GetSessionRecoveryBlock(ctx, "block-send-now-recovery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if block.State != models.RecoveryBlockOpen {
+		t.Fatalf("unsupported recovery block state = %q, want open", block.State)
 	}
 }
 
