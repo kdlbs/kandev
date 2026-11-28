@@ -6,88 +6,101 @@
 
 ## Context
 
-[ADR 0050](0050-plugin-external-auth-capability.md) lets an `auth`-capable
-plugin assert an external identity on its webhook response. The host then maps
-that identity to a user and mints the session. The capability is in production,
-but operators still cannot use single sign-on (SSO) safely:
+[ADR 0050](0050-plugin-external-auth-capability.md) introduced the `auth`
+plugin capability. An `auth`-capable plugin asserts an external identity on its
+webhook response. The host then maps that identity to a user and mints the
+session. The capability exists, but operators still cannot use single sign-on
+(SSO) safely:
 
-- No IdP plugin is published. The `kandev-plugin-google-oidc` package named in
-  ADR 0050 is not in a public repository.
-- A plugin cannot set cookies (the relay drops `Set-Cookie`). As a result, it
-  cannot bind an OIDC `state` value to the browser that started sign-in. A
-  plugin that follows the documented contract therefore remains open to login
-  cross-site request forgery (CSRF). In that attack, a victim completes an
-  attacker-started callback and is signed in as the attacker.
-- ADR 0050 says the host "never creates or elevates an admin". This rule
-  prevents first-admin bootstrap through the IdP, mapping IdP groups to roles,
-  and an SSO-only instance.
-- Each plugin would need its own policy for allowed users, email domains, and
-  unverified emails. Every IdP plugin would have to reimplement that policy, and
-  the same rules would not be enforced in one place.
-- A successful login directive is relayed as the plugin's raw response. A
-  rejected login returns a JSON 403 body during top-level browser navigation.
+- **No IdP plugin is published.** The `kandev-plugin-google-oidc` package that
+  ADR 0050 names is not public.
+- **Login CSRF.** The relay drops plugin `Set-Cookie` headers, so a plugin
+  cannot bind its OIDC `state` to the browser that started sign-in. A plugin
+  that follows the contract is therefore open to login cross-site request
+  forgery (CSRF).
+- **Shared identity namespace.** The plugin chooses the identity `provider`
+  string. As a result, any `auth`-capable plugin can resolve identities
+  created through another plugin.
+- **Account takeover through email linking.** Automatic linking matches the
+  email across the whole instance. Linking then grants the matched account's
+  organization and operator tier on the strength of an email claim.
+- **Admin rule blocks SSO-only setups.** ADR 0050 states that the host "never
+  creates or elevates an admin". This rule prevents first-admin bootstrap
+  through the identity provider (IdP), group-to-role mapping, and an SSO-only
+  instance.
+- **Unclear failures.** A rejected login returns a JSON 403 body to a
+  top-level browser navigation.
 
 ## Decision
 
-1. **The host owns the sign-in transaction.** An auth provider declares both an
-   `initiate` webhook and a `callback` webhook. When the initiate webhook runs,
-   the host creates a single-use, short-lived login transaction. It stores the
-   transaction in host memory, sets an HttpOnly browser-binding cookie, and
-   passes the binding value to the plugin. The host accepts a login directive
-   only from the declared callback. The directive must echo the binding, and
-   the browser must present the same binding cookie. After it accepts or
-   rejects the directive, the host replaces the plugin response with a redirect
-   to a host-chosen same-origin path, so plugin bodies and `Location` headers
-   are not used.
-2. **Login assertion v2.** The directive adds the declared `auth_provider` ID,
-   `binding`, `email_verified`, and `groups` fields. A directive without the
-   binding is rejected. Existing v1 plugins cannot sign users in until they are
-   updated. This is an intentional fail-closed break because no public v1 IdP
-   plugin exists.
-3. **The host owns the sign-in policy.** Each provider has a policy that
-   operators configure in Kandev. It controls email trust, allowed email
-   domains, group-to-role rules, the default role or denial, whether the role
-   syncs on each login, and the organization for new accounts. ADR 0050's
-   "never creates or elevates an admin" rule is replaced by this rule: **the
-   host grants admin only when an operator-configured group rule maps the
-   identity to admin, or when a first-admin bootstrap occurs.** Automatic
-   email linking to an existing admin remains forbidden.
-4. **Kandev provides a generic OIDC plugin as the reference IdP adapter.**
-   `kdlbs/kandev-plugin-oidc` implements Authorization Code with PKCE and
-   validates ID tokens. It relays claims without applying policy. SAML and other
-   IdPs continue to use the same plugin contract.
+1. **The host owns each sign-in attempt.** Each provider declares its own
+   `initiate` and `callback` webhooks.
+   - The host keeps a bounded, single-use attempt table. It binds each attempt
+     with an HttpOnly cookie that no plugin ever receives.
+   - The host passes the binding only to the selected provider's webhooks.
+   - The host accepts an identity only on that provider's callback and only
+     when the identity echoes the binding.
+   - The host chooses the destination for every callback outcome.
+2. **Identities belong to a host-derived provider key.** The host stores each
+   identity as `sso:<pluginId>/<providerId>` and pins it to one issuer.
+   Re-pinning requires an explicit action from the SSO authority and removes
+   the provider's identities.
+3. **No automatic email linking.** An unknown identity whose email already
+   exists is rejected. An existing account gains an identity only through a
+   link that its signed-in owner starts from the same origin.
+4. **Login assertion v2.** The assertion adds these fields: `version`,
+   `auth_provider`, `binding`, `issuer`, `email_verified`, and `groups`.
+   Assertions from v1 plugins are rejected (fail closed). Identities created
+   by v1 plugins are no longer reachable.
+5. **The host owns sign-in policy.** The SSO authority configures sign-in
+   policy and every `auth`-capable plugin:
+   - When authentication is disabled, the SSO authority is the single user,
+     so SSO can be prepared before authentication is enabled.
+   - When organizations are off, it is an admin.
+   - When organizations are on, it is the instance operator.
+
+   ADR 0050's "never creates or elevates an admin" rule is replaced by this
+   rule: **admin is granted only by a group rule that the SSO authority
+   configured, by first-run setup through such a rule, or by an admin's own
+   deliberate link.**
+6. **Last-admin protection is atomic and scoped to one organization.** Every
+   role or status writer uses the same check-and-update.
+7. **Kandev publishes a generic OIDC plugin.** The `kdlbs/kandev-plugin-oidc`
+   plugin (manifest ID `kandev-plugin-oidc`) is the reference IdP adapter.
+   SAML and other IdPs use the same contract.
 
 ## Consequences
 
-- All IdP plugins receive the same policy, the same login-CSRF protection, and
-  the same post-login navigation. A plugin's authority is limited to asserting
-  validated claims.
-- New host state includes an in-memory transaction table, a provider-policy
-  table, and an instance-wide local-login setting. A backend restart cancels
-  sign-ins in progress, and the user must click the provider button again.
-- An IdP administrator who can change groups can grant Kandev admin when an
-  operator maps that group to admin. The settings page shows this effect next
-  to the rule.
-- Each plugin manifest must declare `callback` on every auth provider. The
-  manifest validation and `SSOProviders()` skip rules must enforce it.
-- ADR 0050 remains accepted for the capability, directive transport, and
-  host-minted session. This ADR amends ADR 0050's admin rule and directive
-  payload when it is accepted.
+- Every IdP plugin gets the same policy, the same CSRF and binding protection,
+  and the same outcomes.
+- A plugin's authority shrinks to asserting validated claims for its own
+  provider namespace.
+- The host gains new state:
+  - An in-memory attempt table. A restart cancels attempts in progress.
+  - A policy table.
+  - An instance-wide local-login setting.
+- An IdP administrator who controls groups can grant Kandev admin through an
+  admin rule. The settings page shows this risk next to the rule.
+- An instance with restricted local login always keeps an admin who holds a
+  recovery password.
+- Users who relied on automatic email linking must link from Settings >
+  Account > Security once.
+- When this ADR is accepted, ADR 0050 is amended to point here for the admin
+  rule, the linking rule, and the directive payload.
 
 ## Alternatives Considered
 
-- **First-party OIDC in the backend.** This would remove the plugin hop and
-  ensure that one OIDC implementation is maintained. It was rejected because it
-  reverses ADR 0050's direction and duplicates the plugin path that SAML still
-  needs. The host-side changes in this decision apply in either case.
-- **Policy inside each IdP plugin.** This keeps the host small, but each plugin
-  must implement policy correctly, and the host cannot provide one settings
-  page or enforce last-admin and lockout guards.
-- **Allow plugins to set a binding cookie.** This would reopen the cookie
-  fixation risk that ADR 0050 closed by dropping plugin `Set-Cookie`, and every
-  plugin would still need to validate the cookie correctly.
-- **Trusted reverse-proxy headers (forward auth).** This uses no plugin and
-  works with Authentik or oauth2-proxy. It was rejected for v1 because it is
-  safe only when the backend is reachable through the proxy, and it does not
-  support group-based roles or account linking without a header contract. It
-  remains a separate future option.
+- **First-party OIDC in the backend.** This removes the plugin hop. It was
+  rejected because it reverses ADR 0050's direction and duplicates the plugin
+  path that SAML still needs. The host work in this decision is required
+  either way.
+- **Policy inside each IdP plugin.** Each plugin would reimplement the rules,
+  and the host could not guard last-admin or lockout states.
+- **Plugin-set binding cookies.** These reopen the cookie fixation that ADR
+  0050 closed.
+- **Verified-email auto-linking scoped to a tenant.** This keeps the
+  convenience but still lets an IdP email claim stand in for proof of account
+  ownership. An explicit link is simpler and safe.
+- **Trusted reverse-proxy headers (forward auth).** This is safe only when the
+  backend is reachable solely through the proxy. It also has no group roles or
+  linking without a header contract. It remains a possible separate proposal.

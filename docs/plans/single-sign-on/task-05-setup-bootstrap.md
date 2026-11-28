@@ -13,6 +13,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-005.1
   - AC-AUTH-SINGLE-SIGN-ON-005.2
   - AC-AUTH-SINGLE-SIGN-ON-005.3
+  - AC-AUTH-SINGLE-SIGN-ON-005.4
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
 ---
@@ -21,64 +22,71 @@ system_design:
 
 ## Summary
 
-In setup mode, the first SSO sign-in that passes provider policy becomes the
-admin. It follows the same promotion, backfill, and tenant placement as the
-password wizard.
+In setup mode, an SSO identity whose group rules resolve to `admin` completes
+setup through `completeSetup`. The password wizard uses the same function.
+`completeSetup` re-reads durable state, so at most one setup ever completes.
 
 ## In scope
 
+- Extracting `completeSetup` and moving `Setup` onto it.
 - The `setup` intent.
-- A setup branch under `setupMu` that reuses `Setup` backfills and the
-  `adminCreated` hook, with the external identity as the commit point.
-- Fallback to `login` when setup has already completed.
-- Provider buttons in the setup wizard.
+- A setup-mode offer filter that shows only providers with an admin rule.
+- Rejecting non-admin identities while setup mode stays available.
+- Error banners and provider buttons in the setup wizard, with locales.
 
 ## Out of scope
 
-- Policy configuration during setup mode. Bootstrap uses the defaults or a
-  policy saved before setup was enabled.
+- Configuring policy after setup starts. The operator prepares the policy
+  while auth is disabled, as the Task 07 guide describes.
 
 ## Acceptance
 
-- Service tests show these behaviors:
-  - Setup promotes the default user and claims data.
-  - A concurrent password setup wins cleanly.
-  - A failed placement leaves setup retryable.
-- `sso-setup.spec.ts` completes setup through the fixture provider and lands on
-  `/` as admin.
+- Service tests cover:
+  - A race between password setup and SSO setup.
+  - Two SSO providers racing.
+  - A `refreshMode` failure after the commit, followed by another setup
+    attempt that creates no extra identity.
+  - A non-admin IdP member getting `not_allowed`.
+- E2E: setup completes through the fixture provider with an admin rule and
+  lands on `/` as admin. A member identity sees `not_allowed` on the wizard.
 
 ## ASCII UI preview
 
-UI-04, from the [plan](plan.md#ui-04-setup-wizard-task-05).
+UI-04, from [plan](plan.md#ui-04-setup-wizard-task-05).
 
 ```text
-|  [ Continue with Authentik          ]  |
+|  ! You are not allowed to sign in.     |  <- ?sso_error=not_allowed
+|  [ Continue with Authentik          ]  |  <- admin-rule providers only
 |  -- or create an administrator with a password --  |
-|  Display name / Email / Password  [ Create admin ] |
 ```
 
 ## Verification
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... -count=1)
-(cd apps/web && pnpm vitest run app/auth)
-(cd apps/web && pnpm e2e:raw --project=auth tests/auth/sso-setup.spec.ts)
+(cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
+(cd apps/web && pnpm vitest run app/auth/setup-wizard.test.tsx)
+(cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-setup.spec.ts)
 ```
 
 ## Files likely touched
 
 - `apps/backend/internal/auth/{service_setup.go,service_sso.go}` and tests
-- `apps/web/app/auth/setup-wizard.tsx`, locale files
+- `apps/backend/internal/backendapp/boot_state.go`
+- `apps/web/app/auth/setup-wizard.tsx`, the new `setup-wizard.test.tsx`, and
+  locale files
 - `apps/web/e2e/tests/auth/sso-setup.spec.ts`
 
 ## Dependencies
 
-Tasks 02 and 04. Both tasks share `service_sso.go` and transaction intents.
+- Task 02 provides admin rules.
+- Task 04 shares `service_sso.go` and the intents.
 
 ## Risks
 
-- Extract the setup sequence into a shared helper instead of duplicating it.
-  Two copies would drift.
+- An E2E run that enters setup mode must restart to a baseline afterward,
+  following the existing auth-project pattern.
 
 ## Parallelism
 
@@ -86,8 +94,8 @@ Tasks 02 and 04. Both tasks share `service_sso.go` and transaction intents.
 
 ## Inputs
 
-- Design section: Intents.
-- `service_setup.go`, and the setup flow in `auth-lifecycle.spec.ts`.
+- Design sections: Setup completion and Intents.
+- `service_setup.go`.
 
 ## Results
 

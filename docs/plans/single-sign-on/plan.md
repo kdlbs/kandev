@@ -18,105 +18,75 @@ legacy_specs: []
 ## Overview
 
 This plan delivers usable OIDC single sign-on (SSO) on top of the existing
-`auth` plugin capability. Implementation must wait until maintainers accept
+`auth` plugin capability. Implementation waits until maintainers accept
 [ADR 2026-11-28](../../decisions/2026-11-28-host-owned-sso-sign-in-policy.md)
-in the tracking issue.
+in [#5570](https://github.com/kdlbs/kandev/issues/5570).
 
-The order is driven by safety and dependencies:
-
-1. Bind every callback to the browser that started sign-in. This closes the
-   login-CSRF gap in the current contract.
-2. Add host policy, because every later slice uses it.
-3. Add linking, bootstrap, and the official plugin.
-4. Add local-login restriction last, because its lockout guard needs a linked
-   identity and an offered provider.
+The order follows safety first. Task 01 closes the current contract's
+login-CSRF, namespace, and email-linking gaps before new capability lands.
+Policy and authority come next, and every later slice depends on them. Linking
+and setup follow. Local-login restriction comes last, because its guard needs
+linked identities and recovery passwords. Documentation and release close the
+package.
 
 ## Scope
 
 ### In scope
 
-- Host sign-in transactions, assertion v2, host-owned redirects, and error codes.
-- Operator-managed provider policy and the System > Single sign-on page.
-- Local-login restriction with lockout and recovery guards.
-- Identity linking from Settings > Account > Security.
-- First admin through SSO in setup mode.
-- The `kdlbs/kandev-plugin-oidc` plugin and public setup documentation.
+- Bound attempts, assertion v2, host-owned outcomes, host-derived identity
+  keys, and removal of automatic email linking.
+- Provider policy, issuer pinning, the SSO authority, an atomic last-admin
+  guard, and Settings > System > Single sign-on.
+- Linking, the initial recovery password, first admin through SSO, and
+  local-login restriction.
+- The `kdlbs/kandev-plugin-oidc` plugin, public guides, and stale-spec cutover.
 
 ### Out of scope
 
-- SAML, SCIM, IdP logout, SSO-specific session age, and multiple issuers for one
-  plugin installation.
-- Workspace or organization-unit membership from IdP groups.
-- Forward-auth and trusted-header authentication.
+- SAML, SCIM, IdP logout, SSO session age, and multiple issuers per plugin.
+- Workspace or unit membership from IdP groups, SSO invite acceptance, v1
+  identity migration, and forward auth.
 
 ## Technical approach
 
-### Wave 1: transaction (Task 01)
+| Task | Boundary | Key changes |
+| --- | --- | --- |
+| 01 | `internal/plugins`, `internal/auth`, `backendapp`, login page, plugin fixture | `AuthProvider.Callback` and its rules. Cookie and header stripping in `flattenHeaders`. `attempts` with hard capacity. `BeginLogin`/`CompleteLogin`. v2 parsing. `sso:` identity keys. Removal of `resolveExternalUser` email linking. Outcome redirects. |
+| 02 | `auth/store`, `user/store`, `auth/httpapi`, `plugins` route guards, settings UI | `auth_sso_policies`, `resolveSignIn`, issuer pin and repin, `ssoAuthority()`, `UpdateRoleStatusKeepingAdmin`, the provider-list API, and the settings page. |
+| 04 | `auth`, Account security UI | `POST /identities/links`, the link intent and session check, identity routes, and `SetInitialPassword`. |
+| 05 | `auth`, setup wizard | `completeSetup` shared by both setup paths, the admin-rule offer filter, and the setup intent. |
+| 03 | `auth`, login, invite, and settings pages, config catalog | `auth_login_settings`, `effectiveLocalLogin`, and checks in `Login`, `CreateInvite`, and `AcceptInvite`. |
+| 06 | `kdlbs/kandev-plugin-oidc` | OIDC adapter on assertion v2. |
+| 07 | `docs/public`, `docs/specs`, ADR 0050, plugin registry | Guides, the release, and cutover. |
 
-- `internal/plugins/manifest`: Add `AuthProvider.Callback` with validation.
-- `internal/plugins`: Update `sso.go` skip rules, `auth_login.go` (v2 struct and
-  `BeginLogin`/`CompleteLogin` bridge), and `handlers.go` (`webhook` and
-  `writeWebhookResponse`).
-- `internal/auth`: Add `login_transactions.go` and refactor `service_sso.go`.
-- `internal/backendapp/auth.go`: Update `pluginSSOBridge`.
-- `apps/backend/cmd/plugin-fixture`: Add a fake auth provider that asserts a
-  configurable identity, for tests.
-
-### Wave 2: policy and plugin (Tasks 02 and 06)
-
-- Task 02:
-  - `auth/store/schema.go`: Add `auth_sso_policies`.
-  - Add the pure resolver `auth/sso_policy.go`.
-  - Add operator routes in `auth/httpapi/handlers_sso.go`.
-  - Filter boot providers in `backendapp/boot_state.go`.
-  - Add the web settings page.
-- Task 06: This work happens in the new repository `kdlbs/kandev-plugin-oidc`
-  (created from `kdlbs/kandev-plugin-template` with `/create-kandev-plugin`).
-  In this repository, add the SSO section to `docs/public/authentication.md`.
-
-### Wave 3: account flows (Tasks 04, 05, and 03)
-
-- Task 04: Add the link intent, identity routes, and Account security card.
-- Task 05: Add the setup intent in `service_sso.go`, reuse the `Setup`
-  backfills, and add buttons in `setup-wizard.tsx`.
-- Task 03:
-  - Add `auth_login_settings`.
-  - Add `effectiveLocalLogin`.
-  - Add the checks in `Login` and `AcceptInvite`.
-  - Update the login and invite pages, and add the section to the settings page.
-
-### Simplicity
-
-One policy table and one settings row hold all new configuration.
-Transactions are stored in memory, using the same pattern as `loginLimiter`.
-Plugins keep doing protocol work only. The design adds no proto change and
-introduces no new plugin capability.
+This approach adds one policy table, one settings row, and one in-memory
+table. It adds no proto change and no new capability. Plugins stay
+protocol-only.
 
 ## ASCII UI preview
 
-These views are illustrative. Use the existing `Card`, `Button`, `Input`,
-`Select`, and `Switch` primitives. All copy uses i18next.
+The previews are illustrative. They use the existing `Card`, `Button`, `Input`,
+`Select`, `Switch`, and `Alert` primitives, and all copy goes through i18next.
 
-### UI-01: Login page, local login `admins` (Tasks 01 and 03)
+### UI-01: Login page, local login `admins` (Tasks 01, 03)
 
 ```text
 +----------------------------------------+
 |           [lock] Sign in to Kandev     |
-|  ! Sign-in link expired. Try again.    |  <- only with ?sso_error
-|  [ Continue with Authentik          ]  |  <- primary, one per provider
+|  ! Sign-in expired. Try again.         |  <- only with ?sso_error
+|  [ Continue with Authentik          ]  |  <- one per offered provider
 |  ---------------- or ----------------  |
-|  > Administrator sign-in               |  <- disclosure (admins mode)
-|    Email    [....................]     |     hidden entirely in `none`
-|    Password [....................]     |     expanded inline in `all`
+|  > Administrator sign-in               |  <- `admins`; hidden in `none`;
+|    Email    [....................]     |     expanded inline in `all`
+|    Password [....................]     |
 |    [ Sign in ]                         |
 +----------------------------------------+
 ```
 
-The phone layout uses the same single column at full width. Provider buttons
-come first when local login is not `all`. When local login is `all`, the
-current order (form first) remains.
+On a phone, the page keeps the same single full-width column. Provider buttons
+come first unless local login is `all`, which keeps today's form-first order.
 
-### UI-02: Settings > System > Single sign-on (Tasks 02 and 03)
+### UI-02: Settings > System > Single sign-on (Tasks 02, 03)
 
 ```text
 Single sign-on
@@ -126,11 +96,16 @@ Single sign-on
 |                                  ( ) Nobody (SSO only)      |
 | (env-forced badge when KANDEV_AUTH_LOCAL_LOGIN is set)      |
 +-------------------------------------------------------------+
-+-- Authentik  (kandev-oidc / oidc)            [x] Enabled ---+
++-- kandev-plugin-oidc / oidc                 [x] Enabled ----+
+| Button label           [Authentik                      ]    |
+| Redirect URI           https://kandev.example/api/plugins/  |
+|                        kandev-plugin-oidc/webhooks/callback |
+|                        [Copy]                               |
+| Pinned issuer          https://auth.example/application/... |
+|                        [Re-pin...]  ! issuer mismatch seen  |
 | Allowed email domains  [example.com, corp.example      ]    |
 | Group rules                                                 |
 |   [kandev-admins   ] -> [Admin  v]  ! grants Kandev admin [x]|
-|   [engineering     ] -> [Member v]                       [x]|
 |   [+ Add rule]                                              |
 | Everyone else          [Member v]  (Member | Guest | Deny)  |
 | [x] Update role on every sign-in                            |
@@ -140,90 +115,96 @@ Single sign-on
 +-------------------------------------------------------------+
 ```
 
-On phone, each group rule stacks as `group` above `role` with a full-width
-remove control. Save is pinned to the bottom of the provider card. With no
-providers, the page shows an empty state that links to the plugin marketplace.
+The page lists disabled providers too. On a phone, each rule stacks the group
+above the role with a full-width remove control, and Save is pinned to the
+bottom of the card. When no providers exist, the page shows an empty state
+that links to the plugin marketplace.
 
 ### UI-03: Settings > Account > Security, Linked identities (Task 04)
 
 ```text
-+-- Linked identities ----------------------------------------+
-| Authentik   ana@example.com   linked 2026-12-01  [Disconnect]|
-| Google      (not linked)                         [ Connect ] |
++-- Sign-in methods ------------------------------------------+
+| Password     not set                       [ Set password ] |
+| Authentik    linked 2026-12-01                [Disconnect]  |
+| Google       not linked                       [ Connect ]   |
+| ! Sign-in link expired. Try again.  <- only with ?sso_error |
 +-------------------------------------------------------------+
 ```
 
-On phone, the rows stack, with the action on its own line. Disconnect is
-disabled and shows its reason when AC-AUTH-SINGLE-SIGN-ON-004.3 applies.
+On a phone, the rows stack and each action sits on its own line. Disconnect is
+disabled, with its reason, when AC-AUTH-SINGLE-SIGN-ON-004.5 applies.
 
 ### UI-04: Setup wizard (Task 05)
 
-UI-01 adds provider buttons above the existing setup form, followed by an "or
-create an administrator with a password" divider.
+UI-01's error banner and provider buttons, only for providers with an admin
+rule, sit above the existing form, separated by the divider "or create an
+administrator with a password".
 
 ## Tests
 
 | AC | Evidence |
 | --- | --- |
-| 001.1, 001.2, 001.5 | `internal/auth/login_transactions_test.go`, `internal/plugins/auth_login_test.go` (binding mismatch, reuse, expiry, non-callback directive) |
-| 001.3, 001.4 | `internal/plugins/handlers_test.go` (303 target, plugin body/Location discarded), `e2e/tests/auth/sso-login.spec.ts` |
-| 002.1-002.9 | `internal/auth/sso_policy_test.go` (table-driven resolver), `internal/auth/service_sso_test.go` (provision org, admin-link refusal, sync and last admin) |
-| 002.10, 003.1, 003.6 | `internal/auth/httpapi/handlers_sso_test.go` (operator guard, env-forced), `e2e/tests/auth/sso-settings.spec.ts`, `mobile-sso-settings.spec.ts` |
-| 003.2-003.5, 003.7, 003.8 | `internal/auth/service_local_login_test.go`, `e2e/tests/auth/sso-local-login.spec.ts` |
-| 004.* | `internal/auth/service_sso_link_test.go`, `e2e/tests/auth/sso-link.spec.ts` |
-| 005.* | `internal/auth/service_sso_setup_test.go` (concurrent setup race), `e2e/tests/auth/sso-setup.spec.ts` |
-| 006.* | Plugin repository: `go test ./...` with a `httptest` OIDC provider. Manual run against Authentik. |
+| 001.1-001.3, 001.8 | `internal/auth/attempts_test.go` (mismatch, reuse, expiry, crossed overlap, capacity refusal without eviction) |
+| 001.4, 001.5, 001.7, 001.9 | `internal/plugins/auth_login_test.go`, `handlers_webhook_auth_test.go` (outcomes with no directive or a plugin error, non-callback directive, cookie stripped on unrelated webhooks) |
+| 001.6 | `apps/web/app/auth/login-page.test.tsx`, `sso-login.spec.ts`, `mobile-sso-login.spec.ts` |
+| 002.1, 002.9 | `internal/auth/service_sso_test.go` (cross-provider subject, existing-email rejection across orgs) |
+| 002.2-002.8, 002.10, 002.11 | `internal/auth/sso_policy_test.go`, `internal/user/store/role_guard_test.go` (concurrent demotions, other-org admin) |
+| 002.12, 002.13 | `internal/auth/httpapi/handlers_sso_test.go`, `internal/plugins/handlers_management_auth_test.go`, `sso-settings.spec.ts`, `mobile-sso-settings.spec.ts` |
+| 003.* | `internal/auth/service_local_login_test.go`, `sso-local-login.spec.ts` |
+| 004.* | `internal/auth/service_sso_link_test.go` (cross-site start, logout, account switch), `sso-link.spec.ts`, `mobile-sso-link.spec.ts` |
+| 005.* | `internal/auth/service_setup_test.go` (password versus SSO race, refresh failure after commit, non-admin rejection), `sso-setup.spec.ts` |
+| 006.1-006.5 | Plugin repo `go test ./...` against an `httptest` OIDC provider |
+| 006.6 | Task 07 manual Authentik run, recorded on #5570 |
 
 ## E2E tests
 
-All tests are in the Playwright `auth` project and use the plugin-fixture fake
-provider.
-
-- Sign-in success and an expired callback (001.*).
-- Policy deny and role mapping (002.*).
-- Admins-only and `none` modes (003.*).
-- Connect and Disconnect (004.*).
-- Setup through SSO (005.*).
-
-Mobile specs cover UI-02 and UI-03.
+The suites run through `pnpm e2e:run`, which builds the SPA and backend. Desktop
+specs run in the `auth` project. `mobile-*` specs run in `mobile-chrome`. Both
+use the plugin-fixture fake provider.
 
 ## Work orders
 
-- [ ] [Task 01: Bound sign-in transaction](task-01-bound-sign-in-transaction.md)
+- [ ] [Task 01: Bound sign-in attempt](task-01-bound-sign-in-transaction.md)
 - [ ] [Task 02: Provider sign-in policy](task-02-provider-sign-in-policy.md)
 - [ ] [Task 03: Local login restriction](task-03-local-login-restriction.md)
-- [ ] [Task 04: Identity linking](task-04-identity-linking.md)
+- [ ] [Task 04: Identity linking and recovery password](task-04-identity-linking.md)
 - [ ] [Task 05: First admin through SSO](task-05-setup-bootstrap.md)
 - [ ] [Task 06: Official OIDC plugin](task-06-official-oidc-plugin.md)
+- [ ] [Task 07: Documentation, release, and cutover](task-07-docs-release-cutover.md)
 
-Order:
+The tasks run in waves:
 
-1. Task 01.
-2. Tasks 02 and 06. These tasks are parallel-safe because Task 06 is in another
-   repository.
-3. Task 04, then Task 05, then Task 03.
+| Wave | Tasks |
+| --- | --- |
+| 1 | 01 |
+| 2 | 02, and 06 in parallel because it lives in another repo |
+| 3 | 04 |
+| 4 | 05 |
+| 5 | 03 |
+| 6 | 07 |
 
 ## Verification results
 
-Pending. Blocked on maintainer acceptance of the ADR.
+Pending, blocked on maintainer acceptance of the ADR.
 
 ## Risks
 
-- Assertion v2 intentionally stops unpublished v1 auth plugins from signing in.
-  Release notes must say so.
-- Admin-by-group gives IdP administrators authority over Kandev admins. The UI
-  warning and the operator-only page reduce this risk.
-- `SameSite=Lax` requires query-mode callbacks. IdPs that are forced to use
-  `form_post` are unsupported.
-- [INFERENCE] Authentik's default `email` scope mapping can emit
-  `email_verified: false`. Operators either edit the mapping or enable "Trust
-  unverified emails". The Authentik guide must cover both options.
-- Organizations are still a draft spec. Task 02's `org_id` handling must follow
-  the organization implementation that ships at that time.
+- Assertion v2 deliberately stops v1 auth plugins from signing in, and v1
+  identities become unreachable. The release notes must say so.
+- Removing automatic email linking means existing users connect once from the
+  Security page.
+- An admin rule hands admin grants to whoever controls the IdP group. The UI
+  shows a warning, and only the SSO authority can edit rules.
+- `SameSite=Lax` requires query-mode callbacks, so `form_post` IdPs are
+  unsupported.
+- [INFERENCE] Authentik's default `email` mapping may emit
+  `email_verified: false`. The guide covers editing the mapping or enabling
+  the trust toggle.
+- Organizations remain a draft. The `org_id` handling in Tasks 02 and 03
+  follows the implementation shipped at that time.
 
 ## Open questions
 
-- Should Kandev keep forward-auth (trusted proxy headers) as a separate future
-  proposal?
-- Should the official plugin support multiple issuers in v1? A plugin ID can be
-  installed only once, so v1 supports one OIDC IdP for each instance.
+- Should forward auth (trusted proxy headers) be a separate future proposal?
+- Should the official plugin support multiple issuers in v1? A plugin ID
+  installs once, so v1 offers one OIDC IdP per instance.

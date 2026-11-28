@@ -6,6 +6,7 @@ wave: 5
 depends_on:
   - "02-provider-sign-in-policy"
   - "04-identity-linking"
+  - "05-setup-bootstrap"
 plan: "plan.md"
 requirements:
   - REQ-AUTH-SINGLE-SIGN-ON-003
@@ -26,36 +27,38 @@ system_design:
 
 ## Summary
 
-An operator can limit password sign-in to admins or disable it completely. The
-host guards against lockout and supports environment-variable recovery.
+The SSO authority can limit password sign-in to admins or turn it off. A guard
+prevents lockout: SSO must be usable, and an admin must keep a recovery
+password. An environment variable overrides the setting during recovery.
 
 ## In scope
 
 - The `auth_login_settings` table, `effectiveLocalLogin`, and
-  `KANDEV_AUTH_LOCAL_LOGIN` (registered in the config catalog).
-- `ErrLocalLoginDisabled` in `Login` and `AcceptInvite`.
-- The local-login routes and the 409 guard.
-- `StatePayload.localLogin`.
-- Login page modes, the invite page message, the local-login section of the
-  settings page, and locales.
+  `KANDEV_AUTH_LOCAL_LOGIN`, registered in the config catalog.
+- `ErrLocalLoginDisabled` in `Login`, `CreateInvite`, and `AcceptInvite`.
+- The local-login routes with the 409 guard, and `StatePayload.localLogin`.
+- Login page modes, the invite page message, the settings section, and locales.
 
 ## Out of scope
 
-- Changes to personal access tokens, and IdP availability probing beyond
-  "provider offered".
+- Changes to the personal access token (PAT) flow.
+- Probing IdP health beyond checking whether a provider is offered.
 
 ## Acceptance
 
-- Service tests cover each mode with each role and the fallback from `none` to
-  `admins`. They also show that PAT authentication is unaffected.
-- `sso-local-login.spec.ts` covers three behaviors:
-  - An admin links an identity and switches to `none`.
-  - The password form disappears.
-  - A member password returns `local_login_disabled`.
+- Service tests cover these cases:
+  - Every mode combined with every role.
+  - The fallback from `none` to `admins`.
+  - A 409 when the caller has no SSO identity or no admin has a password.
+  - Blocking invite creation and acceptance.
+  - PATs keep working.
+- E2E: an admin with a password and a linked identity selects `none`. The
+  password form then disappears, and a member's password returns
+  `local_login_disabled`.
 
 ## ASCII UI preview
 
-UI-01 and the UI-02 local-login section, from the [plan](plan.md#ui-01-login-page-local-login-admins-tasks-01-and-03).
+UI-01 and the UI-02 local-login section, from [plan](plan.md#ui-01-login-page-local-login-admins-tasks-01-03).
 
 ```text
 |  [ Continue with Authentik          ]  |
@@ -68,31 +71,33 @@ UI-01 and the UI-02 local-login section, from the [plan](plan.md#ui-01-login-pag
 ## Verification
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/common/config -count=1)
-(cd apps/web && pnpm vitest run app/auth components/settings/system)
-(cd apps/web && pnpm e2e:raw --project=auth tests/auth/sso-local-login.spec.ts)
+(cd apps/web && pnpm vitest run app/auth/login-page.test.tsx components/settings/system/single-sign-on-settings.test.tsx)
+(cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-local-login.spec.ts)
 ```
 
 ## Files likely touched
 
 - `apps/backend/internal/auth/{service_credentials.go,service_invites.go,local_login.go,state.go}`
-- `apps/backend/internal/auth/store/schema.go`, `apps/backend/internal/auth/httpapi/handlers_sso.go`
+- `apps/backend/internal/auth/store/schema.go` and
+  `apps/backend/internal/auth/httpapi/handlers_sso.go`
 - `apps/backend/internal/common/config/catalog.go`
 - `apps/web/app/auth/{login-page.tsx,invite-page.tsx}`,
   `apps/web/components/settings/system/single-sign-on-settings.tsx`,
-  `apps/web/lib/state/slices/auth/types.ts`, locale files
+  `apps/web/lib/state/slices/auth/types.ts`, and locale files
 - `apps/web/e2e/tests/auth/sso-local-login.spec.ts`
-- `docs/public/authentication.md` (recovery variable)
 
 ## Dependencies
 
-Tasks 02 and 04. The 409 guard needs linked identities.
+- Task 02 provides the authority and the providers.
+- Task 04 provides linked identities and recovery passwords.
+- Task 05 provides SSO-only admins to test the guard.
 
 ## Risks
 
-- The response for a correct password plus a disabled local login reveals that
-  the password is valid. This trade-off is accepted in
-  AC-AUTH-SINGLE-SIGN-ON-003.2.
+- A correct password combined with a 403 reveals that the password is valid.
+  AC-AUTH-SINGLE-SIGN-ON-003.2 accepts this.
 
 ## Parallelism
 
