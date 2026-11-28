@@ -445,9 +445,6 @@ func TestHTTPTransferTaskReportsSafeConflictReasons(t *testing.T) {
 		{name: "missing destination step", mutate: func(body map[string]any) {
 			body["destination_workflow_step_id"] = "step-b-missing"
 		}, want: "destination_unavailable"},
-		{name: "different step name", mutate: func(body map[string]any) {
-			body["destination_workflow_step_id"] = "step-b-review"
-		}, want: "step_incompatible"},
 		{name: "different saved prompt", setup: func(t *testing.T, f *httpTransferFixture) {
 			f.exec(t, `UPDATE workflow_steps SET prompt = ? WHERE id = ?`, "different instructions", "step-b-work")
 		}, want: "step_incompatible"},

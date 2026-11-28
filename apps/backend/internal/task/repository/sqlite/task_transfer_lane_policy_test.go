@@ -27,6 +27,19 @@ func TestTransferTaskRejectsDifferentCurrentLanePolicies(t *testing.T) {
 	}
 }
 
+func TestTransferTaskAcceptsEquivalentLaneWithDifferentName(t *testing.T) {
+	repo, task := seedTaskTransferFixture(t)
+	command := taskTransferCommand(task)
+	command.DestinationStepID = "step-destination-blocked"
+	receipt, err := repo.TransferTask(context.Background(), command)
+	if err != nil {
+		t.Fatalf("TransferTask to a differently named equivalent lane: %v", err)
+	}
+	if receipt.DestinationStepName != "Blocked" {
+		t.Fatalf("destination lane = %q, want Blocked", receipt.DestinationStepName)
+	}
+}
+
 func TestTransferTaskComparesStepReferencesByStepName(t *testing.T) {
 	moveTo := func(stepID string) string {
 		return `{"on_turn_complete":[{"type":"move_to_step","config":{"step_id":"` + stepID + `"}}]}`

@@ -37,12 +37,13 @@ is server-attested, never taken from a request payload.
   the task's current `updated_at` generation, that a request must bind before
   the transfer is attempted.
 - **Equivalent lane:** A destination lane whose configurable semantics match the
-  source lane: name, effective prompt, inherited workflow prompt, events,
-  effective agent profile, stage type, pull source, manual-move and start flags,
-  archive timer, signal-gating, cancel-completion behavior, WIP limit, and the
-  durable participant slate. Step references inside events and the session
-  target compare by the referenced step's name, so copies of one workflow
-  template match; an unset session target matches however it is stored.
+  source lane: effective prompt, inherited workflow prompt, events, effective
+  agent profile, stage type, pull source, manual-move and start flags, archive
+  timer, signal-gating, cancel-completion behavior, WIP limit, and the durable
+  participant slate. The lane name may differ, in the same or another workflow.
+  Step references inside events and the session target compare by the
+  referenced step's name, so copies of one workflow template match; an unset
+  session target matches however it is stored.
 - **Idempotency key:** A caller-supplied identity for one transfer request. An
   exact retry returns the stored receipt; the same key with a changed request,
   actor, or session conflicts.
@@ -166,8 +167,10 @@ phone task actions.
   mapping shall remain available with their existing semantics. Multiple-task
   selection shall not offer a workspace transfer.
 - **AC-TASKS-CROSS-WORKSPACE-TRANSFER-004.2:** The workspace form shall show the
-  task's current placement and let the user explicitly choose a different
-  accessible workspace, a visible workflow in it, and a step in that workflow.
+  task's current placement and let the user choose a different accessible
+  workspace, a visible workflow in it, and a step in that workflow. A selector
+  offering exactly one option shall pre-select it: the workspace when the form
+  opens, and each next selector after the previous choice loads its options.
   Steps shall follow workflow order, including personally hidden steps.
   Changing a workspace shall clear the workflow and step; changing a workflow
   shall clear the step. Browsing choices shall not switch the active workspace

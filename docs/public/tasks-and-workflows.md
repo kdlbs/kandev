@@ -197,8 +197,10 @@ The read needs the same workspace access as opening the task; an unknown or inac
 Choose **Move to** > **Different workspace...** for one task. The form shows the
 task's current workspace, workflow, and step. Choose a destination workspace,
 then a workflow, then a step; changing a workspace clears the workflow and step,
-and changing a workflow clears the step. Browsing destinations does not switch
-your active workspace. On a phone, the form opens in a bottom drawer.
+and changing a workflow clears the step. A list with only one option is filled
+in for you, so with a single other workspace the form opens with it selected.
+Browsing destinations does not switch your active workspace. On a phone, the
+form opens in a bottom drawer.
 
 The same task moves with its history, plan, sessions, repositories, and pull
 requests, including an agent turn that is still running. A workspace move does
@@ -208,9 +210,10 @@ Kandev accepts a workspace move only when it is safe to keep everything intact:
 
 - You need permission to edit tasks in both workspaces, and both workspaces must
   have the same owner.
-- The destination step must have the same name and saved settings as the
-  current step, including its prompt, events, agent profile, and limits.
-  Workflows with matching names are not always equivalent.
+- The destination step must have the same saved settings as the current step,
+  including its prompt, events, agent profile, and limits. Its name can differ,
+  and it can be in a different workflow. Steps that move tasks to other steps
+  match when the target steps have the same names.
 - Workspace-owned associations such as labels, a project, or a workspace group,
   workspace-specific agent profiles, and a queued move without a matching
   destination step block the move until you resolve them.

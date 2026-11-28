@@ -236,7 +236,7 @@ Allowlist these proposed codes and translate their recovery copy in the client:
 | --- | --- |
 | `source_changed` | Refresh and review current placement; an unresolved prior operation must first be resolved. |
 | `destination_unavailable` | Reload destination choices and select a workspace, workflow, and step. |
-| `step_incompatible` | Choose a step with the same name and saved behavior; ordinary workflow changes are separate. |
+| `step_incompatible` | Choose a step with the same saved behavior (its name may differ); ordinary workflow changes are separate. |
 | `destination_full` | Free destination capacity or choose another compatible step. |
 | `workspace_relation_unmapped` | Resolve workspace-scoped labels, project, group, or other associations before moving. |
 | `profile_mapping_required` | Use compatible globally available profiles; workspace-specific profile transfer is unsupported. |
@@ -298,7 +298,10 @@ selected-workspace workflows through `listWorkflows`. Load steps with
 `fetchWorkflowSnapshot`, following `use-change-workflow-data.ts` request
 generation guards. Reads live in domain hooks, not component effects.
 Exclude the source workspace and hidden workflows. Include personally hidden
-steps in workflow order. Do not auto-select a destination step. Empty lists,
+steps in workflow order. A selector that offers exactly one option and has no
+choice yet pre-selects it: the workspace when the form opens, the workflow once
+the chosen workspace's catalog loads, and the step once the chosen workflow's
+steps load. A frozen operation keeps its recorded choices. Empty lists,
 failed reads with retry, and loading each disable submission appropriately.
 Late workspace-A/workflow-A responses cannot replace workspace-B choices.
 Never call `setActiveWorkspace` merely to browse destination catalogs.

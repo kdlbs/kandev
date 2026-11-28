@@ -51,7 +51,6 @@ type transferRelationInventory struct {
 }
 
 type transferStepSemantics struct {
-	Name                        string `db:"name"`
 	Prompt                      string `db:"prompt"`
 	WorkflowPrompt              string `db:"workflow_prompt"`
 	Events                      string `db:"events"`
@@ -623,7 +622,7 @@ func (r *Repository) transferStepsEquivalent(
 	read := func(stepID string) (transferStepSemantics, error) {
 		var step transferStepSemantics
 		err := tx.GetContext(ctx, &step, r.db.Rebind(`
-			SELECT s.name, COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
+			SELECT COALESCE(s.prompt, '') AS prompt, COALESCE(w.prompt, '') AS workflow_prompt,
 				COALESCE(s.events, '') AS events,
 				COALESCE(NULLIF(s.agent_profile_id, ''), w.agent_profile_id, '') AS effective_agent_profile_id,
 				COALESCE(s.stage_type, 'custom') AS stage_type,

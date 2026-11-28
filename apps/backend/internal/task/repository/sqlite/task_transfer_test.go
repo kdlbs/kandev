@@ -278,6 +278,9 @@ func TestTransferTaskConflictsLeavePlacementUntouched(t *testing.T) {
 		}},
 		{name: "different semantic lane", mutate: func(c *models.TaskTransferCommand) {
 			c.DestinationStepID = "step-destination-blocked"
+		}, setup: func(t *testing.T, repo *Repository) {
+			mustExecTransferTest(t, repo, `UPDATE workflow_steps SET prompt = ? WHERE id = ?`,
+				"different instructions", "step-destination-blocked")
 		}},
 		{name: "incompatible destination label", setup: func(t *testing.T, repo *Repository) {
 			mustExecTransferTest(t, repo, `CREATE TABLE office_labels (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL)`)

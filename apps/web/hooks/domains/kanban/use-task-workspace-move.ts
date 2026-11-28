@@ -149,9 +149,90 @@ function sourcePlacementNames(
   };
 }
 
+/** The only option when exactly one is offered and none is chosen yet. */
+export function soleChoice(selected: string, optionIds: readonly string[]): string | null {
+  return !selected && optionIds.length === 1 ? optionIds[0] : null;
+}
+
 /**
- * Domain state for moving one task to another workspace: explicit
- * workspace -> workflow -> step choice, catalog loading, and the immutable
+ * Pre-selects each selector that offers exactly one option. A level is
+ * evaluated once its options are loaded for the parent choice, so the
+ * workspace is evaluated when the form opens and each choice re-evaluates the
+ * next level. A frozen operation keeps its recorded choices.
+ */
+function useSoleChoiceDefaults(args: {
+  enabled: boolean;
+  workspaces: readonly { id: string }[];
+  selectedWorkspaceId: string;
+  changeWorkspace: (workspaceId: string) => void;
+  catalog: { workflows: readonly { id: string; workspace_id: string }[]; status: string };
+  destination: {
+    selectedWorkflowId: string;
+    selectedStepId: string;
+    snapshot: WorkflowSnapshot | null;
+    changeWorkflow: (workflowId: string) => void;
+    chooseStep: (stepId: string) => void;
+  };
+}) {
+  const { enabled, workspaces, selectedWorkspaceId, changeWorkspace } = args;
+  const { workflows, status: workflowsStatus } = args.catalog;
+  const { selectedWorkflowId, selectedStepId, snapshot, changeWorkflow, chooseStep } =
+    args.destination;
+  useEffect(() => {
+    if (!enabled) return;
+    const choice = soleChoice(
+      selectedWorkspaceId,
+      workspaces.map((item) => item.id),
+    );
+    if (choice) changeWorkspace(choice);
+  }, [enabled, workspaces, selectedWorkspaceId, changeWorkspace]);
+  useEffect(() => {
+    if (!enabled || !selectedWorkspaceId || workflowsStatus !== "success") return;
+    // A catalog that has not yet reloaded still lists the previous workspace.
+    const workflowIds = workflows
+      .filter((workflow) => workflow.workspace_id === selectedWorkspaceId)
+      .map((workflow) => workflow.id);
+    if (workflowIds.length !== workflows.length) return;
+    const choice = soleChoice(selectedWorkflowId, workflowIds);
+    if (choice) changeWorkflow(choice);
+  }, [
+    enabled,
+    selectedWorkspaceId,
+    workflowsStatus,
+    workflows,
+    selectedWorkflowId,
+    changeWorkflow,
+  ]);
+  useEffect(() => {
+    if (!enabled || !snapshot || snapshot.workflow.id !== selectedWorkflowId) return;
+    const choice = soleChoice(
+      selectedStepId,
+      snapshot.steps.map((step) => step.id),
+    );
+    if (choice) chooseStep(choice);
+  }, [enabled, snapshot, selectedWorkflowId, selectedStepId, chooseStep]);
+}
+
+/** The destination workspace choice; changing it clears the dependent workflow and step. */
+function useWorkspaceChoice(open: boolean, changeWorkflow: (workflowId: string) => void) {
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  useEffect(() => {
+    if (open) setSelectedWorkspaceId("");
+  }, [open]);
+  const changeWorkspace = useCallback(
+    (nextWorkspaceId: string) => {
+      setSelectedWorkspaceId(nextWorkspaceId);
+      changeWorkflow("");
+    },
+    [changeWorkflow],
+  );
+  return { selectedWorkspaceId, setSelectedWorkspaceId, changeWorkspace };
+}
+
+/**
+ * Domain state for moving one task to another workspace: workspace ->
+ * workflow -> step choice (a level with a single option is pre-selected),
+ * catalog loading, and the immutable
  * submission/check lifecycle. Browsing never changes the active workspace and
  * the browser never evaluates step equivalence; the server decides.
  */
@@ -160,29 +241,23 @@ export function useTaskWorkspaceMove({ open, taskId, workspaceId }: Args) {
   const task = taskData.task;
   const sourceSnapshot = useSourceSnapshot(open ? task?.workflow_id : null);
   const workspaces = useAppStore((state) => state.workspaces.items);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
-  const catalog = useChangeWorkflowCatalog(open, selectedWorkspaceId || null);
   const destination = useChangeWorkflowDestination(open);
+  const { selectedWorkspaceId, setSelectedWorkspaceId, changeWorkspace } = useWorkspaceChoice(
+    open,
+    destination.changeWorkflow,
+  );
+  const catalog = useChangeWorkflowCatalog(open, selectedWorkspaceId || null);
   const { operation, unverifiable, storageUnavailable, submit, check, clearResolved } =
     useTaskWorkspaceMoveOperation(taskId);
   const frozen = isUnresolvedWorkspaceMove(operation);
   const [sourceStale, setSourceStale] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    setSelectedWorkspaceId("");
-    setSourceStale(false);
+    if (open) setSourceStale(false);
   }, [open]);
   useFrozenChoices(open, operation, setSelectedWorkspaceId, destination);
   useOperationLifecycle(open, operation, clearResolved, setSourceStale);
-  const { changeWorkflow } = destination;
-  const changeWorkspace = useCallback(
-    (nextWorkspaceId: string) => {
-      setSelectedWorkspaceId(nextWorkspaceId);
-      changeWorkflow("");
-    },
-    [changeWorkflow],
-  );
+  const taskReady = Boolean(task) && taskData.status === "success";
 
   const steps = orderedSteps(destination.snapshot);
   const sourceWorkspace = workspaces.find((item) => item.id === task?.workspace_id);
@@ -190,8 +265,16 @@ export function useTaskWorkspaceMove({ open, taskId, workspaceId }: Args) {
     () => workspaces.filter((item) => item.id !== (task?.workspace_id ?? workspaceId)),
     [workspaces, task?.workspace_id, workspaceId],
   );
+  useSoleChoiceDefaults({
+    enabled: open && taskReady && !frozen,
+    workspaces: destinations,
+    selectedWorkspaceId,
+    changeWorkspace,
+    catalog,
+    destination,
+  });
   const canSubmit = canSubmitWorkspaceMove({
-    taskReady: Boolean(task) && taskData.status === "success",
+    taskReady,
     blocked: frozen || sourceStale || unverifiable || storageUnavailable,
     selectedWorkspaceId,
     catalogReady: catalog.status === "success",
