@@ -120,6 +120,12 @@ Implemented on 2026-11-09.
 - Green: `python3 scripts/lint-spec-files.test.py` passed 36 tests and
   `python3 scripts/lint-spec-files.py --all` passed.
 - Green: `git diff --check`.
+
+The history scan follow-up for PR #3656 preserved admission across the
+workflow-run result cap. `node --test .github/scripts/claude-initial-review.test.cjs`
+passed 47 tests. The new coverage finds an older attempt across nested time
+ranges while retaining GitHub's PR associations. It also verifies that the gate
+fails when the smallest range or search budget cannot provide complete history.
 - `zizmor .github/workflows` reported the existing repository baseline (238
   findings, 2 ignored and 226 suppressed). The only finding that names the
   changed workflow is its pre-existing `dangerous-triggers` warning for the
