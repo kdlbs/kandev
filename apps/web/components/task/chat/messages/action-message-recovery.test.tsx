@@ -427,12 +427,13 @@ it("shows and copies the startup class in recovery history after the agent retur
   const reason = "remote_initial_prompt_uncertain";
   const cause = { operation: "start", code: "unknown", reason };
   const comment = recoveryMessage();
-  Object.assign(comment.metadata, {
+  comment.metadata = {
+    ...comment.metadata,
     phase: "bootstrap",
     error_stamp: "prior-failure",
     causes: [cause],
     error_output: `agent_bootstrap; cause=${reason}`,
-  });
+  };
   clipboardMock.copy.mockResolvedValue(true);
 
   renderWithTranscript(
