@@ -40,6 +40,18 @@ func TestBlockedPromptAdmission(t *testing.T) {
 	block, err := repo.GetSessionRecoveryBlock(ctx, "blocked")
 	require.NoError(t, err)
 	require.Equal(t, first.id, block.DeliverySubmissionID)
+	continuation, err := service.prepareAgentDeliverySubmission(ctx, session, "execution", "continuation", nil, promptTaskOptions{
+		deliverySubmissionID: "continuation",
+		recoveryAction:       sessionRecoveryActionContinueFromHistory,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, continuation)
+	continuedBlock, err := repo.GetSessionRecoveryBlock(ctx, "blocked")
+	require.NoError(t, err)
+	require.Equal(t, block, continuedBlock)
+	original, err := repo.GetAgentDeliverySubmission(ctx, first.id)
+	require.NoError(t, err)
+	require.Equal(t, models.DeliverySubmissionInterruptedUnknown, original.State)
 }
 
 // @covers AC-PLATFORM-UNDELIVERED-PROMPT-001.1

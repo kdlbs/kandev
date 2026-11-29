@@ -31,6 +31,7 @@ func (r *Repository) prepareWorkspace(workspace *models.Workspace) {
 	if workspace.TaskPrefix == "" {
 		workspace.TaskPrefix = "KAN"
 	}
+	workspace.OwnershipRevision = 1
 	if workspace.ACPIdleTimeoutMinutes == 0 {
 		workspace.ACPIdleTimeoutMinutes = 120
 	}
@@ -52,6 +53,7 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 			name,
 			description,
 			owner_id,
+			ownership_revision,
 			org_id,
 			unit_id,
 			default_executor_id,
@@ -73,8 +75,8 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 			clarification_unanswered_inbox_enabled,
 			clarification_unanswered_retention_days
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.DynamicMidTurnFailoverEnabled, workspace.DynamicFailedRouteAutoRetryEnabled, workspace.DynamicFailedRouteAutoRetryMax, workspace.WIPSessionlessReleaseEnabled, workspace.WIPSessionlessReleaseGraceMinutes, workspace.CreatedAt, workspace.UpdatedAt, workspace.ClarificationUnansweredInboxEnabled, workspace.ClarificationUnansweredRetentionDays)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OwnershipRevision, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.DynamicMidTurnFailoverEnabled, workspace.DynamicFailedRouteAutoRetryEnabled, workspace.DynamicFailedRouteAutoRetryMax, workspace.WIPSessionlessReleaseEnabled, workspace.WIPSessionlessReleaseGraceMinutes, workspace.CreatedAt, workspace.UpdatedAt, workspace.ClarificationUnansweredInboxEnabled, workspace.ClarificationUnansweredRetentionDays)
 
 	return err
 }
@@ -88,7 +90,7 @@ func (r *Repository) GetWorkspace(ctx context.Context, id string) (*models.Works
 	return workspace, err
 }
 
-const workspaceSelectColumns = "id, name, description, owner_id, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, dynamic_midturn_failover_enabled, dynamic_failed_route_auto_retry_enabled, dynamic_failed_route_auto_retry_max, wip_sessionless_release_enabled, wip_sessionless_release_grace_minutes, created_at, updated_at, clarification_unanswered_inbox_enabled, clarification_unanswered_retention_days"
+const workspaceSelectColumns = "id, name, description, owner_id, ownership_revision, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, dynamic_midturn_failover_enabled, dynamic_failed_route_auto_retry_enabled, dynamic_failed_route_auto_retry_max, wip_sessionless_release_enabled, wip_sessionless_release_grace_minutes, created_at, updated_at, clarification_unanswered_inbox_enabled, clarification_unanswered_retention_days"
 
 type workspaceScanner interface {
 	Scan(...any) error
@@ -108,6 +110,7 @@ func scanWorkspaceRow(scanner workspaceScanner) (*models.Workspace, error) {
 		&workspace.Name,
 		&workspace.Description,
 		&workspace.OwnerID,
+		&workspace.OwnershipRevision,
 		&workspace.OrgID,
 		&workspace.UnitID,
 		&defaultExecutorID,
