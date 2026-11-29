@@ -135,6 +135,8 @@ it("keeps live create, archive and unarchive membership across older workflow re
 
 it("keeps a live flag note across omitted fields and clears it on explicit removal", () => {
   const { store, task, event } = fixture();
+  const initialRead = store.getState().beginTaskOverviewRead();
+  store.getState().finishTaskOverviewRead(initialRead, [task]);
   const read = store.getState().beginTaskOverviewRead();
   const address = { task_id: task.id, workspace_id: "ws", workflow_id: "a" };
 

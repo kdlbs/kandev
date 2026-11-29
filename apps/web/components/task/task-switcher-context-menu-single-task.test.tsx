@@ -5,7 +5,10 @@ import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
 import { TaskItemWithContextMenu } from "./task-switcher-context-menu";
 import type { TaskSwitcherItem } from "./task-switcher-types";
-import { readMoveInstructions, setMoveInstructions } from "./workflow-move-instructions-test-helpers";
+import {
+  readMoveInstructions,
+  setMoveInstructions,
+} from "./workflow-move-instructions-test-helpers";
 
 const WORKFLOW_1_ID = "workflow-1";
 const WORKFLOW_1_NAME = "Workflow 1";
