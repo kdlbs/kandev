@@ -180,6 +180,11 @@ function isWorkflowReviewNoChangesNotice(metadata: ErrorMetadata | undefined): b
   return metadata?.kind === "workflow_review_skipped" && metadata.reason === "review_no_changes";
 }
 
+function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
+  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  return detachedEpisodeNotice(metadata?.kind);
+}
+
 function getStatusMessage(
   comment: Message,
   metadata: ErrorMetadata | undefined,
@@ -200,9 +205,8 @@ function getStatusMessage(
       ? t("task:providerRestoredResumeSuccessWithModel", { model })
       : t("task:providerRestoredResumeSuccess");
   }
-  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
-  const episodeNotice = detachedEpisodeNotice(metadata?.kind);
-  if (episodeNotice) return episodeNotice;
+  const statusNotice = getStatusNoticeMessage(metadata);
+  if (statusNotice) return statusNotice;
   return metadata?.message || comment.content || statusLine || t("task:statusUpdate");
 }
 
