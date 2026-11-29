@@ -37,7 +37,9 @@ The host accepts an identity only in these conditions:
   attempt.
 - It is stored under a host-derived provider key.
 
-Every callback outcome is a host redirect. Automatic email linking is removed.
+The host redirects callback outcomes except temporary storage or startup
+failures on exact canonical browser routes, which return standalone
+localized 503 HTML instead. Automatic email linking is removed.
 
 ## In scope
 
@@ -45,7 +47,10 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
   `SSOProviders()` skip rules. The provider projection uses the composite
   `pluginId/providerId`.
 - **Attempts:** `attempts`, with a hard cap and no eviction of pending
-  attempts, plus the bounded initiate limiter.
+  attempts, plus the bounded initiate limiter. Initialize persistent browser
+  ownership at successful issuance; capture revision and predecessor at
+  start, and use that snapshot for guarded SSO completion, never a new
+  admission at callback. Task 02 adopts the shared auth mutation guard.
 - **Canonical origin and relay:** port-suffixed host-only binding cookies,
   host-issued protocol state and stable host start/callback routes. Strip
   the whole cookie family and reserved headers on all relays.
@@ -75,8 +80,13 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
     do not dispatch, reserve state or issue credentials.
   - Provider removal or key change, restart, and independent credential and
     persistence errors without identity or session writes.
-  - Hold startup before ready: canonical callback gets localized 503,
-    adjacent API retains JSON and the browser's session is unchanged.
+  - `TestSSOBrowserStorageUnavailable` runs a route matrix on the held
+    bootstrap listener and on the application with failed auth storage:
+    exact canonical start and callback return localized 503 HTML, not a
+    redirect or cookie mutation. Wrong method, origin or path, and link POST
+    keep the normal API response (JSON for the persistence failure). Assert
+    no dispatch or session write and the same classification at handoff.
+    During held startup, `/health` succeeds and `/ready` does not.
   - Trusted proxy HTTPS and spoofed scheme, custom/port-scoped cookies,
     repeated cookie headers, and tenant lookup failure on a touch-due
     session. No session refresh on callback failure; preserve nearby API 503s.
@@ -105,6 +115,11 @@ Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1)
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestSSOBrowserStorageUnavailable$' ./internal/backendapp -count=1 | jq -es '
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["TestSSOBrowserStorageUnavailable/Bootstrap","TestSSOBrowserStorageUnavailable/Application"] -
+   $passed | length == 0)
+  and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run app/auth/login-page.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-login.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-login.spec.ts)

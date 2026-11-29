@@ -347,7 +347,7 @@ without writing a plugin.
 - **AC-AUTH-SINGLE-SIGN-ON-006.8:** Publication and curated listing shall
   require successful verification of the same archive bytes on both host
   versions and with Authentik. Missing or mismatched evidence shall block
-  publication for tag and manual releases alike.
+  each release or new index record, regardless of trigger.
 
 ## Out of scope
 

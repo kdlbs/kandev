@@ -41,17 +41,21 @@ same authority governs all privileged plugin admission and update sources.
 - Provider approval before discovery, canonical redirect URI projection,
   atomic re-pin/link removal with generation checks, and tenant fencing.
 - Shared lifecycle admission: immutable package revisions for manifest, UI
-  and native execution, and immutable source revision for update candidates.
-  Quarantine or pause unapproved entries before the router opens.
+  and native execution. Compare the source epoch and expected installed
+  revision in the same guard that publishes admission. Quarantine or pause
+  unapproved entries before the router opens.
 - Authorize trust flags at `runtimeflags.Service.SetOverride`; resolve
   unpinned defaults independently of environment decoding. Validate applied
-  startup and set/clear, with explicit confirmation of legacy overrides.
+  startup and set/clear. Commit both confirmed legacy overrides and their
+  provenance together or neither.
 - Common auth mutation transaction and tenant-authorized last-admin rules.
   Preserve user status on sync and serialize session revocation with link
   commits when Task 04 adopts the guard.
-- Introduce and backfill the durable marker; move password setup to the
-  shared transaction. Purge all pre-v2 browser sessions once, preserving
-  PATs, legacy links and setup completion. Task 05 adds SSO setup.
+- Backfill durable setup completion; move password setup to the shared
+  transaction. Purge pre-v2 browser sessions once, preserving PATs and
+  legacy links. Write the independent cutover marker in the auth
+  transaction and report its state separately from readiness. Task 05
+  adds SSO setup.
 - Filtering boot providers by enabled policy and by policy label.
 - The `/settings/system/single-sign-on` provider cards, the sidebar entry, and
   locales.
@@ -68,11 +72,22 @@ same authority governs all privileged plugin admission and update sources.
   migration on a fresh DB, initialized DB with disabled bootstrap user and
   legacy link/session/PAT, transaction rollback, failure after the cutover
   commit, restart and protected pre-upgrade snapshot restore on both engines.
+  Run the deployment design's read-only marker query against each engine
+  before commit, after rollback, after post-commit failure, after the retry,
+  and after restoring the protected snapshot. Assert false before commit,
+  after rollback/restore, and true after commit even without readiness.
+  Assert the bounded diagnostic on failure after commit and on restart.
 - Verify independently unpinned fallback, mixed sources, pin removal, and
   the production startup boundary: liveness during resolution; diagnostic
-  exit without app readiness for invalid values. Under a held after-ready
-  worker, verify first-response quarantine, and fence package use/respawn
-  and source candidates when approved revisions change.
+  exit without app readiness for invalid values. With one initial legacy
+  row, interrupt after the first confirmed write, restart with both pins
+  to commit both values, then remove a pin. Assert complete before/after
+  provenance and the intended operator-only authority.
+- Under a held after-ready worker, verify first-response quarantine and
+  fence package use and respawn when approval changes. In sync and poller
+  barrier tests, pause/reapprove or replace the source after candidate
+  validation but before publish; separately change the installed revision
+  before publish. Assert no stale activation or worker start.
 - Desktop/phone E2E approves a provider, checks its canonical URI from an
   alternate origin, denies a login, and disables/re-enables after reload.
   Check the flag and plugin settings' disabled or quarantined states.
@@ -114,10 +129,18 @@ set -e -o pipefail
 (cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|Test(Postgres|SQLite)SSOCutover|TestSSOStartupAuthority)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable"] +
-   (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure","RepeatStartup","ProtectedRestore"] |
+   (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure",
+     "RepeatStartup","ProtectedRestore"] |
     map(. as $case | ["TestPostgresSSOCutover/","TestSQLiteSSOCutover/"] | map(. + $case)) | flatten) +
-   (["MaskedInvalidFallback","ValidMixedSources","ActualPinRemoval","LivenessThenInvalidExit"] |
+   (["MaskedInvalidFallback","ValidMixedSources","ActualPinRemoval",
+     "InterruptedLegacyConfirmation","LivenessThenInvalidExit"] |
     map("TestSSOStartupAuthority/" + .)) - $passed | length == 0)
+  and all(.[]; .Action != "skip" or .Test == null)')
+(cd apps/backend && go test -tags fts5 -json -run '^TestSSOAdmissionPublishGuard$' ./internal/plugins -count=1 | jq -es '
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["PausedAndReapprovedSource","ReplacedSource","ChangedInstalledRevision"] |
+   map(. as $case | ["Sync","Poller"] | map("TestSSOAdmissionPublishGuard/" + . + "/" + $case)) |
+   flatten | . - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)

@@ -41,8 +41,11 @@ statements so that the new requirements are the only authoritative source.
   - Forced one-time browser re-login; PATs and first-run completion remain.
   - Trust migration for legacy flag overrides, installed bytes and sources.
   - Identify and keep a verified pre-upgrade DB/plugin snapshot outside
-    automatic rotation. Explain the offline cutover marker and safe action
-    after transaction failure, failure after commit, or binary downgrade.
+    automatic rotation. Publish the exact read-only SQLite/PostgreSQL
+    cutover queries from the deployment design, including how to select the
+    correct database/schema and distinguish absence from query failure.
+    Document separate mitigation for transaction failure, failure after
+    commit, and binary downgrade. Task 02 exercises the same queries.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
 - Replace stale external-login claims in the plugin design and every SSO
@@ -52,12 +55,14 @@ statements so that the new requirements are the only authoritative source.
   routes: localized standalone 503, read-only cookies, no PAT fallback.
   Preserve existing auth behavior elsewhere.
 - An amendment note in ADR 0050.
-- The first `kandev-plugin-oidc` release and its curated registry entry.
+- The first immutable `kandev-plugin-oidc` release and its curated registry
+  entry. Own the registry schema, resolver, fallback and Pages workflow gates.
 - Promoting the requirement and design statuses after verification.
 
 ## Out of scope
 
-- Changes to production code. Own the installed-artifact smoke test.
+- Changes to the host runtime and plugin adapter. Own the installed-artifact
+  smoke test and registry build/deploy tooling.
 
 ## Acceptance
 
@@ -67,8 +72,20 @@ statements so that the new requirements are the only authoritative source.
 - Smoke that same candidate against a dedicated Authentik application before
   any public release or registry entry. Record the archive SHA-256, staged
   artifact ID, plugin commit, host digests/stamps and outcomes. Approve the
-  bound promotion record; identify the same digest in the curated entry.
-  Reject missing evidence or a mismatched digest before publishing/indexing.
+  bound promotion record, then publish the immutable release. After release,
+  review and merge its exact tag and SHA-256 as `approved_release_tag` and
+  `approved_package_sha256` in `plugins.yaml`.
+- The common registry builder requires this pair for the official OIDC ID and
+  repository. Test exact match, missing or malformed approval, mutable
+  release, wrong tag/digest, an unapproved newer release, retention on
+  transient verification failure (same approved binding only), and no
+  fallback on confirmed mismatch, changed approval or delisting. A bad
+  proposed pointer fails PR validation; a failed deploy build does not
+  replace Pages. Other plugins retain the ordinary latest-release behavior.
+- Registry deploys use only the protected default branch, including manually
+  dispatched and reusable runs. PRs verify proposed pointers without publish
+  credentials. The poller skips pinned entries; merging the approved pointer
+  triggers the normal index rebuild. Verify each path still uses the gate.
 
 ## Verification
 
@@ -76,6 +93,7 @@ statements so that the new requirements are the only authoritative source.
 set -e -o pipefail
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
+node --test plugin-registry/*.test.mjs
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
 : "${V2_KANDEV:?Absolute path to the stamped v2 host executable}"
 : "${PRE_V2_KANDEV:?Absolute path to a stamped pre-v2 Kandev executable}"
@@ -117,8 +135,10 @@ git diff --check -- docs
   from stock projects; add the `sso-official-package` project only when
   explicitly enabled before discovery. Link the same digest to the manual
   Authentik evidence before publishing.
-- The curated plugin registry entry, with `package_sha256` matching the
-  promoted archive. Verify its URL resolves to the recorded bytes.
+- `plugin-registry/{plugins.yaml,schema.json,build-index.mjs,check-releases.mjs,README.md}`
+  and registry automation tests. Emit the approved `package_sha256` only
+  after comparing it to the verified bytes at the release URL.
+- `.github/workflows/plugin-registry-index.yml` and workflow contract tests.
 
 ## Dependencies
 

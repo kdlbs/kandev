@@ -33,6 +33,9 @@ Security.
 - Link initiation and password creation require exact canonical Origin and
   a browser session. Serialize the callback's session and tenant recheck
   with revocation and all browser session replacement paths.
+- Adopt the shared browser ownership transition for the existing password
+  and invite issuers, password setup and logout, including expiry/revocation.
+  Later work orders use that same boundary when changing those flows.
 - Identity list and delete with the usable-method guard.
 - `POST /api/v1/auth/password/initial`.
 - `kandev auth recover-password --user-id ID`, host-local offline recovery
@@ -57,6 +60,11 @@ Security.
   - Revoke or expire the winning first session before the loser commits.
     The loser issues no cookie or session and cannot consume an invite or
     provision an account. The revision still fences the stale request.
+  - Admit an SSO login before an IdP round trip. While waiting for the
+    callback, issue a password session on the same binding, then revoke it.
+    The stale SSO callback cannot issue a cookie or session, provision the
+    new account, or consume an invite. Also verify an admitted invite loses
+    without consumption or provisioning if SSO issues and expires first.
   - Same-host alias login and logout with a custom cookie name: neither
     writes, clears, or revokes the canonical cookie/session.
   - Cross-tenant linking and identities owned by another user.
@@ -89,7 +97,8 @@ set -e -o pipefail
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestAuthRecoverPasswordLauncher/SQLite","TestAuthRecoverPasswordLauncher/PostgreSQL"] +
    (["RevocationWins","ReplacementWins","ConcurrentReplacement","ConcurrentFirstIssuance",
-     "FirstWinnerRevoked","FirstWinnerExpired","OffOriginCustomCookie","DelayedInitialPassword"] |
+     "FirstWinnerRevoked","FirstWinnerExpired","PasswordThenRevocationFencesSSO",
+     "SSOThenExpiryFencesInvite","OffOriginCustomCookie","DelayedInitialPassword"] |
     map(. as $case | ["TestPostgresSSOLinkSessionReplacement/","TestSQLiteSSOLinkSessionReplacement/"] |
     map(. + $case)) | flatten) - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')

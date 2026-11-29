@@ -36,7 +36,9 @@ release and documentation belong to Task 07.
 - Declare the `auth` capability, reserved internal adapter webhooks, and
   `min_kandev_version` at the first stamped release supporting assertion v2.
 - Replace template release rebuilds with a staged candidate and approved
-  exact-artifact promotion path. Only that job has publish permissions.
+  exact-artifact promotion path. Publish as an immutable GitHub release;
+  only that job has publish permissions. Task 07 independently gates the
+  Kandev registry on its centrally approved binding.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
   - Discovery.
@@ -76,8 +78,8 @@ release and documentation belong to Task 07.
 - Exercise both release triggers against a disposable publication target:
   missing evidence, wrong digest, wrong artifact/commit and unapproved
   records refuse upload. With valid evidence, the uploaded bytes equal
-  the staged archive, without rebuilding. Test the promotion entry point
-  used by both triggers.
+  the staged archive, without rebuilding, and the resulting release is
+  immutable. Test the promotion entry point used by both triggers.
 
 ## Verification
 

@@ -39,8 +39,10 @@ both the effective pair and the pair with neither pin; tenancy requires auth.
 On a later boot with one pin removed, validate that actual pair too.
 
 If an upgrade finds unproven overrides, require explicit values for both
-existing environment keys, persist the confirmed valid pair as trusted
-rows, and never use the unproven values as fallback. During resolution the
+existing environment keys. Validate the pair then persist both values and
+their trusted provenance in one transaction, including when only one legacy
+row existed. A failed transaction leaves the legacy rows unchanged for the
+next boot to detect; never use them as fallback. During resolution the
 early listener serves normal liveness. Validate the final values before
 constructing auth, tenancy or plugin services. Invalid configuration reports
 the reason and exits through the existing failure lifecycle, without ever
@@ -67,12 +69,17 @@ Updates publish the new revision only after validation; a revoked revision
 loses admission for all consumers. Approval cannot undo previous execution
 of untrusted code; restore a known-good host if trust was already lost.
 
-Catalog entries carry the admitted source ID and immutable configuration
-revision through fetch, candidate validation and activation. A changed or
-paused source invalidates outstanding candidates, including between download
-and activation. Check installed and candidate manifests. If either declares
-`auth`, require approval of the exact candidate artifact digest under that
-source revision before activation, including sync and poller paths.
+Catalog entries carry the admitted source ID and immutable revision through
+fetch and validation. Check the installed and candidate manifests. If either
+declares `auth`, require approval of the exact candidate digest for that
+source revision. Under the short lifecycle guard that publishes admission,
+recheck the applicable approval and compare the expected active source epoch
+and installed package revision to current state. Commit only if all match.
+For a new install, compare against the expected absence of an installed
+revision. No network I/O under this guard. Pause, removal, replacement and
+reapproval advance the source epoch without reuse, even for identical
+configuration. A stale candidate does not activate or start a worker. Sync
+and the poller use the same path.
 
 ## First-run staging
 
@@ -94,18 +101,34 @@ engine, snapshot identifier/digest, and v1 binary identity. Rehearse restore.
 Do not use the newest auto-backup or a process exit code as cutover evidence.
 
 The auth transaction backfills durable setup completion, purges browser
-sessions without recorded provenance, and commits `sso_v2_cutover_completed`
-with the changes. Preserve PATs and legacy links. This marker is distinct from
-the general schema version and readiness. Emit a bounded, non-secret startup
-diagnostic for committed cutover (also on restart); an offline read-only
-inspection can report the marker when startup fails after commit. An absent
-marker means the auth transaction did not commit, not that all other upgrade
-migrations were rolled back. If cutover committed but readiness failed, retry
-with v2; later launches must not purge new sessions or reopen setup. A binary
-downgrade requires stopping writers and restoring the identified pre-upgrade
-snapshot, including plugin state, before starting v1. Mixed-version writers
-are unsupported. Verify transaction failure, post-commit startup failure,
-restart, and the protected snapshot restore on SQLite and PostgreSQL.
+sessions without recorded provenance, and creates the dedicated commit marker
+table `auth_sso_v2_cutover_completed` in that same transaction. Its presence
+is the marker; do not create it in general schema initialization. Preserve
+PATs and legacy links. The marker is distinct from the general schema version
+and readiness.
+
+Before ready, log the non-secret auth cutover state separately from startup
+status. On a readable database, operators can check the marker without
+launching Kandev through these scalar queries on the configured auth database
+and schema, using a read-only connection:
+
+```sql
+-- SQLite (sqlite3 -readonly)
+SELECT EXISTS (SELECT 1 FROM main.sqlite_schema
+  WHERE type = 'table' AND name = 'auth_sso_v2_cutover_completed');
+-- PostgreSQL (read-only transaction, configured auth schema as the argument)
+SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables
+  WHERE schemaname = :'auth_schema' AND tablename = 'auth_sso_v2_cutover_completed');
+```
+
+Present means the auth cutover committed. Absent means it did not commit, not
+that other migrations rolled back. Query failure is unknown, not absent.
+If cutover committed but readiness failed, retry with v2; later launches
+must not purge new sessions or reopen setup. A binary downgrade requires
+stopping writers and restoring the identified pre-upgrade snapshot, including
+plugin state, before starting v1. Mixed-version writers are unsupported.
+Verify transaction failure, post-commit startup failure, restart, and the
+protected snapshot restore on SQLite and PostgreSQL.
 
 ## Artifact promotion
 
@@ -120,7 +143,22 @@ still refuses operation without v2 metadata.
 
 Replace the template's rebuild-on-release job. Every tag, manual dispatch and
 publication job downloads and re-hashes the staged artifact, validates the
-approved record and promotes those bytes. No rebuild or alternate upload
-path. Publication and curated registry updates fail closed on missing,
-mismatched or untrusted evidence; the entry refers to the released digest.
-Restrict publisher credentials to the verified promotion job.
+approved record and promotes those bytes as an immutable GitHub release.
+No rebuild or alternate upload path. Restrict publisher credentials to the
+verified promotion job.
+
+The central curated pointer for `kandev-plugin-oidc` must bind the approved
+release tag and archive SHA-256 in a maintainer-reviewed change tied to the
+promotion record. Neither the plugin repository's latest release nor its
+checksums can grant that approval. Every index build, regardless of trigger,
+resolves that exact tag, requires an immutable published release, and matches
+the verified archive digest before emitting `package_sha256`. There is no
+latest-release fallback if the pointer is absent or invalid. A transient
+verification failure may retain only a trusted prior immutable entry matching
+the same current approval. A confirmed mismatch never qualifies for retention.
+Removal from the allowlist removes the entry; errors must not synthesize a new
+record or authorize an upgrade.
+PR builds validate candidate approval without deploy credentials. Publish
+only from the protected default branch, including for manual and reusable
+workflows. Pin updates trigger a rebuild; the release poller skips pinned
+entries rather than tracking an unapproved latest release.

@@ -199,13 +199,16 @@ One current attempt per established binding is tracked across providers and
 intents; a fresh binding after cleanup starts a new browser context.
 
 Each attempt has independent public random state and a private per-attempt
-binding, plus browser binding hash, provider, policy generation, intent,
-expiry, and, for linking, session and user IDs. Host state maps only to the
-current entry. Starts replace that entry; a stale/mismatched callback cannot
-consume it or emit a binding-cookie deletion. A matching callback reserves
-the entry once. A newer start may supersede an in-flight reservation; check
-ownership again at the commit boundary under the same per-browser lock used
-for starts. Hold that lock only for the bounded database commit, never for
+binding, plus browser binding hash, provider, policy fence, intent and expiry.
+Link attempts keep the originating session and user IDs. Login and setup
+attempts keep the browser revision and presented session predecessor (or its
+absence) captured at start admission, before dispatch to the IdP. Completion
+uses that snapshot; it never re-admits issuance from the callback's cookies.
+Host state maps only to the current entry. Starts replace that entry; a stale
+or mismatched callback cannot consume it or emit a binding-cookie deletion.
+A matching callback reserves the entry once. Recheck ownership at commit
+under the same per-browser lock used for starts, which can supersede an
+in-flight reservation. Hold that lock only for the bounded commit, never for
 plugin/IdP I/O. Retire only the matching entry; callback responses never set
 or clear the browser binding cookie.
 
@@ -256,8 +259,10 @@ binding before issuing credentials. A direct request without it gets a
 bootstrap-required response and may retry after the normal browser boot;
 it must not install a competing binding or run credential side effects.
 At admission capture the binding's revision and the presented predecessor,
-if any; capture them before password verification or IdP I/O. At commit
-lock the browser then the auth mutation guard and compare both. First
+if any; capture them before password verification or IdP I/O. For SSO,
+record them in the attempt during start, even if there is no predecessor.
+At commit lock the browser then the auth mutation guard and compare both
+against current ownership and the session presented by the request. First
 issuance requires no live predecessor; adoption requires the exact live
 unbound session. On success, consume the predecessor, advance the revision,
 insert the new session, and supersede any pending link. A loser writes no
@@ -411,8 +416,9 @@ See [cutover and downgrade](single-sign-on-deployment.md#cutover-and-downgrade)
 for the independent migration marker and backup requirement.
 
 Cached mode is only a rendering hint, never authority to mutate setup.
-After durable completion a subsequent password setup is refused; an SSO
-callback may proceed as ordinary login only if eligible under current policy.
+After durable completion a subsequent password setup is refused; a setup
+callback may proceed as ordinary login only if its original issuance
+snapshot is still valid and current policy allows it.
 If the post-commit refresh or session issuance fails, the next request reads
 durable completion and can sign in without repeating data claims or promotion.
 
