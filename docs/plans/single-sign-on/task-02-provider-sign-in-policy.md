@@ -72,11 +72,14 @@ same authority governs all privileged plugin admission and update sources.
   migration on a fresh DB, initialized DB with disabled bootstrap user and
   legacy link/session/PAT, transaction rollback, failure after the cutover
   commit, restart and protected pre-upgrade snapshot restore on both engines.
-  Run the deployment design's read-only marker query against each engine
-  before commit, after rollback, after post-commit failure, after the retry,
-  and after restoring the protected snapshot. Assert false before commit,
-  after rollback/restore, and true after commit even without readiness.
-  Assert the bounded diagnostic on failure after commit and on restart.
+  Run the deployment design's read-only marker check on each engine before
+  commit, after rollback, after failure just beyond the commit boundary
+  and before the next startup step, after restart, and after restore.
+  Assert `not_committed` before commit and after rollback/restore,
+  `committed` after commit even without readiness, and `unknown` on wrong
+  target or read failure. PostgreSQL also checks a missing schema on the
+  correct server/database. Capture the committed diagnostic before releasing
+  the post-commit startup barrier; repeat for the existing-marker path.
 - Verify independently unpinned fallback, mixed sources, pin removal, and
   the production startup boundary: liveness during resolution; diagnostic
   exit without app readiness for invalid values. With one initial legacy
@@ -87,7 +90,9 @@ same authority governs all privileged plugin admission and update sources.
   fence package use and respawn when approval changes. In sync and poller
   barrier tests, pause/reapprove or replace the source after candidate
   validation but before publish; separately change the installed revision
-  before publish. Assert no stale activation or worker start.
+  before publish. In the poller also disable the plugin or opt it out of
+  auto-update without changing its installed bytes, source or approval.
+  Assert no stale admission or worker start in every case.
 - Desktop/phone E2E approves a provider, checks its canonical URI from an
   alternate origin, denies a login, and disables/re-enables after reload.
   Check the flag and plugin settings' disabled or quarantined states.
@@ -130,7 +135,7 @@ set -e -o pipefail
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable"] +
    (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure",
-     "RepeatStartup","ProtectedRestore"] |
+     "RepeatStartup","ProtectedRestore","OfflineUnknownTarget"] |
     map(. as $case | ["TestPostgresSSOCutover/","TestSQLiteSSOCutover/"] | map(. + $case)) | flatten) +
    (["MaskedInvalidFallback","ValidMixedSources","ActualPinRemoval",
      "InterruptedLegacyConfirmation","LivenessThenInvalidExit"] |
@@ -138,9 +143,10 @@ set -e -o pipefail
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/backend && go test -tags fts5 -json -run '^TestSSOAdmissionPublishGuard$' ./internal/plugins -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
-  (["PausedAndReapprovedSource","ReplacedSource","ChangedInstalledRevision"] |
+  ((["PausedAndReapprovedSource","ReplacedSource","ChangedInstalledRevision"] |
    map(. as $case | ["Sync","Poller"] | map("TestSSOAdmissionPublishGuard/" + . + "/" + $case)) |
-   flatten | . - $passed | length == 0)
+   flatten) + ["TestSSOAdmissionPublishGuard/Poller/Disabled",
+               "TestSSOAdmissionPublishGuard/Poller/OptedOut"] - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)

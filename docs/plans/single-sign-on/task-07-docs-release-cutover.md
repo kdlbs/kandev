@@ -80,12 +80,23 @@ statements so that the new requirements are the only authoritative source.
   release, wrong tag/digest, an unapproved newer release, retention on
   transient verification failure (same approved binding only), and no
   fallback on confirmed mismatch, changed approval or delisting. A bad
-  proposed pointer fails PR validation; a failed deploy build does not
-  replace Pages. Other plugins retain the ordinary latest-release behavior.
-- Registry deploys use only the protected default branch, including manually
-  dispatched and reusable runs. PRs verify proposed pointers without publish
-  credentials. The poller skips pinned entries; merging the approved pointer
-  triggers the normal index rebuild. Verify each path still uses the gate.
+  proposed pointer fails PR validation. Other plugins retain the ordinary
+  latest-release resolver.
+- Use one serialized Pages workflow for direct runs and both reusable
+  callers (star refresh and release poll). Bind the artifact to the
+  allowlist revision, digest and run attempt. Immediately before deploy
+  compare with the live protected-branch allowlist and reject stale or
+  unreadable approval. Deploy-only reruns must rebuild, not reuse bytes.
+  Exercise A, then B or delisting, then delayed/rerun A for each path;
+  verify none can restore the old served record.
+- Exercise a previously served A, now replaced by B that fails archive
+  verification or removed while an unrelated package fails verification.
+  Invalid PRs fail; the trusted deploy path publishes a validated successor
+  index without A, not merely a resolver result with A omitted. Check
+  retention of still-eligible rows and the no-trusted-prior case. Ensure
+  all fallback artifacts pass the same branch/attempt freshness check.
+- The poller skips pinned entries. Merging an approved pointer triggers
+  the ordinary rebuild.
 
 ## Verification
 
@@ -138,7 +149,8 @@ git diff --check -- docs
 - `plugin-registry/{plugins.yaml,schema.json,build-index.mjs,check-releases.mjs,README.md}`
   and registry automation tests. Emit the approved `package_sha256` only
   after comparing it to the verified bytes at the release URL.
-- `.github/workflows/plugin-registry-index.yml` and workflow contract tests.
+- `.github/workflows/plugin-registry-{index,release-poll,stars}.yml` and the
+  registry workflow/publication contract tests.
 
 ## Dependencies
 

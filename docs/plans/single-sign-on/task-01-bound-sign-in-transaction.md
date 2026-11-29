@@ -80,16 +80,20 @@ localized 503 HTML instead. Automatic email linking is removed.
     do not dispatch, reserve state or issue credentials.
   - Provider removal or key change, restart, and independent credential and
     persistence errors without identity or session writes.
-  - `TestSSOBrowserStorageUnavailable` runs a route matrix on the held
-    bootstrap listener and on the application with failed auth storage:
-    exact canonical start and callback return localized 503 HTML, not a
-    redirect or cookie mutation. Wrong method, origin or path, and link POST
-    keep the normal API response (JSON for the persistence failure). Assert
-    no dispatch or session write and the same classification at handoff.
-    During held startup, `/health` succeeds and `/ready` does not.
-  - Trusted proxy HTTPS and spoofed scheme, custom/port-scoped cookies,
-    repeated cookie headers, and tenant lookup failure on a touch-due
-    session. No session refresh on callback failure; preserve nearby API 503s.
+  - `TestSSOBrowserStorageUnavailable` runs the same route matrix on the
+    held bootstrap listener and application. Exercise direct canonical
+    HTTPS, trusted forwarded origin, untrusted forwarded scheme/host, wrong
+    method, origin or path, and link POST. Only exact canonical start and
+    callback return localized 503 HTML, without redirects or cookie
+    mutation. During bootstrap, `/health` succeeds, `/ready` fails and
+    neighboring APIs retain JSON.
+  - For the application, fail only the session-cookie lookup and send a
+    valid PAT alongside the cookie. Exact routes return the HTML 503 with
+    no PAT lookup, dispatch, or session write. An adjacent PAT-capable API
+    authenticates with the same credentials; without a usable PAT it
+    retains the typed JSON 503. Also cover custom/port-scoped cookies,
+    repeated cookie headers and tenant lookup failure on a touch-due
+    session. No session refresh on callback failure.
   - Cross-provider subject, a v1 row resembling a v2 key, and an existing
     email in another tenant.
 - Desktop and phone E2E verify stale callback feedback while signed in and

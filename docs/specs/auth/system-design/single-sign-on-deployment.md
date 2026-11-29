@@ -74,7 +74,10 @@ fetch and validation. Check the installed and candidate manifests. If either
 declares `auth`, require approval of the exact candidate digest for that
 source revision. Under the short lifecycle guard that publishes admission,
 recheck the applicable approval and compare the expected active source epoch
-and installed package revision to current state. Commit only if all match.
+and installed package revision to current state. For poller updates, also
+require that the installed plugin is still active and opted in to automatic
+updates. Disable and opt-out writes take the same guard, even when neither
+revision changes. Commit only if all applicable checks pass.
 For a new install, compare against the expected absence of an installed
 revision. No network I/O under this guard. Pause, removal, replacement and
 reapproval advance the source epoch without reuse, even for identical
@@ -107,22 +110,41 @@ is the marker; do not create it in general schema initialization. Preserve
 PATs and legacy links. The marker is distinct from the general schema version
 and readiness.
 
-Before ready, log the non-secret auth cutover state separately from startup
-status. On a readable database, operators can check the marker without
-launching Kandev through these scalar queries on the configured auth database
-and schema, using a read-only connection:
+Log the non-secret `sso_cutover=committed` diagnostic immediately on commit
+or on finding the existing marker, before the next startup step. This is
+not a readiness claim. A startup error or failed commit acknowledgement
+alone cannot determine cutover status.
+
+Offline inspection uses the auth database from effective host configuration,
+not the newest backup or a client default. Connect read-only. For SQLite,
+open with `sqlite3 -readonly`; verify `PRAGMA database_list` names the expected
+canonical file as `main` before checking its marker in the same connection.
+For PostgreSQL, verify the server target and connect to the configured
+database. Run the PostgreSQL query below in a read-only transaction via
+`psql -X -v ON_ERROR_STOP=1`, passing `auth_database` and `auth_schema` from
+that configuration as psql variables. Feed the query via stdin or a file.
 
 ```sql
 -- SQLite (sqlite3 -readonly)
 SELECT EXISTS (SELECT 1 FROM main.sqlite_schema
   WHERE type = 'table' AND name = 'auth_sso_v2_cutover_completed');
--- PostgreSQL (read-only transaction, configured auth schema as the argument)
-SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables
-  WHERE schemaname = :'auth_schema' AND tablename = 'auth_sso_v2_cutover_completed');
+-- PostgreSQL
+SELECT CASE
+  WHEN current_database()::text <> :'auth_database' OR NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_namespace
+    WHERE nspname = :'auth_schema' AND pg_catalog.has_schema_privilege(oid, 'USAGE')
+  ) THEN 'unknown'
+  WHEN EXISTS (
+    SELECT 1 FROM pg_catalog.pg_tables
+    WHERE schemaname = :'auth_schema' AND tablename = 'auth_sso_v2_cutover_completed'
+  ) THEN 'committed'
+  ELSE 'not_committed'
+END;
 ```
 
-Present means the auth cutover committed. Absent means it did not commit, not
-that other migrations rolled back. Query failure is unknown, not absent.
+Presence means committed. Absence on the verified target means not committed;
+it does not prove that other migrations rolled back. Missing or inaccessible
+schema, wrong target, read or connection failure all mean unknown.
 If cutover committed but readiness failed, retry with v2; later launches
 must not purge new sessions or reopen setup. A binary downgrade requires
 stopping writers and restoring the identified pre-upgrade snapshot, including
@@ -156,9 +178,37 @@ the verified archive digest before emitting `package_sha256`. There is no
 latest-release fallback if the pointer is absent or invalid. A transient
 verification failure may retain only a trusted prior immutable entry matching
 the same current approval. A confirmed mismatch never qualifies for retention.
-Removal from the allowlist removes the entry; errors must not synthesize a new
-record or authorize an upgrade.
-PR builds validate candidate approval without deploy credentials. Publish
-only from the protected default branch, including for manual and reusable
-workflows. Pin updates trigger a rebuild; the release poller skips pinned
-entries rather than tracking an unapproved latest release.
+
+### Registry publication and withdrawal
+
+PR builds validate proposed pointers without deploy credentials. Direct,
+scheduled, star-refresh and release-poll runs use one Pages publication
+workflow and its existing serialization group. Deploy only from the
+protected default branch. Bind the exact staged artifact to the revision
+and digest of the curated allowlist used to build it. The revision is the
+last change to the allowlist on the default branch, not the tip of an
+unrelated commit. Include the workflow run ID and attempt in that binding.
+In the serialized deploy job, after environment approval and immediately
+before calling Pages, resolve the current allowlist
+revision and bytes from the protected branch, not the event SHA. Stop on a
+read error or mismatch. A deploy-only rerun must rebuild its artifact; it
+cannot republish the previous attempt's artifact. A queued or rerun A must
+never overwrite a B or withdrawal already deployed. Pin changes trigger
+rebuilds; the release poller skips pinned entries.
+
+Record the allowlist snapshot alongside the deployed catalog. Default-branch
+reconciliation derives withdrawals by comparing it with current approval,
+independently of package resolution. Remove a delisted or superseded binding
+even if its replacement or another package cannot be verified. A confirmed
+verification mismatch also disqualifies the affected binding. Do not let the
+normal fatal-build policy preserve a withdrawn record on Pages. On a needed
+withdrawal, publish a safe successor containing only freshly verified
+records and independently retainable records from the trusted prior
+catalog, filtered by the current allowlist and approvals. If the prior
+catalog is unavailable or untrusted, do not copy any rows or infer that no
+withdrawal is needed. With a verified current allowlist, a valid partial or
+empty catalog is preferable to leaving a withdrawn record published.
+Use existing fatal-build behavior for ordinary failures where
+withdrawal is not required. A PR with an invalid pointer still fails.
+Withdrawal updates the official index; it does not recall cached copies or
+uninstall packages.

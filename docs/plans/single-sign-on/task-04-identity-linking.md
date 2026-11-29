@@ -60,11 +60,15 @@ Security.
   - Revoke or expire the winning first session before the loser commits.
     The loser issues no cookie or session and cannot consume an invite or
     provision an account. The revision still fences the stale request.
-  - Admit an SSO login before an IdP round trip. While waiting for the
-    callback, issue a password session on the same binding, then revoke it.
-    The stale SSO callback cannot issue a cookie or session, provision the
-    new account, or consume an invite. Also verify an admitted invite loses
-    without consumption or provisioning if SSO issues and expires first.
+  - Admit an SSO login with a valid browser binding and no session cookie.
+    During the IdP round trip, issue a password session on that binding,
+    assert the revision advanced, then revoke it and assert no live
+    predecessor. Deliver the delayed callback with the same binding and no
+    session cookie, not a revoked cookie. Assert no new cookie, session or
+    account. A fresh SSO start and callback in the same final browser state
+    succeeds. Run the case and control on both engines.
+  - An admitted invite loses without consumption or provisioning if SSO
+    issues and expires first.
   - Same-host alias login and logout with a custom cookie name: neither
     writes, clears, or revokes the canonical cookie/session.
   - Cross-tenant linking and identities owned by another user.

@@ -348,6 +348,7 @@ without writing a plugin.
   require successful verification of the same archive bytes on both host
   versions and with Authentik. Missing or mismatched evidence shall block
   each release or new index record, regardless of trigger.
+  Withdrawn catalog approvals must not survive a failed replacement build.
 
 ## Out of scope
 
