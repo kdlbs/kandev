@@ -270,6 +270,8 @@
   "backgroundKindSubagent": "子代理",
   "backgroundKindUnknown": "未知",
   "backgroundOutputUnavailable": "此任务没有可用输出",
+  "backgroundRowNoOutput": "无输出",
+  "backgroundRowOutputUnavailable": "输出不可用",
   "backgroundRunningCount_one": "{{count}} 个运行中",
   "backgroundRunningCount_other": "{{count}} 个运行中",
   "backgroundRunningTitle_one": "运行中的工作 ({{count}})",

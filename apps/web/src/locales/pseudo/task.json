@@ -306,6 +306,8 @@
   "backgroundKindSubagent": "Śũƀàĝēńţ",
   "backgroundKindUnknown": "Ũńķńōŵń",
   "backgroundOutputUnavailable": "Ōũţƥũţ ĩś ńōţ àvàĩĺàƀĺē ƒōŕ ţĥĩś ĵōƀ",
+  "backgroundRowNoOutput": "Ńō ōũţƥũţ",
+  "backgroundRowOutputUnavailable": "Ōũţƥũţ ũńàvàĩĺàƀĺē",
   "backgroundRunningCount_one": "{{count}} ŕũńńĩńĝ",
   "backgroundRunningCount_other": "{{count}} ŕũńńĩńĝ",
   "backgroundRunningTitle_one": "Ŕũńńĩńĝ ŵōŕķ ({{count}})",

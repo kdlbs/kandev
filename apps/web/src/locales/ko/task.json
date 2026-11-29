@@ -284,6 +284,8 @@
   "backgroundKindSubagent": "하위 에이전트",
   "backgroundKindUnknown": "알 수 없음",
   "backgroundOutputUnavailable": "이 작업의 출력을 사용할 수 없습니다",
+  "backgroundRowNoOutput": "출력 없음",
+  "backgroundRowOutputUnavailable": "출력을 사용할 수 없음",
   "backgroundRunningCount_one": "{{count}}개 실행 중",
   "backgroundRunningCount_other": "{{count}}개 실행 중",
   "backgroundRunningTitle_one": "실행 중인 작업 ({{count}})",

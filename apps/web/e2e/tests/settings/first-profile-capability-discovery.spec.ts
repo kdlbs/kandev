@@ -10,7 +10,7 @@ import {
   expectReadyDiscovery,
   observeProfileDiscoveryRequests,
   openFirstProfileDraft,
-  removeDisposableAmpRows,
+  removeBootstrappedAmpProfile,
   saveSettingsPage,
 } from "../../helpers/first-profile-capability-discovery";
 
@@ -32,7 +32,7 @@ test.describe("First profile capability discovery", () => {
     await expectAmpBaselineAbsent(apiClient);
     await enableAmpMockProvider(backend);
     try {
-      await removeDisposableAmpRows(apiClient);
+      await removeBootstrappedAmpProfile(apiClient);
       await expectAmpAvailableWithoutSavedRow(apiClient);
 
       await openFirstProfileDraft(testPage);
