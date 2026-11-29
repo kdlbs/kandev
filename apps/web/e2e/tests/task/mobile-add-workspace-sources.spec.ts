@@ -221,6 +221,12 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   await expect(submit).toBeDisabled();
   const picker = await openWorkspaceSourceRepositoryPicker(testPage, drawer, { mobile: true });
   await expect(picker.getByTestId("task-repository-source-local")).toBeVisible();
+  const refreshRepositories = picker.getByTestId("task-repository-picker-refresh");
+  const createRepository = picker.getByTestId("create-local-repository-button");
+  await expect(refreshRepositories).toBeVisible();
+  await expect(createRepository).toBeVisible();
+  expect((await refreshRepositories.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect((await createRepository.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await expect(testPage.getByRole("menuitem")).toHaveCount(0);
   const localOption = picker.getByTestId("task-repository-local-option").filter({
     hasText: "mobile-local-repository",

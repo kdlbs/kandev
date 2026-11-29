@@ -108,6 +108,29 @@ describe("Kubernetes executor settings config", () => {
   });
 });
 
+describe("Kubernetes executor stream transport", () => {
+  it("keeps a saved stream transport through an edit and omits it when unset", () => {
+    const saved = parseKubernetesExecutorConfig("Cluster", {
+      auth_mode: "in_cluster",
+      namespace: "kandev",
+      transport: " exec ",
+    });
+    expect(saved.transport).toBe("exec");
+    expect(serializeKubernetesExecutorConfig(saved)).toEqual({
+      auth_mode: "in_cluster",
+      namespace: "kandev",
+      request_timeout_seconds: "30",
+      transport: "exec",
+    });
+
+    const unset = parseKubernetesExecutorConfig("Cluster", {
+      auth_mode: "in_cluster",
+      namespace: "kandev",
+    });
+    expect(serializeKubernetesExecutorConfig(unset)).not.toHaveProperty("transport");
+  });
+});
+
 describe("Kubernetes profile config parsing", () => {
   it("parses dotted managed-PVC profile config and defaults access mode", () => {
     expect(

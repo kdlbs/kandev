@@ -328,6 +328,8 @@
   "backgroundKindSubagent": "Subagent",
   "backgroundKindUnknown": "Unknown",
   "backgroundOutputUnavailable": "Output is not available for this job",
+  "backgroundRowNoOutput": "No output",
+  "backgroundRowOutputUnavailable": "Output unavailable",
   "backgroundRunningCount_one": "{{count}} running",
   "backgroundRunningCount_other": "{{count}} running",
   "backgroundRunningTitle_one": "Running work ({{count}})",

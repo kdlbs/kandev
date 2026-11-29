@@ -709,9 +709,11 @@ shell output, controls, or an exit status in this view.
 
 The overview has two tabs. **Active** lists running and waiting jobs. **History**
 lists completed, failed, interrupted, ended, and unknown jobs. Each tab shows its
-count before you search, and search filters the selected tab. Long commands
-truncate in the list, while the detail view shows the complete command and wraps
-it inside the available width.
+count before you search, and search filters the selected tab. Select anywhere
+in a job row to open its details. The row says **No output** when there is no
+output to show, or **Output unavailable** when the source provides no readable
+output. Long commands truncate in the list. The detail view shows the complete
+command and wraps it inside the available width.
 
 Background Work stays reachable without the chip. On desktop, open it from the
 **+** panel menu. On a phone in a managed session, open it from **Panels**;

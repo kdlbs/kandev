@@ -304,6 +304,8 @@
   "backgroundKindSubagent": "サブエージェント",
   "backgroundKindUnknown": "不明",
   "backgroundOutputUnavailable": "このジョブの出力は利用できません",
+  "backgroundRowNoOutput": "出力なし",
+  "backgroundRowOutputUnavailable": "出力は利用できません",
   "backgroundRunningCount_one": "{{count}} 件実行中",
   "backgroundRunningCount_other": "{{count}} 件実行中",
   "backgroundRunningTitle_one": "実行中の作業 ({{count}})",

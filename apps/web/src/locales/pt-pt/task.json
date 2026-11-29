@@ -292,6 +292,8 @@
   "backgroundKindSubagent": "Subagente",
   "backgroundKindUnknown": "Desconhecido",
   "backgroundOutputUnavailable": "A saída não está disponível para esta tarefa",
+  "backgroundRowNoOutput": "Sem saída",
+  "backgroundRowOutputUnavailable": "Saída indisponível",
   "backgroundRunningCount_one": "{{count}} em execução",
   "backgroundRunningCount_other": "{{count}} em execução",
   "backgroundRunningTitle_one": "Trabalho em execução ({{count}})",
