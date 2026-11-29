@@ -728,11 +728,16 @@ const (
 	ActionAutomationTriggerUpdate       = "automation.trigger.update"
 	ActionAutomationTriggerDelete       = "automation.trigger.delete"
 	ActionAutomationTriggerTypes        = "automation.trigger_types"
+	ActionAutomationCredentialGrant     = "automation.credential.grant_workspace"
+	ActionAutomationCredentialRevoke    = "automation.credential.revoke_workspace"
 	ActionAutomationPluginToolOptions   = "automation.plugin_tool_options"
 	ActionAutomationWebhookRevealSecret = "automation.webhook.reveal_secret"
 	ActionAutomationRunDelete           = "automation.run.delete"
 	ActionAutomationRunStop             = "automation.run.stop"
 	ActionAutomationRunsDeleteAll       = "automation.runs.delete_all"
+	// ActionAutomationRunCreated is a workspace-scoped notification that a run
+	// was recorded, so open run pages refresh.
+	ActionAutomationRunCreated = "automation.run.created"
 )
 
 // Error codes
