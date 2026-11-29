@@ -268,16 +268,11 @@ func (r *SSHExecutor) readSSHRecoveryInstanceInfo(
 ) (*agentctl.InstanceInfo, int, error) {
 	controlPort := identity.controlPort
 	if controlPort == 0 {
-		logPath := shellQuote(identity.sessionDir + "/agentctl.log")
-		command := "head -c 32768 " + logPath + " 2>/dev/null; printf '\\n'; tail -c 32768 " + logPath + " 2>/dev/null"
-		output, _, err := runSSHCommand(ctx, client, command)
-		if err != nil {
-			return nil, 0, fmt.Errorf("read exact agentctl session log: %w", err)
-		}
-		controlPort, err = latestSSHAgentctlControlPort(output)
+		discoveredPort, err := r.readSSHRecoveryControlPortFromLog(ctx, client, identity.sessionDir)
 		if err != nil {
 			return nil, 0, err
 		}
+		controlPort = discoveredPort
 	}
 	forwarder, err := StartPortForward(client, controlPort, r.logger)
 	if err != nil {
@@ -291,11 +286,33 @@ func (r *SSHExecutor) readSSHRecoveryInstanceInfo(
 	if err != nil {
 		return nil, 0, fmt.Errorf("read exact agentctl instance: %w", err)
 	}
+	platform := sshPlatformFromMetadata(record.Metadata, identity.taskDir, identity.sessionDir)
 	if info == nil || info.ID != identity.nativeID || info.SessionID != record.SessionID ||
-		info.TaskID != record.TaskID || info.Port != identity.port || info.WorkspacePath != identity.taskDir {
+		info.TaskID != record.TaskID || info.Port != identity.port || !sshRemotePathsEqual(info.WorkspacePath, identity.taskDir, platform) {
 		return nil, 0, errors.New("live agentctl metadata does not match the persisted SSH instance")
 	}
 	return info, controlPort, nil
+}
+
+func (r *SSHExecutor) readSSHRecoveryControlPortFromLog(ctx context.Context, client *ssh.Client, sessionDir string) (int, error) {
+	sessionDir = strings.TrimSpace(sessionDir)
+	if sessionDir == "" {
+		return 0, errors.New("persisted agentctl session directory is unavailable")
+	}
+	if isWindowsRemotePath(sessionDir) {
+		return readWindowsSSHRecoveryControlPortFromLog(ctx, client, sessionDir)
+	}
+	logPath := shellQuote(sessionDir + "/agentctl.log")
+	command := "head -c 32768 " + logPath + " 2>/dev/null; printf '\\n'; tail -c 32768 " + logPath + " 2>/dev/null"
+	output, _, err := runSSHCommand(ctx, client, command)
+	if err != nil {
+		return 0, fmt.Errorf("read exact agentctl session log: %w", err)
+	}
+	controlPort, err := latestSSHAgentctlControlPort(output)
+	if err != nil {
+		return 0, err
+	}
+	return controlPort, nil
 }
 
 func latestSSHAgentctlControlPort(output string) (int, error) {
@@ -373,8 +390,12 @@ func (r *SSHExecutor) preparedSSHRecoveryState(
 	controlPort int,
 ) (*ExecutorInstance, *sshSessionState) {
 	metadata := cloneSSHMetadata(req.Metadata)
+	platform := sshPlatformFromMetadata(metadata, identity.taskDir, identity.sessionDir)
 	metadata[MetadataKeySSHLocalForwardPort] = strconv.Itoa(forwarder.LocalPort())
 	metadata[MetadataKeySSHRemoteControlPort] = strconv.Itoa(controlPort)
+	if platform.isKnown() {
+		metadata[MetadataKeySSHRemotePlatform] = platform.String()
+	}
 	metadata[MetadataKeyReuseExistingProcess] = true
 	metadata[MetadataKeyIsRemote] = true
 	state := &sshSessionState{
@@ -382,9 +403,10 @@ func (r *SSHExecutor) preparedSSHRecoveryState(
 		client:    client,
 		forwarder: forwarder,
 		agentctlClient: agentctl.NewClient(sshAgentctlLoopbackHost, forwarder.LocalPort(), r.logger,
-			agentctl.WithExecutionID(identity.nativeID),
+			agentctl.WithExecutionID(instanceInfo.ID),
 			agentctl.WithSessionID(record.SessionID),
-			agentctl.WithAuthToken(identity.authToken)),
+			agentctl.WithAuthToken(identity.authToken),
+			agentctl.WithBuiltinMCPScopedRoutes(instanceInfo.ScopedMCPRoutes)),
 		pid:              identity.pid,
 		remoteDir:        identity.sessionDir,
 		remoteTaskDir:    identity.taskDir,
@@ -393,6 +415,7 @@ func (r *SSHExecutor) preparedSSHRecoveryState(
 		launchReceipt:    identity.launchReceipt,
 		metadata:         metadata,
 		prepareEnv:       make(map[string]string),
+		platform:         platform,
 		runtimeAPITunnel: runtimeTunnel,
 		port:             identity.port,
 		controlPort:      controlPort,

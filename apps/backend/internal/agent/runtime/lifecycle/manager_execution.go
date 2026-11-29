@@ -30,6 +30,8 @@ import (
 // have a resolved workspace path (typically while worktree preparation is in progress).
 var ErrSessionWorkspaceNotReady = errors.New("session workspace not ready")
 
+var errWorkspaceEnvironmentCreating = errors.New("task environment is not attachable")
+
 // ErrSessionTerminal indicates that an agent-start operation reached a terminal
 // session state. Workspace-only admission deliberately does not return this
 // error because retained workspace infrastructure can remain usable after the
@@ -1098,6 +1100,8 @@ func (m *Manager) registerAndPublishCreatedExecution(
 	runtimeInstance *ExecutorInstance,
 	execution *AgentExecution,
 ) (*AgentExecution, error) {
+	defer execution.settleRegistration()
+
 	// Cleanup can stop and remove an execution as soon as it is registered.
 	// Keep the final admission, registration, persistence, and publication as
 	// one lifecycle transition so cleanup cannot observe a half-created
@@ -1383,6 +1387,7 @@ func (m *Manager) initializeCreatedExecution(
 	preparation *executionCreatePreparation,
 ) *AgentExecution {
 	execution := runtimeInstance.ToAgentExecution(preparation.request)
+	execution.registrationSettled = make(chan struct{})
 	execution.RuntimeName = rt.Name()
 	m.applyCopilotNativeLaunchCapability(execution, rt, preparation.request.DeliveryStreamID)
 	// Set before executionStore.Add: once the execution is registered, a
@@ -1393,7 +1398,11 @@ func (m *Manager) initializeCreatedExecution(
 	if info.ACPSessionID != "" {
 		execution.ACPSessionID = info.ACPSessionID
 	}
-	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories)
+	executorType := info.ExecutorType
+	if executorType == "" {
+		executorType = execution.ExecutorType
+	}
+	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories, executorType)
 	_, sessionSpan := tracing.TraceSessionStart(context.Background(), taskID, info.SessionID, execution.ID)
 	execution.SetSessionSpan(sessionSpan)
 	if client, releaseClient := execution.AcquireAgentCtlClient(); client != nil {

@@ -16,6 +16,17 @@ export const OPTIONAL_AUTOMATION_PACKAGES = [
   "walkthroughs",
   "diagnostics",
 ] as const;
+/** Open the editor's collapsed Tools row, which holds MCP access and plugin tools. */
+export async function openAutomationTools(page: Page, touch = false) {
+  const toggle = page.getByTestId("automation-agent-tools-toggle");
+  await expect(toggle).toBeVisible({ timeout: 15_000 });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    if (touch) await toggle.tap();
+    else await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 /** Choose a package through the same list/detail interaction used by task settings. */
 export async function chooseAutomationPackage(
   page: Page,
@@ -23,21 +34,16 @@ export async function chooseAutomationPackage(
   enabled: boolean,
   touch = false,
 ) {
-  const row = page.getByTestId(`automation-mcp-package-${id}`);
-  if (touch) await row.tap();
-  else await row.click();
-  const detail = page.getByTestId("automation-mcp-package-detail");
-  const choice = detail.getByRole("combobox");
-  if (touch) await choice.tap();
-  else await choice.click();
-  const option = page.getByRole("option", { name: enabled ? "On" : "Off", exact: true });
-  if (touch) await option.tap();
-  else await option.click();
-  const back = detail.getByRole("button", { name: "Back to packages", exact: true });
-  if (touch) await back.tap();
-  else await back.click();
-  await expect(row).toBeFocused();
-  await expect(row.locator('[data-slot="badge"]')).toHaveText(enabled ? "On" : "Off");
+  const choice = page.getByTestId(`automation-mcp-choice-${id}`).getByRole("switch");
+  await expect(page.getByTestId("automation-mcp-package-detail")).toHaveCount(0);
+  await expect(choice).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use inherited value" })).toHaveCount(0);
+  if ((await choice.isChecked()) !== enabled) {
+    if (touch) await choice.tap();
+    else await choice.click();
+  }
+  await expect(choice).toBeChecked({ checked: enabled });
+  await expect(page.getByTestId("automation-mcp-package-detail")).toHaveCount(0);
 }
 
 export async function saveAutomationMCP(page: Page, watcher: WsWatcher) {
@@ -97,6 +103,7 @@ export async function verifyAutomationMCPRepositoryInheritance({
   expect(loaded.repository_ids).toEqual([primary.id, omitted.id]);
   const watcher = watchWs(testPage);
   await testPage.goto(`/settings/workspaces/${workspace.id}/automations/${automation.id}`);
+  await openAutomationTools(testPage, touch);
   const section = testPage.getByTestId("automation-mcp-access");
   const direct = section.getByTestId(`automation-mcp-server-${server.id}`).getByRole("checkbox");
   await expect(section.getByText("Retained repository reports (inherited)")).toBeVisible();
@@ -115,6 +122,7 @@ export async function verifyAutomationMCPRepositoryInheritance({
   expect(saved.repository_ids).toEqual([primary.id]);
   expect(saved.mcp_selection?.definition_ids).toEqual([server.id]);
   await testPage.reload();
+  await openAutomationTools(testPage, touch);
   await expect(direct).toBeChecked();
   expect(
     (await apiClient.getMCPSelections("repository", omitted.id, workspace.id)).definition_ids,
@@ -174,14 +182,21 @@ export async function verifyAutomationMCPRecovery({
   );
   expect(blocked.ok).toBe(true);
   await testPage.goto(`/settings/workspaces/${recovery.workspaceId}/automations/${automation.id}`);
+  await openAutomationTools(testPage);
   const section = testPage.getByTestId("automation-mcp-access");
   const configuration = section.getByTestId("automation-mcp-package-configuration");
-  await expect(configuration.locator('[data-slot="badge"]')).toHaveText("On");
+  await expect(
+    section.getByTestId("automation-mcp-choice-configuration").getByRole("switch"),
+  ).toBeChecked();
   await chooseAutomationPackage(testPage, "configuration", false);
+  await expect(
+    section.getByTestId("automation-mcp-choice-configuration").getByRole("switch"),
+  ).toHaveAccessibleDescription("Blocked by workspace policy");
   await configuration.click();
-  await section.getByRole("combobox").click();
-  await expect(testPage.getByRole("option", { name: "On", exact: true })).toBeDisabled();
-  await testPage.keyboard.press("Escape");
+  await expect(section.getByRole("switch")).toBeDisabled();
+  await expect(section.getByRole("switch")).toHaveAccessibleDescription(
+    "Blocked by workspace policy",
+  );
   await section.getByRole("button", { name: "Back to packages", exact: true }).click();
   const direct = section.getByTestId(`automation-mcp-server-${server.id}`).getByRole("checkbox");
   await expect(direct).toBeChecked();

@@ -74,6 +74,111 @@ workflows:
     }
   });
 
+  test("exports and imports Dynamic profiles by profile name", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const releaseDynamicRouting = await backend.useEnv({
+      KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING: "true",
+    });
+    const suffix = Date.now();
+    let dynamicId: string | undefined;
+    let workflowId: string | undefined;
+    let matchedWorkflowId: string | undefined;
+    let pickerWorkflowId: string | undefined;
+    try {
+      const dynamic = await apiClient.createDynamicAgentProfile(`Planning Route ${suffix}`, [
+        {
+          executionProfileId: seedData.agentProfileId,
+          enabled: true,
+          unclassifiedEnabled: false,
+          consecutiveFailureThreshold: 0,
+        },
+      ]);
+      dynamicId = dynamic.id;
+      const sourceName = `Named export ${suffix}`;
+      const workflow = await apiClient.createWorkflow(seedData.workspaceId, sourceName);
+      workflowId = workflow.id;
+      await apiClient.createWorkflowStep(workflow.id, "Work", 0, {
+        is_start_step: true,
+        agent_profile_id: dynamic.id,
+      });
+      const exported = await apiClient.exportWorkflow(workflow.id);
+      expect(exported).toContain("profile_name:");
+      expect(exported).toContain(dynamic.name);
+
+      const page = new WorkflowSettingsPage(testPage);
+      await page.goto(seedData.workspaceId);
+      const matchedName = `Named import ${suffix}`;
+      const matchedYaml = exported.replace(`name: ${sourceName}`, `name: ${matchedName}`);
+      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      const matchedDialog = testPage.getByRole("dialog");
+      await matchedDialog.locator("textarea").fill(matchedYaml);
+      await matchedDialog.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(matchedDialog).not.toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
+            matchedWorkflowId = workflows.find((item) => item.name === matchedName)?.id;
+            return matchedWorkflowId;
+          },
+          { timeout: 10_000 },
+        )
+        .toBeDefined();
+      const matchedSteps = await apiClient.listWorkflowSteps(matchedWorkflowId!);
+      expect(matchedSteps.steps[0].agent_profile_id).toBe(dynamic.id);
+
+      const pickerName = `Picker import ${suffix}`;
+      const pickerYaml = matchedYaml
+        .replace(`name: ${matchedName}`, `name: ${pickerName}`)
+        .replace(/profile_name: .*/g, "profile_name: Missing Dynamic Route");
+      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      const pickerDialog = testPage.getByRole("dialog");
+      await pickerDialog.locator("textarea").fill(pickerYaml);
+      await pickerDialog.getByRole("button", { name: "Import", exact: true }).click();
+      const selection = testPage.getByTestId("workflow-import-profile-selection");
+      await expect(selection).toBeVisible();
+      await expect(selection.getByTestId("workflow-import-profile-step-0:0")).toContainText(
+        "Missing Dynamic Route",
+      );
+      await selection.getByTestId("workflow-import-profile-select-0:0").click();
+      await testPage.getByTestId(`workflow-import-profile-option-${dynamic.id}`).click();
+      await expect(selection.getByTestId("workflow-import-profile-select-0:0")).toContainText(
+        dynamic.name,
+      );
+      await selection.getByTestId("workflow-import-profile-submit").click();
+      await expect(selection).not.toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
+            pickerWorkflowId = workflows.find((item) => item.name === pickerName)?.id;
+            return pickerWorkflowId;
+          },
+          { timeout: 10_000 },
+        )
+        .toBeDefined();
+      const pickerSteps = await apiClient.listWorkflowSteps(pickerWorkflowId!);
+      expect(pickerSteps.steps[0].agent_profile_id).toBe(dynamic.id);
+
+      await testPage.reload();
+      const pickerCard = await page.findWorkflowCard(pickerName, { waitForName: true });
+      await expect(pickerCard).toBeVisible();
+      const stepPanel = await page.selectStep(pickerCard, "Work");
+      await expect(stepPanel.getByTestId("step-agent-profile-select")).toContainText(dynamic.name);
+    } finally {
+      for (const id of [pickerWorkflowId, matchedWorkflowId, workflowId]) {
+        if (id) await apiClient.deleteWorkflow(id).catch(() => {});
+      }
+      if (dynamicId) await apiClient.deleteAgentProfile(dynamicId, true).catch(() => {});
+      await releaseDynamicRouting();
+    }
+  });
+
   test("export all button opens dialog with valid YAML", async ({ testPage, seedData }) => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);

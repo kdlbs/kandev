@@ -1,5 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
+import { assertVerticalCentersAligned } from "../../helpers/layout-assertions";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { expectLiveJobSurvivesSnapshot } from "./background-work-snapshot.helpers";
@@ -37,6 +38,7 @@ async function seedWorkloads(
     kind?: string;
     state: string;
     exit_code?: number;
+    output?: string;
   }>,
   ws?: WsWatcher,
 ) {
@@ -49,6 +51,7 @@ async function seedWorkloads(
       title: row.title ?? row.work_id,
       state: row.state,
       exit_code: row.exit_code,
+      output: row.output,
       revision: 10,
     });
     await update;
@@ -84,8 +87,14 @@ test.describe("Background work viewer", () => {
       apiClient,
       sessionId,
       [
-        { work_id: RUNNING_ID, title: LONG_COMMAND, state: "running" },
-        { work_id: WAITING_ID, title: "Waiting subagent", kind: "subagent", state: "waiting" },
+        { work_id: RUNNING_ID, title: "", state: "running" },
+        {
+          work_id: WAITING_ID,
+          title: "Waiting subagent",
+          kind: "subagent",
+          state: "waiting",
+          output: "Inspection is ready",
+        },
         { work_id: UNKNOWN_ID, title: "Unknown poller", state: "unknown" },
         { work_id: COMPLETED_ID, title: "Finished job", state: "completed", exit_code: 0 },
       ],
@@ -108,11 +117,29 @@ test.describe("Background work viewer", () => {
     await summary.getByTestId("background-work-view-all-button").click();
     const overview = testPage.getByTestId("background-work-overview");
     await expect(overview).toBeVisible();
+    await expect(overview.getByText("Background Work", { exact: true })).toHaveCount(0);
     await expect(testPage.getByTestId("background-work-tab-active")).toContainText("Active (2)");
     await expect(testPage.getByTestId("background-work-tab-history")).toContainText("History (2)");
-    await expect(testPage.getByTestId(`background-workload-card-${RUNNING_ID}`)).toBeVisible();
-    await expect(testPage.getByTestId(`background-workload-card-${WAITING_ID}`)).toBeVisible();
+    const running = overview.getByTestId(`background-workload-card-${RUNNING_ID}`);
+    const badge = running.getByTestId(`background-work-state-${RUNNING_ID}`);
+    await expect(badge).toHaveText("Running");
+    await expect(running.getByText("Output unavailable", { exact: true })).toBeVisible();
+    await expect(running.getByRole("button")).toHaveAccessibleName(
+      /Shell.*Running.*Output unavailable/,
+    );
+    await assertVerticalCentersAligned(
+      running.getByText("Shell", { exact: true }),
+      badge,
+      "Shell and status",
+    );
+    const waiting = overview.getByTestId(`background-workload-card-${WAITING_ID}`);
+    await expect(waiting).toBeVisible();
+    await expect(waiting.getByText(/^(No output|Output unavailable)$/)).toHaveCount(0);
     await expect(testPage.getByTestId(`background-workload-card-${UNKNOWN_ID}`)).toHaveCount(0);
+    await prCapture.screenshot("background-work-desktop-overview", {
+      caption:
+        "Desktop Background Work tab with clickable job rows and an output availability notice",
+    });
 
     await testPage.getByTestId("background-work-tab-history").click();
     await expect(testPage.getByTestId(`background-workload-card-${UNKNOWN_ID}`)).toBeVisible();
@@ -120,9 +147,6 @@ test.describe("Background work viewer", () => {
     await expect(testPage.getByTestId(`background-work-state-${COMPLETED_ID}`)).toHaveText(
       "Completed",
     );
-    await prCapture.screenshot("background-work-viewer-history", {
-      caption: "Background Work shows Active and History with running-only chip summaries",
-    });
 
     // Counts stay independent from the query, and an empty search keeps the
     // selected History tab instead of resetting to Active.
@@ -138,7 +162,7 @@ test.describe("Background work viewer", () => {
       work_id: RUNNING_ID,
       run_id: RUNNING_ID,
       kind: "shell",
-      title: LONG_COMMAND,
+      title: "",
       state: "completed",
       exit_code: 0,
       revision: 11,
@@ -185,7 +209,12 @@ test.describe("Background work viewer", () => {
       ws,
     );
 
-    await openBackgroundWorkFromPanelMenu(testPage);
+    await testPage.getByTestId("dockview-add-panel-btn").first().press("Enter");
+    const menuItem = testPage.getByTestId("add-panel-background-work");
+    await expect(menuItem).toBeVisible();
+    await testPage.keyboard.type("background");
+    await expect(menuItem).toBeFocused();
+    await testPage.keyboard.press("Enter");
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
       "active",
@@ -194,7 +223,13 @@ test.describe("Background work viewer", () => {
     await expect(testPage.getByTestId(`background-workload-card-${COMPLETED_ID}`)).toBeVisible();
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
 
-    await testPage.getByTestId(`open-workload-${UNKNOWN_ID}`).click();
+    const row = testPage.getByTestId(`background-workload-card-${UNKNOWN_ID}`).getByRole("button");
+    for (let tabsRemaining = 25; tabsRemaining > 0; tabsRemaining--) {
+      if (await row.evaluate((element) => element.matches(":focus"))) break;
+      await testPage.keyboard.press("Tab");
+    }
+    await expect(row).toBeFocused();
+    await testPage.keyboard.press("Enter");
     const detail = testPage.getByTestId(`background-work-detail-${UNKNOWN_ID}`);
     await expect(detail).toBeVisible();
     await expect(testPage.getByTestId("background-work-detail-command")).toContainText(
@@ -297,7 +332,7 @@ test.describe("Background work viewer", () => {
     });
 
     await openBackgroundWorkFromPanelMenu(testPage);
-    await testPage.getByTestId(`open-workload-${UNKNOWN_ID}`).click();
+    await testPage.getByTestId(`background-workload-title-${UNKNOWN_ID}`).click();
     const detail = testPage.getByTestId(`background-work-detail-${UNKNOWN_ID}`);
     await expect(detail).toBeVisible();
     const scroll = testPage.getByTestId("background-work-detail-scroll");

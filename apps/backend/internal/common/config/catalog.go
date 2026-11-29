@@ -54,9 +54,15 @@ const (
 	officeGateFailureThresholdKey      = "office.gateFailureThreshold"
 )
 
+const (
+	catalogBackendOwner   = "backend"
+	catalogInternalWiring = "internal wiring"
+	catalogPackaging      = "packaging"
+)
+
 var startupCatalog = []CatalogEntry{
 	{Key: "homeDir", EnvVars: []string{"KANDEV_HOME_DIR"}, Owner: "common/config", Default: "~/.kandev"},
-	{Key: "server.host", EnvVars: []string{"KANDEV_SERVER_HOST"}, Owner: "backend", Default: "0.0.0.0"},
+	{Key: "server.host", EnvVars: []string{"KANDEV_SERVER_HOST"}, Owner: catalogBackendOwner, Default: defaultServerHost, Description: "Official containers and Kandev-managed services default to 0.0.0.0."},
 	{Key: "server.port", EnvVars: []string{"KANDEV_SERVER_PORT", "KANDEV_BACKEND_PORT", "KANDEV_PORT"}, Owner: "launcher/backend", Default: "38429"},
 	{Key: "server.readTimeout", EnvVars: []string{"KANDEV_SERVER_READTIMEOUT"}, Owner: "backend", Default: "30"},
 	{Key: "server.writeTimeout", EnvVars: []string{"KANDEV_SERVER_WRITETIMEOUT"}, Owner: "backend", Default: "30"},
@@ -117,6 +123,8 @@ var startupCatalog = []CatalogEntry{
 	{Key: officeSelfTriggerTotalAllowanceKey, EnvVars: []string{"KANDEV_OFFICE_SELF_TRIGGER_TOTAL_ALLOWANCE"}, Owner: "office", Default: "8"},
 	{Key: officeGateFailureThresholdKey, EnvVars: []string{"KANDEV_OFFICE_GATE_FAILURE_THRESHOLD"}, Owner: "office", Default: "3"},
 	{Key: "githubCredentialBroker.publicBaseUrl", EnvVars: []string{"KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL"}, Owner: "github credential broker", Default: ""},
+	{Key: "githubCredentialBroker.reissueSigningKey", EnvVars: []string{"KANDEV_GITHUB_CREDENTIAL_BROKER_REISSUE_SIGNING_KEY"}, Owner: "github credential broker", Default: "", Sensitive: true},
+	{Key: "githubCredentialBroker.disableReissue", EnvVars: []string{"KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE"}, Owner: "github credential broker", Default: "false"},
 	{Key: "tasks.preparationTimeout", EnvVars: []string{"KANDEV_TASK_PREPARATION_TIMEOUT"}, Owner: "task lifecycle", Default: "10m"},
 	{Key: "tasks.stallDetectionThreshold", EnvVars: []string{"KANDEV_TASK_STALL_DETECTION_THRESHOLD"}, Owner: "task lifecycle", Default: "2h"},
 	{Key: "tasks.deliveryRetention.payloadGrace", EnvVars: []string{"KANDEV_TASK_DELIVERY_RETENTION_PAYLOAD_GRACE"}, Owner: "task delivery retention", Default: "1h"},
@@ -147,6 +155,8 @@ var startupCatalog = []CatalogEntry{
 }
 
 var startupExclusions = []CatalogExclusion{
+	{EnvVar: "KANDEV_RUNNING_AS_SERVICE", Class: catalogInternalWiring, Reason: "managed service launch context"},
+	{EnvVar: "KANDEV_INTERNAL_CONTAINER_RUNTIME", Class: catalogPackaging, Reason: "official container launch context"},
 	{EnvVar: InternalConfigFileEnv, Class: "internal wiring", Reason: "launcher-selected configuration file handoff"},
 	{EnvVar: InternalConfigHomeFileEnv, Class: "internal wiring", Reason: "launcher-selected home-file handoff"},
 	{EnvVar: InternalAgentctlStartupConfigEnv, Class: "internal wiring", Reason: "resolved agentctl child configuration handoff"},

@@ -50,17 +50,18 @@ const (
 
 // Manager manages agent instance lifecycles
 type Manager struct {
-	registry              *registry.Registry
-	eventBus              bus.EventBus
-	credsMgr              CredentialsManager
-	profileResolver       ProfileResolver
-	ownerAdmission        OwnerAdmission
-	worktreeMgr           *worktree.Manager
-	mcpProvider           McpConfigProvider
-	mcpResolver           MCPResolutionProvider
-	mcpStateRepo          mcpconfig.SessionMCPSelectionStateRepository
-	cursorInventoryLoader func(context.Context) (mcpconfig.CursorNativeInventory, error)
-	cursorNativeMCPRunner mcpconfig.NativeMCPCommandRunner
+	openCodeCredentialSource openCodeCredentialSource
+	registry                 *registry.Registry
+	eventBus                 bus.EventBus
+	credsMgr                 CredentialsManager
+	profileResolver          ProfileResolver
+	ownerAdmission           OwnerAdmission
+	worktreeMgr              *worktree.Manager
+	mcpProvider              McpConfigProvider
+	mcpResolver              MCPResolutionProvider
+	mcpStateRepo             mcpconfig.SessionMCPSelectionStateRepository
+	cursorInventoryLoader    func(context.Context) (mcpconfig.CursorNativeInventory, error)
+	cursorNativeMCPRunner    mcpconfig.NativeMCPCommandRunner
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
@@ -313,7 +314,8 @@ type Manager struct {
 	// agentProfileReader resolves the full agent_profiles row (including the
 	// office-enrichment fields added in ADR 0005 Wave A) for the launch-prep
 	// SkillDeployer hook. Nil → skill deploy is skipped.
-	agentProfileReader AgentProfileReader
+	agentProfileReader                AgentProfileReader
+	automationCredentialBindingReader AutomationCredentialBindingReader
 
 	// reachabilityReader resolves an ssh executor's stored reachability
 	// record for the launch-time session.launch.warning producer. Nil →
@@ -543,6 +545,7 @@ func NewManager(
 	}
 
 	mgr := &Manager{
+		openCodeCredentialSource:       captureOpenCodeCredentialSource(),
 		registry:                       reg,
 		eventBus:                       eventBus,
 		executorRegistry:               executorRegistry,
@@ -1034,6 +1037,10 @@ func (m *Manager) SetSecretStore(store secrets.SecretStore) {
 // step is silently skipped.
 func (m *Manager) SetAgentProfileReader(reader AgentProfileReader) {
 	m.agentProfileReader = reader
+}
+
+func (m *Manager) SetAutomationCredentialBindingReader(reader AutomationCredentialBindingReader) {
+	m.automationCredentialBindingReader = reader
 }
 
 // SetSkillDeployer plugs in a concrete deployer that materialises per-profile

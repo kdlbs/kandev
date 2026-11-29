@@ -30,6 +30,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/tcpstdio"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpserver "github.com/kandev/kandev/internal/mcp/server"
@@ -64,6 +65,12 @@ func runMain() int {
 	// its request from stdin and exits without ever starting the HTTP server.
 	if len(os.Args) > 1 && os.Args[1] == "ssh-reconcile" {
 		return runSSHReconcile(context.Background(), os.Stdin, os.Stdout)
+	}
+
+	// The Kubernetes exec transport runs one stdio bridge per forwarded
+	// connection; it dials only Pod loopback and never starts the server.
+	if len(os.Args) > 1 && os.Args[1] == tcpstdio.Subcommand {
+		return tcpstdio.Run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 	}
 
 	// Dispatch kandev CLI subcommands before flag parsing or server startup.
@@ -230,16 +237,27 @@ func run(cfg *config.Config, log *logger.Logger) {
 		// Create MCP backend client for bidirectional communication through agent stream
 		// MCP requests from agents are sent through the agent stream WebSocket to the backend
 		mcpBackendClient := mcpserver.NewChannelBackendClient(instLog)
+		mcpBackendClient.SetAttachmentSnapshotter(func() mcpserver.AttachmentSnapshot {
+			snap := procMgr.AttachmentSnapshot()
+			return mcpserver.AttachmentSnapshot{
+				Attached:  snap.Attached,
+				Ready:     snap.Ready,
+				Exhausted: snap.Exhausted,
+				Epoch:     snap.Epoch,
+				ChangeCh:  snap.ChangeCh,
+			}
+		})
 
 		// Create MCP server using the channel-based backend client
 		var mcpSrv *mcpserver.Server
 		mcpNamePresentationOption := mcpserver.WithMCPToolNamespacingByServer(instCfg.NamespacesMCPToolsByServer)
-		mcpSSEBaseURLOption := mcpserver.WithSSEBaseURL(config.MCPServerURL(instCfg.MCPHost, instCfg.Port, ""))
+		mcpNativeRouteOption := mcpserver.WithNativeRoutePrefix(instCfg.NativeMCPRoutePrefix)
+		mcpSSEBaseURLOption := mcpserver.WithSSEBaseURL(config.MCPServerBaseURL(instCfg.MCPHost, instCfg.Port))
 		if instCfg.McpProfile != nil {
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption)
 		} else {
 			legacyProfile := mcpprofile.Legacy(instCfg.McpMode, instCfg.DisableAskQuestion, instCfg.McpProviders)
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption)
 		}
 		mcpSrv.SetAttachmentReporter(procMgr.PublishMCPAttachment)
 		instLog.Info("MCP server enabled (channel-based)",

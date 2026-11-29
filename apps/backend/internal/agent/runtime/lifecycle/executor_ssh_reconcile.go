@@ -131,6 +131,29 @@ func (r *SSHExecutor) verifyRecordedControllerIdentity(
 	return nil
 }
 
+// verifySSHResumeController accepts a verified live launch or confirmed
+// absence for resume. Destructive stop and adoption callers keep using the
+// live-only verifier above.
+func (r *SSHExecutor) verifySSHResumeController(
+	ctx context.Context,
+	client *ssh.Client,
+	receipt sshlaunch.Receipt,
+) (bool, error) {
+	result := r.reconcileRecordedController(ctx, client, sshReconcileVerifyRequest(receipt))
+	if err := result.Validate(); err != nil {
+		return false, fmt.Errorf("%w: malformed helper result: %w", errSSHLaunchReconciliationUnresolved, err)
+	}
+	switch result.Outcome {
+	case sshlaunch.OutcomeVerified:
+		return false, nil
+	case sshlaunch.OutcomeAbsent:
+		return true, nil
+	default:
+		return false, fmt.Errorf("%w: outcome=%s reason=%s (%s)",
+			errSSHLaunchReconciliationUnresolved, result.Outcome, result.Reason, result.Detail)
+	}
+}
+
 // reconcileRecordedController dispatches one helper request and normalizes a
 // missing seam into an unresolved result.
 func (r *SSHExecutor) reconcileRecordedController(
@@ -161,7 +184,7 @@ func (r *SSHExecutor) reconcileRemoteController(
 	if err != nil {
 		return sshlaunch.Unresolved(sshlaunch.ReasonProbeUnknown, "remote platform detection failed")
 	}
-	if err := requireSupportedRemotePlatform(info.Platform); err != nil {
+	if err := requireSupportedSSHPlatform(info.Platform); err != nil {
 		return sshlaunch.Unresolved(sshlaunch.ReasonUnsupportedIdentity, "remote platform does not support reconciliation")
 	}
 	bin, err := ensureAgentctlOnHostWithProgress(ctx, ctx, client, r.agentctlResolver, info.Platform, r.logger, nil)
@@ -184,9 +207,15 @@ func runRemoteSSHReconcile(
 	if err != nil {
 		return sshlaunch.Unresolved(sshlaunch.ReasonProbeUnknown, "reconcile request could not be encoded")
 	}
-	stdout, _, overflow, err := runSSHCommandStdinBounded(
-		ctx, client, shellQuote(bin)+" ssh-reconcile", bytes.NewReader(body), maxSSHReconcileResponseBytes,
-	)
+	var stdout string
+	var overflow bool
+	if isWindowsRemotePath(bin) {
+		stdout, _, overflow, err = runRemoteWindowsSSHReconcile(ctx, client, bin, body)
+	} else {
+		stdout, _, overflow, err = runSSHCommandStdinBounded(
+			ctx, client, shellQuote(bin)+" ssh-reconcile", bytes.NewReader(body), maxSSHReconcileResponseBytes,
+		)
+	}
 	if overflow {
 		return sshlaunch.Unresolved(sshlaunch.ReasonProbeUnknown, "reconcile helper response exceeded its bound")
 	}

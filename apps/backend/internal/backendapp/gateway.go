@@ -124,10 +124,9 @@ func provideGateway(
 	notificationSettings commonconfig.NotificationsConfig,
 	dataDir string,
 	registerCleanup func(func() error),
-	lspContinuityEnabled bool,
 	acquireSessionFence func(string) func(),
 	webhookPrivateNetworksAllowed bool,
-	lspMaxConnections ...int,
+	lspMaxConnections int,
 ) (*gateways.Gateway, *notificationservice.Service, *notificationcontroller.Controller, *terminalservice.Service, error) {
 	gateway, err := gateways.Provide(log)
 	if err != nil {
@@ -158,13 +157,10 @@ func provideGateway(
 		if terminalSvc != nil {
 			gateway.SetTerminalService(terminalSvc)
 		}
-		gateway.SetLSPHandler(lifecycleMgr, userSvc, lspMaxConnections...)
-		if lspContinuityEnabled {
-			gateway.LSPHandler.EnableContinuity(acquireSessionFence, eventBus)
-			orchestratorSvc.SetLSPLeaseLifecycle(gateway.LSPHandler)
-			if registerCleanup != nil {
-				registerCleanup(gateway.LSPHandler.Close)
-			}
+		gateway.SetLSPHandler(lifecycleMgr, userSvc, lspMaxConnections, acquireSessionFence, eventBus)
+		orchestratorSvc.SetLSPLeaseLifecycle(gateway.LSPHandler)
+		if registerCleanup != nil {
+			registerCleanup(gateway.LSPHandler.Close)
 		}
 		gateway.SetVscodeProxy(lifecycleMgr)
 		gateway.SetPortProxy(lifecycleMgr)
@@ -313,7 +309,11 @@ func provideGateway(
 	}
 
 	go gateway.Hub.Run(processRuntimeContext(ctx))
-	gateways.RegisterTaskNotifications(ctx, eventBus, gateway.Hub, log)
+	taskNotifications := gateways.RegisterTaskNotifications(ctx, eventBus, gateway.Hub, log)
+	if taskSvc != nil {
+		taskNotifications.SetProtectedTaskLookup(taskSvc.IsProtectedAutomationTask)
+		taskNotifications.SetProtectedAutomationRunLookup(taskSvc.IsProtectedAutomationRun)
+	}
 	if taskRepo != nil && eventBus != nil {
 		var loadPullRequests statussummary.PullRequestLoader
 		if githubSvc != nil {
@@ -369,10 +369,14 @@ func provideGateway(
 				}
 				observation, observationErr := orchestratorSvc.CurrentSessionCeilingObservation(ctx)
 				return statussummary.LaunchQueueSummaryFromTaskWithCapacity(task, &statussummary.LaunchQueueCapacityObservation{
-					InUse:      observation.InUse,
-					Limit:      observation.Limit,
-					ObservedAt: observation.ObservedAt,
-					Known:      observationErr == nil && observation.Known,
+					Policy:             observation.Policy,
+					GradeInUse:         observation.GradeInUse,
+					GradeLimits:        observation.GradeLimits,
+					NeedsConfiguration: observation.NeedsConfiguration,
+					InUse:              observation.InUse,
+					Limit:              observation.Limit,
+					ObservedAt:         observation.ObservedAt,
+					Known:              observationErr == nil && observation.Known,
 				}), nil
 			},
 			LoadCompletionGate: func(ctx context.Context, taskID string) (*statussummary.CompletionGateSummary, error) {

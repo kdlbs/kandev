@@ -14,6 +14,7 @@ import (
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/entityrefs"
 	"github.com/kandev/kandev/internal/events"
@@ -144,7 +145,7 @@ func queueStatusEventData(status *messagequeue.QueueStatus) map[string]interface
 		"session_incarnation_id": status.SessionIncarnationID,
 		"status_epoch":           status.StatusEpoch,
 		"status_generation":      status.StatusGeneration,
-		"entries":                status.Entries,
+		"entries":                status.ProjectedEntries(),
 		"count":                  status.Count,
 		queueStatusMaxField:      status.Max,
 		"auto_run":               status.AutoRun,
@@ -639,12 +640,8 @@ func (s *Service) handleAgentBootReady(ctx context.Context, data watcher.AgentEv
 			zap.Error(err))
 	}
 	markerSnapshot, markerSnapshotKnown := s.interruptedMarkerSnapshotForResumeAttempt(data.SessionID, data.AttemptID)
-	// Every boot-ready callback is a recovery callback for marker purposes. A
-	// missing/finished attempt, empty attempt ID, or failed task snapshot leaves
-	// the marker snapshot unavailable and therefore fails closed in
-	// clearTaskInterruptedMarker.
-	// Ordinary sessions without a marker take the same no-op path; only an
-	// immutable marker captured for this attempt can clear the warning.
+	// The attempt snapshot still gates cleanup of recovery ownership below. Boot
+	// readiness does not resolve the task warning.
 	recoveryResolvedAt := s.markRecoveryResolvedForAttempt(
 		ctx, data.SessionID, session,
 		data.AttemptID,
@@ -1143,7 +1140,11 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 
 	// Complete the current turn
 	s.reconcileCompletedCIAutoFixTurn(ctx, data.TaskID, data.SessionID, turnAtEventFire)
-	completionCtx := withWorkflowEffect(ctx, workflowEffectForEvent(data))
+	s.recordTurnStatusNotice(ctx, data)
+	completionCtx := withWorkflowEffect(ctx, workflowEffectForCompletion(data, turnAtEventFire))
+	if turnAtEventFire != "" {
+		completionCtx = withConfigurationCommandResult(completionCtx, data.ConfigurationCommandResult)
+	}
 	if turnAtEventFire != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, turnAtEventFire)
 		if err := s.completeTurnForTaskSessionCheckedOwned(
@@ -1983,12 +1984,15 @@ func (s *Service) executeQueuedMessageWithReservation(
 	promptContent := queuedMessagePromptContent(queuedMsg)
 	var promptReferenceContext string
 	var preparedPromptContent *string
-	if isQueuedWorkflowAutoStart(queuedMsg) {
+	moveInstructions, _ := queuedMsg.Metadata[metaKeyWorkflowMoveInstructions].(bool)
+	if isQueuedWorkflowAutoStart(queuedMsg) || moveInstructions {
+		passthrough := (s.agentManager != nil && s.agentManager.IsPassthroughSession(promptCtx, queuedMsg.SessionID)) ||
+			s.resolveIsPassthroughForLaunch(promptCtx, queuedMsg.SessionID)
 		// Resolve workflow aliases at the drain boundary, before persistence.
 		// Recovery must carry this exact server-generated context because the
 		// shared saved definition can change while PromptAgent is in flight.
 		promptContent, promptReferenceContext = s.expandPromptReferencesWithContext(
-			promptCtx, promptContent, false,
+			promptCtx, promptContent, passthrough,
 		)
 		preparedPromptContent = &promptContent
 	}
@@ -2133,6 +2137,12 @@ func (s *Service) executeQueuedMessageWithReservation(
 	if isBuiltinIntentError(err) {
 		allowFollowupDrain = false
 	}
+	if deliveryAttempted && err != nil &&
+		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
+		// A persistent failure waits for the next ready signal instead of spinning.
+		allowFollowupDrain = false
+		return
+	}
 	s.finishQueuedMessageExecution(
 		promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
 		lifecyclePrompt, userMessageRecorded, deliveryAttempted, err,
@@ -2262,6 +2272,7 @@ func (s *Service) finishQueuedMessageExecution(
 ) {
 	exactReservation := reservation != nil && reservation.identity.SessionIncarnationID != ""
 	if deliveryAttempted && err != nil {
+		s.logPossiblyDeliveredAcknowledgement(queuedMsg, err)
 		if exactReservation {
 			s.acknowledgeLifecycleQueueEntryForSession(ctx, reservation.identity, queuedMsg)
 		} else {
@@ -2686,8 +2697,8 @@ func queuedMessageAttachmentsToV1(attachments []messagequeue.MessageAttachment) 
 	converted := make([]v1.MessageAttachment, len(attachments))
 	for index, attachment := range attachments {
 		converted[index] = v1.MessageAttachment{
-			Type:         attachment.Type,
-			AttachmentID: attachment.AttachmentID,
+			Type:      attachment.Type,
+			CommentID: attachment.CommentID, AttachmentID: attachment.AttachmentID,
 			Data:         attachment.Data,
 			MimeType:     attachment.MimeType,
 			Name:         attachment.Name,
@@ -2770,6 +2781,18 @@ func (s *Service) handleAgentCompletedAfterGuard(ctx context.Context, data watch
 	s.handleAgentCompletedLocked(ctx, data, guard)
 }
 
+func (s *Service) turnlessDeliveryCompletionOwnsPrompt(data watcher.AgentEventData) bool {
+	if data.SessionID == "" || data.AgentExecutionID == "" || data.PromptGeneration == 0 {
+		return false
+	}
+	generationOwner, ok := s.agentManager.(interface {
+		OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
+	})
+	return ok && generationOwner.OwnsPromptGeneration(
+		data.SessionID, data.AgentExecutionID, data.PromptGeneration,
+	)
+}
+
 // handleAgentCompletedLocked runs with the per-session cancel-in-flight guard
 // held, except around calls that themselves acquire the session lifecycle
 // lock (reclaimIdleSession, directly or via setSessionWaitingForInputIfRequested):
@@ -2784,6 +2807,15 @@ func (s *Service) handleAgentCompletedLocked(ctx context.Context, data watcher.A
 		zap.String("task_id", data.TaskID),
 		zap.String("session_id", data.SessionID),
 		zap.String("agent_execution_id", data.AgentExecutionID))
+	if data.TurnID == "" && agentDeliveryEventIdentityPresent(data) && !s.turnlessDeliveryCompletionOwnsPrompt(data) {
+		s.logger.Debug("ignoring turn-less delivery completion without current prompt ownership",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.String("agent_execution_id", data.AgentExecutionID),
+			zap.Uint64("event_prompt_generation", data.PromptGeneration),
+			zap.String("submission_id", data.DeliverySubmissionID))
+		return
+	}
 
 	s.markExecutionCompleted(data.SessionID, data.AgentExecutionID)
 	// agent.completed is terminal for this lifecycle execution. Retire its
@@ -2890,7 +2922,9 @@ func (s *Service) finishAgentCompleted(
 	if !completionFollowUp {
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
 	}
-	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForEvent(data))
+	s.recordTurnStatusNotice(ctx, data)
+	closingTurnID := s.completedEventClosingTurn(ctx, data)
+	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForCompletion(data, closingTurnID))
 	if data.TurnID != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, data.TurnID)
 		if err := s.completeTurnForTaskSessionCheckedOwned(
@@ -2905,6 +2939,20 @@ func (s *Service) finishAgentCompleted(
 			return
 		}
 		s.profileExecutionResolver.ResetFixedProfileCircuitFailures(completionCtx, fixedResourceKey)
+	} else if agentDeliveryEventIdentityPresent(data) {
+		if closingTurnID != "" {
+			if err := s.completeTurnForTaskSessionCheckedOwned(
+				completionCtx, data.TaskID, data.SessionID, closingTurnID,
+			); err != nil {
+				s.logger.Warn("ignoring turn-less delivery completion for superseded turn",
+					zap.String("task_id", data.TaskID),
+					zap.String("session_id", data.SessionID),
+					zap.String("turn_id", closingTurnID),
+					zap.Error(err))
+				go s.cleanupAgentExecution(data.AgentExecutionID, data.TaskID, data.SessionID)
+				return
+			}
+		}
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	}
@@ -4016,16 +4064,9 @@ func (s *Service) markRecoveryResolvedForAttempt(
 	}
 	if session.TaskID != "" {
 		s.dismissRecoveredAgentErrorForAttempt(ctx, session.TaskID, session, errorStamp, resolutionRecorded, resolvedAt)
-		// Boot-ready is the provider-confirmed recovery boundary. Keeping this
-		// out of the STARTING/RUNNING state funnel leaves the durable warning in
-		// place when a launch later fails or is cancelled.
-		if markerSnapshotKnown && markerSnapshot.captured {
-			s.clearTaskInterruptedMarker(ctx, session.TaskID, markerSnapshot.value)
-		}
 	}
-	// A guarded boot callback may clear recovery ownership only when it carries
-	// a valid immutable marker snapshot. A known recovery attempt whose task
-	// read failed keeps its durable settlement so a later sweep can retry it.
+	// A known recovery attempt whose task read failed keeps its durable
+	// settlement so a later sweep can retry it.
 	if !markerSnapshotKnown || markerSnapshot.captured {
 		s.clearRecoveryMetadataAfterBoot(ctx, sessionID, session)
 	}
@@ -4182,7 +4223,7 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 	if s.messageCreator == nil {
 		return fmt.Errorf("recovery status message creator is unavailable")
 	}
-	authErr := isAuthError(data.ErrorMessage)
+	authErr := isAuthenticationRecoveryFailure(data)
 	resumeCorrupted := routingerr.IsResumeCorrupted(data.ErrorMessage)
 	displayMsg := agentFailureMessage(data)
 	if authErr {
@@ -4216,6 +4257,9 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 		"has_resume_token": hasResumeToken,
 		"is_auth_error":    authErr,
 		"resume_corrupted": resumeCorrupted,
+	}
+	if restorable, available := recoveryWorkspaceRestorable(ctx, s.repo, data); available {
+		meta["workspace_restorable"] = restorable
 	}
 	if causes := models.NormalizeAgentErrorCauses(data.Causes); len(causes) > 0 {
 		meta["causes"] = causes
@@ -4275,7 +4319,7 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 
 	// Include cached auth methods so the frontend can show login options.
 	if authErr {
-		if methods := s.agentManager.GetSessionAuthMethods(data.SessionID); len(methods) > 0 {
+		if methods := s.recoveryAuthMethods(ctx, data); len(methods) > 0 {
 			meta["auth_methods"] = methods
 		}
 	}
@@ -4297,6 +4341,51 @@ func (s *Service) createRecoveryStatusMessage(ctx context.Context, data watcher.
 	}
 
 	return s.persistRecoveryStatusMessage(ctx, data, statusMsg, meta, turnID)
+}
+
+func recoveryWorkspaceRestorable(
+	ctx context.Context,
+	repo interface {
+		GetTaskSession(context.Context, string) (*models.TaskSession, error)
+		GetTaskEnvironment(context.Context, string) (*models.TaskEnvironment, error)
+	},
+	data watcher.AgentEventData,
+) (bool, bool) {
+	session, err := repo.GetTaskSession(ctx, data.SessionID)
+	if err != nil || session == nil || session.TaskID != data.TaskID || session.TaskEnvironmentID == "" {
+		return false, false
+	}
+	environment, err := repo.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if err != nil || environment == nil || environment.TaskID != data.TaskID {
+		return false, false
+	}
+	return taskEnvironmentWorkspaceRestorable(environment), true
+}
+
+func taskEnvironmentWorkspaceRestorable(environment *models.TaskEnvironment) bool {
+	if environment == nil || environment.WorkspacePath == "" {
+		return false
+	}
+	switch environment.Status {
+	case "", models.TaskEnvironmentStatusReady, models.TaskEnvironmentStatusStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) recoveryAuthMethods(ctx context.Context, data watcher.AgentEventData) []streams.AuthMethodInfo {
+	if methods := normalizeRecoveryAuthMethods(data.SessionAuthMethods); len(methods) > 0 {
+		return methods
+	}
+	if s.agentManager == nil || data.SessionID == "" || data.AgentExecutionID == "" {
+		return nil
+	}
+	currentExecutionID, err := s.agentManager.GetExecutionIDForSession(ctx, data.SessionID)
+	if err != nil || currentExecutionID != data.AgentExecutionID {
+		return nil
+	}
+	return normalizeRecoveryAuthMethods(s.agentManager.GetSessionAuthMethods(data.SessionID))
 }
 
 func (s *Service) persistRecoveryStatusMessage(
@@ -4430,6 +4519,11 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 		if cause, ok := bootstrapFailure.SafeAgentErrorCause(operation); ok {
 			failureData.Causes = models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause})
 		}
+		if bootstrapFailure.SessionFailure != nil {
+			if safe := agentctltypes.NormalizeSessionOperationFailure(bootstrapFailure.SessionFailure); safe != nil {
+				failureData.SessionAuthMethods = safe.AuthMethods
+			}
+		}
 	}
 	var structuredStartupFailure *routingerr.ManagedRuntimeStartupError
 	if errors.As(err, &structuredStartupFailure) && structuredStartupFailure != nil {
@@ -4443,13 +4537,10 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 		failureData.FailureCode = string(classified.Code)
 		failureData.FailureDetails = classified.RawExcerpt
 	}
-	authFailure := isAuthError(err.Error())
 	if structuredStartupFailure != nil && structuredStartupFailure.Cause != nil && isAuthError(structuredStartupFailure.Cause.Error()) {
-		authFailure = true
+		failureData.FailureCode = string(routingerr.CodeAuthRequired)
 	}
-	if bootstrapFailure != nil && bootstrapFailure.SafeCode() == models.AgentErrorCauseCodeAuthenticationRequired {
-		authFailure = true
-	}
+	authFailure := isAuthenticationRecoveryFailure(failureData)
 	if authFailure && structuredStartupFailure != nil {
 		failureData.FailureCode = string(routingerr.CodeAuthRequired)
 		if structuredStartupFailure.Cause != nil {
