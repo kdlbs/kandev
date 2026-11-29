@@ -295,12 +295,14 @@ func (m *Manager) RefreshWithCommand(
 	agentType string,
 	command agents.Command,
 ) (AgentCapabilities, error) {
+	epoch := m.currentRuntimeEpoch()
+	generation := m.currentCapabilityGeneration(agentType)
 	caps, err := m.ProbeWithCommand(ctx, agentType, command)
 	if err != nil {
 		return AgentCapabilities{}, err
 	}
 	if caps.Status == StatusOK {
-		m.PublishCapabilities(agentType, caps)
+		m.publishCapabilitiesIfCurrent(agentType, epoch, generation, caps)
 	}
 	return caps, nil
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	gorillaws "github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/wskeepalive"
 )
 
@@ -212,6 +213,14 @@ func newLoginKeepaliveServer(t *testing.T, mgr *Manager, timing wskeepalive.Timi
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		authn.SetOnGin(c, authn.Identity{
+			UserID:    "keepalive-test",
+			Role:      authn.RoleAdmin,
+			Synthetic: true,
+		})
+		c.Next()
+	})
 	handlers := NewHandlers(mgr, nil, mgr.log.Zap(), func(*http.Request) bool { return true })
 	handlers.keepalive = timing
 	handlers.RegisterRoutes(router)

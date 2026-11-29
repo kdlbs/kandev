@@ -505,7 +505,10 @@ func (m *Manager) rebootstrapAgent(ctx context.Context, ia agents.InferenceAgent
 	if !ok {
 		return
 	}
-	generation := m.beginCapabilityGeneration(ag.ID(), false)
+	generation, current := m.beginCapabilityGenerationForEpoch(ag.ID(), epoch, false)
+	if !current {
+		return
+	}
 	inst, resolvedAgent, err := m.getInstance(ctx, ag.ID())
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -539,12 +542,64 @@ func (m *Manager) beginCapabilityGeneration(agentType string, publishProbing boo
 	return generation
 }
 
+// beginCapabilityGenerationForEpoch allocates a generation only while the
+// manager is running in the requested runtime epoch.
+func (m *Manager) beginCapabilityGenerationForEpoch(
+	agentType string,
+	epoch uint64,
+	publishProbing bool,
+) (uint64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped || m.runtimeEpoch != epoch {
+		return 0, false
+	}
+	generation := m.nextCapabilityGenerationLocked(agentType)
+	if publishProbing {
+		m.cache.set(AgentCapabilities{
+			AgentType:     agentType,
+			Status:        StatusProbing,
+			LastCheckedAt: time.Now(),
+		})
+	}
+	return generation, true
+}
+
 func (m *Manager) nextCapabilityGenerationLocked(agentType string) uint64 {
 	if m.capabilityGenerations == nil {
 		m.capabilityGenerations = make(map[string]uint64)
 	}
 	m.capabilityGenerations[agentType]++
 	return m.capabilityGenerations[agentType]
+}
+
+func (m *Manager) currentCapabilityGeneration(agentType string) uint64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.capabilityGenerations[agentType]
+}
+
+// publishCapabilitiesIfCurrent publishes a probe result only when no newer
+// refresh began after the probe captured its generation.
+func (m *Manager) publishCapabilitiesIfCurrent(
+	agentType string,
+	epoch, generation uint64,
+	caps AgentCapabilities,
+) bool {
+	m.mu.Lock()
+	current := !m.stopped && m.runtimeEpoch == epoch
+	current = current && m.capabilityGenerations[agentType] == generation
+	if current {
+		m.nextCapabilityGenerationLocked(agentType)
+		m.cache.set(caps)
+	}
+	m.mu.Unlock()
+	if !current {
+		return false
+	}
+	m.invalidateModelConfigCache(agentType)
+	m.invalidateProfileCapabilities(agentType)
+	return true
 }
 
 func (m *Manager) publishCapabilitiesForEpoch(

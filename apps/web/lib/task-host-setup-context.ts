@@ -14,6 +14,7 @@ const CREDENTIAL_SCOPE_ENV_VARS = new Set([
   "HOME",
   "USERPROFILE",
   "CLAUDE_CONFIG_DIR",
+  "CLAUDE_CODE_OAUTH_TOKEN",
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_BASE_URL",
@@ -101,7 +102,7 @@ function hasSelectedRepositoryCredentialBindings(
     // A selected workspace repository must be present in the resolved launch
     // context before host credentials can be claimed as the task's credentials.
     if ((selection.repositoryId || selection.localPath) && !repository) {
-      return Boolean(selection.repositoryId);
+      return true;
     }
     return Boolean(repository?.secret_bindings?.length);
   });

@@ -122,10 +122,10 @@ func (h *Handlers) RegisterRoutes(r *gin.Engine) {
 	api := r.Group("/api/v1")
 	manageHostPTY := authz.RequireOrgScope(authz.ScopeOrgConfigManage)
 	api.POST("/agent-login/agents/:agentName/start", manageHostPTY, h.httpStart)
-	api.POST("/agent-login/sessions/:sessionID/stop", h.httpStop)
-	api.POST("/agent-login/sessions/:sessionID/resize", h.httpResize)
-	api.GET("/agent-login/sessions/:sessionID/status", h.httpStatus)
-	api.GET("/agent-login/sessions/:sessionID/stream", h.handleStream)
+	api.POST("/agent-login/sessions/:sessionID/stop", manageHostPTY, h.httpStop)
+	api.POST("/agent-login/sessions/:sessionID/resize", manageHostPTY, h.httpResize)
+	api.GET("/agent-login/sessions/:sessionID/status", manageHostPTY, h.httpStatus)
+	api.GET("/agent-login/sessions/:sessionID/stream", manageHostPTY, h.handleStream)
 	api.POST("/host-shell/start", manageHostPTY, h.httpStartHostShell)
 }
 

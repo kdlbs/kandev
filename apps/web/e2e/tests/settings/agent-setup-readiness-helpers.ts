@@ -7,7 +7,6 @@ import { waitForHttp, type WsWatcher } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
 
 const AGENT_NAME = "claude-acp";
-const STALE_SETUP_CHECKED_AT = "2026-11-29T00:00:20.000Z";
 const FALLBACK_RUNTIME_REVISION = "setup-readiness-e2e";
 
 /**
@@ -153,6 +152,7 @@ export async function installAgentSetupInstallTransitionRoutes(page: Page) {
   const assignment = "window.__KANDEV_BOOT_PAYLOAD__=";
   let installed = false;
   let availableUpdatedAt = "2026-11-29T00:00:00.000Z";
+  let staleCheckedAt = "";
 
   await page.route("**/settings/agents/browse**", async (route) => {
     const response = await route.fetch();
@@ -218,8 +218,10 @@ export async function installAgentSetupInstallTransitionRoutes(page: Page) {
   return {
     prepareStaleAvailableSnapshot: () => {
       installed = true;
-      availableUpdatedAt = STALE_SETUP_CHECKED_AT;
+      staleCheckedAt = new Date().toISOString();
+      availableUpdatedAt = staleCheckedAt;
     },
+    readStaleCheckedAt: () => staleCheckedAt,
   };
 }
 
@@ -235,11 +237,13 @@ export async function completeAgentSetupInstallTransition(
       const payload = (await response.json()) as {
         agents?: Array<{ name?: string; host_setup?: { checked_at?: string } }>;
       };
+      const expectedStaleAt = transition.readStaleCheckedAt();
       return (
-        payload.agents?.some(
-          (agent) =>
-            agent.name === AGENT_NAME && agent.host_setup?.checked_at === STALE_SETUP_CHECKED_AT,
-        ) ?? false
+        Boolean(expectedStaleAt) &&
+        (payload.agents?.some(
+          (agent) => agent.name === AGENT_NAME && agent.host_setup?.checked_at === expectedStaleAt,
+        ) ??
+          false)
       );
     },
   });

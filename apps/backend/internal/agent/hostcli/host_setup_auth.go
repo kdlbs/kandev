@@ -177,21 +177,28 @@ func readCodexAuthEvidence(proc Process) AuthEvidence {
 
 func parseCodexAccountRead(response json.RawMessage) AuthEvidence {
 	var result struct {
-		Account *struct {
-			Type string `json:"type"`
-		} `json:"account"`
-		RequiresOpenAIAuth *bool `json:"requiresOpenaiAuth"`
+		Account            json.RawMessage `json:"account"`
+		RequiresOpenAIAuth *bool           `json:"requiresOpenaiAuth"`
 	}
 	if err := json.Unmarshal(response, &result); err != nil || result.RequiresOpenAIAuth == nil {
 		return authEvidence(AuthStateUnknown, authReasonMalformedResponse)
 	}
-	if result.Account == nil {
+	if len(result.Account) == 0 {
+		return authEvidence(AuthStateUnknown, authReasonUnsupportedContext)
+	}
+	if strings.TrimSpace(string(result.Account)) == "null" {
 		if *result.RequiresOpenAIAuth {
 			return authEvidence(AuthStateSignedOut, authReasonNotSignedIn)
 		}
 		return authEvidence(AuthStateUnknown, authReasonUnsupportedContext)
 	}
-	if result.Account.Type == "chatgpt" {
+	var account struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(result.Account, &account); err != nil {
+		return authEvidence(AuthStateUnknown, authReasonMalformedResponse)
+	}
+	if account.Type == "chatgpt" {
 		return authEvidence(AuthStateSignedIn, authReasonVerified)
 	}
 	return authEvidence(AuthStateUnknown, authReasonUnsupportedContext)

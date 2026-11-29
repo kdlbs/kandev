@@ -75,11 +75,14 @@ export async function enqueueAgentInstall(
   upsertInstallJob: (job: InstallJob) => void,
   getCurrentJob?: () => InstallJob | undefined,
 ): Promise<void> {
+  const previousJobId = getCurrentJob?.()?.job_id;
   try {
     const job = await installAgent(name);
     if (installSnapshotIsCurrent(job, getCurrentJob?.())) upsertInstallJob(job);
   } catch (error) {
     if (isHandledApiError(error)) return;
+    const currentJob = getCurrentJob?.();
+    if (currentJob && currentJob.job_id !== previousJobId) return;
     upsertInstallJob({
       job_id: `local-error-${name}`,
       agent_name: name,
@@ -155,7 +158,9 @@ export function useAgentSetup(onRefresh: () => Promise<unknown>) {
             requestRuntimeRevision,
             currentRuntimeRevision,
             snapshot.host_setup?.runtime_revision,
-          )
+          ) ||
+          (snapshot.host_setup &&
+            hasNewerHostSetup(currentHostSetup(store, name), snapshot.host_setup))
         ) {
           clearCheckIfCurrent(name, setChecks);
           return snapshot.host_setup;

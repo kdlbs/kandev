@@ -672,7 +672,7 @@
   "antigravityStandaloneSignInHint": "请在 Kandev 主机上登录独立 ACP 服务器。它的凭据与 Antigravity CLI 分开保存。",
   "checkSignIn": "检查登录状态",
   "hostSetupReady": "已在 Kandev 服务器上就绪",
-  "hostSetupSignInRequired": "需要登录 Kandev 服务器",
+  "hostSetupSignInRequired": "需要在 Kandev 服务器上登录",
   "hostSetupUnverified": "无法验证登录状态",
   "taskHostSetupPrompt": "智能体设置：{{name}}",
   "hostSetupChecking": "正在检查登录状态…",

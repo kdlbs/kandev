@@ -24,6 +24,8 @@ func TestCodexAppServerSetupAuth(t *testing.T) {
 	}{
 		{name: "ChatGPT account requiring OpenAI auth", result: `{"account":{"type":"chatgpt","email":"private@example.test","planType":"plus"},"requiresOpenaiAuth":true}`, wantState: ProbeSetupAuthSignedIn},
 		{name: "requires sign-in", result: `{"account":null,"requiresOpenaiAuth":true}`, wantState: ProbeSetupAuthSignedOut},
+		{name: "missing account", result: `{"requiresOpenaiAuth":true}`, wantState: ProbeSetupAuthUnknown},
+		{name: "missing account without requirement", result: `{"requiresOpenaiAuth":false}`, wantState: ProbeSetupAuthUnknown},
 		{name: "API key account", result: `{"account":{"type":"apiKey"},"requiresOpenaiAuth":false}`, wantState: ProbeSetupAuthUnknown},
 		{name: "ChatGPT account does not require OpenAI auth", result: `{"account":{"type":"chatgpt"},"requiresOpenaiAuth":false}`, wantState: ProbeSetupAuthSignedIn},
 		{name: "malformed account", result: `{"account":null}`, wantState: ProbeSetupAuthUnknown},

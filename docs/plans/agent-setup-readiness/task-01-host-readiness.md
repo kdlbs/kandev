@@ -51,7 +51,7 @@ executable discovery.
 ## Verification
 
 ```bash
-(cd apps/backend && go test -trimpath -count=1 ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver)
+(cd apps/backend && go test -trimpath -count=1 ./internal/agent/agents ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver)
 git diff --check
 ```
 
@@ -104,7 +104,10 @@ refreshes and broadcasts the updated capability snapshot.
 Verification passed:
 
 ```bash
-(cd apps/backend && go test -trimpath -count=1 ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver)
-bash scripts/lint-go-changed <changed Go files>
+(cd apps/backend && go test -trimpath -count=1 ./internal/agent/agents ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver)
+bash scripts/lint-go-changed $(git diff --name-only --diff-filter=ACMRT origin/main...HEAD -- '*.go')
 git diff --check
 ```
+
+All listed packages passed, including `internal/agent/agents`. The changed-file
+Go lint reported `0 issues.`

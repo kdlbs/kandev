@@ -118,10 +118,18 @@ describe("matchesTaskHostSetupContext", () => {
     expect(
       matchesTaskHostSetupContext(args({ profile: { envVars: [{ key: "CLAUDE_CONFIG_DIR" }] } })),
     ).toBe(false);
+    expect(
+      matchesTaskHostSetupContext(
+        args({ profile: { envVars: [{ key: "CLAUDE_CODE_OAUTH_TOKEN" }] } }),
+      ),
+    ).toBe(false);
   });
 
   it("rejects executor credential overrides and incomplete host evidence", () => {
     expect(matchesTaskHostSetupContext(args({ executorEnvVars: [{ key: "HOME" }] }))).toBe(false);
+    expect(
+      matchesTaskHostSetupContext(args({ executorEnvVars: [{ key: "CLAUDE_CODE_OAUTH_TOKEN" }] })),
+    ).toBe(false);
     expect(matchesTaskHostSetupContext(args({ available: false }))).toBe(false);
     expect(matchesTaskHostSetupContext(args({ setupState: "unverified" }))).toBe(true);
   });
@@ -149,6 +157,17 @@ describe("matchesTaskHostSetupContext", () => {
       matchesTaskHostSetupContext(
         args({
           selectedRepositories: [{ repositoryId: "repo-missing" }],
+          includeSelectedRepository: false,
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects host readiness for an unmatched local path", () => {
+    expect(
+      matchesTaskHostSetupContext(
+        args({
+          selectedRepositories: [{ localPath: "/work/repo/" }],
           includeSelectedRepository: false,
         }),
       ),

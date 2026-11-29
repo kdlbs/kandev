@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
 import { useAppStore } from "@/components/state-provider";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useAgentSetup } from "@/hooks/domains/settings/use-agent-setup";
-import { listAvailableAgents } from "@/lib/api";
+import { useRefreshAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
 import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import { matchesTaskHostSetupContext } from "@/lib/task-host-setup-context";
 
@@ -26,15 +26,11 @@ export function TaskCreateDialogAgentHostSetup({
   const configuredAgents = useAppStore((state) => state.settingsAgents.items);
   const executors = useAppStore((state) => state.executors.items);
   const availableAgents = useAppStore((state) => state.availableAgents.items);
-  const setAvailableAgents = useAppStore((state) => state.setAvailableAgents);
   const canManage = useIsAdmin();
   const selectedProfile = profiles.find((profile) => profile.id === agentProfileId);
   const agentName = selectedProfile?.agent_name;
 
-  const refreshHostSetup = useCallback(async () => {
-    const response = await listAvailableAgents({ cache: "no-store" });
-    setAvailableAgents(response.agents, response.tools ?? []);
-  }, [setAvailableAgents]);
+  const refreshHostSetup = useRefreshAvailableAgents();
   const setup = useAgentSetup(refreshHostSetup);
 
   const matchesHost = useMemo(

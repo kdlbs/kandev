@@ -321,7 +321,7 @@ func (m *Manager) hostSetupRuntimeRevision(
 			command = config.Command.Args()
 		}
 	}
-	runtimeInfo, _ := json.Marshal(caps.RuntimeInfo)
+	runtimeInfo, _ := json.Marshal(stableRuntimeInfo(caps.RuntimeInfo))
 	environment := make(map[string]string)
 	runtimeEnv := agents.RuntimeEnvFor(ia)
 	for _, key := range hostSetupCredentialEnvKeys(agentType) {
@@ -354,4 +354,15 @@ func (m *Manager) hostSetupRuntimeRevision(
 	mac := hmac.New(sha256.New, m.profileKey)
 	_, _ = mac.Write(input)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:18])
+}
+
+// stableRuntimeInfo drops the observation timestamp so an ordinary recheck of
+// the same runtime keeps the same setup revision.
+func stableRuntimeInfo(info *agents.RuntimeInfo) any {
+	if info == nil {
+		return nil
+	}
+	stable := *info
+	stable.ObservedAt = time.Time{}
+	return stable
 }

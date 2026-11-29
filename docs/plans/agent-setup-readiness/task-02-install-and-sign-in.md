@@ -88,10 +88,10 @@ These regions implement AC-AGENTS-SETUP-READINESS-001.1–.6.
 (cd apps/web && pnpm exec vitest run components/settings/agent-login-dialog.test.tsx components/settings/installed-agent-card.test.tsx hooks/domains/settings/use-agent-setup.test.tsx)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run i18n:check)
-(cd apps/web && pnpm e2e:run --project agent-setup-readiness --no-build)
-(cd apps/web && pnpm e2e:run --project chromium --no-build e2e/tests/settings/onboarding-agent-setup.spec.ts e2e/tests/settings/agent-install-streaming.spec.ts e2e/tests/settings/agent-login-pty.spec.ts)
-(cd apps/web && pnpm e2e:run --project mobile-agent-setup-readiness --no-build)
-(cd apps/web && pnpm e2e:run --project mobile-chrome --no-build e2e/tests/office/mobile-onboarding-dialog.spec.ts)
+(cd apps/web && pnpm e2e:run --project agent-setup-readiness)
+(cd apps/web && pnpm e2e:run --project chromium e2e/tests/settings/onboarding-agent-setup.spec.ts e2e/tests/settings/agent-install-streaming.spec.ts e2e/tests/settings/agent-login-pty.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-agent-setup-readiness)
+(cd apps/web && pnpm e2e:run --project mobile-chrome e2e/tests/office/mobile-onboarding-dialog.spec.ts)
 git diff --check
 ```
 
@@ -139,7 +139,7 @@ focused phone terminal flow. The desktop tour retains its draft and save
 behavior, and the task form can reopen setup without losing its draft.
 
 Verification passed: frontend production-style E2E build, typecheck, lint,
-i18n check; desktop setup/task E2E (2 tests), phone setup/task E2E (2 tests),
+i18n check; desktop setup/task E2E (4 tests), phone setup/task E2E (3 tests),
 existing desktop onboarding/install/PTY E2E (14 tests), and phone onboarding
 E2E (1 test). Related focused component and hook tests are recorded in the
 plan verification summary.
