@@ -203,23 +203,28 @@ Run these work orders sequentially. Each uses the result of the previous one.
 
 ## Verification results
 
-Implementation and static-review remediation are complete. The review fixes
-cover host PTY authorization, first-party sign-in evidence, install-to-check
-handoff, stale probe results, task credential scope, and isolated browser-test
+Implementation, static-review remediation, and current-head review remediation
+are complete. The fixes cover host PTY authorization on every session route,
+first-party and account-presence-aware sign-in evidence, stable host setup
+revisions with epoch-fenced publication, install-to-check handoff, stale probe
+and refresh results, task credential scope, and isolated browser-test
 discovery. Public setup guidance was updated in `docs/public/`.
 
 Verification passed:
 
-- Backend focused tests passed for six packages; race tests passed for
-  `hostutility` and `loginpty`. The backend build and changed-file Go lint
+- Backend focused tests passed for six packages, including `internal/agent/agents`;
+  race tests passed for `hostutility` and `loginpty`. The backend build and
+  changed-file Go lint passed with `0 issues.`
+- Ten focused frontend test files passed (96 tests), including new PTY
+  completion, onboarding refresh identity, install failure, stale snapshot,
+  OAuth-token scope, unmatched local path, and no-repository selection cases.
+  Typecheck, lint, and localization checks passed. The production web build
   passed.
-- Eight focused frontend test files passed (126 tests). Typecheck, lint, and
-  localization checks passed. The production web build passed.
-- Seven desktop and phone setup/task E2E tests passed, including delayed
-  post-install readiness. Fifteen existing desktop setup/install/login and
-  recovery tests and two mobile onboarding/recovery tests passed.
+- Twenty-four desktop and phone E2E tests passed: four desktop setup/task,
+  three phone setup/task, fourteen existing desktop setup/install/PTY, one
+  phone onboarding, and one desktop plus one phone authentication recovery.
 - Normal E2E shard planning included both isolated agent setup projects.
-  Public docs tests passed (63 tests), all 56 published docs validated, and
+  Public docs tests passed (66 tests), all 56 published docs validated, and
   specification validation passed for all 2,120 files.
 - `git diff --check` passed.
 

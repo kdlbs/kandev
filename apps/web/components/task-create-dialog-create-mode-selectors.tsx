@@ -60,7 +60,7 @@ export function CreateModeSelectors(props: CreateModeSelectorsProps) {
       executorProfileName={props.executorProfileName}
       runnerEditable={props.runnerEditable}
       runnerIneligibleReason={props.runnerIneligibleReason}
-      selectedRepositories={props.fs.repositories}
+      selectedRepositories={props.fs.noRepository ? [] : props.fs.repositories}
       repositories={props.repositories}
       AgentSelectorComponent={AgentSelector}
       ExecutorProfileSelectorComponent={ExecutorProfileSelector}

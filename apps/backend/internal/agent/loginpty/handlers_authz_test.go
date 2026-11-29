@@ -89,6 +89,48 @@ func TestHostPTYStartAllowsTrustedSingleUser(t *testing.T) {
 	}
 }
 
+func TestHostPTYSessionRoutesRequireOrgConfigManage(t *testing.T) {
+	mgr := newTestManager(t, nil)
+	t.Cleanup(func() { _ = mgr.StopAll() })
+	router := newPTYAuthorizationRouter(t, mgr, authn.Identity{
+		UserID: "org-member",
+		OrgID:  "org-a",
+		Role:   authn.RoleMember,
+	})
+
+	const sessionID = "00000000-0000-0000-0000-000000000000"
+	for _, tc := range []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{name: "stop", method: http.MethodPost, path: "/api/v1/agent-login/sessions/" + sessionID + "/stop"},
+		{name: "resize", method: http.MethodPost, path: "/api/v1/agent-login/sessions/" + sessionID + "/resize", body: `{"cols":80,"rows":24}`},
+		{name: "status", method: http.MethodGet, path: "/api/v1/agent-login/sessions/" + sessionID + "/status"},
+		{name: "stream", method: http.MethodGet, path: "/api/v1/agent-login/sessions/" + sessionID + "/stream"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(tc.body))
+			if tc.body != "" {
+				request.Header.Set("Content-Type", "application/json")
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusForbidden, response.Body.String())
+			}
+			var body map[string]string
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode authorization response: %v", err)
+			}
+			if body["scope"] != "org.config.manage" {
+				t.Fatalf("denied scope = %q, want org.config.manage", body["scope"])
+			}
+		})
+	}
+}
+
 func newPTYAuthorizationRouter(t *testing.T, mgr *Manager, identity authn.Identity) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)

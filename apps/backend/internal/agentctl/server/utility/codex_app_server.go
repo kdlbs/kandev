@@ -197,7 +197,10 @@ func (e *CodexAppServerInferenceExecutor) Probe(ctx context.Context, req *ProbeR
 func readCodexSetupAuth(ctx context.Context, client *protocol.Client) *ProbeSetupAuth {
 	checkCtx, cancel := context.WithTimeout(ctx, codexSetupAuthTimeout)
 	defer cancel()
-	var response protocol.AccountReadResponse
+	var response struct {
+		Account            json.RawMessage `json:"account"`
+		RequiresOpenAIAuth *bool           `json:"requiresOpenaiAuth"`
+	}
 	err := client.Call(checkCtx, protocol.MethodAccountRead, protocol.AccountReadParams{RefreshToken: false}, &response)
 	if err != nil {
 		return codexSetupAuthFailure(checkCtx, err)
@@ -205,13 +208,20 @@ func readCodexSetupAuth(ctx context.Context, client *protocol.Client) *ProbeSetu
 	if response.RequiresOpenAIAuth == nil {
 		return setupAuthEvidence(ProbeSetupAuthUnknown, "malformed_response")
 	}
-	if response.Account == nil {
+	if len(response.Account) == 0 {
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
+	}
+	if strings.TrimSpace(string(response.Account)) == "null" {
 		if *response.RequiresOpenAIAuth {
 			return setupAuthEvidence(ProbeSetupAuthSignedOut, "not_signed_in")
 		}
 		return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
 	}
-	if response.Account.Type == "chatgpt" {
+	var account protocol.Account
+	if err := json.Unmarshal(response.Account, &account); err != nil {
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "malformed_response")
+	}
+	if account.Type == "chatgpt" {
 		return setupAuthEvidence(ProbeSetupAuthSignedIn, "verified")
 	}
 	return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")

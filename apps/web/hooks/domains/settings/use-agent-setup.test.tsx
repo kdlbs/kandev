@@ -161,6 +161,36 @@ describe("useAgentSetup", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a server install job when the enqueue response fails", async () => {
+    listInstallJobs.mockResolvedValue({ jobs: [] });
+    let rejectInstall!: (error: Error) => void;
+    installAgent.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectInstall = reject;
+      }),
+    );
+    const { result, getStore } = renderAgentSetup(vi.fn(async () => {}));
+
+    let installing!: Promise<void>;
+    act(() => {
+      installing = result.current.install(AGENT);
+    });
+    const serverJob = installJob({ job_id: "server-job", status: "running" });
+    act(() => {
+      getStore().getState().upsertInstallJob(serverJob);
+    });
+
+    await act(async () => {
+      rejectInstall(new Error("network unavailable"));
+      await installing;
+    });
+
+    expect(result.current.installJobs[AGENT]).toMatchObject({
+      job_id: "server-job",
+      status: "running",
+    });
+  });
+
   it("refreshes the agent lists after a successful install", async () => {
     listInstallJobs.mockResolvedValue({ jobs: [] });
     installAgent.mockResolvedValue(installJob({ status: "queued", output: "" }));
@@ -354,5 +384,48 @@ describe("useAgentSetup newer snapshot", () => {
 
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(rendered.result.current.checks[AGENT]).toBeUndefined();
+  });
+
+  it("rejects an in-flight result older than the current host snapshot", async () => {
+    listInstallJobs.mockResolvedValue({ jobs: [] });
+    const { result, getStore } = renderAgentSetup(vi.fn(async () => {}));
+    const handlers = registerAgentsHandlers(getStore());
+    const publishAvailable = (checkedAt: string) => {
+      handlers[AVAILABLE_UPDATED]!({
+        type: "notification",
+        action: AVAILABLE_UPDATED,
+        payload: {
+          agents: [
+            availableAgent(
+              {
+                state: "sign_in_required",
+                reason_code: "not_signed_in",
+                scope: "kandev_server",
+                runtime_revision: RUNTIME_ONE,
+                checked_at: checkedAt,
+              },
+              checkedAt,
+            ),
+          ],
+        },
+      });
+    };
+    publishAvailable(CHECKED_AT);
+    let resolveProbe!: (snapshot: AgentCapabilitiesSnapshot) => void;
+    probeAgentCapabilities.mockReturnValueOnce(new Promise((resolve) => (resolveProbe = resolve)));
+
+    let check!: Promise<unknown>;
+    act(() => {
+      check = result.current.checkSignIn(AGENT);
+    });
+    act(() => {
+      publishAvailable("2026-11-01T00:01:00.000Z");
+    });
+    await act(async () => {
+      resolveProbe(capability("ready", { runtime_revision: RUNTIME_ONE }));
+      await check;
+    });
+
+    expect(result.current.checks[AGENT]).toBeUndefined();
   });
 });

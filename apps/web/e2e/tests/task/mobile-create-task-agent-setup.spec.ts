@@ -56,7 +56,13 @@ test.describe("task host setup on mobile", () => {
       expect(bounds).not.toBeNull();
       expect(bounds!.height).toBeGreaterThanOrEqual(44);
 
+      const probeResponse = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/agent-capabilities/claude-acp/probe") &&
+          response.request().method() === "POST",
+      );
       await check.tap();
+      expect((await probeResponse).ok()).toBe(true);
       await expect(status).toContainText("Ready on Kandev server");
       await expect(dialog.getByTestId("task-title-input")).toHaveValue("Mobile task setup draft");
       await expect(dialog.getByTestId("task-description-input")).toContainText(

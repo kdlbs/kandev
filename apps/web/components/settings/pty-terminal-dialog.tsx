@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconLoader2 } from "@tabler/icons-react";
 import {
@@ -99,6 +99,11 @@ function PtySessionView({
       />
       <SessionStatus {...state} />
       <DialogFooter className={presentation === "quick" ? "shrink-0" : undefined}>
+        {isDonePending && (
+          <span role="status" className="sr-only">
+            {t("agents:hostSetupChecking")}
+          </span>
+        )}
         <Button
           type="button"
           onClick={onDone}
@@ -106,7 +111,9 @@ function PtySessionView({
           className="cursor-pointer [@media(pointer:coarse)]:min-h-12 [@media(max-width:767px)]:min-h-12"
           data-testid={`${testIdPrefix ?? "pty"}-done`}
         >
-          {isDonePending && <IconLoader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {isDonePending && (
+            <IconLoader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+          )}
           {doneLabel ?? t("agents:done")}
         </Button>
       </DialogFooter>
@@ -129,15 +136,21 @@ export function PtyTerminalDialog({
   command,
   presentation = "standard",
 }: Props) {
-  const [isDonePending, setIsDonePending] = useState(false);
+  const [pendingEpoch, setPendingEpoch] = useState<number | null>(null);
+  const openEpochRef = useRef(0);
+  useEffect(() => {
+    openEpochRef.current += 1;
+  }, [open]);
+  const isDonePending = pendingEpoch === openEpochRef.current;
   const handleDone = async () => {
     if (isDonePending) return;
-    setIsDonePending(true);
+    const epoch = openEpochRef.current;
+    setPendingEpoch(epoch);
     try {
       await onDone?.();
-      onOpenChange(false);
+      if (openEpochRef.current === epoch) onOpenChange(false);
     } finally {
-      setIsDonePending(false);
+      setPendingEpoch((current) => (current === epoch ? null : current));
     }
   };
   const cmdLine = command && command.length > 0 ? command.join(" ") : null;

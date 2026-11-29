@@ -81,10 +81,14 @@ func TestHostSetupReadiness(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", binDir)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	t.Setenv("CODEX_HOME", "")
-	t.Setenv("CODEX_PATH", "")
-	t.Setenv("OPENAI_BASE_URL", "")
+	for _, key := range []string{
+		"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
+		"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
+		"CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CODEX_HOME",
+		"CODEX_PATH", "OPENAI_API_KEY", "OPENAI_BASE_URL",
+	} {
+		t.Setenv(key, "")
+	}
 
 	t.Run("Claude first-party sign-in", func(t *testing.T) {
 		runner := &hostSetupTestRunner{output: `{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}`}
@@ -239,5 +243,30 @@ func TestHostSetupRuntimeRevisionChangesWithCredentialContext(t *testing.T) {
 	second := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
 	if first == second || strings.Contains(first, "/home/user") || strings.Contains(second, "/home/other") {
 		t.Fatalf("revisions must change opaquely: first=%q second=%q", first, second)
+	}
+}
+
+func TestHostSetupRuntimeRevisionIgnoresObservationTime(t *testing.T) {
+	manager := &Manager{profileKey: []byte("revision-key")}
+	ia := agents.NewClaudeACP()
+	caps := AgentCapabilities{
+		AgentType: "claude-acp",
+		Status:    StatusOK,
+		RuntimeInfo: &agents.RuntimeInfo{
+			Scope:      "host",
+			ObservedAt: time.Unix(1, 0),
+			Components: []agents.RuntimeComponent{{Role: "provider", Name: "Claude Code"}},
+		},
+	}
+	first := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
+	caps.RuntimeInfo.ObservedAt = time.Unix(2, 0)
+	second := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
+	if first != second {
+		t.Fatalf("observation time changed setup revision: first=%q second=%q", first, second)
+	}
+	caps.RuntimeInfo.Components[0].EffectiveVersion = "2.1.1"
+	third := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
+	if third == second {
+		t.Fatal("stable runtime component change did not change setup revision")
 	}
 }

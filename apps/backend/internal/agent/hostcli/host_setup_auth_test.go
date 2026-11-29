@@ -63,6 +63,8 @@ func TestHostSetupAuthEvidence(t *testing.T) {
 		}{
 			{name: "ChatGPT account requiring OpenAI auth", result: `{"account":{"type":"chatgpt","email":"private@example.test","planType":"plus"},"requiresOpenaiAuth":true}`, want: AuthStateSignedIn},
 			{name: "requires sign in", result: `{"account":null,"requiresOpenaiAuth":true}`, want: AuthStateSignedOut},
+			{name: "missing account", result: `{"requiresOpenaiAuth":true}`, want: AuthStateUnknown},
+			{name: "missing account without requirement", result: `{"requiresOpenaiAuth":false}`, want: AuthStateUnknown},
 			{name: "API key account", result: `{"account":{"type":"apiKey"},"requiresOpenaiAuth":false}`, want: AuthStateUnknown},
 			{name: "ChatGPT account does not require OpenAI auth", result: `{"account":{"type":"chatgpt"},"requiresOpenaiAuth":false}`, want: AuthStateSignedIn},
 			{name: "missing auth requirement", result: `{"account":null}`, want: AuthStateUnknown},
