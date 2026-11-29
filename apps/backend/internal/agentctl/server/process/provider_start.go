@@ -24,6 +24,9 @@ func (m *Manager) startGeneration(
 ) (uint64, error) {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
+	if m.credentialImport {
+		return 0, errors.New("OpenCode credential import is in progress")
+	}
 	release, err := m.admitStart()
 	if err != nil {
 		return 0, err
@@ -66,6 +69,7 @@ func (m *Manager) startGeneration(
 		m.renewWorkspaceTrackersForStart(ctx)
 	}
 
+	m.refreshAntigravityMCPInventory()
 	m.logger.Info("starting agent process",
 		zap.String("protocol", string(m.cfg.Protocol)),
 		zap.Strings("args", m.cfg.AgentArgs),

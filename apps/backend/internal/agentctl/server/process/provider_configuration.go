@@ -1,7 +1,9 @@
 package process
 
 import (
+	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/common/opencode"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/types"
@@ -9,7 +11,7 @@ import (
 	"go.uber.org/zap"
 )
 
-func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, wrapper ...launchwrapper.Spec) error {
+func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
 	providerRelease, err := m.BeginProviderOperation("")
 	if err != nil {
 		return err
@@ -17,11 +19,14 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 	defer providerRelease()
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
-	return m.configureLocked(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, replaceEnv, delivery, installContext, wrapper...)
+	return m.configureLocked(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper...)
 }
 
-func (m *Manager) configureLocked(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, wrapper ...launchwrapper.Spec) error {
-	if m.Status() == StatusRunning || m.Status() == StatusStarting {
+func (m *Manager) configureLocked(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+	if m.credentialImport {
+		return errors.New("OpenCode credential import is in progress")
+	}
+	if m.commandActive() {
 		return ErrConfigureWhileRunning
 	}
 
@@ -61,6 +66,8 @@ func (m *Manager) configureLocked(command string, agentArgs []string, agentArgsP
 	m.cfg.AgentCommand = command
 	m.cfg.AgentCommandConfigured = true
 	m.cfg.AgentArgs = args
+	m.cfg.OpenCodeRuntime = runtime
+	m.cfg.PreferACPV2 = preferACPV2
 	m.cfg.LaunchWrapper = launchwrapper.Profile(spec.Argv)
 	m.cfg.LaunchWrapperRequired = !spec.IsZero()
 	m.cfg.ProjectMCPDelivery = acceptedDelivery

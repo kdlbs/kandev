@@ -2,7 +2,6 @@ package process
 
 import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"go.uber.org/zap"
 )
 
 // A settled replacement has no admitted turn. Its process failures belong to
@@ -21,10 +20,5 @@ func (m *Manager) publishProviderExitError(event adapter.AgentEvent) {
 	if m.suppressProviderReplacementTerminal(event) {
 		return
 	}
-	m.recordTerminalOutcome(&event)
-	if persisted, err := m.persistDeliveryEvent(event); err != nil {
-		m.logger.Error("failed to commit durable exit error event", zap.Error(err))
-	} else {
-		m.sendUpdateBlockingRecorded(persisted)
-	}
+	m.publishProcessExitError(event)
 }

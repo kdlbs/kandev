@@ -44,6 +44,7 @@ Kandev host, which retain their own plugin-system ownership.
 
 ### Requirements
 
+- [Rich diff preview](requirements/rich-diff-preview.md)
 - [Agent Resume and Runtime Recovery](requirements/agent-resume-runtime-recovery.md)
 - [Agent Rich Output](requirements/agent-rich-output.md)
 - [Agent Stall Recovery](requirements/agent-stall-recovery.md)
@@ -54,6 +55,7 @@ Kandev host, which retain their own plugin-system ownership.
 - [Dynamic Agent Routing Rollout Blockers](requirements/dynamic-agent-routing-rollout-blockers.md)
 - [Dynamic Agent Routing](requirements/dynamic-agent-routing.md)
 - [Dynamic Provider Model Options](requirements/dynamic-provider-options.md)
+- [Session configuration feedback](requirements/session-configuration-feedback.md)
 - [External Agent Permission Resolution](requirements/external-permission-resolution.md)
 - [Agent Git permission boundary](requirements/git-operations-permission-boundary.md)
 - [Agent Creation Governance](requirements/governance.md)
@@ -87,6 +89,7 @@ Kandev host, which retain their own plugin-system ownership.
 
 ### System design
 
+- [Rich diff preview](system-design/rich-diff-preview.md)
 - [Agent Resume and Runtime Recovery](system-design/agent-resume-runtime-recovery.md)
 - [Google Antigravity ACP Agent](system-design/antigravity-acp-agent.md)
 - [Agent Install Detection Bounds](system-design/agent-install-detection-bounds.md)
@@ -95,6 +98,7 @@ Kandev host, which retain their own plugin-system ownership.
 - [Injected Skill Naming Migration](system-design/injected-skill-naming-migration.md)
 - [Dynamic Agent Routing System Design Part 1](system-design/dynamic-agent-routing-01.md)
 - [Dynamic Agent Routing System Design Part 2](system-design/dynamic-agent-routing-02.md)
+- [Session configuration feedback](system-design/session-configuration-feedback.md)
 - [Agent Profile Recent Use](system-design/profile-recent-use.md)
 - [No Silent Model Fallback System Design Part 1](system-design/no-silent-model-fallback-01.md)
 - [No Silent Model Fallback System Design Part 2](system-design/no-silent-model-fallback-02.md)
