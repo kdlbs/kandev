@@ -820,6 +820,22 @@ func (m *mockRepository) SetSessionMetadataKey(ctx context.Context, sessionID, k
 	}
 	return nil
 }
+func (m *mockRepository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	_ context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	expectedUpdatedAt time.Time,
+	metadata map[string]interface{},
+) (bool, error) {
+	session := m.sessions[sessionID]
+	if session == nil || session.ExecutionProfileID != owner.ExecutionProfileID ||
+		session.RouteGeneration != owner.RouteGeneration || !session.UpdatedAt.Equal(expectedUpdatedAt) {
+		return false, nil
+	}
+	session.Metadata = metadata
+	session.UpdatedAt = time.Now().UTC()
+	return true, nil
+}
 func (m *mockRepository) SetSessionACPSessionID(_ context.Context, _ string, _ string) (bool, error) {
 	return false, nil
 }

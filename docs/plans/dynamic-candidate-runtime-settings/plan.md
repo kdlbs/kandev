@@ -26,12 +26,12 @@ candidate switch while keeping explicit user choices.
 In scope: the orchestrator's automatic candidate switch
 (`persistDynamicLaunchDecision`), the two launch-resolution projections in
 `dynamic_launch.go` and `task_operations.go`, the manual route action selection
-in `backendapp/dynamic_routing.go`, and the mode/model event staleness check.
+in `backendapp/dynamic_routing.go`, the mode/model event staleness check, and
+route-guarded persistence for live mode, model, and ACP option updates in the
+task handlers, service, and SQLite repository.
 
-Excluded: mapping modes between providers, profile defaults, explicit
-`runtime_config_overrides` other than a mode chosen for a different agent
-(Task 02), ACP model selector snapshots, and repair of sessions that already
-failed before this change.
+Excluded: mapping modes between providers, profile defaults, ACP model selector
+snapshots, and repair of sessions that already failed before this change.
 
 ## Technical approach
 
@@ -44,6 +44,11 @@ the projection with `UpdateTaskSessionIfCurrentSnapshot` under the session
 settings lock. A changed revision returns a stale result instead of overwriting
 newer state. Settings events carry their execution profile and are stale once
 it differs from the session's current concrete profile.
+Runtime-setting HTTP handlers capture the concrete profile and route generation
+before applying a live change. The service merges the setting into current
+metadata and uses a conditional SQLite update that checks the route owner and
+captured row revision. Mode metadata and its explicit override are committed in
+one write.
 
 ## Work orders
 
@@ -52,8 +57,8 @@ it differs from the session's current concrete profile.
 
 ## Changed-path coverage
 
-The work order owns the orchestrator and backendapp files above, the new
-regression test file, the extended
+The work order owns the orchestrator, backendapp, and task runtime-configuration
+files above, the new and extended regression tests, the extended
 `docs/specs/agents/requirements/dynamic-agent-routing.md` acceptance criterion,
 and the updated `dynamic-agent-routing-01.md` design.
 
@@ -77,6 +82,13 @@ Task 02 adds
   override fields;
 - a same-agent switch keeps the override mode;
 - an unreadable agent counts as a different agent.
+
+Task 02 also verifies that a delayed runtime-setting request from the previous
+route cannot restore its mode, model, or ACP options. The SQLite-backed service
+test checks all three setters against a switched route, and the HTTP handler
+test blocks a live mode response until after the route changes. The manual
+route-action test checks the selected workflow mode before the successor
+launch.
 
 ## Risks
 

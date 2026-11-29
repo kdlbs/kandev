@@ -35,6 +35,21 @@ const (
 	turnEventMetadataKey = "metadata"
 )
 
+var (
+	ErrSessionRuntimeConfigRouteChanged = errors.New("session route changed while applying runtime configuration")
+	ErrSessionRuntimeConfigChanged      = errors.New("session runtime configuration changed while applying the update")
+)
+
+type sessionRuntimeConfigRouteWriter interface {
+	UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+		context.Context,
+		string,
+		models.SessionRuntimeConfigOwner,
+		time.Time,
+		map[string]interface{},
+	) (bool, error)
+}
+
 // StartTurn creates a new turn for a session and publishes the turn.started event.
 // Returns the created turn.
 func (s *Service) StartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
@@ -1473,12 +1488,16 @@ func taskRepositoryPRNumber(metadata map[string]interface{}) int {
 	return 0
 }
 
-// PersistSessionRuntimeModel records the session's selected ACP model.
-func (s *Service) PersistSessionRuntimeModel(ctx context.Context, sessionID, modelID string) error {
+// PersistSessionRuntimeModel records the selected ACP model for its route owner.
+func (s *Service) PersistSessionRuntimeModel(
+	ctx context.Context,
+	sessionID, modelID string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if modelID == "" {
 		return nil
 	}
-	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, func(cfg *models.SessionRuntimeConfig) {
+	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg *models.SessionRuntimeConfig) {
 		cfg.Model = modelID
 	}); err != nil {
 		return err
@@ -1486,25 +1505,31 @@ func (s *Service) PersistSessionRuntimeModel(ctx context.Context, sessionID, mod
 	return s.resetContextWindow(ctx, sessionID)
 }
 
-// PersistSessionRuntimeMode records the session's selected ACP permission mode.
-func (s *Service) PersistSessionRuntimeMode(ctx context.Context, sessionID, modeID string) error {
+// PersistSessionRuntimeMode records the selected ACP permission mode for its route owner.
+func (s *Service) PersistSessionRuntimeMode(
+	ctx context.Context,
+	sessionID, modeID string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if modeID == "" {
 		return nil
 	}
-	if err := s.sessions.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeySessionMode, modeID); err != nil {
-		return err
-	}
-	return s.updateSessionRuntimeConfigOverrides(ctx, sessionID, func(cfg *models.SessionRuntimeConfig) {
+	return s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(metadata map[string]interface{}, cfg *models.SessionRuntimeConfig) {
 		cfg.Mode = modeID
+		metadata[models.SessionMetaKeySessionMode] = modeID
 	})
 }
 
-// PersistSessionRuntimeConfigOption records a selected dynamic ACP config option.
-func (s *Service) PersistSessionRuntimeConfigOption(ctx context.Context, sessionID, configID, value string) error {
+// PersistSessionRuntimeConfigOption records an ACP option for its route owner.
+func (s *Service) PersistSessionRuntimeConfigOption(
+	ctx context.Context,
+	sessionID, configID, value string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if configID == "" {
 		return nil
 	}
-	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, func(cfg *models.SessionRuntimeConfig) {
+	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg *models.SessionRuntimeConfig) {
 		if cfg.ConfigOptions == nil {
 			cfg.ConfigOptions = make(map[string]string)
 		}
@@ -1521,23 +1546,52 @@ func (s *Service) PersistSessionRuntimeConfigOption(ctx context.Context, session
 	return nil
 }
 
-func (s *Service) updateSessionRuntimeConfigOverrides(ctx context.Context, sessionID string, mutate func(*models.SessionRuntimeConfig)) error {
+func (s *Service) updateSessionRuntimeConfigOverrides(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	mutate func(map[string]interface{}, *models.SessionRuntimeConfig),
+) error {
+	writer, ok := s.sessions.(sessionRuntimeConfigRouteWriter)
+	if !ok {
+		return errors.New("session repository does not support route-guarded runtime configuration updates")
+	}
 	s.runtimeOverridesMu.Lock()
 	defer s.runtimeOverridesMu.Unlock()
 
-	session, err := s.sessions.GetTaskSession(ctx, sessionID)
-	if err != nil {
-		return err
+	for attempt := 0; attempt < 3; attempt++ {
+		session, err := s.sessions.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		if session == nil {
+			return fmt.Errorf("agent session not found: %s", sessionID)
+		}
+		if session.ExecutionProfileID != owner.ExecutionProfileID || session.RouteGeneration != owner.RouteGeneration {
+			return ErrSessionRuntimeConfigRouteChanged
+		}
+		metadata := maps.Clone(session.Metadata)
+		if metadata == nil {
+			metadata = make(map[string]interface{})
+		}
+		cfg, _ := models.LoadSessionRuntimeConfigOverrides(metadata)
+		mutate(metadata, &cfg)
+		if cfg.IsZero() {
+			delete(metadata, models.SessionMetaKeyRuntimeConfigOverrides)
+		} else {
+			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = cfg
+		}
+		changed, err := writer.UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+			ctx, sessionID, owner, session.UpdatedAt, metadata,
+		)
+		if err != nil {
+			return err
+		}
+		if changed {
+			return nil
+		}
 	}
-	if session == nil {
-		return fmt.Errorf("agent session not found: %s", sessionID)
-	}
-	cfg, _ := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
-	mutate(&cfg)
-	if cfg.IsZero() {
-		return nil
-	}
-	return s.sessions.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyRuntimeConfigOverrides, cfg)
+	return ErrSessionRuntimeConfigChanged
 }
 
 func applyTaskEnvironmentToWorkspaceInfo(info *lifecycle.WorkspaceInfo, env *models.TaskEnvironment) {

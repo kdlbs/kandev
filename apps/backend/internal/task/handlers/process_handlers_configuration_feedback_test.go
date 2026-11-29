@@ -39,6 +39,16 @@ func (r *failingSessionMetadataRepo) SetSessionMetadataKey(
 	return r.err
 }
 
+func (r *failingSessionMetadataRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	context.Context,
+	string,
+	models.SessionRuntimeConfigOwner,
+	time.Time,
+	map[string]interface{},
+) (bool, error) {
+	return false, r.err
+}
+
 func TestSessionConfigurationPersistenceFailureDoesNotReportSaved(t *testing.T) {
 	log := processConfigurationTestLogger(t)
 	session := &models.TaskSession{ID: "session-config-failure", TaskID: "task-1", State: models.TaskSessionStateIdle}
