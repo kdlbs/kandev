@@ -2,6 +2,46 @@
 
 All notable changes to Kandev.
 
+## 0.105.0 - 2026-11-29
+
+### Features
+
+- add opt-in exec stream transport for runtimes without port-forward ([#5567](https://github.com/kdlbs/kandev/pull/5567)) by @ioseph-ai
+- support Windows remote hosts ([#5550](https://github.com/kdlbs/kandev/pull/5550)) by @yuanqiuye
+- add automation credential access controls ([#5551](https://github.com/kdlbs/kandev/pull/5551))
+- publish Windows agentctl remote helpers ([#5549](https://github.com/kdlbs/kandev/pull/5549)) by @yuanqiuye
+- zoom and resize diagrams within chat and plan frames ([#5553](https://github.com/kdlbs/kandev/pull/5553))
+- show sidebar flag notes and manage them from the task menu ([#5546](https://github.com/kdlbs/kandev/pull/5546))
+- review images in late answers and as declared pairs and singles ([#5534](https://github.com/kdlbs/kandev/pull/5534)) by @point-source
+- follow up on GitHub PR commits and review requests ([#5521](https://github.com/kdlbs/kandev/pull/5521)) by @point-source
+- preview rich output diffs side by side ([#5544](https://github.com/kdlbs/kandev/pull/5544))
+
+### Bug Fixes
+
+- streamline background work job inspection ([#5575](https://github.com/kdlbs/kandev/pull/5575))
+- clear supported recovery blocks on history continuation ([#5565](https://github.com/kdlbs/kandev/pull/5565)) ([#5573](https://github.com/kdlbs/kandev/pull/5573))
+- preserve built-in MCP bindings during recovery ([#5564](https://github.com/kdlbs/kandev/pull/5564)) by @SanderKnape
+- restore selected remote credentials on session resume ([#5558](https://github.com/kdlbs/kandev/pull/5558)) by @SanderKnape
+- restore plugin remote Git capture ([#5554](https://github.com/kdlbs/kandev/pull/5554)) ([#5566](https://github.com/kdlbs/kandev/pull/5566))
+- retry initial session after first-launch worktree failure ([#5557](https://github.com/kdlbs/kandev/pull/5557))
+- retain late MCP identity and refresh canvas guidance on resume ([#5560](https://github.com/kdlbs/kandev/pull/5560))
+- explain manual start for fork review tasks ([#5562](https://github.com/kdlbs/kandev/pull/5562))
+- track Cursor background subagents through completion ([#5561](https://github.com/kdlbs/kandev/pull/5561))
+- hide Copilot org-plugin status notices ([#5559](https://github.com/kdlbs/kandev/pull/5559))
+- bind standalone Kandev to loopback by default ([#5518](https://github.com/kdlbs/kandev/pull/5518))
+- keep toast controls usable in modal dialogs ([#5533](https://github.com/kdlbs/kandev/pull/5533)) ([#5543](https://github.com/kdlbs/kandev/pull/5543))
+- recover from Cursor prompt stream closure ([#5548](https://github.com/kdlbs/kandev/pull/5548))
+- harden npm SDK release recovery ([#5545](https://github.com/kdlbs/kandev/pull/5545))
+- clear the unread dot for tasks without an active agent ([#5535](https://github.com/kdlbs/kandev/pull/5535)) by @Fclem
+- explain messages queued at the session limit ([#5547](https://github.com/kdlbs/kandev/pull/5547))
+- recover missing managed OpenCode runtime ([#5542](https://github.com/kdlbs/kandev/pull/5542))
+- reconcile session options on model switch and resume ([#5520](https://github.com/kdlbs/kandev/pull/5520))
+- keep onboarding off focused task graphs ([#5540](https://github.com/kdlbs/kandev/pull/5540))
+
+### Refactoring
+
+- remove three circular imports ([#5538](https://github.com/kdlbs/kandev/pull/5538))
+
 ## 0.104.0 - 2026-11-26
 
 ### Features
