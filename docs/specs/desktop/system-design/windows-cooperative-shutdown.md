@@ -55,16 +55,17 @@ A parent sets the event for the exact child PID it still owns:
 launcher's `terminateManagedProcess`. Senders only open an existing event; they
 never create one. If the child has not registered the event, for example the
 `make` wrapper used by the development launcher, the parent keeps the existing
-`taskkill /T` request. Grace deadlines, second-signal handling, and forced tree
-cleanup are unchanged. Other platforms keep their existing signals.
+`taskkill /T` request. Grace deadlines and second-signal handling are
+unchanged. Other platforms keep their existing signals.
 
-After the child exits within grace, the launcher still runs `taskkill /F /T`
-for remaining descendants. The child is already reaped at that point, and
-`taskkill` reports the missing PID in the system language, which the English
-"not found" match cannot recognize. When forced cleanup fails, the launcher
-opens the PID with `SYNCHRONIZE`: an invalid PID or a signaled handle is a
-confirmed exit and is reported as already gone, so a cooperative stop stays
-graceful. A live or inaccessible process remains a failure.
+Before the launcher resumes a managed Windows child, it assigns that process
+to a kill-on-close Job Object. Descendants inherit the job, so the launcher can
+track the full tree after Windows reaps the root process. When the root exits
+or its grace period expires, the launcher terminates any remaining job members
+and waits until the job reports zero active processes. A root process handle
+alone does not prove that its descendants have exited. If job status or
+termination cannot be confirmed, shutdown reports failure. If job setup fails,
+the launcher terminates the still-suspended child and reports a start failure.
 
 ## Implementation plans
 

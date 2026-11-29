@@ -18,7 +18,9 @@ with `taskkill /T` without `/F`, which only posts a window-close message. A
 console-less child cannot receive it, so the request fails, the parent falls
 through to forced tree cleanup, and the backend exits without running its
 ordered teardown. One sequential work order delivers a cooperative stop request
-through the existing signal-driven teardown before any forced cleanup.
+through the existing signal-driven teardown before any forced cleanup. The
+launcher also owns each managed Windows process tree through a Job Object, so
+cleanup can confirm that descendants have exited after the root process ends.
 
 ## Scope
 
@@ -26,9 +28,12 @@ In scope: the new `apps/backend/internal/common/winproc/shutdown_*.go` event
 helpers, the launcher signal handler and Windows `terminateManagedProcess`, the
 backend startup signal controller, and the desktop shell's Windows
 `request_graceful_child_shutdown` with its new `windows_shutdown.rs` sender.
+The launcher starts managed Windows children suspended, assigns them to a
+kill-on-close Job Object, and waits for that job to become empty during cleanup.
 
 Excluded: grace deadlines, second-signal forced exit, Unix and macOS signaling,
-the development `make` wrapper path, and taskkill output localization.
+the development `make` wrapper's cooperative event path, and taskkill output
+localization.
 
 ## Technical approach
 
@@ -36,7 +41,10 @@ Follow [Windows cooperative backend stop](../../specs/desktop/system-design/wind
 Each receiver registers a per-PID named event and forwards one `os.Interrupt`
 into its existing signal channel. Each sender opens the event of the exact child
 it owns, sets it, and keeps its existing `taskkill /T` request when the child has
-not registered one.
+not registered one. The launcher assigns each managed Windows child to its Job
+Object before resuming it. After the root exits, it terminates and waits for any
+remaining job members. A root process exit alone does not prove that the tree is
+empty.
 
 ## Work orders
 
@@ -54,6 +62,15 @@ and the updated desktop system design.
 
 Permanent regression coverage lives beside the changed code:
 
+- `apps/backend/internal/launcher/process_admission_test.go` proves that a
+  child started before shutdown is included and that a later start is rejected.
+- `apps/backend/internal/launcher/process_tree_test.go` proves that shutdown
+  reports forced descendant cleanup and preserves failures to confirm an owned
+  process tree is empty.
+- `apps/backend/internal/launcher/process_group_windows_test.go`:
+  `TestWindowsManagedProcessTreeCleanupWaitsForDescendantsAfterRootExit`
+  keeps a descendant alive after its root exits and requires job cleanup to
+  terminate it before shutdown reports success.
 - `apps/backend/internal/launcher/process_group_windows_test.go`:
   `TestWindowsManagedProcessGracefulStopReachesConsolelessChild` starts a
   console-less child running the real launcher signal handler and requires the
@@ -72,6 +89,14 @@ Permanent regression coverage lives beside the changed code:
 - `apps/desktop/src-tauri/src/backend.rs`:
   `terminate_child_stops_console_less_child_cooperatively` requires
   `terminate_child_with_timeout` to stop a console-less child cleanly.
+
+## Post-fixup results
+
+- Passed: `cd apps/backend && go test -trimpath -run '^(TestSupervisorShutdownAdmission|TestFinishGracefulShutdownReportsDescendantCleanup|TestManagedProcessKillSignalsOnlyRootBeforeForceKill|TestManagedProcessKillTargetsBackendPIDFile)$' ./internal/launcher`.
+- The Windows native test remains for CI. The local `GOOS=windows` cross-build
+  stops in the untouched SQLite repository package because its CGO-disabled
+  build does not define `sqlite3.Error` or `sqlite3.ErrConstraintUnique`; this
+  environment has no MinGW compiler.
 
 ## Risks
 

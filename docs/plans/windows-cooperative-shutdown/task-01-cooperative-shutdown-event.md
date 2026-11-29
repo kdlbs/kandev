@@ -19,7 +19,9 @@ system_design:
 
 Let the desktop shell and the launcher request a normal stop from a
 console-less Windows child, so the backend runs its ordered teardown instead of
-being force-killed after `taskkill /T` fails.
+being force-killed after `taskkill /T` fails. The launcher also tracks each
+managed Windows child tree until cleanup confirms that all descendants have
+exited.
 
 ## In scope
 
@@ -31,11 +33,15 @@ being force-killed after `taskkill /T` fails.
 - The launcher's Windows `terminateManagedProcess` and the shell's Windows
   `request_graceful_child_shutdown` set the event first and keep their existing
   `taskkill /T` request when it is unavailable.
+- The launcher starts each managed Windows child suspended, assigns it to a
+  kill-on-close Job Object, then resumes it. It terminates and waits for any
+  remaining job members after the root exits.
 
 ## Out of scope
 
-Grace deadlines, second-signal handling, forced cleanup, Unix and macOS
-signaling, the development `make` wrapper, and taskkill output localization.
+Grace deadlines, second-signal handling, Unix and macOS signaling, the
+development `make` wrapper's cooperative event path, and taskkill output
+localization.
 
 ## Acceptance
 
@@ -48,13 +54,25 @@ signaling, the development `make` wrapper, and taskkill output localization.
    fall back.
 3. The shell's `terminate_child_with_timeout` stops a console-less child that
    registered the event with a clean exit.
+4. A managed Windows child belongs to a Job Object before it can start. After
+   its root exits, the launcher waits for the job to become empty and reports a
+   failure if it cannot confirm cleanup.
 
 ## Verification
 
-- The three tests listed in the [plan](plan.md#verification) fail on the
-  previous source and pass with this change.
-- Launcher, backendapp, and desktop crate test results match the base revision
-  apart from the new tests.
+- `TestSupervisorShutdownAdmission` covers both process-start/shutdown orders.
+- `TestFinishGracefulShutdownReportsDescendantCleanup` covers an empty tree, a
+  terminated descendant, and a tree-status failure.
+- `TestWindowsManagedProcessTreeCleanupWaitsForDescendantsAfterRootExit`
+  covers a live descendant after its root exits.
+
+## Results
+
+- Passed: `cd apps/backend && go test -trimpath -run '^(TestSupervisorShutdownAdmission|TestFinishGracefulShutdownReportsDescendantCleanup|TestManagedProcessKillSignalsOnlyRootBeforeForceKill|TestManagedProcessKillTargetsBackendPIDFile)$' ./internal/launcher`.
+- The Windows native test remains for CI. The local `GOOS=windows` cross-build
+  stops in the untouched SQLite repository package because its CGO-disabled
+  build does not define `sqlite3.Error` or `sqlite3.ErrConstraintUnique`; this
+  environment has no MinGW compiler.
 
 ## Files likely touched
 
@@ -63,7 +81,11 @@ signaling, the development `make` wrapper, and taskkill output localization.
 - `apps/backend/internal/common/winproc/shutdown_pairing.go` (new)
 - `.github/workflows/backend-tests.yml`
 - `apps/backend/internal/common/winproc/shutdown_other.go` (new)
+- `apps/backend/internal/common/winproc/lifecycle_windows.go`
+- `apps/backend/internal/launcher/managed_start_windows.go` (new)
 - `apps/backend/internal/launcher/process.go`
+- `apps/backend/internal/launcher/process_admission_test.go` (new)
+- `apps/backend/internal/launcher/process_tree_test.go` (new)
 - `apps/backend/internal/launcher/process_group_windows.go`
 - `apps/backend/internal/launcher/process_group_windows_test.go`
 - `apps/backend/internal/backendapp/startup.go`

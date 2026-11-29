@@ -1174,7 +1174,7 @@ jobs:
           set -euo pipefail
           go test -race -v -timeout 10m ./internal/common/winproc/...
           go test -tags fts5 -race -v -timeout 10m ./internal/backendapp -run '^TestStartupSignalController'
-          go test -race -v -timeout 10m ./internal/launcher -run '^TestWindowsManagedProcessGracefulStop'
+          go test -race -v -timeout 10m ./internal/launcher -run '^(TestWindowsManagedProcessGracefulStopReachesConsolelessChild|TestWindowsManagedProcessGroupPreservesTaskkillErrorAfterRootExit|TestWindowsManagedProcessTreeCleanupWaitsForDescendantsAfterRootExit|TestSupervisorShutdownAdmission|TestFinishGracefulShutdownReportsDescendantCleanup)$'
 
       - name: Test Windows recovery mode preservation
         if: matrix.suite == 'native'
