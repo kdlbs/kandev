@@ -14,6 +14,10 @@ export type KubernetesExecutorForm = {
   kubeContext: string;
   namespace: string;
   requestTimeoutSeconds: string;
+  // Stream transport persisted by the API. Empty or absent means the backend
+  // default, port_forward. The form has no control for it, so it only
+  // round-trips the saved value.
+  transport?: string;
 };
 
 export type KubernetesProfileConfigForm = {
@@ -91,6 +95,7 @@ export function parseKubernetesExecutorConfig(
     kubeContext: authMode === "kubeconfig" ? (values.kube_context ?? "").trim() : "",
     namespace: values.namespace?.trim() || defaults.namespace,
     requestTimeoutSeconds: values.request_timeout_seconds?.trim() || defaults.requestTimeoutSeconds,
+    transport: values.transport?.trim() || undefined,
   };
 }
 
@@ -106,6 +111,7 @@ export function serializeKubernetesExecutorConfig(
     config.kubeconfig_path = form.kubeconfigPath.trim();
     if (form.kubeContext.trim()) config.kube_context = form.kubeContext.trim();
   }
+  if (form.transport?.trim()) config.transport = form.transport.trim();
   return config;
 }
 
