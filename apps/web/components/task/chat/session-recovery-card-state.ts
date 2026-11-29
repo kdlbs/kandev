@@ -8,7 +8,9 @@ import { useSessionProfileExists } from "./session-stopped-banner";
 
 export function useRecoveryCardEnvironment(sessionId: string) {
   const profileExists = useSessionProfileExists(sessionId);
-  const executorName = useAppStore((state) => state.taskSessions.items[sessionId]?.executor_name);
+  const executorName = useAppStore((state) =>
+    safeExecutionHostName(state.taskSessions.items[sessionId]?.executor_name),
+  );
   const executorProfileName = useAppStore(
     (state) => state.taskSessions.items[sessionId]?.executor_profile_name,
   );
@@ -74,4 +76,10 @@ export function automaticInspectionRetry(
     return undefined;
   }
   return () => retryAutomaticRecovery(recovery, actions.clearInspectionContentionNotice);
+}
+
+function safeExecutionHostName(value: string | null | undefined) {
+  const name = value?.trim() ?? "";
+  if (!name || name.length > 128 || /[\u0000-\u001f\u007f]/u.test(name)) return undefined;
+  return name;
 }

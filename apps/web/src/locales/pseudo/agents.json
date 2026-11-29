@@ -730,5 +730,18 @@
   "grokUpdateManual": "Ŕũń {{command}} ōń ţĥē ĥōśţ ţō ũƥďàţē Ĝŕōķ. Ķàńďēv ďōēś ńōţ ĩńśţàĺĺ ũƥďàţēś ƒōŕ ĩţ.",
   "grokCheckedVersion": "Vēŕśĩōń àţ ĺàśţ ćĥēćķ: {{version}}",
   "grokUpdateChannel": "Ũƥďàţē ćĥàńńēĺ: {{channel}}",
-  "grokRetryFailed": "Ţĥē ćĥēćķ ćōũĺď ńōţ ƀē ŕēţŕĩēď. Ţŕŷ àĝàĩń."
+  "grokRetryFailed": "Ţĥē ćĥēćķ ćōũĺď ńōţ ƀē ŕēţŕĩēď. Ţŕŷ àĝàĩń.",
+  "sessionRuntimeManaged": "Śēśśĩōń ŕũńţĩḿē: Ḿàńàĝēď ƀŷ Ķàńďēv",
+  "runtimeDetectedLocalCLI": "Ďēţēćţēď ĺōćàĺ ĆĹĨ: {{path}}",
+  "runtimeLocalCLIVersion": "Ĺōćàĺ ĆĹĨ: {{name}} {{version}}",
+  "antigravityInstallStandaloneACP": "Ĩńśţàĺĺ śţàńďàĺōńē ÀĆƤ śēŕvēŕ",
+  "checkSignIn": "Ćĥēćķ śĩĝń-ĩń",
+  "hostSetupReady": "Ŕēàďŷ ōń Ķàńďēv śēŕvēŕ",
+  "hostSetupSignInRequired": "Śĩĝń-ĩń ńēēďēď ōń Ķàńďēv śēŕvēŕ",
+  "hostSetupUnverified": "Ũńàƀĺē ţō vēŕĩƒŷ śĩĝń-ĩń",
+  "taskHostSetupPrompt": "Àĝēńţ śēţũƥ: {{name}}",
+  "hostSetupChecking": "Ćĥēćķĩńĝ śĩĝń-ĩń…",
+  "hostSetupCheckFailed": "Śĩĝń-ĩń ćĥēćķ ƒàĩĺēď",
+  "hostSetupAdminRequired": "Àń àďḿĩńĩśţŕàţōŕ ḿũśţ śĩĝń ĩń ţō ţĥĩś àĝēńţ.",
+  "hostSetupUnsupportedContext": "Ũśē ţĥē àĝēńţ ƥŕōƒĩĺē'ś ƥŕōvĩďēŕ śēţţĩńĝś ƒōŕ ţĥĩś ćŕēďēńţĩàĺ ćōńţēxţ."
 }

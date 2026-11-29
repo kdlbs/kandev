@@ -730,5 +730,18 @@
   "grokUpdateManual": "Grok을 업데이트하려면 호스트에서 {{command}}을(를) 실행하세요. Kandev는 Grok 업데이트를 설치하지 않습니다.",
   "grokCheckedVersion": "마지막 확인 시 버전: {{version}}",
   "grokUpdateChannel": "업데이트 채널: {{channel}}",
-  "grokRetryFailed": "확인을 다시 시도할 수 없습니다. 다시 시도하세요."
+  "grokRetryFailed": "확인을 다시 시도할 수 없습니다. 다시 시도하세요.",
+  "sessionRuntimeManaged": "세션 런타임: Kandev에서 관리",
+  "runtimeDetectedLocalCLI": "감지된 로컬 CLI: {{path}}",
+  "runtimeLocalCLIVersion": "로컬 CLI: {{name}} {{version}}",
+  "antigravityInstallStandaloneACP": "독립형 ACP 서버 설치",
+  "checkSignIn": "로그인 상태 확인",
+  "hostSetupReady": "Kandev 서버에서 준비됨",
+  "hostSetupSignInRequired": "Kandev 서버에서 로그인이 필요합니다",
+  "hostSetupUnverified": "로그인 상태를 확인할 수 없습니다",
+  "taskHostSetupPrompt": "에이전트 설정: {{name}}",
+  "hostSetupChecking": "로그인 상태 확인 중…",
+  "hostSetupCheckFailed": "로그인 상태 확인에 실패했습니다",
+  "hostSetupAdminRequired": "이 에이전트에 관리자로 로그인해야 합니다.",
+  "hostSetupUnsupportedContext": "이 자격 증명 환경은 에이전트 프로필의 제공자 설정에서 구성하세요."
 }

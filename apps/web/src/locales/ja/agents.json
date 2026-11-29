@@ -730,5 +730,18 @@
   "grokUpdateManual": "Grok を更新するには、ホストで {{command}} を実行してください。Kandev は Grok の更新をインストールしません。",
   "grokCheckedVersion": "前回確認時のバージョン: {{version}}",
   "grokUpdateChannel": "更新チャンネル: {{channel}}",
-  "grokRetryFailed": "確認を再試行できませんでした。もう一度お試しください。"
+  "grokRetryFailed": "確認を再試行できませんでした。もう一度お試しください。",
+  "sessionRuntimeManaged": "セッションランタイム：Kandev が管理",
+  "runtimeDetectedLocalCLI": "検出されたローカル CLI：{{path}}",
+  "runtimeLocalCLIVersion": "ローカル CLI：{{name}} {{version}}",
+  "antigravityInstallStandaloneACP": "スタンドアロン ACP サーバーをインストール",
+  "checkSignIn": "サインイン状態を確認",
+  "hostSetupReady": "Kandev サーバーで準備完了",
+  "hostSetupSignInRequired": "Kandev サーバーでサインインが必要です",
+  "hostSetupUnverified": "サインイン状態を確認できません",
+  "taskHostSetupPrompt": "エージェントの設定: {{name}}",
+  "hostSetupChecking": "サインイン状態を確認中…",
+  "hostSetupCheckFailed": "サインイン状態の確認に失敗しました",
+  "hostSetupAdminRequired": "このエージェントには管理者のサインインが必要です。",
+  "hostSetupUnsupportedContext": "この認証情報は、エージェントプロファイルのプロバイダー設定で設定してください。"
 }

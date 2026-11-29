@@ -730,5 +730,18 @@
   "grokUpdateManual": "Execute {{command}} no anfitrião para atualizar o Grok. O Kandev não instala as respetivas atualizações.",
   "grokCheckedVersion": "Versão na última verificação: {{version}}",
   "grokUpdateChannel": "Canal de atualização: {{channel}}",
-  "grokRetryFailed": "Não foi possível repetir a verificação. Tente novamente."
+  "grokRetryFailed": "Não foi possível repetir a verificação. Tente novamente.",
+  "sessionRuntimeManaged": "Runtime da sessão: Gerido pelo Kandev",
+  "runtimeDetectedLocalCLI": "CLI local detetada: {{path}}",
+  "runtimeLocalCLIVersion": "CLI local: {{name}} {{version}}",
+  "antigravityInstallStandaloneACP": "Instalar servidor ACP autónomo",
+  "checkSignIn": "Verificar início de sessão",
+  "hostSetupReady": "Pronto no servidor Kandev",
+  "hostSetupSignInRequired": "É necessário iniciar sessão no servidor Kandev",
+  "hostSetupUnverified": "Não foi possível verificar o início de sessão",
+  "taskHostSetupPrompt": "Configuração do agente: {{name}}",
+  "hostSetupChecking": "A verificar o início de sessão…",
+  "hostSetupCheckFailed": "Falha ao verificar o início de sessão",
+  "hostSetupAdminRequired": "Um administrador tem de iniciar sessão neste agente.",
+  "hostSetupUnsupportedContext": "Use as definições do fornecedor do perfil do agente para este contexto de credenciais."
 }

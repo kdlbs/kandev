@@ -41,10 +41,12 @@ import type {
   AgentDiscovery,
   Agent,
   AntigravityRuntimeVariant,
+  HostSetup,
   RuntimeUpdate,
 } from "@/lib/types/http";
 import { useProfileOrder } from "@/hooks/domains/settings/use-profile-order";
 import { useAgentPageState } from "@/hooks/domains/settings/use-agent-page-state";
+import type { AgentSetupCheck } from "@/hooks/domains/settings/use-agent-setup";
 
 const installedAgentsActionClassName = settingsActionClassName("cursor-pointer");
 
@@ -59,10 +61,13 @@ type InstalledAgentsSectionProps = {
   resolveDisplayName: (name: string) => string;
   resolveCapabilityStatus: (name: string) => string | undefined;
   resolveLoginCommand: (name: string) => AgentDiscovery["login_command"];
+  resolveHostSetup: (name: string) => HostSetup | undefined;
   resolveRuntimeVariant: (name: string) => AntigravityRuntimeVariant | undefined;
   resolveRuntimeUpdate: (name: string) => RuntimeUpdate | undefined;
   resolveRuntimeUpdateStatus: (name: string) => AgentUpdateStatus | undefined;
   installJobs: Record<string, InstallJob>;
+  setupChecks: Record<string, AgentSetupCheck>;
+  checkHostSetup: (agentName: string) => Promise<unknown>;
   updateJobs: Record<string, AgentUpdateJob>;
   previewUpdate: (
     name: string,
@@ -131,10 +136,13 @@ function renderInstalledAgentCards({
   nativeCodexAvailable,
   resolveCapabilityStatus,
   resolveLoginCommand,
+  resolveHostSetup,
   resolveRuntimeVariant,
   resolveRuntimeUpdate,
   resolveRuntimeUpdateStatus,
   installJobs,
+  setupChecks,
+  checkHostSetup,
   updateJobs,
   canManage,
   reinstallOpenCodeHref,
@@ -149,10 +157,13 @@ function renderInstalledAgentCards({
   | "resolveDisplayName"
   | "resolveCapabilityStatus"
   | "resolveLoginCommand"
+  | "resolveHostSetup"
   | "resolveRuntimeVariant"
   | "resolveRuntimeUpdate"
   | "resolveRuntimeUpdateStatus"
   | "installJobs"
+  | "setupChecks"
+  | "checkHostSetup"
   | "updateJobs"
   | "canManage"
   | "reinstallOpenCodeHref"
@@ -176,6 +187,10 @@ function renderInstalledAgentCards({
           profileCreationDisabled={agent.name === "codex-app-server" && !nativeCodexAvailable}
           runtimeVariant={resolveRuntimeVariant(agent.name)}
           loginCommand={resolveLoginCommand(agent.name)}
+          hostSetup={resolveHostSetup(agent.name)}
+          setupCheck={setupChecks[agent.name]}
+          canManage={canManage}
+          onCheckHostSetup={() => checkHostSetup(agent.name)}
           reinstallHref={agent.name === "opencode-acp" ? reinstallOpenCodeHref : undefined}
           {...(detected
             ? {
@@ -214,10 +229,13 @@ function InstalledAgentsSection({
   resolveDisplayName,
   resolveCapabilityStatus,
   resolveLoginCommand,
+  resolveHostSetup,
   resolveRuntimeVariant,
   resolveRuntimeUpdate,
   resolveRuntimeUpdateStatus,
   installJobs,
+  setupChecks,
+  checkHostSetup,
   updateJobs,
   previewUpdate,
   startUpdate,
@@ -291,10 +309,13 @@ function InstalledAgentsSection({
         nativeCodexAvailable,
         resolveCapabilityStatus,
         resolveLoginCommand,
+        resolveHostSetup,
         resolveRuntimeVariant,
         resolveRuntimeUpdate,
         resolveRuntimeUpdateStatus,
         installJobs,
+        setupChecks,
+        checkHostSetup,
         updateJobs,
         canManage,
         reinstallOpenCodeHref,
@@ -328,10 +349,13 @@ function InstalledAgentsSettingsSection({
       resolveDisplayName={state.resolveDisplayName}
       resolveCapabilityStatus={state.resolveCapabilityStatus}
       resolveLoginCommand={state.resolveLoginCommand}
+      resolveHostSetup={state.resolveHostSetup}
       resolveRuntimeVariant={state.resolveRuntimeVariant}
       resolveRuntimeUpdate={state.resolveRuntimeUpdate}
       resolveRuntimeUpdateStatus={state.resolveRuntimeUpdateStatus}
       installJobs={state.installJobs}
+      setupChecks={state.setupChecks}
+      checkHostSetup={state.checkHostSetup}
       updateJobs={state.updateJobs}
       previewUpdate={state.previewUpdate}
       startUpdate={state.startUpdate}
