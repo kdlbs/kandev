@@ -516,6 +516,7 @@ workflows:
     const errorToast = testPage
       .getByTestId("toast-message")
       .filter({ hasText: "Failed to import" });
+    await expect(errorToast).toHaveCount(1);
     await expect(errorToast).toBeVisible({ timeout: 5000 });
   });
 });
