@@ -513,8 +513,9 @@ workflows:
     await dialog.getByRole("button", { name: "Import" }).click();
 
     // Should show error toast
-    await expect(testPage.getByText("Failed to import", { exact: false })).toBeVisible({
-      timeout: 5000,
-    });
+    const errorToast = testPage
+      .getByTestId("toast-message")
+      .filter({ hasText: "Failed to import" });
+    await expect(errorToast).toBeVisible({ timeout: 5000 });
   });
 });
