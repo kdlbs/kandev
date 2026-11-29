@@ -140,6 +140,6 @@ behavior, and the task form can reopen setup without losing its draft.
 
 Verification passed: frontend production-style E2E build, typecheck, lint,
 i18n check; desktop setup/task E2E (4 tests), phone setup/task E2E (3 tests),
-existing desktop onboarding/install/PTY E2E (14 tests), and phone onboarding
+existing desktop onboarding/install/PTY E2E (17 tests), and phone onboarding
 E2E (1 test). Related focused component and hook tests are recorded in the
 plan verification summary.

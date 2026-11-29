@@ -215,15 +215,15 @@ Verification passed:
 - Backend focused tests passed for six packages, including `internal/agent/agents`;
   race tests passed for `hostutility` and `loginpty`. The backend build and
   changed-file Go lint passed with `0 issues.`
-- Ten focused frontend test files passed (96 tests), including new PTY
+- Fourteen focused frontend test files passed (160 tests), including new PTY
   completion, onboarding refresh identity, install failure, stale snapshot,
   OAuth-token scope, unmatched local path, and no-repository selection cases.
   Typecheck, lint, and localization checks passed. The production web build
   passed.
-- Thirty desktop and phone E2E tests passed: four desktop setup/task, three
-  phone setup/task, fourteen existing desktop setup/install/PTY, four desktop
-  and two phone agent catalog checks, one phone onboarding, and one desktop
-  plus one phone authentication recovery.
+- Thirty-three desktop and phone E2E tests passed: four desktop setup/task,
+  three phone setup/task, seventeen existing desktop setup/install/PTY, four
+  desktop and two phone agent catalog checks, one phone onboarding, and one
+  desktop plus one phone authentication recovery.
 - Normal E2E shard planning included both isolated agent setup projects.
   Public docs tests passed (66 tests), all 56 published docs validated, and
   specification validation passed for all 2,120 files.
