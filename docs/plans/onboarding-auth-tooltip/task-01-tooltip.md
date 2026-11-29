@@ -39,6 +39,8 @@ From `apps/web`:
 - `pnpm exec tsrs --noEmit --fast` passed.
 - `pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/onboarding/step-agents.tsx components/onboarding/agent-setup-fields.tsx e2e/tests/settings/onboarding-agent-setup.spec.ts` passed.
 
+- `pnpm e2e:run --host --no-build --project mobile-chrome -- tests/settings/mobile-agent-page-options.spec.ts --grep 'saves the preference' --retries=0 --repeat-each=3` passed three runs using the failed CI run's build artifacts. The existing scroll assertion now targets the settings card and exercises the drawer while a release toast has its own scroll container. This changes test coverage only.
+
 From the repository root:
 
 - `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
