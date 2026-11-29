@@ -294,6 +294,7 @@ for (const theme of ["light", "dark"] as const) {
     await kanban.goto(seedData.workflowId);
     await expect(testPage.locator("html")).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
     await kanban.taskCard(task.id).getByLabel("More options").tap();
+    await testPage.getByTestId("task-context-move-to").tap();
     await testPage.getByTestId("task-context-change-workflow").tap();
     const form = new ChangeWorkflowPage(testPage, true);
     await expect(form.phoneDrawer).toBeVisible();
