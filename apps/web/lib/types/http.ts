@@ -612,6 +612,8 @@ export type MoveTaskResponse = {
   task: Task;
   workflow_step: WorkflowStepDTO;
   workflow_entry_identity?: string;
+  /** This committed entry plans no session focus; omission leaves recipient resolution pending. */
+  workflow_focus_disposition?: "none";
   move_id?: string;
   entry_options?: {
     reset_context?: boolean;
@@ -1284,6 +1286,7 @@ export type WorkflowExportData = {
 
 export type AgentProfilePortable = {
   agent_name: string;
+  profile_name?: string;
   model?: string;
   mode?: string;
   config_options?: Record<string, string>;

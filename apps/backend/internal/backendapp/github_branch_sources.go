@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/github"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
@@ -21,10 +22,7 @@ func (a codeHostBranchListerAdapter) listGitHubRepoBranches(ctx context.Context,
 	}
 	var branches []taskservice.Branch
 	err = a.github.CommitWorkspaceGitHubHost(ctx, source.WorkspaceID, func(context.Context) error {
-		branches = make([]taskservice.Branch, 0, len(remote))
-		for _, branch := range remote {
-			branches = append(branches, taskservice.Branch{Name: branch.Name, Type: codeHostRemoteBranchType})
-		}
+		branches = toRemoteBranches(remote, func(b github.RepoBranch) string { return b.Name })
 		return nil
 	})
 	return branches, err

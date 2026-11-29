@@ -242,12 +242,12 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const createRepository = testPage.getByTestId("create-local-repository-button");
   await expect(refreshRepositories).toBeVisible();
   await expect(createRepository).toBeVisible();
-  const [refreshBox, createBox] = await Promise.all([
-    refreshRepositories.boundingBox(),
-    createRepository.boundingBox(),
-  ]);
-  expect(refreshBox?.height).toBeGreaterThanOrEqual(44);
-  expect(createBox?.height).toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(async () => (await refreshRepositories.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(async () => (await createRepository.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
   await testPage.keyboard.press("Escape");
   await savedRepositoryRow.getByRole("button", { name: "Remove source" }).tap();
   await addRepository.tap();
