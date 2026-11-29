@@ -1,9 +1,8 @@
 package hostcli
 
-import "context"
-
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -96,7 +95,10 @@ func CheckCodexAuth(ctx context.Context, runner Runner, path string) AuthEvidenc
 		evidence = authCheckFailure(checkCtx, checkCtx.Err())
 	}
 	_ = proc.Kill()
-	<-finished
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+	}
 	return evidence
 }
 
@@ -208,7 +210,7 @@ func isExplicitCodexAuthRejection(message string) bool {
 	lower := strings.ToLower(message)
 	for _, marker := range []string{
 		"not logged in", "not authenticated", "authentication required", "auth required",
-		"unauthorized", "401", "please sign in", "sign-in required", "login required",
+		"unauthorized", "status 401", "http 401", "please sign in", "sign-in required", "login required",
 	} {
 		if strings.Contains(lower, marker) {
 			return true

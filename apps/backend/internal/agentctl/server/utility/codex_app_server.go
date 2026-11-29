@@ -247,7 +247,7 @@ func codexSetupAuthFailure(ctx context.Context, err error) *ProbeSetupAuth {
 func codexSetupAuthRejected(message string) bool {
 	for _, marker := range []string{
 		"not logged in", "not authenticated", "authentication required", "auth required",
-		"unauthorized", "401", "please sign in", "sign-in required", "login required",
+		"unauthorized", "status 401", "http 401", "please sign in", "sign-in required", "login required",
 	} {
 		if strings.Contains(message, marker) {
 			return true

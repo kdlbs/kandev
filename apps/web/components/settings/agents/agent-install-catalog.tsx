@@ -17,6 +17,7 @@ import {
   useAgentSetup,
   type AgentSetupCheck,
 } from "@/hooks/domains/settings/use-agent-setup";
+import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import type { AvailableAgent, ToolStatus } from "@/lib/types/http";
 import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
@@ -244,12 +245,10 @@ export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
   const orderedInstallRows = useMemo(() => {
     const rows = availableAgents.filter((agent) => {
       if (!agent.available) return canInstallAgent(agent);
-      return isWaitingForPostInstallReadiness(
-        agent.name,
-        installJobs[agent.name],
-        initiatedInstallJobIds[agent.name],
-        agent.host_setup,
-      );
+      const initiatedJobId = initiatedInstallJobIds[agent.name];
+      const initiated =
+        initiatedJobId !== undefined && installJobs[agent.name]?.job_id === initiatedJobId;
+      return isHostSetupAgent(agent.name) && initiated;
     });
     if (!agentHint) return rows;
     const preferredAgent = rows.find((agent) => agent.name === agentHint);

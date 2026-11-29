@@ -30,6 +30,8 @@ func TestCodexAppServerSetupAuth(t *testing.T) {
 		{name: "ChatGPT account does not require OpenAI auth", result: `{"account":{"type":"chatgpt"},"requiresOpenaiAuth":false}`, wantState: ProbeSetupAuthSignedIn},
 		{name: "malformed account", result: `{"account":null}`, wantState: ProbeSetupAuthUnknown},
 		{name: "explicit RPC auth rejection", rpcError: `{"code":-32000,"message":"Authentication required"}`, wantState: ProbeSetupAuthSignedOut},
+		{name: "HTTP 401 status", rpcError: `{"code":-32000,"message":"HTTP 401 Unauthorized"}`, wantState: ProbeSetupAuthSignedOut},
+		{name: "401 digits inside an unrelated identifier", rpcError: `{"code":-32000,"message":"request 4012 failed"}`, wantState: ProbeSetupAuthUnknown},
 		{name: "credential store failure", rpcError: `{"code":-32000,"message":"Failed to read auth store"}`, wantState: ProbeSetupAuthUnknown},
 		{name: "account method unavailable", rpcError: `{"code":-32601,"message":"Method not found: account/read"}`, wantState: ProbeSetupAuthUnknown},
 	}
