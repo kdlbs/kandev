@@ -2810,7 +2810,7 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		result["completed_at"] = s.CompletedAt
 	}
 	if s.Metadata != nil {
-		result["metadata"] = s.Metadata
+		result["metadata"] = PublicSessionMetadata(s.Metadata)
 	}
 	if s.AgentProfileSnapshot != nil {
 		result["agent_profile_snapshot"] = s.AgentProfileSnapshot

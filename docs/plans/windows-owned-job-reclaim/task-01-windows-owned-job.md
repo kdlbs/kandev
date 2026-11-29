@@ -44,6 +44,8 @@ process identity, and let Windows `OwnedSessionTerminated` and
   fails (the identity then has no PID or birth token, so cleanup fails closed).
 - `KANDEV_INTERNAL_WINDOWS_JOB_NAME` is a startup catalog exclusion (internal
   wiring) and is listed in the public configuration exclusions.
+- Keep `windows_job_name` in the stored recovery identity. Omit it from session
+  API responses, live state notifications, and subscription snapshots.
 
 ## Out of scope
 
@@ -65,6 +67,18 @@ Linux and macOS containment and every caller of the identity API.
   `TestWindowsNamedJobContainsOrphanAfterLeaderExit` (with its helper
   `TestWindowsOwnedJobHelper`).
 - `GOOS=linux` and `GOOS=darwin` builds of the changed packages.
+
+## Browser session metadata verification
+
+The regression tests reproduced the job name in the public payload before the
+fix. After the fix, all three packages passed their focused race tests. The
+tests cover session views, live notifications, and subscription snapshots.
+
+```sh
+cd apps/backend
+go test -trimpath -race -count=1 ./internal/task/dto ./internal/gateway/websocket ./internal/backendapp \
+  -run '^Test(SessionViewsOmitWindowsJobName|TaskEventBroadcasterOmitsWindowsJobName|SessionSubscriptionSnapshotOmitsWindowsJobName)$'
+```
 
 
 ## Windows CI package coverage follow-up

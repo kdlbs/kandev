@@ -25,7 +25,8 @@ could not be contained and replaced.
 In scope: `apps/backend/internal/common/processidentity` (shared identity and
 the Windows implementation), `internal/common/winproc` (named kill-on-close
 jobs), the agentctl launcher (`launcher.go`, `lifecycle_windows.go`), agentctl
-startup (`cmd/agentctl/main.go`), and the configuration catalog exclusion.
+startup (`cmd/agentctl/main.go`), the configuration catalog exclusion, and the
+public projection of session recovery metadata.
 
 Excluded: Linux and macOS containment, callers of the identity API, and any
 change to when recovery or cleanup is attempted.
@@ -43,6 +44,7 @@ original owner is confirmed exited.
 ## Changed-path coverage
 
 The work order owns the processidentity, winproc, launcher, agentctl startup,
-and configuration catalog files above, `docs/public/configuration.md`,
-their permanent tests, `AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.7`, and the
-Windows containment paragraph of the agent runtime availability design.
+and configuration catalog files above, the session API and WebSocket projections,
+`docs/public/configuration.md`, their permanent tests,
+`AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.7`, and the Windows containment
+paragraph of the agent runtime availability design.
