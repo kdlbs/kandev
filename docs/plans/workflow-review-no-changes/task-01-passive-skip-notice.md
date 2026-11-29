@@ -53,8 +53,9 @@ renderer retained fallback text; the candidate passed two focused UI checks
 (fresh backfill/remount and unrelated persisted status). The first UI attempt
 stopped before collection on temporary outside-project React resolution; only
 that temporary config changed, and the passed Go checks were not repeated.
-Normal hooks must pass before the upstream writer publishes. No permanent
-tests are introduced.
+Permanent tests now cover entry replay, resolved-session selection,
+foreground-turn isolation, and rendering the stored notice from task history.
+Normal hooks must pass before the upstream writer publishes.
 
 
 ## Rejected lifecycle message follow-up
@@ -71,5 +72,6 @@ same baseline failure. The formatted candidate passed all selected checks with
 the race detector (task/service 2.459s), including retry, committed response-loss
 and caller-supplied foreground-turn controls. Messages and original foreground
 history were preserved. Full-PR documentation coverage passed. Normal commit
-hooks must pass before publication. No permanent cases, new storage contract,
-schema or operating mutation are added.
+hooks must pass before publication. No permanent test targets failed-write
+rollback or cancellation; no new storage contract, schema or operating
+mutation is added.

@@ -435,6 +435,13 @@ type runCodeReviewCallback struct {
 }
 
 func (c *runCodeReviewCallback) Execute(ctx context.Context, in engine.ActionInput) (engine.ActionResult, error) {
+	if skipped, err := c.svc.priorWorkflowReviewWasSkipped(ctx, in); err != nil {
+		c.svc.logger.Warn("could not check prior skipped workflow review notice",
+			zap.String("task_id", in.State.TaskID), zap.String("workflow_entry_id", in.EntryID), zap.Error(err))
+		return engine.ActionResult{}, nil
+	} else if skipped {
+		return engine.ActionResult{}, nil
+	}
 	profileID := ""
 	if in.Action.RunCodeReview != nil {
 		profileID = in.Action.RunCodeReview.AgentProfileID

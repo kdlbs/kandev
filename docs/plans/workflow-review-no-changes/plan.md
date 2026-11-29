@@ -23,7 +23,9 @@ Task conversation
 ```
 
 The same stored status row is shown after reload on desktop and phones. No
-successful review row, new control, schema, API or permanent test is added.
+successful review row, new control, schema or API is added. Permanent tests
+cover entry replay, resolved-session selection, foreground-turn isolation, and
+rendering the stored notice from task history.
 
 The original producer baseline failed three focused behavior checks. The
 candidate passed the affected three Go packages with the race detector and

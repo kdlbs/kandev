@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -1884,25 +1885,6 @@ func (a *messageCreatorAdapter) CreateLifecycleSessionMessage(
 	return err
 }
 
-// CreateLifecycleSessionMessageIdempotent keeps a replayed workflow notice in
-// one completed lifecycle turn without starting or reusing a foreground turn.
-func (a *messageCreatorAdapter) CreateLifecycleSessionMessageIdempotent(
-	ctx context.Context,
-	messageID, taskID, content, agentSessionID, messageType string,
-	metadata map[string]interface{},
-) error {
-	_, err := a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
-		TaskSessionID: agentSessionID,
-		TaskID:        taskID,
-		CompletedTurn: true,
-		Content:       content,
-		AuthorType:    "agent",
-		Type:          messageType,
-		Metadata:      metadata,
-	})
-	return err
-}
-
 // CreateSessionMessageIdempotent persists a lifecycle/status message with a
 // deterministic ID so a replayed failure event cannot add another transcript
 // entry for the same failure stamp.
@@ -1911,9 +1893,10 @@ func (a *messageCreatorAdapter) CreateSessionMessageIdempotent(
 	messageID, taskID, content, agentSessionID, messageType, turnID string,
 	metadata map[string]interface{}, requestsInput bool,
 ) error {
-	return a.createSessionMessageIdempotent(
+	_, err := a.createSessionMessageIdempotent(
 		ctx, messageID, taskID, content, agentSessionID, messageType, turnID, metadata, requestsInput, false,
 	)
+	return err
 }
 
 func (a *messageCreatorAdapter) CreateSessionLifecycleMessageIdempotent(
@@ -1921,17 +1904,24 @@ func (a *messageCreatorAdapter) CreateSessionLifecycleMessageIdempotent(
 	messageID, taskID, content, agentSessionID, messageType string,
 	metadata map[string]interface{},
 ) error {
-	return a.createSessionMessageIdempotent(
+	message, err := a.createSessionMessageIdempotent(
 		ctx, messageID, taskID, content, agentSessionID, messageType, "", metadata, false, true,
 	)
+	if err != nil {
+		return err
+	}
+	if !matchesLifecycleSessionMessage(message, taskID, agentSessionID, messageType, metadata) {
+		return taskservice.ErrMessageIDConflict
+	}
+	return nil
 }
 
 func (a *messageCreatorAdapter) createSessionMessageIdempotent(
 	ctx context.Context,
 	messageID, taskID, content, agentSessionID, messageType, turnID string,
 	metadata map[string]interface{}, requestsInput, completedTurn bool,
-) error {
-	_, err := a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
+) (*models.Message, error) {
+	return a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
@@ -1942,7 +1932,31 @@ func (a *messageCreatorAdapter) createSessionMessageIdempotent(
 		Metadata:      metadata,
 		RequestsInput: requestsInput,
 	})
-	return err
+}
+
+func matchesLifecycleSessionMessage(
+	message *models.Message,
+	taskID, sessionID, messageType string,
+	metadata map[string]interface{},
+) bool {
+	if message == nil || message.TaskID != taskID || message.TaskSessionID != sessionID ||
+		message.AuthorType != models.MessageAuthorAgent || message.Type != models.MessageType(messageType) {
+		return false
+	}
+	if expectedKind, hasKind := metadata["kind"]; hasKind {
+		want, expectedKindIsString := expectedKind.(string)
+		got, actualKindIsString := message.Metadata["kind"].(string)
+		return expectedKindIsString && actualKindIsString && got == want
+	}
+	return true
+}
+
+func (a *messageCreatorAdapter) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := a.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
 }
 
 // SessionMessageCreatedAt resolves the persisted message's immutable creation

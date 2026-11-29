@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/review"
@@ -13,9 +14,45 @@ import (
 )
 
 type lifecycleReviewNoticeWriter interface {
-	CreateLifecycleSessionMessageIdempotent(
+	CreateSessionLifecycleMessageIdempotent(
 		context.Context, string, string, string, string, string, map[string]interface{},
 	) error
+}
+
+type lifecycleReviewNoticeReader interface {
+	GetSessionMessage(context.Context, string) (*models.Message, error)
+}
+
+func workflowReviewNoChangesMessageID(taskID, entryID string) string {
+	if entryID == "" {
+		return uuid.NewString()
+	}
+	return models.WorkflowReviewNoChangesMessageIDPrefix + taskID + ":" + entryID
+}
+
+func (s *Service) priorWorkflowReviewWasSkipped(ctx context.Context, in engine.ActionInput) (bool, error) {
+	if in.EntryID == "" {
+		return false, nil
+	}
+	reader, ok := s.messageCreator.(lifecycleReviewNoticeReader)
+	if !ok {
+		return false, nil
+	}
+	messageID := workflowReviewNoChangesMessageID(in.State.TaskID, in.EntryID)
+	message, err := reader.GetSessionMessage(ctx, messageID)
+	if err != nil || message == nil {
+		return false, err
+	}
+	metadata := message.Metadata
+	kind, _ := metadata["kind"].(string)
+	entryID, _ := metadata["workflow_entry_id"].(string)
+	stepID, _ := metadata["workflow_step_id"].(string)
+	if message.ID != messageID || message.TaskID != in.State.TaskID ||
+		message.AuthorType != models.MessageAuthorAgent || message.Type != models.MessageTypeStatus ||
+		kind != "workflow_review_skipped" || entryID != in.EntryID || stepID != in.Step.ID {
+		return false, errors.New("workflow review notice ID is already used by a different message")
+	}
+	return true, nil
 }
 
 func (s *Service) recordWorkflowReviewNoChanges(ctx context.Context, in engine.ActionInput, cause error) {
@@ -38,11 +75,8 @@ func (s *Service) writeWorkflowReviewNoChanges(ctx context.Context, in engine.Ac
 	if sessionID == "" {
 		return errors.New("skipped review has no session for its task notice")
 	}
-	messageID := uuid.NewString()
-	if in.EntryID != "" {
-		messageID = "workflow-review-no-changes:" + in.State.TaskID + ":" + in.EntryID
-	}
-	return writer.CreateLifecycleSessionMessageIdempotent(
+	messageID := workflowReviewNoChangesMessageID(in.State.TaskID, in.EntryID)
+	return writer.CreateSessionLifecycleMessageIdempotent(
 		ctx, messageID, in.State.TaskID,
 		"Automatic code review skipped because the task has no changed files to review.",
 		sessionID, string(v1.MessageTypeStatus), map[string]interface{}{
