@@ -87,7 +87,7 @@ export async function exerciseMultiRowCreation(
     await page.unroute(`**${repositoriesPath}`);
   }
   if (!options.mobile) await expect(firstRow).toHaveAttribute("data-repository-id", firstId!);
-  await page.getByPlaceholder("Search repositories...").fill("no-matching-option");
+  await page.getByPlaceholder("Search or paste a repository URL...").fill("no-matching-option");
   await expect(refresh).toBeVisible();
   await expect(create).toBeVisible();
   for (const control of [refresh, create]) {

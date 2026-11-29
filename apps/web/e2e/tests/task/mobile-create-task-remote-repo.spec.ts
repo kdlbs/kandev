@@ -381,7 +381,7 @@ test.describe("Create task Remote repo picker on mobile", () => {
     expect(hasHorizontalOverflow).toBe(false);
   });
 
-  test("allows selecting the same provider repository in a second row", async ({
+  test("ignores a duplicate provider repository selection", async ({
     apiClient,
     seedData,
     testPage,
@@ -423,7 +423,8 @@ test.describe("Create task Remote repo picker on mobile", () => {
 
     await duplicateOption.tap();
     await openRepositoryManagement(testPage);
-    await expect(testPage.getByTestId("remote-repo-chip-trigger").nth(1)).toContainText(
+    await expect(testPage.getByTestId("remote-repo-chip-trigger")).toHaveCount(1);
+    await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
       "mock-user/duplicate",
     );
   });

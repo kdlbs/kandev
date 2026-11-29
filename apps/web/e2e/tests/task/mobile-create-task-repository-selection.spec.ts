@@ -47,7 +47,7 @@ test.describe("Create task workspace repository picker on mobile", () => {
       .toMatchObject({ initial_workspace_layout: "task_root" });
   });
 
-  test("marks another row's repository while keeping it selectable", async ({
+  test("marks an existing repository and ignores a duplicate selection", async ({
     testPage,
     prCapture,
   }) => {
@@ -78,11 +78,11 @@ test.describe("Create task workspace repository picker on mobile", () => {
     await expect(sheet).toBeHidden();
     await manager.tap();
     await expect(management).toBeVisible();
-    await expect(repositoryChips).toHaveCount(2);
-    await expect(repositoryChips.nth(1)).toContainText("E2E Repo");
+    await expect(repositoryChips).toHaveCount(1);
+    await expect(repositoryChips.first()).toContainText("E2E Repo");
     await waitForFiniteAnimations(sheet);
     await testPage.getByTestId("mobile-repository-done").dispatchEvent("click");
-    await expect(manager).toContainText("Repositories (2)");
+    await expect(manager).toContainText("Repositories (1)");
     await dwell(
       testPage,
       300,
