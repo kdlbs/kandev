@@ -35,6 +35,8 @@ statements so that the new requirements are the only authoritative source.
   - Password recovery with `KANDEV_AUTH_LOCAL_LOGIN` and the offline command;
     canonical HTTPS origin and safe removal of an in-use provider.
   - The Authentik `email_verified` mapping.
+  - Forced one-time browser re-login; PATs and first-run completion remain.
+  - Trust migration for legacy flag overrides, installed bytes and sources.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
 - Replace stale external-login claims in the plugin design and every SSO
@@ -50,11 +52,12 @@ statements so that the new requirements are the only authoritative source.
 
 ## Acceptance
 
-- Install the official archive on the v2 host. Confirm the configured button
-  label and exact copied redirect URI, complete sign-in, and verify rejection
-  before activation on a stamped pre-v2 host.
-- Smoke the released package against a dedicated Authentik application and
-  record the result on #5570. Validate docs and remove stale SSO claims.
+- Before publication, complete sign-in and verify callback URI and label
+  on a stamped v2 host using the candidate archive. The stamped pre-v2 host
+  must reject it with the version-gate reason and never activate it.
+- Smoke that same candidate against a dedicated Authentik application before
+  any public release or registry entry. Record archive SHA-256, both host
+  SHAs/stamps and outcome on #5570. Publish only those verified bytes.
 
 ## Verification
 
@@ -62,8 +65,12 @@ statements so that the new requirements are the only authoritative source.
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
+: "${V2_KANDEV:?Absolute path to the stamped v2 host executable}"
 : "${PRE_V2_KANDEV:?Absolute path to a stamped pre-v2 Kandev executable}"
-export OIDC_ARCHIVE PRE_V2_KANDEV
+export OIDC_ARCHIVE V2_KANDEV PRE_V2_KANDEV
+sha256sum "$OIDC_ARCHIVE"
+"$V2_KANDEV" --version --json
+"$PRE_V2_KANDEV" --version --json
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run --host --project auth -- tests/auth/sso-official-package.spec.ts)
 git diff --check -- docs
@@ -75,8 +82,9 @@ git diff --check -- docs
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/plugins/system-design/plugins-01.md`
 - `docs/decisions/0050-plugin-external-auth-capability.md`
-- `apps/web/e2e/tests/auth/sso-official-package.spec.ts` (installs the provided
-  archive into disposable v2 and pre-v2 runtimes, no live user data)
+- `apps/web/e2e/tests/auth/sso-official-package.spec.ts` launches the supplied
+  stamped binaries and installs the supplied archive into disposable
+  runtimes. It must fail if a supplied artifact isn't used.
 - The curated plugin registry entry, following the current marketplace process
 
 ## Dependencies

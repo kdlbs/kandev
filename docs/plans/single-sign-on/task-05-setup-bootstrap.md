@@ -30,8 +30,11 @@ setup through `completeSetup`. The password wizard uses the same function.
 
 - Use the shared setup transaction and monotonic completion marker from
   Task 02 for SSO completion and restart recovery.
-- Setup intent for an approved provider with an admin rule and default-tenant
-  placement; preserve the existing first-admin operator grant.
+- Support the staging-only default organization target while both flags
+  are off. Resolve it on the first restart with both on and bind it on the
+  setup commit. Do not offer it as an unscoped regular provider.
+- Setup requires an approved eligible provider and admin rule; preserve
+  the first-admin operator grant.
 - Error banners and provider buttons in the setup wizard, with locales.
 
 ## Out of scope
@@ -45,16 +48,21 @@ setup through `completeSetup`. The password wizard uses the same function.
   - A race between password setup and SSO setup.
   - Two SSO providers racing.
   - Cancellation after commit and restart after removing all SSO links.
-  - Migration of existing installed state, including a disabled bootstrap user.
-  - A non-admin IdP member or a provider in another tenant being refused.
-- Desktop and phone E2E render provider denial on the wizard, then finish
-  with an approved admin identity.
+  - Stage the default target with both flags off and restart with both on.
+  - Reject a non-admin identity, an unavailable default tenant or a provider
+    configured for a different tenant.
+- Desktop and phone E2E render denial on the wizard, then finish with an
+  approved admin identity. Run the competing setup and restart scenarios
+  against PostgreSQL on independent connections as well as SQLite.
 
 ## ASCII UI preview
 
 UI-04, from [plan](plan.md#ui-04-setup-wizard-task-05).
 AC-005.1 through AC-005.3. The wizard has one scroll owner; the banner and
 admin action remain reachable on phone. Verify on `mobile-sso-setup.spec.ts`.
+UI-02 staging row (AC-005.1): use a labeled, touch-accessible picker in the
+provider settings form. Verify the staged target survives restart in the
+desktop and phone setup specs.
 
 ```text
 |  ! You are not allowed to sign in.     |  <- ?sso_error=not_allowed
@@ -66,6 +74,8 @@ admin action remain reachable on phone. Verify on `mobile-sso-setup.spec.ts`.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
+: "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestPostgresSSOSetupConcurrency$' ./internal/auth -count=1 | jq -es 'any(.[]; .Action == "pass" and .Test == "TestPostgresSSOSetupConcurrency")')
 (cd apps/backend && go test -tags fts5 ./internal/auth/... -count=1)
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
 (cd apps/web && pnpm vitest run app/auth/setup-wizard.test.tsx)

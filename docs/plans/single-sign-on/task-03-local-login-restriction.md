@@ -36,6 +36,9 @@ including on role, credential and provider changes.
 - The `auth_login_settings` table, `effectiveLocalLogin`, and
   `KANDEV_AUTH_LOCAL_LOGIN`, registered in the config catalog.
 - `ErrLocalLoginDisabled` in `Login`, `CreateInvite`, and `AcceptInvite`.
+- Serialize local-login decisions with password session issuance and invite
+  create/accept. Check the verified password's revision under the guard;
+  invite consume, provisioning and session issuance are one transaction.
 - The local-login routes with the 409 guard, and `StatePayload.localLogin`.
 - Track eligible successful sign-in at the provider generation; apply recovery
   guards at every mutation that can invalidate recovery, including org
@@ -58,6 +61,9 @@ including on role, credential and provider changes.
     admin without the operator tier does not count with organizations on.
   - An outage leaves the documented recovery password path available.
   - Invite creation/acceptance blocked; PATs remain usable.
+  - A concurrent restriction before password or invite commit issues no
+    session and does not change invite or account state; run also on
+    PostgreSQL with independent connections and deterministic barriers.
 - Desktop and phone E2E change the mode, assert the sign-in controls and
   open a blocked invite; verify its original role or tenant does not change.
 
@@ -84,6 +90,8 @@ invite form. `mobile-sso-local-login.spec.ts` taps Back to sign in.
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/common/config -count=1)
+: "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestPostgresSSOLocalLoginCommit$' ./internal/auth -count=1 | jq -es 'any(.[]; .Action == "pass" and .Test == "TestPostgresSSOLocalLoginCommit")')
 (cd apps/web && pnpm vitest run app/auth/login-page.test.tsx components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-local-login.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-local-login.spec.ts)

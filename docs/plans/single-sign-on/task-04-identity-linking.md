@@ -31,8 +31,8 @@ Security.
 ## In scope
 
 - Link initiation and password creation require exact canonical Origin and
-  a browser session. Serialize the link-commit session and tenant recheck
-  with revocation and account changes.
+  a browser session. Serialize the callback's session and tenant recheck
+  with revocation and all browser session replacement paths.
 - Identity list and delete with the usable-method guard.
 - `POST /api/v1/auth/password/initial`.
 - `kandev auth recover-password --user-id ID`, host-local offline recovery
@@ -47,11 +47,14 @@ Security.
 
 - Service tests cover:
   - Cross-site and cross-port starts, untrusted forwarding and PAT-only starts.
-  - Session revocation while the adapter is responding, account switch and
-    public failure feedback without signing in.
+  - A blocked adapter callback during logout or when another account
+    replaces the browser session. No link is created; the new session
+    remains live. Assert this with barriers on SQLite and PostgreSQL.
   - Cross-tenant linking and identities owned by another user.
   - Removing the last usable method.
-  - Local recovery of an existing authority with no password.
+  - An actual built launcher running offline recovery against a disposable
+    initialized database: restored login, revoked old sessions, no new
+    user or grant, no setup reopening.
 - Desktop and phone E2E: Connect, then Disconnect, then Set password.
 
 ## ASCII UI preview
@@ -71,6 +74,9 @@ the session-loss outcome and the guarded Disconnect on both viewports.
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1)
+(cd apps/backend && go test -tags fts5 ./cmd/kandev -run '^TestAuthRecoverPasswordLauncher$' -count=1)
+: "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSOLinkSessionReplacement|TestPostgresAuthRecoverPasswordLauncher)$' ./internal/auth ./cmd/kandev -count=1 | jq -es 'map(select(.Action == "pass") | .Test) | index("TestPostgresSSOLinkSessionReplacement") != null and index("TestPostgresAuthRecoverPasswordLauncher") != null')
 (cd apps/web && pnpm vitest run components/settings/account/linked-identities-card.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-link.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-link.spec.ts)
@@ -82,7 +88,8 @@ the session-loss outcome and the guarded Disconnect on both viewports.
   and tests
 - `apps/backend/internal/auth/store/store.go` and
   `apps/backend/internal/auth/httpapi/handlers_sso.go`
-- `apps/backend/cmd/kandev/` host-local auth recovery command and test.
+- `apps/backend/internal/launcher/` and `apps/backend/cmd/kandev/` actual
+  launcher tests on SQLite and PostgreSQL.
 - `apps/web/components/settings/account/linked-identities-card.tsx` and its
   test, plus locale files
 - `apps/web/e2e/tests/auth/{sso-link,mobile-sso-link}.spec.ts`

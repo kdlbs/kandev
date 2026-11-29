@@ -40,8 +40,8 @@ It applies no sign-in policy.
 
 | Component | Responsibility |
 | --- | --- |
-| `internal/plugins/manifest` | Adds `AuthProvider.Callback`. Within a manifest, provider IDs must be unique. Each provider's `initiate` and `callback` keys must be distinct, declared, and `access: public`. No two providers may share a key. |
-| `plugins.Controller.webhook` | Classifies SSO routes before generic webhook dispatch. Strips reserved request headers and both credential-cookie families from every relay. |
+| `internal/plugins/manifest` | Adds `AuthProvider.Callback`. Initiate and callback keys identify internal adapter entry points; keys cannot be ambiguous within a manifest. |
+| Host auth dispatcher | Owns stable browser routes; dispatches to the currently approved adapter entry points only after validation. The generic webhook relay strips SSO metadata and credential cookies and never accepts an assertion. |
 | `plugins.AuthLoginBridge` | Begins and completes host-owned attempts and supplies the request-resolved session cookie name. Replaces `LoginExternal`. |
 | Plugin lifecycle service | Admits code and update sources under the shared authority rule before activation, regardless of entry point. |
 | `backendapp.pluginSSOBridge` | Adapts the bridge to `auth.Service`. Public discovery omits unapproved providers and, in setup, providers without an admin rule. |
@@ -63,8 +63,8 @@ It applies no sign-in policy.
 id: kandev-plugin-oidc
 capabilities: { auth: true }
 webhooks:
-  - { key: login, access: public }
-  - { key: callback, access: public }
+  - { key: login, access: authenticated }
+  - { key: callback, access: authenticated }
 auth_providers:
   - { id: oidc, display_name: "Single sign-on", initiate: login, callback: callback }
 ```
@@ -73,14 +73,22 @@ auth_providers:
 rules above. Every projection uses the composite identity `pluginId/providerId`.
 This includes the boot payload `SSOProvider.key`, the React keys, and the policy
 routes.
+Reserve both declared keys from generic HTTP relay; only the host auth
+dispatcher may invoke them. Host admission requires a valid callback contract.
 
 ### Host-to-plugin request metadata
 
 The host strips client-supplied versions of SSO control headers case-insensitively.
 Only the selected provider receives the host-generated attempt binding
 (`X-Kandev-Login-Binding`) and public protocol state (`X-Kandev-Login-State`).
-The host also supplies the exact redirect URI, derived from the configured
-canonical HTTPS origin and the registered callback path.
+The host also supplies the exact redirect URI: the configured canonical
+HTTPS origin and the stable host route
+`/api/v1/auth/sso/callback/:pluginId/:providerId`. Internal webhook keys are
+never browser callback addresses. The host start route uses the same
+provider pair at `/api/v1/auth/sso/start/:pluginId/:providerId`. These
+namespaces are reserved even when the provider is absent or inactive.
+The host marks these dispatches with a reserved v2 version field that
+ordinary relay calls cannot supply.
 
 ### Login assertion v2 (`X-Kandev-Auth-Login`)
 
@@ -114,9 +122,13 @@ The authority specifies the exact HTTPS issuer and authorization endpoint
 before the provider can be offered. An issuer is never learned from a login.
 `default_role` is `member`, `guest`, or `deny`. Rule roles also allow `admin`.
 The initial approval is a settings save with no prior pin. Discovery is a
-configuration check, never an approval. In setup with organizations enabled,
-the authority may select the default organization before its row exists; the
-setup transaction resolves that selection to the default org it initializes.
+configuration check, never an approval. While both flags are off, the
+policy editor can select **Default organization on first setup**. Persist
+it as an explicit target distinct from an org-less regular sign-in policy.
+With tenancy enabled, resolve it using the default org created by startup,
+before offering or committing setup. Commit the resolved ID with setup;
+reject if the default org is unavailable or the policy already has links.
+When tenancy remains off, this target is not eligible for regular sign-in.
 Group names are case-sensitive; domains are lowercased before comparison.
 
 ### HTTP API
@@ -141,6 +153,13 @@ provider_id)`. A plugin or provider cannot resolve another provider's rows.
 V1 links remain in `auth_identities`; v2 never reads or deletes them, even if a
 legacy provider string resembles a v2 key. Local credentials stay there.
 
+On first v2 startup, purge all pre-v2 browser sessions once under the auth
+mutation guard. Legacy sessions have no credential-source provenance.
+Commit the purge and migration marker together before serving auth; an
+unsuccessful or interrupted migration must retry without serving stale
+sessions. Leave PATs, legacy links and setup completion untouched by the
+purge. This forces browser re-login for all pre-v2 authentication methods.
+
 Re-pin is a single transaction that verifies the expected policy revision,
 removes only that provider's v2 rows, installs the explicit replacement pin,
 and advances its generation. No unpinned window exists. Any change that
@@ -155,7 +174,7 @@ recovery rules as re-pin. Retain the generation across uninstall/reinstall.
 
 ## SSO authority
 
-The `ssoAuthority()` middleware allows a request only in these cases:
+The common SSO authority rule allows a request only in these cases:
 
 - Mode `disabled`: the synthetic identity, so the operator can stage SSO before
   enabling authentication.
@@ -173,12 +192,45 @@ involving `auth` on either side requires authority approval for the exact
 candidate artifact digest and source; the poller may discover, not activate
 it unapproved. Scope ordinary plugin use and workspace preferences as today.
 
+Apply the same rule at `runtimeflags.Service.SetOverride` for
+`features.auth` and `features.multiTenancy`, including override deletion.
+Authorize using the currently applied mode and a current actor; pending
+overrides never change authority. Serialize writes and validate the
+prospective pair after applying environment locks, saved overrides and
+defaults: tenancy requires auth. The PATCH route must let an authorized
+operator reach this check without requiring an org role. In auth-disabled
+staging, queue auth first and then tenancy before restart, or supply both
+as host-local config. No synthetic authority once auth is applied. On
+upgrade, legacy overrides have no actor provenance. Require both flag values
+to be explicitly pinned through the two existing environment keys before
+opening the listener when either legacy override exists. Replace unproven
+overrides with the confirmed pair and mark them trusted in one migration,
+so later removal of the environment pins does not revert the cutover.
+
+In an operator-only deployment, boot never activates pre-existing native
+packages solely because their records say active. Quarantine code without
+durable approval of installed bytes and pause sources without approval of
+their exact source configuration. Apply this at upgrades and when first
+enabling tenancy, including packages staged before auth. Host-local
+configuration can approve a checked `pluginId` and installed package
+digest or an exact update-source configuration before startup. In an
+initialized instance an operator can also approve them in Settings. At boot
+and activation, re-hash the installed executable/package tree against the
+receipt. Never inherit approval after content or source changes.
+Show quarantined entries for review without executing them. This cannot
+retroactively establish host integrity; if untrusted code already ran,
+recover the host from a known-good baseline before adopting this boundary.
+
 ## Attempts
 
 On the canonical HTTPS origin the host establishes a stable, random,
-host-only browser binding (`__Host-kandev-sso`, `Path=/`, HttpOnly,
-`SameSite=Lax`, Secure) before offering SSO. Starts never rotate it. One
-current attempt per established binding is tracked across providers and
+host-only browser binding (Secure, `Path=/`, HttpOnly, `SameSite=Lax`) before
+offering SSO. Derive `__Host-kandev-sso` at HTTPS port 443 and
+`__Host-kandev-sso_<port>` otherwise from the configured normalized port.
+The relay strips the whole family; ports are a collision boundary, not a
+cookie trust boundary. Use a dedicated hostname if another same-host
+service is untrusted. Starts never rotate the binding.
+One current attempt per established binding is tracked across providers and
 intents; a fresh binding after cleanup starts a new browser context.
 
 Each attempt has independent public random state and a private per-attempt
@@ -212,11 +264,24 @@ The host determines the intent, never the plugin:
   step; a public GET cannot create, resume, or complete link initiation.
   Require the exact canonical Origin header and a nonempty browser
   `SessionID`, never a PAT. At commit, lock and re-read the originating session
-  with the account; it must match the current browser session and still be
-  active. Session deletion/revocation and this check serialize on the auth
-  mutation guard. Recheck enabled policy, issuer, domain, eligibility and
-  tenant without changing the role. Do not fall back to login on failure.
+  with the account. It must match the cookie presented on the request and
+  remain live, and the browser's link reservation must not be superseded.
+  Serialize with revocation and cookie replacement, not just logout.
+  Recheck enabled policy, issuer, domain, eligibility and tenant without
+  changing the role. Do not fall back to login on failure.
 - **`login`:** used for every other initiate. The return path is `/`.
+
+All first-party browser cookie issuance paths (password login, invite
+acceptance, both setup paths and SSO login) share the browser lock then the
+auth mutation guard, in that order. On a successful canonical session
+replacement, invalidate the presented predecessor session in the same
+issuance transaction and supersede any in-flight link for that canonical
+binding before releasing the browser lock. Do not revoke other browser
+sessions. If binding is absent, still invalidate the presented predecessor
+on that origin. A rejected replacement must preserve the live session and
+its pending link. Off-origin login cannot act on the canonical binding.
+This ordering makes whichever operation commits first authoritative without
+holding a lock across IdP I/O.
 
 ## Control flow
 
@@ -241,6 +306,16 @@ The host determines the intent, never the plugin:
    absent results map to `failed`. A result cannot coexist with an assertion.
    The host strips these directives everywhere. The response is a host
    redirect per [Outcomes](#outcomes), or a typed start error for link POST.
+
+Classify the exact canonical browser SSO routes before middleware may emit
+generic JSON. Required-persistence or credential lookup errors on these
+routes fail closed with a localized, standalone 503 retry response using
+the existing web translation catalog. Do not dispatch to the plugin,
+issue a session, link an account, clear a cookie, or expose the upstream
+error. The response must not depend on an authenticated SPA boot. API
+calls (including link-start POST) and every unrelated 503 keep their normal
+typed JSON. An old callback after removal or restart stays in this namespace
+and returns a safe outcome without plugin dispatch.
 
 ## Provider policy
 
@@ -279,10 +354,17 @@ provider is offered, it returns `admins`.
 
 These paths enforce the setting:
 
-- `Service.Login` verifies the password, then returns `ErrLocalLoginDisabled`
-  (403 `local_login_disabled`) for an excluded role.
-- `CreateInvite` and `AcceptInvite` return the same error for an excluded invite
-  role.
+- `Service.Login` performs password verification outside the mutation guard.
+  Under the guard, re-read the credential revision, account, tenant and
+  effective local-login mode. If the verified revision is stale, refuse and
+  require a fresh attempt. For an excluded role return `403
+  local_login_disabled` without writing a session. Otherwise mint within
+  the same transaction as the checks and predecessor revocation.
+- `CreateInvite` authorizes the current caller and checks mode, role and
+  tenant under the guard before inserting. `AcceptInvite` re-reads expiry,
+  usage, role, tenant and current mode under the same guard and consumes,
+  provisions and issues a session atomically. For an excluded role return
+  `409 local_login_disabled` without consuming or changing any account.
 - The personal access token (PAT) path is unchanged.
 
 Restricting local login requires the caller to have successfully signed in
@@ -340,13 +422,14 @@ durable completion and can sign in without repeating data claims or promotion.
 
 | Intent | Success | Failure |
 | --- | --- | --- |
-| `login`, `setup` | `/` | `/login?sso_error=<code>`. In setup mode this route renders `SetupWizard` (`auth-gate.tsx`), which shows the same message. |
-| `link` | `/settings/account/security` | Same route with `sso_error` for the still-active originating session; otherwise `/login?sso_error=expired` with public, localized retry feedback. |
+| `login`, `setup` | `/` | Host-owned `/login/sso-outcome?sso_error=<code>`; in setup mode render `SetupWizard` with feedback. |
+| `link` | `/settings/account/security` | Same route with `sso_error` for the still-active originating session; otherwise the public outcome route with `expired`. |
 
-Give `/login` with an allowlisted SSO outcome an explicit AuthGate render
-branch, including when a viewer is already signed in. The feedback page then
-includes a return-to-app action and leaves that session intact. Setup mode
-still renders `SetupWizard`. Remove the outcome query once consumed.
+`AuthGate` mounts the public outcome screen by path, not the presence of
+the query or absence of a session. Snapshot one allowlisted code and strip
+the query through a history replacement; the path keeps the feedback
+surface mounted until navigation. An already signed-in viewer can return
+to the app without losing the existing session.
 
 The failure codes are `expired`, `not_allowed`, `email_unverified`,
 `unavailable`, and `failed`. A disabled account, an existing-email match, a
@@ -368,6 +451,10 @@ The plugin uses the exact host-supplied canonical redirect URI for both
 authorization and code exchange. The settings projection shows that exact
 URI even when opened from a different origin. Discovery must match the
 approved issuer and authorization endpoint. No independent plugin base URL.
+Declare `min_kandev_version` at the first stamped host release that
+supports v2. Unknown and development stamps do not prove install
+compatibility; the adapter independently refuses both flows without
+host-supplied v2 version, binding, state and canonical redirect metadata.
 
 Pending state is kept in memory with a 10-minute TTL and a limit of 4096
 entries. When the store is full, the plugin refuses new attempts and does not

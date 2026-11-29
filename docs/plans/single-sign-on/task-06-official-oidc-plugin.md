@@ -31,8 +31,8 @@ release and documentation belong to Task 07.
 
 - Create a repository from `kdlbs/kandev-plugin-template` using
   `/create-kandev-plugin`.
-- Declare the `auth` capability, public webhooks, and `min_kandev_version`
-  at the first released host supporting assertion v2.
+- Declare the `auth` capability, reserved internal adapter webhooks, and
+  `min_kandev_version` at the first stamped release supporting assertion v2.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
   - Discovery.
@@ -46,6 +46,8 @@ release and documentation belong to Task 07.
 - Map the groups claim and emit the v2 directive.
 - Use host-issued state and the exact host-supplied canonical redirect URI
   in both OIDC steps; no plugin-specific base URL.
+- Refuse to start or complete when host-supplied v2 metadata is absent,
+  including on unstamped development hosts.
 
 ## Out of scope
 
@@ -66,6 +68,7 @@ release and documentation belong to Task 07.
   - Mismatched UserInfo `sub`.
   - Mixed-source email.
   - A full state store.
+  - Missing v2 metadata on each flow; no IdP exchange or assertion.
 
 ## Verification
 

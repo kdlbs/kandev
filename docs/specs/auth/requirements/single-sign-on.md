@@ -85,15 +85,20 @@ it, and every outcome lands on a Kandev screen that explains the result.
   localized message for one of these codes on desktop and phone: `expired`,
   `not_allowed`, `email_unverified`, `unavailable`, or `failed`. A code shall
   not reveal whether a matching Kandev account exists or is disabled.
-- **AC-AUTH-SINGLE-SIGN-ON-001.7:** When a plugin returns an identity from any
-  webhook other than a declared provider callback, or without the attempt's
-  binding, the system shall reject the identity. It shall log the plugin ID
-  and the reason.
+- **AC-AUTH-SINGLE-SIGN-ON-001.7:** The system shall reject an assertion
+  outside the host-dispatched provider callback or without that attempt's
+  binding. It shall log the plugin ID and the reason.
 - **AC-AUTH-SINGLE-SIGN-ON-001.8:** When the system already holds its maximum
   number of pending attempts, a new attempt shall fail with `unavailable`.
   Attempts that are already pending shall still be able to complete.
 - **AC-AUTH-SINGLE-SIGN-ON-001.9:** No plugin shall receive the browser
   binding cookie or the Kandev session cookie, including port-scoped cookies.
+- **AC-AUTH-SINGLE-SIGN-ON-001.10:** After provider removal, callback-key
+  replacement or server restart, an obsolete callback shall show a localized
+  retry outcome without changing the browser session. If storage prevents
+  verification, it shall show a localized unavailable response without
+  signing in or clearing a cookie. Unrelated APIs retain their normal
+  storage-unavailable responses.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-002: Provider identity and sign-in policy
 
@@ -173,6 +178,16 @@ that access follows our directory instead of manual user administration.
   Non-authority mutations shall be refused. Updates involving an auth-capable
   version on either side require explicit approval of the candidate, including
   sync and background updates.
+- **AC-AUTH-SINGLE-SIGN-ON-002.14:** Only the SSO authority shall persist or
+  clear Authentication & users and Organizations overrides. An invalid
+  resulting combination shall be refused.
+- **AC-AUTH-SINGLE-SIGN-ON-002.15:** When a deployment enters operator-only
+  plugin management, installed native plugins and trusted sources without
+  recorded approval shall not activate or update until explicitly approved.
+- **AC-AUTH-SINGLE-SIGN-ON-002.16:** The first v2 upgrade shall require
+  pre-v2 browser sessions to sign in again. PATs, legacy links and setup
+  completion shall remain intact; later restarts shall not invalidate new
+  sessions.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-003: Local login restriction
 
@@ -189,6 +204,7 @@ an administrator recovery path remains available.
   correct password shall return HTTP 403 with code `local_login_disabled`, and
   the system shall create no session. An incorrect password shall keep the
   existing generic 401 response.
+  The policy and account state at session issuance determine the result.
 - **AC-AUTH-SINGLE-SIGN-ON-003.3:** The login page shall depend on the value:
   - When the value is `none`, the page shall show only provider buttons.
   - When the value is `admins`, the password form shall remain available
@@ -209,6 +225,8 @@ an administrator recovery path remains available.
   `local_login_disabled`. Accepting an existing invite for that role shall
   return the same code. The invite page shall tell the recipient to ask an
   administrator for access.
+  Changing local login before commit shall deny an excluded operation
+  without creating a session, consuming an invite or provisioning a user.
 - **AC-AUTH-SINGLE-SIGN-ON-003.8:** Personal access tokens shall authenticate
   regardless of the local-login value.
 
@@ -255,6 +273,9 @@ claim the instance.
   provider button only when it is approved, enabled, eligible for default
   organization placement and has an `admin` group rule. The plugin and policy
   can be prepared while authentication is disabled.
+  Before either flag is enabled, the operator can explicitly stage the
+  future default organization without making the provider available to
+  org-less users.
 - **AC-AUTH-SINGLE-SIGN-ON-005.2:** When an SSO sign-in in setup mode resolves
   to `admin`, the system shall complete setup with the same promotion as a
   password setup. The pre-auth user's settings, workspaces, and secrets shall
@@ -304,9 +325,10 @@ without writing a plugin.
 - **AC-AUTH-SINGLE-SIGN-ON-006.6:** The public documentation shall give setup
   steps for Authentik, Keycloak, Microsoft Entra ID, Okta, and Google. It
   shall include preparing SSO before enabling authentication.
-- **AC-AUTH-SINGLE-SIGN-ON-006.7:** The official package shall install only on
-  hosts supporting assertion v2. It shall use the canonical redirect URI
-  supplied by Kandev, with no separate callback-origin setting.
+- **AC-AUTH-SINGLE-SIGN-ON-006.7:** A supported stamped host older than the
+  first v2 release shall reject the official package before activation.
+  On any host, the adapter shall refuse sign-in without v2 metadata. It shall
+  use Kandev's canonical redirect URI without a separate origin setting.
 
 ## Out of scope
 

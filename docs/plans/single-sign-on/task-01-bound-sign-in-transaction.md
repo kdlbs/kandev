@@ -18,6 +18,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-001.7
   - AC-AUTH-SINGLE-SIGN-ON-001.8
   - AC-AUTH-SINGLE-SIGN-ON-001.9
+  - AC-AUTH-SINGLE-SIGN-ON-001.10
   - AC-AUTH-SINGLE-SIGN-ON-002.1
   - AC-AUTH-SINGLE-SIGN-ON-002.9
 system_design:
@@ -44,14 +45,14 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
   `pluginId/providerId`.
 - **Attempts:** `attempts`, with a hard cap and no eviction of pending
   attempts, plus the bounded initiate limiter.
-- **Canonical origin and relay:** one host-only binding cookie; host-issued
-  protocol state; strip binding and session cookies and reserved headers on
-  all routes. Use exact HTTPS origin matching including trusted proxy handling.
+- **Canonical origin and relay:** port-suffixed host-only binding cookies,
+  host-issued protocol state and stable host start/callback routes. Strip
+  the whole cookie family and reserved headers on all relays.
 - **Assertion v2:** parsing, separate `auth_sso_identities` storage, and
   rejection of existing-email matches. Never resolve or delete v1 rows.
-- **Outcomes:** `CompleteLogin` on every callback, including when it carries no
-  directive. Implements the `login` intent only, with outcome redirects and
-  `sso_error` on the login page in all locales.
+- **Outcomes:** host-owned dispatch and feedback page, including retired
+  callbacks, missing directives and localized 503s on canonical browser
+  paths. Do not change unrelated API responses.
 - **Plugin fixture:** the fake auth provider asserts a configurable identity
   and the binding it stored.
 
@@ -69,12 +70,17 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
     a stale/in-flight callback followed by successful current completion.
   - Capacity refusal without eviction.
   - Non-callback directives and failures before and after plugin dispatch.
+  - Provider removal or key change, restart, and independent credential and
+    persistence errors without identity or session writes.
   - Custom and port-scoped session and binding cookies stripped across
     multiple Cookie headers; spoofed metadata removed.
   - Cross-provider subject, a v1 row resembling a v2 key, and an existing
     email in another tenant.
-- Desktop and phone E2E sign in through the fixture. A replayed callback in a
-  fresh context shows `expired`.
+- Desktop and phone E2E verify stale callback feedback while signed in and
+  after query cleanup. In the desktop test, two HTTPS instances on one
+  hostname with distinct ports both finish SSO in the same browser without
+  collisions or forwarding each other's credentials.
+  Task 02 verifies the provider replacement/removal flows end to end.
 
 ## ASCII UI preview
 
@@ -107,6 +113,7 @@ Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 - `apps/backend/internal/auth/store/` (v2 identity storage)
 - `apps/backend/internal/backendapp/{auth.go,boot_state.go,helpers.go}`
 - `apps/backend/cmd/plugin-fixture/` (auth provider and manifest)
+- `apps/web/src/auth-gate.tsx` and the host-owned auth outcome screen.
 - `apps/web/app/auth/login-page.tsx`, new `login-page.test.tsx`, and locale files
 - `apps/web/e2e/tests/auth/{sso-login,mobile-sso-login}.spec.ts`, plus a
   replacement for `sso-login-screenshot.spec.ts`

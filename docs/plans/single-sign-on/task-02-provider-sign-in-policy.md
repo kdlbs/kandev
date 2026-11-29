@@ -20,6 +20,9 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-002.11
   - AC-AUTH-SINGLE-SIGN-ON-002.12
   - AC-AUTH-SINGLE-SIGN-ON-002.13
+  - AC-AUTH-SINGLE-SIGN-ON-002.14
+  - AC-AUTH-SINGLE-SIGN-ON-002.15
+  - AC-AUTH-SINGLE-SIGN-ON-002.16
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
 ---
@@ -36,14 +39,19 @@ same authority governs all privileged plugin admission and update sources.
 
 - Provider approval before discovery, canonical redirect URI projection,
   atomic re-pin/link removal with generation checks, and tenant fencing.
-- Shared lifecycle admission for native plugins and trusted sources; verify
-  installed and candidate manifests and exact artifact approval in all paths,
-  including sync and the poller.
+- Shared lifecycle admission, including boot quarantine of unapproved
+  legacy bytes, source pausing, and exact-artifact approval for transitions
+  into/out of `auth` and poller activation. Include host-local approval
+  configuration and operator review controls.
+- Use the same authority in `runtimeflags.Service.SetOverride` for both
+  trust-boundary flags. Check set and clear, prospective-pair validity,
+  host-local confirmation of legacy overrides and applied vs pending mode.
 - Common auth mutation transaction and tenant-authorized last-admin rules.
   Preserve user status on sync and serialize session revocation with link
   commits when Task 04 adopts the guard.
-- Create and backfill the durable setup marker, and move password setup to
-  the shared transactional completion path. Task 05 adds SSO to that path.
+- Introduce and backfill the durable marker; move password setup to the
+  shared transaction. Purge all pre-v2 browser sessions once, preserving
+  PATs, legacy links and setup completion. Task 05 adds SSO setup.
 - Filtering boot providers by enabled policy and by policy label.
 - The `/settings/system/single-sign-on` provider cards, the sidebar entry, and
   locales.
@@ -56,15 +64,17 @@ same authority governs all privileged plugin admission and update sources.
 
 ## Acceptance
 
-- Verify repin before/after an in-flight commit, legacy links left untouched,
-  tenant restrictions, concurrent demotions and disable. Run SQLite and a
-  shared isolated PostgreSQL schema using two independent connections with
-  deterministic barriers; a skipped PostgreSQL test does not count.
-- Verify authority on installation, native lifecycle and update sources,
-  including candidate transitions into and out of `auth` and unapproved
-  sync/poller candidates. Auth-disabled staging is the only synthetic case.
+- Validate re-pin fencing and tenant/role writes. Exercise production startup
+  migration on a fresh DB, initialized DB with disabled bootstrap user and
+  legacy link/session/PAT, forced rollback and restart. Require the named
+  multi-connection PostgreSQL cases and corresponding SQLite cases.
+- Verify boundary overrides and package/source authority, including boot
+  quarantine, persisted approval on restart and unapproved sync/poller.
 - Desktop/phone E2E approves a provider, checks its canonical URI from an
   alternate origin, denies a login, and disables/re-enables after reload.
+  Check the flag and plugin settings' disabled or quarantined states.
+  Confirm a callback for the replaced or removed provider does not change
+  the signed-in browser session.
 
 ## ASCII UI preview
 
@@ -72,6 +82,10 @@ UI-02 provider card, from [plan](plan.md#ui-02-settings--system--single-sign-on-
 AC-002.2, AC-002.11 and AC-002.12. One scrolling column on phone.
 `mobile-sso-settings.spec.ts` verifies Save containment, tap target and
 persistence. Task 03 adds the local-login section.
+AC-002.14 and AC-002.15: reuse current Feature Toggles rows and the mobile
+Plugins list/card. An org admin sees the authority requirement; an operator
+can open quarantined package/source details and confirm the exact approval.
+Cover the inline controls in the same desktop and mobile settings specs.
 
 ```text
 +-- kandev-plugin-oidc / oidc                 [x] Enabled ----+
@@ -80,6 +94,8 @@ persistence. Task 03 adds the local-login section.
 | Group rules  [kandev-admins] -> [Admin v] ! grants admin [x]|
 | Everyone else [Member v]  [x] Update role on every sign-in  |
 |                                              [ Save ]       |
+| Organizations       [Locked: instance operator only]        |
+| Legacy native plugin [Quarantined] [ Review approval ]       |
 +-------------------------------------------------------------+
 ```
 
@@ -87,10 +103,9 @@ persistence. Task 03 adds the local-login section.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/user/... ./internal/plugins/... -count=1)
-: "${KANDEV_TEST_POSTGRES_DSN:?Set to a disposable PostgreSQL test database}"
-(cd apps/backend && go test -tags fts5 -run '^TestPostgresSSORoleGuard' -v ./internal/user/store -count=1)
-(cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
+(cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/user/... ./internal/plugins/... ./internal/runtimeflags ./internal/backendapp -run 'SSO|Boot|RuntimeFlag|Override' -count=1)
+: "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|TestPostgresSSOCutover)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es 'map(select(.Action == "pass") | .Test) | index("TestPostgresSSORoleGuard") != null and index("TestPostgresSSOCutover") != null')
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-settings.spec.ts)
@@ -107,6 +122,8 @@ persistence. Task 03 adds the local-login section.
 - `apps/backend/internal/plugins/{handlers,marketplace_handlers,autoupdate}.go`
   and the shared admission service and tests
 - `apps/backend/internal/backendapp/{boot_state.go,helpers.go}`
+- `apps/backend/internal/runtimeflags/{service,handlers}.go` and override
+  persistence/migration, Feature Toggles and plugin management settings.
 - `apps/web/components/settings/system/single-sign-on-settings.tsx` and its
   test, `apps/web/src/settings-routes.tsx`, `settings-tree.tsx`,
   `apps/web/lib/api/domains/auth-api.ts`, and locale files

@@ -33,8 +33,8 @@ session. The capability exists, but operators still cannot use single sign-on
 
 ## Decision
 
-1. **The host owns each sign-in attempt.** Each provider declares its own
-   `initiate` and `callback` webhooks.
+1. **The host owns each sign-in attempt and browser callback route.**
+   Provider webhooks are internal adapter entry points, not public SSO routes.
    - The host maintains one current attempt per canonical browser binding.
      Protocol state identifies that attempt independently of the browser
      cookie. Stale callbacks do not consume a newer attempt.
@@ -54,6 +54,8 @@ session. The capability exists, but operators still cannot use single sign-on
    `auth_provider`, `binding`, `issuer`, `email_verified`, and `groups`.
    Assertions from v1 plugins are rejected (fail closed). Identities created
    by v1 plugins are no longer reachable.
+   Upgrade forces one browser re-login because v1 session provenance is
+   unavailable; it does not rotate PATs or reopen setup.
 5. **The host owns sign-in policy and instance plugin trust.** The SSO
    authority governs policy, instance-wide plugin code and update sources:
    - When authentication is disabled, the SSO authority is the single user,
@@ -66,10 +68,14 @@ session. The capability exists, but operators still cannot use single sign-on
    approval of the exact candidate. Public sign-in does not grant operator
    authority; first-admin setup preserves the existing placement and
    operator-grant rules.
+   The same authority governs auth and tenancy overrides. Operator-only
+   deployments quarantine unapproved legacy plugin bytes and update sources.
 6. **Auth transitions are serialized.** Last-admin protection is
    tenant-scoped; setup completion is durable and independent of credential
    deletion. Restrictive login preserves a password-bearing SSO authority,
    with host-local credential recovery for passwordless bootstrap.
+   Local credential issuance and browser session replacement participate in
+   the guard so policy changes and linking cannot act on stale authorization.
 7. **Kandev publishes a generic OIDC plugin.** The `kdlbs/kandev-plugin-oidc`
    plugin (manifest ID `kandev-plugin-oidc`) is the reference IdP adapter.
    SAML and other IdPs use the same contract.

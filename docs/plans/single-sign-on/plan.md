@@ -101,8 +101,8 @@ Single sign-on
 +-------------------------------------------------------------+
 +-- kandev-plugin-oidc / oidc                 [x] Enabled ----+
 | Button label           [Authentik                      ]    |
-| Redirect URI           https://kandev.example/api/plugins/  |
-|                        kandev-plugin-oidc/webhooks/callback |
+| Redirect URI           https://kandev.example/api/v1/auth/  |
+|                 sso/callback/kandev-plugin-oidc/oidc       |
 |                        [Copy]                               |
 | Approved issuer        https://auth.example/application/... |
 | Authorization endpoint https://auth.example/.../authorize/  |
@@ -114,7 +114,7 @@ Single sign-on
 | Everyone else          [Member v]  (Member | Guest | Deny)  |
 | [x] Update role on every sign-in                            |
 | [ ] Trust unverified emails from this provider              |
-| New accounts join      [Default org v]  (orgs on only)      |
+| Target  [Default organization on first setup v] (staging)   |
 |                                              [ Save ]       |
 +-------------------------------------------------------------+
 ```
@@ -127,6 +127,21 @@ Disabled providers stay listed; no providers gives a marketplace link.
 Rendered check: `mobile-sso-settings.spec.ts` scrolls to and taps Save,
 asserts the hit target is at least 44px and contained, and verifies no
 horizontal overflow and that the saved policy persists.
+
+During auth-disabled staging, this target is distinct from org-less sign-in
+(AC-005.1). Desktop/phone setup specs exercise the staged target after
+restart. AC-002.14 and AC-002.15 add locked Feature Toggles rows and
+quarantined-package/source approval to existing settings surfaces:
+
+```text
+Feature Toggles:  Organizations [Instance operator only]
+Plugins:         Legacy plugin [Quarantined] [ Review approval ]
+                 Update source [Paused]      [ Review approval ]
+```
+
+Reuse each settings screen's scroll owner, with labels and review actions
+stacked on phone. The desktop and mobile SSO settings specs verify the
+controls match the actor's authority and remain reachable.
 
 ### UI-03: Settings > Account > Security, Linked identities (Task 04)
 
@@ -179,9 +194,11 @@ message and Back action after opening a previously issued invite.
 | 001.1-001.3, 001.8 | `internal/auth/attempts_test.go` (mismatch, reuse, expiry, crossed overlap, capacity refusal without eviction) |
 | 001.4, 001.5, 001.7, 001.9 | `internal/plugins/auth_login_test.go`, `handlers_webhook_auth_test.go` (outcomes with no directive or a plugin error, non-callback directive, cookie stripped on unrelated webhooks) |
 | 001.6 | `apps/web/app/auth/login-page.test.tsx`, `sso-login.spec.ts`, `mobile-sso-login.spec.ts` |
+| 001.10 | Callback dispatcher/middleware tests; `sso-login.spec.ts`, `mobile-sso-login.spec.ts` and provider replacement cases in the settings specs |
 | 002.1, 002.9 | `internal/auth/service_sso_test.go` (v1 isolation, cross-provider subject, existing-email rejection across orgs) |
 | 002.2-002.8, 002.10, 002.11 | `internal/auth/sso_policy_test.go`, `internal/user/store/role_guard_test.go` (repin fencing, tenant eligibility, concurrent demotions and disable, SQLite and multi-connection PostgreSQL) |
 | 002.12, 002.13 | `handlers_sso_test.go`, `plugins/admission_test.go`, `sso-settings.spec.ts`, `mobile-sso-settings.spec.ts` |
+| 002.14-002.16 | Runtime override and plugin admission tests, `TestPostgresSSOCutover`, corresponding SQLite startup cases, and settings specs |
 | 003.* | `internal/auth/service_local_login_test.go`, `sso-local-login.spec.ts`, `mobile-sso-local-login.spec.ts` |
 | 004.* | `internal/auth/service_sso_link_test.go`, `sso-link.spec.ts`, `mobile-sso-link.spec.ts`, host-local recovery command integration test |
 | 005.* | `internal/auth/service_setup_test.go` (migration, concurrent attempts, restart after identity loss), `sso-setup.spec.ts`, `mobile-sso-setup.spec.ts` |
@@ -222,8 +239,8 @@ Pending, blocked on maintainer acceptance of the ADR.
 
 ## Risks
 
-- Assertion v2 deliberately stops v1 auth plugins from signing in, and v1
-  identities become unreachable. The release notes must say so.
+- V2 stops v1 adapters, isolates legacy links and forces one browser re-login.
+  PATs remain valid. Explain scoped trust migration before upgrades.
 - Removing automatic email linking means existing users connect once from the
   Security page.
 - An admin rule hands admin grants to whoever controls the IdP group. The UI
