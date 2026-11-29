@@ -20,6 +20,14 @@ import type { AgentProfile } from "./agent-profile";
 import type { CLIFlag } from "./agent-profile";
 import type { BackendMessage } from "./backend-message";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
+import type { CapabilityStatus, HostSetup } from "./http-agent-setup";
+
+export type {
+  AgentCapabilitiesSnapshot,
+  CapabilityStatus,
+  HostSetup,
+  HostSetupState,
+} from "./http-agent-setup";
 
 /**
  * How kandev drives a custom agent's command. Absent means terminal
@@ -176,18 +184,6 @@ export type ConfigOptionEntry = {
   /** Bounded provider group structure and verified composition bindings. */
   catalog?: ModelCatalog;
 };
-
-// CapabilityStatus mirrors the host utility probe status. "probing" is the
-// in-flight state; "ok" is populated; the remaining values signal errors the
-// UI can surface directly (auth, install, generic failure, not started yet).
-export type CapabilityStatus =
-  | "probing"
-  | "ok"
-  | "auth_required"
-  | "not_installed"
-  | "failed"
-  | "not_configured"
-  | "unsupported";
 
 export type ProfileLaunchSettingsRequest = {
   env_vars: { key: string; value?: string; secret_id?: string }[];
@@ -353,6 +349,7 @@ export type AvailableAgent = {
   matched_path?: string | null;
   capabilities: AgentCapabilities;
   model_config: ModelConfig;
+  host_setup?: HostSetup;
   permission_settings?: Record<string, PermissionSetting>;
   passthrough_config?: PassthroughConfig;
   login_command?: LoginCommand;

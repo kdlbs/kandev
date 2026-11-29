@@ -17,12 +17,44 @@ function buildFullCommand(termAuth: RecoveryAuthMethod["terminal_auth"]): string
   return termAuth.command;
 }
 
+function executionHostRequiredMessage(
+  t: ReturnType<typeof useTranslation>["t"],
+  executionHostName?: string,
+) {
+  if (executionHostName) {
+    return t("task:authenticationRequiredAtExecutor", { executor: executionHostName });
+  }
+  return t("task:authenticationRequiredOnExecutionHost");
+}
+
+function authenticationPanelMessage(
+  t: ReturnType<typeof useTranslation>["t"],
+  executionHostGuidance: boolean,
+  executionHostName?: string,
+) {
+  if (!executionHostGuidance) return t("task:authenticationRequiredLogInBeforeResuming");
+  return executionHostRequiredMessage(t, executionHostName);
+}
+
+function authMethodDescription(
+  t: ReturnType<typeof useTranslation>["t"],
+  description: string | undefined,
+  executionHostGuidance: boolean,
+  executionHostName?: string,
+) {
+  if (description) return description;
+  if (!executionHostGuidance) return t("task:loginRequired");
+  return executionHostRequiredMessage(t, executionHostName);
+}
+
 export function AuthMethodsPanel({
   methods,
   executionHostGuidance = false,
+  executionHostName,
 }: {
   methods: RecoveryAuthMethod[];
   executionHostGuidance?: boolean;
+  executionHostName?: string;
 }) {
   const { t } = useTranslation();
   const terminalGuidanceRequired =
@@ -30,15 +62,14 @@ export function AuthMethodsPanel({
   return (
     <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
       <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
-        {terminalGuidanceRequired
-          ? t("task:authenticationRequiredOnExecutionHost")
-          : t("task:authenticationRequiredLogInBeforeResuming")}
+        {authenticationPanelMessage(t, terminalGuidanceRequired, executionHostName)}
       </div>
       {methods.map((method) => (
         <AuthMethodRow
           key={method.id}
           method={method}
           executionHostGuidance={terminalGuidanceRequired}
+          executionHostName={executionHostName}
         />
       ))}
     </div>
@@ -49,17 +80,19 @@ export function GenericAuthPanel({
   onOpenTerminal,
   allowTerminal = true,
   executionHostGuidance = false,
+  executionHostName,
 }: {
   onOpenTerminal: () => void;
   allowTerminal?: boolean;
   executionHostGuidance?: boolean;
+  executionHostName?: string;
 }) {
   const { t } = useTranslation();
   return (
     <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
       <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
         {executionHostGuidance
-          ? t("task:authenticationRequiredOnExecutionHost")
+          ? executionHostRequiredMessage(t, executionHostName)
           : t("task:authenticationRequiredPleaseLogInVia")}
       </div>
       {allowTerminal && (
@@ -80,9 +113,11 @@ export function GenericAuthPanel({
 function AuthMethodRow({
   method,
   executionHostGuidance,
+  executionHostName,
 }: {
   method: RecoveryAuthMethod;
   executionHostGuidance: boolean;
+  executionHostName?: string;
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -130,10 +165,7 @@ function AuthMethodRow({
         </div>
       ) : (
         <div className="wrap-anywhere text-xs text-muted-foreground">
-          {method.description ||
-            (executionHostGuidance
-              ? t("task:authenticationRequiredOnExecutionHost")
-              : t("task:loginRequired"))}
+          {authMethodDescription(t, method.description, executionHostGuidance, executionHostName)}
         </div>
       )}
     </div>

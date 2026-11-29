@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconLoader2 } from "@tabler/icons-react";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +28,9 @@ type Props = {
   description?: string;
   testIdPrefix?: string;
   startSession: StartPtySession;
-  onDone?: () => void;
+  onDone?: () => void | Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
+  doneLabel?: string;
   initialInput?: string;
   command?: string[];
   presentation?: "standard" | "quick";
@@ -62,13 +65,17 @@ function PtySessionView({
   testIdPrefix,
   initialInput,
   onDone,
+  doneLabel,
   presentation,
+  isDonePending,
 }: {
   startSession: StartPtySession;
   testIdPrefix?: string;
   initialInput?: string;
   onDone: () => void;
+  doneLabel?: string;
   presentation: "standard" | "quick";
+  isDonePending: boolean;
 }) {
   const [state, setState] = useState<PtyTerminalState>({
     status: "connecting" as PtySessionStatus,
@@ -95,10 +102,12 @@ function PtySessionView({
         <Button
           type="button"
           onClick={onDone}
-          className="cursor-pointer"
+          disabled={isDonePending}
+          className="cursor-pointer [@media(pointer:coarse)]:min-h-12 [@media(max-width:767px)]:min-h-12"
           data-testid={`${testIdPrefix ?? "pty"}-done`}
         >
-          {t("agents:done")}
+          {isDonePending && <IconLoader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {doneLabel ?? t("agents:done")}
         </Button>
       </DialogFooter>
     </>
@@ -114,13 +123,22 @@ export function PtyTerminalDialog({
   testIdPrefix,
   startSession,
   onDone,
+  onCloseAutoFocus,
+  doneLabel,
   initialInput,
   command,
   presentation = "standard",
 }: Props) {
-  const handleDone = () => {
-    onDone?.();
-    onOpenChange(false);
+  const [isDonePending, setIsDonePending] = useState(false);
+  const handleDone = async () => {
+    if (isDonePending) return;
+    setIsDonePending(true);
+    try {
+      await onDone?.();
+      onOpenChange(false);
+    } finally {
+      setIsDonePending(false);
+    }
   };
   const cmdLine = command && command.length > 0 ? command.join(" ") : null;
   const dialogClassName =
@@ -130,7 +148,7 @@ export function PtyTerminalDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={dialogClassName}>
+      <DialogContent className={dialogClassName} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -159,7 +177,9 @@ export function PtyTerminalDialog({
             testIdPrefix={testIdPrefix}
             initialInput={initialInput}
             onDone={handleDone}
+            doneLabel={doneLabel}
             presentation={presentation}
+            isDonePending={isDonePending}
           />
         )}
       </DialogContent>

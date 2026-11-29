@@ -8,6 +8,7 @@ import { WorkflowSelectorRow } from "@/components/workflow-selector-row";
 import { AgentLogo } from "@/components/agent-logo";
 import type {
   AgentCompatState,
+  DialogFormBodyProps,
   DialogFormState,
   DialogPromptEnhance,
 } from "@/components/task-create-dialog-types";
@@ -21,6 +22,8 @@ import { RUNNER_INELIGIBLE_REASON_KEYS } from "@/components/task-create-dialog-h
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { useTranslation } from "react-i18next";
 import type { ComboboxOption } from "@/components/combobox";
+import { TaskCreateDialogAgentHostSetup } from "@/components/task-create-dialog-agent-host-setup";
+import { isHostSetupAgent } from "@/lib/host-setup-agent";
 
 type SelectorOption = {
   value: string;
@@ -34,6 +37,7 @@ type CreateEditSelectorsProps = {
   agentProfilesLoading: boolean;
   agentProfileOptions: SelectorOption[];
   agentProfileId: string;
+  effectiveAgentProfileId?: string;
   onAgentProfileChange: (value: string) => void;
   isCreatingSession: boolean;
   executorProfileOptions: ComboboxOption[];
@@ -67,6 +71,8 @@ type CreateEditSelectorsProps = {
   runnerEditable: boolean;
   /** Presented instead of the selector when runnerEditable is false. */
   runnerIneligibleReason: string;
+  selectedRepositories?: DialogFormState["repositories"];
+  repositories?: DialogFormBodyProps["repositories"];
 };
 
 type AgentColumnProps = Pick<
@@ -75,6 +81,7 @@ type AgentColumnProps = Pick<
   | "agentProfilesLoading"
   | "agentProfileOptions"
   | "agentProfileId"
+  | "effectiveAgentProfileId"
   | "onAgentProfileChange"
   | "isCreatingSession"
   | "AgentSelectorComponent"
@@ -84,6 +91,8 @@ type AgentColumnProps = Pick<
   | "effectiveWorkflowName"
   | "executorProfileName"
   | "executorProfileId"
+  | "selectedRepositories"
+  | "repositories"
 >;
 
 function credentialsHref(executorProfileId: string): string {
@@ -190,22 +199,11 @@ function UnavailableAgentNote({
   );
 }
 
-function AgentColumn({
-  agentProfiles,
-  agentProfilesLoading,
-  agentProfileOptions,
-  agentProfileId,
-  onAgentProfileChange,
-  isCreatingSession,
-  AgentSelectorComponent,
-  workflowAgentLocked,
-  agentCompatState,
-  selectedAgentProfileName,
-  effectiveWorkflowName,
-  executorProfileName,
-  executorProfileId,
-}: AgentColumnProps) {
-  const { t } = useTranslation();
+function agentColumnNotice(
+  props: AgentColumnProps,
+  t: ReturnType<typeof useTranslation>["t"],
+): React.ReactNode | null {
+  const { agentProfiles, agentProfilesLoading, agentCompatState, workflowAgentLocked } = props;
   if (agentProfiles.length === 0 && !agentProfilesLoading) {
     return (
       <div
@@ -223,23 +221,77 @@ function AgentColumn({
   if (settled && agentCompatState === "none-compatible") {
     return (
       <NoCompatibleAgentState
-        executorProfileName={executorProfileName}
-        executorProfileId={executorProfileId}
+        executorProfileName={props.executorProfileName}
+        executorProfileId={props.executorProfileId}
       />
     );
   }
-  const selectedIncompatible = settled && agentCompatState === "selected-incompatible";
-  const selectedUnavailable = settled && agentCompatState === "selected-unavailable";
-  if (selectedIncompatible && workflowAgentLocked) {
+  if (settled && agentCompatState === "selected-incompatible" && workflowAgentLocked) {
     return (
       <IncompatibleAgentNote
-        workflowName={effectiveWorkflowName ?? ""}
-        agentName={selectedAgentProfileName}
-        executorProfileName={executorProfileName}
-        executorProfileId={executorProfileId}
+        workflowName={props.effectiveWorkflowName ?? ""}
+        agentName={props.selectedAgentProfileName}
+        executorProfileName={props.executorProfileName}
+        executorProfileId={props.executorProfileId}
       />
     );
   }
+  return null;
+}
+
+function TaskHostSetupAction({
+  profile,
+  agentProfileId,
+  effectiveAgentProfileId,
+  executorProfileId,
+  selectedRepositories,
+  repositories,
+}: {
+  profile: AgentProfileOption | undefined;
+  agentProfileId: string;
+  effectiveAgentProfileId?: string;
+  executorProfileId: string;
+  selectedRepositories?: DialogFormState["repositories"];
+  repositories?: DialogFormBodyProps["repositories"];
+}) {
+  if (!profile || !isHostSetupAgent(profile.agent_name)) return null;
+  return (
+    <TaskCreateDialogAgentHostSetup
+      key={`${effectiveAgentProfileId || agentProfileId}:${executorProfileId}`}
+      agentProfileId={effectiveAgentProfileId || agentProfileId}
+      executorProfileId={executorProfileId}
+      selectedRepositories={selectedRepositories}
+      repositories={repositories}
+    />
+  );
+}
+
+function AgentColumn(props: AgentColumnProps) {
+  const {
+    agentProfiles,
+    agentProfilesLoading,
+    agentProfileOptions,
+    agentProfileId,
+    effectiveAgentProfileId,
+    onAgentProfileChange,
+    isCreatingSession,
+    AgentSelectorComponent,
+    workflowAgentLocked,
+    agentCompatState,
+    selectedAgentProfileName,
+    executorProfileName,
+    executorProfileId,
+  } = props;
+  const { t } = useTranslation();
+  const notice = agentColumnNotice(props, t);
+  if (notice) return notice;
+
+  const settled = !agentProfilesLoading;
+  const setupProfile = agentProfiles.find(
+    (profile) => profile.id === (effectiveAgentProfileId || agentProfileId),
+  );
+  const selectedIncompatible = settled && agentCompatState === "selected-incompatible";
+  const selectedUnavailable = settled && agentCompatState === "selected-unavailable";
   const placeholder = agentProfilesLoading ? t("task:loadingAgents") : t("task:selectAgent");
   return (
     <>
@@ -250,6 +302,14 @@ function AgentColumn({
         placeholder={placeholder}
         disabled={agentProfilesLoading || isCreatingSession || workflowAgentLocked}
         popoverPortal
+      />
+      <TaskHostSetupAction
+        profile={setupProfile}
+        agentProfileId={agentProfileId}
+        effectiveAgentProfileId={effectiveAgentProfileId}
+        executorProfileId={executorProfileId}
+        selectedRepositories={props.selectedRepositories}
+        repositories={props.repositories}
       />
       {selectedIncompatible && (
         <IncompatibleAgentNote

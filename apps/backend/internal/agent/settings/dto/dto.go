@@ -361,11 +361,21 @@ type AvailableAgentDTO struct {
 	MatchedPath          string                          `json:"matched_path,omitempty"`
 	Capabilities         AgentCapabilitiesDTO            `json:"capabilities"`
 	ModelConfig          ModelConfigDTO                  `json:"model_config"`
+	HostSetup            *HostSetupDTO                   `json:"host_setup,omitempty"`
 	PermissionSettings   map[string]PermissionSettingDTO `json:"permission_settings,omitempty"`
 	PassthroughConfig    *PassthroughConfigDTO           `json:"passthrough_config,omitempty"`
 	LoginCommand         *LoginCommandDTO                `json:"login_command,omitempty"`
 	RuntimeUpdate        *RuntimeUpdateDTO               `json:"runtime_update,omitempty"`
 	UpdatedAt            time.Time                       `json:"updated_at"`
+}
+
+type HostSetupDTO struct {
+	State           string     `json:"state"`
+	ReasonCode      string     `json:"reason_code"`
+	Scope           string     `json:"scope"`
+	RuntimeRevision string     `json:"runtime_revision,omitempty"`
+	CheckedAt       *time.Time `json:"checked_at,omitempty"`
+	DurationMs      int        `json:"duration_ms,omitempty"`
 }
 
 // AgentUpdateMode selects the built-in runtime update contract.

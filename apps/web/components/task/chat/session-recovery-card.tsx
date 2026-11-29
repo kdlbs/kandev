@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useEffect, useLayoutEffect, useState } from "react";
-import Link from "@/components/routing/app-link";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -10,21 +9,21 @@ import { AntigravityLoginDialog } from "@/components/settings/antigravity-login-
 import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
 import type { RecoveryAuthMethod } from "./types";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
-import { RecoveryActions } from "../recovery-actions";
-import { SessionErrorDetails } from "../session-error-details";
 import { useSessionProfileExists } from "./session-stopped-banner";
-import { ActionButtons } from "./messages/action-message-actions";
 import { ActionMessageDetails } from "./messages/action-message-details";
 import { useTaskLaunchErrorContext } from "../task-launch-error-context";
 import { useRecoveryChoices, useRecoveryPresentation } from "./session-recovery-model";
 import { sessionRecoveryAction } from "./messages/action-message-recovery";
-import { ManagedCloneRelocationConfirmation } from "./managed-clone-relocation-confirmation";
 import { matchingAutomaticRecovery } from "@/lib/session-recovery-presentation";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { isLocalStorageCause, storageCauseFromError } from "@/lib/session-delivery-storage";
+import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { isProcessExitCause } from "./session-process-exit-recovery";
-import { SessionThinkingRecovery } from "./session-thinking-recovery";
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
+import {
+  RecoveryCardRelocationDialog,
+  SessionRecoveryCardFrame,
+  SessionRecoveryCardContent,
+} from "./session-recovery-card-content";
 
 function useRecoveryFocus(
   ref: { current: HTMLDivElement | null },
@@ -115,6 +114,12 @@ function automaticInspectionRetry(
   return () => retryAutomaticRecovery(recovery, actions.clearInspectionContentionNotice);
 }
 
+function useSessionExecutionHostName(sessionId: string) {
+  return useAppStore((state) =>
+    safeExecutionHostNameForSession(state.taskSessions.items[sessionId], state.executors.items),
+  );
+}
+
 export function SessionRecoveryCard({
   model,
   actions,
@@ -125,6 +130,7 @@ export function SessionRecoveryCard({
   onNewSession: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const executionHostName = useSessionExecutionHostName(model.sessionId);
   const [relocationConfirmationOpen, setRelocationConfirmationOpen] = useState(false);
   const profileExists = useSessionProfileExists(model.sessionId);
 
@@ -157,63 +163,61 @@ export function SessionRecoveryCard({
   if (projectionMatchesModel && actions.workspaceRecovery?.agent_ready) return null;
 
   return (
-    <div
-      ref={ref}
-      id={`session-recovery-${model.sessionId}`}
-      tabIndex={-1}
-      data-testid="session-recovery-card"
-      data-recovering={busyAction !== null}
-      onClickCapture={(event) => markRecoveryInteraction(event.target)}
-      className="max-h-[50dvh] min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-md border border-amber-500/35 bg-card"
+    <SessionRecoveryCardFrame
+      sessionId={model.sessionId}
+      recovering={busyAction !== null}
+      cardRef={ref}
+      onRecoveryInteraction={markRecoveryInteraction}
     >
-      <RecoveryCardHeader
+      <SessionRecoveryCardContent
+        header={
+          <RecoveryCardHeader
+            model={model}
+            actions={actions}
+            choices={choices}
+            workspaceRecoveryRelevant={workspaceRecoveryRelevant}
+            profileExists={profileExists}
+            copy={copy}
+            failure={failure}
+            authenticationRequired={authentication.required}
+            authenticationProviderName={agentDisplayName}
+            authenticationExecutionHostName={executionHostName}
+          />
+        }
         model={model}
         actions={actions}
         choices={choices}
+        busy={busy}
+        busyAction={busyAction}
+        preferred={preferredRecoveryAction(model, profileExists)}
+        blocked={Boolean(actions.guardDetails && !actions.guardDetails.retryable)}
+        workspaceRecovery={workspaceRecoveryForActions}
+        workspaceRecoveryReadyApplies={projectionMatchesModel}
         workspaceRecoveryRelevant={workspaceRecoveryRelevant}
-        profileExists={profileExists}
-        copy={copy}
-        failure={failure}
+        workspaceRecoveryStatusCheck={actions.workspaceRecoveryStatusCheck}
         authenticationRequired={authentication.required}
-        authenticationProviderName={agentDisplayName}
+        authenticationGuidance={
+          <RecoveryAuthenticationGuidance
+            required={authentication.required}
+            methods={authentication.methods}
+            metadata={model.metadata}
+            sessionId={model.sessionId}
+            executionHostName={executionHostName}
+          />
+        }
+        storageCause={storageCause}
+        detailFields={detailFields}
+        details={details}
+        taskId={context?.taskId}
+        onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
       />
-      <div className="min-w-0 bg-card px-3 pb-3 md:px-4 md:pb-4">
-        <StorageSettingsLink cause={storageCause} />
-        <SessionThinkingRecovery sessionId={model.sessionId} error={model.error} />
-        <RecoveryAuthenticationGuidance
-          required={authentication.required}
-          methods={authentication.methods}
-          metadata={model.metadata}
-          sessionId={model.sessionId}
-        />
-        <RecoveryActions
-          actions={choices}
-          busy={busy}
-          busyAction={busyAction}
-          preferred={preferredRecoveryAction(model, profileExists)}
-          blocked={Boolean(actions.guardDetails && !actions.guardDetails.retryable)}
-          workspaceRecovery={workspaceRecoveryForActions}
-          workspaceRecoveryReadyApplies={projectionMatchesModel}
-          workspaceRecoveryRepositoryName={actions.workspaceRecoveryRepositoryName}
-          workspaceRecoveryStatusCheck={
-            workspaceRecoveryRelevant ? actions.workspaceRecoveryStatusCheck : "idle"
-          }
-          onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
-        />
-        <AdditionalActions model={model} taskId={context?.taskId} />
-        <div className="mt-3 min-w-0 border-t border-border pt-1 [&_pre]:bg-muted">
-          <SessionErrorDetails structuredFields={detailFields}>{details}</SessionErrorDetails>
-        </div>
-        <RecoveryTranscriptDetails required={authentication.required} metadata={model.metadata} />
-      </div>
-      <ManagedCloneRelocationConfirmation
+      <RecoveryCardRelocationDialog
+        model={model}
+        actions={actions}
         open={relocationConfirmationOpen}
-        targetKey={`${model.sessionId}:${actions.managedCloneRecoveryStamp ?? model.stamp ?? ""}`}
         onOpenChange={setRelocationConfirmationOpen}
-        onConfirm={() => actions.handleManagedCloneRelocation()}
-        disabled={actions.busyAction !== null}
       />
-    </div>
+    </SessionRecoveryCardFrame>
   );
 }
 
@@ -222,11 +226,13 @@ function RecoveryAuthenticationGuidance({
   methods,
   metadata,
   sessionId,
+  executionHostName,
 }: {
   required: boolean;
   methods: RecoveryAuthMethod[];
   metadata: ActiveSessionRecovery["metadata"];
   sessionId: string;
+  executionHostName?: string;
 }) {
   const { t } = useTranslation();
   const [loginOpen, setLoginOpen] = useState(false);
@@ -253,6 +259,7 @@ function RecoveryAuthenticationGuidance({
         }}
         allowGenericTerminal={false}
         executionHostGuidance
+        executionHostName={executionHostName}
       />
       {standaloneAntigravitySession && (
         <div className="mt-3">
@@ -271,20 +278,6 @@ function RecoveryAuthenticationGuidance({
   );
 }
 
-function RecoveryTranscriptDetails({
-  required,
-  metadata,
-}: {
-  required: boolean;
-  metadata: ActiveSessionRecovery["metadata"];
-}) {
-  if (required) return null;
-  return (
-    <ActionMessageDetails
-      metadata={metadata ? { ...metadata, error_output: undefined } : undefined}
-    />
-  );
-}
 function recoveryCardWorkspaceState(
   model: ActiveSessionRecovery,
   actions: SessionRecoveryActions,
@@ -346,6 +339,7 @@ function RecoveryCardHeader({
   failure,
   authenticationRequired,
   authenticationProviderName,
+  authenticationExecutionHostName,
 }: {
   model: ActiveSessionRecovery;
   actions: SessionRecoveryActions;
@@ -356,6 +350,7 @@ function RecoveryCardHeader({
   failure: string;
   authenticationRequired: boolean;
   authenticationProviderName?: string;
+  authenticationExecutionHostName?: string;
 }) {
   const { t } = useTranslation();
   const explicitGuidance = hasExplicitRecoveryGuidance(actions);
@@ -369,6 +364,7 @@ function RecoveryCardHeader({
   const authenticationSummary = recoveryAuthenticationSummary(
     authenticationRequired,
     authenticationProviderName,
+    authenticationExecutionHostName,
     t,
   );
   const { summary: statusSummary, suppressSummary } = recoveryHeaderStatus(
@@ -420,11 +416,43 @@ function RecoveryCardHeader({
 function recoveryAuthenticationSummary(
   required: boolean,
   providerName: string | undefined,
+  executionHostName: string | undefined,
   t: ReturnType<typeof useTranslation>["t"],
 ) {
   if (!required) return undefined;
+  if (executionHostName) {
+    return providerName
+      ? t("task:authenticationRequiredForProviderAtExecutor", {
+          provider: providerName,
+          executor: executionHostName,
+        })
+      : t("task:authenticationRequiredAtExecutor", { executor: executionHostName });
+  }
   if (!providerName) return t("task:authenticationRequiredOnExecutionHost");
   return t("task:authenticationRequiredForProvider", { provider: providerName });
+}
+
+function safeExecutionHostName(snapshot: Record<string, unknown> | null | undefined) {
+  const name = snapshot?.executor_name;
+  if (
+    typeof name !== "string" ||
+    name.trim().length === 0 ||
+    name.trim().length > 128 ||
+    /[\u0000-\u001f\u007f]/u.test(name)
+  ) {
+    return undefined;
+  }
+  return name.trim();
+}
+
+function safeExecutionHostNameForSession(
+  session: { executor_id?: string; executor_snapshot?: Record<string, unknown> | null } | undefined,
+  executors: Array<{ id: string; name: string }>,
+) {
+  const snapshotName = safeExecutionHostName(session?.executor_snapshot);
+  if (snapshotName) return snapshotName;
+  const executorName = executors.find((executor) => executor.id === session?.executor_id)?.name;
+  return safeExecutionHostName({ executor_name: executorName });
 }
 
 function recoveryHeaderStatus(
@@ -527,35 +555,6 @@ function hasExplicitRecoveryGuidance(actions: SessionRecoveryActions) {
   if (actions.recoveryNoticeKind === "inspection_busy") return true;
   const manual = actions.manualRecoveryFailure;
   return Boolean(manual && !manual.causes?.some(isProcessExitCause));
-}
-
-function StorageSettingsLink({ cause }: { cause: ReturnType<typeof storageCauseFromError> }) {
-  const { t } = useTranslation();
-  if (!cause || !isLocalStorageCause(cause)) return null;
-  return (
-    <Link
-      href="/settings/system/storage"
-      data-testid="recovery-storage-settings-link"
-      className={controlSizingClassName(
-        "standard",
-        "mt-2 inline-flex w-full cursor-pointer items-center justify-center rounded border border-border px-3 text-sm font-medium hover:bg-muted hover:underline focus-visible:ring-2 focus-visible:ring-ring md:w-auto",
-      )}
-    >
-      {t("task:storageOpenSettings")}
-    </Link>
-  );
-}
-
-function AdditionalActions({ model, taskId }: { model: ActiveSessionRecovery; taskId?: string }) {
-  if (model.kind !== "missing_pr_branch") return null;
-  const actions =
-    model.metadata?.actions?.filter(
-      (action) =>
-        !sessionRecoveryAction(action) &&
-        action.type !== "archive_task" &&
-        action.type !== "delete_task",
-    ) ?? [];
-  return <ActionButtons taskId={taskId} actions={actions} />;
 }
 
 function preferredRecoveryAction(model: ActiveSessionRecovery, profileExists: boolean) {

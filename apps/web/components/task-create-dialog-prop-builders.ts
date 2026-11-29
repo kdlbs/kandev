@@ -89,6 +89,7 @@ export function buildDialogFormBodyProps(
     workflows: setup.workflows,
     snapshots: setup.snapshots,
     effectiveWorkflowId,
+    effectiveAgentProfileId: computed.effectiveAgentProfileId,
     launchPreview: resolveDialogLaunchPreview(
       setup.isCreateMode,
       effectiveWorkflowId,

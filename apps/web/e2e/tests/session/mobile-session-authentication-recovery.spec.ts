@@ -26,12 +26,13 @@ test("keeps authentication recovery touch-safe and pending on phone", async ({
     expect(first.causes).toContainEqual(
       expect.objectContaining({ code: "authentication_required" }),
     );
+    const executionHostName = await recordedExecutorName(apiClient, fixture.sessionId);
     await testPage.goto(`/t/${fixture.taskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const recovery = session.activeChat().getByTestId("session-recovery-card");
     await expect(recovery).toContainText(
-      "Cursor authentication is required. Sign in on the execution host before retrying.",
+      `Cursor authentication is required. Sign in on ${executionHostName} before retrying.`,
     );
     await expect(recovery).toContainText("Cursor CLI login");
     await expect(recovery).toContainText("cursor_login");
@@ -84,3 +85,23 @@ test("keeps authentication recovery touch-safe and pending on phone", async ({
     await fixture.dispose();
   }
 });
+
+async function recordedExecutorName(
+  apiClient: {
+    getTaskSession: (id: string) => Promise<unknown>;
+    listExecutors: () => Promise<{ executors: Array<{ id: string; name: string }> }>;
+  },
+  sessionId: string,
+) {
+  const result = (await apiClient.getTaskSession(sessionId)) as {
+    session?: { executor_id?: string; executor_snapshot?: Record<string, unknown> | null };
+  };
+  const snapshotName = result.session?.executor_snapshot?.executor_name;
+  if (typeof snapshotName === "string" && snapshotName.trim()) return snapshotName;
+  const executorId = result.session?.executor_id;
+  if (!executorId) throw new Error(`session ${sessionId} has no recorded executor ID`);
+  const { executors } = await apiClient.listExecutors();
+  const executor = executors.find((candidate) => candidate.id === executorId);
+  if (!executor?.name.trim()) throw new Error(`executor ${executorId} has no name`);
+  return executor.name;
+}

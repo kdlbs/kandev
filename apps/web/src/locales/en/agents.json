@@ -670,5 +670,14 @@
   "antigravityRuntimeCLI": "Antigravity CLI",
   "antigravityRuntimeStandalone": "Standalone ACP server",
   "antigravityStandaloneSignInHint": "Sign in to the standalone ACP server on the Kandev host. Its credentials are separate from the Antigravity CLI.",
+  "checkSignIn": "Check sign-in",
+  "hostSetupReady": "Ready on Kandev server",
+  "hostSetupSignInRequired": "Sign-in needed on Kandev server",
+  "hostSetupUnverified": "Unable to verify sign-in",
+  "taskHostSetupPrompt": "Agent setup: {{name}}",
+  "hostSetupChecking": "Checking sign-in…",
+  "hostSetupCheckFailed": "Sign-in check failed",
+  "hostSetupAdminRequired": "An administrator must sign in to this agent.",
+  "hostSetupUnsupportedContext": "Use the agent profile's provider settings for this credential context.",
   "signIn": "Sign in"
 }

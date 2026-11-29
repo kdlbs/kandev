@@ -670,5 +670,14 @@
   "antigravityRuntimeCLI": "Antigravity 명령줄 도구",
   "antigravityRuntimeStandalone": "독립형 ACP 서버",
   "antigravityStandaloneSignInHint": "Kandev 호스트에서 독립형 ACP 서버에 로그인하세요. 로그인 정보는 Antigravity CLI와 별도로 저장됩니다.",
+  "checkSignIn": "로그인 상태 확인",
+  "hostSetupReady": "Kandev 서버에서 준비됨",
+  "hostSetupSignInRequired": "Kandev 서버에서 로그인이 필요합니다",
+  "hostSetupUnverified": "로그인 상태를 확인할 수 없습니다",
+  "taskHostSetupPrompt": "에이전트 설정: {{name}}",
+  "hostSetupChecking": "로그인 상태 확인 중…",
+  "hostSetupCheckFailed": "로그인 상태 확인에 실패했습니다",
+  "hostSetupAdminRequired": "이 에이전트에 관리자로 로그인해야 합니다.",
+  "hostSetupUnsupportedContext": "이 자격 증명 환경은 에이전트 프로필의 제공자 설정에서 구성하세요.",
   "signIn": "로그인"
 }

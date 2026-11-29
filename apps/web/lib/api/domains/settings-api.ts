@@ -17,6 +17,7 @@ import type {
   DynamicModelsResponse,
   AgentModelConfigResponse,
   ResolveAgentModelConfigRequest,
+  AgentCapabilitiesSnapshot,
 } from "@/lib/types/http";
 import type { MCPStrategyOption } from "@/lib/types/http-agents";
 import type {
@@ -139,6 +140,16 @@ export async function listAvailableAgents(
   options?: ApiRequestOptions,
 ): Promise<ListAvailableAgentsResponse> {
   return fetchJson<ListAvailableAgentsResponse>("/api/v1/agents/available", options);
+}
+
+export async function probeAgentCapabilities(
+  agentName: string,
+  options?: ApiRequestOptions,
+): Promise<AgentCapabilitiesSnapshot> {
+  return fetchJson<AgentCapabilitiesSnapshot>(
+    `/api/v1/agent-capabilities/${encodeURIComponent(agentName)}/probe`,
+    { ...options, init: { method: "POST", ...(options?.init ?? {}) } },
+  );
 }
 
 export async function getAgentProfileMcpConfig(

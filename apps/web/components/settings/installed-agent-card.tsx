@@ -21,10 +21,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useCollapsedAgentBlocks } from "@/hooks/domains/settings/use-collapsed-agent-blocks";
 import { AgentLogo } from "@/components/agent-logo";
 import { AgentLoginDialog } from "@/components/settings/agent-login-dialog";
+import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
 import { AntigravityLoginDialog } from "@/components/settings/antigravity-login-dialog";
 import { AgentRuntimeUpdateControl } from "@/components/settings/agent-runtime-update-control";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { HostShellDialog } from "@/components/settings/host-shell-dialog";
+import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import type {
   AgentUpdateJob,
   AgentUpdateMode,
@@ -35,10 +37,12 @@ import type {
 import type {
   Agent,
   AgentDiscovery,
+  HostSetup,
   AntigravityRuntimeVariant,
   RuntimeUpdate,
 } from "@/lib/types/http";
 import { AgentRuntimeSummary } from "./agent-runtime-summary";
+import type { AgentSetupCheck } from "@/hooks/domains/settings/use-agent-setup";
 
 type Props = {
   agent: AgentDiscovery;
@@ -47,6 +51,10 @@ type Props = {
   profileCreationDisabled?: boolean;
   /** Capability status from the host utility probe ("ok", "auth_required", etc.). */
   capabilityStatus?: string;
+  hostSetup?: HostSetup;
+  setupCheck?: AgentSetupCheck;
+  canManage?: boolean;
+  onCheckHostSetup?: () => Promise<unknown>;
   runtimeVariant?: AntigravityRuntimeVariant;
   loginCommand?: AgentDiscovery["login_command"];
   runtimeUpdate?: RuntimeUpdate;
@@ -302,6 +310,41 @@ function AgentProfileActionButton({
   );
 }
 
+function InstalledAgentHostSetup({
+  agent,
+  displayName,
+  hostSetup,
+  loginCommand,
+  canManage,
+  setupCheck,
+  onCheckHostSetup,
+}: Pick<
+  Props,
+  | "agent"
+  | "displayName"
+  | "hostSetup"
+  | "loginCommand"
+  | "canManage"
+  | "setupCheck"
+  | "onCheckHostSetup"
+>) {
+  if (!agent.available || !onCheckHostSetup) return null;
+  return (
+    <div className="border-t px-3 py-2">
+      <AgentHostSetupActions
+        agentName={agent.name}
+        displayName={displayName}
+        available={agent.available}
+        hostSetup={hostSetup}
+        loginCommand={loginCommand}
+        canManage={canManage ?? false}
+        check={setupCheck}
+        onCheckSignIn={onCheckHostSetup}
+      />
+    </div>
+  );
+}
+
 /**
  * Card rendered under "Installed Agents" - links to the agent's page (its
  * profile list) once configured, or straight into profile creation otherwise.
@@ -314,8 +357,11 @@ export function InstalledAgentCard(props: Props) {
     agent,
     savedAgent,
     displayName,
-    profileCreationDisabled = false,
     capabilityStatus,
+    hostSetup,
+    setupCheck,
+    canManage = false,
+    onCheckHostSetup,
     runtimeVariant,
     loginCommand: resolvedLoginCommand,
     onAuthComplete,
@@ -329,7 +375,10 @@ export function InstalledAgentCard(props: Props) {
   const [loginOpen, setLoginOpen] = useState(false);
   const [shellOpen, setShellOpen] = useState(false);
   const [antigravityLoginOpen, setAntigravityLoginOpen] = useState(false);
-  const authRequired = capabilityStatus === "auth_required";
+  const authRequired =
+    !isHostSetupAgent(agent.name) &&
+    capabilityStatus === "auth_required" &&
+    hostSetup?.state !== "sign_in_required";
   const probing = capabilityStatus === "probing";
   const loginCommand = resolvedLoginCommand ?? agent.login_command;
   const loginAvailable = Boolean(loginCommand);
@@ -352,47 +401,29 @@ export function InstalledAgentCard(props: Props) {
       className="min-w-0 scroll-mt-4 gap-0 py-0"
       data-testid={`agent-group-${agent.name}`}
     >
-      {/* Header section: identity + agent-level actions. */}
-      <div
-        className="flex min-w-0 flex-col items-start justify-between gap-3 px-3 py-2.5 md:flex-row md:flex-wrap"
-        data-testid={`agent-card-header-${agent.name}`}
-      >
-        <div className="min-w-0 w-full md:w-auto md:flex-1">
-          <InstalledAgentIdentity
-            agent={agent}
-            displayName={displayName}
-            configured={configured}
-            probing={probing}
-            authRequired={authRequired}
-            loginAvailable={loginAvailable}
-            antigravityLogin={antigravityStandaloneLogin}
-            onAuthClick={handleAuthClick}
-            runtime={props.runtimeUpdate}
-            status={props.runtimeUpdateStatus}
-            runtimeVariant={runtimeVariant}
-          />
-        </div>
-        <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 md:w-auto">
-          {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
-          {props.reinstallHref && (
-            <OpenCodeReinstallAction agentName={agent.name} href={props.reinstallHref} />
-          )}
-          <RuntimeVersionControl {...props} />
-          <AgentCollapseControl
-            agentName={agent.name}
-            displayName={displayName}
-            isCollapsed={isCollapsed}
-            onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
-          />
-          <AgentProfileActionButton
-            agentName={agent.name}
-            configured={configured}
-            hasAgentRecord={hasAgentRecord}
-            agentHref={agentHref}
-            disabled={profileCreationDisabled}
-          />
-        </div>
-      </div>
+      <InstalledAgentCardHeader
+        props={props}
+        configured={configured}
+        hasAgentRecord={hasAgentRecord}
+        agentHref={agentHref}
+        isCollapsed={isCollapsed}
+        profileCount={profileCount}
+        probing={probing}
+        authRequired={authRequired}
+        loginAvailable={loginAvailable}
+        antigravityLogin={antigravityStandaloneLogin}
+        onAuthClick={handleAuthClick}
+        onToggle={() => safelyToggleCollapsedAgent(setCollapsed, agent.name, isCollapsed)}
+      />
+      <InstalledAgentHostSetup
+        agent={agent}
+        displayName={displayName}
+        hostSetup={hostSetup}
+        loginCommand={loginCommand}
+        canManage={canManage}
+        setupCheck={setupCheck}
+        onCheckHostSetup={onCheckHostSetup}
+      />
       {/* Profiles area: full-bleed below the header, split off by a 1px border.
           Hidden while the card is collapsed. */}
       <Collapsible open={!isCollapsed}>
@@ -412,6 +443,77 @@ export function InstalledAgentCard(props: Props) {
         onAuthComplete={onAuthComplete}
       />
     </Card>
+  );
+}
+
+function InstalledAgentCardHeader({
+  props,
+  configured,
+  hasAgentRecord,
+  agentHref,
+  isCollapsed,
+  profileCount,
+  probing,
+  authRequired,
+  loginAvailable,
+  antigravityLogin,
+  onAuthClick,
+  onToggle,
+}: {
+  props: Props;
+  configured: boolean;
+  hasAgentRecord: boolean;
+  agentHref: string;
+  isCollapsed: boolean;
+  profileCount: number;
+  probing: boolean;
+  authRequired: boolean;
+  loginAvailable: boolean;
+  antigravityLogin: boolean;
+  onAuthClick: () => void;
+  onToggle: () => void;
+}) {
+  const { agent, displayName, reinstallHref, runtimeUpdate, runtimeUpdateStatus, runtimeVariant } =
+    props;
+  return (
+    <div
+      className="flex min-w-0 flex-col items-start justify-between gap-3 px-3 py-2.5 md:flex-row md:flex-wrap"
+      data-testid={`agent-card-header-${agent.name}`}
+    >
+      <div className="min-w-0 w-full md:w-auto md:flex-1">
+        <InstalledAgentIdentity
+          agent={agent}
+          displayName={displayName}
+          configured={configured}
+          probing={probing}
+          authRequired={authRequired}
+          loginAvailable={loginAvailable}
+          antigravityLogin={antigravityLogin}
+          onAuthClick={onAuthClick}
+          runtime={runtimeUpdate}
+          status={runtimeUpdateStatus}
+          runtimeVariant={runtimeVariant}
+        />
+      </div>
+      <div className="flex min-w-0 w-full flex-wrap items-center justify-end gap-2 md:w-auto">
+        {isCollapsed && <CollapsedCountLabel agentName={agent.name} count={profileCount} />}
+        {reinstallHref && <OpenCodeReinstallAction agentName={agent.name} href={reinstallHref} />}
+        <RuntimeVersionControl {...props} />
+        <AgentCollapseControl
+          agentName={agent.name}
+          displayName={displayName}
+          isCollapsed={isCollapsed}
+          onToggle={onToggle}
+        />
+        <AgentProfileActionButton
+          agentName={agent.name}
+          configured={configured}
+          hasAgentRecord={hasAgentRecord}
+          agentHref={agentHref}
+          disabled={props.profileCreationDisabled ?? false}
+        />
+      </div>
+    </div>
   );
 }
 

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/discovery"
 	"github.com/kandev/kandev/internal/agent/hostutility"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/agent/settings/dto"
 )
 
 type managedTestAgent struct {
@@ -82,6 +84,68 @@ func TestUnavailableManagedAgentOmitsRuntimeMetadata(t *testing.T) {
 	}
 	if _, exists := payload["runtime_update"]; exists {
 		t.Fatal("runtime_update present for unavailable agent")
+	}
+}
+
+// @covers AC-AGENTS-SETUP-READINESS-001.1, AC-AGENTS-SETUP-READINESS-001.2, AC-AGENTS-SETUP-READINESS-001.5
+func TestAvailableAgentsHostSetup(t *testing.T) {
+	setupTime := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	setup := &hostutility.HostSetupReadiness{
+		State: hostutility.HostSetupReady, ReasonCode: "verified", Scope: hostutility.HostSetupScopeKandevServer,
+		RuntimeRevision: "opaque-revision", CheckedAt: setupTime, DurationMs: 42,
+	}
+	ag := &testAgent{id: "claude-acp", name: "Claude Code", enabled: true}
+	controller := newTestController(map[string]agents.Agent{ag.ID(): ag})
+	controller.hostUtility = &hostCLICapabilities{caps: hostutility.AgentCapabilities{
+		AgentType: ag.ID(), Status: hostutility.StatusOK, HostSetup: setup,
+	}}
+	item := controller.buildAvailableAgentDTO(context.Background(), ag, discovery.Availability{
+		Name: ag.ID(), Available: true,
+	}, time.Now())
+	if item.HostSetup == nil || item.HostSetup.State != string(hostutility.HostSetupReady) ||
+		item.HostSetup.RuntimeRevision != "opaque-revision" || item.HostSetup.DurationMs != 42 {
+		t.Fatalf("host setup DTO = %+v", item.HostSetup)
+	}
+	encoded, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "private@example.test") || strings.Contains(string(encoded), "/home/") {
+		t.Fatalf("setup DTO exposed account identity or host path: %s", encoded)
+	}
+
+	controller.hostUtility = nil
+	initial := controller.buildHostSetupDTO("claude-acp")
+	if initial == nil || initial.State != string(hostutility.HostSetupUnverified) || initial.Scope != hostutility.HostSetupScopeKandevServer {
+		t.Fatalf("initial host setup = %+v, want unverified server scope", initial)
+	}
+	if controller.buildHostSetupDTO("opencode-acp") != nil {
+		t.Fatal("host setup was included for an unsupported provider")
+	}
+
+	registryDiscovery, err := discovery.LoadRegistry(context.Background(), controller.agentRegistry, controller.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller.discovery = registryDiscovery
+	controller.hostUtility = &hostCLICapabilities{caps: hostutility.AgentCapabilities{
+		AgentType: ag.ID(), Status: hostutility.StatusOK, HostSetup: setup,
+	}}
+	hub := &captureBroadcaster{}
+	controller.hub = hub
+	controller.BroadcastAvailableAgents()
+	if len(hub.msg) != 1 || hub.msg[0].Action != "agent.available.updated" {
+		t.Fatalf("broadcast = %+v, want available-agent update", hub.msg)
+	}
+	var payload struct {
+		Agents []dto.AvailableAgentDTO `json:"agents"`
+	}
+	if err := json.Unmarshal(hub.msg[0].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Agents) != 1 || payload.Agents[0].HostSetup == nil ||
+		payload.Agents[0].HostSetup.RuntimeRevision != "opaque-revision" {
+		t.Fatalf("available-agent event = %+v, want projected host setup", payload.Agents)
 	}
 }
 

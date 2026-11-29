@@ -91,6 +91,8 @@ export function catalogUnitsFromCases(
           "mobile-chrome",
           "first-profile-capability",
           "mobile-first-profile-capability",
+          "agent-setup-readiness",
+          "mobile-agent-setup-readiness",
         ],
   );
   const counts = new Map<string, { project: string; file: string; testCount: number }>();

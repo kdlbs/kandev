@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCheck, IconClipboard, IconDownload, IconExternalLink } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -10,11 +10,18 @@ import { InstallAgentCard, canInstallAgent } from "@/components/settings/install
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useAgentDiscovery } from "@/hooks/domains/settings/use-agent-discovery";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
-import { installAgent, listAgentDiscovery, listAvailableAgents, listInstallJobs } from "@/lib/api";
+import { listAgentDiscovery, listAvailableAgents } from "@/lib/api";
 import type { InstallJob } from "@/lib/api";
-import { isHandledApiError } from "@/lib/api/client";
+import {
+  isWaitingForPostInstallReadiness,
+  useAgentSetup,
+  type AgentSetupCheck,
+} from "@/hooks/domains/settings/use-agent-setup";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import type { AvailableAgent, ToolStatus } from "@/lib/types/http";
+import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
+
+export { enqueueAgentInstall } from "@/hooks/domains/settings/use-agent-setup";
 
 function useCopyCommand() {
   const [copiedValue, setCopiedValue] = useState<string | null>(null);
@@ -101,19 +108,53 @@ function InstallCard({
   onCopy,
   job,
   onInstall,
+  setupCheck,
+  onCheckSignIn,
+  canManage,
+  initiatedJobId,
 }: {
   agent: AvailableAgent;
   copiedValue: string | null;
   onCopy: (text: string) => void;
   job: InstallJob | undefined;
   onInstall?: (name: string) => void;
+  setupCheck?: AgentSetupCheck;
+  onCheckSignIn: (name: string) => Promise<unknown>;
+  canManage: boolean;
+  initiatedJobId?: string;
 }) {
+  const waitingForReadiness = isWaitingForPostInstallReadiness(
+    agent.name,
+    job,
+    initiatedJobId,
+    agent.host_setup,
+  );
+  const showHostSetup = agent.available || waitingForReadiness;
+  const hostSetupCheck = waitingForReadiness ? { status: "checking" as const } : setupCheck;
   return (
     <InstallAgentCard
       agent={agent}
       job={job}
-      onInstall={onInstall}
-      scriptSlot={<InstallGuidance agent={agent} copiedValue={copiedValue} onCopy={onCopy} />}
+      onInstall={agent.available || waitingForReadiness ? undefined : onInstall}
+      scriptSlot={
+        <>
+          <InstallGuidance agent={agent} copiedValue={copiedValue} onCopy={onCopy} />
+          {showHostSetup && (
+            <div className="border-t pt-2">
+              <AgentHostSetupActions
+                agentName={agent.name}
+                displayName={agent.display_name}
+                available={agent.available}
+                hostSetup={agent.host_setup}
+                loginCommand={agent.login_command}
+                canManage={canManage}
+                check={hostSetupCheck}
+                onCheckSignIn={() => onCheckSignIn(agent.name)}
+              />
+            </div>
+          )}
+        </>
+      }
     />
   );
 }
@@ -164,27 +205,6 @@ function ToolInstallCard({
   );
 }
 
-export async function enqueueAgentInstall(
-  name: string,
-  upsertInstallJob: (job: InstallJob) => void,
-): Promise<void> {
-  try {
-    const job = await installAgent(name);
-    // The WS event will normally arrive first, but seed the store in case the
-    // WS round-trip is slower than the HTTP response.
-    upsertInstallJob(job);
-  } catch (err) {
-    if (isHandledApiError(err)) return;
-    upsertInstallJob({
-      job_id: `local-error-${name}`,
-      agent_name: name,
-      status: "failed",
-      error: err instanceof Error ? err.message : String(err),
-      started_at: new Date().toISOString(),
-    });
-  }
-}
-
 /**
  * Install state is held in the store (driven by WS events
  * agent.install.{started,output,finished}). This hook:
@@ -194,46 +214,7 @@ export async function enqueueAgentInstall(
  *     server: clicking again while running returns the same job_id).
  */
 function useInstallAgent(onSuccess: () => Promise<void>) {
-  const installJobs = useAppStore((state) => state.installJobs.byAgent);
-  const upsertInstallJob = useAppStore((state) => state.upsertInstallJob);
-
-  useEffect(() => {
-    let cancelled = false;
-    listInstallJobs()
-      .then((resp) => {
-        if (cancelled) return;
-        // Upsert per-job rather than wholesale-replace: if a WS event
-        // already seeded an in-flight job with output chunks between page
-        // mount and this HTTP response, the snapshot from the server may
-        // be older, and a full replace would clobber the live output.
-        for (const job of resp.jobs) upsertInstallJob(job);
-      })
-      .catch(() => {
-        /* page mount; ignore */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [upsertInstallJob]);
-
-  // When any install finishes successfully, refresh so the agent disappears
-  // from the catalogue and shows up under "Installed Agents".
-  useEffect(() => {
-    const succeeded = Object.values(installJobs).filter((j) => j.status === "succeeded");
-    if (succeeded.length > 0) {
-      void onSuccess();
-    }
-    // Intentionally only depends on the count of succeeded jobs to avoid
-    // re-firing on every output chunk during a running install.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Object.values(installJobs).filter((j) => j.status === "succeeded").length]);
-
-  const handleInstall = useCallback(
-    (name: string) => enqueueAgentInstall(name, upsertInstallJob),
-    [upsertInstallJob],
-  );
-
-  return { installJobs, handleInstall };
+  return useAgentSetup(onSuccess);
 }
 
 /** The install catalogue: every not-yet-installed agent and companion tool. */
@@ -254,25 +235,27 @@ export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
     setAvailableAgents(availableResp.agents, availableResp.tools ?? []);
   }, [setAgentDiscovery, setAvailableAgents]);
 
-  const { installJobs, handleInstall } = useInstallAgent(refresh);
+  const setup = useInstallAgent(refresh);
+  const { installJobs, initiatedInstallJobIds } = setup;
   // Installing an agent is POST /agent-install/:name, an org.config.manage
   // write. The catalog stays readable; the install buttons do not render.
   const canManage = useIsAdmin();
 
-  const notInstalledAgents = useMemo(
-    () => availableAgents.filter((a: AvailableAgent) => !a.available && canInstallAgent(a)),
-    [availableAgents],
-  );
-  const orderedNotInstalledAgents = useMemo(() => {
-    if (!agentHint) return notInstalledAgents;
-    const preferredAgent = notInstalledAgents.find((agent) => agent.name === agentHint);
+  const orderedInstallRows = useMemo(() => {
+    const rows = availableAgents.filter((agent) => {
+      if (!agent.available) return canInstallAgent(agent);
+      const initiatedJobId = initiatedInstallJobIds[agent.name];
+      return initiatedJobId !== undefined && installJobs[agent.name]?.job_id === initiatedJobId;
+    });
+    if (!agentHint) return rows;
+    const preferredAgent = rows.find((agent) => agent.name === agentHint);
     return preferredAgent
-      ? [preferredAgent, ...notInstalledAgents.filter((agent) => agent.name !== agentHint)]
-      : notInstalledAgents;
-  }, [agentHint, notInstalledAgents]);
+      ? [preferredAgent, ...rows.filter((agent) => agent.name !== agentHint)]
+      : rows;
+  }, [agentHint, availableAgents, initiatedInstallJobIds, installJobs]);
   const notInstalledTools = tools.filter((tool: ToolStatus) => !tool.available);
 
-  if (notInstalledAgents.length === 0 && notInstalledTools.length === 0) {
+  if (orderedInstallRows.length === 0 && notInstalledTools.length === 0) {
     return (
       <Card>
         <CardContent className="py-8 text-center">
@@ -284,14 +267,18 @@ export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-      {orderedNotInstalledAgents.map((agent) => (
+      {orderedInstallRows.map((agent) => (
         <InstallCard
           key={agent.name}
           agent={agent}
           copiedValue={copiedValue}
           onCopy={copy}
           job={installJobs[agent.name]}
-          onInstall={canManage ? handleInstall : undefined}
+          onInstall={canManage ? setup.install : undefined}
+          setupCheck={setup.checks[agent.name]}
+          onCheckSignIn={setup.checkSignIn}
+          canManage={canManage}
+          initiatedJobId={initiatedInstallJobIds[agent.name]}
         />
       ))}
       {notInstalledTools.map((tool) => (

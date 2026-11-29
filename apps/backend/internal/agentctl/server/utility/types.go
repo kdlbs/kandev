@@ -121,6 +121,7 @@ type ProbeResponse struct {
 	// handle without receiving raw subprocess diagnostics.
 	FailureCode   ProbeFailureCode                           `json:"failure_code,omitempty"`
 	CacheEvidence *agentctltypes.ManagedRuntimeCacheEvidence `json:"cache_evidence,omitempty"`
+	SetupAuth     *ProbeSetupAuth                            `json:"setup_auth,omitempty"`
 
 	// DurationMs is the probe duration in milliseconds.
 	DurationMs int `json:"duration_ms,omitempty"`
@@ -159,6 +160,19 @@ type ProbeResponse struct {
 	LoadSession bool `json:"load_session,omitempty"`
 	// PromptCapabilities reports which content block types the agent accepts.
 	PromptCapabilities ProbePromptCapabilities `json:"prompt_capabilities,omitempty"`
+}
+
+type ProbeSetupAuthState string
+
+const (
+	ProbeSetupAuthUnknown   ProbeSetupAuthState = "unknown"
+	ProbeSetupAuthSignedIn  ProbeSetupAuthState = "signed_in"
+	ProbeSetupAuthSignedOut ProbeSetupAuthState = "signed_out"
+)
+
+type ProbeSetupAuth struct {
+	State      ProbeSetupAuthState `json:"state"`
+	ReasonCode string              `json:"reason_code"`
 }
 
 // ProbeFailureCode identifies a bounded, machine-actionable probe failure.

@@ -157,6 +157,8 @@ function CreateModeAgentSelectors(props: DialogFormBodyProps) {
       executorsLoading={props.executorsLoading}
       isCreatingSession={props.isCreatingSession}
       fs={props.fs}
+      repositories={props.repositories}
+      effectiveAgentProfileId={props.effectiveAgentProfileId}
       onAgentProfileChange={props.onAgentProfileChange}
       onExecutorProfileChange={props.onExecutorProfileChange}
       workflowAgentLocked={props.workflowAgentLocked}

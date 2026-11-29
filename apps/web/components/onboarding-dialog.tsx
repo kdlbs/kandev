@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useAppStore } from "@/components/state-provider";
 import {
   Dialog,
   DialogContent,
@@ -126,11 +127,27 @@ function OnboardingStepDots({ step }: { step: number }) {
 
 function useOnboardingResources(open: boolean) {
   const [availableAgents, setAvailableAgents] = useState<AvailableAgent[]>([]);
+  const sharedAvailableAgents = useAppStore((state) => state.availableAgents.items);
+  const setSharedAvailableAgents = useAppStore((state) => state.setAvailableAgents);
   const [tools, setTools] = useState<ToolStatus[]>([]);
   const [agentSettings, setAgentSettings] = useState<Record<string, AgentSetting>>({});
   const [templates, setTemplates] = useState<WorkflowTemplate[]>([]);
   const [loadingAgents, setLoadingAgents] = useState(true);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
+
+  const refreshAgents = useCallback(async () => {
+    const response = await listAvailableAgents({ cache: "no-store" });
+    const agents = response.agents ?? [];
+    setAvailableAgents(agents);
+    setSharedAvailableAgents(agents, response.tools ?? []);
+    setTools(response.tools ?? []);
+    return agents;
+  }, [setSharedAvailableAgents]);
+
+  useEffect(() => {
+    if (!open || sharedAvailableAgents.length === 0) return;
+    setAvailableAgents(sharedAvailableAgents);
+  }, [open, sharedAvailableAgents]);
 
   useEffect(() => {
     if (!open) return;
@@ -152,15 +169,9 @@ function useOnboardingResources(open: boolean) {
     // a single 500 shouldn't strand the dialog on stale probing status.
     let lastSawProbing = true;
     const pollOnce = (firstRun: boolean) => {
-      Promise.all([
-        listAvailableAgents({ cache: "no-store" }),
-        firstRun ? listAgentsAction() : Promise.resolve(null),
-      ])
-        .then(([availRes, savedRes]) => {
+      Promise.all([refreshAgents(), firstRun ? listAgentsAction() : Promise.resolve(null)])
+        .then(([agents, savedRes]) => {
           if (cancelled) return;
-          const agents = availRes.agents ?? [];
-          setAvailableAgents(agents);
-          setTools(availRes.tools ?? []);
           if (savedRes) {
             const fetchedSettings = buildAgentSettings(agents, savedRes.agents ?? []);
             setAgentSettings((currentSettings) => {
@@ -205,7 +216,7 @@ function useOnboardingResources(open: boolean) {
       cancelled = true;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [open]);
+  }, [open, refreshAgents]);
 
   return {
     availableAgents,
@@ -215,6 +226,7 @@ function useOnboardingResources(open: boolean) {
     templates,
     loadingAgents,
     loadingTemplates,
+    refreshAgents,
   };
 }
 
@@ -297,6 +309,7 @@ export function OnboardingDialog({ open, onComplete }: OnboardingDialogProps) {
     templates,
     loadingAgents,
     loadingTemplates,
+    refreshAgents,
   } = useOnboardingResources(open);
   const { handleSkip, handleNext, handleBack, handleGetStarted, updateSetting, isSaving } =
     useOnboardingActions({
@@ -336,6 +349,7 @@ export function OnboardingDialog({ open, onComplete }: OnboardingDialogProps) {
               tools={tools}
               agentSettings={agentSettings}
               loading={loadingAgents}
+              onRefreshAgents={refreshAgents}
               onUpdateSetting={updateSetting}
               onModelResolutionChange={onModelResolutionChange}
             />

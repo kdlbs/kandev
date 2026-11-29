@@ -1,0 +1,157 @@
+import type { AgentProfile } from "@/lib/types/agent-profile";
+import type {
+  Agent,
+  AvailableAgent,
+  Executor,
+  ExecutorProfile,
+  Repository,
+} from "@/lib/types/http";
+import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
+import { isHostSetupAgent } from "@/lib/host-setup-agent";
+
+const HOST_EXECUTOR_TYPES = new Set(["local", "local_pc", "worktree"]);
+const CREDENTIAL_SCOPE_ENV_VARS = new Set([
+  "HOME",
+  "USERPROFILE",
+  "CLAUDE_CONFIG_DIR",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_BEDROCK_BASE_URL",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "AWS_PROFILE",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "CODEX_HOME",
+  "CODEX_API_KEY",
+  "OPENAI_API_KEY",
+  "OPENAI_BASE_URL",
+  "OPENAI_ORG_ID",
+  "OPENAI_PROJECT_ID",
+]);
+
+type HostSetupProfile = Pick<
+  AgentProfile,
+  | "id"
+  | "kind"
+  | "cliPassthrough"
+  | "cliFlags"
+  | "commandPrefix"
+  | "providerKind"
+  | "providerBaseUrl"
+  | "providerApiKeySecretId"
+  | "envVars"
+>;
+
+/**
+ * A task setup result is valid only for the concrete profile and executor
+ * settings that share the default credentials checked on the Kandev host.
+ */
+export function matchesTaskHostSetupContext({
+  profileId,
+  executorProfileId,
+  profiles,
+  configuredAgents,
+  executors,
+  availableAgents,
+  selectedRepositories,
+  repositories,
+}: {
+  profileId: string;
+  executorProfileId: string;
+  profiles: AgentProfileOption[];
+  configuredAgents: Agent[];
+  executors: Executor[];
+  availableAgents: AvailableAgent[];
+  selectedRepositories?: Array<{ repositoryId?: string; localPath?: string }>;
+  repositories?: Repository[];
+}): boolean {
+  if (!profileId || !executorProfileId) return false;
+  const match = resolveHostSetupProfile(profileId, profiles, configuredAgents);
+  if (!match) return false;
+
+  const executorMatch = findExecutorProfile(executors, executorProfileId);
+  if (
+    !executorMatch ||
+    !HOST_EXECUTOR_TYPES.has(executorMatch.profile.executor_type ?? executorMatch.executor.type)
+  ) {
+    return false;
+  }
+  if (hasCredentialScopeOverride(executorMatch.profile.env_vars)) return false;
+  if (hasSelectedRepositoryCredentialBindings(selectedRepositories ?? [], repositories ?? [])) {
+    return false;
+  }
+
+  return availableAgents.some((agent) => agent.name === match.name && agent.available);
+}
+
+function hasSelectedRepositoryCredentialBindings(
+  selections: Array<{ repositoryId?: string; localPath?: string }>,
+  repositories: Repository[],
+): boolean {
+  return selections.some((selection) => {
+    let repository: Repository | undefined;
+    if (selection.repositoryId) {
+      repository = repositories.find((candidate) => candidate.id === selection.repositoryId);
+    } else if (selection.localPath) {
+      repository = repositories.find((candidate) => candidate.local_path === selection.localPath);
+    }
+
+    // A selected workspace repository must be present in the resolved launch
+    // context before host credentials can be claimed as the task's credentials.
+    if ((selection.repositoryId || selection.localPath) && !repository) {
+      return Boolean(selection.repositoryId);
+    }
+    return Boolean(repository?.secret_bindings?.length);
+  });
+}
+
+function resolveHostSetupProfile(
+  profileId: string,
+  profiles: AgentProfileOption[],
+  configuredAgents: Agent[],
+): Agent | undefined {
+  const option = profiles.find((profile) => profile.id === profileId);
+  if (!option || !isHostSetupAgent(option.agent_name)) return undefined;
+
+  const agent = configuredAgents.find((candidate) => candidate.id === option.agent_id);
+  if (!agent || agent.name !== option.agent_name) return undefined;
+
+  const profile = agent.profiles.find((candidate) => candidate.id === profileId) as
+    | HostSetupProfile
+    | undefined;
+  if (!profile || profile.kind === "dynamic" || !usesDefaultProfileCredentials(profile)) {
+    return undefined;
+  }
+  return agent;
+}
+
+function usesDefaultProfileCredentials(profile: HostSetupProfile): boolean {
+  return (
+    !profile.cliPassthrough &&
+    profile.cliFlags.length === 0 &&
+    !profile.commandPrefix?.trim() &&
+    (!profile.providerKind || profile.providerKind === "native") &&
+    !profile.providerBaseUrl?.trim() &&
+    !profile.providerApiKeySecretId &&
+    !hasCredentialScopeOverride(profile.envVars)
+  );
+}
+
+function hasCredentialScopeOverride(envVars: Array<{ key: string }> | undefined): boolean {
+  return Boolean(
+    envVars?.some((envVar) => CREDENTIAL_SCOPE_ENV_VARS.has(envVar.key.toUpperCase())),
+  );
+}
+
+function findExecutorProfile(
+  executors: Executor[],
+  executorProfileId: string,
+): { executor: Executor; profile: ExecutorProfile } | undefined {
+  for (const executor of executors) {
+    const profile = executor.profiles?.find((candidate) => candidate.id === executorProfileId);
+    if (profile) return { executor, profile };
+  }
+  return undefined;
+}

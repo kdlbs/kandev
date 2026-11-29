@@ -99,6 +99,26 @@ export default defineConfig({
       use: { ...devices["Pixel 5"] },
     },
     {
+      // These tests register Claude mock providers in the worker database.
+      // Isolate them so the added provider cannot affect tests that count agents.
+      name: "agent-setup-readiness",
+      testMatch: [
+        /settings\/agent-setup-readiness\.spec\.ts/,
+        /task\/create-task-agent-setup\.spec\.ts/,
+      ],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // Keep the phone variants isolated from other mobile tests for the same
+      // mock provider registry invariant as the desktop readiness project.
+      name: "mobile-agent-setup-readiness",
+      testMatch: [
+        /settings\/mobile-agent-setup-readiness\.spec\.ts/,
+        /task\/mobile-create-task-agent-setup\.spec\.ts/,
+      ],
+      use: { ...devices["Pixel 5"] },
+    },
+    {
       name: "chromium",
       testIgnore: [
         /upgrade\/.*\.spec\.ts/,
@@ -115,6 +135,8 @@ export default defineConfig({
         // Auth specs run in the dedicated `auth` project (see above).
         /auth\/.*\.spec\.ts/,
         /settings\/first-profile-capability-discovery\.spec\.ts/,
+        /settings\/agent-setup-readiness\.spec\.ts/,
+        /task\/create-task-agent-setup\.spec\.ts/,
       ],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -125,6 +147,8 @@ export default defineConfig({
         /ssh\/.*\.spec\.ts/,
         /upgrade\/.*\.spec\.ts/,
         /settings\/mobile-first-profile-capability-discovery\.spec\.ts/,
+        /settings\/mobile-agent-setup-readiness\.spec\.ts/,
+        /task\/mobile-create-task-agent-setup\.spec\.ts/,
       ],
       use: { ...devices["Pixel 5"] },
     },

@@ -158,12 +158,41 @@ func (c *Controller) buildAvailableAgentDTO(ctx context.Context, ag agents.Agent
 		MatchedPath:          availability.MatchedPath,
 		Capabilities:         capabilities,
 		ModelConfig:          modelConfig,
+		HostSetup:            c.buildHostSetupDTO(ag.ID()),
 		PermissionSettings:   permissionSettings,
 		PassthroughConfig:    passthroughConfig,
 		LoginCommand:         loginCommand,
 		RuntimeUpdate:        runtimeUpdate,
 		UpdatedAt:            now,
 	}
+}
+
+func (c *Controller) buildHostSetupDTO(agentType string) *dto.HostSetupDTO {
+	if !hostutility.SupportsHostSetup(agentType) {
+		return nil
+	}
+	result := &dto.HostSetupDTO{
+		State:      string(hostutility.HostSetupUnverified),
+		ReasonCode: "evidence_unavailable",
+		Scope:      hostutility.HostSetupScopeKandevServer,
+	}
+	if c.hostUtility == nil {
+		return result
+	}
+	caps, found := c.hostUtility.Get(agentType)
+	if !found || caps.HostSetup == nil {
+		return result
+	}
+	result.State = string(caps.HostSetup.State)
+	result.ReasonCode = caps.HostSetup.ReasonCode
+	result.Scope = caps.HostSetup.Scope
+	result.RuntimeRevision = caps.HostSetup.RuntimeRevision
+	if !caps.HostSetup.CheckedAt.IsZero() {
+		checkedAt := caps.HostSetup.CheckedAt
+		result.CheckedAt = &checkedAt
+	}
+	result.DurationMs = caps.HostSetup.DurationMs
+	return result
 }
 
 func supportsLocalInstall(ag agents.Agent) bool {

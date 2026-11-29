@@ -670,5 +670,14 @@
   "antigravityRuntimeCLI": "Antigravity 命令行工具",
   "antigravityRuntimeStandalone": "独立 ACP 服务器",
   "antigravityStandaloneSignInHint": "请在 Kandev 主机上登录独立 ACP 服务器。它的凭据与 Antigravity CLI 分开保存。",
+  "checkSignIn": "检查登录状态",
+  "hostSetupReady": "已在 Kandev 服务器上就绪",
+  "hostSetupSignInRequired": "需要登录 Kandev 服务器",
+  "hostSetupUnverified": "无法验证登录状态",
+  "taskHostSetupPrompt": "智能体设置：{{name}}",
+  "hostSetupChecking": "正在检查登录状态…",
+  "hostSetupCheckFailed": "登录状态检查失败",
+  "hostSetupAdminRequired": "需要管理员登录此智能体。",
+  "hostSetupUnsupportedContext": "请在智能体配置档的提供商设置中配置此凭据上下文。",
   "signIn": "登录"
 }

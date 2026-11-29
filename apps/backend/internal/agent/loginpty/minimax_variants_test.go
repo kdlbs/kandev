@@ -38,6 +38,7 @@ func TestMiniMaxLoginCommandVariants(t *testing.T) {
 			}
 			gin.SetMode(gin.TestMode)
 			router := gin.New()
+			useSyntheticPTYIdentity(router)
 			NewHandlers(mgr, reg, mgr.log.Zap(), nil).RegisterRoutes(router)
 			body, err := json.Marshal(map[string]string{"command_variant": variant})
 			if err != nil {
@@ -139,6 +140,7 @@ func miniMaxLoginRouter(t *testing.T) (*Manager, *gin.Engine) {
 	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+	useSyntheticPTYIdentity(router)
 	NewHandlers(mgr, reg, mgr.log.Zap(), nil).RegisterRoutes(router)
 	return mgr, router
 }

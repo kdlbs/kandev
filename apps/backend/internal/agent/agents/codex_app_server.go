@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"os/exec"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/usage"
@@ -118,7 +119,18 @@ func (a *CodexAppServer) PortableConfig() *PortableConfig {
 }
 
 func (a *CodexAppServer) LoginCommand() *LoginCommand {
-	return &LoginCommand{Cmd: []string{"codex", "login", "--device-auth"}, Description: "Sign in with your OpenAI account."}
+	if _, err := exec.LookPath("codex"); err == nil {
+		return &LoginCommand{Cmd: []string{"codex", "login", "--device-auth"}, Description: "Sign in with your OpenAI account."}
+	}
+	if _, err := exec.LookPath("npx"); err != nil {
+		return nil
+	}
+	args := a.BuildCommand(CommandOptions{}).Args()
+	if len(args) == 0 || args[len(args)-1] != "app-server" {
+		return nil
+	}
+	args = append(args[:len(args)-1], "login", "--device-auth")
+	return &LoginCommand{Cmd: args, Description: "Sign in with your OpenAI account."}
 }
 
 func (a *CodexAppServer) InstallScript() string {

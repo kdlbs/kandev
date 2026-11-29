@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeLocalStorageMock } from "@/hooks/local-storage-mock.test-helpers";
-import type { Agent, AgentDiscovery } from "@/lib/types/http";
+import type { Agent, AgentDiscovery, HostSetup, LoginCommand } from "@/lib/types/http";
 import { InstalledAgentCard } from "./installed-agent-card";
 
 const STORAGE_KEY = "kandev:agents:collapsedBlocks:v1";
@@ -308,5 +308,40 @@ describe("InstalledAgentCard setup links", () => {
       (screen.getByTestId("profile-unavailable-codex-app-server") as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.queryByTestId("setup-profile-codex-app-server")).toBeNull();
+  });
+});
+
+describe("InstalledAgentCard host setup actions", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("suppresses the legacy auth terminal for an unverified host setup on a non-admin", () => {
+    const hostSetup: HostSetup = {
+      state: "unverified",
+      reason_code: "probe_pending",
+      scope: "kandev_server",
+      runtime_revision: "runtime-1",
+      checked_at: "2026-11-01T00:00:00.000Z",
+    };
+    render(
+      <InstalledAgentCard
+        agent={makeDiscovery("claude-acp")}
+        savedAgent={undefined}
+        displayName="Claude Code"
+        capabilityStatus="auth_required"
+        hostSetup={hostSetup}
+        loginCommand={{ cmd: ["claude"] } as LoginCommand}
+        canManage={false}
+        onCheckHostSetup={vi.fn(async () => {})}
+      >
+        <div />
+      </InstalledAgentCard>,
+    );
+
+    expect(screen.queryByTestId("auth-icon-claude-acp")).toBeNull();
+    expect(screen.getByTestId("host-setup-status-claude-acp").hidden).toBe(false);
+    expect(screen.getByTestId("host-setup-check-claude-acp").hidden).toBe(false);
+    expect(screen.queryByTestId("host-setup-sign-in-claude-acp")).toBeNull();
   });
 });
