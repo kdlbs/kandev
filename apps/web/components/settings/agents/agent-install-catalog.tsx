@@ -244,8 +244,12 @@ export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
   const orderedInstallRows = useMemo(() => {
     const rows = availableAgents.filter((agent) => {
       if (!agent.available) return canInstallAgent(agent);
-      const initiatedJobId = initiatedInstallJobIds[agent.name];
-      return initiatedJobId !== undefined && installJobs[agent.name]?.job_id === initiatedJobId;
+      return isWaitingForPostInstallReadiness(
+        agent.name,
+        installJobs[agent.name],
+        initiatedInstallJobIds[agent.name],
+        agent.host_setup,
+      );
     });
     if (!agentHint) return rows;
     const preferredAgent = rows.find((agent) => agent.name === agentHint);

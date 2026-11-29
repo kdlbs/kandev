@@ -220,9 +220,10 @@ Verification passed:
   OAuth-token scope, unmatched local path, and no-repository selection cases.
   Typecheck, lint, and localization checks passed. The production web build
   passed.
-- Twenty-four desktop and phone E2E tests passed: four desktop setup/task,
-  three phone setup/task, fourteen existing desktop setup/install/PTY, one
-  phone onboarding, and one desktop plus one phone authentication recovery.
+- Thirty desktop and phone E2E tests passed: four desktop setup/task, three
+  phone setup/task, fourteen existing desktop setup/install/PTY, four desktop
+  and two phone agent catalog checks, one phone onboarding, and one desktop
+  plus one phone authentication recovery.
 - Normal E2E shard planning included both isolated agent setup projects.
   Public docs tests passed (66 tests), all 56 published docs validated, and
   specification validation passed for all 2,120 files.
