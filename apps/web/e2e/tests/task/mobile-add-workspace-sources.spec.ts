@@ -7,6 +7,7 @@ import path from "node:path";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
+import { openWorkspaceSourceRepositoryPicker } from "../../helpers/workspace-source-picker";
 import { SessionPage } from "../../pages/session-page";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 
@@ -62,6 +63,9 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   execFileSync("git", ["push", "--set-upstream", "origin", "main"], {
     cwd: repositoryPath,
     env: gitEnv,
+  });
+  await apiClient.createRepository(seedData.workspaceId, repositoryPath, "main", {
+    name: "mobile-local-repository",
   });
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
@@ -190,6 +194,8 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const scrollOwners = await drawer.locator("*").evaluateAll(
     (elements) =>
       elements.filter((element) => {
+        // A transient app toast scrolls inside the modal outlet; it is not content scrolling.
+        if (element.getAttribute("data-slot") === "modal-toast-outlet") return false;
         const overflowY = getComputedStyle(element).overflowY;
         return overflowY === "auto" || overflowY === "scroll";
       }).length,
@@ -213,55 +219,24 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   expect(addRepositoryBox?.height).toBeGreaterThanOrEqual(44);
   expect(addFolderBox?.height).toBeGreaterThanOrEqual(44);
   await expect(submit).toBeDisabled();
-  await addRepository.tap();
-  const workspaceRepository = testPage.getByRole("menuitem", { name: "Workspace repository" });
-  const localRepository = testPage.getByRole("menuitem", { name: "Local Git repository" });
-  const remoteRepository = testPage.getByRole("menuitem", { name: "Remote repository" });
-  const repositoryMenu = workspaceRepository.locator("xpath=ancestor::*[@role='menu'][1]");
-  await repositoryMenu.evaluate((element) =>
-    Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    ),
-  );
-  const [workspaceRepositoryBox, localRepositoryBox, remoteRepositoryBox] = await Promise.all([
-    workspaceRepository.boundingBox(),
-    localRepository.boundingBox(),
-    remoteRepository.boundingBox(),
-  ]);
-  expect(workspaceRepositoryBox?.height).toBeGreaterThanOrEqual(44);
-  expect(localRepositoryBox?.height).toBeGreaterThanOrEqual(44);
-  expect(remoteRepositoryBox?.height).toBeGreaterThanOrEqual(44);
-  await workspaceRepository.tap();
-  const savedRepositoryRow = drawer.getByTestId("workspace-source-row").first();
+  const picker = await openWorkspaceSourceRepositoryPicker(testPage, drawer, { mobile: true });
+  await expect(picker.getByTestId("task-repository-source-local")).toBeVisible();
+  await expect(testPage.getByRole("menuitem")).toHaveCount(0);
+  const localOption = picker.getByTestId("task-repository-local-option").filter({
+    hasText: "mobile-local-repository",
+  });
+  await expect(localOption).toBeVisible();
+  expect((await localOption.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await waitForFiniteAnimations(picker);
+  await localOption.dispatchEvent("click");
+  await expect(picker).toBeHidden();
+  const rows = drawer.getByTestId("workspace-source-row");
+  const savedRepositoryRow = rows.first();
   await expect(savedRepositoryRow.getByRole("alert")).toHaveCount(0);
   await expect(savedRepositoryRow.getByRole("textbox", { name: "Checkout branch" })).toHaveCount(0);
-  await savedRepositoryRow.getByTestId("repo-chip-trigger").tap();
-  const refreshRepositories = testPage.getByTestId("repo-refresh-button");
-  const createRepository = testPage.getByTestId("create-local-repository-button");
-  await expect(refreshRepositories).toBeVisible();
-  await expect(createRepository).toBeVisible();
-  const [refreshBox, createBox] = await Promise.all([
-    refreshRepositories.boundingBox(),
-    createRepository.boundingBox(),
-  ]);
-  expect(refreshBox?.height).toBeGreaterThanOrEqual(44);
-  expect(createBox?.height).toBeGreaterThanOrEqual(44);
-  await testPage.keyboard.press("Escape");
-  await savedRepositoryRow.getByRole("button", { name: "Remove source" }).tap();
-  await addRepository.tap();
-  await testPage.getByRole("menuitem", { name: "Local Git repository" }).tap();
+  await expect(savedRepositoryRow.getByTestId("branch-chip-trigger")).toContainText("main");
   await addFolder.tap();
-  const rows = drawer.getByTestId("workspace-source-row");
   await expect(rows).toHaveCount(2);
-  await chooseDirectory(
-    testPage,
-    rows.nth(0).getByTestId("folder-picker-trigger"),
-    backend.tmpDir,
-    repositoryPath,
-  );
-  await rows.nth(0).getByRole("textbox", { name: "Base branch" }).fill("main");
   await chooseDirectory(
     testPage,
     rows.nth(1).getByTestId("folder-picker-trigger"),
@@ -272,7 +247,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   await expect(testPage.getByTestId("folder-picker-popover")).toHaveCount(0);
   await drawer.getByText(/Folders are live links/).scrollIntoViewIfNeeded();
   await expect(drawer.getByText(/Folders are live links/)).toBeInViewport();
-  const removeBox = await rows.first().getByRole("button", { name: "Remove source" }).boundingBox();
+  const removeBox = await rows.nth(1).getByRole("button", { name: "Remove source" }).boundingBox();
   expect(removeBox).not.toBeNull();
   expect(removeBox!.height).toBeGreaterThanOrEqual(44);
   expect(removeBox!.width).toBeGreaterThanOrEqual(44);

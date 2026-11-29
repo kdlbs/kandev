@@ -1,59 +1,37 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { CreateLocalRepositorySurface } from "@/components/create-local-repository-surface";
-import { RepositoryDiscoveryDialog } from "@/components/repository-discovery-dialog";
-import { useAppStore } from "@/components/state-provider";
-import { useToast } from "@/components/toast-provider";
-import { useRepositoryDiscovery } from "@/hooks/domains/workspace/use-repository-discovery";
-import { addDesktopDiscoveryRootAction } from "@/app/actions/workspaces";
+import type { useDiscoverySettingsState } from "@/components/repository-discovery-dialog";
 import type { TaskRepoRow } from "@/components/task-create-dialog-types";
-import { WorkspaceRepoChips } from "@/components/task-create-dialog-workspace-repo-chips";
+import {
+  collectExcludedRepoIds,
+  collectSelectedRepoIdentities,
+  RepoChip,
+} from "@/components/task-create-dialog-workspace-repo-chips";
+import { computeBranchIntent } from "@/components/task-create-dialog-branch-utils";
 import type { WorkspaceSourceRow } from "@/components/workspace-source-picker/workspace-source-state";
 import type { LocalRepository, Repository } from "@/lib/types/http";
-import { useTranslation } from "react-i18next";
 
 type Props = {
   row: WorkspaceSourceRow;
+  /** Every repository row, used to hide repositories another row already selected. */
+  rows: WorkspaceSourceRow[];
   repositories: Repository[];
   discoveredRepositories: LocalRepository[];
   workspaceId: string | null;
-  canCreateRepository: boolean;
+  remoteOriginMode: boolean;
+  discovery: ReturnType<typeof useDiscoverySettingsState>;
   repositoriesRefreshing: boolean;
   onRefreshRepositories: () => void;
   onUpdate: (key: string, patch: Partial<WorkspaceSourceRow>) => void;
+  onRemove: () => void;
 };
 
-function useSavedRepositoryDiscovery(workspaceId: string | null) {
-  const [discoverySettingsOpen, setDiscoverySettingsOpen] = useState(false);
-  const [addingHome, setAddingHome] = useState(false);
-  const discovery = useRepositoryDiscovery(workspaceId);
-  const { toast } = useToast();
-  const { t } = useTranslation();
-
-  const handleAddHomeAndOpenDiscovery = useCallback(async () => {
-    setDiscoverySettingsOpen(true);
-    setAddingHome(true);
-    try {
-      await addDesktopDiscoveryRootAction("~");
-      await discovery.synchronizeAfterRootMutation("load");
-    } catch (error) {
-      toast({
-        title: t("workspaces:failedToDiscoverRepositories"),
-        description: error instanceof Error ? error.message : t("common:requestFailed"),
-        variant: "error",
-      });
-    } finally {
-      setAddingHome(false);
-    }
-  }, [discovery, toast, t]);
-
+function toChipRow(row: WorkspaceSourceRow): TaskRepoRow {
   return {
-    discovery,
-    discoverySettingsOpen,
-    setDiscoverySettingsOpen,
-    addingHome,
-    handleAddHomeAndOpenDiscovery,
+    key: row.key,
+    repositoryId: row.repositoryId,
+    localPath: row.localPath,
+    branch: row.baseBranch ?? "",
   };
 }
 
@@ -64,91 +42,69 @@ function resolveRepositorySelection(
   const discovered = discoveredRepositories.find((repository) => repository.path === value);
   return discovered
     ? {
+        sourceType: "local_repository",
         repositoryId: undefined,
         localPath: discovered.path,
         remoteUrl: undefined,
         baseBranch: discovered.default_branch ?? "",
+        remoteBranches: undefined,
       }
     : {
+        sourceType: "saved_repository",
         repositoryId: value,
         localPath: undefined,
         remoteUrl: undefined,
         baseBranch: "",
+        remoteBranches: undefined,
       };
 }
 
+/** A saved or on-disk repository row: repository name pill plus branch selector. */
 export function SavedRepositorySourceRow({
   row,
+  rows,
   repositories,
   discoveredRepositories,
   workspaceId,
-  canCreateRepository,
+  remoteOriginMode,
+  discovery,
   repositoriesRefreshing,
   onRefreshRepositories,
   onUpdate,
+  onRemove,
 }: Props) {
-  const [creatingRepository, setCreatingRepository] = useState(false);
-  const {
-    discovery,
-    discoverySettingsOpen,
-    setDiscoverySettingsOpen,
-    addingHome,
-    handleAddHomeAndOpenDiscovery,
-  } = useSavedRepositoryDiscovery(workspaceId);
-  const upsertRepository = useAppStore((state) => state.upsertRepository);
-  const chip: TaskRepoRow = {
-    key: row.key,
-    repositoryId: row.repositoryId,
-    localPath: row.localPath,
-    branch: row.baseBranch ?? "",
-  };
-
-  const selectRepository = (value: string) => {
-    onUpdate(row.key, resolveRepositorySelection(value, discoveredRepositories));
-  };
-
-  const selectCreatedRepository = (repository: Repository) => {
-    if (workspaceId) upsertRepository(workspaceId, repository);
-    onUpdate(row.key, {
-      repositoryId: repository.id,
-      localPath: undefined,
-      remoteUrl: undefined,
-      baseBranch: repository.default_branch || "main",
-    });
-  };
-
+  const chip = toChipRow(row);
+  const chipRows = rows.map(toChipRow);
   return (
     <>
-      <WorkspaceRepoChips
-        rows={[chip]}
+      <RepoChip
+        row={chip}
+        workspaceId={workspaceId}
         repositories={repositories}
         discoveredRepositories={discoveredRepositories}
-        workspaceId={workspaceId}
-        showDiscoveryControls={discovery.desktopRuntime}
-        onOpenDiscoverySettings={() => setDiscoverySettingsOpen(true)}
-        onAddHomeAndOpenDiscovery={handleAddHomeAndOpenDiscovery}
-        canAddMore={false}
-        onAdd={() => {}}
-        onRemove={() => {}}
-        onRowRepositoryChange={(_, value) => selectRepository(value)}
-        onRowBranchChange={(_, baseBranch) => onUpdate(row.key, { baseBranch })}
-        onCreateRepository={canCreateRepository ? () => setCreatingRepository(true) : undefined}
+        excludedRepoIds={collectExcludedRepoIds(chipRows, chip, false)}
+        selectedElsewhere={collectSelectedRepoIdentities(chipRows, chip)}
+        isLocalExecutor={false}
+        branchValue={row.baseBranch ?? ""}
+        savedBaseBranch={row.baseBranch}
+        remoteOriginMode={remoteOriginMode && Boolean(row.remoteBranches)}
+        remoteBranches={row.remoteBranches}
+        branchIntent={computeBranchIntent({
+          isLocalExecutor: false,
+          rowBranch: row.baseBranch ?? "",
+          currentLocalBranch: "",
+          freshBranchEnabled: false,
+        })}
+        showDiscoveryControls={discovery.showDiscoveryControls}
+        onOpenDiscoverySettings={() => discovery.setDiscoverySettingsOpen(true)}
+        onAddHomeAndOpenDiscovery={discovery.handleAddHomeAndOpenDiscovery}
+        onRepositoryChange={(value) =>
+          onUpdate(row.key, resolveRepositorySelection(value, discoveredRepositories))
+        }
+        onBranchChange={(baseBranch) => onUpdate(row.key, { baseBranch })}
         onRefreshRepositories={onRefreshRepositories}
         repositoriesRefreshing={repositoriesRefreshing}
-      />
-      <CreateLocalRepositorySurface
-        open={creatingRepository}
-        onOpenChange={setCreatingRepository}
-        workspaceId={workspaceId}
-        executorSelection={null}
-        context="workspace"
-        onCreated={selectCreatedRepository}
-      />
-      <RepositoryDiscoveryDialog
-        open={discoverySettingsOpen && discovery.desktopRuntime}
-        onOpenChange={setDiscoverySettingsOpen}
-        workspaceId={workspaceId}
-        isInitialLoading={addingHome}
+        onRemove={onRemove}
       />
     </>
   );

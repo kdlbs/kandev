@@ -1351,7 +1351,6 @@
     "components/task/__tests__/use-tab-maximize.test.ts",
     "components/task/add-workspace-sources/add-workspace-sources-availability.test.ts",
     "components/task/add-workspace-sources/add-workspace-sources-dialog.test.tsx",
-    "components/task/add-workspace-sources/saved-repository-source-row.test.tsx",
     "components/task/agent-mcp-prepare-actions.test.tsx",
     "components/task/branch-picker-list.test.tsx",
     "components/task/browser-panel.test.tsx",

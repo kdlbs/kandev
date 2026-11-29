@@ -133,7 +133,9 @@ export function RemoteRepoChip({
             onChange={onOptionsChange}
           />
         )}
-        {repositoryLocked ? null : <RemoveButton onRemove={onRemove} />}
+        {repositoryLocked ? null : (
+          <RemoveButton name={row.fullName || row.url} onRemove={onRemove} />
+        )}
       </span>
       <RepositoryOptionsSummary options={row.checkoutOptions} />
       <RemoteRepoError
@@ -330,7 +332,7 @@ function computeRemoteBranchDisabledReason(
 
 // --- Remove button -----------------------------------------------------------
 
-function RemoveButton({ onRemove }: { onRemove: () => void }) {
+function RemoveButton({ name, onRemove }: { name: string; onRemove: () => void }) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
   return (
@@ -339,7 +341,7 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
         <button
           type="button"
           onClick={onRemove}
-          aria-label={t("task:removeRepository")}
+          aria-label={t("task:removeRepositoryNamed", { name })}
           data-testid="remote-chip-remove"
           className={cn(
             "h-6 w-6 inline-flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-muted/60 cursor-pointer",

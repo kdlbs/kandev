@@ -13,6 +13,7 @@ import { useBranchesByURL } from "@/hooks/domains/github/use-branches-by-url";
 import { usePRInfoByURL } from "@/hooks/domains/github/use-pr-info-by-url";
 import { useAppStore } from "@/components/state-provider";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
+import { repositoryDiscoveryCoordinator } from "@/hooks/domains/workspace/use-repository-discovery";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useEnsureUserSettings } from "@/hooks/use-ensure-user-settings";
 import { setTaskCreateDraft, removeTaskCreateDraft } from "@/lib/local-storage";
@@ -542,8 +543,13 @@ export function useTaskCreateDialogData({
     repositories,
     isLoading: repositoriesLoading,
     isLoaded: repositoriesLoaded,
-    refresh: refreshRepositories,
+    refresh: refreshWorkspaceRepositories,
   } = useRepositories(workspaceId, open);
+  // Refresh also rescans the disk so repositories created while the dialog is open appear.
+  const refreshRepositories = useCallback(() => {
+    if (workspaceId) void repositoryDiscoveryCoordinator.refresh(workspaceId, "manual_refresh");
+    return refreshWorkspaceRepositories();
+  }, [workspaceId, refreshWorkspaceRepositories]);
   // Per-repo branch loading lives in each chip now (RepoChipsRow). No
   // global branch query is needed here — the chip uses useRepositoryBranches
   // for its own row, and the store dedupes by repositoryId.

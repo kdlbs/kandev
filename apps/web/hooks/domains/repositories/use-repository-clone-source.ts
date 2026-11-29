@@ -32,6 +32,8 @@ export function useRepositoryCloneSource(
   const [states, setStates] = useState<Record<string, RepositoryCloneSourceState>>({});
   const [refreshVersion, setRefreshVersion] = useState(0);
   const generationRef = useRef(0);
+  const candidatesRef = useRef(candidates);
+  candidatesRef.current = candidates;
   const candidatesKey = useMemo(
     () =>
       candidates
@@ -70,7 +72,9 @@ export function useRepositoryCloneSource(
     [workspaceId],
   );
 
+  // Keyed on candidatesKey so a rebuilt array with the same set does not re-inspect.
   useEffect(() => {
+    const candidates = candidatesRef.current;
     const generation = ++generationRef.current;
     const controller = new AbortController();
     if (!enabled || !workspaceId || candidates.length === 0) {
@@ -100,7 +104,7 @@ export function useRepositoryCloneSource(
     };
     runNext();
     return () => controller.abort();
-  }, [candidates, candidatesKey, enabled, inspect, refreshVersion, workspaceId]);
+  }, [candidatesKey, enabled, inspect, refreshVersion, workspaceId]);
 
   const refresh = useCallback(() => {
     generationRef.current += 1;
@@ -109,11 +113,4 @@ export function useRepositoryCloneSource(
   }, []);
 
   return { states, refresh };
-}
-
-export function cloneSourceStateFor(
-  states: Record<string, RepositoryCloneSourceState>,
-  key: string,
-): RepositoryCloneSourceState | undefined {
-  return states[key];
 }

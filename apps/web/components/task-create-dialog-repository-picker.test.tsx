@@ -165,6 +165,41 @@ describe("RepositoryPicker", () => {
   });
 });
 
+describe("RepositoryPicker keyboard navigation", () => {
+  it("moves focus between the search input and result options with arrow keys", () => {
+    const second = {
+      ...workspaceRepository,
+      id: "repo-2" as Repository["id"],
+      name: "beta",
+      local_path: "/work/beta",
+    };
+    render(
+      <TooltipProvider>
+        <RepositoryPicker
+          repositories={[workspaceRepository, second]}
+          discoveredRepositories={[]}
+          accessible={accessible()}
+          onSelectLocal={vi.fn()}
+          onSelectRemote={vi.fn()}
+          onPasteRemote={vi.fn()}
+          onRefresh={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    const input = screen.getByTestId("task-repository-picker-input");
+    const options = screen.getAllByTestId(LOCAL_OPTION_TEST_ID);
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(options[0]);
+    fireEvent.keyDown(options[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(options[1]);
+    fireEvent.keyDown(options[1], { key: "ArrowUp" });
+    expect(document.activeElement).toBe(options[0]);
+    fireEvent.keyDown(options[0], { key: "ArrowUp" });
+    expect(document.activeElement).toBe(input);
+  });
+});
+
 describe("RepositoryPicker provider availability", () => {
   it("falls back to Local and offers retry when the selected provider becomes unavailable", async () => {
     const value = accessible();

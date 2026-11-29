@@ -534,7 +534,7 @@ function RepoChipContent({
         refreshBranches={refreshBranches}
         ariaDescribedBy={ariaDescribedBy}
       />
-      {isLocalExecutor && savedBaseBranch ? (
+      {isLocalExecutor && savedBaseBranch && savedBaseBranch !== (branchValue ?? row.branch) ? (
         <RepoChipBaseBranchPill
           options={baseBranchOptions}
           value={savedBaseBranch}
@@ -547,12 +547,12 @@ function RepoChipContent({
           ariaDescribedBy={ariaDescribedBy}
         />
       ) : null}
-      {repositoryLocked ? null : <RepoChipRemoveButton onRemove={onRemove} />}
+      {repositoryLocked ? null : <RepoChipRemoveButton name={repoLabel} onRemove={onRemove} />}
     </span>
   );
 }
 
-function RepoChipRemoveButton({ onRemove }: { onRemove: () => void }) {
+function RepoChipRemoveButton({ name, onRemove }: { name: string; onRemove: () => void }) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
   return (
@@ -561,7 +561,7 @@ function RepoChipRemoveButton({ onRemove }: { onRemove: () => void }) {
         <button
           type="button"
           onClick={onRemove}
-          aria-label={t("task:removeRepository")}
+          aria-label={t("task:removeRepositoryNamed", { name })}
           className={cn(
             "h-6 w-6 inline-flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-muted/60 cursor-pointer",
             usesTouchDrawer && "min-h-11 min-w-11",

@@ -351,7 +351,7 @@ describe("untouched defaults and usable missing context", () => {
   it("keeps repository removal and explicit profile through late branch context without a mode click", async () => {
     openDialog({ boardParent: true });
     enterWork();
-    fireEvent.click(screen.getByRole("button", { name: "Remove repository" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Remove repository/ }));
     chooseProfile(CHOSEN_PROFILE_LABEL);
     deliver([{ ...primary, worktree_branch: PARENT_BRANCH }]);
     deliver([

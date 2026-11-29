@@ -2674,6 +2674,11 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 
 func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string, repositories []WorkspaceRepositorySpec, index int) error {
 	candidates := workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
+	if localSecondaryRepositoryUsesOwnCheckout(req, repository, index) {
+		// Local multi-repository launches keep the primary checkout as the
+		// workspace; secondary repositories are linked only after admission.
+		candidates = append(candidates, repository.RepositoryPath)
+	}
 	var validationErr error
 	for _, candidate := range candidates {
 		// Missing resume checkouts reach the preparer's typed branch-recovery checks.
@@ -2692,6 +2697,11 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 		}
 	}
 	return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, validationErr)
+}
+
+func localSecondaryRepositoryUsesOwnCheckout(req *LaunchRequest, repository WorkspaceRepositorySpec, index int) bool {
+	return index > 0 && repository.WorkspaceRelativePath == "" && repository.RepositoryPath != "" &&
+		workspaceRepositoryLinksSupported(req.ExecutorType) && req.WorkspaceLayout == ""
 }
 
 func validateAdoptedLaunchWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string) (bool, error) {

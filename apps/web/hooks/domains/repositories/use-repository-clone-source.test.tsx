@@ -70,4 +70,18 @@ describe("useRepositoryCloneSource", () => {
     });
     await waitFor(() => expect(view.result.current.states).toEqual({}));
   });
+
+  it("does not re-inspect when a new array carries the same candidate set", async () => {
+    inspectRepositoryCloneSource.mockResolvedValue(ready);
+    const view = renderHook(
+      ({ candidates }: { candidates: Array<{ key: string; localPath: string }> }) =>
+        useRepositoryCloneSource("workspace-1", candidates),
+      { initialProps: { candidates: [{ key: "row-1", localPath: "/work/api" }] } },
+    );
+    await waitFor(() => expect(view.result.current.states["row-1"]?.status).toBe("ready"));
+
+    view.rerender({ candidates: [{ key: "row-1", localPath: "/work/api" }] });
+    expect(view.result.current.states["row-1"]?.status).toBe("ready");
+    expect(inspectRepositoryCloneSource).toHaveBeenCalledTimes(1);
+  });
 });

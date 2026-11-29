@@ -18,8 +18,8 @@ export function useWorkspaceSourceRows(executorType?: string | null) {
   );
 
   const add = useCallback(
-    (kind: NonNullable<WorkspaceSourceRow["sourceType"]>) =>
-      setRows((current) => addWorkspaceSourceRow(current, kind, executorType)),
+    (kind: NonNullable<WorkspaceSourceRow["sourceType"]>, patch?: Partial<WorkspaceSourceRow>) =>
+      setRows((current) => addWorkspaceSourceRow(current, kind, executorType, patch)),
     [executorType],
   );
   const update = useCallback(

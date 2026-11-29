@@ -8,6 +8,12 @@ import type {
   TaskWorkspaceSelection,
 } from "@/components/task-create-dialog-types";
 import { resolveRepositorySelections } from "@/components/task-create-dialog-repositories-state";
+import { normalizeRepoPath } from "@/components/task-create-dialog-repo-chip-utils";
+import {
+  normalizeRemoteRepositoryURL,
+  remoteRepositoryMatchesSelection,
+  selectedRemoteRepositoryIdentity,
+} from "@/components/task-create-dialog-remote-repo-identity";
 
 export function buildLocalRepositorySelection(
   choice: LocalRepositoryChoice,
@@ -76,6 +82,7 @@ function useRepositoryAppendActions({
   const appendSelection = fs.appendRepositorySelection;
   const addLocal = useCallback(
     (choice: LocalRepositoryChoice) => {
+      if (localRepositoryAlreadySelected(fs, choice)) return;
       onRepositorySelectionAdded?.(selectionIsFolderOnly(fs));
       fs.setNoRepository(false);
       if (appendSelection) {
@@ -88,6 +95,7 @@ function useRepositoryAppendActions({
   );
   const addRemote = useCallback(
     (repository: RemoteRepository) => {
+      if (remoteRepositoryAlreadySelected(fs, repository)) return;
       onRepositorySelectionAdded?.(selectionIsFolderOnly(fs));
       fs.setNoRepository(false);
       if (!appendSelection) {
@@ -113,6 +121,7 @@ function useRepositoryAppendActions({
   );
   const addPastedRemote = useCallback(
     (url: string) => {
+      if (pastedRemoteAlreadySelected(fs, url)) return;
       onRepositorySelectionAdded?.(selectionIsFolderOnly(fs));
       fs.setNoRepository(false);
       if (!appendSelection) {
@@ -145,6 +154,35 @@ function useRepositoryAppendActions({
     onCreateRepository(key);
   }, [appendSelection, fs, onCreateRepository, onRepositorySelectionAdded]);
   return { addLocal, addRemote, addPastedRemote, addFolder, openNewLocalRepository };
+}
+
+function localRepositoryAlreadySelected(fs: DialogFormState, choice: LocalRepositoryChoice) {
+  const path = choice.localPath ? normalizeRepoPath(choice.localPath) : "";
+  return resolveRepositorySelections(fs).some(
+    (selection) =>
+      selection.kind === "local" &&
+      ((choice.repositoryId && selection.repositoryId === choice.repositoryId) ||
+        (path && selection.localPath && normalizeRepoPath(selection.localPath) === path)),
+  );
+}
+
+function remoteRepositoryAlreadySelected(fs: DialogFormState, repository: RemoteRepository) {
+  return resolveRepositorySelections(fs).some((selection) => {
+    if (selection.kind !== "remote") return false;
+    const identity = selectedRemoteRepositoryIdentity(selection);
+    return Boolean(identity && remoteRepositoryMatchesSelection(repository, identity));
+  });
+}
+
+function pastedRemoteAlreadySelected(fs: DialogFormState, url: string) {
+  const normalized = normalizeRemoteRepositoryURL(url);
+  return Boolean(
+    normalized &&
+    resolveRepositorySelections(fs).some(
+      (selection) =>
+        selection.kind === "remote" && normalizeRemoteRepositoryURL(selection.url) === normalized,
+    ),
+  );
 }
 
 function folderAlreadySelected(fs: DialogFormState, path: string): boolean {

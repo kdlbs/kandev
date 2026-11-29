@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/kandev/kandev/internal/repoclone"
@@ -73,9 +75,11 @@ func TestInspectLocalRepositoryCloneSourceWithoutOrigin(t *testing.T) {
 	t.Parallel()
 	path := t.TempDir()
 	runGitTestCommand(t, path, "init", "--quiet")
-	result, err := inspectLocalRepositoryCloneSourcePath(context.Background(), path)
+	result, err := inspectLocalRepositoryCloneSourcePathWithLister(
+		context.Background(), path, nil, repoclone.GitCredentialRequest{},
+	)
 	if err != nil {
-		t.Fatalf("inspectLocalRepositoryCloneSourcePath: %v", err)
+		t.Fatalf("inspectLocalRepositoryCloneSourcePathWithLister: %v", err)
 	}
 	if result.Ready || result.Origin != "" || result.Reason != "missing_origin" {
 		t.Fatalf("inspection = %+v, want missing origin and unavailable", result)
@@ -143,6 +147,42 @@ func TestInspectLocalRepositoryCloneSourceListerFailureIsUnavailable(t *testing.
 	}
 	if result.Ready || result.Reason != remoteOriginUnavailableReason {
 		t.Fatalf("inspection = %+v, want unavailable origin", result)
+	}
+}
+
+func TestInspectLocalRepositoryCloneSourceSavedRepositoryPathOverride(t *testing.T) {
+	isolateGitEnvForTest(t)
+	saved := filepath.Join(t.TempDir(), "saved")
+	other := filepath.Join(t.TempDir(), "other")
+	for _, path := range []string{saved, other} {
+		initRealGitRepo(t, path)
+		runGitTestCommand(t, path, "remote", "add", "origin", "https://github.com/acme/api.git")
+	}
+	svc := newDiscoveryService(t, t.TempDir())
+	ctx := context.Background()
+	if err := svc.workspaces.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Workspace"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := svc.repoEntities.CreateRepository(ctx, &models.Repository{
+		ID: "repo-1", WorkspaceID: "ws-1", Name: "saved", SourceType: sourceTypeLocal,
+		LocalPath: canonicalRepoTestPath(t, saved),
+	}); err != nil {
+		t.Fatalf("CreateRepository: %v", err)
+	}
+	lister := &recordingRemoteOriginBranchLister{names: []string{"main"}}
+	svc.remoteOriginBranchLister = lister
+
+	if _, err := svc.inspectLocalRepositoryCloneSource(ctx, "ws-1", "repo-1", other); !errors.Is(err, ErrInvalidWorkspaceSource) {
+		t.Fatalf("mismatched local_path error = %v, want ErrInvalidWorkspaceSource", err)
+	}
+	if lister.request.RepositoryID != "" {
+		t.Fatalf("lister called for mismatched path: %+v", lister.request)
+	}
+	for _, localPath := range []string{"", canonicalRepoTestPath(t, saved) + "/"} {
+		result, err := svc.inspectLocalRepositoryCloneSource(ctx, "ws-1", "repo-1", localPath)
+		if err != nil || !result.Ready {
+			t.Fatalf("local_path %q: result=%+v err=%v, want ready", localPath, result, err)
+		}
 	}
 }
 

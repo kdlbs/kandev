@@ -3,7 +3,6 @@ import {
   deriveExecutorSourcePolicy,
   executorSourceIncompatibilityReasonKey,
   executorSourcePolicyReasonKey,
-  shouldAutoSwitchFolderOnlyExecutor,
 } from "./task-create-dialog-executor-source-policy";
 
 describe("deriveExecutorSourcePolicy", () => {
@@ -69,25 +68,5 @@ describe("deriveExecutorSourcePolicy", () => {
     expect(executorSourceIncompatibilityReasonKey(policy.incompatibleReason)).toBe(
       "task:repositoryRequiresRemoteOrigin",
     );
-  });
-});
-
-describe("shouldAutoSwitchFolderOnlyExecutor", () => {
-  it("only applies to an untouched empty Worktree draft", () => {
-    const counts = { sourceCount: 0, repositoryCount: 0, folderCount: 0 };
-    expect(
-      shouldAutoSwitchFolderOnlyExecutor({
-        executorType: "worktree",
-        counts,
-        executorChoiceTouched: false,
-      }),
-    ).toBe(true);
-    expect(
-      shouldAutoSwitchFolderOnlyExecutor({
-        executorType: "worktree",
-        counts,
-        executorChoiceTouched: true,
-      }),
-    ).toBe(false);
   });
 });

@@ -338,7 +338,8 @@ function executorHintForType(
   if (executorType === "local_docker" || executorType === "remote_docker") {
     return t("task:executorHintDocker");
   }
-  if (executorType === "local" || executorType === "local_pc") return t("task:executorHintLocal");
+  if (executorType === "local" || executorType === "local_pc")
+    return t("task:executorHintLocal", { count: repoCount });
   return null;
 }
 

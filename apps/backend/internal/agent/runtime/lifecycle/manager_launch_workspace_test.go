@@ -260,3 +260,22 @@ func TestIsTerminalExecutorRunningStatus(t *testing.T) {
 		"a live row must keep its local liveness handle")
 	require.False(t, isTerminalExecutorRunningStatus(models.ExecutorRunningStatusStarting))
 }
+
+// A first Local launch with several repositories is rooted at the primary
+// checkout; secondary repositories are linked after admission, so admission
+// must validate each one at its own checkout.
+func TestValidateLaunchWorkspaceAdmissionAcceptsFreshLocalMultiRepository(t *testing.T) {
+	first := initGitRepo(t)
+	second := initGitRepo(t)
+	req := &LaunchRequest{
+		ExecutorType: string(models.ExecutorTypeLocal),
+		Repositories: []RepoLaunchSpec{
+			{RepositoryID: "repository-1", RepositoryPath: first, RepoName: "first"},
+			{RepositoryID: "repository-2", RepositoryPath: second, RepoName: "second"},
+		},
+	}
+
+	if err := validateLaunchWorkspaceAdmission(context.Background(), req, first); err != nil {
+		t.Fatalf("validateLaunchWorkspaceAdmission() rejected a fresh local multi-repository launch: %v", err)
+	}
+}

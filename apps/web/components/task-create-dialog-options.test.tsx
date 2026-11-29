@@ -149,6 +149,7 @@ describe("computeExecutorHint", () => {
   const DOCKER =
     "A Docker container will be created from the selected base branch and checked out on a task branch.";
   const LOCAL = "The agent will run directly on the repository.";
+  const LOCAL_MULTI = "The agent will run directly on the repositories.";
 
   it("returns the multi-repo worktree hint when more than one repo is selected", () => {
     expect(computeExecutorHint(executors, "wt", 2)).toBe(WORKTREE_MULTI);
@@ -163,9 +164,9 @@ describe("computeExecutorHint", () => {
     expect(computeExecutorHint(executors, "remote-docker", 1)).toBe(DOCKER);
   });
 
-  it("returns the local hint regardless of repoCount", () => {
+  it("pluralizes the local hint with the repository count", () => {
     expect(computeExecutorHint(executors, "loc", 1)).toBe(LOCAL);
-    expect(computeExecutorHint(executors, "loc", 5)).toBe(LOCAL);
+    expect(computeExecutorHint(executors, "loc", 5)).toBe(LOCAL_MULTI);
   });
 
   it("returns null for an unknown executor id", () => {

@@ -90,12 +90,6 @@ export function useSelectedRemoteOriginInspection(
   return { candidates, states: inspection.states, enabled, refresh: inspection.refresh };
 }
 
-export function effectiveRemoteOriginBranch(
-  selection: Extract<TaskWorkspaceSelection, { kind: "local" }>,
-): string {
-  return (selection.baseBranch || selection.branch).trim();
-}
-
 export function remoteOriginBranchesForState(
   remoteOriginMode: boolean | undefined,
   state: RepositoryCloneSourceState | undefined,

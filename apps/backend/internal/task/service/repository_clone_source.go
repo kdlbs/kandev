@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -173,9 +174,11 @@ func (s *Service) inspectLocalRepositoryCloneSource(
 		if repository == nil || repository.WorkspaceID != workspaceID {
 			return LocalRepositoryCloneSource{}, repoerrors.ErrRepositoryNotFound
 		}
-		if localPath == "" {
-			localPath = repository.LocalPath
+		if localPath != "" && filepath.Clean(localPath) != filepath.Clean(repository.LocalPath) {
+			return LocalRepositoryCloneSource{}, fmt.Errorf(
+				"%w: local_path does not match the saved repository", ErrInvalidWorkspaceSource)
 		}
+		localPath = repository.LocalPath
 		request = cloneCredentialRequest(workspaceID, repository)
 	}
 	if localPath == "" {
@@ -183,12 +186,6 @@ func (s *Service) inspectLocalRepositoryCloneSource(
 	}
 	return inspectLocalRepositoryCloneSourcePathWithLister(
 		ctx, localPath, s.remoteOriginBranchLister, request,
-	)
-}
-
-func inspectLocalRepositoryCloneSourcePath(ctx context.Context, localPath string) (LocalRepositoryCloneSource, error) {
-	return inspectLocalRepositoryCloneSourcePathWithLister(
-		ctx, localPath, nil, repoclone.GitCredentialRequest{},
 	)
 }
 

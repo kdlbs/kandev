@@ -88,6 +88,7 @@ export function RepositoryPicker({
   const mobile = useTouchDrawer();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const providerIds = useReadyProviderIds(accessible);
   const { activeSource, unavailableProvider, selectSource } = useRepositoryPickerSource(
     providerIds,
@@ -118,16 +119,7 @@ export function RepositoryPicker({
     cloneSourceCandidates,
     Boolean(remoteOriginMode && activeSource === "local"),
   );
-  const remoteChoices = useMemo(
-    () =>
-      accessible.repos.filter(
-        (repository) =>
-          activeSource !== "local" &&
-          repository.provider === activeSource &&
-          matchesRepositoryQuery(repository, query),
-      ),
-    [accessible.repos, activeSource, matchesURL, query],
-  );
+  const remoteChoices = useRemoteChoices(accessible.repos, activeSource, query);
   const activeError =
     activeSource === "local"
       ? undefined
@@ -149,11 +141,14 @@ export function RepositoryPicker({
         matchesURL={matchesURL}
         isRefreshing={isRefreshing}
         onQueryChange={setQuery}
+        onFocusResults={() => resultOptions(resultsRef.current)[0]?.focus()}
         onCommitURL={commitURL}
         onRefresh={onRefresh}
         onCreateRepository={onCreateRepository}
       />
       <RepositoryPickerResults
+        resultsRef={resultsRef}
+        inputRef={inputRef}
         activeSource={activeSource}
         mobile={mobile}
         localChoices={localChoices}
@@ -170,6 +165,23 @@ export function RepositoryPicker({
         }}
       />
     </div>
+  );
+}
+
+function useRemoteChoices(
+  repos: RemoteRepository[],
+  activeSource: RepositorySource,
+  query: string,
+): RemoteRepository[] {
+  return useMemo(
+    () =>
+      repos.filter(
+        (repository) =>
+          activeSource !== "local" &&
+          repository.provider === activeSource &&
+          matchesRepositoryQuery(repository, query),
+      ),
+    [repos, activeSource, query],
   );
 }
 
@@ -215,6 +227,7 @@ function RepositoryPickerSearch({
   matchesURL,
   isRefreshing,
   onQueryChange,
+  onFocusResults,
   onCommitURL,
   onRefresh,
   onCreateRepository,
@@ -225,6 +238,7 @@ function RepositoryPickerSearch({
   matchesURL: (url: string) => boolean;
   isRefreshing: boolean;
   onQueryChange: (value: string) => void;
+  onFocusResults: () => void;
   onCommitURL: () => boolean;
   onRefresh: () => void;
   onCreateRepository?: () => void;
@@ -247,22 +261,16 @@ function RepositoryPickerSearch({
             }
           }}
           onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.repeat &&
-              !event.altKey &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing &&
-              (onCommitURL() || looksLikeURL(query.trim()))
-            ) {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              onFocusResults();
+            } else if (isPlainEnter(event) && (onCommitURL() || looksLikeURL(query.trim()))) {
               event.preventDefault();
             }
           }}
           placeholder={
             activeSource === "local"
-              ? t("task:searchRepositories")
+              ? t("task:searchRepositoriesOrPasteURL")
               : t("task:searchRepositoriesOrPasteARemote")
           }
           aria-label={t("task:repositoryPickerSearch")}
@@ -310,6 +318,8 @@ function RepositoryPickerSearch({
 }
 
 function RepositoryPickerResults({
+  resultsRef,
+  inputRef,
   activeSource,
   mobile,
   localChoices,
@@ -322,6 +332,8 @@ function RepositoryPickerResults({
   onSelectRemote,
   onRefresh,
 }: {
+  resultsRef: React.RefObject<HTMLDivElement | null>;
+  inputRef: React.RefObject<HTMLInputElement | null>;
   activeSource: RepositorySource;
   mobile: boolean;
   localChoices: RepositoryPickerLocalChoice[];
@@ -336,6 +348,8 @@ function RepositoryPickerResults({
 }) {
   return (
     <div
+      ref={resultsRef}
+      onKeyDown={(event) => moveResultFocus(event, resultsRef.current, inputRef.current)}
       className={cn(
         "p-1",
         mobile ? "" : "min-h-[104px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
@@ -360,6 +374,38 @@ function RepositoryPickerResults({
       )}
     </div>
   );
+}
+
+function isPlainEnter(event: React.KeyboardEvent): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.repeat &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    !event.nativeEvent.isComposing
+  );
+}
+
+function resultOptions(container: HTMLElement | null): HTMLElement[] {
+  return Array.from(container?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []);
+}
+
+/** ArrowUp/ArrowDown rove focus between result options; ArrowUp from the first returns to search. */
+function moveResultFocus(
+  event: React.KeyboardEvent,
+  container: HTMLElement | null,
+  input: HTMLElement | null,
+) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const options = resultOptions(container);
+  const index = options.indexOf(document.activeElement as HTMLElement);
+  if (index < 0) return;
+  event.preventDefault();
+  if (event.key === "ArrowDown") options[Math.min(index + 1, options.length - 1)]?.focus();
+  else if (index === 0) input?.focus();
+  else options[index - 1]?.focus();
 }
 
 export type AddRepositoryPickerProps = RepositoryPickerProps & {

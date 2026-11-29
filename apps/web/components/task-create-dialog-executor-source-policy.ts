@@ -99,17 +99,3 @@ export function executorSourcePolicyReasonKey(
   if (reason === "requires_host_executor") return "task:foldersRequireHostExecutor";
   return undefined;
 }
-
-export function shouldAutoSwitchFolderOnlyExecutor(args: {
-  executorType: ExecutorType | string | null | undefined;
-  counts: ExecutorSourceCounts;
-  executorChoiceTouched: boolean;
-}) {
-  return (
-    !args.executorChoiceTouched &&
-    args.counts.sourceCount === 0 &&
-    args.counts.folderCount === 0 &&
-    args.counts.repositoryCount === 0 &&
-    args.executorType === "worktree"
-  );
-}

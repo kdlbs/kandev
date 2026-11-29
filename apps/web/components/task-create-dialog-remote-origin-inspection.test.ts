@@ -4,7 +4,6 @@ import type { RepositoryId } from "@/lib/types/ids";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
 import type { TaskWorkspaceSelection } from "./task-create-dialog-types";
 import {
-  effectiveRemoteOriginBranch,
   isHostRepositorySelection,
   remoteOriginSelectionNeedsRecovery,
   remoteOriginSelectionIsCompatible,
@@ -53,7 +52,6 @@ describe("remote-origin selection compatibility", () => {
   it("accepts a restored source after fresh origin inspection", () => {
     const row = selection();
 
-    expect(effectiveRemoteOriginBranch(row)).toBe("main");
     expect(
       remoteOriginSelectionIsCompatible(row, readyState([branch("main"), branch("feature/api")])),
     ).toBe(true);
