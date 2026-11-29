@@ -70,6 +70,8 @@ func TestHostSetupAuthEvidence(t *testing.T) {
 			{name: "missing auth requirement", result: `{"account":null}`, want: AuthStateUnknown},
 			{name: "malformed account", result: `"not-an-account-response"`, want: AuthStateUnknown},
 			{name: "explicit RPC auth rejection", rpcErr: `{"code":-32000,"message":"Authentication required"}`, want: AuthStateSignedOut},
+			{name: "HTTP 401 status", rpcErr: `{"code":-32000,"message":"HTTP 401 Unauthorized"}`, want: AuthStateSignedOut},
+			{name: "401 digits inside an unrelated identifier", rpcErr: `{"code":-32000,"message":"request 4012 failed"}`, want: AuthStateUnknown},
 			{name: "credential store failure", rpcErr: `{"code":-32000,"message":"Failed to read auth store"}`, want: AuthStateUnknown},
 			{name: "account method unavailable", rpcErr: `{"code":-32601,"message":"Method not found: account/read"}`, want: AuthStateUnknown},
 		}
