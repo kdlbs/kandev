@@ -23,7 +23,7 @@ const transferStepReferencePrefix = "step-name:"
 // current lane, in workflow order. The result is advisory: TransferTask
 // revalidates equivalence under its own locks.
 func (r *Repository) TaskTransferCompatibleSteps(
-	ctx context.Context, taskID, destinationWorkspaceID string,
+	ctx context.Context, taskID, sourceWorkspaceID, destinationWorkspaceID string,
 ) (map[string][]string, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -31,7 +31,8 @@ func (r *Repository) TaskTransferCompatibleSteps(
 	}
 	defer func() { _ = tx.Rollback() }()
 	var sourceStepID string
-	if err := tx.GetContext(ctx, &sourceStepID, r.db.Rebind(`SELECT workflow_step_id FROM tasks WHERE id = ?`), taskID); err != nil {
+	if err := tx.GetContext(ctx, &sourceStepID, r.db.Rebind(`
+		SELECT workflow_step_id FROM tasks WHERE id = ? AND workspace_id = ?`), taskID, sourceWorkspaceID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, repoerrors.ErrTaskNotFound
 		}

@@ -32,7 +32,7 @@ type taskTransferPrecheckRepository interface {
 }
 
 type taskTransferCompatibilityRepository interface {
-	TaskTransferCompatibleSteps(context.Context, string, string) (map[string][]string, error)
+	TaskTransferCompatibleSteps(context.Context, string, string, string) (map[string][]string, error)
 }
 
 // TaskTransferCompatibleSteps lists, per destination workflow, the steps whose
@@ -45,7 +45,10 @@ func (s *Service) TaskTransferCompatibleSteps(
 	if !ok {
 		return nil, fmt.Errorf("task transfer compatibility repository is unavailable")
 	}
-	if err := s.authorizeTaskScope(ctx, taskID, authz.ScopeTaskWrite); err != nil {
+	authorizedSourceWorkspaceID, err := s.authorizeTaskScopeActionWorkspace(
+		ctx, taskID, authz.ScopeTaskWrite, collaborationAction(authz.ScopeTaskWrite),
+	)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.AuthorizeWorkspaceScope(ctx, destinationWorkspaceID, authz.ScopeTaskWrite); err != nil {
@@ -55,7 +58,17 @@ func (s *Service) TaskTransferCompatibleSteps(
 	if err != nil {
 		return nil, err
 	}
-	source, err := s.workspaces.GetWorkspace(ctx, task.WorkspaceID)
+	if task == nil {
+		return nil, repoerrors.ErrTaskNotFound
+	}
+	sourceWorkspaceID := task.WorkspaceID
+	if authorizedSourceWorkspaceID != "" {
+		if task.WorkspaceID != authorizedSourceWorkspaceID {
+			return nil, repoerrors.ErrTaskNotFound
+		}
+		sourceWorkspaceID = authorizedSourceWorkspaceID
+	}
+	source, err := s.workspaces.GetWorkspace(ctx, sourceWorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +79,7 @@ func (s *Service) TaskTransferCompatibleSteps(
 	if source.OwnerID != destination.OwnerID {
 		return nil, repoerrors.ErrWorkspaceNotFound
 	}
-	return repository.TaskTransferCompatibleSteps(ctx, taskID, destinationWorkspaceID)
+	return repository.TaskTransferCompatibleSteps(ctx, taskID, sourceWorkspaceID, destinationWorkspaceID)
 }
 
 // TransferTask preserves one task identity while atomically rebinding its
@@ -82,7 +95,10 @@ func (s *Service) TransferTask(
 		err := fmt.Errorf("task transfer repository is unavailable")
 		return nil, errors.Join(err, s.AuditTaskTransferAttempt(ctx, command, models.TaskTransferAuditFailed))
 	}
-	if err := s.authorizeTaskScope(ctx, command.TaskID, authz.ScopeTaskWrite); err != nil {
+	authorizedSourceWorkspaceID, err := s.authorizeTaskScopeActionWorkspace(
+		ctx, command.TaskID, authz.ScopeTaskWrite, collaborationAction(authz.ScopeTaskWrite),
+	)
+	if err != nil {
 		return nil, errors.Join(err, s.AuditTaskTransferAttempt(ctx, command, taskTransferBoundaryAuditResult(command, err)))
 	}
 	if err := s.AuthorizeWorkspaceScope(ctx, command.DestinationWorkspaceID, authz.ScopeTaskWrite); err != nil {
@@ -95,6 +111,11 @@ func (s *Service) TransferTask(
 		}
 		if found {
 			return receipt, nil
+		}
+	}
+	if authorizedSourceWorkspaceID != command.ExpectedSourceWorkspaceID {
+		if err := s.AuthorizeWorkspaceScope(ctx, command.ExpectedSourceWorkspaceID, authz.ScopeTaskWrite); err != nil {
+			return nil, errors.Join(err, s.AuditTaskTransferAttempt(ctx, command, taskTransferBoundaryAuditResult(command, err)))
 		}
 	}
 	if precheck, ok := s.tasks.(taskTransferPrecheckRepository); ok && command.DurableRejection {

@@ -223,6 +223,58 @@ func TestServiceTransferTaskRejectsForeignDestinationWithoutMutation(t *testing.
 	}
 }
 
+func TestServiceTransferTaskDoesNotRevealUnreachableExpectedSource(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	if err := repo.CreateWorkspace(context.Background(), &models.Workspace{
+		ID: "transfer-ws-hidden", Name: "Hidden source", OwnerID: "owner-1",
+	}); err != nil {
+		t.Fatalf("CreateWorkspace hidden source: %v", err)
+	}
+	for _, workspaceID := range []string{"transfer-ws-source", "transfer-ws-destination"} {
+		if err := repo.UpsertWorkspaceMember(context.Background(), &models.WorkspaceMember{
+			WorkspaceID: workspaceID, UserID: "member-1", Role: "collaborator", AddedBy: "owner-1",
+		}); err != nil {
+			t.Fatalf("UpsertWorkspaceMember %s: %v", workspaceID, err)
+		}
+	}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+	for _, sourceWorkspaceID := range []string{"transfer-ws-hidden", "transfer-ws-missing"} {
+		command := serviceTaskTransferCommand(task)
+		command.ExpectedSourceWorkspaceID = sourceWorkspaceID
+		command.IdempotencyKey = "service-transfer-source-" + sourceWorkspaceID
+		command.Actor.ID = "member-1"
+
+		if _, err := svc.TransferTask(ctx, command); !errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+			t.Fatalf("TransferTask with expected source %q = %v, want workspace not found", sourceWorkspaceID, err)
+		}
+	}
+}
+
+func TestServiceTaskTransferCompatibilityPinsAuthorizedSourceDuringRead(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	svc.tasks = &workspaceChangingTransferCompatibilityRepository{Repository: repo}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+
+	if _, err := svc.TaskTransferCompatibleSteps(ctx, task.ID, "transfer-ws-destination"); !errors.Is(err, repoerrors.ErrTaskNotFound) {
+		t.Fatalf("TaskTransferCompatibleSteps after source changed = %v, want task not found", err)
+	}
+}
+
+type workspaceChangingTransferCompatibilityRepository struct {
+	*sqliterepo.Repository
+}
+
+func (r *workspaceChangingTransferCompatibilityRepository) TaskTransferCompatibleSteps(
+	ctx context.Context, taskID, sourceWorkspaceID, destinationWorkspaceID string,
+) (map[string][]string, error) {
+	if _, err := r.DB().ExecContext(ctx, `UPDATE tasks SET workspace_id = ? WHERE id = ?`, destinationWorkspaceID, taskID); err != nil {
+		return nil, err
+	}
+	return r.Repository.TaskTransferCompatibleSteps(ctx, taskID, sourceWorkspaceID, destinationWorkspaceID)
+}
+
 func TestServiceTransferTaskReplayRequiresCurrentDestinationAccess(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	task := seedServiceTaskTransfer(t, repo, "owner-1")
@@ -240,6 +292,34 @@ func TestServiceTransferTaskReplayRequiresCurrentDestinationAccess(t *testing.T)
 	}
 	if _, found, err := svc.ResolveTaskTransferReplayActor(ctx, command); err == nil || found {
 		t.Fatalf("ResolveTaskTransferReplayActor found=%v err=%v, want denied", found, err)
+	}
+}
+
+func TestServiceTransferTaskReplayKeepsCurrentAccessPrecedence(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	for _, workspaceID := range []string{"transfer-ws-source", "transfer-ws-destination"} {
+		if err := repo.UpsertWorkspaceMember(context.Background(), &models.WorkspaceMember{
+			WorkspaceID: workspaceID, UserID: "member-1", Role: "collaborator", AddedBy: "owner-1",
+		}); err != nil {
+			t.Fatalf("UpsertWorkspaceMember %s: %v", workspaceID, err)
+		}
+	}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+	command := serviceTaskTransferCommand(task)
+	command.Actor.ID = "member-1"
+	receipt, err := svc.TransferTask(ctx, command)
+	if err != nil {
+		t.Fatalf("TransferTask: %v", err)
+	}
+	if _, err := repo.DB().Exec(`DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`,
+		"transfer-ws-source", "member-1"); err != nil {
+		t.Fatalf("revoke source workspace access: %v", err)
+	}
+
+	replayed, err := svc.TransferTask(ctx, command)
+	if err != nil || !replayed.IdempotentReplay || replayed.OperationID != receipt.OperationID {
+		t.Fatalf("TransferTask replay = %+v, %v; want exact replay with current destination access", replayed, err)
 	}
 }
 

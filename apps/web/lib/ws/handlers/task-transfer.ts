@@ -262,6 +262,7 @@ async function reconcileUntilCurrent(
     const result = await readCanonicalTask(taskId);
     if (records.get(store)?.get(taskId) !== record) return "reconciled";
     const state = store.getState();
+    if (record.epoch !== fence.epoch) continue;
     if (
       (state.workspaces?.activeId ?? null) !== fence.workspaceId ||
       state.workspaceContextGeneration !== fence.workspaceContextGeneration
@@ -269,7 +270,6 @@ async function reconcileUntilCurrent(
       return "reconciled";
     }
     const superseded =
-      record.epoch !== fence.epoch ||
       state.taskOverview.generation !== fence.overviewGeneration ||
       taskMembershipAdmissionSequence(store, taskId) !== fence.admission;
     if (superseded) continue;

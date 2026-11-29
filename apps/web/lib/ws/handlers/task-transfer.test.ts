@@ -261,6 +261,51 @@ describe("transfer departure marker", () => {
   });
 });
 
+describe("membership reconciliation across workspace switches", () => {
+  it("runs a newer invalidation in the active workspace after an older read crosses a switch", async () => {
+    vi.useFakeTimers();
+    try {
+      const { store } = sourceStore();
+      const oldRead = Promise.withResolvers<CanonicalTask>();
+      const activeWorkspaceRead = Promise.withResolvers<CanonicalTask>();
+      fetchTask
+        .mockReturnValueOnce(oldRead.promise)
+        .mockReturnValueOnce(activeWorkspaceRead.promise);
+
+      const first = reconcileTaskMembership(store, TASK);
+      await Promise.resolve();
+      expect(fetchTask).toHaveBeenCalledTimes(1);
+
+      store.getState().setActiveWorkspace(DESTINATION);
+      const joined = reconcileTaskMembership(store, TASK);
+      let settled = false;
+      void joined.then(() => {
+        settled = true;
+      });
+
+      oldRead.resolve(canonical({ workspace_id: SOURCE, workflow_step_id: "step-a-stale" }));
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(fetchTask).toHaveBeenCalledTimes(2);
+      expect(settled).toBe(false);
+
+      activeWorkspaceRead.resolve(
+        canonical({
+          workspace_id: DESTINATION,
+          workflow_id: "wf-b",
+          workflow_step_id: "step-b-current",
+        }),
+      );
+      await expect(first).resolves.toBe("reconciled");
+      expect(store.getState().taskOverview.byId[TASK]?.workspaceId).toBe(DESTINATION);
+      expect(sessionsKept(store)).toBe(true);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("untagged source events after a confirmed departure", () => {
   for (const action of [TASK_UPDATED, TASK_STATE_CHANGED] as const) {
     it(`does not resurrect the departed task from a delayed ${action}`, async () => {
