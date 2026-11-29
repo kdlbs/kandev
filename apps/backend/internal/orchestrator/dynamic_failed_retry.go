@@ -10,6 +10,10 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+// dynamicRouteFailedStartRetryReason is the route reason recorded when an
+// explicit Retry settles a stranded failed-start claim.
+const dynamicRouteFailedStartRetryReason = "failed_start_route_retry"
+
 // A failed launch can leave a historical starting claim without an owner.
 // Reconcile it only for an explicit retry, under lifecycle ownership and the
 // durable generation CAS. No timer, live launch or active turn is reclaimed.
@@ -31,9 +35,15 @@ func (s *Service) prepareFailedDynamicRouteRetry(ctx context.Context, request Ro
 	if err := s.checkFailedRouteRuntimeStopped(ctx, session); err != nil {
 		return err
 	}
-	decision, err := s.profileExecutionResolver.MarkRouteActionRequired(ctx, session.ID, session.RouteGeneration, "failed_start_route_retry")
+	decision, err := s.profileExecutionResolver.MarkRouteActionRequired(ctx, session.ID, session.RouteGeneration, dynamicRouteFailedStartRetryReason)
 	if err != nil {
 		return err
+	}
+	// MarkActionRequired is a no-op for a route the engine already resolved.
+	// Mirror only a real transition, so the projection cannot be rewritten
+	// with this reason for a route that was never changed.
+	if decision.Status != dynamicRouteStatusActionRequired {
+		return nil
 	}
 	s.mirrorDynamicRouteProjection(ctx, session, session.RouteGeneration, decision.Status, decision.Reason)
 	return nil
