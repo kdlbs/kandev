@@ -1001,6 +1001,8 @@ type Service struct {
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
+	// candidateAgents reports which agent a concrete candidate profile runs.
+	candidateAgents candidateAgentResolver
 
 	// mcpSelectionWriter persists task-session MCP selections at the launch
 	// boundary. It is optional so focused orchestrator tests and older callers
@@ -1803,7 +1805,9 @@ func (s *Service) SetRouteActionHandler(handler func(context.Context, RouteActio
 func (s *Service) SetProfileExecutionResolver(resolver *agentruntime.ProfileExecutionResolver) {
 	s.profileExecutionResolver = resolver
 	s.wireAdmissionGrade(resolver)
+	s.candidateAgents = nil
 	if resolver != nil {
+		s.candidateAgents = resolver
 		resolver.SetKeywordContextEnabled(s.config.ProviderKeywordContext)
 	}
 }

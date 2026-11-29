@@ -232,7 +232,7 @@ func (s *Service) persistDynamicLaunchDecision(
 		session.DownstreamACPSessionID = ""
 	}
 	if DynamicCandidateSelectionResetRequired(session, previousExecutionProfileID) {
-		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, expectedState, expectedUpdatedAt)
+		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt)
 		if err != nil {
 			return err
 		}
@@ -872,7 +872,7 @@ func (s *Service) reevaluatedDynamicLaunchDecision(
 
 func (s *Service) persistReevaluatedDynamicSelection(ctx context.Context, observed, selected *models.TaskSession) (bool, error) {
 	if DynamicCandidateSelectionResetRequired(selected, observed.ExecutionProfileID) {
-		return s.PersistDynamicCandidateSwitch(ctx, selected, observed.State, observed.UpdatedAt)
+		return s.PersistDynamicCandidateSwitch(ctx, selected, observed.ExecutionProfileID, observed.State, observed.UpdatedAt)
 	}
 	lock := s.sessionSettingsSnapshotLock(selected.ID)
 	lock.Lock()

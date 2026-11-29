@@ -23,8 +23,9 @@ import (
 // full orchestrator.
 // dynamicCandidateSwitchPersister persists a selection that moves the session
 // to a different concrete candidate together with its runtime settings reset.
+// The string is the candidate profile the session ran before the selection.
 type dynamicCandidateSwitchPersister func(
-	context.Context, *models.TaskSession, models.TaskSessionState, time.Time,
+	context.Context, *models.TaskSession, string, models.TaskSessionState, time.Time,
 ) (bool, error)
 
 func dynamicRouteActionHandler(
@@ -214,7 +215,7 @@ func persistDynamicRouteSelection(
 		if persistCandidateSwitch == nil {
 			return false, runtimeReset, errors.New("dynamic candidate switch persister unavailable")
 		}
-		changed, err = persistCandidateSwitch(ctx, session, expectedState, expectedUpdatedAt)
+		changed, err = persistCandidateSwitch(ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt)
 	} else {
 		changed, err = repo.UpdateTaskSessionIfCurrentState(ctx, session, expectedState)
 	}
