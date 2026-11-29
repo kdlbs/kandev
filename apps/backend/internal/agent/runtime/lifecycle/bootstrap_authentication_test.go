@@ -26,6 +26,7 @@ func (e *testSessionAuthenticationError) SessionOperationFailure() agentctltypes
 	return e.failure
 }
 
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.4
 func TestBootstrapAuthenticationCause(t *testing.T) {
 	wrapped := fmt.Errorf("bootstrap wrapper: %w", &testSessionAuthenticationError{
 		failure: agentctltypes.SessionOperationFailure{
@@ -60,8 +61,16 @@ func TestBootstrapAuthenticationCause(t *testing.T) {
 		{name: "forged code text", err: errors.New("ACP error code -32000 authentication required")},
 		{name: "unsupported typed cause", err: &testSessionAuthenticationError{failure: agentctltypes.SessionOperationFailure{Code: "internal_error"}, cause: errors.New("authentication required")}},
 		{
-			name:      "existing bootstrap wrapper keeps the connection class",
+			name:      "provider network failure is not an agentctl connection",
 			err:       &BootstrapFailure{Code: models.AgentErrorCauseCodeUnknown, Cause: &net.OpError{Op: "dial", Err: errors.New("fixture unreachable")}},
+			wantClass: BootstrapClassUnclassified,
+		},
+		{
+			name: "typed agentctl transport failure keeps its class",
+			err: &BootstrapFailure{
+				Code:  models.AgentErrorCauseCodeUnknown,
+				Cause: &agentctl.AgentctlTransportError{Cause: &net.OpError{Op: "dial", Err: errors.New("fixture unreachable")}},
+			},
 			wantClass: BootstrapClassAgentctlUnreachable,
 		},
 		{

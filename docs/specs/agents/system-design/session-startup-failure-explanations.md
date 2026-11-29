@@ -2,7 +2,7 @@
 status: current
 system: agents
 created: 2026-09-30
-updated: 2026-11-16
+updated: 2026-11-29
 requirements:
   - REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006
   - REQ-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001
@@ -27,7 +27,7 @@ and contribution admission. There is one recovery system and one active owner.
 | .30-.31 | Empty-turn feedback |
 | .32-.33 | Recovery success and history |
 | .34 | Desktop and phone composition |
-| UNKNOWN-BOOTSTRAP-CLASS-001.1-.2 | Unknown bootstrap classes |
+| UNKNOWN-BOOTSTRAP-CLASS-001.1-.4 | Unknown bootstrap classes |
 
 The [implementation package](../../../plans/session-startup-failure-explanations/plan.md)
 records the implementation sequence and verification results. This design
@@ -206,25 +206,38 @@ newer accepted snapshot. Unknown fields are ignored, not trusted.
 
 ## Unknown bootstrap classes
 
-A failure that reaches `bootstrapFailureFor` without an allowlisted code used to
-persist `cause=unknown` with the generic detail, so a failed session never said
-why the agent did not start. `ClassifyUnknownBootstrapError` in
-`lifecycle/bootstrap_failure.go` now derives a bounded `Class` for every unknown
-path, including resume failures that never produced a `BootstrapFailure`:
+A failure without an allowlisted code used to persist `cause=unknown` with the
+generic detail, so a failed session never said why the agent did not start.
+`ClassifyUnknownBootstrapError` in `lifecycle/bootstrap_failure.go` derives a
+bounded class for unwrapped start and resume errors, including admission errors
+that return before the start wrapper:
 
 | Class | Evidence |
 | --- | --- |
 | `agentctl_start_rejected` | `agentctl.StartRejectedError` from a non-success start response |
-| `agentctl_unreachable` | A `net.Error` on the way to agentctl |
+| `agentctl_unreachable` | A typed request transport error from the agentctl client |
 | `passthrough_cli_unavailable` | The passthrough CLI sentinel |
 | `remote_initial_prompt_uncertain` | The remote initial prompt sentinel |
 | `unclassified` | Anything else |
 
-The executor projection writes `cause=<class>`. Only `agentctl_start_rejected`
-adds a summary: the HTTP status and, when present, a recognized fixed server
-request reason. Unclassified agentctl text stays in backend logs. Provider,
-plugin, and other wrapped errors keep the generic detail. The cause code, message,
-recovery actions, and log text are unchanged.
+The agentctl client wraps request transport failures in
+`AgentctlTransportError`. `WaitForReady` retains the latest probe failure and
+returns its typed transport evidence when the readiness window expires. An
+unhealthy HTTP response remains a readiness timeout. A caller cancellation or
+deadline remains the caller error. Other provider and plugin network errors do
+not become agentctl transport evidence.
+
+The executor projection writes `cause=<class>` and copies the bounded class to
+the existing unknown cause's `reason`. The Go and TypeScript normalizers accept
+only these five values for unknown start or resume causes. Existing
+`SessionErrorDetails` formats this reason in both active recovery and historical
+recovery entries, and uses the same safe text for display and copy. This avoids
+parsing redacted free text or weakening the detail sanitizer.
+
+Only `agentctl_start_rejected` adds a summary detail: its HTTP status and, when
+present, a recognized fixed server request reason. Unclassified agentctl text
+stays in backend logs. Other wrapped errors keep the generic detail. The cause
+code, message, recovery actions, and log text are unchanged.
 
 ## Correlation and visible explanations
 

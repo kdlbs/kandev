@@ -367,13 +367,16 @@ func bootstrapFailureCause(launchErr error, fromResume bool) ([]models.AgentErro
 		}
 		return models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause}), reason
 	}
-	if !fromResume {
-		return nil, ""
+	operation := models.AgentErrorCauseOperationStart
+	if fromResume {
+		operation = models.AgentErrorCauseOperationResume
 	}
+	class := agentruntime.ClassifyUnknownBootstrapError(launchErr)
 	return []models.AgentErrorCause{{
-		Operation: models.AgentErrorCauseOperationResume,
+		Operation: operation,
 		Code:      models.AgentErrorCauseCodeUnknown,
-	}}, agentruntime.ClassifyUnknownBootstrapError(launchErr)
+		Reason:    class,
+	}}, class
 }
 
 func (e *Executor) persistLastAgentError(

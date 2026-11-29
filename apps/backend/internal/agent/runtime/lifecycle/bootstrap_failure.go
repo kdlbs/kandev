@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -51,11 +50,11 @@ type BootstrapFailure struct {
 // name the failing boundary and never carry error text, so durable records can
 // tell unclassified failures apart without widening the cause-code contract.
 const (
-	BootstrapClassAgentctlStartRejected        = "agentctl_start_rejected"
-	BootstrapClassAgentctlUnreachable          = "agentctl_unreachable"
-	BootstrapClassPassthroughCLIUnavailable    = "passthrough_cli_unavailable"
-	BootstrapClassRemoteInitialPromptUncertain = "remote_initial_prompt_uncertain"
-	BootstrapClassUnclassified                 = "unclassified"
+	BootstrapClassAgentctlStartRejected        = models.AgentErrorCauseReasonAgentctlStartRejected
+	BootstrapClassAgentctlUnreachable          = models.AgentErrorCauseReasonAgentctlUnreachable
+	BootstrapClassPassthroughCLIUnavailable    = models.AgentErrorCauseReasonPassthroughCLIUnavailable
+	BootstrapClassRemoteInitialPromptUncertain = models.AgentErrorCauseReasonRemoteInitialPromptUncertain
+	BootstrapClassUnclassified                 = models.AgentErrorCauseReasonUnclassified
 )
 
 // SafeClass returns the bounded class for an unknown cause code and an empty
@@ -90,8 +89,8 @@ func ClassifyUnknownBootstrapError(err error) string {
 	if errors.As(err, &rejected) {
 		return BootstrapClassAgentctlStartRejected
 	}
-	var netErr net.Error
-	if errors.As(err, &netErr) {
+	var transportErr *agentctl.AgentctlTransportError
+	if errors.As(err, &transportErr) {
 		return BootstrapClassAgentctlUnreachable
 	}
 	return BootstrapClassUnclassified
@@ -179,11 +178,17 @@ func (e *BootstrapFailure) SafeAgentErrorCause(operation string) (models.AgentEr
 	if operation == "" {
 		operation = e.Operation
 	}
+	reason := e.Reason
+	if e.safeCode() == models.AgentErrorCauseCodeUnknown {
+		if class := e.SafeClass(); class != "" {
+			reason = class
+		}
+	}
 	cause := models.AgentErrorCause{
 		Operation:        operation,
 		Code:             e.SafeCode(),
 		Detail:           e.SafeDetail(),
-		Reason:           e.Reason,
+		Reason:           reason,
 		RequestedModel:   safeBootstrapSelector(e.RequestedModel),
 		EffectiveModel:   safeBootstrapSelector(e.EffectiveModel),
 		AttemptedModel:   safeBootstrapSelector(e.AttemptedModel),

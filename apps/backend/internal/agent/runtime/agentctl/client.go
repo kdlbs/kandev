@@ -661,7 +661,10 @@ func (c *Client) Health(ctx context.Context) error {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -1080,6 +1083,26 @@ func (e *StartRejectedError) Error() string {
 	return e.message
 }
 
+// AgentctlTransportError marks a request failure at the agentctl HTTP
+// boundary. It does not include HTTP status or response-body failures.
+type AgentctlTransportError struct {
+	Cause error
+}
+
+func (e *AgentctlTransportError) Error() string {
+	if e == nil || e.Cause == nil {
+		return "agentctl transport failed"
+	}
+	return e.Cause.Error()
+}
+
+func (e *AgentctlTransportError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
 func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePreparationDirective) (string, error) {
 	c.mu.Lock()
 	c.processGeneration = 0
@@ -1111,7 +1134,10 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
-		return "", err
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -1215,19 +1241,31 @@ func (c *Client) WaitForReady(ctx context.Context, timeout time.Duration) error 
 	deadline := time.Now().Add(timeout)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	var lastProbeError error
 
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if time.Now().After(deadline) {
+				var transportErr *AgentctlTransportError
+				if errors.As(lastProbeError, &transportErr) {
+					return fmt.Errorf("timeout waiting for agentctl to be ready: %w", transportErr)
+				}
 				return fmt.Errorf("timeout waiting for agentctl to be ready")
 			}
 
 			if err := c.Health(ctx); err == nil {
 				c.logger.Info("agentctl is ready")
 				return nil
+			} else if ctx.Err() != nil {
+				return ctx.Err()
+			} else {
+				lastProbeError = err
 			}
 		}
 	}

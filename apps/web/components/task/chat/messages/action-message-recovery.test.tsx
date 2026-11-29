@@ -16,7 +16,10 @@ import { WebSocketRequestError } from "@/lib/ws/client";
 import { i18n } from "@/lib/i18n";
 import ptTask from "@/src/locales/pt-pt/task.json";
 
+const clipboardMock = vi.hoisted(() => ({ copy: vi.fn() }));
 const requestMock = vi.fn().mockResolvedValue({});
+
+vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: clipboardMock.copy }));
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ request: requestMock }),
@@ -417,6 +420,47 @@ describe("ActionMessage — a recovery that failed keeps its controls", () => {
     expect(screen.getByText(RECOVERY_MESSAGE)).toBeTruthy();
     expect(screen.queryByTestId(RESUME_TEST_ID)).toBeNull();
   });
+});
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+it("shows and copies the startup class in recovery history after the agent returns", async () => {
+  const reason = "remote_initial_prompt_uncertain";
+  const cause = { operation: "start", code: "unknown", reason };
+  const comment = recoveryMessage();
+  Object.assign(comment.metadata, {
+    phase: "bootstrap",
+    error_stamp: "prior-failure",
+    causes: [cause],
+    error_output: `agent_bootstrap; cause=${reason}`,
+  });
+  clipboardMock.copy.mockResolvedValue(true);
+
+  renderWithTranscript(
+    "WAITING_FOR_INPUT",
+    [bootMessage(BOOTED_AFTER_FAILURE)],
+    {
+      last_agent_error: {
+        message: "The agent could not start.",
+        occurred_at: FAILED_AT,
+        phase: "bootstrap",
+        stamp: "current-failure",
+        causes: [cause],
+      },
+    },
+    comment,
+  );
+
+  fireEvent.click(screen.getByTestId("session-recovery-history-details-summary"));
+  const detailText = screen.getByTestId("session-recovery-history-details").querySelector("pre");
+  expect(detailText).not.toBeNull();
+  const reasonLabel = i18n.t("task:sessionErrorDetailReason");
+  const expectedLine = `${reasonLabel}: ${reason}`;
+  expect(detailText?.textContent).toContain(expectedLine);
+
+  fireEvent.click(screen.getByRole("button", { name: /copy details/i }));
+  await waitFor(() =>
+    expect(clipboardMock.copy).toHaveBeenCalledWith(expect.stringContaining(expectedLine)),
+  );
 });
 
 it("offers confirmed relocation after restore reports a managed-clone refusal", async () => {

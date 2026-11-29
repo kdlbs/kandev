@@ -569,6 +569,73 @@ func TestWaitForReady_TimesOutWhenNeverHealthy(t *testing.T) {
 	})
 }
 
+type readyRoundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f readyRoundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.4
+func TestWaitForReadyRetainsLatestTransportFailure(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		err := client.WaitForReady(context.Background(), time.Second)
+		if err == nil || !strings.Contains(err.Error(), "connection refused") {
+			t.Fatalf("WaitForReady error = %v, want the latest transport failure", err)
+		}
+		var transportErr *AgentctlTransportError
+		if !errors.As(err, &transportErr) {
+			t.Fatalf("WaitForReady error = %T, want typed agentctl transport evidence", err)
+		}
+	})
+}
+
+func TestWaitForReadyKeepsHTTPFailureAsReadinessTimeout(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusServiceUnavailable,
+			Body:       http.NoBody,
+			Header:     make(http.Header),
+			Request:    request,
+		}, nil
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		err := client.WaitForReady(context.Background(), time.Second)
+		if err == nil || !strings.Contains(err.Error(), "timeout waiting for agentctl to be ready") {
+			t.Fatalf("WaitForReady error = %v, want readiness timeout", err)
+		}
+		if strings.Contains(err.Error(), "503") {
+			t.Fatalf("HTTP health failure leaked as transport evidence: %v", err)
+		}
+	})
+}
+
+func TestWaitForReadyReturnsCallerDeadlineInsteadOfTransportClass(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		defer cancel()
+		err := client.WaitForReady(ctx, 5*time.Second)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("WaitForReady error = %v, want caller deadline", err)
+		}
+		var transportErr *AgentctlTransportError
+		if errors.As(err, &transportErr) {
+			t.Fatalf("caller deadline acquired transport evidence: %v", err)
+		}
+	})
+}
+
 func TestStartVscode_PostsThemeAndDecodesResponse(t *testing.T) {
 	srv, got := captureServer(t, jsonResponder(http.StatusOK,
 		`{"success":true,"status":"running","port":8443}`))

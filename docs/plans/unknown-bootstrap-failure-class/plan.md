@@ -19,8 +19,28 @@ the agent did not start, and the real error survived only in backend logs.
 ## Technical approach
 
 Classify every unknown bootstrap failure with one bounded classifier and record
-the class as the cause. An agentctl start rejection also records its status and
-sanitized error field. Other wrapped errors keep the generic detail.
+the class in the existing unknown cause and its bounded `reason`. Classify
+unwrapped failures for both start and resume. The agentctl client preserves
+typed request transport evidence when readiness expires. An agentctl start
+rejection records its status and a recognized fixed request reason. Other
+wrapped errors keep the generic detail.
+
+## UI Preview: UI-01 bootstrap class in technical details
+
+The active and historical recovery cards use the existing technical details
+disclosure and shared display/copy formatter.
+
+```text
+Technical details
+  Phase: bootstrap
+  Operation: Session start attempt
+  Cause: unknown
+  Reason: agentctl_unreachable
+  [Copy details]
+```
+
+The phone view keeps the same fields. The disclosure and copy action use the
+existing touch-sized controls.
 
 ## Waves
 
