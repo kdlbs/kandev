@@ -15,8 +15,10 @@ requirements:
 acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-006.6
   - AC-AUTH-SINGLE-SIGN-ON-006.7
+  - AC-AUTH-SINGLE-SIGN-ON-006.8
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
+  - ../../specs/auth/system-design/single-sign-on-deployment.md
 ---
 
 # Task 07: Documentation, release, and cutover
@@ -29,7 +31,8 @@ statements so that the new requirements are the only authoritative source.
 ## In scope
 
 - An SSO section in `docs/public/authentication.md`:
-  - Preparing SSO while auth is disabled.
+  - Preparing SSO while auth is disabled, including explicit host-local
+    approval of installed adapter bytes before first operator-only boot.
   - Guides for Authentik, Keycloak, Entra ID, Okta, and Google.
   - Admin rules.
   - Password recovery with `KANDEV_AUTH_LOCAL_LOGIN` and the offline command;
@@ -37,14 +40,17 @@ statements so that the new requirements are the only authoritative source.
   - The Authentik `email_verified` mapping.
   - Forced one-time browser re-login; PATs and first-run completion remain.
   - Trust migration for legacy flag overrides, installed bytes and sources.
-  - Quiesce old writers, verify backup restore, and require restoration of
-    pre-upgrade DB and plugin state before any binary downgrade. Contrast
-    this with a rollback of a failed migration transaction.
+  - Identify and keep a verified pre-upgrade DB/plugin snapshot outside
+    automatic rotation. Explain the offline cutover marker and safe action
+    after transaction failure, failure after commit, or binary downgrade.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
 - Replace stale external-login claims in the plugin design and every SSO
   sentence in `docs/specs/auth/requirements/auth.md` that describes future
   provider support, migration assumptions, or v1 limits. Link the SSO specs.
+  Amend `AC-AUTH-AUTH-001.11`, `.13` and `.16` for canonical browser SSO
+  routes: localized standalone 503, read-only cookies, no PAT fallback.
+  Preserve existing auth behavior elsewhere.
 - An amendment note in ADR 0050.
 - The first `kandev-plugin-oidc` release and its curated registry entry.
 - Promoting the requirement and design statuses after verification.
@@ -59,8 +65,10 @@ statements so that the new requirements are the only authoritative source.
   on a stamped v2 host using the candidate archive. The stamped pre-v2 host
   must reject it with the version-gate reason and never activate it.
 - Smoke that same candidate against a dedicated Authentik application before
-  any public release or registry entry. Record archive SHA-256, both host
-  SHAs/stamps and outcome on #5570. Publish only those verified bytes.
+  any public release or registry entry. Record the archive SHA-256, staged
+  artifact ID, plugin commit, host digests/stamps and outcomes. Approve the
+  bound promotion record; identify the same digest in the curated entry.
+  Reject missing evidence or a mismatched digest before publishing/indexing.
 
 ## Verification
 
@@ -109,7 +117,8 @@ git diff --check -- docs
   from stock projects; add the `sso-official-package` project only when
   explicitly enabled before discovery. Link the same digest to the manual
   Authentik evidence before publishing.
-- The curated plugin registry entry, following the current marketplace process
+- The curated plugin registry entry, with `package_sha256` matching the
+  promoted archive. Verify its URL resolves to the recorded bytes.
 
 ## Dependencies
 

@@ -54,6 +54,11 @@ Security.
     issuances without a predecessor. Delay the losing response until after
     the winner; it writes no cookie. Also delay initial-password commit and
     let revocation or replacement win; no password hash is written.
+  - Revoke or expire the winning first session before the loser commits.
+    The loser issues no cookie or session and cannot consume an invite or
+    provision an account. The revision still fences the stale request.
+  - Same-host alias login and logout with a custom cookie name: neither
+    writes, clears, or revokes the canonical cookie/session.
   - Cross-tenant linking and identities owned by another user.
   - Removing the last usable method.
   - A built launcher driven through a local terminal against a disposable
@@ -80,12 +85,13 @@ set -e -o pipefail
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1)
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
-(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSOLinkSessionReplacement|TestAuthRecoverPasswordLauncher)$' ./internal/auth ./cmd/kandev -count=1 | jq -es '
+(cd apps/backend && go test -tags fts5 -json -run '^(Test(Postgres|SQLite)SSOLinkSessionReplacement|TestAuthRecoverPasswordLauncher)$' ./internal/auth ./cmd/kandev -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
-  (["TestPostgresSSOLinkSessionReplacement/RevocationWins","TestPostgresSSOLinkSessionReplacement/ReplacementWins",
-    "TestPostgresSSOLinkSessionReplacement/ConcurrentReplacement","TestPostgresSSOLinkSessionReplacement/ConcurrentFirstIssuance",
-    "TestPostgresSSOLinkSessionReplacement/DelayedInitialPassword","TestAuthRecoverPasswordLauncher/SQLite",
-    "TestAuthRecoverPasswordLauncher/PostgreSQL"] - $passed | length == 0)
+  (["TestAuthRecoverPasswordLauncher/SQLite","TestAuthRecoverPasswordLauncher/PostgreSQL"] +
+   (["RevocationWins","ReplacementWins","ConcurrentReplacement","ConcurrentFirstIssuance",
+     "FirstWinnerRevoked","FirstWinnerExpired","OffOriginCustomCookie","DelayedInitialPassword"] |
+    map(. as $case | ["TestPostgresSSOLinkSessionReplacement/","TestSQLiteSSOLinkSessionReplacement/"] |
+    map(. + $case)) | flatten) - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/account/linked-identities-card.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-link.spec.ts)

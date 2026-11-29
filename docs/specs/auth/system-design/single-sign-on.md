@@ -153,21 +153,19 @@ provider_id)`. A plugin or provider cannot resolve another provider's rows.
 V1 links remain in `auth_identities`; v2 never reads or deletes them, even if a
 legacy provider string resembles a v2 key. Local credentials stay there.
 
-On first v2 startup, purge all pre-v2 browser sessions once under the auth
-mutation guard. Legacy sessions have no credential-source provenance.
-Commit the purge and migration marker together before serving auth; an
-unsuccessful or interrupted migration must retry without serving stale
-sessions. Leave PATs, legacy links and setup completion untouched by the
-purge. This forces browser re-login for all pre-v2 authentication methods.
+The [deployment cutover](single-sign-on-deployment.md#cutover-and-downgrade)
+migrates setup state and forces one browser re-login without changing PATs
+or existing links.
 
 Re-pin is a single transaction that verifies the expected policy revision,
 removes only that provider's v2 rows, installs the explicit replacement pin,
-and advances its generation. No unpinned window exists. Any change that
-affects admission or authentication advances that generation. For plugin
-replacement or configuration, suspend admission until the activated revision
-matches the approved revision; do not publish a new generation paired with
-the old or unchecked adapter. Completion rechecks generation, issuer and tenant
-inside the same transaction as identity, role, setup, and session writes.
+and advances its compatibility fence. There is no unpinned window.
+The fence advances on removal, re-enable, or any security-relevant change
+other than a disable-only edit (including issuer, tenant, admission policy,
+or adapter changes). Cosmetic labels do not advance it. Use a separate
+revision for optimistic writes. Suspend dispatch during adapter changes until
+the active revision matches approval. Recheck the fence, issuer and tenant
+in the transaction that writes the identity, role, setup or session.
 Provider tenancy cannot change while links exist. Reset the provider with
 explicit link removal to change its tenant; apply the same fencing and
 recovery rules as re-pin. Retain the generation across uninstall/reinstall.
@@ -183,54 +181,10 @@ The common SSO authority rule allows a request only in these cases:
 - Organizations on: a real identity that holds the instance operator tier,
   using the same check as `org.RequireOperator`.
 
-Authorize instance-wide plugin code admission, lifecycle and update-source
-mutation at the shared service boundary, not only the HTTP controller. Native
-plugins have instance trust regardless of manifest capabilities. Cover direct
-install, enable, config, sync, marketplace sources, and background updates.
-Inspect both installed and candidate manifests before replacement. Any update
-involving `auth` on either side requires authority approval for the exact
-candidate artifact digest and source; the poller may discover, not activate
-it unapproved. Scope ordinary plugin use and workspace preferences as today.
-
-Apply the same rule at `runtimeflags.Service.SetOverride` for
-`features.auth` and `features.multiTenancy`, including override deletion.
-Authorize using the currently applied mode and a current actor; pending
-overrides never change authority. Serialize writes and validate the
-prospective pair after applying environment locks, saved overrides and
-defaults: tenancy requires auth. The PATCH route must let an authorized
-operator reach this check without requiring an org role. In auth-disabled
-staging, queue auth first and then tenancy before restart, or supply both
-as host-local config. No synthetic authority once auth is applied. On
-upgrade, require explicit values for both environment pins if either legacy
-override lacks provenance. Validate and persist that pair as trusted
-overrides in one transaction. Do not use unproven overrides as a fallback.
-
-The early listener still serves liveness while storage initializes. Do not
-validate the pre-DB pair as decisive. After resolving the migration, validate
-the effective pair and the saved/default pair that would apply without
-environment pins. Removing only one pin triggers the same startup check;
-when retiring both pins without saved overrides, remove tenancy first.
-Require a valid final pair before constructing auth, tenancy or plugin
-services or exposing app routing or readiness. Apply the same combination
-checks when setting or clearing an override. On failure, report the invalid
-source combination without serving the app.
-
-In an operator-only deployment, boot never activates pre-existing native
-packages solely because their records say active. Quarantine code without
-durable approval of installed bytes and pause sources without approval of
-their exact source configuration. Apply this at upgrades and when first
-enabling tenancy, including packages staged before auth. Host-local
-configuration can approve a checked `pluginId` and installed package
-digest or an exact update-source configuration before startup. In an
-initialized instance an operator can also approve them in Settings. Before
-catalog exposure, bundle serving, RPC registration or worker startup, verify
-installed package bytes against the receipt and publish effective admission
-and source state. All consumers, including boot projection, tools and
-webhooks, use that result, never the persisted active bit alone. Recheck on
-activation and do not inherit approval after content or source changes.
-Show quarantined entries for review without exposing their code or fetching
-from paused sources. This cannot retroactively establish host integrity;
-recover the host from a known-good baseline before adopting this boundary.
+The authority also controls the auth/tenancy flags and native plugin trust.
+See [deployment admission](single-sign-on-deployment.md#startup-authority)
+for the startup and update contracts. Ordinary plugin use and workspace
+preferences do not change.
 
 ## Attempts
 
@@ -266,10 +220,11 @@ One sanitized scheme/host/port classification controls route eligibility,
 the request-resolved cookie name, its Secure attribute and predecessor
 selection. Trust forwarded scheme/authority only from configured proxy
 peers that replace the forwarded fields; reject ambiguous authority or
-cookie matches. Off-origin Settings may show the canonical URI but cannot
-start a bound attempt. On exact SSO routes, resolve the browser cookie
-read-only and never use PAT fallback. A rejected callback does not touch
-expiry or session metadata, even when tenant verification fails.
+cookie matches. With a canonical origin configured, first-party browser
+credential endpoints reject off-origin issuance and logout before any
+session mutation or `Set-Cookie`, even with a custom cookie name. A
+same-host alias cannot write or clear the canonical namespace. PAT
+authentication on unrelated APIs is unchanged.
 
 ### Intents
 
@@ -300,19 +255,23 @@ invite acceptance, setup and SSO login) require an established browser
 binding before issuing credentials. A direct request without it gets a
 bootstrap-required response and may retry after the normal browser boot;
 it must not install a competing binding or run credential side effects.
-At admission capture the presented session, if any. At commit take the
-browser lock then the auth mutation guard. Re-read the binding's current
-live session and condition the write on the same predecessor. For first
-issuance there must still be no live session for that binding. A pre-existing
-unbound session can be adopted only if it is the exact presented live
-predecessor and the binding has no live session; consume it in that write.
-Reuse a unique binding hash on the live session row. Conditionally remove
-the predecessor and insert the successor in one transaction, then supersede
-any pending link for that browser before releasing the lock. A request
-with stale or missing predecessor when another live session exists fails
-without emitting a cookie. Session revocation does not emit a canonical
-cookie tombstone that could arrive after a winning issuance. No other
-browser session is changed. No lock is held across verification or IdP I/O.
+At admission capture the binding's revision and the presented predecessor,
+if any; capture them before password verification or IdP I/O. At commit
+lock the browser then the auth mutation guard and compare both. First
+issuance requires no live predecessor; adoption requires the exact live
+unbound session. On success, consume the predecessor, advance the revision,
+insert the new session, and supersede any pending link. A loser writes no
+cookie, account, session or invite state. Revocation and expiry retire the
+session without resetting the revision and advance it when invalidating
+the current predecessor. Canonical logout emits no cookie tombstone that
+could arrive after a winning issuance.
+
+Retain the revision independently of live sessions. The binding has a
+server-verifiable lifetime; retain its last revision until that binding
+expires, reject expired bindings at commit, and initialize the record only
+on successful issuance. The first successful issuance therefore leaves a
+fence even if its session is revoked or expires before another request
+commits. Do not replace bindings while a request can still use them.
 
 ## Control flow
 
@@ -323,16 +282,15 @@ browser session is changed. No lock is held across verification or IdP I/O.
    fixed query parameters), with the issued state and redirect URI checked.
    No plugin cookies, headers or body are relayed. Link initiation returns
    the validated URL as JSON for same-origin UI navigation.
-2. **Callback.** Resolve public state, provider, browser binding and current
-   generation before dispatch. Missing, superseded or crossed state yields
-   `expired` without touching a newer attempt. For an otherwise matching
-   current attempt, an explicitly disabled policy yields `not_allowed`
-   before checking the generation; a different generation for any other
-   reason yields `expired`. Repeat this precedence at commit. The plugin
-   validates its own saved state and binding before using the code.
-3. **Completion.** Recheck the reservation and policy generation under their
-   commit guards. Apply tenant/policy and intent, then write the link or
-   session. Only the host writes application session cookies.
+2. **Callback.** At reservation and commit, reject invalid state, browser,
+   provider or compatibility fence as `expired` before evaluating enabled
+   state. A matching current attempt on a disable-only transition gets
+   `not_allowed`. A re-pin, replacement or removal followed by disable
+   remains `expired`, with no adapter dispatch for a rejected reservation.
+   The plugin validates its saved state and binding before using the code.
+3. **Completion.** Apply tenant/policy and intent under the same guards
+   that recheck the reservation and fence. Only the host can write an
+   application session cookie.
 4. **Response.** Host-owned dispatch maps every exit, including missing or
    disabled plugins, rate limits, pre-dispatch errors, and transport failures.
    Use a reserved typed result (`expired` or `unavailable`) for adapter state
@@ -341,15 +299,14 @@ browser session is changed. No lock is held across verification or IdP I/O.
    The host strips these directives everywhere. The response is a host
    redirect per [Outcomes](#outcomes), or a typed start error for link POST.
 
-Classify the exact canonical browser SSO routes before middleware may emit
-generic JSON. Required-persistence or credential lookup errors on these
-routes fail closed with a localized, standalone 503 retry response using
-the existing web translation catalog. Do not dispatch to the plugin,
-issue a session, link an account, clear a cookie, or expose the upstream
-error. The response must not depend on an authenticated SPA boot. API
-calls (including link-start POST) and every unrelated 503 keep their normal
-typed JSON. An old callback after removal or restart stays in this namespace
-and returns a safe outcome without plugin dispatch.
+Use one exact method/path/canonical-origin classifier in the liveness-only
+bootstrap listener and application auth/persistence middleware. Exact
+browser start/callback paths get standalone localized 503 retry feedback
+while startup is held or storage verification fails, without SPA boot,
+plugin dispatch, session mutation or raw errors. Their browser-cookie
+lookup is read-only and never falls back to PATs. Nearby APIs, non-browser
+paths and link POST retain typed JSON errors and existing credential rules.
+Removed and obsolete callbacks stay in the host namespace.
 
 ## Provider policy
 
@@ -450,13 +407,8 @@ installations before enabling v2 using the preexisting durable bootstrap
 evidence (the default user's committed local setup identity, even if disabled).
 Ambiguous legacy state fails closed for operator repair, not first-admin setup.
 
-Quiesce all writers before upgrading, take and verify a restorable
-pre-upgrade database and plugin-state backup, and start only v2 writers
-after the migration commits. Never start a v1 binary on a committed v2
-database, even briefly: a v1 writer cannot recognize the v2 setup marker
-and can recreate unclassified sessions. A failed migration rolls back and
-can be retried; a binary downgrade requires restoring the verified
-pre-upgrade state with writers stopped. Mixed-version writes are unsupported.
+See [cutover and downgrade](single-sign-on-deployment.md#cutover-and-downgrade)
+for the independent migration marker and backup requirement.
 
 Cached mode is only a rendering hint, never authority to mutate setup.
 After durable completion a subsequent password setup is refused; an SSO
@@ -509,6 +461,8 @@ Declare `min_kandev_version` at the first stamped host release that
 supports v2. Unknown and development stamps do not prove install
 compatibility; the adapter independently refuses both flows without
 host-supplied v2 version, binding, state and canonical redirect metadata.
+The [release gate](single-sign-on-deployment.md#artifact-promotion) governs
+publication of the exact tested archive.
 
 Pending state is kept in memory with a 10-minute TTL and a limit of 4096
 entries. When the store is full, the plugin refuses new attempts and does not
@@ -533,10 +487,10 @@ source. `groups_claim` accepts either a string array or a single string.
 
 | Table | Columns |
 | --- | --- |
-| `auth_sso_policies` | Composite provider key, approved issuer/endpoint, generation, policy and diagnostics |
+| `auth_sso_policies` | Provider key, approved issuer/endpoint, policy, optimistic revision and compatibility fence |
 | `auth_sso_identities` | Composite provider and subject keys; user ID and link metadata |
 | Auth singleton state | Monotonic setup completion and local-login settings; transaction lock for auth mutations |
-| `auth_sessions` | Optional unique hash of canonical browser binding on the live session; no raw binding at rest |
+| Browser session ownership | Binding hash and revision independent of sessions, with optional live session reference |
 
 Uninstall keeps policy and generation records, marks the provider unavailable,
 and fences attempts. Pending attempts are never persisted.

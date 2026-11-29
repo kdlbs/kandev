@@ -75,6 +75,8 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
     do not dispatch, reserve state or issue credentials.
   - Provider removal or key change, restart, and independent credential and
     persistence errors without identity or session writes.
+  - Hold startup before ready: canonical callback gets localized 503,
+    adjacent API retains JSON and the browser's session is unchanged.
   - Trusted proxy HTTPS and spoofed scheme, custom/port-scoped cookies,
     repeated cookie headers, and tenant lookup failure on a touch-due
     session. No session refresh on callback failure; preserve nearby API 503s.
@@ -115,7 +117,7 @@ Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 - `apps/backend/internal/auth/{attempts.go,ratelimit.go,service_sso.go,state.go}`
   and tests
 - `apps/backend/internal/auth/store/` (v2 identity storage)
-- `apps/backend/internal/backendapp/{auth.go,boot_state.go,helpers.go}`
+- `apps/backend/internal/backendapp/{auth.go,boot_state.go,helpers.go,httpserver.go}`
 - `apps/backend/cmd/plugin-fixture/` (auth provider and manifest)
 - `apps/web/src/auth-gate.tsx` and the host-owned auth outcome screen.
 - `apps/web/app/auth/login-page.tsx`, new `login-page.test.tsx`, and locale files

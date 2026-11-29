@@ -15,8 +15,10 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-006.4
   - AC-AUTH-SINGLE-SIGN-ON-006.5
   - AC-AUTH-SINGLE-SIGN-ON-006.7
+  - AC-AUTH-SINGLE-SIGN-ON-006.8
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
+  - ../../specs/auth/system-design/single-sign-on-deployment.md
 ---
 
 # Task 06: Official OIDC plugin
@@ -33,6 +35,8 @@ release and documentation belong to Task 07.
   `/create-kandev-plugin`.
 - Declare the `auth` capability, reserved internal adapter webhooks, and
   `min_kandev_version` at the first stamped release supporting assertion v2.
+- Replace template release rebuilds with a staged candidate and approved
+  exact-artifact promotion path. Only that job has publish permissions.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
   - Discovery.
@@ -69,6 +73,11 @@ release and documentation belong to Task 07.
   - Mixed-source email.
   - A full state store.
   - Missing v2 metadata on each flow; no IdP exchange or assertion.
+- Exercise both release triggers against a disposable publication target:
+  missing evidence, wrong digest, wrong artifact/commit and unapproved
+  records refuse upload. With valid evidence, the uploaded bytes equal
+  the staged archive, without rebuilding. Test the promotion entry point
+  used by both triggers.
 
 ## Verification
 
@@ -81,16 +90,22 @@ release and documentation belong to Task 07.
   test "$(git -C "$KANDEV_TOOLING_CHECKOUT" rev-parse HEAD)" = "$(cat .kandev-tooling-ref)" &&
   npm ci &&
   go test ./... &&
+  node --test scripts/promote-release.test.mjs &&
   make verify-package-host KANDEV_TOOLING="$KANDEV_TOOLING_CHECKOUT/apps/backend"
 )
 ```
 
 The packaging pin must be a full commit SHA for the v2 tooling and verified
 before building. Task 07 runs the installed-artifact smoke against both hosts.
+Candidate CI uses `make verify-package` (all platforms) against the same
+pinned tooling, stages that archive, and never substitutes the local
+`verify-package-host` output at publication.
 
 ## Files likely touched
 
 - The new `kdlbs/kandev-plugin-oidc` repository.
+- `.github/workflows/release.yml`, `scripts/promote-release.mjs` and its
+  tests in the plugin repository.
 
 ## Dependencies
 

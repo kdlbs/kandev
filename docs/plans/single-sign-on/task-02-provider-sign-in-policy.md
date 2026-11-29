@@ -25,6 +25,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-002.16
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
+  - ../../specs/auth/system-design/single-sign-on-deployment.md
 ---
 
 # Task 02: Provider sign-in policy
@@ -39,13 +40,12 @@ same authority governs all privileged plugin admission and update sources.
 
 - Provider approval before discovery, canonical redirect URI projection,
   atomic re-pin/link removal with generation checks, and tenant fencing.
-- Shared lifecycle admission, including boot quarantine of unapproved
-  legacy bytes, source pausing, and exact-artifact approval for transitions
-  into/out of `auth` and poller activation. Include host-local approval
-  configuration and operator review controls.
-- Use the same authority in `runtimeflags.Service.SetOverride` for both
-  trust-boundary flags. Check set and clear, prospective-pair validity,
-  host-local confirmation of legacy overrides and applied vs pending mode.
+- Shared lifecycle admission: immutable package revisions for manifest, UI
+  and native execution, and immutable source revision for update candidates.
+  Quarantine or pause unapproved entries before the router opens.
+- Authorize trust flags at `runtimeflags.Service.SetOverride`; resolve
+  unpinned defaults independently of environment decoding. Validate applied
+  startup and set/clear, with explicit confirmation of legacy overrides.
 - Common auth mutation transaction and tenant-authorized last-admin rules.
   Preserve user status on sync and serialize session revocation with link
   commits when Task 04 adopts the guard.
@@ -66,21 +66,20 @@ same authority governs all privileged plugin admission and update sources.
 
 - Validate re-pin fencing and tenant/role writes. Exercise production startup
   migration on a fresh DB, initialized DB with disabled bootstrap user and
-  legacy link/session/PAT, forced rollback and restart. Require the named
-  multi-connection PostgreSQL cases and corresponding SQLite cases.
-- Verify valid resolved startup using mixed sources, invalid resolved
-  pairs, and removing an environment pin. Observe liveness-only startup and
-  refusal to expose app routes/readiness on invalid config. Hold the after-ready
-  worker and show unapproved code is already absent from UI, bundle, tool
-  and webhook surfaces and sources are paused. Recheck exact approved
-  bytes/sources after restart and reject unapproved sync/poller candidates.
+  legacy link/session/PAT, transaction rollback, failure after the cutover
+  commit, restart and protected pre-upgrade snapshot restore on both engines.
+- Verify independently unpinned fallback, mixed sources, pin removal, and
+  the production startup boundary: liveness during resolution; diagnostic
+  exit without app readiness for invalid values. Under a held after-ready
+  worker, verify first-response quarantine, and fence package use/respawn
+  and source candidates when approved revisions change.
 - Desktop/phone E2E approves a provider, checks its canonical URI from an
   alternate origin, denies a login, and disables/re-enables after reload.
   Check the flag and plugin settings' disabled or quarantined states.
   Confirm a callback for the replaced or removed provider does not change
   the signed-in browser session.
-  An otherwise matching attempt on a disabled policy shows `not_allowed`;
-  a stale or unknown attempt remains `expired`.
+  Verify disable alone versus re-pin/replacement followed by disable, at
+  callback dispatch and after an in-flight adapter returns.
 
 ## ASCII UI preview
 
@@ -112,11 +111,13 @@ set -e -o pipefail
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/user/... ./internal/plugins/... ./internal/runtimeflags ./internal/backendapp -run 'SSO|Boot|RuntimeFlag|Override' -count=1)
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
-(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|TestPostgresSSOCutover)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es '
+(cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|Test(Postgres|SQLite)SSOCutover|TestSSOStartupAuthority)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
-  (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable",
-    "TestPostgresSSOCutover/FreshDatabase","TestPostgresSSOCutover/InitializedDatabase",
-    "TestPostgresSSOCutover/MigrationRollback","TestPostgresSSOCutover/RepeatStartup"] - $passed | length == 0)
+  (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable"] +
+   (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure","RepeatStartup","ProtectedRestore"] |
+    map(. as $case | ["TestPostgresSSOCutover/","TestSQLiteSSOCutover/"] | map(. + $case)) | flatten) +
+   (["MaskedInvalidFallback","ValidMixedSources","ActualPinRemoval","LivenessThenInvalidExit"] |
+    map("TestSSOStartupAuthority/" + .)) - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)

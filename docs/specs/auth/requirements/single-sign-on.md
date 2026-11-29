@@ -163,9 +163,9 @@ that access follows our directory instead of manual user administration.
   shall not grant instance operator. A provider with existing links shall
   not change tenant without explicit link removal and renewed approval.
 - **AC-AUTH-SINGLE-SIGN-ON-002.11:** When a provider's policy is disabled, the
-  login and setup pages shall not show it. A callback for a matching
-  current attempt shall return `not_allowed`; unknown or superseded
-  attempts shall still return `expired`.
+  login and setup pages shall not show it. Only an otherwise current
+  attempt invalidated by disable alone returns `not_allowed`. A superseded
+  attempt remains `expired` even if the replacement policy is disabled.
 - **AC-AUTH-SINGLE-SIGN-ON-002.12:** Settings > System > Single sign-on shall
   list every provider declared by an active `auth`-capable plugin, including
   disabled providers, on desktop and phone. Each provider entry shall show:
@@ -184,8 +184,9 @@ that access follows our directory instead of manual user administration.
   sync and background updates.
 - **AC-AUTH-SINGLE-SIGN-ON-002.14:** Only the SSO authority shall persist or
   clear Authentication & users and Organizations overrides. Refuse invalid
-  override writes; an invalid effective combination at startup shall prevent
-  application readiness without removing the liveness response.
+  overrides. Startup liveness shall remain available during flag resolution.
+  If the effective combination is invalid, startup shall exit with a
+  diagnostic without publishing application readiness.
 - **AC-AUTH-SINGLE-SIGN-ON-002.15:** When a deployment enters operator-only
   plugin management, unapproved native plugins shall not be exposed or
   activated, and unapproved update sources shall not be used, including
@@ -259,6 +260,8 @@ purpose. Every admin can keep a recovery password.
   Concurrent issuance for the same browser and predecessor shall have
   one winner. Losing requests shall not issue cookies or authorize links
   under a superseded session.
+  This holds even after revocation or expiry of the winning session.
+  Off-origin requests shall not issue or clear the canonical session cookie.
 - **AC-AUTH-SINGLE-SIGN-ON-004.4:** When the asserted identity is already
   linked to another user, the system shall reject the link and leave both
   accounts unchanged.
@@ -283,6 +286,8 @@ claim the instance.
   provider button only when it is approved, enabled, eligible for default
   organization placement and has an `admin` group rule. The plugin and policy
   can be prepared while authentication is disabled.
+  The first operator-only boot shall not offer a staged adapter until a
+  host operator has explicitly approved its installed bytes.
   An uninitialized instance can explicitly stage the future default
   organization before either flag is enabled. If password setup wins,
   the scoped SSO policy stays unavailable until the operator binds it.
@@ -339,6 +344,10 @@ without writing a plugin.
   first v2 release shall reject the official package before activation.
   On any host, the adapter shall refuse sign-in without v2 metadata. It shall
   use Kandev's canonical redirect URI without a separate origin setting.
+- **AC-AUTH-SINGLE-SIGN-ON-006.8:** Publication and curated listing shall
+  require successful verification of the same archive bytes on both host
+  versions and with Authentik. Missing or mismatched evidence shall block
+  publication for tag and manual releases alike.
 
 ## Out of scope
 

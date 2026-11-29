@@ -16,6 +16,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-005.4
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
+  - ../../specs/auth/system-design/single-sign-on-deployment.md
 ---
 
 # Task 05: First admin through SSO
@@ -33,8 +34,9 @@ setup through `completeSetup`. The password wizard uses the same function.
 - Support the staging-only default organization target while both flags
   are off. Resolve it on the first restart with both on and bind it on the
   setup commit. Do not offer it as an unscoped regular provider.
-- Setup requires an approved eligible provider and admin rule; preserve
-  the first-admin operator grant.
+- Require host-local exact-byte approval before first operator-only
+  startup; an auth-off installation is not approval. Require an eligible
+  provider and admin rule; preserve the first-admin operator grant.
 - Error banners and provider buttons in the setup wizard, with locales.
 
 ## Out of scope
@@ -53,9 +55,10 @@ setup through `completeSetup`. The password wizard uses the same function.
     configured by the operator. Initialized flags-off cannot stage again.
   - Reject a non-admin identity, an unavailable default tenant or a provider
     configured for a different tenant.
-- Desktop and phone E2E render denial on the wizard, then finish with an
-  approved admin identity. Run the competing setup and restart scenarios
-  against PostgreSQL on independent connections as well as SQLite.
+- Desktop and phone E2E stage two adapters with valid policies before
+  bootstrap. Approve one by digest through startup config. After enabling
+  both flags, only that adapter is offered; exercise denial and admin
+  completion. Test setup races and restart on both database engines.
 
 ## ASCII UI preview
 
