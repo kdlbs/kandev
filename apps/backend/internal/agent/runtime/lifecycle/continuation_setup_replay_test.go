@@ -12,6 +12,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
@@ -188,6 +189,51 @@ func TestLegacyContinuationSetupAdmissionRefusals(t *testing.T) {
 			require.False(t, canReplaySuccessorSetupEvents(t.Context(), execution, reader, &descriptor))
 		})
 	}
+}
+
+func TestDeliveryPreflightLegacyContinuationEmptyNativeRefusesUnauthorizedFreshBootstrap(t *testing.T) {
+	t.Run("authorized setup passes", func(t *testing.T) {
+		repo, execution, descriptor := legacyContinuationSetupFixture(t)
+		execution.ACPSessionID = ""
+		client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			require.Equal(t, "/api/v1/agent/delivery", r.URL.Path)
+			require.NoError(t, json.NewEncoder(w).Encode(descriptor))
+		})
+		sm := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
+		t.Cleanup(sm.Wait)
+		after, err := sm.initialDeliveryReplayCursor(t.Context(), execution, repo, client, execution.DeliveryStreamID)
+		require.NoError(t, err, "authorized legacy continuation must replay setup even before native ID is bound")
+		require.Zero(t, after)
+	})
+
+	t.Run("unauthorized setup refused", func(t *testing.T) {
+		repo, execution, descriptor := legacyContinuationSetupFixture(t)
+		execution.ACPSessionID = ""
+		_, err := repo.DB().ExecContext(t.Context(), "UPDATE session_restore_attempts SET authorized = 0")
+		require.NoError(t, err)
+		client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			require.Equal(t, "/api/v1/agent/delivery", r.URL.Path)
+			require.NoError(t, json.NewEncoder(w).Encode(descriptor))
+		})
+		sm := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
+		t.Cleanup(sm.Wait)
+		_, err = sm.initialDeliveryReplayCursor(t.Context(), execution, repo, client, execution.DeliveryStreamID)
+		require.ErrorIs(t, err, repoerrors.ErrAgentDeliveryCheckpointMissing)
+	})
+
+	t.Run("query error refused", func(t *testing.T) {
+		repo, execution, descriptor := legacyContinuationSetupFixture(t)
+		execution.ACPSessionID = ""
+		client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			require.Equal(t, "/api/v1/agent/delivery", r.URL.Path)
+			require.NoError(t, json.NewEncoder(w).Encode(descriptor))
+		})
+		sm := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
+		t.Cleanup(sm.Wait)
+		reader := &failedLegacyContinuationReader{Repository: repo}
+		_, err := sm.initialDeliveryReplayCursor(t.Context(), execution, reader, client, execution.DeliveryStreamID)
+		require.ErrorIs(t, err, repoerrors.ErrAgentDeliveryCheckpointMissing)
+	})
 }
 
 func TestLegacyContinuationSetupWaitsForFirstCommitOrCancellation(t *testing.T) {

@@ -60,7 +60,9 @@ first-generation wait for an explicitly authorized context continuation.
 - `apps/backend/internal/agent/runtime/lifecycle/agent_delivery_retention.go`
 - `apps/backend/internal/agent/runtime/lifecycle/delivery_stream_preflight.go`
 - `apps/backend/internal/agent/runtime/lifecycle/durable_silent_restore_generation.go`
+- `apps/backend/internal/agent/runtime/lifecycle/fresh_start_sql_wait_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/continuation_setup_replay_test.go` (new)
+- `apps/backend/internal/task/repository/sqlite/legacy_continuation_bootstrap.go` (new)
 - `docs/specs/agents/requirements/harness-session-continuity.md`
 - `docs/specs/agents/system-design/harness-session-continuity.md`
 - `docs/specs/platform/system-design/durable-agent-stream-processing.md`

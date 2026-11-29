@@ -24,10 +24,12 @@ halves for every predecessor-replacing launch.
 
 ## Scope
 
-In scope: `agent_delivery_retention.go`, `delivery_stream_preflight.go`, and
-`durable_silent_restore_generation.go` in
-`apps/backend/internal/agent/runtime/lifecycle/`, plus a permanent regression
-test beside them.
+In scope: `agent_delivery_retention.go`, `delivery_stream_preflight.go`,
+`durable_silent_restore_generation.go`, and `fresh_start_sql_wait_test.go` in
+`apps/backend/internal/agent/runtime/lifecycle/`,
+`legacy_continuation_bootstrap.go` in
+`apps/backend/internal/task/repository/sqlite/`, plus permanent regression
+tests beside them.
 
 Excluded: orchestrator generation commit ordering, changes to the ordinary fresh
 generation-one bootstrap path, and any UI change. The legacy continuation
