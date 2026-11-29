@@ -2566,6 +2566,7 @@ func buildAgentProfileResolver(repos *Repositories) wfmodels.AgentProfileResolve
 		}
 		return &wfmodels.AgentProfilePortable{
 			AgentName:     profile.AgentDisplayName,
+			ProfileName:   profile.Name,
 			Model:         profile.Model,
 			Mode:          profile.Mode,
 			ConfigOptions: &options,
