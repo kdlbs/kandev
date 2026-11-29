@@ -26,10 +26,21 @@ UI-01 from the [plan](plan.md)
 
 ## Acceptance and verification
 
-Extend e2e/tests/settings/onboarding-agent-setup.spec.ts to check the fallback on hover and keyboard focus, the supplied error on hover, and the explanation after tapping the row on a supported touch viewport. Verify the row still expands and collapses. From apps/web run:
-
-    pnpm e2e:run --host --shards 1 --project chromium -- tests/settings/onboarding-agent-setup.spec.ts
+Extend the onboarding suite to cover the fallback on hover and Tab focus, row expansion
+with Enter, CLI sign-in guidance, supplied error details, and tapping on a supported
+touch viewport.
 
 ## Results
 
-The onboarding suite passed all nine Chromium cases, including the desktop hover and keyboard checks and the touch-enabled tablet check. The existing install-catalog case passed in its original position. The 13 agent setup unit tests, TypeScript check, and focused lint also passed. The PR documentation evaluator passed after the plan and work order declared their requirement and design references in frontmatter.
+From `apps/web`:
+
+- `pnpm e2e:run --host --no-build --project chromium -- tests/settings/onboarding-agent-setup.spec.ts` passed all nine Chromium cases after `pnpm run build:e2e`. The local runner bound the backend to loopback and used the host's Chromium shared libraries.
+- `pnpm exec vitest run components/onboarding/agent-setup-fields.test.tsx` passed all 13 unit tests.
+- `pnpm exec tsrs --noEmit --fast` passed.
+- `pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/onboarding/step-agents.tsx components/onboarding/agent-setup-fields.tsx e2e/tests/settings/onboarding-agent-setup.spec.ts` passed.
+
+From the repository root:
+
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+- `node --test scripts/validate-public-docs.test.mjs` passed all 63 cases.
+- `git diff --check` passed.

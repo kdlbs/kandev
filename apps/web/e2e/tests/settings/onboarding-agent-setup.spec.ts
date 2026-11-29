@@ -443,13 +443,21 @@ test.describe("Onboarding agent setup", () => {
     await expect(tooltip).toHaveText("Authentication required");
     await testPage.getByRole("heading", { name: "AI Agents" }).hover();
     await expect(tooltip).toBeHidden();
-    await row.blur();
-    await row.focus();
+    const dialog = testPage.getByRole("dialog");
+    const tabStops = await dialog.getByRole("button").count();
+    for (let step = 0; step < tabStops; step += 1) {
+      await testPage.keyboard.press("Tab");
+      if (await row.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(row).toBeFocused();
     await expect(tooltip).toHaveText("Authentication required");
-    await row.press("Enter");
+    await testPage.keyboard.press("Enter");
     await expect(row).toHaveAttribute("aria-expanded", "true");
     await expect(row).toHaveAttribute("data-state", "open");
-    await row.press("Enter");
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Run the agent CLI in your terminal to authenticate, then refresh.",
+    );
+    await testPage.keyboard.press("Enter");
     await expect(row).toHaveAttribute("aria-expanded", "false");
   });
 
