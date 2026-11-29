@@ -38,12 +38,16 @@ backend shutdown changes. Original source history and existing PRs are retained.
 
 ## Verification and limits
 
-Windows five-package selection with temporary console-present/absent probes
-passed: common/winproc 0.020s, mcpconfig 0.024s, launcher 0.117s, process 3.142s
-and utility 0.699s. The real DETACHED_PROCESS parent entered setProcGroup; the
-managed child returned `n1b_managed_hidden=true console_hwnd=0x0` through captured
-stdout and exited successfully (0.07s). Existing Job Object descendant cleanup,
-leader-exit reap and invalid-PID refusal checks passed.
+The earlier Windows five-package selection used temporary console-present and
+console-absent overlays. It passed: common/winproc 0.020s, mcpconfig 0.024s,
+launcher 0.117s, process 3.142s and utility 0.699s. The real DETACHED_PROCESS
+parent entered `setProcGroup`. The managed child returned
+`n1b_managed_hidden=true console_hwnd=0x0` through captured stdout and exited
+successfully (0.07s). Existing Job Object descendant cleanup, leader-exit reap
+and invalid-PID refusal checks passed.
+
+The committed `console_windows_test.go` tests assert both flag values directly.
+The Windows workflow and `make test-windows` now select these tests.
 
 Linux amd64 CGO-disabled compilation of the four caller packages passed. The
 normal commit hooks remain required before publication. Temporary overlays do
@@ -52,12 +56,15 @@ The console-present and console-absent choice (acceptance 1) is kept as a
 package-internal test in `internal/common/winproc/console_windows_test.go`,
 which swaps the unexported probe; it adds no public probe API.
 
-Commands from apps/backend:
+Committed Windows test selection from apps/backend:
 
 ```text
-go test -tags=fts5 -overlay=<temporary-overlay> -count=1 -timeout=120s -v ./internal/common/winproc ./internal/agent/mcpconfig ./internal/agent/runtime/agentctl/launcher ./internal/agentctl/server/process ./internal/agentctl/server/utility -run=<selected console flags, hidden child and existing Windows lifecycle checks>
+go test -trimpath -tags fts5 -v ./internal/common/winproc ./internal/common/subproc ./internal/agent/mcpconfig ./internal/agentctl/server/utility ./internal/agent/acpdbg ./internal/agent/codexdbg -run '^(TestNoConsoleWindowFlagLeavesFlagsWithConsoleWindow|TestNoConsoleWindowFlagSuppressesWindowWithoutConsole|TestWindowsPrepareGitLifecycleCommandHidesConsoleWindow|TestWindowsDetachedParentKeepsConsoleHiddenForDescendants|TestPrepareNativeMCPProcessHidesConsoleWindow|TestWindowsACPCommandProcAttrHidesConsoleWindow|TestConfigureProcessTreeHidesConsoleWindow)$'
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags=fts5 ./internal/agent/mcpconfig ./internal/agent/runtime/agentctl/launcher ./internal/agentctl/server/process ./internal/agentctl/server/utility
 ```
+
+The detached-parent smoke test used a temporary overlay and left no reusable
+overlay file in the repository.
 
 The existing stdin-close, grace, forced tree termination and Job Object paths
 remain. The windowless-helper WM_CLOSE/taskkill graceful effect is unmeasured;

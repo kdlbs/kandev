@@ -156,14 +156,17 @@ helper exits gracefully.
 
 Existing Windows build-tagged tests assert `HideWindow`, the original process
 flags, and the conditional `CREATE_NO_WINDOW` bit for these four helper paths.
-Both console-probe outcomes can be checked with a temporary overlay without
-opening a process or depending on the test runner's console. No new standing
-test or CI step is required.
+The committed `internal/common/winproc/console_windows_test.go` tests assert
+both console-probe outcomes directly. The Windows CI selection and
+`make test-windows` run these tests.
 
-The existing detached-parent regression test targets managed Git commands,
-whose flags are unchanged. It checks that the managed Git helper and its
-default console descendant share a hidden console window; it does not prove
-the same console ownership or graceful-close behavior for windowless helpers.
+The detached-parent smoke test for the conditional flag used temporary
+overlays, which are not in the repository. The existing detached-parent
+regression test targets managed Git commands, whose flags are unchanged. It
+checks that the managed Git helper and its default console descendant share a
+hidden console window. It does not prove the same console ownership or
+graceful-close behavior for windowless helpers.
 Existing Windows lifecycle tests cover start, output capture, and Job Object
-cleanup for Git, agentctl processes, and ACP utility commands. Existing CI and
-`make test-windows` selections remain unchanged.
+cleanup for Git, agentctl processes, and ACP utility commands. The Windows CI
+helper-console selection and `make test-windows` also run the committed
+console-probe tests.
