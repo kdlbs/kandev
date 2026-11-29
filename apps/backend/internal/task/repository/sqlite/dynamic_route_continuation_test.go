@@ -162,3 +162,51 @@ func TestContinuationConsistencyFailedSave(t *testing.T) {
 	}
 	h.want(t, "committed handoff", "active")
 }
+
+func TestContinuationPreservedOnColdCacheMarkActive(t *testing.T) {
+	h := newContinuationHarness(t)
+	h.persist(t, "cold-cache handoff")
+
+	// Instantiate an independent Engine simulating a process restart or cold cache
+	// where in-memory state does not hold the saved continuation.
+	coldEngine := d.NewEngine(d.WithPersistence(h.repo), d.WithStateLoader(h.repo), d.WithClock(func() time.Time { return h.now }))
+	if err := coldEngine.MarkActive(context.Background(), h.decision.SessionID, h.decision.Generation); err != nil {
+		t.Fatal(err)
+	}
+	h.want(t, "cold-cache handoff", "active")
+}
+
+func TestContinuationPreservedOnDirectClaimRouteState(t *testing.T) {
+	h := newContinuationHarness(t)
+	h.persist(t, "direct-claim handoff")
+
+	state, err := h.repo.LoadRouteState(context.Background(), h.decision.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an update passing an empty ContinuationJSON.
+	state.ContinuationJSON = ""
+	state.Status = "active"
+	claimed, err := h.repo.ClaimRouteStateFrom(context.Background(), h.decision.Generation, "starting", *state)
+	if err != nil || !claimed {
+		t.Fatalf("ClaimRouteStateFrom: claimed=%v, err=%v", claimed, err)
+	}
+	h.want(t, "direct-claim handoff", "active")
+}
+
+func TestContinuationPreservedOnDirectClaimRouteStateSnapshot(t *testing.T) {
+	h := newContinuationHarness(t)
+	h.persist(t, "snapshot-claim handoff")
+
+	state, err := h.repo.LoadRouteState(context.Background(), h.decision.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedPolicy := state.PolicyStateJSON
+	state.ContinuationJSON = ""
+	claimed, err := h.repo.ClaimRouteStateFromSnapshot(context.Background(), h.decision.Generation, state.Status, expectedPolicy, *state)
+	if err != nil || !claimed {
+		t.Fatalf("ClaimRouteStateFromSnapshot: claimed=%v, err=%v", claimed, err)
+	}
+	h.want(t, "snapshot-claim handoff", state.Status)
+}
