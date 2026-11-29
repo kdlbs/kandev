@@ -29,8 +29,9 @@ In scope: the orchestrator's automatic candidate switch
 in `backendapp/dynamic_routing.go`, and the mode/model event staleness check.
 
 Excluded: mapping modes between providers, profile defaults, explicit
-`runtime_config_overrides`, ACP model selector snapshots, and repair of
-sessions that already failed before this change.
+`runtime_config_overrides` other than a mode chosen for a different agent
+(Task 02), ACP model selector snapshots, and repair of sessions that already
+failed before this change.
 
 ## Technical approach
 
@@ -47,6 +48,7 @@ it differs from the session's current concrete profile.
 ## Work orders
 
 - [x] [Task 01: Drop previous candidate runtime settings on a switch](task-01-candidate-runtime-reset.md)
+- [x] [Task 02: Drop a mode override chosen for another agent on a switch](task-02-cross-agent-mode-override.md)
 
 ## Changed-path coverage
 
@@ -67,6 +69,14 @@ Permanent regression coverage lives in
 - a late mode or models event from the previous candidate does not restore its
   mode or model;
 - the exported switch used by manual route actions rejects a changed revision.
+
+Task 02 adds
+`apps/backend/internal/orchestrator/dynamic_candidate_mode_override_test.go`:
+
+- a switch to a different agent drops the override mode and keeps the other
+  override fields;
+- a same-agent switch keeps the override mode;
+- an unreadable agent counts as a different agent.
 
 ## Risks
 

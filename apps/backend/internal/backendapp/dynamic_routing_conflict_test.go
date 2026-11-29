@@ -33,6 +33,7 @@ func TestDynamicRouteActionCandidateSwitchConflictRequiresRecovery(t *testing.T)
 			persister := func(
 				ctx context.Context,
 				session *models.TaskSession,
+				_ string,
 				expectedState models.TaskSessionState,
 				expectedUpdatedAt time.Time,
 			) (bool, error) {

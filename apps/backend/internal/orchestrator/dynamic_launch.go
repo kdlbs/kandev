@@ -232,7 +232,7 @@ func (s *Service) persistDynamicLaunchDecision(
 		session.DownstreamACPSessionID = ""
 	}
 	if DynamicCandidateRuntimeResetRequired(previousExecutionProfileID, decision.ExecutionProfileID) {
-		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, expectedState, expectedUpdatedAt)
+		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt)
 		if err != nil {
 			return err
 		}

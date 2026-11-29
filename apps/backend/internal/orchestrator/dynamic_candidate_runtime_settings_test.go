@@ -225,7 +225,7 @@ func TestPersistDynamicCandidateSwitchRejectsChangedSessionRevision(t *testing.T
 	}
 	staleRevision := session.UpdatedAt.Add(-time.Minute)
 	session.ExecutionProfileID = nextCandidateProfileID
-	changed, err := svc.PersistDynamicCandidateSwitch(ctx, session, session.State, staleRevision)
+	changed, err := svc.PersistDynamicCandidateSwitch(ctx, session, previousCandidateProfileID, session.State, staleRevision)
 	if err != nil || changed {
 		t.Fatalf("stale switch = (%v, %v), want (false, nil)", changed, err)
 	}
@@ -236,7 +236,7 @@ func TestPersistDynamicCandidateSwitchRejectsChangedSessionRevision(t *testing.T
 	}
 	expectedRevision := session.UpdatedAt
 	session.ExecutionProfileID = nextCandidateProfileID
-	changed, err = svc.PersistDynamicCandidateSwitch(ctx, session, session.State, expectedRevision)
+	changed, err = svc.PersistDynamicCandidateSwitch(ctx, session, previousCandidateProfileID, session.State, expectedRevision)
 	if err != nil || !changed {
 		t.Fatalf("current switch = (%v, %v), want (true, nil)", changed, err)
 	}

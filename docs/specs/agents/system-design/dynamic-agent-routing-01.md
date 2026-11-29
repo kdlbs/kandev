@@ -139,7 +139,8 @@ its work through complete existing agent profiles.
 - Switching concrete candidates clears the previous provider's observed
   `runtime_config` and `session_mode` metadata in the same revision-guarded
   write as the route projection, under the session settings lock. Explicit
-  `runtime_config_overrides` survive, and the current workflow step's declared
+  `runtime_config_overrides` survive (except a mode set under another agent),
+  and the current workflow step's declared
   `set_session_mode` is restored. Same-candidate retries keep their settings.
   Mode and model events whose execution profile differs from the session's
   current concrete profile are stale. A changed session revision rejects the
