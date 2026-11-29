@@ -187,6 +187,7 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 	} else if err := validatePassthroughOnlyCLIFlags(agentConfig, req.CLIFlags, req.CLIPassthrough); err != nil {
 		return nil, err
 	}
+	cliFlags = normalizeAntigravityCLIFlags(agentConfig.ID(), cliFlags)
 	if err := validateProfileEnvVarDTOs(req.EnvVars); err != nil {
 		return nil, err
 	}
@@ -201,6 +202,9 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		agent.Name, req.Mode, req.EnvVars, !req.DevinSandboxInherited,
 	)
 	if err := validateProfileEnvVarDTOs(envVars); err != nil {
+		return nil, err
+	}
+	if err := validateClaudeExactModelAliasConflict(agent.Name, req.Model, req.RequireExactModel, envVarsFromDTO(envVars)); err != nil {
 		return nil, err
 	}
 	if err := validateDevinProfilePermissionIntent(agent.Name, mode, envVars); err != nil {
@@ -234,6 +238,7 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		ProviderAPIKeySecretID:  req.ProviderAPIKeySecretID,
 		UserModified:            true,
 	}
+	canonicalizePiThinkingProfile(agent.Name, profile, false)
 	if err := c.normalizeProviderConfig(ctx, profile, agent.Name); err != nil {
 		return nil, err
 	}
@@ -529,8 +534,25 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if err != nil {
 		return nil, ErrAgentProfileNotFound
 	}
+	savedModel := profile.Model
+	savedRequireExactModel := profile.RequireExactModel
+	savedEnvVars := append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+	var resolvedAgentName string
+	agentNameResolved := false
+	resolveAgentName := func() (string, error) {
+		if agentNameResolved {
+			return resolvedAgentName, nil
+		}
+		name, err := c.agentNameForProfile(ctx, profile)
+		if err != nil {
+			return "", err
+		}
+		resolvedAgentName = name
+		agentNameResolved = true
+		return resolvedAgentName, nil
+	}
 	if req.CopilotSelectedPlugins != nil {
-		agentName, agentErr := c.agentNameForProfile(ctx, profile)
+		agentName, agentErr := resolveAgentName()
 		if agentErr != nil {
 			return nil, agentErr
 		}
@@ -652,6 +674,7 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	// value at this point.
 	if req.CLIFlags != nil || req.CLIPassthrough != nil {
 		if agentConfig, ok := c.agentConfigForProfile(ctx, profile); ok {
+			profile.CLIFlags = normalizeAntigravityCLIFlags(agentConfig.ID(), profile.CLIFlags)
 			if err := validatePassthroughOnlyCLIFlags(
 				agentConfig, cliFlagsToDTO(profile.CLIFlags), profile.CLIPassthrough,
 			); err != nil {
@@ -668,6 +691,21 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		}
 		profile.EnvVars = envVarsFromDTO(*req.EnvVars)
 	}
+	if (req.Model != nil || req.RequireExactModel != nil || req.EnvVars != nil) &&
+		isNewClaudeExactModelAliasConflict(
+			profile.Model, profile.RequireExactModel, profile.EnvVars,
+			savedModel, savedRequireExactModel, savedEnvVars,
+		) {
+		agentName, agentErr := resolveAgentName()
+		if agentErr != nil {
+			return nil, agentErr
+		}
+		if err := validateClaudeExactModelAliasConflict(
+			agentName, profile.Model, profile.RequireExactModel, profile.EnvVars,
+		); err != nil {
+			return nil, err
+		}
+	}
 	if req.ExecutionGrade != nil {
 		profile.ExecutionGrade = *req.ExecutionGrade
 	}
@@ -680,8 +718,15 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 	if err := c.applyProviderConfigUpdate(ctx, req, profile); err != nil {
 		return nil, err
 	}
+	if req.Mode != nil || req.ConfigOptions != nil {
+		agentName, agentErr := resolveAgentName()
+		if agentErr != nil {
+			return nil, agentErr
+		}
+		canonicalizePiThinkingProfile(agentName, profile, req.ConfigOptions == nil)
+	}
 	if req.Mode != nil || req.EnvVars != nil {
-		agentName, agentErr := c.agentNameForProfile(ctx, profile)
+		agentName, agentErr := resolveAgentName()
 		if agentErr != nil {
 			return nil, agentErr
 		}

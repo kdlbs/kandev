@@ -22,10 +22,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -943,6 +945,8 @@ type Service struct {
 	// taskLifecycleDeleter owns cleanup of automation tasks abandoned before
 	// their run was durably recorded.
 	taskLifecycleDeleter taskLifecycleDeleter
+	// prTaskLifecycle moves, archives, and deletes reuse_per_pr tasks.
+	prTaskLifecycle automationPRTaskLifecycle
 	// retrackedSessionCheck reports successful adoption only. A false result
 	// does not prove a remote owner is dead; startup reconciliation consults
 	// pendingRemoteRecoveryCheck first. See SetRetrackedSessionChecker.
@@ -3093,7 +3097,17 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 	if turn.ID != expectedTurnID {
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, turn.ID)
 	}
-	if err := s.turnService.CompleteTurn(ctx, expectedTurnID); err != nil {
+	var completeErr error
+	if result := configurationCommandResultFromContext(ctx); result != nil {
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		completeErr = completer.CompleteTurnWithConfigurationResult(ctx, expectedTurnID, result)
+	} else {
+		completeErr = s.turnService.CompleteTurn(ctx, expectedTurnID)
+	}
+	if err := completeErr; err != nil {
 		return fmt.Errorf("complete captured turn %s: %w", expectedTurnID, err)
 	}
 	s.activeTurns.CompareAndDelete(sessionID, expectedTurnID)
@@ -3331,6 +3345,10 @@ func (s *Service) sessionSettingsSnapshotLock(sessionID string) *sync.Mutex {
 	return &s.sessionSettingsSnapshotLocks[hash.Sum32()%uint32(len(s.sessionSettingsSnapshotLocks))]
 }
 
+// tryAcquireSessionLifecycleLock acquires the session lifecycle lock only when
+// it is free. Lock order is lifecycle before queue admission, so a caller that
+// holds queue admission must use this instead of acquireSessionLifecycleLock:
+// resume and recovery can hold the lifecycle lock until their prompt is admitted.
 func (s *Service) tryAcquireSessionLifecycleLock(sessionID string) (func(), bool) {
 	if sessionID == "" {
 		return nil, false
@@ -3944,6 +3962,9 @@ func (s *Service) reconcileOneSessionOnStartup(ctx context.Context, running *mod
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		if isTaskSessionNotFound(err) {
+			if s.preserveRemoteWorkspaceOnStartup(running, "missing") {
+				return
+			}
 			s.handleMissingSessionOnStartup(ctx, running, report, scope)
 			return
 		}
@@ -3954,6 +3975,12 @@ func (s *Service) reconcileOneSessionOnStartup(ctx context.Context, running *mod
 	}
 
 	previousState := session.State
+	if startupCleanupState(previousState) && s.preserveRemoteWorkspaceOnStartup(running, string(previousState)) {
+		if previousState == models.TaskSessionStateFailed {
+			s.ensureFailedTaskReviewOnStartup(ctx, session)
+		}
+		return
+	}
 
 	// Handle terminal and never-started states (reuse existing cleanup logic)
 	if skip := s.handleTerminalSessionOnStartup(ctx, session, running, previousState, report, scope); skip {
@@ -4079,28 +4106,39 @@ func (s *Service) reconcileActiveSessionOnStartup(
 	// A re-tracked session's task was never actually interrupted -- its agent
 	// kept running across the restart -- so this is skipped for it per
 	// AC-EXECUTORS-SURVIVAL-003.2.
-	// The write is archive-atomic (SetTaskMetadataKeyIfNotArchived), so an
-	// archive that commits after this check cannot leave a stale marker on an
-	// archived task. The marker is cleared after the provider confirms recovery
-	// (see markRecoveryResolved).
+	// The write is archive-atomic and scoped to this session incarnation. The
+	// warning remains until this session accepts a new prompt.
 	if !retracked && running.TaskID != "" && (previousState == models.TaskSessionStateStarting || previousState == models.TaskSessionStateRunning) {
-		changed, setErr := s.repo.SetTaskMetadataKeyIfNotArchived(ctx, running.TaskID, models.MetaKeyInterruptedAt, time.Now().UTC().Format(time.RFC3339))
-		if setErr != nil {
-			s.logger.Warn("failed to mark task interrupted on startup",
+		setter, supported := s.repo.(interface {
+			SetTaskInterruptedSessionIfNotArchived(
+				context.Context, string, string, models.InterruptedSessionMarker,
+			) (bool, error)
+		})
+		if !supported {
+			s.logger.Warn("task repository does not support scoped interruption markers",
 				zap.String("task_id", running.TaskID),
-				zap.Error(setErr))
-		} else if changed {
-			// Startup reconciliation writes the marker directly because it runs
-			// before the task service's periodic sweep. Publish the committed
-			// task projection so already-connected clients show the warning
-			// without waiting for a reload or unrelated task update.
-			task, taskErr := s.repo.GetTask(ctx, running.TaskID)
-			if taskErr != nil || task == nil {
-				s.logger.Warn("failed to load task after startup interruption marker",
+				zap.String("session_id", sessionID))
+		} else {
+			marker := models.InterruptedSessionMarker{
+				IncarnationID: session.QueueIncarnationID,
+				InterruptedAt: time.Now().UTC().Format(time.RFC3339Nano),
+				Token:         uuid.NewString(),
+			}
+			changed, setErr := setter.SetTaskInterruptedSessionIfNotArchived(ctx, running.TaskID, sessionID, marker)
+			if setErr != nil {
+				s.logger.Warn("failed to mark task interrupted on startup",
 					zap.String("task_id", running.TaskID),
-					zap.Error(taskErr))
-			} else {
-				s.publishTaskUpdated(ctx, task)
+					zap.Error(setErr))
+			} else if changed {
+				// Startup reconciliation publishes after the scoped marker commits.
+				task, taskErr := s.repo.GetTask(ctx, running.TaskID)
+				if taskErr != nil || task == nil {
+					s.logger.Warn("failed to load task after startup interruption marker",
+						zap.String("task_id", running.TaskID),
+						zap.Error(taskErr))
+				} else {
+					s.publishTaskUpdated(ctx, task)
+				}
 			}
 		}
 	}
@@ -4226,27 +4264,33 @@ func (s *Service) handleTerminalSessionOnStartup(ctx context.Context, session *m
 	return false
 }
 
+func startupCleanupState(state models.TaskSessionState) bool {
+	switch state {
+	case models.TaskSessionStateCompleted, models.TaskSessionStateCancelled,
+		models.TaskSessionStateFailed, models.TaskSessionStateCreated:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) preserveRemoteWorkspaceOnStartup(running *models.ExecutorRunning, state string) bool {
+	if running == nil || running.Runtime != runtimekind.RuntimeRemoteDocker &&
+		running.Runtime != runtimekind.RuntimePluginRemote {
+		return false
+	}
+	s.logger.Info("preserving remote workspace ownership during startup reconciliation",
+		zap.String("session_id", running.SessionID),
+		zap.String("runtime", string(running.Runtime)),
+		zap.String("state", state))
+	return true
+}
+
 // handleFailedSessionOnStartup handles a failed session during startup recovery.
 func (s *Service) handleFailedSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, report *startupCleanupReport, scope interface{}) {
 	sessionID := session.ID
 	s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
-	// If session failed, ensure task is in REVIEW state (not stuck IN_PROGRESS)
-	if session.TaskID != "" {
-		task, taskErr := s.repo.GetTask(ctx, session.TaskID)
-		if taskErr == nil && task != nil && task.State == v1.TaskStateInProgress && !taskArchived(task) {
-			s.logger.Info("fixing task state: session failed but task still IN_PROGRESS",
-				zap.String("task_id", session.TaskID),
-				zap.String("session_id", sessionID))
-			// UpdateTaskStateIfCurrentIn (not the unconditional UpdateTaskState)
-			// so the write is atomic against archived_at — see the matching
-			// comment in reconcileOneSessionOnStartup above.
-			if _, updateErr := s.taskRepo.UpdateTaskStateIfCurrentIn(ctx, session.TaskID, v1.TaskStateReview, []v1.TaskState{v1.TaskStateInProgress}); updateErr != nil {
-				s.logger.Warn("failed to update task state to REVIEW",
-					zap.String("task_id", session.TaskID),
-					zap.Error(updateErr))
-			}
-		}
-	}
+	s.ensureFailedTaskReviewOnStartup(ctx, session)
 	if canResumeRunning(running) {
 		s.logger.Info("preserving executor record for resumable failed session",
 			zap.String("session_id", sessionID),
@@ -4261,6 +4305,25 @@ func (s *Service) handleFailedSessionOnStartup(ctx context.Context, session *mod
 		// Prune only subject to the resume-safety invariant (a lingering
 		// resume_token is repaired in place rather than deleted).
 		s.pruneOrRepairExecutorRow(ctx, running, models.TaskSessionStateFailed)
+	}
+}
+
+func (s *Service) ensureFailedTaskReviewOnStartup(ctx context.Context, session *models.TaskSession) {
+	if session == nil || session.TaskID == "" {
+		return
+	}
+	// If session failed, ensure task is in REVIEW state (not stuck IN_PROGRESS).
+	task, taskErr := s.repo.GetTask(ctx, session.TaskID)
+	if taskErr != nil || task == nil || task.State != v1.TaskStateInProgress || taskArchived(task) {
+		return
+	}
+	s.logger.Info("fixing task state: session failed but task still IN_PROGRESS",
+		zap.String("task_id", session.TaskID), zap.String("session_id", session.ID))
+	// UpdateTaskStateIfCurrentIn (not the unconditional UpdateTaskState) so the
+	// write is atomic against archived_at; see the matching comment above.
+	if _, updateErr := s.taskRepo.UpdateTaskStateIfCurrentIn(ctx, session.TaskID, v1.TaskStateReview, []v1.TaskState{v1.TaskStateInProgress}); updateErr != nil {
+		s.logger.Warn("failed to update task state to REVIEW",
+			zap.String("task_id", session.TaskID), zap.Error(updateErr))
 	}
 }
 

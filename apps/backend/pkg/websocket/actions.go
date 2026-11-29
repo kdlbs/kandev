@@ -437,7 +437,8 @@ const (
 	// connections that one of their per-user plugin storage keys changed
 	// (Approach F1). Payload: {pluginId, scope, scopeId, key, updatedAt,
 	// writerId, deleted} — keys only, never the stored value.
-	ActionPluginUserStateUpdated = "plugin.user-state.updated"
+	ActionPluginUserStateUpdated       = "plugin.user-state.updated"
+	ActionPluginSidebarGroupingUpdated = "plugin.sidebar-grouping.updated"
 
 	// System maintenance jobs (VACUUM, factory reset, snapshot create/restore,
 	// disk walk). Broadcast to all connected clients so the System pages can
@@ -518,6 +519,7 @@ const (
 	ActionMCPDeleteWalkthrough                     = "mcp.delete_walkthrough"
 	ActionMCPPublishReviewFindings                 = "mcp.publish_review_findings"
 	ActionMCPClarificationTimeout                  = "mcp.clarification_timeout"
+	ActionMCPCancelNativeClarification             = "mcp.cancel_native_clarification"
 	ActionMCPSetTaskTitle                          = "mcp.set_task_title"
 	ActionMCPGetDiagnosticBundle                   = "mcp.get_diagnostic_bundle"
 	// Office task handoffs (cross-task context).
@@ -726,11 +728,16 @@ const (
 	ActionAutomationTriggerUpdate       = "automation.trigger.update"
 	ActionAutomationTriggerDelete       = "automation.trigger.delete"
 	ActionAutomationTriggerTypes        = "automation.trigger_types"
+	ActionAutomationCredentialGrant     = "automation.credential.grant_workspace"
+	ActionAutomationCredentialRevoke    = "automation.credential.revoke_workspace"
 	ActionAutomationPluginToolOptions   = "automation.plugin_tool_options"
 	ActionAutomationWebhookRevealSecret = "automation.webhook.reveal_secret"
 	ActionAutomationRunDelete           = "automation.run.delete"
 	ActionAutomationRunStop             = "automation.run.stop"
 	ActionAutomationRunsDeleteAll       = "automation.runs.delete_all"
+	// ActionAutomationRunCreated is a workspace-scoped notification that a run
+	// was recorded, so open run pages refresh.
+	ActionAutomationRunCreated = "automation.run.created"
 )
 
 // Error codes
