@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
@@ -145,7 +146,15 @@ workflows:
     await testPage.getByRole("button", { name: "Import", exact: true }).tap();
     const importDialog = testPage.getByRole("dialog");
     await importDialog.locator("textarea").fill(yamlContent);
+    const preview = waitForHttp(
+      testPage,
+      "POST",
+      new RegExp(
+        `/api/v1/workspaces/${encodeURIComponent(seedData.workspaceId)}/workflows/import/preview$`,
+      ),
+    );
     await importDialog.getByRole("button", { name: "Import", exact: true }).tap();
+    expect((await preview).ok()).toBe(true);
 
     const selection = testPage.getByTestId("workflow-import-profile-selection");
     await expect(selection).toBeVisible();

@@ -164,6 +164,12 @@ workflows:
         .toBeDefined();
       const pickerSteps = await apiClient.listWorkflowSteps(pickerWorkflowId!);
       expect(pickerSteps.steps[0].agent_profile_id).toBe(dynamic.id);
+
+      await testPage.reload();
+      const pickerCard = await page.findWorkflowCard(pickerName, { waitForName: true });
+      await expect(pickerCard).toBeVisible();
+      const stepPanel = await page.selectStep(pickerCard, "Work");
+      await expect(stepPanel.getByTestId("step-agent-profile-select")).toContainText(dynamic.name);
     } finally {
       for (const id of [pickerWorkflowId, matchedWorkflowId, workflowId]) {
         if (id) await apiClient.deleteWorkflow(id).catch(() => {});
