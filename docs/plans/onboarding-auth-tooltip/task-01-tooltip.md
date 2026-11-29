@@ -5,7 +5,13 @@ status: done
 wave: 1
 depends_on: []
 plan: plan.md
-spec: ../../specs/agents/requirements/onboarding-auth-tooltip.md
+requirements:
+  - REQ-AGENTS-AUTH-HINT-001
+acceptance_criteria:
+  - AC-AGENTS-AUTH-HINT-001.1
+  - AC-AGENTS-AUTH-HINT-001.2
+system_design:
+  - ../../specs/agents/system-design/onboarding-auth-tooltip.md
 ---
 # Onboarding lock explanation
 
@@ -26,4 +32,4 @@ Extend e2e/tests/settings/onboarding-agent-setup.spec.ts to check the fallback o
 
 ## Results
 
-The onboarding suite passed all nine Chromium cases, including the desktop hover and keyboard checks and the touch-enabled tablet check. The existing install-catalog case passed in its original position. The 13 agent setup unit tests, TypeScript check, and focused lint also passed.
+The onboarding suite passed all nine Chromium cases, including the desktop hover and keyboard checks and the touch-enabled tablet check. The existing install-catalog case passed in its original position. The 13 agent setup unit tests, TypeScript check, and focused lint also passed. The PR documentation evaluator passed after the plan and work order declared their requirement and design references in frontmatter.

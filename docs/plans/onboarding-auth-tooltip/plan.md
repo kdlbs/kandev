@@ -1,7 +1,10 @@
 ---
 status: complete
 created: 2026-11-27
-spec: docs/specs/agents/requirements/onboarding-auth-tooltip.md
+requirements:
+  - REQ-AGENTS-AUTH-HINT-001
+system_design:
+  - ../../specs/agents/system-design/onboarding-auth-tooltip.md
 ---
 # Onboarding authentication tooltip
 
