@@ -14,6 +14,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-006.3
   - AC-AUTH-SINGLE-SIGN-ON-006.4
   - AC-AUTH-SINGLE-SIGN-ON-006.5
+  - AC-AUTH-SINGLE-SIGN-ON-006.7
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
 ---
@@ -30,8 +31,8 @@ release and documentation belong to Task 07.
 
 - Create a repository from `kdlbs/kandev-plugin-template` using
   `/create-kandev-plugin`.
-- Write the manifest. It declares the `auth` capability and the public `login`
-  and `callback` webhooks.
+- Declare the `auth` capability, public webhooks, and `min_kandev_version`
+  at the first released host supporting assertion v2.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
   - Discovery.
@@ -43,6 +44,8 @@ release and documentation belong to Task 07.
   - ID token validation with `coreos/go-oidc/v3`.
 - Accept UserInfo claims only when their `sub` matches the ID token.
 - Map the groups claim and emit the v2 directive.
+- Use host-issued state and the exact host-supplied canonical redirect URI
+  in both OIDC steps; no plugin-specific base URL.
 
 ## Out of scope
 
@@ -67,8 +70,20 @@ release and documentation belong to Task 07.
 ## Verification
 
 ```bash
-(cd ../kandev-plugin-oidc && go test ./... && make package)
+# Set to absolute paths before running from the Kandev repo root.
+: "${OIDC_REPO:?Checkout of kdlbs/kandev-plugin-oidc}"
+: "${KANDEV_TOOLING_CHECKOUT:?Checkout at the commit pinned in .kandev-tooling-ref}"
+(
+  cd "$OIDC_REPO" || exit
+  test "$(git -C "$KANDEV_TOOLING_CHECKOUT" rev-parse HEAD)" = "$(cat .kandev-tooling-ref)" &&
+  npm ci &&
+  go test ./... &&
+  make verify-package-host KANDEV_TOOLING="$KANDEV_TOOLING_CHECKOUT/apps/backend"
+)
 ```
+
+The packaging pin must be a full commit SHA for the v2 tooling and verified
+before building. Task 07 runs the installed-artifact smoke against both hosts.
 
 ## Files likely touched
 

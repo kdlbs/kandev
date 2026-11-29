@@ -27,9 +27,9 @@ system_design:
 
 ## Summary
 
-The SSO authority can limit password sign-in to admins or turn it off. A guard
-prevents lockout: SSO must be usable, and an admin must keep a recovery
-password. An environment variable overrides the setting during recovery.
+The SSO authority can limit password sign-in or turn it off. The mutation
+guard preserves an authority with a recovery password after the mode changes,
+including on role, credential and provider changes.
 
 ## In scope
 
@@ -37,6 +37,10 @@ password. An environment variable overrides the setting during recovery.
   `KANDEV_AUTH_LOCAL_LOGIN`, registered in the config catalog.
 - `ErrLocalLoginDisabled` in `Login`, `CreateInvite`, and `AcceptInvite`.
 - The local-login routes with the 409 guard, and `StatePayload.localLogin`.
+- Track eligible successful sign-in at the provider generation; apply recovery
+  guards at every mutation that can invalidate recovery, including org
+  lifecycle and planned provider loss. Validate environment overrides
+  through the same restriction prerequisites before serving.
 - Login page modes, the invite page message, the settings section, and locales.
 
 ## Out of scope
@@ -49,16 +53,19 @@ password. An environment variable overrides the setting during recovery.
 - Service tests cover these cases:
   - Every mode combined with every role.
   - The fallback from `none` to `admins`.
-  - A 409 when the caller has no SSO identity or no admin has a password.
-  - Blocking invite creation and acceptance.
-  - PATs keep working.
-- E2E: an admin with a password and a linked identity selects `none`. The
-  password form then disappears, and a member's password returns
-  `local_login_disabled`.
+  - Restriction denied without current SSO evidence or a recovery authority.
+  - A concurrent mutation cannot remove the last recovery authority; an org
+    admin without the operator tier does not count with organizations on.
+  - An outage leaves the documented recovery password path available.
+  - Invite creation/acceptance blocked; PATs remain usable.
+- Desktop and phone E2E change the mode, assert the sign-in controls and
+  open a blocked invite; verify its original role or tenant does not change.
 
 ## ASCII UI preview
 
-UI-01 and the UI-02 local-login section, from [plan](plan.md#ui-01-login-page-local-login-admins-tasks-01-03).
+UI-01, UI-02 local-login section and [UI-05](plan.md#ui-05-invite-rejected-by-local-login-policy-task-03).
+AC-003.3, AC-003.6 and AC-003.7. Shared single column, with no blocked
+invite form. `mobile-sso-local-login.spec.ts` taps Back to sign in.
 
 ```text
 |  [ Continue with Authentik          ]  |
@@ -66,6 +73,10 @@ UI-01 and the UI-02 local-login section, from [plan](plan.md#ui-01-login-page-lo
 |  > Administrator sign-in               |  <- `admins`; hidden in `none`
 
 | Who can sign in with a password  (o) Everyone ( ) Admins ( ) Nobody |
+
+| This invitation cannot be accepted.   |
+| Ask your administrator for access.    |
+| [ Back to sign in                   ]  |
 ```
 
 ## Verification
@@ -75,6 +86,7 @@ UI-01 and the UI-02 local-login section, from [plan](plan.md#ui-01-login-page-lo
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/common/config -count=1)
 (cd apps/web && pnpm vitest run app/auth/login-page.test.tsx components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-local-login.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-local-login.spec.ts)
 ```
 
 ## Files likely touched
@@ -86,7 +98,7 @@ UI-01 and the UI-02 local-login section, from [plan](plan.md#ui-01-login-page-lo
 - `apps/web/app/auth/{login-page.tsx,invite-page.tsx}`,
   `apps/web/components/settings/system/single-sign-on-settings.tsx`,
   `apps/web/lib/state/slices/auth/types.ts`, and locale files
-- `apps/web/e2e/tests/auth/sso-local-login.spec.ts`
+- `apps/web/e2e/tests/auth/{sso-local-login,mobile-sso-local-login}.spec.ts`
 
 ## Dependencies
 

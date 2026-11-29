@@ -30,16 +30,20 @@ system_design:
 
 The SSO authority configures each provider's policy. The host enforces that
 policy, pins the provider's issuer, and protects the last admin atomically. The
-same authority guards every mutation of an `auth`-capable plugin.
+same authority governs all privileged plugin admission and update sources.
 
 ## In scope
 
-- The `auth_sso_policies` table, `resolveSignIn`, issuer pin, repin, and the
-  mismatch flag.
-- The `ssoAuthority()` middleware, applied to the auth policy routes and to the
-  plugin mutation routes for `auth`-capable plugins.
-- `UpdateRoleStatusKeepingAdmin`, which replaces `ensureAnotherAdmin` for
-  every writer.
+- Provider approval before discovery, canonical redirect URI projection,
+  atomic re-pin/link removal with generation checks, and tenant fencing.
+- Shared lifecycle admission for native plugins and trusted sources; verify
+  installed and candidate manifests and exact artifact approval in all paths,
+  including sync and the poller.
+- Common auth mutation transaction and tenant-authorized last-admin rules.
+  Preserve user status on sync and serialize session revocation with link
+  commits when Task 04 adopts the guard.
+- Create and backfill the durable setup marker, and move password setup to
+  the shared transactional completion path. Task 05 adds SSO to that path.
 - Filtering boot providers by enabled policy and by policy label.
 - The `/settings/system/single-sign-on` provider cards, the sidebar entry, and
   locales.
@@ -52,28 +56,27 @@ same authority guards every mutation of an `auth`-capable plugin.
 
 ## Acceptance
 
-- Resolver tests are table-driven and cover every step. Store tests prove that
-  two concurrent demotions keep one admin and that an admin in another org does
-  not count.
-- Authority tests show these results:
-  - An org admin is denied when orgs are on.
-  - An admin is allowed when orgs are off.
-  - The synthetic user is allowed only while auth is disabled.
-  - A non-authority caller gets 403 on plugin config for an `auth`-capable
-    plugin.
-- On desktop and phone, E2E saves a deny-default policy. The fixture identity
-  then gets `not_allowed`. The test disables and re-enables the provider after
-  a reload.
+- Verify repin before/after an in-flight commit, legacy links left untouched,
+  tenant restrictions, concurrent demotions and disable. Run SQLite and a
+  shared isolated PostgreSQL schema using two independent connections with
+  deterministic barriers; a skipped PostgreSQL test does not count.
+- Verify authority on installation, native lifecycle and update sources,
+  including candidate transitions into and out of `auth` and unapproved
+  sync/poller candidates. Auth-disabled staging is the only synthetic case.
+- Desktop/phone E2E approves a provider, checks its canonical URI from an
+  alternate origin, denies a login, and disables/re-enables after reload.
 
 ## ASCII UI preview
 
 UI-02 provider card, from [plan](plan.md#ui-02-settings--system--single-sign-on-tasks-02-03).
-Task 03 adds the local-login section.
+AC-002.2, AC-002.11 and AC-002.12. One scrolling column on phone.
+`mobile-sso-settings.spec.ts` verifies Save containment, tap target and
+persistence. Task 03 adds the local-login section.
 
 ```text
 +-- kandev-plugin-oidc / oidc                 [x] Enabled ----+
-| Button label  [Authentik]   Redirect URI  …/callback [Copy] |
-| Pinned issuer https://auth.example/...    [Re-pin...]       |
+| Button label  [Authentik]   Redirect URI  .../callback [Copy] |
+| Approved issuer / authorization endpoint          [Re-pin...] |
 | Group rules  [kandev-admins] -> [Admin v] ! grants admin [x]|
 | Everyone else [Member v]  [x] Update role on every sign-in  |
 |                                              [ Save ]       |
@@ -85,6 +88,8 @@ Task 03 adds the local-login section.
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/user/... ./internal/plugins/... -count=1)
+: "${KANDEV_TEST_POSTGRES_DSN:?Set to a disposable PostgreSQL test database}"
+(cd apps/backend && go test -tags fts5 -run '^TestPostgresSSORoleGuard' -v ./internal/user/store -count=1)
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)
@@ -99,8 +104,8 @@ Task 03 adds the local-login section.
 - `apps/backend/internal/auth/{sso_policy.go,sso_authority.go,service_sso.go,service_users.go}`
   and tests
 - `apps/backend/internal/auth/httpapi/handlers_sso.go` and tests
-- `apps/backend/internal/plugins/handlers.go` (route guards) and
-  `handlers_management_auth_test.go`
+- `apps/backend/internal/plugins/{handlers,marketplace_handlers,autoupdate}.go`
+  and the shared admission service and tests
 - `apps/backend/internal/backendapp/{boot_state.go,helpers.go}`
 - `apps/web/components/settings/system/single-sign-on-settings.tsx` and its
   test, `apps/web/src/settings-routes.tsx`, `settings-tree.tsx`,
@@ -113,9 +118,9 @@ Task 01.
 
 ## Risks
 
-- `UpdateRoleStatusKeepingAdmin` needs correct transaction semantics on both
-  SQLite and Postgres.
-- Orgs are still a draft. Hide the org selector while orgs are off.
+- The PostgreSQL helper defaults to one connection; use it only if the test
+  raises the pool limits and proves both writers held distinct connections.
+- An authority-only transition affects org admins' instance plugin controls.
 
 ## Parallelism
 

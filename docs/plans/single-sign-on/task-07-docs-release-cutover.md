@@ -14,6 +14,7 @@ requirements:
   - REQ-AUTH-SINGLE-SIGN-ON-006
 acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-006.6
+  - AC-AUTH-SINGLE-SIGN-ON-006.7
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
 ---
@@ -31,33 +32,40 @@ statements so that the new requirements are the only authoritative source.
   - Preparing SSO while auth is disabled.
   - Guides for Authentik, Keycloak, Entra ID, Okta, and Google.
   - Admin rules.
-  - Recovery with `KANDEV_AUTH_LOCAL_LOGIN`.
+  - Password recovery with `KANDEV_AUTH_LOCAL_LOGIN` and the offline command;
+    canonical HTTPS origin and safe removal of an in-use provider.
   - The Authentik `email_verified` mapping.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
-- Replacing the SSO paragraph in `docs/specs/plugins/system-design/plugins-01.md`
-  and the SSO limit in `docs/specs/auth/requirements/auth.md` (lines 200-206)
-  with links.
+- Replace stale external-login claims in the plugin design and every SSO
+  sentence in `docs/specs/auth/requirements/auth.md` that describes future
+  provider support, migration assumptions, or v1 limits. Link the SSO specs.
 - An amendment note in ADR 0050.
 - The first `kandev-plugin-oidc` release and its curated registry entry.
 - Promoting the requirement and design statuses after verification.
 
 ## Out of scope
 
-- Code changes.
+- Changes to production code. Own the installed-artifact smoke test.
 
 ## Acceptance
 
-- A manual sign-in with the released plugin against a real Authentik instance
-  succeeds, and the result is posted on #5570.
-- The spec validators pass, and no document still claims that first-admin SSO
-  or a published provider is missing.
+- Install the official archive on the v2 host. Confirm the configured button
+  label and exact copied redirect URI, complete sign-in, and verify rejection
+  before activation on a stamped pre-v2 host.
+- Smoke the released package against a dedicated Authentik application and
+  record the result on #5570. Validate docs and remove stale SSO claims.
 
 ## Verification
 
 ```bash
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
+: "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
+: "${PRE_V2_KANDEV:?Absolute path to a stamped pre-v2 Kandev executable}"
+export OIDC_ARCHIVE PRE_V2_KANDEV
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm e2e:run --host --project auth -- tests/auth/sso-official-package.spec.ts)
 git diff --check -- docs
 ```
 
@@ -67,6 +75,8 @@ git diff --check -- docs
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/plugins/system-design/plugins-01.md`
 - `docs/decisions/0050-plugin-external-auth-capability.md`
+- `apps/web/e2e/tests/auth/sso-official-package.spec.ts` (installs the provided
+  archive into disposable v2 and pre-v2 runtimes, no live user data)
 - The curated plugin registry entry, following the current marketplace process
 
 ## Dependencies

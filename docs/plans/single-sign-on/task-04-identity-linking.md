@@ -30,10 +30,13 @@ Security.
 
 ## In scope
 
-- `POST /api/v1/auth/identities/links` and the `link` intent, with session and
-  user checks at callback.
+- Link initiation and password creation require exact canonical Origin and
+  a browser session. Serialize the link-commit session and tenant recheck
+  with revocation and account changes.
 - Identity list and delete with the usable-method guard.
 - `POST /api/v1/auth/password/initial`.
+- `kandev auth recover-password --user-id ID`, host-local offline recovery
+  with no role changes and no setup re-entry.
 - The Sign-in methods card and locales.
 
 ## Out of scope
@@ -43,17 +46,19 @@ Security.
 ## Acceptance
 
 - Service tests cover:
-  - A cross-site GET initiate with `intent=link` and no attempt, which yields
-    `expired`.
-  - Logout, revocation, and account switch before the callback.
-  - Linking an identity that belongs to another user.
+  - Cross-site and cross-port starts, untrusted forwarding and PAT-only starts.
+  - Session revocation while the adapter is responding, account switch and
+    public failure feedback without signing in.
+  - Cross-tenant linking and identities owned by another user.
   - Removing the last usable method.
-  - An admin linking their own account.
+  - Local recovery of an existing authority with no password.
 - Desktop and phone E2E: Connect, then Disconnect, then Set password.
 
 ## ASCII UI preview
 
 UI-03, from [plan](plan.md#ui-03-settings--account--security-linked-identities-task-04).
+AC-004.1, AC-004.3, AC-004.5 and AC-004.6. Phone actions stack; E2E checks
+the session-loss outcome and the guarded Disconnect on both viewports.
 
 ```text
 | Password     not set                       [ Set password ] |
@@ -77,6 +82,7 @@ UI-03, from [plan](plan.md#ui-03-settings--account--security-linked-identities-t
   and tests
 - `apps/backend/internal/auth/store/store.go` and
   `apps/backend/internal/auth/httpapi/handlers_sso.go`
+- `apps/backend/cmd/kandev/` host-local auth recovery command and test.
 - `apps/web/components/settings/account/linked-identities-card.tsx` and its
   test, plus locale files
 - `apps/web/e2e/tests/auth/{sso-link,mobile-sso-link}.spec.ts`
@@ -87,8 +93,8 @@ Task 02.
 
 ## Risks
 
-- The callback must resolve the caller's session on a public webhook. Confirm
-  that `httpmw` attaches identity on deferred plugin webhook paths.
+- Middleware identity is not sufficient at commit; re-read the origin session
+  while holding the same guard that revocation uses.
 
 ## Parallelism
 

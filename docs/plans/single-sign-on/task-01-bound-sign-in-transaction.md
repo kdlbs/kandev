@@ -44,11 +44,11 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
   `pluginId/providerId`.
 - **Attempts:** `attempts`, with a hard cap and no eviction of pending
   attempts, plus the bounded initiate limiter.
-- **Cookie and header:** the `kandev_sso_txn` cookie scoped to the plugin
-  path, stripped from every relay together with the inbound
-  `X-Kandev-Login-Binding` header.
-- **Assertion v2:** parsing, the `sso:` identity keys, and rejection of
-  existing-email matches.
+- **Canonical origin and relay:** one host-only binding cookie; host-issued
+  protocol state; strip binding and session cookies and reserved headers on
+  all routes. Use exact HTTPS origin matching including trusted proxy handling.
+- **Assertion v2:** parsing, separate `auth_sso_identities` storage, and
+  rejection of existing-email matches. Never resolve or delete v1 rows.
 - **Outcomes:** `CompleteLogin` on every callback, including when it carries no
   directive. Implements the `login` intent only, with outcome redirects and
   `sso_error` on the login page in all locales.
@@ -57,28 +57,30 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
 
 ## Out of scope
 
-- Policy, which Task 02 owns. Until then every provider uses the default
-  policy, and issuer pinning does not exist yet.
-- The link and setup intents, local login, and documentation cutover, which
-  Task 07 owns.
+- Task 02 supplies persisted approval and admission. Until then no production
+  provider is offered. The isolated fixture injects a static approved provider
+  in its test harness only; do not add a production bypass.
+- Link and setup intents, local login, and documentation cutover are separate.
 
 ## Acceptance
 
 - Go tests cover these cases:
-  - Mismatch, reuse, expiry, and a crossed overlapping attempt.
-  - Capacity refusal while pending attempts still complete.
-  - An identity on a non-callback webhook.
-  - A callback with no directive or with a plugin 5xx.
-  - The cookie absent on unrelated webhooks.
-  - The same subject asserted by two providers.
-  - An existing email in another org.
+  - State mismatch, replay, expiry, restart, cross-provider overlap, and
+    a stale/in-flight callback followed by successful current completion.
+  - Capacity refusal without eviction.
+  - Non-callback directives and failures before and after plugin dispatch.
+  - Custom and port-scoped session and binding cookies stripped across
+    multiple Cookie headers; spoofed metadata removed.
+  - Cross-provider subject, a v1 row resembling a v2 key, and an existing
+    email in another tenant.
 - Desktop and phone E2E sign in through the fixture. A replayed callback in a
   fresh context shows `expired`.
 
 ## ASCII UI preview
 
 UI-01 error banner, from [plan](plan.md#ui-01-login-page-local-login-admins-tasks-01-03).
-Only the banner is new. The rest of the layout is unchanged.
+AC-001.5 and AC-001.6: shared single-column banner, above the retry action.
+Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 
 ```text
 |  ! Sign-in expired. Try again.         |  <- ?sso_error=expired
@@ -102,6 +104,7 @@ Only the banner is new. The rest of the layout is unchanged.
 - `apps/backend/internal/plugins/{auth_login.go,sso.go,handlers.go}` and tests
 - `apps/backend/internal/auth/{attempts.go,ratelimit.go,service_sso.go,state.go}`
   and tests
+- `apps/backend/internal/auth/store/` (v2 identity storage)
 - `apps/backend/internal/backendapp/{auth.go,boot_state.go,helpers.go}`
 - `apps/backend/cmd/plugin-fixture/` (auth provider and manifest)
 - `apps/web/app/auth/login-page.tsx`, new `login-page.test.tsx`, and locale files

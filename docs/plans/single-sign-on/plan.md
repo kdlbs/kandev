@@ -51,17 +51,17 @@ package.
 
 | Task | Boundary | Key changes |
 | --- | --- | --- |
-| 01 | `internal/plugins`, `internal/auth`, `backendapp`, login page, plugin fixture | `AuthProvider.Callback` and its rules. Cookie and header stripping in `flattenHeaders`. `attempts` with hard capacity. `BeginLogin`/`CompleteLogin`. v2 parsing. `sso:` identity keys. Removal of `resolveExternalUser` email linking. Outcome redirects. |
-| 02 | `auth/store`, `user/store`, `auth/httpapi`, `plugins` route guards, settings UI | `auth_sso_policies`, `resolveSignIn`, issuer pin and repin, `ssoAuthority()`, `UpdateRoleStatusKeepingAdmin`, the provider-list API, and the settings page. |
+| 01 | `internal/plugins`, `internal/auth`, `backendapp`, login page, plugin fixture | Canonical origin, host state and per-browser attempts; relay credential stripping and typed outcomes; isolated v2 identities. Only injected test policy may offer providers until Task 02. |
+| 02 | `auth/store`, `user/store`, plugin lifecycle, settings UI | Provider approval, tenant scope, generation-fenced replacement, shared auth mutation guard, code admission authority, and provider settings. |
 | 04 | `auth`, Account security UI | `POST /identities/links`, the link intent and session check, identity routes, and `SetInitialPassword`. |
-| 05 | `auth`, setup wizard | `completeSetup` shared by both setup paths, the admin-rule offer filter, and the setup intent. |
-| 03 | `auth`, login, invite, and settings pages, config catalog | `auth_login_settings`, `effectiveLocalLogin`, and checks in `Login`, `CreateInvite`, and `AcceptInvite`. |
+| 05 | `auth`, setup wizard | Shared transactional setup with a monotonic marker; default-org bootstrap; setup offer filter and outcome. |
+| 03 | `auth`, login, invite, settings pages, config catalog | Persist and enforce local-login mode; protect recovery authority in the shared mutation boundary. |
 | 06 | `kdlbs/kandev-plugin-oidc` | OIDC adapter on assertion v2. |
 | 07 | `docs/public`, `docs/specs`, ADR 0050, plugin registry | Guides, the release, and cutover. |
 
-This approach adds one policy table, one settings row, and one in-memory
-table. It adds no proto change and no new capability. Plugins stay
-protocol-only.
+Use one shared mutation guard for the rare database writes that change auth
+invariants, and an in-memory attempt table for expiry and callback ownership.
+OIDC handling remains in the plugin; code admission remains in the host.
 
 ## ASCII UI preview
 
@@ -85,6 +85,9 @@ The previews are illustrative. They use the existing `Card`, `Button`, `Input`,
 
 On a phone, the page keeps the same single full-width column. Provider buttons
 come first unless local login is `all`, which keeps today's form-first order.
+Applies to AC-001.5, AC-001.6 and AC-003.3 (short IDs use the
+`AC-AUTH-SINGLE-SIGN-ON` prefix). Rendered checks: desktop/phone login and
+local-login specs below; errors remain visible without dropping the session.
 
 ### UI-02: Settings > System > Single sign-on (Tasks 02, 03)
 
@@ -101,7 +104,8 @@ Single sign-on
 | Redirect URI           https://kandev.example/api/plugins/  |
 |                        kandev-plugin-oidc/webhooks/callback |
 |                        [Copy]                               |
-| Pinned issuer          https://auth.example/application/... |
+| Approved issuer        https://auth.example/application/... |
+| Authorization endpoint https://auth.example/.../authorize/  |
 |                        [Re-pin...]  ! issuer mismatch seen  |
 | Allowed email domains  [example.com, corp.example      ]    |
 | Group rules                                                 |
@@ -115,10 +119,14 @@ Single sign-on
 +-------------------------------------------------------------+
 ```
 
-The page lists disabled providers too. On a phone, each rule stacks the group
-above the role with a full-width remove control, and Save is pinned to the
-bottom of the card. When no providers exist, the page shows an empty state
-that links to the plugin marketplace.
+Applies to AC-002.2, AC-002.11, AC-002.12 and AC-003.6. The existing System
+settings content region is the only scroll owner. On phone, reuse the mobile
+Account Security settings layout: each rule stacks group above role, and Save
+stays in normal flow below its card, avoiding keyboard or safe-area overlap.
+Disabled providers stay listed; no providers gives a marketplace link.
+Rendered check: `mobile-sso-settings.spec.ts` scrolls to and taps Save,
+asserts the hit target is at least 44px and contained, and verifies no
+horizontal overflow and that the saved policy persists.
 
 ### UI-03: Settings > Account > Security, Linked identities (Task 04)
 
@@ -133,12 +141,36 @@ that links to the plugin marketplace.
 
 On a phone, the rows stack and each action sits on its own line. Disconnect is
 disabled, with its reason, when AC-AUTH-SINGLE-SIGN-ON-004.5 applies.
+Applies to AC-004.1, AC-004.3, AC-004.5 and AC-004.6. Rendered checks:
+`sso-link.spec.ts` and `mobile-sso-link.spec.ts` complete Connect and show
+the unlink guard and recovery password controls inside the scroll region.
 
 ### UI-04: Setup wizard (Task 05)
 
-UI-01's error banner and provider buttons, only for providers with an admin
-rule, sit above the existing form, separated by the divider "or create an
-administrator with a password".
+```text
+| ! You are not allowed to sign in.     |
+| [ Continue with Authentik           ] |
+| -- or create an admin with a password |
+| Display name / Email / Password       |
+| [ Create admin                      ] |
+```
+
+AC-005.1 through AC-005.3. The existing login/setup Card remains a
+single-column surface on phones and desktop; its document scrolls vertically
+with safe-area padding when content exceeds the dynamic viewport.
+`mobile-sso-setup.spec.ts` tests denial then success on the rendered wizard.
+
+### UI-05: Invite rejected by local-login policy (Task 03)
+
+```text
+| This invitation cannot be accepted.   |
+| Ask your administrator for access.    |
+| [ Back to sign in                   ]  |
+```
+
+AC-003.7. Same single-column public Card on both viewports, with no password
+form for a blocked invite. `mobile-sso-local-login.spec.ts` verifies the
+message and Back action after opening a previously issued invite.
 
 ## Tests
 
@@ -147,20 +179,21 @@ administrator with a password".
 | 001.1-001.3, 001.8 | `internal/auth/attempts_test.go` (mismatch, reuse, expiry, crossed overlap, capacity refusal without eviction) |
 | 001.4, 001.5, 001.7, 001.9 | `internal/plugins/auth_login_test.go`, `handlers_webhook_auth_test.go` (outcomes with no directive or a plugin error, non-callback directive, cookie stripped on unrelated webhooks) |
 | 001.6 | `apps/web/app/auth/login-page.test.tsx`, `sso-login.spec.ts`, `mobile-sso-login.spec.ts` |
-| 002.1, 002.9 | `internal/auth/service_sso_test.go` (cross-provider subject, existing-email rejection across orgs) |
-| 002.2-002.8, 002.10, 002.11 | `internal/auth/sso_policy_test.go`, `internal/user/store/role_guard_test.go` (concurrent demotions, other-org admin) |
-| 002.12, 002.13 | `internal/auth/httpapi/handlers_sso_test.go`, `internal/plugins/handlers_management_auth_test.go`, `sso-settings.spec.ts`, `mobile-sso-settings.spec.ts` |
-| 003.* | `internal/auth/service_local_login_test.go`, `sso-local-login.spec.ts` |
-| 004.* | `internal/auth/service_sso_link_test.go` (cross-site start, logout, account switch), `sso-link.spec.ts`, `mobile-sso-link.spec.ts` |
-| 005.* | `internal/auth/service_setup_test.go` (password versus SSO race, refresh failure after commit, non-admin rejection), `sso-setup.spec.ts` |
-| 006.1-006.5 | Plugin repo `go test ./...` against an `httptest` OIDC provider |
-| 006.6 | Task 07 manual Authentik run, recorded on #5570 |
+| 002.1, 002.9 | `internal/auth/service_sso_test.go` (v1 isolation, cross-provider subject, existing-email rejection across orgs) |
+| 002.2-002.8, 002.10, 002.11 | `internal/auth/sso_policy_test.go`, `internal/user/store/role_guard_test.go` (repin fencing, tenant eligibility, concurrent demotions and disable, SQLite and multi-connection PostgreSQL) |
+| 002.12, 002.13 | `handlers_sso_test.go`, `plugins/admission_test.go`, `sso-settings.spec.ts`, `mobile-sso-settings.spec.ts` |
+| 003.* | `internal/auth/service_local_login_test.go`, `sso-local-login.spec.ts`, `mobile-sso-local-login.spec.ts` |
+| 004.* | `internal/auth/service_sso_link_test.go`, `sso-link.spec.ts`, `mobile-sso-link.spec.ts`, host-local recovery command integration test |
+| 005.* | `internal/auth/service_setup_test.go` (migration, concurrent attempts, restart after identity loss), `sso-setup.spec.ts`, `mobile-sso-setup.spec.ts` |
+| 006.1-006.5, 006.7 | Plugin repo `go test ./...`, package verification, and Task 07 installed-artifact tests on compatible and pre-v2 hosts |
+| 006.6 | Task 07 manual Authentik run on a dedicated IdP application, recorded on #5570 |
 
 ## E2E tests
 
 The suites run through `pnpm e2e:run`, which builds the SPA and backend. Desktop
-specs run in the `auth` project. `mobile-*` specs run in `mobile-chrome`. Both
-use the plugin-fixture fake provider.
+specs run in the `auth` project; `mobile-*` uses `mobile-chrome`. Host-flow
+specs use the fixture adapter and disposable HTTPS origins with distinct
+host ports. Task 07 also verifies the actual official archive.
 
 ## Work orders
 
@@ -195,6 +228,9 @@ Pending, blocked on maintainer acceptance of the ADR.
   Security page.
 - An admin rule hands admin grants to whoever controls the IdP group. The UI
   shows a warning, and only the SSO authority can edit rules.
+- Moving instance-wide plugin trust to operators affects existing org admins.
+  Ship it together with the v2 host contract; do not publish an interim
+  build that offers auth providers without the admission guard.
 - `SameSite=Lax` requires query-mode callbacks, so `form_post` IdPs are
   unsupported.
 - [INFERENCE] Authentik's default `email` mapping may emit

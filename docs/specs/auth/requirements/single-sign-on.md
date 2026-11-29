@@ -34,18 +34,18 @@ contract defined here.
   or the attempt expires.
 - **Provider policy:** Rules, configured by the SSO authority, that decide
   whether an asserted identity can sign in and which role it receives.
-- **Pinned issuer:** The IdP issuer that a provider has accepted. Identities
-  from a different issuer are rejected until the SSO authority re-pins the
-  provider.
+- **Pinned issuer:** The exact issuer approved before a provider is offered.
+  The approval also names the authorization endpoint. An issuer change
+  requires an explicit replacement approval.
 - **SSO authority:** The people who may change SSO configuration. When
   authentication is enabled and organizations are off, this is an admin. When
   organizations are on, this is an instance operator. While authentication is
   disabled, this is the implicit single user.
 - **Local login:** Signing in with an email and password through
   `/api/v1/auth/login`.
-- **Usable sign-in method:** Either a local password that local login permits
-  for the account, or a linked identity on an enabled provider with a pinned
-  issuer.
+- **Usable sign-in method:** A local password permitted by local login, or a
+  linked identity with a successful sign-in on the current eligible provider
+  configuration. This does not guarantee the IdP is online.
 
 ## Requirements
 
@@ -67,6 +67,7 @@ it, and every outcome lands on a Kandev screen that explains the result.
   complete. A callback for the first attempt shall be rejected as `expired`,
   including a callback that uses the IdP state of either attempt with the
   binding of the other.
+  Rejecting an old callback shall not stop the newer attempt from completing.
 - **AC-AUTH-SINGLE-SIGN-ON-001.4:** When an attempt succeeds, the system shall
   redirect to the same-origin path for the attempt's purpose:
   - `/` for sign-in and setup.
@@ -75,10 +76,11 @@ it, and every outcome lands on a Kandev screen that explains the result.
   The system shall ignore any redirect target or response body supplied by
   the plugin.
 - **AC-AUTH-SINGLE-SIGN-ON-001.5:** When an attempt fails for any reason, the
-  system shall return the browser to the screen that started the attempt. The
-  screen is the login page, the setup page in setup mode, or Account security
-  for linking. Failures include rejection, a plugin error, a timeout, and a
-  callback that returns no identity.
+  system shall return the browser to the login, setup or Account Security
+  surface as appropriate. If the originating link session is lost, the system
+  shall show the error on a public sign-in screen without linking or signing
+  in. An existing session shall not be cleared to display an error. Failures
+  include rejections, unavailable providers and callbacks with no identity.
 - **AC-AUTH-SINGLE-SIGN-ON-001.6:** On failure, the screen shall show a
   localized message for one of these codes on desktop and phone: `expired`,
   `not_allowed`, `email_unverified`, `unavailable`, or `failed`. A code shall
@@ -90,8 +92,8 @@ it, and every outcome lands on a Kandev screen that explains the result.
 - **AC-AUTH-SINGLE-SIGN-ON-001.8:** When the system already holds its maximum
   number of pending attempts, a new attempt shall fail with `unavailable`.
   Attempts that are already pending shall still be able to complete.
-- **AC-AUTH-SINGLE-SIGN-ON-001.9:** The system shall never forward the
-  attempt-binding cookie to any plugin.
+- **AC-AUTH-SINGLE-SIGN-ON-001.9:** No plugin shall receive the browser
+  binding cookie or the Kandev session cookie, including port-scoped cookies.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-002: Provider identity and sign-in policy
 
@@ -107,16 +109,16 @@ that access follows our directory instead of manual user administration.
 - **AC-AUTH-SINGLE-SIGN-ON-002.1:** A linked identity shall belong to one
   provider. The same issuer and subject asserted by a different provider shall
   never resolve to that identity's account.
-- **AC-AUTH-SINGLE-SIGN-ON-002.2:** The first accepted sign-in shall pin the
-  provider's issuer. When a later assertion names a different issuer, the
-  system shall fail the sign-in with `failed` and show a warning on the
-  settings page. Re-pinning the provider shall require the SSO authority to
-  confirm the removal of the provider's existing linked identities.
-- **AC-AUTH-SINGLE-SIGN-ON-002.3:** When a provider has no saved policy, the
-  system shall apply this default policy:
-  - The provider is enabled.
-  - There is no domain restriction.
-  - There are no group rules.
+- **AC-AUTH-SINGLE-SIGN-ON-002.2:** A provider shall not be offered until the
+  SSO authority approves its exact issuer and authorization endpoint. It
+  shall reject navigation to other endpoints and fail assertions from a
+  different issuer. Re-pinning requires naming the replacement and confirming
+  removal of existing links. No earlier attempt may commit after replacement.
+- **AC-AUTH-SINGLE-SIGN-ON-002.3:** An unconfigured provider shall not be
+  offered. When configuring the provider, the system shall start with:
+  - Disabled until explicitly enabled.
+  - No domain restriction.
+  - No group rules.
   - The default role is `member`.
   - Role sync is off.
   - Unverified emails are not trusted.
@@ -137,6 +139,8 @@ that access follows our directory instead of manual user administration.
   role sync would demote the last admin, the system shall keep the admin role,
   complete the sign-in, and log a warning. An admin in another organization
   shall not count as a remaining admin.
+  An organization admin shall not be able to change another tenant's user.
+  Role sync shall never reactivate a concurrently disabled account.
 - **AC-AUTH-SINGLE-SIGN-ON-002.8:** When an unknown identity asserts an email
   that the IdP did not mark as verified, and the provider does not trust
   unverified emails, the system shall reject the sign-in with
@@ -145,10 +149,11 @@ that access follows our directory instead of manual user administration.
   an existing account, the system shall reject the sign-in with
   `not_allowed`. It shall not link the identity to that account. Existing
   accounts gain an identity only through REQ-AUTH-SINGLE-SIGN-ON-004.
-- **AC-AUTH-SINGLE-SIGN-ON-002.10:** When the system creates an account
-  through SSO, the account shall join the policy's organization, or no
-  organization when organizations are off. The account shall never receive
-  the instance operator tier.
+- **AC-AUTH-SINGLE-SIGN-ON-002.10:** Regular SSO sign-in and linking shall
+  admit only accounts in the provider's configured active tenant, or
+  org-less accounts when organizations are off. Regular SSO provisioning
+  shall not grant instance operator. A provider with existing links shall
+  not change tenant without explicit link removal and renewed approval.
 - **AC-AUTH-SINGLE-SIGN-ON-002.11:** When a provider's policy is disabled, the
   login and setup pages shall not show the provider. The system shall reject
   callbacks for that provider with `not_allowed`.
@@ -158,14 +163,16 @@ that access follows our directory instead of manual user administration.
   - Its plugin and provider IDs.
   - Its pinned issuer.
   - An editable button label.
-  - The redirect URI to register with the IdP.
+  - The exact redirect URI used at the IdP, even when Settings is opened at
+    a different origin.
   - A warning on any group rule that grants admin.
 - **AC-AUTH-SINGLE-SIGN-ON-002.13:** Only the SSO authority shall be able to:
   - View or change provider policies.
-  - Install, configure, enable, disable, update, or uninstall an
-    `auth`-capable plugin.
+  - Admit or manage instance-wide plugin code and trusted update sources.
 
-  Other callers shall receive HTTP 403.
+  Non-authority mutations shall be refused. Updates involving an auth-capable
+  version on either side require explicit approval of the candidate, including
+  sync and background updates.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-003: Local login restriction
 
@@ -187,9 +194,11 @@ an administrator recovery path remains available.
   - When the value is `admins`, the password form shall remain available
     behind an Administrator sign-in disclosure.
 - **AC-AUTH-SINGLE-SIGN-ON-003.4:** A change to `admins` or `none` shall
-  return HTTP 409 unless two conditions hold:
-  - The acting user has a usable sign-in method through SSO.
-  - At least one active admin in the same organization has a local password.
+  return HTTP 409 unless the acting user has completed SSO on the current
+  eligible provider configuration and an active SSO authority has a recovery
+  password. Subsequent mutations shall not remove the last eligible recovery
+  authority. To remove an in-use provider deliberately, switch to `all`
+  first and confirm the impact on passwordless users.
 - **AC-AUTH-SINGLE-SIGN-ON-003.5:** When the stored value is `none` and no
   enabled provider is offered, the system shall enforce `admins`.
 - **AC-AUTH-SINGLE-SIGN-ON-003.6:** When `KANDEV_AUTH_LOCAL_LOGIN` is set, its
@@ -211,8 +220,9 @@ purpose. Every admin can keep a recovery password.
 #### Acceptance criteria
 
 - **AC-AUTH-SINGLE-SIGN-ON-004.1:** A link attempt shall start only from a
-  signed-in same-origin request, sent by Connect on Settings > Account >
-  Security. A cross-site page or a plain navigation shall not start a link.
+  browser session on the exact configured HTTPS origin, sent by Connect in
+  Settings > Account > Security. A PAT, cross-site request or plain
+  navigation shall not start a link.
 - **AC-AUTH-SINGLE-SIGN-ON-004.2:** When the link callback completes in the
   same browser session that started the attempt, the system shall link the
   asserted identity to that user. It shall not change the user's role or
@@ -227,8 +237,11 @@ purpose. Every admin can keep a recovery password.
 - **AC-AUTH-SINGLE-SIGN-ON-004.5:** The security page shall list each linked
   identity. It shall let the user disconnect an identity unless that would
   leave the account without another usable sign-in method.
-- **AC-AUTH-SINGLE-SIGN-ON-004.6:** A signed-in user whose account has no
-  local password shall be able to set one from the security page.
+- **AC-AUTH-SINGLE-SIGN-ON-004.6:** A signed-in user without a local password
+  shall be able to set one from Security. If the IdP is unavailable before an
+  authority sets a password, a host operator shall be able to recover an
+  existing active authority credential offline without re-opening setup,
+  creating a user or granting a role.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-005: First admin through SSO
 
@@ -239,13 +252,15 @@ claim the instance.
 #### Acceptance criteria
 
 - **AC-AUTH-SINGLE-SIGN-ON-005.1:** In setup mode, the setup page shall show a
-  provider button only when the provider is enabled and has at least one group
-  rule that grants `admin`. The plugin and policy can be prepared while
-  authentication is disabled.
+  provider button only when it is approved, enabled, eligible for default
+  organization placement and has an `admin` group rule. The plugin and policy
+  can be prepared while authentication is disabled.
 - **AC-AUTH-SINGLE-SIGN-ON-005.2:** When an SSO sign-in in setup mode resolves
   to `admin`, the system shall complete setup with the same promotion as a
   password setup. The pre-auth user's settings, workspaces, and secrets shall
   carry over to the admin account, and the system shall link the identity.
+  With organizations enabled, the pre-auth user becomes an instance
+  operator in the default organization, as in password setup.
 - **AC-AUTH-SINGLE-SIGN-ON-005.3:** When an SSO sign-in in setup mode resolves
   to any role other than `admin`, or to `deny`, the system shall reject it
   with `not_allowed`. Setup mode shall remain available.
@@ -254,6 +269,7 @@ claim the instance.
   after the setup is durably recorded. A later setup request shall create no
   further admin identity. A later SSO callback shall be handled as a normal
   sign-in.
+  Removing all linked identities or restarting shall not reopen setup.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-006: Official OIDC provider
 
@@ -269,7 +285,6 @@ without writing a plugin.
   - Client secret, stored as a secret.
   - Extra scopes.
   - Groups claim name.
-  - Kandev public base URL.
 - **AC-AUTH-SINGLE-SIGN-ON-006.2:** The plugin shall accept an identity only
   after it validates the ID token. Validation shall use Authorization Code
   with PKCE (S256) and a nonce, and shall check the token's signature,
@@ -289,6 +304,9 @@ without writing a plugin.
 - **AC-AUTH-SINGLE-SIGN-ON-006.6:** The public documentation shall give setup
   steps for Authentik, Keycloak, Microsoft Entra ID, Okta, and Google. It
   shall include preparing SSO before enabling authentication.
+- **AC-AUTH-SINGLE-SIGN-ON-006.7:** The official package shall install only on
+  hosts supporting assertion v2. It shall use the canonical redirect URI
+  supplied by Kandev, with no separate callback-origin setting.
 
 ## Out of scope
 

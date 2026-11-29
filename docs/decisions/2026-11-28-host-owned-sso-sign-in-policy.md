@@ -35,16 +35,18 @@ session. The capability exists, but operators still cannot use single sign-on
 
 1. **The host owns each sign-in attempt.** Each provider declares its own
    `initiate` and `callback` webhooks.
-   - The host keeps a bounded, single-use attempt table. It binds each attempt
-     with an HttpOnly cookie that no plugin ever receives.
-   - The host passes the binding only to the selected provider's webhooks.
-   - The host accepts an identity only on that provider's callback and only
-     when the identity echoes the binding.
-   - The host chooses the destination for every callback outcome.
-2. **Identities belong to a host-derived provider key.** The host stores each
-   identity as `sso:<pluginId>/<providerId>` and pins it to one issuer.
-   Re-pinning requires an explicit action from the SSO authority and removes
-   the provider's identities.
+   - The host maintains one current attempt per canonical browser binding.
+     Protocol state identifies that attempt independently of the browser
+     cookie. Stale callbacks do not consume a newer attempt.
+   - The relay never gives plugins the browser or session cookie. The host
+     supplies scoped attempt metadata, validates initiate redirects, and
+     chooses the destination for every callback outcome.
+2. **V2 identities are distinct from legacy identities.** Their persisted
+   ownership key is the host-derived plugin/provider pair. An explicit
+   issuer and authorization-endpoint approval is required before offering a
+   provider. Replacing the issuer atomically removes that provider's v2
+   links and fences older attempts. Tenant membership is checked before
+   linking, sign-in, or role sync.
 3. **No automatic email linking.** An unknown identity whose email already
    exists is rejected. An existing account gains an identity only through a
    link that its signed-in owner starts from the same origin.
@@ -52,19 +54,22 @@ session. The capability exists, but operators still cannot use single sign-on
    `auth_provider`, `binding`, `issuer`, `email_verified`, and `groups`.
    Assertions from v1 plugins are rejected (fail closed). Identities created
    by v1 plugins are no longer reachable.
-5. **The host owns sign-in policy.** The SSO authority configures sign-in
-   policy and every `auth`-capable plugin:
+5. **The host owns sign-in policy and instance plugin trust.** The SSO
+   authority governs policy, instance-wide plugin code and update sources:
    - When authentication is disabled, the SSO authority is the single user,
      so SSO can be prepared before authentication is enabled.
    - When organizations are off, it is an admin.
    - When organizations are on, it is the instance operator.
 
-   ADR 0050's "never creates or elevates an admin" rule is replaced by this
-   rule: **admin is granted only by a group rule that the SSO authority
-   configured, by first-run setup through such a rule, or by an admin's own
-   deliberate link.**
-6. **Last-admin protection is atomic and scoped to one organization.** Every
-   role or status writer uses the same check-and-update.
+   Native plugins have instance trust regardless of manifest capability.
+   Activation involving an auth-capable old or new package requires
+   approval of the exact candidate. Public sign-in does not grant operator
+   authority; first-admin setup preserves the existing placement and
+   operator-grant rules.
+6. **Auth transitions are serialized.** Last-admin protection is
+   tenant-scoped; setup completion is durable and independent of credential
+   deletion. Restrictive login preserves a password-bearing SSO authority,
+   with host-local credential recovery for passwordless bootstrap.
 7. **Kandev publishes a generic OIDC plugin.** The `kdlbs/kandev-plugin-oidc`
    plugin (manifest ID `kandev-plugin-oidc`) is the reference IdP adapter.
    SAML and other IdPs use the same contract.
@@ -77,12 +82,12 @@ session. The capability exists, but operators still cannot use single sign-on
   provider namespace.
 - The host gains new state:
   - An in-memory attempt table. A restart cancels attempts in progress.
-  - A policy table.
+  - Provider policies, v2 identities and durable setup completion.
   - An instance-wide local-login setting.
 - An IdP administrator who controls groups can grant Kandev admin through an
   admin rule. The settings page shows this risk next to the rule.
-- An instance with restricted local login always keeps an admin who holds a
-  recovery password.
+- Instance-wide plugin administration will move from org admins to instance
+  operators when organizations are enabled. Auth plugin updates need approval.
 - Users who relied on automatic email linking must link from Settings >
   Account > Security once.
 - When this ADR is accepted, ADR 0050 is amended to point here for the admin
