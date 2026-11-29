@@ -68,13 +68,19 @@ same authority governs all privileged plugin admission and update sources.
   migration on a fresh DB, initialized DB with disabled bootstrap user and
   legacy link/session/PAT, forced rollback and restart. Require the named
   multi-connection PostgreSQL cases and corresponding SQLite cases.
-- Verify boundary overrides and package/source authority, including boot
-  quarantine, persisted approval on restart and unapproved sync/poller.
+- Verify valid resolved startup using mixed sources, invalid resolved
+  pairs, and removing an environment pin. Observe liveness-only startup and
+  refusal to expose app routes/readiness on invalid config. Hold the after-ready
+  worker and show unapproved code is already absent from UI, bundle, tool
+  and webhook surfaces and sources are paused. Recheck exact approved
+  bytes/sources after restart and reject unapproved sync/poller candidates.
 - Desktop/phone E2E approves a provider, checks its canonical URI from an
   alternate origin, denies a login, and disables/re-enables after reload.
   Check the flag and plugin settings' disabled or quarantined states.
   Confirm a callback for the replaced or removed provider does not change
   the signed-in browser session.
+  An otherwise matching attempt on a disabled policy shows `not_allowed`;
+  a stale or unknown attempt remains `expired`.
 
 ## ASCII UI preview
 
@@ -102,10 +108,16 @@ Cover the inline controls in the same desktop and mobile settings specs.
 ## Verification
 
 ```bash
+set -e -o pipefail
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/user/... ./internal/plugins/... ./internal/runtimeflags ./internal/backendapp -run 'SSO|Boot|RuntimeFlag|Override' -count=1)
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
-(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|TestPostgresSSOCutover)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es 'map(select(.Action == "pass") | .Test) | index("TestPostgresSSORoleGuard") != null and index("TestPostgresSSOCutover") != null')
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|TestPostgresSSOCutover)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es '
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable",
+    "TestPostgresSSOCutover/FreshDatabase","TestPostgresSSOCutover/InitializedDatabase",
+    "TestPostgresSSOCutover/MigrationRollback","TestPostgresSSOCutover/RepeatStartup"] - $passed | length == 0)
+  and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-settings.spec.ts)

@@ -37,6 +37,9 @@ statements so that the new requirements are the only authoritative source.
   - The Authentik `email_verified` mapping.
   - Forced one-time browser re-login; PATs and first-run completion remain.
   - Trust migration for legacy flag overrides, installed bytes and sources.
+  - Quiesce old writers, verify backup restore, and require restoration of
+    pre-upgrade DB and plugin state before any binary downgrade. Contrast
+    this with a rollback of a failed migration transaction.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
 - Replace stale external-login claims in the plugin design and every SSO
@@ -62,17 +65,34 @@ statements so that the new requirements are the only authoritative source.
 ## Verification
 
 ```bash
+set -e -o pipefail
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
 : "${V2_KANDEV:?Absolute path to the stamped v2 host executable}"
 : "${PRE_V2_KANDEV:?Absolute path to a stamped pre-v2 Kandev executable}"
 export OIDC_ARCHIVE V2_KANDEV PRE_V2_KANDEV
-sha256sum "$OIDC_ARCHIVE"
-"$V2_KANDEV" --version --json
-"$PRE_V2_KANDEV" --version --json
+: "${TMPDIR:?Set TMPDIR to the verified cache-drive temp directory}"
+sha256sum "$OIDC_ARCHIVE" "$V2_KANDEV" "$PRE_V2_KANDEV"
+for host in "$V2_KANDEV" "$PRE_V2_KANDEV"; do
+  "$host" --version --json | jq -e 'select(
+    (.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and
+    (.commit | test("^[0-9a-f]{7,40}$")) and
+    (.build_time | type == "string" and length > 0 and . != "unknown"))'
+done
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm e2e:run --host --project auth -- tests/auth/sso-official-package.spec.ts)
+report=$(mktemp "$TMPDIR/sso-official.XXXXXX.json")
+trap 'rm -f "$report"' EXIT
+export KANDEV_E2E_SSO_OFFICIAL_PACKAGE=1 PLAYWRIGHT_JSON_OUTPUT_FILE="$report"
+(cd apps/web && pnpm e2e:run --host --project sso-official-package -- --reporter=json)
+jq -e '
+  [.suites[] | .. | objects | select(has("tests")) |
+    .title as $title | .tests[] |
+    {title: $title, status, expectedStatus, final: .results[-1].status}] as $cases |
+  ($cases | length == 2 and all(.[]; .status == "expected" and
+    .expectedStatus == "passed" and .final == "passed"))
+  and ((["stamped v2 sign-in","stamped pre-v2 rejection"] - [$cases[].title]) | length == 0)
+' "$report"
 git diff --check -- docs
 ```
 
@@ -82,9 +102,13 @@ git diff --check -- docs
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/plugins/system-design/plugins-01.md`
 - `docs/decisions/0050-plugin-external-auth-capability.md`
-- `apps/web/e2e/tests/auth/sso-official-package.spec.ts` launches the supplied
-  stamped binaries and installs the supplied archive into disposable
-  runtimes. It must fail if a supplied artifact isn't used.
+- `apps/web/e2e/tests/auth/sso-official-package.spec.ts` gives the artifact
+  tests explicit titles as above, compares both versions to the archive's
+  declared minimum, and asserts the supplied binaries/bytes actually ran.
+  No fallback to default fixtures or skip for missing inputs. Exclude it
+  from stock projects; add the `sso-official-package` project only when
+  explicitly enabled before discovery. Link the same digest to the manual
+  Authentik evidence before publishing.
 - The curated plugin registry entry, following the current marketplace process
 
 ## Dependencies

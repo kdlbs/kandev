@@ -194,13 +194,13 @@ message and Back action after opening a previously issued invite.
 | 001.1-001.3, 001.8 | `internal/auth/attempts_test.go` (mismatch, reuse, expiry, crossed overlap, capacity refusal without eviction) |
 | 001.4, 001.5, 001.7, 001.9 | `internal/plugins/auth_login_test.go`, `handlers_webhook_auth_test.go` (outcomes with no directive or a plugin error, non-callback directive, cookie stripped on unrelated webhooks) |
 | 001.6 | `apps/web/app/auth/login-page.test.tsx`, `sso-login.spec.ts`, `mobile-sso-login.spec.ts` |
-| 001.10 | Callback dispatcher/middleware tests; `sso-login.spec.ts`, `mobile-sso-login.spec.ts` and provider replacement cases in the settings specs |
+| 001.10, 001.11 | Dispatcher and middleware tests (disabled mode, obsolete callback and read-only failure); desktop/phone login and provider-replacement flows |
 | 002.1, 002.9 | `internal/auth/service_sso_test.go` (v1 isolation, cross-provider subject, existing-email rejection across orgs) |
 | 002.2-002.8, 002.10, 002.11 | `internal/auth/sso_policy_test.go`, `internal/user/store/role_guard_test.go` (repin fencing, tenant eligibility, concurrent demotions and disable, SQLite and multi-connection PostgreSQL) |
 | 002.12, 002.13 | `handlers_sso_test.go`, `plugins/admission_test.go`, `sso-settings.spec.ts`, `mobile-sso-settings.spec.ts` |
 | 002.14-002.16 | Runtime override and plugin admission tests, `TestPostgresSSOCutover`, corresponding SQLite startup cases, and settings specs |
 | 003.* | `internal/auth/service_local_login_test.go`, `sso-local-login.spec.ts`, `mobile-sso-local-login.spec.ts` |
-| 004.* | `internal/auth/service_sso_link_test.go`, `sso-link.spec.ts`, `mobile-sso-link.spec.ts`, host-local recovery command integration test |
+| 004.* | `service_sso_link_test.go`, `TestPostgresSSOLinkSessionReplacement`, `TestAuthRecoverPasswordLauncher`, `sso-link.spec.ts`, `mobile-sso-link.spec.ts` |
 | 005.* | `internal/auth/service_setup_test.go` (migration, concurrent attempts, restart after identity loss), `sso-setup.spec.ts`, `mobile-sso-setup.spec.ts` |
 | 006.1-006.5, 006.7 | Plugin repo `go test ./...`, package verification, and Task 07 installed-artifact tests on compatible and pre-v2 hosts |
 | 006.6 | Task 07 manual Authentik run on a dedicated IdP application, recorded on #5570 |

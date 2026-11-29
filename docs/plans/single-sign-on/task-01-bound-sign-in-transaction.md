@@ -19,6 +19,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-001.8
   - AC-AUTH-SINGLE-SIGN-ON-001.9
   - AC-AUTH-SINGLE-SIGN-ON-001.10
+  - AC-AUTH-SINGLE-SIGN-ON-001.11
   - AC-AUTH-SINGLE-SIGN-ON-002.1
   - AC-AUTH-SINGLE-SIGN-ON-002.9
 system_design:
@@ -70,10 +71,13 @@ Every callback outcome is a host redirect. Automatic email linking is removed.
     a stale/in-flight callback followed by successful current completion.
   - Capacity refusal without eviction.
   - Non-callback directives and failures before and after plugin dispatch.
+  - Auth-disabled direct start and callback with a ready staged provider
+    do not dispatch, reserve state or issue credentials.
   - Provider removal or key change, restart, and independent credential and
     persistence errors without identity or session writes.
-  - Custom and port-scoped session and binding cookies stripped across
-    multiple Cookie headers; spoofed metadata removed.
+  - Trusted proxy HTTPS and spoofed scheme, custom/port-scoped cookies,
+    repeated cookie headers, and tenant lookup failure on a touch-due
+    session. No session refresh on callback failure; preserve nearby API 503s.
   - Cross-provider subject, a v1 row resembling a v2 key, and an existing
     email in another tenant.
 - Desktop and phone E2E verify stale callback feedback while signed in and

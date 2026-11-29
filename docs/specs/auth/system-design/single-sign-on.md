@@ -201,11 +201,19 @@ defaults: tenancy requires auth. The PATCH route must let an authorized
 operator reach this check without requiring an org role. In auth-disabled
 staging, queue auth first and then tenancy before restart, or supply both
 as host-local config. No synthetic authority once auth is applied. On
-upgrade, legacy overrides have no actor provenance. Require both flag values
-to be explicitly pinned through the two existing environment keys before
-opening the listener when either legacy override exists. Replace unproven
-overrides with the confirmed pair and mark them trusted in one migration,
-so later removal of the environment pins does not revert the cutover.
+upgrade, require explicit values for both environment pins if either legacy
+override lacks provenance. Validate and persist that pair as trusted
+overrides in one transaction. Do not use unproven overrides as a fallback.
+
+The early listener still serves liveness while storage initializes. Do not
+validate the pre-DB pair as decisive. After resolving the migration, validate
+the effective pair and the saved/default pair that would apply without
+environment pins. Removing only one pin triggers the same startup check;
+when retiring both pins without saved overrides, remove tenancy first.
+Require a valid final pair before constructing auth, tenancy or plugin
+services or exposing app routing or readiness. Apply the same combination
+checks when setting or clearing an override. On failure, report the invalid
+source combination without serving the app.
 
 In an operator-only deployment, boot never activates pre-existing native
 packages solely because their records say active. Quarantine code without
@@ -214,11 +222,14 @@ their exact source configuration. Apply this at upgrades and when first
 enabling tenancy, including packages staged before auth. Host-local
 configuration can approve a checked `pluginId` and installed package
 digest or an exact update-source configuration before startup. In an
-initialized instance an operator can also approve them in Settings. At boot
-and activation, re-hash the installed executable/package tree against the
-receipt. Never inherit approval after content or source changes.
-Show quarantined entries for review without executing them. This cannot
-retroactively establish host integrity; if untrusted code already ran,
+initialized instance an operator can also approve them in Settings. Before
+catalog exposure, bundle serving, RPC registration or worker startup, verify
+installed package bytes against the receipt and publish effective admission
+and source state. All consumers, including boot projection, tools and
+webhooks, use that result, never the persisted active bit alone. Recheck on
+activation and do not inherit approval after content or source changes.
+Show quarantined entries for review without exposing their code or fetching
+from paused sources. This cannot retroactively establish host integrity;
 recover the host from a known-good baseline before adopting this boundary.
 
 ## Attempts
@@ -251,8 +262,14 @@ Callbacks use top-level GET (`response_mode=query`); `form_post` is excluded.
 
 Resolve the public origin from operator configuration, never browser headers.
 Direct or trusted-proxy requests must match its scheme, host and port exactly.
-Ignore untrusted forwarding headers, including forwarded scheme. Off-origin
-settings may show the canonical URI but cannot initiate a bound attempt.
+One sanitized scheme/host/port classification controls route eligibility,
+the request-resolved cookie name, its Secure attribute and predecessor
+selection. Trust forwarded scheme/authority only from configured proxy
+peers that replace the forwarded fields; reject ambiguous authority or
+cookie matches. Off-origin Settings may show the canonical URI but cannot
+start a bound attempt. On exact SSO routes, resolve the browser cookie
+read-only and never use PAT fallback. A rejected callback does not touch
+expiry or session metadata, even when tenant verification fails.
 
 ### Intents
 
@@ -269,19 +286,33 @@ The host determines the intent, never the plugin:
   Serialize with revocation and cookie replacement, not just logout.
   Recheck enabled policy, issuer, domain, eligibility and tenant without
   changing the role. Do not fall back to login on failure.
-- **`login`:** used for every other initiate. The return path is `/`.
+- **`login`:** use in applied `ModeEnabled` unless linking. The return path
+  is `/`.
 
-All first-party browser cookie issuance paths (password login, invite
-acceptance, both setup paths and SSO login) share the browser lock then the
-auth mutation guard, in that order. On a successful canonical session
-replacement, invalidate the presented predecessor session in the same
-issuance transaction and supersede any in-flight link for that canonical
-binding before releasing the browser lock. Do not revoke other browser
-sessions. If binding is absent, still invalidate the presented predecessor
-on that origin. A rejected replacement must preserve the live session and
-its pending link. Off-origin login cannot act on the canonical binding.
-This ordering makes whichever operation commits first authoritative without
-holding a lock across IdP I/O.
+Applied `ModeDisabled` permits only configuration staging. Direct browser
+start and callback requests, including those for a staged and otherwise
+ready provider, do not dispatch, reserve attempts, provision, link, or
+issue a session. Recheck the applied auth mode at completion. Pending flag
+overrides do not make a provider eligible.
+
+All first-party cookie issuers on the canonical origin (password login,
+invite acceptance, setup and SSO login) require an established browser
+binding before issuing credentials. A direct request without it gets a
+bootstrap-required response and may retry after the normal browser boot;
+it must not install a competing binding or run credential side effects.
+At admission capture the presented session, if any. At commit take the
+browser lock then the auth mutation guard. Re-read the binding's current
+live session and condition the write on the same predecessor. For first
+issuance there must still be no live session for that binding. A pre-existing
+unbound session can be adopted only if it is the exact presented live
+predecessor and the binding has no live session; consume it in that write.
+Reuse a unique binding hash on the live session row. Conditionally remove
+the predecessor and insert the successor in one transaction, then supersede
+any pending link for that browser before releasing the lock. A request
+with stale or missing predecessor when another live session exists fails
+without emitting a cookie. Session revocation does not emit a canonical
+cookie tombstone that could arrive after a winning issuance. No other
+browser session is changed. No lock is held across verification or IdP I/O.
 
 ## Control flow
 
@@ -293,9 +324,12 @@ holding a lock across IdP I/O.
    No plugin cookies, headers or body are relayed. Link initiation returns
    the validated URL as JSON for same-origin UI navigation.
 2. **Callback.** Resolve public state, provider, browser binding and current
-   generation before dispatch. Missing, stale or crossed state yields
-   `expired` without touching any newer attempt. The plugin validates its own
-   saved state and binding before using the code.
+   generation before dispatch. Missing, superseded or crossed state yields
+   `expired` without touching a newer attempt. For an otherwise matching
+   current attempt, an explicitly disabled policy yields `not_allowed`
+   before checking the generation; a different generation for any other
+   reason yields `expired`. Repeat this precedence at commit. The plugin
+   validates its own saved state and binding before using the code.
 3. **Completion.** Recheck the reservation and policy generation under their
    commit guards. Apply tenant/policy and intent, then write the link or
    session. Only the host writes application session cookies.
@@ -390,15 +424,19 @@ successful sign-in, not just whether a button is offered. Changing an
 unrelated display label does not invalidate sign-in eligibility.
 
 An SSO-bootstrapped authority can set an initial password from Security.
-For an outage before one is set, `kandev auth recover-password --user-id ID`
-runs with the server stopped and normal database access. It requires the
+The browser write checks its initiating session under the same guard as
+replacement and revocation, including after hashing. If the session lost
+authority, no credential is written.
+
+For an outage before a password is set, `kandev auth recover-password --user-id
+ID` runs with the server stopped and normal database access. It requires the
 durable setup marker and an existing active SSO authority with a usable
 tenant (if enabled), reads the new password from a no-echo terminal, resets
-the local credential under the mutation guard, and revokes existing sessions.
-It changes no roles or auth mode and creates no user. Preserve at least one
-eligible active SSO authority after setup, even in `all`. If the database has
-no eligible authority, fail closed and document restoring a known-good
-backup. Restart with `KANDEV_AUTH_LOCAL_LOGIN=all` for deliberate recovery.
+the local credential under the mutation guard, and revokes existing
+sessions. It changes no roles or auth mode and creates no user. Preserve at
+least one eligible active SSO authority after setup, even in `all`. When none
+exists, fail closed and document restoring a known-good backup. Restart with
+`KANDEV_AUTH_LOCAL_LOGIN=all` for deliberate recovery.
 
 ## Setup completion
 
@@ -412,11 +450,27 @@ installations before enabling v2 using the preexisting durable bootstrap
 evidence (the default user's committed local setup identity, even if disabled).
 Ambiguous legacy state fails closed for operator repair, not first-admin setup.
 
+Quiesce all writers before upgrading, take and verify a restorable
+pre-upgrade database and plugin-state backup, and start only v2 writers
+after the migration commits. Never start a v1 binary on a committed v2
+database, even briefly: a v1 writer cannot recognize the v2 setup marker
+and can recreate unclassified sessions. A failed migration rolls back and
+can be retried; a binary downgrade requires restoring the verified
+pre-upgrade state with writers stopped. Mixed-version writes are unsupported.
+
 Cached mode is only a rendering hint, never authority to mutate setup.
 After durable completion a subsequent password setup is refused; an SSO
 callback may proceed as ordinary login only if eligible under current policy.
 If the post-commit refresh or session issuance fails, the next request reads
 durable completion and can sign in without repeating data claims or promotion.
+
+The **Default organization on first setup** target can be selected only
+while both flags are off and the durable marker is incomplete. If SSO wins,
+bind only the winning policy to the resolved organization at commit. If
+password setup wins, or another provider wins, every remaining staging
+target stays unavailable until an operator explicitly saves an ordinary
+tenant policy. A late callback cannot convert that target or provision
+an org-less account.
 
 ## Outcomes
 
@@ -482,30 +536,19 @@ source. `groups_claim` accepts either a string array or a single string.
 | `auth_sso_policies` | Composite provider key, approved issuer/endpoint, generation, policy and diagnostics |
 | `auth_sso_identities` | Composite provider and subject keys; user ID and link metadata |
 | Auth singleton state | Monotonic setup completion and local-login settings; transaction lock for auth mutations |
+| `auth_sessions` | Optional unique hash of canonical browser binding on the live session; no raw binding at rest |
 
 Uninstall keeps policy and generation records, marks the provider unavailable,
 and fences attempts. Pending attempts are never persisted.
 
 ## Security
 
-- To accept an identity, the host requires all of the following:
-  - The `auth` capability.
-  - The provider's own declared callback.
-  - A live attempt.
-  - A cookie that matches the attempt.
-  - A directive matching the private per-attempt binding.
-  - An identity scoped to the provider.
-  - A matching pinned issuer.
 - Every relay strips the reserved binding and default session cookie families
   (including port-scoped names) and the configured/request-resolved session
   name from all Cookie headers. Never send raw browser or session credentials
   to the adapter.
-- The host never relays a redirect that a plugin chose after the identity is
-  accepted.
-- Admin is granted only by a group rule set by the SSO authority, by setup
-  bootstrap through an admin rule, or by an admin's own deliberate link.
-- Logs contain the plugin ID, the provider key, the user ID, and the reason
-  code. They never contain tokens, bindings, emails, or groups.
+- Adapters assert identities only for their own approved providers. Host
+  policy, not the adapter or the link operation, grants Kandev roles.
 
 ## Observability
 
@@ -515,6 +558,9 @@ The host logs these events:
   `sso setup completed`.
 - `Warn` for `sso sign-in rejected` (with `reason`), `sso issuer mismatch`,
   `sso role sync kept last admin`, and `sso attempts at capacity`.
+
+Record only plugin/provider IDs, user ID and reason code. Never record
+callback URLs, tokens, bindings, emails or group claims.
 
 ## Related decisions
 

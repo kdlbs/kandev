@@ -88,10 +88,15 @@ invite form. `mobile-sso-local-login.spec.ts` taps Back to sign in.
 ## Verification
 
 ```bash
+set -e -o pipefail
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/common/config -count=1)
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
-(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestPostgresSSOLocalLoginCommit$' ./internal/auth -count=1 | jq -es 'any(.[]; .Action == "pass" and .Test == "TestPostgresSSOLocalLoginCommit")')
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestPostgresSSOLocalLoginCommit$' ./internal/auth -count=1 | jq -es '
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["TestPostgresSSOLocalLoginCommit/Password","TestPostgresSSOLocalLoginCommit/InviteCreate",
+    "TestPostgresSSOLocalLoginCommit/InviteAccept","TestPostgresSSOLocalLoginCommit/LastRecoveryAuthority"] - $passed | length == 0)
+  and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run app/auth/login-page.test.tsx components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-local-login.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-local-login.spec.ts)

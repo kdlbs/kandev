@@ -50,11 +50,15 @@ Security.
   - A blocked adapter callback during logout or when another account
     replaces the browser session. No link is created; the new session
     remains live. Assert this with barriers on SQLite and PostgreSQL.
+  - Two overlapping issuances with the same predecessor, and two first
+    issuances without a predecessor. Delay the losing response until after
+    the winner; it writes no cookie. Also delay initial-password commit and
+    let revocation or replacement win; no password hash is written.
   - Cross-tenant linking and identities owned by another user.
   - Removing the last usable method.
-  - An actual built launcher running offline recovery against a disposable
-    initialized database: restored login, revoked old sessions, no new
-    user or grant, no setup reopening.
+  - A built launcher driven through a local terminal against a disposable
+    initialized database: restore login without echoing credentials,
+    revoke old sessions, and preserve roles, user count and setup state.
 - Desktop and phone E2E: Connect, then Disconnect, then Set password.
 
 ## ASCII UI preview
@@ -72,11 +76,17 @@ the session-loss outcome and the guarded Disconnect on both viewports.
 ## Verification
 
 ```bash
+set -e -o pipefail
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1)
-(cd apps/backend && go test -tags fts5 ./cmd/kandev -run '^TestAuthRecoverPasswordLauncher$' -count=1)
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
-(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSOLinkSessionReplacement|TestPostgresAuthRecoverPasswordLauncher)$' ./internal/auth ./cmd/kandev -count=1 | jq -es 'map(select(.Action == "pass") | .Test) | index("TestPostgresSSOLinkSessionReplacement") != null and index("TestPostgresAuthRecoverPasswordLauncher") != null')
+(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSOLinkSessionReplacement|TestAuthRecoverPasswordLauncher)$' ./internal/auth ./cmd/kandev -count=1 | jq -es '
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["TestPostgresSSOLinkSessionReplacement/RevocationWins","TestPostgresSSOLinkSessionReplacement/ReplacementWins",
+    "TestPostgresSSOLinkSessionReplacement/ConcurrentReplacement","TestPostgresSSOLinkSessionReplacement/ConcurrentFirstIssuance",
+    "TestPostgresSSOLinkSessionReplacement/DelayedInitialPassword","TestAuthRecoverPasswordLauncher/SQLite",
+    "TestAuthRecoverPasswordLauncher/PostgreSQL"] - $passed | length == 0)
+  and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/account/linked-identities-card.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-link.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-link.spec.ts)

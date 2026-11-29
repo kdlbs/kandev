@@ -99,6 +99,9 @@ it, and every outcome lands on a Kandev screen that explains the result.
   verification, it shall show a localized unavailable response without
   signing in or clearing a cookie. Unrelated APIs retain their normal
   storage-unavailable responses.
+- **AC-AUTH-SINGLE-SIGN-ON-001.11:** When applied authentication is disabled,
+  no SSO start or callback shall dispatch to a provider, change an account,
+  or issue a session, even with a staged policy or pending auth override.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-002: Provider identity and sign-in policy
 
@@ -160,8 +163,9 @@ that access follows our directory instead of manual user administration.
   shall not grant instance operator. A provider with existing links shall
   not change tenant without explicit link removal and renewed approval.
 - **AC-AUTH-SINGLE-SIGN-ON-002.11:** When a provider's policy is disabled, the
-  login and setup pages shall not show the provider. The system shall reject
-  callbacks for that provider with `not_allowed`.
+  login and setup pages shall not show it. A callback for a matching
+  current attempt shall return `not_allowed`; unknown or superseded
+  attempts shall still return `expired`.
 - **AC-AUTH-SINGLE-SIGN-ON-002.12:** Settings > System > Single sign-on shall
   list every provider declared by an active `auth`-capable plugin, including
   disabled providers, on desktop and phone. Each provider entry shall show:
@@ -179,15 +183,18 @@ that access follows our directory instead of manual user administration.
   version on either side require explicit approval of the candidate, including
   sync and background updates.
 - **AC-AUTH-SINGLE-SIGN-ON-002.14:** Only the SSO authority shall persist or
-  clear Authentication & users and Organizations overrides. An invalid
-  resulting combination shall be refused.
+  clear Authentication & users and Organizations overrides. Refuse invalid
+  override writes; an invalid effective combination at startup shall prevent
+  application readiness without removing the liveness response.
 - **AC-AUTH-SINGLE-SIGN-ON-002.15:** When a deployment enters operator-only
-  plugin management, installed native plugins and trusted sources without
-  recorded approval shall not activate or update until explicitly approved.
+  plugin management, unapproved native plugins shall not be exposed or
+  activated, and unapproved update sources shall not be used, including
+  on the first request after startup.
 - **AC-AUTH-SINGLE-SIGN-ON-002.16:** The first v2 upgrade shall require
   pre-v2 browser sessions to sign in again. PATs, legacy links and setup
   completion shall remain intact; later restarts shall not invalidate new
   sessions.
+  Downgrading after cutover requires restoring verified pre-upgrade state.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-003: Local login restriction
 
@@ -249,6 +256,9 @@ purpose. Every admin can keep a recovery password.
   been revoked, or changed to another user before the callback completes, the
   system shall reject the link as `expired`. It shall not fall back to
   sign-in.
+  Concurrent issuance for the same browser and predecessor shall have
+  one winner. Losing requests shall not issue cookies or authorize links
+  under a superseded session.
 - **AC-AUTH-SINGLE-SIGN-ON-004.4:** When the asserted identity is already
   linked to another user, the system shall reject the link and leave both
   accounts unchanged.
@@ -256,10 +266,10 @@ purpose. Every admin can keep a recovery password.
   identity. It shall let the user disconnect an identity unless that would
   leave the account without another usable sign-in method.
 - **AC-AUTH-SINGLE-SIGN-ON-004.6:** A signed-in user without a local password
-  shall be able to set one from Security. If the IdP is unavailable before an
-  authority sets a password, a host operator shall be able to recover an
-  existing active authority credential offline without re-opening setup,
-  creating a user or granting a role.
+  shall be able to set one from Security only while their initiating
+  session remains active and current. Before an SSO authority sets a password,
+  host-local recovery shall restore an existing active authority credential
+  without reopening setup, creating a user or granting a role.
 
 ### REQ-AUTH-SINGLE-SIGN-ON-005: First admin through SSO
 
@@ -273,9 +283,9 @@ claim the instance.
   provider button only when it is approved, enabled, eligible for default
   organization placement and has an `admin` group rule. The plugin and policy
   can be prepared while authentication is disabled.
-  Before either flag is enabled, the operator can explicitly stage the
-  future default organization without making the provider available to
-  org-less users.
+  An uninitialized instance can explicitly stage the future default
+  organization before either flag is enabled. If password setup wins,
+  the scoped SSO policy stays unavailable until the operator binds it.
 - **AC-AUTH-SINGLE-SIGN-ON-005.2:** When an SSO sign-in in setup mode resolves
   to `admin`, the system shall complete setup with the same promotion as a
   password setup. The pre-auth user's settings, workspaces, and secrets shall
