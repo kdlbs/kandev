@@ -142,6 +142,13 @@ statements so that the new requirements are the only authoritative source.
   replacement verification failing, confirm the withdrawal run completes
   and the served successor excludes A without waiting for a schedule.
   Verify PR validation never joined the publication queue.
+- Before retiring the production legacy publisher, record provider
+  documentation or confirmation and demonstrate two acknowledged creates
+  at the same SHA using different artifacts on disposable GitHub Pages.
+  Each must return correlation evidence for its own terminal outcome and
+  bytes. Record the lost-response incident path separately. If the routine
+  proof fails, leave legacy production and the registry unchanged; require
+  a separately approved supported backend design before cutover.
 - Rehearse the environment cutover in the disposable GitHub fixture with
   the pre-gate workflow on the default branch's history. First precreate
   `github-pages-registry-v2` with no eligible refs and no bypass, and verify
@@ -200,18 +207,23 @@ statements so that the new requirements are the only authoritative source.
   Verify stale journal writes cannot reserve or resolve an intent and that
   the committed receipt binds the actual upload and Pages deployment to
   both snapshot digests across runs and reruns.
-- Interrupt v2 after the remote create succeeds but before receipt commit.
-  Expire or remove the uploaded artifact; reconcile from attempt-specific
-  evidence and the snapshots in the original pending journal entry. Verify
-  an ordinary all-failed build preserves the recovered catalog and a
-  mandatory withdrawal still publishes without the withdrawn row.
+- Interrupt v2 after the acknowledged create's correlation evidence is saved
+  to the unresolved journal entry but before a terminal receipt is written.
+  Let the remote deployment succeed and expire or remove the upload.
+  Resolve from the saved provider handle and snapshots without resubmitting
+  or escalating an already-acknowledged request as a lost response.
+  Verify ordinary all-failed preservation and mandatory withdrawal using
+  the recovered baseline.
 - Rehearse manual Pages recovery with an admitted v2 job and an unresolved
   create. Closing admission is insufficient: neither manual mutation nor
   baseline invalidation may proceed until jobs end and creates reconcile.
-  Then invalidate the baseline under exclusive recovery ownership before
-  manual mutation, wait for its terminal result, and reopen. Verify a late
-  old receipt cannot restore that baseline and a normal run uses the new
-  verified receipt or publishes without retention.
+  Then invalidate the baseline under exclusive recovery ownership and
+  durably reserve the manual create under that epoch. Interrupt the owner
+  after sending but before acknowledgement; prove the successor cannot
+  send another create or reopen before authoritative reconciliation.
+  Confirm terminal state, end recovery ownership, and reopen. Verify a
+  late old receipt cannot restore the baseline and the next run uses a
+  verified new receipt or publishes without retention.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 

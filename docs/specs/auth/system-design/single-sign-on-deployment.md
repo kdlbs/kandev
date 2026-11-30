@@ -191,6 +191,17 @@ the same current approval. A confirmed mismatch never qualifies for retention.
 
 ### Registry publication and withdrawal
 
+Before changing production legacy admission, prove routine v2 completion
+with the provider contract and a real disposable Pages repository. Two
+acknowledged submissions at the same Git SHA with different artifacts must
+each yield an authoritative terminal result for that submission and bytes.
+Record the provider's documented or confirmed correlation semantics and
+the separate incident procedure for a genuinely lost acknowledgement.
+GitHub Support is not the routine completion path. If routine correlation
+cannot be demonstrated, leave the legacy publisher and registry untouched.
+Registry cutover then requires a separately reviewed publication design
+using a backend that provides the required semantics.
+
 Before merging any workflow that references `github-pages-registry-v2`,
 precreate that environment and verify that neither branches nor tags are
 eligible and administrator bypass is disabled. Do not rely on first use
@@ -264,8 +275,12 @@ journal. For out-of-band recovery, first lock v2 admission, wait for every
 admitted publisher job to end, and reconcile all outstanding creates to
 authoritative outcomes. Only then may a maintainer take exclusive recovery
 ownership in the journal and invalidate the prior baseline by compare-and-set
-before making any Pages change. Reconcile any recovery deployment to a
-terminal result and end recovery ownership before reopening admission. The
+before making any Pages change. Any recovery create uses the same journal
+protocol as the ordinary publisher, with the recovery epoch and exact
+artifact bound to the intent before the POST. A successor may reconcile
+that intent but cannot submit a new create, mutate Pages, or reopen the
+lane while it is unresolved. Confirm all recovery requests are terminal
+and end recovery ownership by compare-and-set before reopening admission. The
 first ordinary run uses a new verified receipt or the no-retention path.
 A late receipt for the prior journal head cannot restore the invalidated
 baseline.
@@ -275,9 +290,12 @@ verified Actions artifact ID. Before sending, atomically append an unresolved
 intent with run/attempt, build SHA, artifact ID, and durable copies of the
 exact index and allowlist, plus their digests. The journal head is a non-force
 compare-and-set fence: no stale writer may reserve or resolve an intent.
-On Pages-confirmed success, atomically promote those saved bytes into the
-committed receipt as part of resolving the intent. Do not depend on the
-Actions artifact still existing during recovery.
+Persist the non-secret provider correlation evidence on that same intent
+by compare-and-set immediately after receiving the acknowledgement, before
+polling for status. A successor resumes that lookup without a new create.
+On Pages-confirmed success, atomically promote the pending snapshot bytes
+into the committed receipt as part of resolving the intent. Do not depend
+on the Actions artifact still existing during recovery.
 
 The response to that exact request must supply attempt-specific evidence,
 not merely a commit SHA. Use a provider-supported submission handle only
