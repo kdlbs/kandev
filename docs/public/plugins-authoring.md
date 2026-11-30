@@ -3370,6 +3370,16 @@ Register `chat-input-actions`, `task-create-input-actions`, or
 Each receives the versioned `PluginComposerSlotProps` contract described above,
 including presentation and native insert, focus, and submit capabilities.
 
+On a host that supports interruption, a mounted task or Quick Chat composer also
+exposes optional `composer.interrupt(signal)`. Check for the method before calling
+it. Kandev checks session-control permission and stops the observed active turn
+without posting a chat message or completing the workflow.
+
+The result is `cancelled` when Kandev confirms the stop, `idle` when the composer has
+no active turn, or `unavailable` when the operation cannot confirm a stop. This can
+happen if the handle expires, the request is aborted, or the active turn changes.
+Obtain the current composer's capability after changing sessions.
+
 A task can hold several sessions, so both the active session and the full
 `sessionIds` list are provided. These are **kandev** session ids; resolving one
 to an agent/ACP transcript id (for example, to key per-session cost data from a

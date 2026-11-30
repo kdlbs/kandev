@@ -78,7 +78,6 @@ describe("useStablePluginComposerCapability", () => {
 
   it("revokes an interrupt handle before publishing a replacement composer", async () => {
     const interrupt = vi.fn(async () => ({ status: "cancelled" as const }));
-    let previous: ReturnType<typeof useStablePluginComposerCapability> | undefined;
     let duringCommit: Promise<PluginComposerInterruptResult> | undefined;
     const { result, rerender } = renderHook(
       ({ identity }) => {
@@ -94,7 +93,7 @@ describe("useStablePluginComposerCapability", () => {
       },
       { initialProps: { identity: COMPOSER } },
     );
-    previous = result.current;
+    const previous = result.current;
     rerender({ identity: "task-chat:t1:s2" });
     await expect(duringCommit).resolves.toEqual({ status: "unavailable" });
     expect(interrupt).not.toHaveBeenCalled();
