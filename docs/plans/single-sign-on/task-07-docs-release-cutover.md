@@ -218,9 +218,12 @@ statements so that the new requirements are the only authoritative source.
   Verify ordinary all-failed preservation and mandatory withdrawal using
   the recovered baseline.
 - Lose the acknowledgement journal write result after receiving the Pages
-  response. Exercise both a CAS that never committed and a committed CAS
-  whose response was lost. Reread the exact intent. Neither branch sends
-  another create; only the durable-handle branch resumes routine lookup.
+  response. Exercise a never-committed CAS with the same live submitter
+  still holding the exact handle, a committed CAS with its response lost,
+  and submitter termination with no durable handle. The first saves the
+  identical evidence by CAS; the second uses the matching durable handle;
+  the third remains fenced for incident recovery. Conflicting ownership,
+  state, or handle must stop the write. Assert no duplicate create.
 - Rehearse manual Pages recovery with an admitted v2 job and an unresolved
   create. Closing admission is insufficient: neither manual mutation nor
   baseline invalidation may proceed until jobs end and creates reconcile.
@@ -235,6 +238,13 @@ statements so that the new requirements are the only authoritative source.
   Confirm terminal state, end recovery ownership, and reopen. Verify a
   late old receipt cannot restore the baseline and the next run uses a
   verified new receipt or publishes without retention.
+- Apply the pre-transmission hold to an ordinary v2 sender as well.
+  Exercise both a waiting ordinary successor and entry into manual recovery.
+  Apparent non-creation and queue release must not permit progress while
+  the former sender has Pages write access. Verify provider-side loss of
+  that access, then reconcile the exact attempt. If a request was already
+  submitted and is still pending, both paths stay blocked until its
+  authoritative outcome is known.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 

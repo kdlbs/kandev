@@ -276,36 +276,46 @@ procedure; PRs, build jobs and legacy workflows cannot write it. Preserve
 the latest committed catalog and allowlist bytes with their receipt on
 that branch so an Actions artifact expiring does not erase the baseline.
 No other Pages writer or source-mode change is allowed while using the
-journal. For out-of-band recovery, first lock v2 admission, wait for every
-admitted publisher job to end, and reconcile all outstanding creates to
-authoritative outcomes. Only then may a maintainer take exclusive recovery
+journal. For out-of-band recovery, first lock v2 admission and apply the
+sender fence below to every admitted publisher. Only then may a maintainer
+take exclusive recovery
 ownership in the journal and invalidate the prior baseline by compare-and-set
 before making any Pages change. Any recovery create uses the same journal
 protocol as the ordinary publisher, with the recovery epoch and exact
-artifact bound to the intent before the POST. Only a tracked recovery job
-with a bounded lifetime and job-scoped Pages credentials can submit.
-Before taking over, accepting non-creation, or reopening, prove the former
-job ended and no longer has Pages write access, or independently revoke
-its provider write access. Then reconcile any request it may have sent.
-Intent reservation, timeout, and journal CAS alone do not fence the
-former sender. While unresolved, no successor may submit a new create,
-mutate Pages, or reopen. End recovery ownership by compare-and-set after
-reconciliation. The first ordinary run uses a new verified receipt or
+artifact bound to the intent before the POST. End recovery ownership by
+compare-and-set only after applying the same sender fence and reconciling
+any recovery request. The first ordinary run uses a new verified receipt or
 the no-retention path.
 A late receipt for the prior journal head cannot restore the invalidated
 baseline.
 
-Use one v2 submitter, which owns the Pages create POST for the exact
-verified Actions artifact ID. Before sending, atomically append an unresolved
-intent with run/attempt, build SHA, artifact ID, and durable copies of the
-exact index and allowlist, plus their digests. The journal head is a non-force
+Every v2 create, ordinary or recovery, has exactly one tracked submitter
+job with a bounded lifetime and job-scoped Pages write access. Before
+sending the POST, atomically append an unresolved intent with the sender's
+job/run/attempt, build SHA, exact verified artifact ID, and durable index
+and allowlist bytes and digests. The journal head is a non-force
 compare-and-set fence: no stale writer may reserve or resolve an intent.
+
+Before handing off to any successor, accepting non-creation, starting
+manual recovery, or reopening the lane, verify that each predecessor can
+no longer send to Pages: verify job termination and provider credential
+expiry or invalidation, or independently revoke its provider write access.
+Then reconcile every request that may have been sent using attempt-specific
+evidence. Keep the sender identity in the journal even after recording a
+terminal outcome, until handoff is safe. Queue release, job conclusion
+alone, an observation of non-creation, timeout, and journal CAS do not
+establish the provider fence.
+
 Persist the non-secret provider correlation evidence on that same intent
 by compare-and-set immediately after receiving the acknowledgement, before
 polling for status. On an uncertain acknowledgement write, reread the exact
-intent from the protected journal. Resume normal lookup only with matching
-durable correlation evidence. Without it, leave the intent unresolved and
-use the lost-response incident procedure. Neither case submits another POST.
+intent from the protected journal. A matching durable handle permits normal
+lookup. If no handle was written, only the same authorized submitter still
+holding the exact provider response may retry saving that identical handle
+against the unchanged pending intent and expected journal head. Stop on
+conflicting ownership, intent state, or handle. If exact evidence cannot
+be recovered durably, keep the intent unresolved and use the lost-response
+incident procedure. No branch submits another POST.
 On Pages-confirmed success, atomically promote the pending snapshot bytes
 into the committed receipt as part of resolving the intent. Do not depend
 on the Actions artifact still existing during recovery.
