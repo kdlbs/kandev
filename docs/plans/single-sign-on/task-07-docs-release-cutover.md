@@ -103,6 +103,11 @@ statements so that the new requirements are the only authoritative source.
   entry. Own the registry schema, resolver, fallback and Pages workflow gates.
 - Own the Pages environment cutover, including precreating v2 closed
   before any referencing YAML merges and permanently locking the old lane.
+- Own the host release-authority migration as a prerequisite to production
+  plugin promotion. Update Stable publication and backfill in
+  `.github/workflows/release.yml` and its release scripts. Inventory and
+  fence legacy workflow revisions and credentials, as well as manual and
+  recovery release writers, before using the shared gate.
 - Promoting the requirement and design statuses after verification.
 
 ## Out of scope
@@ -112,6 +117,15 @@ statements so that the new requirements are the only authoritative source.
 
 ## Acceptance
 
+- In a disposable repository pair with the production workflow and
+  credential topology, show host withdrawal, reclassification and asset
+  replacement cannot run during plugin finalization. Cover normal Stable
+  publication, backfill, historical reruns and manual/recovery writers.
+  A previously admitted writer keeps plugin promotion closed until it
+  loses provider mutation authority and its writes are reconciled.
+  Verify legacy job tokens cannot still mutate releases through their
+  earlier direct permissions. Record and verify the production policy,
+  credential cutover and drain before admitting plugin promotion.
 - Before publication, complete sign-in and verify callback URI and label
   on a stamped v2 host using the candidate archive. The stamped pre-v2 host
   must reject it with the version-gate reason and never activate it.
@@ -364,6 +378,8 @@ git diff --check -- docs
   after comparing it to the verified bytes at the release URL.
 - `.github/workflows/plugin-registry-{index,release-poll,stars}.yml` and the
   registry workflow/publication contract tests.
+- `.github/workflows/release.yml`, `scripts/release/`, provider credential
+  policy and the cross-repository authority acceptance tests.
 
 ## Dependencies
 

@@ -213,15 +213,29 @@ publication job downloads and re-hashes the staged artifact, validates the
 approved record and promotes those bytes as an immutable GitHub release.
 No rebuild or alternate upload path. Restrict publisher credentials to the
 verified promotion job.
+Require provider-reported effective release immutability before the first
+visibility transition. Policy administrators must hold it enabled through
+confirmed finalization; the writer cannot change it. Missing, disabled or
+unverifiable policy blocks publication, not just registry handoff.
 Tag, manual and recovery entry points share one exclusive draft writer
-for the repository. Only that writer may mutate plugin release drafts;
-maintainers coordinate recovery through the same gate. Bind ownership
-to the exact draft release ID, repository, approved tag, uploaded asset
-ID and archive digest. Before finalization, fetch that draft by ID,
-verify its tag association and re-hash its uploaded archive. Abort on
-another draft, mismatched bytes or unexpected assets. Finalize only the
-verified draft by ID with no retagging or asset changes. Hold exclusivity
-through provider-confirmed terminal outcome; a timeout is not a handoff.
+for the repository. On the protected release-authority journal, reserve
+an operation keyed by the approved record digest and destination before
+any provider mutation. Persist the exact draft and uploaded asset IDs as
+each is acknowledged. Record operation kind, expected provider IDs where
+known, and archive digest before create, upload or finalize. Before
+visibility, bind the approved record to the exact draft and asset IDs
+durably, fetch that draft by ID, verify its tag association and re-hash the
+uploaded asset by ID. Another asset with the same digest is not a substitute.
+Finalize only that draft by ID, without retagging or asset changes.
+
+If an acknowledgement is lost, retain the operation and authority across
+runs. A successor may reconcile only after the previous writer cannot
+mutate at the provider and its outstanding request is authoritatively
+resolved. Resume against the same provider IDs, not a match by tag or
+digest alone. If an ID is unknown, require authoritative evidence linking
+it to that operation, or authoritative non-creation before a fresh mutation.
+Until then no takeover, duplicate mutation, or finalization. Release the
+gate only on a provider-confirmed terminal outcome.
 Both triggers verify signed host evidence and its binding to smoke results.
 Before upload and again before finalization, independently resolve both
 exact releases as currently published Stable (neither draft nor
@@ -240,6 +254,14 @@ administrators are trusted to enforce that boundary.
 Host release immutability alone does not lock classification or
 availability. Do not publish if exclusive authority cannot be established;
 do not release it on an ambiguous finalization result.
+Task 07 owns the host publisher prerequisite. Before admitting plugin
+promotion, inventory normal and backfill host workflows, historical reruns,
+admitted jobs and manual or recovery release writers. Route release
+mutations through the shared authority and seal off previous credentials,
+including the Stable job's direct release authority. Drain admitted writers
+and reconcile outstanding provider mutations. Verify the production
+workflow and credential topology, not just voluntary gate participation.
+No plugin promotion while a legacy writer remains eligible.
 
 The central curated pointer for `kandev-plugin-oidc` must bind the approved
 release tag and archive SHA-256 in a maintainer-reviewed change tied to the

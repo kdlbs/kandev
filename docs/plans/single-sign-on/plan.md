@@ -59,7 +59,7 @@ package.
 | 05 | `auth`, setup wizard | Shared transactional setup with a monotonic marker; default-org bootstrap; setup offer filter and outcome. |
 | 03 | `auth`, login, invite, settings pages, config catalog | Persist and enforce local-login mode; protect recovery authority in the shared mutation boundary. |
 | 06 | `kdlbs/kandev-plugin-oidc` | OIDC adapter, immutable release candidate and evidence-gated promotion workflow. |
-| 07 | Public docs and curated registry | Cutover guide, installed-archive smoke, immutable release and gated catalog indexing. |
+| 07 | Host release tooling, public docs and curated registry | Fence host release writers before plugin promotion; run installed-archive smoke, publish and reconcile the catalog. |
 
 Use one shared mutation guard for the rare database writes that change auth
 invariants, and an in-memory attempt table for expiry and callback ownership.

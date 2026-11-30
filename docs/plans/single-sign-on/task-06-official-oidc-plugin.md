@@ -117,6 +117,16 @@ release and documentation belong to Task 07.
   conflicting tag association or different archive bytes with no public
   release. Hold one writer and exercise the other trigger and recovery;
   neither can change the draft before provider-confirmed completion.
+  Exercise both triggers with otherwise valid evidence and effective
+  release immutability disabled or unprovable. Neither may make the
+  draft public. Verify effective policy is held through finalization.
+- Persist the approved record digest and exact draft/asset IDs in the
+  protected journal. In turn, drop create, upload and finalize
+  acknowledgements and terminate the writer. Try tag, manual and recovery
+  successors. While the prior writer can mutate or its outcome remains
+  unresolved, none may create another draft or publish. After authoritative
+  reconciliation, resume the original IDs. Substituting a same-digest
+  asset with a different provider ID must fail.
   Verify the immutable result's tag, peeled commit and asset digest
   before handing off to the registry.
 
