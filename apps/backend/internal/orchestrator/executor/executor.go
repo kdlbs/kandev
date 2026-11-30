@@ -1211,6 +1211,7 @@ type Executor struct {
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	agentctlBinaryPath             string
 	hostGitHubCredentialProbe      hostGitHubCredentialProbe
 

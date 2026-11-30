@@ -3465,5 +3465,6 @@
   "workspaceMoveErrorUnavailable": "The task or destination is not available.",
   "workspaceMoveErrorInvalid": "The move request was not accepted.",
   "workspaceMoveRestoreUnverifiable": "A move from before this page was reloaded cannot be checked from this browser. This does not mean it failed; check the task's current placement.",
-  "workspaceMoveStorageUnavailable": "This tab cannot save a move record, so moves are turned off here. Allow site data or free up storage for this site, then reload the page."
+  "workspaceMoveStorageUnavailable": "This tab cannot save a move record, so moves are turned off here. Allow site data or free up storage for this site, then reload the page.",
+  "repositorySelectionInsecureHTTP": "This plugin repository requires HTTPS. Enable insecure HTTP for the plugin in Settings > Plugins to allow it."
 }
