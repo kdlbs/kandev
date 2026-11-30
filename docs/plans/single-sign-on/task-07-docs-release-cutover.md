@@ -305,7 +305,7 @@ export OIDC_ARCHIVE V2_KANDEV PRE_V2_KANDEV
 sha256sum "$OIDC_ARCHIVE" "$V2_KANDEV" "$PRE_V2_KANDEV"
 for host in "$V2_KANDEV" "$PRE_V2_KANDEV"; do
   "$host" --version --json | jq -e 'select(
-    (.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and
+    (.version | test("^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")) and
     (.commit | test("^[0-9a-f]{7,40}$")) and
     (.build_time | type == "string" and length > 0 and . != "unknown"))'
 done

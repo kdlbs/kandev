@@ -73,11 +73,14 @@ same authority governs all privileged plugin admission and update sources.
 - `TestSSOApprovedPins` exercises the host policy API and dispatcher via
   the isolated adapter harness while production dispatch is still closed.
   Reject ordinary PUT changes or clears for either approved pin, preserving
-  policy revision, links and attempts. Confirm an endpoint-only re-pin with
-  the current revision; it atomically expires an earlier valid attempt
-  before adapter dispatch. Reject a stale revision without mutation.
-  Inspect start and callback metadata for the exact approved pair despite
-  conflicting, case-varied inbound headers. No client value may survive.
+  policy revision, links and attempts. In `EndpointRepinReplacesPair`, seed
+  this provider's v2 links and another provider's links. Missing confirmation
+  or stale revision must leave the pair, links, revision and fence unchanged.
+  A confirmed endpoint-only change persists the new pair, removes only this
+  provider's links, and rejects the earlier valid attempt before adapter I/O.
+  For a fresh attempt after replacement, `StartAndCallbackUseApprovedPair`
+  verifies both dispatches use the new pair despite conflicting case-varied
+  inbound headers. Use the replacement policy, not a new initial approval.
 - Validate re-pin fencing and tenant/role writes. Exercise production startup
   migration on a fresh DB, initialized DB with disabled bootstrap user and
   legacy link/session/PAT, transaction rollback, failure after the cutover
@@ -153,7 +156,7 @@ set -e -o pipefail
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/user/... ./internal/plugins/... ./internal/runtimeflags ./internal/backendapp -run 'SSO|Boot|RuntimeFlag|Override' -count=1)
 (cd apps/backend && go test -tags fts5 -json -run '^TestSSOApprovedPins$' ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
-  (["TestSSOApprovedPins/OrdinarySaveRejectsPinChanges","TestSSOApprovedPins/EndpointRepinFencesAttempt",
+  (["TestSSOApprovedPins/OrdinarySaveRejectsPinChanges","TestSSOApprovedPins/EndpointRepinReplacesPair",
     "TestSSOApprovedPins/StartAndCallbackUseApprovedPair"] - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"

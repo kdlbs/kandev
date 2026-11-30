@@ -44,8 +44,9 @@ session. The capability exists, but operators still cannot use single sign-on
 2. **V2 identities are distinct from legacy identities.** Their persisted
    ownership key is the host-derived plugin/provider pair. An explicit
    issuer and authorization-endpoint approval is required before offering a
-   provider. Replacing the issuer atomically removes that provider's v2
-   links and fences older attempts. Tenant membership is checked before
+   provider. Confirmed replacement of either pin atomically saves the new
+   pair, removes that provider's v2 links and fences older attempts.
+   Tenant membership is checked before
    linking, sign-in, or role sync.
 3. **No automatic email linking.** An unknown identity whose email already
    exists is rejected. An existing account gains an identity only through a
