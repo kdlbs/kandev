@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -49,6 +50,7 @@ type SecretFormProps = {
   canCreateShared?: boolean;
   editing?: boolean;
   editingShared?: boolean;
+  shareTriggerRef?: Ref<HTMLButtonElement>;
   onUsePolicyChange?: (policy: SharedSecretUsePolicy) => void;
 };
 
@@ -67,6 +69,7 @@ export function SecretForm({
   canCreateShared = false,
   editing = false,
   editingShared = false,
+  shareTriggerRef,
   onUsePolicyChange,
 }: SecretFormProps) {
   const { t } = useTranslation();
@@ -85,6 +88,7 @@ export function SecretForm({
         <Input
           value={formState.name}
           onChange={(e) => onFormChange({ name: e.target.value })}
+          aria-label={t("settings:name")}
           placeholder={t("settings:nameEGOpenaiProductionKey")}
           disabled={isBusy}
           data-settings-dirty={nameIsDirty}
@@ -92,6 +96,7 @@ export function SecretForm({
         <Textarea
           value={formState.value}
           onChange={(e) => onFormChange({ value: e.target.value })}
+          aria-label={t("settings:secretValue")}
           placeholder={t("settings:secretValue")}
           rows={2}
           className="resize-y font-mono text-sm"
@@ -105,6 +110,7 @@ export function SecretForm({
         canCreateShared={canCreateShared}
         editing={editing}
         editingShared={editingShared}
+        shareTriggerRef={shareTriggerRef}
         disabled={isBusy}
         onOwnerKindChange={ownerKindChange}
         onUsePolicyChange={onUsePolicyChange ?? ((policy) => onFormChange({ usePolicy: policy }))}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { Label } from "@kandev/ui/label";
 import { RadioGroup, RadioGroupItem } from "@kandev/ui/radio-group";
@@ -14,7 +15,30 @@ type SecretsOwnershipFieldsProps = {
   disabled?: boolean;
   onOwnerKindChange: (ownerKind: SecretOwnerKind) => void;
   onUsePolicyChange: (policy: SharedSecretUsePolicy) => void;
+  shareTriggerRef?: Ref<HTMLButtonElement>;
 };
+
+function SecretChoice({
+  id,
+  value,
+  label,
+  radioRef,
+}: {
+  id: string;
+  value: string;
+  label: string;
+  radioRef?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <Label
+      htmlFor={id}
+      className="min-h-7 min-w-0 cursor-pointer font-normal max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px]"
+    >
+      <RadioGroupItem value={value} id={id} ref={radioRef} />
+      {label}
+    </Label>
+  );
+}
 
 /** Renders secret ownership and the Shared secret use policy. */
 export function SecretsOwnershipFields({
@@ -26,59 +50,59 @@ export function SecretsOwnershipFields({
   disabled,
   onOwnerKindChange,
   onUsePolicyChange,
+  shareTriggerRef,
 }: SecretsOwnershipFieldsProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-3">
       {!editing && canCreateShared && (
-        <fieldset className="space-y-2" disabled={disabled}>
-          <legend className="text-xs font-medium text-muted-foreground">
+        <fieldset className="min-w-0" disabled={disabled}>
+          <legend className="mb-1 text-xs font-medium text-muted-foreground">
             {t("settings:secretOwnership")}
           </legend>
           <RadioGroup
             value={ownerKind}
             onValueChange={(value) => onOwnerKindChange(value as SecretOwnerKind)}
-            className="flex flex-wrap gap-4"
+            className="flex flex-wrap gap-x-4 gap-y-1"
+            orientation="horizontal"
             data-testid="secret-ownership"
           >
-            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
-              <RadioGroupItem value="user" id="secret-owner-user" />
-              <Label htmlFor="secret-owner-user" className="flex min-h-11 items-center">
-                {t("settings:secretOwnerPersonal")}
-              </Label>
-            </div>
-            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
-              <RadioGroupItem value="workspace" id="secret-owner-workspace" />
-              <Label htmlFor="secret-owner-workspace" className="flex min-h-11 items-center">
-                {t("settings:secretOwnerShared")}
-              </Label>
-            </div>
+            <SecretChoice
+              id="secret-owner-user"
+              value="user"
+              label={t("settings:secretOwnerPersonal")}
+            />
+            <SecretChoice
+              id="secret-owner-workspace"
+              value="workspace"
+              label={t("settings:secretOwnerShared")}
+            />
           </RadioGroup>
         </fieldset>
       )}
       {(editingShared || ownerKind === "workspace") && (
-        <fieldset className="space-y-2" disabled={disabled}>
-          <legend className="text-xs font-medium text-muted-foreground">
+        <fieldset className="min-w-0" disabled={disabled}>
+          <legend className="mb-1 text-xs font-medium text-muted-foreground">
             {t("settings:sharedSecretUsePolicy")}
           </legend>
           <RadioGroup
             value={usePolicy}
             onValueChange={(value) => onUsePolicyChange(value as SharedSecretUsePolicy)}
-            className="space-y-2"
+            className="gap-1"
+            orientation="vertical"
             data-testid="secret-use-policy"
           >
-            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
-              <RadioGroupItem value="owner" id="secret-policy-owner" />
-              <Label htmlFor="secret-policy-owner" className="flex min-h-11 items-center">
-                {t("settings:sharedSecretOwnerOnly")}
-              </Label>
-            </div>
-            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
-              <RadioGroupItem value="collaborators" id="secret-policy-collaborators" />
-              <Label htmlFor="secret-policy-collaborators" className="flex min-h-11 items-center">
-                {t("settings:sharedSecretOwnerAndCollaborators")}
-              </Label>
-            </div>
+            <SecretChoice
+              id="secret-policy-owner"
+              value="owner"
+              label={t("settings:sharedSecretOwnerOnly")}
+            />
+            <SecretChoice
+              id="secret-policy-collaborators"
+              value="collaborators"
+              label={t("settings:sharedSecretOwnerAndCollaborators")}
+              radioRef={shareTriggerRef}
+            />
           </RadioGroup>
         </fieldset>
       )}

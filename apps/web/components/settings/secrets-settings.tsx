@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@kandev/ui/button";
@@ -65,6 +66,7 @@ type SecretsSettingsBodyProps = {
   state: SecretsSettingsState;
   actions: SecretsSettingsActions;
   edit: ReturnType<typeof getSecretEditState>;
+  shareTriggerRef: RefObject<HTMLButtonElement | null>;
   onFormChange: (patch: Partial<SecretFormState>) => void;
 };
 
@@ -91,7 +93,7 @@ function SecretsListSection({
       )}
       {loaded && items.length === 0 && !showCreate && (
         <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
-          {t("settings:noSecretsYetAddYourFirst")}
+          {t("settings:noSecretsYet")}
         </div>
       )}
       {items
@@ -129,78 +131,82 @@ function SecretsSettingsBody({
   state,
   actions,
   edit,
+  shareTriggerRef,
   onFormChange,
 }: SecretsSettingsBodyProps) {
   const { t } = useTranslation();
   const { editingId, showCreate, formState, items } = state;
   const { isValid, isBusy } = actions;
   const editingSecret = items.find((secret) => secret.id === editingId);
-  return (
+  const addAction = canManageSecrets && (
+    <Button onClick={actions.startCreate} disabled={isBusy || Boolean(editingId) || showCreate}>
+      {t("settings:addSecret")}
+    </Button>
+  );
+  const body = (
     <>
-      {/* `secrets-settings-body` is the pseudo-coverage oracle's render anchor for
-          this screen (e2e/tests/i18n/pseudo-coverage.spec.ts). Renaming it makes
-          that spec time out rather than silently scan an unrendered route. */}
-      <SettingsGroup
-        title={secretScopeTitle(t, scope)}
-        description={secretScopeDescription(t, scope)}
-        data-testid="secrets-settings-body"
-        contentClassName="space-y-6 divide-y-0"
-        action={
-          canManageSecrets ? (
-            <Button
-              onClick={actions.startCreate}
-              disabled={isBusy || Boolean(editingId) || showCreate}
-              className="cursor-pointer"
-            >
-              {t("settings:addSecret")}
-            </Button>
-          ) : undefined
-        }
-      >
-        {showCreate && (
-          <SecretForm
-            title={t("settings:newSecret")}
-            formState={formState}
-            onFormChange={onFormChange}
-            onSubmit={actions.handleCreate}
-            onCancel={actions.resetForm}
-            isValid={isValid}
-            isBusy={isBusy}
-            submitLabel={t("settings:addSecret")}
-            showSubmit={false}
-            baselineState={defaultFormState}
-            canCreateShared={canCreateShared}
-            onUsePolicyChange={actions.requestUsePolicyChange}
-          />
-        )}
-
-        {editingId && (
-          <SecretForm
-            title={t("settings:editSecret")}
-            formState={formState}
-            onFormChange={onFormChange}
-            onSubmit={actions.handleUpdate}
-            onCancel={actions.resetForm}
-            isValid={isValid}
-            isBusy={isBusy}
-            submitLabel={t("settings:saveChanges")}
-            showSubmit={false}
-            baselineState={edit.baseline}
-            canCreateShared={canCreateShared}
-            editing
-            editingShared={editingSecret?.owner_kind === "workspace"}
-            onUsePolicyChange={actions.requestUsePolicyChange}
-          />
-        )}
-
-        <SecretsListSection
-          state={state}
-          actions={actions}
-          workspaceId={workspaceId}
+      {showCreate && (
+        <SecretForm
+          title={t("settings:newSecret")}
+          formState={formState}
+          onFormChange={onFormChange}
+          onSubmit={actions.handleCreate}
+          onCancel={actions.resetForm}
+          isValid={isValid}
           isBusy={isBusy}
+          submitLabel={t("settings:addSecret")}
+          showSubmit={false}
+          baselineState={defaultFormState}
+          canCreateShared={canCreateShared}
+          shareTriggerRef={shareTriggerRef}
+          onUsePolicyChange={actions.requestUsePolicyChange}
         />
-      </SettingsGroup>
+      )}
+      {editingId && (
+        <SecretForm
+          title={t("settings:editSecret")}
+          formState={formState}
+          onFormChange={onFormChange}
+          onSubmit={actions.handleUpdate}
+          onCancel={actions.resetForm}
+          isValid={isValid}
+          isBusy={isBusy}
+          submitLabel={t("settings:saveChanges")}
+          showSubmit={false}
+          baselineState={edit.baseline}
+          editing
+          editingShared={editingSecret?.owner_kind === "workspace"}
+          shareTriggerRef={shareTriggerRef}
+          onUsePolicyChange={actions.requestUsePolicyChange}
+        />
+      )}
+      <SecretsListSection
+        state={state}
+        actions={actions}
+        workspaceId={workspaceId}
+        isBusy={isBusy}
+      />
     </>
+  );
+  const description = secretScopeDescription(t, scope);
+  if (scope === "workspace") {
+    return (
+      <section className="min-w-0 space-y-4" data-testid="secrets-settings-body">
+        <WorkspaceSectionHeader tab="secrets" description={description} action={addAction} />
+        {body}
+      </section>
+    );
+  }
+  return (
+    <SettingsGroup
+      title={secretScopeTitle(t, scope)}
+      description={description}
+      data-testid="secrets-settings-body"
+      contentClassName="space-y-6 divide-y-0"
+      action={addAction}
+    >
+      {body}
+    </SettingsGroup>
   );
 }
 
@@ -223,6 +229,7 @@ function SecretsSettingsContent({
   const { t } = useTranslation();
   const { editingId, showCreate, formState, setFormState, items } = state;
   const { isValid } = actions;
+  const shareTriggerRef = useRef<HTMLButtonElement>(null);
   const { edit, isDirty, revision } = getSecretDraftMeta(items, editingId, showCreate, formState);
   const invalidReason = secretDraftInvalidReason(t, showCreate, isDirty, isValid);
 
@@ -234,13 +241,8 @@ function SecretsSettingsContent({
     <SettingsPageTemplate
       title={secretScopeTitle(t, scope)}
       description={secretScopeDescription(t, scope)}
-      // Workspace-scoped, this is one of six tabs and heads itself like the
-      // other five. Install-wide it is a settings page and keeps the page title.
-      header={
-        scope === "workspace" ? (
-          <WorkspaceSectionHeader tab="secrets" description={secretScopeDescription(t, scope)} />
-        ) : undefined
-      }
+      showPageChrome={scope !== "workspace"}
+      contentFrame={scope === "workspace" ? "none" : "card"}
       isDirty={isDirty}
       saveStatus="idle"
       saveId={`secrets-${scope}-item-draft`}
@@ -258,6 +260,7 @@ function SecretsSettingsContent({
         state={state}
         actions={actions}
         edit={edit}
+        shareTriggerRef={shareTriggerRef}
         onFormChange={onFormChange}
       />
       <SecretDeleteConflictDialog
@@ -267,6 +270,8 @@ function SecretsSettingsContent({
       />
       <SecretsShareConfirmation
         open={state.shareConfirmationOpen}
+        targetKey={editingId ?? workspaceId ?? ""}
+        triggerRef={shareTriggerRef}
         onCancel={actions.cancelShareConfirmation}
         onConfirm={actions.confirmShareConfirmation}
       />
@@ -274,6 +279,7 @@ function SecretsSettingsContent({
         secret={state.usageTarget}
         workspaceId={workspaceId}
         open={state.usageOpen}
+        triggerRef={state.usageTriggerRef}
         onClose={actions.closeUsage}
       />
     </SettingsPageTemplate>

@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { devices, expect, type BrowserContext, type Page } from "@playwright/test";
+import { devices, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { acceptInvite, createInviteToken, login, setupAdmin } from "../../helpers/auth";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { loadInterimSettingsInterlockToken } from "../../helpers/interim-settings-interlock";
+import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 
 const OWNER = {
   email: "shared-owner@e2e.dev",
@@ -24,6 +25,7 @@ const VIEWER = {
 };
 const SHARED_NAME = "TEAM_ANTHROPIC_KEY";
 const SHARED_ENV_KEY = "TEAM_ANTHROPIC_KEY";
+const SHARED_VALUE = "team-secret-value";
 const WORKSPACE_NAME = "Shared secret workspace";
 
 type SharedSecret = {
@@ -61,26 +63,73 @@ async function listShared(context: BrowserContext, setup: SharedSetup): Promise<
   );
 }
 
+async function clickOrTap(control: Locator, mobile: boolean) {
+  if (mobile) await control.tap();
+  else await control.click();
+}
+
+async function sharedAction(page: Page, name: string, mobile: boolean) {
+  await clickOrTap(page.getByRole("button", { name: `Actions for ${SHARED_NAME}` }), mobile);
+  await clickOrTap(page.getByRole("menuitem", { name, exact: true }), mobile);
+}
+
+async function confirmCollaboratorPolicy(page: Page, mobile: boolean) {
+  const ownerOnly = page.getByRole("radio", { name: "Workspace owner only" });
+  const collaborators = page.getByRole("radio", { name: "Owner and collaborators" });
+  const confirmation = page.getByRole("dialog", { name: "Share with collaborators?" });
+  await expect(ownerOnly).toBeChecked();
+  if (mobile) {
+    await collaborators.tap();
+  } else {
+    await page.keyboard.press("Tab");
+    await expect(ownerOnly).toBeFocused();
+    await page.keyboard.down("ArrowDown");
+    await expect(confirmation).toBeVisible();
+    await page.keyboard.up("ArrowDown");
+  }
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toHaveAttribute(
+    "data-slot",
+    mobile ? "drawer-content" : "dialog-content",
+  );
+  await expect(confirmation.getByText(/can read it through an agent/)).toBeVisible();
+  const confirm = confirmation.getByTestId("secret-share-confirm");
+  const minHeight = mobile ? 44 : 28;
+  await expect
+    .poll(async () => Math.round((await confirm.boundingBox())?.height ?? 0))
+    .toBeGreaterThanOrEqual(minHeight);
+  if (mobile) await confirmation.getByRole("button", { name: "Cancel", exact: true }).tap();
+  else await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(ownerOnly).toBeChecked();
+  await expect(collaborators).toBeFocused();
+  if (mobile) await collaborators.tap();
+  else await page.keyboard.press("Space");
+  await clickOrTap(confirm, mobile);
+  await expect(collaborators).toBeChecked();
+}
+
 async function createSharedViaUI(page: Page, setup: SharedSetup, mobile: boolean): Promise<void> {
   watchWs(page);
   await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
-  const add = page.getByRole("button", { name: "Add secret" });
-  if (mobile) await add.tap();
-  else await add.click();
+  await clickOrTap(page.getByRole("button", { name: "Add secret" }), mobile);
   await page.getByPlaceholder("Name (e.g. OpenAI Production Key)").fill(SHARED_NAME);
-  await page.getByPlaceholder("Secret value").fill("team-secret-value");
-  await page.getByRole("radio", { name: "Shared", exact: true }).click();
-  await page.getByRole("radio", { name: "Owner and collaborators" }).click();
-  const confirmation = page.getByTestId("secret-share-confirmation");
-  await expect(confirmation).toBeVisible();
-  await expect(confirmation.getByText(/can read it through an agent/)).toBeVisible();
-  await confirmation.getByTestId("secret-share-confirm").click();
+  await page.getByPlaceholder("Secret value").fill(SHARED_VALUE);
+  await expect(page.getByRole("radio", { name: "Personal", exact: true })).toBeChecked();
+  await clickOrTap(page.getByRole("radio", { name: "Shared", exact: true }), mobile);
+  await confirmCollaboratorPolicy(page, mobile);
   const save = page.getByRole("button", { name: "Save changes" });
   await expect(save).toBeEnabled();
   const created = waitForHttp(page, "POST", /\/api\/v1\/secrets$/);
-  await save.click();
+  await clickOrTap(save, mobile);
   await created;
-  await expect(page.getByText(SHARED_NAME)).toBeVisible();
+  const name = page.getByText(SHARED_NAME, { exact: true });
+  await expect(name).toBeVisible();
+  await expect
+    .poll(() => name.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBe(0);
+  await expect(page.getByRole("heading", { name: "Secrets", exact: true })).toHaveCount(1);
+  await assertNoDocumentHorizontalOverflow(page, "workspace shared secrets");
 }
 
 function registerSharedSecretTests(mobile: boolean) {
@@ -163,12 +212,31 @@ function registerSharedSecretTests(mobile: boolean) {
       const [secret] = await listShared(setup.owner, setup);
       expect(secret?.name).toBe(SHARED_NAME);
       expect(secret?.use_policy).toBe("collaborators");
+      await page.setViewportSize(
+        mobile ? { ...devices["Pixel 5"].viewport, height: 510 } : { width: 680, height: 740 },
+      );
+      const value = page
+        .getByTestId(`secret-row-${secret.id}`)
+        .getByText(SHARED_VALUE, { exact: true });
+      await sharedAction(page, "Reveal secret", mobile);
+      await expect(value).toBeVisible();
+      await sharedAction(page, "Hide secret", mobile);
+      await expect(value).toBeHidden();
       const usesLoaded = waitForHttp(page, "GET", /\/api\/v1\/secrets\/[^/]+\/uses$/);
-      await page.getByRole("button", { name: `View usage for ${SHARED_NAME}` }).click();
+      await sharedAction(page, "View usage", mobile);
       await usesLoaded;
       const usage = page.getByTestId("secret-usage-dialog");
       await expect(usage).toBeVisible();
+      await expect(usage).toHaveAttribute("data-slot", "drawer-content");
       await expect(usage.getByText("No uses yet")).toBeVisible();
+      await expect(usage.getByTestId("secret-usage-list")).toHaveCSS("overflow-y", "auto");
+      const back = usage.getByRole("button", { name: "Back", exact: true });
+      await expect
+        .poll(async () => (await back.boundingBox())?.height ?? 0)
+        .toBeGreaterThanOrEqual(44);
+      await clickOrTap(back, mobile);
+      await expect(usage).toBeHidden();
+      await expect(page.getByRole("button", { name: `Actions for ${SHARED_NAME}` })).toBeFocused();
       await page.close();
     });
 
@@ -274,14 +342,18 @@ function registerSharedSecretTests(mobile: boolean) {
       watchWs(page);
       await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
       const usesLoaded = waitForHttp(page, "GET", /\/api\/v1\/secrets\/[^/]+\/uses$/);
-      await page.getByRole("button", { name: `View usage for ${SHARED_NAME}` }).click();
+      await sharedAction(page, "View usage", mobile);
       await usesLoaded;
       const usage = page.getByTestId("secret-usage-dialog");
       await expect(usage).toBeVisible();
+      await expect(usage).toHaveAttribute(
+        "data-slot",
+        mobile ? "drawer-content" : "dialog-content",
+      );
       await expect(usage.getByText("Shared Collaborator")).toBeVisible();
-      await expect(
-        usage.getByRole("link", { name: "Collaborator shared secret task" }),
-      ).toBeVisible();
+      const taskLink = usage.getByRole("link", { name: "Collaborator shared secret task" });
+      await clickOrTap(taskLink, mobile);
+      await expect(page).toHaveURL(new RegExp(`/t/${task.id}(?:[/?#]|$)`));
       await page.close();
     });
 
@@ -290,14 +362,11 @@ function registerSharedSecretTests(mobile: boolean) {
         const page = await context.newPage();
         watchWs(page);
         await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
-        const row = page.getByText(SHARED_NAME);
-        await expect(row).toBeVisible();
-        await expect(page.getByRole("button", { name: `Edit secret ${SHARED_NAME}` })).toHaveCount(
-          0,
-        );
-        await expect(
-          page.getByRole("button", { name: `Delete secret ${SHARED_NAME}` }),
-        ).toHaveCount(0);
+        const [secret] = await listShared(context, setup);
+        const row = page.getByTestId(`secret-row-${secret.id}`);
+        await expect(row.getByText(SHARED_NAME, { exact: true })).toBeVisible();
+        await expect(row.getByText("Owner and collaborators", { exact: true })).toBeVisible();
+        await expect(row.getByRole("button")).toHaveCount(0);
         await page.close();
       }
       const response = await setup.collaborator.request.post(`${setup.baseUrl}/api/v1/secrets`, {
@@ -319,7 +388,7 @@ function registerSharedSecretTests(mobile: boolean) {
       const page = await setup.owner.newPage();
       watchWs(page);
       await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
-      await page.getByRole("button", { name: `Edit secret ${SHARED_NAME}` }).click();
+      await sharedAction(page, "Edit secret", mobile);
       await page.getByRole("radio", { name: "Workspace owner only" }).click();
       const updated = waitForHttp(page, "PUT", new RegExp(`/api/v1/secrets/${secret.id}$`));
       await page.getByRole("button", { name: "Save changes" }).click();

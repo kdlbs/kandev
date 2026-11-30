@@ -164,8 +164,9 @@ The structured log `shared secret used` records `secret_id`, `task_id`, `session
 - The create form shows **Ownership** (Personal or Shared) only when the workspace decision includes `secret.manage` and authentication is on.
   Shared reveals **Who can use it** with **Workspace owner only** (default) and **Owner and collaborators**.
 - Selecting **Owner and collaborators**, at create or edit, opens a confirmation that states the read implication.
-  The confirmation is a dialog on fine pointers and a bottom drawer on coarse pointers.
-- A Shared row shows a **Shared** badge and a policy label. A manager sees edit, reveal, **View usage**, and delete actions.
+  The confirmation opens in a bottom drawer on phones and for coarse pointers. A fine-pointer desktop opens a dialog.
+- A Shared row shows the full name, a **Shared** badge, and a policy label. On phones, the labels sit below the name.
+  A manager can edit, reveal, view usage, or delete from the row's actions menu.
   Other members see a read-only row. Copy and Move are absent on Shared rows.
 - **View usage** opens a dialog on desktop and a full-height drawer on phone. The list shows the account, task link, and relative time.
 - `repository-secret-bindings.tsx` labels Shared secrets in its selector.

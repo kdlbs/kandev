@@ -20,7 +20,6 @@ describe("SecretsOwnershipFields", () => {
       />,
     );
     expect(screen.getByText("Ownership")).toBeDefined();
-    expect(screen.getByLabelText("Shared").closest("div")?.className).toContain("min-h-11");
     fireEvent.click(screen.getByLabelText("Shared"));
     expect(onOwnerKindChange).toHaveBeenCalledWith("workspace");
   });
@@ -75,7 +74,14 @@ describe("SecretsShareConfirmation", () => {
   it("confirms and cancels the collaborator share", () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
-    render(<SecretsShareConfirmation open onCancel={onCancel} onConfirm={onConfirm} />);
+    render(
+      <SecretsShareConfirmation
+        open
+        targetKey="secret-1"
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />,
+    );
     expect(screen.getByText("Share with collaborators?")).toBeDefined();
     expect(screen.getByText(/can read it through an agent/)).toBeDefined();
     fireEvent.click(screen.getByTestId("secret-share-confirm"));

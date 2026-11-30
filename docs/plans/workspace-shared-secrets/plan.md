@@ -193,6 +193,7 @@ Desktop dialog                              Phone full-height drawer
 - Web: typecheck, lint, i18n checks, and the settings, automations, and secrets API Vitest suites pass.
 - Docs: public-doc validators pass.
 - E2E: `shared-secrets.spec.ts` and `mobile-shared-secrets.spec.ts` pass (4 tests each), including collaborator task resolution and usage recording.
+- Desktop and phone QA checks cover focus return after share confirmation, reveal and hide from the row menu, and navigation from usage to a task. The phone test also checks that a tap in a short viewport opens the menu without selecting an action.
 - Review remediation: grant-authorized admission, current-policy override for stale/revoked saved grants, single-read Shared reveal snapshots, usage request hook, coarse-pointer targets, and documentation verification gates are covered.
 
 ## Risks

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/toast-provider";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
@@ -47,6 +47,7 @@ export function useSecretsState(
   const [transferOpen, setTransferOpen] = useState(false);
   const [usageTarget, setUsageTarget] = useState<SecretListItem | null>(null);
   const [usageOpen, setUsageOpen] = useState(false);
+  const usageTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [shareConfirmationOpen, setShareConfirmationOpen] = useState(false);
 
   return {
@@ -75,6 +76,7 @@ export function useSecretsState(
     setUsageTarget,
     usageOpen,
     setUsageOpen,
+    usageTriggerRef,
     shareConfirmationOpen,
     setShareConfirmationOpen,
   };
@@ -235,7 +237,8 @@ function useSharingActions(
       setTransferOpen(false);
       restoreTransferTrigger();
     },
-    openUsage: (secret: SecretListItem) => {
+    openUsage: (secret: SecretListItem, trigger: HTMLButtonElement | null) => {
+      state.usageTriggerRef.current = trigger;
       state.setUsageTarget(secret);
       state.setUsageOpen(true);
     },
@@ -410,6 +413,7 @@ export type SecretsSettingsState = {
   setUsageTarget: (target: SecretListItem | null) => void;
   usageOpen: boolean;
   setUsageOpen: (open: boolean) => void;
+  usageTriggerRef: RefObject<HTMLButtonElement | null>;
   shareConfirmationOpen: boolean;
   setShareConfirmationOpen: (open: boolean) => void;
 };
@@ -427,7 +431,7 @@ export type SecretsSettingsActions = {
   confirmDelete: () => void | Promise<void>;
   openTransfer: (secret: SecretListItem) => void;
   closeTransfer: () => void;
-  openUsage: (secret: SecretListItem) => void;
+  openUsage: (secret: SecretListItem, trigger: HTMLButtonElement | null) => void;
   closeUsage: () => void;
   requestUsePolicyChange: (policy: SharedSecretUsePolicy) => void;
   cancelShareConfirmation: () => void;

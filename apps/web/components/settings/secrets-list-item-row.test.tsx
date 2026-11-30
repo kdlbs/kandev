@@ -158,12 +158,17 @@ describe("SecretListItemRow", () => {
     expect(screen.queryByRole("button", { name: DELETE_BUTTON })).toBeNull();
   });
 
-  it("replaces copy/move with View usage for a managed Shared row", () => {
+  it("replaces copy/move with View usage for a managed Shared row", async () => {
     const { onViewUsage } = renderRow({
       secret: { ...secret, owner_kind: "workspace", can_manage: true },
     });
-    expect(screen.queryByRole("button", { name: COPY_MOVE_BUTTON })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "View usage for API Key" }));
-    expect(onViewUsage).toHaveBeenCalledWith(expect.objectContaining({ id: secret.id }));
+    const trigger = screen.getByRole("button", { name: "Actions for API Key" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const menu = await screen.findByRole("menu", { name: "Actions for API Key" });
+    expect(within(menu).queryByRole("menuitem", { name: "Copy / Move" })).toBeNull();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "View usage" }));
+    await waitFor(() =>
+      expect(onViewUsage).toHaveBeenCalledWith(expect.objectContaining({ id: secret.id }), trigger),
+    );
   });
 });

@@ -163,7 +163,9 @@ Use implies read access. A person who can use a Shared secret can obtain its val
 
 Kandev checks the current policy and the account's current workspace role at every start, resume, retry, and prompt or shell admission. Removing a member or narrowing a policy blocks the next resolution and the next prompt or shell request. A process that already received the value keeps it until it stops. Reading the task or its transcript still follows `workspace.read`.
 
-A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only. A manager can open **View usage** to see the latest 50 releases, including the account, task, and time.
+A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only.
+
+A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
 
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.
 
