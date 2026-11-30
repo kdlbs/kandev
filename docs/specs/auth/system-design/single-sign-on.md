@@ -236,9 +236,10 @@ authentication on unrelated APIs is unchanged.
 
 The host determines the intent, never the plugin:
 
-- **`setup`:** set by `BeginExternalLogin` in `ModeSetup`. The return path is
-  `/`.
-- **`link`:** The same-origin POST starts and dispatches the entire initiate
+- **`setup`:** set by `BeginExternalLogin` in `ModeSetup` only when the
+  setup path and provider eligibility checks are installed. The return
+  path is `/`.
+- **`link`:** in `ModeEnabled`, the same-origin POST starts and dispatches the entire initiate
   step; a public GET cannot create, resume, or complete link initiation.
   Require the exact canonical Origin header and a nonempty browser
   `SessionID`, never a PAT. At commit, lock and re-read the originating session
@@ -255,6 +256,9 @@ start and callback requests, including those for a staged and otherwise
 ready provider, do not dispatch, reserve attempts, provision, link, or
 issue a session. Recheck the applied auth mode at completion. Pending flag
 overrides do not make a provider eligible.
+Use the same applied-mode and intent eligibility in boot discovery and
+direct dispatch. Before first-admin SSO is delivered, `ModeSetup` must
+remain password-only and reject direct start/callback without dispatch.
 
 All first-party cookie issuers on the canonical origin (password login,
 invite acceptance, setup and SSO login) require an established browser

@@ -48,6 +48,12 @@ older envelope for the same identity neither advances nor rolls back that
 mark. This proof concerns the actual renewal, not the browser's future
 decision to evict or clear cookies. Issuer commits use only confirmed
 lease state. Renewal never resets revision, ownership or slot accounting.
+Use the lease ID only to confirm that exact issuance. For a valid
+same-identity envelope, check its integrity, the non-revoked durable
+owner and current confirmed lease; do not require its individual lease
+record to exist or its original confirmation deadline to remain open.
+An expired or pruned lease record cannot confirm renewal or advance the
+mark, but cannot by itself invalidate the stable ownership proof.
 
 All issuers check at their credential commit that the admitted binding
 still matches ownership and its confirmed lease covers the full configured
@@ -93,9 +99,17 @@ inspect all canonical Cookie headers for prior binding and revision
 namespaces, even retired ones; if any remain, require isolated-browser
 recovery. Never adopt those credentials or grant a fresh budget on top of
 visible residue. With neither storage nor cookie evidence, a reset is
-indistinguishable from a fresh browser; an unseen, older response may
-still deliver cookies. They cannot authenticate or change ownership of
-the new binding. Do not infer their absence from missing request headers.
+indistinguishable from a fresh browser; an unseen, older response can
+still overwrite the fixed-name binding envelope. If any reserved cookie
+namespace conflicts with the presented binding, or the binding conflicts
+with the SPA's saved bootstrap identity at readback, do not select any
+browser session or dispatch an SSO attempt. Do not fall back to either
+namespace or an unbound cookie. Show localized isolated-browser recovery
+without overwriting the binding or mutating session state. The browser
+must complete this check before displaying authenticated state on boot.
+No continuity guarantee applies after storage loss; if all independent
+evidence is absent, a server cannot recognize an old-only snapshot as
+coming from a reset browser.
 
 For absence confirmation, after persisting the first observation issue an
 expiring, one-use same-origin cleanup challenge tied to that binding and

@@ -36,9 +36,9 @@ Security.
   with revocation and all browser session replacement paths.
 - Adopt the shared browser ownership transition for the existing password
   and invite issuers, password setup and logout, including expiry/revocation.
-  Open production discovery and dispatch in the same change, only after
-  every issuer and session lifecycle writer participates. Later work orders
-  use that boundary when changing those flows.
+  Open production login discovery and login/link dispatch in `ModeEnabled`
+  in the same change, only after all issuer and lifecycle writers
+  participate. Leave `ModeSetup` closed to SSO until Task 05.
 - Identity list and delete with the usable-method guard.
 - `POST /api/v1/auth/password/initial`.
 - `kandev auth recover-password --user-id ID`, host-local offline recovery
@@ -108,9 +108,21 @@ Security.
   but unconfirmed renewal does not permit credential, account, invite or
   setup writes. Cover SSO already in flight while another tab renews.
   Deliver and confirm the exact renewal; retry and verify the full TTL.
-- In production wiring, verify an approved provider is now offered and
-  can dispatch. Run the password-then-revocation mixed-issuer check with
-  the same issuance guard used in production.
+  Then deliver a held older same-binding envelope beyond its individual
+  lease deadline, with its confirmation record pruned. The newer session
+  remains usable and the confirmed mark, revision and session identity
+  stay unchanged; the old envelope cannot confirm a renewal.
+  Separately, hold an old binding response, reset IndexedDB and cookies,
+  and establish and sign in on a new binding in the same context. Deliver
+  the old envelope while the new revision cookie remains visible. Verify
+  neither namespace authenticates and the SPA shows localized recovery
+  via an isolated cookie jar, without changing either session in storage.
+- Name the production-wiring cases `EnabledOfferAndDispatch` and
+  `SetupSSOClosed`. After completed setup, verify an approved provider is
+  in boot and direct start/callback reach the eligible adapter. In
+  `ModeSetup`, the same declaration shows no offer; direct start/callback
+  create no attempt, adapter dispatch, credential or session. Run the
+  password-then-revocation check through the production issuance guard.
 
 ## ASCII UI preview
 
@@ -139,6 +151,11 @@ set -e -o pipefail
      "SSOThenExpiryFencesInvite","OffOriginCustomCookie","DelayedInitialPassword"] |
     map(. as $case | ["TestPostgresSSOLinkSessionReplacement/","TestSQLiteSSOLinkSessionReplacement/"] |
     map(. + $case)) | flatten) - $passed | length == 0)
+  and all(.[]; .Action != "skip" or .Test == null)')
+(cd apps/backend && go test -tags fts5 -json -run '^TestSSOProductionIntents$' ./internal/backendapp -count=1 | jq -es '
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["TestSSOProductionIntents/EnabledOfferAndDispatch","TestSSOProductionIntents/SetupSSOClosed"]
+    - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/account/linked-identities-card.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-link.spec.ts)

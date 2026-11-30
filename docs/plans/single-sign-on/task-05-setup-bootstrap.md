@@ -38,6 +38,8 @@ setup through `completeSetup`. The password wizard uses the same function.
 - Require host-local exact-byte approval before first operator-only
   startup; an auth-off installation is not approval. Require an eligible
   provider and admin rule; preserve the first-admin operator grant.
+- Open `ModeSetup` production discovery and start/callback dispatch only
+  in the same change as setup admission and completion checks.
 - Error banners and provider buttons in the setup wizard, with locales.
 
 ## Out of scope
@@ -56,6 +58,11 @@ setup through `completeSetup`. The password wizard uses the same function.
     configured by the operator. Initialized flags-off cannot stage again.
   - Reject a non-admin identity, an unavailable default tenant or a provider
     configured for a different tenant.
+- Replace Task 04's intermediate `SetupSSOClosed` case with
+  `SetupEligibleDispatch` using normal production wiring: boot, direct
+  start and callback admit only setup-eligible providers. Direct requests
+  for an otherwise configured ineligible provider create no attempt,
+  reach no adapter and cannot complete first-admin setup.
 - Desktop and phone E2E stage two adapters with valid policies before
   bootstrap. Approve one by digest through startup config. After enabling
   both flags, only that adapter is offered; exercise denial and admin
@@ -93,6 +100,9 @@ set -e -o pipefail
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/backend && go test -tags fts5 ./internal/auth/... -count=1)
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
+(cd apps/backend && go test -tags fts5 -json -run '^TestSSOProductionIntents$' ./internal/backendapp -count=1 | jq -es '
+  any(.[]; .Action == "pass" and .Test == "TestSSOProductionIntents/SetupEligibleDispatch")
+  and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run app/auth/setup-wizard.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-setup.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-setup.spec.ts)
