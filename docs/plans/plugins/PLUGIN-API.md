@@ -1727,7 +1727,8 @@ interface PluginComposerCapability {
    * For an explicit human interruption in the current chat. The host checks
    * the caller's permission and cancels only the observed active turn.
    * The draft and queued prompts are preserved. The cancellation adds no
-   * chat message and does not complete the workflow.
+   * chat message and does not complete the workflow. Aborting after dispatch
+   * stops the client from waiting. The server can still cancel the turn.
    */
   interrupt?(signal: AbortSignal): Promise<{
     status: "cancelled" | "idle" | "unavailable";
