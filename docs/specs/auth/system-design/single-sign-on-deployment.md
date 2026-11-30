@@ -213,6 +213,15 @@ publication job downloads and re-hashes the staged artifact, validates the
 approved record and promotes those bytes as an immutable GitHub release.
 No rebuild or alternate upload path. Restrict publisher credentials to the
 verified promotion job.
+Tag, manual and recovery entry points share one exclusive draft writer
+for the repository. Only that writer may mutate plugin release drafts;
+maintainers coordinate recovery through the same gate. Bind ownership
+to the exact draft release ID, repository, approved tag, uploaded asset
+ID and archive digest. Before finalization, fetch that draft by ID,
+verify its tag association and re-hash its uploaded archive. Abort on
+another draft, mismatched bytes or unexpected assets. Finalize only the
+verified draft by ID with no retagging or asset changes. Hold exclusivity
+through provider-confirmed terminal outcome; a timeout is not a handoff.
 Both triggers verify signed host evidence and its binding to smoke results.
 Before upload and again before finalization, independently resolve both
 exact releases as currently published Stable (neither draft nor
@@ -220,6 +229,17 @@ prerelease) and verify the approved asset IDs and digests against provider
 state. Rehash current bytes unless the provider proves that the same
 immutable asset still binds the approved digest. A missing, withdrawn,
 untrusted or changed binding blocks publication even with a valid receipt.
+The host release authority must exclude withdrawals, draft/prerelease
+changes and asset replacement for both approved hosts from the final
+verification through provider-confirmed plugin finalization. Coordinate
+these host release mutations and plugin promotion under one durable
+cross-repository release-authority gate, not a repository-local Actions
+group. All authorized release writers, including normal host workflows,
+manual mutation and recovery, must honor the gate. Credential and policy
+administrators are trusted to enforce that boundary.
+Host release immutability alone does not lock classification or
+availability. Do not publish if exclusive authority cannot be established;
+do not release it on an ambiguous finalization result.
 
 The central curated pointer for `kandev-plugin-oidc` must bind the approved
 release tag and archive SHA-256 in a maintainer-reviewed change tied to the

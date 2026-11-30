@@ -99,6 +99,10 @@ release and documentation belong to Task 07.
   the release, or change it to prerelease without changing the receipt.
   Each blocks publication; unchanged A passes. Cover changes both before
   upload and while the release is still draft. Staged hosts never qualify.
+  For both triggers, hold finalization after the last host check and
+  attempt normal host withdrawal, reclassification and asset replacement
+  through the release authority. Assert they cannot overlap a successful
+  publish; if exclusive authority is unavailable, no draft becomes public.
   Verify provider-enforced update/delete protection and a separate
   creation rule for the tagger only. The publisher cannot administer or
   bypass either rule. After the last client check, hold finalization and
@@ -108,6 +112,11 @@ release and documentation belong to Task 07.
   publisher identity; the draft never becomes public. Exercise both
   triggers. This test keeps creation protection active; loss of the trusted
   policy boundary requires provider-atomic ref validation or no publish.
+  For both triggers, verify the exact draft ID, approved tag and uploaded
+  archive bytes before finalizing by ID. Reject a different draft,
+  conflicting tag association or different archive bytes with no public
+  release. Hold one writer and exercise the other trigger and recovery;
+  neither can change the draft before provider-confirmed completion.
   Verify the immutable result's tag, peeled commit and asset digest
   before handing off to the registry.
 
