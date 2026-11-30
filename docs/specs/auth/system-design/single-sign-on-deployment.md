@@ -213,6 +213,14 @@ eligible and administrator bypass is disabled. Do not rely on first use
 to create the environment: GitHub creates a missing environment without
 protection. Keep it closed during the entire legacy drain.
 
+Before permanently locking production legacy admission, run a read-only
+preflight against production Actions and Pages evidence. Record the
+inventory boundary and reconcile already-ended admitted attempts by
+attempt, including gaps in retained history. For still-admitted attempts,
+record their identities and confirm the evidence needed to reconcile them
+after they end will be available. If any existing outcome or required
+evidence is unaccounted for, leave both environment policies unchanged.
+
 Retire the legacy publisher before the first deployment from the new lane.
 At repository level, lock the old `github-pages` environment to selected
 branches and tags with an empty allowlist and no administrator bypass.
@@ -220,8 +228,8 @@ Keep that environment locked; deleting it could let an old run recreate it
 without protection. After the lock, wait for every previously admitted
 legacy deploy job to end and confirm terminal status for its Pages
 deployments, including those created during the drain.
-Inventory legacy attempts from the Actions job history for the drain,
-including any already-ended attempt with an unresolved Pages request.
+Reconcile the delta since preflight, including attempts admitted or ended
+between its inventory and the lock. Do not treat the preflight as the drain.
 Account for each admitted attempt with authoritative evidence that it did
 not create a deployment or with all correlated Pages deployment IDs and
 terminal statuses. Missing logs or retained Actions history, a missing

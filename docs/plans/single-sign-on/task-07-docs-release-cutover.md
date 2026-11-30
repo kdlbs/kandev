@@ -175,6 +175,14 @@ statements so that the new requirements are the only authoritative source.
   environment settings, the contender's pre-lock pending status and run
   ID, both policy denials, job conclusions, Pages deployment IDs and
   terminal statuses, and the served successor before production cutover.
+- Before permanently locking production legacy admission, record a read-only
+  Actions/Pages inventory, attempt-specific reconciliation for already-ended
+  jobs, and available evidence for jobs still admitted. In the fixture,
+  an already-ended unresolved legacy attempt must prevent the lock itself.
+  Separately introduce a new ambiguity after a successful preflight;
+  reconcile the post-lock delta and require v2 to remain closed until the
+  new attempt is accounted for. Neither fixture evidence nor preflight
+  substitutes for the production drain and denial below.
 - Separately gate production opening on the actual retained environment's
   lock/no-bypass attestation, terminal evidence for admitted legacy jobs and
   all their Pages deployments, and a pre-gate default-branch run's actual
