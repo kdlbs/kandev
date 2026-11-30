@@ -117,30 +117,28 @@ statements so that the new requirements are the only authoritative source.
   must reject it with the version-gate reason and never activate it.
   Own `scripts/verify-sso-smoke-hosts.mjs`. It verifies a release-team
   signed manifest using a pinned trusted key, resolves the exact GitHub
-  release assets or protected workflow run/artifact and verifies their
+  published Stable assets, verifies signed tags and peeled commits, and checks their
   source identity, archive checksums, extracted executable digests and
   expected launcher stamps as specified in the deployment design.
   Require both archives and extracted binaries to pass byte verification
   before launching either. The verifier extracts to private staging and
   writes `v2/kandev`, `pre-v2/kandev` and `host-evidence.json` there.
   Smoke uses those files and records their genuine raw `vX.Y.Z` stamps.
-  Reject an unbound correctly stamped executable, wrong asset/run ID,
-  archive or executable mismatch, or invalid signature before launch.
-  In a staged-asset fixture, use a real distinct dispatch and built
-  commit. Verify dispatch ref/head, run ID and attempt against provider
-  metadata and check the approved run's artifact-to-built-ref/commit
-  evidence. Compare the launcher stamp to the built commit, never the
-  dispatch head. Mismatches on either side fail before either launcher
-  runs. Verify the independently approved first v2 Stable asset or its
-  exact staged candidate and highest supported pre-v2 Stable predecessor.
-  Reject both too-low and too-high manifest minima even if version
+  Reject unbound executables, wrong asset identity, archive or executable
+  mismatch, or invalid signature before launch. Qualify only after the
+  first v2 Stable host ships. Use that actual asset and the independently
+  pinned highest supported pre-v2 Stable predecessor. Reject a staged
+  host or differing published bytes under the same version and commit.
+  Changed published bytes require fresh smoke and approval from the actual
+  asset. Reject both too-low and too-high manifest minima even if version
   bracketing alone would pass.
 - Smoke that same candidate against a dedicated Authentik application before
   any public release or registry entry. Record the archive SHA-256, staged
   artifact ID, plugin repository, exact destination tag, tag commit,
   manifest version, both host provenance receipts, observed digests/raw
   stamps and outcomes. Approve that bound record and publish the immutable
-  release only at that destination. After release,
+  release only at that protected destination. After release, verify the
+  immutable tag, peeled commit and archive digest, then
   review and merge its exact tag and SHA-256 as `approved_release_tag` and
   `approved_package_sha256` in `plugins.yaml`.
 - The common registry builder requires this pair for the official OIDC ID and

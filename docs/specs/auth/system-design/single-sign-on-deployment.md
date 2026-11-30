@@ -171,19 +171,19 @@ stamped pre-v2 host, then smoke the same bytes with a dedicated Authentik app.
 A trusted host verifier resolves both inputs before either executable runs.
 The maintainer-approved manifest pins the first v2 Stable version and
 the highest supported pre-v2 predecessor, not arbitrary hosts bracketing
-the archive's declared minimum. Pin the actual Stable assets or, for
-the first v2 release, the protected staging run/artifact.
+the archive's declared minimum. Use only the published Stable release
+assets for approval; a staged host or a release-shaped local build is not
+admissible. Publish the first v2 host release before qualifying the plugin.
 Authenticate the manifest with a pinned release-team signing key kept
-outside the smoke inputs. Verify the signed source tag for Stable assets
-and the repository, approved workflow, dispatch ref/head SHA, run ID and
-attempt for staging runs. Independently verify release-workflow evidence
-mapping that exact run/attempt and artifact to the built release ref and
-commit, which may differ from the dispatch head. Verify the launcher
-commit against the built commit. Retrieve the exact archives, verify both digests, and
-extract both executables to a private smoke directory. Check their hashes
-and exact expected raw launcher stamps from the signed manifest. A signed
-tag alone is not byte provenance. Do not accept caller-supplied launchers
-or unsigned receipts. Use only those verified files for smoke.
+outside the smoke inputs. Pin each published asset's immutable identity
+and archive digest, verify its signed source tag and peeled commit, and
+retrieve those exact assets from the approved repository. Verify both
+archive and executable digests before running either launcher. Check
+the raw launcher stamps against the signed manifest. A signed tag alone
+is not byte provenance. Do not accept caller-supplied launchers or
+unsigned receipts. A rebuilt asset at the same version and commit is
+not interchangeable; any published asset change requires fresh smoke
+and approval against the actual published bytes.
 Require the normalized `min_kandev_version` to equal the independently
 approved first v2 Stable version exactly. Test that release and its
 supported predecessor at install; reject candidates setting a different
@@ -195,6 +195,12 @@ destination tag, tag commit and package version. Before upload, resolve
 the destination tag and require the same commit, and match the archive's
 manifest version to the approved package version and normalized tag.
 An approval is not portable to a different tag at the same commit.
+Before the tag exists, enforce repository rules that prevent destination
+tag update and deletion, with no bypass for publication actors. Require
+those rules throughout draft upload and finalization. Re-resolve the tag
+before finalizing and abort if it is missing, moved or unprotected; never
+create or repair the tag from the publisher. Verify the publicly immutable
+release's exact tag, peeled commit and archive digest before any listing.
 The adapter still refuses operation without v2 metadata.
 
 Replace the template's rebuild-on-release job. Every tag, manual dispatch and

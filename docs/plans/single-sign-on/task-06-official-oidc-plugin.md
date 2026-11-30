@@ -93,6 +93,15 @@ release and documentation belong to Task 07.
   normalized version and the verified archive manifest must match approval.
   Both triggers reject with zero uploads when an otherwise valid approval
   is supplied for a different destination tag at the same commit.
+  Both triggers also reject evidence from a staged host or a same-version,
+  same-commit published host whose bytes differ from the tested asset.
+  Require tag rules blocking update/deletion without publisher bypass
+  before upload and through finalization. In the disposable fixture, test
+  that normal tag movement is denied. Separately simulate loss of the
+  protection and tag deletion or movement after draft upload; both triggers
+  must abort before publication. Re-read the exact tag before finalization,
+  never silently recreate it, and verify the immutable result's tag,
+  peeled commit and asset digest before handing off to the registry.
 
 ## Verification
 
