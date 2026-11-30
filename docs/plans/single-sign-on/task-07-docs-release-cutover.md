@@ -173,9 +173,13 @@ statements so that the new requirements are the only authoritative source.
   create remotely but withholds the response. End the runner attempt with
   the remote result unresolved. Prove v2 cannot open during legacy drain
   and a v2 successor sends no create despite receiving the queue slot.
-  Recover the correlated deployment ID and wait for authoritative terminal
-  status before proceeding. Missing IDs, failed lookup, timeout, job
-  cancellation and a deploy-only rerun do not clear the fence.
+  Present an earlier successful lookup for the same Git SHA and a different
+  artifact, including a full rerun. It must not clear either fence. Resume
+  only with attempt-specific evidence accepted by the real recovery path.
+  A controlled fault seam may exercise the unresolved state but cannot
+  invent a provider handle or substitute for GitHub Support evidence.
+  Missing legacy Actions history, failed lookup, timeout, cancellation
+  and a deploy-only rerun do not clear the fence.
 - Exercise a previously served A, now replaced by B that fails archive
   verification or removed while an unrelated package fails verification.
   Invalid PRs fail; the trusted deploy path publishes a validated successor
@@ -196,6 +200,18 @@ statements so that the new requirements are the only authoritative source.
   Verify stale journal writes cannot reserve or resolve an intent and that
   the committed receipt binds the actual upload and Pages deployment to
   both snapshot digests across runs and reruns.
+- Interrupt v2 after the remote create succeeds but before receipt commit.
+  Expire or remove the uploaded artifact; reconcile from attempt-specific
+  evidence and the snapshots in the original pending journal entry. Verify
+  an ordinary all-failed build preserves the recovered catalog and a
+  mandatory withdrawal still publishes without the withdrawn row.
+- Rehearse manual Pages recovery with an admitted v2 job and an unresolved
+  create. Closing admission is insufficient: neither manual mutation nor
+  baseline invalidation may proceed until jobs end and creates reconcile.
+  Then invalidate the baseline under exclusive recovery ownership before
+  manual mutation, wait for its terminal result, and reopen. Verify a late
+  old receipt cannot restore that baseline and a normal run uses the new
+  verified receipt or publishes without retention.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 

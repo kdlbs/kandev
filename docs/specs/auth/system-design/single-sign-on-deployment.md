@@ -208,12 +208,11 @@ Inventory legacy attempts from the Actions job history for the drain,
 including any already-ended attempt with an unresolved Pages request.
 Account for each admitted attempt with authoritative evidence that it did
 not create a deployment or with all correlated Pages deployment IDs and
-terminal statuses. If the create acknowledgement was lost, reconcile via
-GitHub using the run, attempt, build SHA and artifact identity. Use a SHA
-status lookup only when it uniquely identifies the submission. A missing
-log ID, missing lookup result, or failed/cancelled job does not prove no
-creation. If the API cannot establish the outcome, require confirmation
-from GitHub support; keep v2 closed until then.
+terminal statuses. Missing logs or retained Actions history, a missing
+lookup result, and failed/cancelled jobs do not establish non-creation.
+Resolve gaps with attempt-specific GitHub Support evidence or keep v2
+closed. A SHA and `succeed` status do not identify a create attempt:
+reruns and independent runs of the same SHA may submit different uploads.
 
 In the cutover rehearsal, observe a named legacy run pending behind an
 admitted job before applying the lock. Keep v2 closed while the holder
@@ -261,28 +260,46 @@ procedure; PRs, build jobs and legacy workflows cannot write it. Preserve
 the latest committed catalog and allowlist bytes with their receipt on
 that branch so an Actions artifact expiring does not erase the baseline.
 No other Pages writer or source-mode change is allowed while using the
-journal. Maintainer recovery that changes Pages outside the lane must
-close the lane and invalidate the baseline before it can reopen.
+journal. For out-of-band recovery, first lock v2 admission, wait for every
+admitted publisher job to end, and reconcile all outstanding creates to
+authoritative outcomes. Only then may a maintainer take exclusive recovery
+ownership in the journal and invalidate the prior baseline by compare-and-set
+before making any Pages change. Reconcile any recovery deployment to a
+terminal result and end recovery ownership before reopening admission. The
+first ordinary run uses a new verified receipt or the no-retention path.
+A late receipt for the prior journal head cannot restore the invalidated
+baseline.
 
-Before the Pages create call, atomically append an unresolved intent
-with the run/attempt, build SHA, artifact ID, and index and allowlist
-digests. Check the journal head with a non-force compare-and-set; a
-receipt from another run must not be superseded by a stale writer.
-Submit only the named verified artifact and record the Pages deployment ID
-when acknowledged. Resolve the intent only with authoritative evidence of
-no creation or a correlated terminal Pages result, using the same
-reconciliation rules as the legacy drain. Do not send a second create
-while any intent is unresolved, even if GitHub Actions released its queue
-slot. A lost acknowledgement or crash may require maintainer
-reconciliation; never clear the fence based on a timeout or cancellation.
+Use one v2 submitter, which owns the Pages create POST for the exact
+verified Actions artifact ID. Before sending, atomically append an unresolved
+intent with run/attempt, build SHA, artifact ID, and durable copies of the
+exact index and allowlist, plus their digests. The journal head is a non-force
+compare-and-set fence: no stale writer may reserve or resolve an intent.
+On Pages-confirmed success, atomically promote those saved bytes into the
+committed receipt as part of resolving the intent. Do not depend on the
+Actions artifact still existing during recovery.
+
+The response to that exact request must supply attempt-specific evidence,
+not merely a commit SHA. Use a provider-supported submission handle only
+if GitHub documents or confirms that it distinguishes same-SHA submissions
+and ties the status to the artifact sent. Do not assume an arbitrary
+`pages_build_version` is such a handle. Without that contract, a create
+whose outcome cannot be tied to the attempt is a maintainer incident:
+require GitHub Support confirmation of non-creation or authoritative
+attempt-specific deployment identity and terminal outcome. Never
+automatically resolve an ambiguous create using SHA/status, and never
+send another create while an intent is unresolved, even after the Actions
+queue slot is released. Timeout, cancellation, and unknown outcomes keep
+the fence closed.
 
 The current logical deployment is the journal's last Pages-confirmed
 success, not the newest successful notification by timestamp. It is a
 valid baseline only under exclusive publication, with no unresolved
 later intent and proof that any later resolved outcome left it in place.
 A recorded success binds its Pages deployment ID to the exact submitted
-artifact and both snapshot digests. Recheck `GET /repos/{owner}/{repo}/pages/deployments/{id}`
-for the exact ID and verify the stored bytes before using the baseline.
+artifact and both snapshot digests. Check the terminal provider result
+using the same attempt-specific evidence rule and verify the stored bytes
+before using the baseline.
 Immediately before the next create, recheck
 the journal head alongside the allowlist and reserve the next intent on
 that head. Historical receipts, cached public responses, generic Actions
