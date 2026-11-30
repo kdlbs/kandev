@@ -196,7 +196,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 				for _, phrase := range []string{
 					"For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now",
 					"No ASCII/SVG/HTML/separate app",
-					"discover schema/examples",
+					"discover schema.",
 					"Workspace-relative",
 					"Label series with units",
 					"Otherwise prose or small Markdown tables",
@@ -206,7 +206,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 				}
 				for _, recipe := range []string{inlineRecipe, csvRecipe, metricsRecipe} {
 					assert.NotContains(t, richOutputLine, recipe,
-						"task context should obtain rich-output schemas and examples through discovery")
+						"task context should obtain rich-output schemas through discovery")
 				}
 				return
 			}
