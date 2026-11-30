@@ -15,7 +15,6 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-006.4
   - AC-AUTH-SINGLE-SIGN-ON-006.5
   - AC-AUTH-SINGLE-SIGN-ON-006.7
-  - AC-AUTH-SINGLE-SIGN-ON-006.8
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
   - ../../specs/auth/system-design/single-sign-on-deployment.md
@@ -35,10 +34,10 @@ release and documentation belong to Task 07.
   `/create-kandev-plugin`.
 - Declare the `auth` capability, reserved internal adapter webhooks, and
   `min_kandev_version` at the first stamped release supporting assertion v2.
-- Replace template release rebuilds with a staged candidate and approved
-  exact-artifact promotion path. Tag and manual jobs request promotion
-  without direct publish credentials; only the broker can publish it.
-  Task 07 independently gates the registry on its centrally approved binding.
+- Replace template release rebuilds with candidate-only CI. Stage the exact
+  archive and its build evidence for Task 07; remove direct upload and
+  publish paths. Do not call or require the production release broker.
+  Task 07 owns tag/manual promotion wiring and all publication acceptance.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
   - Compare configured/discovered issuer and discovered authorization
@@ -79,63 +78,10 @@ release and documentation belong to Task 07.
     discovery pin independently, including cached discovery. Neither
     mismatch produces an authorization redirect or code exchange.
   - Missing v2 metadata on each flow; no IdP exchange or assertion.
-- Exercise both release triggers against a disposable publication target:
-  missing evidence, wrong digest, wrong artifact/commit and unapproved
-  records refuse upload. With valid evidence, the uploaded bytes equal
-  the staged archive, without rebuilding, and the resulting release is
-  immutable. Test the promotion entry point used by both triggers.
-  For both triggers, absent, untrusted or mismatched host provenance or
-  smoke binding must also refuse upload, including a correctly stamped
-  launcher lacking verified byte provenance. Verify the signed host
-  manifest and both smoke-host receipts from Task 07 in the promotion gate.
-  Bind the plugin repository, exact destination tag and tag commit, and
-  package version. Resolve the destination tag before upload; its commit,
-  normalized version and the verified archive manifest must match approval.
-  Both triggers reject with zero uploads when an otherwise valid approval
-  is supplied for a different destination tag at the same commit.
-  On both triggers, verify live Stable host-release and asset bindings
-  before upload and before finalization, not just signed receipts.
-  Qualify asset A, then replace it at the same version/commit, withdraw
-  the release, or change it to prerelease without changing the receipt.
-  Each blocks publication; unchanged A passes. Cover changes both before
-  upload and while the release is still draft. Staged hosts never qualify.
-  For both triggers, hold finalization after the last host check and
-  attempt normal host withdrawal, reclassification and asset replacement
-  through the release authority. Assert they cannot overlap a successful
-  publish; if exclusive authority is unavailable, no draft becomes public.
-  Verify provider-enforced update/delete protection and a separate
-  creation rule for the tagger only. The publisher cannot administer or
-  bypass either rule. After the last client check, hold finalization and
-  attempt tag movement/deletion as the publisher; the provider refuses
-  both. Separately make the tag absent behind that barrier and require
-  the provider to refuse implicit creation at finalization with the
-  publisher identity; the draft never becomes public. Exercise both
-  triggers. This test keeps creation protection active; loss of the trusted
-  policy boundary requires provider-atomic ref validation or no publish.
-  For both triggers, verify the exact draft ID, approved tag and uploaded
-  archive bytes before finalizing by ID. Reject a different draft,
-  conflicting tag association or different archive bytes with no public
-  release. Hold one writer and exercise the other trigger and recovery;
-  neither can change the draft before provider-confirmed completion.
-  On the disposable GitHub target use the separate Administration-read
-  identity for the fresh effective-immutability check, including recovery.
-  Require positive publication under that split. Tag, manual and recovered
-  drafts with disabled or unreadable policy must stay private. Verify that
-  the policy hold lasts through confirmed finalization.
-- Journal each operation and writer epoch using compare-and-set. Drop
-  create, upload and finalize acknowledgements after provider receipt and
-  terminate the sender. Try tag, manual and recovery successors. None may
-  mutate while the old sender retains provider authority or its action
-  is unresolved. After fencing and authoritative reconciliation, resume
-  only the original IDs. Reject a same-digest asset with a different ID.
-  Separately prove authoritative terminal failure/non-creation and that
-  only then may a new mutation proceed. In both proofs discard the entire
-  provider response, including request ID. Use only the durable pre-send
-  intent and independently obtained provider evidence to recover the exact
-  IDs or prove terminal non-creation. A fault seam verifies blocking, not
-  the evidence source. No production release-admission change without that proof.
-  Verify the immutable result's tag, peeled commit and asset digest
-  before handing off to the registry.
+- Candidate CI stages the package and a receipt identifying its archive
+  digest, source commit and staged artifact ID. Verify that the receipt
+  matches the staged archive and that tag and manual runs cannot publish.
+  This check requires no broker, host release or live publication target.
 
 ## Verification
 
@@ -148,7 +94,7 @@ release and documentation belong to Task 07.
   test "$(git -C "$KANDEV_TOOLING_CHECKOUT" rev-parse HEAD)" = "$(cat .kandev-tooling-ref)" &&
   npm ci &&
   go test ./... &&
-  node --test scripts/promote-release.test.mjs &&
+  node --test scripts/stage-candidate.test.mjs &&
   make verify-package-host KANDEV_TOOLING="$KANDEV_TOOLING_CHECKOUT/apps/backend"
 )
 ```
@@ -162,8 +108,7 @@ pinned tooling, stages that archive, and never substitutes the local
 ## Files likely touched
 
 - The new `kdlbs/kandev-plugin-oidc` repository.
-- `.github/workflows/release.yml`, `scripts/promote-release.mjs` and its
-  tests in the plugin repository.
+- Candidate workflow and packaging tests in the plugin repository.
 
 ## Dependencies
 

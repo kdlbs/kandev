@@ -275,8 +275,12 @@ its clients request scoped operations but never receive a write token.
 The broker verifies short-lived GitHub Actions OIDC credentials for its
 own audience. Pin the issuer, caller repository IDs, protected refs,
 workflow paths and approved workflow revisions, and verify the exact run
-and attempt. For reusable workflows verify the caller and called
-workflow; pin both revisions. Reject replayed requests without repeating
+and attempt. Each privileged role runs in a distinct pinned reusable
+workflow restricted to its approved callers, with `id-token: write`
+only on the single admitted role job. Verify the called workflow ref
+and SHA as well as the caller's; bind the grant to the role, run,
+attempt and operation. A shared environment or sibling job in the same
+run cannot prove the role. Reject replayed requests without repeating
 provider mutations. Use separately authenticated release-operator
 identities with explicit manual and recovery grants for requests outside
 Actions. Journal the verified identity, never an asserted caller field.
@@ -294,14 +298,22 @@ with read-only requests to a broker operation limited to the required
 Git action; do not give their runners general repository-write tokens.
 Policy and credential administrators remain the trusted boundary.
 
+All broker mutations use the protected authority journal. Reserve the
+typed operation, exact target and input digest before sending; retain the
+verified caller, sender and credential epoch and the operation's required
+provider evidence until authoritative resolution and safe handoff.
+
 Before changing existing production release admission in either
 repository, rehearse on a disposable pair with the actual provider and
-production-equivalent credentials. Require exact provider correlation
-and authoritative terminal non-creation after total response loss,
-provider fencing of predecessor credentials, and successful replacement
-Stable publication, backfill and SDK paths through the broker. If any
-proof is unavailable, keep existing production release authority
-unchanged and plugin promotion closed.
+production-equivalent credentials. For Stable, backfill, SDK and plugin
+promotion, enumerate every distinct ambiguous mutation in the replacement
+path. Prove provider correlation after total response loss, authoritative
+terminal non-creation, predecessor fencing and successful completion.
+Reuse proof only where the provider guarantees the same operation and
+recovery semantics. Require maintainer authorization of this matrix
+before replacing any production workflows or credentials. If a path
+lacks proof, keep existing production release authority unchanged and
+plugin promotion closed.
 
 Once the preflight passes, close provider admission to historical
 workflow IDs with explicit write grants and prevent their re-enablement
@@ -424,85 +436,60 @@ poller skips pinned entries.
 
 #### Publication receipts and recovery
 
-Keep a publication journal on a dedicated protected registry-state Git
-branch, separate from the allowlist and the Pages artifact. Only the broker
-credential may write that ref. Its Pages operation permits only journal
-transitions against the expected head and verified publisher run or
-recovery epoch; it grants neither other ref writes nor release mutations.
-The submitter has `contents: read` and job-scoped Pages write access.
-PRs, build jobs and legacy workflows cannot call the journal operation.
-Preserve the latest committed catalog and allowlist bytes with their receipt
-on that branch so an Actions artifact expiring does not erase the baseline.
-No other Pages writer or source-mode change is allowed while using the
-journal. For out-of-band recovery, first lock v2 admission and apply the
-sender fence below to every admitted publisher. Only then may a maintainer
-take exclusive recovery
-ownership in the journal and invalidate the prior baseline by compare-and-set
-before making any Pages change. Any recovery create uses the same journal
-protocol as the ordinary publisher, with the recovery epoch and exact
-artifact bound to the intent before the POST. End recovery ownership by
-compare-and-set only after applying the same sender fence and reconciling
-any recovery request. The first ordinary run uses a new verified receipt or
-the no-retention path.
-A late receipt for the prior journal head cannot restore the invalidated
-baseline.
+Keep a durable CAS journal separate from the approval source and Pages
+artifact. Its service has no GitHub write credential. Only the verified
+publisher job or authorized recovery role may request typed transitions,
+never raw writes or caller-supplied identities or verdicts. The submitter
+has `contents: read` and bounded, job-scoped Pages write access.
+CAS checks the expected head, owner and intent. Preserve both snapshots
+and their receipt after Actions artifacts expire.
 
-Every v2 create, ordinary or recovery, has exactly one tracked submitter
-job with a bounded lifetime and job-scoped Pages write access. Before
-sending the POST, atomically append an unresolved intent with the sender's
-job/run/attempt, build SHA, exact verified artifact ID, and durable index
-and allowlist bytes and digests. The journal head is a non-force
-compare-and-set fence: no stale writer may reserve or resolve an intent.
+- Reserve before POST: record one bounded submitter's verified job, run,
+  attempt, build SHA and recovery epoch if applicable. Resolve the exact
+  immutable artifact for that run/attempt, check the approval binding,
+  and store the index and allowlist bytes and digests from that artifact.
+- Acknowledge: verify the handle belongs to this exact submission and
+  artifact. Persist it by CAS on that intent before polling. If the write
+  is uncertain, reread the intent. A matching durable handle permits
+  lookup; only the same authorized submitter holding the exact response
+  may retry persisting it against the unchanged intent and expected head.
+  Stop on conflicts. If evidence cannot be saved, leave the intent
+  unresolved and use the lost-response procedure, without another POST.
+- Resolve: independently verify the exact request's provider evidence
+  and terminal result. Only success atomically promotes the stored
+  snapshots to the receipt, without needing the original artifact.
+  Missing or mismatched proof leaves the intent unresolved.
+- Recovery: lock admission, fence every admitted publisher and reconcile
+  its requests before taking exclusive recovery ownership. CAS-invalidate
+  the baseline before any manual change. Recovery creates use the same
+  transitions; fence the recovery sender and reconcile its requests
+  before ending ownership by CAS and reopening. The next run needs a new
+  verified receipt or the no-retention path. A late receipt cannot restore
+  an invalidated baseline. No other Pages writer or source-mode change
+  is allowed while using the journal.
 
-Before handing off to any successor, accepting non-creation, starting
-manual recovery, or reopening the lane, verify that each predecessor can
-no longer send to Pages: verify job termination and provider credential
-expiry or invalidation, or independently revoke its provider write access.
-Then reconcile every request that may have been sent using attempt-specific
-evidence. Keep the sender identity in the journal even after recording a
-terminal outcome, until handoff is safe. Queue release, job conclusion
-alone, an observation of non-creation, timeout, and journal CAS do not
-establish the provider fence.
+Before accepting non-creation, changing owners or reopening, prove job
+termination and provider credential expiry or invalidation, or revoke
+the predecessor's write authority independently. Then reconcile every
+possibly sent request. Retain sender identity even after a terminal
+result until handoff is safe. Job conclusion, queue release, a timeout,
+non-creation alone or CAS is not a provider fence.
 
-Persist the non-secret provider correlation evidence on that same intent
-by compare-and-set immediately after receiving the acknowledgement, before
-polling for status. On an uncertain acknowledgement write, reread the exact
-intent from the protected journal. A matching durable handle permits normal
-lookup. If no handle was written, only the same authorized submitter still
-holding the exact provider response may retry saving that identical handle
-against the unchanged pending intent and expected journal head. Stop on
-conflicting ownership, intent state, or handle. If exact evidence cannot
-be recovered durably, keep the intent unresolved and use the lost-response
-incident procedure. No branch submits another POST.
-On Pages-confirmed success, atomically promote the pending snapshot bytes
-into the committed receipt as part of resolving the intent. Do not depend
-on the Actions artifact still existing during recovery.
+Use a handle only if GitHub documents or confirms that it distinguishes
+same-SHA submissions and binds the exact artifact; do not assume
+`pages_build_version` does. For a lost response or uncorrelated create,
+require GitHub Support evidence of non-creation or attempt-specific
+deployment identity and terminal outcome. A SHA lookup, timeout,
+cancellation or unknown outcome never clears the fence. Do not send a
+new create while an intent remains unresolved.
 
-The response to that exact request must supply attempt-specific evidence,
-not merely a commit SHA. Use a provider-supported submission handle only
-if GitHub documents or confirms that it distinguishes same-SHA submissions
-and ties the status to the artifact sent. Do not assume an arbitrary
-`pages_build_version` is such a handle. Without that contract, a create
-whose outcome cannot be tied to the attempt is a maintainer incident:
-require GitHub Support confirmation of non-creation or authoritative
-attempt-specific deployment identity and terminal outcome. Never
-automatically resolve an ambiguous create using SHA/status, and never
-send another create while an intent is unresolved, even after the Actions
-queue slot is released. Timeout, cancellation, and unknown outcomes keep
-the fence closed.
-
-The current logical deployment is the journal's last Pages-confirmed
-success, not the newest successful notification by timestamp. It is a
-valid baseline only under exclusive publication, with no unresolved
-later intent and proof that any later resolved outcome left it in place.
-A recorded success binds its Pages deployment ID to the exact submitted
-artifact and both snapshot digests. Check the terminal provider result
-using the same attempt-specific evidence rule and verify the stored bytes
-before using the baseline.
-Immediately before the next create, recheck
-the journal head alongside the allowlist and reserve the next intent on
-that head. Historical receipts, cached public responses, generic Actions
-success and undelivered artifacts cannot establish the baseline.
+The baseline is the journal's last Pages-confirmed success under
+exclusive publication, with no unresolved later intent and proof that
+later resolved outcomes left it in place. The receipt binds deployment
+and artifact IDs to both snapshot digests. Verify the terminal provider
+result and stored bytes; recheck the journal head and allowlist before
+reserving the next create. Historical receipts, cached public responses,
+generic Actions success and undelivered artifacts cannot prove currency.
 
 Compare a verified baseline with current approval independently of package
 resolution. Remove a delisted or superseded binding even if its

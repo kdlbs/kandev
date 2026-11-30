@@ -119,14 +119,18 @@ statements so that the new requirements are the only authoritative source.
 
 ## Acceptance
 
-- Before changing production release permissions or disabling existing
-  production paths in either repository, rehearse on a disposable pair
-  with the production workflow and credential topology. Complete Stable
-  publication, backfill and SDK release via the replacement paths.
-  Prove provider fencing and Task 06's lost-response recovery/non-creation
-  using only pre-send intent and independent provider evidence. If any
-  proof is unavailable, leave existing production release authority
-  unchanged and keep plugin promotion closed.
+- Before replacing production release workflows or credentials, require
+  maintainer authorization and a completed matrix for the disposable
+  repository pair using the production workflow and credential topology.
+  For each distinct mutation across Stable preparation/publication,
+  backfill, SDK and plugin promotion, show successful completion, provider
+  fencing, exact correlation after total response loss and terminal
+  non-creation using only pre-send intent and independent provider
+  evidence. Include exact-head PR merge, signed tag creation, draft
+  creation, single- and multi-asset uploads, and finalization. Share a
+  proof only with documented provider-equivalent recovery semantics.
+  Omit one proof and verify the cutover refuses permission and workflow
+  replacement while legacy Stable, backfill and SDK paths remain usable.
 - In the cutover rehearsal, close legacy admission first; prove provider
   denial of historical full and partial reruns before token issuance.
   Verify nonpublisher jobs (including release prep, SDK and runtime-pin
@@ -138,16 +142,74 @@ statements so that the new requirements are the only authoritative source.
   host bindings while plugin finalization is unresolved. Record production
   admission policy, credential grants and drain evidence before opening.
   If provider enforcement or reconciliation is unavailable, do not open.
-- Exercise the broker with valid tag/manual/recovery, Stable and SDK
-  callers, then reject unapproved identities, retired workflow revisions,
-  replays, wrong run/attempt, disallowed operations and wrong destination.
-  Reject forged or mismatched promotion evidence even from an otherwise
-  authorized caller. For each negative, require no new provider mutation.
+- Rehearse authorized tag/manual/recovery, Stable and SDK requests using
+  production-shaped role jobs. In the same approved run and attempt,
+  deny npm-only, build and validation siblings even with otherwise valid
+  requests. Deny unapproved identities, retired caller or role revisions,
+  replays, wrong run/attempt, disallowed operations, wrong destinations
+  and forged or mismatched evidence. Require no provider mutation.
 - Verify the broker can read effective immutability on GitHub through the
   separate policy App with its real permissions. Verify neither that App
   nor the callers can mutate releases, and the release App cannot administer
-  policy. Record the policy administrator hold and exercise Task 06's
-  provider-backed recovery and fresh policy checks before opening.
+  policy. Record the policy administrator hold and pass the integration
+  checks below before opening production publication.
+- Exercise both release triggers against a disposable publication target:
+  missing evidence, wrong digest, wrong artifact/commit and unapproved
+  records refuse upload. With valid evidence, the uploaded bytes equal
+  the staged archive, without rebuilding, and the resulting release is
+  immutable. Test the promotion entry point used by both triggers.
+  For both triggers, absent, untrusted or mismatched host provenance or
+  smoke binding must also refuse upload, including a correctly stamped
+  launcher lacking verified byte provenance. Verify the signed host
+  manifest and both smoke-host receipts in the broker's promotion gate.
+  Bind the plugin repository, exact destination tag and tag commit, and
+  package version. Resolve the destination tag before upload; its commit,
+  normalized version and the verified archive manifest must match approval.
+  Both triggers reject with zero uploads when an otherwise valid approval
+  is supplied for a different destination tag at the same commit.
+  On both triggers, verify live Stable host-release and asset bindings
+  before upload and before finalization, not just signed receipts.
+  Qualify asset A, then replace it at the same version/commit, withdraw
+  the release, or change it to prerelease without changing the receipt.
+  Each blocks publication; unchanged A passes. Cover changes both before
+  upload and while the release is still draft. Staged hosts never qualify.
+  For both triggers, hold finalization after the last host check and
+  attempt normal host withdrawal, reclassification and asset replacement
+  through the release authority. Assert they cannot overlap a successful
+  publish; if exclusive authority is unavailable, no draft becomes public.
+  Verify provider-enforced update/delete protection and a separate
+  creation rule for the tagger only. The publisher cannot administer or
+  bypass either rule. After the last client check, hold finalization and
+  attempt tag movement/deletion as the publisher; the provider refuses
+  both. Separately make the tag absent behind that barrier and require
+  the provider to refuse implicit creation at finalization with the
+  publisher identity; the draft never becomes public. Exercise both
+  triggers. This test keeps creation protection active; loss of the trusted
+  policy boundary requires provider-atomic ref validation or no publish.
+  For both triggers, verify the exact draft ID, approved tag and uploaded
+  archive bytes before finalizing by ID. Reject a different draft,
+  conflicting tag association or different archive bytes with no public
+  release. Hold one writer and exercise the other trigger and recovery;
+  neither can change the draft before provider-confirmed completion.
+  On the disposable GitHub target use the separate Administration-read
+  identity for the fresh effective-immutability check, including recovery.
+  Require positive publication under that split. Tag, manual and recovered
+  drafts with disabled or unreadable policy must stay private. Verify that
+  the policy hold lasts through confirmed finalization.
+- Journal each operation and writer epoch using compare-and-set. Drop
+  create, upload and finalize acknowledgements after provider receipt and
+  terminate the sender. Try tag, manual and recovery successors. None may
+  mutate while the old sender retains provider authority or its action
+  is unresolved. After fencing and authoritative reconciliation, resume
+  only the original IDs. Reject a same-digest asset with a different ID.
+  Separately prove authoritative terminal failure/non-creation and that
+  only then may a new mutation proceed. In both proofs discard the entire
+  provider response, including request ID. Use only the durable pre-send
+  intent and independently obtained provider evidence to recover the exact
+  IDs or prove terminal non-creation. A fault seam verifies blocking, not
+  the evidence source. No production release-admission change without that proof.
+  Verify the immutable result's tag, peeled commit and asset digest
+  before handing off to the registry.
 - Before publication, complete sign-in and verify callback URI and label
   on a stamped v2 host using the candidate archive. The stamped pre-v2 host
   must reject it with the version-gate reason and never activate it.
@@ -302,11 +364,13 @@ statements so that the new requirements are the only authoritative source.
   Verify stale journal writes cannot reserve or resolve an intent and that
   the committed receipt binds the actual upload and Pages deployment to
   both snapshot digests across runs and reruns.
-- Use the production-shaped broker and Pages credentials in that
-  rehearsal. The publisher journals and deploys with `contents: read`;
-  the authorized recovery identity uses the same scoped journal
-  operation. Neither can mutate releases or write another ref through it.
-  Reject stale CAS and requests from PR, build and legacy identities.
+- Use the production-shaped Pages job and separate journal service.
+  Journal and deploy with `contents: read`; prove the journal has neither
+  GitHub write credentials nor access to the release App. With the
+  authorized role and current CAS head, try to substitute another run,
+  attempt, artifact, snapshot or deployment handle, or resolve before
+  provider confirmation. Require unchanged state. Reject stale CAS,
+  raw writes, other refs, release mutations and PR/build/legacy identities.
 - Interrupt v2 after the acknowledged create's correlation evidence is saved
   to the unresolved journal entry but before a terminal receipt is written.
   Let the remote deployment succeed and expire or remove the upload.
@@ -358,6 +422,8 @@ set -e -o pipefail
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node --test plugin-registry/*.test.mjs
+: "${OIDC_REPO:?Checkout of kdlbs/kandev-plugin-oidc}"
+(cd "$OIDC_REPO" && node --test scripts/promote-release.test.mjs)
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
 : "${SSO_HOST_MANIFEST:?Path to the release-team signed smoke-host manifest}"
 : "${TMPDIR:?Set TMPDIR to the verified cache-drive temp directory}"
@@ -407,6 +473,8 @@ git diff --check -- docs
   registry workflow/publication contract tests.
 - `.github/workflows/release.yml`, `scripts/release/`, provider credential
   policy and the cross-repository authority acceptance tests.
+- Plugin repository tag/manual promotion workflows and integration tests
+  against the broker. Candidate production remains in Task 06.
 
 ## Dependencies
 

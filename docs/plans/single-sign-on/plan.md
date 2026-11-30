@@ -58,8 +58,8 @@ package.
 | 04 | `auth`, Account security UI | `POST /identities/links`, the link intent and session check, identity routes, and `SetInitialPassword`. |
 | 05 | `auth`, setup wizard | Shared transactional setup with a monotonic marker; default-org bootstrap; setup offer filter and outcome. |
 | 03 | `auth`, login, invite, settings pages, config catalog | Persist and enforce local-login mode; protect recovery authority in the shared mutation boundary. |
-| 06 | `kdlbs/kandev-plugin-oidc` | OIDC adapter, immutable release candidate and evidence-gated promotion workflow. |
-| 07 | Host release tooling, public docs and curated registry | Fence host release writers before plugin promotion; run installed-archive smoke, publish and reconcile the catalog. |
+| 06 | `kdlbs/kandev-plugin-oidc` | OIDC adapter and staged release candidate; no publication dependency. |
+| 07 | Host and plugin release tooling, public docs and curated registry | Prove broker and legacy writer cutover, smoke and promote the staged archive, and reconcile the catalog. |
 
 Use one shared mutation guard for the rare database writes that change auth
 invariants, and an in-memory attempt table for expiry and callback ownership.
@@ -206,7 +206,7 @@ message and Back action after opening a previously issued invite.
 | 005.* | `internal/auth/service_setup_test.go` (migration, concurrent attempts, restart after identity loss), `sso-setup.spec.ts`, `mobile-sso-setup.spec.ts` |
 | 006.1-006.5, 006.7 | Plugin repo `go test ./...`, package verification, and Task 07 installed-artifact tests on compatible and pre-v2 hosts |
 | 006.6 | Task 07 manual Authentik run on a dedicated IdP application, recorded on #5570 |
-| 006.8 | Plugin promotion tests and Task 07 registry resolver, retention and workflow tests |
+| 006.8 | Task 07 broker/promotion integration and registry resolver, retention and workflow tests |
 
 ## E2E tests
 
