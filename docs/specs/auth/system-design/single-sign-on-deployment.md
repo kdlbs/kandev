@@ -75,9 +75,10 @@ declares `auth`, require approval of the exact candidate digest for that
 source revision. Under the short lifecycle guard that publishes admission,
 recheck the applicable approval and compare the expected active source epoch
 and installed package revision to current state. For poller updates, also
-require that the installed plugin is still active and opted in to automatic
-updates. Disable and opt-out writes take the same guard, even when neither
-revision changes. Commit only if all applicable checks pass.
+require that the installed plugin is active and effectively opted in: an
+explicit per-plugin override wins, otherwise use the current instance
+default. Disable and both auto-update setters take the same guard even
+when neither revision changes. Commit only if all applicable checks pass.
 For a new install, compare against the expected absence of an installed
 revision. No network I/O under this guard. Pause, removal, replacement and
 reapproval advance the source epoch without reuse, even for identical
@@ -119,10 +120,18 @@ Offline inspection uses the auth database from effective host configuration,
 not the newest backup or a client default. Connect read-only. For SQLite,
 open with `sqlite3 -readonly`; verify `PRAGMA database_list` names the expected
 canonical file as `main` before checking its marker in the same connection.
-For PostgreSQL, verify the server target and connect to the configured
-database. Run the PostgreSQL query below in a read-only transaction via
-`psql -X -v ON_ERROR_STOP=1`, passing `auth_database` and `auth_schema` from
-that configuration as psql variables. Feed the query via stdin or a file.
+For PostgreSQL, resolve the target with Kandev's actual connection settings:
+server, database, login role and session defaults, including any `PGOPTIONS`
+used by the service. Before upgrade, open that connection read-only and
+record `current_database()`, `session_user`, `current_user` and
+`current_schema()` with the protected snapshot. The last value is the first
+usable schema on Kandev's effective `search_path`, not a config key. Do not
+record credentials. For diagnosis, use the same connection settings without
+overriding role or search path. Verify the server target independently and
+pass those recorded values as `auth_database`, `auth_user`, `auth_role` and
+`auth_schema` to `psql -X -v ON_ERROR_STOP=1`. Run the query via stdin or a
+file in a read-only transaction. Do not infer absence if the original
+application target or schema cannot be established.
 
 ```sql
 -- SQLite (sqlite3 -readonly)
@@ -130,10 +139,11 @@ SELECT EXISTS (SELECT 1 FROM main.sqlite_schema
   WHERE type = 'table' AND name = 'auth_sso_v2_cutover_completed');
 -- PostgreSQL
 SELECT CASE
-  WHEN current_database()::text <> :'auth_database' OR NOT EXISTS (
-    SELECT 1 FROM pg_catalog.pg_namespace
-    WHERE nspname = :'auth_schema' AND pg_catalog.has_schema_privilege(oid, 'USAGE')
-  ) THEN 'unknown'
+  WHEN current_database()::text IS DISTINCT FROM :'auth_database'
+    OR session_user::text IS DISTINCT FROM :'auth_user'
+    OR current_user::text IS DISTINCT FROM :'auth_role'
+    OR current_schema()::text IS DISTINCT FROM :'auth_schema'
+  THEN 'unknown'
   WHEN EXISTS (
     SELECT 1 FROM pg_catalog.pg_tables
     WHERE schemaname = :'auth_schema' AND tablename = 'auth_sso_v2_cutover_completed'
@@ -181,20 +191,24 @@ the same current approval. A confirmed mismatch never qualifies for retention.
 
 ### Registry publication and withdrawal
 
-PR builds validate proposed pointers without deploy credentials. Direct,
-scheduled, star-refresh and release-poll runs use one Pages publication
-workflow and its existing serialization group. Deploy only from the
-protected default branch. Bind the exact staged artifact to the revision
-and digest of the curated allowlist used to build it. The revision is the
-last change to the allowlist on the default branch, not the tip of an
-unrelated commit. Include the workflow run ID and attempt in that binding.
-In the serialized deploy job, after environment approval and immediately
-before calling Pages, resolve the current allowlist
-revision and bytes from the protected branch, not the event SHA. Stop on a
-read error or mismatch. A deploy-only rerun must rebuild its artifact; it
-cannot republish the previous attempt's artifact. A queued or rerun A must
-never overwrite a B or withdrawal already deployed. Pin changes trigger
-rebuilds; the release poller skips pinned entries.
+Keep PR validation and non-default-branch builds out of the Pages publication
+group and give them no deploy credentials. Direct, scheduled, star-refresh
+and release-poll publications all use one protected-default-branch workflow
+lane with the existing `plugin-registry-pages` group and `queue: max`.
+Do not cancel active or replace pending publications. Serialize the full
+reconciliation, from reading the deployed catalog to completion of Pages
+deployment. After acquiring the slot, resolve the current allowlist from
+the protected branch, not the event SHA; each full run reconciles current
+state, even if it was triggered by an older revision.
+
+Bind the exact staged artifact to the allowlist digest and its last-change
+revision on the default branch, plus the workflow run ID and attempt.
+Recheck the current allowlist revision and bytes after environment approval
+and immediately before calling Pages. Stop on a read error or mismatch.
+A deploy-only rerun cannot publish an earlier attempt's artifact; rerun the
+full workflow to reconcile again. A queued or rerun A cannot overwrite B
+or a withdrawal already deployed. Pin changes trigger rebuilds; the release
+poller skips pinned entries.
 
 Record the allowlist snapshot alongside the deployed catalog. Default-branch
 reconciliation derives withdrawals by comparing it with current approval,

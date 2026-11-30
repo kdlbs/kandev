@@ -271,6 +271,10 @@ session without resetting the revision and advance it when invalidating
 the current predecessor. Canonical logout emits no cookie tombstone that
 could arrive after a winning issuance.
 
+An ordinary login attempt is not retired or re-admitted by another
+credential issuer or by revocation. Its original snapshot still decides
+whether it can mint a session at callback commit.
+
 Retain the revision independently of live sessions. The binding has a
 server-verifiable lifetime; retain its last revision until that binding
 expires, reject expired bindings at commit, and initialize the record only
@@ -307,10 +311,12 @@ commits. Do not replace bindings while a request can still use them.
 Use one exact method/path/canonical-origin classifier in the liveness-only
 bootstrap listener and application auth/persistence middleware. Exact
 browser start/callback paths get standalone localized 503 retry feedback
-while startup is held or storage verification fails, without SPA boot,
-plugin dispatch, session mutation or raw errors. Their browser-cookie
-lookup is read-only and never falls back to PATs. Nearby APIs, non-browser
-paths and link POST retain typed JSON errors and existing credential rules.
+while startup is held, the application required-store gate is degraded,
+or browser credential storage verification fails. No SPA boot, plugin
+dispatch, session mutation or raw errors. The required-store gate still
+runs before credential lookup. Exact browser routes use read-only cookie
+lookup with no PAT fallback; other requests retain their normal credential
+rules and typed JSON errors.
 Removed and obsolete callbacks stay in the host namespace.
 
 ## Provider policy

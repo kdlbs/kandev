@@ -81,19 +81,23 @@ localized 503 HTML instead. Automatic email linking is removed.
   - Provider removal or key change, restart, and independent credential and
     persistence errors without identity or session writes.
   - `TestSSOBrowserStorageUnavailable` runs the same route matrix on the
-    held bootstrap listener and application. Exercise direct canonical
-    HTTPS, trusted forwarded origin, untrusted forwarded scheme/host, wrong
-    method, origin or path, and link POST. Only exact canonical start and
-    callback return localized 503 HTML, without redirects or cookie
-    mutation. During bootstrap, `/health` succeeds, `/ready` fails and
-    neighboring APIs retain JSON.
-  - For the application, fail only the session-cookie lookup and send a
-    valid PAT alongside the cookie. Exact routes return the HTML 503 with
-    no PAT lookup, dispatch, or session write. An adjacent PAT-capable API
-    authenticates with the same credentials; without a usable PAT it
-    retains the typed JSON 503. Also cover custom/port-scoped cookies,
-    repeated cookie headers and tenant lookup failure on a touch-due
-    session. No session refresh on callback failure.
+    held bootstrap listener and the real application router with either a
+    degraded required-store gate or a cookie-lookup-only failure.
+    Exercise direct canonical HTTPS, trusted forwarded origin, untrusted
+    forwarded scheme/host, wrong method, origin or path, and link POST.
+    Only exact canonical start and callback return localized 503 HTML,
+    without redirects or cookie mutation. During bootstrap, `/health`
+    succeeds, `/ready` fails and neighboring APIs retain JSON.
+  - With only the required-store gate degraded, adjacent APIs and link
+    POST retain its `persistence_unavailable` JSON 503. Neither browser
+    routes nor those controls reach auth or dispatch, or mutate cookies.
+  - With required stores healthy, fail only the session-cookie lookup and
+    send a valid PAT alongside the cookie. Exact routes return the HTML
+    503 with no PAT lookup, dispatch or session write. An adjacent
+    PAT-capable API authenticates with the same credentials; without a
+    usable PAT it retains typed JSON 503. Also cover custom/port-scoped
+    cookies, repeated cookie headers and tenant lookup failure on a
+    touch-due session. No session refresh on callback failure.
   - Cross-provider subject, a v1 row resembling a v2 key, and an existing
     email in another tenant.
 - Desktop and phone E2E verify stale callback feedback while signed in and
@@ -121,7 +125,8 @@ Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
 (set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestSSOBrowserStorageUnavailable$' ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
-  (["TestSSOBrowserStorageUnavailable/Bootstrap","TestSSOBrowserStorageUnavailable/Application"] -
+  (["TestSSOBrowserStorageUnavailable/Bootstrap","TestSSOBrowserStorageUnavailable/RequiredStores",
+    "TestSSOBrowserStorageUnavailable/CookieLookup"] -
    $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run app/auth/login-page.test.tsx)
@@ -136,7 +141,7 @@ Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 - `apps/backend/internal/auth/{attempts.go,ratelimit.go,service_sso.go,state.go}`
   and tests
 - `apps/backend/internal/auth/store/` (v2 identity storage)
-- `apps/backend/internal/backendapp/{auth.go,boot_state.go,helpers.go,httpserver.go}`
+- `apps/backend/internal/backendapp/{auth.go,boot_state.go,helpers.go,httpserver.go,persistence_middleware.go}`
 - `apps/backend/cmd/plugin-fixture/` (auth provider and manifest)
 - `apps/web/src/auth-gate.tsx` and the host-owned auth outcome screen.
 - `apps/web/app/auth/login-page.tsx`, new `login-page.test.tsx`, and locale files

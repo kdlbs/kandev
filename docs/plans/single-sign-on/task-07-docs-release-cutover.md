@@ -42,8 +42,9 @@ statements so that the new requirements are the only authoritative source.
   - Trust migration for legacy flag overrides, installed bytes and sources.
   - Identify and keep a verified pre-upgrade DB/plugin snapshot outside
     automatic rotation. Publish the exact read-only SQLite/PostgreSQL
-    cutover queries from the deployment design, including how to select the
-    correct database/schema and distinguish absence from query failure.
+    cutover queries from the deployment design. Include the PostgreSQL
+    preflight with Kandev's effective login role/search path, and how
+    target/read failures differ from marker absence.
     Document separate mitigation for transaction failure, failure after
     commit, and binary downgrade. Task 02 exercises the same queries.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
@@ -82,13 +83,19 @@ statements so that the new requirements are the only authoritative source.
   fallback on confirmed mismatch, changed approval or delisting. A bad
   proposed pointer fails PR validation. Other plugins retain the ordinary
   latest-release resolver.
-- Use one serialized Pages workflow for direct runs and both reusable
-  callers (star refresh and release poll). Bind the artifact to the
-  allowlist revision, digest and run attempt. Immediately before deploy
-  compare with the live protected-branch allowlist and reject stale or
-  unreadable approval. Deploy-only reruns must rebuild, not reuse bytes.
-  Exercise A, then B or delisting, then delayed/rerun A for each path;
-  verify none can restore the old served record.
+- Use one protected publication lane with GitHub Actions `queue: max` for
+  direct, scheduled, star-refresh and release-poll runs. PR and non-default
+  validation cannot compete for its slot. Reconcile the current default
+  branch after admission to the queue, bind staged bytes to allowlist
+  revision, digest, run ID and attempt, and check those inputs before
+  Pages deploy. Exercise delayed A and deploy-only reruns after B or
+  delisting for all entry points; only a full rerun may build again.
+- On a disposable GitHub fixture with the production workflow topology,
+  hold the publication slot with A served, queue the withdrawal, then
+  enqueue a stale rerun and PR validation. Release the slot. Even with
+  replacement verification failing, confirm the withdrawal run completes
+  and the served successor excludes A without waiting for a schedule.
+  Verify PR validation never joined the publication queue.
 - Exercise a previously served A, now replaced by B that fails archive
   verification or removed while an unrelated package fails verification.
   Invalid PRs fail; the trusted deploy path publishes a validated successor

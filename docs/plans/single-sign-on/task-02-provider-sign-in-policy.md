@@ -77,9 +77,12 @@ same authority governs all privileged plugin admission and update sources.
   and before the next startup step, after restart, and after restore.
   Assert `not_committed` before commit and after rollback/restore,
   `committed` after commit even without readiness, and `unknown` on wrong
-  target or read failure. PostgreSQL also checks a missing schema on the
-  correct server/database. Capture the committed diagnostic before releasing
-  the post-commit startup barrier; repeat for the existing-marker path.
+  target or read failure. On PostgreSQL use the documented application
+  role/search-path preflight. Commit the marker in the app's nondefault
+  schema; test a missing schema and a wrong existing accessible schema on
+  the correct server/database, neither of which can report `not_committed`.
+  Capture the committed diagnostic before releasing the post-commit
+  startup barrier; repeat for the existing-marker path.
 - Verify independently unpinned fallback, mixed sources, pin removal, and
   the production startup boundary: liveness during resolution; diagnostic
   exit without app readiness for invalid values. With one initial legacy
@@ -92,7 +95,11 @@ same authority governs all privileged plugin admission and update sources.
   validation but before publish; separately change the installed revision
   before publish. In the poller also disable the plugin or opt it out of
   auto-update without changing its installed bytes, source or approval.
-  Assert no stale admission or worker start in every case.
+  After validation, change the instance default from true to false with a
+  nil override. Assert the admitted revision is unchanged and no candidate
+  worker starts. The same default flip with an explicit true override
+  must publish and start the candidate. In all other rejection cases,
+  likewise assert no stale admission or worker start.
 - Desktop/phone E2E approves a provider, checks its canonical URI from an
   alternate origin, denies a login, and disables/re-enables after reload.
   Check the flag and plugin settings' disabled or quarantined states.
@@ -137,6 +144,7 @@ set -e -o pipefail
    (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure",
      "RepeatStartup","ProtectedRestore","OfflineUnknownTarget"] |
     map(. as $case | ["TestPostgresSSOCutover/","TestSQLiteSSOCutover/"] | map(. + $case)) | flatten) +
+   ["TestPostgresSSOCutover/OfflineSchemaMismatch"] +
    (["MaskedInvalidFallback","ValidMixedSources","ActualPinRemoval",
      "InterruptedLegacyConfirmation","LivenessThenInvalidExit"] |
     map("TestSSOStartupAuthority/" + .)) - $passed | length == 0)
@@ -146,7 +154,9 @@ set -e -o pipefail
   ((["PausedAndReapprovedSource","ReplacedSource","ChangedInstalledRevision"] |
    map(. as $case | ["Sync","Poller"] | map("TestSSOAdmissionPublishGuard/" + . + "/" + $case)) |
    flatten) + ["TestSSOAdmissionPublishGuard/Poller/Disabled",
-               "TestSSOAdmissionPublishGuard/Poller/OptedOut"] - $passed | length == 0)
+               "TestSSOAdmissionPublishGuard/Poller/OptedOut",
+               "TestSSOAdmissionPublishGuard/Poller/InheritedDefaultOff",
+               "TestSSOAdmissionPublishGuard/Poller/ExplicitOptInWins"] - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/system/single-sign-on-settings.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-settings.spec.ts)

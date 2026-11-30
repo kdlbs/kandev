@@ -64,9 +64,12 @@ Security.
     During the IdP round trip, issue a password session on that binding,
     assert the revision advanced, then revoke it and assert no live
     predecessor. Deliver the delayed callback with the same binding and no
-    session cookie, not a revoked cookie. Assert no new cookie, session or
-    account. A fresh SSO start and callback in the same final browser state
-    succeeds. Run the case and control on both engines.
+    session cookie, not a revoked cookie. Assert the original attempt is
+    still current, reserves normally, and passes a valid adapter assertion
+    and current policy to the ownership decision. Reject on the stored
+    revision mismatch, not attempt deletion or an invalid credential.
+    Assert no new cookie, session or account. A fresh SSO start and
+    callback in the same final state succeeds. Run both on both engines.
   - An admitted invite loses without consumption or provisioning if SSO
     issues and expires first.
   - Same-host alias login and logout with a custom cookie name: neither
