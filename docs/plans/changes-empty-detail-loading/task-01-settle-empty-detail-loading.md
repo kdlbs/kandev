@@ -18,19 +18,20 @@ system_design:
 
 ## Summary
 
-When the current branch has no differences from its reference branch, the
-Changes panel replayed pending file-detail state over an empty file set and
-kept the toolbar spinner visible forever. Pending detail state now requires a
-non-empty file set, so the panel settles to its clean empty state as soon as
-complete empty membership arrives.
+When the current branch has no file differences from its reference branch, the
+Changes panel can miss the update that completes Git detail enrichment.
+Snapshot-level pending detail state also covers branch divergence counts, even
+when the file map is empty. The panel shows its clean empty state after complete
+membership arrives and keeps toolbar loading feedback while details remain
+pending. The refresh coordinator replays pending details after 60 seconds.
 
 ## In scope
 
-- `changes-panel-git-status.ts`: `hasPendingDetails` requires at least one
-  file before pending detail state contributes to the loading projection.
-- `git-status-refresh-coordinator.ts`: the replay guard requires the same
-  non-empty file set before pending detail state keeps replaying.
-- Regression tests for the empty-worktree pending-detail case.
+- `changes-panel-git-status.ts`: pending snapshot details keep the toolbar
+  loading state active with empty or non-empty file membership.
+- `git-status-refresh-coordinator.ts`: complete membership with pending details
+  schedules replay, regardless of the file count.
+- Regression tests for the empty-worktree toolbar state and detail replay.
 
 ## Out of scope
 
@@ -40,20 +41,21 @@ complete empty membership arrives.
 
 ## Acceptance
 
-- With a complete empty file-membership snapshot, pending detail state no
-  longer holds the toolbar loading indicator, and the panel shows its empty
-  state.
-- With a non-empty file set and pending details, the loading indicator
-  behaves exactly as before.
-- The web changes-panel-git-status tests pass.
+- With complete empty file membership, the panel shows its empty state while
+  pending details keep the toolbar loading indicator visible.
+- A replay of a pending empty file map can restore ready remote divergence
+  counts to the session store.
+- With a non-empty file set and pending details, the loading indicator behaves
+  as before.
+- The panel and refresh-coordinator regression tests pass.
 
 ## Verification
 
 Run the focused unit tests from the repository root:
 
 ```bash
-pnpm --dir apps/web test -- changes-panel-git-status
-pnpm --dir apps/web exec tsrs --noEmit --fast
+cd apps/web && pnpm exec vitest run components/task/changes-panel-git-status.test.ts hooks/domains/session/git-status-refresh-coordinator.test.ts
+cd apps/web && pnpm run typecheck
 ```
 
 ## Files Likely Touched
@@ -70,12 +72,14 @@ None.
 
 ## Results
 
-Implemented the empty-set settlement fix.
+Implemented empty-file detail replay recovery.
 
-- `hasPendingDetails` in both the panel projection and the refresh
-  coordinator now requires a non-empty file set, so pending detail state over
-  an empty membership snapshot no longer produces a perpetual loading
-  projection.
-- Updated the existing details-pending fixture to include a file and added a
-  regression for the empty-worktree pending-detail case.
-- Focused tests and the fast typecheck pass.
+- Pending snapshot details continue to drive the toolbar spinner with an empty
+  file map because branch divergence counts can still be unresolved.
+- The refresh coordinator replays a complete empty membership snapshot with
+  pending details. Its regression confirms that replay restores remote-ahead
+  counts.
+- The panel regression confirms that the empty body state appears while the
+  toolbar spinner remains active. Details-ready empty membership clears it.
+- `cd apps/web && pnpm exec vitest run components/task/changes-panel-git-status.test.ts hooks/domains/session/git-status-refresh-coordinator.test.ts` passed with 37 tests.
+- `cd apps/web && pnpm run typecheck` passed.

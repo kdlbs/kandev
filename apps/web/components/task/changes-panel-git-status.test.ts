@@ -236,15 +236,27 @@ describe("recoverable Git detail failures", () => {
 });
 
 describe("deriveChangesPanelGitStatus — empty worktree", () => {
-  it("settles a clean worktree whose pending detail has no files to enrich", () => {
+  it("keeps pending branch details visible when the worktree has no files", () => {
     const result = deriveChangesPanelGitStatus({
       gitStatus: status({ detail_state: "pending" }),
     });
 
-    expect(result.detailsPending).toBe(false);
+    expect(result.detailsPending).toBe(true);
     expect(result.loading).toBe(false);
     expect(result.membershipReady).toBe(true);
     expect(result.showEmpty).toBe(true);
+    expect(deriveChangesPanelToolbarStatus(result, false)).toBe("loading");
+  });
+
+  it("removes the toolbar loading state after empty worktree details are ready", () => {
+    const result = deriveChangesPanelGitStatus({
+      gitStatus: status({ detail_state: "ready" }),
+    });
+
+    expect(result.detailsPending).toBe(false);
+    expect(result.membershipReady).toBe(true);
+    expect(result.showEmpty).toBe(true);
+    expect(deriveChangesPanelToolbarStatus(result, false)).toBeNull();
   });
 });
 

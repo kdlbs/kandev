@@ -11,20 +11,21 @@ system_design:
 
 ## Overview
 
-When a task's current branch had no differences from its reference branch, the
-Changes panel kept showing the toolbar loading spinner indefinitely. The Git
-status snapshot carried `detail_state: pending` with an empty file set, and
-the loading projection and replay coordinator treated pending detail state as
-unconditionally unresolved. This package makes pending detail state require a
-non-empty file set so the panel settles to its clean empty state.
+When a task's current branch had no file differences from its reference branch,
+the Changes panel could keep showing its toolbar loading spinner if it missed
+the Git details update. Snapshot-level `detail_state: pending` also covers
+branch divergence counts, even when the file map is empty. The panel can show
+the empty state after complete file membership arrives while its toolbar keeps
+loading feedback until details settle. The refresh coordinator must replay
+pending details for empty file maps so it can recover a missed update.
 
 ## Technical approach
 
-Tighten `hasPendingDetails` in `changes-panel-git-status.ts` and the replay
-guard in `git-status-refresh-coordinator.ts`: pending detail state contributes
-to loading only when the snapshot contains at least one file. Non-empty
-pending-detail behavior is unchanged, matching criterion `.4`, and a complete
-empty membership settles to the existing empty state, matching criterion `.6`.
+Keep snapshot-level pending details in the toolbar projection. Keep the replay
+guard based on complete membership and `detail_state: pending`, regardless of
+file count. A complete empty membership shows the existing body empty state.
+The toolbar keeps its spinner while Git details remain pending. Replay restores
+the missed completed snapshot or marks details unavailable.
 
 ## Delivery order
 
@@ -32,11 +33,13 @@ empty membership settles to the existing empty state, matching criterion `.6`.
 
 ## Verification strategy
 
-- Add a regression for the empty-worktree pending-detail case asserting the
-  loading projection settles.
-- Run the focused changes-panel-git-status tests and the fast typecheck.
+- Add a panel regression for an empty worktree with pending details and its
+  toolbar loading state.
+- Add a refresh-coordinator regression for replaying pending details with an
+  empty file map and restoring remote divergence counts.
+- Run both focused tests and the fast typecheck.
 
 ## Verification results
 
-- `pnpm --dir apps/web test -- changes-panel-git-status` passed.
-- `pnpm --dir apps/web exec tsrs --noEmit --fast` passed.
+- `cd apps/web && pnpm exec vitest run components/task/changes-panel-git-status.test.ts hooks/domains/session/git-status-refresh-coordinator.test.ts` passed.
+- `cd apps/web && pnpm run typecheck` passed.

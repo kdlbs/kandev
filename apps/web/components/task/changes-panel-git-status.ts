@@ -44,13 +44,7 @@ function isCompleteMembership(status: GitStatusScope): boolean {
 
 function hasPendingDetails(status: GitStatusScope): boolean {
   const files = Object.values(status.files ?? {});
-  // An empty membership has nothing to enrich. A pending detail state for a
-  // clean worktree must settle immediately instead of keeping the toolbar in
-  // its loading state forever.
-  return (
-    files.length > 0 &&
-    (status.detail_state === "pending" || files.some((file) => file.diff_state === "pending"))
-  );
+  return status.detail_state === "pending" || files.some((file) => file.diff_state === "pending");
 }
 
 function hasUnavailableDetails(statuses: GitStatusScope[]): boolean {
