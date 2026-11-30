@@ -183,11 +183,15 @@ statements so that the new requirements are the only authoritative source.
   reconcile the post-lock delta and require v2 to remain closed until the
   new attempt is accounted for. Neither fixture evidence nor preflight
   substitutes for the production drain and denial below.
-- Separately gate production opening on the actual retained environment's
-  lock/no-bypass attestation, terminal evidence for admitted legacy jobs and
-  all their Pages deployments, and a pre-gate default-branch run's actual
-  environment-policy denial after the drain. Keep v2 closed if any evidence
-  is missing. Fixture denials do not satisfy the production gate.
+- Rehearse the production ordering separately from the historical-rerun
+  fixture. Retain the manually dispatchable pre-gate workflow on the
+  protected default branch under the permanent legacy lock. Model a
+  post-lock delta delayed beyond historical rerun eligibility, then
+  reconcile it and collect an actual policy denial from a fresh manual
+  dispatch without reopening legacy. Record the denial and terminal
+  evidence before replacing the workflow or opening v2. Apply the same
+  order in production; verify the lock/no-bypass setting and require
+  production denial evidence, not a fixture result.
 - Exercise lost Pages-create acknowledgement in the legacy drain and v2
   publication, with a disposable fixture or a fault seam that accepts the
   create remotely but withholds the response. End the runner attempt with

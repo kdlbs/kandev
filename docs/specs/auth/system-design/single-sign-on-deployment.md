@@ -245,14 +245,17 @@ pending run at the environment, then submit and verify a separate full
 historical rerun. Concurrency cancellation is not policy denial; an empty
 deployment list while a job is active is not terminal evidence.
 
-In production, keep v2 closed after the rehearsal. Record the retained
-legacy environment's policy and no-bypass setting, drain admitted jobs and
-reconcile their Pages deployments to terminal status. After the drain,
-require GitHub policy-denial evidence from a pre-gate default-branch run
-against that production environment. Unknown deployment status, a skipped
-job or concurrency cancellation does not satisfy the gate. Only then allow
-the protected default branch in v2 and start a full reconciliation.
-Never delete either environment or reopen the legacy environment on failure.
+In production, keep v2 closed and retain the runnable pre-gate workflow
+with manual dispatch on the protected default branch while the legacy
+environment stays locked. Record its environment policy and no-bypass
+setting. After the drain and delta reconciliation, dispatch a fresh run of
+that legacy workflow and durably record GitHub's policy denial against the
+production environment. Do not depend on the 30-day historical rerun
+window. Unknown deployment status, a skipped job, or concurrency
+cancellation does not count. Only after recording both the drain and
+denial may maintainers replace the legacy workflow on the default branch,
+allow that branch in v2, and start a full reconciliation. Never delete
+either environment or reopen the legacy environment on failure.
 
 Keep PR validation and non-default-branch builds out of the Pages publication
 group and give them no deploy credentials. Direct, scheduled, star-refresh
