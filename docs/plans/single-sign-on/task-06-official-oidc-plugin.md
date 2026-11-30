@@ -41,7 +41,8 @@ release and documentation belong to Task 07.
   Kandev registry on its centrally approved binding.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
-  - Discovery.
+  - Compare configured/discovered issuer and discovered authorization
+    endpoint against host pins on start and callback, before protocol use.
   - PKCE S256.
   - Nonce.
   - A bounded state store with single consumption.
@@ -74,6 +75,9 @@ release and documentation belong to Task 07.
   - Mismatched UserInfo `sub`.
   - Mixed-source email.
   - A full state store.
+  - With otherwise valid state and binding where applicable, change each
+    discovery pin independently, including cached discovery. Neither
+    mismatch produces an authorization redirect or code exchange.
   - Missing v2 metadata on each flow; no IdP exchange or assertion.
 - Exercise both release triggers against a disposable publication target:
   missing evidence, wrong digest, wrong artifact/commit and unapproved

@@ -122,8 +122,9 @@ Security.
   With no cookie-level conflict signal, change only the browser's saved
   identity and require public-only HTML, app-state and rejected protected
   hydration. Check this in the real browser, not only the render branch.
-  On desktop and phone, change only IndexedDB during a valid SSO login
-  attempt, keeping the binding cookie and ownership snapshot unchanged.
+  In `SSO-04 paired identity readback` on both viewports, change only
+  IndexedDB during a valid SSO login attempt, keeping the binding cookie
+  and ownership snapshot unchanged.
   Assert adapter completion, the host success redirect to `/`, and a
   committed session with its exact credential slot for that binding.
   Independently observe that the real return readback sends that exact
@@ -176,8 +177,22 @@ set -e -o pipefail
     - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run components/settings/account/linked-identities-card.test.tsx)
-(cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-link.spec.ts)
-(cd apps/web && pnpm e2e:run --project mobile-chrome -- tests/auth/mobile-sso-link.spec.ts)
+: "${TMPDIR:?Set TMPDIR to the verified cache-drive temp directory}"
+report=$(mktemp "$TMPDIR/sso-readback.XXXXXX.json")
+trap 'rm -f "$report"' EXIT
+export PLAYWRIGHT_JSON_OUTPUT_FILE="$report"
+for target in 'auth:sso-link.spec.ts' 'mobile-chrome:mobile-sso-link.spec.ts'; do
+  project=${target%%:*}
+  spec=${target#*:}
+  : > "$report"
+  (cd apps/web && pnpm e2e:run --project "$project" -- "tests/auth/$spec" --reporter=json)
+  jq -e --arg project "$project" '
+    [.suites[] | .. | objects | select(.title == "SSO-04 paired identity readback") |
+      .tests[]?] |
+    length == 1 and all(.[]; .projectName == $project and .status == "expected"
+      and .expectedStatus == "passed" and .results[-1].status == "passed")
+  ' "$report"
+done
 ```
 
 ## Files likely touched

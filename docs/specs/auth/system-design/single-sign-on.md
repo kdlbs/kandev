@@ -89,6 +89,11 @@ provider pair at `/api/v1/auth/sso/start/:pluginId/:providerId`. These
 namespaces are reserved even when the provider is absent or inactive.
 The host marks these dispatches with a reserved v2 version field that
 ordinary relay calls cannot supply.
+Both dispatches carry the approved issuer and authorization endpoint as
+reserved host metadata (`X-Kandev-Login-Issuer` and
+`X-Kandev-Login-Authorization-Endpoint`). Take both from the selected
+provider's admitted policy snapshot after its fence check, never from
+plugin configuration or client input. Strip both from all inbound relays.
 
 ### Login assertion v2 (`X-Kandev-Auth-Login`)
 
@@ -486,12 +491,17 @@ policy denial, and a domain denial all return `not_allowed`.
 
 The plugin uses the exact host-supplied canonical redirect URI for both
 authorization and code exchange. The settings projection shows that exact
-URI even when opened from a different origin. Discovery must match the
-approved issuer and authorization endpoint. No independent plugin base URL.
+URI even when opened from a different origin. Before issuing a redirect or
+redeeming a code, the adapter compares the configured issuer and discovery
+issuer to the host issuer pin and the discovered authorization endpoint
+to the host endpoint pin. A cached discovery document must pass the same
+checks against the current dispatch; fail closed on any mismatch. The host
+still validates the redirect and final assertion. No independent plugin
+base URL.
 Declare `min_kandev_version` at the first stamped host release that
 supports v2. Unknown and development stamps do not prove install
 compatibility; the adapter independently refuses both flows without
-host-supplied v2 version, binding, state and canonical redirect metadata.
+host-supplied v2 version, binding, state, redirect URI and both approved pins.
 The [release gate](single-sign-on-deployment.md#artifact-promotion) governs
 publication of the exact tested archive.
 
