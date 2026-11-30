@@ -450,8 +450,8 @@ exact-head verification/queue work externally pending, not complete, until pendi
 checks are empty. Mark prior current-head claims historical/superseded when a new
 head replaces them; report only the latest head's SHA, CI/review counts, and mergeability; do not leave planned verification marked unstarted after it has run.
 
-Before declaring fixup complete, verify `git status --short` is clean and mergeability is not conflicting.
-Resolve `pr.head_repository` and `pr.head_ref_name` from fresh PR metadata.
+Before fixup completion, verify a clean `git status --short`, non-conflicting
+mergeability, and current `pr.head_repository`/`pr.head_ref_name` metadata.
 Compare `HEAD` with the configured upstream only when it names the exact PR
 head repository and ref; otherwise use `git ls-remote` for those PR values.
 Require the remote OID, PR head OID, and local `HEAD` to match. Do not call the
