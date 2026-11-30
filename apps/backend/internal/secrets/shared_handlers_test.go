@@ -10,6 +10,25 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 )
 
+func TestSharedSecretReferencesForbiddenForNonManager(t *testing.T) {
+	roles := map[string]authz.WorkspaceRole{
+		"owner": authz.WorkspaceRoleOwner, "collab": authz.WorkspaceRoleCollaborator,
+	}
+	store := newTestSQLiteStore(t)
+	svc := NewService(NewUserVisibleStore(store), testLogger(t))
+	svc.SetAuthEnabled(func() bool { return true })
+	svc.SetSharedSecretAuthority(sharedAuthorityForRoles(roles))
+	item := createSharedSecret(t, svc, sharedTestContext("owner"), "ws-1", "TEAM_KEY", "value", "")
+	router := newSecretsHTTPRouter(t, svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/secrets/"+item.ID+"/references?workspace_id=ws-1", nil)
+	req = req.WithContext(sharedTestContext("collab"))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestListSharedSecretUses(t *testing.T) {
 	roles := map[string]authz.WorkspaceRole{
 		"owner": authz.WorkspaceRoleOwner, "collab": authz.WorkspaceRoleCollaborator,

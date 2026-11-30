@@ -44,6 +44,9 @@ Explain Shared secrets, use policies, the read implication, and automation behav
 ```bash
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched
@@ -70,4 +73,4 @@ None.
 
 ## Results
 
-Updated team access, automation credentials, and security docs with Shared secrets, use policies, viewer exclusion, and the read implication. Public-doc validators pass.
+Updated team access, automation credentials, and security docs with Shared secrets, use policies, viewer exclusion, and the read implication. Public-doc, specification, and diff validators pass.

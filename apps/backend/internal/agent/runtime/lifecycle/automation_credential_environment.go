@@ -299,7 +299,8 @@ func automationCredentialSecretError(field, source string, err error) error {
 	if isCredentialCancellation(err) {
 		return err
 	}
-	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) {
+	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) ||
+		errors.Is(err, secrets.ErrSharedSecretNotPermitted) {
 		return &AutomationCredentialEnvironmentError{Field: field, Source: source, err: ErrAutomationCredentialUnavailable}
 	}
 	return ErrAutomationCredentialStorage

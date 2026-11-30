@@ -189,6 +189,9 @@ func (s *Service) projectSavedWorkspaceCredential(
 	if err != nil {
 		return err
 	}
+	if binding.SharedAvailable {
+		projection.State = CredentialChoiceSharedAvailable
+	}
 	projection.CanGrant = binding.CanGrant
 	projection.SecretName = binding.SecretName
 	projection.BindingUpdatedAt = binding.BindingUpdatedAt
@@ -278,8 +281,10 @@ func automationCanTriggerNow(ctx context.Context, a *Automation) bool {
 	if len(a.CredentialChoices) == 0 {
 		return true
 	}
-	if err := validateCredentialChoiceSettings(a, a.Triggers); err != nil {
-		return false
+	if hasNonSharedCredentialChoices(a.CredentialChoices) {
+		if err := validateCredentialChoiceSettings(a, a.Triggers); err != nil {
+			return false
+		}
 	}
 	for _, choice := range a.CredentialChoices {
 		if choice.Kind == CredentialChoiceWorkspace && !automationSelectsRepository(a, choice.RepositoryID) {
@@ -438,6 +443,18 @@ func (s *Service) requireCreatorForCredentialMutation(ctx context.Context, a *Au
 		return hasChoices, err
 	}
 	return true, requireCredentialCreator(ctx, a)
+}
+
+// hasNonSharedCredentialChoices reports whether a credential choice needs the
+// automation-run settings contract. Policy-authorized Shared bindings work for
+// normal-task automations too.
+func hasNonSharedCredentialChoices(choices []CredentialChoiceProjection) bool {
+	for _, choice := range choices {
+		if choice.State != CredentialChoiceSharedAvailable {
+			return true
+		}
+	}
+	return false
 }
 
 func hasWorkspaceCredentialChoices(choices []CredentialChoiceProjection) bool {

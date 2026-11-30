@@ -80,6 +80,7 @@ The [decision record](../../../decisions/2026-11-30-workspace-shared-secrets.md)
 
 - **AC-WORKSPACES-SHARED-SECRETS-003.1:** When an automation creator is eligible for a repository's Shared secret, the automation shall resolve it without a Workspace grant.
   Enabled-save, enablement, and launch checks shall accept it.
+  A normal-task automation shall remain manually runnable in this state.
 - **AC-WORKSPACES-SHARED-SECRETS-003.2:** When an automation creator is not eligible, the checks shall report the affected repository and key as unavailable.
   A launch in this state shall record one failed run, under the existing [credential validation](automation-credentials.md) rules.
 - **AC-WORKSPACES-SHARED-SECRETS-003.3:** A current manager can grant a Shared secret with the **Workspace owner only** policy to one automation.

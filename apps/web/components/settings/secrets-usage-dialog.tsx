@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -10,8 +9,8 @@ import {
   DialogTitle,
 } from "@kandev/ui/dialog";
 import TaskLink from "@/components/routing/task-link";
-import { listSecretUses } from "@/lib/api/domains/secrets-api";
-import type { SecretListItem, SecretUsage } from "@/lib/types/http-secrets";
+import { useSecretUsage } from "@/hooks/domains/settings/use-secret-usage";
+import type { SecretListItem } from "@/lib/types/http-secrets";
 import { formatRelativeTime } from "@/lib/utils";
 
 type SecretsUsageDialogProps = {
@@ -29,31 +28,12 @@ export function SecretsUsageDialog({
   onClose,
 }: SecretsUsageDialogProps) {
   const { t } = useTranslation();
-  const [uses, setUses] = useState<SecretUsage[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!open || !secret || !workspaceId) return;
-    const controller = new AbortController();
-    setUses(null);
-    setFailed(false);
-    listSecretUses(secret.id, {
-      workspaceId,
-      cache: "no-store",
-      init: { signal: controller.signal },
-    })
-      .then((result) => setUses(result))
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setFailed(true);
-      });
-    return () => controller.abort();
-  }, [open, secret, workspaceId]);
+  const { uses, failed } = useSecretUsage(secret?.id, workspaceId, open);
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
-        className="max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:h-[85dvh] max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl"
+        className="flex max-h-[85dvh] flex-col max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:h-[85dvh] max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-xl"
         data-testid="secret-usage-dialog"
       >
         <DialogHeader>

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/kandev/kandev/internal/db"
 )
 
 // SharedSecretStore is the store surface for workspace-owned secrets and their
@@ -18,6 +20,7 @@ type SharedSecretStore interface {
 	CreateShared(ctx context.Context, secret *SecretWithValue) error
 	GetShared(ctx context.Context, id, workspaceID string) (*Secret, error)
 	RevealShared(ctx context.Context, id, workspaceID string) (string, error)
+	RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error)
 	UpdateShared(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) error
 	DeleteShared(ctx context.Context, id, workspaceID string) error
 	ListShared(ctx context.Context, workspaceID string) ([]*SecretListItem, error)
@@ -25,6 +28,7 @@ type SharedSecretStore interface {
 	InsertSharedSecretUse(ctx context.Context, use *SharedSecretUse) error
 	ListSharedSecretUses(ctx context.Context, secretID, workspaceID string, limit int) ([]*SharedSecretUse, error)
 	SharedSecretIDsForTask(ctx context.Context, taskID string) ([]string, error)
+	SharedSecretUsesForTask(ctx context.Context, taskID string) ([]*SharedSecretUse, error)
 	SharedSecretWorkspaceIDForTaskSecret(ctx context.Context, secretID string) (string, error)
 }
 
@@ -42,10 +46,17 @@ func (s *sqliteStore) initSharedSchema() error {
 		automation_run_id TEXT NOT NULL DEFAULT '',
 		actor_user_id     TEXT NOT NULL DEFAULT '',
 		env_key           TEXT NOT NULL DEFAULT '',
+		grant_authorized  BOOLEAN NOT NULL DEFAULT FALSE,
 		used_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);`
 	if _, err := s.db.Exec(schema); err != nil {
 		return fmt.Errorf("shared secret uses schema init: %w", err)
+	}
+	migrate := db.NewRequiredMigrateLogger(s.db, nil)
+	_ = migrate.Apply("shared_secret_uses.grant_authorized",
+		"ALTER TABLE shared_secret_uses ADD COLUMN grant_authorized BOOLEAN NOT NULL DEFAULT FALSE")
+	if err := migrate.Err(); err != nil {
+		return fmt.Errorf("required shared secret uses migration: %w", err)
 	}
 	indexes := []string{
 		`CREATE INDEX IF NOT EXISTS idx_shared_secret_uses_secret_time ON shared_secret_uses (secret_id, used_at DESC)`,
@@ -132,18 +143,59 @@ func (s *sqliteStore) RevealShared(ctx context.Context, id, workspaceID string) 
 	return string(plaintext), nil
 }
 
+// RevealSharedSnapshot returns metadata and the decrypted value from one read,
+// so policy and value come from the same committed row.
+func (s *sqliteStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error) {
+	var row struct {
+		ID          string                `db:"id"`
+		Name        string                `db:"name"`
+		OwnerUserID string                `db:"user_id"`
+		Scope       SecretScope           `db:"scope"`
+		OwnerKind   SecretOwnerKind       `db:"owner_kind"`
+		UsePolicy   SharedSecretUsePolicy `db:"use_policy"`
+		WorkspaceID string                `db:"workspace_id"`
+		CreatedAt   time.Time             `db:"created_at"`
+		UpdatedAt   time.Time             `db:"updated_at"`
+		Ciphertext  []byte                `db:"encrypted_value"`
+		Nonce       []byte                `db:"nonce"`
+	}
+	err := s.ro.GetContext(ctx, &row, s.ro.Rebind(`
+		SELECT id, name, user_id, scope, owner_kind, use_policy, workspace_id,
+			encrypted_value, nonce, created_at, updated_at
+		FROM secrets WHERE id = ? AND owner_kind = ? AND workspace_id = ?`),
+		id, OwnerKindWorkspace, workspaceID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, "", fmt.Errorf("%w: %s", ErrNotFound, id)
+		}
+		return nil, "", fmt.Errorf("get shared secret snapshot: %w", err)
+	}
+	plaintext, err := Decrypt(row.Ciphertext, row.Nonce, s.crypto.Key())
+	if err != nil {
+		return nil, "", fmt.Errorf("decrypt shared secret: %w", err)
+	}
+	secret := &Secret{
+		ID: row.ID, OwnerUserID: row.OwnerUserID, Name: row.Name,
+		Scope: normalizeStoredScope(row.Scope), OwnerKind: normalizeOwnerKind(row.OwnerKind),
+		UsePolicy: normalizeUsePolicy(row.UsePolicy), WorkspaceID: row.WorkspaceID,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+	}
+	return secret, string(plaintext), nil
+}
+
 // UpdateShared applies a name, value, and use-policy change to a workspace-owned
 // secret. A nil UsePolicy keeps the stored policy.
 func (s *sqliteStore) UpdateShared(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) error {
-	existing, err := s.GetShared(ctx, id, workspaceID)
-	if err != nil {
+	if _, err := s.GetShared(ctx, id, workspaceID); err != nil {
 		return err
 	}
+	var name any
+	var usePolicy any
 	if req.Name != nil {
-		existing.Name = *req.Name
+		name = *req.Name
 	}
 	if req.UsePolicy != nil {
-		existing.UsePolicy = normalizeUsePolicy(*req.UsePolicy)
+		usePolicy = normalizeUsePolicy(*req.UsePolicy)
 	}
 	now := time.Now().UTC()
 	if req.Value != nil {
@@ -152,18 +204,19 @@ func (s *sqliteStore) UpdateShared(ctx context.Context, id, workspaceID string, 
 			return fmt.Errorf("encrypt secret: %w", err)
 		}
 		_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-			UPDATE secrets SET name = ?, use_policy = ?, encrypted_value = ?, nonce = ?, updated_at = ?
+			UPDATE secrets SET name = COALESCE(?, name), use_policy = COALESCE(?, use_policy),
+				encrypted_value = ?, nonce = ?, updated_at = ?
 			WHERE id = ? AND owner_kind = ? AND workspace_id = ?`),
-			existing.Name, existing.UsePolicy, ciphertext, nonce, now, id, OwnerKindWorkspace, workspaceID)
+			name, usePolicy, ciphertext, nonce, now, id, OwnerKindWorkspace, workspaceID)
 		if err != nil {
 			return fmt.Errorf("update shared secret: %w", err)
 		}
 		return nil
 	}
-	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
-		UPDATE secrets SET name = ?, use_policy = ?, updated_at = ?
+	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+		UPDATE secrets SET name = COALESCE(?, name), use_policy = COALESCE(?, use_policy), updated_at = ?
 		WHERE id = ? AND owner_kind = ? AND workspace_id = ?`),
-		existing.Name, existing.UsePolicy, now, id, OwnerKindWorkspace, workspaceID)
+		name, usePolicy, now, id, OwnerKindWorkspace, workspaceID)
 	if err != nil {
 		return fmt.Errorf("update shared secret: %w", err)
 	}
@@ -216,10 +269,10 @@ func (s *sqliteStore) InsertSharedSecretUse(ctx context.Context, use *SharedSecr
 	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO shared_secret_uses
-			(id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, used_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			(id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, used_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		use.ID, use.SecretID, use.WorkspaceID, use.TaskID, use.SessionID,
-		use.AutomationRunID, use.ActorUserID, use.EnvKey, use.UsedAt)
+		use.AutomationRunID, use.ActorUserID, use.EnvKey, use.GrantAuthorized, use.UsedAt)
 	if err != nil {
 		return fmt.Errorf("insert shared secret use: %w", err)
 	}
@@ -233,7 +286,7 @@ func (s *sqliteStore) ListSharedSecretUses(ctx context.Context, secretID, worksp
 	}
 	var uses []*SharedSecretUse
 	err := s.ro.SelectContext(ctx, &uses, s.ro.Rebind(`
-		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, used_at
+		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, used_at
 		FROM shared_secret_uses
 		WHERE secret_id = ? AND workspace_id = ?
 		ORDER BY used_at DESC
@@ -257,6 +310,22 @@ func (s *sqliteStore) SharedSecretIDsForTask(ctx context.Context, taskID string)
 		return nil, fmt.Errorf("list task shared secret uses: %w", err)
 	}
 	return ids, nil
+}
+
+// SharedSecretUsesForTask returns every shared-secret use recorded for a task.
+func (s *sqliteStore) SharedSecretUsesForTask(ctx context.Context, taskID string) ([]*SharedSecretUse, error) {
+	if strings.TrimSpace(taskID) == "" {
+		return nil, nil
+	}
+	var uses []*SharedSecretUse
+	err := s.ro.SelectContext(ctx, &uses, s.ro.Rebind(`
+		SELECT id, secret_id, workspace_id, task_id, session_id, automation_run_id, actor_user_id, env_key, grant_authorized, used_at
+		FROM shared_secret_uses WHERE task_id = ?
+		ORDER BY used_at ASC`), taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list task shared secret uses: %w", err)
+	}
+	return uses, nil
 }
 
 // SharedSecretWorkspaceIDForTaskSecret returns the workspace recorded for the

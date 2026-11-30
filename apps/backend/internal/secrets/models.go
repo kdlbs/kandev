@@ -126,6 +126,7 @@ type SharedSecretUse struct {
 	ActorUserID     string    `json:"actor_user_id" db:"actor_user_id"`
 	ActorName       string    `json:"actor_name,omitempty" db:"-"`
 	EnvKey          string    `json:"env_key" db:"env_key"`
+	GrantAuthorized bool      `json:"grant_authorized,omitempty" db:"grant_authorized"`
 	TaskTitle       string    `json:"task_title,omitempty" db:"-"`
 	UsedAt          time.Time `json:"used_at" db:"used_at"`
 }

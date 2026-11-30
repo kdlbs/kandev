@@ -74,4 +74,4 @@ Task 02.
 
 ## Results
 
-Implemented the `shared_available` projection, policy-based validation without a grant, and grants on workspace-owned secrets. A granted Shared secret records its use before release, including the task, run, creator, and environment key. Added projection, grant/revoke resolution, usage-recording, and validator tests.
+Implemented the `shared_available` projection, policy-based validation without a grant, and grants on workspace-owned secrets. A granted Shared secret records its use before release, including the task, run, creator, and environment key. Added projection, stale-grant policy override, normal-task manual-run, grant/revoke resolution, usage-recording, and validator tests.

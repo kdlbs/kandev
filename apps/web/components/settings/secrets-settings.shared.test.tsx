@@ -20,6 +20,7 @@ describe("SecretsOwnershipFields", () => {
       />,
     );
     expect(screen.getByText("Ownership")).toBeDefined();
+    expect(screen.getByLabelText("Shared").closest("div")?.className).toContain("min-h-11");
     fireEvent.click(screen.getByLabelText("Shared"));
     expect(onOwnerKindChange).toHaveBeenCalledWith("workspace");
   });

@@ -41,13 +41,17 @@ export function SecretsOwnershipFields({
             className="flex flex-wrap gap-4"
             data-testid="secret-ownership"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
               <RadioGroupItem value="user" id="secret-owner-user" />
-              <Label htmlFor="secret-owner-user">{t("settings:secretOwnerPersonal")}</Label>
+              <Label htmlFor="secret-owner-user" className="flex min-h-11 items-center">
+                {t("settings:secretOwnerPersonal")}
+              </Label>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
               <RadioGroupItem value="workspace" id="secret-owner-workspace" />
-              <Label htmlFor="secret-owner-workspace">{t("settings:secretOwnerShared")}</Label>
+              <Label htmlFor="secret-owner-workspace" className="flex min-h-11 items-center">
+                {t("settings:secretOwnerShared")}
+              </Label>
             </div>
           </RadioGroup>
         </fieldset>
@@ -63,13 +67,15 @@ export function SecretsOwnershipFields({
             className="space-y-2"
             data-testid="secret-use-policy"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
               <RadioGroupItem value="owner" id="secret-policy-owner" />
-              <Label htmlFor="secret-policy-owner">{t("settings:sharedSecretOwnerOnly")}</Label>
+              <Label htmlFor="secret-policy-owner" className="flex min-h-11 items-center">
+                {t("settings:sharedSecretOwnerOnly")}
+              </Label>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex min-h-11 items-center gap-2 [@media(any-pointer:coarse)]:min-h-12">
               <RadioGroupItem value="collaborators" id="secret-policy-collaborators" />
-              <Label htmlFor="secret-policy-collaborators">
+              <Label htmlFor="secret-policy-collaborators" className="flex min-h-11 items-center">
                 {t("settings:sharedSecretOwnerAndCollaborators")}
               </Label>
             </div>

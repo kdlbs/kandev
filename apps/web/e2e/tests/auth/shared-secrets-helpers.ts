@@ -4,6 +4,7 @@ import path from "node:path";
 import { devices, expect, type BrowserContext, type Page } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { acceptInvite, createInviteToken, login, setupAdmin } from "../../helpers/auth";
+import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { loadInterimSettingsInterlockToken } from "../../helpers/interim-settings-interlock";
 
 const OWNER = {
@@ -61,6 +62,7 @@ async function listShared(context: BrowserContext, setup: SharedSetup): Promise<
 }
 
 async function createSharedViaUI(page: Page, setup: SharedSetup, mobile: boolean): Promise<void> {
+  watchWs(page);
   await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
   const add = page.getByRole("button", { name: "Add secret" });
   if (mobile) await add.tap();
@@ -75,7 +77,9 @@ async function createSharedViaUI(page: Page, setup: SharedSetup, mobile: boolean
   await confirmation.getByTestId("secret-share-confirm").click();
   const save = page.getByRole("button", { name: "Save changes" });
   await expect(save).toBeEnabled();
+  const created = waitForHttp(page, "POST", /\/api\/v1\/secrets$/);
   await save.click();
+  await created;
   await expect(page.getByText(SHARED_NAME)).toBeVisible();
 }
 
@@ -159,7 +163,9 @@ function registerSharedSecretTests(mobile: boolean) {
       const [secret] = await listShared(setup.owner, setup);
       expect(secret?.name).toBe(SHARED_NAME);
       expect(secret?.use_policy).toBe("collaborators");
+      const usesLoaded = waitForHttp(page, "GET", /\/api\/v1\/secrets\/[^/]+\/uses$/);
       await page.getByRole("button", { name: `View usage for ${SHARED_NAME}` }).click();
+      await usesLoaded;
       const usage = page.getByTestId("secret-usage-dialog");
       await expect(usage).toBeVisible();
       await expect(usage.getByText("No uses yet")).toBeVisible();
@@ -265,8 +271,11 @@ function registerSharedSecretTests(mobile: boolean) {
       expect(uses[0].env_key).toBe(SHARED_ENV_KEY);
 
       const page = await setup.owner.newPage();
+      watchWs(page);
       await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
+      const usesLoaded = waitForHttp(page, "GET", /\/api\/v1\/secrets\/[^/]+\/uses$/);
       await page.getByRole("button", { name: `View usage for ${SHARED_NAME}` }).click();
+      await usesLoaded;
       const usage = page.getByTestId("secret-usage-dialog");
       await expect(usage).toBeVisible();
       await expect(usage.getByText("Shared Collaborator")).toBeVisible();
@@ -279,6 +288,7 @@ function registerSharedSecretTests(mobile: boolean) {
     test("collaborator and viewer see a read-only Shared row", async () => {
       for (const context of [setup.collaborator, setup.viewer]) {
         const page = await context.newPage();
+        watchWs(page);
         await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
         const row = page.getByText(SHARED_NAME);
         await expect(row).toBeVisible();
@@ -304,14 +314,23 @@ function registerSharedSecretTests(mobile: boolean) {
     });
 
     test("owner narrows the policy and the list reflects it", async () => {
+      const [secret] = await listShared(setup.owner, setup);
+      expect(secret).toBeDefined();
       const page = await setup.owner.newPage();
+      watchWs(page);
       await page.goto(`/settings/workspaces/${setup.workspaceId}/secrets`);
       await page.getByRole("button", { name: `Edit secret ${SHARED_NAME}` }).click();
       await page.getByRole("radio", { name: "Workspace owner only" }).click();
+      const updated = waitForHttp(page, "PUT", new RegExp(`/api/v1/secrets/${secret.id}$`));
       await page.getByRole("button", { name: "Save changes" }).click();
+      await updated;
       await expect
         .poll(async () => (await listShared(setup.owner, setup))[0]?.use_policy)
         .toBe("owner");
+      await page.reload();
+      await expect(
+        page.getByTestId(`secret-row-${secret.id}`).getByText("Workspace owner only"),
+      ).toBeVisible();
       await page.close();
     });
   });

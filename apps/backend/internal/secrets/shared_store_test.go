@@ -85,6 +85,32 @@ func TestGetBindableForWorkspaceAcceptsShared(t *testing.T) {
 	}
 }
 
+func TestUpdateSharedPreservesOmittedColumns(t *testing.T) {
+	store := newTestSQLiteStore(t)
+	ctx := context.Background()
+	shared := &SecretWithValue{
+		Secret: Secret{Name: "initial", Scope: ScopeWorkspace, WorkspaceID: "ws-1"},
+		Value:  "initial-value",
+	}
+	if err := store.CreateShared(ctx, shared); err != nil {
+		t.Fatalf("create shared: %v", err)
+	}
+	p := UsePolicyCollaborators
+	if err := store.UpdateShared(ctx, shared.ID, "ws-1", &UpdateSecretRequest{Name: stringPtr("concurrent"), UsePolicy: &p}); err != nil {
+		t.Fatalf("prepare concurrent change: %v", err)
+	}
+	if err := store.UpdateShared(ctx, shared.ID, "ws-1", &UpdateSecretRequest{Value: stringPtr("rotated")}); err != nil {
+		t.Fatalf("value-only update: %v", err)
+	}
+	stored, err := store.GetShared(ctx, shared.ID, "ws-1")
+	if err != nil {
+		t.Fatalf("get shared: %v", err)
+	}
+	if stored.Name != "concurrent" || stored.UsePolicy != UsePolicyCollaborators {
+		t.Fatalf("omitted columns changed: %+v", stored)
+	}
+}
+
 func TestDeleteSharedKeepsUsageRows(t *testing.T) {
 	store := newTestSQLiteStore(t)
 	ctx := context.Background()

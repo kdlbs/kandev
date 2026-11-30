@@ -128,6 +128,66 @@ func TestDeletedSharedSecretAdmissionIsOwnerOnly(t *testing.T) {
 	}
 }
 
+type policySnapshotStore struct {
+	*sqliteStore
+	snapshotPolicy SharedSecretUsePolicy
+}
+
+func (s *policySnapshotStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error) {
+	secret, err := s.GetShared(ctx, id, workspaceID)
+	if err != nil {
+		return nil, "", err
+	}
+	secret.UsePolicy = s.snapshotPolicy
+	return secret, "value", nil
+}
+
+func TestResolveUsesPolicySnapshotForReveal(t *testing.T) {
+	store := newTestSQLiteStore(t)
+	wrapped := &policySnapshotStore{sqliteStore: store, snapshotPolicy: UsePolicyCollaborators}
+	svc := NewService(wrapped, nil)
+	svc.SetAuthEnabled(func() bool { return true })
+	svc.SetSharedSecretAuthority(sharedAuthorityForRoles(map[string]authz.WorkspaceRole{
+		"owner": authz.WorkspaceRoleOwner, "collab": authz.WorkspaceRoleCollaborator,
+	}))
+	item := createSharedSecret(t, svc, sharedTestContext("owner"), "ws-1", "TEAM_KEY", "value", UsePolicyCollaborators)
+	wrapped.snapshotPolicy = UsePolicyOwner
+	value, err := svc.ResolveWorkspaceValue(sharedTestContext("collab"), WorkspaceSecretUse{
+		TaskID: "task-1", EnvKey: "TEAM_KEY", ActorUserID: "collab",
+	}, item.ID, "ws-1")
+	if !errors.Is(err, ErrSharedSecretNotPermitted) || value != "" {
+		t.Fatalf("resolve = %q, %v, want denied from owner-only snapshot", value, err)
+	}
+	if got := usageCount(t, store, item.ID); got != 0 {
+		t.Fatalf("usage rows = %d, want 0", got)
+	}
+}
+
+func TestGrantAuthorizedUseAllowsCreatorAdmission(t *testing.T) {
+	roles := map[string]authz.WorkspaceRole{
+		"owner":  authz.WorkspaceRoleOwner,
+		"collab": authz.WorkspaceRoleCollaborator,
+		"other":  authz.WorkspaceRoleCollaborator,
+	}
+	svc, store := newSharedTestService(t, roles)
+	item := createSharedSecret(t, svc, sharedTestContext("owner"), "ws-1", "TEAM_KEY", "value", UsePolicyOwner)
+	if err := store.InsertSharedSecretUse(context.Background(), &SharedSecretUse{
+		SecretID: item.ID, WorkspaceID: "ws-1", TaskID: "task-grant", ActorUserID: "collab",
+		AutomationRunID: "run-1", EnvKey: "TEAM_KEY", GrantAuthorized: true,
+	}); err != nil {
+		t.Fatalf("insert granted use: %v", err)
+	}
+	if err := svc.AuthorizeSharedSecretTaskUse(sharedTestContext("collab"), "task-grant", "collab"); err != nil {
+		t.Fatalf("grant creator admission = %v, want allowed", err)
+	}
+	if err := svc.AuthorizeSharedSecretTaskUse(sharedTestContext("other"), "task-grant", "other"); !errors.Is(err, ErrSharedSecretNotPermitted) {
+		t.Fatalf("other collaborator admission = %v, want denied", err)
+	}
+	if err := svc.AuthorizeSharedSecretTaskUse(sharedTestContext("owner"), "task-grant", "owner"); err != nil {
+		t.Fatalf("owner admission = %v, want allowed", err)
+	}
+}
+
 func TestRecordSharedSecretUseWritesRow(t *testing.T) {
 	svc, store := newSharedTestService(t, map[string]authz.WorkspaceRole{"owner": authz.WorkspaceRoleOwner})
 	item := createSharedSecret(t, svc, sharedTestContext("owner"), "ws-1", "TEAM_KEY", "value", UsePolicyOwner)

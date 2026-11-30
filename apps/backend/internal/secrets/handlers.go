@@ -123,6 +123,10 @@ func (h *Handler) httpListSecretReferences(c *gin.Context) {
 		refs, err = h.service.References(c.Request.Context(), id)
 	}
 	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+			return
+		}
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrWorkspaceAccessDenied) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "secret not found"})
 			return

@@ -67,6 +67,9 @@ UI-05  ANTHROPIC_API_KEY  Shared secret, available to collaborators
 (cd apps/web && pnpm exec vitest run components/settings components/automations lib/api/domains/secrets-api.test.ts)
 (cd apps/web && pnpm e2e:run --project auth tests/auth/shared-secrets.spec.ts)
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/auth/mobile-shared-secrets.spec.ts)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Files likely touched
@@ -101,4 +104,12 @@ Task 03.
 
 ## Results
 
-Implemented ownership and policy fields, the share confirmation, Shared row badges and read-only rows, View usage, the binding label, `shared_available` status, locales, unit tests, and desktop/phone E2E specs. Both E2E specs pass, including a collaborator task that resolves the Shared secret and records usage.
+Implemented ownership and policy fields, the share confirmation, Shared row badges and read-only rows, View usage, the binding label, `shared_available` status, locales, unit tests, and desktop/phone E2E specs.
+
+Verification results:
+
+- `pnpm install --frozen-lockfile`: passed.
+- `pnpm run typecheck`, `pnpm run lint`, `pnpm run lint:i18n`, and `pnpm run i18n:check`: passed.
+- `pnpm exec vitest run components/settings components/automations lib/api/domains/secrets-api.test.ts`: passed.
+- Desktop and phone E2E specs: passed, including a collaborator task that resolves the Shared secret and records usage.
+- Specification, diff, and public-doc gates: passed.

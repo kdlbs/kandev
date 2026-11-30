@@ -291,6 +291,17 @@ func (s *UserVisibleStore) RevealShared(ctx context.Context, id, workspaceID str
 	return shared.RevealShared(ctx, id, workspaceID)
 }
 
+func (s *UserVisibleStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error) {
+	if IsInternalID(id) {
+		return nil, "", internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, "", fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.RevealSharedSnapshot(ctx, id, workspaceID)
+}
+
 func (s *UserVisibleStore) UpdateShared(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) error {
 	if IsInternalID(id) {
 		return internalSecretNotFound(id)
@@ -347,6 +358,14 @@ func (s *UserVisibleStore) SharedSecretIDsForTask(ctx context.Context, taskID st
 		return nil, fmt.Errorf("shared secret storage is unavailable")
 	}
 	return shared.SharedSecretIDsForTask(ctx, taskID)
+}
+
+func (s *UserVisibleStore) SharedSecretUsesForTask(ctx context.Context, taskID string) ([]*SharedSecretUse, error) {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.SharedSecretUsesForTask(ctx, taskID)
 }
 
 func (s *UserVisibleStore) SharedSecretWorkspaceIDForTaskSecret(ctx context.Context, secretID string) (string, error) {

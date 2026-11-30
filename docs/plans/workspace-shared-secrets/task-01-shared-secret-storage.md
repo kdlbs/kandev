@@ -92,4 +92,4 @@ None.
 
 ## Results
 
-Implemented `owner_kind` and `use_policy`, the `shared_secret_uses` table, Shared management authority, personal-query isolation, copy/move rejection, and usage retention until workspace deletion. Added service, store, handler, and ownership-transfer tests; the required-store catalog and upgrade fixture cover the new table.
+Implemented `owner_kind` and `use_policy`, the `shared_secret_uses` table, Shared management authority, personal-query isolation, copy/move rejection, and usage retention until workspace deletion. Added service, store, handler, concurrent-column-preservation, and ownership-transfer tests; the required-store catalog and upgrade fixture cover the new table.

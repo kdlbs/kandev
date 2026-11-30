@@ -51,7 +51,8 @@ A new table `shared_secret_uses` is owned by the same store:
 
 ```text
 id TEXT PK, secret_id TEXT, workspace_id TEXT, task_id TEXT, session_id TEXT,
-automation_run_id TEXT, actor_user_id TEXT, env_key TEXT, used_at TIMESTAMP
+automation_run_id TEXT, actor_user_id TEXT, env_key TEXT, grant_authorized BOOLEAN,
+used_at TIMESTAMP
 INDEX (secret_id, used_at DESC), INDEX (task_id)
 ```
 
@@ -122,9 +123,10 @@ A process that already received the value keeps it.
 `task.Service.authorizeAutomationCredentialScope` in `internal/task/service/service_access.go` already runs for task scopes.
 For `authz.ScopeSessionPrompt` and `authz.ScopeSessionExec`, a new `authorizeSharedSecretUse(ctx, taskID)` runs after the automation check.
 
-1. Load the distinct `secret_id` values from `shared_secret_uses` for the task through the injected `SharedSecretTaskUses` reader.
-2. For each secret that still exists, require `SharedSecretUsable` for the caller.
-   A secret that no longer exists also denies callers other than the workspace owner.
+1. Load the task's `shared_secret_uses` rows through the injected `SharedSecretTaskUses` reader and group them by `secret_id`.
+2. For each secret that still exists, accept a use recorded with `grant_authorized` for this caller; the existing protected-run check has already confirmed the grant is active.
+   Otherwise require `SharedSecretUsable` for the caller.
+   A secret that no longer exists denies callers other than the workspace owner.
 3. A denial returns `ErrForbidden` with the code `shared_secret_not_permitted`. Read access stays unchanged.
 
 `AuthorizeEnvironmentScope` gains the same call next to `authorizeAutomationCredentialRunUse`, which covers terminal routes.
@@ -143,8 +145,10 @@ These checks record no usage. `ResolveWorkspaceValue` takes a `ValidateOnly` fla
 
 `workspaceSecretOwnedBy` in `internal/automation/workspace_credential_grants.go` accepts a workspace-owned secret of the automation's workspace when the grantor holds `secret.manage`.
 A granted Shared secret records its use with the task, run, creator, and environment key before the value is returned to the launch.
+Admission honors that grant-authorized record only after the existing protected-run check confirms the grant is still active.
 Grant revisions, revocation, and protected-run rules stay unchanged.
 Runs that resolve a Shared secret through policy are ordinary runs, not protected runs.
+A policy-authorized Shared binding does not restrict a normal-task automation from manual runs; only choices that require the automation-run settings contract do.
 
 ## Usage record
 

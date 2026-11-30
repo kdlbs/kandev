@@ -193,10 +193,11 @@ Desktop dialog                              Phone full-height drawer
 - Web: typecheck, lint, i18n checks, and the settings, automations, and secrets API Vitest suites pass.
 - Docs: public-doc validators pass.
 - E2E: `shared-secrets.spec.ts` and `mobile-shared-secrets.spec.ts` pass (4 tests each), including collaborator task resolution and usage recording.
+- Review remediation: grant-authorized admission, current-policy override for stale/revoked saved grants, single-read Shared reveal snapshots, usage request hook, coarse-pointer targets, and documentation verification gates are covered.
 
 ## Risks
 
 - Missing `owner_kind = 'user'` on one personal query would expose Shared rows through personal paths. Task 01 adds a test that covers every store method.
 - Admission adds a lookup to prompt and exec on every task. The `task_id` index keeps it to one indexed query.
 - A collaborator who can use a Shared secret can obtain its value. This is accepted by the ADR and stated in the UI.
-- Usage rows grow with launches. Retention follows secret deletion only. Add a cap later if volume requires it.
+- Usage rows grow with launches. Deleting one Shared secret keeps its usage rows so admission stays restricted; deleting the workspace removes them. Add a cap later if volume requires it.

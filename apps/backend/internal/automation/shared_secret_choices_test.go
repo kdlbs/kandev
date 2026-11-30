@@ -92,7 +92,7 @@ func TestGrantedSharedSecretRecordsUse(t *testing.T) {
 		Value: "shared-value",
 	}))
 	recorder := secrets.NewService(sharedStore, nil)
-	svc.SetSharedSecretUseRecorder(recorder.RecordSharedSecretUse)
+	svc.SetSharedSecretUseRecorder(recorder.RecordGrantedSharedSecretUse)
 
 	value, err := svc.ResolveAutomationCredentialBindingValue(
 		credentialIdentity("creator-1"), "task-grant", a.ID, run.ID, "repo-1", "SERVICE_KEY",
@@ -106,6 +106,7 @@ func TestGrantedSharedSecretRecordsUse(t *testing.T) {
 	require.Equal(t, run.ID, uses[0].AutomationRunID)
 	require.Equal(t, "SERVICE_KEY", uses[0].EnvKey)
 	require.Equal(t, "creator-1", uses[0].ActorUserID)
+	require.True(t, uses[0].GrantAuthorized)
 
 	svc.SetSharedSecretUseRecorder(func(context.Context, secrets.WorkspaceSecretUse, string, string) error {
 		return errors.New("usage store unavailable")
@@ -114,6 +115,39 @@ func TestGrantedSharedSecretRecordsUse(t *testing.T) {
 		credentialIdentity("creator-1"), "task-grant", a.ID, run.ID, "repo-1", "SERVICE_KEY",
 	)
 	require.ErrorIs(t, err, ErrCredentialStorageUnavailable)
+}
+
+func TestSharedAvailableOverridesSavedGrantState(t *testing.T) {
+	svc, a, store := sharedAutomationFixture(t)
+	store.shared.UsePolicy = secrets.UsePolicyOwner
+	svc.SetSharedSecretEligibility(func(context.Context, *secrets.Secret, string) (bool, error) {
+		return false, nil
+	})
+	granted, err := svc.GrantWorkspaceSecret(credentialIdentity("owner-1"), a.ID, workspaceGrantRequest(a, 0))
+	require.NoError(t, err)
+	_, err = svc.RevokeWorkspaceSecret(credentialIdentity("owner-1"), a.ID, workspaceGrantRequest(a, granted.CredentialChoices[0].Revision))
+	require.NoError(t, err)
+
+	store.shared.UsePolicy = secrets.UsePolicyCollaborators
+	svc.SetSharedSecretEligibility(func(context.Context, *secrets.Secret, string) (bool, error) {
+		return true, nil
+	})
+	view, err := svc.GetAutomation(credentialIdentity("creator-1"), a.ID)
+	require.NoError(t, err)
+	require.Len(t, view.CredentialChoices, 1)
+	require.Equal(t, CredentialChoiceSharedAvailable, view.CredentialChoices[0].State)
+}
+
+func TestSharedAvailableDoesNotBlockNormalTaskManualRun(t *testing.T) {
+	a := &Automation{
+		ID: "automation-normal", WorkspaceID: "workspace-1", CreatedByUserID: "creator-1",
+		TaskMode: TaskModeNormalTask, Enabled: true,
+		CredentialChoices: []CredentialChoiceProjection{{
+			Kind: CredentialChoiceWorkspace, RepositoryID: "repo-1", Key: "SERVICE_KEY",
+			State: CredentialChoiceSharedAvailable,
+		}},
+	}
+	require.True(t, automationCanTriggerNow(credentialIdentity("creator-1"), a))
 }
 
 func TestGrantOnWorkspaceOwnedSecret(t *testing.T) {

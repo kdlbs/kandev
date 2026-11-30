@@ -204,7 +204,7 @@ func (s *Service) ResolveWorkspaceValue(
 	if shared == nil {
 		return "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
 	}
-	secret, err := shared.GetShared(ctx, secretID, workspaceID)
+	secret, value, err := shared.RevealSharedSnapshot(ctx, secretID, workspaceID)
 	if err != nil {
 		return "", err
 	}
@@ -213,10 +213,7 @@ func (s *Service) ResolveWorkspaceValue(
 		actorUserID = scopeOwner(ctx)
 	}
 	usable, err := s.SharedSecretUsable(ctx, secret, actorUserID)
-	if err != nil {
-		return "", fmt.Errorf("%w: environment key %q", ErrSharedSecretNotPermitted, use.EnvKey)
-	}
-	if !usable {
+	if err != nil || !usable {
 		return "", fmt.Errorf("%w: environment key %q", ErrSharedSecretNotPermitted, use.EnvKey)
 	}
 	if use.ValidateOnly {
@@ -228,10 +225,6 @@ func (s *Service) ResolveWorkspaceValue(
 		ActorUserID: actorUserID, EnvKey: use.EnvKey,
 	}); err != nil {
 		return "", fmt.Errorf("record shared secret use: %w", err)
-	}
-	value, err := shared.RevealShared(ctx, secret.ID, secret.WorkspaceID)
-	if err != nil {
-		return "", err
 	}
 	if s.logger != nil {
 		s.logger.Info("shared secret used",
@@ -252,6 +245,25 @@ func (s *Service) RecordSharedSecretUse(
 	use WorkspaceSecretUse,
 	secretID, workspaceID string,
 ) error {
+	return s.recordSharedSecretUse(ctx, use, secretID, workspaceID, false)
+}
+
+// RecordGrantedSharedSecretUse records a release authorized by an owner grant
+// so prompt and shell admission can honor the active grant.
+func (s *Service) RecordGrantedSharedSecretUse(
+	ctx context.Context,
+	use WorkspaceSecretUse,
+	secretID, workspaceID string,
+) error {
+	return s.recordSharedSecretUse(ctx, use, secretID, workspaceID, true)
+}
+
+func (s *Service) recordSharedSecretUse(
+	ctx context.Context,
+	use WorkspaceSecretUse,
+	secretID, workspaceID string,
+	grantAuthorized bool,
+) error {
 	shared := s.sharedStore()
 	if shared == nil {
 		return fmt.Errorf("shared secret storage is unavailable")
@@ -270,7 +282,7 @@ func (s *Service) RecordSharedSecretUse(
 	if err := shared.InsertSharedSecretUse(ctx, &SharedSecretUse{
 		SecretID: secret.ID, WorkspaceID: secret.WorkspaceID, TaskID: use.TaskID,
 		SessionID: use.SessionID, AutomationRunID: use.AutomationRunID,
-		ActorUserID: actorUserID, EnvKey: use.EnvKey,
+		ActorUserID: actorUserID, EnvKey: use.EnvKey, GrantAuthorized: grantAuthorized,
 	}); err != nil {
 		return fmt.Errorf("record shared secret use: %w", err)
 	}
@@ -324,15 +336,18 @@ func (s *Service) AuthorizeSharedSecretTaskUse(ctx context.Context, taskID, user
 	if shared == nil {
 		return nil
 	}
-	ids, err := shared.SharedSecretIDsForTask(ctx, taskID)
+	uses, err := shared.SharedSecretUsesForTask(ctx, taskID)
 	if err != nil {
 		return err
 	}
-	for _, secretID := range ids {
-		workspaceID, err := shared.SharedSecretWorkspaceIDForTaskSecret(ctx, secretID)
-		if err != nil {
-			return err
+	bySecret := make(map[string][]*SharedSecretUse)
+	for _, use := range uses {
+		if use != nil && use.SecretID != "" {
+			bySecret[use.SecretID] = append(bySecret[use.SecretID], use)
 		}
+	}
+	for secretID, secretUses := range bySecret {
+		workspaceID := secretUses[0].WorkspaceID
 		if workspaceID == "" {
 			return ErrSharedSecretNotPermitted
 		}
@@ -346,12 +361,28 @@ func (s *Service) AuthorizeSharedSecretTaskUse(ctx context.Context, taskID, user
 		if err != nil {
 			return err
 		}
+		if s.sharedUseGrantedFor(secretUses, userID) {
+			// The task service checks the protected run's grant before this
+			// admission, so an active grant can stand in for the use policy.
+			continue
+		}
 		usable, err := s.SharedSecretUsable(ctx, secret, userID)
 		if err != nil || !usable {
 			return ErrSharedSecretNotPermitted
 		}
 	}
 	return nil
+}
+
+// sharedUseGrantedFor reports whether one recorded use was released by an owner
+// grant to this caller.
+func (s *Service) sharedUseGrantedFor(uses []*SharedSecretUse, userID string) bool {
+	for _, use := range uses {
+		if use != nil && use.GrantAuthorized && use.ActorUserID != "" && use.ActorUserID == userID {
+			return true
+		}
+	}
+	return false
 }
 
 // deletedSharedSecretOwnerAllowed keeps an existing task usable for the current

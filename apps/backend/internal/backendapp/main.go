@@ -3270,7 +3270,7 @@ func buildHTTPServer(
 	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
 	if services.Automation != nil && services.Automation.Service != nil {
 		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
-		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordSharedSecretUse)
+		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordGrantedSharedSecretUse)
 	}
 	var automationSecretReferences secretAutomationReferenceReader
 	if services.Automation != nil && services.Automation.Service != nil {

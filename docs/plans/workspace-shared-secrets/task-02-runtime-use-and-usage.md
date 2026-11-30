@@ -86,4 +86,4 @@ Task 01.
 
 ## Results
 
-Implemented `SharedSecretUsable`, `ResolveWorkspaceValue` with validate-only and usage-before-release, prompt/exec admission, and `GET /api/v1/secrets/:id/uses` with account and task enrichment. Added policy-matrix, write-failure, validate-only, deleted-secret owner admission, usage-recording, and handler tests.
+Implemented `SharedSecretUsable`, `ResolveWorkspaceValue` with validate-only and usage-before-release, prompt/exec admission, and `GET /api/v1/secrets/:id/uses` with account and task enrichment. Added policy-matrix, write-failure, validate-only, deleted-secret owner admission, grant-authorized admission, single-read policy snapshot, usage-recording, and handler tests.

@@ -93,6 +93,15 @@ func TestAutomationRunIDForLaunch(t *testing.T) {
 	require.Empty(t, automationRunIDForLaunch(nil))
 }
 
+func TestAutomationCredentialSecretErrorClassifiesSharedDenial(t *testing.T) {
+	err := automationCredentialSecretError("TEAM_KEY", "repository app", secrets.ErrSharedSecretNotPermitted)
+	var envErr *AutomationCredentialEnvironmentError
+	require.ErrorAs(t, err, &envErr)
+	require.Equal(t, "TEAM_KEY", envErr.Field)
+	require.Equal(t, "repository app", envErr.Source)
+	require.ErrorIs(t, err, ErrAutomationCredentialUnavailable)
+}
+
 func TestSharedResolverErrorIsSecretError(t *testing.T) {
 	mgr := newTestManager(t)
 	mgr.SetSecretRuntimeResolver(&sharedResolverFake{err: errors.New("denied")})
