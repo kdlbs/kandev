@@ -185,7 +185,7 @@ for target in 'auth:sso-link.spec.ts' 'mobile-chrome:mobile-sso-link.spec.ts'; d
   project=${target%%:*}
   spec=${target#*:}
   : > "$report"
-  (cd apps/web && pnpm e2e:run --project "$project" -- "tests/auth/$spec" --reporter=json)
+  (cd apps/web && pnpm e2e:run --host --project "$project" -- "tests/auth/$spec" --reporter=json)
   jq -e --arg project "$project" '
     [.suites[] | .. | objects | select(.title == "SSO-04 paired identity readback") |
       .tests[]?] |

@@ -118,6 +118,7 @@ The host rejects an assertion in any of these cases:
 ```json
 {"plugin_id": "kandev-plugin-oidc", "provider_id": "oidc", "enabled": true,
  "display_name": "Authentik", "issuer": "https://auth.example/application/o/kandev/",
+ "authorization_endpoint": "https://auth.example/application/o/authorize/",
  "org_id": "", "allowed_domains": ["example.com"],
  "role_rules": [{"group": "kandev-admins", "role": "admin"}],
  "default_role": "member", "sync_role": true, "trust_unverified_email": false}
@@ -141,8 +142,8 @@ Group names are case-sensitive; domains are lowercased before comparison.
 | Route | Guard | Purpose |
 | --- | --- | --- |
 | `GET /api/v1/auth/sso/providers` | SSO authority | Lists installed declarations, including policy-disabled ones, and returns the exact canonical redirect URI. |
-| `PUT /api/v1/auth/sso/providers/:pluginId/:providerId` | SSO authority | Saves policy; does not change the approved issuer or move existing links between organizations. |
-| `POST /api/v1/auth/sso/providers/:pluginId/:providerId/repin` | SSO authority | Requires the expected policy revision, explicit new issuer and authorization endpoint, and confirmation of link removal. |
+| `PUT /api/v1/auth/sso/providers/:pluginId/:providerId` | SSO authority | Initial save approves both pins. Later saves preserve both pins; attempts to change or clear either fail without mutation. Existing links never move between organizations. |
+| `POST /api/v1/auth/sso/providers/:pluginId/:providerId/repin` | SSO authority | Requires the expected policy revision, the full replacement issuer/endpoint pair, and confirmation of link removal, even for an endpoint-only replacement. |
 | `GET/PUT /api/v1/auth/sso/local-login` | SSO authority | Reads `{value, effective, envForced}` and saves `{value}`. Returns 409 under AC-AUTH-SINGLE-SIGN-ON-003.4. |
 | `POST /api/v1/auth/identities/links` | Active browser session, exact canonical Origin | Takes `{pluginId, providerId}`, runs initiate and returns the validated IdP URL. |
 | `GET /api/v1/auth/identities`, `DELETE /api/v1/auth/identities/:id` | `RequireRealIdentity` | Lists and removes the caller's external identities. |
@@ -163,11 +164,13 @@ migrates setup state and forces one browser re-login without changing PATs
 or existing links.
 
 Re-pin is a single transaction that verifies the expected policy revision,
-removes only that provider's v2 rows, installs the explicit replacement pin,
-and advances its compatibility fence. There is no unpinned window.
+removes only that provider's v2 rows, installs the full replacement pin pair,
+and advances its compatibility fence. An endpoint-only replacement follows
+the same path and expires earlier attempts. There is no unpinned window.
 The fence advances on removal, re-enable, or any security-relevant change
-other than a disable-only edit (including issuer, tenant, admission policy,
-or adapter changes). Cosmetic labels do not advance it. Use a separate
+other than a disable-only edit (including issuer, authorization endpoint,
+tenant, admission policy, or adapter changes). Cosmetic labels do not
+advance it. Use a separate
 revision for optimistic writes. Suspend dispatch during adapter changes until
 the active revision matches approval. Recheck the fence, issuer and tenant
 in the transaction that writes the identity, role, setup or session.
