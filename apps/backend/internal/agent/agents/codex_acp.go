@@ -26,6 +26,7 @@ const (
 	// Durable-state qualification was recorded against this exact bridge
 	// version and the Codex CLI bundled by that release.
 	codexACPQualifiedRuntimeVersion = "2.12.1"
+	codexEphemeralAuthStore         = "ephemeral"
 )
 
 var (
@@ -209,7 +210,7 @@ func mergeCodexEphemeralAuthStore(existing []byte) ([]byte, error) {
 			return nil, fmt.Errorf("parse Codex config.toml: %w", err)
 		}
 	}
-	values["cli_auth_credentials_store"] = "ephemeral"
+	values["cli_auth_credentials_store"] = codexEphemeralAuthStore
 	merged, err := toml.Marshal(values)
 	if err != nil {
 		return nil, fmt.Errorf("encode Codex config.toml: %w", err)

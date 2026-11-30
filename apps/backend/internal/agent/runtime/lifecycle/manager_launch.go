@@ -1612,7 +1612,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if pluginRuntimeErr != nil {
 		pluginRuntimeOptions = agents.CommandOptions{}
 	}
-	launchWrapper := m.profileLaunchWrapper(profileInfo, agentConfig.ID())
+	launchWrapper := launchwrapper.Spec{}
+	if agentConfig != nil {
+		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
+	}
 	execReq := &ExecutorCreateRequest{
 		InstanceID:                       executionID,
 		IsPassthrough:                    reqWithWorktree.IsPassthrough,

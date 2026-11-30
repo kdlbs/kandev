@@ -61,7 +61,7 @@ approval_policy = "never"
 	if values["model"] != "gpt-5" || values["approval_policy"] != "never" {
 		t.Fatalf("portable settings were lost: %#v", values)
 	}
-	if values["cli_auth_credentials_store"] != "ephemeral" {
+	if values["cli_auth_credentials_store"] != codexEphemeralAuthStore {
 		t.Fatalf("credential store = %#v", values["cli_auth_credentials_store"])
 	}
 
@@ -73,7 +73,7 @@ approval_policy = "never"
 	if err := toml.Unmarshal(replaced, &replacedValues); err != nil {
 		t.Fatal(err)
 	}
-	if replacedValues["cli_auth_credentials_store"] != "ephemeral" {
+	if replacedValues["cli_auth_credentials_store"] != codexEphemeralAuthStore {
 		t.Fatalf("existing credential store was not replaced: %#v", replacedValues["cli_auth_credentials_store"])
 	}
 }
@@ -88,7 +88,7 @@ func TestCodexEphemeralStoreConfigCreatesConfigAndRejectsMalformedTOML(t *testin
 	if err := toml.Unmarshal(merged, &values); err != nil {
 		t.Fatal(err)
 	}
-	if values["cli_auth_credentials_store"] != "ephemeral" {
+	if values["cli_auth_credentials_store"] != codexEphemeralAuthStore {
 		t.Fatalf("created config = %s", merged)
 	}
 	if _, err := spec.EphemeralStoreConfig([]byte("model = [unterminated")); err == nil {
