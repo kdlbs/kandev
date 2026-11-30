@@ -87,6 +87,9 @@ statements so that the new requirements are the only authoritative source.
   read-only browser cookies, no PAT fallback. Preserve ordinary PAT
   fallback and typed JSON elsewhere. Cite Task 01's route matrix and
   Task 02's dual-engine cutover evidence.
+  Amend `AC-AUTH-AUTH-001.4`, `.5` and the public authentication guide:
+  `auth.cookieName` is the base namespace, not the exact name of every
+  canonical credential slot.
 - Replace stale external-login claims in the plugin design and link the
   SSO specifications. Add an amendment note in ADR 0050.
 - Amend the marketplace requirements, marketplace and native attribution
@@ -191,11 +194,14 @@ statements so that the new requirements are the only authoritative source.
   an artifact, run the normal publisher, or create a Pages deployment.
   Give direct evidence dispatches their own workflow-level concurrency
   key, distinct from both publisher groups. In the locked fixture after
-  sender reconciliation, hold an ordinary legacy build before environment
-  admission, dispatch evidence mode, and enqueue another ordinary run.
-  While the build is held, require policy denial for the exact evidence
-  run on the protected default branch. Verify no build, upload, or publisher
-  jobs ran and no Pages deployment was created for that dispatch.
+  sender reconciliation, resolve the actual workflow concurrency
+  expressions in a contract test: all three evaluated keys must differ.
+  Hold an ordinary legacy build and a v2 build before environment
+  admission with v2 still closed. Dispatch evidence mode, then enqueue
+  another ordinary legacy run. While both builds are held, require
+  policy denial for the exact protected-default-branch evidence run.
+  Verify no build, upload or publisher jobs ran and no Pages deployment
+  was created for that dispatch.
 - Separately rehearse production ordering with a post-lock delta delayed
   beyond historical rerun eligibility. After reconciliation, leave legacy
   package verification failing and dispatch the evidence mode without

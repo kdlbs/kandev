@@ -51,6 +51,11 @@ localized 503 HTML instead. Automatic email linking is removed.
   ownership at successful issuance; capture revision and predecessor at
   start, and use that snapshot for guarded SSO completion, never a new
   admission at callback. Task 02 adopts the shared auth mutation guard.
+  Own revision-scoped session cookie naming and resolution, safe cleanup
+  and the delivery bound. Initially exercise SSO-only issuance through it;
+  Task 04 adopts the same path for existing credential issuers.
+  Test stale-only credentials, order-independent resolution of the current
+  credential, and delivery-bound refusal without session side effects.
 - **Canonical origin and relay:** port-suffixed host-only binding cookies,
   host-issued protocol state and stable host start/callback routes. Strip
   the whole cookie family and reserved headers on all relays.

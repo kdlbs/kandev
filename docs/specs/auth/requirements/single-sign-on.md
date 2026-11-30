@@ -261,6 +261,8 @@ purpose. Every admin can keep a recovery password.
   one winner. Losing requests shall not issue cookies or authorize links
   under a superseded session.
   This holds even after revocation or expiry of the winning session.
+  Delivery of an earlier committed response shall not replace a newer
+  browser credential, including after revocation and reissuance.
   Off-origin requests shall not issue or clear the canonical session cookie.
 - **AC-AUTH-SINGLE-SIGN-ON-004.4:** When the asserted identity is already
   linked to another user, the system shall reject the link and leave both

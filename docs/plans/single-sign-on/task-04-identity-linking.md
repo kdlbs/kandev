@@ -80,6 +80,14 @@ Security.
     initialized database: restore login without echoing credentials,
     revoke old sessions, and preserve roles, user count and setup state.
 - Desktop and phone E2E: Connect, then Disconnect, then Set password.
+- On desktop and phone, hold an already-committed issuance HTTP response
+  before its Set-Cookie reaches the browser. Revoke its live session
+  independently, then issue a new session for a different user on the
+  same binding and deliver that response first. Release the held response
+  into the same browser cookie jar; verify a protected request identifies
+  the newer user and the revoked cookie alone cannot authenticate.
+  Cover a custom session cookie namespace and verify stale-slot cleanup
+  cannot delete the live slot.
 
 ## ASCII UI preview
 

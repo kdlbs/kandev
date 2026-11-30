@@ -282,6 +282,30 @@ on successful issuance. The first successful issuance therefore leaves a
 fence even if its session is revoked or expires before another request
 commits. Do not replace bindings while a request can still use them.
 
+#### Order-safe credential delivery
+
+On the canonical origin, use the resolved session cookie name as a
+namespace, not a shared write slot. Each committed issuance writes a
+distinct host-only, Secure, HttpOnly, SameSite=Lax cookie at `Path=/`.
+Its name includes a non-secret binding namespace and the issued revision.
+Never reuse a name across binding lifetimes. The value is the opaque
+session token, not the binding credential. A response may write only its
+own slot. Delayed success, refresh or cleanup must not overwrite or
+delete a later issuance's slot.
+
+Resolve browser credentials by the presented binding's current ownership
+record and exact expected slot and token. Do not choose by header order,
+highest presented revision, or fall back to an older slot if the current
+one is missing, revoked or expired. An adopted unbound cookie remains
+eligible only until ownership is established. Cleanup may expire only
+specific observed slots proven retired, never a live or future slot.
+Bound unobserved issuance responses per binding: reserve one of eight
+slots for an unobserved delivery before committing credentials, free it
+when the browser presents that exact issued cookie or its absolute cookie
+expiry passes, and reject excess issuance without side effects. Bound
+candidate parsing and expire retired slots opportunistically on ordinary
+canonical requests, not the read-only SSO routes.
+
 ## Control flow
 
 1. **Initiate.** Host dispatch checks the method, canonical origin, provider
@@ -510,8 +534,9 @@ and fences attempts. Pending attempts are never persisted.
 ## Security
 
 - Every relay strips the reserved binding and default session cookie families
-  (including port-scoped names) and the configured/request-resolved session
-  name from all Cookie headers. Never send raw browser or session credentials
+  (including port-scoped names), the configured/request-resolved session
+  name and both derived revision families from all Cookie headers. Never
+  send raw browser or session credentials
   to the adapter.
 - Adapters assert identities only for their own approved providers. Host
   policy, not the adapter or the link operation, grants Kandev roles.
