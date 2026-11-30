@@ -122,11 +122,15 @@ Security.
   With no cookie-level conflict signal, change only the browser's saved
   identity and require public-only HTML, app-state and rejected protected
   hydration. Check this in the real browser, not only the render branch.
-  Change only the IndexedDB identity during an admitted IdP round trip:
-  direct callback follows the original server-visible ownership checks,
-  but the return page stays public when readback detects the mismatch.
-  Separately, with conflicting same-origin cookie namespaces, require
-  direct start and pending callback to reject before dispatch.
+  On desktop and phone, change only IndexedDB during a valid SSO login
+  attempt, keeping the binding cookie and ownership snapshot unchanged.
+  Assert adapter completion, the host success redirect to `/`, and a
+  committed session with its exact credential slot for that binding.
+  Independently assert the return readback reports typed public recovery,
+  with no protected payload or authenticated mount.
+  As a control, keep the attempt valid but introduce conflicting
+  same-origin cookie namespaces. Assert direct start and the pending
+  callback both reject with no adapter dispatch or auth mutation.
 - Name the production-wiring cases `EnabledOfferAndDispatch` and
   `SetupSSOClosed`. After completed setup, verify an approved provider is
   in boot and direct start/callback reach the eligible adapter. In
