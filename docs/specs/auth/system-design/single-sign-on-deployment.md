@@ -212,10 +212,14 @@ pending run at the environment, then submit and verify a separate full
 historical rerun. Concurrency cancellation is not policy denial; an empty
 deployment list while a job is active is not terminal evidence.
 
-Require both the rehearsal evidence and the actual production drain before
-allowing only the protected default branch in v2 and starting a full
-reconciliation. Never delete either environment or reopen the legacy
-environment on failure.
+In production, keep v2 closed after the rehearsal. Record the retained
+legacy environment's policy and no-bypass setting, drain admitted jobs and
+reconcile their Pages deployments to terminal status. After the drain,
+require GitHub policy-denial evidence from a pre-gate default-branch run
+against that production environment. Unknown deployment status, a skipped
+job or concurrency cancellation does not satisfy the gate. Only then allow
+the protected default branch in v2 and start a full reconciliation.
+Never delete either environment or reopen the legacy environment on failure.
 
 Keep PR validation and non-default-branch builds out of the Pages publication
 group and give them no deploy credentials. Direct, scheduled, star-refresh
@@ -238,19 +242,26 @@ full workflow to reconcile again. A queued or rerun A cannot overwrite B
 or a withdrawal already deployed. Pin changes trigger rebuilds; the release
 poller skips pinned entries.
 
-Record the allowlist snapshot alongside the deployed catalog. Default-branch
-reconciliation derives withdrawals by comparing it with current approval,
-independently of package resolution. Remove a delisted or superseded binding
-even if its replacement or another package cannot be verified. A confirmed
+Record the index and allowlist snapshot digests in the evidence for each
+successful Pages deployment, bound to its deployment and artifact IDs.
+Inside the publication slot, resolve the active successful deployment from
+GitHub and verify that evidence before using its catalog or allowlist as
+the baseline. A cached public URL, an older successful deployment, or a
+staged but undeployed artifact is not a verified baseline. Recheck the
+active deployment before publishing so retention cannot use a superseded
+baseline. Derive withdrawals by comparing the verified baseline with
+current approval, independently of package resolution. Remove a delisted
+or superseded binding even if its replacement or another package cannot
+be verified. A confirmed
 verification mismatch also disqualifies the affected binding. Do not let the
 normal fatal-build policy preserve a withdrawn record on Pages. On a needed
 withdrawal, publish a safe successor containing only freshly verified
 records and independently retainable records from the trusted prior
-catalog, filtered by the current allowlist and approvals. If the prior
-catalog is unavailable or untrusted, do not copy any rows or infer that no
-withdrawal is needed. With a verified current allowlist, a valid partial or
-empty catalog is preferable to leaving a withdrawn record published.
-Use existing fatal-build behavior for ordinary failures where
-withdrawal is not required. A PR with an invalid pointer still fails.
+catalog, filtered by the current allowlist and approvals. If the baseline
+cannot be proven current (including the initial legacy cutover), retain
+nothing and take the same safe-successor path using only freshly verified
+records. With a verified current allowlist, that index may be empty.
+Use existing fatal-build behavior only when the verified current baseline
+shows no mandatory withdrawal. A PR with an invalid pointer still fails.
 Withdrawal updates the official index; it does not recall cached copies or
 uninstall packages.

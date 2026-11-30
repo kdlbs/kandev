@@ -163,6 +163,11 @@ statements so that the new requirements are the only authoritative source.
   environment settings, the contender's pre-lock pending status and run
   ID, both policy denials, job conclusions, Pages deployment IDs and
   terminal statuses, and the served successor before production cutover.
+- Separately gate production opening on the actual retained environment's
+  lock/no-bypass attestation, terminal evidence for admitted legacy jobs and
+  all their Pages deployments, and a pre-gate default-branch run's actual
+  environment-policy denial after the drain. Keep v2 closed if any evidence
+  is missing. Fixture denials do not satisfy the production gate.
 - Exercise a previously served A, now replaced by B that fails archive
   verification or removed while an unrelated package fails verification.
   Invalid PRs fail; the trusted deploy path publishes a validated successor
@@ -172,6 +177,13 @@ statements so that the new requirements are the only authoritative source.
   Run a paired regression: an ordinary all-failed rebuild without changes
   to listing approval preserves the last published catalog; a mandatory
   withdrawal with zero verified replacements publishes without A.
+  In the disposable fixture, serve A in the active deployment and supply
+  an otherwise valid older index that never listed A. Delist A and fail all
+  replacement verification. Verify the stale snapshot is not used as the
+  baseline and the published successor excludes A, even with no freshly
+  verified rows. Check deployment ID, artifact ID and snapshot digests in
+  the evidence. The ordinary all-failed control uses a verified active
+  baseline that demonstrates no mandatory withdrawal.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 
