@@ -58,11 +58,22 @@ setup through `completeSetup`. The password wizard uses the same function.
     configured by the operator. Initialized flags-off cannot stage again.
   - Reject a non-admin identity, an unavailable default tenant or a provider
     configured for a different tenant.
+  - Commit first-admin setup but discard the credential response. In the
+    same cookie jar, show localized missing-credential recovery and refuse
+    another issuance without the live predecessor. Sign in from an
+    isolated jar; the original owner/revision and durable setup marker
+    are unchanged and first-admin promotion happened exactly once.
 - Replace Task 04's intermediate `SetupSSOClosed` case with
   `SetupEligibleDispatch` using normal production wiring: boot, direct
   start and callback admit only setup-eligible providers. Direct requests
   for an otherwise configured ineligible provider create no attempt,
   reach no adapter and cannot complete first-admin setup.
+- In `SetupToLoginDispatch`, admit a real setup attempt, then complete
+  password setup in a different browser. The original browser snapshot
+  and reservation must remain current. A staging-only provider is
+  rejected before adapter dispatch; a regular-eligible provider dispatches
+  as ordinary login and cannot run setup. Verify a mode change during
+  adapter I/O denies completion rather than reinterpreting the assertion.
 - Desktop and phone E2E stage two adapters with valid policies before
   bootstrap. Approve one by digest through startup config. After enabling
   both flags, only that adapter is offered; exercise denial and admin
@@ -101,7 +112,9 @@ set -e -o pipefail
 (cd apps/backend && go test -tags fts5 ./internal/auth/... -count=1)
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
 (cd apps/backend && go test -tags fts5 -json -run '^TestSSOProductionIntents$' ./internal/backendapp -count=1 | jq -es '
-  any(.[]; .Action == "pass" and .Test == "TestSSOProductionIntents/SetupEligibleDispatch")
+  [.[] | select(.Action == "pass") | .Test] as $passed |
+  (["TestSSOProductionIntents/SetupEligibleDispatch","TestSSOProductionIntents/SetupToLoginDispatch",
+    "TestSSOProductionIntents/EnabledOfferAndDispatch"] - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run app/auth/setup-wizard.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-setup.spec.ts)

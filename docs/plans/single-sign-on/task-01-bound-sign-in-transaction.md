@@ -122,8 +122,15 @@ localized 503 HTML instead. Automatic email linking is removed.
     email in another tenant.
 - Desktop and phone E2E verify stale callback feedback while signed in and
   after query cleanup. In the desktop test, two HTTPS instances on one
-  hostname with distinct ports both finish SSO in the same browser without
-  collisions or forwarding each other's credentials.
+  hostname with distinct ports and the same custom cookie base finish SSO
+  in one browser. Revisit the first origin after both sessions exist;
+  each still hydrates only its own session and neither forwards the
+  other origin's credentials.
+  Inspect the initial HTML and app-state fallback on an authenticated
+  route: neither contains protected state. Correct identity readback
+  returns it. With only the saved bootstrap identity in conflict and an
+  otherwise live cookie, neither boot transport nor readback discloses
+  protected data, and no authenticated SPA mounts.
   Task 02 verifies the provider replacement/removal flows end to end.
 
 ## ASCII UI preview

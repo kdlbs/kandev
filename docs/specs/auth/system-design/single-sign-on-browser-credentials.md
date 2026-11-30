@@ -66,13 +66,21 @@ an issuance fit a nearly expired binding.
 
 ## Revision slots and residency accounting
 
-Use the resolved session cookie name as a namespace, not a shared write
-slot. Each committed issuance writes one distinct host-only, Secure,
-HttpOnly, `SameSite=Lax` cookie with `Path=/`, a public binding namespace
-and the issued revision in the name, and the opaque session token as the
-value. Never reuse a name. No refresh may emit that slot again. A response
-may write only its own slot; cleanup can expire only exact retired names,
-never an entire prefix or a future or current slot.
+Use disjoint canonical cookie families. Host-only scope isolates hostnames;
+include the normalized HTTPS port (including `443`) in every v2 session
+slot name: `__Host-kandev-session-v2_<port>_<base-tag>_<binding>_<rev>`.
+Use a fixed-length lowercase hex digest of the configured or default
+session base for `base-tag`, never the raw custom value in the slot name.
+The binding cookie uses the port-scoped names in the sign-in design.
+For conflict detection and cleanup, inspect only the receiving canonical
+port's families, including old base tags on that port. Other ports'
+cookies do not select sessions or count as residue here. Relay filtering
+still strips all ports' families and any legacy configured session name.
+
+Each successful issuance writes one Secure, HttpOnly, `SameSite=Lax`
+session slot at `Path=/` containing the opaque session token. Never reuse
+a name or refresh the slot. Cleanup may expire only exact retired names,
+never a prefix or a future or current slot.
 
 Resolve the exact currently owned name and token across all Cookie headers
 within the normal HTTP header-size limit. Reject duplicate matches; do not
@@ -100,13 +108,13 @@ namespaces, even retired ones; if any remain, require isolated-browser
 recovery. Never adopt those credentials or grant a fresh budget on top of
 visible residue. With neither storage nor cookie evidence, a reset is
 indistinguishable from a fresh browser; an unseen, older response can
-still overwrite the fixed-name binding envelope. If any reserved cookie
-namespace conflicts with the presented binding, or the binding conflicts
-with the SPA's saved bootstrap identity at readback, do not select any
-browser session or dispatch an SSO attempt. Do not fall back to either
-namespace or an unbound cookie. Show localized isolated-browser recovery
-without overwriting the binding or mutating session state. The browser
-must complete this check before displaying authenticated state on boot.
+still overwrite the fixed-name binding envelope. If a cookie in this
+origin's reserved families conflicts with the presented binding, or the
+binding conflicts with the saved bootstrap identity at readback, do not
+select any browser session, return protected boot data, or dispatch SSO.
+Do not fall back to either namespace or an unbound cookie. Show localized
+isolated-browser recovery without overwriting the binding or mutating
+session state.
 No continuity guarantee applies after storage loss; if all independent
 evidence is absent, a server cannot recognize an old-only snapshot as
 coming from a reset browser.
@@ -127,3 +135,27 @@ if uncertain slots still prevent issuance, use a fresh isolated browser
 profile or context with an independent cookie jar. Do not reset the limit,
 rotate within the affected cookie jar, or silently re-enable a stale slot.
 This recovery does not revoke a live session or change account state.
+
+## Protected boot and missing credentials
+
+With auth enabled on the canonical origin, initial HTML and the generic
+app-state fallback are public-only, even if middleware can read a live
+session cookie. Include only anonymous auth mode, public provider
+projection and public features; do not call protected boot loaders.
+Only a same-origin, credentialed POST readback can return protected
+hydration. It verifies the SPA's saved bootstrap identity against the
+binding envelope, confirmed lease and exact current session slot on that
+request, with no PAT or unbound-session fallback for protected hydration.
+Reuse the boot loaders with that verified identity and a same-origin
+validated route path after verification, not a user supplied identity.
+Return protected hydration with `Cache-Control: no-store`; on conflict
+return only typed public recovery state and keep the SPA unmounted.
+
+If the durable owner has a live session but its exact slot is missing,
+report `browser_credential_missing` and show localized isolated-browser
+recovery on desktop and phone. Do not reissue the slot, revoke the unseen
+session, retry issuer side effects or accept a different predecessor.
+The user can sign in normally in a fresh isolated cookie jar, including
+after a completed setup whose session response never reached the browser.
+If no live owner remains, normal issuance rules still apply. Auth-disabled
+boot and noncanonical flows retain their existing behavior.

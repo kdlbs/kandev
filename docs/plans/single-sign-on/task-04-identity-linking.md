@@ -39,6 +39,8 @@ Security.
   Open production login discovery and login/link dispatch in `ModeEnabled`
   in the same change, only after all issuer and lifecycle writers
   participate. Leave `ModeSetup` closed to SSO until Task 05.
+  Activate the canonical public-shell and verified-hydration path in that
+  same change; earlier production builds keep the existing boot transport.
 - Identity list and delete with the usable-method guard.
 - `POST /api/v1/auth/password/initial`.
 - `kandev auth recover-password --user-id ID`, host-local offline recovery
@@ -117,6 +119,9 @@ Security.
   the old envelope while the new revision cookie remains visible. Verify
   neither namespace authenticates and the SPA shows localized recovery
   via an isolated cookie jar, without changing either session in storage.
+  With no cookie-level conflict signal, change only the browser's saved
+  identity and require public-only HTML, app-state and rejected protected
+  hydration. Check this in the real browser, not only the render branch.
 - Name the production-wiring cases `EnabledOfferAndDispatch` and
   `SetupSSOClosed`. After completed setup, verify an approved provider is
   in boot and direct start/callback reach the eligible adapter. In

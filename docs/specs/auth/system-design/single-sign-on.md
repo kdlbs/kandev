@@ -308,10 +308,16 @@ authenticate or turn into unaccounted browser credentials.
    state. A matching current attempt on a disable-only transition gets
    `not_allowed`. A re-pin, replacement or removal followed by disable
    remains `expired`, with no adapter dispatch for a rejected reservation.
+   Before adapter I/O, derive effective intent again from durable applied
+   mode and current provider eligibility. A setup attempt after password
+   setup may dispatch as regular login only if already regular-eligible;
+   a staging-only provider never dispatches on that transition.
    The plugin validates its saved state and binding before using the code.
-3. **Completion.** Apply tenant/policy and intent under the same guards
-   that recheck the reservation and fence. Only the host can write an
-   application session cookie.
+3. **Completion.** Recheck intent and provider eligibility under the same
+   guards that recheck the original reservation, issuance snapshot and
+   fence. A mode or intent change during adapter I/O rejects the attempt;
+   it must not repurpose the returned assertion. Only the host writes
+   application session cookies.
 4. **Response.** Host-owned dispatch maps every exit, including missing or
    disabled plugins, rate limits, pre-dispatch errors, and transport failures.
    Use a reserved typed result (`expired` or `unavailable`) for adapter state
@@ -435,10 +441,11 @@ for the independent migration marker and backup requirement.
 
 Cached mode is only a rendering hint, never authority to mutate setup.
 After durable completion a subsequent password setup is refused; a setup
-callback may proceed as ordinary login only if its original issuance
-snapshot is still valid and current policy allows it.
-If the post-commit refresh or session issuance fails, the next request reads
-durable completion and can sign in without repeating data claims or promotion.
+callback may proceed as ordinary login only if reclassified before
+dispatch with a still-valid original snapshot and current regular policy.
+If setup committed but its credential never reached the browser, the
+same binding uses [missing-credential recovery](single-sign-on-browser-credentials.md#protected-boot-and-missing-credentials).
+It does not repeat data claims or promotion.
 
 The **Default organization on first setup** target can be selected only
 while both flags are off and the durable marker is incomplete. If SSO wins,
