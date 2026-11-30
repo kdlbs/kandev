@@ -183,15 +183,19 @@ statements so that the new requirements are the only authoritative source.
   reconcile the post-lock delta and require v2 to remain closed until the
   new attempt is accounted for. Neither fixture evidence nor preflight
   substitutes for the production drain and denial below.
-- Rehearse the production ordering separately from the historical-rerun
-  fixture. Retain the manually dispatchable pre-gate workflow on the
-  protected default branch under the permanent legacy lock. Model a
-  post-lock delta delayed beyond historical rerun eligibility, then
-  reconcile it and collect an actual policy denial from a fresh manual
-  dispatch without reopening legacy. Record the denial and terminal
-  evidence before replacing the workflow or opening v2. Apply the same
-  order in production; verify the lock/no-bypass setting and require
-  production denial evidence, not a fixture result.
+- Before the production lock, add and rehearse a denial-only manual mode
+  in the retained default-branch legacy workflow. Its dedicated job targets
+  `github-pages` without requiring a build or possessing publish permission.
+  Verify normal legacy publication still works, and deliberately allow
+  the evidence job in the disposable fixture to prove it cannot upload
+  an artifact, run the normal publisher, or create a Pages deployment.
+- Separately rehearse production ordering with a post-lock delta delayed
+  beyond historical rerun eligibility. After reconciliation, leave legacy
+  package verification failing and dispatch the evidence mode without
+  reopening legacy. Require actual GitHub environment denial for that job
+  and zero Pages creates; skip or cancellation does not count. In production
+  require the same evidence and the lock/no-bypass attestation before
+  replacing the workflow or opening v2. A fixture result cannot substitute.
 - Exercise lost Pages-create acknowledgement in the legacy drain and v2
   publication, with a disposable fixture or a fault seam that accepts the
   create remotely but withholds the response. End the runner attempt with

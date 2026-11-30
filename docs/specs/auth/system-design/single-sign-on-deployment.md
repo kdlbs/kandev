@@ -245,12 +245,18 @@ pending run at the environment, then submit and verify a separate full
 historical rerun. Concurrency cancellation is not policy denial; an empty
 deployment list while a job is active is not terminal evidence.
 
-In production, keep v2 closed and retain the runnable pre-gate workflow
-with manual dispatch on the protected default branch while the legacy
-environment stays locked. Record its environment policy and no-bypass
-setting. After the drain and delta reconciliation, dispatch a fresh run of
-that legacy workflow and durably record GitHub's policy denial against the
-production environment. Do not depend on the 30-day historical rerun
+Before locking legacy, add and rehearse a denial-only manual dispatch mode
+in the retained default-branch legacy workflow. Its dedicated job targets
+the same `github-pages` environment but has no build prerequisite, artifact
+upload, Pages write or OIDC permission, or Pages create step. The mode
+cannot run the normal publication jobs, even if admitted unexpectedly.
+Ordinary legacy runs retain their existing behavior until the lock.
+
+In production, keep v2 closed and retain that dispatch mode while the
+legacy environment stays locked. Record its policy and no-bypass setting.
+After the drain and delta reconciliation, dispatch the denial-only job and
+durably record GitHub's policy denial against the production environment.
+Do not depend on legacy package verification or the 30-day historical rerun
 window. Unknown deployment status, a skipped job, or concurrency
 cancellation does not count. Only after recording both the drain and
 denial may maintainers replace the legacy workflow on the default branch,
