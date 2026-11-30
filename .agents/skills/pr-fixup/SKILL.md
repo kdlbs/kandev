@@ -359,9 +359,9 @@ local fix and ask before creating a clean follow-up.
 Immediately before final verification or a push, fetch the authoritative base ref
 again and compare its current tip with the rebase base. If it advanced, reconcile
 the branch, rerun affected checks, and wait for fresh CI/review evidence. After any
-rebase or force-push, compare local `HEAD` with the PR head ref using the same
-matching-upstream or exact-`git ls-remote` procedure. Require the remote OID to
-match `pr.head_ref_oid`; rerun affected checks.
+rebase or force-push, use the repository/ref resolution in the pre-push check
+to compare local `HEAD` with the PR head ref. Require the remote OID to match
+`pr.head_ref_oid`; rerun affected checks.
 A merge-commit head requires `--rebase-merges` or a verified merge-only delta;
 after long hooks/tests, compare the latest authoritative base with the rebase
 base and reconcile if changed; otherwise a rebase invalidates prior evidence:
