@@ -28,6 +28,7 @@ function renderRow(overrides: Partial<Parameters<typeof SecretListItemRow>[0]> =
   const onDeleteCancel = vi.fn();
   const onDeleteConfirm = vi.fn();
   const onCopyMove = vi.fn();
+  const onViewUsage = vi.fn();
   render(
     <SecretListItemRow
       secret={secret}
@@ -36,13 +37,14 @@ function renderRow(overrides: Partial<Parameters<typeof SecretListItemRow>[0]> =
       onDeleteCancel={onDeleteCancel}
       onDeleteConfirm={onDeleteConfirm}
       onCopyMove={onCopyMove}
+      onViewUsage={onViewUsage}
       isBusy={false}
       showCreate={false}
       isDeleteConfirming={false}
       {...overrides}
     />,
   );
-  return { onEdit, onDelete, onDeleteCancel, onDeleteConfirm, onCopyMove };
+  return { onEdit, onDelete, onDeleteCancel, onDeleteConfirm, onCopyMove, onViewUsage };
 }
 
 afterEach(() => {
@@ -53,6 +55,8 @@ afterEach(() => {
 
 const COPY_MOVE_BUTTON = "Copy or move API Key";
 const DELETE_BUTTON = "Delete secret API Key";
+const EDIT_BUTTON = "Edit secret API Key";
+const REVEAL_BUTTON = "Reveal secret API Key";
 const CONFIRM_POPOVER_TEST_ID = "secret-delete-confirm-popover";
 const CONFIRM_TEST_ID = "secret-delete-confirm";
 
@@ -66,7 +70,7 @@ describe("SecretListItemRow", () => {
     isMobile = true;
     finePointer = false;
     const { onDeleteCancel } = renderRow({ isDeleteConfirming: true });
-    const sheet = screen.getByRole("dialog", { name: "Delete secret API Key" });
+    const sheet = screen.getByRole("dialog", { name: DELETE_BUTTON });
     expect(sheet.getAttribute("data-slot")).toBe("drawer-content");
     expect(screen.getByRole("button", { name: COPY_MOVE_BUTTON, hidden: true }).isConnected).toBe(
       true,
@@ -104,8 +108,8 @@ describe("SecretListItemRow", () => {
 
     expect(screen.queryByTestId(CONFIRM_POPOVER_TEST_ID)).toBeNull();
     expect(screen.queryByRole("button", { name: COPY_MOVE_BUTTON })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reveal secret API Key" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit secret API Key" })).toBeNull();
+    expect(screen.queryByRole("button", { name: REVEAL_BUTTON })).toBeNull();
+    expect(screen.queryByRole("button", { name: EDIT_BUTTON })).toBeNull();
     expect(inline.getAttribute("aria-label")).toBe(DELETE_BUTTON);
     expect(within(inline).getByTestId(CONFIRM_TEST_ID).className).toContain("h-11");
     expect(within(inline).getByTestId(CONFIRM_TEST_ID).className).toContain("min-w-11");
@@ -130,5 +134,36 @@ describe("SecretListItemRow", () => {
   it("disables copy/move while a transfer is busy", () => {
     renderRow({ isBusy: true });
     expect(copyMoveDisabled()).toBe(true);
+  });
+
+  it("keeps actions on a collaborator's own personal secret", () => {
+    renderRow({ secret: { ...secret, can_manage: true } });
+    expect(screen.getByRole("button", { name: EDIT_BUTTON })).toBeDefined();
+    expect(screen.getByRole("button", { name: REVEAL_BUTTON })).toBeDefined();
+    expect(screen.getByRole("button", { name: DELETE_BUTTON })).toBeDefined();
+  });
+
+  it("shows Shared rows as read-only without management authority", () => {
+    renderRow({
+      secret: {
+        ...secret,
+        owner_kind: "workspace",
+        use_policy: "collaborators",
+        can_manage: false,
+      },
+    });
+    expect(screen.getByText("Shared")).toBeDefined();
+    expect(screen.getByText("Owner and collaborators")).toBeDefined();
+    expect(screen.queryByRole("button", { name: COPY_MOVE_BUTTON })).toBeNull();
+    expect(screen.queryByRole("button", { name: DELETE_BUTTON })).toBeNull();
+  });
+
+  it("replaces copy/move with View usage for a managed Shared row", () => {
+    const { onViewUsage } = renderRow({
+      secret: { ...secret, owner_kind: "workspace", can_manage: true },
+    });
+    expect(screen.queryByRole("button", { name: COPY_MOVE_BUTTON })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View usage for API Key" }));
+    expect(onViewUsage).toHaveBeenCalledWith(expect.objectContaining({ id: secret.id }));
   });
 });

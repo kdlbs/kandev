@@ -3243,6 +3243,35 @@ func buildHTTPServer(
 	router.Use(integrationWorkspaceScopeMiddleware(services.Auth, services.Task))
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
+	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
+	secretsSvc.SetSharedSecretAuthority(sharedSecretAuthorityFor(services.Task, services.Auth))
+	secretsSvc.SetSharedSecretUsageEnrichers(
+		func(ctx context.Context, userID string) (string, error) {
+			user, err := repos.UserAccounts.GetUser(ctx, userID)
+			if err != nil || user == nil {
+				return "", err
+			}
+			if user.DisplayName != "" {
+				return user.DisplayName, nil
+			}
+			return user.Email, nil
+		},
+		func(ctx context.Context, taskID string) (string, error) {
+			task, err := repos.Task.GetTask(ctx, taskID)
+			if err != nil || task == nil {
+				return "", err
+			}
+			return task.Title, nil
+		},
+	)
+	if lifecycleMgr != nil {
+		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
+	}
+	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
+	if services.Automation != nil && services.Automation.Service != nil {
+		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
+		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordSharedSecretUse)
+	}
 	var automationSecretReferences secretAutomationReferenceReader
 	if services.Automation != nil && services.Automation.Service != nil {
 		automationSecretReferences = services.Automation.Service.Store()

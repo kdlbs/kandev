@@ -458,5 +458,6 @@
   "credentialGrantDescription": "Grant {{secret}} for {{key}} in {{repository}} to {{creator}}?",
   "credentialGrantRuntimeEffect": "The agent can read this secret during an automation run. Revoking blocks new starts, retries, prompts, and runtime attachments. A running process keeps its current value until it stops.",
   "credentialGrantConfirm": "Grant use",
-  "credentialGrantFailed": "Could not update this Workspace secret grant. Reload and try again."
+  "credentialGrantFailed": "Could not update this Workspace secret grant. Reload and try again.",
+  "credentialWorkspaceSharedAvailable": "Shared secret, available to collaborators"
 }

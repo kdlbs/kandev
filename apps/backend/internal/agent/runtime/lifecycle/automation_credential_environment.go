@@ -164,6 +164,12 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 			return "", ErrAutomationCredentialStorage
 		}
 		if definition.WorkspaceID != "" {
+			if m.secretRuntimeResolver != nil {
+				_, err := m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
+					EnvKey: definition.Key, ValidateOnly: true,
+				}, definition.SecretID, definition.WorkspaceID)
+				return "", err
+			}
 			scoped, ok := visibleSecrets.(secrets.ScopedSecretStore)
 			if !ok {
 				return "", ErrAutomationCredentialStorage

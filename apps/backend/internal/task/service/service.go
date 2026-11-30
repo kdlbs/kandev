@@ -588,6 +588,7 @@ type Service struct {
 	automationCredentialRunAccess   AutomationCredentialRunAccessChecker
 	automationCredentialRunUse      AutomationCredentialRunAccessChecker
 	automationCredentialRunCreator  AutomationCredentialRunCreatorLookup
+	sharedSecretUse                 SharedSecretUseChecker
 	sshTaskDirReclaimer             SSHTaskDirReclaimer
 	// orphanReapHostSnapshotter and orphanReapVerifier back the reap phase's
 	// host process detection. Nil selects the real platform implementation

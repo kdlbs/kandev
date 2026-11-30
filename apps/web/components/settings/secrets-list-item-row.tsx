@@ -2,7 +2,16 @@
 
 import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { IconCopy, IconEdit, IconEye, IconEyeOff, IconKey, IconTrash } from "@tabler/icons-react";
+import type { TFunction } from "i18next";
+import {
+  IconCopy,
+  IconEdit,
+  IconEye,
+  IconEyeOff,
+  IconHistory,
+  IconKey,
+  IconTrash,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
 import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-actions";
@@ -20,6 +29,7 @@ type SecretListItemRowProps = {
   onDeleteCancel: () => void;
   onDeleteConfirm: () => void | Promise<void>;
   onCopyMove: (secret: SecretListItem) => void;
+  onViewUsage: (secret: SecretListItem) => void;
   isBusy: boolean;
   showCreate: boolean;
   isDeleteConfirming: boolean;
@@ -34,6 +44,7 @@ type SecretListItemRowActionsProps = {
   onDeleteCancel: () => void;
   onDeleteConfirm: () => void | Promise<void>;
   onCopyMove: (secret: SecretListItem) => void;
+  onViewUsage: (secret: SecretListItem) => void;
   onReveal: () => void | Promise<void>;
   isBusy: boolean;
   showCreate: boolean;
@@ -59,6 +70,13 @@ type SecretListItemRowDeleteActionProps = {
   deleteAnchorRef: RefObject<HTMLButtonElement | null>;
 };
 
+/** Returns the row badge label for the secret's ownership and scope. */
+function secretBadgeLabel(t: TFunction, secret: SecretListItem) {
+  if (secret.owner_kind === "workspace") return t("settings:sharedSecretBadge");
+  if (secret.scope === "workspace") return t("settings:workspaceScope");
+  return t("settings:globalScope");
+}
+
 /** Renders a single secret row with local delete confirmation on every pointer type. */
 export function SecretListItemRow({
   secret,
@@ -68,6 +86,7 @@ export function SecretListItemRow({
   onDeleteCancel,
   onDeleteConfirm,
   onCopyMove,
+  onViewUsage,
   isBusy,
   showCreate,
   isDeleteConfirming,
@@ -116,10 +135,15 @@ export function SecretListItemRow({
           <IconKey className="h-4 w-4 text-muted-foreground shrink-0" />
           <div className="text-sm font-medium text-foreground truncate">{secret.name}</div>
           <Badge variant="outline" className="shrink-0 text-[10px]">
-            {secret.scope === "workspace"
-              ? t("settings:workspaceScope")
-              : t("settings:globalScope")}
+            {secretBadgeLabel(t, secret)}
           </Badge>
+          {secret.owner_kind === "workspace" && (
+            <span className="text-xs text-muted-foreground">
+              {secret.use_policy === "collaborators"
+                ? t("settings:sharedSecretOwnerAndCollaborators")
+                : t("settings:sharedSecretOwnerOnly")}
+            </span>
+          )}
         </div>
         <SecretListItemRowActions
           secret={secret}
@@ -128,6 +152,7 @@ export function SecretListItemRow({
           onDeleteCancel={onDeleteCancel}
           onDeleteConfirm={onDeleteConfirm}
           onCopyMove={onCopyMove}
+          onViewUsage={onViewUsage}
           onReveal={handleReveal}
           isBusy={isBusy}
           showCreate={showCreate}
@@ -156,6 +181,7 @@ function SecretListItemRowActions({
   onDeleteCancel,
   onDeleteConfirm,
   onCopyMove,
+  onViewUsage,
   onReveal,
   isBusy,
   showCreate,
@@ -168,6 +194,9 @@ function SecretListItemRowActions({
   deleteAnchorRef,
 }: SecretListItemRowActionsProps) {
   const { t } = useTranslation();
+  const canManage = secret.can_manage !== false;
+  const isShared = secret.owner_kind === "workspace";
+  if (!canManage) return null;
   return (
     <>
       <div
@@ -177,18 +206,33 @@ function SecretListItemRowActions({
       >
         {(!isDeleteConfirming || isFinePointer) && (
           <>
-            <Button
-              variant="ghost"
-              onClick={() => onCopyMove(secret)}
-              // A Move removes the source; it must never run while a create
-              // draft is open (the draft would outlive its row).
-              disabled={isBusy || showCreate}
-              className="cursor-pointer"
-              aria-label={t("settings:copyMoveSecretNamed", { name: secret.name })}
-            >
-              <IconCopy className="h-4 w-4" />
-              {t("settings:copyMove")}
-            </Button>
+            {!isShared && (
+              <Button
+                variant="ghost"
+                onClick={() => onCopyMove(secret)}
+                // A Move removes the source; it must never run while a create
+                // draft is open (the draft would outlive its row).
+                disabled={isBusy || showCreate}
+                className="cursor-pointer"
+                aria-label={t("settings:copyMoveSecretNamed", { name: secret.name })}
+              >
+                <IconCopy className="h-4 w-4" />
+                {t("settings:copyMove")}
+              </Button>
+            )}
+            {isShared && (
+              <Button
+                variant="ghost"
+                onClick={() => onViewUsage(secret)}
+                disabled={isBusy}
+                className="cursor-pointer"
+                aria-label={t("settings:viewSecretUsageNamed", { name: secret.name })}
+                data-testid={`secret-usage-open-${secret.id}`}
+              >
+                <IconHistory className="h-4 w-4" />
+                {t("settings:viewSecretUsage")}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"

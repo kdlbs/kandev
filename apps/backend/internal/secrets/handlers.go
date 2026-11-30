@@ -38,6 +38,7 @@ func (h *Handler) registerHTTP(router *gin.Engine) {
 	api.GET("/secrets", h.httpListSecrets)
 	api.GET("/secrets/:id", h.httpGetSecret)
 	api.GET("/secrets/:id/references", h.httpListSecretReferences)
+	api.GET("/secrets/:id/uses", h.httpListSecretUses)
 	api.PUT("/secrets/:id", h.httpUpdateSecret)
 	api.DELETE("/secrets/:id", h.httpDeleteSecret)
 	api.POST("/secrets/:id/reveal", h.httpRevealSecret)
@@ -69,7 +70,13 @@ func (h *Handler) httpCreateSecret(c *gin.Context) {
 	item, err := h.service.Create(c.Request.Context(), &req)
 	if err != nil {
 		h.logger.Error("failed to create secret", zap.Error(err))
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if errors.Is(err, ErrForbidden) {
+			status = http.StatusForbidden
+		} else if errors.Is(err, ErrWorkspaceAccessDenied) {
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusCreated, item)
@@ -130,6 +137,32 @@ func (h *Handler) httpListSecretReferences(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"references": refs})
 }
 
+// httpListSecretUses handles GET /api/v1/secrets/:id/uses.
+func (h *Handler) httpListSecretUses(c *gin.Context) {
+	workspaceID := c.Query("workspace_id")
+	if workspaceID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "workspace_id is required"})
+		return
+	}
+	uses, err := h.service.ListSharedSecretUses(c.Request.Context(), c.Param("id"), workspaceID, 50)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrNotFound), errors.Is(err, ErrWorkspaceAccessDenied):
+			c.JSON(http.StatusNotFound, gin.H{"error": "secret not found"})
+		case errors.Is(err, ErrForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		default:
+			h.logger.Error("failed to list shared secret uses", zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list secret uses"})
+		}
+		return
+	}
+	if uses == nil {
+		uses = []*SharedSecretUse{}
+	}
+	c.JSON(http.StatusOK, uses)
+}
+
 // httpUpdateSecret handles PUT /api/v1/secrets/:id.
 func (h *Handler) httpUpdateSecret(c *gin.Context) {
 	id := c.Param("id")
@@ -142,7 +175,13 @@ func (h *Handler) httpUpdateSecret(c *gin.Context) {
 	item, err := h.updateSecret(c, id, &req)
 	if err != nil {
 		h.logger.Error("failed to update secret", zap.Error(err))
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		status := http.StatusBadRequest
+		if errors.Is(err, ErrForbidden) {
+			status = http.StatusForbidden
+		} else if errors.Is(err, ErrWorkspaceAccessDenied) {
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, item)
@@ -168,7 +207,11 @@ func (h *Handler) httpRevealSecret(c *gin.Context) {
 	id := c.Param("id")
 	value, err := h.revealSecret(c, id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		status := http.StatusNotFound
+		if errors.Is(err, ErrForbidden) {
+			status = http.StatusForbidden
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, RevealSecretResponse{Value: value})
@@ -370,8 +413,10 @@ func (h *Handler) transferSecret(ctx context.Context, id, sourceWorkspaceID stri
 // become a sanitized 500 with the details logged server-side.
 func (h *Handler) transferError(err error) (int, string) {
 	switch {
-	case errors.Is(err, ErrSecretValidation):
+	case errors.Is(err, ErrSecretValidation), errors.Is(err, ErrSharedSecretNotTransferable):
 		return http.StatusBadRequest, err.Error()
+	case errors.Is(err, ErrForbidden):
+		return http.StatusForbidden, err.Error()
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrWorkspaceAccessDenied):
 		return http.StatusNotFound, err.Error()
 	case errors.Is(err, ErrSecretNameConflict):
@@ -452,8 +497,10 @@ func (h *Handler) wsTransfer(ctx context.Context, msg *ws.Message, move bool) (*
 // transferWSError maps a transfer error to its WebSocket payload and status.
 func (h *Handler) transferWSError(err error) (string, string) {
 	switch {
-	case errors.Is(err, ErrSecretValidation):
+	case errors.Is(err, ErrSecretValidation), errors.Is(err, ErrSharedSecretNotTransferable):
 		return ws.ErrorCodeBadRequest, err.Error()
+	case errors.Is(err, ErrForbidden):
+		return ws.ErrorCodeForbidden, err.Error()
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrWorkspaceAccessDenied):
 		return ws.ErrorCodeNotFound, err.Error()
 	case errors.Is(err, ErrSecretNameConflict):
