@@ -49,13 +49,25 @@ statements so that the new requirements are the only authoritative source.
     commit, and binary downgrade. Task 02 exercises the same queries.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
-- Replace stale external-login claims in the plugin design and every SSO
-  sentence in `docs/specs/auth/requirements/auth.md` that describes future
-  provider support, migration assumptions, or v1 limits. Link the SSO specs.
-  Amend `AC-AUTH-AUTH-001.11`, `.13` and `.16` for canonical browser SSO
-  routes: localized standalone 503, read-only cookies, no PAT fallback.
-  Preserve existing auth behavior elsewhere.
-- An amendment note in ADR 0050.
+- Amend the active auth requirements, credential-lookup design and opt-in
+  auth ADR. Replace password-only setup, admin-presence mode derivation,
+  and migration-free SSO claims, including the duplicate migrated detail
+  in `auth.md`. Link durable setup completion, password or approved SSO
+  bootstrap, and the v2 migration and forced browser re-login.
+  Amend `AC-AUTH-AUTH-001.11`, `.13` and `.16` and the credential ordering
+  design for exact canonical SSO start/callback: localized standalone 503,
+  read-only browser cookies, no PAT fallback. Preserve ordinary PAT
+  fallback and typed JSON elsewhere. Cite Task 01's route matrix and
+  Task 02's dual-engine cutover evidence.
+- Replace stale external-login claims in the plugin design and link the
+  SSO specifications. Add an amendment note in ADR 0050.
+- Amend the marketplace requirements, marketplace and native attribution
+  designs, and central release-polling ADR. Describe listing/install/update
+  against the approved release for pinned entries, latest release for
+  ordinary entries, and the serialized non-replacing publication lane.
+  Preserve ordinary all-failed build behavior and attribution of eligible
+  retained rows. Mandatory withdrawal removes delisted or superseded
+  approvals even when the successor index has no verified replacements.
 - The first immutable `kandev-plugin-oidc` release and its curated registry
   entry. Own the registry schema, resolver, fallback and Pages workflow gates.
 - Own the repository environment cutover for the Pages publisher,
@@ -85,16 +97,20 @@ statements so that the new requirements are the only authoritative source.
   fallback on confirmed mismatch, changed approval or delisting. A bad
   proposed pointer fails PR validation. Other plugins retain the ordinary
   latest-release resolver.
-- Use one protected publication lane with GitHub Actions `queue: max` for
-  direct, scheduled, star-refresh and release-poll runs. PR and non-default
-  validation cannot compete for its slot. Reconcile the current default
-  branch after admission to the queue, bind staged bytes to allowlist
-  revision, digest, run ID and attempt, and check those inputs before
+- Use the new `plugin-registry-pages-v2` group with GitHub Actions `queue: max`
+  for direct, scheduled, star-refresh and release-poll publication. PR and
+  non-default validation and all pre-gate revisions stay out of that group.
+  Reconcile the current default branch after acquiring the publication
+  slot. Bind staged bytes to allowlist revision, digest, run ID and
+  attempt, and check those inputs before
   Pages deploy. Exercise delayed A and deploy-only reruns after B or
   delisting for all entry points; only a full rerun may build again.
 - On a disposable GitHub fixture with the production workflow topology,
   hold the publication slot with A served, queue the withdrawal, then
-  enqueue a stale rerun and PR validation. Release the slot. Even with
+  enqueue a stale v2 rerun and current PR validation. Also rerun the full
+  pre-gate workflow from both a historical default-branch run and a
+  historical PR run; each uses the original legacy group. Assert the
+  withdrawal remains queued in v2. Release the slot. Even with
   replacement verification failing, confirm the withdrawal run completes
   and the served successor excludes A without waiting for a schedule.
   Verify PR validation never joined the publication queue.
@@ -116,6 +132,9 @@ statements so that the new requirements are the only authoritative source.
   index without A, not merely a resolver result with A omitted. Check
   retention of still-eligible rows and the no-trusted-prior case. Ensure
   all fallback artifacts pass the same branch/attempt freshness check.
+  Run a paired regression: an ordinary all-failed rebuild without changes
+  to listing approval preserves the last published catalog; a mandatory
+  withdrawal with zero verified replacements publishes without A.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 
@@ -158,8 +177,12 @@ git diff --check -- docs
 
 - `docs/public/{authentication,plugins-manifest,plugins-authoring}.md`
 - `docs/specs/auth/requirements/auth.md` and
-  `docs/specs/plugins/system-design/plugins-01.md`
-- `docs/decisions/0050-plugin-external-auth-capability.md`
+  `docs/specs/auth/system-design/credential-lookup-failures.md`
+- `docs/specs/plugins/requirements/marketplace.md` and
+  `docs/specs/plugins/system-design/{marketplace,native-plugin-attribution,plugins-01}.md`
+- Amendment notes in `docs/decisions/0050-plugin-external-auth-capability.md`,
+  `docs/decisions/2026-07-24-opt-in-authentication.md` and
+  `docs/decisions/2026-08-30-central-curated-plugin-release-polling.md`.
 - `apps/web/e2e/tests/auth/sso-official-package.spec.ts` gives the artifact
   tests explicit titles as above, compares both versions to the archive's
   declared minimum, and asserts the supplied binaries/bytes actually ran.

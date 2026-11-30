@@ -208,7 +208,9 @@ and publish. Never switch back to the old environment on failure.
 Keep PR validation and non-default-branch builds out of the Pages publication
 group and give them no deploy credentials. Direct, scheduled, star-refresh
 and release-poll publications all use one protected-default-branch workflow
-lane with the existing `plugin-registry-pages` group and `queue: max`.
+lane with `queue: max` and a fresh `plugin-registry-pages-v2` group. Never
+reuse the legacy `plugin-registry-pages` group: historical reruns can still
+enter it with the old queue policy before reaching the environment lock.
 Do not cancel active or replace pending publications. Serialize the full
 reconciliation, from reading the deployed catalog to completion of Pages
 deployment. After acquiring the slot, resolve the current allowlist from
