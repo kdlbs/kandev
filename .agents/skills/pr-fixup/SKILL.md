@@ -348,9 +348,12 @@ the PR body back. Do not rewrite media refs used by historical PR embeds.
 
 Immediately before a remediation commit or push—and again after long-running
 remediation—refresh PR state. Require the PR to remain open and its head ref to
-match the local branch. Before a push, compare the authoritative remote head OID
-with the previously observed tip; after the push, require the PR head OID to equal local
-`HEAD`. If the PR merged or closed, do not recreate its deleted branch with a
+match the local branch. Before a push, resolve the PR head repository and ref
+from PR metadata. Use the configured upstream only when it names that same ref;
+otherwise capture the OID with `git ls-remote` for the exact repository and ref.
+Require the remote OID to equal the previously observed tip. After the push,
+require the PR head OID to equal local `HEAD`. If the PR merged or closed, do
+not recreate its deleted branch with a
 stale push: preserve the local fix and ask before creating a clean follow-up.
 
 Immediately before final verification or a push, fetch the authoritative base ref
