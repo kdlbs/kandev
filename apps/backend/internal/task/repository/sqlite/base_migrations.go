@@ -493,6 +493,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// frontend snapshots the prior value before the advance to position the
 	// "New" divider (see models.TaskSession.LastReadMessageID).
 	r.migrate.Apply("task_sessions.last_read_message_id", `ALTER TABLE task_sessions ADD COLUMN last_read_message_id TEXT DEFAULT ''`)
+	_ = r.migrate.Apply("task_sessions.copilot_managed_plugins_warning_at", `ALTER TABLE task_sessions ADD COLUMN copilot_managed_plugins_warning_at TIMESTAMP`)
 	_ = r.migrate.Apply("task_sessions.queue_incarnation_id", `ALTER TABLE task_sessions ADD COLUMN queue_incarnation_id TEXT NOT NULL DEFAULT ''`)
 	if err := r.backfillTaskSessionQueueIncarnations(); err != nil {
 		return err

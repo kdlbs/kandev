@@ -160,6 +160,37 @@ it("places a local status row between turns without including it in persisted me
   expect(result.current.agentMessageCount).toBe(1);
 });
 
+it("keeps a local status row between same-turn activity on both sides", () => {
+  const firstTool = {
+    ...makeMessage("tool-1", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:00:00Z",
+  };
+  const warning = {
+    ...makeMessage("copilot-warning", "status"),
+    metadata: { kind: "copilot_managed_plugins_warning" },
+    created_at: "2026-11-21T10:02:00Z",
+  };
+  const secondTool = {
+    ...makeMessage("tool-2", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:04:00Z",
+  };
+  const { result } = renderHook(() =>
+    useProcessedMessages([firstTool, secondTool], "t1", "s1", null, {
+      localStatusMessages: [warning],
+    }),
+  );
+
+  const renderedIds = result.current.groupedItems.flatMap((item) => {
+    if (item.type === "message") return [item.message.id];
+    if (item.type === "turn_group") return item.messages.map((message) => message.id);
+    return [];
+  });
+  expect(renderedIds).toEqual(["tool-1", "copilot-warning", "tool-2"]);
+  expect(result.current.allMessages.map((message) => message.id)).toEqual(["tool-1", "tool-2"]);
+});
+
 describe("isSetupScriptMessage", () => {
   it("returns true for a script_execution with script_type=setup", () => {
     const msg = makeMessage("x", "script_execution", { script_type: "setup", status: "exited" });

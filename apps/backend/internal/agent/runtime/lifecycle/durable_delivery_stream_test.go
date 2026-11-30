@@ -491,7 +491,7 @@ func TestDurableAgentEventAdmissionProjectsOpaquePayload(t *testing.T) {
 	if !process {
 		t.Fatal("first durable event was not admitted")
 	}
-	if err := sm.projectDurableAgentDeliveryEventWithEffect(context.Background(), durableAgentEvent(execution, event), repository, deliveryEffectForEvent(event)); err != nil {
+	if _, err := sm.projectDurableAgentDeliveryEventWithEffect(context.Background(), durableAgentEvent(execution, event), repository, deliveryEffectForEvent(event)); err != nil {
 		t.Fatalf("project durable event: %v", err)
 	}
 	if len(repository.received) != 1 || len(repository.projected) != 1 {
@@ -516,6 +516,128 @@ func TestDurableAgentEventAdmissionProjectsOpaquePayload(t *testing.T) {
 	}
 	if process {
 		t.Fatal("projected duplicate was admitted for a second callback")
+	}
+}
+
+type warningProjectionDeliveryRepository struct {
+	recordingAgentDeliveryRepository
+	projection models.CopilotManagedPluginsWarningProjection
+	calls      int
+}
+
+func (r *warningProjectionDeliveryRepository) ProjectCopilotManagedPluginsWarningEvent(
+	_ context.Context,
+	event *models.AgentDeliveryEvent,
+	_ *models.AgentDeliveryEffect,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	r.calls++
+	r.projected = append(r.projected, event)
+	return r.projection, nil
+}
+
+func TestOrdinaryDurableEventNotifiesBeforeProjection(t *testing.T) {
+	order := make([]string, 0, 2)
+	repository := &recordingAgentDeliveryRepository{
+		projectedHook: func() { order = append(order, "project") },
+	}
+	sm := NewStreamManager(newTestLogger(), StreamCallbacks{
+		OnAgentEvent: func(*AgentExecution, agentctl.AgentEvent) { order = append(order, "callback") },
+	}, nil, nil)
+	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
+	event := agentctl.AgentEvent{Type: streams.EventTypeSessionStatus, DeliveryStreamID: "stream-1", DeliverySequence: 1}
+
+	err := sm.processPreparedAgentEvent(context.Background(), execution, nil, repository,
+		preparedAgentEvent{
+			event:               event,
+			durableEvent:        durableAgentEvent(execution, event),
+			skipAcknowledgement: true,
+		}, 0)
+	if err != nil {
+		t.Fatalf("process ordinary durable event: %v", err)
+	}
+	if got, want := fmt.Sprint(order), "[callback project]"; got != want {
+		t.Fatalf("operation order = %s, want %s", got, want)
+	}
+}
+
+func TestDurableCopilotManagedPluginsWarningStaysSessionScoped(t *testing.T) {
+	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
+	execution.setPromptTurnID("turn-active")
+	event := agentctl.AgentEvent{
+		Type:             streams.EventTypeCopilotManagedPluginsWarning,
+		PromptGeneration: 7,
+		DeliveryStreamID: "stream-1",
+		DeliverySequence: 1,
+	}
+	durable := durableAgentEvent(execution, event)
+	var payload streams.AgentEvent
+	if err := json.Unmarshal(durable.Payload, &payload); err != nil {
+		t.Fatalf("decode durable warning payload: %v", err)
+	}
+	if payload.TurnID != "" || payload.CanonicalMessageID != "" || payload.CanonicalMessageBaseID != "" {
+		t.Fatalf("durable warning inherited turn identity: %+v", payload)
+	}
+	if durable.SubmissionID != "" {
+		t.Fatalf("durable warning submission = %q, want empty", durable.SubmissionID)
+	}
+}
+
+func TestCopilotManagedPluginsWarningPublishesOnlyFirstDurableProjection(t *testing.T) {
+	const firstAt = "2026-11-30T10:00:05Z"
+	repository := &warningProjectionDeliveryRepository{
+		projection: models.CopilotManagedPluginsWarningProjection{
+			FirstRecorded: true,
+			CommittedAt:   time.Date(2026, 11, 30, 10, 0, 5, 0, time.UTC),
+		},
+	}
+	var published []agentctl.AgentEvent
+	sm := NewStreamManager(newTestLogger(), StreamCallbacks{
+		OnAgentEvent: func(_ *AgentExecution, event agentctl.AgentEvent) {
+			published = append(published, event)
+		},
+	}, nil, nil)
+	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
+	warning := func(sequence uint64) agentctl.AgentEvent {
+		return agentctl.AgentEvent{
+			Type:             streams.EventTypeCopilotManagedPluginsWarning,
+			DeliveryStreamID: "stream-1",
+			DeliverySequence: sequence,
+			Data: map[string]any{
+				streams.AgentEventDataCopilotManagedPluginsWarning: streams.CopilotManagedPluginsWarningType,
+			},
+		}
+	}
+
+	for _, sequence := range []uint64{1, 2} {
+		event := warning(sequence)
+		if sequence == 2 {
+			repository.projection = models.CopilotManagedPluginsWarningProjection{}
+		}
+		err := sm.processPreparedAgentEvent(context.Background(), execution, nil, repository,
+			preparedAgentEvent{
+				event:               event,
+				durableEvent:        durableAgentEvent(execution, event),
+				skipAcknowledgement: true,
+			}, 0)
+		if err != nil {
+			t.Fatalf("process warning sequence %d: %v", sequence, err)
+		}
+	}
+
+	if repository.calls != 2 {
+		t.Fatalf("warning projection calls = %d, want 2", repository.calls)
+	}
+	if len(published) != 2 {
+		t.Fatalf("published warnings = %d, want 2", len(published))
+	}
+	if first, _ := published[0].Data[streams.AgentEventDataCopilotManagedPluginsWarningFirst].(bool); !first {
+		t.Fatal("first warning was not marked as the first projection")
+	}
+	if got, _ := published[0].Data[streams.AgentEventDataCopilotManagedPluginsWarningFirstAt].(string); got != firstAt {
+		t.Fatalf("first warning timestamp = %q, want %q", got, firstAt)
+	}
+	if retry, _ := published[1].Data[streams.AgentEventDataCopilotManagedPluginsWarningFirst].(bool); retry {
+		t.Fatal("retry warning was marked as a first projection")
 	}
 }
 
@@ -622,7 +744,7 @@ func TestProjectionSettlesTerminalBeforeLifecycleCanSuppressCallback(t *testing.
 			if outcome == models.DeliverySubmissionCancelled {
 				event.Payload = []byte(`{"data":{"stop_reason":"cancelled"}}`)
 			}
-			if err := (&StreamManager{}).projectDurableAgentDeliveryEventWithEffect(context.Background(), event, repo, nil); err != nil {
+			if _, err := (&StreamManager{}).projectDurableAgentDeliveryEventWithEffect(context.Background(), event, repo, nil); err != nil {
 				t.Fatal(err)
 			}
 			if repo.outcome != outcome {
