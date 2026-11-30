@@ -88,6 +88,11 @@ release and documentation belong to Task 07.
   smoke binding must also refuse upload, including a correctly stamped
   launcher lacking verified byte provenance. Verify the signed host
   manifest and both smoke-host receipts from Task 07 in the promotion gate.
+  Bind the plugin repository, exact destination tag and tag commit, and
+  package version. Resolve the destination tag before upload; its commit,
+  normalized version and the verified archive manifest must match approval.
+  Both triggers reject with zero uploads when an otherwise valid approval
+  is supplied for a different destination tag at the same commit.
 
 ## Verification
 

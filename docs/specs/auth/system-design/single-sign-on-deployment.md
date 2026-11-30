@@ -169,21 +169,33 @@ the immutable archive to restricted staging without publishing a release or
 registry entry. Test those bytes on a compatible stamped host and a supported
 stamped pre-v2 host, then smoke the same bytes with a dedicated Authentik app.
 A trusted host verifier resolves both inputs before either executable runs.
-The maintainer-approved manifest pins the supported pre-v2 Stable asset
-and the intended v2 Stable asset or protected staging run/artifact by
-repository, immutable IDs, release ref, commit and archive digest.
+The maintainer-approved manifest pins the first v2 Stable version and
+the highest supported pre-v2 predecessor, not arbitrary hosts bracketing
+the archive's declared minimum. Pin the actual Stable assets or, for
+the first v2 release, the protected staging run/artifact.
 Authenticate the manifest with a pinned release-team signing key kept
 outside the smoke inputs. Verify the signed source tag for Stable assets
-and the repository, approved workflow, protected ref and head SHA for
-staging runs. Retrieve the exact archives, verify both digests, and
+and the repository, approved workflow, dispatch ref/head SHA, run ID and
+attempt for staging runs. Independently verify release-workflow evidence
+mapping that exact run/attempt and artifact to the built release ref and
+commit, which may differ from the dispatch head. Verify the launcher
+commit against the built commit. Retrieve the exact archives, verify both digests, and
 extract both executables to a private smoke directory. Check their hashes
 and exact expected raw launcher stamps from the signed manifest. A signed
 tag alone is not byte provenance. Do not accept caller-supplied launchers
 or unsigned receipts. Use only those verified files for smoke.
+Require the normalized `min_kandev_version` to equal the independently
+approved first v2 Stable version exactly. Test that release and its
+supported predecessor at install; reject candidates setting a different
+minimum before promotion.
 A maintainer-approved promotion record binds both host provenance receipts,
-the verified executable digests and raw stamps, the plugin commit, staged
-artifact ID and digest, and all three successful results. The adapter
-still refuses operation without v2 metadata.
+the verified executable digests and raw stamps, the staged artifact ID and
+digest, all three successful results, and the plugin repository, exact
+destination tag, tag commit and package version. Before upload, resolve
+the destination tag and require the same commit, and match the archive's
+manifest version to the approved package version and normalized tag.
+An approval is not portable to a different tag at the same commit.
+The adapter still refuses operation without v2 metadata.
 
 Replace the template's rebuild-on-release job. Every tag, manual dispatch and
 publication job downloads and re-hashes the staged artifact, validates the

@@ -92,6 +92,13 @@ same authority governs all privileged plugin admission and update sources.
   link deletion but before commit. Read the original pair, revision,
   fence, and links back from storage and verify the previous attempt still
   completes. Pre-write rejection is not rollback evidence.
+  Also execute `BeforeCommitAfterAllWrites` on both engines. Hold an
+  already-reserved valid target callback at the adapter. Inside the re-pin
+  transaction prove the new pair, advanced revision/fence and link
+  deletion are all staged, then inject failure immediately before commit.
+  A fresh transaction must read the complete original state. Release the
+  held callback; verify it completes through the actual completion path
+  using the original fence rather than an eagerly published fence.
   For a fresh attempt after replacement, `StartAndCallbackUseApprovedPair`
   verifies both dispatches use the new pair despite conflicting case-varied
   inbound headers. Use the replacement policy, not a new initial approval.
@@ -179,6 +186,7 @@ set -e -o pipefail
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable"] +
    ["TestPostgresSSORepinRollback/AfterLinkDeletion","TestSQLiteSSORepinRollback/AfterLinkDeletion"] +
+   ["TestPostgresSSORepinRollback/BeforeCommitAfterAllWrites","TestSQLiteSSORepinRollback/BeforeCommitAfterAllWrites"] +
    (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure",
      "RepeatStartup","ProtectedRestore","OfflineUnknownTarget"] |
     map(. as $case | ["TestPostgresSSOCutover/","TestSQLiteSSOCutover/"] | map(. + $case)) | flatten) +

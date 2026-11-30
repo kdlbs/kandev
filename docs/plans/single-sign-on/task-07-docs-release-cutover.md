@@ -126,11 +126,21 @@ statements so that the new requirements are the only authoritative source.
   Smoke uses those files and records their genuine raw `vX.Y.Z` stamps.
   Reject an unbound correctly stamped executable, wrong asset/run ID,
   archive or executable mismatch, or invalid signature before launch.
+  In a staged-asset fixture, use a real distinct dispatch and built
+  commit. Verify dispatch ref/head, run ID and attempt against provider
+  metadata and check the approved run's artifact-to-built-ref/commit
+  evidence. Compare the launcher stamp to the built commit, never the
+  dispatch head. Mismatches on either side fail before either launcher
+  runs. Verify the independently approved first v2 Stable asset or its
+  exact staged candidate and highest supported pre-v2 Stable predecessor.
+  Reject both too-low and too-high manifest minima even if version
+  bracketing alone would pass.
 - Smoke that same candidate against a dedicated Authentik application before
   any public release or registry entry. Record the archive SHA-256, staged
-  artifact ID, plugin commit, both host provenance receipts, observed
-  digests/raw stamps and outcomes. Approve the
-  bound promotion record, then publish the immutable release. After release,
+  artifact ID, plugin repository, exact destination tag, tag commit,
+  manifest version, both host provenance receipts, observed digests/raw
+  stamps and outcomes. Approve that bound record and publish the immutable
+  release only at that destination. After release,
   review and merge its exact tag and SHA-256 as `approved_release_tag` and
   `approved_package_sha256` in `plugins.yaml`.
 - The common registry builder requires this pair for the official OIDC ID and
@@ -344,8 +354,9 @@ git diff --check -- docs
   `docs/decisions/2026-07-24-opt-in-authentication.md` and
   `docs/decisions/2026-08-30-central-curated-plugin-release-polling.md`.
 - `apps/web/e2e/tests/auth/sso-official-package.spec.ts` gives the artifact
-  tests explicit titles as above, compares both versions to the archive's
-  declared minimum, and asserts the supplied binaries/bytes actually ran.
+  tests explicit titles as above, checks the normalized archive minimum
+  equals the independently pinned first v2 Stable floor, and proves the
+  exact verified hosts and archive bytes actually ran.
   No fallback to default fixtures or skip for missing inputs. Exclude it
   from stock projects; add the `sso-official-package` project only when
   explicitly enabled before discovery. Link the same digest to the manual
