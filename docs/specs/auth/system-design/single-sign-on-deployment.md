@@ -251,6 +251,9 @@ the same `github-pages` environment but has no build prerequisite, artifact
 upload, Pages write or OIDC permission, or Pages create step. The mode
 cannot run the normal publication jobs, even if admitted unexpectedly.
 Ordinary legacy runs retain their existing behavior until the lock.
+Use a separate workflow-level concurrency key for direct denial-only
+dispatches, distinct from both legacy publication and v2. Ordinary runs
+keep their existing group; they cannot replace pending evidence runs.
 
 In production, keep v2 closed and retain that dispatch mode while the
 legacy environment stays locked. Record its policy and no-bypass setting.

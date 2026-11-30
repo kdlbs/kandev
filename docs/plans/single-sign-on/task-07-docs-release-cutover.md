@@ -189,6 +189,13 @@ statements so that the new requirements are the only authoritative source.
   Verify normal legacy publication still works, and deliberately allow
   the evidence job in the disposable fixture to prove it cannot upload
   an artifact, run the normal publisher, or create a Pages deployment.
+  Give direct evidence dispatches their own workflow-level concurrency
+  key, distinct from both publisher groups. In the locked fixture after
+  sender reconciliation, hold an ordinary legacy build before environment
+  admission, dispatch evidence mode, and enqueue another ordinary run.
+  While the build is held, require policy denial for the exact evidence
+  run on the protected default branch. Verify no build, upload, or publisher
+  jobs ran and no Pages deployment was created for that dispatch.
 - Separately rehearse production ordering with a post-lock delta delayed
   beyond historical rerun eligibility. After reconciliation, leave legacy
   package verification failing and dispatch the evidence mode without
