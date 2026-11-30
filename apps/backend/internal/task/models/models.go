@@ -2682,6 +2682,13 @@ type TaskSession struct {
 	TokensOut      int64 `json:"tokens_out"`
 }
 
+// SessionRuntimeConfigOwner identifies the concrete route that owns runtime
+// configuration requests for a session.
+type SessionRuntimeConfigOwner struct {
+	ExecutionProfileID string
+	RouteGeneration    int64
+}
+
 // WorkspaceRecoveryErrorObservation is the session and environment identity
 // captured before selected-workspace inspection. Repository writers compare
 // every field in the same transaction that records the recovery error.
