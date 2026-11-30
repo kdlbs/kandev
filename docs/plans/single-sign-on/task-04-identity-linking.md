@@ -84,10 +84,17 @@ Security.
   before its Set-Cookie reaches the browser. Revoke its live session
   independently, then issue a new session for a different user on the
   same binding and deliver that response first. Release the held response
-  into the same browser cookie jar; verify a protected request identifies
-  the newer user and the revoked cookie alone cannot authenticate.
-  Cover a custom session cookie namespace and verify stale-slot cleanup
-  cannot delete the live slot.
+  into the same browser cookie jar. Verify both slots were actually
+  installed before the protected request identifies the newer user;
+  a request with only the revoked slot cannot authenticate. Cover a custom
+  namespace and verify cleanup cannot delete the live slot.
+- In the same desktop and phone browser projects, start normal boot in
+  two pages in one browser context with no cookies. Hold the first binding
+  response and verify the second page cannot start a competing bootstrap.
+  Release it and commit a session; the second page must retain that exact
+  binding and be able to use the committed session. Repeat around renewal
+  and aborted bootstrap; use the real browser cookie jar and delayed HTTP
+  responses, not a simulated cookie map.
 
 ## ASCII UI preview
 

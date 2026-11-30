@@ -196,12 +196,17 @@ statements so that the new requirements are the only authoritative source.
   key, distinct from both publisher groups. In the locked fixture after
   sender reconciliation, resolve the actual workflow concurrency
   expressions in a contract test: all three evaluated keys must differ.
-  Hold an ordinary legacy build and a v2 build before environment
-  admission with v2 still closed. Dispatch evidence mode, then enqueue
-  another ordinary legacy run. While both builds are held, require
-  policy denial for the exact protected-default-branch evidence run.
-  Verify no build, upload or publisher jobs ran and no Pages deployment
-  was created for that dispatch.
+  In the disposable repository only, stage the unchanged v2 publication
+  entry point under a separate workflow path on the same protected
+  default branch as the retained legacy workflow. Keep v2 admission
+  closed. Dispatch both real entry points and hold their builds before
+  environment admission. Record holder run IDs, refs and resolved keys;
+  a validation or non-default-branch run does not qualify. Dispatch
+  evidence mode, then enqueue another ordinary legacy run. Before either
+  holder is released, require actual policy denial for the exact
+  protected-default-branch evidence run. Verify no build, upload,
+  publisher job or Pages deployment for that dispatch. Do not stage
+  parallel entry points in production.
 - Separately rehearse production ordering with a post-lock delta delayed
   beyond historical rerun eligibility. After reconciliation, leave legacy
   package verification failing and dispatch the evidence mode without

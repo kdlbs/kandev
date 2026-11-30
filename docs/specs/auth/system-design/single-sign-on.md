@@ -198,6 +198,17 @@ service is untrusted. Starts never rotate the binding.
 One current attempt per established binding is tracked across providers and
 intents; a fresh binding after cleanup starts a new browser context.
 
+Only an explicit same-origin bootstrap POST may set the binding cookie;
+page loads, boot payloads and sign-in responses cannot set it. The browser
+uses an origin-scoped Web Lock across tabs from before the request through
+response processing and cookie readback. Under that lock the server keeps
+any still-valid binding, including one with no session. Renewal reissues
+the same binding rather than changing the selector. Only replace an expired
+binding; cap any session-slot deadline at its binding deadline. If the
+boot request aborts, do not release the lock while its response can still
+apply cookies. Without serialized delivery and confirmed readback, do not
+offer canonical credential issuance.
+
 Each attempt has independent public random state and a private per-attempt
 binding, plus browser binding hash, provider, policy fence, intent and expiry.
 Link attempts keep the originating session and user IDs. Login and setup
@@ -299,12 +310,20 @@ highest presented revision, or fall back to an older slot if the current
 one is missing, revoked or expired. An adopted unbound cookie remains
 eligible only until ownership is established. Cleanup may expire only
 specific observed slots proven retired, never a live or future slot.
-Bound unobserved issuance responses per binding: reserve one of eight
-slots for an unobserved delivery before committing credentials, free it
-when the browser presents that exact issued cookie or its absolute cookie
-expiry passes, and reject excess issuance without side effects. Bound
-candidate parsing and expire retired slots opportunistically on ordinary
-canonical requests, not the read-only SSO routes.
+Budget eight possibly resident or deliverable session slots per binding.
+Reserve durably before issuance and reject overflow before any credential
+side effects. Each slot is written only by its issuance response, using
+an absolute `Expires` deadline, never relative `Max-Age` or a later
+refresh. Presentation alone does not free capacity. A slot leaves the
+budget only after its absolute expiry or after the browser has presented
+the exact slot and a later complete canonical request confirms it is
+absent. A cleanup response in flight is not proof of absence. Keep the
+current slot even when reported absent; a new issuance can supersede it.
+Look up the exact expected name across all Cookie headers within the
+normal header-size limit. Reject duplicate matches; unknown and retired
+slots cannot use a candidate limit to hide the expected slot. Expire
+observed retired slots opportunistically only on ordinary canonical
+requests, not read-only SSO routes.
 
 ## Control flow
 

@@ -54,8 +54,12 @@ localized 503 HTML instead. Automatic email linking is removed.
   Own revision-scoped session cookie naming and resolution, safe cleanup
   and the delivery bound. Initially exercise SSO-only issuance through it;
   Task 04 adopts the same path for existing credential issuers.
-  Test stale-only credentials, order-independent resolution of the current
-  credential, and delivery-bound refusal without session side effects.
+  Verify exact-name lookup over repeated Cookie headers with different
+  orders, duplicate-match rejection, and no fallback to stale slots.
+  Withhold cleanup after observing retired slots; reaching the budget
+  must refuse issuance without side effects or hiding the current slot.
+  Verify observed absence and absolute expiry release capacity, including
+  delivery after expiry. Test serialized boot and renewal in the browser.
 - **Canonical origin and relay:** port-suffixed host-only binding cookies,
   host-issued protocol state and stable host start/callback routes. Strip
   the whole cookie family and reserved headers on all relays.
