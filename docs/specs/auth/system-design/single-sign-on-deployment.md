@@ -191,6 +191,17 @@ the same current approval. A confirmed mismatch never qualifies for retention.
 
 ### Registry publication and withdrawal
 
+Retire the legacy publisher before the first deployment from the new lane.
+At repository level, lock the old `github-pages` environment to selected
+branches and tags with an empty allowlist and no administrator bypass.
+Keep that environment locked; deleting it could let an old run recreate it
+without protection. Confirm a pre-cutover default-branch run is denied by
+GitHub, independent of workflow code or artifact age. Drain previously
+admitted runs and confirm their Pages deployments are terminal; job
+cancellation alone is not evidence. Only then enable the new
+`github-pages-registry-v2` environment for the protected default branch
+and publish. Never switch back to the old environment on failure.
+
 Keep PR validation and non-default-branch builds out of the Pages publication
 group and give them no deploy credentials. Direct, scheduled, star-refresh
 and release-poll publications all use one protected-default-branch workflow

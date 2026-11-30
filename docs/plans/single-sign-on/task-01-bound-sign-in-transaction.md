@@ -120,10 +120,11 @@ Check the rendered retry on `sso-login.spec.ts` and `mobile-sso-login.spec.ts`.
 ## Verification
 
 ```bash
+set -e -o pipefail
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1)
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
-(set -o pipefail; cd apps/backend && go test -tags fts5 -json -run '^TestSSOBrowserStorageUnavailable$' ./internal/backendapp -count=1 | jq -es '
+(cd apps/backend && go test -tags fts5 -json -run '^TestSSOBrowserStorageUnavailable$' ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestSSOBrowserStorageUnavailable/Bootstrap","TestSSOBrowserStorageUnavailable/RequiredStores",
     "TestSSOBrowserStorageUnavailable/CookieLookup"] -
