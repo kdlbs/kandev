@@ -25,7 +25,7 @@ export type PluginComposerCapabilityHandle = {
 export function createPluginComposerCapability(
   operations: NativeComposerOperations,
 ): PluginComposerCapabilityHandle {
-  let active = true;
+  let active = false;
 
   const revoke = () => {
     active = false;
