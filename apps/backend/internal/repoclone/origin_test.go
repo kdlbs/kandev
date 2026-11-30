@@ -224,6 +224,7 @@ func TestValidateCloneOriginOptInHTTP(t *testing.T) {
 		{name: "query remains generic", cloneURL: "http://vcs.example.test/team/repo.git?x=1", providerHost: "http://vcs.example.test", allowHTTP: true},
 		{name: "force query remains generic", cloneURL: "http://vcs.example.test/team/repo.git?", providerHost: "http://vcs.example.test", allowHTTP: true},
 		{name: "fragment remains generic", cloneURL: "http://vcs.example.test/team/repo.git#main", providerHost: "http://vcs.example.test", allowHTTP: true},
+		{name: "empty fragment remains generic", cloneURL: "http://vcs.example.test/team/repo.git#", providerHost: "http://vcs.example.test", allowHTTP: true},
 		{name: "unsafe raw authority remains generic", cloneURL: "http://g%C4%B0thub.com/team/repo.git", providerHost: "http://g%C4%B0thub.com", allowHTTP: true},
 	}
 	for _, test := range tests {

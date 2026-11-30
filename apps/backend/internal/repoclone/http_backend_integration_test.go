@@ -2,12 +2,14 @@ package repoclone
 
 import (
 	"context"
+	"net/http"
 	"net/http/cgi"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/logger"
@@ -43,7 +45,17 @@ func TestSmartHTTPCloneAndFetchThroughManagedCredential(t *testing.T) {
 			"GIT_HTTP_EXPORT_ALL=1",
 		},
 	}
-	server := httptest.NewServer(backend)
+	var authenticatedRequests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		username, password, ok := r.BasicAuth()
+		if !ok || username != "oauth2" || password != "token" {
+			w.Header().Set("WWW-Authenticate", `Basic realm="fixture"`)
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
+		authenticatedRequests.Add(1)
+		backend.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	cloneURL := server.URL + "/team/widgets.git"
 
@@ -64,6 +76,10 @@ func TestSmartHTTPCloneAndFetchThroughManagedCredential(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repositoryPath, "README.md")); err != nil {
 		t.Fatalf("clone did not contain README: %v", err)
 	}
+	cloneRequests := authenticatedRequests.Load()
+	if cloneRequests == 0 {
+		t.Fatal("clone succeeded without authenticated HTTP requests")
+	}
 
 	// A second commit proves strict refresh fetches over the same HTTP origin.
 	if err := os.WriteFile(filepath.Join(source, "second.txt"), []byte("second\n"), 0o644); err != nil {
@@ -82,6 +98,9 @@ func TestSmartHTTPCloneAndFetchThroughManagedCredential(t *testing.T) {
 	gotCommit := runHTTPBackendGitOutput(t, gitPath, "-C", repositoryPath, "rev-parse", "origin/main")
 	if gotCommit != wantCommit {
 		t.Fatalf("fetched origin/main = %q, want %q", gotCommit, wantCommit)
+	}
+	if authenticatedRequests.Load() <= cloneRequests {
+		t.Fatal("fetch succeeded without a new authenticated HTTP request")
 	}
 
 	cloner.SetPluginInsecureHTTPPolicy(func(string) bool { return false })

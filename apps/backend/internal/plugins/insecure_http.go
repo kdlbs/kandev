@@ -39,20 +39,19 @@ func (s *Service) SetPluginAllowInsecureHTTP(id string, allow bool) (*store.Reco
 		s.mu.Unlock()
 		return nil, ErrPluginNotRepositoryProvider
 	}
-	updated, ok := s.registry.SetAllowInsecureHTTP(id, allow)
-	if !ok {
-		s.recordPersistMu.Unlock()
-		s.mu.Unlock()
-		return nil, store.ErrNotFound
-	}
-	if err := s.store.Save(updated); err != nil {
-		s.registry.SetAllowInsecureHTTP(id, prev.AllowInsecureHTTP)
+	candidate := *prev
+	candidate.AllowInsecureHTTP = allow
+	// Publish to the registry only after the durable write succeeds so a
+	// concurrent clone or credential authorization cannot observe an opt-in
+	// that will be rolled back on a failed save.
+	if err := s.store.Save(&candidate); err != nil {
 		s.recordPersistMu.Unlock()
 		s.mu.Unlock()
 		return nil, fmt.Errorf("plugins: persist insecure HTTP policy: %w", err)
 	}
+	s.registry.Add(&candidate)
 	revoker := s.revokeGitCredentialProviderScheme
-	providers := append([]string(nil), updated.RepositoryProviders...)
+	providers := append([]string(nil), candidate.RepositoryProviders...)
 	s.recordPersistMu.Unlock()
 	s.mu.Unlock()
 
@@ -61,7 +60,7 @@ func (s *Service) SetPluginAllowInsecureHTTP(id string, allow bool) (*store.Reco
 			revoker(strings.TrimSpace(provider), insecureHTTPTransportScheme)
 		}
 	}
-	return updated, nil
+	return &candidate, nil
 }
 
 // AllowsInsecureHTTPForProvider reports the live policy for a manifest-owned

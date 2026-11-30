@@ -258,9 +258,9 @@ slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
 
 ### Repository transport
 
-Plugin repository clone URLs require HTTPS by default. Plain HTTP is API-only:
-Kandev rejects it unless an administrator enables **Allow insecure HTTP** for
-the plugin at **Settings > Plugins > `<plugin>`**. The switch is
+Plugin repository clone URLs require HTTPS by default. Kandev rejects plain
+HTTP unless an administrator enables **Allow insecure HTTP clone URLs** for the
+plugin at **Settings > Plugins > `<plugin>`**. The switch is
 administrator-only, defaults off, and appears only for installed plugins that
 declare `repository_providers`.
 

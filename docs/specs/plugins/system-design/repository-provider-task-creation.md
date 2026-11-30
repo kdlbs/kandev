@@ -388,9 +388,11 @@ functions plus a sentinel error:
   invalid-origin errors without wrapping `ErrInsecureHTTPDisallowed`.
 - `ProviderOrigin(providerHost string, allowInsecureHTTP bool) (string, error)`
   and `ValidateCloneOrigin(cloneURL, providerHost string, allowInsecureHTTP bool) error`:
-  reject `parsed.ForceQuery`, `parsed.RawQuery != ""`, `parsed.Fragment != ""`,
-  `parsed.User != nil`, unsafe raw authorities, and empty paths; default
-  schemeless hosts to `https://`; normalize explicit default ports (`:80` when
+  reject any raw `#`, `parsed.ForceQuery`, `parsed.RawQuery != ""`,
+  `parsed.Fragment != ""`, `parsed.User != nil`, and unsafe raw authorities.
+  A bare provider origin such as `http://host` is valid; `ValidateCloneOrigin`
+  additionally rejects an empty clone path. Provider hosts without a scheme
+  default to `https://`; both normalize explicit default ports (`:80` when
   `scheme == "http"`, `:443` when `scheme == "https"`) to the bare lowercase
   hostname so `http://host:80` equals `http://host` and matches Git's own
   credential host normalization while keeping non-default ports (such as
@@ -557,8 +559,8 @@ functions plus a sentinel error:
   TLS at a reverse proxy for production.
 - `docs/public/plugins-authoring.md` and `docs/public/plugins-manifest.md`
   (plugin author references) document that plugin repository clone URLs require
-  HTTPS by default (HTTP is API-only unless an administrator enables
-  `Allow insecure HTTP` on the plugin in Settings > Plugins), warn that Git
+  HTTPS by default (HTTP requires an administrator to enable
+  `Allow insecure HTTP clone URLs` on the plugin in Settings > Plugins), warn that Git
   credentials travel in cleartext over HTTP, and recommend a TLS reverse proxy
   for production.
 

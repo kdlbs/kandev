@@ -574,16 +574,41 @@ func TestRepositoryCloneCredentialProviderRejectsHTTPWithoutOptIn(t *testing.T) 
 	}
 }
 
+type fakeGitHubCloneCredentialService struct{ calls int }
+
+func (s *fakeGitHubCloneCredentialService) ResolveGitCredentialForHost(
+	context.Context, string, string, string, string, string,
+) (string, string, error) {
+	s.calls++
+	return "x-access-token", "token", nil
+}
+
 func TestRepositoryCloneCredentialProviderRejectsGitHubHTTP(t *testing.T) {
+	github := &fakeGitHubCloneCredentialService{}
 	provider := repositoryCloneCredentialProvider{
+		github:  github,
 		plugins: fakePluginCredentialService{found: true, remote: &recordingPluginCredentialRemote{}, allowInsecureHTTP: true},
 	}
-	_, _, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+	username, password, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "github", ProviderHost: "https://github.com",
+		CloneURL: "https://github.com/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err != nil || username != "x-access-token" || password != "token" {
+		t.Fatalf("HTTPS control ResolveGitCredential() = (%q, %q, %v)", username, password, err)
+	}
+	if github.calls != 1 {
+		t.Fatalf("GitHub credential calls = %d, want 1", github.calls)
+	}
+	_, _, err = provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
 		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
 		Provider: "github", ProviderHost: "http://github.com",
 		CloneURL: "http://github.com/team/widgets.git", Owner: "team", Name: "widgets",
 	})
 	if err == nil {
 		t.Fatal("ResolveGitCredential() accepted HTTP for GitHub")
+	}
+	if github.calls != 1 {
+		t.Fatalf("GitHub credential calls after HTTP rejection = %d, want 1", github.calls)
 	}
 }

@@ -125,3 +125,9 @@ Implemented.
 - Wired the live policy through plugin inspection, bare discovery (including snapshot stability and failure ranking), plugin Host task validation, backendapp task-writer descriptor parsing, task preflight/trust validation, and same-identity clone URL repair.
 - Added `repository_selection_insecure_http` across HTTP (`400`), WebSocket validation details, and MCP mapping, with explicit `RepositoryProviderErrorInsecureHTTP` translation.
 - Tests cover origin policy and default ports, default-off inspection/discovery classification, admin persistence/authorization, upgrade carry-forward/reset, HTTP-only revocation, task preflight admission, repair opt-in, and transport error mapping.
+
+### Verification commands
+
+- `(cd apps/backend && go test -trimpath ./internal/repoclone -run 'Test(HTTPSProviderOrigin|ProviderOrigin|ValidateHTTPSCloneOrigin|ValidateCloneOrigin)' -count=1)` -> passed.
+- `(cd apps/backend && go test -trimpath ./internal/plugins -run 'Test.*(RepositoryProvider|InsecureHTTP|PluginTask)' -count=1)` -> passed.
+- `(cd apps/backend && go test -trimpath ./internal/task/service ./internal/task/handlers ./internal/backendapp -run 'Test.*(RepositorySelection|RemoteRepository|WorkspaceRemoteProvider|RepositoryRemoteURL|TrustedRemote)' -count=1)` -> passed.

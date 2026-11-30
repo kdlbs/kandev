@@ -80,8 +80,8 @@ Desktop (>= 768px)                           Phone (< 768px, Pixel 5)
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run lib/api/domains/plugins-api.test.ts components/settings/plugins/plugin-repository-transport.test.tsx components/task-create-dialog-submit.test.tsx app/settings/workspace/workspace-add-remote-repository-dialog.test.tsx components/task/add-workspace-sources/use-submit-workspace-sources.test.ts app/settings/plugins/page.test.tsx)
-(cd apps && pnpm --filter @kandev/web run lint && pnpm --filter @kandev/web run type-check)
+(cd apps/web && pnpm exec vitest run lib/api/domains/plugins-api.test.ts components/settings/plugins/plugin-repository-transport.test.tsx components/task-create-dialog-submit.test.tsx app/settings/workspace/workspace-add-remote-repository-dialog.test.tsx components/task/add-workspace-sources/use-submit-workspace-sources.test.ts app/actions/workspaces-remote-repository.test.ts app/settings/plugins/page.test.tsx)
+(cd apps && pnpm --filter @kandev/web run lint && pnpm --filter @kandev/web run typecheck)
 make build-web build-backend
 (cd apps/web/e2e && pnpm exec playwright test --project=chromium tests/plugins/plugin-insecure-http.spec.ts)
 (cd apps/web/e2e && pnpm exec playwright test --project=mobile-chrome tests/plugins/mobile-plugin-insecure-http.spec.ts)
@@ -153,3 +153,13 @@ Implemented.
 - Extended `cmd/plugin-fixture` with a deterministic HTTP repository descriptor and added desktop and phone Playwright specs for default-off rejection, opt-in persistence, HTTP registration, touch-target size, and horizontal overflow.
 - Unit/component tests cover the API call, settings card behavior, and all three localized web surfaces.
 - Desktop Playwright covers the rendered localized policy error in the workspace registration dialog, toggle persistence, and HTTP registration success; phone Playwright covers the 44px touch target, warning visibility, persistence, and zero horizontal overflow. Both projects passed against rebuilt web, backend, and fixture artifacts.
+
+### Verification commands
+
+- `(cd apps && pnpm install --frozen-lockfile)` -> passed (lockfile up to date).
+- `(cd apps/web && pnpm exec vitest run lib/api/domains/plugins-api.test.ts components/settings/plugins/plugin-repository-transport.test.tsx components/task-create-dialog-submit.test.tsx app/settings/workspace/workspace-add-remote-repository-dialog.test.tsx components/task/add-workspace-sources/use-submit-workspace-sources.test.ts app/actions/workspaces-remote-repository.test.ts app/settings/plugins/page.test.tsx)` -> passed (124 tests).
+- `(cd apps && pnpm --filter @kandev/web run lint && pnpm --filter @kandev/web run typecheck)` -> passed.
+- `(cd apps/web && pnpm run i18n:check)` -> passed.
+- `make build-web build-backend` -> passed.
+- `(cd apps/web/e2e && pnpm exec playwright test --project=chromium tests/plugins/plugin-insecure-http.spec.ts)` -> passed.
+- `(cd apps/web/e2e && pnpm exec playwright test --project=mobile-chrome tests/plugins/mobile-plugin-insecure-http.spec.ts)` -> passed.

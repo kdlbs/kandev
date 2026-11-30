@@ -314,8 +314,8 @@
   "repositoryTransportTitle": "Repository transport",
   "repositoryTransportDescription": "Control whether this plugin may use plain HTTP clone URLs for its repositories.",
   "allowInsecureHTTP": "Allow insecure HTTP clone URLs",
-  "allowInsecureHTTPDescription": "Accept http:// clone URLs from this plugin for internal networks. HTTPS remains required for other plugins.",
+  "allowInsecureHTTPDescription": "Accept http:// clone URLs from this plugin for internal networks. Other plugins require their own opt-in.",
   "insecureHTTPWarning": "Security warning: Git credentials and access tokens are sent in cleartext over HTTP. Use a TLS reverse proxy for production.",
-  "insecureHTTPEnabledWarning": "Insecure HTTP is enabled: Git credentials and access tokens for this plugin's HTTP repositories will be sent in cleartext. Use a TLS reverse proxy for production.",
+  "insecureHTTPEnabledWarning": "Insecure HTTP is enabled: Git credentials and access tokens for this plugin's HTTP repositories will be sent in cleartext. Use a TLS reverse proxy for production. Disabling this setting immediately revokes this plugin's active HTTP credential leases.",
   "insecureHTTPUpdateFailed": "Failed to update HTTP transport setting."
 }

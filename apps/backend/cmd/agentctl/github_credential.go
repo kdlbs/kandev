@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -353,8 +354,9 @@ func gitCredentialRequestForInput(input map[string]string, scope githubBrokerRes
 	if protocol != scopeProtocol || (protocol != "https" && protocol != "http") {
 		return githubBrokerResolveRequest{}, fmt.Errorf("git credential protocol %q is not supported", protocol)
 	}
-	host := strings.TrimSpace(input["host"])
-	if host == "" || !strings.EqualFold(host, scope.Host) {
+	host := normalizeCredentialHost(input["host"], protocol)
+	scopeHost := normalizeCredentialHost(scope.Host, protocol)
+	if host == "" || !strings.EqualFold(host, scopeHost) {
 		return githubBrokerResolveRequest{}, fmt.Errorf("git credential host does not match credential lease scope")
 	}
 	path, err := url.PathUnescape(strings.TrimSpace(input["path"]))
@@ -384,6 +386,25 @@ func gitCredentialRequestForInput(input map[string]string, scope githubBrokerRes
 		scope.Repo = repo
 	}
 	scope.Path = path
+	scope.Host = scopeHost
 	scope.Protocol = protocol
 	return scope, nil
+}
+
+// normalizeCredentialHost removes the protocol's default port so Git's
+// explicit :443/:80 credential request matches a canonical lease host. Other
+// ports stay significant, including :80 under HTTPS and :443 under HTTP.
+func normalizeCredentialHost(raw, protocol string) string {
+	host := strings.ToLower(strings.TrimSpace(raw))
+	hostname, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return host
+	}
+	if (protocol == "https" && port == "443") || (protocol == "http" && port == "80") {
+		if strings.Contains(hostname, ":") {
+			return "[" + hostname + "]"
+		}
+		return hostname
+	}
+	return host
 }

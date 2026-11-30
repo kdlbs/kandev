@@ -43,7 +43,7 @@ func providerOrigin(providerHost string, allowInsecureHTTP bool) (string, error)
 	if !strings.Contains(value, "://") {
 		value = ProtocolHTTPS + "://" + value
 	}
-	if !hasSafeRawAuthority(value) {
+	if !hasSafeRawAuthority(value) || strings.Contains(value, "#") {
 		return "", fmt.Errorf("provider host must be a credential-free HTTPS URL")
 	}
 	parsed, err := url.Parse(value)
@@ -164,7 +164,7 @@ func ValidateCloneOrigin(cloneURL, providerHost string, allowInsecureHTTP bool) 
 
 func validateCloneOrigin(cloneURL, providerHost string, allowInsecureHTTP bool) error {
 	value := strings.TrimSpace(cloneURL)
-	if !hasSafeRawAuthority(value) {
+	if !hasSafeRawAuthority(value) || strings.Contains(value, "#") {
 		return fmt.Errorf("clone URL must be a credential-free HTTPS URL")
 	}
 	parsed, err := url.Parse(value)

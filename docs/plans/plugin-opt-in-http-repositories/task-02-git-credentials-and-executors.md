@@ -126,3 +126,10 @@ Implemented.
 - Tests cover HTTP identity opt-in, GitHub/empty-provider rejection, SSH non-rewrite, scheme-scoped leases and revocation, HTTPS defaults, `agentctl` protocol matching, executor HTTP helper emission/cleanup, and worktree/SSH helper scoping.
 - Added a real smart-HTTP integration test using `git http-backend` over loopback for authenticated `http://` clone, strict refresh, and fail-closed behavior after disabling opt-in.
 - Added a running-session fail-closed test that combines the real plugin policy service, broker revocation wiring, lease redemption, and reissue capability, plus an `agentctl git-credential get` HTTP-disable regression test.
+
+### Verification commands
+
+- `(cd apps/backend && go test -trimpath ./internal/gitcredentials ./internal/githubauth ./internal/github ./internal/repoclone ./cmd/agentctl -count=1)` -> passed.
+- `(cd apps/backend && go test -trimpath ./internal/plugins -run 'Test.*InsecureHTTP' -count=1)` -> passed.
+- `(cd apps/backend && go test -trimpath ./internal/backendapp -run 'Test.*(GitCredential|PluginClone|Broker|InsecureHTTP)' -count=1)` -> passed.
+- `(cd apps/backend && go test -trimpath ./internal/orchestrator/executor ./internal/agent/runtime/lifecycle -run 'Test.*(Credential|ManagedGit|SSHRemoteContribution|WorktreeEnv|RemoteGitHubEnv|CheckoutCredential)' -count=1)` -> passed.

@@ -19,9 +19,9 @@ system_design:
 ## Summary
 
 Update public Kandev operator and plugin-author documentation to document the
-admin-only `Allow insecure HTTP` plugin setting, state that plugin repository
-clone URLs require HTTPS by default (HTTP is API-only unless an administrator
-enables `Allow insecure HTTP` in Settings > Plugins), warn that Git credentials
+admin-only `Allow insecure HTTP clone URLs` plugin setting, state that plugin
+repository clone URLs require HTTPS by default (HTTP requires an administrator
+to enable `Allow insecure HTTP clone URLs` in Settings > Plugins), warn that Git credentials
 travel in cleartext over HTTP, and recommend a TLS reverse proxy for production.
 
 ## In scope
@@ -38,7 +38,7 @@ travel in cleartext over HTTP, and recommend a TLS reverse proxy for production.
 
 ## Acceptance
 
-- `docs/public/plugins.md`, `docs/public/plugins-authoring.md`, and `docs/public/plugins-manifest.md` clearly document the operator toggle, default HTTPS enforcement, HTTP API-only behavior until opt-in is enabled, exact-origin scoping, cleartext credential risks, and TLS reverse-proxy guidance for production.
+- `docs/public/plugins.md`, `docs/public/plugins-authoring.md`, and `docs/public/plugins-manifest.md` clearly document the operator toggle, default HTTPS enforcement, HTTP rejection until opt-in is enabled, exact-origin scoping, cleartext credential risks, and TLS reverse-proxy guidance for production.
 - Public docs validation (`node scripts/validate-public-docs.mjs`) and spec/docs checks pass cleanly.
 
 ## Verification
@@ -82,3 +82,9 @@ Implemented.
 - `docs/public/plugins.md` documents the admin-only `Allow insecure HTTP` setting, exact-origin HTTP admission, fail-closed disable behavior, cleartext warning, and TLS reverse-proxy recommendation.
 - `docs/public/plugins-authoring.md` documents HTTPS default behavior for plugin repository descriptors, the host-managed admin opt-in, unchanged `pluginsdk` contract, and credential warning.
 - `docs/public/plugins-manifest.md` documents `repository_providers` HTTPS default, host-managed opt-in, and production TLS guidance.
+
+### Verification commands
+
+- `node scripts/validate-public-docs.mjs` -> passed (56 published docs pages).
+- `python3 scripts/list-docs.py validate` -> passed (471 decisions, 2151 specifications).
+- `python3 scripts/lint-spec-files.py --all` -> passed.

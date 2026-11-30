@@ -282,6 +282,28 @@ preview, cancellation, and whole-pair fallback rules.
 
 > **Security:** `capabilities.auth` lets a plugin assert external login identities. Grant it only to trusted plugins whose identity provider verifies email ownership; a spoofed email claim can take over an account.
 
+### Repository provider transport
+
+A plugin that declares `repository_providers` uses HTTPS clone URLs by default.
+Kandev rejects `http://` repository descriptors unless an instance
+administrator enables **Allow insecure HTTP clone URLs** for the installed
+plugin at **Settings > Plugins > `<plugin>`**. The setting is administrator-only,
+defaults off, and appears only for installed plugins that declare
+`repository_providers`. It is host-managed, not a `manifest.yaml` field.
+
+When enabled, Kandev accepts `http://` `provider_host` and `clone_url` values
+from that plugin only when both are credential-free, contain no query or
+fragment, and share the same exact `scheme://host[:port]` origin. Schemeless
+hosts still default to HTTPS, SSH remotes are never rewritten to HTTP, and
+built-in GitHub remains HTTPS-only.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production. Disabling the setting fails
+closed immediately: Kandev revokes active HTTP credential leases and rejects
+later HTTP clones, refreshes, and credential requests. HTTPS repositories are
+unaffected.
+
+
 <details>
 <summary>Complete field reference and validation rules</summary>
 
@@ -380,27 +402,6 @@ Kandev protocol paths, and only the capabilities and network origins that the
 host grants. Declare exact HTTPS origins in `network_origins` when the app
 needs external network access. Paths, credentials, wildcards, query strings,
 and fragments are rejected.
-
-### Repository provider transport
-
-A plugin that declares `repository_providers` uses HTTPS clone URLs by default.
-Plain HTTP is API-only: Kandev rejects `http://` repository descriptors unless
-an instance administrator enables **Allow insecure HTTP** for the installed
-plugin at **Settings > Plugins > `<plugin>`**. The setting is administrator-only,
-defaults off, and appears only for installed plugins that declare
-`repository_providers`. It is host-managed, not a `manifest.yaml` field.
-
-When enabled, Kandev accepts `http://` `provider_host` and `clone_url` values
-from that plugin only when both are credential-free, contain no query or
-fragment, and share the same exact `scheme://host[:port]` origin. Schemeless
-hosts still default to HTTPS, SSH remotes are never rewritten to HTTP, and
-built-in GitHub remains HTTPS-only.
-
-**Security warning:** Git credentials and access tokens travel in cleartext
-over HTTP. Use a TLS reverse proxy for production. Disabling the setting fails
-closed immediately: Kandev revokes active HTTP credential leases and rejects
-later HTTP clones, refreshes, and credential requests. HTTPS repositories are
-unaffected.
 
 ### Host version compatibility
 

@@ -196,7 +196,7 @@ Targeted rendered checks:
 - New regression coverage: exact-origin HTTP admission and default-port normalization, default-off inspection/discovery codes, admin policy persistence and upgrade reset, scheme-scoped broker leases and HTTP-only revocation, `agentctl` protocol matching, executor/worktree/SSH HTTP helper emission, localized web error mapping, plugin transport settings UI, and desktop/phone Playwright specs.
 - `pnpm --filter @kandev/web run typecheck`, `pnpm --filter @kandev/web run lint`, `pnpm --filter @kandev/web run i18n:check`, and `pnpm --filter @kandev/web build` pass.
 - Go lint over every changed file reports 0 issues.
-- Targeted Vitest suites pass (99 tests): `plugins-api.test.ts`, `plugin-repository-transport.test.tsx`, `task-create-dialog-submit.test.tsx`, `workspace-add-remote-repository-dialog.test.tsx`, `use-submit-workspace-sources.test.ts`, and `workspaces-remote-repository.test.ts`.
+- Targeted Vitest suites pass (124 tests): `plugins-api.test.ts`, `plugin-repository-transport.test.tsx`, `task-create-dialog-submit.test.tsx`, `workspace-add-remote-repository-dialog.test.tsx`, `use-submit-workspace-sources.test.ts`, `workspaces-remote-repository.test.ts`, and the plugins settings page test.
 - `apps/web/e2e/tests/plugins/plugin-insecure-http.spec.ts` passed on `chromium` against rebuilt backend, fixture, and E2E web artifacts; `mobile-plugin-insecure-http.spec.ts` passed on `mobile-chrome`.
 - Added the real smart-HTTP `git http-backend` clone/fetch test, running-session disable/reissue test, and targeted backendapp, GitHub broker wire, plugin Host descriptor, task handler, and githubauth helper-ownership regressions.
 

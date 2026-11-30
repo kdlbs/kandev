@@ -2733,10 +2733,10 @@ provider URLs continue to use their existing paths.
 
 #### Repository transport
 
-Plugin repository clone URLs require HTTPS by default. Plain HTTP is API-only:
-Kandev rejects `http://` descriptors unless an instance administrator enables
-**Allow insecure HTTP** for the installed plugin at **Settings > Plugins >
-`<plugin>`**. The switch appears only when the plugin declares
+Plugin repository clone URLs require HTTPS by default. Kandev rejects
+`http://` descriptors unless an instance administrator enables
+**Allow insecure HTTP clone URLs** for the installed plugin at
+**Settings > Plugins > `<plugin>`**. The switch appears only when the plugin declares
 `repository_providers`, and the policy is host-managed, so a plugin cannot
 enable HTTP itself. When enabled, Kandev accepts an HTTP `provider_host` and
 `clone_url` only if both are credential-free, contain no query or fragment, and

@@ -198,8 +198,8 @@ other providers.
   operators (`docs/public/plugins.md`) and plugin authors
   (`docs/public/plugins-authoring.md`, `docs/public/plugins-manifest.md`) shall
   document the `Allow insecure HTTP` plugin setting, state that plugin
-  repository clone URLs require HTTPS by default (HTTP is API-only unless the
-  administrator enables insecure HTTP on the plugin), warn that credentials
+  repository clone URLs require HTTPS by default (HTTP requires the
+  administrator to enable insecure HTTP on the plugin), warn that credentials
   travel in cleartext over HTTP, and recommend a TLS reverse proxy for
   production.
 
