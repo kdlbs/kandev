@@ -459,6 +459,9 @@ func (m *mockRepository) CompletePendingToolCallsForTurn(ctx context.Context, tu
 func (m *mockRepository) ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListSessionTurnTimings(context.Context, models.SessionTurnTimingFilter) (models.SessionTurnTimingResult, error) {
+	return models.SessionTurnTimingResult{}, nil
+}
 func (m *mockRepository) CreateTaskSession(ctx context.Context, session *models.TaskSession) error {
 	return nil
 }
