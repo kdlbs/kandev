@@ -1,4 +1,4 @@
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useLayoutEffect, type ReactNode } from "react";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -6,6 +6,7 @@ import {
   composerInsertionText,
   useStablePluginComposerCapability,
 } from "./composer-capability";
+import type { PluginComposerInterruptResult } from "./types";
 
 /** One mounted task-chat composer, used wherever the identity is incidental. */
 const COMPOSER = "task-chat:t1:s1";
@@ -49,6 +50,56 @@ describe("composerIdentity", () => {
 });
 
 describe("useStablePluginComposerCapability", () => {
+  it("exposes native interrupt only while the original composer is mounted", async () => {
+    const interrupt = vi.fn(async () => ({ status: "cancelled" as const }));
+    const { result, rerender } = renderHook(
+      ({ identity }) =>
+        useStablePluginComposerCapability(
+          {
+            insertText: () => true,
+            focus: () => true,
+            submit: async () => true,
+            interrupt,
+          },
+          identity,
+        ),
+      { initialProps: { identity: COMPOSER } },
+    );
+    const previous = result.current;
+    await expect(previous.interrupt?.(new AbortController().signal)).resolves.toEqual({
+      status: "cancelled",
+    });
+    rerender({ identity: "task-chat:t1:s2" });
+    await expect(previous.interrupt?.(new AbortController().signal)).resolves.toEqual({
+      status: "unavailable",
+    });
+    expect(interrupt).toHaveBeenCalledOnce();
+  });
+
+  it("revokes an interrupt handle before publishing a replacement composer", async () => {
+    const interrupt = vi.fn(async () => ({ status: "cancelled" as const }));
+    let previous: ReturnType<typeof useStablePluginComposerCapability> | undefined;
+    let duringCommit: Promise<PluginComposerInterruptResult> | undefined;
+    const { result, rerender } = renderHook(
+      ({ identity }) => {
+        const capability = useStablePluginComposerCapability(
+          { insertText: () => true, focus: () => true, submit: async () => true, interrupt },
+          identity,
+        );
+        useLayoutEffect(() => {
+          if (identity !== COMPOSER)
+            duringCommit = previous?.interrupt?.(new AbortController().signal);
+        }, [identity]);
+        return capability;
+      },
+      { initialProps: { identity: COMPOSER } },
+    );
+    previous = result.current;
+    rerender({ identity: "task-chat:t1:s2" });
+    await expect(duringCommit).resolves.toEqual({ status: "unavailable" });
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
   it("keeps one capability object across re-renders", () => {
     const { result, rerender } = renderHook(
       (submittable: boolean) =>

@@ -42,6 +42,7 @@ func (h *Handlers) RegisterHandlers(d *ws.Dispatcher) {
 	d.RegisterFunc(ws.ActionPermissionRespond, h.wsRespondToPermission)
 	d.RegisterFunc(ws.ActionTaskSessionStatus, h.wsGetTaskSessionStatus)
 	d.RegisterFunc(ws.ActionAgentCancel, h.wsCancelAgent)
+	d.RegisterFunc(ws.ActionAgentCancelTurn, h.wsCancelAgent)
 	d.RegisterFunc(ws.ActionSessionLaunch, h.wsLaunchSession)
 	d.RegisterFunc(ws.ActionSessionFork, h.wsForkConversation)
 	d.RegisterFunc(ws.ActionSessionEnsure, h.wsEnsureSession)
@@ -873,7 +874,8 @@ func (h *Handlers) wsRenameSession(ctx context.Context, msg *ws.Message) (*ws.Me
 }
 
 type wsCancelAgentRequest struct {
-	SessionID string `json:"session_id"`
+	SessionID      string `json:"session_id"`
+	ExpectedTurnID string `json:"expected_turn_id,omitempty"`
 }
 
 // wsCancelAgent cancels the in-flight agent turn.
@@ -889,7 +891,16 @@ func (h *Handlers) wsCancelAgent(ctx context.Context, msg *ws.Message) (*ws.Mess
 	h.logger.Info("cancelling agent turn",
 		zap.String("session_id", req.SessionID))
 
-	if err := h.service.CancelAgent(ctx, req.SessionID); err != nil {
+	var err error
+	if msg.Action == ws.ActionAgentCancelTurn {
+		if req.ExpectedTurnID == "" {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "expected_turn_id is required", nil)
+		}
+		err = h.service.CancelAuthorizedTurn(ctx, req.SessionID, req.ExpectedTurnID)
+	} else {
+		err = h.service.CancelAgent(ctx, req.SessionID)
+	}
+	if err != nil {
 		h.logger.Error("failed to cancel agent", zap.String("session_id", req.SessionID), zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to cancel agent: "+err.Error(), nil)
 	}

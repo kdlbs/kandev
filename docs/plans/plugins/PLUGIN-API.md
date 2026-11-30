@@ -1723,6 +1723,14 @@ interface PluginComposerCapability {
     status: "submitted" | "blocked" | "unavailable";
     reason?: string;
   }>;
+  /**
+   * For an explicit human interruption in the current chat. The host checks
+   * the caller's permission and cancels only the observed active turn.
+   * The draft and queued prompts are preserved.
+   */
+  interrupt?(signal: AbortSignal): Promise<{
+    status: "cancelled" | "idle" | "unavailable";
+  }>;
 }
 interface PluginComposerSlotProps {
   surface: PluginComposerSurface;
