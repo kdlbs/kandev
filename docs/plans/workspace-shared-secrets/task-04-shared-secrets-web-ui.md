@@ -67,6 +67,7 @@ UI-05  ANTHROPIC_API_KEY  Shared secret, available to collaborators
 (cd apps/web && pnpm exec vitest run components/settings components/automations lib/api/domains/secrets-api.test.ts)
 (cd apps/web && pnpm e2e:run --project auth tests/auth/shared-secrets.spec.ts)
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/auth/mobile-shared-secrets.spec.ts)
+(cd apps/web && pnpm e2e:run --host --no-build --project chromium tests/i18n/pseudo-coverage.spec.ts -- --retries=0)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -112,4 +113,5 @@ Verification results:
 - `pnpm run typecheck`, `pnpm run lint`, `pnpm run lint:i18n`, and `pnpm run i18n:check`: passed.
 - `pnpm exec vitest run components/settings components/automations lib/api/domains/secrets-api.test.ts`: passed.
 - Desktop and phone E2E specs: passed, including a collaborator task that resolves the Shared secret and records usage.
+- The Chromium pseudo-locale suite passed all 23 checks with retries disabled. It associates each saved secret name with its own row and checks its action labels for untranslated copy.
 - Specification, diff, and public-doc gates: passed.

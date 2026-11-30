@@ -106,7 +106,10 @@ function SecretRowIdentity({ secret }: { secret: SecretListItem }) {
           shared && "flex-1 max-md:flex-col max-md:items-start max-md:gap-1",
         )}
       >
-        <div className={cn("text-sm font-medium", shared ? "min-w-0 wrap-anywhere" : "truncate")}>
+        <div
+          className={cn("text-sm font-medium", shared ? "min-w-0 wrap-anywhere" : "truncate")}
+          data-testid="secret-name"
+        >
           {secret.name}
         </div>
         {shared ? (
