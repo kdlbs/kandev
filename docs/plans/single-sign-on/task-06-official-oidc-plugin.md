@@ -36,9 +36,9 @@ release and documentation belong to Task 07.
 - Declare the `auth` capability, reserved internal adapter webhooks, and
   `min_kandev_version` at the first stamped release supporting assertion v2.
 - Replace template release rebuilds with a staged candidate and approved
-  exact-artifact promotion path. Publish as an immutable GitHub release;
-  only that job has publish permissions. Task 07 independently gates the
-  Kandev registry on its centrally approved binding.
+  exact-artifact promotion path. Tag and manual jobs request promotion
+  without direct publish credentials; only the broker can publish it.
+  Task 07 independently gates the registry on its centrally approved binding.
 - Define the config schema, with `client_secret` marked secret.
 - Implement the OIDC flow:
   - Compare configured/discovered issuer and discovered authorization
@@ -129,10 +129,11 @@ release and documentation belong to Task 07.
   is unresolved. After fencing and authoritative reconciliation, resume
   only the original IDs. Reject a same-digest asset with a different ID.
   Separately prove authoritative terminal failure/non-creation and that
-  only then may a new mutation proceed. Use actual provider evidence
-  to correlate draft/asset IDs to the request, or a confirmed
-  attempt-specific incident procedure. A fault seam verifies blocking,
-  not the evidence source; no production admission without that proof.
+  only then may a new mutation proceed. In both proofs discard the entire
+  provider response, including request ID. Use only the durable pre-send
+  intent and independently obtained provider evidence to recover the exact
+  IDs or prove terminal non-creation. A fault seam verifies blocking, not
+  the evidence source. No production release-admission change without that proof.
   Verify the immutable result's tag, peeled commit and asset digest
   before handing off to the registry.
 

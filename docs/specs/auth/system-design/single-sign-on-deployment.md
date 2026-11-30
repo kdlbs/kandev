@@ -244,16 +244,19 @@ timeout, missing response or empty lookup is not request correlation or
 proof of non-creation. Without a supported lookup, obtain attempt-specific
 GitHub Support evidence; if unavailable, retain the unresolved fence.
 Reconcile and change owner by compare-and-set; resume only against the
-same IDs or start a new mutation after authoritative non-creation. Prove
-the supported recovery path on the real provider before production
-admission. A simulated response cannot prove provider correlation.
-Both triggers verify signed host evidence and its binding to smoke results.
-Before upload and again before finalization, independently resolve both
-exact releases as currently published Stable (neither draft nor
-prerelease) and verify the approved asset IDs and digests against provider
-state. Rehash current bytes unless the provider proves that the same
-immutable asset still binds the approved digest. A missing, withdrawn,
-untrusted or changed binding blocks publication even with a valid receipt.
+same IDs or start a new mutation after authoritative non-creation. The
+preflight must cover total response loss: use only evidence recorded
+before transmission and independently available provider evidence, with
+no returned request ID or handle. A simulated response cannot establish
+provider correlation.
+For both triggers, the broker verifies signed host evidence and its
+binding to smoke results. Before upload and again before finalization,
+it independently resolves both exact releases as currently published
+Stable (neither draft nor prerelease) and verifies the approved asset
+IDs and digests against provider state. Rehash current bytes unless the
+provider proves the same immutable asset still binds the approved digest.
+A missing, withdrawn, untrusted or changed binding blocks publication
+even with a valid receipt.
 The host release authority must exclude withdrawals, draft/prerelease
 changes and asset replacement for both approved hosts from the final
 verification through provider-confirmed plugin finalization. Coordinate
@@ -269,6 +272,19 @@ Task 07 owns the release publisher prerequisite. Put release mutations
 behind one broker in the protected release control plane. It alone holds
 the release-writing GitHub App installation credentials for both repos;
 its clients request scoped operations but never receive a write token.
+The broker verifies short-lived GitHub Actions OIDC credentials for its
+own audience. Pin the issuer, caller repository IDs, protected refs,
+workflow paths and approved workflow revisions, and verify the exact run
+and attempt. For reusable workflows verify the caller and called
+workflow; pin both revisions. Reject replayed requests without repeating
+provider mutations. Use separately authenticated release-operator
+identities with explicit manual and recovery grants for requests outside
+Actions. Journal the verified identity, never an asserted caller field.
+Map those identities to specific typed operations, repository IDs and
+resources; never proxy a caller-supplied API URL or token. The broker
+itself verifies the signed promotion and host evidence and enforces the
+approved destination, exact draft/asset bindings and recovery state.
+No verification performed only by a workflow caller authorizes mutation.
 The tagger remains separate and cannot mutate releases outside the gate:
 where its Git credential also grants release writes, the broker retains
 that credential and alone executes tag creation. Remove direct release
@@ -278,11 +294,20 @@ with read-only requests to a broker operation limited to the required
 Git action; do not give their runners general repository-write tokens.
 Policy and credential administrators remain the trusted boundary.
 
-Before admitting plugin promotion, close provider admission to historical
+Before changing existing production release admission in either
+repository, rehearse on a disposable pair with the actual provider and
+production-equivalent credentials. Require exact provider correlation
+and authoritative terminal non-creation after total response loss,
+provider fencing of predecessor credentials, and successful replacement
+Stable publication, backfill and SDK paths through the broker. If any
+proof is unavailable, keep existing production release authority
+unchanged and plugin promotion closed.
+
+Once the preflight passes, close provider admission to historical
 workflow IDs with explicit write grants and prevent their re-enablement
 under normal operation. Migrate approved workflows to new read-only
-entry points. Narrower default token permissions by themselves do not
-fence historical runs. Disable old entry points, verify GitHub denies
+entry points. Narrower default token permissions alone do not fence
+historical runs. Disable old entry points, verify GitHub denies
 old full and partial reruns before write-token issuance, then verify
 previously admitted senders lost write access and reconcile in-flight
 mutations. Test real credential grants, including nonpublisher jobs.
@@ -400,11 +425,14 @@ poller skips pinned entries.
 #### Publication receipts and recovery
 
 Keep a publication journal on a dedicated protected registry-state Git
-branch, separate from the allowlist and the Pages artifact. Restrict
-journal writes to the publisher credential and the documented recovery
-procedure; PRs, build jobs and legacy workflows cannot write it. Preserve
-the latest committed catalog and allowlist bytes with their receipt on
-that branch so an Actions artifact expiring does not erase the baseline.
+branch, separate from the allowlist and the Pages artifact. Only the broker
+credential may write that ref. Its Pages operation permits only journal
+transitions against the expected head and verified publisher run or
+recovery epoch; it grants neither other ref writes nor release mutations.
+The submitter has `contents: read` and job-scoped Pages write access.
+PRs, build jobs and legacy workflows cannot call the journal operation.
+Preserve the latest committed catalog and allowlist bytes with their receipt
+on that branch so an Actions artifact expiring does not erase the baseline.
 No other Pages writer or source-mode change is allowed while using the
 journal. For out-of-band recovery, first lock v2 admission and apply the
 sender fence below to every admitted publisher. Only then may a maintainer

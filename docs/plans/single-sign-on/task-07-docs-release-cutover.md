@@ -119,8 +119,15 @@ statements so that the new requirements are the only authoritative source.
 
 ## Acceptance
 
-- Rehearse with the production workflow and credential topology in a
-  disposable repository pair. Close legacy admission first; prove provider
+- Before changing production release permissions or disabling existing
+  production paths in either repository, rehearse on a disposable pair
+  with the production workflow and credential topology. Complete Stable
+  publication, backfill and SDK release via the replacement paths.
+  Prove provider fencing and Task 06's lost-response recovery/non-creation
+  using only pre-send intent and independent provider evidence. If any
+  proof is unavailable, leave existing production release authority
+  unchanged and keep plugin promotion closed.
+- In the cutover rehearsal, close legacy admission first; prove provider
   denial of historical full and partial reruns before token issuance.
   Verify nonpublisher jobs (including release prep, SDK and runtime-pin
   writes) and unrelated accounts/Apps have no direct release authority.
@@ -131,6 +138,11 @@ statements so that the new requirements are the only authoritative source.
   host bindings while plugin finalization is unresolved. Record production
   admission policy, credential grants and drain evidence before opening.
   If provider enforcement or reconciliation is unavailable, do not open.
+- Exercise the broker with valid tag/manual/recovery, Stable and SDK
+  callers, then reject unapproved identities, retired workflow revisions,
+  replays, wrong run/attempt, disallowed operations and wrong destination.
+  Reject forged or mismatched promotion evidence even from an otherwise
+  authorized caller. For each negative, require no new provider mutation.
 - Verify the broker can read effective immutability on GitHub through the
   separate policy App with its real permissions. Verify neither that App
   nor the callers can mutate releases, and the release App cannot administer
@@ -290,6 +302,11 @@ statements so that the new requirements are the only authoritative source.
   Verify stale journal writes cannot reserve or resolve an intent and that
   the committed receipt binds the actual upload and Pages deployment to
   both snapshot digests across runs and reruns.
+- Use the production-shaped broker and Pages credentials in that
+  rehearsal. The publisher journals and deploys with `contents: read`;
+  the authorized recovery identity uses the same scoped journal
+  operation. Neither can mutate releases or write another ref through it.
+  Reject stale CAS and requests from PR, build and legacy identities.
 - Interrupt v2 after the acknowledged create's correlation evidence is saved
   to the unresolved journal entry but before a terminal receipt is written.
   Let the remote deployment succeed and expire or remove the upload.
