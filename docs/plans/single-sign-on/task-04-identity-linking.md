@@ -126,8 +126,12 @@ Security.
   attempt, keeping the binding cookie and ownership snapshot unchanged.
   Assert adapter completion, the host success redirect to `/`, and a
   committed session with its exact credential slot for that binding.
-  Independently assert the return readback reports typed public recovery,
-  with no protected payload or authenticated mount.
+  Independently observe that the real return readback sends that exact
+  newly issued slot. Require typed identity-mismatch recovery, not
+  `browser_credential_missing`, with no protected payload or authenticated
+  mount. Restore the matching IndexedDB identity without reissuing or
+  changing cookies, then read back the same route with the same live
+  credential. Require seeded protected data and an authenticated SPA mount.
   As a control, keep the attempt valid but introduce conflicting
   same-origin cookie namespaces. Assert direct start and the pending
   callback both reject with no adapter dispatch or auth mutation.
