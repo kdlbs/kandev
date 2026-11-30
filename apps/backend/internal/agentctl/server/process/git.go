@@ -860,6 +860,16 @@ func (g *GitOperator) Rebase(ctx context.Context, baseBranch string) (*GitOperat
 	result := &GitOperationResult{
 		Operation: "rebase",
 	}
+	tracker := g.currentWorkspaceTracker()
+	previousHead := ""
+	if tracker != nil {
+		headOutput, headErr := g.runGitCommand(ctx, "rev-parse", "HEAD")
+		if headErr != nil {
+			g.logger.Warn("failed to resolve HEAD before rebase", zap.Error(headErr))
+		} else {
+			previousHead = strings.TrimSpace(headOutput)
+		}
+	}
 
 	prepareOutput, target, err := g.prepareBaseBranchTarget(ctx, baseBranch)
 	if err != nil {
@@ -888,6 +898,23 @@ func (g *GitOperator) Rebase(ctx context.Context, baseBranch string) (*GitOperat
 
 	result.Success = true
 	g.logger.Info("rebase completed", zap.String("base_branch", baseBranch))
+
+	// A rebase rewrites history. Publish the reset immediately so subscribers
+	// refetch commits and cumulative diff without waiting for the next poll.
+	if tracker != nil && previousHead != "" {
+		headOutput, headErr := g.runGitCommand(ctx, "rev-parse", "HEAD")
+		if headErr != nil {
+			g.logger.Warn("failed to resolve HEAD after rebase", zap.Error(headErr))
+		} else if currentHead := strings.TrimSpace(headOutput); currentHead != previousHead {
+			tracker.NotifyGitReset(&streams.GitResetNotification{
+				Timestamp:      time.Now().UTC(),
+				RepositoryName: g.repoName,
+				PreviousHead:   previousHead,
+				CurrentHead:    currentHead,
+			})
+		}
+		tracker.RefreshGitStatus(ctx)
+	}
 	return result, nil
 }
 
