@@ -348,15 +348,15 @@ the PR body back. Do not rewrite media refs used by historical PR embeds.
 
 Immediately before a remediation commit or push—and again after long-running
 remediation—refresh PR state. Require the PR to remain open and its head ref to
-match the local branch. Before a push, compare the remote head OID with the
-local upstream tip; after the push, require the PR head OID to equal local
+match the local branch. Before a push, compare the authoritative remote head OID
+with the previously observed tip; after the push, require the PR head OID to equal local
 `HEAD`. If the PR merged or closed, do not recreate its deleted branch with a
 stale push: preserve the local fix and ask before creating a clean follow-up.
 
 Immediately before final verification or a push, fetch the authoritative base ref
 again and compare its current tip with the rebase base. If it advanced, reconcile
 the branch, rerun affected checks, and wait for fresh CI/review evidence. After any
-rebase or force-push, compare local `HEAD`, the upstream tip, and `pr.head_ref_oid`; rerun affected checks.
+rebase or force-push, compare local `HEAD`, the authoritative PR head ref, and `pr.head_ref_oid`; rerun affected checks.
 A merge-commit head requires `--rebase-merges` or a verified merge-only delta;
 after long hooks/tests, compare the latest authoritative base with the rebase
 base and reconcile if changed; otherwise a rebase invalidates prior evidence:
@@ -445,16 +445,17 @@ exact-head verification/queue work externally pending, not complete, until pendi
 checks are empty. Mark prior current-head claims historical/superseded when a new
 head replaces them; report only the latest head's SHA, CI/review counts, and mergeability; do not leave planned verification marked unstarted after it has run.
 
-Before declaring fixup complete, verify `git status --short` is clean,
-`git rev-parse HEAD` equals `git rev-parse @{upstream}`, the PR head equals
-local `HEAD`, and the fresh mergeability state is not conflicting. Do not call
-the PR clean from CI/review counts alone when the worktree or remote tip still
-differs.
+Before declaring fixup complete, verify `git status --short` is clean, the PR
+head equals local `HEAD`, and fresh mergeability is not conflicting. Compare
+`HEAD` with the configured upstream when present. Otherwise, resolve the head
+repository and ref from PR metadata and compare `HEAD` with `git ls-remote` for
+that exact ref. Do not guess the remote. Do not call the PR clean if any
+comparison differs.
 
 The phrase "ready to merge" is reserved for a fresh current-head snapshot
 with every required check successful or explicitly skipped, no pending or
 failed leaf or aggregate check, no unresolved review thread, no merge conflict,
-and the local, upstream, and PR head OIDs aligned. A clean local reproduction
+and the local, authoritative remote ref, and PR head OIDs aligned. A clean local reproduction
 does not waive a failed remote check; push the remediation and re-check the
 new head first.
 
