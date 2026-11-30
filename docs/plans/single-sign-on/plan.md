@@ -53,7 +53,7 @@ package.
 
 | Task | Boundary | Key changes |
 | --- | --- | --- |
-| 01 | `internal/plugins`, `internal/auth`, `backendapp`, login page, plugin fixture | Canonical origin, host state and per-browser attempts; relay credential stripping and typed outcomes; isolated v2 identities. Only injected test policy may offer providers until Task 02. |
+| 01 | `internal/plugins`, `internal/auth`, `backendapp`, login page, plugin fixture | Canonical origin, host state and browser attempts; relay credential stripping, typed outcomes and isolated v2 identities. Production SSO remains closed until Task 04 completes issuer migration. |
 | 02 | `auth/store`, `user/store`, plugin lifecycle, settings UI | Provider approval, tenant scope, generation-fenced replacement, shared auth mutation guard, code admission authority, and provider settings. |
 | 04 | `auth`, Account security UI | `POST /identities/links`, the link intent and session check, identity routes, and `SetInitialPassword`. |
 | 05 | `auth`, setup wizard | Shared transactional setup with a monotonic marker; default-org bootstrap; setup offer filter and outcome. |

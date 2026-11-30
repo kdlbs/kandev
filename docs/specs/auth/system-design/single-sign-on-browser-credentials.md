@@ -22,27 +22,32 @@ read failure, or document teardown. Reuse the saved secret at the same
 origin; never put it in a URL, logs, or plugin relay metadata. Only a
 same-origin POST with exact `Origin`, a non-form content type and no CORS
 allowance may establish or renew the binding. The host derives the same
-opaque cookie value from the secret and canonical origin using a persistent
-host key, and the value is delivered only as the host-only HttpOnly binding
-cookie. The server does not expose that value to script. The bootstrap
-request grants no application session and cannot adopt a binding from a
-presented session token. If an existing valid binding disagrees with the
-saved secret, fail closed rather than overwriting it. Treat the bootstrap
-secret as sensitive binding material, not an application credential.
+opaque ownership identity from the secret and canonical origin using a
+persistent host key. It returns an authenticated envelope containing that
+identity and a lease ID only in the host-only HttpOnly binding cookie.
+The request grants no application session and cannot adopt a binding from
+a session token. If observed binding or reserved cookie names indicate a
+different ownership namespace, fail closed rather than issuing a new
+binding. Treat the bootstrap secret as sensitive binding material.
 
-Every successful response for this browser storage context writes the same
-cookie name, value and attributes. A delayed response cannot select a new
-binding even if the initiating tab navigates away or closes; no page-owned
-lock is needed for this invariant. Reissue the same binding for renewal
-with a cookie lifetime that covers the configured session TTL plus an
-issuance margin. The host advances the effective binding deadline
-monotonically; repeated bootstrap does not reset revision, ownership or
-slot accounting. A credentialed same-origin readback must confirm the
-expected binding before offering credential issuance. If persistent state
-cannot be read or the cookie cannot be confirmed, show retry feedback; do
-not mint credentials. Browser storage reset with conflicting binding state
-uses the isolated-browser recovery below rather than rotating the binding
-in the same cookie jar.
+A delayed bootstrap response for this storage context may carry an older
+lease ID but cannot select a different ownership identity. Use a fixed
+relative `Max-Age` for binding envelopes, identical across renewals, with
+enough supported browser lifetime for the configured session TTL plus
+issuance margin. An older envelope delivered later cannot shorten browser
+residency by supplying an earlier absolute expiry. Do not change this
+duration within an existing binding. Reject canonical issuance if the
+configured TTL cannot fit the supported lease policy.
+
+Persist the issued lease ID and conservative deadline derived from server
+issue time plus that fixed duration. A same-origin credentialed readback
+must present the exact issued envelope to confirm its lease. Reading back
+the previous envelope does not confirm the pending renewal. Only confirmed
+deadlines advance the durable lease high-water mark. Later delivery of an
+older envelope for the same identity neither advances nor rolls back that
+mark. This proof concerns the actual renewal, not the browser's future
+decision to evict or clear cookies. Issuer commits use only confirmed
+lease state. Renewal never resets revision, ownership or slot accounting.
 
 All issuers check at their credential commit that the admitted binding
 still matches ownership and its confirmed lease covers the full configured
@@ -81,6 +86,16 @@ only after the browser has presented that exact issued token and a later
 causally fresh request confirms the name is absent. Never reissue a slot
 once observed. Unobserved responses and uncertain delivery retain their
 reservations.
+
+This bound is per continuous browser binding, not a provable hard limit
+across storage loss. With no IndexedDB identity or matching binding,
+inspect all canonical Cookie headers for prior binding and revision
+namespaces, even retired ones; if any remain, require isolated-browser
+recovery. Never adopt those credentials or grant a fresh budget on top of
+visible residue. With neither storage nor cookie evidence, a reset is
+indistinguishable from a fresh browser; an unseen, older response may
+still deliver cookies. They cannot authenticate or change ownership of
+the new binding. Do not infer their absence from missing request headers.
 
 For absence confirmation, after persisting the first observation issue an
 expiring, one-use same-origin cleanup challenge tied to that binding and

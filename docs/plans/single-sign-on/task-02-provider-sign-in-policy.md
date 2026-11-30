@@ -56,7 +56,9 @@ same authority governs all privileged plugin admission and update sources.
   legacy links. Write the independent cutover marker in the auth
   transaction and report its state separately from readiness. Task 05
   adds SSO setup.
-- Filtering boot providers by enabled policy and by policy label.
+- Implement boot provider filtering and labels. Production discovery and
+  direct v2 dispatch remain closed until Task 04 has migrated all
+  competing issuers. Provider approval and trust settings remain usable.
 - The `/settings/system/single-sign-on` provider cards, the sidebar entry, and
   locales.
 
@@ -100,13 +102,17 @@ same authority governs all privileged plugin admission and update sources.
   worker starts. The same default flip with an explicit true override
   must publish and start the candidate. In all other rejection cases,
   likewise assert no stale admission or worker start.
-- Desktop/phone E2E approves a provider, checks its canonical URI from an
-  alternate origin, denies a login, and disables/re-enables after reload.
-  Check the flag and plugin settings' disabled or quarantined states.
-  Confirm a callback for the replaced or removed provider does not change
-  the signed-in browser session.
-  Verify disable alone versus re-pin/replacement followed by disable, at
-  callback dispatch and after an in-flight adapter returns.
+- In normal production wiring, configure and approve a valid v2 provider
+  before issuer migration. Verify no offer in the boot payload and no
+  adapter dispatch, attempt creation or sessions from direct start or
+  callback. Repeat after restart; no operator setting can open the gate.
+- Use the isolated harness for desktop/phone login policy and callback
+  checks; verify canonical URI from an alternate origin and disabled or
+  quarantined settings. Check disable/re-enable after reload, callback
+  after replacement or removal with the session intact, and disable
+  alone versus replacement followed by disable both before dispatch and
+  after an in-flight adapter returns. Task 04 repeats the actual offer
+  check using production wiring.
 
 ## ASCII UI preview
 

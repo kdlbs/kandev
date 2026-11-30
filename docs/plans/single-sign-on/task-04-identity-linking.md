@@ -36,7 +36,9 @@ Security.
   with revocation and all browser session replacement paths.
 - Adopt the shared browser ownership transition for the existing password
   and invite issuers, password setup and logout, including expiry/revocation.
-  Later work orders use that same boundary when changing those flows.
+  Open production discovery and dispatch in the same change, only after
+  every issuer and session lifecycle writer participates. Later work orders
+  use that boundary when changing those flows.
 - Identity list and delete with the usable-method guard.
 - `POST /api/v1/auth/password/initial`.
 - `kandev auth recover-password --user-id ID`, host-local offline recovery
@@ -93,14 +95,22 @@ Security.
   browser context. Hold one response, let the other finish, commit a
   session, then release the held response. Repeat with navigation, page
   close and application abort, including around renewal. If a late
-  response reaches the jar it must carry the identical binding, and
-  the committed session must remain usable.
+  response reaches the jar it must preserve the same ownership identity,
+  and the committed session must remain usable.
 - On both engines, hold each existing issuer across the binding's
   full-lifetime threshold: SSO login, password login and setup, and invite
   acceptance. Task 05 owns SSO setup.
   Reject without consuming an invite or writing session, account, or setup
   state. Renew the same binding and retry (fresh IdP attempt for SSO);
   verify the resulting cookie receives the full configured lifetime.
+- Hold renewal before its Set-Cookie reaches the browser. Read back the
+  old envelope, cross the old full-TTL threshold, and verify the issued
+  but unconfirmed renewal does not permit credential, account, invite or
+  setup writes. Cover SSO already in flight while another tab renews.
+  Deliver and confirm the exact renewal; retry and verify the full TTL.
+- In production wiring, verify an approved provider is now offered and
+  can dispatch. Run the password-then-revocation mixed-issuer check with
+  the same issuance guard used in production.
 
 ## ASCII UI preview
 

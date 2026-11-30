@@ -65,6 +65,9 @@ localized 503 HTML instead. Automatic email linking is removed.
   expiry while preserving the original Date; inspect the real browser
   jar and verify time alone never releases the reservation. Verify the
   localized isolated-browser recovery when delivery remains uncertain.
+  Remove IndexedDB state and the binding envelope but keep retired slot
+  cookies. Bootstrap must refuse new capacity or adoption and show the
+  isolated-browser recovery path.
 - **Canonical origin and relay:** port-suffixed host-only binding cookies,
   host-issued protocol state and stable host start/callback routes. Strip
   the whole cookie family and reserved headers on all relays.
@@ -78,9 +81,9 @@ localized 503 HTML instead. Automatic email linking is removed.
 
 ## Out of scope
 
-- Task 02 supplies persisted approval and admission. Until then no production
-  provider is offered. The isolated fixture injects a static approved provider
-  in its test harness only; do not add a production bypass.
+- Task 02 supplies persisted approval and admission. Production v2
+  discovery and direct dispatch stay closed until Task 04 migrates all
+  competing issuers. Use an isolated fixture, not a production bypass.
 - Link and setup intents, local login, and documentation cutover are separate.
 
 ## Acceptance
