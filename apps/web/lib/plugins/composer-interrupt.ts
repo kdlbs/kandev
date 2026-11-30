@@ -9,7 +9,7 @@ export async function interruptComposerTurn(
   if (signal.aborted || turnId === undefined) return { status: "unavailable" };
   if (turnId === null) return { status: "idle" };
   const client = getWebSocketClient();
-  if (!client) return { status: "unavailable" };
+  if (client?.getStatus() !== "connected") return { status: "unavailable" };
 
   try {
     const result = await client.request<{ success: boolean }>(

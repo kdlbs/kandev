@@ -1,5 +1,5 @@
 ---
-status: active
+status: current
 system: plugins
 requirements:
   - REQ-PLUGINS-COMPOSER-INTERRUPT-001

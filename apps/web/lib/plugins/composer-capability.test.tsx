@@ -140,7 +140,9 @@ describe("useStablePluginComposerCapability", () => {
     rerender(true);
     await expect(captured.submit()).resolves.toEqual({ status: "submitted" });
   });
+});
 
+describe("composer lifetime", () => {
   it("survives a StrictMode remount so a long-running plugin action still works", async () => {
     const insertText = vi.fn(() => true);
     const { result } = renderHook(
