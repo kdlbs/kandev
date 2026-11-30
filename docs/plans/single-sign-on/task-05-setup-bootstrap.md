@@ -17,6 +17,7 @@ acceptance_criteria:
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
   - ../../specs/auth/system-design/single-sign-on-deployment.md
+  - ../../specs/auth/system-design/single-sign-on-browser-credentials.md
 ---
 
 # Task 05: First admin through SSO
@@ -59,6 +60,10 @@ setup through `completeSetup`. The password wizard uses the same function.
   bootstrap. Approve one by digest through startup config. After enabling
   both flags, only that adapter is offered; exercise denial and admin
   completion. Test setup races and restart on both database engines.
+  On both engines use the full-lifetime issuance guard for SSO setup:
+  a held callback with too little binding lease writes no setup state,
+  account, identity or session. Renew the same binding and start a fresh
+  attempt; the winner gets the full configured cookie lifetime.
 
 ## ASCII UI preview
 

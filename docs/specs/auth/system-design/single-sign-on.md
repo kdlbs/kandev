@@ -198,16 +198,8 @@ service is untrusted. Starts never rotate the binding.
 One current attempt per established binding is tracked across providers and
 intents; a fresh binding after cleanup starts a new browser context.
 
-Only an explicit same-origin bootstrap POST may set the binding cookie;
-page loads, boot payloads and sign-in responses cannot set it. The browser
-uses an origin-scoped Web Lock across tabs from before the request through
-response processing and cookie readback. Under that lock the server keeps
-any still-valid binding, including one with no session. Renewal reissues
-the same binding rather than changing the selector. Only replace an expired
-binding; cap any session-slot deadline at its binding deadline. If the
-boot request aborts, do not release the lock while its response can still
-apply cookies. Without serialized delivery and confirmed readback, do not
-offer canonical credential issuance.
+See [browser credential delivery](single-sign-on-browser-credentials.md)
+for teardown-safe establishment, renewal and confirmation.
 
 Each attempt has independent public random state and a private per-attempt
 binding, plus browser binding hash, provider, policy fence, intent and expiry.
@@ -286,44 +278,17 @@ An ordinary login attempt is not retired or re-admitted by another
 credential issuer or by revocation. Its original snapshot still decides
 whether it can mint a session at callback commit.
 
-Retain the revision independently of live sessions. The binding has a
-server-verifiable lifetime; retain its last revision until that binding
-expires, reject expired bindings at commit, and initialize the record only
-on successful issuance. The first successful issuance therefore leaves a
-fence even if its session is revoked or expires before another request
-commits. Do not replace bindings while a request can still use them.
+Retain revisions independently of sessions and renew the same binding
+without resetting ownership. At commit require enough binding lease for
+the full configured credential TTL. A completed issuance leaves a fence
+even if its session is later revoked or expires.
 
 #### Order-safe credential delivery
 
-On the canonical origin, use the resolved session cookie name as a
-namespace, not a shared write slot. Each committed issuance writes a
-distinct host-only, Secure, HttpOnly, SameSite=Lax cookie at `Path=/`.
-Its name includes a non-secret binding namespace and the issued revision.
-Never reuse a name across binding lifetimes. The value is the opaque
-session token, not the binding credential. A response may write only its
-own slot. Delayed success, refresh or cleanup must not overwrite or
-delete a later issuance's slot.
-
-Resolve browser credentials by the presented binding's current ownership
-record and exact expected slot and token. Do not choose by header order,
-highest presented revision, or fall back to an older slot if the current
-one is missing, revoked or expired. An adopted unbound cookie remains
-eligible only until ownership is established. Cleanup may expire only
-specific observed slots proven retired, never a live or future slot.
-Budget eight possibly resident or deliverable session slots per binding.
-Reserve durably before issuance and reject overflow before any credential
-side effects. Each slot is written only by its issuance response, using
-an absolute `Expires` deadline, never relative `Max-Age` or a later
-refresh. Presentation alone does not free capacity. A slot leaves the
-budget only after its absolute expiry or after the browser has presented
-the exact slot and a later complete canonical request confirms it is
-absent. A cleanup response in flight is not proof of absence. Keep the
-current slot even when reported absent; a new issuance can supersede it.
-Look up the exact expected name across all Cookie headers within the
-normal header-size limit. Reject duplicate matches; unknown and retired
-slots cannot use a candidate limit to hide the expected slot. Expire
-observed retired slots opportunistically only on ordinary canonical
-requests, not read-only SSO routes.
+The [browser credential design](single-sign-on-browser-credentials.md)
+defines the revision-scoped names, exact lookup, and durable slot budget.
+Late responses cannot overwrite a newer slot, and retired slots cannot
+authenticate or turn into unaccounted browser credentials.
 
 ## Control flow
 
@@ -545,7 +510,7 @@ source. `groups_claim` accepts either a string array or a single string.
 | `auth_sso_policies` | Provider key, approved issuer/endpoint, policy, optimistic revision and compatibility fence |
 | `auth_sso_identities` | Composite provider and subject keys; user ID and link metadata |
 | Auth singleton state | Monotonic setup completion and local-login settings; transaction lock for auth mutations |
-| Browser session ownership | Binding hash and revision independent of sessions, with optional live session reference |
+| Browser session ownership | Binding hash, lease, revision, optional live session reference and durable slot reservations |
 
 Uninstall keeps policy and generation records, marks the provider unavailable,
 and fences attempts. Pending attempts are never persisted.

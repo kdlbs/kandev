@@ -24,6 +24,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-002.9
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
+  - ../../specs/auth/system-design/single-sign-on-browser-credentials.md
 ---
 
 # Task 01: Bound sign-in attempt
@@ -58,8 +59,12 @@ localized 503 HTML instead. Automatic email linking is removed.
   orders, duplicate-match rejection, and no fallback to stale slots.
   Withhold cleanup after observing retired slots; reaching the budget
   must refuse issuance without side effects or hiding the current slot.
-  Verify observed absence and absolute expiry release capacity, including
-  delivery after expiry. Test serialized boot and renewal in the browser.
+  After observation, deliver a pre-observation Cookie snapshot late; it
+  must not release capacity. Only fresh absence with the binding-specific
+  challenge releases it. Deliver held response headers after server
+  expiry while preserving the original Date; inspect the real browser
+  jar and verify time alone never releases the reservation. Verify the
+  localized isolated-browser recovery when delivery remains uncertain.
 - **Canonical origin and relay:** port-suffixed host-only binding cookies,
   host-issued protocol state and stable host start/callback routes. Strip
   the whole cookie family and reserved headers on all relays.

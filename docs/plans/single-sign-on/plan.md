@@ -11,6 +11,7 @@ requirements:
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
   - ../../specs/auth/system-design/single-sign-on-deployment.md
+  - ../../specs/auth/system-design/single-sign-on-browser-credentials.md
 legacy_specs: []
 ---
 

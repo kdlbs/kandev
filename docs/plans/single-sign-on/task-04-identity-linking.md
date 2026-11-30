@@ -17,6 +17,7 @@ acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-004.6
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
+  - ../../specs/auth/system-design/single-sign-on-browser-credentials.md
 ---
 
 # Task 04: Identity linking and recovery password
@@ -88,13 +89,18 @@ Security.
   installed before the protected request identifies the newer user;
   a request with only the revoked slot cannot authenticate. Cover a custom
   namespace and verify cleanup cannot delete the live slot.
-- In the same desktop and phone browser projects, start normal boot in
-  two pages in one browser context with no cookies. Hold the first binding
-  response and verify the second page cannot start a competing bootstrap.
-  Release it and commit a session; the second page must retain that exact
-  binding and be able to use the committed session. Repeat around renewal
-  and aborted bootstrap; use the real browser cookie jar and delayed HTTP
-  responses, not a simulated cookie map.
+- In desktop and phone browser projects, race two normal boots in a fresh
+  browser context. Hold one response, let the other finish, commit a
+  session, then release the held response. Repeat with navigation, page
+  close and application abort, including around renewal. If a late
+  response reaches the jar it must carry the identical binding, and
+  the committed session must remain usable.
+- On both engines, hold each existing issuer across the binding's
+  full-lifetime threshold: SSO login, password login and setup, and invite
+  acceptance. Task 05 owns SSO setup.
+  Reject without consuming an invite or writing session, account, or setup
+  state. Renew the same binding and retry (fresh IdP attempt for SSO);
+  verify the resulting cookie receives the full configured lifetime.
 
 ## ASCII UI preview
 
