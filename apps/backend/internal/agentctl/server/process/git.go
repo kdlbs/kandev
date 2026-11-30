@@ -31,8 +31,9 @@ var ErrInvalidBranchName = errors.New("invalid branch name")
 const preflightReasonHistoryUpdateRequired = "history_update_required"
 
 const (
-	gitOperatorDefaultTimeout = 30 * time.Second
-	gitOperatorNetworkTimeout = 5 * time.Minute
+	gitOperatorDefaultTimeout   = 30 * time.Second
+	gitOperatorNetworkTimeout   = 5 * time.Minute
+	gitResetNotificationTimeout = 5 * time.Second
 )
 
 var contributionPreflightEnvironment = map[string]string{
@@ -67,9 +68,12 @@ type GitOperationResult struct {
 
 // GitOperator executes git operations in a workspace directory.
 type GitOperator struct {
-	workDir                            string
-	logger                             *logger.Logger
-	workspaceTracker                   atomic.Pointer[WorkspaceTracker]
+	workDir          string
+	logger           *logger.Logger
+	workspaceTracker atomic.Pointer[WorkspaceTracker]
+	// Manager-backed operators share this lock with tracker graph handoff so
+	// reset publication cannot race subscriber attachment.
+	workspaceStreamHandoffMu           *sync.Mutex
 	environment                        func() []string
 	contributionHistoryCommandOverride func(context.Context, ...string) (string, error)
 	// repoName is the multi-repo subpath this operator runs in (e.g. "kandev").
@@ -122,6 +126,20 @@ func (g *GitOperator) currentWorkspaceTracker() *WorkspaceTracker {
 
 func (g *GitOperator) setWorkspaceTracker(tracker *WorkspaceTracker) {
 	g.workspaceTracker.Store(tracker)
+}
+
+func (g *GitOperator) setWorkspaceStreamHandoffLock(mu *sync.Mutex) {
+	g.workspaceStreamHandoffMu = mu
+}
+
+func (g *GitOperator) notifyGitReset(reset *streams.GitResetNotification) {
+	if handoffMu := g.workspaceStreamHandoffMu; handoffMu != nil {
+		handoffMu.Lock()
+		defer handoffMu.Unlock()
+	}
+	if tracker := g.currentWorkspaceTracker(); tracker != nil {
+		tracker.NotifyGitReset(reset)
+	}
 }
 
 // NewGitOperatorForRepo creates a GitOperator scoped to a multi-repo subpath
@@ -860,9 +878,8 @@ func (g *GitOperator) Rebase(ctx context.Context, baseBranch string) (*GitOperat
 	result := &GitOperationResult{
 		Operation: "rebase",
 	}
-	tracker := g.currentWorkspaceTracker()
 	previousHead := ""
-	if tracker != nil {
+	if g.currentWorkspaceTracker() != nil {
 		headOutput, headErr := g.runGitCommand(ctx, "rev-parse", "HEAD")
 		if headErr != nil {
 			g.logger.Warn("failed to resolve HEAD before rebase", zap.Error(headErr))
@@ -901,21 +918,31 @@ func (g *GitOperator) Rebase(ctx context.Context, baseBranch string) (*GitOperat
 
 	// A rebase rewrites history. Publish the reset immediately so subscribers
 	// refetch commits and cumulative diff without waiting for the next poll.
-	if tracker != nil && previousHead != "" {
-		headOutput, headErr := g.runGitCommand(ctx, "rev-parse", "HEAD")
-		if headErr != nil {
-			g.logger.Warn("failed to resolve HEAD after rebase", zap.Error(headErr))
-		} else if currentHead := strings.TrimSpace(headOutput); currentHead != previousHead {
-			tracker.NotifyGitReset(&streams.GitResetNotification{
-				Timestamp:      time.Now().UTC(),
-				RepositoryName: g.repoName,
-				PreviousHead:   previousHead,
-				CurrentHead:    currentHead,
-			})
-		}
-		tracker.RefreshGitStatus(ctx)
+	if previousHead != "" {
+		g.notifyRebaseReset(ctx, previousHead)
 	}
 	return result, nil
+}
+
+func (g *GitOperator) notifyRebaseReset(ctx context.Context, previousHead string) {
+	headCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gitResetNotificationTimeout)
+	defer cancel()
+
+	headOutput, err := g.runGitCommand(headCtx, "rev-parse", "HEAD")
+	if err != nil {
+		g.logger.Warn("failed to resolve HEAD after rebase", zap.Error(err))
+		return
+	}
+	currentHead := strings.TrimSpace(headOutput)
+	if currentHead == "" || currentHead == previousHead {
+		return
+	}
+	g.notifyGitReset(&streams.GitResetNotification{
+		Timestamp:      time.Now().UTC(),
+		RepositoryName: g.repoName,
+		PreviousHead:   previousHead,
+		CurrentHead:    currentHead,
+	})
 }
 
 // Merge performs a git merge of the specified base branch.
@@ -1386,7 +1413,7 @@ func (g *GitOperator) Reset(ctx context.Context, commitSHA string, mode string) 
 				PreviousHead:   previousHead,
 				CurrentHead:    strings.TrimSpace(newHead),
 			}
-			tracker.NotifyGitReset(reset)
+			g.notifyGitReset(reset)
 		}
 
 		// Refresh git status
