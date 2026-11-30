@@ -168,6 +168,14 @@ statements so that the new requirements are the only authoritative source.
   all their Pages deployments, and a pre-gate default-branch run's actual
   environment-policy denial after the drain. Keep v2 closed if any evidence
   is missing. Fixture denials do not satisfy the production gate.
+- Exercise lost Pages-create acknowledgement in the legacy drain and v2
+  publication, with a disposable fixture or a fault seam that accepts the
+  create remotely but withholds the response. End the runner attempt with
+  the remote result unresolved. Prove v2 cannot open during legacy drain
+  and a v2 successor sends no create despite receiving the queue slot.
+  Recover the correlated deployment ID and wait for authoritative terminal
+  status before proceeding. Missing IDs, failed lookup, timeout, job
+  cancellation and a deploy-only rerun do not clear the fence.
 - Exercise a previously served A, now replaced by B that fails archive
   verification or removed while an unrelated package fails verification.
   Invalid PRs fail; the trusted deploy path publishes a validated successor
@@ -177,13 +185,17 @@ statements so that the new requirements are the only authoritative source.
   Run a paired regression: an ordinary all-failed rebuild without changes
   to listing approval preserves the last published catalog; a mandatory
   withdrawal with zero verified replacements publishes without A.
-  In the disposable fixture, serve A in the active deployment and supply
-  an otherwise valid older index that never listed A. Delist A and fail all
-  replacement verification. Verify the stale snapshot is not used as the
-  baseline and the published successor excludes A, even with no freshly
-  verified rows. Check deployment ID, artifact ID and snapshot digests in
-  the evidence. The ordinary all-failed control uses a verified active
-  baseline that demonstrates no mandatory withdrawal.
+  Use the actual journal-backed resolver: deploy A after an older successful
+  release without A, then supply the valid older receipt and prove the
+  resolver still selects A. With no approval change and all packages failing
+  verification, preserve that positively verified A baseline. Next delist
+  A and fail every replacement; the served successor must exclude A.
+  Separately make the baseline unprovable with no unresolved create and
+  require a safe successor with no retained rows. Verify that expired
+  Actions artifacts do not erase the journal's catalog and allowlist.
+  Verify stale journal writes cannot reserve or resolve an intent and that
+  the committed receipt binds the actual upload and Pages deployment to
+  both snapshot digests across runs and reruns.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 

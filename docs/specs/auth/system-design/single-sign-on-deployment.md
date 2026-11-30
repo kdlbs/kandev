@@ -204,6 +204,16 @@ Keep that environment locked; deleting it could let an old run recreate it
 without protection. After the lock, wait for every previously admitted
 legacy deploy job to end and confirm terminal status for its Pages
 deployments, including those created during the drain.
+Inventory legacy attempts from the Actions job history for the drain,
+including any already-ended attempt with an unresolved Pages request.
+Account for each admitted attempt with authoritative evidence that it did
+not create a deployment or with all correlated Pages deployment IDs and
+terminal statuses. If the create acknowledgement was lost, reconcile via
+GitHub using the run, attempt, build SHA and artifact identity. Use a SHA
+status lookup only when it uniquely identifies the submission. A missing
+log ID, missing lookup result, or failed/cancelled job does not prove no
+creation. If the API cannot establish the outcome, require confirmation
+from GitHub support; keep v2 closed until then.
 
 In the cutover rehearsal, observe a named legacy run pending behind an
 admitted job before applying the lock. Keep v2 closed while the holder
@@ -242,25 +252,55 @@ full workflow to reconcile again. A queued or rerun A cannot overwrite B
 or a withdrawal already deployed. Pin changes trigger rebuilds; the release
 poller skips pinned entries.
 
-Record the index and allowlist snapshot digests in the evidence for each
-successful Pages deployment, bound to its deployment and artifact IDs.
-Inside the publication slot, resolve the active successful deployment from
-GitHub and verify that evidence before using its catalog or allowlist as
-the baseline. A cached public URL, an older successful deployment, or a
-staged but undeployed artifact is not a verified baseline. Recheck the
-active deployment before publishing so retention cannot use a superseded
-baseline. Derive withdrawals by comparing the verified baseline with
-current approval, independently of package resolution. Remove a delisted
-or superseded binding even if its replacement or another package cannot
-be verified. A confirmed
-verification mismatch also disqualifies the affected binding. Do not let the
-normal fatal-build policy preserve a withdrawn record on Pages. On a needed
+#### Publication receipts and recovery
+
+Keep a publication journal on a dedicated protected registry-state Git
+branch, separate from the allowlist and the Pages artifact. Restrict
+journal writes to the publisher credential and the documented recovery
+procedure; PRs, build jobs and legacy workflows cannot write it. Preserve
+the latest committed catalog and allowlist bytes with their receipt on
+that branch so an Actions artifact expiring does not erase the baseline.
+No other Pages writer or source-mode change is allowed while using the
+journal. Maintainer recovery that changes Pages outside the lane must
+close the lane and invalidate the baseline before it can reopen.
+
+Before the Pages create call, atomically append an unresolved intent
+with the run/attempt, build SHA, artifact ID, and index and allowlist
+digests. Check the journal head with a non-force compare-and-set; a
+receipt from another run must not be superseded by a stale writer.
+Submit only the named verified artifact and record the Pages deployment ID
+when acknowledged. Resolve the intent only with authoritative evidence of
+no creation or a correlated terminal Pages result, using the same
+reconciliation rules as the legacy drain. Do not send a second create
+while any intent is unresolved, even if GitHub Actions released its queue
+slot. A lost acknowledgement or crash may require maintainer
+reconciliation; never clear the fence based on a timeout or cancellation.
+
+The current logical deployment is the journal's last Pages-confirmed
+success, not the newest successful notification by timestamp. It is a
+valid baseline only under exclusive publication, with no unresolved
+later intent and proof that any later resolved outcome left it in place.
+A recorded success binds its Pages deployment ID to the exact submitted
+artifact and both snapshot digests. Recheck `GET /repos/{owner}/{repo}/pages/deployments/{id}`
+for the exact ID and verify the stored bytes before using the baseline.
+Immediately before the next create, recheck
+the journal head alongside the allowlist and reserve the next intent on
+that head. Historical receipts, cached public responses, generic Actions
+success and undelivered artifacts cannot establish the baseline.
+
+Compare a verified baseline with current approval independently of package
+resolution. Remove a delisted or superseded binding even if its
+replacement or another package cannot be verified. A confirmed verification
+mismatch disqualifies the affected binding. Do not let the normal
+fatal-build policy preserve a withdrawn record on Pages. On a needed
 withdrawal, publish a safe successor containing only freshly verified
 records and independently retainable records from the trusted prior
 catalog, filtered by the current allowlist and approvals. If the baseline
 cannot be proven current (including the initial legacy cutover), retain
 nothing and take the same safe-successor path using only freshly verified
 records. With a verified current allowlist, that index may be empty.
+This fallback applies only when no earlier create can still take effect;
+it is not permission to publish past an unresolved intent.
 Use existing fatal-build behavior only when the verified current baseline
 shows no mandatory withdrawal. A PR with an invalid pointer still fails.
 Withdrawal updates the official index; it does not recall cached copies or
