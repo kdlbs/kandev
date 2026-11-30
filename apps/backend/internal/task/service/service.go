@@ -608,6 +608,7 @@ type Service struct {
 	stallNotifiedSessions          map[string]map[string]struct{}
 	remoteBranchLister             RemoteBranchLister
 	repositorySelectionResolver    RepositorySelectionResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	gitLabRepositoryOriginVerifier GitLabRepositoryOriginVerifier
 	gitHubRepositoryOriginVerifier GitHubRepositoryOriginVerifier
 	repoCloneLocation              RepoCloneLocation
@@ -1193,6 +1194,19 @@ func (s *Service) SetRemoteBranchLister(lister RemoteBranchLister) {
 // plugin selections fail closed when it is not wired.
 func (s *Service) SetRepositorySelectionResolver(resolver RepositorySelectionResolver) {
 	s.repositorySelectionResolver = resolver
+}
+
+// SetPluginInsecureHTTPPolicy wires the live, read-only per-provider opt-in
+// policy owned by the plugin service. A nil policy means HTTPS-only.
+func (s *Service) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	s.pluginInsecureHTTPPolicy = policy
+}
+
+func (s *Service) allowsInsecureHTTPForProvider(providerID string) bool {
+	if s.pluginInsecureHTTPPolicy == nil {
+		return false
+	}
+	return s.pluginInsecureHTTPPolicy(providerID)
 }
 
 // RepoCloneLocation reports the base path the orchestrator clones repos into

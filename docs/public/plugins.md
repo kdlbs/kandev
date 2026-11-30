@@ -256,6 +256,27 @@ authenticated"). This is owner-scoped, so a plugin's card only ever appears on
 its own settings page. See [supported named
 slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
 
+### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Plain HTTP is API-only:
+Kandev rejects it unless an administrator enables **Allow insecure HTTP** for
+the plugin at **Settings > Plugins > `<plugin>`**. The switch is
+administrator-only, defaults off, and appears only for installed plugins that
+declare `repository_providers`.
+
+When enabled, Kandev accepts `http://` repository hosts and clone URLs from
+that plugin only when both are credential-free, contain no query or fragment,
+and share the same exact `scheme://host[:port]` origin. HTTPS stays required
+for other plugins and for built-in providers.
+
+Disabling the switch fails closed immediately. Kandev revokes the plugin's
+active HTTP Git credential leases, and later HTTP clones, refreshes, and
+credential requests are rejected. Repositories already using HTTPS are
+unaffected, and saved repository metadata is not deleted.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production.
+
 <details>
 <summary>Package signing, storage, and security details</summary>
 

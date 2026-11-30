@@ -310,5 +310,12 @@
   "viewerExtensionFilter": "檔案類型：{{extension}}（清除）",
   "viewerTextFailed": "無法作為文字開啟。檔案必須是文字且不超過 10 MiB。",
   "viewerTooLarge": "此檔案超出 64 MiB 的預覽限制。",
-  "viewerDenied": "預覽存取被拒絕。請檢查外部檔案設定及檔案權限。"
+  "viewerDenied": "預覽存取被拒絕。請檢查外部檔案設定及檔案權限。",
+  "repositoryTransportTitle": "儲存庫傳輸",
+  "repositoryTransportDescription": "控制此外掛程式是否可為其儲存庫使用純 HTTP 複製 URL。",
+  "allowInsecureHTTP": "允許不安全的 HTTP 複製 URL",
+  "allowInsecureHTTPDescription": "允許此外掛程式在內部網絡中使用 http:// 複製 URL。其他外掛程式仍需要 HTTPS。",
+  "insecureHTTPWarning": "安全警告: Git 憑證和存取權杖會透過 HTTP 以明文傳送。生產環境請使用 TLS 反向代理。",
+  "insecureHTTPEnabledWarning": "不安全 HTTP 已啟用: 此外掛程式 HTTP 儲存庫的 Git 憑證和存取權杖將以明文傳送。生產環境請使用 TLS 反向代理。",
+  "insecureHTTPUpdateFailed": "更新 HTTP 傳輸設定失敗。"
 }

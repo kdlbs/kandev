@@ -2717,11 +2717,12 @@ The preferred response nests the complete descriptor under `repository`:
 
 The host also accepts the descriptor fields at the top level for compatibility.
 Return `{"matched":false}` when the provider does not own the URL. The host
-requires a matching `provider_id`, a valid HTTPS provider origin, a scope of at
-most 512 bytes, and complete repository identity fields. The clone URL must be
-HTTPS, contain no credentials, and use the same origin as `provider_host`.
-Provider and repository identity fields must not contain NUL bytes. The host
-also checks any provider scope or repository ID hint that came from the picker.
+requires a matching `provider_id`, a valid `provider_host` origin, a scope of at
+most 512 bytes, and complete repository identity fields. By default,
+`provider_host` and `clone_url` must use HTTPS. The clone URL must contain no
+credentials and use the same origin as `provider_host`. Provider and repository
+identity fields must not contain NUL bytes. The host also checks any provider
+scope or repository ID hint that came from the picker.
 
 The action has a 15-second deadline and a 1 MiB response limit. Do not return
 credentials or provider error details. Invalid output maps to a validation error,
@@ -2729,6 +2730,25 @@ credentials or provider error details. Invalid output maps to a validation error
 an unavailable error. After successful inspection, Kandev persists the validated
 descriptor with the normal native task flow. Existing repository IDs and built-in
 provider URLs continue to use their existing paths.
+
+#### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Plain HTTP is API-only:
+Kandev rejects `http://` descriptors unless an instance administrator enables
+**Allow insecure HTTP** for the installed plugin at **Settings > Plugins >
+`<plugin>`**. The switch appears only when the plugin declares
+`repository_providers`, and the policy is host-managed, so a plugin cannot
+enable HTTP itself. When enabled, Kandev accepts an HTTP `provider_host` and
+`clone_url` only if both are credential-free, contain no query or fragment, and
+share the same exact `scheme://host[:port]` origin. Schemeless hosts still
+default to HTTPS, SSH remotes are never rewritten to HTTP, and built-in GitHub
+remains HTTPS-only.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production. Disabling the setting fails
+closed immediately: Kandev revokes active HTTP credential leases and rejects
+later HTTP clones, refreshes, and credential requests. HTTPS repositories and
+the `pluginsdk` contract are unchanged.
 
 ### Bare project URL discovery
 

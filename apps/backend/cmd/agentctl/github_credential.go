@@ -55,6 +55,7 @@ func newGitHubCredentialBrokerClient(
 		Owner:             strings.TrimSpace(getenv(githubauth.CredentialOwnerEnv)),
 		Repo:              strings.TrimSuffix(strings.TrimSpace(getenv(githubauth.CredentialRepoEnv)), ".git"),
 		Host:              strings.ToLower(strings.TrimSpace(getenv(githubauth.CredentialHostEnv))),
+		Protocol:          strings.ToLower(strings.TrimSpace(getenv(githubauth.CredentialProtocolEnv))),
 	}
 	endpoint := strings.TrimSpace(getenv(githubauth.CredentialBrokerURLEnv))
 	for name, value := range map[string]string{
@@ -344,8 +345,12 @@ func readGitCredentialInput(input io.Reader) (map[string]string, error) {
 // through to the broker. Git uses owner/repo fields on this compatibility
 // endpoint, so Repo retains any provider namespace after the first segment.
 func gitCredentialRequestForInput(input map[string]string, scope githubBrokerResolveRequest) (githubBrokerResolveRequest, error) {
-	protocol := strings.TrimSpace(input["protocol"])
-	if !strings.EqualFold(protocol, "https") {
+	protocol := strings.ToLower(strings.TrimSpace(input["protocol"]))
+	scopeProtocol := strings.ToLower(strings.TrimSpace(scope.Protocol))
+	if scopeProtocol == "" {
+		scopeProtocol = "https"
+	}
+	if protocol != scopeProtocol || (protocol != "https" && protocol != "http") {
 		return githubBrokerResolveRequest{}, fmt.Errorf("git credential protocol %q is not supported", protocol)
 	}
 	host := strings.TrimSpace(input["host"])
@@ -379,5 +384,6 @@ func gitCredentialRequestForInput(input map[string]string, scope githubBrokerRes
 		scope.Repo = repo
 	}
 	scope.Path = path
+	scope.Protocol = protocol
 	return scope, nil
 }

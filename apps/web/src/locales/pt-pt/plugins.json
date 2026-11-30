@@ -310,5 +310,12 @@
   "viewerExtensionFilter": "Tipo de ficheiro: {{extension}} (limpar)",
   "viewerTextFailed": "Não é possível abrir como texto. O ficheiro tem de ser texto e não pode exceder 10 MiB.",
   "viewerTooLarge": "Este ficheiro excede o limite de pré-visualização de 64 MiB.",
-  "viewerDenied": "O acesso à pré-visualização foi negado. Verifique a definição para ficheiros externos e as suas permissões."
+  "viewerDenied": "O acesso à pré-visualização foi negado. Verifique a definição para ficheiros externos e as suas permissões.",
+  "repositoryTransportTitle": "Transporte de repositório",
+  "repositoryTransportDescription": "Controle se este plugin pode usar URLs de clone HTTP simples para os seus repositórios.",
+  "allowInsecureHTTP": "Permitir URLs de clone HTTP inseguras",
+  "allowInsecureHTTPDescription": "Aceite URLs de clone http:// deste plugin para redes internas. O HTTPS continua obrigatório para os outros plugins.",
+  "insecureHTTPWarning": "Aviso de segurança: as credenciais Git e os tokens de acesso são enviados em texto simples por HTTP. Utilize um proxy reverso TLS em produção.",
+  "insecureHTTPEnabledWarning": "O HTTP inseguro está ativado: as credenciais Git e os tokens de acesso dos repositórios HTTP deste plugin serão enviados em texto simples. Utilize um proxy reverso TLS em produção.",
+  "insecureHTTPUpdateFailed": "Não foi possível atualizar a definição de transporte HTTP."
 }

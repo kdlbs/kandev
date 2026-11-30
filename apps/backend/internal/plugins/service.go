@@ -157,6 +157,11 @@ type Service struct {
 	// when its owning plugin is no longer active. It is wired by backendapp to
 	// the provider-neutral broker after both subsystems are constructed.
 	revokeGitCredentialProvider func(string)
+	// revokeGitCredentialProviderScheme invalidates only leases bound to one
+	// transport scheme for a repository provider. It is wired to
+	// Broker.RevokeProviderScheme so disabling insecure HTTP revokes HTTP
+	// leases while active HTTPS leases for the same provider stay valid.
+	revokeGitCredentialProviderScheme func(string, string)
 
 	// Host data API (ADR 0043) service-layer dependencies, wired via
 	// SetDataSources and handed to every pluginHost hostForPlugin builds.
@@ -280,6 +285,14 @@ func (s *Service) SetGitCredentialLeaseRevoker(revoker func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.revokeGitCredentialProvider = revoker
+}
+
+// SetGitCredentialLeaseSchemeRevoker wires scheme-filtered provider-lease
+// revocation for the insecure-HTTP policy. nil disables the hook.
+func (s *Service) SetGitCredentialLeaseSchemeRevoker(revoker func(string, string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revokeGitCredentialProviderScheme = revoker
 }
 
 // SetReservedReferenceIdentities installs the host-owned mention vocabulary.

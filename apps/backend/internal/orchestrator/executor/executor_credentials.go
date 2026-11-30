@@ -52,6 +52,7 @@ type githubCredentialScope struct {
 	Owner             string `json:"owner"`
 	Repo              string `json:"repo"`
 	Host              string `json:"host"`
+	Protocol          string `json:"protocol,omitempty"`
 	Path              string `json:"path"`
 	ProviderID        string `json:"provider_id,omitempty"`
 	ParentProviderID  string `json:"parent_provider_id,omitempty"`
@@ -105,6 +106,19 @@ func (e *Executor) SetAgentctlBinaryPath(path string) {
 // SetTaskGitCredentialPolicyResolver configures workspace-specific task Git routing.
 func (e *Executor) SetTaskGitCredentialPolicyResolver(resolver TaskGitCredentialPolicyResolver) {
 	e.githubCredentialPolicyResolver = resolver
+}
+
+// SetPluginInsecureHTTPPolicy configures the live per-provider opt-in used when
+// resolving plugin repository identities and emitting HTTP Git helpers.
+func (e *Executor) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	e.pluginInsecureHTTPPolicy = policy
+}
+
+func (e *Executor) allowsInsecureHTTPForProvider(providerID string) bool {
+	if e.pluginInsecureHTTPPolicy == nil {
+		return false
+	}
+	return e.pluginInsecureHTTPPolicy(providerID)
 }
 
 func (e *Executor) applyGitCredentialSnapshot(
@@ -402,7 +416,7 @@ func (e *Executor) preflightManagedGitCredentials(
 			(policy.Mode == taskGitCredentialsModeExecutor || executorProfileHasGitHubToken(execConfig)) {
 			continue
 		}
-		if _, _, _, _, err := gitCredentialCloneIdentity(repository, repository.ID); err != nil {
+		if _, _, _, _, _, err := gitCredentialCloneIdentity(repository, repository.ID, e.allowsInsecureHTTPForProvider(providerID)); err != nil {
 			return err
 		}
 	}
@@ -442,7 +456,7 @@ func (e *Executor) issueGitCredentialScopesWithProfileEnv(
 	// Validate every managed repository before issuing the first lease. This avoids
 	// leaving a partial lease set when a later task binding is invalid.
 	for _, info := range infos {
-		if err := validateGitCredentialScopeInfo(info, req, githubManaged, profileEnvVars); err != nil {
+		if err := validateGitCredentialScopeInfo(info, req, githubManaged, profileEnvVars, e.allowsInsecureHTTPForProvider); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -456,7 +470,7 @@ func (e *Executor) issueGitCredentialScopesWithProfileEnv(
 		}
 		for _, scope := range infoScopes {
 			scopes = append(scopes, scope)
-			helpers[scope.Host] = struct{}{}
+			helpers[credentialScopeOrigin(scope)] = struct{}{}
 		}
 	}
 	return scopes, helpers, nil
@@ -467,12 +481,15 @@ func validateGitCredentialScopeInfo(
 	req *LaunchAgentRequest,
 	githubManaged bool,
 	profileEnvVars []models.ProfileEnvVar,
+	allowsInsecureHTTP func(string) bool,
 ) error {
 	if info == nil || info.Repository == nil ||
 		managedGitCredentialProviderForProfile(info.Repository, githubManaged, req.Env, profileEnvVars) == "" {
 		return nil
 	}
-	_, _, _, _, err := gitCredentialCloneIdentity(info.Repository, info.RepositoryID)
+	providerID := managedGitCredentialProviderForProfile(info.Repository, githubManaged, req.Env, profileEnvVars)
+	allow := allowsInsecureHTTP != nil && allowsInsecureHTTP(providerID)
+	_, _, _, _, _, err := gitCredentialCloneIdentity(info.Repository, info.RepositoryID, allow)
 	return err
 }
 
@@ -535,6 +552,11 @@ func (e *Executor) configureGitCredentialEnvironment(
 	req.Env[githubauth.CredentialRepoEnv] = primary.Repo
 	req.Env[githubauth.CredentialHostEnv] = primary.Host
 	req.Env[githubauth.CredentialScopesEnv] = string(encodedScopes)
+	if strings.EqualFold(primary.Protocol, "http") {
+		req.Env[githubauth.CredentialProtocolEnv] = "http"
+	} else {
+		delete(req.Env, githubauth.CredentialProtocolEnv)
+	}
 	req.Env["GIT_TERMINAL_PROMPT"] = "0"
 	switch models.ExecutorType(req.ExecutorType) {
 	case "", models.ExecutorTypeLocal, models.ExecutorTypeWorktree:
@@ -542,12 +564,22 @@ func (e *Executor) configureGitCredentialEnvironment(
 			req.Env[githubauth.CredentialHelperPathEnv] = e.agentctlBinaryPath
 		}
 	}
-	for host := range helpers {
-		appendGitConfig(req.Env, "credential.https://"+host+".helper", "")
-		appendGitConfig(req.Env, "credential.https://"+host+".helper", gitCredentialHelper)
+	for origin := range helpers {
+		appendGitConfig(req.Env, "credential."+origin+".helper", "")
+		appendGitConfig(req.Env, "credential."+origin+".helper", gitCredentialHelper)
 	}
 	appendGitConfig(req.Env, "credential.useHttpPath", "true")
 	return nil
+}
+
+// credentialScopeOrigin is the Git credential URL subsection for one opaque
+// lease: the exact transport scheme plus host (and non-default port).
+func credentialScopeOrigin(scope githubCredentialScope) string {
+	scheme := strings.ToLower(strings.TrimSpace(scope.Protocol))
+	if scheme == "" {
+		scheme = httpsScheme
+	}
+	return scheme + "://" + strings.ToLower(scope.Host)
 }
 
 func includesGitHubRepository(infos []*repoInfo) bool {
@@ -602,16 +634,17 @@ func removeManagedGitCredentials(req *LaunchAgentRequest) error {
 		githubauth.CredentialOwnerEnv,
 		githubauth.CredentialRepoEnv,
 		githubauth.CredentialHostEnv,
+		githubauth.CredentialProtocolEnv,
 		githubauth.CredentialScopesEnv,
 	} {
 		delete(req.Env, key)
 	}
 	entries, err := gitconfigenv.Filter(req.Env, func(index int, entries []gitconfigenv.Entry) bool {
 		entry := entries[index]
-		if isHTTPSCredentialHelperKey(entry.Key) && isManagedGitHubCredentialHelper(entry.Value) {
+		if isCredentialHelperKey(entry.Key) && isManagedGitHubCredentialHelper(entry.Value) {
 			return false
 		}
-		return !isHTTPSCredentialHelperKey(entry.Key) || entry.Value != "" ||
+		return !isCredentialHelperKey(entry.Key) || entry.Value != "" ||
 			index+1 >= len(entries) || entries[index+1].Key != entry.Key ||
 			!isManagedGitHubCredentialHelper(entries[index+1].Value)
 	})
@@ -622,9 +655,10 @@ func removeManagedGitCredentials(req *LaunchAgentRequest) error {
 	return nil
 }
 
-func isHTTPSCredentialHelperKey(key string) bool {
+func isCredentialHelperKey(key string) bool {
 	normalized := strings.ToLower(key)
-	return strings.HasPrefix(normalized, "credential.https://") && strings.HasSuffix(normalized, ".helper")
+	return (strings.HasPrefix(normalized, "credential.https://") ||
+		strings.HasPrefix(normalized, "credential.http://")) && strings.HasSuffix(normalized, ".helper")
 }
 
 func isManagedGitHubCredentialHelper(value string) bool {
@@ -647,16 +681,20 @@ func (e *Executor) issueGitCredentialScopeWithProfileEnv(
 	if providerID == "" {
 		return nil, nil
 	}
-	host, path, owner, repo, err := gitCredentialCloneIdentity(repository, info.RepositoryID)
+	scheme, host, path, owner, repo, err := gitCredentialCloneIdentity(repository, info.RepositoryID, e.allowsInsecureHTTPForProvider(providerID))
 	if err != nil {
 		return nil, err
+	}
+	if providerID == gitHubProviderID && !strings.EqualFold(scheme, httpsScheme) {
+		// GitHub is HTTPS-only regardless of any plugin policy.
+		return nil, fmt.Errorf("GitHub repository descriptor must use HTTPS")
 	}
 	if err := validateGitHubCredentialBrokerURL(e.gitCredentialBrokerURL, req.ExecutorType); err != nil {
 		return nil, err
 	}
 	scope := gitcredentials.Scope{
 		ProviderID: providerID, WorkspaceID: req.WorkspaceID, TaskID: req.TaskID, SessionID: req.SessionID,
-		RepositoryID: info.RepositoryID, Host: host, Path: path,
+		RepositoryID: info.RepositoryID, Scheme: scheme, Host: host, Path: path,
 		IdentityProviderID: func() string {
 			if providerID == gitHubProviderID {
 				return strings.TrimSpace(repository.ProviderRepoID)
@@ -673,7 +711,7 @@ func (e *Executor) issueGitCredentialScopeWithProfileEnv(
 	}
 	return &githubCredentialScope{
 		Lease: lease.Token, ReissueCapability: capability.Token, TaskID: req.TaskID, SessionID: req.SessionID,
-		RepositoryID: info.RepositoryID, Owner: owner, Repo: repo, Host: host, Path: path,
+		RepositoryID: info.RepositoryID, Owner: owner, Repo: repo, Host: host, Protocol: scheme, Path: path,
 		ProviderID: func() string {
 			if providerID == gitHubProviderID {
 				return strings.TrimSpace(repository.ProviderRepoID)
@@ -793,7 +831,7 @@ func (e *Executor) issueGitHubCredentialScopeForIdentity(
 	}
 	return &githubCredentialScope{
 		Lease: lease.Token, ReissueCapability: capability.Token, TaskID: req.TaskID, SessionID: req.SessionID,
-		RepositoryID: repositoryID, Owner: owner, Repo: repo, Host: host, Path: path,
+		RepositoryID: repositoryID, Owner: owner, Repo: repo, Host: host, Protocol: httpsScheme, Path: path,
 		ProviderID: providerID, ParentProviderID: parentProviderID,
 	}, nil
 }
@@ -887,25 +925,28 @@ func hasExplicitGitHubTokenForRepository(
 	if repository == nil {
 		return false
 	}
-	host, _, _, _, err := gitCredentialCloneIdentity(repository, repository.ID)
+	_, host, _, _, _, err := gitCredentialCloneIdentity(repository, repository.ID, false)
 	if err != nil {
 		return false
 	}
 	return hasExplicitGitHubToken(env, host) || hasExplicitGitHubTokenInProfile(profileEnvVars, host)
 }
 
-func gitCredentialCloneIdentity(repository *models.Repository, repositoryID string) (string, string, string, string, error) {
+func gitCredentialCloneIdentity(
+	repository *models.Repository, repositoryID string, allowInsecureHTTP bool,
+) (scheme, host, path, owner, repo string, err error) {
 	if repository == nil {
-		return "", "", "", "", fmt.Errorf("repository %q is required", repositoryID)
+		return "", "", "", "", "", fmt.Errorf("repository %q is required", repositoryID)
 	}
 	identity, err := gitcredentials.ResolveRepositoryIdentity(gitcredentials.RepositoryIdentityInput{
 		RepositoryID: repositoryID, Provider: repository.Provider, ProviderHost: repository.ProviderHost,
 		ProviderOwner: repository.ProviderOwner, ProviderName: repository.ProviderName, RemoteURL: repository.RemoteURL,
+		AllowInsecureHTTP: allowInsecureHTTP,
 	})
 	if err != nil {
-		return "", "", "", "", err
+		return "", "", "", "", "", err
 	}
-	return identity.Host, identity.Path, identity.Owner, identity.Repository, nil
+	return identity.Scheme, identity.Host, identity.Path, identity.Owner, identity.Repository, nil
 }
 
 func validateGitHubCredentialBrokerURL(raw, executorType string) error {

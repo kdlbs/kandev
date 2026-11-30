@@ -310,5 +310,12 @@
   "viewerExtensionFilter": "파일 형식: {{extension}} (지우기)",
   "viewerTextFailed": "텍스트로 열 수 없습니다. 10 MiB 이하의 텍스트 파일이어야 합니다。",
   "viewerTooLarge": "이 파일은 미리 보기 한도인 64 MiB를 초과합니다.",
-  "viewerDenied": "미리 보기 접근이 거부되었습니다. 외부 파일 설정과 파일 권한을 확인하세요."
+  "viewerDenied": "미리 보기 접근이 거부되었습니다. 외부 파일 설정과 파일 권한을 확인하세요.",
+  "repositoryTransportTitle": "리포지토리 전송",
+  "repositoryTransportDescription": "이 플러그인의 리포지토리에 일반 HTTP 클론 URL을 허용할지 관리합니다.",
+  "allowInsecureHTTP": "안전하지 않은 HTTP 클론 URL 허용",
+  "allowInsecureHTTPDescription": "내부 네트워크용으로 이 플러그인의 http:// 클론 URL을 허용합니다. 다른 플러그인에는 HTTPS가 계속 필요합니다.",
+  "insecureHTTPWarning": "보안 경고: Git 자격 증명과 액세스 토큰이 HTTP를 통해 평문으로 전송됩니다. 프로덕션에서는 TLS 리버스 프록시를 사용하세요.",
+  "insecureHTTPEnabledWarning": "안전하지 않은 HTTP가 활성화되었습니다: 이 플러그인의 HTTP 리포지토리에 대한 Git 자격 증명과 액세스 토큰이 평문으로 전송됩니다. 프로덕션에서는 TLS 리버스 프록시를 사용하세요.",
+  "insecureHTTPUpdateFailed": "HTTP 전송 설정을 업데이트하지 못했습니다."
 }

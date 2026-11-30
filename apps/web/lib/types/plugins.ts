@@ -139,6 +139,11 @@ export interface PluginRecord {
    * (`auto_update`, omitempty), so an absent field decodes as "inherit".
    */
   auto_update?: boolean | null;
+  /**
+   * Admin-managed plain-HTTP repository transport opt-in. Absent/false keeps
+   * every plugin repository clone URL HTTPS-only.
+   */
+  allow_insecure_http?: boolean;
 }
 
 /**

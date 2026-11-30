@@ -3,6 +3,7 @@ status: current
 system: plugins
 requirements:
   - REQ-PLUGINS-REPOSITORY-TASK-CREATION-001
+  - REQ-PLUGINS-REPOSITORY-TASK-CREATION-002
 ---
 
 # Plugin Repository Task Creation System Design
@@ -34,6 +35,16 @@ calls and external credentials.
 | `AC-PLUGINS-REPOSITORY-TASK-CREATION-001.10` | [Native URL cache refresh](#native-url-cache-refresh) |
 | `AC-PLUGINS-REPOSITORY-TASK-CREATION-001.11` | [Native URL cache refresh](#native-url-cache-refresh) |
 | `AC-PLUGINS-REPOSITORY-TASK-CREATION-001.12` | [Native URL cache refresh](#native-url-cache-refresh) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.1` | [Opt-in HTTP repository transport](#opt-in-http-repository-transport) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.2` | [Opt-in HTTP repository transport](#opt-in-http-repository-transport) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.3` | [Per-plugin policy storage and API](#per-plugin-policy-storage-and-api) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.4` | [Plugin transport settings UI](#plugin-transport-settings-ui) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.5` | [Origin and descriptor validation](#origin-and-descriptor-validation) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.6` | [Origin and descriptor validation](#origin-and-descriptor-validation) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.7` | [Scheme-scoped Git credentials and helper](#scheme-scoped-git-credentials-and-helper) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.8` | [Executor and lifecycle helper wiring](#executor-and-lifecycle-helper-wiring) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.9` | [Live enforcement and lease revocation](#live-enforcement-and-lease-revocation) |
+| `AC-PLUGINS-REPOSITORY-TASK-CREATION-002.10` | [Public documentation](#public-documentation) |
 
 ## Components and responsibilities
 
@@ -146,11 +157,15 @@ resolver.
 The plugin service and task service jointly enforce these rules before writes:
 
 - The response provider ID equals the manifest-owned provider ID.
-- Provider host is a normalized HTTPS origin without user information.
+- Provider host is a normalized HTTPS origin without user information, or a
+  normalized HTTP origin when `allow_insecure_http` is enabled for the active
+  owning plugin.
 - Provider scope is either empty or a valid normalized scope.
 - Immutable provider repository ID, owner or project, name, clone URL, and
   default branch are present.
-- Clone URL is credential-free HTTPS and its origin matches the provider host.
+- Clone URL is credential-free HTTPS (or HTTP when `allow_insecure_http` is
+  enabled for the active owning plugin) with no query or fragment, and its
+  exact `scheme://host[:port]` origin matches the provider host.
 - Optional immutable request hints, such as provider scope or repository ID,
   match the response. Mutable owner, name, host, clone URL, and branch values
   from the browser are ignored.
@@ -321,8 +336,235 @@ No new metric is required for the first implementation. If operational data
 shows repeated provider-specific failures, a later change can add bounded
 outcome counters without changing this contract.
 
+## Opt-in HTTP repository transport
+
+### Per-plugin policy storage and API
+
+`store.Record` (`apps/backend/internal/plugins/store/store.go`) adds a
+host-managed boolean field:
+
+```go
+AllowInsecureHTTP bool `yaml:"allow_insecure_http,omitempty" json:"allow_insecure_http"`
+```
+
+- Default is `false` on every fresh install and for records predating this field.
+- `Service.Install` carries `AllowInsecureHTTP` forward across in-place upgrades
+  only while the new manifest still declares `repository_providers`; dropping
+  `repository_providers` resets it to `false`. Uninstall removes the record file.
+- `Service.SetPluginAllowInsecureHTTP(id string, allow bool) (*store.Record, error)`
+  serializes mutations under `lifecycleLocks`, `mu`, and `recordPersistMu`
+  (matching `SetPluginAutoUpdate`), updates the in-memory record via
+  `Registry.SetAllowInsecureHTTP(id, allow)`, rejects plugins that declare no
+  `repository_providers` with a validation error (`400`), rolls back in-memory
+  state if persistence fails, and calls
+  `revokeGitCredentialProviderScheme(providerID, "http")` for each declared
+  provider immediately when `allow` transitions from `true` to `false`.
+- `PUT /api/plugins/:id/insecure-http` (gated by `authn.RequireAdmin()`) accepts
+  `{"allow_insecure_http": true|false}` and returns `200 OK` with the updated
+  `*store.Record`. Following the existing `PUT /api/plugins/:id/auto-update`
+  pattern, this mutation updates the calling tab's store from the HTTP response
+  with no WebSocket broadcast; other open admin tabs observe the updated value
+  on reload or plugin list refresh.
+- `Service.AllowsInsecureHTTPForProvider(providerID string) bool` and
+  `Service.AllowsInsecureHTTPForPlugin(pluginID string) bool` return `true` only
+  when an active plugin owns the provider (or matches `pluginID`) and has
+  `AllowInsecureHTTP == true`.
+- `repositoryProviderDiscoverySnapshot` captures each candidate's
+  `allowInsecureHTTP` state and `repositoryProviderDiscoverySnapshotUnchanged`
+  checks it before returning candidates so a concurrent policy change during
+  discovery fails closed.
+
+### Origin and descriptor validation
+
+`internal/repoclone/origin.go` preserves `HTTPSProviderOrigin` and
+`ValidateHTTPSCloneOrigin` as HTTPS-only by default and adds explicit opt-in
+functions plus a sentinel error:
+
+- `ErrInsecureHTTPDisallowed`: returned (wrapped) only when
+  `allowInsecureHTTP == false` and a candidate `providerHost` / `cloneURL`
+  would pass `ValidateCloneOrigin(..., true)` as a clean, credential-free,
+  query-free, fragment-free, exact-origin `http://` descriptor. Malformed,
+  credentialed, or origin-mismatched HTTP URLs continue returning generic
+  invalid-origin errors without wrapping `ErrInsecureHTTPDisallowed`.
+- `ProviderOrigin(providerHost string, allowInsecureHTTP bool) (string, error)`
+  and `ValidateCloneOrigin(cloneURL, providerHost string, allowInsecureHTTP bool) error`:
+  reject `parsed.ForceQuery`, `parsed.RawQuery != ""`, `parsed.Fragment != ""`,
+  `parsed.User != nil`, unsafe raw authorities, and empty paths; default
+  schemeless hosts to `https://`; normalize explicit default ports (`:80` when
+  `scheme == "http"`, `:443` when `scheme == "https"`) to the bare lowercase
+  hostname so `http://host:80` equals `http://host` and matches Git's own
+  credential host normalization while keeping non-default ports (such as
+  `http://host:3000`, `http://host:443`, `https://host:80`) distinct; and
+  require exact lowercase `scheme://host[:port]` equality between `cloneURL`
+  and `providerHost`.
+- `internal/plugins/repository_provider_inspect.go` passes the active owner's
+  `record.AllowInsecureHTTP` into `validateRepositoryProviderInspection` and
+  classifies `ErrInsecureHTTPDisallowed` as
+  `RepositoryProviderErrorInsecureHTTP` (bounded error text without URLs or
+  plugin bodies). `repository_provider_discovery.go` ranks
+  `RepositoryProviderErrorInsecureHTTP` above `Invalid` and `NotFound` (below
+  `Unavailable`) so unhinted URL discovery surfaces the actionable code when
+  a matching plugin returns an HTTP descriptor while opt-in is disabled.
+- `internal/plugins/host_write.go` (`validatePluginTaskRepositories`) and
+  `internal/backendapp/services.go` (`pluginTaskRepositoryInput`) check live
+  `AllowsInsecureHTTPForPlugin` / `AllowsInsecureHTTPForProvider` instead of
+  hardcoding `ValidateHTTPSCloneOrigin`.
+- `internal/task/service/repository_selection.go` adds a dedicated error code
+  `RepositorySelectionErrorInsecureHTTP = "repository_selection_insecure_http"`
+  (HTTP `400` in `repositorySelectionHTTPStatus`, WS `validation` with
+  `details.error_code: "repository_selection_insecure_http"` in
+  `repositorySelectionWSCode` / `taskErrorDetails`, and compact MCP
+  `repository_selection_insecure_http` via `repositorySettingsDomainError`).
+  `internal/backendapp/repository_selection.go` explicitly maps
+  `plugins.RepositoryProviderErrorInsecureHTTP` to
+  `taskservice.RepositorySelectionErrorInsecureHTTP` (so it does not fall
+  through to the `Unavailable` default).
+- `internal/task/service/repository_selection.go`, `service_tasks.go`, and
+  `service_repository_remote_url.go` consume an injected live read-only
+  `pluginInsecureHTTPPolicy func(providerID string) bool` (defaulting to
+  `false`).
+- Same-identity clone URL repair (`validatePluginRepositoryRemoteURL` in
+  `service_repository_remote_url.go`, plus `repository_remote_url_handlers.go`
+  HTTP and WS error mapping) admits `http://` only when the plugin has
+  `allow_insecure_http` enabled AND the saved `provider_host` already uses the
+  exact same canonical `http://` origin (preventing silent HTTPS-to-HTTP
+  downgrade during repair). When a saved `http://` plugin repository is
+  repaired while `allow_insecure_http` is disabled, it returns
+  `RepositorySelectionErrorInsecureHTTP` and both `writeRepositoryMutationError`
+  (HTTP) and `repositoryMutationWSError` (WS, passing `taskErrorDetails(err)`
+  and `selectionErr.Error()`) preserve `repository_selection_insecure_http`
+  instead of collapsing it to generic invalid settings.
+
+### Scheme-scoped Git credentials and helper
+
+- `internal/gitcredentials/identity.go`: `RepositoryIdentity` gains
+  `Scheme string` (`"https"` or `"http"`) and `RepositoryIdentityInput` gains
+  `AllowInsecureHTTP bool` (default `false`). HTTP is allowed only when
+  `AllowInsecureHTTP` is `true` and `Provider` is non-empty and not `"github"`.
+  SSH remote URLs are never canonicalized to `http://`.
+- `internal/gitcredentials/broker.go`: `Scope`, `Redemption`, and
+  `ReissueRequest` gain `Scheme string` (empty normalizes to `"https"` for
+  backward compatibility with existing callers and sealed reissue capabilities).
+  `matchesRedemption` requires exact scheme equality.
+- `internal/githubauth/broker_request.go` & `environment.go`:
+  `CredentialBrokerRequest` gains `Protocol string \`json:"protocol,omitempty"\``;
+  `CredentialProtocolEnv = "KANDEV_GITHUB_CREDENTIAL_PROTOCOL"` is added to the
+  managed broker env list and cleanup helpers; `managedGitCredentialHelperScope`
+  recognizes both `credential.https://...helper` and
+  `credential.http://...helper` when paired with a managed helper value (leaving
+  GitLab's `gitLabCredentialHelper` untouched).
+- `internal/github/credential_broker.go` & `controller_auth.go`: thread
+  `Protocol` through `/resolve` and `/reissue` into `gitcredentials.Broker`.
+- `cmd/agentctl/github_credential.go`: `gitCredentialRequestForInput` compares
+  Git's `protocol=` input against `scope.Protocol` (defaulting to `"https"` when
+  empty) and rejects any mismatch, forwarding the exact `Protocol` to the broker.
+- `internal/repoclone/clone.go`: `Cloner` validates non-GitHub/non-GitLab
+  origins through `ValidateCloneOrigin(..., allowInsecureHTTP)` using an
+  injected live policy checker (defaulting to `false`), and passes lowercase
+  `scheme://host` as `cloneAuth.origin`.
+- No `pluginsdk` protobuf change is needed: existing `ResolveGitCredential` and
+  `GetGitCredentialBinding` RPCs already accept host-verified `ProviderID`,
+  `WorkspaceID`, `TaskID`, `SessionID`, `RepositoryID`, `Host`, and `Path`.
+
+### Live enforcement and lease revocation
+
+- **Single policy authority:** `plugins.Service.AllowsInsecureHTTPForProvider` is
+  the single authoritative live source of the opt-in policy. `backendapp`
+  injects that exact read-only callback into `task.Service`, `repoclone.Cloner`,
+  `githubBrokerScopeAuthorizer` / `repositoryCloneCredentialProvider`, and
+  `orchestrator/executor.Executor` — no component keeps a separate policy copy.
+- `orchestrator/executor.Executor` reads that live callback when building
+  managed helper config at session launch. For a session already launched while
+  opt-in was ON, turning opt-in OFF immediately revokes active `http`-scheme
+  leases via `gitcredentials.Broker.RevokeProviderScheme(providerID, "http")`
+  (leaving active `https`-scheme leases for the same provider untouched), and
+  every subsequent `Redeem` and `Reissue` re-runs
+  `githubBrokerScopeAuthorizer.AuthorizeGitCredential`, failing closed even if
+  `agentctl` holds a sealed reissue capability.
+- `backendapp/git_credentials.go` checks live
+  `AllowsInsecureHTTPForProvider(providerID)` on every initial clone, strict
+  refresh, lease issuance, lease redemption, and capability reissue.
+- GitHub scopes reject `http` unconditionally.
+
+### Executor and lifecycle helper wiring
+
+- `internal/orchestrator/executor/executor_credentials.go`:
+  - `Executor` receives `pluginInsecureHTTPPolicy` (default `false`).
+  - `gitCredentialCloneIdentity` returns `(scheme, host, path, owner, repo, err)`.
+  - `helpers` keys by exact origin (`scheme + "://" + host`), emitting
+    `credential.<origin>.helper` reset + `ManagedGitCredentialHelper` entries.
+  - `githubCredentialScope` includes `Protocol: scheme`, serialized into
+    `KANDEV_GITHUB_CREDENTIAL_SCOPES`, and `KANDEV_GITHUB_CREDENTIAL_PROTOCOL`
+    is set for the primary scope when `http`.
+  - `removeManagedGitCredentials` cleans both `credential.https://` and
+    `credential.http://` entries that carry a managed helper value.
+  - `validateGitHubCredentialBrokerURL` remains unchanged: non-local executors
+    still require HTTPS when contacting Kandev's credential broker.
+- `internal/agent/runtime/lifecycle/`:
+  - `remote_github_env.go` includes `CredentialProtocolEnv` in
+    `managedGitCredentialBrokerEnvKeys`; `copyIndexedGitConfig` already forwards
+    all `GIT_CONFIG_KEY_*` entries across Docker, Kubernetes, Sprites, SSH, and
+    plugin executors.
+  - `executor_ssh_remote_contribution.go` (`rewriteSSHManagedGitCredentialHelpers`),
+    `env_preparer_worktree.go` (`isManagedSetupScriptGitHelper`), and
+    `repository_checkout_options.go` (`checkoutCredentialEnvironment`) match
+    both `credential.https://` and `credential.http://` for managed helpers and
+    `useHttpPath` entries without touching host `gh` bridge or GitLab helpers.
+
+### Plugin transport settings UI
+
+- Entry point: `Settings > Plugins > <plugin>` (`PluginDetail` in
+  `apps/web/components/settings/plugins/plugin-detail.tsx`), rendered only when
+  `canManage && !!plugin.repository_providers?.length`.
+- Nearest shipped exemplar: `GlobalAutoUpdateToggle` (`plugins-settings.tsx`,
+  `SettingsRow` with `touchTarget="switch"`) and `FilePreviewPolicySetting`
+  (`file-preview-policy.tsx`, conditional per-plugin host policy section).
+- Composition: one inline `SettingsGroup` (`data-testid="plugin-repository-transport-card"`)
+  containing a `SettingsRow` (`touchTarget="switch"`, `Switch` with
+  `data-testid="plugin-allow-insecure-http"`) and an explicit amber warning
+  callout stating that Git credentials are sent in cleartext over HTTP and
+  recommending a TLS reverse proxy for production.
+- Mobile behavior: shared single-column inline surface inside the settings
+  scroll container (single scroll owner, zero horizontal overflow, 44px touch
+  target provided by `SettingsRow` `touchTarget="switch"`, no hover-only
+  explanations or nested scroll regions).
+- State and recovery: toggling calls `PUT /api/plugins/:id/insecure-http`
+  (`setPluginAllowInsecureHTTP` in `lib/api/domains/plugins-api.ts`), updates
+  the plugins store with the returned `PluginRecord`, disables the switch while
+  in flight, and shows an inline `role="alert"` error without keeping a failed
+  optimistic toggle on failure.
+- Localized error surfaces: one shared helper maps
+  `error_code: "repository_selection_insecure_http"` (from HTTP `ApiError` or
+  WS `WebSocketRequestError`) to `task:repositorySelectionInsecureHTTP` across
+  every rendered web surface where plugin repository selection can fail:
+  - Task creation dialog (`apps/web/components/task-create-dialog-submit.tsx`,
+    `REPOSITORY_SELECTION_ERROR_KEYS`),
+  - Workspace remote repository registration dialog
+    (`apps/web/app/settings/workspace/workspace-add-remote-repository-dialog.tsx`),
+  - Add workspace sources dialog
+    (`apps/web/components/task/add-workspace-sources/use-submit-workspace-sources.ts`).
+  Clone-URL repair has no rendered web form and exposes
+  `error_code: "repository_selection_insecure_http"` on its HTTP, WS, and MCP
+  surfaces.
+- Copy: localized across all supported web locales (`en`, `ja`, `ko`, `pt-pt`,
+  `zh-cn`, `zh-hk`, `zh-tw`, `pseudo`), avoiding Unicode em dashes.
+
+### Public documentation
+
+- `docs/public/plugins.md` (operator settings guide) documents the
+  `Allow insecure HTTP` toggle on **Settings > Plugins > `<plugin>`**, the
+  cleartext-credential security warning, and the recommendation to terminate
+  TLS at a reverse proxy for production.
+- `docs/public/plugins-authoring.md` and `docs/public/plugins-manifest.md`
+  (plugin author references) document that plugin repository clone URLs require
+  HTTPS by default (HTTP is API-only unless an administrator enables
+  `Allow insecure HTTP` on the plugin in Settings > Plugins), warn that Git
+  credentials travel in cleartext over HTTP, and recommend a TLS reverse proxy
+  for production.
+
 ## Related decisions
 
+- [Opt-In HTTP Transport for Plugin Repository Providers](../../../decisions/2026-11-30-opt-in-http-plugin-repository-transport.md)
 - [Provider-owned bare URL discovery](../../../decisions/2026-10-29-provider-owned-repository-url-discovery.md)
 - [Resolve First-Use Plugin Repositories on the Server](../../../decisions/2026-08-26-server-owned-plugin-repository-task-resolution.md)
 - [Plugin Repository Provider Extensions](../../../decisions/2026-07-31-plugin-repository-provider-extensions.md)
