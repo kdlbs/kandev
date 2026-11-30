@@ -11598,6 +11598,19 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 	if s.repo == nil {
 		return errors.New("cancel agent: repository is not configured")
 	}
+	var ownedContinuation *transientRetryEntry
+	var ownedContinuationTaskID string
+	if ctx.Value(continuationCancelContextKey{}) == nil {
+		if entry, taskID, ok := s.ownedConfirmedContinuationCancelTarget(ctx, sessionID); ok {
+			ownedContinuation, ownedContinuationTaskID = entry, taskID
+			ctx = context.WithValue(ctx, continuationCancelContextKey{}, entry)
+		}
+	}
+	settleOwnedContinuation := func() {
+		if ownedContinuation != nil {
+			s.settleCancelledContinuation(ctx, ownedContinuationTaskID, sessionID, ownedContinuation)
+		}
+	}
 	var operation *cancelOperation
 	var owner bool
 	var action *cancellationAction
@@ -11609,19 +11622,31 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 			return err
 		}
 		if operation.kind == cancellationKindExplicit {
+			settleOwnedContinuation()
 			return nil
 		}
 		if operation.kind == cancellationKindQueueSendNow {
 			return ErrSendNowConflict
 		}
 		if action == nil {
-			return s.reconcileJoinedExplicitCancellation(ctx, sessionID, operation)
+			err := s.reconcileJoinedExplicitCancellation(ctx, sessionID, operation)
+			if err == nil {
+				settleOwnedContinuation()
+			}
+			return err
 		}
 		_, err := action.wait(ctx)
+		if err == nil {
+			settleOwnedContinuation()
+		}
 		return err
 	}
 	go s.runExplicitCancellation(ctx, sessionID, operation)
-	return operation.wait(ctx)
+	if err := operation.wait(ctx); err != nil {
+		return err
+	}
+	settleOwnedContinuation()
+	return nil
 }
 
 func (s *Service) runExplicitCancellation(requestCtx context.Context, sessionID string, operation *cancelOperation) {

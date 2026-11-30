@@ -1,6 +1,10 @@
 package orchestrator
 
-import "context"
+import (
+	"context"
+
+	"github.com/kandev/kandev/internal/task/models"
+)
 
 func (s *Service) retireContinuationForHumanDispatch(sessionID string) {
 	state, release := s.acquireTransientRetryNoticeState(sessionID)
@@ -99,12 +103,58 @@ func (s *Service) cancelContinuationRetry(ctx context.Context, taskID, sessionID
 	if err := s.CancelAgent(ctx, sessionID); err != nil {
 		return false
 	}
-	if entry.retainedRuntime != nil {
-		s.finishRetainedRetryWithoutDispatch(context.WithoutCancel(ctx), taskID, sessionID, entry, "cancelled")
-		return true
-	}
-	s.finishContinuationManual(context.WithoutCancel(ctx), taskID, sessionID, "", entry, "cancelled")
+	s.settleCancelledContinuation(ctx, taskID, sessionID, entry)
 	return true
+}
+
+// settleCancelledContinuation applies the recovery-specific cancellation
+// outcome after the confirmed continuation's turn has stopped. The caller owns
+// the cancellation operation; this only persists the episode disposition and
+// settles the session.
+func (s *Service) settleCancelledContinuation(ctx context.Context, taskID, sessionID string, entry *transientRetryEntry) {
+	if entry.retainedRuntime != nil {
+		s.finishRetainedRetryWithoutDispatch(context.WithoutCancel(ctx), taskID, sessionID, entry, stopReasonCancelled)
+		return
+	}
+	s.finishContinuationManual(context.WithoutCancel(ctx), taskID, sessionID, "", entry, stopReasonCancelled)
+}
+
+// ownedConfirmedContinuationCancelTarget reports the continuation entry when a
+// plain cancellation targets the still-running turn that the accepted prompt
+// owns. Plain agent.cancel then reuses the recovery cancellation semantics
+// instead of retiring the continuation and evaluating on_turn_complete.
+func (s *Service) ownedConfirmedContinuationCancelTarget(ctx context.Context, sessionID string) (*transientRetryEntry, string, bool) {
+	if s.repo == nil {
+		return nil, "", false
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return nil, "", false
+	}
+	switch session.State {
+	case models.TaskSessionStateRunning, models.TaskSessionStateStarting:
+	default:
+		return nil, "", false
+	}
+	value, ok := s.transientRetries.Load(sessionID)
+	if !ok {
+		return nil, "", false
+	}
+	entry, ok := value.(*transientRetryEntry)
+	if !ok {
+		return nil, "", false
+	}
+	entry.mu.Lock()
+	confirmed := continuationActivityConfirmedLocked(entry)
+	taskID := entry.taskID
+	entry.mu.Unlock()
+	if !confirmed || taskID == "" {
+		return nil, "", false
+	}
+	if !s.continuationCancellationOwnsTurn(ctx, sessionID, entry) {
+		return nil, "", false
+	}
+	return entry, taskID, true
 }
 
 func (s *Service) cancelRestoredContinuation(ctx context.Context, sessionID string, entry *transientRetryEntry) bool {

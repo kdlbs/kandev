@@ -2,7 +2,7 @@
 status: current
 system: platform
 created: 2026-10-02
-updated: 2026-10-30
+updated: 2026-11-30
 requirements:
   - REQ-PLATFORM-INTERRUPTION-CONTINUATION-001
   - REQ-PLATFORM-INTERRUPTION-CONTINUATION-002
@@ -263,8 +263,9 @@ fabricated user message.
 Reuse the single inline `TransientRetryNotice`, accepted-turn output, and durable
 failure records. Waiting shows provider, actual failure category, attempt/countdown,
 and Cancel. Continuing shows the backend-owned phase until confirmed activity
-changes the notice to neutral feedback. Resource exhaustion never claims a TCP
-failure. Cancellation/exhaustion reports attempts actually started.
+dismisses the notice. The normal running indicator and composer controls then
+cover the active turn. Resource exhaustion never claims a TCP failure.
+Cancellation/exhaustion reports attempts actually started.
 The internal prompt never renders in any message surface or user-prompt index.
 
 ### Confirmed continuation activity
@@ -272,16 +273,15 @@ The internal prompt never renders in any message surface or user-prompt index.
 This section implements `AC-PLATFORM-INTERRUPTION-CONTINUATION-003.5` through
 `003.7`. Recovery presentation and episode ownership have separate lifetimes.
 The accepted continuation remains in `transientRetries` after resumed activity.
-Neither output nor a neutral notice calls `resetTransientRetry`, retires the
-notice fence, completes a turn, or authorizes another prompt.
+The recovery owner manages the retry budget, notice retirement, and prompt
+cancellation through its existing lifecycle.
 
-Add optional boolean `recovery_activity_confirmed` to the existing status-message
-metadata. Only the backend sets it. Keep `retrying: true` and
+The backend sets optional boolean `recovery_activity_confirmed` on the existing
+status-message metadata. It retains `retrying: true` and
 `recovery_phase: continuing` so the existing owner, cancellation, and cleanup
-paths remain applicable. Retain the original semantic failure code and actual
-attempt metadata for diagnostics. Persist neutral content and variant with the
-marker. No new table, retry job, capability version, or release toggle is needed.
-Absent, false, or malformed markers retain historical feedback behavior.
+paths apply. The confirmation update stores `Agent resumed`, the default variant,
+the semantic failure code, and actual attempt metadata. Absent, false, or
+malformed markers leave the warning visible according to its current phase.
 
 Use `handleAgentStreamEvent` after its execution and cancellation guards to
 observe activity. Require the current recovery entry, continuation mode, a known
@@ -321,17 +321,22 @@ must match the new entry and its accepted identity before any presentation write
 Cancel, human supersession, success, and shutdown retain existing retirement
 semantics. Startup never treats the persisted marker as dispatch authority.
 
-`ActionMeta` and the feedback helper consume the optional marker only with an
-attested continuation mode and continuing phase. `TransientRetryNotice` then
-shows localized neutral “Agent resumed” feedback and the existing Cancel action.
-It omits warning styling, the failure heading, countdown, and attempt counter.
-The same status region announces this change without focus movement. The
-existing `retryNoticeVisible` behavior can keep the neutral card reachable while
-running. Waiting, reconnecting, legacy replay, and manual error records retain
-their existing presentation.
+`retryNoticeVisible` uses `continuationActivityConfirmed` to suppress the inline
+notice. The helper requires `recovery_activity_confirmed: true`, `retrying: true`,
+`recovery_mode: continue`, and `recovery_phase: continuing` on that message.
+The guard also covers retained-capacity continuations that publish this metadata.
+The same guard handles live message updates and hydrated messages in each viewer.
+`TransientRetryNotice` renders the pending recovery warning. The normal
+`AgentStatus` and composer Cancel agent control handle the continued turn.
+A plain composer `agent.cancel` reuses the recovery cancellation owner and
+settlement while the confirmed continuation still owns the running turn. That
+keeps cancellation from evaluating `on_turn_complete`, settles the session to
+`WAITING_FOR_INPUT`, and persists the `cancelled` recovery disposition. Other
+turns keep ordinary cancellation.
 
 The [resumed feedback package](../../../plans/continuation-resumed-feedback/plan.md)
-owns this amendment. Earlier completed packages retain their historical results.
+introduced activity confirmation. The [notice dismissal package](../../../plans/continuation-notice-dismissal/plan.md)
+updates how Chat presents that confirmation.
 
 Retained-runtime refusals must carry `recovery_reason` from the same admission
 checks used for dispatch. Keep the closed existing reasons (`unsafe_work`,
