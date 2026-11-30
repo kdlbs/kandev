@@ -237,7 +237,7 @@ func TestSessionTurnHostSnapshots(t *testing.T) {
 	if source.lastCall().Limit != sessionTurnsSourceLimit {
 		t.Fatalf("first page source limit = %d, want %d", source.lastCall().Limit, sessionTurnsSourceLimit)
 	}
-	source.result.Items[0].TurnID = "turn-changed"
+	source.result.Items[1].TurnID = "turn-changed"
 	continuation := pluginsdk.SessionTurnQuery{
 		RequestID: "second", WorkspaceID: "workspace-one", TaskID: "task-one",
 		Page: pluginsdk.ExactReadPage{Limit: 1, Cursor: first.PageInfo.NextCursor, SnapshotVersion: first.PageInfo.SnapshotVersion},

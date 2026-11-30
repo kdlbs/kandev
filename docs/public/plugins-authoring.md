@@ -2056,7 +2056,8 @@ if err != nil {
     return err
 }
 for _, turn := range page.Items {
-    // turn.TurnID, turn.SessionID, turn.StartedAt, and optional turn.CompletedAt
+    // Use turn.TurnID, turn.SessionID, turn.StartedAt, and optional turn.CompletedAt.
+    _ = turn.TurnID
 }
 // page.PageInfo.HasMore reports more pages: repeat with Cursor and
 // SnapshotVersion until it is false before treating the timing as complete.
