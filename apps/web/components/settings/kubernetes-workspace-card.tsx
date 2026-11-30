@@ -11,9 +11,12 @@ import { SettingsField, SettingsFieldDescription, SettingsFieldLabel } from "./s
 import { settingsControlClassName, settingsCredentialClassName } from "./settings-control";
 import {
   isKubernetesProfileDirty,
+  getSandboxWorkspaceError,
   type KubernetesAccessMode,
   type KubernetesProfileConfigForm,
 } from "./kubernetes-config";
+
+import { PROFILE_ERROR_KEYS } from "./kubernetes-validation";
 
 // i18n-exempt: persisted Kubernetes access-mode identifiers shown verbatim.
 const ACCESS_MODES: KubernetesAccessMode[] = [
@@ -40,6 +43,7 @@ export function KubernetesWorkspaceCard({
   readOnly = false,
 }: KubernetesWorkspaceCardProps) {
   const { t } = useTranslation();
+  const workspaceError = getSandboxWorkspaceError(form);
   const update = <K extends keyof KubernetesProfileConfigForm>(
     key: K,
     value: KubernetesProfileConfigForm[K],
@@ -61,8 +65,10 @@ export function KubernetesWorkspaceCard({
             label={t("executors:kubernetesWorkspaceMode")}
             helper={t("executors:kubernetesWorkspaceModeHelp")}
             labelProps={{ htmlFor: "kubernetes-workspace-mode" }}
+            error={workspaceError ? t(PROFILE_ERROR_KEYS[workspaceError]) : undefined}
           >
             <Select
+              disabled={readOnly}
               value={form.workspaceMode}
               onValueChange={(value) =>
                 update("workspaceMode", value as KubernetesProfileConfigForm["workspaceMode"])
@@ -70,6 +76,7 @@ export function KubernetesWorkspaceCard({
             >
               <SelectTrigger
                 id="kubernetes-workspace-mode"
+                aria-invalid={Boolean(workspaceError)}
                 data-testid="kubernetes-workspace-mode"
                 className={settingsControlClassName("w-full")}
               >

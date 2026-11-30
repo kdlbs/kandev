@@ -208,6 +208,10 @@ var kubernetesProfileMetadataKeys = [...]string{
 	MetadataKeyKubernetesProfilePlatform,
 	MetadataKeyKubernetesProfileMainContainer,
 	MetadataKeyKubernetesPodTemplateYAML,
+	MetadataKeyKubernetesWorkloadType,
+	MetadataKeyKubernetesSandboxManifestYAML,
+	MetadataKeyKubernetesSandboxTemplateName,
+	MetadataKeyKubernetesSandboxWarmPoolName,
 	MetadataKeyKubernetesWorkspaceMode,
 	MetadataKeyKubernetesWorkspaceSize,
 	MetadataKeyKubernetesWorkspaceStorageClass,
@@ -290,6 +294,10 @@ func applyKubernetesProfileConfigToMetadata(
 		MetadataKeyKubernetesProfilePlatform:       string(profile.Platform),
 		MetadataKeyKubernetesProfileMainContainer:  profile.MainContainer,
 		MetadataKeyKubernetesPodTemplateYAML:       profile.PodTemplateYAML,
+		MetadataKeyKubernetesWorkloadType:          string(profile.WorkloadType),
+		MetadataKeyKubernetesSandboxManifestYAML:   profile.SandboxManifestYAML,
+		MetadataKeyKubernetesSandboxTemplateName:   profile.SandboxTemplateName,
+		MetadataKeyKubernetesSandboxWarmPoolName:   profile.SandboxWarmPoolName,
 		MetadataKeyKubernetesWorkspaceMode:         string(profile.Workspace.Mode),
 		MetadataKeyKubernetesWorkspaceSize:         profile.Workspace.Size,
 		MetadataKeyKubernetesWorkspaceStorageClass: profile.Workspace.StorageClass,
@@ -333,7 +341,7 @@ func hasCompleteKubernetesRecordedResumeMetadata(metadata map[string]interface{}
 	case string(kubeexecutor.WorkspaceModeManagedPVC):
 		return getMetadataString(metadata, MetadataKeyKubernetesPVCName) != "" &&
 			getMetadataString(metadata, MetadataKeyKubernetesPVCUID) != "" &&
-			getMetadataBool(metadata, MetadataKeyKubernetesPVCCreated)
+			(getMetadataBool(metadata, MetadataKeyKubernetesPVCCreated) || (isSandboxEnvironment(metadata) && getMetadataString(metadata, MetadataKeyKubernetesSandboxUID) != ""))
 	case string(kubeexecutor.WorkspaceModeExistingClaim):
 		return getMetadataString(metadata, MetadataKeyKubernetesPVCName) != "" &&
 			getMetadataString(metadata, MetadataKeyKubernetesPVCUID) != ""

@@ -4,6 +4,7 @@ import type {
   TaskEnvironment,
 } from "@/lib/api/domains/task-environment-api";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
+import { sandboxStateLabel } from "@/lib/settings/kubernetes-sandbox-state";
 import { t } from "@/lib/i18n";
 
 export type StatusTone = "running" | "stopped" | "warn" | "error" | "neutral";
@@ -91,20 +92,33 @@ function resolveKubernetesStatus(status: KubernetesEnvironmentStatus): ExecutorE
   if (!status.loaded) return { label: t("common:loading"), tone: "neutral" };
   if (status.error) return { label: t("common:error"), tone: "error" };
   if (!status.session) return { label: t("common:unavailable"), tone: "warn" };
-  if (status.session.failure_reason) {
-    return { label: status.session.failure_reason, tone: "error" };
+  return status.session.workload_type === "sandbox"
+    ? resolveSandboxStatus(status.session.sandbox_state)
+    : resolvePodStatus(status.session);
+}
+
+function resolveSandboxStatus(state: string | undefined): ExecutorEnvironmentStatus {
+  return {
+    label: sandboxStateLabel(state, t),
+    tone: SANDBOX_STATUS_TONES[state ?? ""] ?? "neutral",
+  };
+}
+
+function resolvePodStatus(session: KubernetesSession): ExecutorEnvironmentStatus {
+  if (session.failure_reason) {
+    return { label: session.failure_reason, tone: "error" };
   }
-  switch (status.session.container_state?.toLowerCase()) {
+  switch (session.container_state?.toLowerCase()) {
     case "running":
       return { label: t("executors:kubernetesStatusRunning"), tone: "running" };
     case "waiting":
       return { label: t("executors:kubernetesStatusWaiting"), tone: "warn" };
     case "terminated":
-      return status.session.pod_phase === "Succeeded"
+      return session.pod_phase === "Succeeded"
         ? { label: t("executors:kubernetesStatusSucceeded"), tone: "stopped" }
         : { label: t("executors:kubernetesStatusTerminated"), tone: "error" };
   }
-  switch (status.session.pod_phase) {
+  switch (session.pod_phase) {
     case "Running":
       return { label: t("executors:kubernetesStatusRunning"), tone: "running" };
     case "Pending":
@@ -117,6 +131,14 @@ function resolveKubernetesStatus(status: KubernetesEnvironmentStatus): ExecutorE
       return { label: t("executors:kubernetesStatusUnknown"), tone: "neutral" };
   }
 }
+
+const SANDBOX_STATUS_TONES: Record<string, StatusTone> = {
+  running: "running",
+  pausing: "warn",
+  paused: "stopped",
+  starting: "warn",
+  missing: "error",
+};
 
 const CONTAINER_STATUS_TONES: Record<string, StatusTone> = {
   paused: "warn",

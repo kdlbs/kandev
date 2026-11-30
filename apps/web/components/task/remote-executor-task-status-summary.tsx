@@ -12,6 +12,8 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { RemoteExecutorStatusData } from "@/hooks/domains/session/remote-executor-status-resource";
 import { getExecutorLabel, getExecutorStatusIcon } from "@/lib/executor-icons";
+import { sandboxStateLabel } from "@/lib/settings/kubernetes-sandbox-state";
+import { sessionStateLabel } from "@/components/settings/kubernetes-session-utils";
 import { cn, formatRelativeTime } from "@/lib/utils";
 
 type StatusRow = {
@@ -30,7 +32,7 @@ function statusPresentation(status: RemoteExecutorStatusData | null, loading: bo
   if (status?.remote_status_error) {
     return { Icon: IconAlertTriangle, tone: "text-red-600 dark:text-red-400" };
   }
-  const state = status?.remote_state?.toLowerCase();
+  const state = (status?.sandbox_state ?? status?.remote_state)?.toLowerCase();
   if (state === "running" || state === "ready" || state === "connected") {
     return { Icon: IconCheck, tone: "text-emerald-600 dark:text-emerald-400" };
   }
@@ -73,7 +75,7 @@ function SummaryRow({ row }: { row: StatusRow }) {
   );
 }
 
-function statusRows(
+function stateRows(
   status: RemoteExecutorStatusData | null,
   loading: boolean,
   t: TFunction,
@@ -82,13 +84,32 @@ function statusRows(
   const rows: StatusRow[] = [
     {
       testId: "remote-executor-status-state",
-      label: t("task:status"),
-      value:
-        status?.remote_state ??
-        (loading ? t("task:loadingStatus") : t("task:executorEnvironmentIsUnavailable")),
+      label: status?.sandbox_state ? t("executors:kubernetesSandbox") : t("task:status"),
+      value: status?.sandbox_state
+        ? sandboxStateLabel(status.sandbox_state, t)
+        : (status?.remote_state ??
+          (loading ? t("task:loadingStatus") : t("task:executorEnvironmentIsUnavailable"))),
       ...presentation,
     },
   ];
+  if (status?.sandbox_state) {
+    rows.unshift({
+      testId: "remote-executor-session-state",
+      label: t("executors:session"),
+      value: sessionStateLabel(status.session_state, t),
+      Icon: IconCircleDashed,
+      tone: DEFAULT_TONE,
+    });
+  }
+  return rows;
+}
+
+function statusRows(
+  status: RemoteExecutorStatusData | null,
+  loading: boolean,
+  t: TFunction,
+): StatusRow[] {
+  const rows = stateRows(status, loading, t);
   if (status?.remote_restarts !== undefined) {
     rows.push({
       testId: "remote-executor-status-restarts",

@@ -1,0 +1,19 @@
+package kubernetes
+
+import "github.com/kandev/kandev/internal/gitcheckout"
+
+// WorkerBootstrapCommand waits for Kandev to install and prepare the worker runtime.
+func WorkerBootstrapCommand() string {
+	return `set -eu
+while [ ! -f /opt/kandev/start ]; do sleep 1; done
+set -a
+. /opt/kandev/runtime.env
+. /run/kandev/auth.env
+set +a
+[ -f /opt/kandev/prepared ] || { echo 'kubernetes preparation marker is missing' >&2; exit 70; }
+if [ "${` + gitcheckout.SelectedPullRequestMarker + `:-}" = "1" ]; then
+  ` + gitcheckout.SelectedPullRequestCredentialScrubCommands + `
+  rm -f /run/kandev/auth.env 2>/dev/null || true
+fi
+exec /opt/kandev/agentctl`
+}

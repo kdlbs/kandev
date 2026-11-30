@@ -152,7 +152,7 @@ set +a
 sh /opt/kandev/prepare.sh
 : > /opt/kandev/prepared`
 	err := streams.Exec(prepareCtx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdout: output, Stderr: output,
 	})
 	if err == nil {
@@ -238,7 +238,7 @@ func kubernetesWriteFile(
 		stdin = bytes.NewReader(data)
 	}
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdin: stdin,
 		Stdout: io.Discard, Stderr: io.Discard,
 	})
@@ -296,7 +296,7 @@ func kubernetesWriteBootstrapFiles(
 	)
 	data := append(append(make([]byte, 0, len(runtimeEnv)+len(prepare)), runtimeEnv...), prepare...)
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdin: bytes.NewReader(data),
 		Stdout: io.Discard, Stderr: io.Discard,
 	})

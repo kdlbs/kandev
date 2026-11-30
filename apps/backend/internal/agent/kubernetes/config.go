@@ -137,11 +137,29 @@ type WorkspaceConfig struct {
 	ClaimName    string        `json:"claim_name,omitempty"`
 }
 
+type WorkloadType string
+
+const (
+	WorkloadTypePod     WorkloadType = "pod"
+	WorkloadTypeSandbox WorkloadType = "sandbox"
+)
+
 type ProfileConfig struct {
-	Platform        Platform        `json:"platform"`
-	MainContainer   string          `json:"main_container"`
-	PodTemplateYAML string          `json:"pod_template_yaml"`
-	Workspace       WorkspaceConfig `json:"workspace"`
+	WorkloadType        WorkloadType    `json:"workload_type,omitempty"`
+	SandboxManifestYAML string          `json:"sandbox_manifest_yaml,omitempty"`
+	SandboxTemplateName string          `json:"sandbox_template_name,omitempty"`
+	SandboxWarmPoolName string          `json:"sandbox_warm_pool_name,omitempty"`
+	Platform            Platform        `json:"platform"`
+	MainContainer       string          `json:"main_container"`
+	PodTemplateYAML     string          `json:"pod_template_yaml"`
+	Workspace           WorkspaceConfig `json:"workspace"`
+}
+
+func (c ProfileConfig) EffectiveWorkloadType() WorkloadType {
+	if c.WorkloadType == "" {
+		return WorkloadTypePod
+	}
+	return c.WorkloadType
 }
 
 func (c ProfileConfig) Validate() error {
@@ -150,6 +168,16 @@ func (c ProfileConfig) Validate() error {
 	}
 	if errs := validation.IsDNS1123Label(c.MainContainer); len(errs) > 0 {
 		return fieldError("config.main_container", "must be a valid container name")
+	}
+	switch c.EffectiveWorkloadType() {
+	case WorkloadTypeSandbox:
+		return c.validateSandbox()
+	case WorkloadTypePod:
+		if c.sandboxSourceCount() != 0 {
+			return fieldError("config.sandbox_source", "requires the Sandbox workload type")
+		}
+	default:
+		return fieldError("config.workload_type", "must be pod or sandbox")
 	}
 	if strings.TrimSpace(c.PodTemplateYAML) == "" {
 		return fieldError("config.pod_template_yaml", "is required")
@@ -178,9 +206,13 @@ func ParseProfileConfig(values map[string]string) (ProfileConfig, error) {
 		accessModes = []string{"ReadWriteOnce"}
 	}
 	cfg := ProfileConfig{
-		Platform:        Platform(strings.TrimSpace(values["platform"])),
-		MainContainer:   mainContainer,
-		PodTemplateYAML: values["pod_template_yaml"],
+		WorkloadType:        WorkloadType(strings.TrimSpace(values["workload_type"])),
+		SandboxManifestYAML: values["sandbox_manifest_yaml"],
+		SandboxTemplateName: strings.TrimSpace(values["sandbox_template_name"]),
+		SandboxWarmPoolName: strings.TrimSpace(values["sandbox_warm_pool_name"]),
+		Platform:            Platform(strings.TrimSpace(values["platform"])),
+		MainContainer:       mainContainer,
+		PodTemplateYAML:     values["pod_template_yaml"],
 		Workspace: WorkspaceConfig{
 			Mode:         mode,
 			Size:         strings.TrimSpace(configValue(values, "workspace.size", "workspace_size")),

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/kandev/kandev/internal/task/retention"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -131,6 +133,15 @@ func (r *KubernetesExecutor) deleteTaskKubernetesResources(ctx context.Context, 
 	if err != nil {
 		return err
 	}
+	if isSandboxEnvironment(metadata) {
+		identity, err := kubernetesRecordedResourceIdentity(&ExecutorCreateRequest{TaskID: record.TaskID, TaskEnvironmentID: record.EnvironmentID, Metadata: metadata}, false)
+		if err != nil {
+			return err
+		}
+		deleteCtx, cancel := kubernetesRequestContext(ctx, config.RequestTimeoutSeconds)
+		defer cancel()
+		return deleteTaskSandbox(deleteCtx, runtime, metadata, identity)
+	}
 	recorded, identity, err := kubernetesCleanupInventory(instance)
 	if err != nil {
 		return err
@@ -143,4 +154,65 @@ func (r *KubernetesExecutor) deleteTaskKubernetesResources(ctx context.Context, 
 		return fmt.Errorf("delete task Kubernetes resources: %w", err)
 	}
 	return nil
+}
+
+// ResetKubernetesSandbox releases compute under the task reset barrier. The next
+// launch bootstraps the replacement Pod on the recorded workspace.
+func (m *Manager) ResetKubernetesSandbox(ctx context.Context, env *models.TaskEnvironment) (result error) {
+	if env == nil || m.executorRegistry == nil {
+		return models.ErrWorkspaceReuseUnsafe
+	}
+	if err := m.checkRetainedWorkspaceResource(ctx, env.TaskID, env.ID); err != nil {
+		return err
+	}
+	backend, err := m.executorRegistry.GetBackend(executor.NameKubernetes)
+	if err != nil {
+		return err
+	}
+	r, ok := backend.(*KubernetesExecutor)
+	if !ok || r.environmentStore == nil {
+		return models.ErrWorkspaceReuseUnsafe
+	}
+	unlock := r.lockInstance("environment:" + env.ID)
+	defer unlock()
+	if err := r.ensureKubernetesEnvironmentStopped(ctx, env); err != nil {
+		return err
+	}
+	record, err := r.environmentStore.ClaimKubernetesEnvironment(ctx, env.ID, env.TaskID, env.OwnershipGeneration, uuid.NewString())
+	if err != nil {
+		return err
+	}
+	defer func() {
+		saveCtx, cancel := kubernetesDurableContext(ctx)
+		defer cancel()
+		result = errors.Join(result, r.environmentStore.SaveKubernetesEnvironment(saveCtx, record, true))
+	}()
+	instance, err := r.taskKubernetesStopInstance(ctx, &ExecutorInstance{TaskID: env.TaskID, Metadata: record.Metadata}, record)
+	if err != nil {
+		return err
+	}
+	runtime, err := r.kubernetesCleanupRuntime(instance, nil)
+	if err != nil {
+		return err
+	}
+	identity, err := kubernetesRecordedResourceIdentity(&ExecutorCreateRequest{TaskID: env.TaskID, TaskEnvironmentID: env.ID, Metadata: record.Metadata}, false)
+	if err != nil {
+		return err
+	}
+	if err := setSandboxMode(ctx, runtime, record.Metadata, identity, sandboxModeSuspended); err != nil {
+		return err
+	}
+	config, err := kubernetesExecutorConfigFromMetadata(instance.Metadata)
+	if err != nil {
+		return err
+	}
+	waitCtx, cancel := kubernetesRequestContext(ctx, config.RequestTimeoutSeconds)
+	defer cancel()
+	return wait.PollUntilContextCancel(waitCtx, 250*time.Millisecond, true, func(ctx context.Context) (bool, error) {
+		sandbox, err := readRecordedSandbox(ctx, runtime, record.Metadata, identity)
+		if err != nil {
+			return false, err
+		}
+		return kubeexecutor.ObservedSandboxState(sandbox) == "paused", nil
+	})
 }

@@ -132,6 +132,8 @@ const SESSION_STRING_KEYS = [
   "failure_reason",
   "session_state",
   "retention_state",
+  "workload_type",
+  "sandbox_state",
 ] as const;
 
 function asRecord(value: unknown): Record<string, unknown> | null {

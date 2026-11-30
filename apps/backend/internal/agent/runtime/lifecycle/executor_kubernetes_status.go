@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
@@ -12,6 +13,7 @@ import (
 )
 
 const (
+	kubernetesStatusMissing   = "missing"
 	kubernetesStatusStarting  = "starting"
 	kubernetesStatusRunning   = "running"
 	kubernetesStatusCompleted = "completed"
@@ -51,10 +53,27 @@ func (r *KubernetesExecutor) GetRemoteStatus(
 	if err != nil {
 		return nil, err
 	}
+	if isSandboxEnvironment(instance.Metadata) {
+		status := &RemoteStatus{RuntimeName: r.Name(), RemoteName: getMetadataString(instance.Metadata, kubeexecutor.MetadataKeySandboxRootName), State: "unknown", LastCheckedAt: checkedAt}
+		_, root, err := kubeexecutor.ReadSandboxRoot(ctx, runtime.sandboxes, instance.Metadata, identity)
+		if apierrors.IsNotFound(err) {
+			status.State = kubernetesStatusMissing
+			return status, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		sandbox, err := kubeexecutor.ReadBoundSandbox(ctx, runtime.sandboxes, root, instance.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		status.State = kubeexecutor.ObservedSandboxState(sandbox)
+		return status, nil
+	}
 	pod, err := runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
 	if apierrors.IsNotFound(err) {
 		return &RemoteStatus{
-			RuntimeName: r.Name(), RemoteName: recorded.podName, State: "missing",
+			RuntimeName: r.Name(), RemoteName: recorded.podName, State: kubernetesStatusMissing,
 			LastCheckedAt: checkedAt,
 			Details: map[string]interface{}{
 				MetadataKeyKubernetesConfigNamespace: recorded.namespace,

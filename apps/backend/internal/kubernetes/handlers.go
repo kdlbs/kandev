@@ -105,6 +105,7 @@ type TestResult struct {
 }
 
 type requiredPermission struct {
+	group       string
 	verb        string
 	resource    string
 	subresource string
@@ -321,6 +322,11 @@ func (h *Handler) testConnection(ctx context.Context, request TestRequest) *Test
 		return result
 	}
 	runNamespaceStep(config.Namespace, result)
+	if profile != nil && profile.EffectiveWorkloadType() == agentkubernetes.WorkloadTypeSandbox {
+		h.testSandboxConnection(testCtx, client, config, *profile, result)
+		result.finalize()
+		return result
+	}
 	basePermissions := []requiredPermission{
 		{verb: verbGet, resource: resourcePods},
 		{verb: verbCreate, resource: resourcePods},
@@ -575,7 +581,7 @@ func checkPermission(
 	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
 		ResourceAttributes: &authorizationv1.ResourceAttributes{
 			Namespace: namespace, Verb: permission.verb,
-			Resource: permission.resource, Subresource: permission.subresource,
+			Group: permission.group, Resource: permission.resource, Subresource: permission.subresource,
 		},
 	}}
 	created, err := client.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, review, metav1.CreateOptions{})
@@ -589,6 +595,9 @@ func (p requiredPermission) String() string {
 	resource := p.resource
 	if p.subresource != "" {
 		resource += "/" + p.subresource
+	}
+	if p.group != "" {
+		resource += "." + p.group
 	}
 	return p.verb + " " + resource
 }

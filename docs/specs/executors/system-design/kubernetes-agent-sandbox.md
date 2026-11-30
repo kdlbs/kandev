@@ -1,0 +1,38 @@
+---
+status: current
+system: executors
+requirements:
+  - REQ-EXECUTORS-K8S-SANDBOX-001
+---
+
+# Kubernetes Agent Sandbox system design
+
+## Requirement mapping
+
+REQ-EXECUTORS-K8S-SANDBOX-001 covers admission (.1–.2), provisioning (.3), transitions and cleanup (.4–.5), and presentation (.6).
+
+## Admission and API contract
+
+Extend the Kubernetes profile config in `internal/agent/kubernetes/config.go` with a workload type and exactly one Sandbox source. Resolve an omitted workload type to Pod in both persisted profiles and launch snapshots. Reject unknown kinds. Only discover Sandbox APIs for Sandbox profiles. Target the core and extension v1beta1 schemas from [upstream v1.0.12](https://github.com/kubernetes-sigs/agent-sandbox/tree/v1.0.12). Use the existing Kubernetes credentials and client-go dynamic client.
+
+Decode inline manifests strictly. Reserve identity, namespace, owner references, lifecycle, and operation mode for Kandev. Compose the embedded Pod template through existing workload admission, including RuntimeClass, workspace mounts, worker selection and service account restrictions. Accept only persistent workspace layouts that the existing ownership policy permits. Reject deletion timers. Inline and referenced templates supply a blueprint for a directly managed Sandbox. Reject extension-only policy fields that direct creation cannot enforce. Resolve named sources within the admitted namespace. Snapshot the resolved spec and source UID on first launch.
+
+For a pool, create a task-owned SandboxClaim with `spec.warmPoolRef.name`. Read the pool and template and validate the bound Sandbox and actual Pod before injecting credentials or executing code. Reject incompatible pools, including those with shared writable task storage. Use template-provided private storage when available. Claim-level volume claim templates force cold provisioning in this version. Report this at configuration time. Preserve required network policies. Leave pool sizing and maintenance to the cluster operator. [Claim API](https://github.com/kubernetes-sigs/agent-sandbox/blob/v1.0.12/extensions/api/v1beta1/sandboxclaim_types.go)
+
+## Provisioning and persistence
+
+Extend canonical KubernetesEnvironment metadata with source type, admitted snapshot, namespace, root kind/name/UID, bound Sandbox UID, verified Pod UID and PVC inventory. Missing discriminator means legacy Pod. Persist the creation nonce and operation before creating the root. On create timeout or AlreadyExists, use the existing ownership checks to recover the same operation. For claims, verify the controller ownership chain from claim to Sandbox to Pod. Resolve readiness against live resources. A status name or label selector alone cannot authorize exec, port-forward, or deletion.
+
+Use the existing bootstrap, prepare, workspace and authenticated per-session agentctl paths after Pod verification. Revalidate on Pod replacement before refreshing connections. Keep secrets in existing encrypted references. Reuse cluster transport for terminal, Git and VS Code. Surface incompatible port-forward runtimes during diagnostics.
+
+## Transitions and cleanup
+
+Serialize start, final stop, reset and archive against the environment operation and revision. Count running and starting siblings inside the transition. Final stop closes per-session channels and patches the verified Sandbox to `spec.operatingMode: Suspended`. Report paused after the controller confirms suspension and Pod termination. Resume patches Running, waits for Ready and validates the new Pod against the same Sandbox and workspace UID. Rebuild session bootstrap material after Pod replacement. Reset cycles compute under the existing reset admission rules and retains the PVC. Reconcile interrupted transitions after restart using the recorded root and desired operation. Never resolve an old environment from a newly edited profile.
+
+Archive or delete fences new launches. Use UID-preconditioned deletion of the verified root and verify cascading cleanup. Remove any separately managed PVC only with existing ownership proof. Keep unresolved inventory for retry. Reject stale UID, ambiguous ownership and cross-task attachment. External PVCs and operator resources remain outside cleanup. Apply the existing [task ownership decision](../../../decisions/2026-09-21-kubernetes-task-pod-ownership.md).
+
+## Diagnostics and presentation
+
+Use discovery for required resource groups and namespace-scoped access reviews for the selected source and Pod transport. Distinguish an absent API from forbidden discovery. Check controller reconciliation via a bounded, owned probe with cleanup or readable controller conditions. Report a reconciliation timeout as unconfirmed controller health with the last condition. An unreadable deployment alone cannot prove absence.
+
+Extend the authorized session projection in `internal/kubernetes/sessions.go` and reuse that classification on task cards and lists. Only a verified root lookup returning NotFound means missing. Report unknown on access or transport errors. Expose a transition while desired and observed modes differ. Show actionable errors beside the source or connection test. Log operation, stage and reason with existing executor timing instrumentation. Exclude manifests and credentials from logs.

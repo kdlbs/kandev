@@ -41,7 +41,8 @@ type Instance struct {
 	ID string
 
 	// ScopedMCPRoutes records the effective native MCP route mode.
-	ScopedMCPRoutes bool
+	ScopedMCPRoutes    bool
+	ScopedInstanceAuth bool
 
 	// Port is the HTTP port this instance is listening on
 	Port int
@@ -158,6 +159,9 @@ type CreateRequest struct {
 
 	// ScopedMCPRoutes opts this helper into instance-scoped built-in MCP routes.
 	ScopedMCPRoutes bool `json:"scoped_mcp_routes,omitempty"`
+
+	// ScopedInstanceAuth opts this listener into an instance-bound control credential.
+	ScopedInstanceAuth bool `json:"scoped_instance_auth,omitempty"`
 
 	// WorkspacePath is the required absolute path to the workspace directory.
 	WorkspacePath string `json:"workspace_path"`
@@ -289,7 +293,8 @@ type CreateResponse struct {
 	Port int `json:"port"`
 
 	// ScopedMCPRoutes is the effective mode accepted by this helper.
-	ScopedMCPRoutes bool `json:"scoped_mcp_routes"`
+	ScopedMCPRoutes    bool `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool `json:"scoped_instance_auth,omitempty"`
 }
 
 // InstanceInfo contains serializable information about an instance for API responses.
@@ -300,7 +305,8 @@ type InstanceInfo struct {
 	ID string `json:"id"`
 
 	// ScopedMCPRoutes is the retained helper's effective route mode.
-	ScopedMCPRoutes bool `json:"scoped_mcp_routes"`
+	ScopedMCPRoutes    bool `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool `json:"scoped_instance_auth,omitempty"`
 
 	// Port is the HTTP port this instance is listening on
 	Port int `json:"port"`
@@ -385,6 +391,7 @@ func (i *Instance) Info() *InstanceInfo {
 	return &InstanceInfo{
 		ID:                         i.ID,
 		ScopedMCPRoutes:            i.ScopedMCPRoutes,
+		ScopedInstanceAuth:         i.ScopedInstanceAuth,
 		Port:                       i.Port,
 		LeaseGeneration:            i.lease.Generation,
 		ListenerActive:             i.listenerActive.Load(),

@@ -279,7 +279,8 @@ type InstanceConfig struct {
 	InstanceID string
 
 	// ScopedMCPRoutes binds native built-in MCP endpoints to this helper ID.
-	ScopedMCPRoutes bool
+	ScopedMCPRoutes    bool
+	ScopedInstanceAuth bool
 
 	// NativeMCPRoutePrefix is the validated prefix shared by native routes and
 	// transports for this helper.
@@ -808,6 +809,7 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 		cfg.InstanceID = overrides.InstanceID
 	}
 	cfg.ScopedMCPRoutes = overrides.ScopedMCPRoutes
+	cfg.ScopedInstanceAuth = overrides.ScopedInstanceAuth
 	if overrides.Protocol != "" {
 		cfg.Protocol = overrides.Protocol
 	}
@@ -933,6 +935,7 @@ func applyApprovalOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 type InstanceOverrides struct {
 	InstanceID                   string
 	ScopedMCPRoutes              bool
+	ScopedInstanceAuth           bool
 	Protocol                     agent.Protocol
 	AgentCommand                 string
 	WorkDir                      string

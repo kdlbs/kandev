@@ -24,11 +24,18 @@ export function kubernetesExecutorInvalidReason(
     : t("executors:kubernetesTimeoutInvalid");
 }
 
-const PROFILE_ERROR_KEYS: Record<KubernetesProfileValidationError, string> = {
+export const PROFILE_ERROR_KEYS: Record<KubernetesProfileValidationError, string> = {
   main_container_required: "executors:kubernetesMainContainerRequired",
   main_container_invalid: "executors:kubernetesMainContainerInvalid",
   pod_template_required: "executors:kubernetesPodTemplateRequired",
   pod_template_too_large: "executors:kubernetesPodTemplateTooLarge",
+  sandbox_manifest_required: "executors:kubernetesSandboxManifestRequired",
+  sandbox_manifest_too_large: "executors:kubernetesSandboxManifestTooLarge",
+  sandbox_name_invalid: "executors:kubernetesSandboxNameInvalid",
+  sandbox_manifest_invalid: "executors:kubernetesSandboxManifestInvalid",
+  sandbox_persistent_workspace_required: "executors:kubernetesSandboxWorkspaceRequired",
+  sandbox_managed_workspace_required: "executors:kubernetesSandboxManagedWorkspaceRequired",
+  sandbox_name_required: "executors:kubernetesSandboxNameRequired",
   workspace_size_required: "executors:kubernetesWorkspaceSizeRequired",
   access_mode_required: "executors:kubernetesAccessModeRequired",
   access_mode_invalid: "executors:kubernetesAccessModeInvalid",

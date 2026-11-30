@@ -37,6 +37,8 @@ export type KubernetesSession = {
   failure_reason?: string;
   session_state?: string;
   retention_state?: string;
+  workload_type?: string;
+  sandbox_state?: string;
   main_container_requests?: KubernetesResourceRequests;
 };
 

@@ -137,6 +137,8 @@ describe("Kubernetes session API", () => {
           task_id: "task-1",
           session_state: "CANCELLED",
           retention_state: "retained",
+          workload_type: "sandbox",
+          sandbox_state: "paused",
           main_container_requests: { cpu: "0", memory: "512Mi", extra: "ignored" },
         },
       ]),
@@ -147,6 +149,8 @@ describe("Kubernetes session API", () => {
         restarts: 0,
         session_state: "CANCELLED",
         retention_state: "retained",
+        workload_type: "sandbox",
+        sandbox_state: "paused",
         main_container_requests: { cpu: "0", memory: "512Mi" },
       },
     ]);

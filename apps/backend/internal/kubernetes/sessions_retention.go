@@ -12,7 +12,8 @@ const (
 	kubernetesRetentionTerminating = "terminating"
 	kubernetesRetentionTerminal    = "terminal"
 	kubernetesRetentionMissing     = "missing"
-	kubernetesRetentionUnknown     = "unknown"
+	kubernetesStateUnknown         = "unknown"
+	kubernetesRetentionUnknown     = kubernetesStateUnknown
 )
 
 // MainContainerRequests contains only configured requests from the verified
@@ -45,7 +46,7 @@ func populatePodStatus(
 	sessionState models.TaskSessionState,
 ) {
 	row.PodPhase = string(pod.Status.Phase)
-	row.ContainerState = "unknown"
+	row.ContainerState = kubernetesStateUnknown
 	failureReason := pod.Status.Reason
 	mainSpecFound := false
 	for _, container := range pod.Spec.Containers {

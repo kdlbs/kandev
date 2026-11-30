@@ -7,6 +7,8 @@ import { getWebSocketClient } from "@/lib/ws/connection";
 export type RemoteExecutorStatusData = {
   remote_name?: string;
   remote_state?: string;
+  sandbox_state?: string;
+  session_state?: string;
   remote_created_at?: string;
   remote_checked_at?: string;
   remote_status_error?: string;
@@ -45,6 +47,9 @@ const MAX_ENTRIES = 128;
 function projectKubernetesStatus(session: KubernetesSession | null): RemoteExecutorStatusData {
   return {
     remote_name: session?.pod_name,
+    ...(session?.workload_type === "sandbox"
+      ? { sandbox_state: session.sandbox_state ?? "unknown", session_state: session.session_state }
+      : {}),
     remote_state: session?.container_state ?? session?.pod_phase ?? "missing",
     remote_created_at: session?.created_at,
     remote_checked_at: new Date().toISOString(),

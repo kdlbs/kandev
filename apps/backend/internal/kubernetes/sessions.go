@@ -8,7 +8,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	kubeclient "k8s.io/client-go/kubernetes"
 
 	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agentruntime"
@@ -18,6 +17,8 @@ import (
 
 // SessionRow is a sanitized projection of one Kubernetes-backed running executor.
 type SessionRow struct {
+	WorkloadType          string                 `json:"workload_type,omitempty"`
+	SandboxState          string                 `json:"sandbox_state,omitempty"`
 	SessionID             string                 `json:"session_id"`
 	TaskID                string                 `json:"task_id"`
 	PodName               string                 `json:"pod_name,omitempty"`
@@ -99,7 +100,10 @@ func (h *Handler) listSessions(
 		return nil, err
 	}
 	rows := make([]SessionRow, 0, len(runs))
-	cache := newSessionStatusCache(client)
+	cache := newSessionStatusCache(client.Clientset)
+	if client.RESTConfig != nil {
+		cache.sandboxes, _ = client.SandboxClient()
+	}
 	for _, run := range runs {
 		if !filter.matches(run) {
 			continue
@@ -112,7 +116,7 @@ func (h *Handler) listSessions(
 			rows = append(rows, row)
 		}
 	}
-	return h.appendRetainedTaskPods(ctx, client, executorID, filter, rows)
+	return h.appendRetainedTaskPods(ctx, cache, executorID, filter, rows)
 }
 
 func (f SessionFilter) matches(run *models.ExecutorRunning) bool {
@@ -128,7 +132,7 @@ func (f SessionFilter) matches(run *models.ExecutorRunning) bool {
 func (h *Handler) sessionStatusSource(
 	ctx context.Context,
 	executorID string,
-) (agentkubernetes.ExecutorConfig, kubeclient.Interface, []*models.ExecutorRunning, error) {
+) (agentkubernetes.ExecutorConfig, *agentkubernetes.Client, []*models.ExecutorRunning, error) {
 	if executorID == "" {
 		return agentkubernetes.ExecutorConfig{}, nil, nil, errExecutorIDRequired
 	}
@@ -157,7 +161,7 @@ func (h *Handler) sessionStatusSource(
 	if err != nil {
 		return agentkubernetes.ExecutorConfig{}, nil, nil, err
 	}
-	return config, client.Clientset, runs, nil
+	return config, client, runs, nil
 }
 
 func (h *Handler) sessionRow(
@@ -193,16 +197,23 @@ func (h *Handler) sessionRow(
 		}
 		return SessionRow{}, false, err
 	}
+	return h.inventorySessionRow(ctx, cache, executorID, run, session), true, nil
+}
+
+func (h *Handler) inventorySessionRow(ctx context.Context, cache *sessionStatusCache, executorID string, run *models.ExecutorRunning, session *models.TaskSession) SessionRow {
 	run, inventoryErr := h.canonicalTaskPodInventory(ctx, run, session, cache)
 	row := newInventorySessionRow(run)
 	row.SessionState = projectedTaskSessionState(session.State)
 	if inventoryErr != nil {
 		row.FailureReason = "Kubernetes task inventory is unavailable"
-		return row, true, nil
+		return row
 	}
 	if inventoryFailure := validateSessionInventory(run, executorID, row); inventoryFailure != "" {
 		row.FailureReason = inventoryFailure
-		return row, true, nil
+		return row
+	}
+	if cache.projectSandbox(ctx, run, &row) {
+		return row
 	}
 	namespace := metadataString(run.Metadata, metadataNamespace)
 	pod, err := cache.pod(ctx, namespace, row.PodName)
@@ -211,14 +222,14 @@ func (h *Handler) sessionRow(
 		if apierrors.IsNotFound(err) {
 			row.RetentionState = kubernetesRetentionMissing
 		}
-		return row, true, nil
+		return row
 	}
 	if !matchesSessionIdentity(pod, run) {
 		row.FailureReason = "Pod identity does not match runtime inventory"
-		return row, true, nil
+		return row
 	}
 	populatePodStatus(&row, pod, metadataString(run.Metadata, metadataMainContainer), session.State)
-	return row, true, nil
+	return row
 }
 
 func newInventorySessionRow(run *models.ExecutorRunning) SessionRow {
