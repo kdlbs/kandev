@@ -16,6 +16,12 @@ test("adds, reads, edits, and removes a flag on another sidebar task", async ({
   const target = await apiClient.seedTask(seedData.workspaceId, "Review release notes", options);
   await testPage.goto(`/t/${source.task_id}`);
   await new SessionPage(testPage).waitForLoad();
+  const updateToast = testPage
+    .getByTestId("toast-message")
+    .filter({ hasText: "Kandev update available" });
+  if (await updateToast.isVisible()) {
+    await updateToast.getByRole("button", { name: "Dismiss notification" }).click();
+  }
   const sidebar = new SidebarTasksPage(testPage);
   await sidebar.rightClick(target.task_id);
   await sidebar.menuItem("Add flag").click();
@@ -71,6 +77,7 @@ test("adds, reads, edits, and removes a flag on another sidebar task", async ({
   await expect(editDialog).toBeHidden();
 
   await testPage.reload();
+  await testPage.mouse.move(0, 0);
   await row.focus();
   await testPage.keyboard.press("Tab");
   await expect(flag).toBeFocused();
