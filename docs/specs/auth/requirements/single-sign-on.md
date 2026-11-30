@@ -342,10 +342,10 @@ without writing a plugin.
 - **AC-AUTH-SINGLE-SIGN-ON-006.6:** The public documentation shall give setup
   steps for Authentik, Keycloak, Microsoft Entra ID, Okta, and Google. It
   shall include preparing SSO before enabling authentication.
-- **AC-AUTH-SINGLE-SIGN-ON-006.7:** A supported stamped host older than the
-  first v2 release shall reject the official package before activation.
-  On any host, the adapter shall refuse sign-in without v2 metadata. It shall
-  use Kandev's canonical redirect URI without a separate origin setting.
+- **AC-AUTH-SINGLE-SIGN-ON-006.7:** Supported stamped hosts below the first
+  Stable release enabling v2 sign-in reject the package before activation.
+  The adapter refuses sign-in without v2 metadata and uses the host's
+  canonical redirect URI without separate origin config.
 - **AC-AUTH-SINGLE-SIGN-ON-006.8:** Publication and curated listing shall
   require successful verification of the same archive bytes on both host
   versions and with Authentik. Missing or mismatched evidence shall block

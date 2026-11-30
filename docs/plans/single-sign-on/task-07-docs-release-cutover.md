@@ -122,15 +122,30 @@ statements so that the new requirements are the only authoritative source.
 - Before replacing production release workflows or credentials, require
   maintainer authorization and a completed matrix for the disposable
   repository pair using the production workflow and credential topology.
+  Inventory every displaced principal and its replacement operations.
   For each distinct mutation across Stable preparation/publication,
-  backfill, SDK and plugin promotion, show successful completion, provider
+  backfill, SDK, runtime-pin automation, plugin promotion and any other
+  displaced writer, show successful completion, provider
   fencing, exact correlation after total response loss and terminal
   non-creation using only pre-send intent and independent provider
   evidence. Include exact-head PR merge, signed tag creation, draft
   creation, single- and multi-asset uploads, and finalization. Share a
   proof only with documented provider-equivalent recovery semantics.
+  Cover the runtime-pin branch push, create and refresh of the grouped PR,
+  and dispatch of the required validation jobs at their expected refs.
+  With the old grant denied, verify the replacement updates that PR and
+  completes its required checks.
   Omit one proof and verify the cutover refuses permission and workflow
   replacement while legacy Stable, backfill and SDK paths remain usable.
+- Before any production lock or replacement, inventory actual legacy
+  writers in both repos, including manual and App credentials. Record the
+  inventory boundary, reconcile already-ended attempts using authoritative
+  evidence, and verify the reconciliation evidence for still-admitted
+  attempts will remain available. Missing or uncertain history blocks the
+  lock. After locking, reconcile new activity since the recorded boundary
+  and drain admitted writers before opening. Rehearse both failure points:
+  an unresolved ended attempt leaves old admission intact; new ambiguity
+  after lock keeps promotion closed.
 - In the cutover rehearsal, close legacy admission first; prove provider
   denial of historical full and partial reruns before token issuance.
   Verify nonpublisher jobs (including release prep, SDK and runtime-pin
@@ -148,6 +163,11 @@ statements so that the new requirements are the only authoritative source.
   requests. Deny unapproved identities, retired caller or role revisions,
   replays, wrong run/attempt, disallowed operations, wrong destinations
   and forged or mismatched evidence. Require no provider mutation.
+  In each role job, contract-check executable provenance: checkout and
+  helper revisions and action pins come from the approved control plane.
+  Vary candidate/backfill refs including different script/dependency
+  bytes; prove the executable inputs do not change. Do build, package and
+  npm work outside that identity.
 - Verify the broker can read effective immutability on GitHub through the
   separate policy App with its real permissions. Verify neither that App
   nor the callers can mutate releases, and the release App cannot administer
@@ -230,6 +250,9 @@ statements so that the new requirements are the only authoritative source.
   Changed published bytes require fresh smoke and approval from the actual
   asset. Reject both too-low and too-high manifest minima even if version
   bracketing alone would pass.
+  Compare the actual floor with Task 06's staged floor receipt. A mismatch
+  rejects that digest; qualify a newly staged candidate with fresh
+  receipts instead. Never rebuild a digest already approved for release.
 - Smoke that same candidate against a dedicated Authentik application before
   any public release or registry entry. Record the archive SHA-256, staged
   artifact ID, plugin repository, exact destination tag, tag commit,
@@ -266,11 +289,14 @@ statements so that the new requirements are the only authoritative source.
 - Before retiring the production legacy publisher, record provider
   documentation or confirmation and demonstrate two acknowledged creates
   at the same SHA using different artifacts on disposable GitHub Pages.
-  Use the actual submitter and its normal workflow credential scope. After
-  the second deployment, a fresh run must query both saved handles and
-  verify each result still binds its own artifact and terminal outcome,
-  including when the upload has expired. SHA/latest status or operator-only
-  access does not qualify. Record the lost-response incident path separately.
+  Use the actual submitter and separate journal service. Pass reserve,
+  acknowledge and resolve through the service for both artifacts under
+  the real OIDC job role and repeat the path with the recovery grant.
+  A fresh verifier must look up both saved handles using only its own
+  Actions/Pages read identity, prove each artifact binding and terminal
+  outcome, and resolve after upload expiry from saved evidence. No caller
+  verdicts, SHA/latest lookup or credential borrowing. Record the
+  lost-response incident path separately.
   Record production-equivalent evidence that normal sender credentials
   expire or are invalidated at the provider, independent of job conclusion.
   If either routine proof fails, leave legacy production and the registry
@@ -417,11 +443,22 @@ statements so that the new requirements are the only authoritative source.
 
 ## Verification
 
+Before permitting production release admission changes, the preflight
+verifier compares signed evidence against the approved inventory of
+displaced writers and the replacement operation and role catalog. Require
+all rows at the expected revisions and scopes, production legacy
+inventory and outcomes, and maintainer authorization bound to the
+evidence. Reject missing, duplicate, stale or failing rows, or an omitted
+writer. A production policy administrator must require this passing
+receipt before any replacement; successful smoke alone is not approval.
+
 ```bash
 set -e -o pipefail
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node --test plugin-registry/*.test.mjs
+: "${SSO_RELEASE_PREFLIGHT:?Signed operation matrix and production legacy inventory}"
+node scripts/release/verify-release-authority-preflight.mjs --evidence "$SSO_RELEASE_PREFLIGHT"
 : "${OIDC_REPO:?Checkout of kdlbs/kandev-plugin-oidc}"
 (cd "$OIDC_REPO" && node --test scripts/promote-release.test.mjs)
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
@@ -473,6 +510,8 @@ git diff --check -- docs
   registry workflow/publication contract tests.
 - `.github/workflows/release.yml`, `scripts/release/`, provider credential
   policy and the cross-repository authority acceptance tests.
+- `scripts/release/verify-release-authority-preflight.mjs` and tests that
+  reject omissions, mismatched identities and unresolved production evidence.
 - Plugin repository tag/manual promotion workflows and integration tests
   against the broker. Candidate production remains in Task 06.
 

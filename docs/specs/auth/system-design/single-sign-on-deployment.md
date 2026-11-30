@@ -169,11 +169,11 @@ the immutable archive to restricted staging without publishing a release or
 registry entry. Test those bytes on a compatible stamped host and a supported
 stamped pre-v2 host, then smoke the same bytes with a dedicated Authentik app.
 A trusted host verifier resolves both inputs before either executable runs.
-The maintainer-approved manifest pins the first v2 Stable version and
-the highest supported pre-v2 predecessor, not arbitrary hosts bracketing
-the archive's declared minimum. Use only the published Stable release
-assets for approval; a staged host or a release-shaped local build is not
-admissible. Publish the first v2 host release before qualifying the plugin.
+Before staging, the release team approves the planned first Stable
+release enabling production assertion-v2 sign-in; ABI support alone
+does not count. If the floor changes, stage a fresh unapproved candidate.
+For qualification, pin the actual floor and highest supported Stable
+predecessor (the pre-v2 smoke host). Only published Stable assets qualify.
 Authenticate the manifest with a pinned release-team signing key kept
 outside the smoke inputs. Pin each published asset's immutable identity
 and archive digest, verify its signed source tag and peeled commit, and
@@ -280,8 +280,10 @@ workflow restricted to its approved callers, with `id-token: write`
 only on the single admitted role job. Verify the called workflow ref
 and SHA as well as the caller's; bind the grant to the role, run,
 attempt and operation. A shared environment or sibling job in the same
-run cannot prove the role. Reject replayed requests without repeating
-provider mutations. Use separately authenticated release-operator
+run cannot prove the role. Run only pinned control-plane code and
+actions. Candidate and backfill refs are data, never executable inputs.
+No builds or package installs run in the role job. Reject replays without
+repeating mutations. Use separately authenticated release-operator
 identities with explicit manual and recovery grants for requests outside
 Actions. Journal the verified identity, never an asserted caller field.
 Map those identities to specific typed operations, repository IDs and
@@ -305,15 +307,22 @@ provider evidence until authoritative resolution and safe handoff.
 
 Before changing existing production release admission in either
 repository, rehearse on a disposable pair with the actual provider and
-production-equivalent credentials. For Stable, backfill, SDK and plugin
-promotion, enumerate every distinct ambiguous mutation in the replacement
-path. Prove provider correlation after total response loss, authoritative
+production-equivalent credentials. Inventory all displaced writers and
+require proof for every replacement mutation. Prove correlation after
+total response loss, authoritative
 terminal non-creation, predecessor fencing and successful completion.
 Reuse proof only where the provider guarantees the same operation and
 recovery semantics. Require maintainer authorization of this matrix
 before replacing any production workflows or credentials. If a path
 lacks proof, keep existing production release authority unchanged and
 plugin promotion closed.
+
+Before locking, inventory both production repositories' legacy senders
+and attempts, including non-workflow credentials. Reconcile all ended
+attempts to authoritative outcomes and confirm evidence will cover
+remaining attempts. Missing history or unresolved effects block the lock.
+After closing admission, reconcile the delta and drain still-admitted
+writers. New uncertainty blocks promotion.
 
 Once the preflight passes, close provider admission to historical
 workflow IDs with explicit write grants and prevent their re-enablement
@@ -342,11 +351,11 @@ Before changing production legacy admission, prove routine v2 completion
 with the provider contract and a real disposable Pages repository. Two
 acknowledged submissions at the same Git SHA with different artifacts must
 each yield an authoritative terminal result for that submission and bytes.
-Use the actual v2 submitter and the normal workflow credential scope.
-After the second deployment, a fresh run must use both saved handles
-to independently verify their own terminal outcomes and artifact
-bindings, including after upload expiry. Latest/SHA lookup and access
-available only to an operator do not satisfy this gate.
+Use the actual v2 submitter and independent journal verifier. After the
+second deployment the verifier must validate both saved handles under
+its own read credentials, including after upload expiry, with exact
+artifact binding and terminal outcomes. Neither SHA/latest lookup nor
+submitter or operator credentials can substitute for verifier evidence.
 Record the provider's documented or confirmed correlation semantics and
 the separate incident procedure for a genuinely lost acknowledgement.
 GitHub Support is not the routine completion path. If routine correlation
@@ -443,6 +452,9 @@ never raw writes or caller-supplied identities or verdicts. The submitter
 has `contents: read` and bounded, job-scoped Pages write access.
 CAS checks the expected head, owner and intent. Preserve both snapshots
 and their receipt after Actions artifacts expire.
+Verify publisher job OIDC claims or separate recovery grants. Use an
+independent App with Actions read for run and artifact provenance and
+bytes, and Pages read for attempt-specific handle and terminal evidence.
 
 - Reserve before POST: record one bounded submitter's verified job, run,
   attempt, build SHA and recovery epoch if applicable. Resolve the exact

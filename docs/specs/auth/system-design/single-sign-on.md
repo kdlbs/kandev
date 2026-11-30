@@ -501,8 +501,9 @@ to the host endpoint pin. A cached discovery document must pass the same
 checks against the current dispatch; fail closed on any mismatch. The host
 still validates the redirect and final assertion. No independent plugin
 base URL.
-Declare `min_kandev_version` at the first stamped host release that
-supports v2. Unknown and development stamps do not prove install
+Set `min_kandev_version` to the first Stable release enabling production
+assertion-v2 sign-in, not a build that only implements the ABI.
+Unknown and development stamps do not prove install
 compatibility; the adapter independently refuses both flows without
 host-supplied v2 version, binding, state, redirect URI and both approved pins.
 The [release gate](single-sign-on-deployment.md#artifact-promotion) governs
