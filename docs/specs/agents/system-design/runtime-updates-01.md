@@ -500,8 +500,8 @@ before any branch mutation, and then pushes the stable
 changed. It creates or refreshes one grouped review pull request and never
 merges it or activates a runtime.
 
-The workflow uses the repository-scoped built-in `GITHUB_TOKEN`. Its effective
-permissions are limited to `contents: write`, `pull-requests: write`, and
+Until the release-authority cutover, the workflow uses the built-in
+`GITHUB_TOKEN`, limited to `contents: write`, `pull-requests: write`, and
 `actions: write`. `gh auth setup-git` configures the token after the trusted
 checkout. No GitHub-App variable, private-key secret, or personal access token
 is required. The workflow keeps `persist-credentials: false` on checkout and
@@ -524,6 +524,15 @@ approve pull requests** must remain enabled for the built-in token to create or
 refresh the grouped PR. GitHub may still apply its approval policy to generated
 workflow runs; that policy is operationally distinct from the event-suppression
 problem solved by explicit dispatch.
+
+At the [release-authority cutover](../../auth/system-design/single-sign-on-deployment.md#artifact-promotion),
+the updater becomes a read-only caller. The scoped App-backed authority
+updates only the dedicated bot branch and grouped PR and coordinates
+required checks. Allow for native push/PR events from the App: identify
+the accepted trigger for each required check, dispatch explicitly when
+needed and verify the exact updater head. Native runs against a merge
+commit cannot replace those checks. The docs evaluator still dispatches
+from trusted `main` for the PR number. Do not merge the PR.
 
 ### Validation fixtures and delivery records
 

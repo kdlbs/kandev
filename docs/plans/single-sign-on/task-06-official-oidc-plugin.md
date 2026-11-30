@@ -33,10 +33,11 @@ release and documentation belong to Task 07.
 - Create a repository from `kdlbs/kandev-plugin-template` using
   `/create-kandev-plugin`.
 - Declare `auth`, the reserved adapter webhooks and `min_kandev_version`.
-  Before staging, obtain the release team's approved planned first Stable
-  version with production SSO discovery, dispatch and successful sign-in.
-  An earlier build that implements the assertion v2 ABI alone does not
-  qualify. Set the manifest minimum to the approved planned version.
+  Before staging, fetch the current signed floor record from a protected
+  release-team source. Pin the source and verification key independently
+  of candidate inputs. The record names the planned first Stable version
+  with production v2 sign-in, not ABI support alone. Set the manifest
+  minimum to that version.
 - Replace template release rebuilds with candidate-only CI. Stage the exact
   archive and its build evidence for Task 07; remove direct upload and
   publish paths. Do not call or require the production release broker.
@@ -81,11 +82,13 @@ release and documentation belong to Task 07.
     discovery pin independently, including cached discovery. Neither
     mismatch produces an authorization redirect or code exchange.
   - Missing v2 metadata on each flow; no IdP exchange or assertion.
-- Candidate CI stages the package and a receipt identifying its archive
-  digest, source commit, staged artifact ID and approved planned minimum.
-  Reject missing approval or a minimum that disagrees with it. Verify
-  staged bytes and that tag/manual runs cannot publish. No broker or live
-  release is required.
+- Candidate CI verifies the active floor record's provenance before
+  staging. Its receipt binds archive digest, source commit, staged
+  artifact ID, approved minimum and the signed record's identity and
+  digest. Reject missing, forged or superseded records even if the
+  manifest version agrees. Reject a different manifest minimum.
+  Verify the staged bytes and that tag/manual runs cannot publish.
+  No broker or live release is required.
 
 ## Verification
 

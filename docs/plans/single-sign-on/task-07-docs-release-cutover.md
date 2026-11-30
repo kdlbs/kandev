@@ -12,13 +12,17 @@ depends_on:
 plan: "plan.md"
 requirements:
   - REQ-AUTH-SINGLE-SIGN-ON-006
+  - REQ-AGENTS-RUNTIME-UPDATES-001
 acceptance_criteria:
   - AC-AUTH-SINGLE-SIGN-ON-006.6
   - AC-AUTH-SINGLE-SIGN-ON-006.7
   - AC-AUTH-SINGLE-SIGN-ON-006.8
+  - AC-AGENTS-RUNTIME-UPDATES-001.9
+  - AC-AGENTS-RUNTIME-UPDATES-001.10
 system_design:
   - ../../specs/auth/system-design/single-sign-on.md
   - ../../specs/auth/system-design/single-sign-on-deployment.md
+  - ../../specs/agents/system-design/runtime-updates-01.md
 ---
 
 # Task 07: Documentation, release, and cutover
@@ -122,30 +126,39 @@ statements so that the new requirements are the only authoritative source.
 - Before replacing production release workflows or credentials, require
   maintainer authorization and a completed matrix for the disposable
   repository pair using the production workflow and credential topology.
-  Inventory every displaced principal and its replacement operations.
+  Derive required rows from the inventory of displaced principals and
+  their existing operations, not the replacement catalog alone.
   For each distinct mutation across Stable preparation/publication,
   backfill, SDK, runtime-pin automation, plugin promotion and any other
   displaced writer, show successful completion, provider
   fencing, exact correlation after total response loss and terminal
   non-creation using only pre-send intent and independent provider
-  evidence. Include exact-head PR merge, signed tag creation, draft
-  creation, single- and multi-asset uploads, and finalization. Share a
-  proof only with documented provider-equivalent recovery semantics.
-  Cover the runtime-pin branch push, create and refresh of the grouped PR,
-  and dispatch of the required validation jobs at their expected refs.
-  With the old grant denied, verify the replacement updates that PR and
-  completes its required checks.
+  evidence. Stable release preparation includes deletion of the stale
+  release branch and closure of its old PR, replacement branch push,
+  new PR creation, exact-head PR merge and signed tag creation. Cover
+  draft creation, single- and multi-asset uploads, and finalization.
+  Share proof only with documented provider-equivalent recovery semantics.
+  With the old grant denied, push the dedicated runtime-pin branch and
+  create and refresh exactly one grouped PR without merging it. Verify
+  all six checks on the exact initial and refreshed head commits and the
+  docs check at the trusted `main` commit for that PR. Account for native
+  App-generated push/PR runs as well as explicit dispatch; a stale or
+  synthetic merge commit and duplicate results cannot satisfy the check set.
   Omit one proof and verify the cutover refuses permission and workflow
   replacement while legacy Stable, backfill and SDK paths remain usable.
-- Before any production lock or replacement, inventory actual legacy
-  writers in both repos, including manual and App credentials. Record the
-  inventory boundary, reconcile already-ended attempts using authoritative
-  evidence, and verify the reconciliation evidence for still-admitted
-  attempts will remain available. Missing or uncertain history blocks the
-  lock. After locking, reconcile new activity since the recorded boundary
-  and drain admitted writers before opening. Rehearse both failure points:
-  an unresolved ended attempt leaves old admission intact; new ambiguity
-  after lock keeps promotion closed.
+- Before any lock or replacement, bind the production receipt to a
+  fresh provider-derived snapshot of effective grants, policy and
+  credential identities/epochs for both repos. Cover workflows, users,
+  manual credentials and Apps. Reconcile ended attempts and confirm
+  evidence will remain available for still-admitted writers. Keep
+  credential and policy changes frozen through lock and revalidate
+  against the receipt immediately before applying it. Afterwards, verify
+  the expected successor grant set independently, reconcile the attempt
+  delta and drain admitted writers before opening.
+  Rehearse an unresolved ended attempt and a newly granted or rotated
+  writer after receipt with no new request: both block locking. Rehearse
+  new attempt ambiguity or grant drift found after lock: both keep
+  promotion closed.
 - In the cutover rehearsal, close legacy admission first; prove provider
   denial of historical full and partial reruns before token issuance.
   Verify nonpublisher jobs (including release prep, SDK and runtime-pin
@@ -390,7 +403,9 @@ statements so that the new requirements are the only authoritative source.
   Verify stale journal writes cannot reserve or resolve an intent and that
   the committed receipt binds the actual upload and Pages deployment to
   both snapshot digests across runs and reruns.
-- Use the production-shaped Pages job and separate journal service.
+- Pin separate publisher and recovery job identities. Exercise both with
+  the real grant; a credentialed sibling from the same caller, ref, run
+  and attempt must be denied with no journal mutation.
   Journal and deploy with `contents: read`; prove the journal has neither
   GitHub write credentials nor access to the release App. With the
   authorized role and current CAS head, try to substitute another run,
@@ -443,14 +458,23 @@ statements so that the new requirements are the only authoritative source.
 
 ## Verification
 
-Before permitting production release admission changes, the preflight
-verifier compares signed evidence against the approved inventory of
-displaced writers and the replacement operation and role catalog. Require
-all rows at the expected revisions and scopes, production legacy
-inventory and outcomes, and maintainer authorization bound to the
-evidence. Reject missing, duplicate, stale or failing rows, or an omitted
-writer. A production policy administrator must require this passing
-receipt before any replacement; successful smoke alone is not approval.
+Before changing production admission, the verifier compares signed
+evidence against the approved provider-derived writer and existing
+operation inventory, replacement operation/role catalog and fresh
+effective grant snapshot. Check all expected rows and legacy outcomes;
+reject missing, duplicate, stale or failing evidence. Bind maintainer
+authorization to that exact receipt. Re-read provider state in both
+phases, not just the signed record. The policy administrator verifies
+the pre-lock receipt immediately before locking under the freeze, then
+runs the post-lock check against the expected successor grants and
+drain evidence before opening promotion:
+
+```bash
+: "${SSO_RELEASE_PREFLIGHT:?Signed pre-lock receipt}"
+: "${SSO_RELEASE_DRAIN:?Signed post-lock reconciliation evidence}"
+node scripts/release/verify-release-authority-preflight.mjs --phase post-lock \
+  --evidence "$SSO_RELEASE_PREFLIGHT" --drain-evidence "$SSO_RELEASE_DRAIN"
+```
 
 ```bash
 set -e -o pipefail
@@ -458,7 +482,7 @@ python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node --test plugin-registry/*.test.mjs
 : "${SSO_RELEASE_PREFLIGHT:?Signed operation matrix and production legacy inventory}"
-node scripts/release/verify-release-authority-preflight.mjs --evidence "$SSO_RELEASE_PREFLIGHT"
+node scripts/release/verify-release-authority-preflight.mjs --phase pre-lock --evidence "$SSO_RELEASE_PREFLIGHT"
 : "${OIDC_REPO:?Checkout of kdlbs/kandev-plugin-oidc}"
 (cd "$OIDC_REPO" && node --test scripts/promote-release.test.mjs)
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
@@ -490,6 +514,10 @@ git diff --check -- docs
 - `docs/public/{authentication,organizations,team-access,plugins,plugins-marketplace,plugins-manifest,plugins-authoring}.md`
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/auth/system-design/credential-lookup-failures.md`
+- `docs/specs/agents/requirements/runtime-updates.md`,
+  `docs/specs/agents/system-design/runtime-updates-01.md` and
+  `.github/workflows/update-agent-runtime-pins.yml` for the scoped writer
+  and exact-head check contract.
 - `docs/specs/plugins/requirements/marketplace.md` and
   `docs/specs/plugins/system-design/{marketplace,native-plugin-attribution,plugins-01}.md`
 - Amendment notes in `docs/decisions/0050-plugin-external-auth-capability.md`,

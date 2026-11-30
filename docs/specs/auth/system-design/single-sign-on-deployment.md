@@ -169,9 +169,10 @@ the immutable archive to restricted staging without publishing a release or
 registry entry. Test those bytes on a compatible stamped host and a supported
 stamped pre-v2 host, then smoke the same bytes with a dedicated Authentik app.
 A trusted host verifier resolves both inputs before either executable runs.
-Before staging, the release team approves the planned first Stable
-release enabling production assertion-v2 sign-in; ABI support alone
-does not count. If the floor changes, stage a fresh unapproved candidate.
+Before staging, verify the release team's current signed planned floor:
+the first Stable release enabling production assertion-v2 sign-in, not
+ABI support alone. Bind its digest to the candidate receipt. A changed
+floor requires a fresh unapproved candidate.
 For qualification, pin the actual floor and highest supported Stable
 predecessor (the pre-v2 smoke host). Only published Stable assets qualify.
 Authenticate the manifest with a pinned release-team signing key kept
@@ -305,35 +306,28 @@ typed operation, exact target and input digest before sending; retain the
 verified caller, sender and credential epoch and the operation's required
 provider evidence until authoritative resolution and safe handoff.
 
-Before changing existing production release admission in either
-repository, rehearse on a disposable pair with the actual provider and
-production-equivalent credentials. Inventory all displaced writers and
-require proof for every replacement mutation. Prove correlation after
-total response loss, authoritative
-terminal non-creation, predecessor fencing and successful completion.
-Reuse proof only where the provider guarantees the same operation and
-recovery semantics. Require maintainer authorization of this matrix
-before replacing any production workflows or credentials. If a path
-lacks proof, keep existing production release authority unchanged and
-plugin promotion closed.
+Before changing production admission in either repository, rehearse
+with equivalent provider credentials. Derive the matrix from all
+displaced writers and their existing operations. Prove every
+replacement's success, correlation after total response loss, terminal
+non-creation and predecessor fencing. Evidence may be shared only
+for provider-equivalent recovery semantics. Require maintainer approval;
+missing proof leaves old release paths unchanged and promotion closed.
 
-Before locking, inventory both production repositories' legacy senders
-and attempts, including non-workflow credentials. Reconcile all ended
-attempts to authoritative outcomes and confirm evidence will cover
-remaining attempts. Missing history or unresolved effects block the lock.
-After closing admission, reconcile the delta and drain still-admitted
-writers. New uncertainty blocks promotion.
+Bind the signed production preflight receipt to a fresh provider
+snapshot of effective grants, policies and credential epochs in both
+repositories. Reconcile ended attempts and verify evidence for admitted
+attempts. Unknown grants or outcomes block the lock. Freeze grant,
+credential and policy changes through lock, and re-read the effective
+state just before locking; drift invalidates the receipt.
 
-Once the preflight passes, close provider admission to historical
-workflow IDs with explicit write grants and prevent their re-enablement
-under normal operation. Migrate approved workflows to new read-only
-entry points. Narrower default token permissions alone do not fence
-historical runs. Disable old entry points, verify GitHub denies
-old full and partial reruns before write-token issuance, then verify
-previously admitted senders lost write access and reconcile in-flight
-mutations. Test real credential grants, including nonpublisher jobs.
-No production promotion unless the provider enforces the resulting
-topology; if historical admission cannot be fenced, leave promotion closed.
+Close historical workflow admission, migrate callers to read-only entry
+points and prove provider denial of old full and partial reruns before
+token issuance; defaults alone are insufficient. Drain admitted writers
+after fencing their credentials and reconcile the post-lock delta.
+Independently re-read the effective grants and verify the exact approved
+successor set. Any drift or unresolved mutation keeps promotion closed.
+Keep historical workflow admission closed.
 
 The central curated pointer for `kandev-plugin-oidc` must bind the approved
 release tag and archive SHA-256 in a maintainer-reviewed change tied to the
@@ -445,16 +439,17 @@ poller skips pinned entries.
 
 #### Publication receipts and recovery
 
-Keep a durable CAS journal separate from the approval source and Pages
-artifact. Its service has no GitHub write credential. Only the verified
-publisher job or authorized recovery role may request typed transitions,
-never raw writes or caller-supplied identities or verdicts. The submitter
-has `contents: read` and bounded, job-scoped Pages write access.
-CAS checks the expected head, owner and intent. Preserve both snapshots
-and their receipt after Actions artifacts expire.
-Verify publisher job OIDC claims or separate recovery grants. Use an
-independent App with Actions read for run and artifact provenance and
-bytes, and Pages read for attempt-specific handle and terminal evidence.
+Use a durable CAS journal separate from approval and artifact storage.
+Its verifier App has Actions read for run/artifact evidence and Pages
+read for submission evidence, with no GitHub writes.
+Pin a dedicated Pages reusable workflow and its approved caller paths,
+refs and SHAs. Verify issuer, journal audience, both workflow revisions,
+admitted role, repository, run and attempt. A sibling job cannot prove
+the role. Only the bounded admitted job gets Pages write, with
+`contents: read`. A separate operator recovery grant authorizes a
+distinct pinned recovery job for that epoch, not direct Pages writes.
+Only typed transitions are accepted. CAS checks head, owner and intent;
+retain snapshots and receipts after artifact expiry.
 
 - Reserve before POST: record one bounded submitter's verified job, run,
   attempt, build SHA and recovery epoch if applicable. Resolve the exact
