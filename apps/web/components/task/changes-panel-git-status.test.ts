@@ -235,6 +235,19 @@ describe("recoverable Git detail failures", () => {
   );
 });
 
+describe("deriveChangesPanelGitStatus — empty worktree", () => {
+  it("settles a clean worktree whose pending detail has no files to enrich", () => {
+    const result = deriveChangesPanelGitStatus({
+      gitStatus: status({ detail_state: "pending" }),
+    });
+
+    expect(result.detailsPending).toBe(false);
+    expect(result.loading).toBe(false);
+    expect(result.membershipReady).toBe(true);
+    expect(result.showEmpty).toBe(true);
+  });
+});
+
 describe("deriveChangesPanelToolbarStatus", () => {
   const ready = deriveChangesPanelGitStatus({ gitStatus: status() });
 
@@ -247,6 +260,9 @@ describe("deriveChangesPanelToolbarStatus", () => {
         status_state: "ready",
         files_complete: true,
         detail_state: "pending",
+        files: {
+          "src/a.ts": { path: "src/a.ts", status: "modified", staged: false },
+        },
       }),
     });
 
