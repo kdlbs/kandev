@@ -1148,6 +1148,7 @@ subscription vocabulary and wildcard rules are in the
 | Exact interaction responses | `HostExactInteractionCommands(host)`: `RespondPermission`, `AnswerClarification`                                                | `api_write: interactions` plus `host.v2.write:interactions` and a Host-issued human response receipt                                              | The authenticated native UI issues a short-lived receipt for one interaction revision and exact response; legacy v1 response methods return `PermissionDenied`                                                                                                                             |
 | Exact observations         | `pluginsdk.HostExactQueries(host)`                                                                                               | Resource declaration plus matching `host.v2.read:<resource>` workspace grant                                                                      | Snapshot-bound workspace, task, session, interaction, message, inbox, relation, pending-transition, PR-evidence, and usage reads; use capability discovery for per-host support                                                                                                           |
 | Automation history         | `pluginsdk.HostAutomationHistory(host)`: `ListAutomations`, `ListRuns`, `GetRun`                                                   | `api_read: automations` plus `host.v2.read:automations`                                                                                           | Workspace-authorized definition and retained-run observations; list reads use the shared bounded snapshot, and `GetRun` refreshes one known run through current authority                                                                                                                 |
+| Session turn timing        | `pluginsdk.HostSessionTurns(host)`: `ListSessionTurns`                                                                            | `api_read: session_turns` plus `host.v2.read:session_turns`                                                                                       | Retained agent turn start and completion times for one task or session; excludes lifecycle rows and private reservations; list reads use the shared bounded snapshot                                                                                                                      |
 | Linked issue writeback      | `pluginsdk.HostSourceIssueWriteback(host)`: `GetCapabilities`, `Comment`, `Transition`                                          | `api_read: source_issues` and `host.v2.read:source_issues` for reads; `api_write: source_issues` and `host.v2.write:source_issues` for writes          | Resolves the task's existing Jira/Linear link and uses workspace credentials; commands carry task/source versions and durable receipts, and ambiguous outcomes return `UNCERTAIN` without automatic resend                                                                                     |
 | Agent invocation           | InvokeUtilityAgent(ctx, prompt, options...)                                                                                      | agent_invoke: true                                                                                                                                | One-shot completion. No options, or an empty ProfileID, uses the current platform default. A non-empty ProfileID selects that exact eligible profile. An invalid explicit profile returns FailedPrecondition without fallback. The host does not read plugin configuration for selection. |
 | Agent conversations        | AgentConversations(host): Ensure, Dispatch, Delete                                                                               | agent_conversation: true                                                                                                                          | Hidden workflowless ephemeral task/session per plugin, workspace, and conversation key; dispatch occurrence keys are durable and idempotent; uninstall removes every conversation owned by the plugin                                                                                     |
@@ -2032,6 +2033,59 @@ Creation-time bounds are UTC RFC3339 strings; `created_from` is inclusive and
 always uses current authorization, so use it to reconcile a missed completion
 event. Optional-method discovery reports support and current authority; an
 older Host returns `Unimplemented` from the new calls.
+
+### Session turn timing
+
+Use `pluginsdk.HostSessionTurns(host)` to recover retained agent turn start and
+completion times after a restart or a missed event. Declare
+`api_read: [session_turns]` and obtain the workspace grant
+`host.v2.read:session_turns`. The manifest declaration alone does not authorize
+a read.
+
+```go
+turns, ok := pluginsdk.HostSessionTurns(host)
+if !ok {
+    return errors.New("session turn timing is unsupported")
+}
+from := "2026-11-01T00:00:00Z"
+page, err := turns.ListSessionTurns(ctx, pluginsdk.SessionTurnQuery{
+    RequestID: "turn-timing-01", WorkspaceID: workspaceID, TaskID: taskID,
+    StartedFrom: &from, Page: pluginsdk.ExactReadPage{Limit: 200},
+})
+if err != nil {
+    return err
+}
+for _, turn := range page.Items {
+    // turn.TurnID, turn.SessionID, turn.StartedAt, and optional turn.CompletedAt
+}
+// page.PageInfo.HasMore reports more pages: repeat with Cursor and
+// SnapshotVersion until it is false before treating the timing as complete.
+```
+
+Specify exactly one selector: a task reads agent turns across every retained
+session of that task, including an archived task, while a session reads only
+that session. Both or neither selector returns `InvalidArgument`. A visible
+target with no turns returns an empty list. A missing target and a target in
+another workspace both return `NotFound`.
+
+The projection contains only `turn_id`, `session_id`, `started_at`, and
+`completed_at`. Timestamps are UTC RFC3339Nano strings; `completed_at` is absent
+while the turn is open, and an abandoned turn settled at zero duration keeps
+equal start and completion times. Lifecycle bookkeeping rows and private prompt
+reservations stay out of the list.
+
+`started_from` is inclusive and `started_before` is exclusive. Lists use the
+shared bounded exact-read snapshots: pages are at most 200 rows, one snapshot is
+limited to 5,000 rows and 8 MiB, and continuations expire after five minutes.
+Cursors bind to the installation, workspace, method, normalized filters, and
+approval revision. An oversized query fails with `ResourceExhausted`; narrow the
+selector or the start-time range. Every page rechecks the current workspace
+scope, so a task transfer invalidates the old workspace's continuation.
+Optional-method discovery reports support and current authority; an older Host
+returns `Unimplemented` from the new call.
+
+The timestamps measure elapsed time and include pauses within an open turn.
+Omit the gaps between turns when calculating active task time.
 
 ## Remote executor providers
 
