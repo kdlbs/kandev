@@ -49,6 +49,26 @@ statements so that the new requirements are the only authoritative source.
     commit, and binary downgrade. Task 02 exercises the same queries.
 - Updates to `docs/public/plugins-manifest.md` and `plugins-authoring.md` for
   `callback` and assertion v2.
+- Amend the existing credential-failure and administration-limit sections
+  of `docs/public/authentication.md`, not just the new SSO section. Explain
+  the standalone 503 and no-PAT exception on exact canonical SSO start and
+  callback; retain the documented fallback and JSON elsewhere. Describe
+  the authority change for `features.auth` and `features.multiTenancy`
+  set and clear, without implying other flags or shared administration
+  moved to the operator tier.
+- Update the native plugin authority sections in `docs/public/plugins.md`
+  and the marketplace design: synthetic authority for pre-auth staging,
+  real settings-managing admin when auth is on and Organizations is off,
+  and instance operator when Organizations is on. Cover install, activation,
+  configuration, sync and update-source management. Pre-auth staging alone
+  does not approve native bytes for operator-only startup. Ordinary plugin
+  use and workspace preferences retain existing access.
+- Amend install and publication sections in `docs/public/plugins-marketplace.md`
+  in place. Explain approved pins, polling only unpinned entries, eligible
+  prior-record retention, and mandatory withdrawal during a failed build.
+  Check public and durable docs against Task 01's browser route matrix,
+  Task 02's authority and admission evidence, and Task 07's paired
+  ordinary-failure and mandatory-withdrawal publication cases.
 - Amend the active auth requirements, credential-lookup design and opt-in
   auth ADR. Replace password-only setup, admin-presence mode derivation,
   and migration-free SSO claims, including the duplicate migrated detail
@@ -70,8 +90,8 @@ statements so that the new requirements are the only authoritative source.
   approvals even when the successor index has no verified replacements.
 - The first immutable `kandev-plugin-oidc` release and its curated registry
   entry. Own the registry schema, resolver, fallback and Pages workflow gates.
-- Own the repository environment cutover for the Pages publisher,
-  including the permanent lock on the legacy environment.
+- Own the Pages environment cutover, including precreating v2 closed
+  before any referencing YAML merges and permanently locking the old lane.
 - Promoting the requirement and design statuses after verification.
 
 ## Out of scope
@@ -115,15 +135,18 @@ statements so that the new requirements are the only authoritative source.
   and the served successor excludes A without waiting for a schedule.
   Verify PR validation never joined the publication queue.
 - Rehearse the environment cutover in the disposable GitHub fixture with
-  the pre-gate workflow on the default branch's history. Lock and retain
-  `github-pages` with no eligible refs; verify a queued old deploy and a
-  rerun of the old revision are both denied by environment policy, not by
-  the new YAML. Also hold a legacy deploy job after environment admission
-  but before the Pages call. An empty Pages deployment list must not unblock
-  v2. Release the job, capture the deployment it creates during the drain,
-  and confirm in GitHub that the job ended and the deployment is terminal
-  before enabling `github-pages-registry-v2`. The new lane must then publish
-  the withdrawal without A while replacement verification fails. Record
+  the pre-gate workflow on the default branch's history. First precreate
+  `github-pages-registry-v2` with no eligible refs and no bypass, and verify
+  those settings before landing the new YAML. Hold a legacy deploy job
+  after environment admission but before the Pages call. Lock and retain
+  `github-pages` with no eligible refs; verify queued and rerun legacy jobs
+  are denied by its policy. Land the new YAML while the admitted job is
+  held; exercise the resulting v2 run and require environment denial with
+  no Pages deployment. An empty Pages deployment list must not unblock v2.
+  Release the legacy job, capture the deployment it creates during drain,
+  and confirm in GitHub that the job ended and the deployment is terminal.
+  Only then allow the protected default branch in v2 and run the full
+  workflow. It must withdraw A even if replacement verification fails. Record
   environment settings, job IDs and conclusions, Pages deployment IDs and
   terminal statuses, and the served successor before production cutover.
 - Exercise a previously served A, now replaced by B that fails archive
@@ -175,7 +198,7 @@ git diff --check -- docs
 
 ## Files likely touched
 
-- `docs/public/{authentication,plugins-manifest,plugins-authoring}.md`
+- `docs/public/{authentication,plugins,plugins-marketplace,plugins-manifest,plugins-authoring}.md`
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/auth/system-design/credential-lookup-failures.md`
 - `docs/specs/plugins/requirements/marketplace.md` and

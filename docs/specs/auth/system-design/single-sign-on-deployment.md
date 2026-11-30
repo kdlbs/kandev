@@ -191,6 +191,12 @@ the same current approval. A confirmed mismatch never qualifies for retention.
 
 ### Registry publication and withdrawal
 
+Before merging any workflow that references `github-pages-registry-v2`,
+precreate that environment and verify that neither branches nor tags are
+eligible and administrator bypass is disabled. Do not rely on first use
+to create the environment: GitHub creates a missing environment without
+protection. Keep it closed during the entire legacy drain.
+
 Retire the legacy publisher before the first deployment from the new lane.
 At repository level, lock the old `github-pages` environment to selected
 branches and tags with an empty allowlist and no administrator bypass.
@@ -201,9 +207,10 @@ for every previously admitted legacy deploy job to end, even if it has not
 created a Pages deployment yet. Then reconcile the Pages deployments from
 those jobs, including deployments created during the drain, and confirm
 terminal state in GitHub Pages. Job cancellation, an empty list while a job
-is active, or unknown deployment status is not sufficient evidence. Only
-then enable `github-pages-registry-v2` for the protected default branch
-and publish. Never switch back to the old environment on failure.
+is active, or unknown deployment status is not sufficient evidence. Once
+drained, add only the protected default branch to the v2 environment and
+trigger a full reconciliation. Never delete either environment or reopen
+the legacy environment on failure.
 
 Keep PR validation and non-default-branch builds out of the Pages publication
 group and give them no deploy credentials. Direct, scheduled, star-refresh
