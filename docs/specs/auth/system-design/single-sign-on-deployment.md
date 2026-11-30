@@ -195,12 +195,17 @@ destination tag, tag commit and package version. Before upload, resolve
 the destination tag and require the same commit, and match the archive's
 manifest version to the approved package version and normalized tag.
 An approval is not portable to a different tag at the same commit.
-Before the tag exists, enforce repository rules that prevent destination
-tag update and deletion, with no bypass for publication actors. Require
-those rules throughout draft upload and finalization. Re-resolve the tag
-before finalizing and abort if it is missing, moved or unprotected; never
-create or repair the tag from the publisher. Verify the publicly immutable
-release's exact tag, peeled commit and archive digest before any listing.
+Enforce destination-tag update and deletion protection at the provider
+before creation and through finalization. A separate creation rule allows
+only the tagger to create the destination ref; the publisher cannot create
+it even implicitly via the release API. The release publisher cannot
+change or bypass these rules. Repository policy administrators are a
+trusted boundary and must hold this protection throughout publication.
+If the provider cannot enforce that boundary, require an operation that
+atomically enforces the expected ref at publication, or do not publish.
+Re-resolve the exact tag before finalizing, abort on any missing, moved or
+unprotected ref, and never repair it. Verify the immutable release's tag,
+peeled commit and archive digest before listing.
 The adapter still refuses operation without v2 metadata.
 
 Replace the template's rebuild-on-release job. Every tag, manual dispatch and
@@ -208,9 +213,13 @@ publication job downloads and re-hashes the staged artifact, validates the
 approved record and promotes those bytes as an immutable GitHub release.
 No rebuild or alternate upload path. Restrict publisher credentials to the
 verified promotion job.
-Both promotion triggers verify the signed host evidence and its binding to
-the smoke results in the approved record; missing, untrusted or mismatched
-host evidence blocks upload.
+Both triggers verify signed host evidence and its binding to smoke results.
+Before upload and again before finalization, independently resolve both
+exact releases as currently published Stable (neither draft nor
+prerelease) and verify the approved asset IDs and digests against provider
+state. Rehash current bytes unless the provider proves that the same
+immutable asset still binds the approved digest. A missing, withdrawn,
+untrusted or changed binding blocks publication even with a valid receipt.
 
 The central curated pointer for `kandev-plugin-oidc` must bind the approved
 release tag and archive SHA-256 in a maintainer-reviewed change tied to the
