@@ -81,10 +81,17 @@ same authority governs all privileged plugin admission and update sources.
   A confirmed endpoint-only change persists the new pair, removes only this
   provider's links, and rejects the earlier valid attempt before adapter I/O.
   Assert both one-field neighbors and the v1 row survive unchanged.
-  In `EndpointRepinFencesReservedCallback`, reserve a valid callback and
-  hold the adapter response. Replace only the endpoint while the provider
-  stays enabled, then release the valid response. Require `expired` and
-  no identity, account, role or session writes by callback completion.
+  In `EndpointRepinFencesReservedCallback`, reserve valid callbacks for
+  the target and both one-field neighbors on separate browser bindings.
+  Hold all adapter responses, then replace only the target endpoint
+  while keeping it enabled. Release valid responses. Only the target
+  expires without auth writes; both neighbors retain their fences and
+  complete successfully through the same path.
+  Run `TestSQLiteSSORepinRollback/AfterLinkDeletion` and its PostgreSQL
+  counterpart using the production store. Force an error after a real
+  link deletion but before commit. Read the original pair, revision,
+  fence, and links back from storage and verify the previous attempt still
+  completes. Pre-write rejection is not rollback evidence.
   For a fresh attempt after replacement, `StartAndCallbackUseApprovedPair`
   verifies both dispatches use the new pair despite conflicting case-varied
   inbound headers. Use the replacement policy, not a new initial approval.
@@ -168,9 +175,10 @@ set -e -o pipefail
     "TestSSOApprovedPins/StartAndCallbackUseApprovedPair"] - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
-(cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|Test(Postgres|SQLite)SSOCutover|TestSSOStartupAuthority)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es '
+(cd apps/backend && go test -tags fts5 -json -run '^(TestPostgresSSORoleGuard|Test(Postgres|SQLite)SSO(Cutover|RepinRollback)|TestSSOStartupAuthority)$' ./internal/user/store ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestPostgresSSORoleGuard/ConcurrentDemotions","TestPostgresSSORoleGuard/ConcurrentDisable"] +
+   ["TestPostgresSSORepinRollback/AfterLinkDeletion","TestSQLiteSSORepinRollback/AfterLinkDeletion"] +
    (["FreshDatabase","InitializedDatabase","MigrationRollback","PostCommitStartupFailure",
      "RepeatStartup","ProtectedRestore","OfflineUnknownTarget"] |
     map(. as $case | ["TestPostgresSSOCutover/","TestSQLiteSSOCutover/"] | map(. + $case)) | flatten) +

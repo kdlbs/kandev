@@ -84,6 +84,10 @@ release and documentation belong to Task 07.
   records refuse upload. With valid evidence, the uploaded bytes equal
   the staged archive, without rebuilding, and the resulting release is
   immutable. Test the promotion entry point used by both triggers.
+  For both triggers, absent, untrusted or mismatched host provenance or
+  smoke binding must also refuse upload, including a correctly stamped
+  launcher lacking verified byte provenance. Verify the signed host
+  manifest and both smoke-host receipts from Task 07 in the promotion gate.
 
 ## Verification
 

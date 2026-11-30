@@ -168,13 +168,18 @@ Build the release archive once. Candidate CI records its SHA-256 and publishes
 the immutable archive to restricted staging without publishing a release or
 registry entry. Test those bytes on a compatible stamped host and a supported
 stamped pre-v2 host, then smoke the same bytes with a dedicated Authentik app.
-Before running either host, verify the binary digest and raw version and
-commit stamp against independent release evidence. For pre-v2, use the
-supported signed Stable tag, verified runtime archive checksum and digest
-of the executable extracted from that archive. For v2, use the intended
-Stable asset or the exact protected staged release build, with its trusted
-workflow run, release ref, commit and artifact checksum. Do not derive the
-expected identity or checksum from a binary supplied for the smoke test.
+A trusted host verifier resolves both inputs before either executable runs.
+The maintainer-approved manifest pins the supported pre-v2 Stable asset
+and the intended v2 Stable asset or protected staging run/artifact by
+repository, immutable IDs, release ref, commit and archive digest.
+Authenticate the manifest with a pinned release-team signing key kept
+outside the smoke inputs. Verify the signed source tag for Stable assets
+and the repository, approved workflow, protected ref and head SHA for
+staging runs. Retrieve the exact archives, verify both digests, and
+extract both executables to a private smoke directory. Check their hashes
+and exact expected raw launcher stamps from the signed manifest. A signed
+tag alone is not byte provenance. Do not accept caller-supplied launchers
+or unsigned receipts. Use only those verified files for smoke.
 A maintainer-approved promotion record binds both host provenance receipts,
 the verified executable digests and raw stamps, the plugin commit, staged
 artifact ID and digest, and all three successful results. The adapter
@@ -185,6 +190,9 @@ publication job downloads and re-hashes the staged artifact, validates the
 approved record and promotes those bytes as an immutable GitHub release.
 No rebuild or alternate upload path. Restrict publisher credentials to the
 verified promotion job.
+Both promotion triggers verify the signed host evidence and its binding to
+the smoke results in the approved record; missing, untrusted or mismatched
+host evidence blocks upload.
 
 The central curated pointer for `kandev-plugin-oidc` must bind the approved
 release tag and archive SHA-256 in a maintainer-reviewed change tied to the

@@ -115,16 +115,17 @@ statements so that the new requirements are the only authoritative source.
 - Before publication, complete sign-in and verify callback URI and label
   on a stamped v2 host using the candidate archive. The stamped pre-v2 host
   must reject it with the version-gate reason and never activate it.
-  Verify both inputs against independent release evidence before executing
-  either. Produce `PRE_V2_HOST_RECEIPT` from the supported signed Stable
-  release and its verified runtime asset; produce `V2_HOST_RECEIPT` from
-  the intended signed Stable release or protected staged release build.
-  Record release ref, commit, workflow or asset identity, asset SHA-256,
-  extracted executable SHA-256 and expected raw launcher stamp. Follow the
-  tag and checksum steps in `docs/public/release-process.md`. Receipts come
-  from independently retrieved and verified artifacts, not from the smoke
-  executable paths. Require a correctly stamped but unbound binary to fail
-  before execution; retain the genuine `vX.Y.Z` in evidence.
+  Own `scripts/verify-sso-smoke-hosts.mjs`. It verifies a release-team
+  signed manifest using a pinned trusted key, resolves the exact GitHub
+  release assets or protected workflow run/artifact and verifies their
+  source identity, archive checksums, extracted executable digests and
+  expected launcher stamps as specified in the deployment design.
+  Require both archives and extracted binaries to pass byte verification
+  before launching either. The verifier extracts to private staging and
+  writes `v2/kandev`, `pre-v2/kandev` and `host-evidence.json` there.
+  Smoke uses those files and records their genuine raw `vX.Y.Z` stamps.
+  Reject an unbound correctly stamped executable, wrong asset/run ID,
+  archive or executable mismatch, or invalid signature before launch.
 - Smoke that same candidate against a dedicated Authentik application before
   any public release or registry entry. Record the archive SHA-256, staged
   artifact ID, plugin commit, both host provenance receipts, observed
@@ -309,32 +310,16 @@ python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node --test plugin-registry/*.test.mjs
 : "${OIDC_ARCHIVE:?Absolute path to the verified official plugin archive}"
-: "${V2_KANDEV:?Absolute path to the stamped v2 host executable}"
-: "${PRE_V2_KANDEV:?Absolute path to a stamped pre-v2 Kandev executable}"
-export OIDC_ARCHIVE V2_KANDEV PRE_V2_KANDEV
+: "${SSO_HOST_MANIFEST:?Path to the release-team signed smoke-host manifest}"
 : "${TMPDIR:?Set TMPDIR to the verified cache-drive temp directory}"
+stage=$(mktemp -d "$TMPDIR/sso-smoke.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+node scripts/verify-sso-smoke-hosts.mjs --manifest "$SSO_HOST_MANIFEST" --output "$stage"
+export OIDC_ARCHIVE V2_KANDEV="$stage/v2/kandev" PRE_V2_KANDEV="$stage/pre-v2/kandev"
+cat "$stage/host-evidence.json"
 sha256sum "$OIDC_ARCHIVE" "$V2_KANDEV" "$PRE_V2_KANDEV"
-: "${V2_HOST_RECEIPT:?Path to independently verified v2 release-build receipt}"
-: "${PRE_V2_HOST_RECEIPT:?Path to independently verified pre-v2 Stable receipt}"
-verify_host() {
-  local host=$1 receipt=$2 digest stamp
-  digest=$(sha256sum < "$host")
-  digest=${digest%% *}
-  jq -e --arg digest "$digest" '.executable_sha256 == $digest' "$receipt" >/dev/null
-  stamp=$("$host" --version --json)
-  jq -e --slurpfile receipt "$receipt" 'select(
-    (.version | test("^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")) and
-    (.commit | test("^[0-9a-f]{7,40}$")) and
-    (.build_time | type == "string" and length > 0 and . != "unknown") and
-    .version == $receipt[0].version and .commit == $receipt[0].commit and
-    .build_time == $receipt[0].build_time
-  )' <<< "$stamp"
-}
-verify_host "$V2_KANDEV" "$V2_HOST_RECEIPT"
-verify_host "$PRE_V2_KANDEV" "$PRE_V2_HOST_RECEIPT"
 (cd apps && pnpm install --frozen-lockfile)
-report=$(mktemp "$TMPDIR/sso-official.XXXXXX.json")
-trap 'rm -f "$report"' EXIT
+report="$stage/playwright.json"
 export KANDEV_E2E_SSO_OFFICIAL_PACKAGE=1 PLAYWRIGHT_JSON_OUTPUT_FILE="$report"
 (cd apps/web && pnpm e2e:run --host --project sso-official-package -- --reporter=json)
 jq -e '
