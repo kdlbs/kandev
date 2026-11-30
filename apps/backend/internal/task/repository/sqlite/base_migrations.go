@@ -808,6 +808,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if _, err := r.db.ExecContext(ctx, kubernetesEnvironmentSchemaDDL); err != nil {
 		return fmt.Errorf("create Kubernetes environment inventory: %w", err)
 	}
+	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
+		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
+	}
 
 	return nil
 }

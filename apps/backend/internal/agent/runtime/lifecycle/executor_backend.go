@@ -268,6 +268,7 @@ const (
 	MetadataKeyKubernetesMainContainer         = "kubernetes_main_container"
 	MetadataKeyKubernetesPlatform              = "kubernetes_platform"
 	MetadataKeyKubernetesRuntimeWorkspaceMode  = "kubernetes_workspace_mode"
+	MetadataKeyKubernetesStorageLayout         = "kubernetes_storage_layout"
 	MetadataKeyKubernetesPVCName               = "kubernetes_pvc_name"
 	MetadataKeyKubernetesPVCUID                = "kubernetes_pvc_uid"
 	MetadataKeyKubernetesPVCCreated            = "kubernetes_pvc_created"
@@ -424,6 +425,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -538,6 +540,7 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,

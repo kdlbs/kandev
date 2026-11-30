@@ -1,0 +1,232 @@
+---
+status: draft
+system: executors
+requirements:
+  - REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001
+  - REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002
+  - REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003
+  - REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-004
+---
+
+# Remote Agent Credentials and Storage System Design
+
+## Purpose and boundaries
+
+The `executors` system owns remote storage planes, per-session state-layout
+pinning, executor-profile `auth_mode`, the Remote Credentials settings UI, and
+the `agentctl` loopback proxy / backend LLM credential broker.
+
+Per-agent `AgentStateSpec` declarations, CLI config overlays, and copy-flow
+boundaries live in
+[agent durable state contract](../../agents/system-design/agent-durable-state-contract.md).
+Kubernetes `split-v1` PVC mechanics live in
+[kubernetes-task-pod.md](kubernetes-task-pod.md). Existing `remote_auth_secrets`
+resume handling extends [resume-remote-auth.md](resume-remote-auth.md), and
+header containment reuses
+[proxy-control-credential-containment.md](proxy-control-credential-containment.md).
+
+## Requirement mapping
+
+| Requirement | Design section |
+| --- | --- |
+| `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001` | [Four-plane storage and session pinning](#four-plane-storage-and-session-pinning), [Persistence and garbage collection](#persistence-and-garbage-collection) |
+| `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002` | [Auth mode, binding scope, and migration](#auth-mode-binding-scope-and-migration), [Remote Credentials settings UI](#remote-credentials-settings-ui) |
+| `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003` | [Offline-capable loopback proxy (`llm_proxy.v1`)](#offline-capable-loopback-proxy-llm_proxyv1), [Failure and recovery](#failure-and-recovery), [Security and data classification](#security-and-data-classification), [Observability and capacity bounds](#observability-and-capacity-bounds) |
+| `REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-004` | [Sanctioned enterprise token minting](#sanctioned-enterprise-token-minting) |
+
+## Components and responsibilities
+
+- **Lifecycle storage & session pinning (`internal/agent/runtime/lifecycle/`):**
+  Persists per-session `state_layout`, resolves `AgentStateSpec` against
+  executor storage capability, and builds per-session env/mounts for Kubernetes,
+  Docker, Remote Docker, Sprites, and SSH.
+- **Executor profile auth policy (`internal/agent/runtime/lifecycle/`,
+  `internal/executors/`, `internal/agent/remoteauth/`):** Stores and migrates
+  `auth_mode` (`managed` | `executor`), isolates managed Git `GH_TOKEN` from
+  `copilot-acp`, and updates remote-auth admission.
+- **Admin-only secret-use handles (`internal/secrets/`):** Extends `ScopeGlobal`
+  and `ScopeWorkspace` bindings with handle references usable by the backend
+  broker under Mechanism A without granting raw secret reveal to workspace
+  members.
+- **Remote Credentials UI (`apps/web/components/settings/profile-edit/`):**
+  Adds the `auth_mode` selector and responsive desktop/mobile state handling to
+  `RemoteCredentialsCard`, profile serialization, and all 7 locale bundles plus
+  `pseudo`.
+- **`agentctl` loopback proxy (`apps/backend/internal/agentctl/`):**
+  Advertises `llm_proxy.v1`, binds `127.0.0.1:0` (or `0600` UDS where
+  supported), validates 32-byte per-process nonces, strips inbound auth headers,
+  and routes outbound traffic via Mode A1/A1-static direct HTTPS egress or
+  opt-in Mode A2 control-channel hairpin.
+- **Backend LLM credential broker (`internal/agent/llmproxy/`):** Authorizes
+  requests against canonical `TaskSessionState` and `credential_generation`,
+  owns the server-defined upstream route table, pushes/rotates RAM credentials
+  over the control channel, hosts Mode A2 stream termination, and runs
+  serialized enterprise token minting/refresh coordinators.
+
+## Four-plane storage and session pinning
+
+| Plane | Durable? | Visible to `/workspace` & companions? | K8s `split-v1` | K8s legacy / `existing_claim` | Docker / Remote Docker | Sprites | SSH (`managed`) | SSH (`executor`) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Workspace** | Yes | Yes | PVC `subPath: workspace` -> `/workspace` | PVC root -> `/workspace` | Bind/volume -> `/workspace` | `/workspace` | `<workdir_root>/<task>` | `<workdir_root>/<task>` |
+| **Runtime / Cache** | No | No | `emptyDir` -> `/opt/kandev` | `/opt/kandev` | Container FS / cache vol | `/opt/kandev` | `~/.kandev/bin` | `~/.kandev/bin` |
+| **Durable State** | Yes | No | PVC `subPath: state` -> `/var/lib/kandev` | Unavailable | State volume/dir -> `/var/lib/kandev` | `/var/lib/kandev` | `~/.kandev/state/<task>/<hash>` | Remote `$HOME` (untouched) |
+| **Ephemeral Auth** | No | No | RAM `emptyDir` -> `/run/kandev` | `/run/kandev` | Tmpfs / RAM env | `/dev/shm/kandev` / RAM | RAM env / tmpfs | Remote `$HOME` (untouched) |
+
+- **Session hash:** `<hash> = hex(sha256(SessionID)[:16])`, stable across
+  Stop/Resume, idle parking wakeup, and Pod/container replacement.
+- **Per-session pinning:** `state_layout` is recorded on the session row at
+  first native creation (`legacy_home`, `legacy_docker_host_dir`,
+  `ephemeral_home_only`, or `durable_state_v1`). Existing sessions keep their
+  recorded layout until termination so native conversation IDs in remote
+  `$HOME` or `~/.kandev/agent-sessions/<instance_id>` are never stranded.
+
+## Auth mode, binding scope, and migration
+
+- **Storage:** `auth_mode` (`managed` | `executor`) lives on the executor
+  profile config (`config.auth_mode`). Provider bindings remain on agent
+  profiles and executor profiles (`remote_credentials`, `remote_auth_secrets`),
+  keeping `OriginAgentProfile` > `OriginExecutorProfile` precedence from
+  [executor-profile-env-precedence-01.md](executor-profile-env-precedence-01.md).
+- **Defaults & migration:**
+  - Newly created `k8s`, `local_docker`, `remote_docker`, `sprites`: default
+    `managed`.
+  - Newly created `ssh`: explicit choice defaulting to `executor` unless the
+    user selects a managed method.
+  - Existing profiles without `auth_mode`: resolve to `managed` whenever
+    `remote_credentials`, `remote_auth_secrets`, or profile-scoped agent auth
+    env vars are present; otherwise `ssh` resolves to `executor` and other
+    remote executors resolve to `managed`.
+- **Scopes (`internal/secrets/models.go`):** `global` (`ScopeGlobal`, per-user)
+  and `workspace` (`ScopeWorkspace`, workspace-shared); `org` deferred until
+  multi-tenancy ships. Admin-only secret-use handles withhold raw reveal under
+  Mode A2. Only admins may register custom proxy gateway URLs.
+- **Subprocess isolation in `executor` mode:** Skip `UploadCredentialFiles`,
+  skip auth `SetupScript`, skip `$HOME` relocation, omit provider auth env vars,
+  strip managed Git `GH_TOKEN` from `copilot-acp`'s environment, and skip local
+  Antigravity `GEMINI_API_KEY`/`GOOGLE_CLOUD_*` stripping.
+
+## Remote Credentials settings UI
+
+`RemoteCredentialsCard`
+(`apps/web/components/settings/profile-edit/remote-credentials-card.tsx`) adds a
+profile-level **Authentication mode** control above the credential accordion:
+
+- **Desktop:** Segmented radio group (`Kandev managed` / `Use remote host
+  credentials`) inside the card header/top section. Switching to `executor`
+  hides agent credential upload/secret rows, retains Git identity controls if
+  applicable, and shows a concise status notice explaining that remote host
+  logins and dotfiles will be reused untouched.
+- **Mobile (`mobile-parity`):** Stacked full-width radio cards (minimum 44px
+  touch target height) with concise 1-line descriptions, avoiding horizontal
+  squeezing or overflow.
+- **Dirty tracking & save:** `hasRemoteCredentialsChanges`,
+  `serialize-executor-config.ts`, `build-create-profile-config.ts`, and
+  `executor-profile-baselines.ts` track `auth_mode` cleanly alongside existing
+  fields. All new strings go into `apps/web/src/locales/{en,ja,ko,pt-pt,zh-cn,zh-hk,zh-tw}/executors.json`
+  plus regenerated `pseudo` with zero em-dashes.
+
+## Offline-capable loopback proxy (`llm_proxy.v1`)
+
+1. **Capability handshake:** Backend checks `llm_proxy.v1` in `agentctl`'s
+   advertised capabilities. If Mechanism A is required and `llm_proxy.v1` is
+   missing, launch fails closed with upgrade guidance.
+2. **Two-hop auth:**
+   - **Hop 1 (Agent -> `agentctl`):** `agentctl` binds `127.0.0.1:0` (or `0600`
+     Unix socket where supported), generates a 32-byte random per-process
+     nonce, and injects `baseUrl = http://127.0.0.1:<port>/<route>` plus the
+     nonce via the agent's `ProxyAdapterSpec`. Valid for the subprocess
+     lifetime; never expires on backend restart.
+   - **Hop 2 (`agentctl` -> Backend Broker):** Uses the authenticated control
+     channel + `(session_id, execution_id, harness_generation)`. Broker checks
+     canonical `TaskSessionState` (`STARTING` | `RUNNING` | `WAITING_FOR_INPUT`),
+     `task.archived_at == nil`, and matching `credential_generation`. Resuming
+     a terminal session transitions to `STARTING` under the resume lock before
+     issuing credentials.
+3. **Delivery modes (direct egress primary, hairpin opt-in):**
+   - **Mode A1 (Primary — Minted Short-Lived Token):** Backend pushes
+     short-lived upstream tokens into `agentctl` RAM and proactively refreshes
+     before expiry. `agentctl` egresses directly over HTTPS.
+   - **Mode A1-static (Primary default for static API keys):** Backend pushes
+     the static API key over the authenticated control channel into `agentctl`
+     RAM only (never on disk, PVC, Pod spec, ConfigMap, or agent env).
+     `agentctl` egresses directly over HTTPS to the server-defined upstream,
+     keeping active turns running offline during Kandev host restarts or
+     maintenance while `agentctl` buffers turn events in `delivery.bbolt`. On
+     reconnect, Kandev can hot-rotate or revoke the RAM credential immediately.
+   - **Mode A2 (Explicit Opt-In — Control-Channel Hairpin):** Enabled when
+     policy forbids upstream keys in sandbox RAM (e.g., admin-bound workspace
+     secrets with raw reveal withheld, or air-gapped sandboxes). `agentctl`
+     forwards HTTP/SSE/WS requests over the authenticated control channel;
+     backend attaches the upstream key and streams to the server-defined
+     upstream.
+4. **Routing & header containment:** Server owns the immutable route map
+   (`/openai`, `/anthropic`, `/gemini`, `/gateway/<admin-id>`). `agentctl`
+   validates the local nonce, strips inbound `Authorization`, `x-api-key`, and
+   `x-goog-api-key`, and never follows cross-host redirects automatically.
+
+## Sanctioned enterprise token minting
+
+- **AWS Bedrock STS:** Backend assumes configured IAM role with session-scoped
+  tags/policy and pushes temporary STS credentials into `agentctl` RAM (Mode A1).
+- **GCP Vertex OIDC / Workload Identity:** Backend mints short-lived OAuth2
+  access tokens scoped to Vertex AI and pushes them into `agentctl` RAM (Mode A1).
+- **Enterprise LLM gateways (LiteLLM / Portkey / Azure OpenAI):** Backend mints
+  or leases per-session virtual keys/tokens with session TTL and budget caps
+  (Mode A1).
+- **Serialized refresh coordinator:** Single-flight per-binding mutex/DB lease
+  on the backend serializes rotating refresh tokens (such as GitHub Copilot
+  user-to-server 8h tokens) so concurrent sandboxes never invalidate each
+  other. Non-session consumers (`costs/subscription-usage`, utility probes)
+  read from this same broker layer.
+
+## Failure and recovery
+
+| Condition | Behavior |
+| --- | --- |
+| Binding revoked, deleted, or upstream token expired | Broker returns structured `401` (`auth_required`), routed through `session-authentication-recovery.md` without clearing native conversation ID or falling back to ambient/host credentials. |
+| Kandev host restarts or enters maintenance during active turn | Hop 1 nonce stays valid (no `401`). Mode A1 continues until token TTL; Mode A1-static continues uninterrupted over direct HTTPS while buffering events in `delivery.bbolt`, reconciling on reconnect. Mode A2 streams terminate as a retryable `503`/transport error (never `401`), preserving native conversation state. |
+| Legacy `agentctl` lacks `llm_proxy.v1` | Fail closed with upgrade guidance when Mechanism A is required; never write raw keys to disk. |
+| `executor` mode on unauthenticated remote host | Provider returns its normal auth error; Kandev never copies host credentials. |
+| No durable state plane (`existing_claim`, legacy PVC, `empty_dir`) | Remains `ephemeral_home_only`; Pod replacement surfaces `native_state_missing` + `continue_from_history`. |
+| Non-admin profile supplies custom upstream URL | Rejected at save and launch (`PROVIDER_MISCONFIGURED` / forbidden). |
+
+## Persistence and garbage collection
+
+- **Session deletion:** Delete `/var/lib/kandev/sessions/<hash>` immediately if
+  compute is reachable; otherwise `agentctl` sweeps any `<hash>` directory not
+  present in the backend's authoritative live session set on next compute
+  start/reconcile.
+- **Idle runtime parking:** Preserves `/var/lib/kandev/sessions/<hash>` and
+  reattaches with a fresh local nonce on wakeup.
+- **Task archive/delete:** Terminal task cleanup deletes the managed PVC
+  (Kubernetes), Docker state dir (preserving destructive-stop semantics while
+  keeping ordinary Stop non-destructive), or Sprite/SSH task state directory.
+
+## Security and data classification
+
+- **Tier 0 (Master Credentials):** Stored only in `internal/secrets`; never
+  persisted to sandboxes. Strictly absent from sandbox RAM under Mode A2.
+- **Tier 1 (Ephemeral Runtime Auth):** Local proxy nonces, Mode A1 short-lived
+  upstream tokens (exfiltratable within short TTL by same-UID processes),
+  Mode A1-static RAM-held static keys (off disk and out of agent env, but
+  readable via same-UID `agentctl` memory inspection), Mechanism B env keys,
+  Mechanism C `/run/kandev` tmpfs files. Destroyed on exit/stop/revoke.
+- **Tier 2 (Sensitive Durable Session State):** Rollouts, transcripts, SQLite
+  indexes, `delivery.bbolt`, MCP configs, and `PortableConfig` bundles stored
+  at `/var/lib/kandev/sessions/<hash>` (`0700`/`0600`), outside `/workspace`.
+
+## Observability and capacity bounds
+
+- **Bounds (Mode A2 hairpin and proxy):** Per-session concurrent stream limit,
+  bounded header/request-body sizes, unbuffered SSE flush, explicit
+  dial/header/idle timeouts, and context cancellation on session stop.
+- **Metrics (`docs/agent-observability.md`):** Bounded-label counters/gauges
+  `agent_auth_broker_requests_total{provider,delivery,outcome}`,
+  `agent_proxy_active_streams{provider}`, and
+  `agent_proxy_stream_bytes_total{provider,direction}` (never include session
+  IDs, secret IDs, URLs, or error text in metric labels).
+
+## Related decisions
+
+- [Cross-executor agent storage, auth modes, and offline-capable LLM proxy](../../../decisions/2026-11-30-agent-remote-credential-architecture.md)
+- [Split managed PVC storage layout](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md)

@@ -20,8 +20,16 @@ const (
 	RuntimeMountPath       = "/opt/kandev"
 	AuthMountPath          = "/run/kandev"
 	WorkspaceMountPath     = "/workspace"
+	StateMountPath         = "/var/lib/kandev"
 	AgentctlContainerPort  = "kandev-agentctl"
 	podTemplateFieldPrefix = "config.pod_template_yaml"
+)
+
+const (
+	WorkspaceContentSubPath  = "workspace"
+	StateContentSubPath      = "state"
+	StorageInitContainerName = "kandev-storage-init"
+	StorageInitMountPath     = "/var/lib/kandev-init"
 )
 
 var reservedLabelKeys = map[string]bool{
@@ -154,6 +162,9 @@ func validateTemplateContainers(spec *corev1.PodSpec, mainContainer string) erro
 		if names[container.Name] {
 			return fieldError(podTemplateFieldPrefix+path+".name", "duplicates a container name")
 		}
+		if isReservedContainerName(container.Name) {
+			return reservedField(path + ".name")
+		}
 		names[container.Name] = true
 		if container.Image == "" {
 			return fieldError(podTemplateFieldPrefix+path+".image", "is required")
@@ -168,7 +179,7 @@ func validateTemplateContainers(spec *corev1.PodSpec, mainContainer string) erro
 			}
 		}
 		if container.Name != mainContainer {
-			checked, _, err := companionWithoutWorkspaceGrant(container)
+			checked, _, err := companionWithoutWorkspaceGrant(container, false)
 			if err != nil {
 				return fieldError(podTemplateFieldPrefix+path+".volumeMounts", err.Error())
 			}
@@ -234,6 +245,9 @@ func isReservedEnvironmentKey(name string) bool {
 func validateAuxiliaryContainers(spec *corev1.PodSpec) error {
 	for i := range spec.InitContainers {
 		path := fmt.Sprintf(".template.spec.initContainers[%d]", i)
+		if isReservedContainerName(spec.InitContainers[i].Name) {
+			return reservedField(path + ".name")
+		}
 		if err := validateContainerReservedFields(&spec.InitContainers[i], path); err != nil {
 			return err
 		}
@@ -241,6 +255,9 @@ func validateAuxiliaryContainers(spec *corev1.PodSpec) error {
 	for i := range spec.EphemeralContainers {
 		path := fmt.Sprintf(".template.spec.ephemeralContainers[%d]", i)
 		container := corev1.Container(spec.EphemeralContainers[i].EphemeralContainerCommon)
+		if isReservedContainerName(container.Name) {
+			return reservedField(path + ".name")
+		}
 		if err := validateContainerReservedFields(&container, path); err != nil {
 			return err
 		}
@@ -287,11 +304,16 @@ func isReservedVolumeName(name string) bool {
 	return name == RuntimeVolumeName || name == AuthVolumeName || name == WorkspaceVolumeName
 }
 
+func isReservedContainerName(name string) bool {
+	return name == StorageInitContainerName
+}
+
 func isReservedMountPath(path string) bool {
 	cleaned := pathpkg.Clean(path)
 	return isPathAtOrBelow(cleaned, RuntimeMountPath) ||
 		isPathAtOrBelow(cleaned, AuthMountPath) ||
-		isPathAtOrBelow(cleaned, WorkspaceMountPath)
+		isPathAtOrBelow(cleaned, WorkspaceMountPath) ||
+		isPathAtOrBelow(cleaned, StateMountPath)
 }
 
 func isPathAtOrBelow(candidate, root string) bool {

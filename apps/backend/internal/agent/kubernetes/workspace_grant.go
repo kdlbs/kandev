@@ -31,13 +31,24 @@ func validateWorkspaceClaimAliases(volumes, desired []corev1.Volume) error {
 
 // companionWithoutWorkspaceGrant validates and removes the one permitted grant
 // from a copy, leaving all other fields subject to the reserved-field checks.
-func companionWithoutWorkspaceGrant(container *corev1.Container) (*corev1.Container, *corev1.VolumeMount, error) {
+// The authored template carries no subPath; composition and admission may add
+// the split-v1 workspace subPath to that grant.
+func companionWithoutWorkspaceGrant(
+	container *corev1.Container,
+	allowComposedSubPath bool,
+) (*corev1.Container, *corev1.VolumeMount, error) {
 	copy := container.DeepCopy()
 	copy.VolumeMounts = nil
 	var grant *corev1.VolumeMount
 	for _, mount := range container.VolumeMounts {
 		if mount.Name == WorkspaceVolumeName {
-			allowed := corev1.VolumeMount{Name: WorkspaceVolumeName, MountPath: WorkspaceMountPath, ReadOnly: mount.ReadOnly}
+			if mount.SubPath != "" && (!allowComposedSubPath || mount.SubPath != WorkspaceContentSubPath) {
+				return nil, nil, errors.New("workspace grant must be one direct RO/RW mount at /workspace")
+			}
+			allowed := corev1.VolumeMount{
+				Name: WorkspaceVolumeName, MountPath: WorkspaceMountPath,
+				SubPath: mount.SubPath, ReadOnly: mount.ReadOnly,
+			}
 			if grant != nil || !reflect.DeepEqual(mount, allowed) {
 				return nil, nil, errors.New("workspace grant must be one direct RO/RW mount at /workspace")
 			}
@@ -68,14 +79,14 @@ func validateAdmittedWorkspaceGrants(admitted, desired *corev1.Pod, mainContaine
 		if container.Name == mainContainer {
 			continue
 		}
-		_, grant, err := companionWithoutWorkspaceGrant(container)
+		_, grant, err := companionWithoutWorkspaceGrant(container, true)
 		if err != nil {
 			return err
 		}
 		requested := admittedContainerByName(desired.Spec.Containers, container.Name)
 		var expected *corev1.VolumeMount
 		if requested != nil {
-			_, expected, err = companionWithoutWorkspaceGrant(requested)
+			_, expected, err = companionWithoutWorkspaceGrant(requested, true)
 			if err != nil {
 				return err
 			}
@@ -89,7 +100,7 @@ func validateAdmittedWorkspaceGrants(admitted, desired *corev1.Pod, mainContaine
 		if container.Name == mainContainer {
 			continue
 		}
-		_, grant, err := companionWithoutWorkspaceGrant(container)
+		_, grant, err := companionWithoutWorkspaceGrant(container, true)
 		if err != nil {
 			return err
 		}

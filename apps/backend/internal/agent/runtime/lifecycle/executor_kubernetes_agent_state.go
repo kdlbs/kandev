@@ -1,0 +1,310 @@
+package lifecycle
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	goruntime "runtime"
+	"strings"
+
+	"go.uber.org/zap"
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/kandev/kandev/internal/agent/agents"
+	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
+	pkgagent "github.com/kandev/kandev/pkg/agent"
+)
+
+const kubernetesDurableStateSessionsRoot = "/var/lib/kandev/sessions"
+
+type kubernetesAgentStatePlan struct {
+	Spec     *agents.AgentStateSpec
+	Dir      string
+	Delivery string
+}
+
+// kubernetesResolveAgentState decides whether this session may place its
+// native agent state on the durable split-v1 mount. Every unqualified
+// condition falls back to ephemeral home storage.
+func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentStatePlan, bool) {
+	if req == nil || req.AgentConfig == nil || req.SessionID == "" || req.Env == nil {
+		return kubernetesAgentStatePlan{}, false
+	}
+	if getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout) != string(kubeexecutor.StorageLayoutSplitV1) {
+		return kubernetesAgentStatePlan{}, false
+	}
+	spec := agents.StateSpecFor(req.AgentConfig)
+	if spec == nil || spec.StateSubdir == "" || spec.StateEnvVar == "" {
+		return kubernetesAgentStatePlan{}, false
+	}
+	if !kubernetesAgentStateEligible(req, spec) {
+		return kubernetesAgentStatePlan{}, false
+	}
+	dir := path.Join(
+		kubernetesDurableStateSessionsRoot,
+		kubernetesSessionIDHash(req.SessionID),
+		spec.StateSubdir,
+	)
+	if override := strings.TrimSpace(req.Env[spec.StateEnvVar]); override != "" && path.Clean(override) != dir {
+		return kubernetesAgentStatePlan{}, false
+	}
+	if _, configured := kubernetesPinnedTemplateEnv(req.Metadata, spec.StateEnvVar); configured {
+		return kubernetesAgentStatePlan{}, false
+	}
+	delivery, ok := kubernetesAgentCredentialDelivery(req)
+	if !ok || !spec.DurableSafe(delivery) {
+		return kubernetesAgentStatePlan{}, false
+	}
+	return kubernetesAgentStatePlan{Spec: spec, Dir: dir, Delivery: delivery}, true
+}
+
+func kubernetesAgentStateEligible(
+	req *ExecutorCreateRequest,
+	spec *agents.AgentStateSpec,
+) bool {
+	return kubernetesAgentRunsACP(req) &&
+		kubernetesAgentStateRuntimeQualified(req, spec) &&
+		!kubernetesAgentHasBinaryOverride(req, spec) &&
+		!kubernetesAgentUsesFileCredential(req)
+}
+
+func kubernetesAgentRunsACP(req *ExecutorCreateRequest) bool {
+	if req.IsPassthrough {
+		return false
+	}
+	if req.Protocol != "" {
+		return req.Protocol == string(pkgagent.ProtocolACP)
+	}
+	agentRuntime := req.AgentConfig.Runtime()
+	return agentRuntime != nil && agentRuntime.Protocol == pkgagent.ProtocolACP
+}
+
+func kubernetesAgentStateRuntimeQualified(
+	req *ExecutorCreateRequest,
+	spec *agents.AgentStateSpec,
+) bool {
+	if spec.RuntimePackage == "" || spec.QualifiedRuntimeVersion == "" {
+		return true
+	}
+	managed, ok := req.AgentConfig.(agents.ManagedNPMRuntimeAgent)
+	if !ok {
+		return false
+	}
+	runtimeSpec := managed.ManagedNPMRuntime()
+	if runtimeSpec.Package != spec.RuntimePackage {
+		return false
+	}
+	command := req.AgentConfig.BuildCommand(agents.CommandOptions{
+		ManagedRuntimeVersion: req.ManagedRuntimeVersion,
+	})
+	invocation, ok := runtimeSpec.MatchRuntimeCommand(command.Args())
+	if !ok {
+		return false
+	}
+	return invocation.PackageSpec == runtimeSpec.PackageSpec(spec.QualifiedRuntimeVersion)
+}
+
+func kubernetesAgentHasBinaryOverride(
+	req *ExecutorCreateRequest,
+	spec *agents.AgentStateSpec,
+) bool {
+	if spec.BinaryOverrideEnvVar == "" {
+		return false
+	}
+	if value := strings.TrimSpace(req.Env[spec.BinaryOverrideEnvVar]); value != "" {
+		return true
+	}
+	_, configured := kubernetesPinnedTemplateEnv(req.Metadata, spec.BinaryOverrideEnvVar)
+	return configured
+}
+
+func kubernetesAgentUsesFileCredential(req *ExecutorCreateRequest) bool {
+	catalog := remoteauth.BuildCatalogForHost(
+		[]agents.Agent{req.AgentConfig}, goruntime.GOOS, mustUserHome(),
+	)
+	methods, err := kubernetesSelectedCredentialMethods(req.Metadata, catalog)
+	if err != nil {
+		return true
+	}
+	return len(methods) > 0
+}
+
+// kubernetesPinnedTemplateEnv reads a main-container environment variable from
+// the recorded workload snapshot. It distinguishes a template-authored value
+// from the generated session environment so state resolution stays idempotent.
+func kubernetesPinnedTemplateEnv(metadata map[string]interface{}, name string) (string, bool) {
+	template, mainContainer := kubernetesPinnedPodTemplate(metadata)
+	if template == nil {
+		return "", false
+	}
+	for _, container := range template.Template.Spec.Containers {
+		if container.Name != mainContainer {
+			continue
+		}
+		var value string
+		configured := false
+		for _, env := range container.Env {
+			if env.Name != name {
+				continue
+			}
+			if env.ValueFrom != nil {
+				value = ""
+				configured = true
+				continue
+			}
+			value = strings.TrimSpace(env.Value)
+			configured = value != ""
+		}
+		return value, configured
+	}
+	return "", false
+}
+
+func kubernetesPinnedPodTemplate(
+	metadata map[string]interface{},
+) (*corev1.PodTemplate, string) {
+	if template, mainContainer, ok := kubernetesSnapshotPodTemplate(metadata); ok {
+		return template, mainContainer
+	}
+	mainContainer := getMetadataString(metadata, MetadataKeyKubernetesProfileMainContainer)
+	if mainContainer == "" {
+		mainContainer = getMetadataString(metadata, MetadataKeyKubernetesMainContainer)
+	}
+	if mainContainer == "" {
+		mainContainer = kubeexecutor.DefaultMainContainerName
+	}
+	raw := getMetadataString(metadata, MetadataKeyKubernetesPodTemplateYAML)
+	if raw == "" {
+		return nil, mainContainer
+	}
+	template, err := kubeexecutor.ParsePodTemplate(raw)
+	if err != nil {
+		return nil, mainContainer
+	}
+	return template, mainContainer
+}
+
+func kubernetesSnapshotPodTemplate(
+	metadata map[string]interface{},
+) (*corev1.PodTemplate, string, bool) {
+	raw := getMetadataString(metadata, MetadataKeyKubernetesProfileSnapshot)
+	if raw == "" {
+		return nil, "", false
+	}
+	var profile kubeexecutor.ProfileConfig
+	if err := json.Unmarshal([]byte(raw), &profile); err != nil || profile.PodTemplateYAML == "" {
+		return nil, "", false
+	}
+	template, err := kubeexecutor.ParsePodTemplate(profile.PodTemplateYAML)
+	if err != nil {
+		return nil, "", false
+	}
+	if profile.MainContainer == "" {
+		profile.MainContainer = kubeexecutor.DefaultMainContainerName
+	}
+	return template, profile.MainContainer, true
+}
+
+func kubernetesAgentCredentialDelivery(req *ExecutorCreateRequest) (string, bool) {
+	if req.ProviderGatewayAuth != nil {
+		return agents.StateDeliveryGateway, true
+	}
+	for _, key := range []string{"OPENAI_API_KEY", "CODEX_API_KEY"} {
+		if strings.TrimSpace(req.Env[key]) != "" {
+			return agents.StateDeliveryAPIKey, true
+		}
+	}
+	return "", false
+}
+
+func kubernetesSessionIDHash(sessionID string) string {
+	sum := sha256.Sum256([]byte(sessionID))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (r *KubernetesExecutor) logKubernetesAgentState(req *ExecutorCreateRequest) {
+	if r == nil || r.logger == nil || req == nil {
+		return
+	}
+	agentID := ""
+	delivery := ""
+	policy := agents.StatePolicyEphemeralHomeOnly
+	if req.AgentConfig != nil {
+		agentID = req.AgentConfig.ID()
+	}
+	if plan, ok := kubernetesResolveAgentState(req); ok {
+		policy = agents.StatePolicyDurableStateRoot
+		delivery = plan.Delivery
+	}
+	r.logger.Debug("resolved Kubernetes agent state policy",
+		zap.String("agent_id", agentID),
+		zap.String("session_id", req.SessionID),
+		zap.String("state_policy", string(policy)),
+		zap.String("credential_delivery", delivery),
+	)
+}
+
+type kubernetesAgentStateFiles interface {
+	WriteFile(context.Context, string, []byte, os.FileMode) error
+	ReadFile(context.Context, string) ([]byte, error)
+}
+
+// materializeKubernetesAgentStateConfig merges the qualified credential-store
+// setting into the portable agent configuration, or into the retained file on
+// a replacement Pod. The overlay runs after portable-config upload so a fresh
+// host copy cannot discard the ephemeral store setting.
+func (r *KubernetesExecutor) materializeKubernetesAgentStateConfig(
+	ctx context.Context,
+	uploader kubernetesAgentStateFiles,
+	req *ExecutorCreateRequest,
+	home string,
+) error {
+	plan, ok := kubernetesResolveAgentState(req)
+	if !ok || plan.Spec.StateConfigRelPath == "" || plan.Spec.EphemeralStoreConfig == nil {
+		return nil
+	}
+	relative := path.Join(plan.Spec.StateSubdir, plan.Spec.StateConfigRelPath)
+	source := path.Join(home, "."+relative)
+	destination := path.Join(plan.Dir, plan.Spec.StateConfigRelPath)
+	existing, err := readKubernetesAgentStateConfig(ctx, uploader, source, destination)
+	if err != nil {
+		return fmt.Errorf("kubernetes lifecycle: read agent durable state config: %w", err)
+	}
+	merged, err := plan.Spec.EphemeralStoreConfig(existing)
+	if err != nil {
+		return fmt.Errorf("kubernetes lifecycle: merge agent durable state config: %w", err)
+	}
+	if err := uploader.WriteFile(ctx, destination, merged, 0o600); err != nil {
+		return fmt.Errorf("kubernetes lifecycle: write agent durable state config: %w", err)
+	}
+	return nil
+}
+
+func readKubernetesAgentStateConfig(
+	ctx context.Context,
+	uploader kubernetesAgentStateFiles,
+	source, destination string,
+) ([]byte, error) {
+	data, err := uploader.ReadFile(ctx, source)
+	if err == nil {
+		return data, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	data, err = uploader.ReadFile(ctx, destination)
+	if err == nil {
+		return data, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return nil, err
+}

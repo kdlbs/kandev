@@ -30,6 +30,8 @@ server or copying a sibling's execution identity.
 | --- | --- |
 | `REQ-EXECUTORS-KUBERNETES-TASK-POD-001` | Durable ownership, attach/recovery, cleanup, and projection below |
 | `AC-EXECUTORS-KUBERNETES-TASK-POD-001.11` | Session cache storage |
+| `AC-EXECUTORS-KUBERNETES-TASK-POD-001.12` | Durable state storage (`split-v1`) |
+| `AC-EXECUTORS-KUBERNETES-TASK-POD-001.13` | Durable state storage (`split-v1`) |
 
 ## Durable ownership
 
@@ -154,8 +156,57 @@ use. Because `kandev-runtime` already exists in retained pods, new sessions in
 an existing task pod use the disk cache without recreating the pod. Caches that
 earlier sessions wrote into their tmpfs homes are not migrated or deleted; pod
 recreation or task cleanup reclaims them. HOME, auth files, CLI configuration
-and conversation state stay in the memory-backed session home. Legacy
+and conversation state stay in the memory-backed session home unless a qualified
+agent opts into the durable state plane below. Legacy
 session-owned pods keep their current environment.
+
+## Durable state storage (`split-v1`)
+
+Newly provisioned `managed_pvc` task environments record
+`kubernetes_storage_layout = "split-v1"` on `task_environment_kubernetes` so
+pod composition, admission, and missing-pod replacement preserve one consistent
+mount geometry across the task's lifetime.
+
+- **Managed PVC `subPath` mounts (`compose.go`, `workspace_grant.go`):** For
+  `split-v1`, `kandev-workspace` mounts `subPath: workspace` at `/workspace` on
+  the main container and on every companion container granted workspace access
+  (such as DinD). The main container additionally mounts `subPath: state` of the
+  same claim at `/var/lib/kandev`. Companion containers never mount
+  `subPath: state`.
+- **Template & admission guards (`template.go`, `admission.go`):** Reserve
+  `/var/lib/kandev` in `isReservedMountPath`. `ValidateAdmittedPod` verifies the
+  exact `subPath` values for `split-v1` (and verifies absence of `/var/lib/kandev`
+  and empty `subPath` for legacy/`existing_claim` pods).
+- **Subdirectory initialization (`kandev-storage-init`):** `ComposePod` adds an
+  init container that reuses the main container image and security context and
+  creates `workspace` (`0770`, preserving group access for workspace companions)
+  and `state` (`0700`) on the claim before the main container starts.
+  `ValidateAdmittedPod` verifies that exact owned root mount, one-shot restart
+  policy, runtime identity, and reserved fields while allowing ordinary API
+  additions such as a service-account token mount; it rejects operator use of
+  the reserved name.
+- **Durable journal relocation (`durable_journal.go`, `executor_kubernetes_bootstrap.go`):**
+  For `split-v1` tasks, `agentctl` writes `delivery.bbolt` under
+  `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`, removing
+  Kandev-internal state from `/workspace`. Legacy and `existing_claim` tasks
+  keep their existing journal path.
+- **Session durable state opt-in:** Qualified agents declaring an
+  `AgentStateSpec` (see
+  [agent durable state contract](../../agents/system-design/agent-durable-state-contract.md))
+  receive `/var/lib/kandev/sessions/<hash>/<agent>` (where `<hash>` is
+  `hex(sha256(SessionID)[:16])`) only when the task has `split-v1` and the
+  active credential delivery mode is qualified not to write master credentials
+  into that directory. Pre-existing PVCs, `existing_claim`, and `empty_dir`
+  environments stay `ephemeral_home_only`.
+- **Verification:** Unit tests cover `ComposePod`, `ValidateAdmittedPod`,
+  companion grants, journal path selection, and `recreateMissingKubernetesPod`.
+  Live Kind (with DinD companion) and non-root `fsGroup` tests verify Pod
+  replacement preserves durable agent state and journal replay while keeping
+  `/workspace` clean and credential files off the PVC. AKS Kata
+  (`kata-vm-isolation`, `virtiofs`, UID 1000) passed worker/companion/replacement
+  checks in issue #5590 with an init container pre-creating `workspace` and
+  `state`. Phase 1A composes that step into every `split-v1` Pod rather than
+  depending on kubelet `subPath` auto-creation and non-root ownership behavior.
 
 ## Managed Git environment handoff
 
@@ -270,4 +321,5 @@ archives the task and checks cleanup. No production cluster reproduction is need
 
 ## Related decisions
 
-[Task-owned Kubernetes compute](../../../decisions/2026-09-21-kubernetes-task-pod-ownership.md).
+- [Task-owned Kubernetes compute](../../../decisions/2026-09-21-kubernetes-task-pod-ownership.md).
+- [Split managed PVC storage layout](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md).
