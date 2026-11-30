@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"testing"
+	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -93,6 +94,30 @@ func TestUndeliveredPromptDispatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// @covers AC-PLATFORM-UNDELIVERED-PROMPT-001.1
+func TestUndeliveredPromptDispatchAcceptsPriorLifecycleSettlement(t *testing.T) {
+	ctx := t.Context()
+	service, repo := newHandoffService(t)
+	seedSession(t, repo, "task-prior-settlement", "session-prior-settlement", "", "session-prior-settlement")
+	delivery, _ := admitHandoffSubmission(t, service, repo, "session-prior-settlement", "prior", "original")
+	changed, err := repo.FailUnsentAgentDeliverySubmission(ctx, delivery.expected, time.Now().UTC())
+	require.NoError(t, err)
+	require.True(t, changed, "lifecycle publishes the non-delivery receipt first")
+
+	rejection := (&agentctl.Client{}).PromptWithSubmissionID(ctx, "original", nil, 1, "rejected")
+	_, err = service.finishPromptExecutorDispatch(ctx, "task-prior-settlement", "session-prior-settlement",
+		"original", false, false, nil, promptClaimRollback{}, promptTaskOptions{}, nil, nil,
+		nil, rejection, &promptDispatchOutcome{}, nil, delivery)
+	require.Error(t, err)
+
+	stored, err := repo.GetAgentDeliverySubmission(ctx, delivery.id)
+	require.NoError(t, err)
+	require.Equal(t, models.DeliverySubmissionFailed, stored.State)
+	block, err := service.GetOpenSessionRecoveryBlock(ctx, "session-prior-settlement")
+	require.NoError(t, err)
+	require.Nil(t, block, "the same receipt must not create an unknown-outcome block")
 }
 
 func TestUndeliveredPromptDispatchPreservesChangedOwner(t *testing.T) {

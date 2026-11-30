@@ -136,6 +136,21 @@ func (r *Registry) SetAutoUpdate(id string, v *bool) (*store.Record, bool) {
 	return cloneRecord(rec), true
 }
 
+// SetAllowInsecureHTTP updates the in-memory per-plugin transport policy for
+// id and returns a copy of the updated record. ok is false if id is not
+// registered. Called by Service.SetPluginAllowInsecureHTTP, which persists the
+// copy to the store.
+func (r *Registry) SetAllowInsecureHTTP(id string, allow bool) (*store.Record, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.byID[id]
+	if !ok {
+		return nil, false
+	}
+	rec.AllowInsecureHTTP = allow
+	return cloneRecord(rec), true
+}
+
 // SetRestartCount updates the in-memory restart count for id and returns a
 // copy of the updated record. ok is false if id is not registered. Called
 // by Service after a runtime.Manager-driven restart, to persist

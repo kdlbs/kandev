@@ -1341,7 +1341,7 @@ func (s *Service) settleDetachedUnclassifiedWorkflowRejection(
 	data.ErrorMessage = errMsg
 	// A workflow-context rejection is a user-owned recovery boundary, so do
 	// not run the returned workflow trigger after settling the failed turn.
-	_ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
+	_, _ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
 	state, err = s.repo.GetTaskSession(failureCtx, data.SessionID)
 	if err != nil || state == nil || state.RouteGeneration != claim.decision.Generation {
 		return
@@ -1378,7 +1378,7 @@ func (s *Service) settleDetachedDynamicSuccessorFailure(
 		errMsg = "dynamic successor launch failed for " + executionProfileID
 	}
 	s.finalizeAutomationRun(failureCtx, data.TaskID, false, errMsg)
-	if dispatch := s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure); dispatch != nil {
+	if dispatch, _ := s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure); dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
 }

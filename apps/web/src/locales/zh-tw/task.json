@@ -3466,5 +3466,6 @@
   "workspaceMoveErrorUnavailable": "任務或目標不可用。",
   "workspaceMoveErrorInvalid": "移動請求未被接受。",
   "workspaceMoveRestoreUnverifiable": "無法在此瀏覽器中檢查頁面重新載入前的移動。這並不表示移動失敗；請檢視任務的目前位置。",
-  "workspaceMoveStorageUnavailable": "此標籤頁無法儲存移動記錄，因此此處已停用移動。請允許網站資料或為此網站釋放儲存空間，然後重新載入頁面。"
+  "workspaceMoveStorageUnavailable": "此標籤頁無法儲存移動記錄，因此此處已停用移動。請允許網站資料或為此網站釋放儲存空間，然後重新載入頁面。",
+  "repositorySelectionInsecureHTTP": "此外掛儲存庫需要 HTTPS。如要允許，請在設定 > 外掛中為此外掛啟用不安全 HTTP。"
 }

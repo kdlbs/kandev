@@ -910,6 +910,7 @@ const (
 	Host_ListAutomationDefinitionsExact_FullMethodName             = "/kandev.plugin.v1.Host/ListAutomationDefinitionsExact"
 	Host_ListAutomationRunsExact_FullMethodName                    = "/kandev.plugin.v1.Host/ListAutomationRunsExact"
 	Host_GetAutomationRunExact_FullMethodName                      = "/kandev.plugin.v1.Host/GetAutomationRunExact"
+	Host_ListSessionTurnsExact_FullMethodName                      = "/kandev.plugin.v1.Host/ListSessionTurnsExact"
 	Host_GetState_FullMethodName                                   = "/kandev.plugin.v1.Host/GetState"
 	Host_SetState_FullMethodName                                   = "/kandev.plugin.v1.Host/SetState"
 	Host_DeleteState_FullMethodName                                = "/kandev.plugin.v1.Host/DeleteState"
@@ -1071,6 +1072,9 @@ type HostClient interface {
 	ListAutomationDefinitionsExact(ctx context.Context, in *ListAutomationDefinitionsExactRequest, opts ...grpc.CallOption) (*ListAutomationDefinitionsExactResponse, error)
 	ListAutomationRunsExact(ctx context.Context, in *ListAutomationRunsExactRequest, opts ...grpc.CallOption) (*ListAutomationRunsExactResponse, error)
 	GetAutomationRunExact(ctx context.Context, in *GetAutomationRunExactRequest, opts ...grpc.CallOption) (*GetAutomationRunExactResponse, error)
+	// Workspace-authorized retained agent turn timing. The request selects exactly
+	// one task or session and uses the shared bounded exact-read snapshot.
+	ListSessionTurnsExact(ctx context.Context, in *ListSessionTurnsExactRequest, opts ...grpc.CallOption) (*ListSessionTurnsExactResponse, error)
 	GetState(ctx context.Context, in *GetStateRequest, opts ...grpc.CallOption) (*GetStateResponse, error)
 	SetState(ctx context.Context, in *SetStateRequest, opts ...grpc.CallOption) (*SetStateResponse, error)
 	DeleteState(ctx context.Context, in *DeleteStateRequest, opts ...grpc.CallOption) (*DeleteStateResponse, error)
@@ -1877,6 +1881,16 @@ func (c *hostClient) GetAutomationRunExact(ctx context.Context, in *GetAutomatio
 	return out, nil
 }
 
+func (c *hostClient) ListSessionTurnsExact(ctx context.Context, in *ListSessionTurnsExactRequest, opts ...grpc.CallOption) (*ListSessionTurnsExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSessionTurnsExactResponse)
+	err := c.cc.Invoke(ctx, Host_ListSessionTurnsExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) GetState(ctx context.Context, in *GetStateRequest, opts ...grpc.CallOption) (*GetStateResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetStateResponse)
@@ -2423,6 +2437,9 @@ type HostServer interface {
 	ListAutomationDefinitionsExact(context.Context, *ListAutomationDefinitionsExactRequest) (*ListAutomationDefinitionsExactResponse, error)
 	ListAutomationRunsExact(context.Context, *ListAutomationRunsExactRequest) (*ListAutomationRunsExactResponse, error)
 	GetAutomationRunExact(context.Context, *GetAutomationRunExactRequest) (*GetAutomationRunExactResponse, error)
+	// Workspace-authorized retained agent turn timing. The request selects exactly
+	// one task or session and uses the shared bounded exact-read snapshot.
+	ListSessionTurnsExact(context.Context, *ListSessionTurnsExactRequest) (*ListSessionTurnsExactResponse, error)
 	GetState(context.Context, *GetStateRequest) (*GetStateResponse, error)
 	SetState(context.Context, *SetStateRequest) (*SetStateResponse, error)
 	DeleteState(context.Context, *DeleteStateRequest) (*DeleteStateResponse, error)
@@ -2745,6 +2762,9 @@ func (UnimplementedHostServer) ListAutomationRunsExact(context.Context, *ListAut
 }
 func (UnimplementedHostServer) GetAutomationRunExact(context.Context, *GetAutomationRunExactRequest) (*GetAutomationRunExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetAutomationRunExact not implemented")
+}
+func (UnimplementedHostServer) ListSessionTurnsExact(context.Context, *ListSessionTurnsExactRequest) (*ListSessionTurnsExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSessionTurnsExact not implemented")
 }
 func (UnimplementedHostServer) GetState(context.Context, *GetStateRequest) (*GetStateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetState not implemented")
@@ -4135,6 +4155,24 @@ func _Host_GetAutomationRunExact_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_ListSessionTurnsExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSessionTurnsExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ListSessionTurnsExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ListSessionTurnsExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ListSessionTurnsExact(ctx, req.(*ListSessionTurnsExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_GetState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetStateRequest)
 	if err := dec(in); err != nil {
@@ -5166,6 +5204,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAutomationRunExact",
 			Handler:    _Host_GetAutomationRunExact_Handler,
+		},
+		{
+			MethodName: "ListSessionTurnsExact",
+			Handler:    _Host_ListSessionTurnsExact_Handler,
 		},
 		{
 			MethodName: "GetState",
