@@ -122,6 +122,11 @@ Security.
   With no cookie-level conflict signal, change only the browser's saved
   identity and require public-only HTML, app-state and rejected protected
   hydration. Check this in the real browser, not only the render branch.
+  Change only the IndexedDB identity during an admitted IdP round trip:
+  direct callback follows the original server-visible ownership checks,
+  but the return page stays public when readback detects the mismatch.
+  Separately, with conflicting same-origin cookie namespaces, require
+  direct start and pending callback to reject before dispatch.
 - Name the production-wiring cases `EnabledOfferAndDispatch` and
   `SetupSSOClosed`. After completed setup, verify an approved provider is
   in boot and direct start/callback reach the eligible adapter. In

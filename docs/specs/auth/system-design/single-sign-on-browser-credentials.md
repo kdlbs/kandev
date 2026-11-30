@@ -109,15 +109,21 @@ recovery. Never adopt those credentials or grant a fresh budget on top of
 visible residue. With neither storage nor cookie evidence, a reset is
 indistinguishable from a fresh browser; an unseen, older response can
 still overwrite the fixed-name binding envelope. If a cookie in this
-origin's reserved families conflicts with the presented binding, or the
-binding conflicts with the saved bootstrap identity at readback, do not
-select any browser session, return protected boot data, or dispatch SSO.
-Do not fall back to either namespace or an unbound cookie. Show localized
-isolated-browser recovery without overwriting the binding or mutating
-session state.
-No continuity guarantee applies after storage loss; if all independent
-evidence is absent, a server cannot recognize an old-only snapshot as
-coming from a reset browser.
+origin's reserved families conflicts with the presented binding, reject
+browser session selection, protected hydration and SSO dispatch. Do not
+fall back to either namespace or an unbound cookie.
+
+A mismatch visible only in the SPA's saved identity is a bootstrap and
+protected-hydration failure: do not overwrite the binding, return
+protected data or mutate sessions on those requests. Show localized
+isolated-browser recovery and do not offer SPA sign-in actions. This is
+not an account revocation signal. Direct start and callback navigations
+cannot read IndexedDB and do not treat an earlier readback as proof of
+current script storage. If only that storage changes during the IdP round
+trip, the callback still uses the original server-checked binding, state
+and ownership snapshot. Subsequent protected hydration still fails if
+readback detects the mismatch. No continuity guarantee applies after
+storage loss when the server cannot distinguish an old-only snapshot.
 
 For absence confirmation, after persisting the first observation issue an
 expiring, one-use same-origin cleanup challenge tied to that binding and
