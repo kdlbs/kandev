@@ -125,6 +125,12 @@ func TestHTTPTestConnectionResponseOutlivesServerWriteTimeout(t *testing.T) {
 			var result TestResult
 			require.NoError(t, json.Unmarshal(body, &result))
 			require.Equal(t, outcome == "success", result.Success, string(body))
+			if outcome == "failure" {
+				streaming := connectionStep(t, result.Steps, "streaming")
+				require.False(t, streaming.Success)
+				require.Contains(t, streaming.Error, "simulated streaming failure")
+				require.Contains(t, result.Error, "simulated streaming failure")
+			}
 			if outcome == "timeout" {
 				require.Contains(t, result.Error, context.DeadlineExceeded.Error())
 			}
