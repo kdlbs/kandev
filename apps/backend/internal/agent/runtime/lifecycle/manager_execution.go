@@ -1243,10 +1243,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err != nil {
 		return nil, err
 	}
-	launchWrapper, err := m.resolveProfileLaunchWrapper(profileInfo, agentConfig.ID())
-	if err != nil {
-		return nil, err
-	}
+	launchWrapper := m.profileLaunchWrapper(profileInfo, agentConfig.ID())
 
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{

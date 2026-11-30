@@ -727,17 +727,20 @@ func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo, agen
 	return cliFlagTokens, commandPrefixTokens, nil
 }
 
-// resolveProfileLaunchWrapper exposes the validated command prefix as the
-// wrapper spec that agentctl applies to the final agent command.
-func (m *Manager) resolveProfileLaunchWrapper(
+// profileLaunchWrapper exposes the validated command prefix as the wrapper spec
+// that agentctl applies to the final agent command. It is best-effort here
+// because command construction owns the fail-closed prefix validation later in
+// the launch; an invalid prefix must not change when the runtime allocation
+// occurs.
+func (m *Manager) profileLaunchWrapper(
 	profileInfo *AgentProfileInfo,
 	agentID string,
-) (launchwrapper.Spec, error) {
+) launchwrapper.Spec {
 	_, tokens, err := m.resolveProfileLaunchTokens(profileInfo, agentID)
 	if err != nil {
-		return launchwrapper.Spec{}, err
+		return launchwrapper.Spec{}
 	}
-	return launchwrapper.Profile(tokens), nil
+	return launchwrapper.Profile(tokens)
 }
 
 func (m *Manager) buildAgentCommandWithContext(
@@ -1609,10 +1612,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if pluginRuntimeErr != nil {
 		pluginRuntimeOptions = agents.CommandOptions{}
 	}
-	launchWrapper, err := m.resolveProfileLaunchWrapper(profileInfo, agentConfig.ID())
-	if err != nil {
-		return nil, nil, nil, err
-	}
+	launchWrapper := m.profileLaunchWrapper(profileInfo, agentConfig.ID())
 	execReq := &ExecutorCreateRequest{
 		InstanceID:                       executionID,
 		IsPassthrough:                    reqWithWorktree.IsPassthrough,
