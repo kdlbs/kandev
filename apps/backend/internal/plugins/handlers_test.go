@@ -881,7 +881,7 @@ func TestActionHandlerEnforcesBodyResponseAndHeaderLimits(t *testing.T) {
 		Headers: map[string]string{
 			"Cache-Control": "no-store",
 			"Content-Type":  "text/plain; charset=utf-8",
-			"Set-Cookie":    "session=attacker",
+			setCookieHeader: "session=attacker",
 			"X-Plugin":      "untrusted",
 		},
 		Body: []byte("safe"),
@@ -917,7 +917,7 @@ func TestActionHandlerEnforcesBodyResponseAndHeaderLimits(t *testing.T) {
 	if got := valid.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("Cache-Control = %q, want allowed plugin value", got)
 	}
-	if got := valid.Header().Get("Set-Cookie"); got != "" {
+	if got := valid.Header().Get(setCookieHeader); got != "" {
 		t.Fatalf("Set-Cookie = %q, want blocked", got)
 	}
 	if got := valid.Header().Get("X-Plugin"); got != "" {

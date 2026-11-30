@@ -2,7 +2,6 @@ package plugins
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/httpcookie"
 	commonhttpmw "github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins/manifest"
@@ -40,6 +40,7 @@ const (
 	maxPluginActionEnvelopeBytes = manifest.MaxActionBodyBytes + 4096
 	maxPluginActionResponseBytes = 1 << 20 // 1 MiB
 	contentTypeHeader            = "Content-Type"
+	setCookieHeader              = "Set-Cookie"
 	webhookOriginHostLifecycle   = "host_lifecycle"
 	webhookOriginHostRPC         = "host_rpc"
 	webhookOriginPluginResponse  = "plugin_response"
@@ -488,6 +489,7 @@ func (c *Controller) webhook(ctx *gin.Context) {
 	id, key := ctx.Param("id"), ctx.Param("key")
 	record, lookupErr := c.svc.Get(id)
 	declaration, declared := findWebhookDeclaration(record, key)
+	declared = declared && !isAuthAdapterWebhook(record, key)
 	public := declared && declaration.EffectiveAccess(record.APIVersion) == manifest.WebhookAccessPublic
 	if !webhookCallerAuthorized(ctx, public) {
 		return
@@ -655,15 +657,7 @@ func webhookStatusForResponse(status int32) (int, bool) {
 // writeWebhookResponse turns a plugin's WebhookResponse into the outbound
 // HTTP response: an out-of-range Status is rejected as 502 (see
 // webhookStatusForResponse) before ever reaching ctx.Writer.WriteHeader.
-//
-// Before relaying, it consumes the reserved SSO login directive (an
-// auth-capable plugin asserting a validated external identity — OIDC/SAML)
-// and, when accepted, mints and sets the session cookie host-side so the
-// plugin never handles the raw token. Plugin-supplied Set-Cookie headers are
-// dropped: a relayed webhook has no legitimate reason to set browser cookies,
-// and dropping them stops a plugin from overwriting the session cookie the
-// host just minted or fixating any other. Remaining headers, status, and body
-// are relayed verbatim.
+// Generic webhooks cannot assert external identities or write browser cookies.
 func (c *Controller) writeWebhookResponse(ctx *gin.Context, record *store.Record, resp *pluginsdk.WebhookResponse) {
 	status, ok := webhookStatusForResponse(resp.Status)
 	if !ok {
@@ -673,51 +667,22 @@ func (c *Controller) writeWebhookResponse(ctx *gin.Context, record *store.Record
 		})
 		return
 	}
-	if raw, present, ambiguous := takeAuthLoginDirective(resp.Headers); present {
-		if ambiguous {
-			c.log.Warn("plugin sent multiple auth login directives", zap.String("plugin", record.ID))
-			ctx.JSON(http.StatusForbidden, gin.H{"error": "auth login rejected"})
-			return
-		}
-		if err := c.applyAuthLogin(ctx, record, raw); err != nil {
-			// The webhook endpoint is public; keep the response body generic so
-			// a raw store/auth error can't be disclosed to an anonymous caller.
-			// The real cause is logged for the operator.
-			c.log.Warn("plugin auth login rejected", zap.String("plugin", record.ID), zap.Error(err))
-			ctx.JSON(http.StatusForbidden, gin.H{"error": "auth login rejected"})
-			return
-		}
+	if _, present, _ := takeAuthLoginDirective(resp.Headers); present {
+		c.log.Warn("plugin auth login rejected", zap.String("plugin_id", record.ID), zap.String("reason", "not_host_callback"))
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "auth login rejected"})
+		return
 	}
 	if status >= http.StatusInternalServerError {
 		c.logWebhookFailure(record.ID, status, webhookOriginPluginResponse, nil)
 	}
 	for k, v := range resp.Headers {
-		if http.CanonicalHeaderKey(k) == "Set-Cookie" {
+		if name := http.CanonicalHeaderKey(k); name == setCookieHeader || isSSOControlHeader(name) {
 			continue
 		}
 		ctx.Writer.Header().Set(k, v)
 	}
 	ctx.Writer.WriteHeader(status)
 	_, _ = ctx.Writer.Write(resp.Body)
-}
-
-// applyAuthLogin establishes a browser session from a plugin's external-identity
-// assertion. It requires the plugin to declare the `auth` capability and the
-// SSO login bridge to be wired (auth enabled); a plugin that emits the directive
-// without the capability is rejected rather than silently ignored.
-func (c *Controller) applyAuthLogin(ctx *gin.Context, record *store.Record, raw string) error {
-	if !record.Capabilities.Auth {
-		return fmt.Errorf("plugin %q used the auth login directive without the 'auth' capability", record.ID)
-	}
-	bridge := c.svc.authLoginBridge()
-	if bridge == nil {
-		return errors.New("authentication is not enabled")
-	}
-	var a externalLoginAssertion
-	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return errors.New("invalid auth login assertion")
-	}
-	return bridge.LoginExternal(ctx, a.Provider, a.Subject, a.Email, a.DisplayName)
 }
 
 func findWebhookDeclaration(record *store.Record, key string) (manifest.Webhook, bool) {
@@ -761,7 +726,11 @@ func readCappedWebhookBody(ctx *gin.Context, maxBytes int64) ([]byte, error) {
 func flattenHeaders(h http.Header, sessionCookieName string, public bool) map[string]string {
 	out := make(map[string]string, len(h))
 	for k, v := range h {
-		switch http.CanonicalHeaderKey(k) {
+		name := http.CanonicalHeaderKey(k)
+		if isSSOControlHeader(name) {
+			continue
+		}
+		switch name {
 		case "Cookie":
 			if !public {
 				continue
@@ -828,15 +797,15 @@ func isKandevPATCredential(value string) bool {
 // header value ("a=1; b=2"). keep is false when no cookies remain, so the
 // caller can omit the header entirely rather than send an empty one.
 func stripSessionCookie(header, sessionCookieName string) (stripped string, keep bool) {
-	if sessionCookieName == "" {
-		return header, true
+	if header == "" {
+		return "", false
 	}
 	parts := strings.Split(header, ";")
 	kept := make([]string, 0, len(parts))
 	for _, p := range parts {
 		trimmed := strings.TrimSpace(p)
 		name, _, found := strings.Cut(trimmed, "=")
-		if found && name == sessionCookieName {
+		if found && httpcookie.IsBrowserCredentialName(strings.TrimSpace(name), sessionCookieName) {
 			continue
 		}
 		if trimmed != "" {

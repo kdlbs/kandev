@@ -16,11 +16,9 @@ export type AuthUser = {
 
 export type AuthMode = "disabled" | "setup" | "enabled";
 
-// SsoProvider is one external-login button on the pre-auth login screen,
-// contributed by an auth-capable plugin. Mirrors apps/backend/internal/auth
-// state.go SSOProvider. Present only in the anonymous boot payload.
+// SsoProvider is a host-owned sign-in option keyed by plugin/provider.
 export type SsoProvider = {
-  id: string;
+  key: string;
   displayName: string;
   initiateUrl: string;
 };

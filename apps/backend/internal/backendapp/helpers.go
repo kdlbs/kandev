@@ -2125,10 +2125,7 @@ func registerSecondaryRoutes(
 	if p.services.Plugins != nil {
 		p.gateway.SetPluginConversationService(p.services.Plugins)
 		if p.authSvc != nil {
-			// Lets an auth-capable plugin complete OIDC/SAML SSO: it asserts a
-			// validated external identity on its webhook response and the host
-			// mints + sets the session cookie (the plugin never sees the token).
-			p.services.Plugins.SetAuthLoginBridge(pluginSSOBridge{auth: p.authSvc})
+			p.services.Plugins.SetBrowserSessionCookieBase(p.authSvc.CookieName())
 		}
 		conversationReaders := make([]plugins.ConversationReader, 0, 1)
 		if p.services.Task != nil {

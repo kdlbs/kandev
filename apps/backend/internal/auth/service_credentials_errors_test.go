@@ -305,7 +305,23 @@ func TestCredentialLookupFailures(t *testing.T) {
 			orgStatus: func(context.Context, string) (bool, error) { return false, orgErr },
 		})
 		f.setOrg(t, userstore.DefaultUserID, "org-1")
+		hash := HashToken(f.adminToken)
+		original, err := f.authStore.GetSessionByTokenHash(ctx, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lastSeen := original.LastSeenAt.Add(-2 * sessionTouchInterval)
+		if err := f.authStore.TouchSession(ctx, original.ID, lastSeen, original.ExpiresAt, "192.0.2.1"); err != nil {
+			t.Fatal(err)
+		}
 		assertSessionUnavailable(t, f, ctx, f.adminToken)
+		retained, err := f.authStore.GetSessionByTokenHash(ctx, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !retained.LastSeenAt.Equal(lastSeen) || !retained.ExpiresAt.Equal(original.ExpiresAt) || retained.IP != "192.0.2.1" {
+			t.Errorf("tenant lookup failure refreshed the stored browser session")
+		}
 		pat := f.createToken(t, userstore.DefaultUserID)
 		assertBearerUnavailable(t, f, ctx, pat)
 	})

@@ -1,6 +1,6 @@
 ---
 created: 2026-11-28
-status: draft
+status: in_progress
 requirements:
   - REQ-AUTH-SINGLE-SIGN-ON-001
   - REQ-AUTH-SINGLE-SIGN-ON-002
@@ -20,9 +20,9 @@ legacy_specs: []
 ## Overview
 
 This plan delivers usable OIDC single sign-on (SSO) on top of the existing
-`auth` plugin capability. Implementation waits until maintainers accept
-[ADR 2026-11-28](../../decisions/2026-11-28-host-owned-sso-sign-in-policy.md)
-in [#5570](https://github.com/kdlbs/kandev/issues/5570).
+`auth` plugin capability. The implementation starts from the approved proposal
+for [#5570](https://github.com/kdlbs/kandev/issues/5570), including
+[ADR 2026-11-28](../../decisions/2026-11-28-host-owned-sso-sign-in-policy.md).
 
 The order follows safety first. Task 01 closes the current contract's
 login-CSRF, namespace, and email-linking gaps before new capability lands.
@@ -238,7 +238,17 @@ The tasks run in waves:
 
 ## Verification results
 
-Pending, blocked on maintainer acceptance of the ADR.
+Implementation authorized at `50417731a6ebca021061e93ad412eefea92adfa8`.
+Task 01 has a partial fail-closed relay cutover. No work-order gate has
+passed in full; Tasks 02 through 07 remain pending.
+
+External release inputs are not available in this checkout. GitHub did not
+resolve `kdlbs/kandev-plugin-oidc` to the current identity; the public template
+is readable. Task 06 requires access to the official repository and the active
+signed compatibility-floor record from the protected release-team source.
+Task 07 additionally requires provider-backed disposable rehearsal evidence
+and signed Stable host and cutover records. No live release authority,
+repository credentials, Pages policy, tags, or registry entries changed.
 
 ## Risks
 

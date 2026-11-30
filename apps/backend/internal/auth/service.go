@@ -49,13 +49,6 @@ const (
 	sessionTouchInterval = time.Minute
 
 	maxUserAgentLen = 256
-
-	// baseSessionCookieName is the session cookie base name. The effective
-	// name is request-host derived (see CookieNameForRequest): port-scoped on
-	// a ported host so multiple instances on one host keep isolated sessions,
-	// plain on a default-port host. An explicit auth.cookieName config value
-	// replaces the base name entirely (verbatim, never suffixed).
-	baseSessionCookieName = "kandev_session"
 )
 
 // Sentinel errors surfaced to HTTP handlers.
@@ -158,7 +151,7 @@ func (s *Service) CookieName() string {
 	if name := strings.TrimSpace(s.cfg.Auth.CookieName); name != "" {
 		return name
 	}
-	return baseSessionCookieName
+	return httpcookie.DefaultSessionName
 }
 
 // CookieNameForRequest returns the session cookie name for a specific
@@ -172,7 +165,7 @@ func (s *Service) CookieNameForRequest(r *http.Request) string {
 	if name := strings.TrimSpace(s.cfg.Auth.CookieName); name != "" {
 		return name
 	}
-	return httpcookie.ScopedName(r, baseSessionCookieName)
+	return httpcookie.ScopedName(r, httpcookie.DefaultSessionName)
 }
 
 // SessionTTL returns the sliding session lifetime.

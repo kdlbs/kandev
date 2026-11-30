@@ -12,9 +12,7 @@ import { useAppStore } from "@/components/state-provider";
 import type { SsoProvider } from "@/lib/state/slices/auth/types";
 import { useTranslation } from "react-i18next";
 
-// LoginSsoButtons renders one "Continue with <provider>" button per
-// plugin-contributed SSO provider, below a divider. Each button is a plain
-// navigation to the plugin's login-initiate webhook.
+// LoginSsoButtons links to host-owned sign-in starts.
 function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
   const { t } = useTranslation();
   if (providers.length === 0) return null;
@@ -27,11 +25,11 @@ function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
       </div>
       {providers.map((provider) => (
         <Button
-          key={provider.id}
+          key={provider.key}
           asChild
           variant="outline"
           className="cursor-pointer"
-          data-testid={`login-sso-${provider.id}`}
+          data-testid={`login-sso-${provider.key}`}
         >
           <a href={provider.initiateUrl}>
             {t("auth:continueWithProvider", { provider: provider.displayName })}

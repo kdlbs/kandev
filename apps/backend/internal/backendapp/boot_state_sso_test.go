@@ -1,7 +1,12 @@
 package backendapp
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -10,12 +15,12 @@ import (
 	"github.com/kandev/kandev/internal/auth"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
 	userstore "github.com/kandev/kandev/internal/user/store"
+	"github.com/kandev/kandev/internal/webapp"
 )
 
-// newSSOTestAuthService builds an auth service with features.auth on, which
-// leaves it in ModeSetup (no admin identity yet) — non-disabled, so
-// ssoProvidersForBoot gets past its first guard and reaches the plugin lookup.
+// newSSOTestAuthService provides an isolated auth service in setup mode.
 func newSSOTestAuthService(t *testing.T) *auth.Service {
 	t.Helper()
 	conn, err := sqlx.Open("sqlite3", ":memory:")
@@ -45,58 +50,50 @@ func newSSOTestAuthService(t *testing.T) *auth.Service {
 	return svc
 }
 
-// TestSSOProvidersForBootGuards covers ssoProvidersForBoot now that the plugins
-// feature flag is gone. The function used to short-circuit on
-// !p.features.Plugins; with that clause removed, the remaining guards are the
-// only thing standing between the pre-auth login screen and a nil dereference,
-// so each one gets explicit coverage.
-//
-// The provider mapping itself is covered by plugins' own sso_test.go
-// (TestSSOProviders); what matters here is that an auth-enabled instance with
-// no auth-capable plugin yields no providers rather than panicking.
-func TestSSOProvidersForBootGuards(t *testing.T) {
-	t.Run("no auth service", func(t *testing.T) {
-		if got := ssoProvidersForBoot(routeParams{}); got != nil {
-			t.Fatalf("ssoProvidersForBoot() with nil authSvc = %v, want nil", got)
-		}
-	})
-
-	t.Run("auth disabled short-circuits before the plugin lookup", func(t *testing.T) {
-		// A zero-value service reports ModeDisabled, and services is nil here:
-		// reaching the plugin branch at all would panic, so a nil return proves
-		// the disabled check still comes first.
-		if got := ssoProvidersForBoot(routeParams{authSvc: &auth.Service{}}); got != nil {
-			t.Fatalf("ssoProvidersForBoot() with disabled auth = %v, want nil", got)
-		}
-	})
-
-	t.Run("auth enabled but no services", func(t *testing.T) {
-		got := ssoProvidersForBoot(routeParams{authSvc: newSSOTestAuthService(t)})
-		if got != nil {
-			t.Fatalf("ssoProvidersForBoot() with nil services = %v, want nil", got)
-		}
-	})
-
-	t.Run("auth enabled but no plugin service", func(t *testing.T) {
-		got := ssoProvidersForBoot(routeParams{
-			authSvc:  newSSOTestAuthService(t),
-			services: &Services{},
-		})
-		if got != nil {
-			t.Fatalf("ssoProvidersForBoot() with nil Plugins service = %v, want nil", got)
-		}
-	})
-
-	t.Run("auth enabled, plugin service present, no auth-capable plugin", func(t *testing.T) {
-		svc := newTestPluginsService(t)
-		installTestPluginForBoot(t, svc, "kandev-plugin-hello", true)
-
-		got := ssoProvidersForBoot(routeParams{
-			authSvc:  newSSOTestAuthService(t),
-			services: &Services{Plugins: svc},
-		})
-		if got != nil {
-			t.Fatalf("ssoProvidersForBoot() with no auth-capable plugin = %v, want nil", got)
-		}
-	})
+func TestSSOProductionBootDoesNotOfferAdapters(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Features.Auth = true
+	authService := newEnabledAuthService(t, cfg)
+	pluginsService := newTestPluginsService(t)
+	var archive bytes.Buffer
+	manifest := fmt.Sprintf(`
+id: auth-adapter
+api_version: 2
+version: 1.0.0
+display_name: Adapter
+capabilities: {auth: true}
+webhooks:
+  - {key: start, access: authenticated}
+  - {key: callback, access: authenticated}
+  - {key: legacy, access: public}
+auth_providers:
+  - {id: oidc, display_name: Adapter, initiate: start, callback: callback}
+  - {id: old, display_name: Legacy, initiate: legacy}
+runtime:
+  type: binary
+  executables:
+    %s-%s: server/plugin
+`, runtime.GOOS, runtime.GOARCH)
+	if err := pkgtartest.WritePackage(&archive, map[string][]byte{
+		"manifest.yaml": []byte(manifest),
+		"server/plugin": []byte("#!/bin/sh\necho fixture\n"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pluginsService.Install(t.Context(), &archive); err != nil {
+		t.Fatal(err)
+	}
+	if providers := pluginsService.SSOProviders(); len(providers) != 1 || providers[0].Key != "auth-adapter/oidc" {
+		t.Fatalf("active adapter declarations: %+v", providers)
+	}
+	path := "/"
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	state := bootInitialState(t.Context(), req, routeParams{
+		authSvc:  authService,
+		services: &Services{Plugins: pluginsService},
+	}, webapp.ClassifyRoute(path))
+	payload := state["auth"].(auth.StatePayload)
+	if payload.Authenticated || len(payload.SSOProviders) != 0 {
+		t.Errorf("anonymous production auth payload: %+v", payload)
+	}
 }

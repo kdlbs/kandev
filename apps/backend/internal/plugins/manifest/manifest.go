@@ -68,11 +68,7 @@ type Manifest struct {
 	// ReferenceSources declares composer sources this plugin owns while active.
 	ReferenceSources []ReferenceSource `yaml:"reference_sources,omitempty" json:"reference_sources,omitempty"`
 
-	// AuthProviders declares external login options (OIDC/SAML) this plugin
-	// contributes to the pre-auth login screen. Only meaningful alongside
-	// capabilities.auth. Each provider's Initiate names one of the plugin's
-	// webhook keys — the login button navigates to that webhook, which
-	// 302-redirects the browser to the IdP.
+	// AuthProviders declares external sign-in adapters for the auth capability.
 	AuthProviders []AuthProvider `yaml:"auth_providers,omitempty" json:"auth_providers,omitempty"`
 
 	ConfigSchema map[string]any `yaml:"config_schema,omitempty" json:"config_schema,omitempty"`
@@ -235,13 +231,12 @@ type ExecutorProviderCapabilities struct {
 	MaximumLifetimeSecs int64  `yaml:"maximum_lifetime_seconds,omitempty" json:"maximum_lifetime_seconds,omitempty"`
 }
 
-// AuthProvider is a login option a plugin contributes to the pre-auth login
-// screen. ID is a stable provider key; DisplayName is the button label;
-// Initiate is the plugin webhook key that starts the login redirect.
+// AuthProvider names the two internal webhook entry points for an SSO adapter.
 type AuthProvider struct {
 	ID          string `yaml:"id" json:"id"`
 	DisplayName string `yaml:"display_name" json:"display_name"`
 	Initiate    string `yaml:"initiate" json:"initiate"`
+	Callback    string `yaml:"callback,omitempty" json:"callback,omitempty"`
 }
 
 // Webhook is a proxied external webhook endpoint the plugin declares. The

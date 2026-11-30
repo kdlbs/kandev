@@ -203,12 +203,7 @@ type Service struct {
 	identityLinkCodes  *identityLinkCodeStore
 	linkedUserResolver func(context.Context, string) (LinkedHuman, bool)
 
-	// authLogin establishes an authenticated browser session for an external
-	// identity an auth-capable plugin asserts via its webhook response
-	// (OIDC/SAML SSO), wired via SetAuthLoginBridge. nil until backendapp
-	// wires it (only when the auth service exists); a nil bridge means the SSO
-	// login directive is rejected.
-	authLogin AuthLoginBridge
+	browserSessionCookieBase string
 
 	// kandevVersion is the currently running kandev build version, used to
 	// enforce a package's manifest.min_kandev_version at Install (see
@@ -748,34 +743,18 @@ func (s *Service) utilityAgentDeps() (utilityDefaultProfileSource, agentProfileS
 	return s.utilityDefaultProfile, s.utilityProfiles, s.utilityRunner
 }
 
-// SetAuthLoginBridge wires the SSO login bridge auth-capable plugins use to
-// establish a browser session from a validated external identity (see
-// auth_login.go). Called once during startup wiring, only when the auth
-// service exists.
-func (s *Service) SetAuthLoginBridge(b AuthLoginBridge) {
+// SetBrowserSessionCookieBase supplies the legacy configured session cookie
+// name so the webhook relay can strip it even when the caller uses another port.
+func (s *Service) SetBrowserSessionCookieBase(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.authLogin = b
+	s.browserSessionCookieBase = name
 }
 
-// authLoginBridge returns the wired SSO login bridge, or nil when auth is not
-// available. Read under s.mu against the SetAuthLoginBridge write.
-func (s *Service) authLoginBridge() AuthLoginBridge {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.authLogin
-}
-
-// sessionCookieName returns the name of Kandev's own session cookie via the
-// wired auth bridge, or "" when no bridge is wired (auth disabled entirely,
-// so no session cookie is ever minted). Used by the webhook relay to strip
-// that cookie before forwarding headers to a plugin subprocess.
 func (s *Service) sessionCookieName() string {
-	bridge := s.authLoginBridge()
-	if bridge == nil {
-		return ""
-	}
-	return bridge.SessionCookieName()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.browserSessionCookieBase
 }
 
 // SetKandevVersion wires the currently running kandev build version,

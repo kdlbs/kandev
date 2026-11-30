@@ -516,9 +516,8 @@ curated React, UI, and app-store surface.
   `GET` included: `host.api.fetch` is same-origin (or carries an accepted
   `Origin` in a split-origin install), which is what the host checks. You do
   not need to force a read onto `POST`.
-- capabilities.auth is the highest-risk capability. A webhook response may
-  assert a verified external identity with X-Kandev-Auth-Login; only assert an
-  email the IdP verified as owned by the subject. See [ADR 0050](../decisions/0050-plugin-external-auth-capability.md).
+- The generic webhook relay does not accept external login assertions or
+  forward host sign-in metadata.
 - Plugin installations also carry a host-minted opaque installation identity
   and a workspace-scoped capability-approval ledger. A workspace manager can
   grant a subset of declared Host v2 capabilities from Settings > Plugins >
@@ -2829,30 +2828,14 @@ The same contract is used for pre-environment origin refresh. Once it succeeds,
 Kandev's local and worktree preparers use refreshed refs and do not contact the remote
 again outside the credential seam.
 
-**External login (`capabilities.auth`).** An auth-capable plugin can log a
-visitor in against an external IdP (OIDC/SAML). Handle the IdP callback / SAML
-ACS in a `webhook`, validate the token yourself, then set the reserved
-`X-Kandev-Auth-Login` response header to a JSON object
-`{"provider","subject","email","display_name"}`. Kandev maps it to a user
-(link-by-email or just-in-time member provisioning), mints the session, and sets
-the session cookie itself (the host derives the name from the request host:
-`kandev_session` on default ports, `kandev_session_<port>` otherwise, unless
-`auth.cookieName` is explicitly configured, in which case that name is used
-verbatim and must be unique per cookie host); your
-plugin never handles the raw token, and any `Set-Cookie` you return is
-dropped. Requires authentication enabled; emitting the header without
-`capabilities.auth` returns 403.
+**External login (`capabilities.auth`).** Kandev does not offer plugin sign-in
+through generic webhooks. A legacy `X-Kandev-Auth-Login` assertion on a
+generic webhook response is rejected. Existing links are not removed.
 
-Declare both the initiate webhook and the callback webhook with `access: public`.
-Kandev checks the initiate key before it shows the login button. The manifest
-has no callback field, so your plugin must declare the callback key separately.
-Kandev logs a warning when a declared initiate webhook is not public.
-
-**You MUST only assert an `email` the IdP has verified as owned by `subject`.**
-Kandev auto-links that email to (or provisions) an account, so an unverified or
-user-settable email claim is an account-takeover vector. Kandev refuses to
-auto-link to an admin account as defense-in-depth, but it cannot tell a verified
-email from an unverified one; that is on your plugin. See ADR 0050.
+An adapter that declares `auth_providers[].callback` must also declare an
+`initiate` key. Both keys must name distinct authenticated webhooks and must
+not be shared with another provider in the same manifest. Kandev reserves both
+keys for host-owned sign-in; neither is reachable through `/api/plugins/.../webhooks/...`.
 
 **Writable data directory.** Kandev injects `KANDEV_PLUGIN_DATA_DIR` into
 every spawned plugin subprocess: a per-plugin writable directory

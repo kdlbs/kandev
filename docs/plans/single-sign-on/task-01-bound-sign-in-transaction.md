@@ -1,7 +1,7 @@
 ---
 id: "01-bound-sign-in-transaction"
 title: "Bound sign-in attempt"
-status: pending
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -205,4 +205,28 @@ None. The ADR must be accepted first.
 
 ## Results
 
-Pending.
+Partial, fail-closed. The host validates declared callback pairs, projects
+active adapters with a composite key, and reserves their webhook keys from the
+generic relay. The relay removes SSO metadata and credential cookie families
+and rejects external assertions. The legacy assertion-to-session path and its
+email auto-linking are removed without deleting stored identities. Production
+boot does not advertise any adapter.
+
+Verification:
+
+- `go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1`
+  exited 0 (15 packages with passing tests, 2 with no test files).
+- `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1`
+  exited 0, including the production boot seal case.
+- The exact `TestSSOBrowserStorageUnavailable` JSON/JQ check above returned
+  `false` and exited 1: the required matrix is not implemented.
+- `pnpm install --frozen-lockfile` exited 0 in a disposable verification
+  checkout on `/dev/sdd`.
+- `pnpm vitest run app/auth/login-page.test.tsx` exited 1: no test files
+  found. The desktop and phone SSO Playwright specs were not run because
+  they are not implemented.
+
+Still required: canonical start/callback routing and read-only 503 handling;
+bound attempts and revision-scoped credential delivery; isolated v2 identity
+storage and dispatch; the fixture adapter and localized browser outcomes; and
+the exact browser and acceptance gates above.

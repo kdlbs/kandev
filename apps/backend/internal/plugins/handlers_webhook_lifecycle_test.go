@@ -76,22 +76,6 @@ func (i *blockingWebhookInvoker) InvokeWebhook(
 	return i.response, nil
 }
 
-type blockingAuthLoginBridge struct {
-	entered chan struct{}
-	proceed chan struct{}
-}
-
-func (b *blockingAuthLoginBridge) SessionCookieName() string { return "kandev_session" }
-
-func (b *blockingAuthLoginBridge) LoginExternal(
-	c *gin.Context, _, _, _, _ string,
-) error {
-	close(b.entered)
-	<-b.proceed
-	c.SetCookie("kandev_session", "minted-by-generation-a", 3600, "/", "", false, true)
-	return nil
-}
-
 func lifecycleWebhookPackage(t *testing.T, id, version, access string, authCapability bool) *bytes.Buffer {
 	t.Helper()
 	capabilities := ""
@@ -270,7 +254,7 @@ func TestWebhookFailureLogsWaitForAuthorizationAndDeclaration(t *testing.T) {
 	}
 }
 
-func TestWebhookDispatchLeaseCoversRPCAndAuthLoginResponse(t *testing.T) {
+func TestWebhookDispatchLeaseCoversRPC(t *testing.T) {
 	const id = "kandev-plugin-generation"
 	svc, _, _ := newTestService(t)
 	if _, err := svc.Install(t.Context(), lifecycleWebhookPackage(t, id, "1.0.0", "public", true)); err != nil {
@@ -278,14 +262,10 @@ func TestWebhookDispatchLeaseCoversRPCAndAuthLoginResponse(t *testing.T) {
 	}
 
 	invoker := &blockingWebhookInvoker{
-		entered: make(chan struct{}),
-		proceed: make(chan struct{}),
-		response: &pluginsdk.WebhookResponse{Status: http.StatusFound, Headers: map[string]string{
-			authLoginHeader: authAssertionHeader(),
-		}},
+		entered:  make(chan struct{}),
+		proceed:  make(chan struct{}),
+		response: &pluginsdk.WebhookResponse{Status: http.StatusOK},
 	}
-	bridge := &blockingAuthLoginBridge{entered: make(chan struct{}), proceed: make(chan struct{})}
-	svc.SetAuthLoginBridge(bridge)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	ctrl := &Controller{svc: svc, log: testLogger(t), webhookInvoker: invoker}
@@ -315,21 +295,9 @@ func TestWebhookDispatchLeaseCoversRPCAndAuthLoginResponse(t *testing.T) {
 
 	close(invoker.proceed)
 	select {
-	case <-bridge.entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("generation A response did not reach the auth login bridge")
-	}
-	select {
-	case err := <-upgrade:
-		t.Fatalf("generation B installed while generation A auth response was active: %v", err)
-	case <-time.After(100 * time.Millisecond):
-	}
-
-	close(bridge.proceed)
-	select {
 	case rec := <-response:
-		if rec.Code != http.StatusFound {
-			t.Fatalf("webhook status = %d, want 302, body=%s", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("webhook status = %d, want 200, body=%s", rec.Code, rec.Body.String())
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("generation A webhook did not finish")

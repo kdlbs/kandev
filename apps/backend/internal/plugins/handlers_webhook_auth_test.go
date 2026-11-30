@@ -450,6 +450,28 @@ func TestFlattenHeaders_StripsSessionCookieFromRepeatedHeaders(t *testing.T) {
 	}
 }
 
+// @covers AC-AUTH-SINGLE-SIGN-ON-001.9
+func TestFlattenHeaders_StripsReservedBrowserCredentialsAndSSOMetadata(t *testing.T) {
+	h := http.Header{
+		"Cookie": {
+			"other=keep-me; custom_session_8443=local; kandev_session_9443=default",
+			"__Host-kandev-sso=default-binding; __Host-kandev-sso_8443=port-binding",
+			"__Host-kandev-session-v2_443_f00d_binding_1=slot",
+		},
+		"x-KANDEV-login-BINDING":                {"binding"},
+		"X-Kandev-Login-State":                  {"state"},
+		"X-Kandev-Login-Version":                {"2"},
+		"X-Kandev-Login-Redirect-Uri":           {"https://example.test/"},
+		"X-Kandev-Login-Issuer":                 {"https://idp.example.test/"},
+		"X-Kandev-Login-Authorization-Endpoint": {"https://idp.example.test/authorize"},
+		"X-Kandev-Auth-Login":                   {"assertion"},
+	}
+	out := flattenHeaders(h, "custom_session", true)
+	if len(out) != 1 || out["Cookie"] != "other=keep-me" {
+		t.Errorf("relayed headers = %v, want only the unrelated cookie", out)
+	}
+}
+
 // TestFlattenHeaders_StripsPATFromRepeatedAuthorizationHeaders proves that a
 // Kandev PAT cannot be hidden behind a provider bearer in another field.
 func TestFlattenHeaders_StripsPATFromRepeatedAuthorizationHeaders(t *testing.T) {
@@ -462,35 +484,21 @@ func TestFlattenHeaders_StripsPATFromRepeatedAuthorizationHeaders(t *testing.T) 
 	}
 }
 
-// TestServiceSessionCookieName_ReflectsWiredBridge pins the seam the
-// flattenHeaders tests above cannot reach: they pass the cookie name in
-// directly, so they stay green no matter what Service.sessionCookieName()
-// actually resolves to at runtime. Because stripSessionCookie no-ops on an
-// empty name, a wired bridge reporting "" would silently forward every
-// authenticated caller's kandev_session cookie to the plugin subprocess.
-func TestServiceSessionCookieName_ReflectsWiredBridge(t *testing.T) {
+func TestFlattenHeaders_UsesConfiguredSessionBase(t *testing.T) {
 	_, svc := newTestRouter(t)
-
-	if got := svc.sessionCookieName(); got != "" {
-		t.Fatalf("sessionCookieName() = %q with no bridge wired, want %q", got, "")
-	}
-
-	svc.SetAuthLoginBridge(&fakeBridge{})
-	if got := svc.sessionCookieName(); got != "kandev_session" {
-		t.Fatalf("sessionCookieName() = %q after wiring the bridge, want the bridge's own name", got)
+	svc.SetBrowserSessionCookieBase("custom_session")
+	h := http.Header{"Cookie": {"custom_session=credential; unrelated=public"}}
+	if got := flattenHeaders(h, svc.sessionCookieName(), true)["Cookie"]; got != "unrelated=public" {
+		t.Errorf("relayed Cookie = %q; want only the unrelated cookie", got)
 	}
 }
 
-// TestFlattenHeaders_NoSessionCookieNameSkipsStripping pins that an empty
-// sessionCookieName (no auth bridge wired — auth disabled entirely, so no
-// session cookie is ever minted) relays the Cookie header unchanged.
-func TestFlattenHeaders_NoSessionCookieNameSkipsStripping(t *testing.T) {
-	h := http.Header{}
-	h.Set("Cookie", "a=1; b=2")
+func TestFlattenHeaders_StripsDefaultSessionWithoutConfiguredBase(t *testing.T) {
+	h := http.Header{"Cookie": {"kandev_session_8443=credential; a=1; b=2"}}
 
 	out := flattenHeaders(h, "", true)
 	if out["Cookie"] != "a=1; b=2" {
-		t.Fatalf("Cookie = %q, want unchanged when no session cookie name is configured", out["Cookie"])
+		t.Fatalf("Cookie = %q, want unrelated cookies only", out["Cookie"])
 	}
 }
 

@@ -68,54 +68,22 @@ func TestLegacyWebhookWarningNamesPluginAndKeys(t *testing.T) {
 	}
 }
 
-func TestNonPublicSSOInitiateProviderIDs(t *testing.T) {
-	m := manifest.Manifest{
-		APIVersion:   manifest.CurrentAPIVersion,
-		Capabilities: manifest.Capabilities{Auth: true},
-		Webhooks: []manifest.Webhook{
-			{Key: "google", Access: manifest.WebhookAccessPublic},
-			{Key: "oidc"},
-			{Key: "saml", Access: manifest.WebhookAccessAuthenticated},
-		},
-		AuthProviders: []manifest.AuthProvider{
-			{ID: "google", Initiate: "google"},
-			{ID: "oidc", Initiate: "oidc"},
-			{ID: "saml", Initiate: "saml"},
-			{ID: "missing", Initiate: "missing"},
-		},
-	}
-
-	want := []string{"oidc", "saml"}
-	if got := nonPublicSSOInitiateProviderIDs(m); !reflect.DeepEqual(got, want) {
-		t.Fatalf("nonPublicSSOInitiateProviderIDs() = %v, want %v", got, want)
-	}
-
-	m.APIVersion = manifest.LegacyAPIVersion
-	if got := nonPublicSSOInitiateProviderIDs(m); !reflect.DeepEqual(got, []string{"saml"}) {
-		t.Fatalf("legacy nonPublicSSOInitiateProviderIDs() = %v, want [saml]", got)
-	}
-
-	m.Capabilities.Auth = false
-	if got := nonPublicSSOInitiateProviderIDs(m); got != nil {
-		t.Fatalf("non-auth plugin providers = %v, want nil", got)
-	}
-}
-
-func TestNonPublicSSOInitiateWarningNamesPluginAndProviders(t *testing.T) {
+func TestLegacySSOProviderWarningNamesOnlyUnavailableDeclarations(t *testing.T) {
 	core, observed := observer.New(zap.WarnLevel)
 	log, err := logger.NewFromZap(zap.New(core))
 	if err != nil {
 		t.Fatalf("NewFromZap: %v", err)
 	}
 	svc := &Service{log: log}
-	svc.warnNonPublicSSOInitiates(manifest.Manifest{
+	svc.warnLegacySSOProviders(manifest.Manifest{
 		ID:           "kandev-plugin-sso",
 		APIVersion:   manifest.CurrentAPIVersion,
 		Capabilities: manifest.Capabilities{Auth: true},
-		Webhooks:     []manifest.Webhook{{Key: "oidc"}, {Key: "saml"}},
+		Webhooks:     []manifest.Webhook{{Key: "oidc"}, {Key: "saml"}, {Key: "start"}, {Key: "complete"}},
 		AuthProviders: []manifest.AuthProvider{
 			{ID: "oidc", Initiate: "oidc"},
 			{ID: "saml", Initiate: "saml"},
+			{ID: "modern", Initiate: "start", Callback: "complete"},
 		},
 	})
 

@@ -14,6 +14,33 @@ import (
 	"strings"
 )
 
+const (
+	DefaultSessionName          = "kandev_session"
+	BrowserBindingName          = "__Host-kandev-sso"
+	BrowserCredentialSlotPrefix = "__Host-kandev-session-v2_"
+)
+
+// IsBrowserCredentialName recognizes both legacy session names and canonical
+// credential namespaces, including cookies belonging to another port.
+func IsBrowserCredentialName(name, configuredBase string) bool {
+	return strings.HasPrefix(name, BrowserCredentialSlotPrefix) ||
+		inPortScopedFamily(name, BrowserBindingName) ||
+		inPortScopedFamily(name, DefaultSessionName) ||
+		(configuredBase != "" && configuredBase != DefaultSessionName && inPortScopedFamily(name, configuredBase))
+}
+
+func inPortScopedFamily(name, base string) bool {
+	if name == base {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(name, base)
+	if !ok || !strings.HasPrefix(suffix, "_") {
+		return false
+	}
+	port, err := strconv.ParseUint(suffix[1:], 10, 16)
+	return err == nil && port > 0
+}
+
 // PortSuffix returns "_<port>" derived from the request host, or "" when no
 // usable port is present. X-Forwarded-Host (first value, trimmed) wins over
 // Host so a proxy that rewrites only the port can carry the browser's

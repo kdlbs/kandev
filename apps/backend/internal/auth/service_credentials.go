@@ -126,19 +126,19 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 		}
 		return authn.Identity{}, false, s.lookupUnavailable("session", "account_read", err)
 	}
-	if now.Sub(sess.LastSeenAt) > sessionTouchInterval {
-		refreshIP := ""
-		if ip != "" && ip != sess.IP {
-			refreshIP = ip
-		}
-		_ = s.store.TouchSession(ctx, sess.ID, now, now.Add(s.SessionTTL()), refreshIP)
-	}
 	usable, err := s.orgUsable(ctx, user.OrgID)
 	if err != nil {
 		return authn.Identity{}, false, s.lookupUnavailable("session", "organization_read", err)
 	}
 	if !usable {
 		return authn.Identity{}, false, nil
+	}
+	if now.Sub(sess.LastSeenAt) > sessionTouchInterval {
+		refreshIP := ""
+		if ip != "" && ip != sess.IP {
+			refreshIP = ip
+		}
+		_ = s.store.TouchSession(ctx, sess.ID, now, now.Add(s.SessionTTL()), refreshIP)
 	}
 	return identityOf(user, sess.ID, ""), true, nil
 }

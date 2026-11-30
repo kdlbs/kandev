@@ -6,12 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
-	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -24,37 +22,6 @@ import (
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
-
-// pluginSSOBridge adapts the auth service to plugins.AuthLoginBridge: it
-// authenticates a plugin-asserted external identity (OIDC/SAML) and sets the
-// session cookie (name derived from the request host), so an auth-capable
-// plugin can complete SSO login without ever holding the raw session token.
-// AuthenticateExternal enforces that auth is enabled, so this returns an error
-// (surfaced as 403 by the plugin webhook relay) when it is not.
-type pluginSSOBridge struct {
-	auth *auth.Service
-}
-
-// SessionCookieName returns the name of Kandev's own session cookie, used by
-// the plugin webhook relay to strip it from headers forwarded to a plugin
-// subprocess.
-func (b pluginSSOBridge) SessionCookieName() string {
-	return b.auth.CookieName()
-}
-
-func (b pluginSSOBridge) LoginExternal(c *gin.Context, provider, subject, email, displayName string) error {
-	_, token, err := b.auth.AuthenticateExternal(c.Request.Context(), auth.ExternalIdentity{
-		Provider:    provider,
-		Subject:     subject,
-		Email:       email,
-		DisplayName: displayName,
-	}, c.Request.UserAgent(), c.ClientIP())
-	if err != nil {
-		return err
-	}
-	authhttpapi.SetSessionCookie(c, b.auth.CookieNameForRequest(c.Request), token, b.auth.SessionTTL())
-	return nil
-}
 
 // provideAuthService wires the opt-in authentication service. Whether auth is
 // enforced is read from cfg.Features.Auth (the `features.auth` runtime flag,

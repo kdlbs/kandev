@@ -1,9 +1,7 @@
 package plugins
 
 import (
-	"errors"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -12,31 +10,6 @@ import (
 	"github.com/kandev/kandev/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
-
-var errTestBridge = errors.New("bridge failed")
-
-// fakeBridge records the LoginExternal call and optionally sets a session
-// cookie / returns an error, standing in for the real auth-backed bridge.
-type fakeBridge struct {
-	called                            bool
-	provider, subject, email, display string
-	err                               error
-	setCookie                         bool
-}
-
-func (b *fakeBridge) SessionCookieName() string { return "kandev_session" }
-
-func (b *fakeBridge) LoginExternal(c *gin.Context, provider, subject, email, displayName string) error {
-	b.called = true
-	b.provider, b.subject, b.email, b.display = provider, subject, email, displayName
-	if b.err != nil {
-		return b.err
-	}
-	if b.setCookie {
-		c.SetCookie("kandev_session", "minted-token", 3600, "/", "", false, true)
-	}
-	return nil
-}
 
 func authAssertionHeader() string {
 	return `{"provider":"oidc:iss","subject":"sub-1","email":"a@b.dev","display_name":"Alice"}`
@@ -94,132 +67,26 @@ func TestTakeAuthLoginDirectiveMultipleVariantsAmbiguous(t *testing.T) {
 	}
 }
 
-func TestWriteWebhookResponseAuthLoginSuccess(t *testing.T) {
-	bridge := &fakeBridge{setCookie: true}
-	svc := &Service{}
-	svc.SetAuthLoginBridge(bridge)
-	ctrl := &Controller{svc: svc, log: testLogger(t)}
-
+// @covers AC-AUTH-SINGLE-SIGN-ON-001.7
+func TestGenericWebhookRejectsLoginDirective(t *testing.T) {
+	ctrl := &Controller{svc: &Service{}, log: testLogger(t)}
 	c, rec := newTestContext(t)
-	resp := &pluginsdk.WebhookResponse{
+	ctrl.writeWebhookResponse(c, authCapableRecord(), &pluginsdk.WebhookResponse{
 		Status: 302,
 		Headers: map[string]string{
 			"Location":      "/app",
 			authLoginHeader: authAssertionHeader(),
-			"Set-Cookie":    "evil=1", // plugin-set cookies must be dropped
+			setCookieHeader: "plugin=example",
 		},
-		Body: []byte("redirecting"),
+		Body: []byte("adapter response"),
+	})
+	if rec.Code != 403 || rec.Body.String() != `{"error":"auth login rejected"}` {
+		t.Errorf("generic relay returned status %d, body %s; want generic rejection", rec.Code, rec.Body)
 	}
-	ctrl.writeWebhookResponse(c, authCapableRecord(), resp)
-
-	if rec.Code != 302 {
-		t.Fatalf("status = %d, want 302", rec.Code)
-	}
-	if !bridge.called || bridge.provider != "oidc:iss" || bridge.subject != "sub-1" ||
-		bridge.email != "a@b.dev" || bridge.display != "Alice" {
-		t.Fatalf("bridge not invoked with parsed assertion: %+v", bridge)
-	}
-	if rec.Header().Get("Location") != "/app" {
-		t.Fatalf("Location not relayed: %q", rec.Header().Get("Location"))
-	}
-	if rec.Header().Get(authLoginHeader) != "" {
-		t.Fatal("auth directive header leaked to the browser")
-	}
-	setCookies := strings.Join(rec.Header().Values("Set-Cookie"), "; ")
-	if !strings.Contains(setCookies, "kandev_session=minted-token") {
-		t.Fatalf("host session cookie missing: %q", setCookies)
-	}
-	if strings.Contains(setCookies, "evil=1") {
-		t.Fatalf("plugin-set cookie was relayed: %q", setCookies)
-	}
-}
-
-func TestWriteWebhookResponseAmbiguousDirectiveRejected(t *testing.T) {
-	bridge := &fakeBridge{}
-	svc := &Service{}
-	svc.SetAuthLoginBridge(bridge)
-	ctrl := &Controller{svc: svc, log: testLogger(t)}
-
-	c, rec := newTestContext(t)
-	resp := &pluginsdk.WebhookResponse{
-		Status: 302,
-		Headers: map[string]string{
-			"X-Kandev-Auth-Login": authAssertionHeader(),
-			"x-kandev-auth-login": `{"provider":"evil","subject":"x","email":"e@x.dev"}`,
-		},
-	}
-	ctrl.writeWebhookResponse(c, authCapableRecord(), resp)
-
-	if rec.Code != 403 {
-		t.Fatalf("status = %d, want 403 for ambiguous directive", rec.Code)
-	}
-	if bridge.called {
-		t.Fatal("bridge must not be called on an ambiguous directive")
-	}
-	if rec.Header().Get(authLoginHeader) != "" {
-		t.Fatal("a directive variant leaked to the browser")
-	}
-}
-
-func TestWriteWebhookResponseAuthLoginRequiresCapability(t *testing.T) {
-	bridge := &fakeBridge{}
-	svc := &Service{}
-	svc.SetAuthLoginBridge(bridge)
-	ctrl := &Controller{svc: svc, log: testLogger(t)}
-
-	c, rec := newTestContext(t)
-	record := &store.Record{Manifest: manifest.Manifest{ID: "p"}} // Capabilities.Auth == false
-	resp := &pluginsdk.WebhookResponse{
-		Status:  302,
-		Headers: map[string]string{authLoginHeader: authAssertionHeader()},
-	}
-	ctrl.writeWebhookResponse(c, record, resp)
-
-	if rec.Code != 403 {
-		t.Fatalf("status = %d, want 403", rec.Code)
-	}
-	if bridge.called {
-		t.Fatal("bridge must not be called without the auth capability")
-	}
-}
-
-func TestWriteWebhookResponseAuthLoginNoBridge(t *testing.T) {
-	ctrl := &Controller{svc: &Service{}, log: testLogger(t)} // no bridge wired (auth off)
-
-	c, rec := newTestContext(t)
-	resp := &pluginsdk.WebhookResponse{
-		Status:  302,
-		Headers: map[string]string{authLoginHeader: authAssertionHeader()},
-	}
-	ctrl.writeWebhookResponse(c, authCapableRecord(), resp)
-
-	if rec.Code != 403 {
-		t.Fatalf("status = %d, want 403 when auth is not enabled", rec.Code)
-	}
-}
-
-func TestWriteWebhookResponseBridgeError(t *testing.T) {
-	bridge := &fakeBridge{err: errTestBridge}
-	svc := &Service{}
-	svc.SetAuthLoginBridge(bridge)
-	ctrl := &Controller{svc: svc, log: testLogger(t)}
-
-	c, rec := newTestContext(t)
-	resp := &pluginsdk.WebhookResponse{
-		Status:  302,
-		Headers: map[string]string{authLoginHeader: authAssertionHeader()},
-	}
-	ctrl.writeWebhookResponse(c, authCapableRecord(), resp)
-
-	if rec.Code != 403 {
-		t.Fatalf("status = %d, want 403 on bridge error", rec.Code)
-	}
-	if !bridge.called {
-		t.Fatal("bridge should have been called")
-	}
-	// The raw bridge/store error must not be disclosed to the (public) caller.
-	if strings.Contains(rec.Body.String(), errTestBridge.Error()) {
-		t.Fatalf("raw error leaked to caller: %s", rec.Body.String())
+	for _, header := range []string{"Location", authLoginHeader, setCookieHeader} {
+		if got := rec.Header().Get(header); got != "" {
+			t.Errorf("%s unexpectedly relayed", header)
+		}
 	}
 }
 
