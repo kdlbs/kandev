@@ -103,11 +103,13 @@ statements so that the new requirements are the only authoritative source.
   entry. Own the registry schema, resolver, fallback and Pages workflow gates.
 - Own the Pages environment cutover, including precreating v2 closed
   before any referencing YAML merges and permanently locking the old lane.
-- Own the host release-authority migration as a prerequisite to production
-  plugin promotion. Update Stable publication and backfill in
-  `.github/workflows/release.yml` and its release scripts. Inventory and
-  fence legacy workflow revisions and credentials, as well as manual and
-  recovery release writers, before using the shared gate.
+- Own the release authority broker and credential cutover before production
+  plugin promotion. Migrate Stable publication, backfill, SDK and other
+  repository-write workflows in both repositories to scoped broker requests.
+  Remove direct release credentials from all other principals. Provision the
+  separate GitHub Administration-read policy App and the administrator hold
+  procedure; neither workflow callers nor the release writer can change
+  effective immutability policy.
 - Promoting the requirement and design statuses after verification.
 
 ## Out of scope
@@ -117,15 +119,23 @@ statements so that the new requirements are the only authoritative source.
 
 ## Acceptance
 
-- In a disposable repository pair with the production workflow and
-  credential topology, show host withdrawal, reclassification and asset
-  replacement cannot run during plugin finalization. Cover normal Stable
-  publication, backfill, historical reruns and manual/recovery writers.
-  A previously admitted writer keeps plugin promotion closed until it
-  loses provider mutation authority and its writes are reconciled.
-  Verify legacy job tokens cannot still mutate releases through their
-  earlier direct permissions. Record and verify the production policy,
-  credential cutover and drain before admitting plugin promotion.
+- Rehearse with the production workflow and credential topology in a
+  disposable repository pair. Close legacy admission first; prove provider
+  denial of historical full and partial reruns before token issuance.
+  Verify nonpublisher jobs (including release prep, SDK and runtime-pin
+  writes) and unrelated accounts/Apps have no direct release authority.
+  Show an already admitted writer keeps plugin promotion closed until its
+  provider write access is gone and its actions are reconciled. Verify host
+  publication/backfill, withdrawal, reclassification, asset replacement and
+  manual/recovery requests through the broker cannot mutate the approved
+  host bindings while plugin finalization is unresolved. Record production
+  admission policy, credential grants and drain evidence before opening.
+  If provider enforcement or reconciliation is unavailable, do not open.
+- Verify the broker can read effective immutability on GitHub through the
+  separate policy App with its real permissions. Verify neither that App
+  nor the callers can mutate releases, and the release App cannot administer
+  policy. Record the policy administrator hold and exercise Task 06's
+  provider-backed recovery and fresh policy checks before opening.
 - Before publication, complete sign-in and verify callback URI and label
   on a stamped v2 host using the candidate archive. The stamped pre-v2 host
   must reject it with the version-gate reason and never activate it.

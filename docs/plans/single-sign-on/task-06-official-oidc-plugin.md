@@ -117,16 +117,22 @@ release and documentation belong to Task 07.
   conflicting tag association or different archive bytes with no public
   release. Hold one writer and exercise the other trigger and recovery;
   neither can change the draft before provider-confirmed completion.
-  Exercise both triggers with otherwise valid evidence and effective
-  release immutability disabled or unprovable. Neither may make the
-  draft public. Verify effective policy is held through finalization.
-- Persist the approved record digest and exact draft/asset IDs in the
-  protected journal. In turn, drop create, upload and finalize
-  acknowledgements and terminate the writer. Try tag, manual and recovery
-  successors. While the prior writer can mutate or its outcome remains
-  unresolved, none may create another draft or publish. After authoritative
-  reconciliation, resume the original IDs. Substituting a same-digest
-  asset with a different provider ID must fail.
+  On the disposable GitHub target use the separate Administration-read
+  identity for the fresh effective-immutability check, including recovery.
+  Require positive publication under that split. Tag, manual and recovered
+  drafts with disabled or unreadable policy must stay private. Verify that
+  the policy hold lasts through confirmed finalization.
+- Journal each operation and writer epoch using compare-and-set. Drop
+  create, upload and finalize acknowledgements after provider receipt and
+  terminate the sender. Try tag, manual and recovery successors. None may
+  mutate while the old sender retains provider authority or its action
+  is unresolved. After fencing and authoritative reconciliation, resume
+  only the original IDs. Reject a same-digest asset with a different ID.
+  Separately prove authoritative terminal failure/non-creation and that
+  only then may a new mutation proceed. Use actual provider evidence
+  to correlate draft/asset IDs to the request, or a confirmed
+  attempt-specific incident procedure. A fault seam verifies blocking,
+  not the evidence source; no production admission without that proof.
   Verify the immutable result's tag, peeled commit and asset digest
   before handing off to the registry.
 

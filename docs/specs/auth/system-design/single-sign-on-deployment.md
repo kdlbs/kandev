@@ -211,31 +211,42 @@ The adapter still refuses operation without v2 metadata.
 Replace the template's rebuild-on-release job. Every tag, manual dispatch and
 publication job downloads and re-hashes the staged artifact, validates the
 approved record and promotes those bytes as an immutable GitHub release.
-No rebuild or alternate upload path. Restrict publisher credentials to the
-verified promotion job.
-Require provider-reported effective release immutability before the first
-visibility transition. Policy administrators must hold it enabled through
-confirmed finalization; the writer cannot change it. Missing, disabled or
-unverifiable policy blocks publication, not just registry handoff.
+No rebuild or alternate upload path. Only the release authority may
+execute a mutation requested by a verified promotion job.
+Require a fresh effective-immutability read from GitHub for every
+finalizer, including recovery. A separately provisioned App with
+repository Administration read permission and no write access supplies
+the repository-scoped policy result to the authority. The release writer
+does not administer policy. Policy administrators must keep immutability
+enabled from that read through confirmed finalization under the shared
+gate. A cached, missing, disabled or unreadable result blocks visibility.
 Tag, manual and recovery entry points share one exclusive draft writer
-for the repository. On the protected release-authority journal, reserve
-an operation keyed by the approved record digest and destination before
-any provider mutation. Persist the exact draft and uploaded asset IDs as
-each is acknowledged. Record operation kind, expected provider IDs where
-known, and archive digest before create, upload or finalize. Before
-visibility, bind the approved record to the exact draft and asset IDs
-durably, fetch that draft by ID, verify its tag association and re-hash the
+for the repository. Before any provider mutation, use compare-and-set
+on the protected authority journal to reserve the approved record digest,
+destination, operation kind, archive digest, expected provider IDs where
+known, and the requesting job/run/attempt plus the broker sender's
+identity and credential epoch. Only that epoch may send or record
+acknowledgements. Save the provider request ID when available and persist
+draft and asset IDs as each is acknowledged. Before visibility, bind the
+approved record to the exact draft and asset IDs durably, fetch that
+draft by ID, verify its tag association and re-hash the
 uploaded asset by ID. Another asset with the same digest is not a substitute.
 Finalize only that draft by ID, without retagging or asset changes.
 
-If an acknowledgement is lost, retain the operation and authority across
-runs. A successor may reconcile only after the previous writer cannot
-mutate at the provider and its outstanding request is authoritatively
-resolved. Resume against the same provider IDs, not a match by tag or
-digest alone. If an ID is unknown, require authoritative evidence linking
-it to that operation, or authoritative non-creation before a fresh mutation.
-Until then no takeover, duplicate mutation, or finalization. Release the
-gate only on a provider-confirmed terminal outcome.
+If an acknowledgement is lost, retain the unresolved operation and
+authority across runs. Fence the prior sender at the provider, then
+reconcile the exact operation. For create and upload, use provider-backed
+request-to-resource evidence identifying the actual new draft or asset ID.
+For finalize, resolve the exact draft ID and its terminal visibility,
+tag and asset binding. A provider-confirmed terminal rejection must prove
+that the request cannot later take effect. A tag, asset name, digest,
+timeout, missing response or empty lookup is not request correlation or
+proof of non-creation. Without a supported lookup, obtain attempt-specific
+GitHub Support evidence; if unavailable, retain the unresolved fence.
+Reconcile and change owner by compare-and-set; resume only against the
+same IDs or start a new mutation after authoritative non-creation. Prove
+the supported recovery path on the real provider before production
+admission. A simulated response cannot prove provider correlation.
 Both triggers verify signed host evidence and its binding to smoke results.
 Before upload and again before finalization, independently resolve both
 exact releases as currently published Stable (neither draft nor
@@ -254,14 +265,29 @@ administrators are trusted to enforce that boundary.
 Host release immutability alone does not lock classification or
 availability. Do not publish if exclusive authority cannot be established;
 do not release it on an ambiguous finalization result.
-Task 07 owns the host publisher prerequisite. Before admitting plugin
-promotion, inventory normal and backfill host workflows, historical reruns,
-admitted jobs and manual or recovery release writers. Route release
-mutations through the shared authority and seal off previous credentials,
-including the Stable job's direct release authority. Drain admitted writers
-and reconcile outstanding provider mutations. Verify the production
-workflow and credential topology, not just voluntary gate participation.
-No plugin promotion while a legacy writer remains eligible.
+Task 07 owns the release publisher prerequisite. Put release mutations
+behind one broker in the protected release control plane. It alone holds
+the release-writing GitHub App installation credentials for both repos;
+its clients request scoped operations but never receive a write token.
+The tagger remains separate and cannot mutate releases outside the gate:
+where its Git credential also grants release writes, the broker retains
+that credential and alone executes tag creation. Remove direct release
+authority from build jobs, repository writers, Apps and manual/recovery
+accounts outside that control plane. Replace unavoidable Git write jobs
+with read-only requests to a broker operation limited to the required
+Git action; do not give their runners general repository-write tokens.
+Policy and credential administrators remain the trusted boundary.
+
+Before admitting plugin promotion, close provider admission to historical
+workflow IDs with explicit write grants and prevent their re-enablement
+under normal operation. Migrate approved workflows to new read-only
+entry points. Narrower default token permissions by themselves do not
+fence historical runs. Disable old entry points, verify GitHub denies
+old full and partial reruns before write-token issuance, then verify
+previously admitted senders lost write access and reconcile in-flight
+mutations. Test real credential grants, including nonpublisher jobs.
+No production promotion unless the provider enforces the resulting
+topology; if historical admission cannot be fenced, leave promotion closed.
 
 The central curated pointer for `kandev-plugin-oidc` must bind the approved
 release tag and archive SHA-256 in a maintainer-reviewed change tied to the
