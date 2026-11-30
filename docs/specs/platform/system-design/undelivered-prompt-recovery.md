@@ -26,6 +26,8 @@ was attempted, its error is returned without the earlier unsent classification.
 
 The runtime captures the initial submission returned by durable admission and
 settles a typed unsent dispatch failure before invoking the initial failure handler.
+A lifecycle admission rejection, such as a closed prompt settlement fence, occurs
+before any transport write and returns a typed unsent error that preserves its cause.
 It keeps the same captured owner for both caller-admitted and runtime-admitted
 initial prompts. A missing client before the RPC retains the unsent error type.
 

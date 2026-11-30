@@ -30,6 +30,7 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 		// policy. Capacity episodes keep retained-turn settlement so their
 		// retry budget and capacity projection stay intact.
 		s.handleAgentFailed(ctx, data)
+		s.acknowledgeRetainedTurnFailure(data)
 		return
 	}
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
@@ -62,6 +63,7 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 	if task.IsFromOffice {
 		releaseGuard()
 		s.handleAgentFailed(ctx, data)
+		s.acknowledgeRetainedTurnFailure(data)
 		return
 	}
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
@@ -152,6 +154,7 @@ func (s *Service) handleAutomationOwnedTurnFailure(
 	dispatch := s.handleAgentFailedLocked(ctx, data)
 	releaseGuard()
 	s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
+	s.acknowledgeRetainedTurnFailure(data)
 	if dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
