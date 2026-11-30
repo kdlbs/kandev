@@ -1,3 +1,5 @@
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+
 const WARNING_ID_SUFFIX = ":copilot-managed-plugins-warning";
 
 /** Stable frontend-only row id for one session's Copilot plugin warning. */
@@ -16,9 +18,9 @@ export function mergeCopilotManagedPluginsWarningAt(
 ): string | undefined {
   if (!incoming) return existing;
   if (!existing) return incoming;
-  const existingTime = Date.parse(existing);
-  const incomingTime = Date.parse(incoming);
-  if (Number.isNaN(existingTime)) return incoming;
-  if (Number.isNaN(incomingTime)) return existing;
+  const existingTime = parseTurnTimestamp(existing);
+  const incomingTime = parseTurnTimestamp(incoming);
+  if (existingTime === null) return incoming;
+  if (incomingTime === null) return existing;
   return incomingTime < existingTime ? incoming : existing;
 }

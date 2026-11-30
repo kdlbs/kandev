@@ -47,7 +47,10 @@ export function useSession(
     const client = getWebSocketClient();
     if (!client) return;
     const sessionId = session.id;
-    const subscription = client.subscribeSessionWithReady(sessionId);
+    const subscription =
+      typeof client.subscribeSessionWithReady === "function"
+        ? client.subscribeSessionWithReady(sessionId)
+        : { unsubscribe: client.subscribeSession(sessionId), ready: Promise.resolve() };
     let active = true;
 
     // Close both post-subscribe gaps: terminal state fan-out before the server
@@ -55,12 +58,17 @@ export function useSession(
     // initial detail read. The keyed coordinator shares one bounded poller
     // across every hook consumer.
     const releaseReconciliation = acquireSessionStateReconciliation(store, sessionId);
-    void subscription.ready
-      .then(() => {
-        if (!active) return;
-        return reconcileSessionStateNow(store, sessionId);
-      })
-      .catch(() => {});
+    const reconcileWhenReady = async (attempt: number): Promise<void> => {
+      if (!active) return;
+      try {
+        await reconcileSessionStateNow(store, sessionId);
+      } catch {
+        if (!active || attempt >= 2) return;
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        await reconcileWhenReady(attempt + 1);
+      }
+    };
+    void subscription.ready.then(() => reconcileWhenReady(0)).catch(() => {});
 
     return () => {
       active = false;

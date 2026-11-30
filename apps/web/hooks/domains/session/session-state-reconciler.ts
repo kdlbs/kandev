@@ -155,7 +155,22 @@ function applySessionSnapshot(
   hydrationEpochAtRequestStart: ReturnType<typeof captureTaskSessionHydrationEpoch>,
 ): boolean {
   const current = store.getState().taskSessions.items[sessionId];
-  if (isStaleSessionStateEvent(current, session.updated_at)) return false;
+  if (isStaleSessionStateEvent(current, session.updated_at)) {
+    if (
+      current &&
+      !current.copilot_managed_plugins_warning_at &&
+      session.copilot_managed_plugins_warning_at
+    ) {
+      store.getState().setTaskSession(
+        {
+          ...current,
+          copilot_managed_plugins_warning_at: session.copilot_managed_plugins_warning_at,
+        },
+        hydrationEpochAtRequestStart,
+      );
+    }
+    return false;
+  }
   store.getState().setTaskSession(session, hydrationEpochAtRequestStart);
   const modelState = buildSessionModelsState(session);
   if (modelState.sessionModels && !store.getState().sessionModels.bySessionId[sessionId]) {

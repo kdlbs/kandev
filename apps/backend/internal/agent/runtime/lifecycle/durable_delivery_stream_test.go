@@ -599,9 +599,11 @@ func TestCopilotManagedPluginsWarningPublishesOnlyFirstDurableProjection(t *test
 	execution := &AgentExecution{ID: "execution-1", SessionID: "session-1"}
 	warning := func(sequence uint64) agentctl.AgentEvent {
 		return agentctl.AgentEvent{
-			Type:             streams.EventTypeCopilotManagedPluginsWarning,
-			DeliveryStreamID: "stream-1",
-			DeliverySequence: sequence,
+			Type:                 streams.EventTypeCopilotManagedPluginsWarning,
+			PromptGeneration:     7,
+			DeliverySubmissionID: "prompt-submission",
+			DeliveryStreamID:     "stream-1",
+			DeliverySequence:     sequence,
 			Data: map[string]any{
 				streams.AgentEventDataCopilotManagedPluginsWarning: streams.CopilotManagedPluginsWarningType,
 			},
@@ -629,6 +631,11 @@ func TestCopilotManagedPluginsWarningPublishesOnlyFirstDurableProjection(t *test
 	}
 	if len(published) != 2 {
 		t.Fatalf("published warnings = %d, want 2", len(published))
+	}
+	for _, event := range published {
+		if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" {
+			t.Fatalf("published warning retained prompt identity: %+v", event)
+		}
 	}
 	if first, _ := published[0].Data[streams.AgentEventDataCopilotManagedPluginsWarningFirst].(bool); !first {
 		t.Fatal("first warning was not marked as the first projection")

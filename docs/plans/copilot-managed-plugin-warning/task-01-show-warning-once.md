@@ -197,7 +197,11 @@ Sequential.
 - Matcher negatives reject a recognized header followed by assistant or
   blocking text.
 - The subscription-ready snapshot reconciliation and same-turn chronological
-  placement have focused web coverage.
+  placement have focused web coverage. Review follow-up added bounded
+  readiness retries, stale-snapshot warning retention, the shared Nano-aware
+  timestamp parser, and preparation-progress anchor coverage.
+- The previous-stable upgrade suite proves the new session column is added
+  with a NULL value on SQLite and PostgreSQL.
 - Web unit tests for the handler, unread divider, and status row passed.
 - `go build ./...`, `go test ./internal/persistence/storeconformance`,
   `go run ./cmd/sqlguard ./internal`, the changed-package lint, and

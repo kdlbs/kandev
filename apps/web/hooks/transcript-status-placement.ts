@@ -28,12 +28,17 @@ function insertionIndexForMessageTime(messages: Message[], occurredAt?: string):
   if (messages.length === 0) return 0;
   const targetTime = occurredAt ? Date.parse(occurredAt) : Number.NaN;
   if (Number.isNaN(targetTime)) return messages.length;
-  let insertAt = 0;
+  let firstDated = 0;
+  while (
+    firstDated < messages.length &&
+    Number.isNaN(Date.parse(messages[firstDated].created_at))
+  ) {
+    firstDated += 1;
+  }
+  let insertAt = firstDated;
   let sawTimestamp = false;
-  for (let i = 0; i < messages.length; i++) {
-    const createdAt = messages[i].created_at;
-    if (!createdAt) continue;
-    const itemTime = Date.parse(createdAt);
+  for (let i = firstDated; i < messages.length; i++) {
+    const itemTime = Date.parse(messages[i].created_at);
     if (Number.isNaN(itemTime)) continue;
     sawTimestamp = true;
     if (itemTime <= targetTime) insertAt = i + 1;

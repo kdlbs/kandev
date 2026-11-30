@@ -357,6 +357,8 @@ func (sm *StreamManager) processCopilotManagedPluginsWarning(
 				projection.CommittedAt.UTC().Format(time.RFC3339Nano)
 		}
 	}
+	event.PromptGeneration = 0
+	event.DeliverySubmissionID = ""
 	if notify && !prepared.skipCallback {
 		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
