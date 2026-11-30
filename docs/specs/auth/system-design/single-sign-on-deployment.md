@@ -196,10 +196,13 @@ At repository level, lock the old `github-pages` environment to selected
 branches and tags with an empty allowlist and no administrator bypass.
 Keep that environment locked; deleting it could let an old run recreate it
 without protection. Confirm a pre-cutover default-branch run is denied by
-GitHub, independent of workflow code or artifact age. Drain previously
-admitted runs and confirm their Pages deployments are terminal; job
-cancellation alone is not evidence. Only then enable the new
-`github-pages-registry-v2` environment for the protected default branch
+GitHub, independent of workflow code or artifact age. After the lock, wait
+for every previously admitted legacy deploy job to end, even if it has not
+created a Pages deployment yet. Then reconcile the Pages deployments from
+those jobs, including deployments created during the drain, and confirm
+terminal state in GitHub Pages. Job cancellation, an empty list while a job
+is active, or unknown deployment status is not sufficient evidence. Only
+then enable `github-pages-registry-v2` for the protected default branch
 and publish. Never switch back to the old environment on failure.
 
 Keep PR validation and non-default-branch builds out of the Pages publication

@@ -102,11 +102,14 @@ statements so that the new requirements are the only authoritative source.
   the pre-gate workflow on the default branch's history. Lock and retain
   `github-pages` with no eligible refs; verify a queued old deploy and a
   rerun of the old revision are both denied by environment policy, not by
-  the new YAML. Verify any deployment admitted before the lock is terminal
-  before enabling `github-pages-registry-v2`. The approved new lane must
-  publish the withdrawal without A while replacement verification fails.
-  Record the environment settings, run links and served successor before
-  applying the cutover to the official registry.
+  the new YAML. Also hold a legacy deploy job after environment admission
+  but before the Pages call. An empty Pages deployment list must not unblock
+  v2. Release the job, capture the deployment it creates during the drain,
+  and confirm in GitHub that the job ended and the deployment is terminal
+  before enabling `github-pages-registry-v2`. The new lane must then publish
+  the withdrawal without A while replacement verification fails. Record
+  environment settings, job IDs and conclusions, Pages deployment IDs and
+  terminal statuses, and the served successor before production cutover.
 - Exercise a previously served A, now replaced by B that fails archive
   verification or removed while an unrelated package fails verification.
   Invalid PRs fail; the trusted deploy path publishes a validated successor

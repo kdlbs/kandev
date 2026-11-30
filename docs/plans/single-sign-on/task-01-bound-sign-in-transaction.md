@@ -88,6 +88,9 @@ localized 503 HTML instead. Automatic email linking is removed.
     Only exact canonical start and callback return localized 503 HTML,
     without redirects or cookie mutation. During bootstrap, `/health`
     succeeds, `/ready` fails and neighboring APIs retain JSON.
+    Use the stable `Mode/Variant/Route` subtest names from the verification
+    block: both Start and Callback per variant, then standalone LinkPOST
+    and AdjacentAPI controls in each mode.
   - With only the required-store gate degraded, adjacent APIs and link
     POST retain its `persistence_unavailable` JSON 503. Neither browser
     routes nor those controls reach auth or dispatch, or mutate cookies.
@@ -126,9 +129,16 @@ set -e -o pipefail
 (cd apps/backend && go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1)
 (cd apps/backend && go test -tags fts5 -json -run '^TestSSOBrowserStorageUnavailable$' ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
-  (["TestSSOBrowserStorageUnavailable/Bootstrap","TestSSOBrowserStorageUnavailable/RequiredStores",
-    "TestSSOBrowserStorageUnavailable/CookieLookup"] -
-   $passed | length == 0)
+  "TestSSOBrowserStorageUnavailable/" as $prefix |
+  ((["Bootstrap","RequiredStores","CookieLookup"] |
+    map(. as $mode |
+      ((["DirectHTTPS","TrustedForwarded","UntrustedForwarded","WrongMethod","WrongOrigin","WrongPath"] |
+        map(. as $variant | ["Start","Callback"] | map($variant + "/" + .)) | flatten)
+       + ["LinkPOST","AdjacentAPI"]) | map($mode + "/" + .)) | flatten)
+    + ["Bootstrap/LivenessAndReadiness","CookieLookup/AdjacentWithoutUsablePAT",
+       "CookieLookup/CustomCookie","CookieLookup/PortScopedCookie",
+       "CookieLookup/RepeatedCookieHeaders","CookieLookup/TouchDueTenantFailure"]
+    | map($prefix + .) | . - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 (cd apps/web && pnpm vitest run app/auth/login-page.test.tsx)
 (cd apps/web && pnpm e2e:run --project auth -- tests/auth/sso-login.spec.ts)
