@@ -20,6 +20,14 @@ raw `prompt_suggestion` filter; `adapter_prompt_suggestion.go` owns window and
 origin handling. Failed or same-ID transitions keep the prior window ambiguous.
 Design: `docs/specs/agents/system-design/native-prompt-suggestion-capability.md`.
 
+### Inferred MCP transport (Mistral Vibe)
+
+`acp.Adapter.Initialize` stores the HTTP MCP capability when the handshake
+implementation name is exactly `@mistralai/mistral-vibe` and both HTTP and SSE
+capabilities are false. Vibe accepts Streamable HTTP entries while omitting the
+flags. An advertised transport always wins, and no other peer inherits the
+inference. Design: `docs/specs/agents/system-design/mistral-vibe-acp.md`.
+
 ### ACP permission identity and injected MCP approval
 
 The ACP client preserves `ToolCall.Name` and `ToolCall.Meta` on the internal
