@@ -195,6 +195,11 @@ Before changing production legacy admission, prove routine v2 completion
 with the provider contract and a real disposable Pages repository. Two
 acknowledged submissions at the same Git SHA with different artifacts must
 each yield an authoritative terminal result for that submission and bytes.
+Use the actual v2 submitter and the normal workflow credential scope.
+After the second deployment, a fresh run must use both saved handles
+to independently verify their own terminal outcomes and artifact
+bindings, including after upload expiry. Latest/SHA lookup and access
+available only to an operator do not satisfy this gate.
 Record the provider's documented or confirmed correlation semantics and
 the separate incident procedure for a genuinely lost acknowledgement.
 GitHub Support is not the routine completion path. If routine correlation
@@ -277,11 +282,16 @@ authoritative outcomes. Only then may a maintainer take exclusive recovery
 ownership in the journal and invalidate the prior baseline by compare-and-set
 before making any Pages change. Any recovery create uses the same journal
 protocol as the ordinary publisher, with the recovery epoch and exact
-artifact bound to the intent before the POST. A successor may reconcile
-that intent but cannot submit a new create, mutate Pages, or reopen the
-lane while it is unresolved. Confirm all recovery requests are terminal
-and end recovery ownership by compare-and-set before reopening admission. The
-first ordinary run uses a new verified receipt or the no-retention path.
+artifact bound to the intent before the POST. Only a tracked recovery job
+with a bounded lifetime and job-scoped Pages credentials can submit.
+Before taking over, accepting non-creation, or reopening, prove the former
+job ended and no longer has Pages write access, or independently revoke
+its provider write access. Then reconcile any request it may have sent.
+Intent reservation, timeout, and journal CAS alone do not fence the
+former sender. While unresolved, no successor may submit a new create,
+mutate Pages, or reopen. End recovery ownership by compare-and-set after
+reconciliation. The first ordinary run uses a new verified receipt or
+the no-retention path.
 A late receipt for the prior journal head cannot restore the invalidated
 baseline.
 
@@ -292,7 +302,10 @@ exact index and allowlist, plus their digests. The journal head is a non-force
 compare-and-set fence: no stale writer may reserve or resolve an intent.
 Persist the non-secret provider correlation evidence on that same intent
 by compare-and-set immediately after receiving the acknowledgement, before
-polling for status. A successor resumes that lookup without a new create.
+polling for status. On an uncertain acknowledgement write, reread the exact
+intent from the protected journal. Resume normal lookup only with matching
+durable correlation evidence. Without it, leave the intent unresolved and
+use the lost-response incident procedure. Neither case submits another POST.
 On Pages-confirmed success, atomically promote the pending snapshot bytes
 into the committed receipt as part of resolving the intent. Do not depend
 on the Actions artifact still existing during recovery.

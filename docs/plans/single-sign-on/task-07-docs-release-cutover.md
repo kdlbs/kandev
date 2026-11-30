@@ -145,9 +145,12 @@ statements so that the new requirements are the only authoritative source.
 - Before retiring the production legacy publisher, record provider
   documentation or confirmation and demonstrate two acknowledged creates
   at the same SHA using different artifacts on disposable GitHub Pages.
-  Each must return correlation evidence for its own terminal outcome and
-  bytes. Record the lost-response incident path separately. If the routine
-  proof fails, leave legacy production and the registry unchanged; require
+  Use the actual submitter and its normal workflow credential scope. After
+  the second deployment, a fresh run must query both saved handles and
+  verify each result still binds its own artifact and terminal outcome,
+  including when the upload has expired. SHA/latest status or operator-only
+  access does not qualify. Record the lost-response incident path separately.
+  If routine proof fails, leave legacy production and the registry unchanged; require
   a separately approved supported backend design before cutover.
 - Rehearse the environment cutover in the disposable GitHub fixture with
   the pre-gate workflow on the default branch's history. First precreate
@@ -214,13 +217,21 @@ statements so that the new requirements are the only authoritative source.
   or escalating an already-acknowledged request as a lost response.
   Verify ordinary all-failed preservation and mandatory withdrawal using
   the recovered baseline.
+- Lose the acknowledgement journal write result after receiving the Pages
+  response. Exercise both a CAS that never committed and a committed CAS
+  whose response was lost. Reread the exact intent. Neither branch sends
+  another create; only the durable-handle branch resumes routine lookup.
 - Rehearse manual Pages recovery with an admitted v2 job and an unresolved
   create. Closing admission is insufficient: neither manual mutation nor
   baseline invalidation may proceed until jobs end and creates reconcile.
   Then invalidate the baseline under exclusive recovery ownership and
-  durably reserve the manual create under that epoch. Interrupt the owner
-  after sending but before acknowledgement; prove the successor cannot
-  send another create or reopen before authoritative reconciliation.
+  durably reserve the manual create under that epoch. Hold the tracked
+  owner after reservation but before transmission. Even apparent
+  non-creation must not permit takeover or reopening while that owner
+  can still send. Record job termination and loss of Pages write access
+  (or independently revoke that access), then reconcile the request.
+  Also interrupt an owner after send but before acknowledgement and
+  prove no successor can send or reopen until authoritative reconciliation.
   Confirm terminal state, end recovery ownership, and reopen. Verify a
   late old receipt cannot restore the baseline and the next run uses a
   verified new receipt or publishes without retention.
