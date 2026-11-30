@@ -150,8 +150,10 @@ statements so that the new requirements are the only authoritative source.
   verify each result still binds its own artifact and terminal outcome,
   including when the upload has expired. SHA/latest status or operator-only
   access does not qualify. Record the lost-response incident path separately.
-  If routine proof fails, leave legacy production and the registry unchanged; require
-  a separately approved supported backend design before cutover.
+  Record production-equivalent evidence that normal sender credentials
+  expire or are invalidated at the provider, independent of job conclusion.
+  If either routine proof fails, leave legacy production and the registry
+  unchanged; require a separately approved supported design before cutover.
 - Rehearse the environment cutover in the disposable GitHub fixture with
   the pre-gate workflow on the default branch's history. First precreate
   `github-pages-registry-v2` with no eligible refs and no bypass, and verify
@@ -245,6 +247,12 @@ statements so that the new requirements are the only authoritative source.
   that access, then reconcile the exact attempt. If a request was already
   submitted and is still pending, both paths stay blocked until its
   authoritative outcome is known.
+- Exercise the real journal and handoff path after intent resolution.
+  Record a terminal result and concluded job without proof that its Pages
+  credential expired or was revoked. Assert that the sender record remains
+  present and that ordinary handoff, entry to manual recovery, and recovery
+  handoff/reopen each stay blocked. Supply provider fence evidence for that
+  sender and verify each respective path can proceed.
 - The poller skips pinned entries. Merging an approved pointer triggers
   the ordinary rebuild.
 
