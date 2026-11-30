@@ -533,3 +533,36 @@ it("preserves bounded Pi thinking evidence when reading a stored startup failure
   });
   expect(error?.causes?.[0].requested_mode).toBeUndefined();
 });
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+it.each([
+  "agentctl_start_rejected",
+  "agentctl_unreachable",
+  "passthrough_cli_unavailable",
+  "remote_initial_prompt_uncertain",
+  "unclassified",
+])("preserves the allowlisted unknown bootstrap reason %s", (reason) => {
+  const error = readLastAgentError({
+    last_agent_error: {
+      message: BOOTSTRAP_ERROR_MESSAGE,
+      phase: "bootstrap",
+      causes: [{ operation: "start", code: "unknown", reason }],
+    },
+  });
+  expect(error?.causes?.[0]).toMatchObject({
+    operation: "start",
+    code: "unknown",
+    reason,
+  });
+});
+
+it("drops unknown bootstrap reasons outside the closed class list", () => {
+  const error = readLastAgentError({
+    last_agent_error: {
+      message: BOOTSTRAP_ERROR_MESSAGE,
+      phase: "bootstrap",
+      causes: [{ operation: "start", code: "unknown", reason: "private diagnostic" }],
+    },
+  });
+  expect(error?.causes?.[0].reason).toBeUndefined();
+});
