@@ -36,6 +36,7 @@ const (
 	gitHubProviderID               = "github"
 	gitLabProviderID               = "gitlab"
 	httpsScheme                    = "https"
+	httpScheme                     = "http"
 	gitLabCredentialHelper         = `!f() { echo "username=oauth2"; echo "password=$GITLAB_TOKEN"; }; f`
 	taskGitCredentialsModeManaged  = "managed"
 	taskGitCredentialsModeExecutor = "executor"
@@ -552,8 +553,8 @@ func (e *Executor) configureGitCredentialEnvironment(
 	req.Env[githubauth.CredentialRepoEnv] = primary.Repo
 	req.Env[githubauth.CredentialHostEnv] = primary.Host
 	req.Env[githubauth.CredentialScopesEnv] = string(encodedScopes)
-	if strings.EqualFold(primary.Protocol, "http") {
-		req.Env[githubauth.CredentialProtocolEnv] = "http"
+	if strings.EqualFold(primary.Protocol, httpScheme) {
+		req.Env[githubauth.CredentialProtocolEnv] = httpScheme
 	} else {
 		delete(req.Env, githubauth.CredentialProtocolEnv)
 	}
@@ -957,7 +958,7 @@ func validateGitHubCredentialBrokerURL(raw, executorType string) error {
 	if parsed.Scheme == httpsScheme {
 		return nil
 	}
-	if parsed.Scheme != "http" || executorNeedsResolvedCredentials(executorType) || !isLoopbackHost(parsed.Hostname()) {
+	if parsed.Scheme != httpScheme || executorNeedsResolvedCredentials(executorType) || !isLoopbackHost(parsed.Hostname()) {
 		return fmt.Errorf("%w: HTTPS is required for non-local executors", ErrGitHubCredentialBrokerURL)
 	}
 	return nil
@@ -1030,7 +1031,7 @@ func removeGitLabCredentialHelpers(env map[string]string) {
 
 func appendGitLabCredentialHelper(env map[string]string, host string) {
 	origin, err := url.Parse(strings.TrimSpace(host))
-	if err != nil || (origin.Scheme != "http" && origin.Scheme != httpsScheme) || origin.Host == "" ||
+	if err != nil || (origin.Scheme != httpScheme && origin.Scheme != httpsScheme) || origin.Host == "" ||
 		origin.User != nil || (origin.Path != "" && origin.Path != "/") {
 		return
 	}
