@@ -66,8 +66,12 @@ The composer Cancel agent control keeps sending `agent.cancel`. While the
 confirmed continuation still owns the running turn, the backend reuses that
 recovery owner's cancellation context and settlement, so the turn settles
 without evaluating `on_turn_complete` and keeps the `cancelled` recovery
-disposition. Other turns keep ordinary cancellation. The pending card's Cancel
-action uses `session.recover` with `cancel_retry`.
+disposition. Settlement runs inside the cancellation operation while the
+per-session guard is held, after turn reconciliation and before the operation
+releases other callers. It verifies the captured continuation still owns the
+settled session and that no replacement turn is active. Other turns keep ordinary
+cancellation. The pending card's Cancel action uses `session.recover` with
+`cancel_retry`.
 
 Apply the guard to Cursor transport-loss continuation and retained-capacity
 continuation that publishes the same marker. Rows with absent or malformed
@@ -117,6 +121,7 @@ and phone Playwright cases check `003.1`, `003.4`, `003.5`, and `003.7`.
 - `003.1`, `003.5`, and `003.6` use the existing phase and marker tests in `interruption-recovery-feedback.test.ts` and the malformed-marker cases in `action-message.test.tsx`.
 - `002.1`, `002.2`, `003.6`, and `003.7` use `TestInterruptionContinuationActivity*` in `provider_interruption_activity_test.go`. These tests cover the same episode, accepted prompt identity, and stale callbacks.
 - `002.2` and `003.5` use `TestCancelAgentConfirmedContinuationKeepsWorkflowStep` in `provider_interruption_cancel_workflow_test.go`. It enables cancellation-triggered workflow completion and checks `WAITING_FOR_INPUT`, an unchanged workflow step, and the cancelled recovery disposition.
+- `002.2` also uses `TestContinuationSettlementSkipsReplacedTurn`. It proves guarded settlement leaves a successor turn open and persists no cancellation disposition for the replaced continuation.
 
 ## E2E tests
 
@@ -146,6 +151,7 @@ Implementation and rendered verification passed on 2026-11-30:
 - `go -C apps/backend test -trimpath ./internal/orchestrator -run '^TestCancelAgentConfirmedContinuationKeepsWorkflowStep$' -count=1` passed after routing plain composer cancellation through the confirmed continuation's recovery settlement. Before the routing fix, the same test failed by observing the task move to `step2`.
 - `go -C apps/backend test -trimpath -race ./internal/orchestrator -run 'TestCancelAgentConfirmedContinuationKeepsWorkflowStep|TestCancelAgent_TriggersConfiguredTurnComplete|TestInterruptionContinuationActivity' -count=1` passed.
 - `go -C apps/backend test -trimpath ./internal/orchestrator -count=1` passed the full orchestrator package.
+- Fixup review: settlement now runs inside the guarded cancellation operation after turn reconciliation. `TestContinuationSettlementSkipsReplacedTurn` proves a successor turn stays open; the full orchestrator package, the race-focused cancellation/continuation subset, and Go changed-file lint passed again.
 - `(cd apps/web && pnpm i18n:check)` passed with all locales complete and pseudo in sync.
 - `(cd apps/web && pnpm exec eslint e2e/tests/session/provider-interruption-continuation.spec.ts e2e/tests/session/mobile-provider-interruption-continuation.spec.ts)` passed.
 - `(cd apps/web && pnpm e2e:run --host --project chromium tests/session/provider-interruption-continuation.spec.ts -- --grep 'desktop: confirmed continuation dismisses recovery feedback|desktop: Cancel while waiting prevents native restore')` passed both cases.

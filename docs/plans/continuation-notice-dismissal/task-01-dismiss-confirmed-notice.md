@@ -91,6 +91,7 @@ following phone command. Capture the active desktop and phone Chat views using
 the existing screenshot attachments and compare them with the previews.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps && pnpm --filter @kandev/web test components/task/chat/messages/interruption-recovery-feedback.test.ts components/task/chat/messages/action-message.test.tsx)
 go -C apps/backend test -trimpath ./internal/orchestrator -run '^TestInterruptionContinuationActivity' -count=1
 go -C apps/backend test -trimpath ./internal/orchestrator -run '^TestCancelAgentConfirmedContinuationKeepsWorkflowStep$' -count=1
@@ -148,7 +149,8 @@ Implemented and verified on 2026-11-30.
 - GREEN: the same focused Vitest command passed all 75 cases after `retryNoticeVisible` began using `continuationActivityConfirmed` and `TransientRetryNotice` rendered only the warning variant.
 - Removed `chat:continuationActivityResumed` from the source catalogs and regenerated the Traditional Chinese and pseudo locales. `pnpm i18n:check` passed.
 - Plain composer `agent.cancel` now reuses the confirmed continuation's recovery cancellation context and settlement when that accepted prompt still owns the running turn. The focused backend regression enables cancellation-triggered workflow completion, settles to `WAITING_FOR_INPUT`, keeps the workflow step unchanged, and leaves the `cancelled` recovery disposition available. It failed on `step2` before the routing fix. Ordinary cancellation for other turns still triggers configured completion.
+- Review fixup moved settlement inside the guarded cancellation operation after turn reconciliation and before the operation releases other callers. Settlement verifies the captured continuation still owns the settled session and that no replacement turn is active. `TestContinuationSettlementSkipsReplacedTurn` proves a successor turn is left open with no cancellation disposition.
 - Documentation now describes dismissal, the normal running indicator, the composer Cancel agent control, and the no-advance cancellation outcome.
 - Desktop Playwright: the confirmed `read-hold` continuation hides the card and recovery Cancel before settlement, after reload, and in a second viewer; composer Cancel agent settles the turn; a later `/continuation-output` interruption shows its own warning. The pre-dispatch `session.recover` Cancel case still passes.
 - Phone Playwright: the confirmed `pending-v3-hold` continuation applies the same dismissal, reload, and second-viewer rule. The composer Cancel agent target measures at least 44 px, cancellation returns usable Chat, and a later `/continuation-output` warning keeps the document free of horizontal overflow. The pre-dispatch Cancel case still passes.
-- The focused Go continuation-activity suite, the new confirmed-continuation cancellation regression, its race run with ordinary cancellation coverage, the full orchestrator package, web typecheck, Oxlint, ESLint on both E2E specs, public-doc validation, spec catalog validation, spec linter, and `git diff --check` passed.
+- The focused Go continuation-activity suite, the confirmed-continuation cancellation regressions (including replacement-turn protection), their race run with ordinary cancellation coverage, the full orchestrator package, web typecheck, Oxlint, ESLint on both E2E specs, public-doc validation, spec catalog validation, spec linter, and `git diff --check` passed.

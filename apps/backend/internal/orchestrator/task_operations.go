@@ -11598,19 +11598,6 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 	if s.repo == nil {
 		return errors.New("cancel agent: repository is not configured")
 	}
-	var ownedContinuation *transientRetryEntry
-	var ownedContinuationTaskID string
-	if ctx.Value(continuationCancelContextKey{}) == nil {
-		if entry, taskID, ok := s.ownedConfirmedContinuationCancelTarget(ctx, sessionID); ok {
-			ownedContinuation, ownedContinuationTaskID = entry, taskID
-			ctx = context.WithValue(ctx, continuationCancelContextKey{}, entry)
-		}
-	}
-	settleOwnedContinuation := func() {
-		if ownedContinuation != nil {
-			s.settleCancelledContinuation(ctx, ownedContinuationTaskID, sessionID, ownedContinuation)
-		}
-	}
 	var operation *cancelOperation
 	var owner bool
 	var action *cancellationAction
@@ -11622,31 +11609,19 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 			return err
 		}
 		if operation.kind == cancellationKindExplicit {
-			settleOwnedContinuation()
 			return nil
 		}
 		if operation.kind == cancellationKindQueueSendNow {
 			return ErrSendNowConflict
 		}
 		if action == nil {
-			err := s.reconcileJoinedExplicitCancellation(ctx, sessionID, operation)
-			if err == nil {
-				settleOwnedContinuation()
-			}
-			return err
+			return s.reconcileJoinedExplicitCancellation(ctx, sessionID, operation)
 		}
 		_, err := action.wait(ctx)
-		if err == nil {
-			settleOwnedContinuation()
-		}
 		return err
 	}
 	go s.runExplicitCancellation(ctx, sessionID, operation)
-	if err := operation.wait(ctx); err != nil {
-		return err
-	}
-	settleOwnedContinuation()
-	return nil
+	return operation.wait(ctx)
 }
 
 func (s *Service) runExplicitCancellation(requestCtx context.Context, sessionID string, operation *cancelOperation) {
@@ -11672,6 +11647,17 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 
 	if err := s.verifyCancelTarget(ctx, sessionID); err != nil {
 		return err
+	}
+
+	// A plain composer cancel targets the confirmed continuation that still
+	// owns the running turn. Attach its owner before the idle/identity checks
+	// so this operation reuses the recovery cancellation and settlement.
+	continuation, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry)
+	if continuation == nil {
+		if entry, _, ok := s.ownedConfirmedContinuationCancelTarget(ctx, sessionID); ok {
+			continuation = entry
+			ctx = context.WithValue(ctx, continuationCancelContextKey{}, entry)
+		}
 	}
 
 	// Cancellation can arrive just after the backend settled the turn, while
@@ -11716,6 +11702,13 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	}
 	if err := s.finishCancelledAgentTurnWithFreshContext(ctx, sessionID, prepared); err != nil {
 		return err
+	}
+	if continuation != nil {
+		taskID := ""
+		if prepared.session != nil {
+			taskID = prepared.session.TaskID
+		}
+		s.settleCancelledContinuationLocked(ctx, taskID, sessionID, continuation, prepared.identity)
 	}
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	// Settlement can wait for ordered stream consumers that need this guard.

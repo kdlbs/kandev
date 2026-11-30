@@ -3,6 +3,8 @@ package orchestrator
 import (
 	"context"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -100,23 +102,71 @@ func (s *Service) retainedContinuationCancellationOwnsTurn(
 
 func (s *Service) cancelContinuationRetry(ctx context.Context, taskID, sessionID string, entry *transientRetryEntry) bool {
 	ctx = context.WithValue(ctx, continuationCancelContextKey{}, entry)
-	if err := s.CancelAgent(ctx, sessionID); err != nil {
-		return false
-	}
-	s.settleCancelledContinuation(ctx, taskID, sessionID, entry)
-	return true
+	return s.CancelAgent(ctx, sessionID) == nil
 }
 
-// settleCancelledContinuation applies the recovery-specific cancellation
-// outcome after the confirmed continuation's turn has stopped. The caller owns
-// the cancellation operation; this only persists the episode disposition and
-// settles the session.
-func (s *Service) settleCancelledContinuation(ctx context.Context, taskID, sessionID string, entry *transientRetryEntry) {
+// settleCancelledContinuationLocked applies the recovery-specific cancellation
+// outcome while the caller holds the session cancel guard. Settlement must not
+// act on a successor turn admitted after this continuation stopped.
+func (s *Service) settleCancelledContinuationLocked(
+	ctx context.Context,
+	taskID, sessionID string,
+	entry *transientRetryEntry,
+	identity cancellationIdentity,
+) {
+	if !s.continuationSettlementOwnsSession(ctx, sessionID, entry, identity) {
+		s.logger.Debug("skipping continuation settlement for a replaced turn",
+			zap.String("session_id", sessionID))
+		return
+	}
+	if taskID == "" {
+		entry.mu.Lock()
+		taskID = entry.taskID
+		entry.mu.Unlock()
+	}
 	if entry.retainedRuntime != nil {
 		s.finishRetainedRetryWithoutDispatch(context.WithoutCancel(ctx), taskID, sessionID, entry, stopReasonCancelled)
 		return
 	}
-	s.finishContinuationManual(context.WithoutCancel(ctx), taskID, sessionID, "", entry, stopReasonCancelled)
+	s.settleContinuationManualLocked(ctx, taskID, sessionID, "", entry, true, stopReasonCancelled)
+}
+
+// continuationSettlementOwnsSession verifies that the captured continuation
+// still owns the settled session before settlement closes a turn or changes its
+// state. The caller holds the session cancel guard, so no successor turn can be
+// admitted while this check and the following settlement run.
+func (s *Service) continuationSettlementOwnsSession(
+	ctx context.Context,
+	sessionID string,
+	entry *transientRetryEntry,
+	identity cancellationIdentity,
+) bool {
+	current, ok := s.transientRetries.Load(sessionID)
+	if ok && current != entry {
+		return false
+	}
+	// The cancellation itself may retire the episode. The session and turn
+	// checks below still reject a successor admitted without a retry entry.
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil || session.State != models.TaskSessionStateWaitingForInput {
+		return false
+	}
+	activeTurnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	if activeTurnID != "" && activeTurnID != identity.turnID {
+		return false
+	}
+	liveExecution, liveGeneration := s.captureCancellationAgentIdentity(ctx, sessionID)
+	if liveExecution != "" && identity.executionID != "" && liveExecution != identity.executionID {
+		return false
+	}
+	if liveGeneration != 0 && identity.promptGeneration != 0 &&
+		liveGeneration != identity.promptGeneration {
+		return false
+	}
+	return true
 }
 
 // ownedConfirmedContinuationCancelTarget reports the continuation entry when a

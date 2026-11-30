@@ -332,7 +332,11 @@ A plain composer `agent.cancel` reuses the recovery cancellation owner and
 settlement while the confirmed continuation still owns the running turn. That
 keeps cancellation from evaluating `on_turn_complete`, settles the session to
 `WAITING_FOR_INPUT`, and persists the `cancelled` recovery disposition. Other
-turns keep ordinary cancellation.
+turns keep ordinary cancellation. Settlement runs inside the cancellation
+operation while its per-session guard is held, after the cancelled turn is
+reconciled and before the operation releases other callers. It verifies that the
+captured continuation still owns the settled session and that no replacement
+turn is active before closing a turn or changing session state.
 
 The [resumed feedback package](../../../plans/continuation-resumed-feedback/plan.md)
 introduced activity confirmation. The [notice dismissal package](../../../plans/continuation-notice-dismissal/plan.md)
