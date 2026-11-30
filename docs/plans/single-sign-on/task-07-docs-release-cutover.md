@@ -56,6 +56,13 @@ statements so that the new requirements are the only authoritative source.
   the authority change for `features.auth` and `features.multiTenancy`
   set and clear, without implying other flags or shared administration
   moved to the operator tier.
+- Amend `docs/public/organizations.md` in place: explain applied-mode
+  authority for setting and clearing the two trust flags, including the
+  instance-operator prerequisite for turning Organizations off. Document
+  tenant-scoped role/status writes separately from any still-unscoped
+  listing. Correct the same role/status warning in the authentication
+  guide. Preserve warnings for unchanged shared operations and other
+  isolation gaps. Check the wording against Task 02's authority evidence.
 - Update the native plugin authority sections in `docs/public/plugins.md`
   and the marketplace design: synthetic authority for pre-auth staging,
   real settings-managing admin when auth is on and Organizations is off,
@@ -139,13 +146,16 @@ statements so that the new requirements are the only authoritative source.
   `github-pages-registry-v2` with no eligible refs and no bypass, and verify
   those settings before landing the new YAML. Hold a legacy deploy job
   after environment admission but before the Pages call. Lock and retain
-  `github-pages` with no eligible refs; verify queued and rerun legacy jobs
-  are denied by its policy. Land the new YAML while the admitted job is
-  held; exercise the resulting v2 run and require environment denial with
-  no Pages deployment. An empty Pages deployment list must not unblock v2.
-  Release the legacy job, capture the deployment it creates during drain,
-  and confirm in GitHub that the job ended and the deployment is terminal.
-  Only then allow the protected default branch in v2 and run the full
+  `github-pages` with no eligible refs and queue one legacy contender behind
+  the holder. Land the new YAML while the holder is active. Verify the
+  resulting v2 attempt is denied by its environment and creates no Pages
+  deployment. An empty deployment list must not unblock v2. Release the
+  holder; confirm its job ended and the deployment it created is terminal.
+  Confirm the queued contender reaches the legacy environment and is
+  denied by policy after slot release. Only then submit a separate full
+  rerun of the pre-gate revision and verify environment denial again.
+  Concurrency cancellation does not count for either case. After both
+  denials, allow the protected default branch in v2 and run the full
   workflow. It must withdraw A even if replacement verification fails. Record
   environment settings, job IDs and conclusions, Pages deployment IDs and
   terminal statuses, and the served successor before production cutover.
@@ -198,7 +208,7 @@ git diff --check -- docs
 
 ## Files likely touched
 
-- `docs/public/{authentication,plugins,plugins-marketplace,plugins-manifest,plugins-authoring}.md`
+- `docs/public/{authentication,organizations,plugins,plugins-marketplace,plugins-manifest,plugins-authoring}.md`
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/auth/system-design/credential-lookup-failures.md`
 - `docs/specs/plugins/requirements/marketplace.md` and
