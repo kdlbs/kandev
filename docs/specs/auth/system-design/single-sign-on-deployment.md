@@ -168,9 +168,16 @@ Build the release archive once. Candidate CI records its SHA-256 and publishes
 the immutable archive to restricted staging without publishing a release or
 registry entry. Test those bytes on a compatible stamped host and a supported
 stamped pre-v2 host, then smoke the same bytes with a dedicated Authentik app.
-A maintainer-approved release record binds the digest, immutable artifact ID,
-plugin commit, both host digests and version/commit stamps, and the three
-successful results. These checks supplement the version gate; the adapter
+Before running either host, verify the binary digest and raw version and
+commit stamp against independent release evidence. For pre-v2, use the
+supported signed Stable tag, verified runtime archive checksum and digest
+of the executable extracted from that archive. For v2, use the intended
+Stable asset or the exact protected staged release build, with its trusted
+workflow run, release ref, commit and artifact checksum. Do not derive the
+expected identity or checksum from a binary supplied for the smoke test.
+A maintainer-approved promotion record binds both host provenance receipts,
+the verified executable digests and raw stamps, the plugin commit, staged
+artifact ID and digest, and all three successful results. The adapter
 still refuses operation without v2 metadata.
 
 Replace the template's rebuild-on-release job. Every tag, manual dispatch and

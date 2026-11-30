@@ -115,9 +115,20 @@ statements so that the new requirements are the only authoritative source.
 - Before publication, complete sign-in and verify callback URI and label
   on a stamped v2 host using the candidate archive. The stamped pre-v2 host
   must reject it with the version-gate reason and never activate it.
+  Verify both inputs against independent release evidence before executing
+  either. Produce `PRE_V2_HOST_RECEIPT` from the supported signed Stable
+  release and its verified runtime asset; produce `V2_HOST_RECEIPT` from
+  the intended signed Stable release or protected staged release build.
+  Record release ref, commit, workflow or asset identity, asset SHA-256,
+  extracted executable SHA-256 and expected raw launcher stamp. Follow the
+  tag and checksum steps in `docs/public/release-process.md`. Receipts come
+  from independently retrieved and verified artifacts, not from the smoke
+  executable paths. Require a correctly stamped but unbound binary to fail
+  before execution; retain the genuine `vX.Y.Z` in evidence.
 - Smoke that same candidate against a dedicated Authentik application before
   any public release or registry entry. Record the archive SHA-256, staged
-  artifact ID, plugin commit, host digests/stamps and outcomes. Approve the
+  artifact ID, plugin commit, both host provenance receipts, observed
+  digests/raw stamps and outcomes. Approve the
   bound promotion record, then publish the immutable release. After release,
   review and merge its exact tag and SHA-256 as `approved_release_tag` and
   `approved_package_sha256` in `plugins.yaml`.
@@ -303,12 +314,24 @@ node --test plugin-registry/*.test.mjs
 export OIDC_ARCHIVE V2_KANDEV PRE_V2_KANDEV
 : "${TMPDIR:?Set TMPDIR to the verified cache-drive temp directory}"
 sha256sum "$OIDC_ARCHIVE" "$V2_KANDEV" "$PRE_V2_KANDEV"
-for host in "$V2_KANDEV" "$PRE_V2_KANDEV"; do
-  "$host" --version --json | jq -e 'select(
+: "${V2_HOST_RECEIPT:?Path to independently verified v2 release-build receipt}"
+: "${PRE_V2_HOST_RECEIPT:?Path to independently verified pre-v2 Stable receipt}"
+verify_host() {
+  local host=$1 receipt=$2 digest stamp
+  digest=$(sha256sum < "$host")
+  digest=${digest%% *}
+  jq -e --arg digest "$digest" '.executable_sha256 == $digest' "$receipt" >/dev/null
+  stamp=$("$host" --version --json)
+  jq -e --slurpfile receipt "$receipt" 'select(
     (.version | test("^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")) and
     (.commit | test("^[0-9a-f]{7,40}$")) and
-    (.build_time | type == "string" and length > 0 and . != "unknown"))'
-done
+    (.build_time | type == "string" and length > 0 and . != "unknown") and
+    .version == $receipt[0].version and .commit == $receipt[0].commit and
+    .build_time == $receipt[0].build_time
+  )' <<< "$stamp"
+}
+verify_host "$V2_KANDEV" "$V2_HOST_RECEIPT"
+verify_host "$PRE_V2_KANDEV" "$PRE_V2_HOST_RECEIPT"
 (cd apps && pnpm install --frozen-lockfile)
 report=$(mktemp "$TMPDIR/sso-official.XXXXXX.json")
 trap 'rm -f "$report"' EXIT

@@ -74,10 +74,17 @@ same authority governs all privileged plugin admission and update sources.
   the isolated adapter harness while production dispatch is still closed.
   Reject ordinary PUT changes or clears for either approved pin, preserving
   policy revision, links and attempts. In `EndpointRepinReplacesPair`, seed
-  this provider's v2 links and another provider's links. Missing confirmation
-  or stale revision must leave the pair, links, revision and fence unchanged.
+  links for the target pair, the same plugin with a different provider ID,
+  a different plugin with the same provider ID, and a legacy v1 row.
+  Missing confirmation or stale revision must leave the pair, links,
+  revision and fence unchanged.
   A confirmed endpoint-only change persists the new pair, removes only this
   provider's links, and rejects the earlier valid attempt before adapter I/O.
+  Assert both one-field neighbors and the v1 row survive unchanged.
+  In `EndpointRepinFencesReservedCallback`, reserve a valid callback and
+  hold the adapter response. Replace only the endpoint while the provider
+  stays enabled, then release the valid response. Require `expired` and
+  no identity, account, role or session writes by callback completion.
   For a fresh attempt after replacement, `StartAndCallbackUseApprovedPair`
   verifies both dispatches use the new pair despite conflicting case-varied
   inbound headers. Use the replacement policy, not a new initial approval.
@@ -157,6 +164,7 @@ set -e -o pipefail
 (cd apps/backend && go test -tags fts5 -json -run '^TestSSOApprovedPins$' ./internal/backendapp -count=1 | jq -es '
   [.[] | select(.Action == "pass") | .Test] as $passed |
   (["TestSSOApprovedPins/OrdinarySaveRejectsPinChanges","TestSSOApprovedPins/EndpointRepinReplacesPair",
+    "TestSSOApprovedPins/EndpointRepinFencesReservedCallback",
     "TestSSOApprovedPins/StartAndCallbackUseApprovedPair"] - $passed | length == 0)
   and all(.[]; .Action != "skip" or .Test == null)')
 : "${KANDEV_TEST_POSTGRES_DSN:?Set and export a disposable PostgreSQL test DSN}"
