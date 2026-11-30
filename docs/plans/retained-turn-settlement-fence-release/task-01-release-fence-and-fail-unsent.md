@@ -64,9 +64,9 @@ Exclusions: readiness probes, Resume orchestration, prompt-evidence clearing, fr
 ## Verification
 
 ```bash
-cd apps/backend && go test -trimpath ./internal/orchestrator -run 'TestRetainedTurnFailure|TestHandleAgentTurnFailed' -count=1
-cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'TestUndelivered|TestRetainedPromptFailure' -count=1
-cd apps/backend && go test -trimpath -race ./internal/orchestrator ./internal/agent/runtime/lifecycle -count=1
+(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'TestRetainedTurnFailure|TestHandleAgentTurnFailed' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'TestUndelivered|TestRetainedPromptFailure' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator ./internal/agent/runtime/lifecycle -count=1)
 ```
 
 ## Completion report
@@ -77,19 +77,21 @@ cd apps/backend && go test -trimpath -race ./internal/orchestrator ./internal/ag
   preserves the settlement-fence cause, so the orchestrator records a normal
   send failure instead of an unknown outcome.
 - **Changed scope:** `event_handlers_turn_failure.go` releases the fence for
-  saved-history continuation, dynamic-route, automation, and Office delegations;
-  `session.go` wraps `admitPrompt` failures and settles the captured initial
-  durable delivery as unsent before the failure callback. Added focused
-  regression tests in new files, plus the matching system-design sentences.
-- **Focused verification:** `go test -trimpath ./internal/orchestrator -run
-  'TestRetainedTurnFailureDelegated' -count=1`, `go test -trimpath
-  ./internal/agent/runtime/lifecycle -run
-  'TestAdmissionRejectionReturnsUnsentSettlementError' -count=1`, the plan's
-  broader targeted runs, and `go test -trimpath -race ./internal/orchestrator
-  ./internal/agent/runtime/lifecycle -count=1` passed. All three new regression
-  tests fail against the pre-fix sources, including the automation delegation. `go build -trimpath ./...`,
-  `golangci-lint run` on the changed packages, `python3
-  scripts/list-docs.py validate`, and `python3 scripts/lint-spec-files.py --all`
-  passed.
+  saved-history continuation, dynamic-route, automation, and Office delegations
+  only after their settlement reports success; `session.go` wraps `admitPrompt`
+  failures and settles the captured initial durable delivery as unsent before
+  the failure callback. The durable delivery repository accepts a repeat
+  settlement of the same non-delivery receipt while rejecting conflicting
+  owners and terminal outcomes. Added focused regression tests and the matching
+  system-design sentences.
+- **Focused verification:** `go test -trimpath ./internal/orchestrator
+  -count=1`, `go test -trimpath ./internal/task/repository/sqlite -count=1`,
+  the lifecycle targeted run, `go test -trimpath -race
+  ./internal/orchestrator -count=1`, and the repository idempotence race test
+  passed. `go build -trimpath ./...`, `golangci-lint run` on the changed
+  packages, `python3 scripts/list-docs.py validate`, and `python3
+  scripts/lint-spec-files.py --all` passed. The new regressions fail against
+  the pre-fix sources, including the automation delegation and incomplete
+  settlement cases.
 - **Risks/divergence:** None; readiness probes, Resume, prompt-evidence
   clearing, frontend, and schema stayed out of scope.

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -111,6 +112,37 @@ func TestRetainedTurnFailureDelegatedAutomationReleasesSettlementFence(t *testin
 		executionID: "exec-auto-ack",
 		generation:  9,
 	}}, ackManager.acks)
+}
+
+// TestRetainedTurnFailureSettlementFailureKeepsFence proves a delegated owner
+// that cannot persist its failure does not open successor admission.
+func TestRetainedTurnFailureSettlementFailureKeepsFence(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t-office-fail", "s-office-fail", "step1")
+	task, err := repo.GetTask(ctx, "t-office-fail")
+	require.NoError(t, err)
+	task.ProjectID = "office-project"
+	require.NoError(t, repo.UpdateTask(ctx, task))
+
+	agentManager := &mockAgentManager{repoForExecutionLookup: repo, isAgentRunning: true}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc.messageCreator = &mockMessageCreator{sessionMessageErr: errors.New("message store unavailable")}
+	svc.beginPromptAttempt("s-office-fail", "execution-office-fail", 7, false)
+	ackManager := installRetainedPromptAckManager(svc, "execution-office-fail", 7)
+
+	data := retainedTurnFailureData()
+	data.TaskID = "t-office-fail"
+	data.SessionID = "s-office-fail"
+	data.AgentExecutionID = "execution-office-fail"
+	svc.handleAgentTurnFailed(ctx, data)
+	waitForDynamicSuccessorWorkers(t, svc)
+
+	ackManager.mu.Lock()
+	defer ackManager.mu.Unlock()
+	require.True(t, ackManager.pending,
+		"an incomplete delegated settlement must keep the settlement fence closed")
+	require.Empty(t, ackManager.acks)
 }
 
 func installRetainedPromptAckManager(

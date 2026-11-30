@@ -2067,13 +2067,15 @@ func NewService(
 
 	// Create the watcher with event handlers that wire everything together
 	handlers := watcher.EventHandlers{
-		OnTaskDeleted:          s.handleTaskDeleted,
-		OnTaskStateChanged:     s.handleTaskStateChanged,
-		OnAgentRunning:         s.handleAgentRunning,
-		OnAgentBootReady:       s.handleAgentBootReady,
-		OnAgentReady:           s.handleAgentReady,
-		OnAgentCompleted:       s.handleAgentCompleted,
-		OnAgentFailed:          s.handleAgentFailed,
+		OnTaskDeleted:      s.handleTaskDeleted,
+		OnTaskStateChanged: s.handleTaskStateChanged,
+		OnAgentRunning:     s.handleAgentRunning,
+		OnAgentBootReady:   s.handleAgentBootReady,
+		OnAgentReady:       s.handleAgentReady,
+		OnAgentCompleted:   s.handleAgentCompleted,
+		OnAgentFailed: func(ctx context.Context, data watcher.AgentEventData) {
+			s.handleAgentFailed(ctx, data)
+		},
 		OnAgentTurnFailed:      s.handleAgentTurnFailed,
 		OnAgentStalled:         s.handleAgentStalled,
 		OnAgentStopped:         s.handleAgentStopped,

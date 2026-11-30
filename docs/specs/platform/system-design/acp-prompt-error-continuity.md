@@ -126,6 +126,7 @@ After durable settlement, expose `WAITING_FOR_INPUT` without a blocking session 
 The existing prompt settlement fence prevents successor admission before persistence finishes.
 Every orchestrator owner that durably settles a retained failure acknowledges the fence for that exact execution and generation.
 This includes failures delegated to the general failure owner, such as saved-history continuation, dynamic-route, automation, and Office failures.
+A delegated owner releases the fence only after its durable settlement reports success.
 Keep failed or uncertain managed-input outcomes, delivery identity, and success-workflow suppression.
 Runtime preservation does not report success, consume queued work as successful completion, or authorize original-prompt replay.
 

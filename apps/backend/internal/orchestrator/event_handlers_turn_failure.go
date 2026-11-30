@@ -29,8 +29,9 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 		// owner, which preserves continuation evidence and manual replay
 		// policy. Capacity episodes keep retained-turn settlement so their
 		// retry budget and capacity projection stay intact.
-		s.handleAgentFailed(ctx, data)
-		s.acknowledgeRetainedTurnFailure(data)
+		if s.handleAgentFailed(ctx, data) {
+			s.acknowledgeRetainedTurnFailure(data)
+		}
 		return
 	}
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
@@ -62,8 +63,9 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 	}
 	if task.IsFromOffice {
 		releaseGuard()
-		s.handleAgentFailed(ctx, data)
-		s.acknowledgeRetainedTurnFailure(data)
+		if s.handleAgentFailed(ctx, data) {
+			s.acknowledgeRetainedTurnFailure(data)
+		}
 		return
 	}
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
@@ -71,9 +73,15 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 	}
 	if s.settleRetainedTurnFailure(ctx, data, session) {
 		settleCtx := withSettledDeliverySessionStateGuardHeld(context.WithoutCancel(ctx))
-		s.settleFailedDeliveryWorkflowOutcome(settleCtx, data)
+		settleErr := s.settleFailedDeliveryWorkflowOutcome(settleCtx, data)
 		releaseGuard()
-		s.acknowledgeRetainedTurnFailure(data)
+		if settleErr != nil {
+			s.logger.Warn("retained turn failure workflow settlement did not complete; successor admission remains fenced",
+				zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
+				zap.Uint64("prompt_generation", data.PromptGeneration), zap.Error(settleErr))
+		} else {
+			s.acknowledgeRetainedTurnFailure(data)
+		}
 	} else {
 		s.logger.Warn("retained turn failure settlement did not complete; successor admission remains fenced",
 			zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
@@ -151,10 +159,16 @@ func (s *Service) handleAutomationOwnedTurnFailure(
 	// Automation owns terminal turn handling and concurrency-slot release.
 	// Reuse that owner under the identity guard instead of parking the
 	// failure in interactive Chat state.
-	dispatch := s.handleAgentFailedLocked(ctx, data)
+	dispatch, settled := s.handleAgentFailedLocked(ctx, data)
 	releaseGuard()
-	s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
-	s.acknowledgeRetainedTurnFailure(data)
+	settleErr := s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
+	if settled && settleErr == nil {
+		s.acknowledgeRetainedTurnFailure(data)
+	} else {
+		s.logger.Warn("automation retained failure settlement did not complete; successor admission remains fenced",
+			zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
+			zap.Uint64("prompt_generation", data.PromptGeneration), zap.Error(settleErr))
+	}
 	if dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
