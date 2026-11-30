@@ -201,16 +201,21 @@ Retire the legacy publisher before the first deployment from the new lane.
 At repository level, lock the old `github-pages` environment to selected
 branches and tags with an empty allowlist and no administrator bypass.
 Keep that environment locked; deleting it could let an old run recreate it
-without protection. Confirm a pre-cutover default-branch run is denied by
-GitHub, independent of workflow code or artifact age. After the lock, wait
-for every previously admitted legacy deploy job to end, even if it has not
-created a Pages deployment yet. Then reconcile the Pages deployments from
-those jobs, including deployments created during the drain, and confirm
-terminal state in GitHub Pages. Job cancellation, an empty list while a job
-is active, or unknown deployment status is not sufficient evidence. Once
-drained, add only the protected default branch to the v2 environment and
-trigger a full reconciliation. Never delete either environment or reopen
-the legacy environment on failure.
+without protection. After the lock, wait for every previously admitted
+legacy deploy job to end and confirm terminal status for its Pages
+deployments, including those created during the drain.
+
+In the cutover rehearsal, observe a named legacy run pending behind an
+admitted job before applying the lock. Keep v2 closed while the holder
+drains. Once the legacy slot is free, confirm GitHub denies that same
+pending run at the environment, then submit and verify a separate full
+historical rerun. Concurrency cancellation is not policy denial; an empty
+deployment list while a job is active is not terminal evidence.
+
+Require both the rehearsal evidence and the actual production drain before
+allowing only the protected default branch in v2 and starting a full
+reconciliation. Never delete either environment or reopen the legacy
+environment on failure.
 
 Keep PR validation and non-default-branch builds out of the Pages publication
 group and give them no deploy credentials. Direct, scheduled, star-refresh

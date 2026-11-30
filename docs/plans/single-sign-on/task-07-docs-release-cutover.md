@@ -60,9 +60,10 @@ statements so that the new requirements are the only authoritative source.
   authority for setting and clearing the two trust flags, including the
   instance-operator prerequisite for turning Organizations off. Document
   tenant-scoped role/status writes separately from any still-unscoped
-  listing. Correct the same role/status warning in the authentication
-  guide. Preserve warnings for unchanged shared operations and other
-  isolation gaps. Check the wording against Task 02's authority evidence.
+  listing. Correct the same warning in the Authentication and Team Access
+  guides; link Team Access to the updated Organizations limits. Preserve
+  warnings for unchanged shared operations and other isolation gaps.
+  Check all three guides against Task 02's authority evidence.
 - Update the native plugin authority sections in `docs/public/plugins.md`
   and the marketplace design: synthetic authority for pre-auth staging,
   real settings-managing admin when auth is on and Organizations is off,
@@ -145,9 +146,11 @@ statements so that the new requirements are the only authoritative source.
   the pre-gate workflow on the default branch's history. First precreate
   `github-pages-registry-v2` with no eligible refs and no bypass, and verify
   those settings before landing the new YAML. Hold a legacy deploy job
-  after environment admission but before the Pages call. Lock and retain
-  `github-pages` with no eligible refs and queue one legacy contender behind
-  the holder. Land the new YAML while the holder is active. Verify the
+  after environment admission but before the Pages call. Submit one
+  legacy contender and record its run ID and pending status behind the
+  holder before locking and retaining `github-pages` with no eligible
+  refs or bypass. Do not submit the historical rerun yet. Land the new
+  YAML while the holder is active. Verify the
   resulting v2 attempt is denied by its environment and creates no Pages
   deployment. An empty deployment list must not unblock v2. Release the
   holder; confirm its job ended and the deployment it created is terminal.
@@ -157,7 +160,8 @@ statements so that the new requirements are the only authoritative source.
   Concurrency cancellation does not count for either case. After both
   denials, allow the protected default branch in v2 and run the full
   workflow. It must withdraw A even if replacement verification fails. Record
-  environment settings, job IDs and conclusions, Pages deployment IDs and
+  environment settings, the contender's pre-lock pending status and run
+  ID, both policy denials, job conclusions, Pages deployment IDs and
   terminal statuses, and the served successor before production cutover.
 - Exercise a previously served A, now replaced by B that fails archive
   verification or removed while an unrelated package fails verification.
@@ -208,7 +212,7 @@ git diff --check -- docs
 
 ## Files likely touched
 
-- `docs/public/{authentication,organizations,plugins,plugins-marketplace,plugins-manifest,plugins-authoring}.md`
+- `docs/public/{authentication,organizations,team-access,plugins,plugins-marketplace,plugins-manifest,plugins-authoring}.md`
 - `docs/specs/auth/requirements/auth.md` and
   `docs/specs/auth/system-design/credential-lookup-failures.md`
 - `docs/specs/plugins/requirements/marketplace.md` and
