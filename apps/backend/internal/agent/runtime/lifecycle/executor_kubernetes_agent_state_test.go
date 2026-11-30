@@ -12,6 +12,7 @@ import (
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/acpprovider"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
@@ -101,6 +102,9 @@ func TestKubernetesSessionEnvironmentGatesDurableStateOnEffectiveRuntime(t *test
 		"non-ACP protocol": func(req *ExecutorCreateRequest) {
 			req.Protocol = "rest"
 		},
+		"wrapped external Codex binary": func(req *ExecutorCreateRequest) {
+			req.LaunchWrapper = launchwrapper.Profile([]string{"env", "CODEX_PATH=/opt/custom/codex"})
+		},
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -111,7 +115,63 @@ func TestKubernetesSessionEnvironmentGatesDurableStateOnEffectiveRuntime(t *test
 	}
 	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
 	req.ManagedRuntimeVersion = "2.12.1"
+	req.LaunchWrapper = launchwrapper.Profile([]string{"sandbox-wrapper"})
 	require.NotEmpty(t, kubernetesSessionEnvironment(req)["CODEX_HOME"])
+}
+
+func TestKubernetesSessionStateStaysPinnedAcrossCredentialChange(t *testing.T) {
+	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+	plan, durable, err := kubernetesResolveSessionAgentState(req)
+	require.NoError(t, err)
+	require.True(t, durable)
+	req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(agents.StatePolicyDurableStateRoot)
+	req.Metadata[MetadataKeyKubernetesAgentStateHome] = plan.Dir
+
+	req.Metadata["remote_credentials"] = `["agent:codex-acp:files:0"]`
+	_, durable, err = kubernetesResolveSessionAgentState(req)
+	require.ErrorContains(t, err, "incompatible with the current credentials")
+	require.False(t, durable)
+}
+
+func TestKubernetesLegacyResumeKeepsEphemeralHome(t *testing.T) {
+	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+	req.PreviousExecutionID = "legacy-execution"
+	_, durable, err := kubernetesResolveSessionAgentState(req)
+	require.NoError(t, err)
+	require.False(t, durable)
+}
+
+func TestKubernetesSessionStateKeepsRecordedEphemeralHome(t *testing.T) {
+	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+	req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(agents.StatePolicyEphemeralHomeOnly)
+	req.Metadata[MetadataKeyKubernetesAgentStateHome] = ""
+	_, durable, err := kubernetesResolveSessionAgentState(req)
+	require.NoError(t, err)
+	require.False(t, durable)
+	require.Empty(t, kubernetesSessionEnvironment(req)["CODEX_HOME"])
+}
+
+func TestKubernetesSessionStateKeepsRecordedDurableHome(t *testing.T) {
+	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+	plan, durable, err := kubernetesResolveSessionAgentState(req)
+	require.NoError(t, err)
+	require.True(t, durable)
+	req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(agents.StatePolicyDurableStateRoot)
+	req.Metadata[MetadataKeyKubernetesAgentStateHome] = plan.Dir
+	reloaded, durable, err := kubernetesResolveSessionAgentState(req)
+	require.NoError(t, err)
+	require.True(t, durable)
+	require.Equal(t, plan.Dir, reloaded.Dir)
+	require.Equal(t, plan.Dir, kubernetesSessionEnvironment(req)["CODEX_HOME"])
+}
+
+func TestKubernetesAgentStateMetadataPersistsAcrossResume(t *testing.T) {
+	filtered := FilterPersistentMetadata(map[string]interface{}{
+		MetadataKeyKubernetesAgentStatePolicy: string(agents.StatePolicyDurableStateRoot),
+		MetadataKeyKubernetesAgentStateHome:   "/var/lib/kandev/sessions/hash/codex",
+	})
+	require.Equal(t, string(agents.StatePolicyDurableStateRoot), filtered[MetadataKeyKubernetesAgentStatePolicy])
+	require.Equal(t, "/var/lib/kandev/sessions/hash/codex", filtered[MetadataKeyKubernetesAgentStateHome])
 }
 
 func TestKubernetesSessionEnvironmentRespectsTemplateCodexHome(t *testing.T) {
@@ -447,9 +507,10 @@ func TestKubernetesAgentStateConfigMergesPortableAndRetainedConfig(t *testing.T)
 	require.Contains(t, merged, "cli_auth_credentials_store")
 	require.Contains(t, merged, "ephemeral")
 
-	delete(files, path.Join(home, ".codex", "config.toml"))
+	files[path.Join(home, ".codex", "config.toml")] = []byte("model = \"host-updated\"\n")
 	req.Env = kubernetesSessionEnvironment(req)
 	require.NoError(t, executor.materializeKubernetesAgentStateConfig(context.Background(), files, req, home))
-	require.Contains(t, string(files[path.Join(plan.Dir, "config.toml")]), "gpt-5",
-		"replacement must preserve the retained durable config")
+	retained := string(files[path.Join(plan.Dir, "config.toml")])
+	require.Contains(t, retained, "gpt-5", "replacement must preserve the retained durable config")
+	require.NotContains(t, retained, "host-updated")
 }

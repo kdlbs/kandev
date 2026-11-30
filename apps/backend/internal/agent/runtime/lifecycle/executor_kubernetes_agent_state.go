@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	pkgagent "github.com/kandev/kandev/pkg/agent"
 )
 
@@ -63,6 +64,86 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 		return kubernetesAgentStatePlan{}, false
 	}
 	return kubernetesAgentStatePlan{Spec: spec, Dir: dir, Delivery: delivery}, true
+}
+
+// kubernetesResolveSessionAgentState pins the first launch's state location.
+// Credential or runtime changes must fail explicitly instead of silently
+// moving a session into a different CLI home and stranding native state.
+func kubernetesResolveSessionAgentState(
+	req *ExecutorCreateRequest,
+) (kubernetesAgentStatePlan, bool, error) {
+	policy, home, recorded := kubernetesRecordedAgentState(req)
+	if recorded {
+		switch policy {
+		case string(agents.StatePolicyEphemeralHomeOnly):
+			return kubernetesAgentStatePlan{}, false, nil
+		case string(agents.StatePolicyDurableStateRoot):
+			if home == "" {
+				return kubernetesAgentStatePlan{}, false, errors.New(
+					"kubernetes lifecycle: recorded durable agent state home is missing",
+				)
+			}
+			plan, ok := kubernetesResolveAgentState(req)
+			if !ok || plan.Dir != home {
+				return kubernetesAgentStatePlan{}, false, errors.New(
+					"kubernetes lifecycle: recorded durable agent state is incompatible with the current credentials or runtime",
+				)
+			}
+			return plan, true, nil
+		default:
+			return kubernetesAgentStatePlan{}, false, errors.New(
+				"kubernetes lifecycle: recorded agent state policy is invalid",
+			)
+		}
+	}
+	if req.PreviousExecutionID != "" {
+		// A legacy session without a recorded choice used ephemeral home
+		// storage. Keep that location rather than moving its native state.
+		return kubernetesAgentStatePlan{}, false, nil
+	}
+	plan, ok := kubernetesResolveAgentState(req)
+	if !ok {
+		return kubernetesAgentStatePlan{}, false, nil
+	}
+	return plan, true, nil
+}
+
+func kubernetesRecordedAgentState(req *ExecutorCreateRequest) (policy, home string, recorded bool) {
+	if req == nil || req.Metadata == nil {
+		return "", "", false
+	}
+	if _, ok := req.Metadata[MetadataKeyKubernetesAgentStatePolicy]; !ok {
+		return "", "", false
+	}
+	return getMetadataString(req.Metadata, MetadataKeyKubernetesAgentStatePolicy),
+		getMetadataString(req.Metadata, MetadataKeyKubernetesAgentStateHome), true
+}
+
+// kubernetesSessionAgentStatePlan reads the pinned session choice for
+// environment and overlay materialization. Fresh session selection uses
+// kubernetesResolveSessionAgentState before this is called.
+func kubernetesSessionAgentStatePlan(req *ExecutorCreateRequest) (kubernetesAgentStatePlan, bool) {
+	policy, home, recorded := kubernetesRecordedAgentState(req)
+	if !recorded {
+		return kubernetesResolveAgentState(req)
+	}
+	if policy != string(agents.StatePolicyDurableStateRoot) || home == "" || req.AgentConfig == nil {
+		return kubernetesAgentStatePlan{}, false
+	}
+	spec := agents.StateSpecFor(req.AgentConfig)
+	if spec == nil || spec.StateEnvVar == "" {
+		return kubernetesAgentStatePlan{}, false
+	}
+	expected := path.Join(
+		kubernetesDurableStateSessionsRoot,
+		kubernetesSessionIDHash(req.SessionID),
+		spec.StateSubdir,
+	)
+	if path.Clean(home) != expected {
+		return kubernetesAgentStatePlan{}, false
+	}
+	delivery, _ := kubernetesAgentCredentialDelivery(req)
+	return kubernetesAgentStatePlan{Spec: spec, Dir: home, Delivery: delivery}, true
 }
 
 func kubernetesAgentStateEligible(
@@ -121,8 +202,24 @@ func kubernetesAgentHasBinaryOverride(
 	if value := strings.TrimSpace(req.Env[spec.BinaryOverrideEnvVar]); value != "" {
 		return true
 	}
+	if launchWrapperSetsEnv(req.LaunchWrapper, spec.BinaryOverrideEnvVar) {
+		return true
+	}
 	_, configured := kubernetesPinnedTemplateEnv(req.Metadata, spec.BinaryOverrideEnvVar)
 	return configured
+}
+
+func launchWrapperSetsEnv(spec launchwrapper.Spec, name string) bool {
+	if spec.IsZero() || name == "" {
+		return false
+	}
+	needle := name + "="
+	for _, token := range spec.Argv {
+		if strings.Contains(token, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 func kubernetesAgentUsesFileCredential(req *ExecutorCreateRequest) bool {
@@ -239,7 +336,7 @@ func (r *KubernetesExecutor) logKubernetesAgentState(req *ExecutorCreateRequest)
 	if req.AgentConfig != nil {
 		agentID = req.AgentConfig.ID()
 	}
-	if plan, ok := kubernetesResolveAgentState(req); ok {
+	if plan, ok := kubernetesSessionAgentStatePlan(req); ok {
 		policy = agents.StatePolicyDurableStateRoot
 		delivery = plan.Delivery
 	}
@@ -266,7 +363,7 @@ func (r *KubernetesExecutor) materializeKubernetesAgentStateConfig(
 	req *ExecutorCreateRequest,
 	home string,
 ) error {
-	plan, ok := kubernetesResolveAgentState(req)
+	plan, ok := kubernetesSessionAgentStatePlan(req)
 	if !ok || plan.Spec.StateConfigRelPath == "" || plan.Spec.EphemeralStoreConfig == nil {
 		return nil
 	}
@@ -292,14 +389,14 @@ func readKubernetesAgentStateConfig(
 	uploader kubernetesAgentStateFiles,
 	source, destination string,
 ) ([]byte, error) {
-	data, err := uploader.ReadFile(ctx, source)
+	data, err := uploader.ReadFile(ctx, destination)
 	if err == nil {
 		return data, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	data, err = uploader.ReadFile(ctx, destination)
+	data, err = uploader.ReadFile(ctx, source)
 	if err == nil {
 		return data, nil
 	}

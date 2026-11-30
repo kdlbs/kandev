@@ -39,7 +39,7 @@ func kubernetesSessionEnvironment(req *ExecutorCreateRequest) map[string]string 
 		}
 	}
 	env["HOME"] = kubernetesSessionHome(req)
-	if plan, ok := kubernetesResolveAgentState(req); ok {
+	if plan, ok := kubernetesSessionAgentStatePlan(req); ok {
 		env[plan.Spec.StateEnvVar] = plan.Dir
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {

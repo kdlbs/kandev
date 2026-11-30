@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 func splitV1PodFixture(t *testing.T) (*corev1.PodTemplate, ProfileConfig) {
@@ -56,8 +57,42 @@ func TestSplitV1CompositionMountsWorkspaceAndState(t *testing.T) {
 		t.Fatalf("storage init container = %#v", pod.Spec.InitContainers)
 	}
 	assertVolumeMount(t, pod.Spec.InitContainers[0].VolumeMounts, WorkspaceVolumeName, StorageInitMountPath, "")
+	initResources := pod.Spec.InitContainers[0].Resources
+	if initResources.Requests.Cpu().IsZero() || initResources.Requests.Memory().IsZero() ||
+		initResources.Limits.Cpu().IsZero() || initResources.Limits.Memory().IsZero() {
+		t.Fatalf("storage init resources must satisfy per-container quota rules: %#v", initResources)
+	}
 	if err := ValidateAdmittedPod(pod.DeepCopy(), pod, DefaultMainContainerName); err != nil {
 		t.Fatalf("admission of composed split-v1 Pod: %v", err)
+	}
+}
+
+func TestSplitV1StorageInitUsesResourcesWhenMainContainerSetsThem(t *testing.T) {
+	t.Parallel()
+
+	template, profile := splitV1PodFixture(t)
+	template.Template.Spec.Containers[0].Resources = corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("250m"),
+			corev1.ResourceMemory: resource.MustParse("256Mi"),
+		},
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("1"),
+			corev1.ResourceMemory: resource.MustParse("1Gi"),
+		},
+	}
+	options := podOptions()
+	options.StorageLayout = StorageLayoutSplitV1
+	pod, _, err := ComposePod(template, profile, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initResources := pod.Spec.InitContainers[0].Resources
+	if initResources.Requests.Cpu().IsZero() || initResources.Limits.Memory().IsZero() {
+		t.Fatalf("storage init resources = %#v", initResources)
+	}
+	if pod.Spec.Containers[0].Resources.Requests.Cpu().Cmp(resource.MustParse("250m")) != 0 {
+		t.Fatalf("main resources were changed: %#v", pod.Spec.Containers[0].Resources)
 	}
 }
 
@@ -157,6 +192,37 @@ func TestSplitV1AdmissionAllowsServiceAccountTokenMount(t *testing.T) {
 	)
 	if err := ValidateAdmittedPod(admitted, desired, DefaultMainContainerName); err != nil {
 		t.Fatalf("ordinary service-account token mount was rejected: %v", err)
+	}
+}
+
+func TestSplitV1AdmissionRejectsStorageInitShadowMount(t *testing.T) {
+	t.Parallel()
+
+	desired := splitV1Pod(t)
+	admitted := desired.DeepCopy()
+	admitted.Spec.InitContainers[0].VolumeMounts = append(
+		admitted.Spec.InitContainers[0].VolumeMounts,
+		corev1.VolumeMount{Name: "shadow", MountPath: StorageInitMountPath + "/state"},
+	)
+	if err := ValidateAdmittedPod(admitted, desired, DefaultMainContainerName); err == nil {
+		t.Fatal("accepted a mount that shadows the state initialization target")
+	}
+}
+
+func TestSplitV1AdmissionPreservesStorageInitCapabilityDrops(t *testing.T) {
+	t.Parallel()
+
+	desired := splitV1Pod(t)
+	desired.Spec.InitContainers[0].SecurityContext = &corev1.SecurityContext{
+		Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+	}
+	if err := ValidateAdmittedPod(desired.DeepCopy(), desired, DefaultMainContainerName); err != nil {
+		t.Fatalf("unchanged capability drop was rejected: %v", err)
+	}
+	admitted := desired.DeepCopy()
+	admitted.Spec.InitContainers[0].SecurityContext = nil
+	if err := ValidateAdmittedPod(admitted, desired, DefaultMainContainerName); err == nil {
+		t.Fatal("accepted removal of the desired ALL capability drop")
 	}
 }
 

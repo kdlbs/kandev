@@ -137,6 +137,10 @@ enabling durable state or proxy wiring in production.
 - If an unqualified agent or consumer OAuth flow runs on `split-v1`, it falls
   back to `ephemeral_home_only` and uses existing `native_state_missing` +
   `continue_from_history` recovery on Pod replacement.
+- A session's resolved state location is persisted on its first launch. A later
+  credential, runtime, wrapper, or template change that would move it between
+  ephemeral and durable storage fails the launch explicitly instead of silently
+  stranding the native conversation in the other directory.
 - Copilot 8-hour user-to-server token expiry mid-process surfaces `auth_required`
   through [session-authentication-recovery.md](session-authentication-recovery.md)
   so resuming injects a freshly refreshed token.

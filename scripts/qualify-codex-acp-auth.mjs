@@ -111,6 +111,10 @@ class ACPClient {
     this.messages = new Map();
     this.nextID = 1;
     this.stderr = "";
+    this.exited = false;
+    this.exitPromise = new Promise((resolve) => {
+      this.resolveExit = resolve;
+    });
     this.child = spawn(process.execPath, [adapterBin], {
       cwd: codexHome,
       env: isolatedEnvironment(codexHome, env),
@@ -133,6 +137,8 @@ class ACPClient {
       else pending.resolve(message.result);
     });
     this.child.on("exit", (code) => {
+      this.exited = true;
+      this.resolveExit();
       for (const pending of this.messages.values()) {
         pending.reject(new Error(`codex-acp exited (${code}) before replying: ${this.stderr}`));
       }
@@ -142,22 +148,37 @@ class ACPClient {
 
   request(method, params, timeoutMs = 60_000) {
     const id = this.nextID++;
+    let timer;
     const promise = new Promise((resolve, reject) => {
       this.messages.set(id, { resolve, reject });
+      timer = setTimeout(() => {
+        this.messages.delete(id);
+        reject(new Error(`${method} timed out`));
+      }, timeoutMs);
     });
     this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    return Promise.race([
-      promise,
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error(`${method} timed out`)), timeoutMs),
-      ),
-    ]);
+    return promise.finally(() => clearTimeout(timer));
   }
 
   async close() {
-    this.child.kill("SIGTERM");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    if (!this.child.killed) this.child.kill("SIGKILL");
+    if (!this.exited) this.child.kill("SIGTERM");
+    await this.waitForExit(200);
+    if (!this.exited) {
+      this.child.kill("SIGKILL");
+      await this.waitForExit(200);
+    }
+  }
+
+  async waitForExit(timeoutMs) {
+    if (this.exited) return;
+    let timer;
+    await Promise.race([
+      this.exitPromise,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 }
 

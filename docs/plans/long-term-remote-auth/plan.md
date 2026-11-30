@@ -1,6 +1,6 @@
 ---
 created: 2026-11-30
-status: implemented
+status: in_progress
 requirements:
   - REQ-EXECUTORS-KUBERNETES-TASK-POD-001
   - REQ-AGENTS-DURABLE-STATE-001
@@ -18,8 +18,8 @@ Implement only the scope and acceptance criteria in Task 01. Phase 1A
 addresses [issue #5590](https://github.com/kdlbs/kandev/issues/5590) by
 preserving native Codex ACP sessions across Kubernetes worker Pod replacement.
 
-The [long-term architecture](../../../long-term-auth.md) provides context
-for future phases.
+The linked requirements, system designs, and ADRs provide context for future
+phases.
 
 ## Requirements and designs
 
@@ -43,7 +43,7 @@ for future phases.
 
 ## Work order
 
-- [x] [Task 01: Kubernetes split-v1 PVC layout and Codex durable state](task-01-k8s-split-pvc-and-codex-durable-state.md)
+- [ ] [Task 01: Kubernetes split-v1 PVC layout and Codex durable state](task-01-k8s-split-pvc-and-codex-durable-state.md)
 
 ## Verification
 

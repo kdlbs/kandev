@@ -1243,6 +1243,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err != nil {
 		return nil, err
 	}
+	launchWrapper, err := m.resolveProfileLaunchWrapper(profileInfo, agentConfig.ID())
+	if err != nil {
+		return nil, err
+	}
 
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
@@ -1274,6 +1278,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			McpMode:                          info.McpMode,
 			PromptSuggestions:                m.promptSuggestionsForLaunch(ctx, info.McpMode),
 			AgentConfig:                      agentConfig,
+			LaunchWrapper:                    launchWrapper,
 			Metadata:                         workspace.Metadata,
 			ApprovedSecretEnvKeys:            append([]string(nil), envPreparation.approvedSecretEnvKeys...),
 			PreviousExecutionID:              info.AgentExecutionID,

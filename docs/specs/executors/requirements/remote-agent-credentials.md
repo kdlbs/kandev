@@ -92,9 +92,10 @@ parity.
   `managed` mode shall align with `internal/secrets` (`global` = `ScopeGlobal`,
   `workspace` = `ScopeWorkspace`; `org` deferred until multi-tenancy lands).
   Admin-only secret-use handles shall allow workspace members to run with
-  admin-bound Mechanism A credentials without raw secret reveal; non-admin
-  profiles shall be rejected at save and launch if they attempt to specify an
-  arbitrary proxy upstream URL.
+  admin-bound credentials without raw secret reveal only through Mode A2;
+  Mode A1-static keeps the key in sandbox memory and does not satisfy that
+  no-raw-key-exposure requirement. Non-admin profiles shall be rejected at save
+  and launch if they attempt to specify an arbitrary proxy upstream URL.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.3:** Migration of existing
   profiles shall be non-breaking: existing `ssh` and `sprites` profiles with
   non-empty `remote_credentials` or `remote_auth_secrets` (or agent-profile

@@ -3,6 +3,7 @@ package kubernetes
 import (
 	"errors"
 	"fmt"
+	pathpkg "path"
 	"reflect"
 	"strings"
 
@@ -399,7 +400,9 @@ func validateAdmittedStorageInitMounts(container *corev1.Container) error {
 			owned++
 			continue
 		}
-		if isReservedVolumeName(mount.Name) || isReservedMountPath(mount.MountPath) {
+		if isReservedVolumeName(mount.Name) ||
+			isReservedMountPath(mount.MountPath) ||
+			isPathAtOrBelow(pathpkg.Clean(mount.MountPath), StorageInitMountPath) {
 			return errors.New("admitted storage init container added a conflicting mount")
 		}
 	}
@@ -432,6 +435,9 @@ func validateAdmittedStorageInitSecurityContext(admitted, desired *corev1.Securi
 	}
 	if capabilitiesAdded(admitted, desired) {
 		return errors.New("admitted storage init container added capabilities")
+	}
+	if capabilitiesDropped(admitted, desired) {
+		return errors.New("admitted storage init container removed capability drops")
 	}
 	return nil
 }
@@ -470,6 +476,24 @@ func capabilitiesAdded(admitted, desired *corev1.SecurityContext) bool {
 	}
 	for _, capability := range admitted.Capabilities.Add {
 		if !allowed[capability] {
+			return true
+		}
+	}
+	return false
+}
+
+func capabilitiesDropped(admitted, desired *corev1.SecurityContext) bool {
+	if desired == nil || desired.Capabilities == nil || len(desired.Capabilities.Drop) == 0 {
+		return false
+	}
+	dropped := map[corev1.Capability]bool{}
+	if admitted != nil && admitted.Capabilities != nil {
+		for _, capability := range admitted.Capabilities.Drop {
+			dropped[capability] = true
+		}
+	}
+	for _, capability := range desired.Capabilities.Drop {
+		if !dropped[capability] {
 			return true
 		}
 	}

@@ -33,7 +33,6 @@ its first qualified implementer.
 
 ## Context to read first (child-task entry)
 
-- [long-term-auth.md](../../../long-term-auth.md)
 - [ADR-2026-11-30-kubernetes-split-pvc-storage](../../decisions/2026-11-30-kubernetes-split-pvc-storage.md)
 - [kubernetes-task-pod system design](../../specs/executors/system-design/kubernetes-task-pod.md)
 - [agent-durable-state-contract system design](../../specs/agents/system-design/agent-durable-state-contract.md)
@@ -113,7 +112,10 @@ its first qualified implementer.
 ```bash
 (cd apps/backend && go test -trimpath ./internal/agent/kubernetes ./internal/agent/agents ./internal/agent/runtime/lifecycle -count=1)
 (cd apps/backend && go test -trimpath -race ./internal/agent/kubernetes ./internal/agent/runtime/lifecycle -run 'Kubernetes|Codex|StateSpec|Journal' -count=1)
-bash scripts/lint-go-changed
+(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run 'TestKubernetesEnvironment|TestPostgresKubernetesEnvironment|TestCutover_FreshSchemaHasFinalShape' -count=1)
+(cd apps/backend && go run ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
+bash scripts/lint-go-changed <changed Go files>
 node --test scripts/validate-public-docs.test.mjs && node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -190,7 +192,13 @@ adapter configuration cannot influence the result.
   device, and mount fields while accepting ordinary API mounts such as the
   service-account token. Managed-PVC connection tests use the same layout.
 - The init container creates workspace with group access (`0770`) and state
-  owner-only (`0700`).
+  owner-only (`0700`), and declares small CPU/memory requests and limits for
+  per-container namespace quotas.
+- Session state location is pinned on first launch: credential, runtime,
+  wrapper, or template changes that would move a session between ephemeral and
+  durable homes fail explicitly instead of stranding native state.
+- Profile `command_prefix` wrappers are checked for a `CODEX_PATH` override;
+  wrapped launches with an unqualified binary stay ephemeral.
 - File-credential classification uses the launching agent's effective selected
   methods, so sibling selections and empty lists do not disable durability.
 - Remote journal paths use POSIX `path.Join`.
@@ -223,9 +231,23 @@ python3 scripts/lint-spec-files.py --all
 All specification files passed.
 ```
 
-Repository storage-layout tests (`TestKubernetesEnvironmentStorageLayoutPersists`,
-`TestKubernetesEnvironmentLegacyRowDefaultsToEmptyLayout`) also pass on SQLite;
-the PostgreSQL variants run when `KANDEV_TEST_POSTGRES_DSN` is set.
+Persistence checks also pass locally:
+
+```text
+cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run 'TestKubernetesEnvironment|TestPostgresKubernetesEnvironment|TestCutover_FreshSchemaHasFinalShape' -count=1
+ok
+
+cd apps/backend && go run ./cmd/sqlguard ./internal
+ok
+
+cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1
+ok
+```
+
+The SQLite storage-layout tests (`TestKubernetesEnvironmentStorageLayoutPersists`,
+`TestKubernetesEnvironmentLegacyRowDefaultsToEmptyLayout`) pass. The PostgreSQL
+variants remain pending until `KANDEV_TEST_POSTGRES_DSN` is available; they were
+not exercised in this workspace.
 
 ### Live cluster acceptance
 

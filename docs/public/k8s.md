@@ -235,9 +235,11 @@ New `managed_pvc` task environments use the `split-v1` layout on their single
 managed claim. `/workspace` mounts `subPath: workspace` (also for an authorized
 companion grant), and `/var/lib/kandev` mounts `subPath: state` in the main
 container only. Kandev adds a `kandev-storage-init` init container that uses the
-main image to create both subdirectories before the workload starts. The
-workspace directory keeps group access (`0770`) for authorized companions that
-share `fsGroup`; the state directory stays owner-only (`0700`). Pre-existing
+main image to create both subdirectories before the workload starts. The init
+container declares small CPU and memory requests and limits so per-container
+namespace quotas can admit it. The workspace directory keeps group access
+(`0770`) for authorized companions that share `fsGroup`; the state directory
+stays owner-only (`0700`). Pre-existing
 claims without `split-v1`, administrator-owned `existing_claim` environments, and
 `empty_dir` environments keep the legacy claim-root mount at `/workspace` without
 `/var/lib/kandev`.

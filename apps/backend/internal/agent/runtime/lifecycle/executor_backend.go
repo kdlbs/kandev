@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
@@ -269,6 +270,8 @@ const (
 	MetadataKeyKubernetesPlatform              = "kubernetes_platform"
 	MetadataKeyKubernetesRuntimeWorkspaceMode  = "kubernetes_workspace_mode"
 	MetadataKeyKubernetesStorageLayout         = "kubernetes_storage_layout"
+	MetadataKeyKubernetesAgentStatePolicy      = "kubernetes_agent_state_policy"
+	MetadataKeyKubernetesAgentStateHome        = "kubernetes_agent_state_home"
 	MetadataKeyKubernetesPVCName               = "kubernetes_pvc_name"
 	MetadataKeyKubernetesPVCUID                = "kubernetes_pvc_uid"
 	MetadataKeyKubernetesPVCCreated            = "kubernetes_pvc_created"
@@ -426,6 +429,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
 	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -541,6 +546,8 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
 	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -775,7 +782,10 @@ type ExecutorCreateRequest struct {
 	AuthPolicy *acpcompat.AuthPolicy
 	// LocalRuntimeEnv pins a validated host-local helper after environment merge.
 	LocalRuntimeEnv map[string]string
-	AgentConfig     agents.Agent // Agent type info needed by runtimes
+	// LaunchWrapper is the profile command prefix applied to the final agent
+	// command. It is part of the effective runtime selection.
+	LaunchWrapper launchwrapper.Spec
+	AgentConfig   agents.Agent // Agent type info needed by runtimes
 	// ManagedRuntimeVersion is the effective exact version resolved for this
 	// launch. Remote executors use it during preflight before agentctl receives
 	// the final command.

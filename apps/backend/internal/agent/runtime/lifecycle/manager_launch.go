@@ -727,6 +727,19 @@ func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo, agen
 	return cliFlagTokens, commandPrefixTokens, nil
 }
 
+// resolveProfileLaunchWrapper exposes the validated command prefix as the
+// wrapper spec that agentctl applies to the final agent command.
+func (m *Manager) resolveProfileLaunchWrapper(
+	profileInfo *AgentProfileInfo,
+	agentID string,
+) (launchwrapper.Spec, error) {
+	_, tokens, err := m.resolveProfileLaunchTokens(profileInfo, agentID)
+	if err != nil {
+		return launchwrapper.Spec{}, err
+	}
+	return launchwrapper.Profile(tokens), nil
+}
+
 func (m *Manager) buildAgentCommandWithContext(
 	ctx context.Context,
 	req *LaunchRequest,
@@ -1596,6 +1609,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if pluginRuntimeErr != nil {
 		pluginRuntimeOptions = agents.CommandOptions{}
 	}
+	launchWrapper, err := m.resolveProfileLaunchWrapper(profileInfo, agentConfig.ID())
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	execReq := &ExecutorCreateRequest{
 		InstanceID:                       executionID,
 		IsPassthrough:                    reqWithWorktree.IsPassthrough,
@@ -1650,6 +1667,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		ProviderGatewayAuth:              providerGatewayAuth,
 		AuthPolicy:                       reqWithWorktree.AuthPolicy,
 		LocalRuntimeEnv:                  reqWithWorktree.LocalRuntimeEnv,
+		LaunchWrapper:                    launchWrapper,
 		ManagedRuntimeInstallerEnvDigest: reqWithWorktree.ManagedRuntimeInstallerEnvDigest,
 		ManagedRuntimeOwnerUserID:        reqWithWorktree.ManagedRuntimeOwnerUserID,
 	}

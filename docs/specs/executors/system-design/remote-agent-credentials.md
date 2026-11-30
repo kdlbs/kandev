@@ -195,7 +195,19 @@ profile-level **Authentication mode** control above the credential accordion:
 - **Session deletion:** Delete `/var/lib/kandev/sessions/<hash>` immediately if
   compute is reachable; otherwise `agentctl` sweeps any `<hash>` directory not
   present in the backend's authoritative live session set on next compute
-  start/reconcile.
+  start/reconcile. The authoritative set is every session row that has not been
+  deleted, including resumable terminal states (`COMPLETED`, `FAILED`, and
+  `CANCELLED`) plus `CREATED`, `IDLE`, `STARTING`, `RUNNING`, and
+  `WAITING_FOR_INPUT`. A session leaves the set only through explicit session
+  deletion or terminal task cleanup; completion alone does not make its native
+  conversation state collectable.
+- **Delivery journals:** `split-v1` journals live at
+  `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`, outside the
+  per-session `<hash>` directories. `agentctl` owns journal creation and removes
+  an owner directory only when that owner is permanently deleted and absent from
+  the authoritative set; ordinary Stop and idle parking retain it for replay.
+  Task archive/delete removes the entire managed state plane. The per-session
+  `<hash>` sweep does not cover journals.
 - **Idle runtime parking:** Preserves `/var/lib/kandev/sessions/<hash>` and
   reattaches with a fresh local nonce on wakeup.
 - **Task archive/delete:** Terminal task cleanup deletes the managed PVC
