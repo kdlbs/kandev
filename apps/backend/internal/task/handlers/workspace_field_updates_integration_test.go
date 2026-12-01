@@ -357,6 +357,21 @@ func registeredSettingsContract(t *testing.T, transport string) {
 		require.Equal(t, want, stored.UnitID)
 		requireSettingsObservation(t, f, result.row)
 	})
+	t.Run("unanswered_retention_survives_partial_update", func(t *testing.T) {
+		pair := registeredSettingsPair(t)
+		f := pair[0]
+		saved := f.update(t.Context(), transport, `{"clarification_unanswered_retention_days":21}`)
+		requireSettingsSuccess(t, transport, saved)
+		require.Equal(t, 21, saved.row.ClarificationUnansweredRetentionDays)
+		requireSettingsObservation(t, f, saved.row)
+		partial := f.update(t.Context(), transport, `{"name":"Partial update"}`)
+		requireSettingsSuccess(t, transport, partial)
+		require.Equal(t, 21, partial.row.ClarificationUnansweredRetentionDays)
+		stored, err := pair[1].repo.GetWorkspace(t.Context(), "registered-settings")
+		require.NoError(t, err)
+		require.Equal(t, 21, stored.ClarificationUnansweredRetentionDays)
+		requireSettingsObservation(t, f, partial.row)
+	})
 }
 
 // @covers AC-WORKSPACES-SETTINGS-UPDATES-001.1, AC-WORKSPACES-SETTINGS-UPDATES-001.2, AC-WORKSPACES-SETTINGS-UPDATES-001.4, AC-WORKSPACES-SETTINGS-UPDATES-001.6, AC-WORKSPACES-SETTINGS-UPDATES-001.7, AC-WORKSPACES-SETTINGS-UPDATES-001.8

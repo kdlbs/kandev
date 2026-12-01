@@ -36,11 +36,13 @@ func TestUnansweredClarificationsPostgres(t *testing.T) {
 	// A late answer closes only after an admitted user message carries the bound
 	// ID and was created at or after the bundle's latest question.
 	const lateMessageID = "late:pending-pg-a:550e8400-e29b-41d4-a716-446655440002"
+	lateAt := unansweredBase.Add(30 * time.Minute)
+	createPendingActionTurn(t, repo, "task-pg-a", "session-task-pg-a", "task-pg-a-turn-late", lateAt, lateAt)
 	if _, err := repo.db.Exec(repo.db.Rebind(`
 		INSERT INTO task_session_messages
 		(id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at)
-		VALUES (?, 'session-task-pg-a', 'task-pg-a', 'task-pg-a-turn-late', 'user', '', 'answer', false, 'message', '{}', ?)`),
-		lateMessageID, unansweredBase.Add(30*time.Minute)); err != nil {
+		VALUES (?, 'session-task-pg-a', 'task-pg-a', 'task-pg-a-turn-late', 'user', '', 'answer', 0, 'message', '{}', ?)`),
+		lateMessageID, lateAt); err != nil {
 		t.Fatalf("seed late answer admission: %v", err)
 	}
 
