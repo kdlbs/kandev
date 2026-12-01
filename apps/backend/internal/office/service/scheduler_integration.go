@@ -967,7 +967,7 @@ func (si *SchedulerIntegration) launchAgent(
 		return false
 	}
 	IncLoopLaunch(agent.WorkspaceID)
-	if run.SessionID != sessionID {
+	if sessionID == "" || run.SessionID != sessionID {
 		si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, sessionID)
 	}
 	return true
