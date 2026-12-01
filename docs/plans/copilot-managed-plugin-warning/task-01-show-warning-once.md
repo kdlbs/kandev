@@ -220,3 +220,6 @@ Sequential.
 - The mobile task MCP test waits for the Advanced button to reach its 44 px
   touch target. That test and the mobile Copilot test each passed three runs
   with Playwright retries disabled.
+- The mobile onboarding test uses the same agent catalog for HTTP responses
+  and WebSocket updates. The phone-to-tablet case passed three runs with
+  Playwright retries disabled.
