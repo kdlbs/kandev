@@ -119,6 +119,23 @@ func (s *Store) Get(ctx context.Context, id string) (*Org, error) {
 	return o, err
 }
 
+// ActiveInAuthTransaction holds the tenant status through credential or
+// policy commit. Suspension and deletion cannot pass the same row lock.
+func ActiveInAuthTransaction(ctx context.Context, tx *sqlx.Tx, id string) (bool, error) {
+	query := `SELECT status FROM orgs WHERE id = ?`
+	if dialect.IsPostgres(tx.DriverName()) {
+		query += ` FOR SHARE`
+	}
+	var status string
+	if err := tx.GetContext(ctx, &status, tx.Rebind(query), id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return status == string(StatusActive), nil
+}
+
 // List returns every organization, default first then by name.
 func (s *Store) List(ctx context.Context) ([]*Org, error) {
 	rows, err := s.ro.QueryContext(ctx, `SELECT `+orgColumns+` FROM orgs ORDER BY is_default DESC, name`)

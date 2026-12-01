@@ -24,24 +24,38 @@ type ContextSchemaQuerier interface {
 // TableExists reports whether table exists in the active database schema.
 // Missing tables are reported as false without an error.
 func TableExists(conn SchemaQuerier, table string) (bool, error) {
-	return scanTableExists(tableExistsQuery(conn), table, func(query string, args ...any) *sql.Row {
+	return scanTableExists(tableExistsQuery(conn, false), table, func(query string, args ...any) *sql.Row {
 		return conn.QueryRow(query, args...)
 	}, conn.Rebind)
 }
 
 // TableExistsContext is the deadline-aware form of TableExists.
 func TableExistsContext(ctx context.Context, conn ContextSchemaQuerier, table string) (bool, error) {
-	return scanTableExists(tableExistsQuery(conn), table, func(query string, args ...any) *sql.Row {
+	return scanTableExists(tableExistsQuery(conn, false), table, func(query string, args ...any) *sql.Row {
 		return conn.QueryRowContext(ctx, query, args...)
 	}, conn.Rebind)
 }
 
-func tableExistsQuery(conn SchemaQuerier) string {
+// BaseTableExistsContext checks for a real table in the current PostgreSQL
+// schema or the SQLite main database, excluding views and temporary objects.
+func BaseTableExistsContext(ctx context.Context, conn ContextSchemaQuerier, table string) (bool, error) {
+	return scanTableExists(tableExistsQuery(conn, true), table, func(query string, args ...any) *sql.Row {
+		return conn.QueryRowContext(ctx, query, args...)
+	}, conn.Rebind)
+}
+
+func tableExistsQuery(conn SchemaQuerier, baseOnly bool) string {
 	if isPostgresSchema(conn) {
+		if baseOnly {
+			return `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables WHERE schemaname = current_schema() AND tablename = ?)`
+		}
 		return `SELECT EXISTS (
 			SELECT 1 FROM information_schema.tables
 			WHERE table_schema = current_schema() AND table_name = ?
 		)`
+	}
+	if baseOnly {
+		return `SELECT EXISTS (SELECT 1 FROM main.sqlite_schema WHERE type = 'table' AND name = ?)`
 	}
 	return `SELECT EXISTS (
 		SELECT 1 FROM sqlite_master

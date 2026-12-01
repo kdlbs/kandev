@@ -469,8 +469,13 @@
       "auth_browser_owners",
       "auth_browser_slots",
       "auth_mutation_guard",
+      "auth_setup_state",
       "auth_sso_identities",
       "auth_sso_provider_policies"
+    ],
+    "runtime-flags": [
+      "runtime_auth_override_guard",
+      "runtime_auth_override_provenance"
     ],
     "task": [
       "agent_delivery_cursors",

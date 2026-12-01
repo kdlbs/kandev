@@ -85,12 +85,16 @@ func getSSOProviderPolicy(ctx context.Context, db sqlx.ExtContext, key SSOProvid
 // SaveSSOProviderPolicy accepts validated policy values. A first approval has
 // revision zero. Every later save supplies the revision the operator reviewed.
 func (s *Store) SaveSSOProviderPolicy(ctx context.Context, next SSOProviderPolicy) (SSOProviderPolicy, error) {
+	return s.writeSSOProviderPolicy(ctx, func(tx *sqlx.Tx) (SSOProviderPolicy, error) {
+		return SaveSSOProviderPolicyTx(ctx, tx, next)
+	})
+}
+
+func SaveSSOProviderPolicyTx(ctx context.Context, tx *sqlx.Tx, next SSOProviderPolicy) (SSOProviderPolicy, error) {
 	if next.Issuer == "" || next.Endpoint == "" {
 		return SSOProviderPolicy{}, ErrSSOPinnedPair
 	}
-	return s.writeSSOProviderPolicy(ctx, func(tx *sqlx.Tx) (SSOProviderPolicy, error) {
-		return saveSSOProviderPolicy(ctx, tx, next)
-	})
+	return saveSSOProviderPolicy(ctx, tx, next)
 }
 
 func saveSSOProviderPolicy(ctx context.Context, tx *sqlx.Tx, next SSOProviderPolicy) (SSOProviderPolicy, error) {
@@ -140,15 +144,19 @@ func ssoPolicyChangesAdmission(prev, next SSOProviderPolicy) bool {
 }
 
 func (s *Store) RepinSSOProvider(ctx context.Context, key SSOProviderKey, expected int64, pins SSOProviderPins, confirmed bool) (SSOProviderPolicy, error) {
+	return s.writeSSOProviderPolicy(ctx, func(tx *sqlx.Tx) (SSOProviderPolicy, error) {
+		return RepinSSOProviderTx(ctx, tx, key, expected, pins, confirmed)
+	})
+}
+
+func RepinSSOProviderTx(ctx context.Context, tx *sqlx.Tx, key SSOProviderKey, expected int64, pins SSOProviderPins, confirmed bool) (SSOProviderPolicy, error) {
 	if !confirmed {
 		return SSOProviderPolicy{}, ErrSSORepinConfirmation
 	}
 	if pins.Issuer == "" || pins.Endpoint == "" {
 		return SSOProviderPolicy{}, ErrSSOPinnedPair
 	}
-	return s.writeSSOProviderPolicy(ctx, func(tx *sqlx.Tx) (SSOProviderPolicy, error) {
-		return repinSSOProvider(ctx, tx, key, expected, pins)
-	})
+	return repinSSOProvider(ctx, tx, key, expected, pins)
 }
 
 func repinSSOProvider(ctx context.Context, tx *sqlx.Tx, key SSOProviderKey, expected int64, pins SSOProviderPins) (SSOProviderPolicy, error) {

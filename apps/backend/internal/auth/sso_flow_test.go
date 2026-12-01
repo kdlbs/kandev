@@ -123,6 +123,26 @@ func TestSSOFlowFailureDoesNotWriteIdentityOrCredential(t *testing.T) {
 	require.NotNil(t, flow.Callback(current, "fixture", "oidc").Cookie)
 }
 
+func TestSSODisabledModeNeverDispatches(t *testing.T) {
+	const origin = "https://kandev.example.test"
+	f := newServiceFixture(t, false)
+	delivery, err := NewBrowserDelivery(f.svc, make([]byte, 32), origin)
+	require.NoError(t, err)
+	adapter := &fixtureSSOAdapter{t: t, service: f.svc, pins: SSOAdapterPins{
+		Issuer: "https://idp.example.test", Endpoint: "https://idp.example.test/authorize", Fence: 1, Enabled: true,
+	}}
+	flow := NewSSOFlow(delivery, adapter)
+	request := httptest.NewRequest(http.MethodGet, origin+"?state=staged", nil)
+	start := flow.Start(request, "fixture", "oidc", "192.0.2.1")
+	require.Equal(t, SSONotAllowed, start.Outcome)
+	require.Nil(t, start.Cookie)
+	callback := flow.Callback(request, "fixture", "oidc")
+	require.Equal(t, SSOExpired, callback.Outcome)
+	require.Nil(t, callback.Cookie)
+	require.Empty(t, adapter.bindings)
+	require.Zero(t, adapter.callbacks)
+}
+
 type fixtureSSOAdapter struct {
 	t          *testing.T
 	service    *Service

@@ -18,6 +18,8 @@ func (s *Store) initSchema() error {
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS auth_mutation_guard (id INTEGER PRIMARY KEY CHECK (id = 1))`,
 		`INSERT INTO auth_mutation_guard (id) VALUES (1) ON CONFLICT (id) DO NOTHING`,
+		`CREATE TABLE IF NOT EXISTS auth_setup_state (id INTEGER PRIMARY KEY CHECK (id = 1), completed BOOLEAN NOT NULL)`,
+		`INSERT INTO auth_setup_state (id, completed) VALUES (1, FALSE) ON CONFLICT (id) DO NOTHING`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_identities (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
