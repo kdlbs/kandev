@@ -38,9 +38,10 @@ type agentErrorVerdictState struct {
 }
 
 type pendingAgentFailure struct {
-	runID string
-	data  AgentLifecycleData
-	timer *time.Timer
+	runID    string
+	data     AgentLifecycleData
+	failedAt time.Time
+	timer    *time.Timer
 }
 
 // SetAgentErrorSessionVerdict enables or disables the session-verdict guard.
@@ -84,13 +85,13 @@ func classifySessionVerdict(state, errorMessage string) sessionVerdict {
 // when the caller must apply the failure now. Exactly one of this call, the
 // session-state handler, and the timeout re-check takes a parked failure.
 func (s *Service) deferAgentFailureUntilSessionVerdict(
-	ctx context.Context, run *runmodels.Run, data AgentLifecycleData,
+	ctx context.Context, run *runmodels.Run, data AgentLifecycleData, failedAt time.Time,
 ) bool {
 	if !s.agentErrorVerdict.enabled || data.SessionID == "" || run == nil {
 		return false
 	}
 	timeout := s.agentErrorVerdictTimeout()
-	pending := &pendingAgentFailure{runID: run.ID, data: data}
+	pending := &pendingAgentFailure{runID: run.ID, data: data, failedAt: failedAt}
 	// The timer is armed before the entry is published so no taker ever
 	// observes a partially initialized entry.
 	pending.timer = time.AfterFunc(timeout, func() {
@@ -142,7 +143,14 @@ func (s *Service) resolvePendingAgentFailure(ctx context.Context, data TaskSessi
 		return
 	}
 	if verdict == sessionVerdictPending {
-		// STARTING after a failure is a successor launch in the same session.
+		// A STARTING write can arrive after AgentFailed even when the session
+		// transition itself predates the failed attempt. Use the committed
+		// state-write timestamp, not event delivery order, to prove succession.
+		stateAt, err := time.Parse(time.RFC3339Nano, data.UpdatedAt)
+		if err != nil || pending.failedAt.IsZero() || stateAt.Before(pending.failedAt) {
+			return
+		}
+		// STARTING after the failure is a successor launch in the same session.
 		verdict = sessionVerdictSuperseded
 	}
 	s.takePendingAgentFailure(ctx, data.SessionID, pending, verdict)

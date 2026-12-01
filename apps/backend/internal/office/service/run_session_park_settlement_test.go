@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,7 +12,92 @@ import (
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/service"
 	runmodels "github.com/kandev/kandev/internal/runs/models"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
+
+type parkBeforeLaunchReturnStarter struct {
+	svc       *service.Service
+	eb        bus.EventBus
+	parked    bool
+	profileID string
+}
+
+func (s *parkBeforeLaunchReturnStarter) StartTask(
+	context.Context, string, string, string, string, string, string, string, bool, []v1.MessageAttachment,
+) error {
+	return nil
+}
+
+func TestParkBeforeLaunchReturnsSettlesBoundSessionWithExecutionProfileOverride(t *testing.T) {
+	starter := &parkBeforeLaunchReturnStarter{profileID: "execution-profile-override"}
+	svc := newTestService(t, service.ServiceOptions{TaskStarter: starter})
+	starter.svc = svc
+	svc.SetSyncHandlers(true)
+	eb := bus.NewMemoryEventBus(logger.Default())
+	starter.eb = eb
+	if err := svc.RegisterEventSubscribers(eb); err != nil {
+		t.Fatalf("register subscribers: %v", err)
+	}
+
+	agent := &models.AgentInstance{
+		ID: "agent-early-park", WorkspaceID: "ws-1", Name: "early-park",
+		Role: models.AgentRoleWorker, Status: models.AgentStatusIdle,
+		ExecutorPreference: `{"type":"worktree"}`,
+	}
+	if err := svc.CreateAgentInstance(context.Background(), agent); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	if got, err := svc.GetAgentInstance(context.Background(), agent.ID); err != nil || got.ExecutorPreference != agent.ExecutorPreference {
+		t.Fatalf("read agent executor preference: got=%#v err=%v", got, err)
+	}
+	insertTestTask(t, svc, "task-early-park", "ws-1")
+	if _, err := svc.QueueRun(context.Background(), agent.ID, service.RunReasonTaskAssigned,
+		`{"task_id":"task-early-park"}`, ""); err != nil {
+		t.Fatalf("queue run: %v", err)
+	}
+
+	service.RunSchedulerTick(svc, context.Background())
+
+	if !starter.parked {
+		t.Fatal("park event before launch returned did not finish the claimed run")
+	}
+	runs, err := svc.ListRuns(context.Background(), "ws-1")
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("list runs: count=%d err=%v", len(runs), err)
+	}
+	if runs[0].SessionID != "session-early-park" {
+		t.Fatalf("run session id = %q, want the session bound before its first prompt", runs[0].SessionID)
+	}
+}
+
+func (s *parkBeforeLaunchReturnStarter) StartTaskWithLaunchContextReturningSession(
+	ctx context.Context, taskID, _ string, launch service.LaunchContext,
+) (string, error) {
+	const sessionID = "session-early-park"
+	if launch.SessionPrepared == nil {
+		return "", fmt.Errorf("prepared-session callback was not set")
+	}
+	if err := launch.SessionPrepared(ctx, sessionID); err != nil {
+		return "", err
+	}
+	event := bus.NewEvent(events.TaskSessionStateChanged, "test", map[string]interface{}{
+		"task_id":          taskID,
+		"session_id":       sessionID,
+		"old_state":        "RUNNING",
+		"new_state":        "WAITING_FOR_INPUT",
+		"agent_profile_id": s.profileID,
+		"updated_at":       time.Now().UTC().Format(time.RFC3339Nano),
+	})
+	if err := s.eb.Publish(ctx, events.TaskSessionStateChanged, event); err != nil {
+		return "", err
+	}
+	run, err := s.svc.GetRun(ctx, launch.CausingRunID)
+	if err != nil {
+		return "", err
+	}
+	s.parked = run.Status == service.RunStatusFinished
+	return sessionID, nil
+}
 
 type parkedRunFixture struct {
 	svc   *service.Service

@@ -90,7 +90,7 @@ func isSuccessfulTurnPark(data TaskSessionStateData) bool {
 // when that run launched the parked session, so a park on another session of
 // the same task never settles a run it did not execute.
 func (s *Service) settleParkedSessionRun(ctx context.Context, data TaskSessionStateData) error {
-	run, err := s.repo.GetClaimedRunByTaskAndAgent(ctx, data.TaskID, data.AgentProfileID)
+	run, err := s.repo.GetClaimedRunByTaskAndSession(ctx, data.TaskID, data.SessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -135,7 +135,7 @@ func (s *Service) settleParkedSessionRun(ctx context.Context, data TaskSessionSt
 	return s.completeClaimedTaskRun(ctx, run, AgentLifecycleData{
 		TaskID:         data.TaskID,
 		RunID:          run.ID,
-		AgentProfileID: data.AgentProfileID,
+		AgentProfileID: run.AgentProfileID,
 		SessionID:      data.SessionID,
 		TurnID:         data.TurnID,
 	})

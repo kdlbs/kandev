@@ -2,12 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -56,7 +58,7 @@ func (s *Service) admitInheritedEnvironment(ctx context.Context, task *v1.Task, 
 	switch mode {
 	case models.WorkspaceModeInheritParent:
 		if task.ParentID == "" {
-			return fmt.Errorf("%w: inherit_parent task has no parent", models.ErrWorkspaceReuseUnsafe)
+			return models.PermanentWorkspaceReuseError("inherit_parent task has no parent")
 		}
 		var err error
 		envID, _, _, err = s.resolveInheritedEnvironmentChecked(ctx, task)
@@ -78,11 +80,14 @@ func (s *Service) admitInheritedEnvironment(ctx context.Context, task *v1.Task, 
 		return err
 	}
 	if !available {
-		return fmt.Errorf("%w: inherited environment could not be verified", models.ErrWorkspaceReuseUnsafe)
+		return models.PermanentWorkspaceReuseError("inherited environment could not be verified")
 	}
 	env, err := s.repo.GetTaskEnvironment(ctx, envID)
+	if errors.Is(err, taskrepo.ErrTaskEnvironmentNotFound) || (err == nil && env == nil) {
+		return models.PermanentWorkspaceReuseError("inherited environment could not be verified")
+	}
 	if err != nil {
-		return fmt.Errorf("%w: inherited environment could not be verified", models.ErrWorkspaceReuseUnsafe)
+		return fmt.Errorf("load inherited environment: %w", err)
 	}
 	return s.executor.AdmitInheritedEnvironment(ctx, task, env, executorID, executorProfileID)
 }
@@ -139,7 +144,7 @@ func (s *Service) propagateInheritedEnvironment(ctx context.Context, task *v1.Ta
 
 func (s *Service) inheritFromParentEnvironment(ctx context.Context, task *v1.Task, sessionID string) error {
 	if task.ParentID == "" {
-		return fmt.Errorf("%w: inherit_parent task has no parent", models.ErrWorkspaceReuseUnsafe)
+		return models.PermanentWorkspaceReuseError("inherit_parent task has no parent")
 	}
 	if handled, err := s.bindCanonicalChildEnvironment(ctx, task, sessionID); err != nil || handled {
 		return err
@@ -154,7 +159,7 @@ func (s *Service) inheritFromParentEnvironment(ctx context.Context, task *v1.Tas
 			return fmt.Errorf("%w: %w: %s", models.ErrWorkspaceReuseUnsafe, models.ErrInheritedWorkspacePending,
 				models.DescribeInheritedEnvironmentPending(task.ParentID))
 		}
-		return fmt.Errorf("%w: %s", models.ErrWorkspaceReuseUnsafe,
+		return models.PermanentWorkspaceReuseError(
 			models.DescribeInheritedEnvironmentUnavailable(task.ParentID, parent))
 	}
 	target, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -216,18 +221,22 @@ func (s *Service) resolveInheritedEnvironment(ctx context.Context, task *v1.Task
 // permanent one).
 func (s *Service) resolveInheritedEnvironmentChecked(ctx context.Context, task *v1.Task) (envID, source string, pending bool, err error) {
 	parent, err := s.repo.GetTask(ctx, task.ParentID)
-	if err != nil || parent == nil {
+	if errors.Is(err, taskrepo.ErrTaskNotFound) || (err == nil && parent == nil) {
+		return "", "", false, models.PermanentWorkspaceReuseError(
+			fmt.Sprintf("parent task %s does not exist", task.ParentID))
+	}
+	if err != nil {
 		s.logger.Warn("inherit_parent: load parent task failed",
 			zap.String("task_id", task.ID),
 			zap.String("parent_task_id", task.ParentID),
 			zap.Error(err))
-		return "", "", false, fmt.Errorf("%w: parent task %s could not be verified", models.ErrWorkspaceReuseUnsafe, task.ParentID)
+		return "", "", false, fmt.Errorf("load parent task %s: %w", task.ParentID, err)
 	}
 	if parent.ArchivedAt != nil {
 		s.logger.Warn("inherit_parent: parent task is archived, environment inheritance unavailable",
 			zap.String("task_id", task.ID),
 			zap.String("parent_task_id", task.ParentID))
-		return "", "", false, fmt.Errorf("%w: %s", models.ErrWorkspaceReuseUnsafe,
+		return "", "", false, models.PermanentWorkspaceReuseError(
 			models.DescribeInheritedEnvironmentUnavailable(task.ParentID, parent))
 	}
 	pending, envID, source, err = s.resolveLiveParentEnvironment(ctx, task, parent)
@@ -252,16 +261,15 @@ func (s *Service) resolveLiveParentEnvironment(
 			zap.String("task_id", task.ID),
 			zap.String("parent_task_id", task.ParentID),
 			zap.Error(err))
+		return false, "", "", fmt.Errorf("list parent task sessions: %w", err)
+	}
+	if anyParentSessionEnvironment(parentSessions) {
 		pending = false
-	} else {
-		if anyParentSessionEnvironment(parentSessions) {
-			pending = false
-		}
-		if candidate, candidateSource := parentSessionEnvironmentCandidate(parentSessions); candidate != "" {
-			envID, resolveErr := s.availableInheritedEnvironment(ctx, task, candidate, candidateSource)
-			if resolveErr != nil || envID != "" {
-				return false, envID, candidateSource, resolveErr
-			}
+	}
+	if candidate, candidateSource := parentSessionEnvironmentCandidate(parentSessions); candidate != "" {
+		envID, resolveErr := s.availableInheritedEnvironment(ctx, task, candidate, candidateSource)
+		if resolveErr != nil || envID != "" {
+			return false, envID, candidateSource, resolveErr
 		}
 	}
 	envID, parentEnvExists, envErr := s.parentOwnedEnvironment(ctx, task)
@@ -373,8 +381,11 @@ func (s *Service) availableInheritedEnvironment(ctx context.Context, task *v1.Ta
 // the same read: a dangling reference makes the refusal permanent.
 func (s *Service) parentOwnedEnvironment(ctx context.Context, task *v1.Task) (envID string, exists bool, err error) {
 	env, err := s.repo.GetTaskEnvironmentByTaskID(ctx, task.ParentID)
+	if errors.Is(err, taskrepo.ErrTaskEnvironmentNotFound) {
+		return "", false, nil
+	}
 	if err != nil {
-		return "", false, fmt.Errorf("%w: parent task %s environment could not be read", models.ErrWorkspaceReuseUnsafe, task.ParentID)
+		return "", false, fmt.Errorf("read parent task %s environment: %w", task.ParentID, err)
 	}
 	if env == nil || env.ID == "" {
 		return "", false, nil
@@ -390,18 +401,25 @@ func (s *Service) parentOwnedEnvironment(ctx context.Context, task *v1.Task) (en
 // new session cannot bind to an unverifiable worktree.
 func (s *Service) validateInheritedEnvironmentReference(ctx context.Context, task *v1.Task, envID string) (bool, error) {
 	env, err := s.repo.GetTaskEnvironment(ctx, envID)
-	if err != nil || env == nil {
+	if errors.Is(err, taskrepo.ErrTaskEnvironmentNotFound) || (err == nil && env == nil) {
 		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("load inherited environment %s: %w", envID, err)
 	}
 	if env.TaskID == "" || (task != nil && env.TaskID == task.ID) {
 		return true, nil
 	}
 	owner, err := s.repo.GetTask(ctx, env.TaskID)
-	if err != nil || owner == nil {
-		return false, fmt.Errorf("%w: inherited task environment owner %s could not be verified", models.ErrWorkspaceReuseUnsafe, env.TaskID)
+	if errors.Is(err, taskrepo.ErrTaskNotFound) || (err == nil && owner == nil) {
+		return false, models.PermanentWorkspaceReuseError(
+			fmt.Sprintf("inherited task environment owner %s does not exist", env.TaskID))
+	}
+	if err != nil {
+		return false, fmt.Errorf("load inherited task environment owner %s: %w", env.TaskID, err)
 	}
 	if owner.ArchivedAt != nil {
-		return false, fmt.Errorf("%w: %s", models.ErrWorkspaceReuseUnsafe,
+		return false, models.PermanentWorkspaceReuseError(
 			models.DescribeInheritedEnvironmentUnavailable(env.TaskID, owner))
 	}
 	return true, nil
@@ -428,7 +446,7 @@ func (s *Service) inheritFromSharedGroup(ctx context.Context, task *v1.Task, ses
 		return validateErr
 	}
 	if !available {
-		return fmt.Errorf("%w: shared workspace group environment %s no longer exists", models.ErrWorkspaceReuseUnsafe, envID)
+		return models.PermanentWorkspaceReuseError(fmt.Sprintf("shared workspace group environment %s no longer exists", envID))
 	}
 	target, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || target == nil {
@@ -483,8 +501,11 @@ func (s *Service) bindCanonicalChildEnvironment(ctx context.Context, task *v1.Ta
 // parent or group environment that may have become available after preflight.
 func (s *Service) admitSessionInheritedEnvironment(ctx context.Context, task *v1.Task, session *models.TaskSession, envID string) error {
 	env, err := s.repo.GetTaskEnvironment(ctx, envID)
-	if err != nil || env == nil {
-		return fmt.Errorf("%w: inherited environment could not be verified", models.ErrWorkspaceReuseUnsafe)
+	if errors.Is(err, taskrepo.ErrTaskEnvironmentNotFound) || (err == nil && env == nil) {
+		return models.PermanentWorkspaceReuseError("inherited environment could not be verified")
+	}
+	if err != nil {
+		return fmt.Errorf("load inherited environment for session admission: %w", err)
 	}
 	return s.executor.AdmitInheritedEnvironment(ctx, task, env, session.ExecutorID, session.ExecutorProfileID)
 }

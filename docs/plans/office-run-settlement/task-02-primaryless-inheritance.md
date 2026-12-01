@@ -22,12 +22,13 @@ system_design:
 ## Outcome
 
 An `inherit_parent` child launches into its parent's environment when the
-parent has no primary session, and an unsafe reuse is escalated at once.
+parent has no primary session. Confirmed permanent reuse refusals escalate at
+once; inconclusive reads remain retryable.
 
 ## In scope
 
 - Session and parent-owned environment fallbacks with owner validation.
-- Immediate escalation of `ErrWorkspaceReuseUnsafe` in `HandleRunFailure`.
+- Explicit permanent-refusal classification in `HandleRunFailure`.
 
 ## Exclusions
 
@@ -37,8 +38,9 @@ parent has no primary session, and an unsafe reuse is escalated at once.
 
 - Primaryless parents resolve through their session environment or the
   parent-owned environment; existing fail-closed regressions still pass.
-- A permanent unsafe workspace reuse fails the run without a retry; a live
-  parent without any environment yet keeps the backoff and is recorded once.
+- A confirmed archived or dangling workspace fails the run without a retry; a
+  transient parent read and a live parent without an environment keep bounded
+  retry backoff.
 
 ## Verification
 
@@ -52,18 +54,11 @@ go test -count=1 ./internal/office/service/ -run 'TestHandleRunFailure'
 
 - `apps/backend/internal/orchestrator/handoff_inheritance.go`
 - `apps/backend/internal/office/service/retry.go`
+- `apps/backend/internal/task/models/workspace_binding.go`
 
 ## Results
 
-Both primaryless inheritance tests failed before the change with the production
-error (`parent task parent workspace could not be resolved`).
-`TestHandleRunFailure_WorkspaceReuseUnsafeDoesNotRetry` failed with
-`run status = "queued"`. All pass after the change, with the dangling and
-archived fail-closed regressions.
-
-Refinement: `TestInheritFromParentEnvironment_LiveParentWithoutEnvironmentIsPending`
-failed before it (`...workspace could not be resolved, want unsafe reuse marked
-pending`) and `TestHandleRunFailure_PendingInheritedWorkspaceRetriesVisibly`
-failed with `run status = "failed" retry_count = 0, want queued with one
-retry`. Both pass after it, with the terminal-parent and conflicting-environment
-permanent tests.
+The focused checks pass for primaryless inheritance, archived and dangling
+parents, and the terminal-parent refusal. The follow-up also proves that a
+transient parent environment read stays fail-closed and retryable, while a
+confirmed permanent refusal escalates without a scheduled retry.

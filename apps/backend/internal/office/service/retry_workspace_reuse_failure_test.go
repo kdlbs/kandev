@@ -14,7 +14,7 @@ import (
 // is a deterministic ownership verdict, not a transient fault: retrying it on
 // the 2m-2h backoff only hides it. The run fails at once and escalates, so the
 // reason reaches the run, activity, and inbox surfaces.
-func TestHandleRunFailure_WorkspaceReuseUnsafeDoesNotRetry(t *testing.T) {
+func TestHandleRunFailure_PermanentWorkspaceReuseRefusalDoesNotRetry(t *testing.T) {
 	svc, _ := newTestServiceWithBus(t)
 	ctx := context.Background()
 
@@ -23,8 +23,8 @@ func TestHandleRunFailure_WorkspaceReuseUnsafeDoesNotRetry(t *testing.T) {
 	insertSyntheticTask(t, svc, taskID, "ws-1", "agent-reuse-unsafe")
 	run := queueAndReadRun(t, svc, "agent-reuse-unsafe", taskID)
 
-	launchErr := fmt.Errorf("%w: inherited task environment is unavailable: parent task p1 workspace could not be resolved",
-		taskmodels.ErrWorkspaceReuseUnsafe)
+	launchErr := taskmodels.PermanentWorkspaceReuseError(
+		"inherited task environment is unavailable: parent task p1 workspace could not be resolved")
 	if err := svc.HandleRunFailure(ctx, run, launchErr); err != nil {
 		t.Fatalf("handle failure: %v", err)
 	}
@@ -34,12 +34,36 @@ func TestHandleRunFailure_WorkspaceReuseUnsafeDoesNotRetry(t *testing.T) {
 		t.Fatalf("get run: %v", err)
 	}
 	if refreshed.Status != service.RunStatusFailed {
-		t.Fatalf("run status = %q, want %q (unsafe workspace reuse must fail, not retry silently)",
+		t.Fatalf("run status = %q, want %q (permanent workspace refusal must fail immediately)",
 			refreshed.Status, service.RunStatusFailed)
 	}
 	if refreshed.RetryCount != 0 || refreshed.ScheduledRetryAt != nil {
 		t.Fatalf("retry_count = %d scheduled_retry_at = %v, want no retry scheduled",
 			refreshed.RetryCount, refreshed.ScheduledRetryAt)
+	}
+}
+
+func TestHandleRunFailure_InconclusiveWorkspaceReadRetries(t *testing.T) {
+	svc, _ := newTestServiceWithBus(t)
+	ctx := context.Background()
+	createTestAgent(t, svc, "ws-1", "agent-reuse-read-error")
+	taskID := "task-reuse-read-error"
+	insertSyntheticTask(t, svc, taskID, "ws-1", "agent-reuse-read-error")
+	run := queueAndReadRun(t, svc, "agent-reuse-read-error", taskID)
+
+	launchErr := fmt.Errorf("load parent task environment: temporary database read error: %w",
+		taskmodels.ErrWorkspaceReuseUnsafe)
+	if err := svc.HandleRunFailure(ctx, run, launchErr); err != nil {
+		t.Fatalf("handle failure: %v", err)
+	}
+
+	refreshed, err := svc.GetRun(ctx, run.ID)
+	if err != nil {
+		t.Fatalf("get run: %v", err)
+	}
+	if refreshed.Status != service.RunStatusQueued || refreshed.RetryCount != 1 || refreshed.ScheduledRetryAt == nil {
+		t.Fatalf("run status=%q retry_count=%d scheduled_retry_at=%v, want one retry for an inconclusive read",
+			refreshed.Status, refreshed.RetryCount, refreshed.ScheduledRetryAt)
 	}
 }
 

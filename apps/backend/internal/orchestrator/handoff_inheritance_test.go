@@ -238,6 +238,9 @@ func TestInheritFromParentEnvironment_DanglingEnvironmentFailsClosed(t *testing.
 	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
 		t.Fatalf("inheritFromParentEnvironment error = %v, want workspace reuse unsafe", err)
 	}
+	if !errors.Is(err, models.ErrWorkspaceReusePermanent) {
+		t.Fatalf("inheritFromParentEnvironment error = %v, want permanent refusal", err)
+	}
 	if !strings.Contains(err.Error(), "parent") {
 		t.Fatalf("error %q does not name the archived parent", err.Error())
 	}
@@ -301,6 +304,9 @@ func TestInheritFromParentEnvironment_RetainedEnvironmentFromArchivedParentFails
 	err := svc.inheritFromParentEnvironment(ctx, &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
 	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) {
 		t.Fatalf("inheritFromParentEnvironment error = %v, want workspace reuse unsafe", err)
+	}
+	if !errors.Is(err, models.ErrWorkspaceReusePermanent) {
+		t.Fatalf("inheritFromParentEnvironment error = %v, want permanent refusal", err)
 	}
 	if !strings.Contains(err.Error(), "parent") || !strings.Contains(err.Error(), "archived") {
 		t.Fatalf("error %q does not name the archived parent", err.Error())
@@ -643,8 +649,39 @@ func TestInheritFromParentEnvironment_TerminalParentWithoutEnvironmentIsPermanen
 	svc := seedEnvironmentlessParent(t, v1.TaskStateCompleted)
 
 	err := svc.inheritFromParentEnvironment(context.Background(), &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
-	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) || errors.Is(err, models.ErrInheritedWorkspacePending) {
+	if !errors.Is(err, models.ErrWorkspaceReuseUnsafe) || !errors.Is(err, models.ErrWorkspaceReusePermanent) ||
+		errors.Is(err, models.ErrInheritedWorkspacePending) {
 		t.Fatalf("error = %v, want permanent unsafe reuse", err)
+	}
+}
+
+type parentEnvironmentReadFailureRepository struct {
+	sessionExecutorStore
+	err error
+}
+
+func (r parentEnvironmentReadFailureRepository) GetTaskEnvironmentByTaskID(
+	ctx context.Context, taskID string,
+) (*models.TaskEnvironment, error) {
+	if taskID == "parent" {
+		return nil, r.err
+	}
+	return r.sessionExecutorStore.GetTaskEnvironmentByTaskID(ctx, taskID)
+}
+
+func TestInheritFromParentEnvironment_TransientParentEnvironmentReadRemainsRetryable(t *testing.T) {
+	svc := seedEnvironmentlessParent(t, v1.TaskStateInProgress)
+	svc.repo = parentEnvironmentReadFailureRepository{
+		sessionExecutorStore: svc.repo,
+		err:                  errors.New("temporary database read error"),
+	}
+
+	err := svc.inheritFromParentEnvironment(context.Background(), &v1.Task{ID: "child", ParentID: "parent"}, "cs1")
+	if err == nil {
+		t.Fatal("inheritFromParentEnvironment unexpectedly accepted an unreadable parent environment")
+	}
+	if errors.Is(err, models.ErrWorkspaceReusePermanent) || errors.Is(err, models.ErrInheritedWorkspacePending) {
+		t.Fatalf("parent environment read error = %v, want inconclusive retryable refusal", err)
 	}
 }
 

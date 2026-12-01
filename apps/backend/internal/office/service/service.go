@@ -156,7 +156,11 @@ type LaunchContext struct {
 	Priority          string
 	// CausingRunID is the immutable Office run that initiated this task-owned
 	// execution. It is carried through lifecycle events for transition records.
-	CausingRunID         string
+	CausingRunID string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the orchestrator can send its first prompt. It is optional for legacy
+	// launchers that do not expose a prepared-session boundary.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool

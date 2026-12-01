@@ -39,6 +39,9 @@ successful turn on the per-launch session model.
 ## Acceptance
 
 - A clean per-launch `RUNNING -> WAITING_FOR_INPUT` finishes the matching run.
+- A user-owned Routine workflow remains per-launch. The system-owned built-in
+  Routine workflow in the same workspace as the configured Office workflow is
+  Office-owned and keeps its teardown path.
 - An Office park retains its claim until runtime settlement. Cancelled and
   no-execution paths still release through completion confirmation; failed
   teardown does not emit success, and a successor claim stays protected.
@@ -69,9 +72,11 @@ go test -count=1 ./internal/office/service/ -run 'TestParked'
 A real successful turn released its claim at the park before teardown; a
 queued comment then configured the same live execution, which correctly
 refused startup. Its late failure also overwrote the completed business task.
-The follow-up keeps Routine settlement and the original cancellation, absent
-execution and stale-teardown contracts, but moves Office release to its actual
-runtime completion. Failed bootstrap cleanup is recorded as failure.
+The follow-up keeps per-launch settlement for user-owned Routine workflows and
+the original cancellation, absent execution and stale-teardown contracts, but
+moves Office release to its actual runtime completion. The built-in system
+Routine workflow keeps Office teardown. Failed bootstrap cleanup is recorded
+as failure.
 
 The existing park test now asserts claim/checkout retention followed by
 exact-once release. Four existing OfficeTurnComplete tests check publication

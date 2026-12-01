@@ -66,6 +66,24 @@ func TestOrchestratorLaunchContextForwardsCausingRunID(t *testing.T) {
 	}
 }
 
+func TestOrchestratorLaunchContextForwardsPreparedSessionCallback(t *testing.T) {
+	called := false
+	prepared := func(_ context.Context, sessionID string) error {
+		called = sessionID == "prepared-session"
+		return nil
+	}
+	got := orchestratorLaunchContext(officeservice.LaunchContext{SessionPrepared: prepared})
+	if got.SessionPrepared == nil {
+		t.Fatal("prepared-session callback was not forwarded")
+	}
+	if err := got.SessionPrepared(context.Background(), "prepared-session"); err != nil {
+		t.Fatalf("prepared-session callback: %v", err)
+	}
+	if !called {
+		t.Fatal("forwarded callback received the wrong session id")
+	}
+}
+
 // distinctFiller populates struct fields with non-zero values that are unique
 // per field, so a mapper that drops a field (or crosswires two of the same
 // type) produces an observable difference rather than two matching zero

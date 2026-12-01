@@ -74,15 +74,25 @@ func (f verdictFixture) failExecution(t *testing.T) {
 }
 
 func (f verdictFixture) sessionState(t *testing.T, oldState, newState, errorMessage string) {
+	f.sessionStateWithUpdatedAt(t, oldState, newState, errorMessage, "")
+}
+
+func (f verdictFixture) sessionStateWithUpdatedAt(
+	t *testing.T, oldState, newState, errorMessage, updatedAt string,
+) {
 	t.Helper()
-	f.publish(t, events.TaskSessionStateChanged, map[string]interface{}{
+	data := map[string]interface{}{
 		"task_id":          verdictTaskID,
 		"session_id":       verdictSessionID,
 		"old_state":        oldState,
 		"new_state":        newState,
 		"error_message":    errorMessage,
 		"agent_profile_id": verdictAgentID,
-	})
+	}
+	if updatedAt != "" {
+		data["updated_at"] = updatedAt
+	}
+	f.publish(t, events.TaskSessionStateChanged, data)
 }
 
 func (f verdictFixture) runStatus(t *testing.T) runmodels.RunStatus {
@@ -114,6 +124,19 @@ func TestAgentErrorSessionVerdict_SuccessorKeepsRunClaimed(t *testing.T) {
 	f.sessionState(t, "RUNNING", "WAITING_FOR_INPUT", "")
 	if got := f.runStatus(t); got != service.RunStatusFinished {
 		t.Fatalf("run status after successor turn = %q, want finished by the successor", got)
+	}
+}
+
+func TestAgentErrorSessionVerdict_DelayedStartingDoesNotConsumeFailure(t *testing.T) {
+	f := newVerdictFixture(t, true, "RUNNING")
+	f.failExecution(t)
+
+	f.sessionStateWithUpdatedAt(t, "RUNNING", "STARTING", "",
+		time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano))
+	f.sessionState(t, "STARTING", "FAILED", "provider failed")
+
+	if got := f.runStatus(t); got != service.RunStatusFailed {
+		t.Fatalf("run status = %q, want failed when the matching failure verdict arrives", got)
 	}
 }
 

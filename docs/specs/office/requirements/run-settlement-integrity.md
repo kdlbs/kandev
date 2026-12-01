@@ -36,8 +36,10 @@ contract; this document owns only the Office-visible outcome of resolving it.
   launched its agent.
 - **Per-launch session model:** the Kanban session model in which each launch
   creates a session that parks at `WAITING_FOR_INPUT` after a turn. It applies
-  to tasks whose project/workflow identity does not make them Office tasks,
-  such as tasks created in the Routine workflow.
+  to tasks whose project/workflow identity does not make them Office tasks. A
+  user-owned Routine workflow remains outside Office. The system-owned built-in
+  Routine workflow in the same workspace as the configured Office workflow is
+  Office-owned and uses Office teardown.
 - **Session verdict:** the session state the orchestrator records after an
   agent failure: a failure state, or a successor that continues the session.
 
@@ -80,6 +82,14 @@ never relaunches finished work.
   run's failure outcome. A later automatic failure projection shall preserve
   an already completed business task and its original result; existing manual
   task-state changes and session failure history shall remain available.
+- **AC-OFFICE-RUN-SETTLE-001.8:** When a task session is prepared for a claimed
+  run, the system shall bind the session to that run before delivering its
+  first prompt. A clean park shall settle only the claimed run bound to that
+  session, including when a workflow step or provider route selects a different
+  execution profile.
+- **AC-OFFICE-RUN-SETTLE-001.9:** A failed stop shall fail a claimed run only
+  when the stop belongs to that run and session. A delayed stop for a terminal
+  run shall leave a successor run claimed.
 
 ### REQ-OFFICE-RUN-SETTLE-002: Inherited workspace launch resolution
 
@@ -111,6 +121,10 @@ instead of retried silently.
   and on the first deferral shall record the refusal reason as a
   `workspace.inheritance_pending` run event and a `run.workspace_pending`
   activity entry.
+- **AC-OFFICE-RUN-SETTLE-002.6:** When a workspace or ownership read fails, or
+  an ownership race leaves the result uncertain, the system shall refuse the
+  launch and keep the run on bounded retry backoff. It shall escalate without a
+  retry only after it confirms a permanent refusal.
 
 ### REQ-OFFICE-RUN-SETTLE-003: Agent-error session verdict
 
@@ -141,6 +155,9 @@ the work instead of competing with an `on_agent_error` replacement run.
 - **AC-OFFICE-RUN-SETTLE-003.6:** When no state event resolves a deferred
   failure within the re-check delay, the system shall read the session again
   and apply the failure only when the session records a failure verdict.
+- **AC-OFFICE-RUN-SETTLE-003.7:** A session-state event recorded before the
+  failed attempt shall not consume that attempt's deferred failure. This
+  includes a delayed `STARTING` event from the session's initial launch.
 
 ## Out of scope
 

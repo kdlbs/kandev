@@ -29,6 +29,9 @@ routing owns its failover decision; this design only waits for its outcome.
 - `office/service/run_session_park_settlement.go` subscribes to
   `task_session.state_changed` and the internal `office.turn_settled` event,
   resolves deferred failures, and settles the matching launched-session run.
+- The Office task-starter adapter binds the prepared task session to its run
+  before the orchestrator delivers the first prompt. Direct and routed task
+  launches use the same callback.
 - `office/service/event_subscribers.go` shares one completion body
   (`completeClaimedTaskRun`) between lifecycle completion events and park
   settlement, and one failure body (`failClaimedTaskRun`) between immediate and
@@ -42,11 +45,17 @@ routing owns its failover decision; this design only waits for its outcome.
 - Park settlement reads `task_id`, `session_id`, `old_state`, `new_state`,
   `error_message`, `agent_profile_id`, and the committed `updated_at` from
   `task_session.state_changed`.
-- The run is matched with `GetClaimedRunByTaskAndAgent` and settles only when
-  `runs.session_id` equals the event's session and the run was already claimed
-  when the park was recorded (`runs.claimed_at` is not after the park's
-  `updated_at`). A run claimed after the park belongs to the next turn on the
-  reused session and must not be finished by the previous turn's park.
+- A prepared task session is written to `runs.session_id` before its first
+  prompt. Park settlement finds the claimed run by task and session. The
+  session's execution profile can differ from the Office agent profile after a
+  workflow-step or provider-route override, so it is not used to select the run.
+- The run must already be claimed when the park was recorded
+  (`runs.claimed_at` is not after the park's `updated_at`). A run claimed after
+  the park belongs to the next turn on the reused session and must not be
+  finished by the previous turn's park.
+- Failed terminal events use their retained causing-run identity. A legacy
+  task-and-agent lookup is accepted only when its session also matches the
+  claimed run.
 - The guard reads `task_sessions.state` and `task_sessions.error_message`
   through `GetTaskSessionState`.
 - The flag is `FeaturesConfig.OfficeAgentErrorSessionVerdict`, registered in
@@ -59,14 +68,17 @@ routing owns its failover decision; this design only waits for its outcome.
 ### Parked-session settlement
 
 A successful turn on the per-launch session model publishes
-`RUNNING -> WAITING_FOR_INPUT` with an empty error. Office loads the agent's
-claimed run on the task, checks the launched session, and runs the AgentCompleted
+`RUNNING -> WAITING_FOR_INPUT` with an empty error. The task starter binds the
+prepared session to the claimed run before delivering the first prompt. Office
+then finds the claimed run by that session and runs the AgentCompleted
 completion body: finish, routing success, output summary, checkout release, and
 runtime stamp. Office task sessions park at `IDLE` and keep their teardown path.
 
 The canonical `IsFromOffice` projection separates Office from per-launch
-settlement. Routine-workflow sessions keep their early park settlement. An
-Office park retains its claim while the existing process can still be alive,
+settlement. A user-owned Routine workflow remains outside Office and settles at
+the early park. A system-owned built-in Routine workflow in the same workspace
+as the configured Office workflow is Office-owned and keeps its teardown path.
+An Office park retains its claim while the existing process can still be alive,
 so a queued comment cannot claim a successor and configure that same process
 before teardown.
 
@@ -81,8 +93,11 @@ and explicit confirmation may both arrive: the existing atomic finish and
 identity checks keep their side effects once-only.
 
 AgentStopped on a session recorded FAILED follows the existing failure body,
-so failed bootstrap cleanup cannot be labelled processed. Automatic runtime
-state projection and its existing transactional task-state guard preserve a
+so failed bootstrap cleanup cannot be labelled processed. It resolves the run
+with the event's exact run identity when available. Legacy task-and-agent
+fallback also requires the event session to match the run's bound session. A
+delayed stop for a terminal predecessor therefore cannot fail a successor.
+Automatic runtime state projection and its existing transactional task-state guard preserve a
 COMPLETED task against late IN_PROGRESS or FAILED writes. Session failure
 evidence and direct/manual task-state APIs are unchanged. This preserves the
 [task and conversation separation](../../tasks/requirements/task-completion.md).
@@ -112,10 +127,13 @@ session candidate. No valid candidate keeps the unsafe-reuse refusal.
 When nothing resolves, the refusal is marked `ErrInheritedWorkspacePending`
 (still wrapped with `ErrWorkspaceReuseUnsafe`) only if the parent is live and no
 source names any environment: no parent session holds one, the parent owns
-none, and the workspace group has none. Any reference that failed to resolve,
-or an archived or terminal parent, keeps the refusal permanent.
+none, and the workspace group has none. Only confirmed permanent conditions,
+such as an archived or missing parent, a dangling environment, a foreign owner,
+or conflicting session environments, carry the permanent-refusal marker.
+Database read failures and inconclusive ownership races fail the launch closed
+but remain retryable. The same rule applies to environment and owner reads.
 
-`HandleRunFailure` treats a permanent `ErrWorkspaceReuseUnsafe` like a
+`HandleRunFailure` escalates only a marked permanent workspace refusal like a
 launch-validation error: the run fails and `escalateFailure` records the
 `agent.error` activity and queues the coordinator escalation. A pending
 refusal keeps the existing backoff; on `retry_count = 0` it appends a warn
@@ -133,12 +151,16 @@ completion without a run identity (legacy task-and-agent fallback) or one
 naming another run leaves it parked. While an entry is parked, a completion
 without a run identity is ignored entirely: the fallback cannot identify the
 completing run, so the run it resolves is settled only by the session verdict.
-`sync.Map.CompareAndDelete` decides the taker.
+`sync.Map.CompareAndDelete` decides the taker. A state event carries the
+committed session timestamp. A `STARTING` event supersedes the failure only
+when it was recorded after the failed lifecycle event; an older or un-timestamped
+event cannot consume the pending failure.
 
 | Session state | Verdict |
 | --- | --- |
 | `FAILED`, `CANCELLED`, errored `WAITING_FOR_INPUT` | failure: apply `failClaimedTaskRun` |
-| `STARTING` (after the failure), clean `WAITING_FOR_INPUT`, `IDLE`, `COMPLETED` | superseded: discard |
+| `STARTING` recorded after the failure, clean `WAITING_FOR_INPUT`, `IDLE`, `COMPLETED` | superseded: discard |
+| `STARTING` recorded before the failure, or without a timestamp | ignore event: keep pending |
 | `CREATED`, `STARTING` or `RUNNING` read at failure time | pending: park |
 
 ## Failure and recovery

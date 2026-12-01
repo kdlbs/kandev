@@ -924,6 +924,9 @@ func (si *SchedulerIntegration) launchAgent(
 		"executor_type": executorType,
 		"prompt_len":    len(launch.Prompt),
 	})
+	launch.SessionPrepared = func(preparedCtx context.Context, sessionID string) error {
+		return si.bindPreparedSession(preparedCtx, run, agent.WorkspaceID, sessionID)
+	}
 	if handled, launched := si.tryRoutingDispatch(ctx, run, agent, taskID, launch); handled {
 		return launched
 	}
@@ -964,7 +967,9 @@ func (si *SchedulerIntegration) launchAgent(
 		return false
 	}
 	IncLoopLaunch(agent.WorkspaceID)
-	si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, sessionID)
+	if run.SessionID != sessionID {
+		si.persistLaunchedSession(ctx, runID, agent.WorkspaceID, sessionID)
+	}
 	return true
 }
 
@@ -1021,6 +1026,33 @@ func (si *SchedulerIntegration) persistLaunchedSession(
 			zap.String("run_id", runID), zap.String("session_id", sessionID))
 		IncLoopSessionPersistFailed(workspaceID)
 	}
+}
+
+// bindPreparedSession pins the Office run to the session before the
+// orchestrator can dispatch its first prompt. A park event can then settle
+// this exact run even when the execution profile differs from the Office agent.
+func (si *SchedulerIntegration) bindPreparedSession(
+	ctx context.Context, run *runsmodels.Run, workspaceID, sessionID string,
+) error {
+	if sessionID == "" {
+		IncLoopSessionPersistFailed(workspaceID)
+		return fmt.Errorf("office run %s cannot bind an empty prepared session", run.ID)
+	}
+	wrote, err := si.svc.repo.SetRunSessionID(ctx, run.ID, sessionID)
+	if err != nil {
+		si.logger.Warn("bind prepared session to Office run failed",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID), zap.Error(err))
+		IncLoopSessionPersistFailed(workspaceID)
+		return fmt.Errorf("bind prepared session to Office run %s: %w", run.ID, err)
+	}
+	if !wrote {
+		si.logger.Warn("prepared session could not bind to a claimed Office run",
+			zap.String("run_id", run.ID), zap.String("session_id", sessionID))
+		IncLoopSessionPersistFailed(workspaceID)
+		return fmt.Errorf("office run %s is no longer claimed", run.ID)
+	}
+	run.SessionID = sessionID
+	return nil
 }
 
 type circuitSuspensionSignal interface {

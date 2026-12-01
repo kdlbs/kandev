@@ -2772,6 +2772,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		ExecutorProfileID:    launch.ExecutorProfileID,
 		Priority:             launch.Priority,
 		CausingRunID:         launch.CausingRunID,
+		SessionPrepared:      launch.SessionPrepared,
 		Prompt:               launch.Prompt,
 		WorkflowStepID:       launch.WorkflowStepID,
 		PlanMode:             launch.PlanMode,

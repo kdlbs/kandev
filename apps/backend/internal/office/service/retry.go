@@ -29,18 +29,16 @@ var retryDelays = []time.Duration{
 
 // HandleRunFailure handles a failed run by scheduling a retry or
 // marking it as permanently failed and escalating to the CEO agent.
-// A launch-validation failure is never retried: the next attempt would build
-// the same command and leave another failed session. An unsafe workspace
-// reuse verdict (an inherited environment that cannot be resolved or owned)
-// is never retried either: backoff would only hide a deterministic refusal.
-// The one exception is an inheritance still pending on a live parent that has
-// not materialized its workspace: it keeps the backoff and is recorded once.
+// A launch-validation failure and an explicitly permanent workspace refusal
+// are never retried. Other workspace errors may be inconclusive repository
+// reads or ownership races, so they keep the bounded retry path. Inheritance
+// that is still pending on a live parent is recorded once before retry.
 func (s *Service) HandleRunFailure(
 	ctx context.Context, run *runsmodels.Run, runErr error,
 ) error {
 	pendingInheritance := errors.Is(runErr, taskmodels.ErrInheritedWorkspacePending)
 	if routingerr.IsBuiltCommandValidationError(runErr) ||
-		(errors.Is(runErr, taskmodels.ErrWorkspaceReuseUnsafe) && !pendingInheritance) {
+		errors.Is(runErr, taskmodels.ErrWorkspaceReusePermanent) {
 		return s.escalateFailure(ctx, run, runErr)
 	}
 	if pendingInheritance && run.RetryCount == 0 {

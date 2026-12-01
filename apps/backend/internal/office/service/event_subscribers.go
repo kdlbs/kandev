@@ -474,12 +474,15 @@ func (s *Service) handleAgentStopped(ctx context.Context, event *bus.Event) erro
 	if state != taskSessionStateFailed {
 		return s.handleAgentCompleted(ctx, event)
 	}
-	run, err := s.resolveLifecycleRun(ctx, *data)
+	run, err := s.resolveTerminalLifecycleRun(ctx, *data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if run.SessionID == "" || run.SessionID != data.SessionID {
+		return nil
 	}
 	if run.ClaimedAt != nil && !event.Timestamp.IsZero() && event.Timestamp.Before(*run.ClaimedAt) {
 		return nil
@@ -970,7 +973,7 @@ func (s *Service) handleAgentFailed(ctx context.Context, event *bus.Event) error
 	if s.tryPostStartFallback(ctx, run, data.ErrorMessage, data.ProviderError) {
 		return nil
 	}
-	if s.deferAgentFailureUntilSessionVerdict(ctx, run, *data) {
+	if s.deferAgentFailureUntilSessionVerdict(ctx, run, *data, event.Timestamp) {
 		return nil
 	}
 	return s.failClaimedTaskRun(ctx, run, *data)
