@@ -46,7 +46,7 @@ func questionImageSchemaDescription() string {
 func buildQuestionImageGroupSchema() map[string]any {
 	return map[string]any{
 		typeKey: "array", "maxItems": protocol.MaxQuestionImageReferences,
-		descriptionArg: "Order groups by review sequence. A pair has exactly 2 distinct IDs, baseline first. A single has one ID. Use each ID once. Ungrouped images stay in the gallery.",
+		descriptionArg: "Order groups by review sequence. A pair has exactly 2 distinct IDs, baseline first. A single has one ID. Use each ID once. Ungrouped images follow as single previews.",
 		"items": map[string]any{typeKey: objType, "additionalProperties": false, reqKey: []string{"kind", "image_ids"}, propsKey: map[string]any{
 			"kind": map[string]any{typeKey: stringType, "enum": []string{string(protocol.ImageGroupPair), string(protocol.ImageGroupSingle)}},
 			"image_ids": map[string]any{typeKey: "array", "minItems": 1, "maxItems": 2,

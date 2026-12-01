@@ -762,8 +762,8 @@ Callout uses `kind` (`info`, `success`, `warning` or `error`), optional `title`
 and icon. Notes stay static on replay and are not live alert announcements.
 Table and StatusList also accept an optional title of up to 120 code points.
 
-This report selects service fields from CSV, records a check and highlights a
-finding:
+This report selects service fields from CSV, records checks, and highlights a
+finding.
 
 ```json
 {
@@ -775,7 +775,7 @@ finding:
     "elements": {
       "report": { "type": "Stack", "props": { "direction": "vertical" }, "children": ["services", "checks", "finding"] },
       "services": { "type": "Table", "props": { "columns": [{ "key": "service", "label": "Service" }, { "key": "monthly_cost_usd", "label": "Monthly cost (USD)" }], "csv": { "path": "services.csv" } }, "children": [] },
-      "checks": { "type": "StatusList", "props": { "items": [{ "label": "Load budget", "status": "failed", "detail": "Payments p95 exceeds the target." }] }, "children": [] },
+      "checks": { "type": "StatusList", "props": { "items": [{ "label": "Unit tests", "status": "passed" }, { "label": "Load budget", "status": "failed", "detail": "Payments p95 exceeds the target." }] }, "children": [] },
       "finding": { "type": "Callout", "props": { "kind": "warning", "title": "Investigate Payments", "text": "Highest cost and latency in this sample." }, "children": [] }
     }
   }
