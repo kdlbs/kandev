@@ -16,7 +16,7 @@ import (
 // bundle store by type assertion so existing store doubles stay valid; a
 // store without it answers 501.
 type inboxRecoveryBlockReader interface {
-	ListOpenWorkspaceRecoveryBlocks(ctx context.Context, workspaceID string, limit int) ([]taskmodels.WorkspaceRecoveryBlockSummary, bool, error)
+	ListOpenWorkspaceRecoveryBlocks(ctx context.Context, options taskmodels.ListWorkspaceRecoveryBlocksOptions) ([]taskmodels.WorkspaceRecoveryBlockSummary, bool, error)
 }
 
 // inboxRecoveryBlockView is one row of GET /api/v1/clarification-inbox/recovery-blocks.
@@ -35,9 +35,10 @@ type inboxRecoveryBlockView struct {
 // inboxRecoveryListResponse is GET /api/v1/clarification-inbox/recovery-blocks's
 // response envelope. truncated is true when more blocks exist beyond the page.
 type inboxRecoveryListResponse struct {
-	Blocks    []inboxRecoveryBlockView `json:"blocks"`
-	Count     int                      `json:"count"`
-	Truncated bool                     `json:"truncated"`
+	Blocks     []inboxRecoveryBlockView `json:"blocks"`
+	Count      int                      `json:"count"`
+	Truncated  bool                     `json:"truncated"`
+	NextCursor string                   `json:"next_cursor,omitempty"`
 }
 
 // authorizeInboxWorkspaceRead applies the inbox read's workspace rule and
@@ -65,7 +66,7 @@ func (h *Handlers) respondInboxReadFailure(c *gin.Context, requestCtx context.Co
 // It lists; the decision itself stays on the task chat's recovery card.
 func (h *Handlers) httpListInboxRecoveryBlocks(c *gin.Context) {
 	requestCtx := c.Request.Context()
-	workspaceID, limit, _, _, ok := h.parseInboxListQuery(c)
+	workspaceID, limit, cursorCreatedAt, cursorBlockID, ok := h.parseInboxListQuery(c)
 	if !ok {
 		return
 	}
@@ -79,7 +80,12 @@ func (h *Handlers) httpListInboxRecoveryBlocks(c *gin.Context) {
 	if !h.authorizeInboxWorkspaceRead(c, requestCtx, ctx, workspaceID) {
 		return
 	}
-	blocks, hasMore, err := reader.ListOpenWorkspaceRecoveryBlocks(ctx, workspaceID, limit)
+	blocks, hasMore, err := reader.ListOpenWorkspaceRecoveryBlocks(ctx, taskmodels.ListWorkspaceRecoveryBlocksOptions{
+		WorkspaceID:     workspaceID,
+		CursorCreatedAt: cursorCreatedAt,
+		CursorBlockID:   cursorBlockID,
+		Limit:           limit,
+	})
 	if err != nil {
 		h.respondInboxReadFailure(c, requestCtx, err, "failed to list open session recovery blocks")
 		return
@@ -95,5 +101,9 @@ func (h *Handlers) httpListInboxRecoveryBlocks(c *gin.Context) {
 		})
 	}
 	resp.Count = len(resp.Blocks)
+	if hasMore && len(blocks) > 0 {
+		last := blocks[len(blocks)-1]
+		resp.NextCursor = encodeInboxCursor(last.CreatedAt, last.BlockID)
+	}
 	c.JSON(http.StatusOK, resp)
 }

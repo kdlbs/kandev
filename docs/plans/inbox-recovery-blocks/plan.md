@@ -1,6 +1,6 @@
 ---
 created: 2026-12-01
-status: done
+status: implemented
 requirements:
   - REQ-UI-INBOX-RECOVERY-BLOCKS-001
 system_design: []
@@ -32,4 +32,6 @@ per the [requirements](../../specs/ui/requirements/inbox-recovery-blocks.md).
 
 ## Verification results
 
-Handler and repository unit tests pass. Pre-commit Go lint and spec lint pass.
+Verification is recorded in Task 01. The endpoint returns keyset pages and
+matches task chat for all current open blocks, including blocks owned by failed
+or terminal sessions and archived tasks.

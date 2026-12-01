@@ -347,3 +347,14 @@ type WorkspaceRecoveryBlockSummary struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
+
+// ListWorkspaceRecoveryBlocksOptions bounds and paginates one workspace read.
+type ListWorkspaceRecoveryBlocksOptions struct {
+	WorkspaceID string
+	// CursorCreatedAt and CursorBlockID identify the last row from the prior
+	// page. An empty CursorBlockID means the first page.
+	CursorCreatedAt time.Time
+	CursorBlockID   string
+	// Limit is the page size resolved by the caller. It must be at least one.
+	Limit int
+}
