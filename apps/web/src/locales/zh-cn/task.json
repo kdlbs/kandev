@@ -3237,6 +3237,7 @@
   "copilotInterruptionClarification": "待处理的问题已中断。您可以继续此对话。",
   "copilotInterruptionTool": "工具调用已中断。重试前请检查其影响。",
   "copilotInterruptionDetails": "详细信息",
+  "copilotManagedPluginsWarning": "Copilot 无法刷新组织的插件。将继续使用当前设置。",
   "copilotInterruptionHideDetails": "隐藏详细信息",
   "contextCompactionActive": "正在压缩上下文",
   "contextCompactionUnconfirmed": "压缩状态未确认",

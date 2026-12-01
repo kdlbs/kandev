@@ -110,6 +110,11 @@ const (
 	// session metadata rather than a work-turn tool call.
 	EventTypeMCPStartupWarning = "mcp_startup_warning"
 
+	// EventTypeCopilotManagedPluginsWarning carries the non-blocking Copilot
+	// managed-plugin refresh warning as session metadata rather than assistant
+	// text. It never creates a turn or unread activity.
+	EventTypeCopilotManagedPluginsWarning = "copilot_managed_plugins_warning"
+
 	// EventTypeTurnStarted marks the single turn boundary this feature relies
 	// on: agentctl's own session/prompt dispatch, emitted on both a human
 	// prompt and a synthetic ScheduleWakeup self-resume. It carries only the
@@ -140,6 +145,14 @@ const (
 	CopilotInterruptionClarification        = "clarification"
 	CopilotInterruptionTool                 = "tool"
 	EventTypeCopilotInterruptionNotice      = "copilot_interruption_notice"
+
+	// AgentEventDataCopilotManagedPluginsWarning carries the verified warning
+	// kind. AgentEventDataCopilotManagedPluginsWarningFirst marks the delivery
+	// whose durable projection committed the session timestamp.
+	AgentEventDataCopilotManagedPluginsWarning        = "copilot_managed_plugins_warning"
+	AgentEventDataCopilotManagedPluginsWarningFirst   = "copilot_managed_plugins_warning_first"
+	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
+	CopilotManagedPluginsWarningType                  = "managed_plugins"
 )
 
 // CopilotInterruptionNoticeType returns the supported classification carried by
