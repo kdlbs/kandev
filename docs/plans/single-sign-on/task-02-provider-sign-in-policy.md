@@ -1,7 +1,7 @@
 ---
 id: "02-provider-sign-in-policy"
 title: "Provider sign-in policy"
-status: pending
+status: done
 wave: 2
 depends_on:
   - "01-bound-sign-in-transaction"
@@ -248,4 +248,49 @@ Task 01.
 
 ## Results
 
-Pending.
+Implemented provider pin persistence, authority-guarded management API,
+re-pin and compatibility fences, admission rules, and the shared tenant
+role/status mutation guard. The startup flag guard checks both the applied
+pair and the unpinned fallback; legacy confirmation writes both choices and
+their provenance in one transaction. Password setup now commits its profile,
+ownership claims, tenant placement, local identity, first session and durable
+setup completion together. Cutover storage recognizes the committed bootstrap
+account even if inactive, refuses ambiguous local identities, purges unproven
+browser sessions and writes its independent marker. Auth service startup
+commits or observes the marker before continuing and logs
+`sso_cutover=committed` independently of readiness. Production SSO offers
+and dispatch remain closed until the competing browser issuers adopt v2.
+
+The four `TestSSOApprovedPins`, five `TestSSOStartupAuthority`, four
+`Test{SQLite,Postgres}SSORepinRollback`, and two PostgreSQL role-guard cases
+passed without skips. The re-pin tests fault after link deletion and before
+commit after all writes; the original callback succeeds in both cases.
+SQLite and PostgreSQL cutover storage race tests passed for fresh, initialized,
+and ambiguous v1 states. Password setup tests passed for failed placement,
+failed session writes, and restart without reopening setup.
+
+Plugin management HTTP mutations use the applied authority tier. Marketplace
+source revisions require operator review before fetch; legacy sources start
+paused and stale approval returns a conflict. Operator-only startup derives
+the manifest, bundle path and executable from the admitted archive receipt
+and digest-addressed tree; absent approvals and invalid trees quarantine the
+installation. Operator review can admit a particular installed revision or
+catalog artifact and source epoch. Native startup, stale approval, recovery,
+and active replacement checks passed in the plugin suite.
+
+The exact pin gate, combined rollback/cutover gate and admission publish
+gate each returned `true` without skips. The cutover gate included both
+engines, protected snapshot restore, read-only wrong-target and schema
+checks, and the marker diagnostic observed before releasing the held
+startup boundary. The admission gate exercised ten named Sync/poller
+cases after candidate validation: stale source and installation cases
+started no new worker, and the explicit opt-in case did.
+
+The exact desktop `auth` and phone `mobile-chrome` Playwright commands each
+passed two scenarios after building the host and web artifacts. Each ran
+provider pin approval/replacement and native package/source approval
+against disposable HTTPS fixtures.
+Marketplace source review Vitest passed (3); scoped web lint passed.
+The settings and plugin-action Vitest run passed 47 tests across 4 files.
+The final Settings refactor was rebuilt and both browser projects passed
+again. The changed-package commit hooks passed for `84e6a4663577bd4c4f791f8797e368cd6b145bb7`.

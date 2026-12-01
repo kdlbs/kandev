@@ -1,7 +1,7 @@
 ---
 id: "04-identity-linking"
 title: "Identity linking and recovery password"
-status: pending
+status: in_progress
 wave: 3
 depends_on:
   - "02-provider-sign-in-policy"

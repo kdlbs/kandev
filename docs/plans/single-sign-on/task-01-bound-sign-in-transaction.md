@@ -1,7 +1,7 @@
 ---
 id: "01-bound-sign-in-transaction"
 title: "Bound sign-in attempt"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -205,7 +205,7 @@ None. The ADR must be accepted first.
 
 ## Results
 
-Partial, fail-closed. The host validates declared callback pairs, projects
+Implemented with production dispatch closed as specified. The host validates declared callback pairs, projects
 active adapters with a composite key, and reserves their webhook keys from the
 generic relay. The relay removes SSO metadata and credential cookie families
 and rejects external assertions. The legacy assertion-to-session path and its
@@ -230,14 +230,14 @@ Verification:
 - `go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1`
   exited 0 (15 packages with passing tests, 2 with no test files).
 - The same backend scopes with `-trimpath` passed after the final code changes.
-- An initial `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp
-  -count=1` exited 0 without a PostgreSQL DSN. With the disposable PostgreSQL
-  DSN, `TestPostgresBootInitializesRepositories/background_work_settlement`
-  failed with SQLSTATE 42723 (`reject_boot_background_run` already exists).
-  The PostgreSQL-enabled gate therefore did not pass.
-- The exact `TestSSOBrowserStorageUnavailable` JSON/JQ check above returned
-  `true` with no skipped subtests. The storage modes use the production
-  middleware in a test router, not the full `buildHTTPServer` composition.
+- `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1`
+  exited 0 with disposable PostgreSQL. An earlier password-less fixture
+  DSN caused the PostgreSQL boot smoke to select the default database and
+  encounter a duplicate test function. Supplying a dummy password for the
+  trusted disposable socket selected the intended database.
+- The exact `TestSSOBrowserStorageUnavailable` JSON/JQ check returned
+  `true` without skips. The bootstrap test uses the held listener; the
+  required-store and cookie-lookup modes use `buildHTTPServer`.
 - `pnpm install --frozen-lockfile` exited 0 in a disposable verification
   checkout on `/dev/sdd`.
 - `pnpm vitest run app/auth/login-page.test.tsx` failed at the expected
@@ -247,13 +247,16 @@ Verification:
   -run '^TestSSO(Attempt|Assertion|Initiate|Identity)' -count=1` exited 0
   with a disposable PostgreSQL DSN; the SQLite and PostgreSQL identity
   isolation cases both passed without skips.
-- The desktop `auth` and phone `mobile-chrome` Playwright commands each
-  passed one test without skips against a disposable HTTPS proxy and SQLite
-  instance. They verify the stale-callback redirect, cleaned URL and
-  unchanged signed-in credential, not an actual IdP success or dual-origin
-  session separation. Playwright's download endpoint refused connections;
-  the checks used Chromium headless shell 149.0.7827.0 from
-  `@sparticuz/chromium@149.0.0` in the verification checkout.
+- The exact desktop `auth` command passed 3 tests and the phone
+  `mobile-chrome` command passed 2, without skips. Tests cover stale callback
+  feedback and unchanged credentials, successful HTTPS sign-in and protected
+  readback, dual-port isolation on desktop, and recovery when the saved
+  browser proof conflicts. Desktop also verified a held callback response
+  with its original Date, a cookie delivered after the session row expired,
+  budget refusal without discarding the current credential, and recovery
+  with only retired cookies present. The tests used Chromium headless shell
+  149.0.7827.0 from `@sparticuz/chromium@149.0.0` in the verification checkout
+  because Playwright's download endpoint refused connections.
 - SQL guard exited 0. Store conformance timed out (480 seconds). A focused
   rerun passed `TestUpgradeFixtureManifest` and timed out in
   `TestPreviousStableUpgrade` (250 seconds).
@@ -268,7 +271,6 @@ Verification:
 - The frontend IndexedDB, boot and outcome tests passed (27 cases), and
   web typecheck exited 0 in the disposable checkout.
 
-Still required: connecting the protected transport and adapter to an
-admitted application instance; remaining v2 account-policy behavior and
-revocation integration; and full desktop and phone acceptance for protected
-boot, successful sign-in on two HTTPS ports and held cookie delivery.
+Production SSO remains unavailable until Task 04. Task 02 owns applied
+provider admission and the policy and revocation boundary. The isolated SDK
+and browser tests are not evidence of production adapter admission.

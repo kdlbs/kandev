@@ -1,7 +1,7 @@
 ---
 id: "06-official-oidc-plugin"
 title: "Official OIDC plugin"
-status: pending
+status: in_progress
 wave: 2
 depends_on:
   - "01-bound-sign-in-transaction"
@@ -140,14 +140,25 @@ floor for candidate staging. No dependency on a published host.
 
 ## Results
 
-Not started. Task 01 has not passed its host protocol gate.
-The official repository is not reachable with the current GitHub identity:
-`gh repo view kdlbs/kandev-plugin-oidc` could not resolve it, and
-`git ls-remote --exit-code https://github.com/kdlbs/kandev-plugin-oidc.git HEAD`
-returned `Repository not found` (128). The public template was reachable at
-`972ead935dd97b2150844eea28a83cd0e19f7ae0`.
+Implemented locally in the separate `../kandev-plugin-oidc` repository, based
+on the public template at `972ead935dd97b2150844eea28a83cd0e19f7ae0`.
+Adapter source commit: `e43fdb9f1c6cb8f8487211efdd983e57168da84e`.
+Host packaging pin: `6f6c14b0e3bf303439c5f827a8244fd06ee7e4b6`.
+Verified portable bundle: `/home/clem/.cache/tmp/kandev-oidc-tooling/kandev-plugin-oidc-e43fdb9.bundle`
+(`8ad5ae93aa8537a30e7865fd29bc5502cb887722a5f6f4cff0d9236d8ba2d6dc` SHA-256,
+complete history, `refs/heads/main`).
 
-The official repository must be made accessible or bootstrapped from that
-template. Candidate staging also needs the release team's active signed
-compatibility floor and independently configured verification key. No plugin
-source, commit, staged archive, or Task 06 gate result exists yet.
+`npm ci`, `go mod tidy -diff`, `go test ./...`, `go test -race ./...`,
+`node --test scripts/stage-candidate.test.mjs` and `make check-format vet build`
+passed in a disposable checkout. `make verify-package-host` stopped at
+`check-floor` on the unpinned source manifest (exit 2). A separate rehearsal
+using an ephemeral Ed25519 key and a disposable manifest floor passed host
+packaging and checksum verification and generated a receipt from read-back
+bytes. That was a local rehearsal, not provider-backed staging or a source
+qualification receipt.
+
+The official remote is not reachable with the current GitHub identity
+(`git ls-remote` exited 128). Candidate staging still needs that repository,
+the independent signed release floor and its trusted verification key, and
+the protected private staging repository. No production minimum was guessed,
+and no artifact, tag, or registry entry was published.

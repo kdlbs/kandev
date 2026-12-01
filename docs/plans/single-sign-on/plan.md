@@ -217,8 +217,8 @@ host ports. Task 07 also verifies the actual official archive.
 
 ## Work orders
 
-- [ ] [Task 01: Bound sign-in attempt](task-01-bound-sign-in-transaction.md)
-- [ ] [Task 02: Provider sign-in policy](task-02-provider-sign-in-policy.md)
+- [x] [Task 01: Bound sign-in attempt](task-01-bound-sign-in-transaction.md)
+- [x] [Task 02: Provider sign-in policy](task-02-provider-sign-in-policy.md)
 - [ ] [Task 03: Local login restriction](task-03-local-login-restriction.md)
 - [ ] [Task 04: Identity linking and recovery password](task-04-identity-linking.md)
 - [ ] [Task 05: First admin through SSO](task-05-setup-bootstrap.md)
@@ -239,10 +239,13 @@ The tasks run in waves:
 ## Verification results
 
 Implementation authorized at `50417731a6ebca021061e93ad412eefea92adfa8`.
-Task 01 has a partial fail-closed relay cutover, canonical route storage
-failure handling, localized outcomes, and durable credential delivery
-verified through an isolated Go flow fixture. Production dispatch is closed.
-No work-order gate has passed in full; Tasks 02 through 07 remain pending.
+Task 01 is verified through the exact route/storage gate, disposable HTTPS
+IdP and plugin subprocess, and desktop and phone sign-in suites. Production
+v2 dispatch remains closed. Task 02 passes the exact pin, SQLite/PostgreSQL
+startup cutover, rollback, restore, authority, and Sync/poller publication
+gates, plus desktop and phone Settings. Task 06 has its own local repository,
+adapter commit, and tested candidate tooling; the production floor and private
+staging remain external. Tasks 03, 04, 05 and 07 have not completed.
 
 In the disposable `/dev/sdd` verification checkout, `make fmt` passed.
 `make typecheck test lint` first stopped in TypeScript at the default Node
@@ -261,13 +264,19 @@ completed typecheck, recorded backend test failures (including
 `test-backend`. The chained lint target was not reached. See Task 01 for
 the scoped SQLite, PostgreSQL, desktop and phone evidence.
 
-External release inputs are not available in this checkout. GitHub did not
-resolve `kdlbs/kandev-plugin-oidc` to the current identity; the public template
-is readable. Task 06 requires access to the official repository and the active
-signed compatibility-floor record from the protected release-team source.
-Task 07 additionally requires provider-backed disposable rehearsal evidence
-and signed Stable host and cutover records. No live release authority,
-repository credentials, Pages policy, tags, or registry entries changed.
+A subsequent run after the provider Settings and setup transaction changes
+timed out at 1,800 seconds in the web portion of `make fmt`. That attempt
+did not reach `make typecheck test lint`. The changed-package Go and web hooks
+and scoped acceptance checks are distinct from the final suite.
+
+GitHub did not resolve `kdlbs/kandev-plugin-oidc` to the current identity.
+The standalone local checkout and exact adapter commit are listed in Task 06.
+Real candidate staging requires access to the official repository, a protected
+private staging repository, and the active signed compatibility floor and
+its independently configured public key. Task 07 additionally requires
+provider-backed disposable rehearsals and signed Stable host and cutover
+records. No live release authority, repository credentials, Pages policy,
+tags, artifacts, or registry entries changed.
 
 ## Risks
 
