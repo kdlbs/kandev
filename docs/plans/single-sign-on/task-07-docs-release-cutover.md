@@ -1,7 +1,7 @@
 ---
 id: "07-docs-release-cutover"
 title: "Documentation, release, and cutover"
-status: pending
+status: in_progress
 wave: 6
 depends_on:
   - "02-provider-sign-in-policy"
@@ -562,15 +562,52 @@ Tasks 02 through 06.
 
 ## Results
 
-Not started. `python3 scripts/list-docs.py validate`,
-`python3 scripts/lint-spec-files.py --all`, and
-`node --test plugin-registry/*.test.mjs` passed against the existing
-registry implementation (54 tests, zero skips); this is not promotion or
-withdrawal evidence.
+The release tooling commit is `382dc055607d07719547047a2e72b1a430287bcc`.
+It adds the signed preflight and Stable-host verifiers, pinned Actions
+role checks, a SQLite release operation journal and promotion driver, a
+journal-backed Pages resolver and publisher, and exact immutable registry
+pin verification. The legacy workflow gains a manual denial-only job
+without build, upload, Pages write, or OIDC permission. The ordinary
+legacy publisher and registry allowlist remain in use.
 
-No publisher or broker was changed. The pre-lock and post-lock receipts,
-signed Stable host manifest, and official plugin archive were not supplied;
-the real disposable GitHub repository pair, Pages correlation/fencing proof,
-and dedicated Authentik qualification have not been established. Production
-admission, credentials, Pages, tags, artifacts, and the registry were left
-unchanged.
+- `python3 scripts/list-docs.py validate` validated 469 decisions and
+  2,141 specifications. `python3 scripts/lint-spec-files.py --all`,
+  `node scripts/validate-public-docs.mjs` (56 pages), and
+  `git diff --check -- docs` passed.
+- `node --test plugin-registry/*.test.mjs` passed 66 tests. Together with
+  the focused host release checks, 82 tests passed, zero skips. They used
+  disposable SQLite journals and controlled provider responses. They do
+  not prove GitHub mutation, exact correlation, environment denial,
+  authority fencing, or immutability.
+- In the separate plugin checkout at
+  `fc539a40dde9386ed6ea0f0105a4ace483be978c`,
+  `node --test scripts/promote-release.test.mjs` passed six cases, zero
+  skips. Tag and manual requests denied mismatched evidence or submitted
+  the exact archive to the disposable test authority. No trigger was
+  attached to the official repository.
+- `pnpm e2e:run --host --project sso-official-package -- --reporter=json`
+  rebuilt the fixtures and passed both named checks with zero skips. The
+  `jq -e` verdict was `true`; focused TypeScript and web lint passed.
+  The run used the real separate adapter archive, SHA-256
+  `f7343403b635ab503f8df1ae4dfec2697400f1768fe2e91c854686aca2e9fda5`,
+  a local HTTPS OIDC provider and two locally stamped builds of the same
+  host source. This proves browser sign-in and version-gate behavior in
+  the rehearsal, not independently published Stable provenance or
+  dedicated Authentik qualification.
+
+The exact pre-lock and post-lock shell gates stopped at the missing
+`SSO_RELEASE_PREFLIGHT` input (exit 127). Invoked separately, both
+verifiers exited 1 without independently pinned evidence keys. The
+Stable-host verifier also exited 1 without its signed manifest and
+trusted key; the Playwright rehearsal did not replace that verification.
+The local journals and drivers are not wired to a production provider
+adapter or to replacement release, runtime-pin, or Pages v2 workflow jobs.
+That wiring remains gated on a real disposable
+repository pair and protected identities, provider-derived operation
+inventory and writer/fencing evidence, live drain and denial receipts, and
+independently confirmed Pages correlation beyond artifact expiry. Official
+plugin qualification also requires the protected staged archive, first
+published SSO-enabled Stable host, highest supported published pre-v2
+predecessor, and dedicated Authentik run. Nothing changed in live
+admission, credentials, Pages, tags, artifact publication, or the registry
+allowlist.

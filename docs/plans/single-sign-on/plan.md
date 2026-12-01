@@ -219,9 +219,9 @@ host ports. Task 07 also verifies the actual official archive.
 
 - [x] [Task 01: Bound sign-in attempt](task-01-bound-sign-in-transaction.md)
 - [x] [Task 02: Provider sign-in policy](task-02-provider-sign-in-policy.md)
-- [ ] [Task 03: Local login restriction](task-03-local-login-restriction.md)
-- [ ] [Task 04: Identity linking and recovery password](task-04-identity-linking.md)
-- [ ] [Task 05: First admin through SSO](task-05-setup-bootstrap.md)
+- [x] [Task 03: Local login restriction](task-03-local-login-restriction.md)
+- [x] [Task 04: Identity linking and recovery password](task-04-identity-linking.md)
+- [x] [Task 05: First admin through SSO](task-05-setup-bootstrap.md)
 - [ ] [Task 06: Official OIDC plugin](task-06-official-oidc-plugin.md)
 - [ ] [Task 07: Documentation, release, and cutover](task-07-docs-release-cutover.md)
 
@@ -240,12 +240,21 @@ The tasks run in waves:
 
 Implementation authorized at `50417731a6ebca021061e93ad412eefea92adfa8`.
 Task 01 is verified through the exact route/storage gate, disposable HTTPS
-IdP and plugin subprocess, and desktop and phone sign-in suites. Production
-v2 dispatch remains closed. Task 02 passes the exact pin, SQLite/PostgreSQL
+IdP and plugin subprocess, and desktop and phone sign-in suites. Task 01's
+intermediate gate kept v2 dispatch closed; Task 04 verified production wiring
+after the competing browser credential issuers adopted v2. Task 02 passes
+the exact pin, SQLite/PostgreSQL
 startup cutover, rollback, restore, authority, and Sync/poller publication
-gates, plus desktop and phone Settings. Task 06 has its own local repository,
-adapter commit, and tested candidate tooling; the production floor and private
-staging remain external. Tasks 03, 04, 05 and 07 have not completed.
+gates, plus desktop and phone Settings. Task 04 passed its exact paired-browser,
+real launcher and dual-engine storage gates. Tasks 05 and 03 passed their
+desktop and phone scenarios and named PostgreSQL evidence gates.
+
+Tasks 06 and 07 remain open. The standalone adapter and promotion client are
+available in the separate local repository and bundle listed in Task 06.
+Task 07's 82 registry and release tests and both stamped-host Playwright
+scenarios passed locally. The hosts in that rehearsal are locally stamped
+builds, not the published Stable release pair. Read Task 07 for the exact
+external cutover and qualification gates and what the local tests prove.
 
 In the disposable `/dev/sdd` verification checkout, `make fmt` passed.
 `make typecheck test lint` first stopped in TypeScript at the default Node
@@ -268,6 +277,17 @@ A subsequent run after the provider Settings and setup transaction changes
 timed out at 1,800 seconds in the web portion of `make fmt`. That attempt
 did not reach `make typecheck test lint`. The changed-package Go and web hooks
 and scoped acceptance checks are distinct from the final suite.
+
+The final `/dev/sdd` checkout first lacked generated release-note and
+changelog JSON. After `pnpm run prebuild` in `apps/web`, `make fmt` exited 0
+and `make typecheck test lint` passed typecheck and entered backend tests.
+The backend run logged failures and the `internal/backendapp` 10-minute
+test timeout. The disposable PostgreSQL service had stopped; restarted
+it before re-running the affected SSO gates. The focused real launcher
+test passed both engines, and the full auth and plugins package check
+passed with all nine named PostgreSQL cases passing, zero skips.
+The separate standalone `make lint` exited 2 before analysis because
+the system-wide `golangci-lint` lock was held.
 
 GitHub did not resolve `kdlbs/kandev-plugin-oidc` to the current identity.
 The standalone local checkout and exact adapter commit are listed in Task 06.
