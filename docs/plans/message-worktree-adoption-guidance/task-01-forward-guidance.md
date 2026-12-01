@@ -67,6 +67,7 @@ After the correction, run these checks from the repository root.
 (cd apps/backend && CGO_ENABLED=1 go test -trimpath -tags fts5 -count=1 \
   -run '^(TestWSAddMessage_WorktreeAdoptionGuidance|TestWSAddMessage_CanvasGuidanceResolverControlsSavedPrompt|TestFormatKandevContext_WorktreeAdoptionFollowsCapability)$' \
   ./internal/backendapp ./internal/task/handlers ./internal/sysprompt)
+(cd apps/backend && CGO_ENABLED=1 go build -trimpath -tags fts5 ./...)
 bash scripts/lint-go-changed \
   apps/backend/internal/backendapp/adapters.go \
   apps/backend/internal/backendapp/adapters_worktree_adoption_test.go
