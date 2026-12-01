@@ -83,7 +83,7 @@ func sourceIssueWorklogLedgerKey(taskID, sessionID, key string) string {
 
 func (h *pluginHost) taskSessionBelongsToTask(ctx context.Context, workspaceID, taskID, sessionID string) (bool, error) {
 	if h.taskData == nil {
-		return false, nil
+		return false, errors.New("task data is unavailable")
 	}
 	task, err := h.taskData.GetTask(ctx, taskID)
 	if err != nil {

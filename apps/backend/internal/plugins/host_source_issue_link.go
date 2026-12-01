@@ -51,6 +51,9 @@ func (m exactSourceIssueLinkManager) Link(
 		ExpectedTaskResourceVersion: command.ExpectedTaskResourceVersion,
 	}); err != nil {
 		status, reason := sourceIssueErrorResult(err)
+		if status == pluginsdk.CommandUnavailable {
+			return &pluginsdk.CommandResult{Status: status, Reason: reason}, nil, nil
+		}
 		return m.host.finishSourceIssueLink(ctx, store, record, status, reason, replayed)
 	}
 	_, insertedReplay, err := store.LinkTaskSourceIssue(ctx, state.SourceIssueLink{
@@ -65,9 +68,9 @@ func (m exactSourceIssueLinkManager) Link(
 	case errors.Is(err, state.ErrSourceIssueLinkTaskNotFound):
 		return m.host.finishSourceIssueLink(ctx, store, record, pluginsdk.CommandNotFound, "task_not_found", replayed)
 	case err != nil:
-		return m.host.finishSourceIssueLink(ctx, store, record, pluginsdk.CommandUnavailable, "source_issue_link_unavailable", replayed)
+		return &pluginsdk.CommandResult{Status: pluginsdk.CommandUnavailable, Reason: "source_issue_link_unavailable"}, nil, nil
 	}
-	return m.host.finishSourceIssueLink(ctx, store, record, pluginsdk.CommandApplied, "", replayed || insertedReplay)
+	return m.host.finishSourceIssueLink(ctx, store, record, pluginsdk.CommandApplied, "", insertedReplay)
 }
 
 // admitSourceIssueLinkLocked runs the installation, manifest, provider, and

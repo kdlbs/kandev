@@ -459,14 +459,7 @@ func (h *pluginHost) authorizeSourceWritebackOwnerLocked(input SourceIssueWriteb
 // released.
 func (h *pluginHost) reserveSourceWriteback(ctx context.Context, admission *sourceWritebackAdmission, input SourceIssueWritebackInput) error {
 	if h.service == nil {
-		_, didStart, startErr := admission.store.StartSourceWriteback(ctx, admission.record.Intent.OperationID)
-		if startErr != nil {
-			return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: startErr}
-		}
-		if !didStart {
-			return &SourceIssueError{Kind: SourceIssueErrorUncertain, Cause: errors.New("writeback send was already reserved")}
-		}
-		return nil
+		return h.startSourceWritebackReservation(ctx, admission)
 	}
 	h.service.approvalEffectMu.Lock()
 	defer h.service.approvalEffectMu.Unlock()
@@ -483,14 +476,25 @@ func (h *pluginHost) reserveSourceWriteback(ctx context.Context, admission *sour
 			return err
 		}
 	}
-	_, didStart, startErr := admission.store.StartSourceWriteback(ctx, admission.record.Intent.OperationID)
-	if startErr != nil {
-		return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: startErr}
-	}
-	if !didStart {
+	return h.startSourceWritebackReservation(ctx, admission)
+}
+
+func (h *pluginHost) startSourceWritebackReservation(ctx context.Context, admission *sourceWritebackAdmission) error {
+	_, didStart, err := admission.store.StartSourceWritebackForTask(ctx,
+		admission.record.Intent.OperationID, admission.command.WorkspaceID, admission.command.TaskID,
+		admission.command.ExpectedTaskResourceVersion)
+	switch {
+	case errors.Is(err, state.ErrSourceWritebackTaskStale):
+		return &SourceIssueError{Kind: SourceIssueErrorStale, Cause: err}
+	case errors.Is(err, state.ErrSourceWritebackTaskNotFound):
+		return &SourceIssueError{Kind: SourceIssueErrorNotFound, Cause: err}
+	case err != nil:
+		return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: err}
+	case !didStart:
 		return &SourceIssueError{Kind: SourceIssueErrorUncertain, Cause: errors.New("writeback send was already reserved")}
+	default:
+		return nil
 	}
-	return nil
 }
 
 func (h *pluginHost) validateSourceWritebackAdmission(ctx context.Context, admission *sourceWritebackAdmission) (*pluginsdk.CommandResult, bool) {

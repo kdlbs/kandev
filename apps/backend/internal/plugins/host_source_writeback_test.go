@@ -106,6 +106,12 @@ func TestSourceWritebackReceipts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCommandStore: %v", err)
 	}
+	if _, err := connection.Exec(`
+		CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, updated_at TIMESTAMP NOT NULL);
+		INSERT INTO tasks (id, workspace_id, updated_at) VALUES ('task-source-1', 'source-writeback-workspace', ?);
+	`, sourceIssueTestTaskVersion); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
 	record := &pluginstore.Record{
 		Manifest: manifest.Manifest{ID: "source-writer", Capabilities: manifest.Capabilities{
 			APIRead: []string{"source_issues"}, APIWrite: []string{"source_issues"},
@@ -126,7 +132,7 @@ func TestSourceWritebackReceipts(t *testing.T) {
 		t.Fatalf("grant source issue capabilities: %v", err)
 	}
 	controller := &sourceIssueControllerFake{capabilities: &pluginsdk.SourceIssueCapabilities{
-		WorkspaceID: workspaceID, TaskID: "task-source-1", TaskResourceVersion: "task-v1",
+		WorkspaceID: workspaceID, TaskID: "task-source-1", TaskResourceVersion: sourceIssueTestTaskVersion,
 		Provider: "jira", SourceID: "jira-issue-42", Identifier: "ENG-42",
 		URL: "https://jira.example/browse/ENG-42", Title: "Coordinate release",
 		StatusID: "status-open", StatusName: "Open", ResourceVersion: "source-v1",
@@ -152,7 +158,7 @@ func TestSourceWritebackReceipts(t *testing.T) {
 
 	comment := pluginsdk.SourceIssueWritebackCommand{
 		RequestID: "source-comment-request", WorkspaceID: workspaceID, TaskID: "task-source-1",
-		IdempotencyKey: "source-comment-1", ExpectedTaskResourceVersion: "task-v1",
+		IdempotencyKey: "source-comment-1", ExpectedTaskResourceVersion: sourceIssueTestTaskVersion,
 		ExpectedSourceResourceVersion: "source-v1", ApprovalRevision: 1,
 		ManifestDigest: ManifestCapabilityDigest(record.Manifest), Body: "Release is ready for review.",
 	}
