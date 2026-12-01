@@ -151,6 +151,7 @@ Extend existing scenarios in `apps/web/e2e/tests/chat/subagent.spec.ts` (`chromi
 - `(cd apps/web && pnpm run typecheck)` and `pnpm run lint` passed.
 - Desktop (`chromium`) and mobile (`mobile-chrome`) focused Playwright specs passed; physical-device validation was unavailable and remains an issue-closure gate.
 - Review remediation: terminal replays preserve the settled `finished_at` and existing title; the subagent settlement title omits the generic `Subagent` fallback.
+- E2E fixture correction: `/detached-background` now launches a detached shell and emits the provider task-notification boundary, because an async subagent cannot outlive its launching prompt on ACP v1.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
 
 ## Risks
