@@ -103,6 +103,7 @@ func ProvideWithStoreErrors(cfg *config.Config, dbPool *db.Pool, secrets SecretV
 	}
 
 	svc := NewService(pluginStore, registry, eventBus, log)
+	svc.authEnabled, svc.organizationsEnabled = cfg.Features.Auth, cfg.Features.MultiTenancy
 	if cfg.Features.Canvases {
 		svc.subscribeWebAppEvents()
 	}

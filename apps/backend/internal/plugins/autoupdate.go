@@ -2,10 +2,15 @@ package plugins
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"strings"
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/marketplace"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
@@ -40,6 +45,8 @@ func (s *Service) AutoUpdateDefault() (bool, error) {
 // settings store (marketplace/settings init failed) returns an error so the
 // operator is not told a preference was saved when it was not.
 func (s *Service) SetAutoUpdateDefault(enabled bool) error {
+	s.autoUpdateMu.Lock()
+	defer s.autoUpdateMu.Unlock()
 	s.mu.Lock()
 	st := s.settings
 	s.mu.Unlock()
@@ -145,19 +152,19 @@ func (s *Service) RunAutoUpdatePass(ctx context.Context) (AutoUpdateOutcome, err
 	if err != nil {
 		return AutoUpdateOutcome{}, fmt.Errorf("plugins: auto-update catalog fetch: %w", err)
 	}
-	return s.applyAutoUpdates(ctx, catalog.Plugins), nil
+	return s.applyAutoUpdates(ctx, m, catalog.Plugins, optedIn), nil
 }
 
 // autoUpdateCandidates returns the set of active, opted-in plugin ids eligible
 // for auto-update this pass, given the resolved instance-wide default.
-func (s *Service) autoUpdateCandidates(def bool) map[string]bool {
-	out := map[string]bool{}
+func (s *Service) autoUpdateCandidates(def bool) map[string]*store.Record {
+	out := make(map[string]*store.Record)
 	for _, rec := range s.List() {
 		if rec.Status != StatusActive {
 			continue
 		}
 		if effectiveAutoUpdate(rec.AutoUpdate, def) {
-			out[rec.ID] = true
+			out[rec.ID] = rec
 		}
 	}
 	return out
@@ -166,7 +173,7 @@ func (s *Service) autoUpdateCandidates(def bool) map[string]bool {
 // applyAutoUpdates reinstalls every catalog entry that reports an available
 // update and is still eligible at install time, stopping early if ctx is
 // cancelled (e.g. backend shutdown mid-pass).
-func (s *Service) applyAutoUpdates(ctx context.Context, entries []marketplace.CatalogEntry) AutoUpdateOutcome {
+func (s *Service) applyAutoUpdates(ctx context.Context, m *marketplace.Service, entries []marketplace.CatalogEntry, optedIn map[string]*store.Record) AutoUpdateOutcome {
 	var outcome AutoUpdateOutcome
 	for _, entry := range entries {
 		if ctx.Err() != nil {
@@ -175,17 +182,16 @@ func (s *Service) applyAutoUpdates(ctx context.Context, entries []marketplace.Ca
 		if entry.InstallState != marketplace.StateUpdateAvailable || entry.PackageURL == "" {
 			continue
 		}
-		// Re-check eligibility immediately before installing. The candidate
-		// snapshot and the catalog fetch above can lag seconds behind operator
-		// actions (disable, uninstall, or flipping the toggle off), so a stale
-		// entry must not reach InstallFromURL — Install unconditionally
-		// re-activates, and reactivating a plugin the operator just disabled
-		// would violate the active-and-opted-in-only contract.
-		if !s.eligibleForAutoUpdate(entry.ID) {
+		expected := optedIn[entry.ID]
+		if expected == nil || !s.eligibleForAutoUpdate(entry.ID) {
 			continue
 		}
-		from := entry.InstalledVersion
-		if _, err := s.InstallFromURL(ctx, entry.PackageURL); err != nil {
+		from := expected.Version
+		candidate := autoUpdateCandidate{market: m, entry: entry, expected: expected.AgentToolPolicyVersion}
+		if _, err := s.installFromURL(ctx, entry.PackageURL, &candidate); err != nil {
+			if errors.Is(err, errAutoUpdateSuperseded) {
+				continue
+			}
 			outcome.Failed = append(outcome.Failed, AutoUpdateFailure{ID: entry.ID, To: entry.Version, Error: err.Error()})
 			s.log.Warn("plugins: auto-update failed",
 				zap.String("plugin_id", entry.ID), zap.String("from", from),
@@ -199,15 +205,8 @@ func (s *Service) applyAutoUpdates(ctx context.Context, entries []marketplace.Ca
 	return outcome
 }
 
-// eligibleForAutoUpdate reports whether id is, right now, an installed active
-// plugin that is effectively opted in to auto-update. It is the authoritative
-// gate applied immediately before an auto-update install (see applyAutoUpdates),
-// closing the window between the candidate snapshot / catalog fetch and the
-// install during which an operator may have disabled, uninstalled, or opted the
-// plugin out. Read without holding the lifecycle lock deliberately: the only
-// remaining race is the sub-millisecond gap before InstallFromURL's own
-// download begins, and holding the lock across a multi-second package download
-// would needlessly block concurrent operator actions.
+// eligibleForAutoUpdate avoids downloading updates for plugins that are no
+// longer active or opted in. Publication checks these conditions again.
 func (s *Service) eligibleForAutoUpdate(id string) bool {
 	def, err := s.AutoUpdateDefault()
 	if err != nil {
@@ -218,4 +217,54 @@ func (s *Service) eligibleForAutoUpdate(id string) bool {
 		return false
 	}
 	return rec.Status == StatusActive && effectiveAutoUpdate(rec.AutoUpdate, def)
+}
+
+var errAutoUpdateSuperseded = errors.New("plugins: auto-update candidate superseded")
+
+type autoUpdateCandidate struct {
+	market   *marketplace.Service
+	entry    marketplace.CatalogEntry
+	expected string
+}
+
+func (c *autoUpdateCandidate) checkDigest(data []byte) error {
+	if c.entry.PackageSHA256 == "" {
+		return nil
+	}
+	sum := sha256.Sum256(data)
+	if !strings.EqualFold(hex.EncodeToString(sum[:]), c.entry.PackageSHA256) {
+		return errors.New("plugins: downloaded package differs from marketplace digest")
+	}
+	return nil
+}
+
+// The caller holds the per-plugin lifecycle lock through publication.
+func (s *Service) lockAutoUpdateCandidate(c *autoUpdateCandidate, current *store.Record, incoming *manifest.Manifest) (func(), error) {
+	if incoming.ID != c.entry.ID || incoming.Version != c.entry.Version {
+		return nil, errors.New("plugins: downloaded package differs from marketplace identity")
+	}
+	if current == nil || c.expected == "" || current.AgentToolPolicyVersion != c.expected || current.Status != StatusActive {
+		return nil, errAutoUpdateSuperseded
+	}
+	if current.Capabilities.Auth || incoming.Capabilities.Auth {
+		return nil, errors.New("plugins: auth adapters require an explicitly approved package revision")
+	}
+	s.autoUpdateMu.Lock()
+	def, err := s.AutoUpdateDefault()
+	if err != nil || !effectiveAutoUpdate(current.AutoUpdate, def) {
+		s.autoUpdateMu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		return nil, errAutoUpdateSuperseded
+	}
+	releaseSource, err := c.market.LockActiveSource(c.entry)
+	if err != nil {
+		s.autoUpdateMu.Unlock()
+		return nil, errAutoUpdateSuperseded
+	}
+	return func() {
+		releaseSource()
+		s.autoUpdateMu.Unlock()
+	}, nil
 }

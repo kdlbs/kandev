@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
 
@@ -188,5 +190,36 @@ func TestDisableHandlerRejectsMemberBeforeStop(t *testing.T) {
 	}
 	if runtime.stopped(got.ID) {
 		t.Error("member disable stopped the plugin")
+	}
+}
+
+func TestSSOPluginManagementUsesAppliedTrustTier(t *testing.T) {
+	const member = "member-1"
+	cases := []struct {
+		name                string
+		auth, organizations bool
+		identity            authn.Identity
+		want                int
+	}{
+		{"SyntheticWithAuthOff", false, false, authn.Identity{UserID: member, Role: authn.RoleAdmin, Synthetic: true}, http.StatusOK},
+		{"AdminWithoutOrganizations", true, false, authn.Identity{UserID: member, Role: authn.RoleAdmin}, http.StatusOK},
+		{"OrganizationAdmin", true, true, authn.Identity{UserID: member, Role: authn.RoleAdmin, OrgID: "tenant"}, http.StatusForbidden},
+		{"InstanceOperator", true, true, authn.Identity{UserID: member, Role: authn.RoleGuest, Instance: true}, http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Config{HomeDir: t.TempDir()}
+			cfg.Features.Auth, cfg.Features.MultiTenancy = tc.auth, tc.organizations
+			svc, cleanup, err := Provide(cfg, newTestPool(t), newFakeSecretRevealer(), nil, testLogger(t))
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, cleanup()) })
+			router := registerPluginRoutesWithIdentity(t, svc, tc.identity)
+			r := doRequest(router, http.MethodPut, "/api/plugins/settings",
+				`{"auto_update_default":true}`, map[string]string{"Content-Type": "application/json"})
+			require.Equal(t, tc.want, r.Code, r.Body.String())
+			enabled, err := svc.AutoUpdateDefault()
+			require.NoError(t, err)
+			require.Equal(t, tc.want == http.StatusOK, enabled)
+		})
 	}
 }

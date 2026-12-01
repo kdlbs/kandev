@@ -51,9 +51,7 @@ type Service struct {
 
 	mu    sync.Mutex
 	cache map[string]cacheEntry
-	// sf collapses concurrent downloads of the same source URL into one HTTP
-	// request (Browse opened in two tabs while the cache is cold no longer
-	// races two identical fetches).
+	// sf collapses concurrent downloads for the same source revision.
 	sf singleflight.Group
 }
 
@@ -102,6 +100,12 @@ func (s *Service) DeleteSource(id string) error {
 		s.Refresh()
 	}
 	return err
+}
+
+// LockActiveSource keeps the matching source active until publication ends.
+// The caller must release it and must not perform remote I/O under this lease.
+func (s *Service) LockActiveSource(entry CatalogEntry) (func(), error) {
+	return s.store.lockActiveRevision(entry.SourceID, entry.SourceRevision)
 }
 
 // Refresh drops every cached index document so the next Catalog call re-fetches.
@@ -169,7 +173,7 @@ func (s *Service) ResolveCanvasPackage(ctx context.Context, sourceID, packageID,
 	if !source.Enabled {
 		return "", "", ErrCanvasListingNotFound
 	}
-	doc, err := s.fetch(ctx, source.URL)
+	doc, err := s.fetch(ctx, *source)
 	if err != nil {
 		return "", "", ErrCanvasListingNotFound
 	}
@@ -204,11 +208,11 @@ func (s *Service) fetchAll(ctx context.Context, sources []SourceRecord) []fetchO
 			continue
 		}
 		wg.Add(1)
-		go func(i int, url string) {
+		go func(i int, source SourceRecord) {
 			defer wg.Done()
-			doc, err := s.fetch(ctx, url)
+			doc, err := s.fetch(ctx, source)
 			out[i] = fetchOutcome{doc: doc, err: err}
-		}(i, src.URL)
+		}(i, src)
 	}
 	wg.Wait()
 	return out
@@ -252,7 +256,8 @@ func annotate(e IndexEntry, src SourceRecord, installed map[string]string) Catal
 	if e.Kind == "" {
 		e.Kind = marketplaceKindPlugin
 	}
-	ce := CatalogEntry{IndexEntry: e, SourceID: src.ID, SourceName: src.Name, InstallState: StateAvailable}
+	ce := CatalogEntry{IndexEntry: e, SourceID: src.ID, SourceName: src.Name,
+		SourceRevision: src.Revision, InstallState: StateAvailable}
 	if v, ok := installed[e.ID]; ok {
 		ce.InstalledVersion = v
 		if manifest.CompareVersions(v, e.Version) < 0 {
@@ -266,26 +271,25 @@ func annotate(e IndexEntry, src SourceRecord, installed map[string]string) Catal
 
 // fetch returns a source's index document from cache when fresh, otherwise
 // downloads and caches it.
-func (s *Service) fetch(ctx context.Context, url string) (*IndexDocument, error) {
-	if doc, ok := s.cached(url); ok {
+func (s *Service) fetch(ctx context.Context, source SourceRecord) (*IndexDocument, error) {
+	key := source.ID + "/" + source.Revision
+	if doc, ok := s.cached(key); ok {
 		return doc, nil
 	}
-	// singleflight collapses concurrent misses on the same URL into one
-	// download; latecomers get the leader's result.
-	v, err, _ := s.sf.Do(url, func() (any, error) {
-		if doc, ok := s.cached(url); ok { // another caller may have filled it
+	v, err, _ := s.sf.Do(key, func() (any, error) {
+		if doc, ok := s.cached(key); ok {
 			return doc, nil
 		}
 		// Detach from the leader's cancellation: the singleflight result is
 		// shared across all waiters, so if the first caller navigates away its
 		// canceled ctx must not fail everyone else's still-live request. Values
 		// are preserved; the client's 20s timeout still bounds the download.
-		doc, derr := s.download(context.WithoutCancel(ctx), url)
+		doc, derr := s.download(context.WithoutCancel(ctx), source.URL)
 		if derr != nil {
 			return nil, derr
 		}
 		s.mu.Lock()
-		s.cache[url] = cacheEntry{doc: doc, at: s.now()}
+		s.cache[key] = cacheEntry{doc: doc, at: s.now()}
 		s.mu.Unlock()
 		return doc, nil
 	})
@@ -295,11 +299,11 @@ func (s *Service) fetch(ctx context.Context, url string) (*IndexDocument, error)
 	return v.(*IndexDocument), nil
 }
 
-// cached returns a still-fresh cached document for url, if any.
-func (s *Service) cached(url string) (*IndexDocument, bool) {
+// cached returns a still-fresh cached document for the source revision.
+func (s *Service) cached(key string) (*IndexDocument, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ce, ok := s.cache[url]; ok && s.now().Sub(ce.at) < s.ttl {
+	if ce, ok := s.cache[key]; ok && s.now().Sub(ce.at) < s.ttl {
 		return ce.doc, true
 	}
 	return nil, false

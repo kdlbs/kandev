@@ -14,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/httpcookie"
 	commonhttpmw "github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -99,13 +100,8 @@ func RegisterRoutes(
 	}
 
 	api := router.Group("/api/plugins")
-	// Instance admin, not an org scope: plugins load into the shared host
-	// runtime, so an install is not confined to the installer's org. Every
-	// other mutating route here (uninstall, enable, disable, config) is
-	// already RequireAdmin; gating install any lower would let an org admin
-	// add a plugin they cannot remove.
-	api.POST("/install", authn.RequireAdmin(), ctrl.install)
-	api.POST("/sync", authn.RequireAdmin(), ctrl.sync)
+	api.POST("/install", ctrl.requirePluginAuthority, ctrl.install)
+	api.POST("/sync", ctrl.requirePluginAuthority, ctrl.sync)
 	// Register the static /marketplace and /settings routes before the /:id
 	// wildcard, matching the /install and /sync ordering — some gin/httprouter
 	// tree versions reject a static sibling added after an existing wildcard for
@@ -113,7 +109,7 @@ func RegisterRoutes(
 	ctrl.registerMarketplaceRoutes(api)
 	api.GET("/workspaces/:workspace_id/managed-conversation-destinations", ctrl.managedConversationDestinations)
 	api.GET("/settings", ctrl.getSettings)
-	api.PUT("/settings", authn.RequireAdmin(), ctrl.updateSettings)
+	api.PUT("/settings", ctrl.requirePluginAuthority, ctrl.updateSettings)
 	api.POST("/host/interactions/response-receipts", ctrl.issueHumanInteractionResponseReceipt)
 	api.GET("/sidebar-groupings", func(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, gin.H{"groupings": svc.SidebarGroupingCatalog()})
@@ -132,11 +128,11 @@ func RegisterRoutes(
 	api.GET("/:id/identity-links", ctrl.listIdentityLinks)
 	api.POST("/:id/identity-links/codes", ctrl.createIdentityLinkCode)
 	api.DELETE("/:id/identity-links/:link_id", ctrl.revokeIdentityLink)
-	api.PATCH("/:id", authn.RequireAdmin(), ctrl.updateConfig)
-	api.PUT("/:id/auto-update", authn.RequireAdmin(), ctrl.setAutoUpdate)
-	api.DELETE("/:id", authn.RequireAdmin(), ctrl.uninstall)
-	api.POST("/:id/enable", authn.RequireAdmin(), ctrl.enable)
-	api.POST("/:id/disable", authn.RequireAdmin(), ctrl.disable)
+	api.PATCH("/:id", ctrl.requirePluginAuthority, ctrl.updateConfig)
+	api.PUT("/:id/auto-update", ctrl.requirePluginAuthority, ctrl.setAutoUpdate)
+	api.DELETE("/:id", ctrl.requirePluginAuthority, ctrl.uninstall)
+	api.POST("/:id/enable", ctrl.requirePluginAuthority, ctrl.enable)
+	api.POST("/:id/disable", ctrl.requirePluginAuthority, ctrl.disable)
 
 	api.GET("/:id/bundle", ctrl.bundle)
 	api.GET("/:id/ui/*path", ctrl.ui)
@@ -148,6 +144,20 @@ func RegisterRoutes(
 	registerConversationRoutes(api, ctrl)
 	api.POST("/:id/webhooks/:key", ctrl.webhook)
 	api.GET("/:id/webhooks/:key", ctrl.webhook)
+}
+
+func (c *Controller) requirePluginAuthority(ctx *gin.Context) {
+	const errorKey = "error"
+	identity, ok := authn.FromGin(ctx)
+	if !ok {
+		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{errorKey: authenticationRequiredMessage})
+		return
+	}
+	if !authz.HasSSOAuthority(identity, c.svc.authEnabled, c.svc.organizationsEnabled) {
+		ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{errorKey: "instance plugin authority required"})
+		return
+	}
+	ctx.Next()
 }
 
 func (c *Controller) managedConversationDestinations(ctx *gin.Context) {

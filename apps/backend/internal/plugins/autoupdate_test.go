@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/plugins/marketplace"
@@ -117,7 +119,7 @@ func TestAutoUpdateCandidatesFiltersByStatusAndOptIn(t *testing.T) {
 	// Default on: only the active plugin is a candidate; the disabled one is
 	// excluded even though it inherits the same "on" default.
 	got := svc.autoUpdateCandidates(true)
-	if !got["plugin-a"] || got["plugin-b"] {
+	if got["plugin-a"] == nil || got["plugin-b"] != nil {
 		t.Fatalf("candidates(def=true) = %v, want only plugin-a", got)
 	}
 
@@ -133,7 +135,7 @@ func TestAutoUpdateCandidatesFiltersByStatusAndOptIn(t *testing.T) {
 	if _, err := svc.SetPluginAutoUpdate("plugin-a", bptr(true)); err != nil {
 		t.Fatalf("SetPluginAutoUpdate(plugin-a,true): %v", err)
 	}
-	if got := svc.autoUpdateCandidates(false); !got["plugin-a"] || len(got) != 1 {
+	if got := svc.autoUpdateCandidates(false); got["plugin-a"] == nil || len(got) != 1 {
 		t.Fatalf("candidates(def=false, plugin-a opted in) = %v, want only plugin-a", got)
 	}
 }
@@ -222,8 +224,8 @@ func newAutoUpdateService(t *testing.T) (*Service, *fakeRuntime, *settingsStore)
 	if err != nil {
 		t.Fatalf("new source store: %v", err)
 	}
-	if err := srcStore.EnsureBuiltin("Test Source", idxSrv.URL); err != nil {
-		t.Fatalf("EnsureBuiltin: %v", err)
+	if _, err := srcStore.Add("Test Source", idxSrv.URL); err != nil {
+		t.Fatalf("add source: %v", err)
 	}
 	svc.SetMarketplace(marketplace.NewService(srcStore, testLogger(t)))
 
@@ -331,5 +333,101 @@ func TestRunAutoUpdatePassNoMarketplaceIsNoOp(t *testing.T) {
 	}
 	if len(outcome.Updated) != 0 {
 		t.Fatalf("outcome.Updated = %+v, want empty with no marketplace", outcome.Updated)
+	}
+}
+
+func TestSSOAdmissionPublishGuard(t *testing.T) {
+	const id = "kandev-plugin-slack"
+	t.Run("Poller", func(t *testing.T) {
+		cases := []struct {
+			name   string
+			mutate func(*testing.T, *Service)
+			want   string
+		}{
+			{"PausedAndReapprovedSource", func(t *testing.T, svc *Service) {
+				source := autoUpdateTestSource(t, svc)
+				_, err := svc.Marketplace().UpdateSource(source.ID, nil, bptr(false))
+				require.NoError(t, err)
+				_, err = svc.Marketplace().UpdateSource(source.ID, nil, bptr(true))
+				require.NoError(t, err)
+			}, "1.0.0"},
+			{"ReplacedSource", func(t *testing.T, svc *Service) {
+				source := autoUpdateTestSource(t, svc)
+				require.NoError(t, svc.Marketplace().DeleteSource(source.ID))
+				_, err := svc.Marketplace().AddSource(source.Name, source.URL)
+				require.NoError(t, err)
+			}, "1.0.0"},
+			{"ChangedInstalledRevision", func(t *testing.T, svc *Service) {
+				_, err := svc.Install(t.Context(), testPackage(t, id, "1.0.1", false))
+				require.NoError(t, err)
+			}, "1.0.1"},
+			{"Disabled", func(t *testing.T, svc *Service) {
+				require.NoError(t, svc.Disable(id))
+			}, "1.0.0"},
+			{"OptedOut", func(t *testing.T, svc *Service) {
+				_, err := svc.SetPluginAutoUpdate(id, bptr(false))
+				require.NoError(t, err)
+			}, "1.0.0"},
+			{"InheritedDefaultOff", func(t *testing.T, svc *Service) {
+				require.NoError(t, svc.SetAutoUpdateDefault(false))
+			}, "1.0.0"},
+			{"ExplicitOptInWins", func(t *testing.T, svc *Service) {
+				_, err := svc.SetPluginAutoUpdate(id, bptr(true))
+				require.NoError(t, err)
+				require.NoError(t, svc.SetAutoUpdateDefault(false))
+			}, "1.1.0"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				svc, _, _ := newAutoUpdateService(t)
+				installTestPlugin(t, svc, id)
+				require.NoError(t, svc.SetAutoUpdateDefault(true))
+				started, resume := make(chan struct{}), make(chan struct{})
+				svc.httpClient.Transport = pauseCandidateTransport{started, resume}
+				done := make(chan error, 1)
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				go func() {
+					_, err := svc.RunAutoUpdatePass(ctx)
+					done <- err
+				}()
+				select {
+				case <-started:
+				case err := <-done:
+					t.Fatalf("update ended without loading candidate: %v", err)
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+				tc.mutate(t, svc)
+				close(resume)
+				require.NoError(t, <-done)
+				actual, err := svc.Get(id)
+				require.NoError(t, err)
+				require.Equal(t, tc.want, actual.Version)
+			})
+		}
+	})
+}
+
+func autoUpdateTestSource(t *testing.T, svc *Service) marketplace.SourceRecord {
+	t.Helper()
+	sources, err := svc.Marketplace().Sources()
+	require.NoError(t, err)
+	require.Len(t, sources, 1)
+	return sources[0]
+}
+
+type pauseCandidateTransport struct {
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (p pauseCandidateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	close(p.started)
+	select {
+	case <-p.resume:
+		return http.DefaultTransport.RoundTrip(req)
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
 	}
 }

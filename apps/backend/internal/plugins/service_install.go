@@ -46,6 +46,10 @@ const downloadTimeout = 60 * time.Second
 // survive) and restarts the previous version's process, so a failed upgrade
 // attempt never destroys a previously working install.
 func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, error) {
+	return s.install(ctx, r, nil)
+}
+
+func (s *Service) install(ctx context.Context, r io.Reader, candidate *autoUpdateCandidate) (*store.Record, error) {
 	result, err := s.extractPackage(r)
 	if err != nil {
 		return nil, err
@@ -90,7 +94,28 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
 
-	if hadOldRec {
+	rec, err := s.publishPreparedPackage(ctx, result, oldRec, candidate)
+	if err != nil {
+		return nil, err
+	}
+	s.agentToolInstallMu.Unlock()
+	catalogLocked = false
+	return s.activateInstalledRevision(rec, oldRec)
+}
+
+// The install, dispatch and catalog guards already hold. The source and
+// opt-in lease ends at publication, before the runtime is activated.
+func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, candidate *autoUpdateCandidate) (*store.Record, error) {
+	if candidate != nil {
+		release, err := s.lockAutoUpdateCandidate(candidate, oldRec, result.Manifest)
+		if err != nil {
+			_ = os.RemoveAll(result.InstallPath)
+			return nil, err
+		}
+		defer release()
+	}
+
+	if oldRec != nil {
 		if err := s.guardExecutorProviderUpgrade(ctx, oldRec, result.Manifest); err != nil {
 			_ = os.RemoveAll(result.InstallPath)
 			return nil, err
@@ -109,7 +134,7 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	// credential binding may no longer describe the successor, even when both
 	// package versions declare the same provider, so revoke before stopping the
 	// old runtime and exposing the new record.
-	if hadOldRec && oldRec.Status == StatusActive {
+	if oldRec != nil && oldRec.Status == StatusActive {
 		if err := s.cancelAutomationDeliveries(oldRec.ID); err != nil {
 			return nil, err
 		}
@@ -130,48 +155,20 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	// so the operator's per-plugin auto-update override (an operator choice,
 	// not a manifest fact) must be carried forward or an auto-update would
 	// silently reset the very toggle that triggered it.
-	if hadOldRec {
+	if oldRec != nil {
 		rec.InstallationID = oldRec.InstallationID
 		rec.AutoUpdate = oldRec.AutoUpdate
 	}
 	if rec.InstallationID == "" {
 		rec.InstallationID = uuid.NewString()
 	}
-	// Every admitted installation replacement starts a new policy version,
-	// including replacement by the same package version. Automation tool
-	// approvals from the previous record therefore require review. The policy
-	// write lease spans the record save and registry swap so an automation
-	// selection save cannot validate against the superseded record.
-	s.agentToolPolicyMu.Lock()
-	rec.AgentToolPolicyVersion = uuid.NewString()
-	if err := s.store.Save(rec); err != nil {
-		s.agentToolPolicyMu.Unlock()
-		s.rollbackFailedInstall(result.InstallPath, oldRec, hadOldRec && wasRunning)
-		return nil, fmt.Errorf("plugins: persist installed record: %w", err)
-	}
-	if err := s.reviewInstalledApprovals(rec); err != nil {
-		s.agentToolPolicyMu.Unlock()
-		if hadOldRec {
-			if restoreErr := s.store.Save(oldRec); restoreErr != nil {
-				s.log.Warn("plugins: failed to restore old plugin record after approval review error",
-					zap.String("plugin_id", rec.ID), zap.Error(restoreErr))
-				s.registry.Add(rec)
-				return nil, errors.Join(err, fmt.Errorf("plugins: restore previous plugin record: %w", restoreErr))
-			}
-		} else if deleteErr := s.store.Delete(rec.ID); deleteErr != nil {
-			s.log.Warn("plugins: failed to delete plugin record after approval review error",
-				zap.String("plugin_id", rec.ID), zap.Error(deleteErr))
-			s.registry.Add(rec)
-			return nil, errors.Join(err, fmt.Errorf("plugins: remove failed plugin record: %w", deleteErr))
-		}
-		s.rollbackFailedInstall(result.InstallPath, oldRec, hadOldRec && wasRunning)
+	if err := s.persistInstalledRevision(rec, oldRec, wasRunning); err != nil {
 		return nil, err
 	}
-	s.registry.Add(rec)
-	s.agentToolPolicyMu.Unlock()
-	s.agentToolInstallMu.Unlock()
-	catalogLocked = false
+	return rec, nil
+}
 
+func (s *Service) activateInstalledRevision(rec, oldRec *store.Record) (*store.Record, error) {
 	activateErr := s.activate(rec)
 	if activateErr == nil {
 		// Only now can the new version be confirmed running, which is the
@@ -179,7 +176,7 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 		// targets. Pruning any earlier would delete what a failed upgrade
 		// falls back to; pruneSupersededVersions re-checks that the process is
 		// actually up before deleting anything.
-		s.pruneSupersededVersions(rec.ID, rec.Version, previousVersion(oldRec, hadOldRec))
+		s.pruneSupersededVersions(rec.ID, rec.Version, previousVersion(oldRec))
 	}
 	s.notifyDeliverer()
 	s.notifyAgentToolCatalogChanged()
@@ -189,6 +186,45 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 		return rec, activateErr
 	}
 	return installed, activateErr
+}
+
+func (s *Service) persistInstalledRevision(rec, old *store.Record, wasRunning bool) error {
+	// Hold the policy lease through the record swap so automation cannot
+	// validate an approval against the superseded revision.
+	s.agentToolPolicyMu.Lock()
+	rec.AgentToolPolicyVersion = uuid.NewString()
+	if err := s.store.Save(rec); err != nil {
+		s.agentToolPolicyMu.Unlock()
+		s.rollbackFailedInstall(rec.InstallPath, old, old != nil && wasRunning)
+		return fmt.Errorf("plugins: persist installed record: %w", err)
+	}
+	if err := s.reviewInstalledApprovals(rec); err != nil {
+		s.agentToolPolicyMu.Unlock()
+		if restoreErr := s.restoreInstallRecord(rec.ID, old); restoreErr != nil {
+			s.log.Warn("plugins: failed to roll back record after approval review error",
+				zap.String("plugin_id", rec.ID), zap.Error(restoreErr))
+			s.registry.Add(rec)
+			return errors.Join(err, restoreErr)
+		}
+		s.rollbackFailedInstall(rec.InstallPath, old, old != nil && wasRunning)
+		return err
+	}
+	s.registry.Add(rec)
+	s.agentToolPolicyMu.Unlock()
+	return nil
+}
+
+func (s *Service) restoreInstallRecord(id string, old *store.Record) error {
+	if old != nil {
+		if err := s.store.Save(old); err != nil {
+			return fmt.Errorf("plugins: restore previous plugin record: %w", err)
+		}
+		return nil
+	}
+	if err := s.store.Delete(id); err != nil {
+		return fmt.Errorf("plugins: remove failed plugin record: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) reviewInstalledApprovals(rec *store.Record) error {
@@ -269,8 +305,8 @@ func (s *Service) extractionInFlight(path string) bool {
 // previousVersion returns the version an in-place upgrade replaced, or "" when
 // this install had no existing record to replace (a first install, or one over
 // a plugin whose record was lost) and therefore knows of no rollback target.
-func previousVersion(oldRec *store.Record, hadOldRec bool) string {
-	if !hadOldRec || oldRec == nil {
+func previousVersion(oldRec *store.Record) string {
+	if oldRec == nil {
 		return ""
 	}
 	return oldRec.Version
@@ -328,6 +364,10 @@ func (s *Service) rollbackFailedInstall(freshInstallPath string, oldRec *store.R
 // validateInstallURL also rejects non-http(s) schemes and malformed targets
 // before any request is built.
 func (s *Service) InstallFromURL(ctx context.Context, url string) (*store.Record, error) {
+	return s.installFromURL(ctx, url, nil)
+}
+
+func (s *Service) installFromURL(ctx context.Context, url string, candidate *autoUpdateCandidate) (*store.Record, error) {
 	if err := validateInstallURL(url); err != nil {
 		return nil, fmt.Errorf("plugins: %w", err)
 	}
@@ -362,7 +402,12 @@ func (s *Service) InstallFromURL(ctx context.Context, url string) (*store.Record
 		return nil, fmt.Errorf("plugins: package exceeds max download size of %d bytes", maxDownloadSize)
 	}
 
-	return s.Install(ctx, bytes.NewReader(data))
+	if candidate != nil {
+		if err := candidate.checkDigest(data); err != nil {
+			return nil, err
+		}
+	}
+	return s.install(ctx, bytes.NewReader(data), candidate)
 }
 
 // validateInstallURL is the sink-level guard InstallFromURL applies before

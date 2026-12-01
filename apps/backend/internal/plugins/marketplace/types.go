@@ -102,6 +102,7 @@ type CatalogEntry struct {
 	InstalledVersion string       `json:"installed_version,omitempty"`
 	SourceID         string       `json:"source_id"`
 	SourceName       string       `json:"source_name"`
+	SourceRevision   string       `json:"-"`
 }
 
 // SourceStatus is a configured source plus its live fetch health, returned in
@@ -140,6 +141,7 @@ type SourceRecord struct {
 	Enabled   bool      `json:"enabled"`
 	Builtin   bool      `json:"builtin"`
 	CreatedAt time.Time `json:"created_at"`
+	Revision  string    `json:"-"`
 }
 
 // Query is the filter/sort applied to a merged catalog by the HTTP handler.

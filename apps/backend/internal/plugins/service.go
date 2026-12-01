@@ -100,6 +100,7 @@ type Service struct {
 	// agentToolInstallMu makes exposed-name collision validation and registry
 	// insertion one atomic catalog mutation across different plugin IDs.
 	agentToolInstallMu sync.Mutex
+	autoUpdateMu       sync.Mutex
 
 	// extractingMu guards extractingPaths and, crucially, is held across the
 	// pkgtar extraction that registers into it: a version directory must never
@@ -221,7 +222,8 @@ type Service struct {
 	// settings persists instance-wide plugin preferences (the auto-update
 	// default). nil until SetSettings is called by Provide; the auto-update
 	// accessors treat a nil store as "default off, no overrides possible".
-	settings *settingsStore
+	settings                          *settingsStore
+	authEnabled, organizationsEnabled bool
 
 	reservedReferenceSources       map[string]struct{}
 	reservedReferenceProviderKinds map[string]struct{}
@@ -245,6 +247,7 @@ func NewService(pluginStore store.Store, registry *Registry, eventBus bus.EventB
 		eventBus:                        eventBus,
 		log:                             log,
 		httpClient:                      &http.Client{},
+		authEnabled:                     true,
 		lifecycleLocks:                  newKeyedMutex(),
 		statusCompletionLocks:           newKeyedMutex(),
 		dispatchLocks:                   newKeyedContextRWMutex(),
