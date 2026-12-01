@@ -222,6 +222,9 @@ service Host {
   rpc ListAutomationDefinitionsExact(ListAutomationDefinitionsExactRequest) returns (ListAutomationDefinitionsExactResponse);
   rpc ListAutomationRunsExact(ListAutomationRunsExactRequest) returns (ListAutomationRunsExactResponse);
   rpc GetAutomationRunExact(GetAutomationRunExactRequest) returns (GetAutomationRunExactResponse);
+  // Workspace-authorized retained agent turn timing. The request selects exactly
+  // one task or session and uses the shared bounded exact-read snapshot.
+  rpc ListSessionTurnsExact(ListSessionTurnsExactRequest) returns (ListSessionTurnsExactResponse);
 
   rpc GetState(GetStateRequest) returns (GetStateResponse);
   rpc SetState(SetStateRequest) returns (SetStateResponse);
@@ -2470,6 +2473,7 @@ message CreateTaskRequest {
   google.protobuf.Struct metadata = 10; // plugin namespace only; host reserves source.
   // One of critical, high, medium, or low; empty defaults to medium.
   string priority = 11;
+  optional string project_id = 12;
 }
 message PluginTaskRepository {
   string repository_id = 1; // existing Kandev repository, or empty with remote below
@@ -2948,4 +2952,25 @@ message GetAutomationRunExactRequest {
 message GetAutomationRunExactResponse {
   AutomationRunObservation item = 1;
   HostReadReceipt receipt = 2;
+}
+message SessionTurnObservation {
+  string turn_id = 1;
+  string session_id = 2;
+  string started_at = 3;
+  optional string completed_at = 4;
+}
+message ListSessionTurnsExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  // Exactly one of task_id or session_id selects the retained turn scope.
+  string task_id = 3;
+  string session_id = 4;
+  // started_from is inclusive; started_before is exclusive. UTC RFC3339.
+  optional string started_from = 5;
+  optional string started_before = 6;
+  ExactReadPage page = 7;
+}
+message ListSessionTurnsExactResponse {
+  repeated SessionTurnObservation items = 1;
+  ExactReadPageInfo page_info = 2;
 }

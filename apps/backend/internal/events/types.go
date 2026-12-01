@@ -371,8 +371,11 @@ const (
 	SessionInfoUpdated                  = "session_info.updated"                    // ACP session info received
 	SessionPromptSuggestionUpdated      = "session_prompt_suggestion.updated"       // Native next-prompt suggestion received
 	SessionMCPStatusUpdated             = "session_mcp_status.updated"              // MCP attachment evidence changed
-	BackgroundWorkUpdated               = "background_work.updated"                 // Background workload updated
-	BackgroundWorkOutput                = "background_work.output"                  // Background workload output streamed
+	// SessionCopilotManagedPluginsWarning announces the first committed Copilot
+	// managed-plugin refresh warning. It never creates a turn or unread activity.
+	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
+	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
+	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
 )
 
 // Event types for session todos (ACP plan entries)
@@ -583,6 +586,18 @@ func BuildSessionLaunchWarningWildcardSubject() string {
 	return SessionLaunchWarning + ".*"
 }
 
+// BuildSessionCopilotManagedPluginsWarningSubject creates a session-scoped
+// subject for the first committed Copilot managed-plugin refresh warning.
+func BuildSessionCopilotManagedPluginsWarningSubject(sessionID string) string {
+	return SessionCopilotManagedPluginsWarning + "." + sessionID
+}
+
+// BuildSessionCopilotManagedPluginsWarningWildcardSubject subscribes to all
+// Copilot managed-plugin refresh warning publications.
+func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
+	return SessionCopilotManagedPluginsWarning + ".*"
+}
+
 // BuildAgentCapabilitiesWildcardSubject creates a wildcard subscription for all agent capabilities events
 func BuildAgentCapabilitiesWildcardSubject() string {
 	return AgentCapabilitiesUpdated + ".*"
@@ -739,6 +754,7 @@ const (
 	OfficeCostRecorded       = "office.cost.recorded"
 	OfficeRunQueued          = "office.run.queued"
 	OfficeRunProcessed       = "office.run.processed"
+	OfficeTurnSettled        = "office.turn_settled" // A completed Office turn finished its runtime teardown.
 	// OfficeRunEventAppended is published after a row lands in
 	// office_run_events. Subjects are namespaced by run id so the
 	// gateway only delivers events for runs the client cares about.

@@ -393,6 +393,14 @@ export type SessionBackendMessageMap = {
     "session.mcp_status_updated",
     SessionMCPStatusPayload
   >;
+  "session.copilot_managed_plugins_warning": BackendMessage<
+    "session.copilot_managed_plugins_warning",
+    {
+      task_id?: string;
+      session_id: string;
+      copilot_managed_plugins_warning_at: string;
+    }
+  >;
   "session.info_updated": BackendMessage<"session.info_updated", SessionInfoPayload>;
   "session.prompt_suggestion": BackendMessage<
     "session.prompt_suggestion",

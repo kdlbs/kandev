@@ -160,7 +160,9 @@ const (
 	// repository-free execution cannot silently reuse the old task.
 	MetaKeyAutomationTaskMode       = "automation_task_mode"
 	MetaKeyAutomationRepositoryMode = "automation_repository_mode"
-	MetaKeyDeferredLaunch           = "deferred_launch"
+	// MetaKeyAutomationRunID links a task to its run before the run stores task_id.
+	MetaKeyAutomationRunID = "automation_run_id"
+	MetaKeyDeferredLaunch  = "deferred_launch"
 	// MetaKeyAutomationStartOwned marks a task whose initial agent start is
 	// owned by the automation run that created it. It is stamped at create
 	// time, before the feeder pull can publish task.moved, so the workflow
@@ -260,11 +262,15 @@ const (
 	// review tasks. Their worktree setup scripts can read executor-profile secrets;
 	// a user can still explicitly start the task after reviewing it.
 	MetaKeyForkPRRequiresManualStart = "fork_pr_requires_manual_start"
-	// MetaKeyInterruptedAt is set by reconciliation when a task's session lost
-	// an active turn. Its presence makes the task DTO report `interrupted: true`
-	// so task-list surfaces show the warning indicator. The orchestrator removes
-	// the key only after the provider confirms recovery.
+	// MetaKeyInterruptedAt projects whether any session on a task still needs
+	// continuation. Keep it for existing readers of the task DTO.
 	MetaKeyInterruptedAt = "interrupted_at"
+	// MetaKeyInterruptedSessions stores private interruption ownership by
+	// session so one accepted prompt cannot clear another session's warning.
+	MetaKeyInterruptedSessions = "interrupted_sessions"
+	// MetaKeyLegacyInterruptedAt preserves a timestamp-only warning while a
+	// scoped interruption is added to the same task.
+	MetaKeyLegacyInterruptedAt = "interrupted_legacy_at"
 	// MetaKeyAutoStartFailed is set when a workflow step's auto_start_agent
 	// on_enter action fails to launch a run (kanban StartTask error, or an
 	// Office task queue-run error/unresolvable agent). Its presence makes the
@@ -411,6 +417,37 @@ func ManagedToolPolicyFromTask(task *Task) (*mcpprofile.ManagedToolPolicy, bool,
 		return nil, true, err
 	}
 	return policy, true, nil
+}
+
+// InterruptedSessionMarker is the private ownership record for one
+// interrupted task session.
+type InterruptedSessionMarker struct {
+	IncarnationID string `json:"incarnation_id"`
+	InterruptedAt string `json:"interrupted_at"`
+	Token         string `json:"token"`
+}
+
+// LoadInterruptedSessionMarkers decodes the private scoped markers in task
+// metadata. The boolean reports whether the key was present.
+func LoadInterruptedSessionMarkers(
+	metadata map[string]interface{},
+) (map[string]InterruptedSessionMarker, bool, error) {
+	value, present := metadata[MetaKeyInterruptedSessions]
+	if !present || value == nil {
+		return nil, present, nil
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, true, err
+	}
+	markers := map[string]InterruptedSessionMarker{}
+	if err := json.Unmarshal(encoded, &markers); err != nil {
+		return nil, true, err
+	}
+	if markers == nil {
+		markers = map[string]InterruptedSessionMarker{}
+	}
+	return markers, true, nil
 }
 
 // officeCarrierMetadataKeys is every MetaKeyOfficeCarrier* key above, kept
@@ -826,6 +863,39 @@ const SessionMetaKeyACPConfigBaseline = "acp_config_baseline"
 // selector state so task-detail boot hydration does not wait for WebSocket
 // reconnection. It is display metadata and is not replayed to the provider.
 const SessionMetaKeyACPModelState = "acp_model_state"
+
+// SessionMetaKeyACPAdapterIdentity keeps runtime provenance attached to the
+// current native ACP session when a legacy session has no generation row.
+const SessionMetaKeyACPAdapterIdentity = "acp_adapter_identity"
+
+// ACPAdapterIdentity binds a tagged adapter version to the native session ID
+// it describes. The ID check prevents stale provenance from selecting a
+// runtime after the provider conversation changes.
+type ACPAdapterIdentity struct {
+	NativeSessionID string `json:"native_session_id"`
+	AdapterVersion  string `json:"adapter_version"`
+}
+
+// ACPAdapterVersionForNativeSession reads provenance only when it belongs to
+// the requested native conversation.
+func ACPAdapterVersionForNativeSession(metadata map[string]interface{}, nativeSessionID string) string {
+	if nativeSessionID == "" || metadata == nil {
+		return ""
+	}
+	raw, ok := metadata[SessionMetaKeyACPAdapterIdentity]
+	if !ok || raw == nil {
+		return ""
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return ""
+	}
+	var identity ACPAdapterIdentity
+	if err := json.Unmarshal(encoded, &identity); err != nil || identity.NativeSessionID != nativeSessionID {
+		return ""
+	}
+	return identity.AdapterVersion
+}
 
 // SessionMetaKeyMCPAttachmentState records bounded, safe evidence about MCP
 // attachment for this task session and its immediate prior attempts.
@@ -1605,6 +1675,7 @@ type Task struct {
 	WorkflowAgentOverrides *WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
 	Title                  string                  `json:"title"`
 	Description            string                  `json:"description"`
+	FlagNote               string                  `json:"flag_note"`
 	State                  v1.TaskState            `json:"state"`
 	Priority               string                  `json:"priority"`
 	Position               int                     `json:"position"` // Order within workflow step
@@ -1970,10 +2041,11 @@ func (w *Workspace) IsImproveKandev() bool {
 
 // Workspace represents a workspace
 type Workspace struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	OwnerID     string `json:"owner_id"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Description       string `json:"description"`
+	OwnerID           string `json:"owner_id"`
+	OwnershipRevision int64  `json:"ownership_revision"`
 	// OrgID is the owning tenant. Empty means organizations are off or the
 	// tenancy migration has not run.
 	OrgID string `json:"org_id,omitempty"`
@@ -2369,6 +2441,10 @@ type Message struct {
 	PayloadSize int64 `json:"-"`
 }
 
+// WorkflowReviewNoChangesMessageIDPrefix reserves server-generated IDs for
+// automatic workflow review skip notices.
+const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2600,6 +2676,11 @@ type TaskSession struct {
 	// the divider before overwriting it.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
 
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning for this session. Nil means the
+	// warning has not been observed. See REQ-AGENTS-ACP-SESSION-EVENTS-008.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+
 	// Usage/cost rollup columns (docs/specs/task-cost-ledger/spec.md AC-28,
 	// AC-29). task_usage_events is the source of truth; these are the
 	// running totals internal/task/usage's writer maintains transactionally
@@ -2608,6 +2689,13 @@ type TaskSession struct {
 	TokensIn       int64 `json:"tokens_in"`
 	TokensCachedIn int64 `json:"tokens_cached_in"`
 	TokensOut      int64 `json:"tokens_out"`
+}
+
+// SessionRuntimeConfigOwner identifies the concrete route that owns runtime
+// configuration requests for a session.
+type SessionRuntimeConfigOwner struct {
+	ExecutionProfileID string
+	RouteGeneration    int64
 }
 
 // WorkspaceRecoveryErrorObservation is the session and environment identity
@@ -2689,6 +2777,9 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		"admitted_execution_grade":       s.AdmittedExecutionGrade,
 		"admitted_execution_grade_known": s.AdmittedExecutionGradeKnown,
 	}
+	if adapterVersion := ACPAdapterVersionForNativeSession(s.Metadata, s.DownstreamACPSessionID); adapterVersion != "" {
+		result["runtime_adapter_version"] = adapterVersion
+	}
 	if s.RouteGeneration > 0 {
 		result["route_generation"] = s.RouteGeneration
 	}
@@ -2735,7 +2826,7 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		result["completed_at"] = s.CompletedAt
 	}
 	if s.Metadata != nil {
-		result["metadata"] = s.Metadata
+		result["metadata"] = PublicSessionMetadata(s.Metadata)
 	}
 	if s.AgentProfileSnapshot != nil {
 		result["agent_profile_snapshot"] = s.AgentProfileSnapshot
@@ -2762,6 +2853,9 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	}
 	if s.LastReadMessageID != "" {
 		result["last_read_message_id"] = s.LastReadMessageID
+	}
+	if s.CopilotManagedPluginsWarningAt != nil {
+		result["copilot_managed_plugins_warning_at"] = s.CopilotManagedPluginsWarningAt
 	}
 	return result
 }
@@ -3886,6 +3980,7 @@ func (t *Task) ToAPI() *v1.Task {
 		WorkflowID:             t.WorkflowID,
 		Title:                  t.Title,
 		Description:            t.Description,
+		FlagNote:               t.FlagNote,
 		State:                  t.State,
 		Priority:               t.Priority,
 		Repositories:           repositories,

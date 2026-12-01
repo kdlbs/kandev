@@ -18,10 +18,12 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
+	"golang.org/x/sync/semaphore"
 )
 
 // Re-export types needed by external packages
@@ -68,6 +70,17 @@ const notifQueueCapacity = 4096
 // ceiling instead of requiring operators to know about KANDEV_ACP_NOTIF_QUEUE.
 // The SDK still bounds memory to (capacity * avg notification size).
 const acpNotifQueueDefault = 131072
+
+// acpNotifQueueBytes is the encoded-byte budget for notifications held before
+// tool-report preparation, applied per agent connection at two points: the
+// SDK's inbound queue and the adapter's hand-off queue. Count limits alone let
+// one cumulative tool_output tree reach many GiB; at this bound the SDK
+// receive loop stops reading so the provider's pipe applies backpressure.
+const acpNotifQueueBytes int64 = deliverylimits.ACPNotificationQueueBytes
+
+// notificationPauseWarnInterval rate-limits the operator warning emitted while
+// the hand-off queue waits for its byte budget.
+const notificationPauseWarnInterval = time.Minute
 
 // acpNotifQueueMin / acpNotifQueueMax clamp KANDEV_ACP_NOTIF_QUEUE so a
 // misconfigured value can't either re-introduce the overflow (too low) or
@@ -225,6 +238,23 @@ type Adapter struct {
 	notifQueue chan notifWork
 	workerWg   sync.WaitGroup
 
+	// notifBytes bounds the encoded size of notifications held on notifQueue
+	// and in the worker. enqueueACPUpdate charges the SDK-reported size (capped
+	// at the budget) before channel admission; the worker releases it after
+	// handleACPUpdate. This is the second half of the pre-preparation bound:
+	// the SDK stops reading at its own budget, and this stops accepting
+	// notifications from the SDK at the same measure.
+	notifBytes *semaphore.Weighted
+	// notifBudgetBytes is the budget notifBytes was created with. Zero or a
+	// nil semaphore disables the adapter-side bound for directly built
+	// Adapters; NewAdapter always sets both.
+	notifBudgetBytes int64
+	// notifPauseWarnAt rate-limits the paused-reader warning. Guarded by mu.
+	notifPauseWarnAt time.Time
+	// onNotificationBytePause is a test hook that runs on the notification
+	// goroutine when admission must wait for the byte budget. Nil in production.
+	onNotificationBytePause func()
+
 	// Permission handler
 	permissionHandler PermissionHandler
 
@@ -238,7 +268,8 @@ type Adapter struct {
 	// During load, we capture the last Plan so we can re-emit it after load completes.
 	// AvailableCommandsUpdate is NOT suppressed — it may arrive after the replay as a
 	// "ready" signal, and the last one always wins in the frontend.
-	isLoadingSession bool
+	isLoadingSession    bool
+	copilotInterruption copilotInterruptionState
 	// Session creation buffers startup reports until the provider's returned ID is bound.
 	sessionCreationPending        bool
 	pendingSessionStartupWarnings []AgentEvent
@@ -257,8 +288,9 @@ type Adapter struct {
 
 	// Tool call tracking for result normalization
 	// Maps toolCallId -> NormalizedPayload so we can update with results
-	activeToolCalls    map[string]*streams.NormalizedPayload
-	contextCompactions map[string]*streams.NormalizedPayload
+	activeToolCalls                map[string]*streams.NormalizedPayload
+	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
+	contextCompactions             map[string]*streams.NormalizedPayload
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
 	// metadata until the matching subagent tool_call appears, keyed by session
 	// then wire tool-call ID. An entry is drained either when its tool_call
@@ -266,6 +298,12 @@ type Adapter struct {
 	// on turn end / reset (clearCursorTaskMetaLocked), so it never outlives the
 	// turn that produced it.
 	cursorTaskMetaBySession map[string]map[string]cursorTaskMeta
+	// Dispatch bindings last one prompt. Retired child IDs suppress replay until
+	// the native session changes or the adapter closes.
+	retiredCursorChildren map[string]struct{}
+	cursorChildLaunches   map[cursorLaunchKey]cursorLaunch
+	cursorChildren        map[string]cursorChild
+	cursorShellWatches    map[string]cursorShellWatch
 	// toolCallParents preserves nested tool lineage while a handed-off
 	// predecessor continues streaming beside its human successor.
 	toolCallParents map[string]string
@@ -377,6 +415,7 @@ type Adapter struct {
 	// event emitted after SetModel succeeds so the frontend doesn't lose
 	// the options list when the model is changed.
 	availableConfigOptions []streams.ConfigOption
+	modelCatalog           modelCatalogEvidence
 
 	// sessionSettingsPolicy is host-selected provenance for unsolicited
 	// settings reports from the currently loaded session. Explicit setter
@@ -601,10 +640,14 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		dialect:                           newACPDialect(cfg.AgentID),
 		updatesCh:                         make(chan AgentEvent, 100),
 		notifQueue:                        make(chan notifWork, notifQueueCapacity),
+		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
+		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
 		openCodePluginClaims:              make(map[string]opencodeplugin.Claim),
 		cursorTaskMetaBySession:           make(map[string]map[string]cursorTaskMeta),
+		cursorShellWatches:                make(map[string]cursorShellWatch),
 		toolCallParents:                   make(map[string]string),
 		handoffProtectedToolCalls:         make(map[string]struct{}),
 		activeMonitors:                    make(map[string]map[string]string),
@@ -689,20 +732,26 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	notifQueueCap := acpNotifQueueCapacity(a.cfg.NotificationQueueCapacity)
 	connectionOptions := []acp.ConnectionOption{
 		acp.WithMaxQueuedNotifications(notifQueueCap),
+		acp.WithMaxQueuedNotificationBytes(a.notificationByteBudget()),
 	}
 	if a.copilotNativeSessionEvents {
 		connectionOptions = append(connectionOptions,
 			acp.WithAllowedExtensionNotifications(copilotSessionEventMethod))
 	}
+	var sessionClient acp.Client = a.acpClient
+	if a.agentID == cursorAgentID {
+		sessionClient = cursorSessionClient{Client: a.acpClient, adapter: a}
+	}
 	a.acpConn = acpclient.NewClientSideConnectionWithLogger(
-		a.acpClient,
+		sessionClient,
 		a.stdin,
 		a.stdout,
 		slog.Default().With("component", "acp-conn"),
 		connectionOptions...,
 	)
 	a.logger.Debug("ACP connection notification queue sized",
-		zap.Int("capacity", notifQueueCap))
+		zap.Int("capacity", notifQueueCap),
+		zap.Int64("byte_budget", a.notificationByteBudget()))
 
 	// Perform ACP handshake - this exchanges capabilities with the agent
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "initialize")
@@ -711,7 +760,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	resp, err := a.acpConn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
 		ClientCapabilities: clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil, a.copilotNativeSessionEvents),
-		ClientInfo:         clientInfoForAgent(a.agentID),
+		ClientInfo:         clientInfoForAgent(a.agentID, a.cfg.AuthPolicy),
 	})
 	if err != nil {
 		span.RecordError(err)
@@ -728,6 +777,11 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		a.agentInfo.Version = resp.AgentInfo.Version
 	}
 	a.capabilities = resp.AgentCapabilities
+	if applyHandshakeMCPCompatibility(a.agentInfo, &a.capabilities) {
+		a.logger.Info("inferred Streamable HTTP MCP support from implementation name",
+			zap.String("agent_name", a.agentInfo.Name),
+			zap.String("agent_version", a.agentInfo.Version))
+	}
 	a.copilotNativeActive.Store(a.copilotNativeSessionEvents && a.agentInfo != nil &&
 		copilotRuntimeQualified(a.agentInfo.Version))
 	promptQueueing := agentAdvertisesPromptQueueing(resp.AgentCapabilities)
@@ -785,6 +839,25 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// mistralVibeImplementationName is the ACP implementation name Vibe reports in
+// its initialize response. Vibe accepts Streamable HTTP MCP servers while
+// advertising neither transport capability.
+const mistralVibeImplementationName = "@mistralai/mistral-vibe"
+
+// applyHandshakeMCPCompatibility supplies a transport capability that a known
+// peer omits from its initialize response. An advertised transport always wins,
+// and every other peer keeps its reported capabilities.
+func applyHandshakeMCPCompatibility(info *AgentInfo, caps *acp.AgentCapabilities) bool {
+	if info == nil || caps == nil || info.Name != mistralVibeImplementationName {
+		return false
+	}
+	if caps.McpCapabilities.Http || caps.McpCapabilities.Sse {
+		return false
+	}
+	caps.McpCapabilities.Http = true
+	return true
 }
 
 // applyProviderGatewayAuth authenticates the agent against a Kandev-configured
@@ -857,14 +930,24 @@ func (a *Adapter) GetSessionID() string {
 func (a *Adapter) GetSessionModelState() *streams.SessionModelState {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if len(a.availableModels) == 0 && len(a.availableConfigOptions) == 0 {
+	if len(a.availableModels) == 0 && len(a.availableConfigOptions) == 0 && a.modelCatalog.generation == 0 {
 		return nil
 	}
-	return &streams.SessionModelState{
-		CurrentModelID: currentModelFromConfig(a.availableConfigOptions),
-		Models:         cloneSessionModels(convertSessionModels(a.availableModels)),
-		ConfigOptions:  cloneConfigOptions(a.availableConfigOptions),
+	state := &streams.SessionModelState{
+		SessionID:                 a.sessionID,
+		CurrentModelID:            currentModelFromConfig(a.availableConfigOptions),
+		Models:                    cloneSessionModels(convertSessionModels(a.availableModels)),
+		ConfigOptions:             cloneConfigOptions(a.availableConfigOptions),
+		SessionSettingsGeneration: a.sessionSettingsGeneration,
+		ConfigOptionsDisplayOnly:  a.modelCatalog.displayOnly,
 	}
+	if a.modelCatalog.generation != 0 {
+		state.CurrentModelID = a.modelCatalog.modelID
+		state.SessionSettingsGeneration = a.modelCatalog.generation
+		state.ConfigOptionsComplete = a.modelCatalog.complete
+		state.VerifiedConfigOptionIDs = append([]string(nil), a.modelCatalog.verified...)
+	}
+	return state
 }
 
 // ProviderErrorContext implements adapter.ProviderErrorContextProvider.
@@ -1005,6 +1088,11 @@ func (a *Adapter) Close() error {
 		return nil
 	}
 	a.closed = true
+	clear(a.cursorShellWatches)
+	clear(a.cursorChildren)
+	clear(a.cursorChildLaunches)
+	clear(a.retiredCursorChildren)
+	a.clearCopilotInterruptionLocked()
 	if a.closedCh != nil {
 		close(a.closedCh)
 	}

@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
@@ -522,6 +523,7 @@ type sessionExecutorStore interface {
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	SetSessionMetadataKeyIfAbsent(ctx context.Context, sessionID, key string, value interface{}) (bool, error)
 	UpdateSessionContextWindow(ctx context.Context, sessionID string, contextWindow map[string]interface{}) (int64, error)
+	RecordTaskSessionCopilotManagedPluginsWarning(ctx context.Context, sessionID string, at time.Time) (time.Time, bool, error)
 	SetSessionACPSessionID(ctx context.Context, sessionID, acpSessionID string) (bool, error)
 	// Executor running state
 	ListExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error)
@@ -945,6 +947,8 @@ type Service struct {
 	// taskLifecycleDeleter owns cleanup of automation tasks abandoned before
 	// their run was durably recorded.
 	taskLifecycleDeleter taskLifecycleDeleter
+	// prTaskLifecycle moves, archives, and deletes reuse_per_pr tasks.
+	prTaskLifecycle automationPRTaskLifecycle
 	// retrackedSessionCheck reports successful adoption only. A false result
 	// does not prove a remote owner is dead; startup reconciliation consults
 	// pendingRemoteRecoveryCheck first. See SetRetrackedSessionChecker.
@@ -970,6 +974,8 @@ type Service struct {
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
+	// candidateAgents reports which agent a concrete candidate profile runs.
+	candidateAgents candidateAgentResolver
 
 	// mcpSelectionWriter persists task-session MCP selections at the launch
 	// boundary. It is optional so focused orchestrator tests and older callers
@@ -1765,7 +1771,9 @@ func (s *Service) SetRouteActionHandler(handler func(context.Context, RouteActio
 func (s *Service) SetProfileExecutionResolver(resolver *agentruntime.ProfileExecutionResolver) {
 	s.profileExecutionResolver = resolver
 	s.wireAdmissionGrade(resolver)
+	s.candidateAgents = nil
 	if resolver != nil {
+		s.candidateAgents = resolver
 		resolver.SetKeywordContextEnabled(s.config.ProviderKeywordContext)
 	}
 }
@@ -1788,6 +1796,9 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 	releaseRouteAction := s.acquireRouteActionOperationLock(request.SessionID)
 	defer releaseRouteAction()
 	if err := s.rejectRouteActionDuringActiveTurn(ctx, request.SessionID); err != nil {
+		return nil, err
+	}
+	if err := s.prepareFailedDynamicRouteRetry(ctx, request); err != nil {
 		return nil, err
 	}
 	return s.routeActionHandler(ctx, request)
@@ -2061,13 +2072,15 @@ func NewService(
 
 	// Create the watcher with event handlers that wire everything together
 	handlers := watcher.EventHandlers{
-		OnTaskDeleted:          s.handleTaskDeleted,
-		OnTaskStateChanged:     s.handleTaskStateChanged,
-		OnAgentRunning:         s.handleAgentRunning,
-		OnAgentBootReady:       s.handleAgentBootReady,
-		OnAgentReady:           s.handleAgentReady,
-		OnAgentCompleted:       s.handleAgentCompleted,
-		OnAgentFailed:          s.handleAgentFailed,
+		OnTaskDeleted:      s.handleTaskDeleted,
+		OnTaskStateChanged: s.handleTaskStateChanged,
+		OnAgentRunning:     s.handleAgentRunning,
+		OnAgentBootReady:   s.handleAgentBootReady,
+		OnAgentReady:       s.handleAgentReady,
+		OnAgentCompleted:   s.handleAgentCompleted,
+		OnAgentFailed: func(ctx context.Context, data watcher.AgentEventData) {
+			s.handleAgentFailed(ctx, data)
+		},
 		OnAgentTurnFailed:      s.handleAgentTurnFailed,
 		OnAgentStalled:         s.handleAgentStalled,
 		OnAgentStopped:         s.handleAgentStopped,
@@ -2324,6 +2337,12 @@ func (s *Service) SetAgentctlBinaryPath(path string) {
 // SetTaskGitCredentialPolicyResolver configures non-secret workspace policy lookup.
 func (s *Service) SetTaskGitCredentialPolicyResolver(resolver executor.TaskGitCredentialPolicyResolver) {
 	s.executor.SetTaskGitCredentialPolicyResolver(resolver)
+}
+
+// SetPluginInsecureHTTPPolicy forwards the live plugin transport policy to the
+// executor so helper injection and identity resolution observe one authority.
+func (s *Service) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	s.executor.SetPluginInsecureHTTPPolicy(policy)
 }
 
 // SetTurnService sets the turn service for tracking conversation turns.
@@ -3343,6 +3362,10 @@ func (s *Service) sessionSettingsSnapshotLock(sessionID string) *sync.Mutex {
 	return &s.sessionSettingsSnapshotLocks[hash.Sum32()%uint32(len(s.sessionSettingsSnapshotLocks))]
 }
 
+// tryAcquireSessionLifecycleLock acquires the session lifecycle lock only when
+// it is free. Lock order is lifecycle before queue admission, so a caller that
+// holds queue admission must use this instead of acquireSessionLifecycleLock:
+// resume and recovery can hold the lifecycle lock until their prompt is admitted.
 func (s *Service) tryAcquireSessionLifecycleLock(sessionID string) (func(), bool) {
 	if sessionID == "" {
 		return nil, false
@@ -4100,28 +4123,39 @@ func (s *Service) reconcileActiveSessionOnStartup(
 	// A re-tracked session's task was never actually interrupted -- its agent
 	// kept running across the restart -- so this is skipped for it per
 	// AC-EXECUTORS-SURVIVAL-003.2.
-	// The write is archive-atomic (SetTaskMetadataKeyIfNotArchived), so an
-	// archive that commits after this check cannot leave a stale marker on an
-	// archived task. The marker is cleared after the provider confirms recovery
-	// (see markRecoveryResolved).
+	// The write is archive-atomic and scoped to this session incarnation. The
+	// warning remains until this session accepts a new prompt.
 	if !retracked && running.TaskID != "" && (previousState == models.TaskSessionStateStarting || previousState == models.TaskSessionStateRunning) {
-		changed, setErr := s.repo.SetTaskMetadataKeyIfNotArchived(ctx, running.TaskID, models.MetaKeyInterruptedAt, time.Now().UTC().Format(time.RFC3339))
-		if setErr != nil {
-			s.logger.Warn("failed to mark task interrupted on startup",
+		setter, supported := s.repo.(interface {
+			SetTaskInterruptedSessionIfNotArchived(
+				context.Context, string, string, models.InterruptedSessionMarker,
+			) (bool, error)
+		})
+		if !supported {
+			s.logger.Warn("task repository does not support scoped interruption markers",
 				zap.String("task_id", running.TaskID),
-				zap.Error(setErr))
-		} else if changed {
-			// Startup reconciliation writes the marker directly because it runs
-			// before the task service's periodic sweep. Publish the committed
-			// task projection so already-connected clients show the warning
-			// without waiting for a reload or unrelated task update.
-			task, taskErr := s.repo.GetTask(ctx, running.TaskID)
-			if taskErr != nil || task == nil {
-				s.logger.Warn("failed to load task after startup interruption marker",
+				zap.String("session_id", sessionID))
+		} else {
+			marker := models.InterruptedSessionMarker{
+				IncarnationID: session.QueueIncarnationID,
+				InterruptedAt: time.Now().UTC().Format(time.RFC3339Nano),
+				Token:         uuid.NewString(),
+			}
+			changed, setErr := setter.SetTaskInterruptedSessionIfNotArchived(ctx, running.TaskID, sessionID, marker)
+			if setErr != nil {
+				s.logger.Warn("failed to mark task interrupted on startup",
 					zap.String("task_id", running.TaskID),
-					zap.Error(taskErr))
-			} else {
-				s.publishTaskUpdated(ctx, task)
+					zap.Error(setErr))
+			} else if changed {
+				// Startup reconciliation publishes after the scoped marker commits.
+				task, taskErr := s.repo.GetTask(ctx, running.TaskID)
+				if taskErr != nil || task == nil {
+					s.logger.Warn("failed to load task after startup interruption marker",
+						zap.String("task_id", running.TaskID),
+						zap.Error(taskErr))
+				} else {
+					s.publishTaskUpdated(ctx, task)
+				}
 			}
 		}
 	}

@@ -18,7 +18,7 @@ type CredentialCopier interface {
 func (s *sqliteStore) CopyCredentialTx(ctx context.Context, tx *sqlx.Tx, sourceID, targetID string) error {
 	var name string
 	var ciphertext, nonce []byte
-	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT name, encrypted_value, nonce FROM secrets WHERE id = ? AND (user_id = '' OR ? = '' OR user_id = ?)`), sourceID, scopeOwner(ctx), scopeOwner(ctx)).Scan(&name, &ciphertext, &nonce)
+	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT name, encrypted_value, nonce FROM secrets WHERE id = ? AND owner_kind = 'user' AND (user_id = '' OR ? = '' OR user_id = ?)`), sourceID, scopeOwner(ctx), scopeOwner(ctx)).Scan(&name, &ciphertext, &nonce)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/appctx"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
@@ -29,6 +30,8 @@ import (
 // ErrSessionWorkspaceNotReady indicates the task session exists but does not yet
 // have a resolved workspace path (typically while worktree preparation is in progress).
 var ErrSessionWorkspaceNotReady = errors.New("session workspace not ready")
+
+var errWorkspaceEnvironmentCreating = errors.New("task environment is not attachable")
 
 // ErrSessionTerminal indicates that an agent-start operation reached a terminal
 // session state. Workspace-only admission deliberately does not return this
@@ -112,7 +115,7 @@ func (m *Manager) GetOrEnsureExecution(ctx context.Context, sessionID string) (*
 		if execution, err := m.cachedWorkspaceExecution(sharedCtx, sessionID, ""); execution != nil || err != nil {
 			return execution, err
 		}
-		return m.ensureWorkspaceExecutionLocked(sharedCtx, "", sessionID)
+		return m.ensureWorkspaceExecutionLocked(sharedCtx, "", sessionID, "")
 	})
 	if err != nil {
 		return nil, err
@@ -234,6 +237,13 @@ func (m *Manager) GetOrEnsureExecutionForEnvironment(ctx context.Context, taskEn
 // access. Restoration runs its own admission and replacement checks so it cannot
 // inherit a terminal execution from a concurrent cache read.
 func (m *Manager) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID, sessionID string) (*AgentExecution, error) {
+	return m.ensureWorkspaceExecutionForTaskEnvironmentSession(ctx, taskID, sessionID, "")
+}
+
+func (m *Manager) ensureWorkspaceExecutionForTaskEnvironmentSession(
+	ctx context.Context,
+	taskID, sessionID, expectedTaskEnvironmentID string,
+) (*AgentExecution, error) {
 	if sessionID == "" {
 		return nil, fmt.Errorf("session_id is required")
 	}
@@ -244,7 +254,7 @@ func (m *Manager) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID
 	}
 
 	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
-		return m.ensureWorkspaceExecutionLocked(sharedCtx, taskID, sessionID)
+		return m.ensureWorkspaceExecutionLocked(sharedCtx, taskID, sessionID, expectedTaskEnvironmentID)
 	})
 	if err != nil {
 		return nil, err
@@ -416,53 +426,69 @@ func (m *Manager) workspaceExecutionStatusReusable(execution *AgentExecution) bo
 	return reusable
 }
 
-// ensureWorkspaceExecutionLocked is the body of EnsureWorkspaceExecutionForSession
-// run inside the sessionID-keyed singleflight bucket. Callers other than
-// EnsureWorkspaceExecutionForSession must already hold the singleflight slot.
-func (m *Manager) ensureWorkspaceExecutionLocked(ctx context.Context, taskID, sessionID string) (*AgentExecution, error) {
-	if execution, err := m.cachedWorkspaceExecution(ctx, sessionID, ""); execution != nil || err != nil {
-		if err != nil {
-			return nil, err
-		}
-		if m.workspaceExecutionStatusReusable(execution) {
-			return execution, nil
-		}
-		if err := m.cleanupStaleExecution(ctx, execution); err != nil {
-			return nil, fmt.Errorf("replace stale workspace execution: %w", err)
-		}
-	}
-
-	if m.workspaceInfoProvider == nil {
-		return nil, fmt.Errorf("workspace info provider not configured")
-	}
-
-	info, err := m.workspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
+// ensureWorkspaceExecutionLocked runs inside the sessionID-keyed singleflight
+// bucket. Callers other than EnsureWorkspaceExecutionForSession must already
+// hold the singleflight slot.
+func (m *Manager) ensureWorkspaceExecutionLocked(
+	ctx context.Context,
+	taskID, sessionID, expectedTaskEnvironmentID string,
+) (*AgentExecution, error) {
+	info, err := m.expectedWorkspaceInfoForSession(ctx, taskID, sessionID, expectedTaskEnvironmentID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace info for session %s: %w", sessionID, err)
+		return nil, err
 	}
+	if execution, handled, err := m.reuseWorkspaceExecution(ctx, sessionID, expectedTaskEnvironmentID); err != nil || handled {
+		return execution, err
+	}
+	resolvedTaskID, info, err := m.workspaceInfoForExecution(ctx, taskID, sessionID, info)
+	if err != nil {
+		return nil, err
+	}
+	return m.startWorkspaceExecution(ctx, resolvedTaskID, info)
+}
+
+func (m *Manager) workspaceInfoForExecution(
+	ctx context.Context,
+	taskID, sessionID string,
+	info *WorkspaceInfo,
+) (string, *WorkspaceInfo, error) {
+	if m.workspaceInfoProvider == nil {
+		return "", nil, fmt.Errorf("workspace info provider not configured")
+	}
+
 	if info == nil {
-		return nil, fmt.Errorf("session %s not found", sessionID)
+		var err error
+		info, err = m.workspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
+		if err != nil {
+			return "", nil, fmt.Errorf("failed to get workspace info for session %s: %w", sessionID, err)
+		}
+		if info == nil {
+			return "", nil, fmt.Errorf("session %s not found", sessionID)
+		}
 	}
 	if info.SessionID != sessionID {
-		return nil, fmt.Errorf("workspace info does not match the requested session")
+		return "", nil, fmt.Errorf("workspace info does not match the requested session")
 	}
 
 	// Resolve taskID from provider when caller doesn't have it (e.g., GetOrEnsureExecution)
 	if taskID == "" {
 		taskID = info.TaskID
 	} else if info.TaskID == "" || info.TaskID != taskID {
-		return nil, fmt.Errorf("session %s is not owned by task %s", sessionID, taskID)
+		return "", nil, fmt.Errorf("session %s is not owned by task %s", sessionID, taskID)
 	}
 	if err := m.ensureWorkspaceSessionAdmitted(ctx, taskID, info); err != nil {
-		return nil, err
+		return "", nil, err
 	}
+	return taskID, info, nil
+}
 
+func (m *Manager) startWorkspaceExecution(ctx context.Context, taskID string, info *WorkspaceInfo) (*AgentExecution, error) {
 	// Session-scoped access needs a controller owned by this exact session.
 	// Another session may share the environment, but its conversation and
 	// teardown ownership must not be borrowed through the workspace route.
 
 	if info.WorkspacePath == "" {
-		return nil, fmt.Errorf("%w: session %s has no workspace path yet", ErrSessionWorkspaceNotReady, sessionID)
+		return nil, fmt.Errorf("%w: session %s has no workspace path yet", ErrSessionWorkspaceNotReady, info.SessionID)
 	}
 	if err := validateWorkspaceInfoWithAdoption(ctx, info, true, m.worktreeMgr); err != nil {
 		return nil, fmt.Errorf("%w: repository workspace failed validation", ErrSessionWorkspaceNotReady)
@@ -470,7 +496,7 @@ func (m *Manager) ensureWorkspaceExecutionLocked(ctx context.Context, taskID, se
 
 	m.logger.Info("creating execution for task session",
 		zap.String("task_id", taskID),
-		zap.String("session_id", sessionID),
+		zap.String("session_id", info.SessionID),
 		zap.String("workspace_path", info.WorkspacePath),
 		zap.String("acp_session_id", info.ACPSessionID))
 
@@ -511,6 +537,49 @@ func (m *Manager) ensureWorkspaceExecutionLocked(ctx context.Context, taskID, se
 	}()
 
 	return execution, nil
+}
+
+func (m *Manager) expectedWorkspaceInfoForSession(
+	ctx context.Context,
+	taskID, sessionID, expectedTaskEnvironmentID string,
+) (*WorkspaceInfo, error) {
+	if expectedTaskEnvironmentID == "" {
+		return nil, nil
+	}
+	if m.workspaceInfoProvider == nil {
+		return nil, fmt.Errorf("workspace info provider not configured")
+	}
+	info, err := m.workspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspace info for session %s: %w", sessionID, err)
+	}
+	if info == nil || info.TaskID != taskID || info.SessionID != sessionID || info.TaskEnvironmentID != expectedTaskEnvironmentID {
+		return nil, fmt.Errorf("%w: terminal task environment binding changed", ErrSessionWorkspaceNotReady)
+	}
+	if err := m.ensureWorkspaceSessionAdmitted(ctx, taskID, info); err != nil {
+		return nil, err
+	}
+	return info, nil
+}
+
+func (m *Manager) reuseWorkspaceExecution(
+	ctx context.Context,
+	sessionID, expectedTaskEnvironmentID string,
+) (*AgentExecution, bool, error) {
+	execution, err := m.cachedWorkspaceExecution(ctx, sessionID, "")
+	if err != nil || execution == nil {
+		return nil, false, err
+	}
+	if expectedTaskEnvironmentID != "" && execution.TaskEnvironmentID != expectedTaskEnvironmentID {
+		return nil, false, fmt.Errorf("%w: terminal task environment binding changed", ErrSessionWorkspaceNotReady)
+	}
+	if m.workspaceExecutionStatusReusable(execution) {
+		return execution, true, nil
+	}
+	if err := m.cleanupStaleExecution(ctx, execution); err != nil {
+		return nil, false, fmt.Errorf("replace stale workspace execution: %w", err)
+	}
+	return nil, false, nil
 }
 
 // validateWorkspaceInfoForExecution is the cold-start defense behind the
@@ -1241,6 +1310,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err != nil {
 		return nil, err
 	}
+	launchWrapper := launchwrapper.Spec{}
+	if agentConfig != nil {
+		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
+	}
 
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
@@ -1272,6 +1345,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			McpMode:                          info.McpMode,
 			PromptSuggestions:                m.promptSuggestionsForLaunch(ctx, info.McpMode),
 			AgentConfig:                      agentConfig,
+			LaunchWrapper:                    launchWrapper,
 			Metadata:                         workspace.Metadata,
 			ApprovedSecretEnvKeys:            append([]string(nil), envPreparation.approvedSecretEnvKeys...),
 			PreviousExecutionID:              info.AgentExecutionID,
@@ -1396,7 +1470,11 @@ func (m *Manager) initializeCreatedExecution(
 	if info.ACPSessionID != "" {
 		execution.ACPSessionID = info.ACPSessionID
 	}
-	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories)
+	executorType := info.ExecutorType
+	if executorType == "" {
+		executorType = execution.ExecutorType
+	}
+	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories, executorType)
 	_, sessionSpan := tracing.TraceSessionStart(context.Background(), taskID, info.SessionID, execution.ID)
 	execution.SetSessionSpan(sessionSpan)
 	if client, releaseClient := execution.AcquireAgentCtlClient(); client != nil {

@@ -148,6 +148,25 @@ These are shared credentials and destructive actions, so they do not follow memb
 - Renaming, changing defaults, moving it between units, and **deleting** the workspace
 - Adding, re-roling and removing **members**
 
+Personal Workspace secrets remain owner-managed. A workspace owner can approve a personal Workspace secret that they own for one existing repository binding on a saved automation. The grant lets that automation's fixed creator use the secret. Each automation needs its own grant. The owner can revoke it at the same binding. Revocation blocks future starts, retries, prompts, and runtime attachments. A running process keeps its injected value until it stops. The grant does not transfer secret ownership. Only the automation creator can open or reply to a protected run's transcript; other workspace members see safe status, and the owner can still stop the run.
+
+### Shared secrets
+
+A workspace owner can also create a **Shared** secret. It belongs to the workspace, not to one person. The current workspace owner manages it, and ownership transfer moves that management to the new owner.
+
+Each Shared secret has a use policy:
+
+- **Workspace owner only** is the default. Only the current owner can use it at runtime, and a manager can still approve it for one automation.
+- **Owner and collaborators** lets the owner and every collaborator use it in their own tasks and automations. Viewers are never eligible.
+
+Use implies read access. A person who can use a Shared secret can obtain its value through an agent, a setup script, or a shell in a task that received it. The editor states this before the owner confirms collaborator sharing.
+
+Kandev checks the current policy and the account's current workspace role at every start, resume, retry, and prompt or shell admission. Removing a member or narrowing a policy blocks the next resolution and the next prompt or shell request. A process that already received the value keeps it until it stops. Reading the task or its transcript still follows `workspace.read`.
+
+A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only.
+
+A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
+
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.
 
 ## Upgrading an existing server
