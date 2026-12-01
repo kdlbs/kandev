@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,13 +50,26 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	return s.install(ctx, r, nil)
 }
 
-func (s *Service) install(ctx context.Context, r io.Reader, candidate *autoUpdateCandidate) (*store.Record, error) {
+func (s *Service) install(ctx context.Context, r io.Reader, candidate *catalogCandidate) (*store.Record, error) {
 	result, err := s.extractPackage(r)
 	if err != nil {
 		return nil, err
 	}
 	defer s.releaseExtraction(result.InstallPath)
 	if err := s.checkMinKandevVersion(result.Manifest.MinKandevVersion); err != nil {
+		_ = os.RemoveAll(result.InstallPath)
+		return nil, err
+	}
+	if candidate != nil {
+		if err := s.validateCatalogPackage(candidate, result); err != nil {
+			_ = os.RemoveAll(result.InstallPath)
+			return nil, err
+		}
+		if s.afterCatalogCandidateValidated != nil {
+			s.afterCatalogCandidateValidated(ctx)
+		}
+	}
+	if err := ctx.Err(); err != nil {
 		_ = os.RemoveAll(result.InstallPath)
 		return nil, err
 	}
@@ -100,50 +114,74 @@ func (s *Service) install(ctx context.Context, r io.Reader, candidate *autoUpdat
 	}
 	s.agentToolInstallMu.Unlock()
 	catalogLocked = false
+	if !s.canActivateInstalledRevision(rec) || rec.Status == StatusDisabled {
+		return s.Get(rec.ID)
+	}
 	return s.activateInstalledRevision(rec, oldRec)
 }
 
 // The install, dispatch and catalog guards already hold. The source and
 // opt-in lease ends at publication, before the runtime is activated.
-func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, candidate *autoUpdateCandidate) (*store.Record, error) {
-	if candidate != nil {
-		release, err := s.lockAutoUpdateCandidate(candidate, oldRec, result)
-		if err != nil {
-			_ = os.RemoveAll(result.InstallPath)
-			return nil, err
-		}
-		defer release()
+func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, candidate *catalogCandidate) (*store.Record, error) {
+	rec := newInstalledRecord(result, oldRec)
+	if err := s.reviewNativeInstall(rec, oldRec, candidate); err != nil {
+		_ = os.RemoveAll(result.InstallPath)
+		return nil, err
 	}
 
+	if candidate != nil && !candidate.poller && oldRec != nil && oldRec.Status == StatusDisabled {
+		rec.Status = StatusDisabled
+	}
 	if oldRec != nil {
 		if err := s.guardExecutorProviderUpgrade(ctx, oldRec, result.Manifest); err != nil {
 			_ = os.RemoveAll(result.InstallPath)
 			return nil, err
 		}
 	}
-	if err := s.ensureOwnershipAvailable(result.Manifest); err != nil {
-		// pkgtar.Install has already atomically extracted exactly this new
-		// version before manifest-wide active-owner checks can run. Remove
-		// only that fresh version on rejection; otherwise a failed ownership
-		// check strands it and turns a later valid install into ErrVersionExists.
+	if s.canActivateInstalledRevision(rec) {
+		if err := s.ensureOwnershipAvailable(result.Manifest); err != nil {
+			_ = os.RemoveAll(result.InstallPath)
+			return nil, err
+		}
+	}
+	if candidate != nil {
+		release, err := s.lockCatalogCandidate(candidate, oldRec, result.Manifest.Capabilities.Auth)
+		if err != nil {
+			_ = os.RemoveAll(result.InstallPath)
+			return nil, err
+		}
+		defer release()
+	}
+	wasRunning, err := s.stopSupersededRuntime(rec.ID, oldRec)
+	if err != nil {
 		_ = os.RemoveAll(result.InstallPath)
 		return nil, err
 	}
-	wasRunning := s.runtime != nil && s.runtime.Running(result.Manifest.ID)
+	if err := s.persistInstalledRevision(rec, oldRec, result.InstallPath, wasRunning); err != nil {
+		return nil, err
+	}
+	return rec, nil
+}
+
+func (s *Service) stopSupersededRuntime(id string, oldRec *store.Record) (bool, error) {
 	// Replacing an active plugin is an unload/reload boundary. Its old
 	// credential binding may no longer describe the successor, even when both
 	// package versions declare the same provider, so revoke before stopping the
 	// old runtime and exposing the new record.
 	if oldRec != nil && oldRec.Status == StatusActive {
 		if err := s.cancelAutomationDeliveries(oldRec.ID); err != nil {
-			return nil, err
+			return false, err
 		}
 		s.revokeGitCredentialProviderLeases(oldRec.RepositoryProviders)
 	}
+	wasRunning := s.runtime != nil && s.runtime.Running(id)
 	if wasRunning {
-		s.runtime.Stop(result.Manifest.ID)
+		s.runtime.Stop(id)
 	}
+	return wasRunning, nil
+}
 
+func newInstalledRecord(result *pkgtar.InstallResult, oldRec *store.Record) *store.Record {
 	rec := &store.Record{
 		Manifest:        *result.Manifest,
 		Status:          StatusRegistered,
@@ -164,10 +202,7 @@ func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.Ins
 	if rec.InstallationID == "" {
 		rec.InstallationID = uuid.NewString()
 	}
-	if err := s.persistInstalledRevision(rec, oldRec, wasRunning); err != nil {
-		return nil, err
-	}
-	return rec, nil
+	return rec
 }
 
 func (s *Service) activateInstalledRevision(rec, oldRec *store.Record) (*store.Record, error) {
@@ -190,30 +225,45 @@ func (s *Service) activateInstalledRevision(rec, oldRec *store.Record) (*store.R
 	return installed, activateErr
 }
 
-func (s *Service) persistInstalledRevision(rec, old *store.Record, wasRunning bool) error {
+func (s *Service) persistInstalledRevision(rec, old *store.Record, extractedPath string, wasRunning bool) error {
 	// Hold the policy lease through the record swap so automation cannot
 	// validate an approval against the superseded revision.
 	s.agentToolPolicyMu.Lock()
 	rec.AgentToolPolicyVersion = uuid.NewString()
 	if err := s.store.Save(rec); err != nil {
 		s.agentToolPolicyMu.Unlock()
-		s.rollbackFailedInstall(rec.InstallPath, old, old != nil && wasRunning)
+		s.rollbackFailedInstall(extractedPath, old, old != nil && wasRunning)
 		return fmt.Errorf("plugins: persist installed record: %w", err)
 	}
-	if err := s.reviewInstalledApprovals(rec); err != nil {
+	if err := s.reviewAdmittedInstall(rec); err != nil {
 		s.agentToolPolicyMu.Unlock()
 		if restoreErr := s.restoreInstallRecord(rec.ID, old); restoreErr != nil {
 			s.log.Warn("plugins: failed to roll back record after approval review error",
 				zap.String("plugin_id", rec.ID), zap.Error(restoreErr))
-			s.registry.Add(rec)
+			s.publishRegistryRevision(rec)
 			return errors.Join(err, restoreErr)
 		}
-		s.rollbackFailedInstall(rec.InstallPath, old, old != nil && wasRunning)
+		s.rollbackFailedInstall(extractedPath, old, old != nil && wasRunning)
 		return err
 	}
-	s.registry.Add(rec)
+	s.publishRegistryRevision(rec)
 	s.agentToolPolicyMu.Unlock()
 	return nil
+}
+
+func (s *Service) reviewAdmittedInstall(rec *store.Record) error {
+	if !s.canActivateInstalledRevision(rec) {
+		return nil
+	}
+	return s.reviewInstalledApprovals(rec)
+}
+
+func (s *Service) publishRegistryRevision(rec *store.Record) {
+	if s.canActivateInstalledRevision(rec) {
+		s.registry.Add(rec)
+	} else {
+		s.quarantineNative(rec)
+	}
 }
 
 func (s *Service) restoreInstallRecord(id string, old *store.Record) error {
@@ -369,7 +419,7 @@ func (s *Service) InstallFromURL(ctx context.Context, url string) (*store.Record
 	return s.installFromURL(ctx, url, nil)
 }
 
-func (s *Service) installFromURL(ctx context.Context, url string, candidate *autoUpdateCandidate) (*store.Record, error) {
+func (s *Service) installFromURL(ctx context.Context, url string, candidate *catalogCandidate) (*store.Record, error) {
 	if err := validateInstallURL(url); err != nil {
 		return nil, fmt.Errorf("plugins: %w", err)
 	}
@@ -515,7 +565,7 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 			}
 		}
 	}
-	if err := pkgtar.Remove(s.pluginsDir, id); err != nil {
+	if err := s.removePackageTrees(id); err != nil {
 		return fmt.Errorf("plugins: remove installed package: %w", err)
 	}
 	if err := s.store.Delete(id); err != nil {
@@ -527,6 +577,13 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	s.notifyDeliverer()
 	s.notifyAgentToolCatalogChanged()
 	return nil
+}
+
+func (s *Service) removePackageTrees(id string) error {
+	if err := pkgtar.Remove(filepath.Join(s.pluginsDir, nativeRevisionsDir), id); err != nil {
+		return err
+	}
+	return pkgtar.Remove(s.pluginsDir, id)
 }
 
 func (s *Service) reconcileAbortedUninstall(id string, wasRunning bool) {

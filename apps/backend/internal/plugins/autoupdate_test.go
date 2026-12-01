@@ -338,75 +338,96 @@ func TestRunAutoUpdatePassNoMarketplaceIsNoOp(t *testing.T) {
 
 func TestSSOAdmissionPublishGuard(t *testing.T) {
 	const id = "kandev-plugin-slack"
-	t.Run("Poller", func(t *testing.T) {
-		cases := []struct {
-			name   string
-			mutate func(*testing.T, *Service)
-			want   string
-		}{
-			{"PausedAndReapprovedSource", func(t *testing.T, svc *Service) {
-				source := autoUpdateTestSource(t, svc)
-				_, err := svc.Marketplace().UpdateSource(source.ID, nil, bptr(false), "")
-				require.NoError(t, err)
-				_, err = svc.Marketplace().UpdateSource(source.ID, nil, bptr(true), "")
-				require.NoError(t, err)
-			}, "1.0.0"},
-			{"ReplacedSource", func(t *testing.T, svc *Service) {
-				source := autoUpdateTestSource(t, svc)
-				require.NoError(t, svc.Marketplace().DeleteSource(source.ID))
-				_, err := svc.Marketplace().AddSource(source.Name, source.URL)
-				require.NoError(t, err)
-			}, "1.0.0"},
-			{"ChangedInstalledRevision", func(t *testing.T, svc *Service) {
-				_, err := svc.Install(t.Context(), testPackage(t, id, "1.0.1", false))
-				require.NoError(t, err)
-			}, "1.0.1"},
-			{"Disabled", func(t *testing.T, svc *Service) {
-				require.NoError(t, svc.Disable(id))
-			}, "1.0.0"},
-			{"OptedOut", func(t *testing.T, svc *Service) {
-				_, err := svc.SetPluginAutoUpdate(id, bptr(false))
-				require.NoError(t, err)
-			}, "1.0.0"},
-			{"InheritedDefaultOff", func(t *testing.T, svc *Service) {
-				require.NoError(t, svc.SetAutoUpdateDefault(false))
-			}, "1.0.0"},
-			{"ExplicitOptInWins", func(t *testing.T, svc *Service) {
-				_, err := svc.SetPluginAutoUpdate(id, bptr(true))
-				require.NoError(t, err)
-				require.NoError(t, svc.SetAutoUpdateDefault(false))
-			}, "1.1.0"},
-		}
-		for _, tc := range cases {
-			t.Run(tc.name, func(t *testing.T) {
-				svc, _, _ := newAutoUpdateService(t)
-				installTestPlugin(t, svc, id)
-				require.NoError(t, svc.SetAutoUpdateDefault(true))
-				started, resume := make(chan struct{}), make(chan struct{})
-				svc.httpClient.Transport = pauseCandidateTransport{started, resume}
-				done := make(chan error, 1)
-				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-				defer cancel()
-				go func() {
-					_, err := svc.RunAutoUpdatePass(ctx)
-					done <- err
-				}()
-				select {
-				case <-started:
-				case err := <-done:
-					t.Fatalf("update ended without loading candidate: %v", err)
-				case <-ctx.Done():
-					t.Fatal(ctx.Err())
+	cases := []struct {
+		name   string
+		mutate func(*testing.T, *Service)
+		want   string
+	}{
+		{"PausedAndReapprovedSource", func(t *testing.T, svc *Service) {
+			source := autoUpdateTestSource(t, svc)
+			_, err := svc.Marketplace().UpdateSource(source.ID, nil, bptr(false), "")
+			require.NoError(t, err)
+			_, err = svc.Marketplace().UpdateSource(source.ID, nil, bptr(true), "")
+			require.NoError(t, err)
+		}, "1.0.0"},
+		{"ReplacedSource", func(t *testing.T, svc *Service) {
+			source := autoUpdateTestSource(t, svc)
+			require.NoError(t, svc.Marketplace().DeleteSource(source.ID))
+			_, err := svc.Marketplace().AddSource(source.Name, source.URL)
+			require.NoError(t, err)
+		}, "1.0.0"},
+		{"ChangedInstalledRevision", func(t *testing.T, svc *Service) {
+			_, err := svc.Install(t.Context(), testPackage(t, id, "1.0.1", false))
+			require.NoError(t, err)
+		}, "1.0.1"},
+		{"Disabled", func(t *testing.T, svc *Service) {
+			require.NoError(t, svc.Disable(id))
+		}, "1.0.0"},
+		{"OptedOut", func(t *testing.T, svc *Service) {
+			_, err := svc.SetPluginAutoUpdate(id, bptr(false))
+			require.NoError(t, err)
+		}, "1.0.0"},
+		{"InheritedDefaultOff", func(t *testing.T, svc *Service) {
+			require.NoError(t, svc.SetAutoUpdateDefault(false))
+		}, "1.0.0"},
+		{"ExplicitOptInWins", func(t *testing.T, svc *Service) {
+			_, err := svc.SetPluginAutoUpdate(id, bptr(true))
+			require.NoError(t, err)
+			require.NoError(t, svc.SetAutoUpdateDefault(false))
+		}, "1.1.0"},
+	}
+	for _, mode := range []string{"Sync", "Poller"} {
+		t.Run(mode, func(t *testing.T) {
+			for i, tc := range cases {
+				if mode == "Sync" && i >= 3 {
+					break
 				}
-				tc.mutate(t, svc)
-				close(resume)
-				require.NoError(t, <-done)
-				actual, err := svc.Get(id)
-				require.NoError(t, err)
-				require.Equal(t, tc.want, actual.Version)
-			})
-		}
-	})
+				t.Run(tc.name, func(t *testing.T) {
+					svc, runtime, _ := newAutoUpdateService(t)
+					installTestPlugin(t, svc, id)
+					require.NoError(t, svc.SetAutoUpdateDefault(true))
+					started, resume := make(chan struct{}), make(chan struct{})
+					svc.afterCatalogCandidateValidated = func(ctx context.Context) {
+						close(started)
+						select {
+						case <-resume:
+						case <-ctx.Done():
+						}
+					}
+					done := make(chan error, 1)
+					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+					defer cancel()
+					go func() {
+						if mode == "Sync" {
+							_, err := svc.Sync(ctx)
+							done <- err
+							return
+						}
+						_, err := svc.RunAutoUpdatePass(ctx)
+						done <- err
+					}()
+					select {
+					case <-started:
+					case err := <-done:
+						t.Fatalf("update ended without loading candidate: %v", err)
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
+					}
+					tc.mutate(t, svc)
+					starts := runtime.startCallCount(id)
+					close(resume)
+					require.NoError(t, <-done)
+					actual, err := svc.Get(id)
+					require.NoError(t, err)
+					require.Equal(t, tc.want, actual.Version)
+					if tc.want == "1.1.0" {
+						starts++
+					}
+					require.Equal(t, starts, runtime.startCallCount(id))
+				})
+			}
+		})
+	}
 }
 
 func autoUpdateTestSource(t *testing.T, svc *Service) marketplace.SourceRecord {
@@ -415,19 +436,4 @@ func autoUpdateTestSource(t *testing.T, svc *Service) marketplace.SourceRecord {
 	require.NoError(t, err)
 	require.Len(t, sources, 1)
 	return sources[0]
-}
-
-type pauseCandidateTransport struct {
-	started chan struct{}
-	resume  chan struct{}
-}
-
-func (p pauseCandidateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	close(p.started)
-	select {
-	case <-p.resume:
-		return http.DefaultTransport.RoundTrip(req)
-	case <-req.Context().Done():
-		return nil, req.Context().Err()
-	}
 }

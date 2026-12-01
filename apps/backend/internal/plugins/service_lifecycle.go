@@ -29,6 +29,9 @@ func (s *Service) Enable(id string) error {
 	if err != nil {
 		return err
 	}
+	if rec.Quarantined {
+		return ErrNativeApprovalRequired
+	}
 	if rec.Status == StatusActive {
 		return nil
 	}
@@ -139,6 +142,13 @@ const activateStartTimeout = 30 * time.Second
 // to StatusActive. If the spawn fails, it records the failure and transitions
 // the record to StatusError before returning the spawn error.
 func (s *Service) activate(rec *store.Record) error {
+	if err := s.prepareNativeActivation(rec); err != nil {
+		return err
+	}
+	return s.activateBoundRecord(rec)
+}
+
+func (s *Service) activateBoundRecord(rec *store.Record) error {
 	s.ownershipMu.Lock()
 	defer s.ownershipMu.Unlock()
 	if err := s.ensureOwnershipAvailable(&rec.Manifest); err != nil {
@@ -277,6 +287,9 @@ func (s *Service) persistStatusAndDiagnostic(id string, status Status, failure e
 	if !ok {
 		return nil, store.ErrNotFound
 	}
+	if rec.Quarantined {
+		return nil, ErrNativeApprovalRequired
+	}
 	if rec.Status == status {
 		if !allowSame {
 			return nil, &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
@@ -363,7 +376,7 @@ func (s *Service) recordRestartCount(id string) {
 	s.recordPersistMu.Lock()
 	defer s.recordPersistMu.Unlock()
 	updated, ok := s.registry.SetRestartCount(id, s.runtime.RestartCount(id))
-	if !ok {
+	if !ok || updated.Quarantined {
 		return
 	}
 	if err := s.store.Save(updated); err != nil {

@@ -59,6 +59,24 @@ func TestCanonicalSSOOriginConfiguration(t *testing.T) {
 	}
 }
 
+func TestSSONativeApprovalEnvironmentBinding(t *testing.T) {
+	const key = "KANDEV_AUTH_NATIVE_PLUGIN_APPROVALS"
+	first, second := strings.Repeat("a", 64), strings.Repeat("1", 64)
+	home := t.TempDir()
+	t.Setenv(key, first+","+second)
+	cfg, err := LoadWithPath(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{first, second}; !reflect.DeepEqual(cfg.Auth.NativePluginApprovals, want) {
+		t.Fatalf("native package approvals = %q, want %q", cfg.Auth.NativePluginApprovals, want)
+	}
+	t.Setenv(key, strings.Repeat("A", 64))
+	if _, err := LoadWithPath(home); err == nil || !strings.Contains(err.Error(), "auth.nativePluginApprovals") {
+		t.Fatalf("invalid native package approval was not rejected: %v", err)
+	}
+}
+
 func TestWebTitlePrefixEnvironmentBinding(t *testing.T) {
 	t.Setenv("KANDEV_WEB_TITLE_PREFIX", "TEST")
 	cfg, err := LoadWithPath(t.TempDir())

@@ -98,6 +98,7 @@ var startupCatalog = []CatalogEntry{
 	{Key: "auth.sessionTTLHours", EnvVars: []string{"KANDEV_AUTH_SESSIONTTLHOURS"}, Owner: "auth", Default: "720"},
 	{Key: "auth.cookieName", EnvVars: []string{"KANDEV_AUTH_COOKIE_NAME"}, Owner: "auth", Default: ""},
 	{Key: "auth.canonicalOrigin", EnvVars: []string{"KANDEV_AUTH_CANONICAL_ORIGIN"}, Owner: "auth", Default: "", Description: "Canonical HTTPS origin for browser single sign-on."},
+	{Key: "auth.nativePluginApprovals", EnvVars: []string{"KANDEV_AUTH_NATIVE_PLUGIN_APPROVALS"}, Owner: "auth", Default: "[]", Description: "Exact SHA-256 archive digests approved for operator-only plugin startup."},
 	{Key: "notifications.webPushSubject", EnvVars: []string{"KANDEV_WEBPUSH_SUBJECT"}, Owner: "notifications", Default: "mailto:admin@localhost.invalid"},
 	{Key: "notifications.webPushAllowedHosts", EnvVars: []string{"KANDEV_WEBPUSH_ALLOWED_HOSTS"}, Owner: "notifications", Default: "", Description: "Comma-separated host suffixes for a self-hosted Web Push service."},
 	{Key: "logging.level", EnvVars: []string{"KANDEV_LOG_LEVEL"}, Owner: "logging", Default: "info"},

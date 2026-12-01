@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/plugins/marketplace"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
 
@@ -278,4 +279,28 @@ func TestSSOMarketplacePausesUnapprovedSourcesBeforeServing(t *testing.T) {
 	_, err = secured.Marketplace().Catalog(t.Context(), nil)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, requests.Load())
+}
+
+func TestSSONativeStartupQuarantinesMutableInstallBeforeServing(t *testing.T) {
+	const id = "kandev-plugin-fixture"
+	cfg := &config.Config{HomeDir: t.TempDir()}
+	dir := filepath.Join(cfg.HomeDir, pluginsSubdir)
+	installation, err := pkgtar.Install(testPackage(t, id, "1.0.0", false), dir)
+	require.NoError(t, err)
+	record := &store.Record{
+		Manifest: *installation.Manifest, Status: StatusActive, InstallPath: installation.InstallPath,
+		PackageSHA256: installation.PackageSHA256, ChecksumsSHA256: installation.ChecksumsSHA256,
+	}
+	require.NoError(t, store.NewFSStore(dir).Save(record))
+
+	cfg.Features.Auth, cfg.Features.MultiTenancy = true, true
+	svc, cleanup, err := Provide(cfg, newTestPool(t), newFakeSecretRevealer(), nil, testLogger(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, cleanup()) })
+	effective, err := svc.Get(id)
+	require.NoError(t, err)
+	require.NotEqual(t, StatusActive, effective.Status)
+	require.Empty(t, effective.InstallPath)
+	require.Empty(t, effective.UI.Bundle)
+	require.Error(t, svc.Enable(id))
 }

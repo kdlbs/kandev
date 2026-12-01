@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kandev/kandev/internal/plugins/marketplace"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
 
@@ -34,12 +36,52 @@ const tarballSuffix = ".tar.gz"
 //     (Service.Install); its file is deleted on success.
 //  3. Missing installs: any registered record whose InstallPath no longer
 //     exists on disk is stopped (if running) and marked StatusError.
+//  4. Marketplace updates: an operator-triggered Sync applies eligible
+//     catalog updates through the publication fence shared with the poller.
 //
 // Individual item failures never abort the rest of the scan; they are
 // collected into SyncResult.Errors. Concurrent Sync calls are serialized by
 // syncMu so they cannot race each other into a double install.
 func (s *Service) Sync(ctx context.Context) (*SyncResult, error) {
 	return s.sync(ctx, true), nil
+}
+
+func (s *Service) syncCatalogUpdates(ctx context.Context, result *SyncResult) {
+	m := s.Marketplace()
+	if m == nil {
+		return
+	}
+	expected := make(map[string]*store.Record)
+	var installed []marketplace.InstalledPlugin
+	for _, rec := range s.List() {
+		expected[rec.ID] = rec
+		installed = append(installed, marketplace.InstalledPlugin{ID: rec.ID, Version: rec.Version})
+	}
+	if len(installed) == 0 {
+		return
+	}
+	catalog, err := m.Catalog(ctx, installed)
+	if err != nil {
+		result.Errors = append(result.Errors, SyncError{Path: "marketplace", Reason: err.Error()})
+		return
+	}
+	for _, entry := range catalog.Plugins {
+		if entry.InstallState != marketplace.StateUpdateAvailable || entry.PackageURL == "" {
+			continue
+		}
+		current := expected[entry.ID]
+		if current == nil {
+			continue
+		}
+		candidate := catalogCandidate{market: m, entry: entry, expected: current.AgentToolPolicyVersion}
+		if _, err := s.installFromURL(ctx, entry.PackageURL, &candidate); err != nil {
+			if !errors.Is(err, errCatalogCandidateSuperseded) {
+				result.Errors = append(result.Errors, SyncError{Path: entry.ID, Reason: err.Error()})
+			}
+			continue
+		}
+		result.Installed = append(result.Installed, entry.ID)
+	}
 }
 
 // bootScan runs the conservative subset of Sync at startup: dir sideloads
@@ -73,9 +115,11 @@ func (s *Service) sync(ctx context.Context, includeTarballs bool) *SyncResult {
 		return result
 	}
 
-	added, sideloadErrs := s.scanDirSideloads()
-	result.Added = append(result.Added, added...)
-	result.Errors = append(result.Errors, sideloadErrs...)
+	if !s.nativeApprovalRequired() {
+		added, sideloadErrs := s.scanDirSideloads()
+		result.Added = append(result.Added, added...)
+		result.Errors = append(result.Errors, sideloadErrs...)
+	}
 
 	if includeTarballs {
 		installed, tarballErrs := s.scanTarballs(ctx)
@@ -84,6 +128,9 @@ func (s *Service) sync(ctx context.Context, includeTarballs bool) *SyncResult {
 	}
 
 	result.Missing = append(result.Missing, s.scanMissingInstalls()...)
+	if includeTarballs {
+		s.syncCatalogUpdates(ctx, result)
+	}
 
 	s.notifyDeliverer()
 	return result

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -133,6 +134,7 @@ func RegisterRoutes(
 	api.DELETE("/:id", ctrl.requirePluginAuthority, ctrl.uninstall)
 	api.POST("/:id/enable", ctrl.requirePluginAuthority, ctrl.enable)
 	api.POST("/:id/disable", ctrl.requirePluginAuthority, ctrl.disable)
+	api.POST("/:id/approve-native", ctrl.requirePluginAuthority, ctrl.approveNative)
 
 	api.GET("/:id/bundle", ctrl.bundle)
 	api.GET("/:id/ui/*path", ctrl.ui)
@@ -158,6 +160,23 @@ func (c *Controller) requirePluginAuthority(ctx *gin.Context) {
 		return
 	}
 	ctx.Next()
+}
+
+func (c *Controller) approveNative(ctx *gin.Context) {
+	var request struct {
+		Digest   string `json:"package_sha256"`
+		Revision string `json:"installation_revision"`
+	}
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		c.writeLookupError(ctx, ErrNativeApprovalRequired)
+		return
+	}
+	record, err := c.svc.approveNativePackage(ctx.Request.Context(), ctx.Param("id"), request.Digest, request.Revision)
+	if err != nil {
+		c.writeLookupError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, record)
 }
 
 func (c *Controller) managedConversationDestinations(ctx *gin.Context) {
@@ -405,7 +424,7 @@ func (c *Controller) writeLookupError(ctx *gin.Context, err error) {
 		return
 	}
 	var invalidErr *ErrInvalidTransition
-	if errors.As(err, &invalidErr) {
+	if errors.As(err, &invalidErr) || errors.Is(err, ErrNativeApprovalRequired) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
@@ -465,24 +484,26 @@ func (c *Controller) ui(ctx *gin.Context) {
 	serveInstalledFile(ctx, record.InstallPath, subPath, "")
 }
 
-// serveInstalledFile serves relPath from disk under root via
-// http.FileServer(http.Dir(root)), which rejects ".."-containing paths
-// itself (net/http.Dir.Open cleans the path and refuses to escape root) —
-// this is the "path-traversal safe via http.FileServer on a rooted FS"
-// requirement. contentType, if non-empty, is set before serving so
-// FileServer's extension-based sniffing is skipped (net/http only
+// serveInstalledFile uses an OS-rooted filesystem for package assets.
+// contentType, if non-empty, overrides FileServer's sniffing (net/http only
 // auto-detects when the header is unset). The URLs carry only the plugin
 // version, so a reinstall of the same version keeps the same URL; no-cache
 // makes the browser revalidate (FileServer answers 304 from Last-Modified)
 // instead of reusing a stale copy under heuristic freshness.
 func serveInstalledFile(ctx *gin.Context, root, relPath, contentType string) {
+	files, err := os.OpenRoot(root)
+	if err != nil {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "plugin package is unavailable"})
+		return
+	}
+	defer func() { _ = files.Close() }()
 	ctx.Writer.Header().Set("Cache-Control", "no-cache")
 	if contentType != "" {
 		ctx.Writer.Header().Set(contentTypeHeader, contentType)
 	}
 	req := ctx.Request.Clone(ctx.Request.Context())
 	req.URL.Path = relPath
-	http.FileServer(http.Dir(root)).ServeHTTP(ctx.Writer, req)
+	http.FileServer(http.FS(files.FS())).ServeHTTP(ctx.Writer, req)
 }
 
 // --- External webhook relay ---

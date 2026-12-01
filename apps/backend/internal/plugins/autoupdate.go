@@ -74,6 +74,9 @@ func (s *Service) SetPluginAutoUpdate(id string, v *bool) (*store.Record, error)
 	if !ok {
 		return nil, store.ErrNotFound
 	}
+	if prev.Quarantined {
+		return nil, ErrNativeApprovalRequired
+	}
 	updated, ok := s.registry.SetAutoUpdate(id, v)
 	if !ok {
 		return nil, store.ErrNotFound
@@ -185,9 +188,9 @@ func (s *Service) applyAutoUpdates(ctx context.Context, m *marketplace.Service, 
 			continue
 		}
 		from := expected.Version
-		candidate := autoUpdateCandidate{market: m, entry: entry, expected: expected.AgentToolPolicyVersion}
+		candidate := catalogCandidate{market: m, entry: entry, expected: expected.AgentToolPolicyVersion, poller: true}
 		if _, err := s.installFromURL(ctx, entry.PackageURL, &candidate); err != nil {
-			if errors.Is(err, errAutoUpdateSuperseded) {
+			if errors.Is(err, errCatalogCandidateSuperseded) {
 				continue
 			}
 			outcome.Failed = append(outcome.Failed, AutoUpdateFailure{ID: entry.ID, To: entry.Version, Error: err.Error()})
@@ -217,28 +220,54 @@ func (s *Service) eligibleForAutoUpdate(id string) bool {
 	return rec.Status == StatusActive && effectiveAutoUpdate(rec.AutoUpdate, def)
 }
 
-var errAutoUpdateSuperseded = errors.New("plugins: auto-update candidate superseded")
+var errCatalogCandidateSuperseded = errors.New("plugins: catalog candidate superseded")
 
-type autoUpdateCandidate struct {
+type catalogCandidate struct {
 	market   *marketplace.Service
 	entry    marketplace.CatalogEntry
 	expected string
+	poller   bool
+}
+
+func (s *Service) validateCatalogPackage(c *catalogCandidate, result *pkgtar.InstallResult) error {
+	incoming := result.Manifest
+	if (c.entry.PackageSHA256 != "" || s.nativeApprovalRequired()) && !strings.EqualFold(result.PackageSHA256, c.entry.PackageSHA256) {
+		return errors.New("plugins: downloaded package differs from marketplace digest")
+	}
+	if incoming.ID != c.entry.ID || incoming.Version != c.entry.Version {
+		return errors.New("plugins: downloaded package differs from marketplace identity")
+	}
+	return nil
 }
 
 // The caller holds the per-plugin lifecycle lock through publication.
-func (s *Service) lockAutoUpdateCandidate(c *autoUpdateCandidate, current *store.Record, result *pkgtar.InstallResult) (func(), error) {
-	incoming := result.Manifest
-	if c.entry.PackageSHA256 != "" && !strings.EqualFold(result.PackageSHA256, c.entry.PackageSHA256) {
-		return nil, errors.New("plugins: downloaded package differs from marketplace digest")
+func (s *Service) lockCatalogCandidate(c *catalogCandidate, current *store.Record, incomingAuth bool) (func(), error) {
+	if !matchesInstalledRevision(current, c.expected) {
+		return nil, errCatalogCandidateSuperseded
 	}
-	if incoming.ID != c.entry.ID || incoming.Version != c.entry.Version {
-		return nil, errors.New("plugins: downloaded package differs from marketplace identity")
-	}
-	if current == nil || c.expected == "" || current.AgentToolPolicyVersion != c.expected || current.Status != StatusActive {
-		return nil, errAutoUpdateSuperseded
-	}
-	if current.Capabilities.Auth || incoming.Capabilities.Auth {
+	if (current != nil && current.Capabilities.Auth) || incomingAuth {
 		return nil, errors.New("plugins: auth adapters require an explicitly approved package revision")
+	}
+	return s.lockCatalogPublication(c, current)
+}
+
+func matchesInstalledRevision(current *store.Record, expected string) bool {
+	if current == nil {
+		return expected == ""
+	}
+	return expected != "" && current.AgentToolPolicyVersion == expected
+}
+
+func (s *Service) lockCatalogPublication(c *catalogCandidate, current *store.Record) (func(), error) {
+	if !c.poller {
+		release, err := c.market.LockActiveSource(c.entry)
+		if err != nil {
+			return nil, errCatalogCandidateSuperseded
+		}
+		return release, nil
+	}
+	if current == nil || current.Status != StatusActive {
+		return nil, errCatalogCandidateSuperseded
 	}
 	s.autoUpdateMu.Lock()
 	def, err := s.AutoUpdateDefault()
@@ -247,12 +276,12 @@ func (s *Service) lockAutoUpdateCandidate(c *autoUpdateCandidate, current *store
 		if err != nil {
 			return nil, err
 		}
-		return nil, errAutoUpdateSuperseded
+		return nil, errCatalogCandidateSuperseded
 	}
 	releaseSource, err := c.market.LockActiveSource(c.entry)
 	if err != nil {
 		s.autoUpdateMu.Unlock()
-		return nil, errAutoUpdateSuperseded
+		return nil, errCatalogCandidateSuperseded
 	}
 	return func() {
 		releaseSource()

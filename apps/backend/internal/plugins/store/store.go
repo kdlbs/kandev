@@ -53,6 +53,9 @@ type Record struct {
 	Signed                 bool   `yaml:"signed" json:"signed"`
 	PackageSHA256          string `yaml:"package_sha256,omitempty" json:"package_sha256,omitempty"`
 	ChecksumsSHA256        string `yaml:"checksums_sha256,omitempty" json:"-"`
+	NativeRevision         string `yaml:"native_revision,omitempty" json:"-"`
+	NativeOperatorApproved bool   `yaml:"native_operator_approved,omitempty" json:"-"`
+	Quarantined            bool   `yaml:"-" json:"quarantined,omitempty"`
 	// AutoUpdate is the operator's per-plugin auto-update override. It is a
 	// tri-state: nil means "inherit the instance-wide default"
 	// (Service.AutoUpdateDefault), true forces auto-update on for this plugin,

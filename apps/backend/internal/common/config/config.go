@@ -3,6 +3,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/url"
@@ -484,6 +485,9 @@ type AuthConfig struct {
 	// CanonicalOrigin is the operator-configured HTTPS origin for browser SSO.
 	CanonicalOrigin string `mapstructure:"canonicalOrigin"`
 
+	// NativePluginApprovals pins exact archive bytes for operator-only startup.
+	NativePluginApprovals []string `mapstructure:"nativePluginApprovals"`
+
 	// SessionTTLHours is the sliding lifetime of a browser session. A session
 	// is extended whenever it is used with less than TTL-24h remaining.
 	SessionTTLHours int `mapstructure:"sessionTTLHours"`
@@ -823,6 +827,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.sessionTTLHours", 720) // 30 days, sliding
 	v.SetDefault("auth.cookieName", "")
 	v.SetDefault("auth.canonicalOrigin", "")
+	v.SetDefault("auth.nativePluginApprovals", []string{})
 
 	// Office defaults
 	v.SetDefault("office.jwtSigningKey", "")
@@ -1077,11 +1082,26 @@ func validate(cfg *Config) error {
 			errs = append(errs, "auth.canonicalOrigin "+err.Error())
 		}
 	}
+	if err := validateNativePluginApprovals(cfg.Auth.NativePluginApprovals); err != nil {
+		errs = append(errs, err.Error())
+	}
 
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 
+	return nil
+}
+
+func validateNativePluginApprovals(digests []string) error {
+	for _, digest := range digests {
+		if len(digest) != 64 || strings.ToLower(digest) != digest {
+			return fmt.Errorf("auth.nativePluginApprovals requires lowercase SHA-256 digests")
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			return fmt.Errorf("auth.nativePluginApprovals requires lowercase SHA-256 digests")
+		}
+	}
 	return nil
 }
 

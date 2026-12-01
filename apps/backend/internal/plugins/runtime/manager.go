@@ -24,6 +24,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
@@ -177,7 +178,25 @@ func (m *Manager) Start(ctx context.Context, rec *store.Record, hostFactory func
 	if err != nil {
 		return err
 	}
+	if rec.NativeRevision != "" {
+		spawnFn = verifyNativeBeforeSpawn(rec, spawnFn)
+	}
 	return m.startProcess(rec.ID, spawnFn)
+}
+
+func verifyNativeBeforeSpawn(rec *store.Record, spawn func() (spawnedProcess, error)) func() (spawnedProcess, error) {
+	path, checksums := rec.InstallPath, rec.ChecksumsSHA256
+	id, version := rec.ID, rec.Version
+	return func() (spawnedProcess, error) {
+		m, err := pkgtar.VerifyResident(path, checksums)
+		if err != nil {
+			return nil, fmt.Errorf("plugins/runtime: verify admitted package: %w", err)
+		}
+		if m.ID != id || m.Version != version {
+			return nil, fmt.Errorf("plugins/runtime: admitted package identity changed")
+		}
+		return spawn()
+	}
 }
 
 // startProcess serializes start-up for a single plugin id and performs the

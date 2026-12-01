@@ -104,6 +104,11 @@ func ProvideWithStoreErrors(cfg *config.Config, dbPool *db.Pool, secrets SecretV
 
 	svc := NewService(pluginStore, registry, eventBus, log)
 	svc.authEnabled, svc.organizationsEnabled = cfg.Features.Auth, cfg.Features.MultiTenancy
+	svc.nativeStartupApprovals = cfg.Auth.NativePluginApprovals
+	if err := svc.SetPluginsDir(dir); err != nil {
+		warnProvider(log, "Plugins conversation binding key initialization failed; continuing with degraded conversation capabilities", err)
+	}
+	svc.reconcileNativeStartup()
 	if cfg.Features.Canvases {
 		svc.subscribeWebAppEvents()
 	}
@@ -122,9 +127,6 @@ func ProvideWithStoreErrors(cfg *config.Config, dbPool *db.Pool, secrets SecretV
 
 	configureWebAppStorage(cfg, svc, instanceStore, instanceState, log)
 	svc.SetSecrets(secrets)
-	if err := svc.SetPluginsDir(dir); err != nil {
-		warnProvider(log, "Plugins conversation binding key initialization failed; continuing with degraded conversation capabilities", err)
-	}
 
 	seedMarketplace(svc, sourceStore, storeErrors, log)
 	if settingsStore != nil {

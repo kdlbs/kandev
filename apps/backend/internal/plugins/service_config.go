@@ -35,6 +35,9 @@ func (s *Service) UpdateConfig(ctx context.Context, id string, config map[string
 	if err != nil {
 		return err
 	}
+	if rec.Quarantined {
+		return ErrNativeApprovalRequired
+	}
 	existing, err := s.store.GetConfig(id)
 	if err != nil {
 		return err
@@ -266,6 +269,9 @@ func (s *Service) GetMaskedConfig(id string) (map[string]any, error) {
 	rec, err := s.Get(id)
 	if err != nil {
 		return nil, err
+	}
+	if rec.Quarantined {
+		return nil, ErrNativeApprovalRequired
 	}
 	config, err := s.store.GetConfig(id)
 	if err != nil {

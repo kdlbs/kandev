@@ -102,6 +102,9 @@ type Service struct {
 	agentToolInstallMu sync.Mutex
 	autoUpdateMu       sync.Mutex
 
+	// Optional fixture barrier at the validated candidate/publication boundary.
+	afterCatalogCandidateValidated func(context.Context)
+
 	// extractingMu guards extractingPaths and, crucially, is held across the
 	// pkgtar extraction that registers into it: a version directory must never
 	// be observable on disk before it is marked in flight, or a concurrent
@@ -224,6 +227,7 @@ type Service struct {
 	// accessors treat a nil store as "default off, no overrides possible".
 	settings                          *settingsStore
 	authEnabled, organizationsEnabled bool
+	nativeStartupApprovals            []string
 
 	reservedReferenceSources       map[string]struct{}
 	reservedReferenceProviderKinds map[string]struct{}
