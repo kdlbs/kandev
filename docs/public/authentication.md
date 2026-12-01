@@ -70,6 +70,32 @@ External MCP clients (Claude Code, Cursor connecting to `/mcp`) must be configur
 
 With authentication enabled, user-facing Office API routes accept the same PAT bearer header. Office applies the authenticated user's workspace permissions; if both a PAT and a valid session cookie are sent, the session cookie takes precedence. With authentication disabled, Office treats a PAT-shaped bearer as if no bearer was sent. Office runtime routes require an agent JWT.
 
+## Upgrading across the SSO session cutover
+
+Stop old Kandev processes before upgrading. Keep a verified backup of the
+configured database and plugin state outside automatic backup rotation.
+Record the database target, backup digest, and old binary version. The first
+startup on the new version invalidates browser sessions without ownership
+records; personal access tokens and account links are retained.
+
+The backend logs `sso_cutover=committed` before continuing startup. This is
+not a readiness signal. If startup fails, use the read-only diagnostic
+`scripts/sso-cutover-status` from the matching Kandev source checkout:
+
+- SQLite: `scripts/sso-cutover-status sqlite "$database_path" "$recorded_canonical_path"`
+  uses `sqlite3` and `jq` to verify the file and inspect the marker on one connection.
+- PostgreSQL: verify the configured server independently. Use the same
+  application connection settings, including `PGOPTIONS`. Record
+  `current_database()`, `session_user`, `current_user`, and `current_schema()`
+  from a read-only connection before upgrading. To inspect the marker, run
+  `scripts/sso-cutover-status postgres --server-target-verified "$database" "$login" "$role" "$schema"`.
+
+The result is `committed`, `not_committed`, or `unknown` (exit 2). A failed
+startup does not prove that the migration rolled back. If it committed,
+retry with the new binary. To downgrade, stop all writers and restore the
+identified pre-upgrade database and plugin snapshot before starting the old
+binary. Do not mix writers from both versions.
+
 ## When credential storage is unavailable
 
 Kandev distinguishes a rejected credential from a verification dependency it cannot read. A missing, malformed, expired, or revoked session or token still returns `401` on a protected route, with `WWW-Authenticate: Bearer`. A database read failure for the credential, account, or organization returns instead:

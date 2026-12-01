@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Compare the live read-only target with identity recorded before the upgrade.
+# Exit 2 if the target or result cannot be established; never infer absence.
+sqlite_status() {
+  [[ $# == 2 && $2 == /* ]] || return 2
+  local actual result
+  actual=$(realpath -e -- "$1") || return 2
+  [[ -f $actual ]] || return 2
+  result=$(sqlite3 -batch -bail -json -readonly "$actual" <<'SQL'
+PRAGMA database_list;
+SELECT EXISTS (
+  SELECT 1 FROM main.sqlite_schema WHERE type = 'table' AND name = 'auth_sso_v2_cutover_completed'
+) AS marker;
+SQL
+  ) || return 2
+  jq -ers --arg expected "$2" '
+    if length != 2 or (.[0] | map(select(.name == "main" and .file == $expected)) | length) != 1 then "unknown"
+    elif .[1] == [{"marker":1}] then "committed"
+    elif .[1] == [{"marker":0}] then "not_committed"
+    else "unknown" end
+  ' <<< "$result"
+}
+
+postgres_status() {
+  [[ $# == 5 && $1 == --server-target-verified && -n $2 && -n $3 && -n $4 && -n $5 ]] || return 2
+  [[ -n ${PGHOST:-}${PGHOSTADDR:-}${PGSERVICE:-} ]] || return 2
+  psql -X -w -qAt -v ON_ERROR_STOP=1 \
+    --set="auth_database=$2" --set="auth_user=$3" --set="auth_role=$4" --set="auth_schema=$5" <<'SQL'
+BEGIN READ ONLY;
+SELECT CASE
+  WHEN current_database()::text IS DISTINCT FROM :'auth_database'
+    OR session_user::text IS DISTINCT FROM :'auth_user'
+    OR current_user::text IS DISTINCT FROM :'auth_role'
+    OR current_schema()::text IS DISTINCT FROM :'auth_schema'
+  THEN 'unknown'
+  WHEN EXISTS (
+    SELECT 1 FROM pg_catalog.pg_tables
+    WHERE schemaname = :'auth_schema' AND tablename = 'auth_sso_v2_cutover_completed'
+  ) THEN 'committed'
+  ELSE 'not_committed'
+END;
+ROLLBACK;
+SQL
+}
+
+status=unknown
+case ${1:-} in
+  sqlite) status=$(sqlite_status "${@:2}" 2>/dev/null) || status=unknown ;;
+  postgres) status=$(postgres_status "${@:2}" 2>/dev/null) || status=unknown ;;
+esac
+case $status in
+  committed|not_committed) printf '%s\n' "$status" ;;
+  *) printf 'unknown\n'; exit 2 ;;
+esac

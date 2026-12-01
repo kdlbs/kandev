@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 // provideAuthService wires the opt-in authentication service. Whether auth is
@@ -36,6 +38,14 @@ func provideAuthService(
 	repos *Repositories,
 	log *logger.Logger,
 ) (*auth.Service, error) {
+	if repos.Auth == nil {
+		return nil, errors.New("auth: cutover requires the application auth store")
+	}
+	if err := repos.Auth.CommitSSOV2Cutover(ctx, userstore.DefaultUserID); err != nil {
+		return nil, fmt.Errorf("auth SSO cutover: %w", err)
+	}
+	log.Info("sso_cutover=committed")
+
 	backfills := []auth.BackfillFunc{
 		// Pre-auth workspaces (owner_id='') become the admin's at setup.
 		sqliterepo.ClaimUnownedWorkspacesInTx,
