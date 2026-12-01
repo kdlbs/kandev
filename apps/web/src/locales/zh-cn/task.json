@@ -3237,6 +3237,7 @@
   "copilotInterruptionClarification": "待处理的问题已中断。您可以继续此对话。",
   "copilotInterruptionTool": "工具调用已中断。重试前请检查其影响。",
   "copilotInterruptionDetails": "详细信息",
+  "copilotManagedPluginsWarning": "Copilot 无法刷新组织的插件。将继续使用当前设置。",
   "copilotInterruptionHideDetails": "隐藏详细信息",
   "contextCompactionActive": "正在压缩上下文",
   "contextCompactionUnconfirmed": "压缩状态未确认",
@@ -3465,5 +3466,6 @@
   "workspaceMoveErrorUnavailable": "任务或目标不可用。",
   "workspaceMoveErrorInvalid": "移动请求未被接受。",
   "workspaceMoveRestoreUnverifiable": "无法在此浏览器中检查页面重新加载前的移动。这并不表示移动失败；请查看任务的当前位置。",
-  "workspaceMoveStorageUnavailable": "此标签页无法保存移动记录，因此此处已停用移动。请允许网站数据或为此网站释放存储空间，然后重新加载页面。"
+  "workspaceMoveStorageUnavailable": "此标签页无法保存移动记录，因此此处已停用移动。请允许网站数据或为此网站释放存储空间，然后重新加载页面。",
+  "repositorySelectionInsecureHTTP": "此插件仓库需要 HTTPS。要允许使用，请在设置 > 插件中为此插件启用不安全 HTTP。"
 }

@@ -701,7 +701,7 @@ func initPluginsWiring(
 		// build passes "dev", which the service treats as "don't enforce".
 		pluginsSvc.SetKandevVersion(version)
 		taskSvc.SetExecutorProviderCatalog(pluginsSvc)
-		pluginsSvc.SetDataSources(taskSvc, taskSvc, workflowSvc, agentSettingsController, analyticsservice.New(repos.Analytics), taskSvc, taskSvc, pluginsTaskWriterAdapter{svc: taskSvc})
+		pluginsSvc.SetDataSources(taskSvc, taskSvc, workflowSvc, agentSettingsController, analyticsservice.New(repos.Analytics), taskSvc, taskSvc, pluginsTaskWriterAdapter{svc: taskSvc, allowsInsecureHTTPFor: pluginsSvc.AllowsInsecureHTTPForProvider})
 		pluginsSvc.SetWorkspaceAdminWriter(pluginsWorkspaceAdminAdapter{tasks: taskSvc, workflows: workflowSvc, agents: agentSettingsController})
 		// Wire the managed agent conversation service for the agent_conversation
 		// Host capability. Wired here (not at boot time in main.go) because the
@@ -720,6 +720,7 @@ func initPluginsWiring(
 			pluginsSvc.SetTaskPRSource(githubSvc)
 		}
 		taskSvc.SetRepositorySelectionResolver(pluginRepositorySelectionResolver{inspector: pluginsSvc})
+		taskSvc.SetPluginInsecureHTTPPolicy(pluginsSvc.AllowsInsecureHTTPForProvider)
 	}
 	return pluginsSvc, pluginsCleanup, agentConversationsSvc, nil
 }
@@ -838,6 +839,7 @@ func initGitCredentialAndRemoteWiring(
 	gitCredentialBroker := newGitCredentialBroker(githubSvc, pluginsSvc, repos.Task, repos.gitCredentialReissueSigner)
 	if pluginsSvc != nil {
 		pluginsSvc.SetGitCredentialLeaseRevoker(gitCredentialBroker.RevokeProvider)
+		pluginsSvc.SetGitCredentialLeaseSchemeRevoker(gitCredentialBroker.RevokeProviderScheme)
 	}
 	if githubSvc != nil {
 		githubSvc.SetCredentialBroker(github.NewCredentialBrokerFromBroker(gitCredentialBroker))
@@ -1083,6 +1085,13 @@ type githubBrokerScopeAuthorizer struct {
 			context.Context, string, string, string, string, string, string, string,
 		) error
 	}
+	// pluginInsecureHTTPPolicy is the live plugin-service authority used to
+	// resolve a plugin repository's exact scheme. nil means HTTPS-only.
+	pluginInsecureHTTPPolicy func(string) bool
+}
+
+func (a *githubBrokerScopeAuthorizer) allowsInsecureHTTPForProvider(providerID string) bool {
+	return a != nil && a.pluginInsecureHTTPPolicy != nil && a.pluginInsecureHTTPPolicy(providerID)
 }
 
 func (a *githubBrokerScopeAuthorizer) AuthorizeGitHubRepository(
@@ -1892,7 +1901,8 @@ type pluginTaskWriteService interface {
 }
 
 type pluginsTaskWriterAdapter struct {
-	svc pluginTaskWriteService
+	svc                   pluginTaskWriteService
+	allowsInsecureHTTPFor func(string) bool
 }
 
 func (a pluginsTaskWriterAdapter) CreateTask(ctx context.Context, in plugins.TaskCreateInput) (*taskmodels.Task, error) {
@@ -1941,7 +1951,7 @@ func (a pluginsTaskWriterAdapter) createTask(ctx context.Context, in plugins.Tas
 	if err != nil {
 		return nil, false, err
 	}
-	repositories, err := pluginTaskRepositoryInputs(in.Repositories)
+	repositories, err := pluginTaskRepositoryInputs(in.Repositories, a.allowsInsecureHTTPFor)
 	if err != nil {
 		return nil, false, err
 	}
@@ -2017,13 +2027,15 @@ func pluginTaskMetadata(in plugins.TaskCreateInput) (map[string]interface{}, err
 	return metadata, nil
 }
 
-func pluginTaskRepositoryInputs(repositories []pluginsdk.PluginTaskRepository) ([]taskservice.TaskRepositoryInput, error) {
+func pluginTaskRepositoryInputs(
+	repositories []pluginsdk.PluginTaskRepository, allowsInsecureHTTPFor func(string) bool,
+) ([]taskservice.TaskRepositoryInput, error) {
 	if len(repositories) == 0 {
 		return nil, nil
 	}
 	inputs := make([]taskservice.TaskRepositoryInput, len(repositories))
 	for index, repository := range repositories {
-		input, err := pluginTaskRepositoryInput(repository)
+		input, err := pluginTaskRepositoryInput(repository, allowsInsecureHTTPFor)
 		if err != nil {
 			return nil, err
 		}
@@ -2032,7 +2044,9 @@ func pluginTaskRepositoryInputs(repositories []pluginsdk.PluginTaskRepository) (
 	return inputs, nil
 }
 
-func pluginTaskRepositoryInput(repository pluginsdk.PluginTaskRepository) (taskservice.TaskRepositoryInput, error) {
+func pluginTaskRepositoryInput(
+	repository pluginsdk.PluginTaskRepository, allowsInsecureHTTPFor func(string) bool,
+) (taskservice.TaskRepositoryInput, error) {
 	if repository.Remote == nil {
 		return taskservice.TaskRepositoryInput{
 			RepositoryID:   repository.RepositoryID,
@@ -2042,7 +2056,8 @@ func pluginTaskRepositoryInput(repository pluginsdk.PluginTaskRepository) (tasks
 		}, nil
 	}
 	remote := repository.Remote
-	if err := repoclone.ValidateHTTPSCloneOrigin(remote.CloneURL, remote.ProviderHost); err != nil {
+	allowInsecureHTTP := allowsInsecureHTTPFor != nil && allowsInsecureHTTPFor(remote.ProviderID)
+	if err := repoclone.ValidateCloneOrigin(remote.CloneURL, remote.ProviderHost, allowInsecureHTTP); err != nil {
 		return taskservice.TaskRepositoryInput{}, fmt.Errorf("plugin repository descriptor: %w", err)
 	}
 	return taskservice.TaskRepositoryInput{

@@ -113,7 +113,7 @@ func (r *Repository) UpdateRunRuntimeSnapshot(
 	return err
 }
 
-// SetRunSessionID persists the session id a launch produced. A no-op
+// SetRunSessionID persists the prepared task session for a claimed run. A no-op
 // when sessionID is empty — the caller counts that as a without-session
 // launch rather than clobbering whatever the column already held.
 // Guarded to status = 'claimed' so a launch that loses a race against a
@@ -596,6 +596,28 @@ func (r *Repository) GetClaimedRunByTaskAndAgent(
 		ORDER BY claimed_at DESC
 		LIMIT 1
 	`, taskIDExpr)), agentProfileID, taskID).StructScan(&req)
+	if err != nil {
+		return nil, err
+	}
+	return &req, nil
+}
+
+// GetClaimedRunByTaskAndSession resolves a launch by the prepared task
+// session. The execution profile on a session can differ from the Office
+// agent profile, so session identity is the stable correlation for parks.
+func (r *Repository) GetClaimedRunByTaskAndSession(
+	ctx context.Context, taskID, sessionID string,
+) (*runmodels.Run, error) {
+	taskIDExpr := dialect.JSONExtract(r.ro.DriverName(), "payload", "task_id")
+	var req runmodels.Run
+	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(fmt.Sprintf(`
+		SELECT * FROM runs
+		WHERE status = 'claimed'
+		  AND %s = ?
+		  AND session_id = ?
+		ORDER BY claimed_at DESC
+		LIMIT 1
+	`, taskIDExpr)), taskID, sessionID).StructScan(&req)
 	if err != nil {
 		return nil, err
 	}

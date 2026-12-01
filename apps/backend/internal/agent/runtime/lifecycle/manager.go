@@ -293,6 +293,9 @@ type Manager struct {
 	// secretStore encrypts/decrypts runtime auth tokens (e.g., agentctl handshake tokens).
 	// Used to persist tokens across backend restarts for remote executor recovery.
 	secretStore secrets.SecretStore
+	// secretRuntimeResolver resolves workspace secret values with role and use
+	// policy enforcement. Nil preserves the store-level reveal behavior.
+	secretRuntimeResolver secrets.RuntimeResolver
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -1030,6 +1033,12 @@ func (m *Manager) SetPreparerRegistry(registry *PreparerRegistry) {
 func (m *Manager) SetSecretStore(store secrets.SecretStore) {
 	m.secretStore = store
 	m.wireKubernetesEnvironmentStore()
+}
+
+// SetSecretRuntimeResolver wires role-aware workspace secret resolution for
+// task environments. A nil resolver keeps the store-level reveal behavior.
+func (m *Manager) SetSecretRuntimeResolver(resolver secrets.RuntimeResolver) {
+	m.secretRuntimeResolver = resolver
 }
 
 // SetAgentProfileReader wires the reader the launch-prep SkillDeployer uses

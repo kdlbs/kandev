@@ -559,7 +559,7 @@ func (h *pluginHost) validatePluginTaskRepositories(repositories []pluginsdk.Plu
 		if repository.Remote == nil {
 			continue
 		}
-		if err := validateRemoteRepositoryDescriptor(repository.Remote); err != nil {
+		if err := validateRemoteRepositoryDescriptor(repository.Remote, h.service.AllowsInsecureHTTPForPlugin(h.pluginID)); err != nil {
 			return err
 		}
 		if !h.ownsRepositoryProvider(repository.Remote.ProviderID) {
@@ -569,12 +569,15 @@ func (h *pluginHost) validatePluginTaskRepositories(repositories []pluginsdk.Plu
 	return nil
 }
 
-func validateRemoteRepositoryDescriptor(descriptor *pluginsdk.RemoteRepositoryDescriptor) error {
+func validateRemoteRepositoryDescriptor(descriptor *pluginsdk.RemoteRepositoryDescriptor, allowInsecureHTTP bool) error {
 	if descriptor.ProviderID == "" || descriptor.ProviderHost == "" || descriptor.OwnerOrProject == "" ||
 		descriptor.ProviderRepositoryID == "" || descriptor.Name == "" || descriptor.CloneURL == "" {
 		return invalidArgument("remote repository descriptor is incomplete")
 	}
-	if err := repoclone.ValidateHTTPSCloneOrigin(descriptor.CloneURL, descriptor.ProviderHost); err != nil {
+	if err := repoclone.ValidateCloneOrigin(descriptor.CloneURL, descriptor.ProviderHost, allowInsecureHTTP); err != nil {
+		if errors.Is(err, repoclone.ErrInsecureHTTPDisallowed) {
+			return invalidArgument("remote repository clone_url requires HTTPS unless insecure HTTP is enabled for this plugin")
+		}
 		return invalidArgument("remote repository clone_url must match its credential-free HTTPS provider origin")
 	}
 	return nil

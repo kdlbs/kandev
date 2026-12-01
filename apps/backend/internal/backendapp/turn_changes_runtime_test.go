@@ -81,3 +81,14 @@ func TestRuntimeTurnChangeSummaryProcessing(t *testing.T) {
 		})
 	}
 }
+
+func TestRuntimeTurnChangeSummaryPublisherUsesStoredSummaryPublisher(t *testing.T) {
+	publisher := &runtimeSummaryPublisher{}
+	handler := &runtimeTurnChangeCaptureHandler{publisher: publisher}
+	terminal := agentruntime.TurnChangeTerminal{TurnChangeAdmission: agentruntime.TurnChangeAdmission{
+		TaskID: "task", SessionID: "session", TurnID: "turn",
+	}}
+
+	require.NoError(t, handler.PublishTurnChangeSummary(context.Background(), terminal))
+	require.Equal(t, []string{changes.ChangeSetIDForTurn("turn")}, publisher.ids)
+}

@@ -203,7 +203,21 @@ func (a *Adapter) handleACPUpdate(
 	isLoading := a.isLoadingSession
 	startupWarningOwned := !a.closed &&
 		((isLoading && a.loadingSessionID == sessionID) || (!isLoading && a.sessionID == sessionID))
+	liveSessionOwned := !a.closed && !isLoading && a.sessionID == sessionID
 	a.mu.Unlock()
+	if liveSessionOwned {
+		if warning, ok := copilotManagedPluginsWarningEvent(a.agentID, sessionID, n.Update); ok {
+			rawData, _ := json.Marshal(n)
+			if len(rawData) > 0 {
+				shared.LogRawEvent(shared.ProtocolACP, a.agentID, sessionID, "session_notification", rawData)
+			}
+			shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, warning)
+			shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
+				warning.Type, rawData, warning)
+			a.sendUpdate(*warning)
+			return
+		}
+	}
 	suppressed := a.dialect.suppresses(n)
 	var copilotNotice string
 	if !suppressed {

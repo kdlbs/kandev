@@ -86,6 +86,12 @@ func checkoutOptionsValidationScript(options *models.RepositoryCheckoutOptions) 
 	return strings.Join(lines, "\n") + "\n"
 }
 
+func isCredentialUseHTTPPathKey(key string) bool {
+	normalized := strings.ToLower(key)
+	return (strings.HasPrefix(normalized, "credential.https://") ||
+		strings.HasPrefix(normalized, "credential.http://")) && strings.HasSuffix(normalized, ".usehttppath")
+}
+
 // checkoutCredentialEnvironment excludes profile controls from host Git commands.
 func checkoutCredentialEnvironment(env map[string]string) map[string]string {
 	result := make(map[string]string)
@@ -100,7 +106,7 @@ func checkoutCredentialEnvironment(env map[string]string) map[string]string {
 			return true
 		}
 		return (entry.Key == globalCredentialUseHTTPPathKey ||
-			strings.HasPrefix(entry.Key, "credential.https://") && strings.HasSuffix(entry.Key, ".useHttpPath")) &&
+			isCredentialUseHTTPPathKey(entry.Key)) &&
 			entry.Value == boolStringTrue
 	})
 	if err == nil {
