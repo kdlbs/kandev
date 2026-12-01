@@ -17,84 +17,37 @@ system_design:
 
 # Show exact-task live activity and review status
 
-## Scope and acceptance
+- Show Live for a running session on the task itself.
+- Show In review for a review task without running work.
+- Check initial load and start, wait, and stop transitions in place.
 
-- Both surfaces show Live from actual activity scoped to the task. An idle
-  parent stays quiet when an agent works on a child.
-- An inactive Review task shows the localized In review badge. Live occupies
-  the badge position while a reviewer or developer is running on that task.
-- The badge appears for an already running session after a cold load and
-  follows start, wait, and stop transitions. The phone retains readable text.
-
-The task workflow, board, agent sidebar, and scheduling/Routine behavior are
-outside this work order.
+This work affects the list and advanced header. Scheduling and workflow
+transitions are outside its scope.
 
 ## ASCII UI preview
 
-UI-01: Office Tasks list and advanced task header
-
-Before, the list could report activity from workflow status alone:
-
-```text
-KAN-9   Project Lead - WildStar           Live
-KAN-29  Package and playtest both jobs    Ready
-```
-
-Proposed examples with no active sessions:
+UI-01: [Office task list](plan.md#ascii-ui-preview), with the same badge on phones
+and in the advanced task header.
 
 ```text
-KAN-9   Project Lead - WildStar
-KAN-29  Package and playtest both jobs    In review
+Idle milestone                                    -
+Review task with no running session               In review
+Review task with a running session                 Live
 ```
 
-When a session starts on KAN-29:
+## Verification
 
-```text
-KAN-9   Project Lead - WildStar
-KAN-29  Package and playtest both jobs    Live
-```
-
-The phone uses the same inline status treatment with a shorter visible title.
-The same badge appears in the advanced header. This view covers
-AC-OFFICE-TASKS-001.10 through AC-OFFICE-TASKS-001.12.
-
-See [the plan](plan.md#ascii-ui-preview) for the combined view.
-
-## Files and verification
-
-- Seed running evidence in the existing Office task-list response in
-  `apps/backend/internal/office/dashboard/handler.go` using the task summary
-  reader and the existing DTO.
-- Consume the revision-aware overview and session state in
-  `apps/web/app/office/tasks/task-row.tsx` and
-  `apps/web/app/office/tasks/[id]/task-advanced-mode.tsx`.
-- Update `apps/web/app/office/components/execution-indicator.tsx` and the
-  existing focused tests. Seed sessions through the Office test harness to
-  prove list activity before navigation and over the existing WebSocket.
-- Add a rendered check covering the phone list route.
-
-Run these from the stated directories after implementation.
+The Office dashboard handler batches the existing summaries for list and search.
+The shared execution badge uses the same task activity as the row spinner.
 
 ```sh
 # apps/backend
 go test -tags fts5 ./internal/office/dashboard ./internal/task/statussummary
 
-# apps/web
+# apps/web, with the E2E harness built
 pnpm exec vitest run app/office/components/execution-indicator.test.tsx "app/office/tasks/[id]/task-advanced-mode.test.tsx"
-
-# Repository root, full E2E build and suite
-make test-e2e
+pnpm exec playwright test task-activity-badges.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=chromium --project=mobile-chrome
 ```
 
-Targeted browser specs from `apps/web` with the harness built:
-
-```sh
-pnpm exec playwright test tests/office/task-activity-badges.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=chromium
-pnpm exec playwright test tests/office/mobile-task-activity-badges.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=mobile-chrome
-```
-
-## Results
-
-The dashboard and task summary Go packages passed. All five focused Vitest
-tests passed. The desktop and phone Playwright cases passed on the native
-Windows backend and fresh test bundle. The full make test-e2e suite was not run.
+Go tests, five Vitest cases, and two browser cases passed on Windows. The
+full make test-e2e suite was not run.

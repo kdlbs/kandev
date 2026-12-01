@@ -10,42 +10,20 @@ legacy_specs: []
 
 # Accurate Office task badges
 
-Use one PR for the related workflow wording and runtime indicator changes.
-The status color and the task's workflow remain usable when the activity badge
-is absent. The change applies to the Office task list and advanced task header.
-
-[Work order 01](task-01-show-task-activity.md) covers the existing activity
-projection, the shared badge, and the regression tests. First verify the
-initial list response, then verify the start and stop transitions in place.
-The risk is displaying stale or missing activity after a cold load or
-reconnect. Use the existing revision-aware task read and event path and
-exercise a task that was already running before navigation.
+[Work order 01](task-01-show-task-activity.md) connects the existing
+task activity projection to the list and advanced header and verifies
+initial load and live updates.
 
 ## ASCII UI preview
 
-UI-01: Office Tasks list and advanced task header
-
-Before, the list could report activity from workflow status alone:
+UI-01: Office task list
 
 ```text
-KAN-9   Project Lead - WildStar           Live
-KAN-29  Package and playtest both jobs    Ready
+                                                 Before      After
+Idle milestone marked In progress                Live        -
+Review task with no active sessions              Ready       In review
+Review task with a running session               Ready       Live
 ```
 
-Proposed examples with no active sessions:
-
-```text
-KAN-9   Project Lead - WildStar
-KAN-29  Package and playtest both jobs    In review
-```
-
-When a session starts on KAN-29:
-
-```text
-KAN-9   Project Lead - WildStar
-KAN-29  Package and playtest both jobs    Live
-```
-
-The phone uses the same inline status treatment with a shorter visible title.
-The same badge appears in the advanced header. This view covers
-AC-OFFICE-TASKS-001.10 through AC-OFFICE-TASKS-001.12.
+The phone list truncates long titles and keeps the badge readable.
+The advanced header uses the same badge rules (AC-OFFICE-TASKS-001.10 through .12).

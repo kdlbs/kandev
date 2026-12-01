@@ -427,14 +427,13 @@ type WorkspaceSettings struct {
 	RequireApprovalForSkillChanges   bool   `json:"require_approval_for_skill_changes"`
 }
 
-// TaskStatusSummaryReader loads the canonical activity projection for a set of tasks.
-type TaskStatusSummaryReader interface {
+type taskStatusSummaryReader interface {
 	LoadTaskStatusSummaries(context.Context, []string) (map[string]*statussummary.TaskStatusSummary, error)
 }
 
 // DashboardService provides dashboard, inbox, activity, run, and task-search business logic.
 type DashboardService struct {
-	taskStatusSummaries   TaskStatusSummaryReader
+	taskStatusSummaries   taskStatusSummaryReader
 	repo                  Repository
 	logger                *logger.Logger
 	activity              shared.ActivityLogger
@@ -684,7 +683,7 @@ func (s *DashboardService) SetTaskDetacher(d TaskDetacher) {
 }
 
 // SetTaskStatusSummaryReader supplies the shared task activity projection for Office task lists.
-func (s *DashboardService) SetTaskStatusSummaryReader(reader TaskStatusSummaryReader) {
+func (s *DashboardService) SetTaskStatusSummaryReader(reader taskStatusSummaryReader) {
 	s.taskStatusSummaries = reader
 }
 

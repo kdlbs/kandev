@@ -67,7 +67,6 @@ export function selectOfficeProject(
   return selectOfficeProjects(state).find((project) => project.id === projectId);
 }
 
-/** The workflow column and the assigned agent's activity on other tasks carry no running evidence. */
 export function selectOfficeTaskIsRunning(
   state: AppState,
   task: Pick<OfficeTask, "id" | "workspaceId" | "statusSummary">,

@@ -344,8 +344,6 @@ type RunSkillDTO struct {
 
 // TaskSearchResultDTO represents a single task in search results.
 type TaskSearchResultDTO struct {
-	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
-
 	ID                     string `json:"id"`
 	WorkspaceID            string `json:"workspaceId"`
 	Identifier             string `json:"identifier"`
@@ -359,6 +357,8 @@ type TaskSearchResultDTO struct {
 	Labels                 string `json:"labels,omitempty"`
 	CreatedAt              string `json:"createdAt"`
 	UpdatedAt              string `json:"updatedAt"`
+
+	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
 }
 
 // TaskSearchResponse wraps search results.
@@ -374,8 +374,6 @@ type LabelDTO struct {
 
 // TaskDTO represents an office task for the frontend.
 type TaskDTO struct {
-	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
-
 	ID                     string         `json:"id"`
 	WorkspaceID            string         `json:"workspaceId"`
 	Identifier             string         `json:"identifier"`
@@ -408,6 +406,8 @@ type TaskDTO struct {
 	// The Office Tasks UI hides these by default and surfaces a small
 	// "System" badge when the dev toggle reveals them.
 	IsSystem bool `json:"isSystem,omitempty"`
+
+	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
 }
 
 // TaskListResponse wraps a list of tasks.

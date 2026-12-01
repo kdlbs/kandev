@@ -344,7 +344,7 @@ func (h *Handler) searchTasks(c *gin.Context) {
 		return
 	}
 
-	summaries := h.taskStatusSummaries(c.Request.Context(), results)
+	summaries := h.taskStatusSummaries(c.Request.Context(), taskRowIDs(results))
 	tasks := make([]*TaskSearchResultDTO, len(results))
 	for i, r := range results {
 		tasks[i] = &TaskSearchResultDTO{
@@ -477,15 +477,12 @@ func (h *Handler) listTasksFiltered(c *gin.Context, wsID string) {
 
 // taskListDTOs combines task rows with their batched list projections.
 func (h *Handler) taskListDTOs(ctx context.Context, tasks []*sqlite.TaskRow) []*TaskDTO {
-	labelMap := map[string][]*sqlite.Label{}
-	if h.labels != nil && len(tasks) > 0 {
-		taskIDs := make([]string, len(tasks))
-		for i, t := range tasks {
-			taskIDs[i] = t.ID
-		}
-		labelMap, _ = h.labels.ListLabelsForTasks(ctx, taskIDs)
+	ids := taskRowIDs(tasks)
+	var labelMap map[string][]*sqlite.Label
+	if h.labels != nil && len(ids) > 0 {
+		labelMap, _ = h.labels.ListLabelsForTasks(ctx, ids)
 	}
-	summaries := h.taskStatusSummaries(ctx, tasks)
+	summaries := h.taskStatusSummaries(ctx, ids)
 	dtos := make([]*TaskDTO, len(tasks))
 	for i, t := range tasks {
 		dtos[i] = taskRowToDTO(t, labelMap[t.ID])
@@ -494,13 +491,17 @@ func (h *Handler) taskListDTOs(ctx context.Context, tasks []*sqlite.TaskRow) []*
 	return dtos
 }
 
-func (h *Handler) taskStatusSummaries(ctx context.Context, tasks []*sqlite.TaskRow) map[string]*statussummary.TaskStatusSummary {
-	if h.svc.taskStatusSummaries == nil || len(tasks) == 0 {
-		return nil
-	}
+func taskRowIDs(tasks []*sqlite.TaskRow) []string {
 	ids := make([]string, len(tasks))
 	for i, task := range tasks {
 		ids[i] = task.ID
+	}
+	return ids
+}
+
+func (h *Handler) taskStatusSummaries(ctx context.Context, ids []string) map[string]*statussummary.TaskStatusSummary {
+	if h.svc.taskStatusSummaries == nil || len(ids) == 0 {
+		return nil
 	}
 	summaries, err := h.svc.taskStatusSummaries.LoadTaskStatusSummaries(ctx, ids)
 	if err != nil {
