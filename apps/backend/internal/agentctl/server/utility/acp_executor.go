@@ -191,7 +191,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	var responseText strings.Builder
 	var mu sync.Mutex
 
-	updateHandler := func(n acp.SessionNotification) {
+	updateHandler := func(n acp.SessionNotification, _ int) {
 		updates.handle(n)
 		if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 			chunk := sanitizeInferenceChunk(n.Update.AgentMessageChunk.Content.Text.Text)
@@ -1214,7 +1214,9 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	client := acpclient.NewClient(
 		acpclient.WithLogger(e.logger),
 		acpclient.WithWorkspaceRoot(workDir),
-		acpclient.WithUpdateHandler(updates.handle),
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
+			updates.handle(n)
+		}),
 	)
 
 	conn := acpclient.NewClientSideConnectionWithLogger(

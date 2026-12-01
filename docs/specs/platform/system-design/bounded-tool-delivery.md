@@ -2,7 +2,7 @@
 status: draft
 system: platform
 created: 2026-10-22
-updated: 2026-10-27
+updated: 2026-12-01
 requirements:
   - REQ-PLATFORM-BOUNDED-TOOL-DATA-001
   - REQ-PLATFORM-BOUNDED-TOOL-DATA-002
@@ -58,6 +58,8 @@ Journal, producer, client, and replay code consume this contract. This repair ad
 | Backend dispatch queue | 4 MiB | Fits the complete live envelope |
 | Encoded replay response | 4 MiB | Includes base64 expansion, event envelopes, and stream metadata |
 | Prompt submission | 1 MiB | Independent of the larger event limit |
+| ACP inbound notification queue | 32 MiB encoded | SDK receive pauses reading; one larger message runs alone |
+| ACP adapter hand-off queue | 32 MiB encoded | Charged at SDK-reported encoded size until the worker finishes |
 | Shell stdout/stderr tails | 256 KiB each | Existing normalization and patch limits remain authoritative |
 
 The display allowance admits the observed search result intact.
@@ -85,7 +87,7 @@ The helper inventories known display fields using bounded byte, node, and depth 
 It reserves JSON escaping costs and counts duplicate carriers together.
 It copies only fitting data or a bounded preview.
 It does not marshal or clone the complete oversized source first.
-Provider decoding remains outside the additional-memory guarantee.
+Provider decoding is bounded by pre-preparation flow control, not by this helper.
 
 Serialize the bounded candidate once. Before sequencing, validate the complete event size with reserved delivery metadata.
 The journal independently checks the payload limit.
@@ -95,6 +97,34 @@ This permanent size error never enters the capacity wait or ACK loop.
 Preparation is immutable, deterministic, and idempotent.
 The existing generic policy keeps its 256-node and depth-16 bounds.
 Typed collections also use explicit bounded traversal. String copies preserve UTF-8 boundaries.
+
+## Pre-preparation flow control
+
+Preparation runs on the adapter worker, after two count-only queues.
+The SDK receive loop queues up to 131,072 raw notifications, and each line may reach 64 MiB.
+`enqueueACPUpdate` then queues up to 4,096 decoded `SessionNotification` values.
+When the worker or its consumer falls behind, large cumulative `rawOutput` trees accumulate there.
+Issue #5597 measured 15.9 GiB of sampled live heap under `SessionToolCallUpdate.UnmarshalJSON`.
+
+Bound both queues by encoded bytes and apply backpressure to the provider pipe.
+The forked SDK gains `WithMaxQueuedNotificationBytes`.
+`receive` charges `len(params)` before queueing a notification.
+It waits while the queue is non-empty and the charge would exceed the budget.
+`processNotifications` releases the charge after `handleInbound` returns.
+The receive loop stops reading at the bound; the count-overflow fail-fast path remains unchanged.
+A paused receiver resumes when its handler drains the queue.
+It has no external close path, so Kandev releases it by cancelling the adapter lifetime context,
+which unblocks the handler.
+
+The SDK also exposes `InboundMessageBytes(ctx)` to the notification handler.
+`acpclient.Client.SessionUpdate` passes that size to the adapter handler.
+The adapter acquires that weight, clamped to its budget, from a `semaphore.Weighted` before channel admission.
+The worker releases it after `handleACPUpdate` returns. `lifetimeCtx` cancels a waiting acquisition.
+Barrier, Cursor child, and Copilot native items carry no weight.
+
+A failed `TryAcquire` logs a warning at most once per minute per adapter.
+Blocking the SDK reader also delays responses that follow queued notifications; this preserves their existing order.
+Handlers on the notification path must not wait for an agent response.
 
 ## Category policies
 
@@ -201,8 +231,10 @@ Shared tests cover escaping, UTF-8, nulls, explicit empties, bounded work, immut
 Replay tests cover near-limit records, short pages, restart, duplicate receipt, and old-reader normalization.
 Shell tests preserve epochs, baselines, digests, supported tails, and write-volume bounds.
 Exact commands belong to the [work orders](../../../plans/resilient-agent-output-delivery/plan.md).
+Inbound flow control commands belong to the [inbound memory work orders](../../../plans/bounded-acp-inbound-memory/plan.md).
 
 ## Decisions
 
 The [all-tool boundary decision](../../../decisions/2026-10-27-all-tool-delivery-boundary.md) extends
 [the original generic decision](../../../decisions/2026-10-22-bounded-tool-display-data.md).
+The [inbound backpressure decision](../../../decisions/2026-12-01-acp-inbound-byte-backpressure.md) bounds memory before preparation.

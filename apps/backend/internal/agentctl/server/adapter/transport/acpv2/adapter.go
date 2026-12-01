@@ -70,7 +70,10 @@ func (a *Adapter) Connect(stdin io.Writer, stdout io.Reader) error {
 		SessionUpdate:     a.handleUpdate,
 		RequestPermission: a.requestPermission,
 		CreateElicitation: a.createElicitation,
-	}, stdin, stdout, acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity))
+	}, stdin, stdout,
+		acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity),
+		acp.WithMaxQueuedNotificationBytes(shared.ACPNotificationByteBudget),
+	)
 	return nil
 }
 
