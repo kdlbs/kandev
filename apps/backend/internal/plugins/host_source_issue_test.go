@@ -69,7 +69,7 @@ func newSourceIssueHostFixture(t *testing.T, providers []string, capabilities ma
 		t.Fatalf("grant: %v", err)
 	}
 	controller := &sourceIssueControllerFake{}
-	host := svc.hostForPlugin(record.ID).(*pluginHost)
+	host := svc.hostForPluginForProcess(record.ID).(*pluginHost)
 	host.commandStore = commandStore
 	host.sourceIssueController = controller
 	host.taskData = sourceIssueTaskData{task: &taskmodels.Task{

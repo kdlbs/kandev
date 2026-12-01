@@ -147,7 +147,7 @@ func (s *Service) activate(rec *store.Record) error {
 	if s.runtime != nil && !s.runtime.Running(rec.ID) {
 		ctx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 		defer cancel()
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
 				s.log.Warn("plugins: could not persist activation failure",
 					zap.String("plugin_id", rec.ID), zap.Error(setErr))
@@ -403,7 +403,7 @@ func (s *Service) StartActivePlugins(ctx context.Context) {
 			}
 			continue
 		}
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			s.log.Warn("plugins: failed to spawn active plugin at boot",
 				zap.String("plugin_id", rec.ID), zap.Error(err))
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {

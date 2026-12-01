@@ -396,8 +396,11 @@ func TestSourceIssueProviderGenerationChangesOnProcessReplacement(t *testing.T) 
 	svc.registry.Add(record)
 	first := svc.sourceIssueProviderGeneration(record)
 	_ = svc.hostForPlugin(record.ID)
-	second := svc.sourceIssueProviderGeneration(record)
-	if first == second {
+	if sameProcess := svc.sourceIssueProviderGeneration(record); sameProcess != first {
+		t.Fatalf("non-spawn Host build changed the generation: %q != %q", sameProcess, first)
+	}
+	_ = svc.hostForPluginForProcess(record.ID)
+	if replaced := svc.sourceIssueProviderGeneration(record); replaced == first {
 		t.Fatalf("process replacement did not change the generation: %q", first)
 	}
 }

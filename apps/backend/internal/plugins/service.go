@@ -921,17 +921,31 @@ func (s *Service) EventBus() bus.EventBus {
 // PluginRuntime.Start as the hostFactory; the runtime manager calls it
 // again on every restart, so a config/capability change takes effect on
 // the plugin's next spawn.
-func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
-	rec, err := s.Get(pluginID)
-	if err != nil {
-		rec = &store.Record{} // every capability check below denies; should not happen in practice
-	}
+// hostForPluginForProcess is the runtime.Start factory. Every spawn gets a new
+// process token so observations cannot survive a process replacement.
+func (s *Service) hostForPluginForProcess(pluginID string) pluginsdk.Host {
 	s.processTokensMu.Lock()
 	if s.processTokens == nil {
 		s.processTokens = make(map[string]string)
 	}
 	s.processTokens[pluginID] = uuid.NewString()
 	s.processTokensMu.Unlock()
+	return s.hostForPlugin(pluginID)
+}
+
+func (s *Service) clearProcessToken(pluginID string) {
+	s.processTokensMu.Lock()
+	delete(s.processTokens, pluginID)
+	s.processTokensMu.Unlock()
+}
+
+// hostForPlugin builds a Host for the current plugin process. It does not
+// rotate the process token; call hostForPluginForProcess from runtime.Start.
+func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
+	rec, err := s.Get(pluginID)
+	if err != nil {
+		rec = &store.Record{} // every capability check below denies; should not happen in practice
+	}
 	return &pluginHost{
 		service:                    s,
 		pluginID:                   pluginID,
