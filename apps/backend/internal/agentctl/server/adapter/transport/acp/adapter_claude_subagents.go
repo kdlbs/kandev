@@ -374,7 +374,7 @@ func (a *Adapter) claudeSubagentSettlementObservation(
 
 func claudeSubagentTitle(payload *streams.NormalizedPayload) string {
 	if payload == nil || payload.SubagentTask() == nil {
-		return "Subagent"
+		return ""
 	}
 	subagent := payload.SubagentTask()
 	for _, title := range []string{subagent.Description, subagent.Name, subagent.SubagentType} {
@@ -382,7 +382,7 @@ func claudeSubagentTitle(payload *streams.NormalizedPayload) string {
 			return title
 		}
 	}
-	return "Subagent"
+	return ""
 }
 
 func claudeSubagentSettlementIsCurrent(

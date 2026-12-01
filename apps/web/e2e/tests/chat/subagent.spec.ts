@@ -82,7 +82,6 @@ test.describe("Subagent card", () => {
     if (!sessionId) throw new Error("agent task did not return a session id");
     await waitForPersistedSubagentMetrics(apiClient, sessionId);
     await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
-    await expectNoBackgroundJobsChip(testPage);
 
     // The dedicated subagent card renders, not the generic tool_call row.
     // Assert exactly one so an accidental duplicate render fails the test
@@ -114,6 +113,7 @@ test.describe("Subagent card", () => {
     await expect(card.getByRole("status", { name: "Loading" })).toHaveCount(0);
     await expect(card.getByText("Working...")).toHaveCount(0);
     await expect(card.getByLabel("Completed")).toHaveCount(1);
+    await expectNoBackgroundJobsChip(testPage);
     await expect(card.locator('[data-testid="subagent-meta-duration"]')).toContainText("2.2s");
     await expect(card.locator('[data-testid="subagent-meta-tokens"]')).toContainText("9,987");
     await expect(card.locator('[data-testid="subagent-meta-tools"]')).toContainText("3 tools");

@@ -87,7 +87,7 @@ Three interacting defects cause this behavior:
     - `SessionID: sessionID`
     - `WorkID: record.toolCallID`
     - `Kind: streams.WorkloadKindSubagent`
-    - `Title: claudeSubagentTitle(record.payload)` (`Description` -> `Name` -> `SubagentType` -> `"Subagent"`)
+    - `Title: claudeSubagentTitle(record.payload)` (`Description` -> `Name` -> `SubagentType`; an empty result preserves the launch row title)
     - `State: streams.RunStateCompleted`
     - `ParentWorkID: a.toolCallParents[record.toolCallID]`
     - `SourceCallID: record.toolCallID`
@@ -149,11 +149,12 @@ Extend existing scenarios in `apps/web/e2e/tests/chat/subagent.spec.ts` (`chromi
 - `go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp/... ./internal/orchestrator/...` passed.
 - `bash scripts/lint-go-changed` on every changed Go file reported `0 issues`.
 - `(cd apps/web && pnpm run typecheck)` and `pnpm run lint` passed.
-- Desktop (`chromium`) and mobile (`mobile-chrome`) focused Playwright specs passed.
+- Desktop (`chromium`) and mobile (`mobile-chrome`) focused Playwright specs passed; physical-device validation was unavailable and remains an issue-closure gate.
+- Review remediation: terminal replays preserve the settled `finished_at` and existing title; the subagent settlement title omits the generic `Subagent` fallback.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
 
 ## Risks
 
-- **Handed-off async subagents:** If a user sends a second prompt while an async Claude subagent is still running, prompt 1 transfers ownership (`transferred = true`) and settles early while the subagent is still live, so prompt 1 intentionally does not settle it. Because ACP v1 emits no per-subagent completion frame without AIR `asyncTasks` or native JSONL pinning, that handed-off subagent remains `running` until verified owning-process exit (`AC-AGENTS-BACKGROUND-WORK-010.1`).
+- **Handed-off async subagents:** If a user sends a second prompt while an async Claude subagent is still running, prompt 1 transfers ownership (`transferred = true`) and leaves the subagent running while it is still live, so prompt 1 intentionally does not settle it. Because ACP v1 emits no per-subagent completion frame without AIR `asyncTasks` or native JSONL pinning, that handed-off subagent remains `running` until verified owning-process exit (`AC-AGENTS-BACKGROUND-WORK-010.1`).
 - **Pre-existing stale rows:** Sessions created before this fix retain their existing duplicate `running` rows until their owning agent process exits (`AC-AGENTS-BACKGROUND-WORK-010.1`); no database backfill is included.
 - **Test fixtures asserting `BackgroundWork.WorkID == agentID`:** Existing unit tests that directly call `SetBackgroundWorkIdentity` with a synthetic `agentID` remain unaffected; only `stampSubagentBackgroundWork` (Claude/mock normalizer path) changes to preserve `toolCallID`.

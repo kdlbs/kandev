@@ -96,6 +96,6 @@ Extended the desktop and mobile subagent specs with durable background-work asse
 - Added shared helpers that assert exactly one subagent row keyed by its launch tool call (`work_id === source_call_id`), `completed` state, a non-empty `finished_at`, and preservation of the same row across reload and resume.
 - Desktop `/e2e:subagent` now proves the foreground subagent persists one completed row with `finished_at` and no Background Jobs chip.
 - Desktop and mobile `/e2e:subagent-resume-setup` now assert the async subagent card is `Completed`, the projection holds one completed row with `finished_at`, the Background Jobs chip is absent, reload preserves the row, and `/e2e:subagent-resume` neither duplicates nor rewrites it.
-- Focused Playwright runs passed: `chromium` 3 tests and `mobile-chrome` 3 tests.
+- Focused Playwright runs passed: `chromium` 3 tests and `mobile-chrome` 3 tests; physical-device validation was unavailable and remains an issue-closure gate.
 - `(cd apps/web && pnpm run typecheck)` and `pnpm run lint` passed with zero errors.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
