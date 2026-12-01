@@ -15,6 +15,7 @@ import { t } from "@/lib/i18n";
 import { useFreshBranchConsent } from "@/components/task-create-dialog-fresh-branch-consent";
 import { queueTaskCreateLastUsedFromPayload } from "@/components/task-create-dialog-handlers";
 import { ApiError } from "@/lib/api/client";
+import { repositorySelectionErrorMessage } from "@/lib/repository-selection-errors";
 import { getTaskDependencyCycle } from "@/lib/api/domains/task-dependencies-api";
 import { isTaskDependencyUpdateFailure } from "@/hooks/domains/task/use-task-edit-dialog-dependencies";
 import { recordAgentProfileRecentUseBestEffort } from "@/lib/agent-profile-recent-use";
@@ -135,12 +136,6 @@ function resolveWorkspacePath(noRepository: boolean, workspacePath: string): str
   return workspacePath.trim() || undefined;
 }
 
-const REPOSITORY_SELECTION_ERROR_KEYS: Record<string, string> = {
-  repository_selection_invalid: "task:repositorySelectionInvalid",
-  repository_selection_not_found: "task:repositorySelectionNotFound",
-  repository_selection_unavailable: "task:repositorySelectionUnavailable",
-};
-
 /**
  * Wraps a rejected `task.runner` switch: the save issues no other call once
  * this throws, so `performTaskUpdate` never reaches `updateTask`.
@@ -206,8 +201,8 @@ export function taskSubmitErrorMessage(error: unknown): string {
     return t("task:runnerSwitchPartiallySaved");
   if (error instanceof LaunchAfterTaskUpdateError) return t("task:launchFailedAfterTaskSaved");
   if (error instanceof ApiError) {
-    const key = REPOSITORY_SELECTION_ERROR_KEYS[error.errorCode ?? ""];
-    if (key) return t(key);
+    const localized = repositorySelectionErrorMessage(error);
+    if (localized) return localized;
   }
   return error instanceof Error ? error.message : t(GENERIC_ERROR_KEY);
 }

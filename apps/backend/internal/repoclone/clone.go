@@ -61,11 +61,12 @@ type Config struct {
 
 // Cloner handles git clone and fetch operations.
 type Cloner struct {
-	config           Config
-	protocolResolver GitProtocolResolver
-	logger           *logger.Logger
-	credentials      GitCredentialProvider
-	repoMus          sync.Map
+	config               Config
+	protocolResolver     GitProtocolResolver
+	logger               *logger.Logger
+	credentials          GitCredentialProvider
+	allowInsecureHTTPFor func(string) bool
+	repoMus              sync.Map
 }
 
 // GitCredentialProvider resolves the workspace automation identity selected
@@ -127,6 +128,16 @@ func newCloner(cfg Config, resolver GitProtocolResolver, dataDir string, log *lo
 // SetGitCredentialProvider configures workspace-scoped Git transport auth.
 func (c *Cloner) SetGitCredentialProvider(provider GitCredentialProvider) {
 	c.credentials = provider
+}
+
+// SetPluginInsecureHTTPPolicy wires the live per-provider HTTP opt-in policy.
+// A nil policy keeps every non-built-in provider HTTPS-only.
+func (c *Cloner) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	c.allowInsecureHTTPFor = policy
+}
+
+func (c *Cloner) allowsInsecureHTTPForProvider(providerID string) bool {
+	return c.allowInsecureHTTPFor != nil && c.allowInsecureHTTPFor(providerID)
 }
 
 func (c *Cloner) repoMu(path string) *ctxmutex.Mutex {
@@ -707,6 +718,7 @@ func (c *Cloner) workspaceCloneAuthRequest(
 	if provider == "" {
 		provider = githubProvider
 	}
+	allowInsecureHTTP := c.allowsInsecureHTTPForProvider(provider)
 	if provider != githubProvider && (provider == gitlabProvider || strings.TrimSpace(token) != "") {
 		auth, err := credentialAuth(request.CloneURL, credentialOrigin, token)
 		return request.CloneURL, auth, err
@@ -720,7 +732,7 @@ func (c *Cloner) workspaceCloneAuthRequest(
 		if err != nil {
 			return "", nil, err
 		}
-	} else if err := ValidateHTTPSCloneOrigin(request.CloneURL, request.ProviderHost); err != nil {
+	} else if err := ValidateCloneOrigin(request.CloneURL, request.ProviderHost, allowInsecureHTTP); err != nil {
 		return "", nil, fmt.Errorf("validate provider clone origin: %w", err)
 	}
 	if c.credentials == nil {
@@ -735,15 +747,15 @@ func (c *Cloner) workspaceCloneAuthRequest(
 	if strings.TrimSpace(password) == "" {
 		return "", nil, ErrWorkspaceCredentialUnavailable
 	}
-	parsed, err := url.Parse(httpsURL)
-	if err != nil || parsed.Host == "" {
+	origin, err := ProviderOrigin(httpsURL, allowInsecureHTTP)
+	if err != nil {
 		return "", nil, fmt.Errorf("parse managed clone URL %q: host is required", request.CloneURL)
 	}
 	if username == "" {
 		username = "x-access-token"
 	}
 	return httpsURL, &cloneAuth{
-		origin: parsed.Scheme + "://" + parsed.Host, username: username, password: password,
+		origin: origin, username: username, password: password,
 	}, nil
 }
 

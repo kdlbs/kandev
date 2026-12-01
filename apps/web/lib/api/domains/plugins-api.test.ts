@@ -15,6 +15,7 @@ import {
   installPluginUpload,
   listPlugins,
   listManagedConversationDestinations,
+  setPluginAllowInsecureHTTP,
   setPluginAutoUpdate,
   syncPlugins,
   uninstallPlugin,
@@ -530,5 +531,34 @@ describe("getPluginConfig", () => {
     await getPluginConfig("my plugin");
     const [url] = fetchSpy.mock.calls.at(-1) ?? [];
     expect(String(url)).toContain("my%20plugin");
+  });
+});
+
+describe("plugin repository transport policy", () => {
+  it("persists the admin insecure HTTP opt-in with the exact payload", async () => {
+    const record = {
+      id: PLUGIN_ID,
+      api_version: 1,
+      version: "1.0.0",
+      display_name: "Acme",
+      description: "",
+      author: "Acme",
+      categories: [],
+      capabilities: {},
+      status: "active",
+      install_path: "/tmp/plugin",
+      signed: true,
+      installed_at: "2026-01-01T00:00:00Z",
+      restart_count: 0,
+      allow_insecure_http: true,
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(record));
+
+    await expect(setPluginAllowInsecureHTTP(PLUGIN_ID, true)).resolves.toEqual(record);
+
+    const [url, init] = fetchSpy.mock.calls.at(-1) ?? [];
+    expect(String(url)).toBe(`${PLUGIN_URL}/insecure-http`);
+    expect(init?.method).toBe("PUT");
+    expect(init?.body).toBe(JSON.stringify({ allow_insecure_http: true }));
   });
 });

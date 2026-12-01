@@ -153,10 +153,14 @@ export type PluginComposerSubmitResult =
   | { status: "blocked"; reason?: string }
   | { status: "unavailable" };
 
+export type PluginComposerInterruptResult = { status: "cancelled" | "idle" | "unavailable" };
+
 export interface PluginComposerCapability {
   insertText(text: string): { status: "inserted" | "ignored" | "unavailable" };
   focus(): { status: "focused" | "unavailable" };
   submit(): Promise<PluginComposerSubmitResult>;
+  /** Requests interruption for the current verified turn on supported chat composers. */
+  interrupt?(signal: AbortSignal): Promise<PluginComposerInterruptResult>;
 }
 
 /** Typed context passed to native composer action slots. */

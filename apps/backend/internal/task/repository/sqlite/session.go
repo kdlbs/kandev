@@ -3620,6 +3620,44 @@ func (r *Repository) SetSessionMetadataKey(ctx context.Context, sessionID, key s
 	return nil
 }
 
+// UpdateTaskSessionRuntimeConfigIfCurrentRoute replaces session metadata only
+// while the concrete profile, route generation, and captured row revision
+// still match the request owner.
+func (r *Repository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	expectedUpdatedAt time.Time,
+	metadata map[string]interface{},
+) (bool, error) {
+	if expectedUpdatedAt.IsZero() {
+		return false, nil
+	}
+	metadataJSON, err := marshalSessionMetadata(metadata)
+	if err != nil {
+		return false, err
+	}
+	updatedAt := r.nowUTC()
+	if delta := updatedAt.Sub(expectedUpdatedAt); delta < time.Microsecond {
+		updatedAt = expectedUpdatedAt.Add(time.Microsecond)
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		UPDATE task_sessions SET metadata = ?, updated_at = ?
+		WHERE id = ?
+		  AND COALESCE(execution_profile_id, '') = ?
+		  AND route_generation = ?
+		  AND updated_at = ?
+	`), metadataJSON, updatedAt, sessionID, owner.ExecutionProfileID, owner.RouteGeneration, expectedUpdatedAt)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
 // SetSessionMetadataKeyIfJSONValue replaces one metadata value only when its
 // complete JSON value still equals expectedValue. The update keeps unrelated
 // session metadata and is atomic across concurrent writers.

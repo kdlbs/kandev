@@ -2087,6 +2087,9 @@ func (sm *SessionManager) sendPrompt(
 	}
 	promptGeneration, err := sm.admitPrompt(execution, validateStatus)
 	if err != nil {
+		err = sm.settleUnsentInitialDelivery(
+			preparedCtx, initialDelivery, &agentctl.RequestNotSentError{Err: err},
+		)
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure)
 		return nil, err
 	}

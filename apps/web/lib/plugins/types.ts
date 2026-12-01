@@ -24,6 +24,7 @@ export type {
   IntegrationSettingsActionSurface,
   ChatTopBarSlotProps,
   PluginComposerCapability,
+  PluginComposerInterruptResult,
   PluginComposerSlotProps,
   PluginComposerSubmitResult,
   PluginComposerSurface,

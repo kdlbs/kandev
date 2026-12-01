@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/kandev/kandev/internal/githubauth"
@@ -163,5 +164,38 @@ func TestBuildWorktreeCreateRequestPreservesGlobalCredentialPath(t *testing.T) {
 	if got[githubauth.CredentialBrokerURLEnv] != env[githubauth.CredentialBrokerURLEnv] ||
 		got[githubauth.CredentialHelperPathEnv] != env[githubauth.CredentialHelperPathEnv] {
 		t.Fatalf("managed credential helper environment = %#v, want helper path and broker URL", got)
+	}
+}
+
+func TestBuildWorktreeCreateRequestScopesHTTPManagedCredentials(t *testing.T) {
+	env := map[string]string{
+		githubauth.CredentialBrokerURLEnv:  "https://broker.example/resolve",
+		githubauth.CredentialLeaseEnv:      "lease",
+		githubauth.CredentialHelperPathEnv: "/opt/agentctl",
+		githubauth.CredentialProtocolEnv:   "http",
+		"GIT_CONFIG_COUNT":                 "4",
+		"GIT_CONFIG_KEY_0":                 "credential.http://forge.internal:3000.helper",
+		"GIT_CONFIG_VALUE_0":               "",
+		"GIT_CONFIG_KEY_1":                 "credential.http://forge.internal:3000.helper",
+		"GIT_CONFIG_VALUE_1":               githubauth.ManagedGitCredentialHelper,
+		"GIT_CONFIG_KEY_2":                 "credential.http://forge.internal:3000.useHttpPath",
+		"GIT_CONFIG_VALUE_2":               "true",
+		"GIT_CONFIG_KEY_3":                 "credential.http://gitlab.example.helper",
+		"GIT_CONFIG_VALUE_3":               `!f() { echo "password=$GITLAB_TOKEN"; }; f`,
+	}
+	got := buildWorktreeCreateRequest(&EnvPrepareRequest{Env: env}).CheckoutEnv
+	if got[githubauth.CredentialProtocolEnv] != "http" {
+		t.Fatalf("checkout protocol = %q, want http", got[githubauth.CredentialProtocolEnv])
+	}
+	if got["GIT_CONFIG_COUNT"] != "3" ||
+		got["GIT_CONFIG_KEY_0"] != "credential.http://forge.internal:3000.helper" ||
+		got["GIT_CONFIG_VALUE_1"] != githubauth.ManagedGitCredentialHelper ||
+		got["GIT_CONFIG_KEY_2"] != "credential.http://forge.internal:3000.useHttpPath" {
+		t.Fatalf("checkout Git config = %#v, want managed HTTP helper and path setting", got)
+	}
+	for index := 0; index < 3; index++ {
+		if got["GIT_CONFIG_VALUE_"+strconv.Itoa(index)] == env["GIT_CONFIG_VALUE_3"] {
+			t.Fatalf("GitLab helper value reached managed checkout config: %#v", got)
+		}
 	}
 }

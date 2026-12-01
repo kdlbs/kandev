@@ -483,6 +483,10 @@ func exactReadSpecificUnavailableReason(method string, host *pluginHost) string 
 		if host.automationHistoryDataDep == nil || host.automationHistoryDataDep() == nil {
 			return "automation_history_data_unavailable"
 		}
+	case sessionTurnsListMethod:
+		if _, ok := host.taskData.(sessionTurnTimingSource); !ok {
+			return "session_turn_timing_data_unavailable"
+		}
 	}
 	return ""
 }

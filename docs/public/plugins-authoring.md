@@ -1169,6 +1169,7 @@ subscription vocabulary and wildcard rules are in the
 | Exact interaction responses | `HostExactInteractionCommands(host)`: `RespondPermission`, `AnswerClarification`                                                | `api_write: interactions` plus `host.v2.write:interactions` and a Host-issued human response receipt                                              | The authenticated native UI issues a short-lived receipt for one interaction revision and exact response; legacy v1 response methods return `PermissionDenied`                                                                                                                             |
 | Exact observations         | `pluginsdk.HostExactQueries(host)`                                                                                               | Resource declaration plus matching `host.v2.read:<resource>` workspace grant                                                                      | Snapshot-bound workspace, task, session, interaction, message, inbox, relation, pending-transition, PR-evidence, and usage reads; use capability discovery for per-host support                                                                                                           |
 | Automation history         | `pluginsdk.HostAutomationHistory(host)`: `ListAutomations`, `ListRuns`, `GetRun`                                                   | `api_read: automations` plus `host.v2.read:automations`                                                                                           | Workspace-authorized definition and retained-run observations; list reads use the shared bounded snapshot, and `GetRun` refreshes one known run through current authority                                                                                                                 |
+| Session turn timing        | `pluginsdk.HostSessionTurns(host)`: `ListSessionTurns`                                                                            | `api_read: session_turns` plus `host.v2.read:session_turns`                                                                                       | Retained agent turn start and completion times for one task or session; excludes lifecycle rows and private reservations; list reads use the shared bounded snapshot                                                                                                                      |
 | Linked issue writeback      | `pluginsdk.HostSourceIssueWriteback(host)`: `GetCapabilities`, `Comment`, `Transition`                                          | `api_read: source_issues` and `host.v2.read:source_issues` for reads; `api_write: source_issues` and `host.v2.write:source_issues` for writes          | Resolves the task's existing Jira/Linear link and uses workspace credentials; commands carry task/source versions and durable receipts, and ambiguous outcomes return `UNCERTAIN` without automatic resend                                                                                     |
 | Agent invocation           | InvokeUtilityAgent(ctx, prompt, options...)                                                                                      | agent_invoke: true                                                                                                                                | One-shot completion. No options, or an empty ProfileID, uses the current platform default. A non-empty ProfileID selects that exact eligible profile. An invalid explicit profile returns FailedPrecondition without fallback. The host does not read plugin configuration for selection. |
 | Agent conversations        | AgentConversations(host): Ensure, Dispatch, Delete                                                                               | agent_conversation: true                                                                                                                          | Hidden workflowless ephemeral task/session per plugin, workspace, and conversation key; dispatch occurrence keys are durable and idempotent; uninstall removes every conversation owned by the plugin                                                                                     |
@@ -2054,6 +2055,60 @@ always uses current authorization, so use it to reconcile a missed completion
 event. Optional-method discovery reports support and current authority; an
 older Host returns `Unimplemented` from the new calls.
 
+### Session turn timing
+
+Use `pluginsdk.HostSessionTurns(host)` to recover retained agent turn start and
+completion times after a restart or a missed event. Declare
+`api_read: [session_turns]` and obtain the workspace grant
+`host.v2.read:session_turns`. The manifest declaration alone does not authorize
+a read.
+
+```go
+turns, ok := pluginsdk.HostSessionTurns(host)
+if !ok {
+    return errors.New("session turn timing is unsupported")
+}
+from := "2026-11-01T00:00:00Z"
+page, err := turns.ListSessionTurns(ctx, pluginsdk.SessionTurnQuery{
+    RequestID: "turn-timing-01", WorkspaceID: workspaceID, TaskID: taskID,
+    StartedFrom: &from, Page: pluginsdk.ExactReadPage{Limit: 200},
+})
+if err != nil {
+    return err
+}
+for _, turn := range page.Items {
+    // Use turn.TurnID, turn.SessionID, turn.StartedAt, and optional turn.CompletedAt.
+    _ = turn.TurnID
+}
+// page.PageInfo.HasMore reports more pages: repeat with Cursor and
+// SnapshotVersion until it is false before treating the timing as complete.
+```
+
+Specify exactly one selector: a task reads agent turns across every retained
+session of that task, including an archived task, while a session reads only
+that session. Both or neither selector returns `InvalidArgument`. A visible
+target with no turns returns an empty list. A missing target and a target in
+another workspace both return `NotFound`.
+
+The projection contains only `turn_id`, `session_id`, `started_at`, and
+`completed_at`. Timestamps are UTC RFC3339Nano strings; `completed_at` is absent
+while the turn is open, and an abandoned turn settled at zero duration keeps
+equal start and completion times. Lifecycle bookkeeping rows and private prompt
+reservations stay out of the list.
+
+`started_from` is inclusive and `started_before` is exclusive. Lists use the
+shared bounded exact-read snapshots: pages are at most 200 rows, one snapshot is
+limited to 5,000 rows and 8 MiB, and continuations expire after five minutes.
+Cursors bind to the installation, workspace, method, normalized filters, and
+approval revision. An oversized query fails with `ResourceExhausted`; narrow the
+selector or the start-time range. Every page rechecks the current workspace
+scope, so a task transfer invalidates the old workspace's continuation.
+Optional-method discovery reports support and current authority; an older Host
+returns `Unimplemented` from the new call.
+
+The timestamps measure elapsed time and include pauses within an open turn.
+Omit the gaps between turns when calculating active task time.
+
 ## Remote executor providers
 
 A managed plugin can declare one or more remote executor providers. Set
@@ -2738,11 +2793,12 @@ The preferred response nests the complete descriptor under `repository`:
 
 The host also accepts the descriptor fields at the top level for compatibility.
 Return `{"matched":false}` when the provider does not own the URL. The host
-requires a matching `provider_id`, a valid HTTPS provider origin, a scope of at
-most 512 bytes, and complete repository identity fields. The clone URL must be
-HTTPS, contain no credentials, and use the same origin as `provider_host`.
-Provider and repository identity fields must not contain NUL bytes. The host
-also checks any provider scope or repository ID hint that came from the picker.
+requires a matching `provider_id`, a valid `provider_host` origin, a scope of at
+most 512 bytes, and complete repository identity fields. By default,
+`provider_host` and `clone_url` must use HTTPS. The clone URL must contain no
+credentials and use the same origin as `provider_host`. Provider and repository
+identity fields must not contain NUL bytes. The host also checks any provider
+scope or repository ID hint that came from the picker.
 
 The action has a 15-second deadline and a 1 MiB response limit. Do not return
 credentials or provider error details. Invalid output maps to a validation error,
@@ -2750,6 +2806,25 @@ credentials or provider error details. Invalid output maps to a validation error
 an unavailable error. After successful inspection, Kandev persists the validated
 descriptor with the normal native task flow. Existing repository IDs and built-in
 provider URLs continue to use their existing paths.
+
+#### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Kandev rejects
+`http://` descriptors unless an instance administrator enables
+**Allow insecure HTTP clone URLs** for the installed plugin at
+**Settings > Plugins > `<plugin>`**. The switch appears only when the plugin declares
+`repository_providers`, and the policy is host-managed, so a plugin cannot
+enable HTTP itself. When enabled, Kandev accepts an HTTP `provider_host` and
+`clone_url` only if both are credential-free, contain no query or fragment, and
+share the same exact `scheme://host[:port]` origin. Schemeless hosts still
+default to HTTPS, SSH remotes are never rewritten to HTTP, and built-in GitHub
+remains HTTPS-only.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production. Disabling the setting fails
+closed immediately: Kandev revokes active HTTP credential leases and rejects
+later HTTP clones, refreshes, and credential requests. HTTPS repositories and
+the `pluginsdk` contract are unchanged.
 
 ### Bare project URL discovery
 
@@ -3390,6 +3465,17 @@ Register `chat-input-actions`, `task-create-input-actions`, or
 `new-session-input-actions` to add an action to the corresponding composer.
 Each receives the versioned `PluginComposerSlotProps` contract described above,
 including presentation and native insert, focus, and submit capabilities.
+
+On a host that supports interruption, a mounted task or Quick Chat composer also
+exposes optional `composer.interrupt(signal)`. Check for the method before calling
+it. Kandev checks session-control permission and stops the observed active turn
+without posting a chat message or completing the workflow.
+
+The result is `cancelled` when Kandev confirms the stop, `idle` when the composer has
+no active turn, or `unavailable` when the operation cannot confirm a stop. This can
+happen if the handle expires, the request is aborted, or the active turn changes.
+After the request is sent, aborting stops the client from waiting. The server can
+still cancel the turn. Obtain the current composer's capability after changing sessions.
 
 A task can hold several sessions, so both the active session and the full
 `sessionIds` list are provided. These are **kandev** session ids; resolving one

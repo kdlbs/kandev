@@ -1,6 +1,7 @@
 "use client";
 
 import { FilePreviewPolicySetting } from "./file-preview-policy";
+import { PluginRepositoryTransport } from "./plugin-repository-transport";
 
 import { useRef, useState, type RefObject } from "react";
 import { IconArrowLeft } from "@tabler/icons-react";
@@ -87,6 +88,7 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
       <PluginShortcutsCard plugin={plugin} plugins={items} />
       <PluginCapabilityApproval pluginId={plugin.id} />
       {pluginSupportsIdentityLinks(plugin) && <PluginIdentityLinks plugin={plugin} />}
+      <PluginRepositoryTransportSection plugin={plugin} canManage={canManage} />
       {!!plugin.ui?.file_viewers?.length && <FilePreviewPolicySetting pluginId={plugin.id} />}
       <PluginManifestCard plugin={plugin} />
 
@@ -125,6 +127,17 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
 type PluginDetailHeaderProps = {
   plugin: PluginRecord;
 };
+
+function PluginRepositoryTransportSection({
+  plugin,
+  canManage,
+}: {
+  plugin: PluginRecord;
+  canManage: boolean;
+}) {
+  if (!canManage || !plugin.repository_providers?.length) return null;
+  return <PluginRepositoryTransport key={plugin.id} plugin={plugin} />;
+}
 
 function PluginDetailHeader({ plugin }: PluginDetailHeaderProps) {
   const { t } = useTranslation();

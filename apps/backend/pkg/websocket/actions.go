@@ -141,15 +141,16 @@ const (
 	ActionSessionRouteAction              = "session.route_action"
 
 	// Agent actions
-	ActionAgentList   = "agent.list"
-	ActionAgentLaunch = "agent.launch"
-	ActionAgentStatus = "agent.status"
-	ActionAgentLogs   = "agent.logs"
-	ActionAgentStop   = "agent.stop"
-	ActionAgentPrompt = "agent.prompt"
-	ActionAgentCancel = "agent.cancel"
-	ActionTaskSession = "task.session"
-	ActionAgentTypes  = "agent.types"
+	ActionAgentList       = "agent.list"
+	ActionAgentLaunch     = "agent.launch"
+	ActionAgentStatus     = "agent.status"
+	ActionAgentLogs       = "agent.logs"
+	ActionAgentStop       = "agent.stop"
+	ActionAgentPrompt     = "agent.prompt"
+	ActionAgentCancel     = "agent.cancel"
+	ActionAgentCancelTurn = "agent.cancel_turn"
+	ActionTaskSession     = "task.session"
+	ActionAgentTypes      = "agent.types"
 
 	// Agent passthrough actions
 	ActionAgentStdin  = "agent.stdin"  // Send input to agent process stdin (passthrough mode)

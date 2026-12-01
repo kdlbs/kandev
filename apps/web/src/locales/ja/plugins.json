@@ -310,5 +310,12 @@
   "viewerExtensionFilter": "ファイル形式：{{extension}}（解除）",
   "viewerTextFailed": "テキストとして開けません。テキストファイルで、サイズが 10 MiB 以下である必要があります。",
   "viewerTooLarge": "このファイルはプレビューの上限 64 MiB を超えています。",
-  "viewerDenied": "プレビューへのアクセスが拒否されました。外部ファイルの設定とファイル権限を確認してください。"
+  "viewerDenied": "プレビューへのアクセスが拒否されました。外部ファイルの設定とファイル権限を確認してください。",
+  "repositoryTransportTitle": "リポジトリトランスポート",
+  "repositoryTransportDescription": "このプラグインのリポジトリで平文 HTTP のクローン URL を許可するかを管理します。",
+  "allowInsecureHTTP": "安全でない HTTP クローン URL を許可",
+  "allowInsecureHTTPDescription": "内部ネットワーク向けに、このプラグインの http:// クローン URL を受け入れます。他のプラグインは個別に有効化が必要です。",
+  "insecureHTTPWarning": "セキュリティ警告: Git の認証情報とアクセストークンは HTTP 上で平文送信されます。本番環境では TLS リバースプロキシを使用してください。",
+  "insecureHTTPEnabledWarning": "安全でない HTTP が有効です: このプラグインの HTTP リポジトリでは Git の認証情報とアクセストークンが平文送信されます。本番環境では TLS リバースプロキシを使用してください。この設定を無効にすると、このプラグインの有効な HTTP 認証情報リースは直ちに取り消されます。",
+  "insecureHTTPUpdateFailed": "HTTP トランスポート設定を更新できませんでした。"
 }

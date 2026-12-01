@@ -204,13 +204,16 @@ previous results. It does not resend the original request or create a replacemen
 conversation automatically.
 
 Recovery shares the existing five-attempt budget and paced backoff. One notice
-shows waiting, reconnecting, or continuing. Once actual output or attributable
-foreground tool activity confirms that the agent resumed, the notice changes to
-neutral **Agent resumed** feedback. **Cancel** stays available while the
-continued turn runs, and the change does not extend or reset the attempt budget.
-Cancellation returns control to Chat when the ACP runtime is still usable; normal
-recovery actions remain available if it is not. An exhaustion message reports
-attempts that actually started; a refused recovery does not claim retries ran.
+shows waiting, reconnecting, or continuing, with a **Cancel** action. Once actual
+output or attributable foreground tool activity confirms that the agent resumed,
+the notice and its Cancel action are dismissed. The normal running indicator and
+the composer's **Cancel agent** control then cover the continued turn. Desktop and
+phone Chat apply the same rule after reload and in another viewer. Dismissal does
+not extend or reset the attempt budget. Cancelling the continued turn returns
+control to Chat without advancing the workflow when the ACP runtime is still
+usable; normal recovery actions remain available if it is not. If a later
+interruption enters recovery, its own warning appears. An exhaustion message reports attempts that actually started; a
+refused recovery does not claim retries ran.
 Pending, unknown, failed, cancelled, malformed, or conflicting tool outcomes
 prevent automatic continuation. So do subagents, background work, unresolved,
 denied or cancelled permissions, and overlapping work after a turn handoff. If the
@@ -525,10 +528,12 @@ Select **Open task** in a tile when you need the complete task workbench. To lin
 To manage the task without leaving Threads, select **Task actions** (the three
 dots beside **Open task**). On desktop, you can also right-click the task
 header; conversation text and editors keep their normal context menus.
-The menu offers **Priority**, **Move to**, **Change workflow...**, supported
-**Link** choices, **Archive**, and **Delete**, according to availability.
+The menu offers **Priority**, **Move to**, supported **Link** choices,
+**Archive**, and **Delete**, according to availability. **Move to** contains
+**Workflow step**, **Different workflow...**, and
+[**Different workspace...**](tasks-and-workflows.md#move-a-task-to-another-workspace).
 
-Choose **Change workflow...** to select a workflow and destination step, review
+Choose **Move to** > **Different workflow...** to select a workflow and destination step, review
 the entry preview, and optionally map fixed workflow profiles for this task.
 On a phone, the form uses a full-height sheet with a scrollable body. Actions
 apply to the task whose menu you opened, even if its selected session changes.

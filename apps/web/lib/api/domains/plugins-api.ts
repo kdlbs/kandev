@@ -224,6 +224,24 @@ export async function setPluginAutoUpdate(
   });
 }
 
+// setPluginAllowInsecureHTTP persists the admin-only plain-HTTP repository
+// transport opt-in for one repository-provider plugin
+// (PUT /api/plugins/:id/insecure-http). Returns the updated plugin record.
+export async function setPluginAllowInsecureHTTP(
+  id: string,
+  allowInsecureHTTP: boolean,
+  options?: ApiRequestOptions,
+): Promise<PluginRecord> {
+  return fetchJson<PluginRecord>(`${BASE}/${encodeURIComponent(id)}/insecure-http`, {
+    ...options,
+    init: {
+      ...(options?.init ?? {}),
+      method: "PUT",
+      body: JSON.stringify({ allow_insecure_http: allowInsecureHTTP }),
+    },
+  });
+}
+
 export async function getPluginCapabilityApprovalContext(
   pluginId: string,
   workspaceId: string,

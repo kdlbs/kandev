@@ -155,6 +155,8 @@ func repositorySelectionHTTPStatus(err error) (int, bool) {
 	switch selectionErr.Code {
 	case service.RepositorySelectionErrorInvalid:
 		return http.StatusBadRequest, true
+	case service.RepositorySelectionErrorInsecureHTTP:
+		return http.StatusBadRequest, true
 	case service.RepositorySelectionErrorNotFound:
 		return http.StatusNotFound, true
 	case service.RepositorySelectionErrorUnavailable:
@@ -191,6 +193,8 @@ func repositorySelectionWSCode(err error) (string, bool) {
 	}
 	switch selectionErr.Code {
 	case service.RepositorySelectionErrorInvalid:
+		return ws.ErrorCodeValidation, true
+	case service.RepositorySelectionErrorInsecureHTTP:
 		return ws.ErrorCodeValidation, true
 	case service.RepositorySelectionErrorNotFound:
 		return ws.ErrorCodeNotFound, true

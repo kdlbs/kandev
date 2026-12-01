@@ -141,6 +141,7 @@ scripts, since the registration response carries no scripts.
 | --- | --- |
 | Missing `remote_url` | `400`, no write |
 | Unsupported host with no plugin provider, malformed URL, provider mismatch | `400` with `error_code: repository_selection_invalid`, no write |
+| Valid credential-free HTTP plugin descriptor while `allow_insecure_http` is disabled | `400` with `error_code: repository_selection_insecure_http`, no write |
 | Plugin inspection reports not found | `404` with `repository_selection_not_found` |
 | Plugin unavailable or inspection error | `503` with `repository_selection_unavailable` |
 | Unknown workspace | `404` |
@@ -309,14 +310,14 @@ that requested identity and keeps the original row fence for concurrency. A loca
 with no provider identity retains its existing metadata-only `remote_url` behavior and
 does not claim provider verification.
 The existing active manifest owner, descriptor checks, generation checks, size limits, and deadline remain mandatory.
-Persist a plugin's exact verified HTTPS clone URL. Never synthesize its path from owner/name.
+Persist a plugin's exact verified clone URL (HTTPS by default, or exact-origin HTTP only when `allow_insecure_http` is enabled for the active owning plugin per [opt-in HTTP repository transport](../../plugins/system-design/repository-provider-task-creation.md#opt-in-http-repository-transport)). Never synthesize its path from owner/name.
 
 | Saved provider / shape | Supported replacement and identity proof | Refusal |
 | --- | --- | --- |
 | GitHub public or configured Enterprise | HTTPS or conventional SCP; exact saved host and owner/name under existing provider comparison rules | Unknown host, changed owner/name, extra URL resource path, credentials |
 | GitLab public or configured self-managed | HTTPS, or conventional SCP for a matching default-port HTTPS origin; full saved namespace/name | Missing connection, changed port/host, truncated namespace, ambiguous origin |
 | Azure DevOps | Verified HTTPS clone form only when saved scope or parseable old locator proves organization/project/repository | Incomplete organization evidence or unknown saved host; no organization guessing |
-| Active plugin, scoped or unscoped | Owning provider inspection; exact saved identity tuple; exact returned HTTPS clone URL, including context root | Inactive/unavailable owner, missing immutable ID, changed descriptor identity, cross-context URL |
+| Active plugin, scoped or unscoped | Owning provider inspection; exact saved identity tuple; exact returned HTTPS clone URL (or matching saved HTTP origin when the plugin has `allow_insecure_http` enabled), including context root | Inactive/unavailable owner, missing immutable ID, changed descriptor identity, scheme downgrade, cross-context URL |
 | Local source with complete saved provider identity | Same provider rules; keep source type and local path | Unlinked local source, unknown provider host, or conflicting identity |
 
 Missing `provider_host` remains unknown identity, including legacy rows.
@@ -333,9 +334,9 @@ This keeps compact MCP and internal adapters from bypassing HTTP/WS read-only gu
 Preview requires mutation authority because it inspects a proposed managed write; ordinary read-only inspection keeps existing read authority.
 Keep PAT, in-session MCP owner identity, and synthetic-auth-disabled behavior intact.
 
-Map malformed, credentialed, identity-mismatched, and unknown-identity inputs to `repository_selection_invalid` (HTTP 400).
+Map malformed, credentialed, identity-mismatched, and unknown-identity inputs to `repository_selection_invalid` (HTTP 400), and map valid HTTP plugin descriptors rejected solely because `allow_insecure_http` is disabled to `repository_selection_insecure_http` (HTTP 400).
 Use existing plugin not-found/unavailable codes (404/503), service version conflict (409), and read-only conflict (409).
-WS and MCP retain their transport envelopes and equivalent domain categories.
+WS and MCP retain their transport envelopes and equivalent domain categories (including `details.error_code` on WS validation errors).
 Messages and new logs must not echo proposed or invalid saved URLs, provider raw errors, or credentials.
 
 ### Repair persistence

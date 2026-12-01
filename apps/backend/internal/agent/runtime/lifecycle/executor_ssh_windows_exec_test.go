@@ -357,17 +357,23 @@ func TestSSHWindowsExecReplacesRunningHelper(t *testing.T) {
 	client := server.dial(t)
 	replacement := []byte("MZ-replacement-helper")
 	sum := sha256.Sum256(replacement)
-	_, err := ensureWindowsAgentctlOnHost(context.Background(), client, hex.EncodeToString(sum[:]), replacement,
-		"replacement", bin, bin+".sha256", newTestLogger())
+	versionedBin, err := ensureWindowsAgentctlOnHost(client, hex.EncodeToString(sum[:]), replacement,
+		"replacement", bin, newTestLogger())
 	if err != nil {
-		t.Fatalf("replacing a running helper on NTFS: %v", err)
+		t.Fatalf("installing a helper while the old image runs on NTFS: %v", err)
 	}
-	if data, _ := os.ReadFile(bin); !bytes.Equal(data, replacement) {
-		t.Fatal("agentctl.exe was not replaced")
+	wantBin := filepath.Join(filepath.Dir(bin), hex.EncodeToString(sum[:]), filepath.Base(bin))
+	if !sshRemotePathsEqual(versionedBin, wantBin, SSHRemotePlatform{GOOS: sshRemoteGOOSWindows}) {
+		t.Fatalf("versioned helper path = %q, want %q", versionedBin, wantBin)
 	}
-	aside, _ := filepath.Glob(bin + ".old-*")
-	if len(aside) != 1 {
-		t.Fatalf("aside files = %v, want the running image kept once", aside)
+	if data, err := os.ReadFile(versionedBin); err != nil || !bytes.Equal(data, replacement) {
+		t.Fatalf("new agentctl.exe = %q, %v; want the replacement image", data, err)
+	}
+	if data, err := os.ReadFile(bin); err != nil || bytes.Equal(data, replacement) {
+		t.Fatalf("running image path changed unexpectedly: err=%v", err)
+	}
+	if aside, _ := filepath.Glob(bin + ".old-*"); len(aside) != 0 {
+		t.Fatalf("helper upgrade created aside files: %v", aside)
 	}
 	if alive, err := probeRemoteWindowsAgentctlLiveness(context.Background(), client, running.Process.Pid); err != nil || !alive {
 		t.Fatalf("the running helper stopped during replacement: alive=%v err=%v", alive, err)
