@@ -112,13 +112,7 @@ export class ThreadActionsPage {
     );
     await expect(surface).toBeVisible();
     if (this.mobile) {
-      await surface.evaluate(async (element) => {
-        await Promise.all(
-          element
-            .getAnimations({ subtree: true })
-            .map((animation) => animation.finished.catch(() => undefined)),
-        );
-      });
+      await waitForFiniteAnimations(surface);
     }
   }
   choice(name: string) {
