@@ -224,8 +224,15 @@ profile-level **Authentication mode** control above the credential accordion:
   readable via same-UID `agentctl` memory inspection), Mechanism B env keys,
   Mechanism C `/run/kandev` tmpfs files. Destroyed on exit/stop/revoke.
 - **Tier 2 (Sensitive Durable Session State):** Rollouts, transcripts, SQLite
-  indexes, `delivery.bbolt`, MCP configs, and `PortableConfig` bundles stored
-  at `/var/lib/kandev/sessions/<hash>` (`0700`/`0600`), outside `/workspace`.
+  indexes, and qualified MCP configs / `PortableConfig` bundles at
+  `/var/lib/kandev/sessions/<hash>` (`0700`/`0600`), plus `agentctl` delivery
+  journals at `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`,
+  outside `/workspace`. Tier 0 master credentials and OAuth refresh tokens never
+  enter either path. Agent qualification must exclude or keep CLI-managed MCP
+  OAuth stores ephemeral before opting into durable state; Phase 1A qualifies
+  only `codex-acp` `config.toml` for API-key/gateway delivery. `PortableConfig`
+  bundles are non-auth user config; operators must not embed raw secrets, and
+  credential-bearing artifacts are excluded from durable state.
 
 ## Observability and capacity bounds
 

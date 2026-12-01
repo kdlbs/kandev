@@ -127,11 +127,12 @@ and Kind/Kata acceptance evidence under `## Results` below.
 
 ## Files likely touched
 
-- `apps/backend/internal/agent/kubernetes/{compose.go,storage.go,template.go,admission.go,workspace_grant.go}` + tests
+- `apps/backend/internal/agent/kubernetes/{compose.go,template.go,admission.go,workspace_grant.go,config.go}` + tests
 - `apps/backend/internal/agent/agents/{state_spec.go,codex_acp.go}` + tests
-- `apps/backend/internal/agent/runtime/lifecycle/{durable_journal.go,executor_kubernetes_bootstrap.go,executor_kubernetes_session_env.go,executor_kubernetes_provision.go,executor_kubernetes_recovery.go}` + tests
-- `apps/backend/internal/db/migrations/` + Kubernetes task-environment repository
-- `docs/public/k8s.md`
+- `apps/backend/internal/agent/runtime/lifecycle/{executor_backend.go,executor_kubernetes.go,executor_kubernetes_agent_state.go,executor_kubernetes_bootstrap.go,executor_kubernetes_environment.go,executor_kubernetes_files.go,executor_kubernetes_provision.go,executor_kubernetes_reconnect.go,executor_kubernetes_session_env.go,executor_kubernetes_shared_control.go}` + tests
+- `apps/backend/internal/task/{models,repository/sqlite}` Kubernetes inventory and storage-layout columns
+- `apps/backend/internal/kubernetes/{handlers.go,admission_test.go}`
+- `docs/public/k8s.md`, the linked specs/decisions/plans, and `scripts/qualify-codex-acp-auth.mjs`
 
 ## Results
 

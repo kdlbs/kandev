@@ -245,15 +245,13 @@ func applyStorageLayout(pod *corev1.Pod, mainContainer string, layout StorageLay
 // container to declare requests and limits. The step only runs mkdir/chmod, so
 // its footprint stays far below the main workload.
 func storageInitResources() corev1.ResourceRequirements {
-	requests := corev1.ResourceList{
-		corev1.ResourceCPU:    resource.MustParse("1m"),
-		corev1.ResourceMemory: resource.MustParse("8Mi"),
-	}
-	limits := corev1.ResourceList{
+	resources := corev1.ResourceList{
 		corev1.ResourceCPU:    resource.MustParse("50m"),
 		corev1.ResourceMemory: resource.MustParse("64Mi"),
 	}
-	return corev1.ResourceRequirements{Requests: requests, Limits: limits}
+	// Equal requests and limits keep an operator template's Guaranteed QoS and
+	// avoid namespace LimitRange maxLimitRequestRatio rejections.
+	return corev1.ResourceRequirements{Requests: resources.DeepCopy(), Limits: resources.DeepCopy()}
 }
 
 // storageInitCommand prepares the split-v1 subdirectories. Workspace keeps

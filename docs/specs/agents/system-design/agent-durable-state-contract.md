@@ -147,10 +147,19 @@ enabling durable state or proxy wiring in production.
 
 ## Security
 
-- Master credentials must never be written to `/var/lib/kandev`.
-- Portable configs (`codex.config`, `claude.settings`, `pi.config`, MCP configs)
-  can contain user-authored inline tokens and are classified as Tier 2 sensitive
-  durable data under `0700`/`0600` permissions outside `/workspace`.
+- Kandev-managed Tier 0 master credentials and OAuth refresh tokens must never
+  be written to `/var/lib/kandev`.
+- Agent qualification must verify that CLI-managed MCP OAuth stores are either
+  excluded from durable state or kept in ephemeral `/run/kandev` storage before
+  the agent may opt into `durable_state_root`. Phase 1A qualifies only
+  `codex-acp` `config.toml` under API-key or ACP gateway delivery; copied Codex
+  `auth.json`, MCP OAuth stores, and all other consumer OAuth flows remain
+  ephemeral.
+- Operator-selected `PortableConfig` files (`codex.config`, `claude.settings`,
+  `pi.config`, MCP configs) are non-auth user configuration. Operators must not
+  embed raw secrets in them. Qualified bundles remain Tier 2 sensitive durable
+  data under `0700`/`0600` permissions outside `/workspace`; any bundle carrying
+  credential material must be excluded from durable state.
 - Consumer subscription OAuth tokens are never replayed or refreshed by a
   Kandev-operated OAuth proxy.
 

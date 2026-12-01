@@ -209,13 +209,16 @@ func kubernetesAgentHasBinaryOverride(
 	return configured
 }
 
+// launchWrapperSetsEnv inspects the declarative CommandPrefix token list. An
+// opaque interpreter script is not parsed or trusted; shell constructs that
+// could compute an override at runtime keep the launch on ephemeral storage.
 func launchWrapperSetsEnv(spec launchwrapper.Spec, name string) bool {
 	if spec.IsZero() || name == "" {
 		return false
 	}
 	needle := name + "="
 	for _, token := range spec.Argv {
-		if strings.Contains(token, needle) {
+		if strings.Contains(token, needle) || strings.ContainsAny(token, "$`;&|<>") {
 			return true
 		}
 	}

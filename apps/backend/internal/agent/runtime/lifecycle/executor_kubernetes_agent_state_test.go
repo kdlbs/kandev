@@ -174,6 +174,23 @@ func TestKubernetesAgentStateMetadataPersistsAcrossResume(t *testing.T) {
 	require.Equal(t, "/var/lib/kandev/sessions/hash/codex", filtered[MetadataKeyKubernetesAgentStateHome])
 }
 
+func TestKubernetesInvalidCommandPrefixCannotQualifyWrapper(t *testing.T) {
+	mgr := &Manager{logger: newTestLogger()}
+	wrapper := mgr.profileLaunchWrapper(
+		&AgentProfileInfo{CommandPrefix: `greywall "unterminated`}, "codex-acp",
+	)
+	require.True(t, wrapper.IsZero())
+	// The launch path rejects the same invalid prefix during command
+	// construction; TestManager_LaunchBuildExecutionFailureRollsBackCreatedInstance
+	// verifies the created instance is torn down and no agentctl starts.
+}
+
+func TestKubernetesOpaqueWrapperScriptStaysEphemeral(t *testing.T) {
+	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+	req.LaunchWrapper = launchwrapper.Profile([]string{"sh", "-c", "exec env CODEX_PATH=${CODEX_BIN} npx codex-acp"})
+	require.Empty(t, kubernetesSessionEnvironment(req)["CODEX_HOME"])
+}
+
 func TestKubernetesSessionEnvironmentRespectsTemplateCodexHome(t *testing.T) {
 	template := codexPodTemplateWithEnv("CODEX_HOME", "/opt/custom/codex-home")
 	tests := map[string]func(*ExecutorCreateRequest){

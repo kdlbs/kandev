@@ -58,9 +58,13 @@ func TestSplitV1CompositionMountsWorkspaceAndState(t *testing.T) {
 	}
 	assertVolumeMount(t, pod.Spec.InitContainers[0].VolumeMounts, WorkspaceVolumeName, StorageInitMountPath, "")
 	initResources := pod.Spec.InitContainers[0].Resources
-	if initResources.Requests.Cpu().IsZero() || initResources.Requests.Memory().IsZero() ||
-		initResources.Limits.Cpu().IsZero() || initResources.Limits.Memory().IsZero() {
-		t.Fatalf("storage init resources must satisfy per-container quota rules: %#v", initResources)
+	if initResources.Requests.Cpu().Cmp(*initResources.Limits.Cpu()) != 0 ||
+		initResources.Requests.Memory().Cmp(*initResources.Limits.Memory()) != 0 {
+		t.Fatalf("storage init must use equal requests and limits for Guaranteed QoS: %#v", initResources)
+	}
+	if initResources.Requests.Cpu().Cmp(resource.MustParse("50m")) != 0 ||
+		initResources.Requests.Memory().Cmp(resource.MustParse("64Mi")) != 0 {
+		t.Fatalf("storage init resources = %#v", initResources)
 	}
 	if err := ValidateAdmittedPod(pod.DeepCopy(), pod, DefaultMainContainerName); err != nil {
 		t.Fatalf("admission of composed split-v1 Pod: %v", err)
