@@ -378,7 +378,8 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 		return
 	}
 	session, err := s.repo.GetTaskSession(ctx, payload.SessionID)
-	if err != nil || session == nil || session.AgentProfileSnapshot["agent_id"] != codexAppServerAgentType {
+	if err != nil || session == nil ||
+		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) != codexAppServerAgentType {
 		return
 	}
 	turn, err := s.turnService.GetActiveTurn(ctx, payload.SessionID)
@@ -392,6 +393,7 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 	}
 	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turn.ID, map[string]interface{}{
 		models.TurnMetaKeyCodexNativeTurnID: providerTurnID,
+		"agent_type":                        codexAppServerAgentType,
 	}); err != nil {
 		s.logger.Warn("failed to persist native Codex turn identity",
 			zap.String("session_id", payload.SessionID), zap.String("turn_id", turn.ID), zap.Error(err))
