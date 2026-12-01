@@ -1607,6 +1607,9 @@ type startTaskOptions struct {
 	// CausingRunID is the trusted Office run that initiated this task-owned
 	// execution. It is kept separate from runtime ownership's RunID.
 	CausingRunID string
+	// SessionPrepared binds the Office run to the prepared session before the
+	// first prompt is dispatched.
+	SessionPrepared func(context.Context, string) error
 	// SpawnOrigin is set when another agent session spawned this launch; it
 	// produces the spawner-attribution system block on the first turn.
 	SpawnOrigin *SpawnOrigin
@@ -1668,6 +1671,7 @@ func (s *Service) startOfficeTaskWithLaunchContext(
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
 		CausingRunID:         launch.CausingRunID,
+		SessionPrepared:      launch.SessionPrepared,
 		Route:                route,
 		// Office selected this execution. Keep it automatic for admission
 		// policy even though the outer start path uses autoStart=false.
@@ -2201,6 +2205,13 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			includeParentQuestionTool: task.Autopilot && task.ParentID != "",
 			spawnOrigin:               opts.SpawnOrigin,
 		})
+	}
+	if opts.SessionPrepared != nil {
+		if err := opts.SessionPrepared(ctx, sessionID); err != nil {
+			return nil, failPreparedLaunch(fmt.Errorf("bind Office run to prepared session: %w", err))
+		}
+	} else if err := s.bindCeilingDeferredLaunchSession(ctx, taskID, opts.CausingRunID, sessionID); err != nil {
+		return nil, failPreparedLaunch(fmt.Errorf("bind ceiling-deferred Office run to prepared session: %w", err))
 	}
 
 	// Office tasks restrict the MCP toolset: kanban tools (move/update/list

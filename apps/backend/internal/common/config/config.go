@@ -639,6 +639,11 @@ type FeaturesConfig struct {
 	// preservation, the migration worker, Host reads, and the Token Usage
 	// surface. Erasure and task/session completion remain active when it is off.
 	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
+	// OfficeAgentErrorSessionVerdict defers an Office task run's terminal
+	// failure, and its on_agent_error replacement run, until the failed
+	// session records its verdict. A successor launched in the same session
+	// keeps the run instead. Off in every embedded profile.
+	OfficeAgentErrorSessionVerdict bool `mapstructure:"office_agent_error_session_verdict" json:"officeAgentErrorSessionVerdict"`
 }
 
 // LoggingConfig holds logging configuration.

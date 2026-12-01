@@ -28,6 +28,7 @@ export const defaultFeatureFlags = {
   agentBackgroundWork: false,
   opencodePlugin: false,
   usageHistory: false,
+  officeAgentErrorSessionVerdict: false,
 } as const;
 
 export type FeatureName = keyof typeof defaultFeatureFlags;

@@ -3237,6 +3237,7 @@
   "copilotInterruptionClarification": "待處理的問題已中斷。您可以繼續此對話。",
   "copilotInterruptionTool": "工具呼叫已中斷。重試前請檢查其影響。",
   "copilotInterruptionDetails": "詳細資訊",
+  "copilotManagedPluginsWarning": "Copilot 無法重新整理組織的插件。將繼續使用目前設定。",
   "copilotInterruptionHideDetails": "隱藏詳細資訊",
   "contextCompactionActive": "正在壓縮上下文",
   "contextCompactionUnconfirmed": "壓縮狀態未確認",

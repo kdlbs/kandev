@@ -320,7 +320,10 @@ func (s *Service) authorizeAutomationCredentialScope(ctx context.Context, taskID
 	if scope != authz.ScopeSessionPrompt && scope != authz.ScopeSessionExec {
 		return nil
 	}
-	return s.authorizeAutomationCredentialRunUse(ctx, taskID)
+	if err := s.authorizeAutomationCredentialRunUse(ctx, taskID); err != nil {
+		return err
+	}
+	return s.authorizeSharedSecretUse(ctx, taskID)
 }
 
 // authorizeTaskIDWorkspace checks task reach and returns the workspace ID
@@ -656,7 +659,13 @@ func (s *Service) AuthorizeEnvironmentScope(ctx context.Context, taskEnvironment
 	if err := s.authorizeTaskScope(ctx, env.TaskID, scope); err != nil {
 		return err
 	}
-	return s.authorizeAutomationCredentialRunUse(ctx, env.TaskID)
+	if err := s.authorizeAutomationCredentialRunUse(ctx, env.TaskID); err != nil {
+		return err
+	}
+	if scope == authz.ScopeSessionPrompt || scope == authz.ScopeSessionExec {
+		return s.authorizeSharedSecretUse(ctx, env.TaskID)
+	}
+	return nil
 }
 
 // AuthorizeTaskEnvironmentAccess checks that both identifiers are visible to

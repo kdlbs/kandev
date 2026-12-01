@@ -135,6 +135,13 @@ Workspace or organization deletion has separate [accounting erasure rules](usage
 
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
 
+Copilot can fail to refresh plugins that your organization requires. When that
+non-blocking refresh fails, the session shows one muted status row that says
+Copilot continues with its current plugin setup. Copilot can retry the refresh,
+but the row appears only once and stays in the same place after reconnect or
+reload. The warning does not create a turn, an unread marker, or a notification.
+Normal replies and later prompts continue in the same conversation.
+
 If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.
 Select **Continue from saved history** to start a new native conversation

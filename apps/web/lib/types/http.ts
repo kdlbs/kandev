@@ -856,6 +856,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   // Slack-style read cursor: the id of the newest message the frontend has
   // marked as read. Used to position the unread ("New") divider.
   last_read_message_id?: string;
+  /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
+  copilot_managed_plugins_warning_at?: string;
 };
 
 export type {

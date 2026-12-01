@@ -53,6 +53,7 @@ beforeEach(() => {
       value: "synthetic-workspace-input",
       scope: "workspace",
       workspace_id: WORKSPACE,
+      owner_kind: "user",
     });
     return Promise.resolve(response(saved));
   });
@@ -69,7 +70,23 @@ afterEach(async () => {
 
 function mount(initialItems?: SecretListItem[]) {
   return render(
-    <StateProvider>
+    <StateProvider
+      initialState={{
+        workspaces: {
+          activeId: WORKSPACE,
+          items: [
+            {
+              id: WORKSPACE,
+              name: "Workspace",
+              owner_id: "owner-1",
+              scopes: ["workspace.read", "secret.manage"],
+              created_at: "2026-01-01T00:00:00Z",
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      }}
+    >
       <ToastProvider>
         <SettingsSaveProvider>
           <SecretsSettings scope="workspace" workspaceId={WORKSPACE} initialItems={initialItems} />

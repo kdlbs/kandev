@@ -20,6 +20,7 @@ import {
   PickerConfigurationStatus,
 } from "./configuration-feedback-status";
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
+import { CopilotManagedPluginsWarningMessage } from "./copilot-managed-plugins-warning-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -476,6 +477,9 @@ type SpecialStatusArguments = {
 };
 
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "copilot_managed_plugins_warning") {
+    return <CopilotManagedPluginsWarningMessage />;
+  }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }
 
