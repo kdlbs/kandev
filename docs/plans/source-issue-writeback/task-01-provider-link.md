@@ -108,4 +108,4 @@ Complete.
 - Verification passed: `make -C pluginsdk proto`,
   `go test -trimpath -race` for the plugins, state, manifest, backendapp, jira,
   and linear packages, `make -C apps/backend sqlguard`, and SQLite
-  `storeconformance`. PostgreSQL is unverified without a DSN.
+  `storeconformance` against SQLite and an isolated PostgreSQL 16 schema.

@@ -91,9 +91,8 @@ These commands passed on the checkout before implementation.
 
 ## Verification results
 
-All three work orders completed on the branch. PostgreSQL conformance is
-pending because `KANDEV_TEST_POSTGRES_DSN` is not configured in this
-environment.
+All three work orders completed on the branch. PostgreSQL conformance passed
+against an isolated PostgreSQL 16 schema using a local test DSN.
 
 ```bash
 (cd pluginsdk && go test -trimpath -race . -count=1)                         # ok
@@ -102,7 +101,7 @@ environment.
 (cd apps/backend && go test -trimpath -race ./internal/backendapp -run TestJiraWorklogUnconfirmedRetry -count=1)  # ok
 (cd apps/backend && go test -trimpath ./internal/... -count=1)               # ok
 make -C apps/backend sqlguard                                                # ok
-(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)  # ok (SQLite)
+(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)  # ok (SQLite and PostgreSQL 16)
 (cd apps/backend && golangci-lint run ./internal/plugins/... ./internal/backendapp/... ./internal/jira/... ./internal/linear/... ./internal/persistence/storeconformance ./internal/persistence/requiredstores)  # 0 issues
 node --test scripts/validate-public-docs.test.mjs                            # 63 pass
 node scripts/validate-public-docs.mjs                                        # 56 pages
@@ -121,9 +120,8 @@ require a revision and a non-empty receipt. Link conformance moved to a
 dedicated `plugin-source-issue-links` descriptor with conflict and transaction
 probes.
 
-Focused race suites, the SQLite conformance suite, required-store tests, and
-the full backend suite passed after these changes. PostgreSQL conformance
-remains pending without `KANDEV_TEST_POSTGRES_DSN`.
+Focused race suites, the SQLite and PostgreSQL 16 conformance suites,
+required-store tests, and the full backend suite passed after these changes.
 
 ## Risks
 
