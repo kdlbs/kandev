@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 // Errors surfaced to callers.
@@ -263,21 +265,18 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	return nil
 }
 
-// ClaimSetupAdmin places the account created by the authentication setup
-// wizard into the default organization and grants it the instance operator
-// tier. It is a no-op when organizations are off.
-func (s *Service) ClaimSetupAdmin(ctx context.Context, userID string) error {
+// ClaimSetupAdmin places the bootstrap account and grants the operator tier
+// within the auth setup transaction. Startup already migrated the default org.
+func (s *Service) ClaimSetupAdmin(ctx context.Context, tx *sqlx.Tx, userID string) error {
 	if !s.Enabled() || userID == "" {
 		return nil
 	}
-	defaultOrg, err := s.EnsureDefaultOrg(ctx, "Default organization")
-	if err != nil || defaultOrg == nil {
+	target, err := defaultOrgInAuthTransaction(ctx, tx)
+	if err != nil {
 		return err
 	}
-	if err := s.accounts.SetOperator(ctx, userID, true); err != nil {
-		return err
+	if !target.Active() {
+		return ErrOrgSuspended
 	}
-	s.log.Info("setup admin placed in the default organization",
-		zap.String("user_id", userID), zap.String("org_id", defaultOrg.ID))
-	return nil
+	return userstore.PlaceSetupOperator(ctx, tx, userID, target.ID)
 }

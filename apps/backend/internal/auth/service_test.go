@@ -46,7 +46,7 @@ func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 		Cfg:   cfg,
 		Store: authStore,
 		Users: users,
-		Backfills: []BackfillFunc{func(_ context.Context, ownerID string) error {
+		Backfills: []BackfillFunc{func(_ context.Context, _ *sqlx.Tx, ownerID string) error {
 			claimed = append(claimed, ownerID)
 			return nil
 		}},

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth"
@@ -37,7 +38,7 @@ func provideAuthService(
 ) (*auth.Service, error) {
 	backfills := []auth.BackfillFunc{
 		// Pre-auth workspaces (owner_id='') become the admin's at setup.
-		repos.Task.ClaimUnownedWorkspaces,
+		sqliterepo.ClaimUnownedWorkspacesInTx,
 	}
 	// Notification providers deliberately have no entry here. Unlike
 	// workspaces and secrets, every provider row has always been written with
@@ -48,9 +49,9 @@ func provideAuthService(
 	// Pre-auth secrets (user_id='') are claimed the same way. Interface
 	// assertion keeps SecretStore mocks free of the method.
 	if claimer, ok := repos.Secrets.(interface {
-		ClaimUnowned(context.Context, string) error
+		ClaimUnownedInTx(context.Context, *sqlx.Tx, string) error
 	}); ok {
-		backfills = append(backfills, claimer.ClaimUnowned)
+		backfills = append(backfills, claimer.ClaimUnownedInTx)
 	}
 	return auth.NewService(ctx, auth.Deps{
 		Cfg:       cfg,

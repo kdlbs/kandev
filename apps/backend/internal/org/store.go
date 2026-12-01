@@ -165,6 +165,18 @@ func (s *Store) Default(ctx context.Context) (*Org, error) {
 	return o, err
 }
 
+func defaultOrgInAuthTransaction(ctx context.Context, tx *sqlx.Tx) (*Org, error) {
+	query := `SELECT ` + orgColumns + ` FROM orgs WHERE is_default = 1 LIMIT 1`
+	if dialect.IsPostgres(tx.DriverName()) {
+		query += ` FOR SHARE`
+	}
+	org, err := scanOrg(tx.QueryRowContext(ctx, query))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrOrgNotFound
+	}
+	return org, err
+}
+
 // Count returns how many organizations exist.
 func (s *Store) Count(ctx context.Context) (int, error) {
 	var n int

@@ -42,7 +42,6 @@ type AccountRepository interface {
 	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
 	ListUsers(ctx context.Context) ([]*models.User, error)
 	CreateUser(ctx context.Context, user *models.User) error
-	UpdateUserProfile(ctx context.Context, id, email, displayName, role string) (*models.User, error)
 	UpdateUserRoleStatus(ctx context.Context, id, role, status string) (*models.User, error)
 	// DeleteUser removes a user row by id. Used to roll back a just-created
 	// account when a follow-up step (e.g. linking its login identity) fails, so

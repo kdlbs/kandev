@@ -13,9 +13,10 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
@@ -63,10 +64,9 @@ var (
 	ErrValidation         = errors.New("invalid input")
 )
 
-// BackfillFunc claims pre-auth unowned resources (workspaces, secrets) for the
-// admin created by the setup wizard. Wired in backendapp to avoid coupling the
-// auth service to the task/secrets packages.
-type BackfillFunc func(ctx context.Context, ownerID string) error
+// BackfillFunc claims a pre-auth resource for the bootstrap account in the
+// setup transaction. Implementations must not use a separate connection.
+type BackfillFunc func(ctx context.Context, tx *sqlx.Tx, ownerID string) error
 
 // Deps are the service dependencies.
 type Deps struct {
@@ -93,11 +93,6 @@ type Service struct {
 	limiter   *loginLimiter
 	mode      atomic.Value // Mode
 
-	// setupMu serializes the setup wizard so two concurrent first-visitors
-	// cannot both mutate the shared default-user profile before the identity
-	// insert commits.
-	setupMu sync.Mutex
-
 	// dummyHash equalizes login timing for unknown emails.
 	dummyHash string
 
@@ -105,13 +100,12 @@ type Service struct {
 	// organization. Nil when organizations are off.
 	orgStatus OrgStatusChecker
 
-	// adminCreated places the first admin and grants the operator tier before
-	// setup creates the identity that switches authentication into enabled mode.
-	adminCreated func(ctx context.Context, userID string) error
+	// adminCreated locates the bootstrap account's tenant in the same commit.
+	adminCreated BackfillFunc
 }
 
-// SetAdminCreatedHook installs the pre-commit setup callback.
-func (s *Service) SetAdminCreatedHook(hook func(ctx context.Context, userID string) error) {
+// SetAdminCreatedHook installs the transactional setup placement callback.
+func (s *Service) SetAdminCreatedHook(hook BackfillFunc) {
 	s.adminCreated = hook
 }
 
@@ -186,15 +180,19 @@ func (s *Service) SessionTTL() time.Duration {
 	return time.Duration(hours) * time.Hour
 }
 
-// refreshMode recomputes the mode cache from the effective `features.auth`
-// flag and the presence of an admin identity:
-//
-//	flag off              → Disabled (single-user, today's behavior)
-//	flag on, no admin yet → Setup    (first visitor runs the wizard)
-//	flag on, admin exists → Enabled
+// refreshMode uses durable setup completion for new installs. Before cutover,
+// existing installs can still have an administrator but no completion row.
 func (s *Service) refreshMode(ctx context.Context) error {
 	if !s.cfg.Features.Auth {
 		s.mode.Store(ModeDisabled)
+		return nil
+	}
+	completed, err := s.store.SetupCompleted(ctx)
+	if err != nil {
+		return err
+	}
+	if completed {
+		s.mode.Store(ModeEnabled)
 		return nil
 	}
 	count, err := s.store.CountAdminIdentities(ctx)

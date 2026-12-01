@@ -98,7 +98,15 @@ func scopeOwner(ctx context.Context) string {
 // ClaimUnowned assigns every unowned secret to ownerID. Called by the auth
 // setup wizard; idempotent.
 func (s *sqliteStore) ClaimUnowned(ctx context.Context, ownerID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return claimUnowned(ctx, s.db, ownerID)
+}
+
+func (s *sqliteStore) ClaimUnownedInTx(ctx context.Context, tx *sqlx.Tx, ownerID string) error {
+	return claimUnowned(ctx, tx, ownerID)
+}
+
+func claimUnowned(ctx context.Context, conn sqlx.ExtContext, ownerID string) error {
+	_, err := conn.ExecContext(ctx, conn.Rebind(`
 		UPDATE secrets SET user_id = ? WHERE user_id = ''`), ownerID)
 	return err
 }

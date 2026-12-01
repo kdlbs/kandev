@@ -15,6 +15,27 @@ func (s *Store) SetupCompleted(ctx context.Context) (bool, error) {
 	return complete, err
 }
 
+// ClaimSetupCompletion claims the singleton within a guarded setup mutation.
+// Legacy local identities are sufficient to refuse a second first-admin flow.
+func ClaimSetupCompletion(ctx context.Context, tx *sqlx.Tx) (bool, error) {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_setup_state SET completed = TRUE
+		WHERE id = 1 AND completed = FALSE AND NOT EXISTS (
+			SELECT 1 FROM auth_identities WHERE provider = ?
+		)`), ProviderLocal)
+	if err != nil {
+		return false, err
+	}
+	written, err := result.RowsAffected()
+	return written == 1, err
+}
+
+func PersistPasswordSetup(ctx context.Context, tx *sqlx.Tx, identity *LoginIdentity, session *Session) error {
+	if err := insertIdentity(ctx, tx, identity); err != nil {
+		return err
+	}
+	return insertSession(ctx, tx, session)
+}
+
 // CommitSSOV2Cutover is safe to retry after an ambiguous commit. Ordinary
 // schema initialization must never create the independent marker.
 func (s *Store) CommitSSOV2Cutover(ctx context.Context, bootstrapUserID string) error {

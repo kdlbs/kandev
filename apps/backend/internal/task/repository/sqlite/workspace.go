@@ -512,7 +512,15 @@ func (r *Repository) lockWorkspaceStepRowsInTx(ctx context.Context, tx *sqlx.Tx,
 // ownerID. Called by the auth setup wizard when promoting the instance's
 // single user to the admin account; idempotent.
 func (r *Repository) ClaimUnownedWorkspaces(ctx context.Context, ownerID string) error {
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	return claimUnownedWorkspaces(ctx, r.db, ownerID)
+}
+
+func ClaimUnownedWorkspacesInTx(ctx context.Context, tx *sqlx.Tx, ownerID string) error {
+	return claimUnownedWorkspaces(ctx, tx, ownerID)
+}
+
+func claimUnownedWorkspaces(ctx context.Context, conn sqlx.ExtContext, ownerID string) error {
+	_, err := conn.ExecContext(ctx, conn.Rebind(`
 		UPDATE workspaces SET owner_id = ? WHERE owner_id = '' OR owner_id IS NULL
 	`), ownerID)
 	return err

@@ -232,21 +232,33 @@ func insertUser(ctx context.Context, tx sqlx.ExtContext, user *models.User, conf
 		user.CreatedAt, user.UpdatedAt)
 }
 
-// UpdateUserProfile sets identity-facing fields. Used by the setup wizard to
-// promote the pre-auth default-user row into the admin account (preserving the
-// row keeps all existing user settings intact) and by profile edits.
-func (r *sqliteRepository) UpdateUserProfile(ctx context.Context, id, email, displayName, role string) (*models.User, error) {
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+// PromoteSetupUser replaces the bootstrap account's profile without replacing
+// the row or its attached settings and owned data.
+func PromoteSetupUser(ctx context.Context, tx *sqlx.Tx, id, email, displayName string) (*models.User, error) {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE users SET email = ?, display_name = ?, role = ?, updated_at = ?
-		WHERE id = ?
-	`), email, displayName, role, time.Now().UTC(), id)
+		WHERE id = ? AND status = ?
+	`), email, displayName, models.RoleAdmin, time.Now().UTC(), id, models.StatusActive)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkUserRowsAffected(result, id); err != nil {
 		return nil, err
 	}
-	return r.getUserFromWriter(ctx, id)
+	return scanUser(tx.QueryRowContext(ctx, tx.Rebind(`SELECT `+userColumns+` FROM users WHERE id = ?`), id))
+}
+
+// PlaceSetupOperator may assign an unplaced bootstrap account, but must never
+// move an account that belongs to a different tenant.
+func PlaceSetupOperator(ctx context.Context, tx *sqlx.Tx, id, orgID string) error {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
+		UPDATE users SET org_id = ?, is_operator = 1, updated_at = ?
+		WHERE id = ? AND (org_id = ? OR org_id = '' OR org_id IS NULL) AND status = ?
+	`), orgID, time.Now().UTC(), id, orgID, models.StatusActive)
+	if err != nil {
+		return err
+	}
+	return checkUserRowsAffected(result, id)
 }
 
 // UpdateUserRoleStatus updates a user's role and status, returning the

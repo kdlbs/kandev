@@ -33,13 +33,17 @@ func New(writer, reader *sqlx.DB) (*Store, error) {
 
 // CreateIdentity inserts a login identity for a user.
 func (s *Store) CreateIdentity(ctx context.Context, identity *LoginIdentity) error {
+	return insertIdentity(ctx, s.db, identity)
+}
+
+func insertIdentity(ctx context.Context, tx sqlx.ExtContext, identity *LoginIdentity) error {
 	if identity.ID == "" {
 		identity.ID = uuid.New().String()
 	}
 	now := time.Now().UTC()
 	identity.CreatedAt = now
 	identity.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	_, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO auth_identities (id, user_id, provider, subject, password_hash, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`), identity.ID, identity.UserID, identity.Provider, identity.Subject, identity.PasswordHash, identity.CreatedAt, identity.UpdatedAt)

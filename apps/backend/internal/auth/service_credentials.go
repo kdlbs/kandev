@@ -290,12 +290,23 @@ func (s *Service) activeUser(ctx context.Context, userID string) (*usermodels.Us
 }
 
 func (s *Service) createSession(ctx context.Context, userID, userAgent, ip string) (string, error) {
-	token, hash, err := GenerateSessionToken()
+	session, token, err := s.prepareSession(userID, userAgent, ip)
 	if err != nil {
 		return "", err
 	}
+	if err := s.store.CreateSession(ctx, session); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *Service) prepareSession(userID, userAgent, ip string) (*store.Session, string, error) {
+	token, hash, err := GenerateSessionToken()
+	if err != nil {
+		return nil, "", err
+	}
 	now := time.Now().UTC()
-	session := &store.Session{
+	return &store.Session{
 		UserID:     userID,
 		TokenHash:  hash,
 		CreatedAt:  now,
@@ -303,11 +314,7 @@ func (s *Service) createSession(ctx context.Context, userID, userAgent, ip strin
 		LastSeenAt: now,
 		UserAgent:  truncateUserAgent(userAgent),
 		IP:         ip,
-	}
-	if err := s.store.CreateSession(ctx, session); err != nil {
-		return "", err
-	}
-	return token, nil
+	}, token, nil
 }
 
 // ErrIdentityUnavailable reports that a user lookup could not decide: a store
