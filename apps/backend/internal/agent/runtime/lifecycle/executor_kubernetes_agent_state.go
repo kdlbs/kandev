@@ -54,10 +54,7 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 		kubernetesSessionIDHash(req.SessionID),
 		spec.StateSubdir,
 	)
-	if override := strings.TrimSpace(req.Env[spec.StateEnvVar]); override != "" && path.Clean(override) != dir {
-		return kubernetesAgentStatePlan{}, false
-	}
-	if _, configured := kubernetesPinnedTemplateEnv(req.Metadata, spec.StateEnvVar); configured {
+	if kubernetesAgentStateEnvOverridden(req, spec, dir) {
 		return kubernetesAgentStatePlan{}, false
 	}
 	delivery, ok := kubernetesAgentCredentialDelivery(req)
@@ -65,6 +62,25 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 		return kubernetesAgentStatePlan{}, false
 	}
 	return kubernetesAgentStatePlan{Spec: spec, Dir: dir, Delivery: delivery}, true
+}
+
+// kubernetesAgentStateEnvOverridden reports whether an explicit profile,
+// wrapper, or template setting points the state env var somewhere other than
+// the computed durable directory. A wrapper can redirect the CLI even when the
+// profile env is empty, so it participates in the same override check.
+func kubernetesAgentStateEnvOverridden(
+	req *ExecutorCreateRequest,
+	spec *agents.AgentStateSpec,
+	dir string,
+) bool {
+	if override := strings.TrimSpace(req.Env[spec.StateEnvVar]); override != "" && path.Clean(override) != dir {
+		return true
+	}
+	if launchWrapperSetsEnv(req.LaunchWrapper, spec.StateEnvVar) {
+		return true
+	}
+	_, configured := kubernetesPinnedTemplateEnv(req.Metadata, spec.StateEnvVar)
+	return configured
 }
 
 // kubernetesResolveSessionAgentState pins the first launch's state location.

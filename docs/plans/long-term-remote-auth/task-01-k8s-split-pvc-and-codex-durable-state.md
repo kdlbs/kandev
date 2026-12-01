@@ -197,7 +197,12 @@ any managed version at or above the `2.12.1` floor.
   mounts.
 - Session state location is pinned on first launch: credential, runtime,
   wrapper, or template changes that would move a session between ephemeral and
-  durable homes fail explicitly instead of stranding native state.
+  durable homes fail explicitly instead of stranding native state. A wrapper
+  that sets `CODEX_HOME` is treated as an explicit override and stays ephemeral.
+- The weekly managed-runtime pin updater runs
+  `scripts/qualify-codex-acp-auth.mjs` before it opens its grouped PR, so a new
+  default above the `2.12.1` floor is qualified against the ephemeral-store
+  behavior before release.
 - Profile `command_prefix` wrappers are checked for a `CODEX_PATH` override;
   wrapped launches with an unqualified binary or opaque shell construct stay
   ephemeral.

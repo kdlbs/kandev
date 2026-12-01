@@ -105,6 +105,9 @@ func TestKubernetesSessionEnvironmentGatesDurableStateOnEffectiveRuntime(t *test
 		"wrapped external Codex binary": func(req *ExecutorCreateRequest) {
 			req.LaunchWrapper = launchwrapper.Profile([]string{"env", "CODEX_PATH=/opt/custom/codex"})
 		},
+		"wrapped Codex home": func(req *ExecutorCreateRequest) {
+			req.LaunchWrapper = launchwrapper.Profile([]string{"env", "CODEX_HOME=/tmp/other"})
+		},
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
