@@ -104,44 +104,49 @@ function AgentRow({ agent }: { agent: AgentProfile }) {
   const href = `/office/agents/${agent.id}`;
   const isActive = pathname === href;
   const liveCount = useAppStore((s) => selectActiveSessionsForAgent(s, agent.id));
-  const errorCount = useAppStore((s) =>
-    selectOfficeInboxItems(s).reduce((acc, item) => {
-      if (item.type !== "agent_run_failed") return acc;
-      const payloadAgent =
-        typeof item.payload?.agent_profile_id === "string" ? item.payload.agent_profile_id : "";
-      return payloadAgent === agent.id ? acc + 1 : acc;
-    }, 0),
+  const inboxItems = useAppStore(selectOfficeInboxItems);
+  const errors = inboxItems.filter(
+    (item) => item.type === "agent_run_failed" && item.payload?.agent_profile_id === agent.id,
   );
+  const runId = errors[0]?.payload?.run_id;
+  const runsHref = `${href}/runs`;
+  const errorHref = typeof runId === "string" && runId ? `${runsHref}/${runId}` : runsHref;
   const isAutoPaused = (agent.pauseReason ?? "").startsWith("Auto-paused:");
+  const badgeClass =
+    "rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium";
 
   return (
-    <Link
-      href={href}
+    <div
       className={cn(
-        "flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md cursor-pointer",
+        "relative flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md",
         isActive ? SIDEBAR_ITEM_ACTIVE : SIDEBAR_ITEM_INACTIVE,
       )}
     >
-      <AgentAvatar role={agent.role} name={agent.name} size="sm" />
-      <span className="flex-1 truncate">{agent.name}</span>
+      <Link
+        href={href}
+        title={isAutoPaused ? agent.pauseReason : undefined}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 after:absolute after:inset-0"
+      >
+        <AgentAvatar role={agent.role} name={agent.name} size="sm" />
+        <span className="truncate">{agent.name}</span>
+      </Link>
       {isAutoPaused ? (
-        <span
-          data-testid="sidebar-agent-paused-badge"
-          title={agent.pauseReason}
-          className="rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium"
-        >
+        <span data-testid="sidebar-agent-paused-badge" className={badgeClass}>
           {t("sidebar:pausedBadge")}
         </span>
       ) : null}
-      {!isAutoPaused && errorCount > 0 ? (
-        <span className="rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium">
-          {t("sidebar:runErrors", { count: errorCount })}
-        </span>
+      {!isAutoPaused && errors.length > 0 ? (
+        <Link
+          href={errorHref}
+          className={cn(badgeClass, "relative cursor-pointer hover:underline")}
+        >
+          {t("sidebar:runErrors", { count: errors.length })}
+        </Link>
       ) : null}
       {liveCount > 0 && <LiveAgentIndicator count={liveCount} />}
-      {liveCount === 0 && !isAutoPaused && errorCount === 0 && (
+      {liveCount === 0 && !isAutoPaused && errors.length === 0 && (
         <AgentStatusDot status={agent.status} />
       )}
-    </Link>
+    </div>
   );
 }

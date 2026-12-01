@@ -17,10 +17,11 @@ import { AppSidebarPage } from "../../pages/app-sidebar-page";
  */
 
 test.describe("Office agent error handling", () => {
-  test("a single terminal failure surfaces in the inbox", async ({
+  test("a terminal failure appears in the inbox and opens from the sidebar", async ({
     testPage,
     apiClient,
     officeSeed,
+    prCapture,
   }) => {
     const task = await apiClient.createTask(officeSeed.workspaceId, "single-failure", {
       workflow_id: officeSeed.workflowId,
@@ -29,7 +30,7 @@ test.describe("Office agent error handling", () => {
       assignee_agent_profile_id: officeSeed.agentId,
     });
 
-    await apiClient.seedAgentFailure({
+    const { run_id: runId } = await apiClient.seedAgentFailure({
       taskId: task.id,
       agentProfileId: officeSeed.agentId,
       errorMessage: "model not supported",
@@ -43,6 +44,15 @@ test.describe("Office agent error handling", () => {
     });
     // Mark fixed button is present.
     await expect(testPage.getByTestId("inbox-mark-fixed-agent_run_failed").first()).toBeVisible();
+
+    await new AppSidebarPage(testPage).expandSection("Agents");
+    const runPath = `/office/agents/${officeSeed.agentId}/runs/${runId}`;
+    const runDetail = testPage.waitForResponse(`**/api/v1${runPath}`);
+    await testPage.getByRole("link", { name: "1 error", exact: true }).click();
+    await runDetail;
+    await expect(testPage).toHaveURL(new URL(runPath, testPage.url()).href);
+    await expect(testPage.getByTestId("run-error-message")).toHaveText("model not supported");
+    await prCapture.screenshot("office-sidebar-failed-run");
   });
 
   test("3 consecutive failures auto-pause and consolidate the inbox", async ({
