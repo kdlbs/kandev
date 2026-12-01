@@ -2,12 +2,14 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
 import { StateProvider, useAppStore } from "@/components/state-provider";
-import type { PluginRecord } from "@/lib/types/plugins";
+import type { MarketplaceEntry, PluginRecord } from "@/lib/types/plugins";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
 
 const loadPlugins = vi.fn(async () => {});
 const unloadPlugin = vi.fn();
 const installPluginFromUrl = vi.fn<() => Promise<InstallResult>>();
+const installMarketplacePlugin =
+  vi.fn<(entry: MarketplaceEntry, revision: string) => Promise<InstallResult>>();
 const installPluginUpload = vi.fn<() => Promise<InstallResult>>();
 const enablePlugin = vi.fn(async () => ({ enabled: true }));
 const disablePlugin = vi.fn(async () => ({ disabled: true, remote_resources_may_remain: false }));
@@ -43,6 +45,8 @@ vi.mock("@/lib/api/domains/plugins-api", async () => {
   return {
     ...actual,
     installPluginFromUrl: (...args: unknown[]) => installPluginFromUrl(...(args as [])),
+    installMarketplacePlugin: (...args: [MarketplaceEntry, string]) =>
+      installMarketplacePlugin(...args),
     installPluginUpload: (...args: unknown[]) => installPluginUpload(...(args as [])),
     enablePlugin: (...args: unknown[]) => enablePlugin(...(args as [])),
     disablePlugin: (...args: unknown[]) => disablePlugin(...(args as [])),
@@ -83,6 +87,7 @@ beforeEach(() => {
   loadPlugins.mockClear();
   unloadPlugin.mockClear();
   installPluginFromUrl.mockReset();
+  installMarketplacePlugin.mockReset();
   installPluginUpload.mockReset();
   enablePlugin.mockClear();
   disablePlugin.mockReset();
@@ -213,28 +218,48 @@ describe("usePluginActions — disable", () => {
 });
 
 describe("usePluginActions — marketplaceInstall result", () => {
+  const listing: MarketplaceEntry = {
+    id: "acme-tools",
+    name: "Acme Tools",
+    description: "",
+    author: "",
+    categories: [],
+    icon_url: "",
+    repo_url: "",
+    version: "2.0.0",
+    min_kandev_version: "",
+    package_url: "https://example.com/acme-tools.tar.gz",
+    package_sha256: "1".repeat(64),
+    stars: null,
+    updated_at: "",
+    install_state: "available",
+    source_id: "source-id",
+    source_revision: "source-revision",
+    source_name: "Acme",
+  };
+
   it("resolves ok: true on a successful install", async () => {
     const plugin = activeRecord();
-    installPluginFromUrl.mockResolvedValue({ plugin });
+    installMarketplacePlugin.mockResolvedValue({ plugin });
 
     const { result } = renderHook(() => usePluginActions(), { wrapper });
 
     let outcome: { ok: boolean; error?: string; pluginId?: string } | undefined;
     await act(async () => {
-      outcome = await result.current.marketplaceInstall("https://example.com/acme-tools.tar.gz");
+      outcome = await result.current.marketplaceInstall(listing, "");
     });
 
     expect(outcome).toEqual({ ok: true, pluginId: plugin.id });
   });
 
   it("resolves ok: false with the backend's error message on a failed install, without throwing", async () => {
-    installPluginFromUrl.mockRejectedValue(new Error("bad checksum"));
+    installMarketplacePlugin.mockRejectedValue(new Error("bad checksum"));
 
     const { result } = renderHook(() => usePluginActions(), { wrapper });
 
     let outcome: { ok: boolean; error?: string } | undefined;
     await act(async () => {
-      outcome = await result.current.marketplaceInstall("https://example.com/acme-tools.tar.gz");
+      outcome = await result.current.marketplaceInstall(listing, "");
     });
 
     expect(outcome).toEqual({ ok: false, error: "bad checksum" });

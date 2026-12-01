@@ -227,6 +227,7 @@ type catalogCandidate struct {
 	entry    marketplace.CatalogEntry
 	expected string
 	poller   bool
+	reviewed bool
 }
 
 func (s *Service) validateCatalogPackage(c *catalogCandidate, result *pkgtar.InstallResult) error {
@@ -245,8 +246,8 @@ func (s *Service) lockCatalogCandidate(c *catalogCandidate, current *store.Recor
 	if !matchesInstalledRevision(current, c.expected) {
 		return nil, errCatalogCandidateSuperseded
 	}
-	if (current != nil && current.Capabilities.Auth) || incomingAuth {
-		return nil, errors.New("plugins: auth adapters require an explicitly approved package revision")
+	if !c.reviewed && ((current != nil && current.Capabilities.Auth) || incomingAuth) {
+		return nil, ErrNativeApprovalRequired
 	}
 	return s.lockCatalogPublication(c, current)
 }

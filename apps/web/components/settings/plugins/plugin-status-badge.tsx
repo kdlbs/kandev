@@ -23,11 +23,17 @@ const STATUS_CLASS: Record<PluginStatus, string> = {
   uninstalled: "border-border bg-muted text-muted-foreground",
 };
 
-export function PluginStatusBadge({ status }: { status: PluginStatus }) {
+export function PluginStatusBadge({
+  status,
+  quarantined,
+}: {
+  status: PluginStatus;
+  quarantined?: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <Badge variant="outline" className={STATUS_CLASS[status]}>
-      {t(STATUS_LABEL_KEY[status])}
+    <Badge variant="outline" className={STATUS_CLASS[quarantined ? "registered" : status]}>
+      {t(quarantined ? "plugins:nativeQuarantined" : STATUS_LABEL_KEY[status])}
     </Badge>
   );
 }

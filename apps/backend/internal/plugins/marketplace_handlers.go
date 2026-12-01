@@ -16,10 +16,44 @@ import (
 func (c *Controller) registerMarketplaceRoutes(api *gin.RouterGroup) {
 	api.GET("/marketplace", c.marketplaceCatalog)
 	api.POST("/marketplace/refresh", c.requirePluginAuthority, c.marketplaceRefresh)
+	api.POST("/marketplace/install", c.requirePluginAuthority, c.installReviewedCatalogPackage)
 	api.GET("/marketplace/sources", c.listSources)
 	api.POST("/marketplace/sources", c.requirePluginAuthority, c.addSource)
 	api.PATCH("/marketplace/sources/:sid", c.requirePluginAuthority, c.updateSource)
 	api.DELETE("/marketplace/sources/:sid", c.requirePluginAuthority, c.deleteSource)
+}
+
+type catalogInstallRequest struct {
+	PluginID          string  `json:"plugin_id"`
+	Version           string  `json:"version"`
+	Digest            string  `json:"package_sha256"`
+	SourceID          string  `json:"source_id"`
+	SourceRevision    string  `json:"source_revision"`
+	InstalledRevision *string `json:"installed_revision"`
+}
+
+func (c *Controller) installReviewedCatalogPackage(ctx *gin.Context) {
+	m := c.mkt(ctx)
+	if m == nil {
+		return
+	}
+	var body catalogInstallRequest
+	if err := ctx.ShouldBindJSON(&body); err != nil || body.InstalledRevision == nil || body.SourceRevision == "" {
+		c.writeInstallError(ctx, errBadRequest("the exact reviewed package, source and installed revisions are required"))
+		return
+	}
+	entry, err := m.ResolveReviewedPlugin(ctx.Request.Context(), body.SourceID, body.SourceRevision, body.PluginID, body.Version, body.Digest)
+	if errors.Is(err, marketplace.ErrSourceRevision) {
+		err = errCatalogCandidateSuperseded
+	}
+	if err != nil {
+		c.writeInstallError(ctx, err)
+		return
+	}
+	record, err := c.downloadPackage(ctx, entry.PackageURL, &catalogCandidate{
+		market: m, entry: entry, expected: *body.InstalledRevision, reviewed: true,
+	})
+	c.writeInstallResult(ctx, record, err)
 }
 
 // addSourceRequest is the POST /api/plugins/marketplace/sources body.

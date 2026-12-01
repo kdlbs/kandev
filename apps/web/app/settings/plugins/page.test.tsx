@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
-import type { PluginRecord, SyncResult } from "@/lib/types/plugins";
+import type { MarketplaceEntry, PluginRecord, SyncResult } from "@/lib/types/plugins";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
@@ -18,6 +18,7 @@ const {
   disablePluginSpy,
   uninstallPluginSpy,
   installPluginFromUrlSpy,
+  installMarketplacePluginSpy,
   installPluginUploadSpy,
   listPluginsSpy,
   syncPluginsSpy,
@@ -28,6 +29,7 @@ const {
   disablePluginSpy: vi.fn(),
   uninstallPluginSpy: vi.fn(),
   installPluginFromUrlSpy: vi.fn(),
+  installMarketplacePluginSpy: vi.fn(),
   installPluginUploadSpy: vi.fn(),
   listPluginsSpy: vi.fn(),
   syncPluginsSpy: vi.fn(),
@@ -52,6 +54,8 @@ vi.mock("@/lib/api/domains/plugins-api", () => ({
     return uninstallPluginSpy(...args);
   },
   installPluginFromUrl: (...args: [string]) => installPluginFromUrlSpy(...args),
+  installMarketplacePlugin: (...args: [MarketplaceEntry, string]) =>
+    installMarketplacePluginSpy(...args),
   installPluginUpload: (...args: [File]) => installPluginUploadSpy(...args),
   syncPlugins: (...args: unknown[]) => syncPluginsSpy(...args),
   // The auto-update controls fetch the instance-wide default on mount and
@@ -127,6 +131,7 @@ function activePlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "/home/user/.kandev/plugins/acme-tools/1.0.0",
+    agent_tool_policy_version: "installed-revision",
     signed: true,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
@@ -146,7 +151,7 @@ function installedPlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
 
 function setStoreState(plugins: PluginRecord[]) {
   storeState = {
-    auth: { user: null },
+    auth: { mode: "disabled", user: null },
     features: { canvases: false },
     plugins: { items: plugins, loading: false, loaded: true, error: null },
     setPlugins: vi.fn(),
@@ -173,12 +178,13 @@ function catalogEntry(overrides: Record<string, unknown> = {}) {
     version: "2.0.0",
     min_kandev_version: "",
     package_url: "https://example.test/acme-tools-2.0.0.tar.gz",
-    package_sha256: "",
+    package_sha256: "1".repeat(64),
     stars: 0,
     updated_at: "",
     install_state: "update_available",
     installed_version: "1.0.0",
     source_id: "official",
+    source_revision: "source-revision",
     source_name: "Kandev Official",
     ...overrides,
   };
@@ -187,6 +193,7 @@ function catalogEntry(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   uninstallPluginSpy.mockResolvedValue({ deleted: true });
   installPluginFromUrlSpy.mockResolvedValue({ plugin: installedPlugin() });
+  installMarketplacePluginSpy.mockResolvedValue({ plugin: installedPlugin() });
   installPluginUploadSpy.mockResolvedValue({ plugin: installedPlugin() });
   syncPluginsSpy.mockResolvedValue(emptySyncResult());
   getMarketplaceCatalogSpy.mockReset();
@@ -649,7 +656,12 @@ describe("PluginsSettingsPage marketplace update lifecycle", () => {
 
     fireEvent.click(screen.getByTestId(`marketplace-install-${NEW_PLUGIN_ID}`));
 
-    await vi.waitFor(() => expect(installPluginFromUrlSpy).toHaveBeenCalledWith(NEW_PLUGIN_URL));
+    await vi.waitFor(() =>
+      expect(installMarketplacePluginSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: NEW_PLUGIN_ID, source_revision: "source-revision" }),
+        "",
+      ),
+    );
     await vi.waitFor(() =>
       expect(getMarketplaceCatalogSpy.mock.calls.length).toBeGreaterThanOrEqual(
         callsBeforeInstall + 2,
@@ -660,7 +672,9 @@ describe("PluginsSettingsPage marketplace update lifecycle", () => {
   it("after a successful manual update, the version updates and the update button disappears", async () => {
     setStoreState([activePlugin()]);
     getMarketplaceCatalogSpy.mockResolvedValueOnce({ plugins: [catalogEntry()], sources: [] });
-    installPluginFromUrlSpy.mockResolvedValueOnce({ plugin: activePlugin({ version: "2.0.0" }) });
+    installMarketplacePluginSpy.mockResolvedValueOnce({
+      plugin: activePlugin({ version: "2.0.0" }),
+    });
     getMarketplaceCatalogSpy.mockResolvedValueOnce({
       plugins: [catalogEntry({ install_state: "installed", installed_version: "2.0.0" })],
       sources: [],
@@ -671,11 +685,6 @@ describe("PluginsSettingsPage marketplace update lifecycle", () => {
 
     fireEvent.click(screen.getByTestId(`plugin-update-${PLUGIN_ID}`));
 
-    await vi.waitFor(() =>
-      expect(installPluginFromUrlSpy).toHaveBeenCalledWith(
-        "https://example.test/acme-tools-2.0.0.tar.gz",
-      ),
-    );
     await vi.waitFor(() => expect(screen.queryByTestId(`plugin-update-${PLUGIN_ID}`)).toBeNull());
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining(PLUGIN_DISPLAY_NAME));
   });
@@ -683,7 +692,7 @@ describe("PluginsSettingsPage marketplace update lifecycle", () => {
   it("shows an inline error on a failed manual update and keeps the Update button clickable", async () => {
     setStoreState([activePlugin()]);
     getMarketplaceCatalogSpy.mockResolvedValue({ plugins: [catalogEntry()], sources: [] });
-    installPluginFromUrlSpy.mockRejectedValueOnce(new Error("bad checksum"));
+    installMarketplacePluginSpy.mockRejectedValueOnce(new Error("bad checksum"));
 
     render(<PluginsSettingsPage />);
     await vi.waitFor(() => expect(screen.getByTestId(`plugin-update-${PLUGIN_ID}`)).toBeTruthy());

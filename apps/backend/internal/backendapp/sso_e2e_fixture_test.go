@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,14 +29,22 @@ import (
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kandev/kandev/internal/plugins/marketplace"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
+	pluginstore "github.com/kandev/kandev/internal/plugins/store"
 	"github.com/kandev/kandev/internal/webapp"
 )
 
 const fixtureProviderKey = "fixture/oidc"
 
 type ssoFixtureSite struct {
-	Origin string `json:"origin"`
-	Email  string `json:"email"`
+	Origin        string `json:"origin"`
+	Email         string `json:"email"`
+	PackageDigest string `json:"packageDigest,omitempty"`
+	SourceID      string `json:"sourceId,omitempty"`
+	SourceURL     string `json:"sourceUrl,omitempty"`
 }
 
 // This exact-name Go test is the disposable Playwright host. It cannot be
@@ -47,9 +56,12 @@ func TestSSODisposableBrowserFixture(t *testing.T) {
 	_, err := os.Stat(dist + "/index.html")
 	require.NoError(t, err)
 	var sites []ssoFixtureSite
-	if os.Getenv("KANDEV_SSO_FIXTURE_MODE") == "settings" {
+	switch os.Getenv("KANDEV_SSO_FIXTURE_MODE") {
+	case "settings":
 		sites = []ssoFixtureSite{startSSOSettingsFixture(t, assets)}
-	} else {
+	case "native":
+		sites = []ssoFixtureSite{startSSONativeSettingsFixture(t, assets)}
+	default:
 		sites = startSSOFlowFixtures(t, assets)
 	}
 	ready, err := json.Marshal(sites)
@@ -82,11 +94,61 @@ func startSSOSettingsFixture(t *testing.T, assets fs.FS) ssoFixtureSite {
 	}
 	authhttpapi.RegisterSSOApprovalRoutes(f.router, f.svc, catalog, testSSOOrigin, nil)
 	p := routeParams{router: f.router, authSvc: f.svc, features: config.FeaturesConfig{Auth: true}, log: testLogger(t)}
-	handler := webapp.NewHandler(assets, webAppHandlerOptions(p)...)
-	f.router.NoRoute(func(c *gin.Context) { handler.ServeHTTP(c.Writer, c.Request) })
-	site := httptest.NewTLSServer(f.router)
-	t.Cleanup(site.Close)
+	site := serveSSOSettingsFixture(t, assets, p)
 	return ssoFixtureSite{Origin: site.URL, Email: "operator@example.test"}
+}
+
+func startSSONativeSettingsFixture(t *testing.T, assets fs.FS) ssoFixtureSite {
+	t.Helper()
+	f := newSSOCredentialFixture(t, "fixture_session")
+	operator, err := f.conn.Exec(`UPDATE users SET is_operator = 1 WHERE email = 'operator@example.test'`)
+	require.NoError(t, err)
+	count, err := operator.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	flags := config.FeaturesConfig{Auth: true, MultiTenancy: true}
+	native, digest, source := startSSONativeFixture(t, db.NewPool(f.conn, f.conn), flags)
+	plugins.RegisterRoutes(f.router, native, nil, testLogger(t))
+	p := routeParams{router: f.router, authSvc: f.svc, features: flags, services: &Services{Plugins: native}, log: testLogger(t)}
+	site := serveSSOSettingsFixture(t, assets, p)
+	return ssoFixtureSite{Origin: site.URL, Email: "operator@example.test", PackageDigest: digest, SourceID: source.ID, SourceURL: source.URL}
+}
+
+func serveSSOSettingsFixture(t *testing.T, assets fs.FS, p routeParams) *httptest.Server {
+	t.Helper()
+	handler := webapp.NewHandler(assets, webAppHandlerOptions(p)...)
+	p.router.NoRoute(func(c *gin.Context) { handler.ServeHTTP(c.Writer, c.Request) })
+	site := httptest.NewTLSServer(p.router)
+	t.Cleanup(site.Close)
+	return site
+}
+
+func startSSONativeFixture(t *testing.T, pool *db.Pool, flags config.FeaturesConfig) (*plugins.Service, string, *marketplace.SourceRecord) {
+	t.Helper()
+	cfg := &config.Config{HomeDir: t.TempDir(), Features: flags}
+	archive, err := os.Open(os.Getenv("KANDEV_SSO_FIXTURE_PACKAGE"))
+	require.NoError(t, err)
+	defer func() { _ = archive.Close() }()
+	dir := filepath.Join(cfg.HomeDir, "plugins")
+	extracted, err := pkgtar.Install(archive, dir)
+	require.NoError(t, err)
+	require.NoError(t, pluginstore.NewFSStore(dir).Save(&pluginstore.Record{
+		Manifest: *extracted.Manifest, Status: plugins.StatusActive, InstallPath: extracted.InstallPath,
+		PackageSHA256: extracted.PackageSHA256, ChecksumsSHA256: extracted.ChecksumsSHA256,
+	}))
+	index := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"schema_version":1,"source":{"name":"Disposable source"},"plugins":[]}`)
+	}))
+	t.Cleanup(index.Close)
+	sources, err := marketplace.NewSourceStore(pool)
+	require.NoError(t, err)
+	source, err := sources.Add("Disposable source", index.URL)
+	require.NoError(t, err)
+	svc, cleanup, err := plugins.Provide(cfg, pool, nil, nil, testLogger(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, cleanup()) })
+	return svc, extracted.PackageSHA256, source
 }
 
 func startSSOBrowserFixture(t *testing.T, assets fs.FS, issuer, label string) ssoFixtureSite {

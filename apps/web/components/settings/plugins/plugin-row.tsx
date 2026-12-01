@@ -101,7 +101,8 @@ export function PluginRow({
   onSetAutoUpdate,
 }: PluginRowProps) {
   const canEnable =
-    plugin.status === "disabled" || plugin.status === "registered" || plugin.status === "error";
+    !plugin.quarantined &&
+    (plugin.status === "disabled" || plugin.status === "registered" || plugin.status === "error");
   const canDisable = plugin.status === "active" || plugin.status === "error";
   const mutationBusy = busy || autoUpdateBusy || uninstallBusy;
   const {
@@ -215,21 +216,29 @@ function PluginRowContent({
           <PluginRowIdentity plugin={plugin} needsSetup={needsSetup} update={update} />
 
           <div className="flex w-full min-w-0 max-w-full items-center gap-2 sm:w-auto sm:shrink-0">
-            {canManage && (
-              <PluginRowActions
-                plugin={plugin}
-                busy={mutationBusy}
-                update={update}
-                canEnable={canEnable}
-                canDisable={canDisable}
-                isFinePointer={isFinePointer}
-                confirmingUninstall={confirmingUninstall}
-                uninstallAnchorRef={uninstallAnchorRef}
-                onEnable={onEnable}
-                onDisable={onDisable}
-                onUninstall={onUninstall}
-                onUpdate={onUpdate}
-              />
+            {canManage && plugin.quarantined ? (
+              <Button asChild size="sm" variant="outline" className="relative z-10 max-md:min-h-11">
+                <Link href={`/settings/plugins/${encodeURIComponent(plugin.id)}`}>
+                  {t("plugins:nativeReviewApproval")}
+                </Link>
+              </Button>
+            ) : (
+              canManage && (
+                <PluginRowActions
+                  plugin={plugin}
+                  busy={mutationBusy}
+                  update={update}
+                  canEnable={canEnable}
+                  canDisable={canDisable}
+                  isFinePointer={isFinePointer}
+                  confirmingUninstall={confirmingUninstall}
+                  uninstallAnchorRef={uninstallAnchorRef}
+                  onEnable={onEnable}
+                  onDisable={onDisable}
+                  onUninstall={onUninstall}
+                  onUpdate={onUpdate}
+                />
+              )
             )}
             <IconChevronRight
               aria-hidden
@@ -261,7 +270,7 @@ function PluginRowContent({
           </div>
         )}
 
-        {canManage && (
+        {canManage && !plugin.quarantined && (
           <PluginAutoUpdateRow
             plugin={plugin}
             autoUpdateDefault={autoUpdateDefault}
@@ -325,7 +334,7 @@ function PluginRowIdentity({
         <span className="text-sm font-medium text-foreground truncate group-hover:underline">
           {plugin.display_name}
         </span>
-        <PluginStatusBadge status={plugin.status} />
+        <PluginStatusBadge status={plugin.status} quarantined={plugin.quarantined} />
         {needsSetup && (
           <Badge
             data-testid={`plugin-setup-required-${plugin.id}`}

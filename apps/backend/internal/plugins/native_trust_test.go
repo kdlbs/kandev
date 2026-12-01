@@ -1,7 +1,9 @@
 package plugins
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/plugins/marketplace"
 	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
@@ -93,6 +96,67 @@ func TestSSONativeUnapprovedReplacementDoesNotStopInstalledRevision(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, staged.Version, record.Version)
 	require.Equal(t, staged.PackageSHA256, record.NativeRevision)
+}
+
+func TestSSOReviewedMarketplacePackageExactApproval(t *testing.T) {
+	cfg, staged := storedNativeFixture(t)
+	cfg.Auth.NativePluginApprovals = []string{staged.PackageSHA256}
+	svc := openNativeTrustService(t, cfg)
+	runtime := newFakeRuntime()
+	svc.SetRuntime(runtime)
+	svc.StartActivePlugins(t.Context())
+	previous, err := svc.Get(staged.ID)
+	require.NoError(t, err)
+	source, digest := serveReviewedNativeCandidate(t, svc, staged.ID)
+	request := catalogInstallRequest{
+		PluginID: staged.ID, Version: "1.1.0", Digest: digest,
+		SourceID: source.ID, SourceRevision: source.Revision,
+		InstalledRevision: &previous.AgentToolPolicyVersion,
+	}
+	operator := registerPluginRoutesWithIdentity(t, svc, authn.Identity{UserID: "operator", Role: authn.RoleGuest, Instance: true})
+	submit := func(payload catalogInstallRequest) (int, string) {
+		t.Helper()
+		body, err := json.Marshal(payload)
+		require.NoError(t, err)
+		result := doRequest(operator, http.MethodPost, "/api/plugins/marketplace/install", string(body),
+			map[string]string{"Content-Type": "application/json"})
+		return result.Code, result.Body.String()
+	}
+	wrong := request
+	wrong.Digest = previous.PackageSHA256
+	code, _ := submit(wrong)
+	require.Equal(t, http.StatusConflict, code)
+	wrong = request
+	stale := "already-replaced"
+	wrong.InstalledRevision = &stale
+	code, _ = submit(wrong)
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, 1, runtime.startCallCount(staged.ID))
+	code, body := submit(request)
+	require.Equal(t, http.StatusCreated, code, body)
+	require.Equal(t, 2, runtime.startCallCount(staged.ID))
+	installed, err := openNativeTrustService(t, cfg).Get(staged.ID)
+	require.NoError(t, err)
+	require.Equal(t, "1.1.0", installed.Version)
+	require.Equal(t, digest, installed.NativeRevision)
+	require.True(t, installed.NativeOperatorApproved)
+}
+
+func serveReviewedNativeCandidate(t *testing.T, svc *Service, id string) (*marketplace.SourceRecord, string) {
+	t.Helper()
+	const version = "1.1.0"
+	archive := testPackage(t, id, version, false).Bytes()
+	digest := fmt.Sprintf("%x", sha256.Sum256(archive))
+	pkg := serveBytes(t, archive)
+	index, err := json.Marshal(marketplace.IndexDocument{
+		SchemaVersion: 1, Source: marketplace.IndexSource{Name: "Disposable fixture"},
+		Plugins: []marketplace.IndexEntry{{ID: id, Name: "Reviewed fixture", Version: version,
+			PackageURL: pkg.URL + "/fixture.tar.gz", PackageSHA256: digest}},
+	})
+	require.NoError(t, err)
+	src, err := svc.Marketplace().AddSource("Disposable fixture", serveBytes(t, index).URL)
+	require.NoError(t, err)
+	return src, digest
 }
 
 func storedNativeFixture(t *testing.T) (*config.Config, *store.Record) {

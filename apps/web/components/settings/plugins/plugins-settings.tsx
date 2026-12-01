@@ -16,14 +16,19 @@ import { usePluginSetupStatus } from "@/hooks/domains/plugins/use-plugin-setup-s
 import { usePluginUpdates } from "@/hooks/domains/plugins/use-plugin-updates";
 import { InstallPluginDialog } from "./install-plugin-dialog";
 import { MarketplaceBrowser } from "./marketplace-browser";
+import {
+  MarketplacePackageReview,
+  useMarketplacePackageReview,
+} from "./marketplace-package-review";
 import { CanvasMarketplace } from "./canvas-marketplace";
 import { PluginRow, type PluginRowUpdateState } from "./plugin-row";
 import { PluginUpdateStatus } from "./plugin-update-status";
-import { usePluginActions } from "./use-plugin-actions";
+import { usePluginActions, type MarketplaceInstaller } from "./use-plugin-actions";
 import { usePluginUpdateAction } from "./use-plugin-update-action";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsRow } from "@/components/settings/settings-group";
 import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
+import type { MarketplaceEntry, PluginRecord } from "@/lib/types/plugins";
 
 /**
  * Operator UI to browse, install, enable, disable, uninstall, and update kandev
@@ -39,19 +44,11 @@ export function PluginsSettings() {
   const actions = usePluginActions();
   const autoUpdate = useAutoUpdateSettings();
   const updates = usePluginUpdates();
-  const installedIds = useMemo(() => new Set(list.items.map((p) => p.id)), [list.items]);
-  const updateAction = usePluginUpdateAction(
+  const { packageReview, updateAction, handleMarketplaceInstall } = useReviewedMarketplaceActions(
+    list.items,
     actions.marketplaceInstall,
-    updates.reload,
-    installedIds,
-    updates.markUpdated,
+    updates,
   );
-
-  const handleMarketplaceInstall = async (url: string) => {
-    const result = await actions.marketplaceInstall(url);
-    if (result.ok) await updates.reload(result.pluginId);
-    return result;
-  };
 
   return (
     <SettingsPageTemplate
@@ -107,7 +104,7 @@ export function PluginsSettings() {
         </TabsContent>
 
         <TabsContent value="browse">
-          <MarketplaceBrowser onInstallUrl={handleMarketplaceInstall} canManage={canManage} />
+          <MarketplaceBrowser onInstall={handleMarketplaceInstall} canManage={canManage} />
         </TabsContent>
 
         {canvasesEnabled && (
@@ -116,6 +113,8 @@ export function PluginsSettings() {
           </TabsContent>
         )}
       </Tabs>
+
+      <MarketplacePackageReview entry={packageReview.entry} finish={packageReview.finish} />
 
       {canManage && (
         <InstallPluginDialog
@@ -129,6 +128,39 @@ export function PluginsSettings() {
       )}
     </SettingsPageTemplate>
   );
+}
+
+function useReviewedMarketplaceActions(
+  items: readonly PluginRecord[],
+  install: MarketplaceInstaller,
+  updates: {
+    reload: (id?: string) => Promise<void>;
+    markUpdated: (id: string) => void;
+  },
+) {
+  const installedIds = useMemo(() => new Set(items.map((p) => p.id)), [items]);
+  const operatorOnly = useFeature("multiTenancy");
+  const packageReview = useMarketplacePackageReview();
+  const installReviewed = async (entry: MarketplaceEntry) => {
+    const installedRevision =
+      items.find((plugin) => plugin.id === entry.id)?.agent_tool_policy_version ?? "";
+    if (operatorOnly && !(await packageReview.review(entry))) {
+      return { ok: false, cancelled: true };
+    }
+    return install(entry, installedRevision);
+  };
+  const updateAction = usePluginUpdateAction(
+    installReviewed,
+    updates.reload,
+    installedIds,
+    updates.markUpdated,
+  );
+  const handleMarketplaceInstall = async (entry: MarketplaceEntry) => {
+    const result = await installReviewed(entry);
+    if ("pluginId" in result && result.ok) await updates.reload(result.pluginId);
+    return result;
+  };
+  return { packageReview, updateAction, handleMarketplaceInstall };
 }
 
 function PluginManagementNotice({ canManage }: { canManage: boolean }) {

@@ -16,6 +16,7 @@ import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import { useInstancePluginAuthority } from "@/hooks/domains/plugins/use-instance-plugin-authority";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import { NativePluginApproval } from "./native-plugin-approval";
 import { PluginConfigForm } from "./plugin-config-form";
 import { PluginManifestCard } from "./plugin-manifest-card";
 import { PluginShortcutsCard } from "./plugin-shortcuts-card";
@@ -49,17 +50,6 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
   const plugin = items.find((p) => p.id === pluginId) ?? null;
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
   const uninstallAnchorRef = useRef<HTMLButtonElement>(null);
-  const form = usePluginConfigForm(canManage ? plugin : null);
-  useSettingsSaveContributor({
-    id: `plugin-config:${pluginId}`,
-    revision: form.revision,
-    isDirty: canManage && form.isDirty,
-    canSave: canManage && form.canSave,
-    invalidReason: form.invalidReason,
-    save: form.handleSave,
-    discard: form.discard,
-  });
-
   if (!plugin) {
     return loaded ? <PluginNotFound pluginId={pluginId} /> : null;
   }
@@ -69,26 +59,21 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
       <PluginDetailHeader plugin={plugin} />
       <Separator />
 
-      {canManage && (
-        <>
-          {/* Owner-scoped inline slot for the plugin's own settings UI, at the top (see PLUGIN-API.md). */}
-          <PluginSlot
-            name="plugin-settings"
-            ownerPluginId={plugin.id}
-            slotProps={{ pluginId: plugin.id, status: plugin.status }}
-          />
-          <PluginSettingsCard
-            plugin={plugin}
-            form={form}
-            busy={actions.busyId === plugin.id || actions.uninstallBusy}
-          />
-        </>
+      {canManage && plugin.quarantined && (
+        <NativePluginApproval
+          plugin={plugin}
+          busy={actions.busyId === plugin.id}
+          onApprove={actions.handleApproveNative}
+        />
       )}
-      <PluginShortcutsCard plugin={plugin} plugins={items} />
-      <PluginCapabilityApproval pluginId={plugin.id} />
-      {pluginSupportsIdentityLinks(plugin) && <PluginIdentityLinks plugin={plugin} />}
-      {!!plugin.ui?.file_viewers?.length && <FilePreviewPolicySetting pluginId={plugin.id} />}
-      <PluginManifestCard plugin={plugin} />
+      {!plugin.quarantined && (
+        <AdmittedPluginDetails
+          plugin={plugin}
+          items={items}
+          canManage={canManage}
+          busy={actions.busyId === plugin.id || actions.uninstallBusy}
+        />
+      )}
 
       {canManage && (
         <>
@@ -122,6 +107,52 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
   );
 }
 
+function AdmittedPluginDetails({
+  plugin,
+  items,
+  canManage,
+  busy,
+}: {
+  plugin: PluginRecord;
+  items: PluginRecord[];
+  canManage: boolean;
+  busy: boolean;
+}) {
+  return (
+    <>
+      {canManage && <ManagedPluginSettings plugin={plugin} busy={busy} />}
+      <PluginShortcutsCard plugin={plugin} plugins={items} />
+      <PluginCapabilityApproval pluginId={plugin.id} />
+      {pluginSupportsIdentityLinks(plugin) && <PluginIdentityLinks plugin={plugin} />}
+      {!!plugin.ui?.file_viewers?.length && <FilePreviewPolicySetting pluginId={plugin.id} />}
+      <PluginManifestCard plugin={plugin} />
+    </>
+  );
+}
+
+function ManagedPluginSettings({ plugin, busy }: { plugin: PluginRecord; busy: boolean }) {
+  const form = usePluginConfigForm(plugin);
+  useSettingsSaveContributor({
+    id: `plugin-config:${plugin.id}`,
+    revision: form.revision,
+    isDirty: form.isDirty,
+    canSave: form.canSave,
+    invalidReason: form.invalidReason,
+    save: form.handleSave,
+    discard: form.discard,
+  });
+  return (
+    <>
+      <PluginSlot
+        name="plugin-settings"
+        ownerPluginId={plugin.id}
+        slotProps={{ pluginId: plugin.id, status: plugin.status }}
+      />
+      <PluginSettingsCard plugin={plugin} form={form} busy={busy} />
+    </>
+  );
+}
+
 type PluginDetailHeaderProps = {
   plugin: PluginRecord;
 };
@@ -141,7 +172,7 @@ function PluginDetailHeader({ plugin }: PluginDetailHeaderProps) {
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-2xl font-bold truncate">{plugin.display_name}</h2>
-            <PluginStatusBadge status={plugin.status} />
+            <PluginStatusBadge status={plugin.status} quarantined={plugin.quarantined} />
             {plugin.signed === false && (
               <Badge
                 variant="outline"
@@ -245,7 +276,8 @@ function PluginDangerZone({
   const { isMobile } = useResponsiveBreakpoint();
   const busy = actions.busyId === plugin.id || actions.uninstallBusy;
   const canEnable =
-    plugin.status === "disabled" || plugin.status === "registered" || plugin.status === "error";
+    !plugin.quarantined &&
+    (plugin.status === "disabled" || plugin.status === "registered" || plugin.status === "error");
   const canDisable = plugin.status === "active" || plugin.status === "error";
 
   return (

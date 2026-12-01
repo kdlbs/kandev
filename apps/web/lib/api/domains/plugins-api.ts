@@ -1,6 +1,7 @@
 import { ApiError, fetchJson, type ApiRequestOptions } from "../client";
 import { getBackendConfig } from "@/lib/config";
 import type {
+  MarketplaceEntry,
   PluginCapabilityApproval,
   PluginCapabilityApprovalContext,
   PluginIdentityLink,
@@ -74,6 +75,25 @@ export async function installPluginFromUrl(
       ...(options?.init ?? {}),
       method: "POST",
       body: JSON.stringify({ url }),
+    },
+  });
+}
+
+export async function installMarketplacePlugin(
+  entry: MarketplaceEntry,
+  installedRevision: string,
+): Promise<InstallResult> {
+  return fetchJson<InstallResult>(`${BASE}/marketplace/install`, {
+    init: {
+      method: "POST",
+      body: JSON.stringify({
+        plugin_id: entry.id,
+        version: entry.version,
+        package_sha256: entry.package_sha256,
+        source_id: entry.source_id,
+        source_revision: entry.source_revision,
+        installed_revision: installedRevision,
+      }),
     },
   });
 }
@@ -155,6 +175,15 @@ export async function enablePlugin(id: string, options?: ApiRequestOptions) {
   return fetchJson<{ enabled: boolean }>(`${BASE}/${encodeURIComponent(id)}/enable`, {
     ...options,
     init: { ...(options?.init ?? {}), method: "POST" },
+  });
+}
+
+export async function approveNativePlugin(id: string, digest: string, revision: string) {
+  return fetchJson<PluginRecord>(`${BASE}/${encodeURIComponent(id)}/approve-native`, {
+    init: {
+      method: "POST",
+      body: JSON.stringify({ package_sha256: digest, installation_revision: revision }),
+    },
   });
 }
 

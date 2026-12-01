@@ -192,6 +192,28 @@ func (s *Service) ResolveCanvasPackage(ctx context.Context, sourceID, packageID,
 	return "", "", ErrCanvasListingNotFound
 }
 
+// ResolveReviewedPlugin resolves the same active source epoch and exact plugin
+// listing an operator reviewed, without trusting a client-supplied download URL.
+func (s *Service) ResolveReviewedPlugin(ctx context.Context, sourceID, revision, id, version, digest string) (CatalogEntry, error) {
+	source, err := s.store.Get(sourceID)
+	if err != nil || !source.Enabled || source.Revision != revision || !validSHA256(digest) {
+		return CatalogEntry{}, ErrSourceRevision
+	}
+	doc, err := s.fetch(ctx, *source)
+	if err != nil {
+		return CatalogEntry{}, err
+	}
+	for _, entry := range doc.Plugins {
+		if entry.Kind == marketplaceKindCanvas || entry.ID != id {
+			continue
+		}
+		if entry.Version == version && strings.EqualFold(entry.PackageSHA256, digest) && entry.PackageURL != "" {
+			return annotate(entry, *source, nil), nil
+		}
+	}
+	return CatalogEntry{}, ErrSourceRevision
+}
+
 type fetchOutcome struct {
 	doc *IndexDocument
 	err error

@@ -8,9 +8,11 @@ import { t } from "@/lib/i18n";
 import type { StoreApi } from "zustand";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
+  approveNativePlugin,
   disablePlugin,
   enablePlugin,
   getPlugin,
+  installMarketplacePlugin,
   installPluginFromUrl,
   installPluginUpload,
   listPlugins,
@@ -23,8 +25,13 @@ import { buildHostApi } from "@/lib/plugins/host-api";
 import { loadPlugins, unloadPlugin } from "@/lib/plugins/host";
 import { summarizeSyncResult } from "@/lib/plugins/sync-summary";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
-import type { PluginRecord, PluginStatus, SyncError } from "@/lib/types/plugins";
+import type { MarketplaceEntry, PluginRecord, PluginStatus, SyncError } from "@/lib/types/plugins";
 import type { AppState } from "@/lib/state/store";
+
+export type MarketplaceInstaller = (
+  entry: MarketplaceEntry,
+  installedRevision: string,
+) => Promise<{ ok: boolean; error?: string; pluginId?: string }>;
 
 function withStatus(plugin: PluginRecord, status: PluginStatus): PluginRecord {
   if (status === "active") {
@@ -124,7 +131,30 @@ function useEnableDisableActions(upsertPlugin: (p: PluginRecord) => void) {
     }
   };
 
-  return { busyId, handleEnable, handleDisable };
+  const handleApproveNative = async (plugin: PluginRecord) => {
+    if (!plugin.package_sha256 || !plugin.agent_tool_policy_version) return;
+    setBusyId(plugin.id);
+    try {
+      const updated = await approveNativePlugin(
+        plugin.id,
+        plugin.package_sha256,
+        plugin.agent_tool_policy_version,
+      );
+      upsertPlugin(updated);
+      await loadIfActive(updated, storeApi, true);
+    } catch (err) {
+      try {
+        upsertPlugin(await getPlugin(plugin.id, { cache: "no-store" }));
+      } catch {
+        // Keep the approval error when a refresh is unavailable.
+      }
+      toast.error(err instanceof Error ? err.message : t("plugins:nativeApprovalFailed"));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return { busyId, handleEnable, handleDisable, handleApproveNative };
 }
 
 /**
@@ -237,11 +267,9 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
   // `{ ok, error, pluginId }` lets callers that need the outcome (the manual
   // update action and the Browse tab) reconcile local update state without
   // also duplicating the toast.
-  const marketplaceInstall = async (
-    url: string,
-  ): Promise<{ ok: boolean; error?: string; pluginId?: string }> => {
+  const marketplaceInstall: MarketplaceInstaller = async (entry, installedRevision) => {
     try {
-      const result = await installPluginFromUrl(url);
+      const result = await installMarketplacePlugin(entry, installedRevision);
       await afterInstall(result);
       return { ok: true, pluginId: result.plugin.id };
     } catch (err) {

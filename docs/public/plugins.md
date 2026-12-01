@@ -115,6 +115,19 @@ You can install from a URL (kandev downloads the tarball) or by uploading a
 plugin has nothing to reveal, unlike a webhook-secret/API-key registration
 flow.
 
+With both authentication and organizations enabled, only instance operators can
+approve native code or catalog sources; an organization admin cannot. A
+quarantined install has no running process, UI bundle, or active integrations.
+Open **Review approval** and compare the SHA-256 digest with the archive you
+verified before choosing **Approve and activate**. If an old install has no
+verifiable receipt, uninstall it and reinstall from a trusted archive.
+
+For catalog installs and updates, review the package digest and source before
+confirming. Approval applies to that artifact and source revision, not future
+releases. Legacy sources stay paused until approved in **Browse > Sources**.
+Before an instance operator exists, a host administrator can pin an exact
+archive digest using [`auth.nativePluginApprovals`](configuration.md).
+
 For URL installs, Kandev waits for the package download and install result
 before replying. The package download has a 60-second limit. The server's
 configured write timeout applies to the final response after the install
@@ -206,11 +219,18 @@ on disk:
   on failure it is left in place and the failure is reported.
 - **A missing install** (a registered record whose `install_path` no
   longer exists on disk) is stopped (if running) and marked `error`.
+- **Catalog updates** go through the same admission checks as automatic
+  updates. Sync is an explicit action and does not require automatic-update
+  opt-in; its updates to disabled plugins leave them disabled.
 
 At boot, kandev runs only the directory-sideload and missing-install steps
 (never the tarball-install step), as part of resuming plugins that were
 already active. This is conservative by design: starting up never spawns a
 binary an operator hasn't explicitly approved via install or Sync.
+
+With authentication and organizations enabled, mutable directory sideloads
+are ignored. The manifest, assets, and executable for an approved package are
+read from a separate digest-addressed directory, not the staging files.
 
 </details>
 

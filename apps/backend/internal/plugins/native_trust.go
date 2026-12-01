@@ -34,6 +34,9 @@ func (s *Service) reviewNativeInstall(rec, previous *store.Record, candidate *ca
 	if !s.nativeApprovalRequired() {
 		return nil
 	}
+	if candidate != nil && candidate.reviewed {
+		rec.NativeOperatorApproved = true
+	}
 	if s.canAdmitNative(rec) {
 		return s.bindNativeRevision(rec)
 	}

@@ -119,6 +119,9 @@ export interface PluginRecord {
   config_schema?: Record<string, unknown>;
   ui?: PluginUISection;
   status: PluginStatus;
+  quarantined?: boolean;
+  package_sha256?: string;
+  agent_tool_policy_version?: string;
   /** Absolute path the package was extracted to: ~/.kandev/plugins/<id>/<version>/ */
   install_path: string;
   /** false when checksums.txt.sig was missing/unverifiable at install time. */
@@ -277,6 +280,7 @@ export interface MarketplaceEntry {
   install_state: MarketplaceInstallState;
   installed_version?: string;
   source_id: string;
+  source_revision?: string;
   source_name: string;
 }
 

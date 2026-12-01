@@ -16,9 +16,15 @@ const startPath = "/api/v1/auth/sso/start/fixture/oidc";
 const callbackPath = "/api/v1/auth/sso/callback/fixture/oidc";
 const readyPrefix = "SSO_FIXTURE_JSON ";
 
-type SsoSite = { origin: string; email: string };
+type SsoSite = {
+  origin: string;
+  email: string;
+  packageDigest?: string;
+  sourceId?: string;
+  sourceUrl?: string;
+};
 
-async function startFixture(mode: "flow" | "settings" = "flow") {
+async function startFixture(mode: "flow" | "settings" | "native" = "flow") {
   const executable = `e2e-sso-fixture${process.platform === "win32" ? ".exe" : ""}`;
   const bin = resolve(__dirname, "../../../../backend/bin", executable);
   const dist = resolve(__dirname, "../../../dist");
@@ -29,6 +35,10 @@ async function startFixture(mode: "flow" | "settings" = "flow") {
       GIN_MODE: "release",
       KANDEV_SSO_FIXTURE_DIST: dist,
       KANDEV_SSO_FIXTURE_MODE: mode,
+      KANDEV_SSO_FIXTURE_PACKAGE: resolve(
+        __dirname,
+        "../../../../backend/.build/kandev-plugin-e2e-1.0.0.tar.gz",
+      ),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -219,8 +229,13 @@ async function exhaustDeliveryBudget(page: Page, site: SsoSite, port: string) {
   await readIdentity(page, site);
 }
 
-export async function proveSsoSettings(browser: Browser, device: BrowserContextOptions) {
-  const fixture = await startFixture("settings");
+async function withSignedInSettings(
+  browser: Browser,
+  device: BrowserContextOptions,
+  mode: "settings" | "native",
+  verify: (page: Page, site: SsoSite) => Promise<void>,
+) {
+  const fixture = await startFixture(mode);
   const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
   try {
     const [site] = fixture.sites;
@@ -233,6 +248,15 @@ export async function proveSsoSettings(browser: Browser, device: BrowserContextO
       page.waitForURL(`${site.origin}/`, { waitUntil: "domcontentloaded" }),
       page.getByRole("button", { name: "Sign in" }).click(),
     ]);
+    await verify(page, site);
+  } finally {
+    await context.close();
+    await fixture.close();
+  }
+}
+
+export async function proveSsoSettings(browser: Browser, device: BrowserContextOptions) {
+  await withSignedInSettings(browser, device, "settings", async (page, site) => {
     await page.goto(`${site.origin}/settings/system/single-sign-on`);
     const onboarding = page.getByRole("dialog", { name: "AI Agents" });
     if (await onboarding.isVisible())
@@ -263,10 +287,39 @@ export async function proveSsoSettings(browser: Browser, device: BrowserContextO
     await expect(page.getByLabel("Remove this provider's existing account links.")).toHaveCount(0);
     await page.reload();
     await expect(endpoint).toHaveValue("https://issuer.example.test/replacement");
-  } finally {
-    await context.close();
-    await fixture.close();
-  }
+  });
+}
+
+export async function proveNativePluginSettings(browser: Browser, device: BrowserContextOptions) {
+  await withSignedInSettings(browser, device, "native", (page, site) =>
+    proveNativeApprovals(page, site, device.isMobile === true),
+  );
+}
+
+async function proveNativeApprovals(page: Page, site: SsoSite, phone: boolean) {
+  const { packageDigest, sourceId, sourceUrl } = site;
+  if (!packageDigest || !sourceId || !sourceUrl)
+    throw new Error("Missing native admission fixture");
+  await page.goto(`${site.origin}/settings/plugins`);
+  const install = page.getByTestId("plugin-row-kandev-plugin-e2e");
+  await expect(install.getByText("Quarantined")).toBeVisible();
+  await expect(install.getByRole("button", { name: "Enable" })).toHaveCount(0);
+  await install.getByRole("link", { name: "Review approval" }).click();
+  await expect(page.getByText(`SHA-256: ${packageDigest}`)).toBeVisible();
+  const confirm = page.getByRole("button", { name: "Approve and activate" });
+  if (phone) await expectPhoneSaveContained(page, confirm);
+  await confirm.click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+
+  await page.goto(`${site.origin}/settings/plugins?tab=browse`);
+  await page.getByTestId("marketplace-manage-sources").click();
+  const source = page.getByTestId(`marketplace-source-${sourceId}`);
+  await source.getByRole("button", { name: "Review approval" }).click();
+  await expect(source.locator("code")).toHaveText(sourceUrl);
+  await source.getByRole("button", { name: "Approve source" }).click();
+  await expect(source.getByRole("switch")).toBeChecked();
 }
 
 async function expectPhoneSaveContained(page: Page, save: Locator) {

@@ -204,6 +204,10 @@ func (c *Controller) managedConversationDestinations(ctx *gin.Context) {
 // multipart/form-data upload with a "package" field.
 func (c *Controller) install(ctx *gin.Context) {
 	rec, err := c.installFromRequest(ctx)
+	c.writeInstallResult(ctx, rec, err)
+}
+
+func (c *Controller) writeInstallResult(ctx *gin.Context, rec *store.Record, err error) {
 	if err != nil {
 		if rec == nil {
 			c.writeInstallError(ctx, err)
@@ -235,13 +239,13 @@ func (c *Controller) installFromRequest(ctx *gin.Context) (*store.Record, error)
 	if err := ctx.ShouldBindJSON(&req); err != nil || req.URL == "" {
 		return nil, errBadRequest("invalid payload: url required (or a multipart \"package\" upload)")
 	}
-	return c.installFromURL(ctx, req.URL)
+	return c.downloadPackage(ctx, req.URL, nil)
 }
 
-func (c *Controller) installFromURL(ctx *gin.Context, url string) (*store.Record, error) {
+func (c *Controller) downloadPackage(ctx *gin.Context, url string, candidate *catalogCandidate) (*store.Record, error) {
 	server, ok := ctx.Request.Context().Value(http.ServerContextKey).(*http.Server)
 	if !ok || server.WriteTimeout <= 0 {
-		return c.svc.InstallFromURL(ctx.Request.Context(), url)
+		return c.svc.installFromURL(ctx.Request.Context(), url, candidate)
 	}
 
 	response := http.NewResponseController(ctx.Writer)
@@ -251,7 +255,7 @@ func (c *Controller) installFromURL(ctx *gin.Context, url string) (*store.Record
 	defer func() {
 		_ = response.SetWriteDeadline(time.Now().Add(server.WriteTimeout))
 	}()
-	return c.svc.InstallFromURL(ctx.Request.Context(), url)
+	return c.svc.installFromURL(ctx.Request.Context(), url, candidate)
 }
 
 // errBadRequest is a sentinel-ish wrapper writeInstallError recognizes to
@@ -268,7 +272,7 @@ func (e errBadRequest) Error() string { return string(e) }
 func (c *Controller) writeInstallError(ctx *gin.Context, err error) {
 	var badReq errBadRequest
 	switch {
-	case errors.Is(err, pkgtar.ErrVersionExists):
+	case errors.Is(err, pkgtar.ErrVersionExists), errors.Is(err, ErrNativeApprovalRequired), errors.Is(err, errCatalogCandidateSuperseded):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.As(err, &badReq),
 		errors.Is(err, pkgtar.ErrManifestInvalid),
