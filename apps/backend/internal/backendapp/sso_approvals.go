@@ -6,6 +6,7 @@ import (
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/org"
 	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 )
 
 func registerSSOApprovals(p routeParams) {
@@ -23,13 +24,17 @@ func installedSSODeclarations(service *plugins.Service) []authhttpapi.SSODeclara
 	}
 	var result []authhttpapi.SSODeclaration
 	for _, record := range service.List() {
-		if record.Status != plugins.StatusActive || record.AgentToolPolicyVersion == "" {
+		if record.Status != plugins.StatusActive || !record.Capabilities.Auth || record.PackageSHA256 == "" {
 			continue
 		}
-		for _, provider := range record.AuthAdapterProviders() {
+		verified, err := pkgtar.VerifyResident(record.InstallPath, record.ChecksumsSHA256)
+		if err != nil || verified.ID != record.ID || verified.Version != record.Version {
+			continue
+		}
+		for _, provider := range verified.AuthAdapterProviders() {
 			result = append(result, authhttpapi.SSODeclaration{
 				SSOProviderKey: authstore.SSOProviderKey{PluginID: record.ID, ProviderID: provider.ID},
-				Label:          provider.DisplayName, Revision: record.AgentToolPolicyVersion,
+				Label:          provider.DisplayName, Revision: record.PackageSHA256,
 			})
 		}
 	}

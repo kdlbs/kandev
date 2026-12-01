@@ -51,6 +51,8 @@ type Record struct {
 	AgentToolPolicyVersion string `yaml:"agent_tool_policy_version,omitempty" json:"agent_tool_policy_version,omitempty"`
 	InstallPath            string `yaml:"install_path" json:"install_path"`
 	Signed                 bool   `yaml:"signed" json:"signed"`
+	PackageSHA256          string `yaml:"package_sha256,omitempty" json:"package_sha256,omitempty"`
+	ChecksumsSHA256        string `yaml:"checksums_sha256,omitempty" json:"-"`
 	// AutoUpdate is the operator's per-plugin auto-update override. It is a
 	// tri-state: nil means "inherit the instance-wide default"
 	// (Service.AutoUpdateDefault), true forces auto-update on for this plugin,

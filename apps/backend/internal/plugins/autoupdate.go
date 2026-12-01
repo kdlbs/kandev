@@ -2,16 +2,14 @@ package plugins
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/marketplace"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
 
@@ -227,19 +225,12 @@ type autoUpdateCandidate struct {
 	expected string
 }
 
-func (c *autoUpdateCandidate) checkDigest(data []byte) error {
-	if c.entry.PackageSHA256 == "" {
-		return nil
-	}
-	sum := sha256.Sum256(data)
-	if !strings.EqualFold(hex.EncodeToString(sum[:]), c.entry.PackageSHA256) {
-		return errors.New("plugins: downloaded package differs from marketplace digest")
-	}
-	return nil
-}
-
 // The caller holds the per-plugin lifecycle lock through publication.
-func (s *Service) lockAutoUpdateCandidate(c *autoUpdateCandidate, current *store.Record, incoming *manifest.Manifest) (func(), error) {
+func (s *Service) lockAutoUpdateCandidate(c *autoUpdateCandidate, current *store.Record, result *pkgtar.InstallResult) (func(), error) {
+	incoming := result.Manifest
+	if c.entry.PackageSHA256 != "" && !strings.EqualFold(result.PackageSHA256, c.entry.PackageSHA256) {
+		return nil, errors.New("plugins: downloaded package differs from marketplace digest")
+	}
 	if incoming.ID != c.entry.ID || incoming.Version != c.entry.Version {
 		return nil, errors.New("plugins: downloaded package differs from marketplace identity")
 	}

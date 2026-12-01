@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/auth"
 	authstore "github.com/kandev/kandev/internal/auth/store"
@@ -80,9 +83,12 @@ runtime:
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pluginsService.Install(t.Context(), &archive); err != nil {
-		t.Fatal(err)
-	}
+	installed, err := pluginsService.Install(t.Context(), &archive)
+	require.NoError(t, err)
+	catalog := installedSSODeclarations(pluginsService)
+	require.Len(t, catalog, 1)
+	require.Equal(t, "oidc", catalog[0].ProviderID)
+	require.Equal(t, installed.PackageSHA256, catalog[0].Revision)
 	if providers := pluginsService.SSOProviders(); len(providers) != 1 || providers[0].Key != "auth-adapter/oidc" {
 		t.Fatalf("active adapter declarations: %+v", providers)
 	}
@@ -96,4 +102,6 @@ runtime:
 	if payload.Authenticated || len(payload.SSOProviders) != 0 {
 		t.Errorf("anonymous production auth payload: %+v", payload)
 	}
+	require.NoError(t, os.WriteFile(filepath.Join(installed.InstallPath, "server", "plugin"), []byte("changed fixture bytes"), 0o755))
+	require.Empty(t, installedSSODeclarations(pluginsService), "provider settings must not trust the persisted active bit alone")
 }

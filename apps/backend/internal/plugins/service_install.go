@@ -107,7 +107,7 @@ func (s *Service) install(ctx context.Context, r io.Reader, candidate *autoUpdat
 // opt-in lease ends at publication, before the runtime is activated.
 func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.InstallResult, oldRec *store.Record, candidate *autoUpdateCandidate) (*store.Record, error) {
 	if candidate != nil {
-		release, err := s.lockAutoUpdateCandidate(candidate, oldRec, result.Manifest)
+		release, err := s.lockAutoUpdateCandidate(candidate, oldRec, result)
 		if err != nil {
 			_ = os.RemoveAll(result.InstallPath)
 			return nil, err
@@ -145,11 +145,13 @@ func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.Ins
 	}
 
 	rec := &store.Record{
-		Manifest:    *result.Manifest,
-		Status:      StatusRegistered,
-		InstallPath: result.InstallPath,
-		Signed:      result.Signed,
-		InstalledAt: time.Now().UTC(),
+		Manifest:        *result.Manifest,
+		Status:          StatusRegistered,
+		InstallPath:     result.InstallPath,
+		Signed:          result.Signed,
+		InstalledAt:     time.Now().UTC(),
+		PackageSHA256:   result.PackageSHA256,
+		ChecksumsSHA256: result.ChecksumsSHA256,
 	}
 	// An in-place upgrade rebuilds the record from the new package's manifest,
 	// so the operator's per-plugin auto-update override (an operator choice,
@@ -402,11 +404,6 @@ func (s *Service) installFromURL(ctx context.Context, url string, candidate *aut
 		return nil, fmt.Errorf("plugins: package exceeds max download size of %d bytes", maxDownloadSize)
 	}
 
-	if candidate != nil {
-		if err := candidate.checkDigest(data); err != nil {
-			return nil, err
-		}
-	}
 	return s.install(ctx, bytes.NewReader(data), candidate)
 }
 

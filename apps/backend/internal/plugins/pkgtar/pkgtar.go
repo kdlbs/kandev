@@ -39,7 +39,8 @@ const (
 
 	// maxManifestSize caps how much of manifest.yaml Inspect will read into
 	// memory before giving up.
-	maxManifestSize = 1 << 20 // 1 MiB
+	maxManifestSize          = 1 << 20   // 1 MiB
+	maxCompressedPackageSize = 200 << 20 // 200 MiB
 )
 
 // maxPackageFileSize caps any single file's size during Install, and
@@ -103,7 +104,9 @@ type InstallResult struct {
 	// entry AND a configured VerifySignature verifier successfully
 	// verified it. A present-but-unverified signature (no verifier wired)
 	// or a missing signature both leave this false. See VerifySignature.
-	Signed bool
+	Signed          bool
+	PackageSHA256   string
+	ChecksumsSHA256 string
 }
 
 // VerifyResult describes a package that passed the archive, checksum, and
@@ -154,6 +157,10 @@ func parseManifestEntry(tr *tar.Reader, size int64) (*manifest.Manifest, error) 
 	if err != nil {
 		return nil, fmt.Errorf("pkgtar: reading %s: %w", manifestFileName, err)
 	}
+	return parseManifestBytes(data)
+}
+
+func parseManifestBytes(data []byte) (*manifest.Manifest, error) {
 	m, err := manifest.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("pkgtar: parsing %s: %w", manifestFileName, err)
@@ -177,9 +184,18 @@ func parseManifestEntry(tr *tar.Reader, size int64) (*manifest.Manifest, error) 
 //     executables to 0755, then atomically rename into place. Fails with
 //     ErrVersionExists if destRoot/<id>/<version> already exists.
 func Install(r io.Reader, destRoot string) (*InstallResult, error) {
-	files, verified, err := verifyArchive(r, false)
+	limited := &io.LimitedReader{R: r, N: maxCompressedPackageSize + 1}
+	digest := sha256.New()
+	stream := io.TeeReader(limited, digest)
+	files, verified, err := verifyArchive(stream, false)
 	if err != nil {
 		return nil, err
+	}
+	if _, err := io.Copy(io.Discard, stream); err != nil {
+		return nil, fmt.Errorf("pkgtar: read remaining archive: %w", err)
+	}
+	if limited.N == 0 {
+		return nil, fmt.Errorf("pkgtar: compressed package exceeds %d bytes", maxCompressedPackageSize)
 	}
 
 	m, execPath, err := validateInstallManifest(files, verified.Manifest)
@@ -192,11 +208,14 @@ func Install(r io.Reader, destRoot string) (*InstallResult, error) {
 		return nil, err
 	}
 
+	checksumsDigest := sha256.Sum256(files[checksumsFileName])
 	return &InstallResult{
-		Manifest:    m,
-		InstallPath: versionDir,
-		Version:     m.Version,
-		Signed:      verified.Signed,
+		Manifest:        m,
+		InstallPath:     versionDir,
+		Version:         m.Version,
+		Signed:          verified.Signed,
+		PackageSHA256:   hex.EncodeToString(digest.Sum(nil)),
+		ChecksumsSHA256: hex.EncodeToString(checksumsDigest[:]),
 	}, nil
 }
 
