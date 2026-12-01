@@ -196,6 +196,10 @@ func (w cursorTerminalOwnerWorkspace) GetPrimarySession(context.Context, string)
 	return w.session, nil
 }
 
+func (w cursorTerminalOwnerWorkspace) ListTaskSessions(context.Context, string) ([]*models.TaskSession, error) {
+	return []*models.TaskSession{w.session}, nil
+}
+
 type cursorTerminalOwnerReader struct {
 	session     *models.TaskSession
 	environment *models.TaskEnvironment
