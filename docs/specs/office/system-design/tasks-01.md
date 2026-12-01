@@ -17,7 +17,39 @@ This design preserves the technical source detail for `REQ-OFFICE-TASKS-001` dur
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-OFFICE-TASKS-001` | [Migrated source detail](#migrated-source-detail) |
+| `REQ-OFFICE-TASKS-001` | [Task badge projection](#task-badge-projection), [migrated source detail](#migrated-source-detail) |
+
+## Task badge projection
+
+The list and advanced task header share one badge. Its activity input is the
+existing task-wide running observation, recorded as
+[has_running_session](../../../../apps/web/lib/types/task-status-summary.ts).
+It covers any running session on the task, including a reviewer, and stays
+independent of the assignee and workflow column. A known running session
+takes precedence over the review label.
+
+The Office list response currently omits this projection. Seed it for the
+tasks in the existing workspace-scoped response using the existing task summary
+reader in a batch. Read current updates through the canonical task overview
+and its revision-aware task.status_summary.updated event. Existing task
+detail boot and session state changes supply activity in the advanced view.
+Use the task session store's exact-task RUNNING evidence if the running
+summary field is missing and a current session is already known. An explicit
+newer summary value of false wins over legacy or stale session evidence.
+If activity cannot be established, omit the Live badge. Use the same activity
+input for the list spinner so the two indicators agree.
+
+Render the review label from the canonical in_review status and reuse the
+existing localized office:inReview string. Use a neutral tooltip or the
+visible label alone. The Office routing preview can continue using its
+separate readiness wording. Keep the existing row and header placement.
+The phone layout keeps the status text whole and truncates long task titles
+as needed.
+
+This projection is read-only and uses the existing workspace access checks.
+The workflow state machine, scheduler, and session lifecycle are independent
+of these presentation changes. The list and header consume the existing
+snapshot and event paths without per-row requests or polling.
 
 ## Migrated source detail
 

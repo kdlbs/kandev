@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/task/statussummary"
 
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
@@ -343,9 +344,11 @@ func (h *Handler) searchTasks(c *gin.Context) {
 		return
 	}
 
+	summaries := h.taskStatusSummaries(c.Request.Context(), results)
 	tasks := make([]*TaskSearchResultDTO, len(results))
 	for i, r := range results {
 		tasks[i] = &TaskSearchResultDTO{
+			StatusSummary:          summaries[r.ID],
 			ID:                     r.ID,
 			WorkspaceID:            r.WorkspaceID,
 			Identifier:             r.Identifier,
@@ -407,7 +410,7 @@ func (h *Handler) listTasks(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	dtos := h.attachLabelsToTasks(ctx, tasks)
+	dtos := h.taskListDTOs(ctx, tasks)
 	c.JSON(http.StatusOK, TaskListResponse{Tasks: dtos})
 }
 
@@ -464,7 +467,7 @@ func (h *Handler) listTasksFiltered(c *gin.Context, wsID string) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	dtos := h.attachLabelsToTasks(ctx, page.Tasks)
+	dtos := h.taskListDTOs(ctx, page.Tasks)
 	c.JSON(http.StatusOK, gin.H{
 		"tasks":       dtos,
 		"next_cursor": page.NextCursor,
@@ -472,9 +475,8 @@ func (h *Handler) listTasksFiltered(c *gin.Context, wsID string) {
 	})
 }
 
-// attachLabelsToTasks runs a single batched ListLabelsForTasks call for
-// the supplied rows and projects them into TaskDTOs.
-func (h *Handler) attachLabelsToTasks(ctx context.Context, tasks []*sqlite.TaskRow) []*TaskDTO {
+// taskListDTOs combines task rows with their batched list projections.
+func (h *Handler) taskListDTOs(ctx context.Context, tasks []*sqlite.TaskRow) []*TaskDTO {
 	labelMap := map[string][]*sqlite.Label{}
 	if h.labels != nil && len(tasks) > 0 {
 		taskIDs := make([]string, len(tasks))
@@ -483,11 +485,29 @@ func (h *Handler) attachLabelsToTasks(ctx context.Context, tasks []*sqlite.TaskR
 		}
 		labelMap, _ = h.labels.ListLabelsForTasks(ctx, taskIDs)
 	}
+	summaries := h.taskStatusSummaries(ctx, tasks)
 	dtos := make([]*TaskDTO, len(tasks))
 	for i, t := range tasks {
 		dtos[i] = taskRowToDTO(t, labelMap[t.ID])
+		dtos[i].StatusSummary = summaries[t.ID]
 	}
 	return dtos
+}
+
+func (h *Handler) taskStatusSummaries(ctx context.Context, tasks []*sqlite.TaskRow) map[string]*statussummary.TaskStatusSummary {
+	if h.svc.taskStatusSummaries == nil || len(tasks) == 0 {
+		return nil
+	}
+	ids := make([]string, len(tasks))
+	for i, task := range tasks {
+		ids[i] = task.ID
+	}
+	summaries, err := h.svc.taskStatusSummaries.LoadTaskStatusSummaries(ctx, ids)
+	if err != nil {
+		h.logger.Warn("load Office task activity", zap.Error(err))
+		return nil
+	}
+	return summaries
 }
 
 const errTaskNotFound = "task not found"

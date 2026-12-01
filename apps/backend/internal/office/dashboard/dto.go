@@ -1,7 +1,10 @@
 // Package dashboard provides dashboard, inbox, activity, and workspace-level git HTTP handlers.
 package dashboard
 
-import "github.com/kandev/kandev/internal/office/models"
+import (
+	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/task/statussummary"
+)
 
 // RunActivityDay holds aggregated run outcome counts for a single calendar day.
 type RunActivityDay struct {
@@ -341,6 +344,8 @@ type RunSkillDTO struct {
 
 // TaskSearchResultDTO represents a single task in search results.
 type TaskSearchResultDTO struct {
+	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
+
 	ID                     string `json:"id"`
 	WorkspaceID            string `json:"workspaceId"`
 	Identifier             string `json:"identifier"`
@@ -369,6 +374,8 @@ type LabelDTO struct {
 
 // TaskDTO represents an office task for the frontend.
 type TaskDTO struct {
+	StatusSummary *statussummary.TaskStatusSummary `json:"statusSummary,omitempty"`
+
 	ID                     string         `json:"id"`
 	WorkspaceID            string         `json:"workspaceId"`
 	Identifier             string         `json:"identifier"`

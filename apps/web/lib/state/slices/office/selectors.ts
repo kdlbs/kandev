@@ -1,5 +1,6 @@
 import type { AppState } from "@/lib/state/store";
-import type { AgentProfile, DashboardData, InboxItem, Project } from "./types";
+import { selectTaskStatusSummary } from "@/lib/task-status-summary";
+import type { AgentProfile, DashboardData, InboxItem, OfficeTask, Project } from "./types";
 
 /**
  * Reads for the workspace-keyed office collections.
@@ -64,4 +65,21 @@ export function selectOfficeProject(
 ): Project | undefined {
   if (!projectId) return undefined;
   return selectOfficeProjects(state).find((project) => project.id === projectId);
+}
+
+/** The workflow column and the assigned agent's activity on other tasks carry no running evidence. */
+export function selectOfficeTaskIsRunning(
+  state: AppState,
+  task: Pick<OfficeTask, "id" | "workspaceId" | "statusSummary">,
+): boolean {
+  const summary = selectTaskStatusSummary(task.statusSummary, [
+    state.taskOverview.byId[task.id]?.statusSummary,
+    state.sidebarStatusSummaryByWorkspaceId[task.workspaceId]?.[task.id],
+  ]);
+  return (
+    summary?.has_running_session ??
+    Object.values(state.taskSessions.items).some(
+      (session) => session.task_id === task.id && session.state === "RUNNING",
+    )
+  );
 }
