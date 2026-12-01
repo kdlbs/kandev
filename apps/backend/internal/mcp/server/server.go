@@ -120,6 +120,9 @@ func normalizeMode(mode string) string {
 
 // Server wraps the MCP server with backend client for communication.
 type Server struct {
+	// postedMessagePublisher is set only inside agentctl, where the agent
+	// output stream lives.
+	postedMessagePublisher     PostedMessagePublisher
 	builtinPackages            map[mcpprofile.PackageID]*builtinPackageServer
 	backend                    BackendClient
 	sessionID                  string
@@ -2171,9 +2174,10 @@ const askUserQuestionOutputSchema = `{
 }`
 
 func (s *Server) registerInteractionTools() {
+	questionCopy := s.questionToolCopy()
 	s.mcpServer.AddTool(
 		mcp.NewTool("ask_user_question_kandev",
-			mcp.WithDescription(`Ask the user 1-4 related questions; wait for all answers. Each needs a prompt and 2-6 labeled, described options. Use a stable id when response keys matter. Set allow_custom_text=false to require an offered option. Ask only when input is needed. Keep context to 1-3 short sentences or brief bullets, about 100 words or fewer. Put full reports, logs, and repeated conversation outside this call, before it; keep questions and options self-contained. Returns answers by question ID with selected_option and selected_label for matches. Rejections include rejected=true and may include reject_reason.`),
+			mcp.WithDescription(questionCopy.description),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithRawOutputSchema(json.RawMessage(askUserQuestionOutputSchema)),
 			mcp.WithArray(questionsArg, mcp.Required(),
@@ -2182,14 +2186,15 @@ func (s *Server) registerInteractionTools() {
 				mcp.MaxItems(4),
 				mcp.Items(buildOperatorQuestionSchemaItem()),
 			),
-			mcp.WithString("context", mcp.Description("Optional single block of shared background. Aim for 1-3 short sentences or brief bullets (about 100 words or fewer). Put full reports, logs, and repeated conversation outside the tool call, before it. Preserved verbatim; use context_paragraphs for multiple paragraphs.")),
+			mcp.WithString("context", mcp.Description(questionCopy.context)),
 			mcp.WithArray(contextParagraphsArg,
-				mcp.Description("Optional shared background split into paragraphs. Aim for 1-3 short sentences or brief bullets (about 100 words or fewer). Put full reports, logs, and repeated conversation outside the tool call, before it. Preferred for multiline context; when non-empty, overrides context and is joined with blank lines."),
+				mcp.Description(questionCopy.paragraphs),
 				mcp.Items(map[string]any{"type": "string"}),
 			),
 		),
 		s.wrapHandler("ask_user_question_kandev", s.askUserQuestionHandler()),
 	)
+	s.registerPostMessageTool()
 }
 
 func (s *Server) registerParentQuestionTool() {

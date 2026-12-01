@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev：已發布的訊息",
   "workspaceSourcePlacementUnchanged": "工作目錄、代理工作階段和正在執行的處理程序保持不變。",
   "repositorySetsSaveDuplicateRows_one": "不包含另外 {{count}} 行。每個儲存庫只儲存第一行及其基準分支選擇。",
   "repositorySetsSaveDuplicateRows_other": "不包含另外 {{count}} 行。每個儲存庫只儲存第一行及其基準分支選擇。",

@@ -823,6 +823,8 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 			payload[retryKeyArg] = retryKey
 		}
 
+		s.settlePostedMessages(ctx)
+
 		// Use the MCP request context from the agent. This ensures that if the agent's
 		// MCP client times out, we'll detect it and not update the session state.
 		var result map[string]interface{}

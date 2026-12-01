@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev: 投稿したメッセージ",
   "workspaceSourcePlacementUnchanged": "作業ディレクトリ、エージェントセッション、実行中のプロセスは変わりません。",
   "addRepositoriesOrFolders": "リポジトリまたはフォルダを追加",
   "initialWorkspaceLayoutInfo": "後でエージェントの作業ディレクトリを移動せずに兄弟リポジトリを追加できるよう、リポジトリの上位から開始します。このレイアウトでは、一部のエージェントがリポジトリの指示やスキルを異なる方法で検出する場合があります。",

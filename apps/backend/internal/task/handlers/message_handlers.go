@@ -120,6 +120,10 @@ type taskCanvasGuidanceResolver interface {
 	TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error)
 }
 
+type taskPostMessageGuidanceResolver interface {
+	TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error)
+}
+
 type taskWorktreeAdoptionGuidanceResolver interface {
 	WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error)
 }
@@ -279,7 +283,8 @@ func (h *MessageHandlers) injectMessageContext(
 	)
 	if task.IsFromOffice {
 		return sysprompt.InjectOfficeContextWithPackages(
-			req.TaskID, req.TaskSessionID, content, requiresSignal, req.builtinPackages,
+			req.TaskID, req.TaskSessionID, content, requiresSignal,
+			h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID), req.builtinPackages,
 			referenceContext, trustedPromptContext, pullRequestTargetContext,
 		)
 	}
@@ -300,6 +305,7 @@ func (h *MessageHandlers) injectMessageContext(
 		Autopilot:                      task.Autopilot,
 		IncludeUserQuestionTool:        !task.Autopilot && !sessionResp.Session.IsPassthrough,
 		IncludeParentQuestionTool:      task.Autopilot && task.ParentID != "",
+		IncludePostMessageTool:         h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
 	}, referenceContext, trustedPromptContext, pullRequestTargetContext)
 }
 
@@ -312,6 +318,15 @@ func (h *MessageHandlers) resolveCanvasGuidance(
 		return false, nil
 	}
 	return resolver.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
+}
+
+func (h *MessageHandlers) resolvePostMessageGuidance(ctx context.Context, taskID, sessionID string) bool {
+	resolver, ok := h.orchestrator.(taskPostMessageGuidanceResolver)
+	if !ok {
+		return false
+	}
+	enabled, err := resolver.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
+	return err == nil && enabled
 }
 
 func (h *MessageHandlers) resolveWorktreeAdoptionGuidance(

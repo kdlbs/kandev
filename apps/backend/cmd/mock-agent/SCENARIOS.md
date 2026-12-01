@@ -9,6 +9,10 @@ Keep scenario delays short. The aliases and their arguments are in `handler.go`.
 positive bare numbers mean seconds. Use a short explicit duration for handler tests.
 The background and async-subagent aliases exercise foreground-yield and detached-work events.
 
+`/e2e:clarification-posted-context` calls `post_message_kandev` and then asks a question. Only Claude ACP
+sessions are offered that tool, so start the backend with `KANDEV_MOCK_PROVIDERS=claude-acp` and run the task
+on a `claude-acp` profile whose model is `mock-fast`. `e2e/helpers/posted-context.ts` shows the setup.
+
 ## Errors and recovery fixtures
 
 A registered scenario emits updates; it cannot fail the prompt. To return a real JSON-RPC error,

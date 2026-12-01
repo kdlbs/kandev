@@ -183,7 +183,7 @@ const officeStepCompleteInstruction = "This workflow step requires an explicit c
 // workflow step. The imperative completion instruction is present only when
 // the step's auto-advance policy requires the signal.
 func FormatOfficeContextWithOptions(taskID, sessionID string, requiresSignal bool) string {
-	return FormatOfficeContextWithPackages(taskID, sessionID, requiresSignal, nil)
+	return FormatOfficeContextWithPackages(taskID, sessionID, requiresSignal, false, nil)
 }
 
 // InjectOfficeContext ensures a first-turn prompt has the restricted Office context.
@@ -226,6 +226,14 @@ func KandevContext() string {
 }
 
 const userQuestionSection = `- ask_user_question_kandev: Ask the user 1-4 related questions and wait for all answers. Keep shared context to 1-3 short sentences or brief bullets (about 100 words or fewer); put full reports, logs, and repeated conversation outside this call, before it. Keep each question and its options self-contained. Treat this as a hard user-input barrier: do no more work, make no tool calls, or send a final response until completed answers or structured rejection. On validation error before question creation, correct and retry. If an accepted call returns incomplete (including timeout, disconnect, or pending wait), end the turn without inferring an answer or continuing work.
+`
+
+// postMessageQuestionSection replaces userQuestionSection for sessions that
+// offer post_message_kandev, whose model API path can summarize prose written
+// just before a tool call. It must not be longer than userQuestionSection, so
+// the rendered prompt stays within its recorded budget.
+const postMessageQuestionSection = `- post_message_kandev: Post Markdown the user must read, verbatim; prose just before a tool call may be summarized away. Not for routine progress.
+- ask_user_question_kandev: Ask 1-4 related questions; wait for all answers. Keep context to about 100 words; post anything longer first, wait for its result, then ask with no prose between. Keep each question and its options self-contained. Hard user-input barrier: no more work, tool calls, or final response until answers or structured rejection. On validation error before question creation, correct and retry. If an accepted call returns incomplete (timeout, disconnect, pending), end the turn without inferring an answer.
 `
 
 const parentQuestionSection = `- ask_parent_question_kandev: Ask the direct parent task one or more critical questions. Use this only when you cannot continue safely without a parent decision. The question is sent to the parent task, and this call MUST end your turn; do not use an operator-question tool.
@@ -319,6 +327,10 @@ type KandevContextOptions struct {
 	Autopilot                      bool
 	IncludeUserQuestionTool        bool
 	IncludeParentQuestionTool      bool
+	// IncludePostMessageTool selects question guidance that routes
+	// pre-question context through post_message_kandev. Set it only from the
+	// resolved MCP profile's post-message capability.
+	IncludePostMessageTool bool
 	// IncludeWorktreeAdoption tells the agent to create any new Git worktree
 	// inside the task workspace and report it. Only host Worktree and Local
 	// executors set this.
@@ -358,6 +370,9 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		questionTool = parentQuestionSection
 	case options.IncludeUserQuestionTool || !options.Autopilot:
 		questionTool = userQuestionSection
+		if options.IncludePostMessageTool {
+			questionTool = postMessageQuestionSection
+		}
 	}
 	autopilot := ""
 	if options.Autopilot {

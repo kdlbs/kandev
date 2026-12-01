@@ -14,7 +14,7 @@ func TestTaskReferenceGuidance(t *testing.T) {
 		"task":         FormatKandevContext("task", "session", false),
 		"bound task":   FormatKandevContextWithOptions("task", "session", KandevContextOptions{BuiltinPackages: manifest}),
 		"office":       FormatOfficeContext("task", "session"),
-		"bound office": FormatOfficeContextWithPackages("task", "session", false, manifest),
+		"bound office": FormatOfficeContextWithPackages("task", "session", false, false, manifest),
 	}
 	for name, prompt := range prompts {
 		t.Run(name, func(t *testing.T) {

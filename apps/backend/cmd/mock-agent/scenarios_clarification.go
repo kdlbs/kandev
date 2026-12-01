@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	acp "github.com/coder/acp-go-sdk"
 )
 
 // scenarioClarification: happy path — ask a question via MCP and wait for the answer.
@@ -176,6 +178,40 @@ func scenarioClarificationContextParagraphs(e *emitter) {
 	fixedDelay(100)
 	e.text("Let me ask a storage question with shared context paragraphs.")
 	result, err := e.callMCPTool("kandev", "ask_user_question_kandev", clarificationContextParagraphsQuestionArgs())
+	if err != nil {
+		e.text(fmt.Sprintf("Question failed: %s", err))
+		return
+	}
+	fixedDelay(50)
+	e.text(fmt.Sprintf("You answered: %s", result))
+}
+
+// postedContextMarkdown is the explanation scenarioClarificationPostedContext
+// posts before its question.
+const postedContextMarkdown = "## Two ways to fix the import\n\n" +
+	"1. **Pin the version**: keeps today's API.\n" +
+	"2. **Upgrade**: needs three call-site changes."
+
+// scenarioClarificationPostedContext reports a post_message_kandev tool call
+// the way Claude does, posts the explanation through it, then asks. The
+// reported tool call lets agentctl confirm the post's position in the stream.
+func scenarioClarificationPostedContext(e *emitter) {
+	fixedDelay(100)
+	e.text("Let me compare the two fixes.")
+
+	const toolName = "mcp__kandev__post_message_kandev"
+	toolCallID := acp.ToolCallId("post-message-context")
+	args := map[string]any{"content": postedContextMarkdown}
+	e.startClaudeControlTool(toolCallID, toolName, toolName, args)
+	posted, err := e.callMCPTool("kandev", "post_message_kandev", args)
+	if err != nil {
+		e.completeToolWithMeta(toolCallID, acp.ToolCallStatusFailed, err.Error(), nil)
+		e.text(fmt.Sprintf("Post failed: %s", err))
+		return
+	}
+	e.completeTool(toolCallID, posted)
+
+	result, err := e.callMCPTool("kandev", "ask_user_question_kandev", clarificationQuestionArgs())
 	if err != nil {
 		e.text(fmt.Sprintf("Question failed: %s", err))
 		return
