@@ -227,8 +227,11 @@ Verification:
 - `go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1`
   exited 0 (15 packages with passing tests, 2 with no test files).
 - The same backend scopes with `-trimpath` passed after the final code changes.
-- `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1`
-  exited 0, including the production boot seal case.
+- An initial `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp
+  -count=1` exited 0 without a PostgreSQL DSN. With the disposable PostgreSQL
+  DSN, `TestPostgresBootInitializesRepositories/background_work_settlement`
+  failed with SQLSTATE 42723 (`reject_boot_background_run` already exists).
+  The PostgreSQL-enabled gate therefore did not pass.
 - The exact `TestSSOBrowserStorageUnavailable` JSON/JQ check above returned
   `true` with no skipped subtests. The storage modes use the production
   middleware in a test router, not the full `buildHTTPServer` composition.
@@ -248,6 +251,9 @@ Verification:
   session separation. Playwright's download endpoint refused connections;
   the checks used Chromium headless shell 149.0.7827.0 from
   `@sparticuz/chromium@149.0.0` in the verification checkout.
+- SQL guard exited 0. Store conformance timed out (480 seconds). A focused
+  rerun passed `TestUpgradeFixtureManifest` and timed out in
+  `TestPreviousStableUpgrade` (250 seconds).
 
 Still required: connecting the attempt state machine to durable browser
 ownership, revision-scoped credential delivery and the v2 identity/session

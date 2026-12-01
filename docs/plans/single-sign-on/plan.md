@@ -253,6 +253,13 @@ Standalone `make lint` exited 2 before analysis because another
 `golangci-lint` held its lock. The partial implementation committed with
 the normal changed-package hooks.
 
+The repeat in the disposable checkout used Node 24, an 8 GiB Node heap and
+a disposable PostgreSQL DSN. `make fmt` exited 0; `make typecheck test lint`
+completed typecheck, recorded backend test failures (including
+`internal/office/routines`), and timed out after 1,200 seconds in
+`test-backend`. The chained lint target was not reached. See Task 01 for
+the scoped SQLite, PostgreSQL, desktop and phone evidence.
+
 External release inputs are not available in this checkout. GitHub did not
 resolve `kdlbs/kandev-plugin-oidc` to the current identity; the public template
 is readable. Task 06 requires access to the official repository and the active
