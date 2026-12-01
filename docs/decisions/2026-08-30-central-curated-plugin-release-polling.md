@@ -24,6 +24,14 @@ wall-clock guarantee. The daily 06:00 UTC rebuild remains the recovery path and 
 Existing curated entries retain their last known-good record when one publisher has a bad release;
 delisted repositories are never restored from prior output.
 
+**Amendment:** [SSO deployment](../specs/auth/system-design/single-sign-on-deployment.md#registry-publication-and-withdrawal)
+specifies the protected non-replacing publication lane. Poll only unpinned
+entries; approved immutable release pins control pinned listing bytes.
+An ordinary all-failed build preserves its baseline, but confirmed
+withdrawal must remove ineligible rows even with no verified replacements.
+The production cutover requires provider-backed admission, correlation and
+drain evidence; local tests alone do not enable the lane.
+
 ## Consequences
 
 Third-party plugin repositories hold no Kandev credential and cannot select a repository to build or

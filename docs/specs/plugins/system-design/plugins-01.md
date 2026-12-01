@@ -239,19 +239,14 @@ the plugin disables. See ADRs
 and
 [2026-07-31-plugin-repository-provider-extensions](../../../decisions/2026-07-31-plugin-repository-provider-extensions.md).
 
-**External login (`auth`).** An `auth`-capable plugin can log a visitor in
-against an external IdP (OIDC/SAML): its webhook (the callback / SAML ACS)
-validates the token, then asserts the identity to kandev via the reserved
-`X-Kandev-Auth-Login` response header (`{provider, subject, email,
-display_name}`). The host maps it to a user (link-by-email or just-in-time
-member provisioning), mints the session, and sets the session cookie (name
-derived from the request host) itself — the plugin never receives the raw
-token. Requires auth enabled; new
-users are members, and the host never creates an admin nor auto-links to an
-existing admin account. The plugin **must** only assert IdP-verified emails (an
-unverified email claim is an account-takeover vector the host cannot detect).
-This is the highest-privilege capability; grant it only to trusted plugins.
-See [ADR 0050](../../../decisions/0050-plugin-external-auth-capability.md).
+**External login (`auth`).** The manifest declares distinct `initiate` and
+`callback` adapter keys, both barred from the generic webhook relay. Host-owned
+canonical HTTPS endpoints choose the pinned policy and browser attempt.
+The adapter verifies the IdP response and returns an assertion v2 bound to
+that attempt. The host scopes identity by approved provider, issuer and subject,
+never automatically links by email, and owns provisioning, role policy,
+outcomes and credential delivery. Only the host sees the session token.
+See [Single sign-on](../../auth/system-design/single-sign-on.md).
 
 ### Install pipeline
 

@@ -41,8 +41,10 @@ CLI installs updates and cannot install an arbitrary version.
 - **AC-AGENTS-RUNTIME-UPDATES-001.9:** When the weekly or manually started pin-maintenance run finds a changed stable default, it validates the catalogue and opens or refreshes one grouped review pull request without activating a runtime or merging the pull request. When no default changes, it creates no branch or pull request.
 - **AC-AGENTS-RUNTIME-UPDATES-001.10:** The grouped pin-maintenance pull
   request shall receive all six required code checks for its exact head
-  commit and the docs check from trusted `main` for that request. The
-  workflow shall not require a personal access token. Until the
+  commit and the docs check from trusted `main` for that request. Initial
+  and refreshed heads each need their own successful check set. Stale,
+  synthetic merge, and duplicate results do not qualify. The workflow
+  shall not require a personal access token. Until the
   [release-authority cutover](../../auth/system-design/single-sign-on-deployment.md#artifact-promotion),
   built-in Actions authorization requires the repository or organization
   setting that allows Actions to create pull requests.

@@ -38,7 +38,7 @@ marketplace — while keeping install-by-URL and sideloading as escape hatches.
 - **AC-PLUGINS-MARKETPLACE-001.3:** Each catalog entry shows: display name, description, author, categories, the source repository link, the latest published version, and its star count.
 - **AC-PLUGINS-MARKETPLACE-001.4:** Native-plugin listings in the official catalog shall attribute the plugin to the owner of its curated repository. A manifest author or metadata lookup failure shall not change this attribution. A community repository owned by `Fclem` shall show `by Fclem`. A first-party repository owned by `kdlbs` shall show `by kdlbs`.
 - **AC-PLUGINS-MARKETPLACE-001.5:** The catalog source repository link SHALL identify the repository named by the registry entry. The index builder derives this value from the registry pointer. A release manifest's `repo_url`, when present, SHOULD identify the same repository so installed and marketplace views do not disagree; release and registry review is responsible for flagging mismatches.
-- **AC-PLUGINS-MARKETPLACE-001.6:** Installing from the catalog SHALL be **one click**: it resolves to the plugin's latest release tarball URL and runs the existing verified install pipeline (`POST /api/plugins/install`). No new install mechanism is introduced.
+- **AC-PLUGINS-MARKETPLACE-001.6:** Installing from the catalog SHALL use the verified package pipeline. Ordinary entries resolve the latest release; pinned entries resolve only the reviewed immutable release and exact verified archive digest.
 - **AC-PLUGINS-MARKETPLACE-001.7:** A catalog entry for a plugin that is already installed SHALL show an **Installed** state; when the catalog's latest version is newer than the installed version, it SHALL show an **Update available** affordance (which reinstalls the newer tarball).
 - **AC-PLUGINS-MARKETPLACE-001.8:** The catalog SHALL be assembled from **one or more marketplace sources**. kandev ships with the **official kandev source** enabled by default; operators MAY add **additional sources** (a team or corporate registry) and the catalog merges them.
 - **AC-PLUGINS-MARKETPLACE-001.9:** When the official catalog retains an earlier native-plugin listing after a release failure, attribution shall follow its current curated repository owner. The retained package version, URL, and digest shall remain unchanged. An all-failed rebuild shall preserve the published catalog.
@@ -57,19 +57,10 @@ curation and package-integrity authority.
 
 #### Acceptance criteria
 
-- **AC-PLUGINS-MARKETPLACE-002.1:** The official registry SHALL poll only repositories listed in the
-  checked-out `plugin-registry/plugins.yaml` every three hours and target publication within four
-  hours under normal provider scheduling. The provider's best-effort scheduling caveat SHALL be
-  documented and the 06:00 UTC daily rebuild SHALL remain enabled.
-- **AC-PLUGINS-MARKETPLACE-002.2:** A release SHALL enter the official index only when its exact
-  `<id>-<version>.tar.gz` asset passes the package checksum and manifest safety gate and the verified
-  manifest ID/version matches the curated ID/release version.
-- **AC-PLUGINS-MARKETPLACE-002.3:** A bad or missing release SHALL preserve the last known-good record
-  for that still-curated repository and emit visible workflow evidence. A provider-wide failure SHALL
-  preserve the published Pages site rather than replacing it.
-- **AC-PLUGINS-MARKETPLACE-002.4:** All official registry deployments SHALL share one serialized,
-  coalescing concurrency group. A release signal SHALL carry no repository selector or release
-  payload from a plugin repository.
+- **AC-PLUGINS-MARKETPLACE-002.1:** The official registry SHALL poll only unpinned repositories listed in `plugin-registry/plugins.yaml` every three hours, target publication within four hours under normal scheduling, and retain the daily rebuild. Changing a pin SHALL trigger reconciliation.
+- **AC-PLUGINS-MARKETPLACE-002.2:** The exact package asset SHALL pass integrity, identity and version checks. The official OIDC entry also requires a reviewed immutable Stable tag and archive SHA-256; a newer release cannot replace it by polling.
+- **AC-PLUGINS-MARKETPLACE-002.3:** A transient failure MAY retain an eligible record from a proved predecessor. A pinned record SHALL NOT survive confirmed mismatch, changed approval or delisting. An ordinary all-failed build preserves the published index; mandatory withdrawal SHALL publish a verified successor even when no replacement verifies.
+- **AC-PLUGINS-MARKETPLACE-002.4:** Protected-default-branch publications SHALL share one non-replacing serialized lane separate from PR validation and legacy publishers. Recheck the approved allowlist revision and digest and the run/attempt artifact binding before deployment. An unresolved former writer or unverifiable deployment outcome SHALL prevent a successor mutation. Plugin repositories cannot choose the publication target.
 
 Decision: `ADR-2026-08-30-central-curated-plugin-release-polling`.
 

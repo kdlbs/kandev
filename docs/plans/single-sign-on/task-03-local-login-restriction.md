@@ -1,7 +1,7 @@
 ---
 id: "03-local-login-restriction"
 title: "Local login restriction"
-status: pending
+status: done
 wave: 5
 depends_on:
   - "02-provider-sign-in-policy"
@@ -135,4 +135,11 @@ set -e -o pipefail
 
 ## Results
 
-Pending.
+The exact tagged auth/config package suite and PostgreSQL JSON gate passed
+(`bg_263`), including all four named interleavings with no skips. The first
+backend red run failed all four named cases on each database because
+the undesired commits succeeded. The two frontend unit files passed 10 tests
+(`bg_262`). The exact desktop and phone Playwright commands each passed one
+case, zero skips (`local://441.log`): change the actual saved policy, show
+the expected disclosures and provider links, and preserve the original
+invite after the blocked flow.

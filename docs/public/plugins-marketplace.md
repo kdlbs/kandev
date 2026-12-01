@@ -91,12 +91,11 @@ usage telemetry, so there is no "most installed" metric; ranking is GitHub
 stars only, and "Recently updated" surfaces new or actively maintained plugins
 that high-star incumbents would otherwise bury.
 
-Click **Install** on a card to install it. This resolves the entry to its
-latest release tarball and runs the same verified install pipeline as
-install-by-URL (`POST /api/plugins/install`), see [Plugins → Installing a
-plugin](plugins.md#installing-a-plugin) for the exact steps and integrity
-checks. A card for a plugin you already have at the latest version shows
-**Installed** instead of an install button.
+Click **Install** on a card to run the verified package installer. Ordinary
+entries resolve to the latest release. Pinned entries resolve only to the
+approved immutable release tag and archive digest, even when a newer release
+exists. An installed plugin at the catalog's selected version shows **Installed**.
+See [Installing a plugin](plugins.md#installing-a-plugin) for the approval steps.
 
 Plugin-provided icons render on the cards. A plugin that ships an icon (via the
 manifest's `icon` field) shows it; otherwise the card falls back to a neutral
@@ -218,12 +217,12 @@ Getting a plugin into the catalog follows a **one-repo-per-plugin** model,
 mirroring Obsidian's community-plugin registry: each plugin lives in its own
 public GitHub repository and publishes its package as a GitHub **Release**
 asset; the official catalog is a curated pointer list that names *which repos*
-are included. The descriptive metadata (name, description, version, tarball
-URL, stars) is read from the repository at your latest release. Package
-verification checks the archive's identity and digest, not display-name parity
-with the repository manifest. Catalog attribution follows the owner of the
-curated repository, so a manifest cannot override the listing's catalog
-attribution.
+are included. The registry reads ordinary listings from the latest release.
+Pins, required for the official OIDC adapter, bind `approved_release_tag`
+and `approved_package_sha256` through maintainer review. The verified archive
+digest must match before the catalog carries the pin; the plugin publisher's
+checksums alone do not authorize a new release. Catalog attribution follows
+the curated repository owner, not the plugin's declared author.
 
 ### 1. Publish the plugin package as a release
 
@@ -255,6 +254,13 @@ tile. See the [Plugin manifest reference](plugins-manifest.md#field-reference).
 
 The official source is curated: a plugin appears only after a maintainer merges
 a PR that lists it.
+
+Automatic release polling skips pinned entries. Merge a newly approved pin
+to trigger reconciliation. The protected publication lane retains verified
+records only while their current listing and approval still match. An
+ordinary all-failed rebuild preserves the last published index; a delisting,
+superseded pin or confirmed mismatch must withdraw the obsolete record even
+when no replacement verifies. See the [release process](release-process.md).
 
 1. Fork `kdlbs/kandev` and add one entry to
    [`plugin-registry/plugins.yaml`](https://github.com/kdlbs/kandev/blob/main/plugin-registry/plugins.yaml)

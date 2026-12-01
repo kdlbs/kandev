@@ -35,8 +35,10 @@ set **both** environment variables to the intended values for one startup.
 Kandev saves the confirmed pair together. Remove either pin only when the
 resulting settings are still valid.
 
-After organizations are on, only an instance operator can change either flag.
-An organization administrator cannot change these instance-wide settings.
+The applied mode controls set and clear operations on both flags. Without
+Organizations, a real settings-managing admin can change them when
+authentication is on; with Organizations on, only an instance operator can
+change them. These limits do not move other feature settings to the operator tier.
 
 On the first boot with the flag on, Kandev migrates itself:
 
@@ -139,4 +141,8 @@ These are real and worth knowing before you put two untrusting groups on one ser
 
 ## Turning it off
 
-Flip the toggle off and restart. Organization assignments are retained, so re-enabling restores the previous boundary without another migration. With it off, the instance behaves as a single organization again and the Organizations page disappears.
+An instance operator turns **Organizations** off and restarts. A deployment
+cannot turn authentication off while Organizations remains on. Organization
+assignments are retained, so re-enabling restores the previous boundary.
+With Organizations off, the instance behaves as a single organization and
+the Organizations page disappears.

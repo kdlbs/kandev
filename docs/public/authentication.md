@@ -20,7 +20,7 @@ Authentication is an **experimental runtime feature toggle** and is disabled in 
 
 ## What changes when authentication is on
 
-- Everyone signs in with email + password. Browser sessions last 30 days (sliding) and can be revoked from `Settings > Account`. The signed-in user is shown in the bottom-left of the sidebar, with a log-out menu.
+- Sign in with email and password or an [approved single sign-on provider](#single-sign-on). Browser sessions last 30 days (sliding) and can be revoked from **Settings > Account**.
 - **Workspaces become per-user by default.** You only see workspaces you own, including their tasks, sessions, repositories, terminals, previews, and live updates. Existing data is assigned to the admin created during setup. A workspace can then be shared with colleagues on purpose: see [Team Access](team-access.md).
 - Secrets are per-user. A **Global** secret is user-global across that user's workspaces; a **Workspace** secret belongs to one of their workspaces. With authentication disabled, Global is install-global. Executor configurations are shared by default and can have a private owner; agent profiles remain shared. They can reference Global secrets only; repositories may bind Global or same-workspace secrets.
 - With Organizations off, admins manage users and instance settings but do **not** see other users' private workspaces. With Organizations on, org admins manage organization-scoped resources and the separate instance operator manages organizations; neither role grants workspace visibility. The experimental multi-org path still has tenant-boundary gaps in user and system administration; see [Limitations](#limitations).
@@ -32,7 +32,7 @@ Authentication makes each person's work private. To give a team a shared board w
 
 ## Enabling authentication
 
-**From the UI:** open `Settings > System > Feature Toggles`, turn on **Authentication & users**, and restart Kandev when prompted (it is a restart-required flag, like the other feature toggles). After the restart the instance is in setup mode: the setup wizard appears and the account you create becomes the admin. All existing workspaces, settings, and secrets carry over to that admin.
+**From the UI:** Open **Settings > System > Feature Toggles**, turn on **Authentication & users**, and restart. An uninitialized instance shows the setup wizard. Create the first admin with a password or an approved SSO setup provider. Existing workspaces, settings, and secrets carry over to that admin. Restarting or toggling authentication does not reopen completed setup.
 
 **From the environment** (fresh servers, Docker, Kubernetes): set
 
@@ -40,9 +40,9 @@ Authentication makes each person's work private. To give a team a shared board w
 KANDEV_FEATURES_AUTH=true
 ```
 
-The instance boots into setup mode and the **first visitor** creates the admin account. Complete the wizard immediately after deploying. When the flag is forced on by the environment variable, it cannot be turned off from the UI.
+On a fresh server, the first eligible visitor can claim setup. Complete it immediately on a private listener before exposing the deployment. An environment pin cannot be changed through the UI.
 
-To turn authentication **off** again, an admin flips the same toggle off (and restarts), or the environment variable is unset. Ownership data is retained.
+The applied mode determines who can set or clear **Authentication & users** and **Organizations**. With authentication off, use the local unauthenticated settings or the host environment. With authentication on and Organizations off, a real settings-managing admin can change them. With Organizations on, only an instance operator can change them, including turning Organizations off. Turn Organizations off before disabling authentication. Existing ownership data is retained. Other toggles retain their own authority rules.
 
 A server that listens on non-loopback interfaces with authentication disabled logs a startup warning.
 
@@ -54,7 +54,7 @@ A server that listens on non-loopback interfaces with authentication disabled lo
 - **Direct creation**: create an account with a password yourself.
 - **Disable / role changes**: disabling a user immediately revokes their sessions and tokens. The last active admin cannot be demoted or disabled.
 
-Roles are `admin`, `member`, and `guest`. With Organizations off, an admin manages users and system settings. With Organizations on, membership roles are associated with an organization and the instance operator tier is separate, but the current Users API does not consistently enforce the organization boundary; see [Limitations](#limitations). A guest reaches only explicitly shared workspaces. The current Users page changes accounts between admin and member; assign the API-only guest role as described in [Team Access](team-access.md#current-limits).
+Roles are `admin`, `member`, and `guest`. With Organizations on, the Users API currently lists across organizations but rejects cross-organization role and status writes. An instance operator does not automatically gain access to other organizations' workspaces. A guest reaches only explicitly shared workspaces; see [Team Access](team-access.md#current-limits) for role assignment.
 
 With Organizations off, install-wide data in `Settings > System > Data & Logs` and `Settings > System > Storage` follows the same admin/member split. Members can read the Database and Logs tabs, the backup listing, and the Host and Office retention tabs. Creating, downloading, restoring, and deleting a backup is admin only, because a backup is a copy of the whole database and downloading one would export every user's workspaces. Changing storage settings, adopting a Go cache, and running an analysis, cleanup, or quarantine restore/purge are admin only for the same reason database vacuum, optimize, and reset are: they act on the whole install. With Organizations enabled, org admins currently retain these install-wide capabilities; they are not yet restricted to the instance operator.
 
@@ -70,13 +70,92 @@ External MCP clients (Claude Code, Cursor connecting to `/mcp`) must be configur
 
 With authentication enabled, user-facing Office API routes accept the same PAT bearer header. Office applies the authenticated user's workspace permissions; if both a PAT and a valid session cookie are sent, the session cookie takes precedence. With authentication disabled, Office treats a PAT-shaped bearer as if no bearer was sent. Office runtime routes require an agent JWT.
 
+## Single sign-on
+
+Use the official OIDC adapter once its approved package is available, or
+an adapter implementing the [host-owned v2 contract](plugins-manifest.md).
+An installed adapter does not authorize sign-in by itself.
+
+1. Set `KANDEV_AUTH_CANONICAL_ORIGIN` to the exact public HTTPS origin,
+   including a non-default port if used, with no trailing slash or path.
+   Configure the reverse proxy and its trusted peer list before proceeding.
+2. With the server on a private listener, install a verified archive.
+   Set **Issuer URL**, **Client ID**, and **Client secret** in the adapter
+   configuration. If the first authenticated boot will enable Organizations,
+   set `auth.nativePluginApprovals` in host startup configuration to include
+   that exact archive SHA-256. Pre-auth installation does not approve native
+   bytes for operator-only startup.
+3. In **Settings > System > Single sign-on**, approve the exact issuer and
+   authorization endpoint from the discovery document. Copy the displayed
+   callback to your IdP as an exact redirect URI. For the official adapter
+   it is `https://YOUR-KANDEV-HOST/api/v1/auth/sso/callback/kandev-plugin-oidc/oidc`.
+   Select the organization or stage the future default organization before
+   first setup. Save and enable the provider.
+4. Configure an exact IdP `groups` value to map to `admin` if using SSO for
+   first setup. The fallback role cannot be admin. Grant membership only to
+   people authorized to administer this instance; group owners control that
+   grant. For an existing deployment, sign in with a password and use
+   **Settings > Account > Security > Connect** to link your own identity.
+   Kandev never links an account based on a matching email address alone.
+5. Test sign-in from a separate browser profile before restricting passwords.
+   Keep at least one active authority with a recovery password: a deployment
+   admin without Organizations, or an instance operator with Organizations.
+
+### Configure the identity provider
+
+Use an OIDC **confidential web client**, authorization code flow with PKCE
+`S256`, and a query-mode callback. The official adapter requests `openid`,
+`profile`, and `email`. It reads `email`, the boolean `email_verified`, and
+the optional string-array `groups` from the ID token or UserInfo. Configure
+the groups claim in the provider rather than adding an arbitrary scope.
+
+| Provider | Client configuration |
+| --- | --- |
+| Authentik | Create an OAuth2/OpenID provider and attach it to the application. Use the application's issuer from its discovery document. Inspect the `email` scope mapping and ensure it sets a boolean `email_verified` based on a verification process you trust. Add the approved groups through a profile scope mapping. Do not assume a default mapping marks email verified. |
+| Keycloak | Create an OpenID Connect client under the intended realm, enable client authentication and standard flow, and set the exact Valid Redirect URI. Set PKCE to `S256` and map group membership to `groups`; use the exact returned value, including any leading `/`. |
+| Microsoft Entra ID | Use a tenant-specific v2.0 issuer from discovery. Add a **Web** redirect URI and a client secret. Configure an ID-token groups claim for the selected application; use its emitted group IDs. Claims that require a separate directory lookup are not accepted as groups. Verify the email claim before enabling admission. |
+| Okta | Create an OIDC Web Application with authorization code enabled. Use its assigned authorization server's discovery issuer and configure a `groups` claim for the users assigned to the app. Verify that the claim is present in the ID token or UserInfo. |
+| Google | Create a **Web application** OAuth client and add the exact authorized redirect URI. Use the issuer and authorization endpoint from Google's discovery document. Google does not provide the required `groups` array through standard sign-in; use password setup and link an existing admin instead of relying on Google for first-admin setup. |
+
+Check the issuer, email verification, and group values on a dedicated test
+account before enabling provisioning. Do not enable **Trust unverified
+email** unless the selected IdP and tenant independently enforce email
+ownership. Do not publish sample tokens, client secrets, or authorization codes.
+
+### Restrict or restore password sign-in
+
+In **Settings > System > Single sign-on**, choose **Everyone**, **Admins**,
+or **Nobody**. A restriction needs a successful sign-in on the current
+provider configuration and a recovery authority with a password. With
+**Admins**, the password form is under **Administrator sign-in**. If no
+provider is offered under **Nobody**, Kandev falls back to **Admins**.
+Existing sessions and PATs are not disabled by this setting; excluded password
+invites are neither accepted nor consumed.
+
+Before disabling, uninstalling, or replacing the endpoints of an in-use
+provider, restore **Everyone** and arrange another sign-in method for
+affected passwordless accounts. Confirm the warning in Settings. Endpoint
+replacement removes existing links; reconnect deliberately from Security.
+Disabling or replacing the adapter closes its provider approval until an
+authority reviews and re-enables it.
+
+For deliberate outage recovery, restart with `KANDEV_AUTH_LOCAL_LOGIN=all`.
+The override is read-only in Settings until removed. If an active SSO authority
+has no local password, stop the server and run `kandev auth recover-password
+--user-id ID` against the same configured database and tenancy mode. The
+command requires a terminal and a completed setup, resets only that account's
+password, and revokes its sessions. It cannot grant a role, create an account,
+or reopen setup. If there is no eligible active authority, keep the server
+closed and restore a verified known-good snapshot.
+
 ## Upgrading across the SSO session cutover
 
 Stop old Kandev processes before upgrading. Keep a verified backup of the
 configured database and plugin state outside automatic backup rotation.
 Record the database target, backup digest, and old binary version. The first
-startup on the new version invalidates browser sessions without ownership
-records; personal access tokens and account links are retained.
+startup on the new version forces a one-time browser sign-in. PATs and the
+durable setup marker remain valid. Legacy adapter links are isolated; use
+Security to connect a v2 identity again.
 
 The backend logs `sso_cutover=committed` before continuing startup. This is
 not a readiness signal. If startup fails, use the read-only diagnostic
@@ -89,6 +168,34 @@ not a readiness signal. If startup fails, use the read-only diagnostic
   `current_database()`, `session_user`, `current_user`, and `current_schema()`
   from a read-only connection before upgrading. To inspect the marker, run
   `scripts/sso-cutover-status postgres --server-target-verified "$database" "$login" "$role" "$schema"`.
+
+The matching read-only SQL:
+
+```sql
+-- SQLite (sqlite3 -readonly, after checking PRAGMA database_list)
+SELECT EXISTS (SELECT 1 FROM main.sqlite_schema
+  WHERE type = 'table' AND name = 'auth_sso_v2_cutover_completed');
+
+-- PostgreSQL (psql -X -v ON_ERROR_STOP=1, in a read-only transaction)
+SELECT CASE
+  WHEN current_database()::text IS DISTINCT FROM :'auth_database'
+    OR session_user::text IS DISTINCT FROM :'auth_user'
+    OR current_user::text IS DISTINCT FROM :'auth_role'
+    OR current_schema()::text IS DISTINCT FROM :'auth_schema'
+  THEN 'unknown'
+  WHEN EXISTS (
+    SELECT 1 FROM pg_catalog.pg_tables
+    WHERE schemaname = :'auth_schema' AND tablename = 'auth_sso_v2_cutover_completed'
+  ) THEN 'committed'
+  ELSE 'not_committed'
+END;
+```
+
+Verify the server, role and readable schema before using the PostgreSQL
+result. A wrong target or failed/inaccessible read is `unknown`, not marker
+absence. If the marker is absent on the verified target, repair the failed
+startup and retry with v2; marker absence does not prove that earlier
+migrations rolled back.
 
 The result is `committed`, `not_committed`, or `unknown` (exit 2). A failed
 startup does not prove that the migration rolled back. If it committed,
@@ -149,7 +256,7 @@ Default ports follow the URL scheme. HTTP `:80` and HTTPS `:443` use plain cooki
 
 **Session-cookie migration.** Old auth-enabled builds conflict with each other via the shared unprefixed `kandev_session`; an upgraded instance ignores the legacy session token and requires one re-login (the new build never reads the unprefixed session cookie, so this holds on rollback and re-upgrade too). Workspace selections keep their validated legacy read fallback, so a pre-upgrade selection survives.
 
-A custom `auth.cookieName` disables automatic port isolation. It must be unique per cookie host. See [configuration](configuration.md#authentication-office-plugins-and-feature-flags).
+A custom `auth.cookieName` sets the base session-cookie namespace and disables automatic port isolation. Canonical browser credential slots add host-owned suffixes; the configured value is not the exact name of every session cookie. Use a unique base per cookie host. See [configuration](configuration.md#authentication-office-plugins-and-feature-flags).
 
 - An explicit `auth.cookieName: kandev_session` keeps the old shared-name behavior. Remove it to use port isolation.
 - A custom name does not change the origin gate, which checks hostnames.
@@ -163,9 +270,8 @@ Shared across the instance by default: executor configurations, agent profiles, 
 
 ## Limitations
 
-- **Multi-org user administration is not fully tenant-scoped.** With Organizations enabled, the current Users API lists accounts across organizations and accepts role or status changes for accounts outside the caller's organization. Treat org-admin access to user management as install-wide until this gap is closed.
-- **Multi-org system administration is not operator-exclusive.** Backup, database, and storage mutations, runtime feature-toggle changes, and shared configuration mutations (including saved prompts) currently use org-admin scopes, not the instance-operator tier. An org admin can therefore affect install-wide behavior, including prompt instructions used by other organizations, and can download backups that contain their data.
+- **Multi-org user listings are not fully tenant-scoped.** The Users API still lists across organizations, but cross-organization role and status changes are rejected.
+- **Multi-org system administration is not operator-exclusive.** Backup, database, storage, most runtime toggles, and shared configuration (including saved prompts) still use org-admin scopes. The two trust flags and native plugin admission use instance-operator authority with Organizations enabled. Install-wide backups can still contain other organizations' data.
 - **WebSocket notification routing is not a strict access boundary.** Workspace-aware fan-out normally narrows recipients by reach, but the regular path falls back to global delivery if reach and owner resolution both fail. See [WebSocket API](websocket-api.md#emitted-notifications-and-recipients).
 - **Filesystem and agent credentials are not isolated.** Worktrees and repositories live under one `~/.kandev` tree owned by the OS user running the backend, and agent CLI logins (`gh auth`, `claude login`, provider API keys) authenticate as that OS user, so all app-users share the same on-disk agent credentials, and anyone with shell access to the server can read all files. Authentication isolates users' kandev *data* at the application layer, not the filesystem or per-user agent auth. For hard isolation of agent credentials, run a separate kandev instance per user (or use OS-level access control / sandboxed executors).
-- Local accounts only for now; the account model is ready for OIDC/SSO later.
 - Authentication does not replace TLS. Terminate HTTPS in front of Kandev (the session cookie is marked `Secure` when the request arrives over TLS or `X-Forwarded-Proto: https`).

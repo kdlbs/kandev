@@ -8,6 +8,12 @@
   [docs/specs/auth/requirements/auth.md](../specs/auth/requirements/auth.md),
   [docs/specs/plugins/requirements/plugins.md](../specs/plugins/requirements/plugins.md)
 
+**Amendment:** The [host-owned SSO decision](2026-11-28-host-owned-sso-sign-in-policy.md)
+supersedes the generic webhook login directive, implicit email linking, and
+migration-free identity claims below. `auth` now declares a reserved v2
+adapter and only the host's canonical browser routes can issue sessions.
+The following text records the original decision, not a supported adapter contract.
+
 ## Context
 
 Kandev's opt-in auth (ADR 2026-07-24) ships a provider-based identity schema —

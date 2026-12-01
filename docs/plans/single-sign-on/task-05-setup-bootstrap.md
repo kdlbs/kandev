@@ -1,7 +1,7 @@
 ---
 id: "05-setup-bootstrap"
 title: "First admin through SSO"
-status: pending
+status: done
 wave: 4
 depends_on:
   - "02-provider-sign-in-policy"
@@ -150,4 +150,11 @@ set -e -o pipefail
 
 ## Results
 
-Pending.
+The PostgreSQL exact concurrency gate returned `true` for all three required
+cases with zero skips; the same cases passed on SQLite. The tagged auth
+suite passed. `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp
+-count=1` exited 0, and the production intent gate returned `true` for all
+three named cases without skips (`bg_259`). The exact desktop and phone
+Playwright commands each passed one case, without skips (`local://441.log`),
+including real v2 setup and missing-credential readback. The setup wizard
+unit test passed within the 55-case auth and plugin settings run.

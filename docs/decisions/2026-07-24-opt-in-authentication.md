@@ -73,6 +73,12 @@ required a plugin to authenticate its own webhook. See
 require a real caller identity by default; a manifest opts a specific webhook
 out via `webhooks[].public: true`.
 
+**Amendment:** [Host-owned SSO](2026-11-28-host-owned-sso-sign-in-policy.md)
+supersedes password-only setup, admin-presence mode derivation and the
+migration-free external identity assumption. A durable marker records
+password or approved SSO setup. The v2 cutover invalidates old browser
+sessions, keeps PATs and setup completion, and isolates legacy identities.
+
 ## Consequences
 
 - Multi-user servers get real accounts, invites, per-user workspaces and
@@ -81,8 +87,8 @@ out via `webhooks[].public: true`.
   (see `apps/backend/AGENTS.md`); the allowlist is pinned by tests.
 - Filesystem isolation is NOT provided — worktrees share one `~/.kandev`
   tree. Documented limitation; per-user executor sandboxing is future work.
-- OIDC/SSO can be added by inserting rows with a new provider into
-  `auth_identities`; no migration required.
+- External sign-in uses the separate v2 identity and approval schema defined
+  in the host-owned SSO decision.
 - Office workspace-scoped HTTP routes are ownership-gated via a group
   middleware (agent-JWT callers keep their workspace-claim scoping); office
   run subscriptions (`run.subscribe`) are now ownership-gated too, closed by

@@ -1,7 +1,7 @@
 ---
 id: "04-identity-linking"
 title: "Identity linking and recovery password"
-status: in_progress
+status: done
 wave: 3
 depends_on:
   - "02-provider-sign-in-policy"
@@ -238,9 +238,10 @@ Task 02.
   the configured TTL in storage. The production wiring test also held a
   first SSO attempt across password issuance and revocation and observed a
   successful fresh attempt on the same binding.
-- `linked-identities-card.test.tsx`: two passed. Initial `--host` E2E attempts
-  stopped before running tests: the default pnpm store could not fetch pinned
-  archives, and the external virtual store could not resolve the hoisted
-  `@lezer/highlight` dependency. The verified offline content store and a
-  checkout-local virtual store restored `pnpm install --frozen-lockfile` and
-  the Vite build. Desktop and phone result gates are not yet established.
+- `linked-identities-card.test.tsx`: two passed. Playwright's exact desktop and
+  phone `--host` commands each passed 12 tests, zero skips or unexpected
+  results. Both JSON gates returned `true` for the named paired identity
+  readback case (`local://433.log`). Exact browser proof followed the fixes
+  for shared pnpm cache layout and the redirect preemption in the test:
+  the revocation case now verifies the real IdP callback outcome and absence
+  of a credential before rendering the returned public route.

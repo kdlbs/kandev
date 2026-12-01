@@ -527,6 +527,44 @@ curated React, UI, and app-store surface.
   access. After an upgrade changes the declared capabilities, a workspace
   manager must review and save the approval again.
 
+### External sign-in adapters
+
+Declare `capabilities.auth: true` and one `auth_providers` entry per adapter.
+The `initiate` and `callback` keys name distinct authenticated GET webhooks
+reserved for the host. A browser starts from the host's canonical HTTPS SSO
+path. It must not call either plugin webhook directly.
+
+The host provides `X-Kandev-Login-Version: 2`, `X-Kandev-Login-State`,
+`X-Kandev-Login-Binding`, `X-Kandev-Login-Redirect-Uri`, `X-Kandev-Login-Issuer`,
+and `X-Kandev-Login-Authorization-Endpoint` to the adapter. The ordinary
+browser Cookie, Authorization, and forwarded headers are not inputs. Reject
+calls without current host metadata. Initiate can return only the approved
+authorization redirect containing the exact host state and callback URI.
+Validate the IdP response, including issuer, signature, audience, expiry,
+nonce and PKCE. The callback returns status 200 and a single
+`X-Kandev-Auth-Login` directive with:
+
+```json
+{
+  "version": 2,
+  "auth_provider": "oidc",
+  "binding": "host-binding",
+  "issuer": "https://idp.example.com",
+  "subject": "issuer-assigned-stable-subject",
+  "email": "user@example.com",
+  "email_verified": true,
+  "display_name": "Example User",
+  "groups": ["kandev-users"]
+}
+```
+
+Return no redirect, cookie or assertion body from the callback. A failed
+exchange may return only the typed `expired` or `unavailable` login result.
+The host owns visible errors, account placement, role policy, session
+issuance and cleanup. An email match does not link an existing account.
+See the [manifest reference](plugins-manifest.md#field-reference).
+
+
 An isolated web app has a separate iframe and sandbox boundary. Kandev loads it
 same-origin with the host, so its trusted source can use the viewing user's
 ordinary browser authority, including cookies, storage, and the host DOM. It

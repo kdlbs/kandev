@@ -90,6 +90,14 @@ A public or self-authenticating request that supplies an unreadable session/PAT 
 Credentialless health/readiness probes remain available.
 This conditional change must be explicit in public reference documentation and middleware tests.
 
+Exact canonical HTTPS SSO start and callback are the browser-only exception.
+They use read-only cookie verification, never fall back to a PAT, and
+return a localized standalone 503 with no redirect or cookie changes when a
+required read fails or readiness is unavailable. Generic relay paths,
+aliases and ordinary candidate ordering keep the typed JSON contract.
+See [SSO browser credentials](single-sign-on-browser-credentials.md) and
+the route and dual-engine cutover gates in [Tasks 01 and 02](../../../plans/single-sign-on/plan.md).
+
 ### Office bearer authentication
 
 The Office route group receives the identity that `httpmw.Middleware` puts in the request context.

@@ -66,10 +66,11 @@ native record, copy the record and replace only `author` with the current
 curated owner. Do not modify the caller's prior document.
 
 Preserve the retained package URL, version, digest, and other release metadata.
-Do not count an attribution correction as a fresh release. A mixed rebuild
-needs at least one successful fresh entry before publication. An all-failed
-rebuild still fails before replacement, even when all prior records are eligible.
-Canvas retention keeps its existing behavior.
+For a pinned record retain only the same proved release tag and archive digest
+after a transient read or download failure. Do not count attribution changes
+as fresh verification. Ordinary all-failed rebuilds keep the published catalog;
+mandatory withdrawal publishes without ineligible rows even if every
+replacement fails. Canvas attribution remains unchanged.
 
 ## Installed metadata and responsive presentation
 

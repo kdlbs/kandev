@@ -109,7 +109,7 @@ Two role tiers combine. Your **org role** is on your account; your **workspace r
 
 An admin is a **management role, not a reach role**. An admin reaches a workspace because they are in a unit above it, exactly like any member, and never reaches anything in someone else's personal unit.
 
-With Organizations enabled, the current Users API is not fully tenant-scoped: an org admin can list accounts and change role or status outside their organization. The workspace reach rules above still apply, but do not treat `org.members.manage` as a hard tenant boundary yet. See [Organizations](organizations.md#current-limits).
+With Organizations enabled, the Users API still lists accounts across organizations, but rejects role and status writes outside the caller's organization. Workspace reach rules remain independent of admin role. See [Organizations](organizations.md#current-limits) for other isolation gaps.
 
 **Workspace roles**
 

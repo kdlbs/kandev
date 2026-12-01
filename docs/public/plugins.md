@@ -115,9 +115,14 @@ You can install from a URL (kandev downloads the tarball) or by uploading a
 plugin has nothing to reveal, unlike a webhook-secret/API-key registration
 flow.
 
-With both authentication and organizations enabled, only instance operators can
-approve native code or catalog sources; an organization admin cannot. A
-quarantined install has no running process, UI bundle, or active integrations.
+Native plugin installation, activation, configuration, sync, and update
+sources are instance-wide. With authentication off they use the local
+synthetic settings authority for staging. With authentication on and
+Organizations off they require a real settings-managing admin. With
+Organizations on they require an instance operator. Ordinary plugin use and
+workspace preferences keep their existing permissions.
+
+A quarantined install has no running process, UI bundle, or active integrations.
 Open **Review approval** and compare the SHA-256 digest with the archive you
 verified before choosing **Approve and activate**. If an old install has no
 verifiable receipt, uninstall it and reinstall from a trusted archive.
@@ -127,6 +132,7 @@ confirming. Approval applies to that artifact and source revision, not future
 releases. Legacy sources stay paused until approved in **Browse > Sources**.
 Before an instance operator exists, a host administrator can pin an exact
 archive digest using [`auth.nativePluginApprovals`](configuration.md).
+Pre-auth staging alone is not approval for operator-only startup.
 
 For URL installs, Kandev waits for the package download and install result
 before replying. The package download has a 60-second limit. The server's

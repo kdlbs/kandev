@@ -20,87 +20,25 @@ Kandev ships as a single-user local tool with zero authentication: the backend b
 #### Acceptance criteria
 
 - **AC-AUTH-AUTH-001.1:** **Opt-in.** Authentication is OFF by default. A disabled instance behaves byte-identically to pre-auth Kandev — no login, no auth UI.
-- **AC-AUTH-AUTH-001.2:** **Enablement is a runtime feature toggle.** Authentication is turned on/off through the `features.auth` runtime flag ("Authentication & users" in `Settings > System > Feature Toggles`, or `KANDEV_FEATURES_AUTH=true`) — a restart-required flag like the other feature toggles, with no separate Authentication settings page. Turning it on (and restarting) enters **setup mode**: the first visitor completes a wizard (email + password) and becomes the admin. The wizard promotes the existing single-user profile — settings, workspaces, and secrets carry over to the admin account. The effective mode is derived: `flag off → disabled`, `flag on + no admin → setup`, `flag on + admin exists → enabled`.
-- **AC-AUTH-AUTH-001.3:** **Accounts.** Local email + password (argon2id). The identity schema is provider-based so OIDC/SSO can be added later without migration. Roles: `admin` (user management, auth settings, destructive system operations, feature toggles) and `member`. Users can be disabled (revokes all sessions and tokens); the last active admin cannot be demoted or disabled.
-- **AC-AUTH-AUTH-001.4:** **Sessions & tokens.** Browser sessions are opaque cookies with the base session-cookie name `kandev_session` (effective name is request-host derived — see the port-scoping bullet below), HttpOnly, SameSite=Lax, sliding 30-day expiry, DB-backed and revocable from `Settings > Account`. Programmatic clients (external MCP, scripts, CI) use personal access tokens (`kandev_pat_…`, shown once, revocable).
-- **AC-AUTH-AUTH-001.5:** **Cookie name is port-scoped when the instance is served on a non-default port.** Cookies ignore port when deciding scope, so two auth-enabled instances on one host (same IP, different ports) would otherwise overwrite each other's `kandev_session` and yank every instance to `/login` on the next request. The backend derives the session cookie name from the request host: `kandev_session_<port>` on a ported host, plain `kandev_session` on a default-port host (see `fix-multi-instance-cookie-isolation`). An explicit `auth.cookieName` config value is used verbatim. The legacy unprefixed cookie is deliberately not read (one re-login after upgrade keeps the cross-instance conflict dead).
+- **AC-AUTH-AUTH-001.2:** **Enablement is a runtime feature toggle.** `features.auth` is restart-required. With the flag off, authentication is disabled. With it on, a durable setup marker determines setup or enabled mode. Password setup or [approved SSO setup](single-sign-on.md#req-auth-single-sign-on-005-first-admin-through-sso) promotes the first admin, claims pre-auth data, and commits the marker. Completed setup does not reopen on credential removal or auth flag changes.
+- **AC-AUTH-AUTH-001.3:** **Accounts.** Users can sign in with a local Argon2id password or use [approved external sign-in](single-sign-on.md#req-auth-single-sign-on-002-provider-identity-and-sign-in-policy). The v2 cutover isolates legacy external identities and forces a one-time browser sign-in without invalidating PATs. Users can be disabled, which revokes their sessions and PATs. Preserve the last active admin and the recovery authority required by SSO policy.
+- **AC-AUTH-AUTH-001.4:** **Sessions & tokens.** Browser credentials are DB-backed opaque `HttpOnly`, `SameSite=Lax` cookies with sliding 30-day expiry, revocable from Settings > Account. Canonical sessions use host-owned dynamic credential slots under the configured base namespace; a PAT is a separate revocable credential for programmatic clients.
+- **AC-AUTH-AUTH-001.5:** Without an explicit base, non-default ports scope the session-cookie namespace as `kandev_session_<port>` and default ports use `kandev_session`. `auth.cookieName` overrides the base and disables automatic port isolation; canonical slot names remain host-derived. The legacy shared cookie is not read on other port-scoped instances.
 - **AC-AUTH-AUTH-001.6:** **Invites.** Admins mint tokenized invite URLs (`/invite?token=…`, optional pinned email, member/admin role, 7-day default expiry, single use). No email server required. Admins can also create accounts directly.
 - **AC-AUTH-AUTH-001.7:** **Segregation: per-user workspaces.** Every workspace has one owner. Users see and touch only their own workspaces — tasks, sessions, repositories, workflows, plans, walkthroughs, terminals, VS Code, port previews, git snapshots, session turns/context, secrets, **third-party integration settings (GitHub/GitLab/Jira/Linear/Sentry/Slack/Azure), automations**, and WebSocket events included. Cross-user access returns 404 — knowing an ID from another user's workspace does not grant access. Admins do NOT see other users' workspaces (hard privacy; admin is a management role, not a visibility role). Pre-auth data is claimed by the admin at setup.
 - **AC-AUTH-AUTH-001.8:** **Task lifecycle mutations are ownership-checked at the service layer.** Changing a task's state, moving it between workflows/steps, updating a task repository's base branch, and archiving or deleting a task (including the cascade that walks its subtree) all refuse a foreign task before any read or write reaches the repository. This holds on every transport — HTTP, WebSocket and MCP — because the check lives below them, and it holds for long-running deletes, which detach from request cancellation but keep the caller identity.
 - **AC-AUTH-AUTH-001.9:** When a completed personal access token creation result is closed and the user opens New token again, the system shall show a fresh name form without redisplaying the previous raw token, and allow another token to be created. This outcome applies on desktop and phone.
 - **AC-AUTH-AUTH-001.10:** When the token creation dialog is dismissed from its form or result, reopening it shall start with an empty name and no previous error or copied indication. Done, Cancel, the close control, Escape, and outside dismissal retain their existing closing behavior.
-- **AC-AUTH-AUTH-001.11:** When a session or PAT cannot be verified because a required credential, account, or organization read fails, authentication shall fail closed with HTTP 503. The response shall contain `code: persistence_unavailable`, omit `WWW-Authenticate`, and neither clear the cookie nor revoke the credential. This applies before HTTP handlers and WebSocket upgrades, including query-token authentication. A later request with the same credential shall authenticate after storage recovers.
+- **AC-AUTH-AUTH-001.11:** When a required credential, account or organization read is unavailable, fail closed with HTTP 503 without `WWW-Authenticate`, credential revocation or cookie changes. Ordinary HTTP and WebSocket requests return `code: persistence_unavailable`. Exact canonical browser SSO start and callback instead return a localized standalone 503 with no redirect. The same still-valid credential can authenticate after recovery.
 - **AC-AUTH-AUTH-001.12:** Missing, malformed, expired, revoked, or unknown credentials shall remain invalid. Missing or disabled accounts and missing or suspended organizations shall remain invalid. When a protected request has no valid credential and no unresolved lookup error, it shall retain its existing 401 response and challenge behavior.
-- **AC-AUTH-AUTH-001.13:** Session-cookie authentication shall retain precedence over bearer authentication. A successfully verified fallback bearer shall authenticate after an invalid or unreadable cookie. If no candidate succeeds and any required lookup fails, the result shall be unavailable rather than invalid. An invalid fallback shall not erase an earlier lookup error.
+- **AC-AUTH-AUTH-001.13:** For ordinary credential resolution, a valid session cookie takes precedence. A valid fallback bearer can authenticate after a definitively invalid or unavailable cookie; an invalid fallback cannot erase an unreadable candidate. Exact canonical browser SSO start and callback read cookies without touching them and do not resolve PATs.
 - **AC-AUTH-AUTH-001.14:** Failures in optional activity updates or expired-session cleanup shall not change a completed authentication decision. Such failures shall neither admit invalid credentials nor reject credentials whose required checks succeeded.
 - **AC-AUTH-AUTH-001.15:** A required authentication lookup failure shall produce an operator diagnostic that identifies the operation and error category. Diagnostics and responses shall exclude raw credentials, credential hashes, cookies, authorization headers, database connection strings, and unsanitized database errors.
-- **AC-AUTH-AUTH-001.16:** Disabled authentication, credentialless public endpoints, and independently authenticated requests without a failed session/PAT lookup shall retain their existing behavior. Non-PAT bearers shall retain downstream validation. Requests with an unresolved session/PAT lookup error shall receive 503 before public-path or deferred-handler processing can misclassify them as anonymous or invalid.
+- **AC-AUTH-AUTH-001.16:** Disabled mode, credentialless public endpoints and independently authenticated requests without unresolved lookups retain existing behavior. Non-PAT bearers retain downstream validation. Unresolved ordinary credential lookups return typed JSON 503 before downstream processing can misclassify them; the standalone canonical SSO response is the exception in AC-AUTH-AUTH-001.11.
 - **AC-AUTH-AUTH-001.17:** On desktop and phone, an in-use browser session shall retain its identity, cookie, and route after an authentication-storage 503. A subsequent successful request shall use the same session without another login. A genuine Kandev session challenge shall retain the existing sign-in transition.
 
 ## Migrated source detail
 
-## Why
-
-Kandev ships as a single-user local tool with zero authentication: the backend
-binds `0.0.0.0` by default and anyone who can reach the port owns the instance
-and every agent credential on it. Teams who share a Kandev server (VPS, homelab,
-office box) need user accounts and privacy between users — without burdening
-the local single-user install with a login screen it never asked for.
-
-## What
-
-- **Opt-in.** Authentication is OFF by default. A disabled instance behaves
-  byte-identically to pre-auth Kandev — no login, no auth UI.
-- **Enablement is a runtime feature toggle.** Authentication is turned on/off
-  through the `features.auth` runtime flag ("Authentication & users" in
-  `Settings > System > Feature Toggles`, or `KANDEV_FEATURES_AUTH=true`) — a
-  restart-required flag like the other feature toggles, with no separate
-  Authentication settings page. Turning it on (and restarting) enters **setup
-  mode**: the first visitor completes a wizard (email + password) and becomes
-  the admin. The wizard promotes the existing single-user profile — settings,
-  workspaces, and secrets carry over to the admin account. The effective mode
-  is derived: `flag off → disabled`, `flag on + no admin → setup`,
-  `flag on + admin exists → enabled`.
-- **Accounts.** Local email + password (argon2id). The identity schema is
-  provider-based so OIDC/SSO can be added later without migration. Roles:
-  `admin` (user management, auth settings, destructive system operations,
-  feature toggles) and `member`. Users can be disabled (revokes all sessions
-  and tokens); the last active admin cannot be demoted or disabled.
-- **Sessions & tokens.** Browser sessions are opaque cookies with the base
-  session-cookie name `kandev_session` (effective name is request-host
-  derived — see the port-scoping bullet below), HttpOnly, SameSite=Lax,
-  sliding 30-day expiry, DB-backed and revocable from `Settings > Account`.
-  Programmatic clients (external MCP, scripts, CI) use personal access
-  tokens (`kandev_pat_…`, shown once, revocable).
-- **Cookie name is port-scoped when the instance is served on a non-default
-  port.** Cookies ignore port when deciding scope, so two auth-enabled
-  instances on one host (same IP, different ports) would otherwise overwrite
-  each other's `kandev_session` and yank every instance to `/login` on the
-  next request. The backend derives the session cookie name from the request
-  host: `kandev_session_<port>` on a ported host, plain `kandev_session` on a
-  default-port host (see `fix-multi-instance-cookie-isolation`). An explicit
-  `auth.cookieName` config value is used verbatim. The legacy unprefixed
-  cookie is deliberately not read (one re-login after upgrade keeps the
-  cross-instance conflict dead).
-- **Invites.** Admins mint tokenized invite URLs (`/invite?token=…`,
-  optional pinned email, member/admin role, 7-day default expiry, single
-  use). No email server required. Admins can also create accounts directly.
-- **Segregation: per-user workspaces.** Every workspace has one owner. Users
-  see and touch only their own workspaces — tasks, sessions, repositories,
-  workflows, plans, walkthroughs, terminals, VS Code, port previews, git
-  snapshots, session turns/context, secrets, **third-party integration
-  settings (GitHub/GitLab/Jira/Linear/Sentry/Slack/Azure), automations**, and
-  WebSocket events included. Cross-user access returns 404 — knowing an ID
-  from another user's workspace does not grant access. Admins do NOT see other
-  users' workspaces (hard privacy; admin is a management role, not a
-  visibility role). Pre-auth data is claimed by the admin at setup.
-- **Task lifecycle mutations are ownership-checked at the service layer.**
-  Changing a task's state, moving it between workflows/steps, updating a task
-  repository's base branch, and archiving or deleting a task (including the
-  cascade that walks its subtree) all refuse a foreign task before any read or
-  write reaches the repository. This holds on every transport — HTTP, WebSocket
-  and MCP — because the check lives below them, and it holds for long-running
-  deletes, which detach from request cancellation but keep the caller identity.
 - **The WebSocket backstop reads `id` on top-level `task.*` actions.** In
   addition to `task_id` / `session_id` / `task_environment_id`, an action named
   `task.<verb>` (exactly two segments — `task.state`, `task.move`, `task.get`, …)
@@ -110,9 +48,10 @@ the local single-user install with a login screen it never asked for.
 - **Shared surfaces (instance-global by design).** Executors, executor
   profiles, environment definitions, agent profiles/agents, editors, prompts,
   sprites, voice, notification providers, and system pages remain shared
-  across the instance; mutation of system settings and feature toggles is
-  admin-only when auth is enabled. **Note:** a shared agent profile means all
-  users share the agent's provider credentials — see the OS-level limit below.
+  across the instance. Mutation is admin-only when auth is enabled, except
+  for the two trust flags and native plugin controls, which use instance
+  operator authority with Organizations enabled. See [Single sign-on](single-sign-on.md).
+  A shared agent profile also shares its provider credentials.
 - **Public endpoints.** `/health`, the SPA shell/static assets, the boot
   payload (`/api/v1/app-state` — returns only `{features, auth}` for
   anonymous visitors), `/api/v1/features`, credential endpoints

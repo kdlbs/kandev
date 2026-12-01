@@ -155,28 +155,31 @@ source list, enriches it, emits a static JSON API, and serves it from GitHub Pag
 
 ### Curated release propagation
 
-The official repository owns a three-hour, off-boundary poll. It reads repository identities only
-from the checked-out `plugins.yaml`, compares their latest exact package releases with the published
-official index, and calls the reusable index workflow only when a curated candidate changed. The
-detector has read-only contents permission; plugin repositories receive no Kandev credential and
-cannot provide a repository selector or deployment payload. See
-`ADR-2026-08-30-central-curated-plugin-release-polling`.
+The official repository polls only unpinned repositories from the checked-out
+`plugins.yaml`. The read-only detector compares exact package releases with the
+published index and sends no repository selector or deployment payload.
 
-The builder downloads the exact `<id>-<version>.tar.gz`, verifies the archive through the same
-`pkgtar` checksum/manifest authority used by installation, checks manifest identity and version, and
-publishes the computed package SHA-256. An optional release-level `checksums.txt` is compared when
-present. If one latest release fails, the builder retains only that still-curated repository's prior
-record and reports the failure; other valid releases may advance. A provider-wide failure or missing
-trusted prior aborts before Pages upload, leaving the published site unchanged.
+The builder downloads the exact `<id>-<version>.tar.gz`, verifies it through
+the native package integrity gate and publishes the measured SHA-256. For
+pinned entries, require the exact approved tag, immutable Stable release
+and approved digest. The official OIDC ID and repository require both pin fields.
+
+Retain only a still-eligible record from a proved predecessor. A confirmed
+pin mismatch, changed approval or delisting requires withdrawal even if every
+replacement fails verification. If there is no trustworthy baseline and no
+unresolved create, publish without retained rows. Preserve the published
+catalog on ordinary all-failed rebuilds without an approval change.
 
 The verifier command stays in the backend Go module so it can import the shared
 `internal/plugins/pkgtar` package. GitHub Actions and E2E fixtures build this command; the running
 Kandev backend does not invoke it.
 
-The release poll, source-triggered builds, manual rebuilds, and the daily 06:00 UTC fallback share
-the static `plugin-registry-pages` concurrency group. Active deployment finishes and pending work
-coalesces. The three-hour poll targets a four-hour propagation SLO under normal GitHub Actions
-scheduling; GitHub schedules may be delayed or dropped, so this is not a deterministic guarantee.
+After external cutover proof, direct, source-triggered, poll and scheduled
+publication share `plugin-registry-pages-v2` with a non-replacing queue.
+PR validation and legacy workflows do not enter it. Reconcile the current
+protected branch after acquiring the slot and prove the exact run, attempt
+and staged bytes before deploying. See the [SSO deployment design](../../auth/system-design/single-sign-on-deployment.md#registry-publication-and-withdrawal).
+The three-hour poll and daily 06:00 UTC fallback remain best-effort.
 
 The per-repo publishing convention and the two Actions are an operational contract,
 not a user-facing API; their normative shape is the `schema.json` and the

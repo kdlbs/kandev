@@ -370,6 +370,11 @@ preview, cancellation, and whole-pair fallback rules.
 | `ui.keybindings[].description`     | yes\*                                | string                                | Non-empty, human-readable label shown on the installed plugin's detail page at **Settings > Plugins > `<plugin>`**, where each user can configure a personal shortcut override.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `ui.keybindings[].allow_in_editor` | no                                   | boolean                               | Lets this binding fire while an `input`, `textarea` or contenteditable holds focus. Defaults to `false`, so a plugin cannot shadow ordinary typing. Only accepted on a combo carrying a `ctrl`/`cmd`/`mod`/`alt` modifier; `shift` alone does not count. Kandev re-applies that requirement to the effective combo, so a user override that drops the modifier reverts to skip-while-typing behavior.                                                                                                                                                                                                                                                                            |
 
+Adapter callbacks implement assertion v2. They echo the host binding and
+approved issuer in a single `X-Kandev-Auth-Login` response directive; only
+the host creates accounts and sessions. Legacy generic webhook responses
+cannot establish a browser session. See [External sign-in adapters](plugins-authoring.md#external-sign-in-adapters).
+
 `ui.pages` is declarative manifest metadata only and is not currently rendered
 by the frontend. A native bundle's runtime nav items, icons, routes, named
 slots, and per-route title-bar chrome (`registerNavItem`, `registerRoute`, and
