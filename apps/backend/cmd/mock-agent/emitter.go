@@ -446,6 +446,50 @@ func (e *emitter) launchAsyncSubagentTool(
 	})
 }
 
+// startDetachedBackgroundShell mirrors Claude's detached Bash launch: the
+// launch tool call completes while the command keeps running.
+func (e *emitter) startDetachedBackgroundShell(id acp.ToolCallId, command, title string) {
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.StartToolCall(id, title,
+			acp.WithStartKind(acp.ToolKindExecute),
+			acp.WithStartStatus(acp.ToolCallStatusPending),
+			acp.WithStartRawInput(map[string]any{
+				"command":           command,
+				"description":       title,
+				"run_in_background": true,
+			}),
+		),
+	})
+}
+
+// completeDetachedBackgroundShell reports the launch result without an exit
+// code so the background workload stays running.
+func (e *emitter) completeDetachedBackgroundShell(id acp.ToolCallId, output string) {
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			acp.WithUpdateStatus(acp.ToolCallStatusCompleted),
+			acp.WithUpdateRawOutput(map[string]any{"output": output}),
+		),
+	})
+}
+
+// finishDetachedBackgroundShell reports the workload's terminal exit so the
+// durable background-work row settles.
+func (e *emitter) finishDetachedBackgroundShell(id acp.ToolCallId, output string) {
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.UpdateToolCall(id,
+			acp.WithUpdateStatus(acp.ToolCallStatusCompleted),
+			acp.WithUpdateRawOutput(map[string]any{
+				"output":    output,
+				"exit_code": 0,
+			}),
+		),
+	})
+}
+
 // completeDetachedWork emits the same task-notification usage boundary Claude
 // sends when an async workload finishes. The provider does not expose the task
 // ID on this frame, so the orchestrator retires it only when one registration is
