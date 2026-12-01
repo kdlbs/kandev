@@ -207,6 +207,9 @@ const (
 	CredentialChoiceGranted  CredentialChoiceState = "granted"
 	CredentialChoiceRevoked  CredentialChoiceState = "revoked"
 	CredentialChoiceStale    CredentialChoiceState = "stale"
+	// CredentialChoiceSharedAvailable reports a workspace-owned Shared secret
+	// that the automation creator can already use under its current policy.
+	CredentialChoiceSharedAvailable CredentialChoiceState = "shared_available"
 )
 
 // AutomationCredentialChoice is the private persisted authority for one

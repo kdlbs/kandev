@@ -137,6 +137,13 @@ type SecretTransferStore interface {
 	MoveScoped(ctx context.Context, sourceID, sourceWorkspaceID string, targetScope SecretScope, targetWorkspaceID string, requestedName *string, verifyDestination func(context.Context) error) (*Secret, error)
 }
 
+// WorkspaceSecretBindingStore resolves a repository binding reference to a
+// personal or Shared Workspace secret. It is used only where binding metadata
+// is validated; it never reveals a value.
+type WorkspaceSecretBindingStore interface {
+	GetBindableForWorkspace(ctx context.Context, id, workspaceID string) (*Secret, error)
+}
+
 // WorkspaceSecretTransactionalDeleter is implemented by stores that can
 // remove workspace-owned secrets on a caller-owned SQL transaction.
 type WorkspaceSecretTransactionalDeleter interface {

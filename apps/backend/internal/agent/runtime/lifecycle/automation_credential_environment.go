@@ -164,6 +164,12 @@ func (m *Manager) resolveAutomationCredentialDefinitions(
 			return "", ErrAutomationCredentialStorage
 		}
 		if definition.WorkspaceID != "" {
+			if m.secretRuntimeResolver != nil {
+				_, err := m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
+					EnvKey: definition.Key, ValidateOnly: true,
+				}, definition.SecretID, definition.WorkspaceID)
+				return "", err
+			}
 			scoped, ok := visibleSecrets.(secrets.ScopedSecretStore)
 			if !ok {
 				return "", ErrAutomationCredentialStorage
@@ -293,7 +299,8 @@ func automationCredentialSecretError(field, source string, err error) error {
 	if isCredentialCancellation(err) {
 		return err
 	}
-	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) {
+	if errors.Is(err, secrets.ErrNotFound) || errors.Is(err, secrets.ErrWorkspaceAccessDenied) ||
+		errors.Is(err, secrets.ErrSharedSecretNotPermitted) {
 		return &AutomationCredentialEnvironmentError{Field: field, Source: source, err: ErrAutomationCredentialUnavailable}
 	}
 	return ErrAutomationCredentialStorage
