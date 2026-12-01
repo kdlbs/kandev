@@ -1,7 +1,7 @@
 ---
 status: current
 system: agents
-updated: 2026-11-02
+updated: 2026-12-01
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
   - REQ-AGENTS-SESSION-CEILING-002
@@ -126,12 +126,14 @@ invalid bounds, and malformed requests with 400. A valid environment override
 rejects writes with 409. Existing auth middleware returns 403 for member writes.
 Load/save errors return 500 and leave the controller unchanged.
 
-Responses contain `settings: {enabled, max_sessions}` and
-`effective: {enabled, max_sessions, source, locked}`. The effective maximum is
-zero when disabled; `source` is `default`, `setting`, or `environment`. With an
-environment override, the form renders effective values and the lock reason,
-while retaining the saved values separately in the response. No pending-restart
-state exists for Settings saves. Environment changes still require restart.
+Responses include `settings` and `effective`. Disabled capacity is zero. The
+`source` is `default`, `setting`, or `environment`. An environment override
+keeps saved and effective values separate and locks the form. Settings saves
+need no restart. Environment changes require restart.
+
+`?observation=true` adds the controller's `observation` snapshot to GET.
+It does not reserve capacity. AC-AGENTS-SESSION-CEILING-002.8 defines its JSON
+contract.
 
 Use the queue-settings service as the local example for typed resolution,
 partial updates, and save-before-apply. Reuse the raw settings store and its

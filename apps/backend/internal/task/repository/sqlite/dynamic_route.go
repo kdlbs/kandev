@@ -135,10 +135,10 @@ func (r *Repository) ClaimRouteStateFrom(
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE dynamic_route_states
 		SET logical_profile_id = ?, execution_profile_id = ?,
-			route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
+			route_generation = ?, profile_version = ?, state = ?, policy_state_json = ?, updated_at = ?
 		WHERE COALESCE(route_id, session_id) = ? AND route_generation = ? AND state = ?
 	`), state.LogicalProfileID, state.ExecutionProfileID,
-		state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt,
+		state.Generation, state.ProfileVersion, state.Status, state.PolicyStateJSON, state.UpdatedAt,
 		state.SessionID, expectedGeneration, expectedStatus)
 	if err != nil {
 		return false, err
@@ -164,10 +164,10 @@ func (r *Repository) ClaimRouteStateFromSnapshot(
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE dynamic_route_states
 		SET logical_profile_id = ?, execution_profile_id = ?,
-			route_generation = ?, profile_version = ?, state = ?, continuation_json = ?, policy_state_json = ?, updated_at = ?
+			route_generation = ?, profile_version = ?, state = ?, policy_state_json = ?, updated_at = ?
 		WHERE COALESCE(route_id, session_id) = ? AND route_generation = ? AND state = ? AND policy_state_json = ?
 	`), state.LogicalProfileID, state.ExecutionProfileID,
-		state.Generation, state.ProfileVersion, state.Status, state.ContinuationJSON, state.PolicyStateJSON, state.UpdatedAt,
+		state.Generation, state.ProfileVersion, state.Status, state.PolicyStateJSON, state.UpdatedAt,
 		state.SessionID, expectedGeneration, expectedStatus, expectedPolicyState)
 	if err != nil {
 		return false, err

@@ -43,10 +43,8 @@ function isCompleteMembership(status: GitStatusScope): boolean {
 }
 
 function hasPendingDetails(status: GitStatusScope): boolean {
-  return (
-    status.detail_state === "pending" ||
-    Object.values(status.files ?? {}).some((file) => file.diff_state === "pending")
-  );
+  const files = Object.values(status.files ?? {});
+  return status.detail_state === "pending" || files.some((file) => file.diff_state === "pending");
 }
 
 function hasUnavailableDetails(statuses: GitStatusScope[]): boolean {

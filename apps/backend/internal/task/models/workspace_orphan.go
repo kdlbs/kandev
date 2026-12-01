@@ -4,10 +4,13 @@ package models
 // producer (internal/task/service/handoff_workspace_orphan.go) writes the
 // orphan marker; this file owns the single read-side derivation of it.
 const (
-	workspaceMetadataKey       = "workspace"
-	WorkspaceOrphanedKey       = "orphaned"
-	WorkspaceModeKey           = "mode"
-	WorkspaceModeInheritParent = "inherit_parent"
+	workspaceMetadataKey         = "workspace"
+	WorkspaceOrphanedKey         = "orphaned"
+	WorkspaceOrphanedReasonKey   = "orphaned_reason"
+	WorkspaceOrphanedParentIDKey = "orphaned_parent_id"
+	WorkspaceOrphanedAtKey       = "orphaned_at"
+	WorkspaceModeKey             = "mode"
+	WorkspaceModeInheritParent   = "inherit_parent"
 )
 
 // WorkspaceOrphaned reports whether task metadata carries a live

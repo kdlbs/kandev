@@ -43,6 +43,13 @@ type canonicalAgentDeliveryBatchReceiver interface {
 	ReceiveAndProjectCanonicalAgentDeliveryEvents(ctx context.Context, events []*models.AgentDeliveryEvent, effects []*models.AgentDeliveryEffect, remoteHighWater int64) ([]models.CanonicalAgentDeliveryProjectionResult, error)
 }
 
+// copilotManagedPluginsWarningProjector is implemented by the backend
+// repository that can report the first warning write from inside the delivery
+// projection transaction.
+type copilotManagedPluginsWarningProjector interface {
+	ProjectCopilotManagedPluginsWarningEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (models.CopilotManagedPluginsWarningProjection, error)
+}
+
 type agentDeliveryAcknowledger interface {
 	AcknowledgeDelivery(ctx context.Context, streamID string, sequence uint64) error
 }
@@ -409,30 +416,50 @@ func (sm *StreamManager) projectDurableAgentDeliveryEventWithEffect(
 	deliveryEvent *models.AgentDeliveryEvent,
 	repository AgentDeliveryRepository,
 	effect *models.AgentDeliveryEffect,
-) error {
+) (bool, error) {
 	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
-		return nil
+		return false, nil
 	}
-	_, returnError := repository.ProjectAgentDeliveryEvent(ctx, deliveryEvent, effect)
+	projected, returnError := repository.ProjectAgentDeliveryEvent(ctx, deliveryEvent, effect)
 	if returnError != nil {
-		return returnError
+		return projected, returnError
 	}
 	if !deliveryEvent.Terminal || deliveryEvent.SubmissionID == "" {
-		return nil
+		return projected, nil
 	}
 	outcome := projectedDeliveryTerminalOutcome(deliveryEvent)
 	if outcome == "" {
-		return nil
+		return projected, nil
 	}
 	settler, ok := repository.(agentDeliveryTerminalSettler)
 	if !ok {
-		return nil
+		return projected, nil
 	}
 	_, err := settler.SettleAgentDeliveryTerminal(ctx, deliveryEvent.StreamID, deliveryEvent.Sequence, outcome, time.Now().UTC())
 	if err == nil {
 		sm.logDeliveryFlow(ctx, deliveryEvent, string(outcome))
 	}
-	return err
+	return projected, err
+}
+
+// projectCopilotManagedPluginsWarningEventWithEffect keeps the warning's
+// first-write evidence when the repository supports it and otherwise falls back
+// to the generic projection without inventing publication.
+func (sm *StreamManager) projectCopilotManagedPluginsWarningEventWithEffect(
+	ctx context.Context,
+	deliveryEvent *models.AgentDeliveryEvent,
+	repository AgentDeliveryRepository,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	var projection models.CopilotManagedPluginsWarningProjection
+	if deliveryEvent == nil || deliveryEvent.StreamID == "" || deliveryEvent.Sequence == 0 {
+		return projection, nil
+	}
+	if projector, ok := repository.(copilotManagedPluginsWarningProjector); ok {
+		return projector.ProjectCopilotManagedPluginsWarningEvent(ctx, deliveryEvent, effect)
+	}
+	_, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, deliveryEvent, repository, effect)
+	return projection, err
 }
 
 func projectedDeliveryTerminalOutcome(event *models.AgentDeliveryEvent) models.DeliverySubmissionState {
@@ -690,15 +717,22 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		harnessGeneration = 1
 	}
 	payloadEvent := event
-	if payloadEvent.TurnID == "" && execution != nil {
+	if payloadEvent.TurnID == "" && execution != nil &&
+		event.Type != streams.EventTypeCopilotManagedPluginsWarning {
 		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 		} else {
 			payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
 		}
 	}
-	payloadEvent.CanonicalMessageBaseID = canonicalAgentMessageID(execution, payloadEvent)
-	payloadEvent.CanonicalMessageID = payloadEvent.CanonicalMessageBaseID
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+		payloadEvent.TurnID = ""
+		payloadEvent.CanonicalMessageBaseID = ""
+		payloadEvent.CanonicalMessageID = ""
+	} else {
+		payloadEvent.CanonicalMessageBaseID = canonicalAgentMessageID(execution, payloadEvent)
+		payloadEvent.CanonicalMessageID = payloadEvent.CanonicalMessageBaseID
+	}
 	payloadEvent.CanonicalProjection = false
 	payloadEvent.CanonicalMessageAppend = false
 	payloadEvent.DeliveryStreamID = ""

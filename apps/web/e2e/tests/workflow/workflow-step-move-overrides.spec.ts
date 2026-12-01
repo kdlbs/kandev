@@ -289,6 +289,7 @@ test("selects a saved prompt from the sidebar task Move menu", async ({
   const fixture = await seedMoveOverrideFixture(testPage, apiClient, seedData, name);
   await fixture.session.openSidebarTaskContextMenu(`${name} Task`);
   await testPage.getByTestId("task-context-move-to").hover();
+  await testPage.getByTestId("task-context-move-step").hover();
   await testPage.getByTestId(`task-context-step-${fixture.targetStepId}`).hover();
 
   const savedPrompt = await selectMoveSavedPrompt(testPage, apiClient, "mouse");

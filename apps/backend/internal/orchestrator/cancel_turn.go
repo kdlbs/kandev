@@ -18,6 +18,14 @@ var (
 	ErrCancelInFlight = errors.New("another cancellation of the session is in flight")
 )
 
+// CancelAuthorizedTurn fences a user-requested interruption to the observed turn.
+func (s *Service) CancelAuthorizedTurn(ctx context.Context, sessionID, expectedTurnID string) error {
+	if err := s.authorizeSessionControl(ctx, sessionID); err != nil {
+		return err
+	}
+	return s.CancelTurn(ctx, sessionID, expectedTurnID)
+}
+
 // CancelTurn cancels the session's agent when expectedTurnID is its active
 // turn, silently: no authorization, no message, no workflow completion. The
 // agent-level cancel is narrowed to the prompt observed inside the

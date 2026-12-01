@@ -128,18 +128,21 @@ const processStderrDrainTimeout = time.Second
 
 // Manager manages the agent subprocess
 type Manager struct {
-	filePreviewOnce          sync.Once
-	filePreviews             *filePreviewPool
-	processManagerID         string
-	questionImageWorkDir     string
-	questionImageOnce        sync.Once
-	questionImageSlots       chan struct{}
-	cfg                      *config.InstanceConfig
-	builtinCatalogMu         sync.RWMutex
-	builtinCatalog           func() map[mcpprofile.PackageID][]string
-	logger                   *logger.Logger
-	managedGitTools          installedManagedGitTools
-	materializeGitHelperPath string
+	filePreviewOnce           sync.Once
+	filePreviews              *filePreviewPool
+	processManagerID          string
+	questionImageWorkDir      string
+	questionImageOnce         sync.Once
+	questionImageSlots        chan struct{}
+	cfg                       *config.InstanceConfig
+	antigravityMCPInventoryMu sync.RWMutex
+	antigravityMCPNames       []string
+	antigravityMCPNamesKnown  bool
+	builtinCatalogMu          sync.RWMutex
+	builtinCatalog            func() map[mcpprofile.PackageID][]string
+	logger                    *logger.Logger
+	managedGitTools           installedManagedGitTools
+	materializeGitHelperPath  string
 
 	// deliveryJournal is opened before any agent process starts. A configured
 	// but unreadable journal is an admission error, never a legacy fallback.
@@ -609,6 +612,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		workspaceExcludedRoots:     canonicalWorkspaceSourceRoots(cfg.WorkspaceExcludedRoots),
 		trackerGitEnv:              append([]string(nil), cfg.AgentEnv...),
 	}
+	m.refreshAntigravityMCPInventory()
 	if cfg.HomeDir != "" {
 		exclusions := append([]string{cfg.WorkDir}, cfg.WorkspaceSourceRoots...)
 		store, storeErr := managedruntime.OpenRepairStore(cfg.HomeDir, exclusions...)
@@ -1031,7 +1035,8 @@ func (m *Manager) submissionForGeneration(generation uint64) string {
 }
 
 func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string {
-	if update.Type == streams.EventTypeMCPStartupWarning {
+	if update.Type == streams.EventTypeMCPStartupWarning ||
+		update.Type == streams.EventTypeCopilotManagedPluginsWarning {
 		return ""
 	}
 	active := m.activeDeliverySubmissionID()
@@ -1984,6 +1989,7 @@ func (m *Manager) GitOperator() *GitOperator {
 	if m.gitOperator == nil {
 		m.gitOperator = NewGitOperator(m.cfg.WorkDir, m.logger, m.GetWorkspaceTracker())
 		m.gitOperator.setEnvironmentProvider(m.gitEnvironment)
+		m.gitOperator.setWorkspaceStreamHandoffLock(&m.streamSubscribersMu)
 		if binding, ok := m.cfg.RemoteContributions[""]; ok {
 			m.gitOperator.setRemoteContribution(&binding)
 		}
@@ -2051,6 +2057,7 @@ func (m *Manager) GitOperatorFor(subpath string) (*GitOperator, error) {
 	}
 	op := NewGitOperatorForRepo(full, cleaned, m.logger, tracker)
 	op.setEnvironmentProvider(m.gitEnvironment)
+	op.setWorkspaceStreamHandoffLock(&m.streamSubscribersMu)
 	if binding, ok := m.cfg.RemoteContributions[cleaned]; ok {
 		op.setRemoteContribution(&binding)
 	}
@@ -2461,6 +2468,7 @@ func (m *Manager) startWithGeneration(
 	// starts a replacement agent must replace them before the process reads or
 	// streams workspace state again.
 	m.renewWorkspaceTrackersForStart(ctx)
+	m.refreshAntigravityMCPInventory()
 
 	m.markProcessStarting()
 

@@ -876,6 +876,7 @@ func registerHostServer(s grpc.ServiceRegistrar, impl Host) {
 	exact, _ := impl.(ExactHost)
 	exactQueries, _ := impl.(ExactQueryHost)
 	automationHistory, _ := impl.(AutomationHistoryHost)
+	sessionTurns, _ := impl.(SessionTurnHost)
 	taskCommands, _ := impl.(ExactTaskCommandHost)
 	claimCommands, _ := impl.(ExactTaskManagementClaimCommandHost)
 	completionGateCommands, _ := impl.(ExactTaskCompletionGateCommandHost)
@@ -886,6 +887,7 @@ func registerHostServer(s grpc.ServiceRegistrar, impl Host) {
 	humanResponses, _ := impl.(HumanResponseDelegationHost)
 	pluginv1.RegisterHostServer(s, &grpcHostServer{
 		impl: impl, exact: exact, exactQueries: exactQueries, automationHistory: automationHistory,
+		sessionTurns: sessionTurns,
 		taskCommands: taskCommands, claimCommands: claimCommands, completionGateCommands: completionGateCommands,
 		workspaceAdminCommands:       workspaceAdminCommands,
 		sourceIssueWritebackCommands: sourceIssueWritebackCommands,
@@ -900,6 +902,7 @@ type grpcHostServer struct {
 	exact                        ExactHost
 	exactQueries                 ExactQueryHost
 	automationHistory            AutomationHistoryHost
+	sessionTurns                 SessionTurnHost
 	taskCommands                 ExactTaskCommandHost
 	claimCommands                ExactTaskManagementClaimCommandHost
 	completionGateCommands       ExactTaskCompletionGateCommandHost

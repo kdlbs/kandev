@@ -1,6 +1,10 @@
 package models
 
-import "maps"
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+)
 
 // PublicTaskMetadata returns a detached task metadata projection for API
 // responses. Deferred-launch attribution and step-handoff carry are
@@ -22,6 +26,8 @@ func PublicTaskMetadata(metadata map[string]interface{}) map[string]interface{} 
 	delete(public, MetaKeyWorkflowMovePending)
 	delete(public, MetaKeyTaskManagementDeferredFence)
 	delete(public, MetaKeyStepHandoffCarry)
+	delete(public, MetaKeyInterruptedSessions)
+	delete(public, MetaKeyLegacyInterruptedAt)
 	deferred, ok := public[MetaKeyDeferredLaunch].(map[string]interface{})
 	if !ok {
 		return public
@@ -32,5 +38,36 @@ func PublicTaskMetadata(metadata map[string]interface{}) map[string]interface{} 
 	delete(publicDeferred, CeilingLaunchPayloadKey)
 	delete(publicDeferred, CeilingLaunchClaimKey)
 	public[MetaKeyDeferredLaunch] = publicDeferred
+	return public
+}
+
+// PublicSessionMetadata hides the Windows job name in client-facing recovery
+// metadata and limits an inference-closure checkpoint to its public status.
+func PublicSessionMetadata(metadata map[string]interface{}) map[string]interface{} {
+	metadata = publicInferenceClosureMetadata(metadata)
+	saved, ok := metadata[SessionMetaKeyAgentDeliveryRecovery]
+	if !ok {
+		return metadata
+	}
+
+	encoded, err := json.Marshal(saved)
+	if err != nil {
+		return metadata
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	var recovery map[string]interface{}
+	if err := decoder.Decode(&recovery); err != nil {
+		return metadata
+	}
+
+	const jobNameKey = "windows_job_name"
+	identity, _ := recovery["original_runtime"].(map[string]interface{})
+	if _, exists := identity[jobNameKey]; !exists {
+		return metadata
+	}
+	delete(identity, jobNameKey)
+	public := maps.Clone(metadata)
+	public[SessionMetaKeyAgentDeliveryRecovery] = recovery
 	return public
 }

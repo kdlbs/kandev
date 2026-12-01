@@ -49,12 +49,13 @@ type RepositoryProviderDiscoveryResult struct {
 // repositoryProviderDiscoveryCandidate is one active manifest-owned
 // repository provider that declares the workspace inspection capability.
 type repositoryProviderDiscoveryCandidate struct {
-	pluginID     string
-	provider     string
-	record       *store.Record
-	action       manifest.Action
-	generation   pluginDispatchGeneration
-	installation string
+	pluginID          string
+	provider          string
+	record            *store.Record
+	action            manifest.Action
+	generation        pluginDispatchGeneration
+	installation      string
+	allowInsecureHTTP bool
 }
 
 // DiscoverRepositoryProviders inspects a bare repository URL with every active
@@ -201,6 +202,7 @@ func (s *Service) repositoryProviderDiscoverySnapshot() []repositoryProviderDisc
 			candidates = append(candidates, repositoryProviderDiscoveryCandidate{
 				pluginID: record.ID, provider: provider, record: record, action: action,
 				generation: dispatchGeneration(record), installation: record.InstallationID,
+				allowInsecureHTTP: record.AllowInsecureHTTP,
 			})
 		}
 	}
@@ -233,6 +235,7 @@ func (s *Service) repositoryProviderDiscoverySnapshotUnchanged(snapshot []reposi
 		if current[index].pluginID != snapshot[index].pluginID ||
 			current[index].provider != snapshot[index].provider ||
 			current[index].installation != snapshot[index].installation ||
+			current[index].allowInsecureHTTP != snapshot[index].allowInsecureHTTP ||
 			!current[index].generation.matches(snapshot[index].record) {
 			return false
 		}
@@ -255,7 +258,8 @@ func repositoryProviderDiscoveryResult(outcomes []repositoryInspectionOutcome) *
 }
 
 // preferRepositoryProviderFailure keeps the most severe ordinary candidate
-// failure in snapshot order: unavailable, then invalid, then not-found.
+// failure in snapshot order: unavailable, then insecure HTTP policy, then
+// invalid, then not-found.
 func preferRepositoryProviderFailure(current *RepositoryProviderError, next error) *RepositoryProviderError {
 	providerErr := normalizedRepositoryProviderError(next)
 	if current == nil || repositoryProviderFailureRank(providerErr.Code) > repositoryProviderFailureRank(current.Code) {
@@ -275,6 +279,8 @@ func normalizedRepositoryProviderError(err error) *RepositoryProviderError {
 func repositoryProviderFailureRank(code RepositoryProviderErrorCode) int {
 	switch code {
 	case RepositoryProviderErrorUnavailable:
+		return 4
+	case RepositoryProviderErrorInsecureHTTP:
 		return 3
 	case RepositoryProviderErrorInvalid:
 		return 2

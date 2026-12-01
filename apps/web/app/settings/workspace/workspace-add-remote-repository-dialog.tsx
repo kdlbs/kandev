@@ -24,6 +24,7 @@ import { usePRInfoByURL } from "@/hooks/domains/github/use-pr-info-by-url";
 import { registerRemoteRepositoryAction } from "@/app/actions/workspaces";
 import type { Repository } from "@/lib/types/http";
 import { remoteRepositoryRegistrationPayload } from "./workspace-remote-repository-registration";
+import { repositorySelectionMessageForCode } from "@/lib/repository-selection-errors";
 
 const EMPTY_ROW: TaskRemoteRepoRow = { key: "remote", url: "", branch: "", source: "paste" };
 
@@ -116,11 +117,18 @@ function RemoteRepositoryForm({
     setSubmitting(true);
     setError(null);
     try {
-      const repository = await registerRemoteRepositoryAction(
+      const result = await registerRemoteRepositoryAction(
         workspaceId,
         remoteRepositoryRegistrationPayload(row),
       );
-      onRegistered(repository);
+      if (result.ok) {
+        onRegistered(result.repository);
+      } else {
+        setError(
+          repositorySelectionMessageForCode(result.errorCode) ??
+            (result.message || t("workspaces:couldNotAddRemoteRepository")),
+        );
+      }
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : t("workspaces:couldNotAddRemoteRepository"),

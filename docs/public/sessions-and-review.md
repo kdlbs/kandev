@@ -132,6 +132,13 @@ Right-click an agent tab on desktop to manage it. On phones, open **Sessions**, 
 
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
 
+Copilot can fail to refresh plugins that your organization requires. When that
+non-blocking refresh fails, the session shows one muted status row that says
+Copilot continues with its current plugin setup. Copilot can retry the refresh,
+but the row appears only once and stays in the same place after reconnect or
+reload. The warning does not create a turn, an unread marker, or a notification.
+Normal replies and later prompts continue in the same conversation.
+
 If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.
 Select **Continue from saved history** to start a new native conversation
@@ -204,13 +211,16 @@ previous results. It does not resend the original request or create a replacemen
 conversation automatically.
 
 Recovery shares the existing five-attempt budget and paced backoff. One notice
-shows waiting, reconnecting, or continuing. Once actual output or attributable
-foreground tool activity confirms that the agent resumed, the notice changes to
-neutral **Agent resumed** feedback. **Cancel** stays available while the
-continued turn runs, and the change does not extend or reset the attempt budget.
-Cancellation returns control to Chat when the ACP runtime is still usable; normal
-recovery actions remain available if it is not. An exhaustion message reports
-attempts that actually started; a refused recovery does not claim retries ran.
+shows waiting, reconnecting, or continuing, with a **Cancel** action. Once actual
+output or attributable foreground tool activity confirms that the agent resumed,
+the notice and its Cancel action are dismissed. The normal running indicator and
+the composer's **Cancel agent** control then cover the continued turn. Desktop and
+phone Chat apply the same rule after reload and in another viewer. Dismissal does
+not extend or reset the attempt budget. Cancelling the continued turn returns
+control to Chat without advancing the workflow when the ACP runtime is still
+usable; normal recovery actions remain available if it is not. If a later
+interruption enters recovery, its own warning appears. An exhaustion message reports attempts that actually started; a
+refused recovery does not claim retries ran.
 Pending, unknown, failed, cancelled, malformed, or conflicting tool outcomes
 prevent automatic continuation. So do subagents, background work, unresolved,
 denied or cancelled permissions, and overlapping work after a turn handoff. If the
@@ -357,6 +367,8 @@ uncertain prompt outcome remains blocked until a safe recovery action or the
 next backend restart restores it. Runtime replacement does not resend that
 prompt or resolve its external effects.
 
+If the session limit delays your message, chat shows a yellow warning above the queue count. The warning includes the current session limit when available. Your message is saved. With **Auto-run** on, it can run when capacity becomes available. With **Auto-run** off, open the queue and turn it on to resume automatic delivery.
+
 Stopping a turn does not itself run the next queued message. If pending rows remain, Kandev sets their session's **Auto-run** switch to OFF. Expand the queue and turn Auto-run ON when you want FIFO processing to continue.
 
 The expanded queue also lets you pause or discard stale work. Its compact header places **Auto-run** and **Auto-merge** pills beside the queue count. **Remove** is available for every visible pending row, including messages from users, peer agents, workflows, and server actions; **Clear all** removes all visible pending rows in that session. Only user-origin rows remain editable. A message already reserved for delivery is hidden from the queue and cannot be cancelled with these controls.
@@ -397,6 +409,16 @@ healthy delivery status clears the blocked-output headline without another
 prompt. A disk warning can remain after that headline clears. An older backend
 that does not report pressure freshness continues to show **Last reported**
 instead of treating capacity time as pressure time.
+
+Delivery pressure shows the cause when the runtime reports one. **Details**
+gives guidance for that cause. If the cause is unknown, the row says **Delivery
+is blocked**. Open **Details** for guidance to inspect runtime logs or use
+session recovery. The pressure headline shows disk usage only for a low-space
+guard. When the delivery cause is not a low-space guard, storage health is in
+the warning state, and a usage value is available, **Details** labels that
+usage as a separate high-usage sample. It can appear below 90%, such as at 88%,
+while the warning remains active. Its free and total values come from the
+capacity sample, not the failed write.
 
 A session that stops because storage is full shows **Session interrupted by low
 disk space**. Free space on the executor filesystem, then use **Resume
@@ -513,10 +535,12 @@ Select **Open task** in a tile when you need the complete task workbench. To lin
 To manage the task without leaving Threads, select **Task actions** (the three
 dots beside **Open task**). On desktop, you can also right-click the task
 header; conversation text and editors keep their normal context menus.
-The menu offers **Priority**, **Move to**, **Change workflow...**, supported
-**Link** choices, **Archive**, and **Delete**, according to availability.
+The menu offers **Priority**, **Move to**, supported **Link** choices,
+**Archive**, and **Delete**, according to availability. **Move to** contains
+**Workflow step**, **Different workflow...**, and
+[**Different workspace...**](tasks-and-workflows.md#move-a-task-to-another-workspace).
 
-Choose **Change workflow...** to select a workflow and destination step, review
+Choose **Move to** > **Different workflow...** to select a workflow and destination step, review
 the entry preview, and optionally map fixed workflow profiles for this task.
 On a phone, the form uses a full-height sheet with a scrollable body. Actions
 apply to the task whose menu you opened, even if its selected session changes.

@@ -129,6 +129,22 @@ func (r *ProfileExecutionResolver) ValidateProfile(ctx context.Context, profileI
 	return nil
 }
 
+// ProfileAgentID returns the agent a concrete profile launches, so callers can
+// tell whether two dynamic candidates run the same agent.
+func (r *ProfileExecutionResolver) ProfileAgentID(ctx context.Context, profileID string) (string, error) {
+	if r.profiles == nil {
+		return "", errors.New("profile execution resolver has no profile store")
+	}
+	profile, err := r.profiles.GetAgentProfile(ctx, profileID)
+	if err != nil {
+		return "", fmt.Errorf("read profile %s agent: %w", profileID, err)
+	}
+	if profile == nil || profile.AgentID == "" {
+		return "", fmt.Errorf("profile %s has no agent", profileID)
+	}
+	return profile.AgentID, nil
+}
+
 // ResolveExecution preserves the small utility resolver contract for callers
 // that do not carry a session identity.
 func (r *ProfileExecutionResolver) ResolveExecution(ctx context.Context, profileID string) (*agentsettingsmodels.AgentProfile, string, error) {
