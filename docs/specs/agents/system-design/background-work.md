@@ -421,31 +421,34 @@ feature-disabled and passthrough behavior.
 
 ### Overview tabs and details
 
-Share the overview from `background-work-panel.tsx` across viewports.
-Use `@kandev/ui/tabs` for Active and History with localized counts before search.
-Relabel the title/kind search as job search. Preserve it across tab changes.
+Share `BackgroundWorkOverview` and `@kandev/ui/tabs` across viewports. Show
+counts before job search. After the first fetch, select Active for running or
+waiting work and History otherwise. Preserve selection and search through
+tab changes, empty lists, and reactivation. Reset both for a new session.
 
-After the first fetch settles, initially select Active if running/waiting
-work exists, History otherwise. Preserve selection even if its list empties.
-Reactivation retains state; a new session resets selection and search.
-
-Localize loading, empty-tab, and no-match states. Preserve existing fetch/error
-semantics. Accepted observations update membership/counts together without
-closing details. Preserve actual status, capabilities, output search, local
+Localize loading, empty, and no-match states. Keep existing fetch and error
+handling. Accepted observations update membership and counts together and
+preserve open details, actual status, capabilities, output search, local
 clear, and dispatch ownership.
 
-Desktop retains central overview/detail tabs and activates existing details
-on repeat selection. Closing tabs never stops work or changes the conversation.
+Reuse the desktop detail tab on repeat selection. Tab closure preserves the
+job and chat state.
+
+The desktop overview uses its dock tab title. The phone overview retains its
+heading and Close button. Each job row is a native button with a chevron and
+opens the existing detail surface. Back restores focus to that row on phones.
+When the observation has no retained output, show **No output** for a readable
+job and **Output unavailable** when the provider has no readable output
+capability. Rows with retained output need no notice. Details remain available
+for job metadata and supported controls.
 
 ### Width containment
 
-The current overview card puts a truncated title and status in one flex row.
-`PanelBody` defaults to `overflow-auto`. A long command can therefore reveal
-horizontal overflow instead of staying inside the card. Constrain every
-intermediate flex/grid text track with `min-w-0` and available-width bounds.
-Keep status and Open controls in nonshrinking tracks. Compact titles truncate
-with an ellipsis, while the full original string remains the accessible name.
-A hover title can supplement desktop inspection, but is not the phone path.
+Constrain every intermediate flex or grid text track with `min-w-0` and
+available-width bounds. Align the overview title, status, and chevron on the
+first line. Let job metadata wrap underneath. Keep the status and chevron in
+nonshrinking tracks. Compact titles truncate with an ellipsis. The row's
+accessible name includes the complete title, status, and any output notice.
 
 Show the complete command in the detail surface using wrapped plain text with
 `overflow-wrap:anywhere` or an equivalent rule for unbroken tokens. Give that
@@ -455,11 +458,9 @@ without horizontal scrolling or clipped controls. Retain the original command.
 
 ### Phone composition and focus
 
-The running chip opens an inset summary Drawer. Its running rows truncate,
-with visible status and an explicit Open action. View all switches that same
-surface to a full-height overview. The independent Panels entry opens the
-full-height overview directly. Reuse shared selectors, overview tabs, search,
-and card data with callbacks for navigation instead of mounting Dockview.
+The running chip opens an inset Drawer with truncated rows, visible status,
+and Open actions. View all and Panels open the full-height overview. Share
+selectors, tabs, search, and cards. Phone navigation uses callbacks.
 
 Within the work surface, overview and detail are successive screens. Detail
 Back restores the originating list, tab, search, and scroll position. A detail
@@ -470,7 +471,8 @@ without changing a tab during background updates. Do not stack drawers.
 Use `useResponsiveBreakpoint` and the `mobile-picker-sheet.tsx` precedent.
 The shipped background detail drawer supplies focused inspection. Content depth
 requires `100dvh`, fixed header/tabs/search, one `min-h-0` scroller, and safe-area
-clearance. Actions are 44px on phones/coarse pointers and 28px on desktop.
+clearance. Phone and coarse-pointer actions have at least 44px hit targets.
+Ordinary desktop controls are 28px tall.
 Include narrow fine-pointer phones in rendered verification.
 
 If the last running job leaves an open summary, dismiss only that summary.

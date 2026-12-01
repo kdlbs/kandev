@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"sync"
 
@@ -213,7 +214,7 @@ func (b *TaskEventBroadcaster) subscribeWithResolver(
 }
 
 func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Event, action string) error {
-	msg, err := ws.NewNotification(action, event.Data)
+	msg, err := ws.NewNotification(action, publicTaskEventPayload(action, event.Data))
 	if err != nil {
 		b.logger.Error("failed to build websocket notification", zap.String("action", action), zap.Error(err))
 		return nil
@@ -233,6 +234,24 @@ func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Ev
 		return err
 	}
 	return b.broadcastTransferSourceRemoval(event.Data, action, destinationWorkspaceID)
+}
+
+func publicTaskEventPayload(action string, data interface{}) interface{} {
+	if action != ws.ActionSessionStateChanged {
+		return data
+	}
+	payload, ok := data.(map[string]interface{})
+	if !ok {
+		return data
+	}
+	const metadataKey = "session_metadata"
+	metadata, ok := payload[metadataKey].(map[string]interface{})
+	if !ok {
+		return data
+	}
+	public := maps.Clone(payload)
+	public[metadataKey] = models.PublicSessionMetadata(metadata)
+	return public
 }
 
 // broadcastTransferSourceRemoval removes a transferred task from source-only

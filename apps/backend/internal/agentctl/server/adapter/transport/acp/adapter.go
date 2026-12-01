@@ -745,6 +745,11 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	}
 	a.capabilities = resp.AgentCapabilities
 	a.archivedSessionRestoreSupported = codexArchiveCapability(resp.Meta)
+	if applyHandshakeMCPCompatibility(a.agentInfo, &a.capabilities) {
+		a.logger.Info("inferred Streamable HTTP MCP support from implementation name",
+			zap.String("agent_name", a.agentInfo.Name),
+			zap.String("agent_version", a.agentInfo.Version))
+	}
 	a.copilotNativeActive.Store(a.copilotNativeSessionEvents && a.agentInfo != nil &&
 		copilotRuntimeQualified(a.agentInfo.Version))
 	promptQueueing := agentAdvertisesPromptQueueing(resp.AgentCapabilities)
@@ -802,6 +807,25 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// mistralVibeImplementationName is the ACP implementation name Vibe reports in
+// its initialize response. Vibe accepts Streamable HTTP MCP servers while
+// advertising neither transport capability.
+const mistralVibeImplementationName = "@mistralai/mistral-vibe"
+
+// applyHandshakeMCPCompatibility supplies a transport capability that a known
+// peer omits from its initialize response. An advertised transport always wins,
+// and every other peer keeps its reported capabilities.
+func applyHandshakeMCPCompatibility(info *AgentInfo, caps *acp.AgentCapabilities) bool {
+	if info == nil || caps == nil || info.Name != mistralVibeImplementationName {
+		return false
+	}
+	if caps.McpCapabilities.Http || caps.McpCapabilities.Sse {
+		return false
+	}
+	caps.McpCapabilities.Http = true
+	return true
 }
 
 // applyProviderGatewayAuth authenticates the agent against a Kandev-configured

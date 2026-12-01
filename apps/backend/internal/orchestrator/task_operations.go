@@ -1473,7 +1473,9 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 		return nil
 	}
 	switch task.State {
-	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview:
+	// A failed attempt does not cancel a newly admitted CREATED/WFI session.
+	// Session terminal checks above and the task-state CAS still fence a stop.
+	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
 	default:
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
 	}
@@ -11654,6 +11656,17 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		return err
 	}
 
+	// A plain composer cancel targets the confirmed continuation that still
+	// owns the running turn. Attach its owner before the idle/identity checks
+	// so this operation reuses the recovery cancellation and settlement.
+	continuation, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry)
+	if continuation == nil {
+		if entry, _, ok := s.ownedConfirmedContinuationCancelTarget(ctx, sessionID); ok {
+			continuation = entry
+			ctx = context.WithValue(ctx, continuationCancelContextKey{}, entry)
+		}
+	}
+
 	// Cancellation can arrive just after the backend settled the turn, while
 	// the control is still visible. A fully idle target has nothing to
 	// interrupt, so succeed without creating a turn or a status message.
@@ -11696,6 +11709,13 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	}
 	if err := s.finishCancelledAgentTurnWithFreshContext(ctx, sessionID, prepared); err != nil {
 		return err
+	}
+	if continuation != nil {
+		taskID := ""
+		if prepared.session != nil {
+			taskID = prepared.session.TaskID
+		}
+		s.settleCancelledContinuationLocked(ctx, taskID, sessionID, continuation, prepared.identity)
 	}
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	// Settlement can wait for ordered stream consumers that need this guard.

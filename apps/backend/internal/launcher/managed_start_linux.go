@@ -10,12 +10,12 @@ import (
 
 const managedBackendLabel = "backend"
 
-func startManagedCommand(cmd *exec.Cmd, label string) (func() error, error) {
+func startManagedCommand(cmd *exec.Cmd, label string) (func() error, managedProcessTree, error) {
 	if label != managedBackendLabel || processEnvValue(cmd.Env, "KANDEV_SERVICE_MANAGER") != nativeServiceManagerSystemd {
 		if err := cmd.Start(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return cmd.Wait, nil
+		return cmd.Wait, nil, nil
 	}
 	cmd.SysProcAttr.Pdeathsig = syscall.SIGTERM
 	started := make(chan error)
@@ -34,7 +34,7 @@ func startManagedCommand(cmd *exec.Cmd, label string) (func() error, error) {
 		waited <- err
 	}()
 	if err := <-started; err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return func() error { return <-waited }, nil
+	return func() error { return <-waited }, nil, nil
 }

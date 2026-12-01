@@ -437,6 +437,7 @@ test.describe("Mobile task unread dot", () => {
         .getByRole("button", { name: "Task actions", exact: true })
         .tap();
       await testPage.getByTestId("task-context-move-to").tap();
+      await testPage.getByTestId("task-context-move-step").tap();
       await testPage.getByTestId(`task-context-step-${targetStep.id}`).tap();
       await moveStarted.promise;
       proof.arm();

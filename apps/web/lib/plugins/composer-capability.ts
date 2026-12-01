@@ -1,17 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { PluginComposerCapability } from "./types";
 
 type NativeComposerOperations = {
   insertText(text: string): boolean;
   focus(): boolean;
   submit(): Promise<boolean>;
+  interrupt?: PluginComposerCapability["interrupt"];
 };
 
 export type PluginComposerCapabilityHandle = {
   api: PluginComposerCapability;
   /**
    * Marks the capability usable and returns the matching teardown. Wire this
-   * as an effect body (`useEffect(() => handle.attach(), [handle])`) rather
+   * as a layout effect body (`useLayoutEffect(() => handle.attach(), [handle])`) rather
    * than calling `revoke` from a cleanup directly: React StrictMode mounts,
    * unmounts and remounts the same component instance, so a cleanup-only
    * revocation would permanently kill a handle whose composer is still on
@@ -24,7 +25,7 @@ export type PluginComposerCapabilityHandle = {
 export function createPluginComposerCapability(
   operations: NativeComposerOperations,
 ): PluginComposerCapabilityHandle {
-  let active = true;
+  let active = false;
 
   const revoke = () => {
     active = false;
@@ -45,6 +46,12 @@ export function createPluginComposerCapability(
         if (!active) return { status: "unavailable" };
         return (await operations.submit()) ? { status: "submitted" } : { status: "blocked" };
       },
+      ...(operations.interrupt && {
+        async interrupt(signal: AbortSignal) {
+          if (!active || signal.aborted) return { status: "unavailable" as const };
+          return operations.interrupt?.(signal) ?? { status: "unavailable" as const };
+        },
+      }),
     },
     attach() {
       active = true;
@@ -113,6 +120,7 @@ export function useStablePluginComposerCapability(
   identity: string,
 ): PluginComposerCapability {
   const latest = useRef(operations);
+  const supportsInterrupt = Boolean(operations.interrupt);
   useLayoutEffect(() => {
     latest.current = operations;
   });
@@ -123,10 +131,16 @@ export function useStablePluginComposerCapability(
         insertText: (text) => latest.current.insertText(text),
         focus: () => latest.current.focus(),
         submit: () => latest.current.submit(),
+        ...(supportsInterrupt && {
+          interrupt: async (signal: AbortSignal) =>
+            latest.current.interrupt?.(signal) ?? { status: "unavailable" as const },
+        }),
       }),
-    [identity],
+    [identity, supportsInterrupt],
   );
-  useEffect(() => handle.attach(), [handle]);
+  // Revoke the previous scope before layout observers can call through the
+  // operations ref for a newly mounted session.
+  useLayoutEffect(() => handle.attach(), [handle]);
 
   return handle.api;
 }

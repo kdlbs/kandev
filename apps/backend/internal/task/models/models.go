@@ -2441,6 +2441,10 @@ type Message struct {
 	PayloadSize int64 `json:"-"`
 }
 
+// WorkflowReviewNoChangesMessageIDPrefix reserves server-generated IDs for
+// automatic workflow review skip notices.
+const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2682,6 +2686,13 @@ type TaskSession struct {
 	TokensOut      int64 `json:"tokens_out"`
 }
 
+// SessionRuntimeConfigOwner identifies the concrete route that owns runtime
+// configuration requests for a session.
+type SessionRuntimeConfigOwner struct {
+	ExecutionProfileID string
+	RouteGeneration    int64
+}
+
 // WorkspaceRecoveryErrorObservation is the session and environment identity
 // captured before selected-workspace inspection. Repository writers compare
 // every field in the same transaction that records the recovery error.
@@ -2810,7 +2821,7 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		result["completed_at"] = s.CompletedAt
 	}
 	if s.Metadata != nil {
-		result["metadata"] = s.Metadata
+		result["metadata"] = PublicSessionMetadata(s.Metadata)
 	}
 	if s.AgentProfileSnapshot != nil {
 		result["agent_profile_snapshot"] = s.AgentProfileSnapshot

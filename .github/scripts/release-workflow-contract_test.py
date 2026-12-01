@@ -99,6 +99,94 @@ def step_run_script(block: str) -> str:
     raise AssertionError("step has no multiline run script")
 
 
+def run_release_merge_step(
+    merge_responses: list[tuple[int, str, str]],
+    view_responses: list[tuple[int, str, str]],
+) -> tuple[subprocess.CompletedProcess, list[dict], list[str]]:
+    """Run the real merge step against recorded gh responses and sleep calls.
+
+    Each response is ``(returncode, stdout, stderr)`` and is served in order;
+    the last response repeats after the list is exhausted.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        tools = root / "tools"
+        tools.mkdir()
+        calls = root / "calls.jsonl"
+        sleeps = root / "sleeps.txt"
+        responses = root / "responses.json"
+        responses.write_text(
+            json.dumps(
+                {
+                    "pr merge": [list(response) for response in merge_responses],
+                    "pr view": [list(response) for response in view_responses],
+                }
+            )
+        )
+        gh = tools / "gh"
+        gh.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "from pathlib import Path\n"
+            "args = sys.argv[1:]\n"
+            "kind = ' '.join(args[:2])\n"
+            "admin_vars = sorted(\n"
+            "    key for key, value in os.environ.items() if value == 'merge-token'\n"
+            ")\n"
+            "with open(os.environ['CALLS'], 'a') as log:\n"
+            "    log.write(json.dumps({\n"
+            "        'args': args,\n"
+            "        'gh_token': os.environ.get('GH_TOKEN'),\n"
+            "        'merge_token': os.environ.get('MERGE_TOKEN'),\n"
+            "        'admin_vars': admin_vars,\n"
+            "    }) + '\\n')\n"
+            "state = Path(os.environ['STATE_DIR']) / (kind.replace(' ', '-') + '.count')\n"
+            "index = int(state.read_text()) if state.exists() else 0\n"
+            "state.write_text(str(index + 1))\n"
+            "responses = json.loads(Path(os.environ['RESPONSES']).read_text())[kind]\n"
+            "code, out, err = responses[min(index, len(responses) - 1)]\n"
+            "sys.stdout.write(out)\n"
+            "sys.stderr.write(err)\n"
+            "sys.exit(code)\n"
+        )
+        gh.chmod(0o755)
+        sleep = tools / "sleep"
+        sleep.write_text('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$SLEEPS"\n')
+        sleep.chmod(0o755)
+
+        env = {
+            **os.environ,
+            "PATH": f"{tools}:{os.environ['PATH']}",
+            "CALLS": str(calls),
+            "STATE_DIR": str(root),
+            "RESPONSES": str(responses),
+            "SLEEPS": str(sleeps),
+            "MERGE_TOKEN": "merge-token",
+            "READ_TOKEN": "read-token",
+            "PR_URL": "https://github.com/fixture/repo/pull/1",
+            "EXPECTED_HEAD": "a" * 40,
+            "MSG": "release: publish 1.2.3",
+        }
+        result = subprocess.run(
+            [
+                shutil.which("bash"),
+                "-c",
+                step_run_script(step_block("Merge release PR with administrator token")),
+            ],
+            env=env,
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        recorded_calls = (
+            [json.loads(line) for line in calls.read_text().splitlines()]
+            if calls.exists()
+            else []
+        )
+        recorded_sleeps = sleeps.read_text().split() if sleeps.exists() else []
+        return result, recorded_calls, recorded_sleeps
+
+
 class ReleaseWorkflowContractTest(unittest.TestCase):
     # @covers AC-CI-ACTIONS-SECURITY-002.1
     def test_publication_metadata_stays_in_arguments_without_shell_execution(self):
@@ -1056,19 +1144,23 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("RELEASE_PR_BYPASS_TOKEN", create)
 
         self.assertIn(
-            "GH_TOKEN: ${{ secrets.RELEASE_PR_BYPASS_TOKEN }}",
+            "MERGE_TOKEN: ${{ secrets.RELEASE_PR_BYPASS_TOKEN }}",
             merge,
         )
+        self.assertIn("READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}", merge)
         self.assertIn("PR_URL: ${{ steps.release_pr.outputs.url }}", merge)
         self.assertIn("EXPECTED_HEAD: ${{ steps.release_pr.outputs.head }}", merge)
-        self.assertIn('if [ -z "$GH_TOKEN" ]', merge)
+        self.assertIn('if [ -z "$MERGE_TOKEN" ]', merge)
         self.assertIn("RELEASE_PR_BYPASS_TOKEN is required", merge)
-        self.assertIn('gh pr merge "$PR_URL"', merge)
-        self.assertIn("--admin", merge)
-        self.assertIn("--squash", merge)
-        self.assertIn('--match-head-commit "$EXPECTED_HEAD"', merge)
-        self.assertNotIn("--delete-branch", merge)
-        self.assertNotIn("--auto", merge)
+        merge_script = step_run_script(merge)
+        self.assertIn('GH_TOKEN="$MERGE_TOKEN_VALUE" gh pr merge "$PR_URL"', merge_script)
+        self.assertIn("--admin", merge_script)
+        self.assertIn("--squash", merge_script)
+        self.assertIn('--match-head-commit "$EXPECTED_HEAD"', merge_script)
+        self.assertIn('GH_TOKEN="$READ_TOKEN_VALUE" gh pr view "$PR_URL"', merge_script)
+        self.assertIn("unset MERGE_TOKEN READ_TOKEN", merge_script)
+        self.assertNotIn("--delete-branch", merge_script)
+        self.assertNotIn("--auto", merge_script)
 
         self.assertIn("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}", select)
         self.assertNotIn("RELEASE_PR_BYPASS_TOKEN", select)
@@ -1078,6 +1170,252 @@ class ReleaseWorkflowContractTest(unittest.TestCase):
         self.assertIn('[[ "$MERGE_COMMIT" =~ ^[0-9a-f]{40}$ ]]', select)
         self.assertIn('git merge-base --is-ancestor "$MERGE_COMMIT" origin/main', select)
         self.assertIn('git checkout --detach "$MERGE_COMMIT"', select)
+
+    def test_normal_release_retries_after_transient_merge_error(self) -> None:
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[
+                (
+                    1,
+                    "",
+                    "failed to merge pull request: HTTP 504: Gateway Timeout "
+                    "(https://api.github.com/graphql)\n",
+                ),
+                (0, "", "Squashed and merged pull request fixture/repo#1\n"),
+            ],
+            view_responses=[
+                (
+                    0,
+                    json.dumps(
+                        {
+                            "state": "OPEN",
+                            "headRefOid": "a" * 40,
+                            "baseRefName": "main",
+                        }
+                    ),
+                    "",
+                )
+            ],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        merges = [call for call in calls if call["args"][:2] == ["pr", "merge"]]
+        views = [call for call in calls if call["args"][:2] == ["pr", "view"]]
+        self.assertEqual(2, len(merges))
+        self.assertEqual(1, len(views))
+        self.assertEqual(
+            ["merge-token", "merge-token"], [call["gh_token"] for call in merges]
+        )
+        self.assertEqual(["read-token"], [call["gh_token"] for call in views])
+        self.assertEqual([None, None], [call["merge_token"] for call in merges])
+        self.assertEqual([None], [call["merge_token"] for call in views])
+        self.assertEqual([["GH_TOKEN"], ["GH_TOKEN"]], [call["admin_vars"] for call in merges])
+        self.assertEqual([[]], [call["admin_vars"] for call in views])
+        self.assertEqual(["15"], sleeps)
+        for merge in merges:
+            args = merge["args"]
+            self.assertIn("--admin", args)
+            self.assertIn("--squash", args)
+            self.assertEqual("a" * 40, args[args.index("--match-head-commit") + 1])
+            self.assertEqual("release: publish 1.2.3", args[args.index("--subject") + 1])
+        self.assertIn("HTTP 504", result.stderr)
+
+    def test_normal_release_recognizes_non_200_gateway_timeout_diagnostic(self) -> None:
+        observed = (
+            "non-200 OK status code: 504 Gateway Timeout "
+            'body: "upstream request timeout"',
+            "failed to merge pull request: non-200 OK status code: 504 "
+            'Gateway Timeout body: "upstream request timeout"',
+        )
+        for diagnostic in observed:
+            with self.subTest(diagnostic=diagnostic):
+                result, calls, sleeps = run_release_merge_step(
+                    merge_responses=[
+                        (1, "", diagnostic + "\n"),
+                        (0, "", "Squashed and merged pull request fixture/repo#1\n"),
+                    ],
+                    view_responses=[
+                        (
+                            0,
+                            json.dumps(
+                                {
+                                    "state": "OPEN",
+                                    "headRefOid": "a" * 40,
+                                    "baseRefName": "main",
+                                }
+                            ),
+                            "",
+                        )
+                    ],
+                )
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [["pr", "merge"], ["pr", "view"], ["pr", "merge"]],
+                    [call["args"][:2] for call in calls],
+                )
+                self.assertEqual(["15"], sleeps)
+                self.assertIn("GitHub returned HTTP 504", result.stderr)
+
+    def test_normal_release_ignores_gateway_text_from_non_transient_error_body(self) -> None:
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[
+                (
+                    1,
+                    "",
+                    "failed to merge pull request: HTTP 403: Forbidden body: "
+                    '"HTTP 504: Gateway Timeout; non-200 OK status code: 504"\n',
+                )
+            ],
+            view_responses=[],
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("non-transient error", result.stderr)
+        self.assertEqual([], sleeps)
+        self.assertEqual(
+            0, len([call for call in calls if call["args"][:2] == ["pr", "view"]])
+        )
+
+    def test_normal_release_accepts_merge_after_transient_error(self) -> None:
+        result, calls, sleeps = run_release_merge_step(
+            merge_responses=[(1, "", "HTTP 503: Service Unavailable\n")],
+            view_responses=[
+                (
+                    0,
+                    json.dumps(
+                        {
+                            "state": "MERGED",
+                            "headRefOid": "a" * 40,
+                            "baseRefName": "main",
+                        }
+                    ),
+                    "",
+                )
+            ],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            1, len([call for call in calls if call["args"][:2] == ["pr", "merge"]])
+        )
+        self.assertEqual(
+            1, len([call for call in calls if call["args"][:2] == ["pr", "view"]])
+        )
+        self.assertEqual(["15"], sleeps)
+        self.assertIn("GitHub reports that release pull request", result.stdout)
+
+    def test_normal_release_stops_before_tag_on_unrecoverable_merge_state(self) -> None:
+        expected_head = "a" * 40
+        open_pr = json.dumps(
+            {"state": "OPEN", "headRefOid": expected_head, "baseRefName": "main"}
+        )
+        transient = (1, "", "HTTP 504: Gateway Timeout\n")
+        cases = (
+            (
+                "permanent error",
+                [(1, "", "HTTP 403: Resource not accessible by personal access token\n")],
+                [],
+                "non-transient error",
+                1,
+                [],
+            ),
+            (
+                "changed head",
+                [transient],
+                [
+                    (
+                        0,
+                        json.dumps(
+                            {
+                                "state": "OPEN",
+                                "headRefOid": "b" * 40,
+                                "baseRefName": "main",
+                            }
+                        ),
+                        "",
+                    )
+                ],
+                "head changed",
+                1,
+                ["15"],
+            ),
+            (
+                "changed target",
+                [transient],
+                [
+                    (
+                        0,
+                        json.dumps(
+                            {
+                                "state": "OPEN",
+                                "headRefOid": expected_head,
+                                "baseRefName": "release/next",
+                            }
+                        ),
+                        "",
+                    )
+                ],
+                "instead of main",
+                1,
+                ["15"],
+            ),
+            (
+                "closed pull request",
+                [transient],
+                [
+                    (
+                        0,
+                        json.dumps(
+                            {
+                                "state": "CLOSED",
+                                "headRefOid": expected_head,
+                                "baseRefName": "main",
+                            }
+                        ),
+                        "",
+                    )
+                ],
+                "is in state CLOSED",
+                1,
+                ["15"],
+            ),
+            (
+                "unreadable state",
+                [transient],
+                [(1, "", "HTTP 502: Bad Gateway\n")],
+                "Could not read the state",
+                1,
+                ["15"],
+            ),
+            (
+                "unreadable response body",
+                [transient],
+                [(0, "not-json", "")],
+                "Could not read the state",
+                1,
+                ["15"],
+            ),
+            (
+                "retry exhaustion",
+                [transient, transient, transient],
+                [(0, open_pr, "")],
+                "remained open after 3 merge attempts",
+                3,
+                ["15", "30", "30"],
+            ),
+        )
+
+        for name, merges, views, diagnostic, merge_count, expected_sleeps in cases:
+            with self.subTest(case=name):
+                result, calls, sleeps = run_release_merge_step(merges, views)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("https://github.com/fixture/repo/pull/1", result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(
+                    merge_count,
+                    len([call for call in calls if call["args"][:2] == ["pr", "merge"]]),
+                )
+                self.assertEqual(expected_sleeps, sleeps)
 
     def test_normal_release_preflights_and_revalidates_signing_key_around_merge(
         self,

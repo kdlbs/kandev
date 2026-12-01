@@ -58,12 +58,10 @@ installing Linux or WSL.
   configuration, every Kandev-generated remote command shall run. This includes
   the default prepare script and a custom prepare or cleanup script of at least
   64 KiB.
-- **AC-EXECUTORS-SSH-WINDOWS-001.6:** When a Windows launch needs `agentctl`,
-  the system shall upload the helper for the host architecture to
-  `%USERPROFILE%\.kandev\bin\agentctl.exe`. It shall reuse a helper whose
-  recorded content hash matches and replace one whose hash differs. Replacement
-  shall succeed while another session on that host still runs the previous
-  helper, and that session shall keep running.
+- **AC-EXECUTORS-SSH-WINDOWS-001.6:** A Windows launch shall use an `agentctl`
+  helper for the host architecture that matches the local helper content. The
+  system shall reuse matching content. New sessions shall use changed content
+  without stopping sessions that use the previous helper.
 - **AC-EXECUTORS-SSH-WINDOWS-001.7:** On a Windows host, a leading `~` in the
   workdir root shall resolve to `%USERPROFILE%`. The task directory shall be
   `<workdir root>\tasks\<task-dir-name>`. The session runtime directory shall be
