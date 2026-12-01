@@ -59,6 +59,10 @@ Task creation depends on the caller surface and the destination workspace:
 
 Office sessions do not receive an MCP task-creation tool. A direct backend call from an Office session is also denied. External MCP uses the same `create_task_kandev` contract for both workspace modes, subject to the client's authorization. The `workspace_mode` argument controls materialized workspace behavior, not Kanban or Office mode. `agent_profile_id` selects a launch profile and is not an Office assignee.
 
+Set an Office assignee in the Office task panel or send
+`PATCH /api/v1/office/tasks/{task_id}` with `assignee_agent_profile_id`.
+Agent callers need the `can_assign_tasks` permission.
+
 The optional `workspace_mode` field advertises exactly two values: `inherit_parent` reuses the parent's exact materialized checkouts and files and requires `parent_id`; `new_workspace` requests a separate workspace/worktree. Omitting the field for a subtask selects `new_workspace`, including when the parent has a saved child-workspace preference. Omission on a top-level task keeps its existing behavior.
 
 If a new launch for an inherited child selects a different non-Kubernetes executor from the parent's materialized environment, Kandev creates a separate workspace owned by the child. Uncommitted parent changes are not copied into that workspace. A session that is still bound to the inherited environment must resume with its original executor. Kubernetes environments remain task-owned and cannot be shared across tasks.
@@ -683,13 +687,14 @@ their data without naming a tool or component.
 New calls use `version: 2` and `catalog_version: 1`. A presentation has a title,
 an optional description, and a `spec` containing a `root` element ID and an
 `elements` map. Each element has a catalog `type`, literal `props`, and ordered
-`children` IDs. Discover the tool schema for exact properties and examples.
+`children` IDs. Discover the tool schema for exact properties. Use the
+authoring examples below as starting points.
 
 Malformed calls fail before workspace reads. Validation feedback identifies the
 field and expected shape for the selected component and source form. Ambiguous
-forms report separate alternatives. Agents can correct a rejected call using
-that feedback and discovered examples; rejected values and file contents are
-not included in the diagnostic.
+forms report separate alternatives. Agents can use that feedback and the
+authoring examples to correct a rejected call. Diagnostics omit rejected
+values and file contents.
 If a rich-output call fails, select its error icon to read the diagnostic
 before you correct the call.
 
@@ -757,8 +762,8 @@ Callout uses `kind` (`info`, `success`, `warning` or `error`), optional `title`
 and icon. Notes stay static on replay and are not live alert announcements.
 Table and StatusList also accept an optional title of up to 120 code points.
 
-This report selects service fields from CSV, records a check and highlights a
-finding:
+This report selects service fields from CSV, records checks, and highlights a
+finding.
 
 ```json
 {
@@ -770,7 +775,7 @@ finding:
     "elements": {
       "report": { "type": "Stack", "props": { "direction": "vertical" }, "children": ["services", "checks", "finding"] },
       "services": { "type": "Table", "props": { "columns": [{ "key": "service", "label": "Service" }, { "key": "monthly_cost_usd", "label": "Monthly cost (USD)" }], "csv": { "path": "services.csv" } }, "children": [] },
-      "checks": { "type": "StatusList", "props": { "items": [{ "label": "Load budget", "status": "failed", "detail": "Payments p95 exceeds the target." }] }, "children": [] },
+      "checks": { "type": "StatusList", "props": { "items": [{ "label": "Unit tests", "status": "passed" }, { "label": "Load budget", "status": "failed", "detail": "Payments p95 exceeds the target." }] }, "children": [] },
       "finding": { "type": "Callout", "props": { "kind": "warning", "title": "Investigate Payments", "text": "Highest cost and latency in this sample." }, "children": [] }
     }
   }
@@ -782,7 +787,10 @@ For inline tables, replace `csv` with `rows`, for example
 
 Charts accept inline `labels` and one to four `series`, each with a label and
 one finite numeric or `null` value per x label. Up to 100 labels are accepted.
-Alternatively, reference a workspace CSV and map its exact headers:
+For example, use `"labels": ["API", "Payments"]` with
+`"series": [{"label": "Failures", "values": [42, 27]}]` in `props`.
+
+To chart a workspace CSV, map its exact headers.
 
 ```json
 {
