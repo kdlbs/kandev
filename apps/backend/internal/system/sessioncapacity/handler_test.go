@@ -2,6 +2,7 @@ package sessioncapacity
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -149,4 +150,63 @@ func sessionCapacityRouter(service *Service) *gin.Engine {
 	group := router.Group("/api/v1/system")
 	RegisterRoutes(group, group, service)
 	return router
+}
+
+type observingTarget struct {
+	fakeTarget
+	observation Observation
+}
+
+func (t *observingTarget) SessionCapacityObservation(context.Context) Observation {
+	return t.observation
+}
+
+func TestHandlerReturnsObservationOnlyWhenRequested(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	inUse := 2
+	target := &observingTarget{observation: Observation{
+		Policy: PolicyAutomatic, Enabled: true, Known: true, InUse: &inUse, Limit: 4,
+	}}
+	router := sessionCapacityRouter(NewService(NewStore(&memoryRawStore{}), target, Environment{}, testLogger(t)))
+
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"/api/v1/system/session-capacity/settings", false},
+		{"/api/v1/system/session-capacity/settings?observation=true", true},
+	} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", tc.path, response.Code)
+		}
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		_, present := body["observation"]
+		if present != tc.want {
+			t.Fatalf("%s observation present = %v, want %v", tc.path, present, tc.want)
+		}
+		if tc.want {
+			var got Observation
+			if err := json.Unmarshal(body["observation"], &got); err != nil {
+				t.Fatalf("decode observation: %v", err)
+			}
+			if got.InUse == nil || *got.InUse != 2 || got.Limit != 4 || !got.Known {
+				t.Fatalf("observation = %+v", got)
+			}
+		}
+	}
+}
+
+func TestHandlerOmitsObservationForTargetWithoutReader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := sessionCapacityRouter(NewService(NewStore(&memoryRawStore{}), &fakeTarget{}, Environment{}, testLogger(t)))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/system/session-capacity/settings?observation=true", nil))
+	if strings.Contains(response.Body.String(), `"observation"`) {
+		t.Fatalf("unexpected observation: %s", response.Body.String())
+	}
 }

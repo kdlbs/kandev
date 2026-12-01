@@ -156,6 +156,12 @@ bounded instance capacity, so that one installation does not overload its host.
   It shall name the explicit execution controls that can exceed the limit and
   distinguish workflow WIP. The default maximum offered after enabling shall not activate
   the ceiling before the user saves.
+- **AC-AGENTS-SESSION-CEILING-002.8:** `GET` settings with `?observation=true`
+  shall also return a read-only `observation` of the live admission controller
+  (`policy`, `enabled`, `known`, `limit`, `grade_limits`, `observed_at`, and
+  `in_use`/`grade_in_use` only when the population is known). Without the query
+  the response shall be unchanged, and observing shall never admit, release, or
+  dispatch work.
 
 ### REQ-AGENTS-SESSION-CEILING-003: Bound message turns
 
