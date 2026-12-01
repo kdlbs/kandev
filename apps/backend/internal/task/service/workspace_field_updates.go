@@ -1,12 +1,19 @@
 package service
 
-import "github.com/kandev/kandev/internal/task/models"
+import (
+	"fmt"
+
+	"github.com/kandev/kandev/internal/task/models"
+)
 
 func workspaceFieldUpdate(req *UpdateWorkspaceRequest) models.WorkspaceFieldUpdate {
 	update := models.WorkspaceFieldUpdate{
 		Name: req.Name, Description: req.Description,
 		ACPIdleSuspensionEnabled: req.ACPIdleSuspensionEnabled,
 		ACPIdleTimeoutMinutes:    req.ACPIdleTimeoutMinutes,
+
+		ClarificationUnansweredInboxEnabled:  req.ClarificationUnansweredInboxEnabled,
+		ClarificationUnansweredRetentionDays: req.ClarificationUnansweredRetentionDays,
 	}
 	update.DefaultExecutorID = workspaceDefaultUpdate(req.DefaultExecutorID)
 	update.DefaultEnvironmentID = workspaceDefaultUpdate(req.DefaultEnvironmentID)
@@ -21,4 +28,14 @@ func workspaceDefaultUpdate(value *string) **string {
 	}
 	normalized := normalizeOptionalID(value)
 	return &normalized
+}
+
+func validateClarificationUnansweredRetention(days *int) error {
+	if days == nil {
+		return nil
+	}
+	if *days < models.MinClarificationUnansweredRetentionDays || *days > models.MaxClarificationUnansweredRetentionDays {
+		return fmt.Errorf("%w: got %d", ErrWorkspaceClarificationRetentionInvalid, *days)
+	}
+	return nil
 }
