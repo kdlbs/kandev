@@ -57,6 +57,10 @@ func (h *Handler) patch(c *gin.Context) {
 		} else if errors.Is(err, ErrFlagUnavailable) {
 			status = http.StatusConflict
 			msg = "runtime flag is unavailable on this host"
+		} else if errors.Is(err, ErrAuthOverrideAuthority) {
+			status, msg = http.StatusForbidden, err.Error()
+		} else if errors.Is(err, ErrAuthTenancyPair) || errors.Is(err, ErrUnprovenAuthOverrides) {
+			status, msg = http.StatusConflict, err.Error()
 		}
 		c.JSON(status, gin.H{"error": msg})
 		return

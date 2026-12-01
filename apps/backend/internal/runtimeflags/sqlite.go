@@ -46,7 +46,7 @@ func (s *SQLiteStore) initSchema() error {
 	if err != nil {
 		return fmt.Errorf("create runtime_flag_overrides: %w", err)
 	}
-	return nil
+	return s.initAuthOverrideSchema(timestampType)
 }
 
 func (s *SQLiteStore) ListOverrides(ctx context.Context) (map[string]bool, error) {

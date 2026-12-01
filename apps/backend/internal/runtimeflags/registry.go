@@ -148,8 +148,8 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:         "features.auth",
-			EnvVar:      "KANDEV_FEATURES_AUTH",
+			Key:         keyAuth,
+			EnvVar:      envAuth,
 			Kind:        KindFeature,
 			Label:       "Authentication & users",
 			Description: "Requires every visitor to sign in and gives each user their own private workspaces. The first person to sign in after enabling becomes the admin.",
@@ -184,8 +184,8 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:         "features.multiTenancy",
-			EnvVar:      "KANDEV_FEATURES_MULTI_TENANCY",
+			Key:         keyMultiTenancy,
+			EnvVar:      envMultiTenancy,
 			Kind:        KindFeature,
 			Label:       "Organizations",
 			Description: "Adds organizations above users: every account belongs to exactly one org, and orgs cannot see each other's workspaces, tasks, or secrets. Requires Authentication & users.",

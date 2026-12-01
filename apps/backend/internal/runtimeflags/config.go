@@ -21,9 +21,11 @@ func OptionsFromConfig(cfg *config.Config) Options {
 			envValues[impliedEnvVar] = isTruthy(os.Getenv(impliedEnvVar))
 		}
 	}
+	defaults := ValuesFromConfig(cfg)
+	defaults[keyAuth], defaults[keyMultiTenancy] = cfg.UnpinnedTrustDefaults()
 
 	return Options{
-		DefaultValues: ValuesFromConfig(cfg),
+		DefaultValues: defaults,
 		RuntimeValues: ValuesFromConfig(cfg),
 		EnvValues:     envValues,
 		IsExplicitEnv: func(name string) bool {

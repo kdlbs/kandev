@@ -57,6 +57,18 @@ type Config struct {
 	GitHubCredentialBroker GitHubCredentialBrokerConfig `mapstructure:"githubCredentialBroker"`
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
+	unpinnedTrust          startupTrustDefaults
+}
+
+type startupTrustDefaults struct{ auth, organizations, loaded bool }
+
+// UnpinnedTrustDefaults returns the profile/YAML auth pair before environment
+// bindings. A programmatically assembled Config has no separate pin layer.
+func (c *Config) UnpinnedTrustDefaults() (auth, organizations bool) {
+	if c.unpinnedTrust.loaded {
+		return c.unpinnedTrust.auth, c.unpinnedTrust.organizations
+	}
+	return c.Features.Auth, c.Features.MultiTenancy
 }
 
 // NotificationsConfig contains process-wide notification delivery settings.
@@ -916,16 +928,6 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 	}
 	setProfileDefaults(v, profileDefaults)
 
-	// Configure environment variables
-	v.SetEnvPrefix("KANDEV")
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	v.AutomaticEnv()
-
-	bindCatalogEnvironment(v)
-	// camelCase key, so AutomaticEnv would expose the undocumented
-	// KANDEV_AUTH_COOKIENAME; the canonical override is KANDEV_AUTH_COOKIE_NAME.
-	_ = v.BindEnv("auth.cookieName", "KANDEV_AUTH_COOKIE_NAME")
-
 	selection, found, err := selectConfigFile(configPath, homeDir)
 	if err != nil {
 		return nil, fmt.Errorf("select configuration file: %w", err)
@@ -937,6 +939,21 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 			return nil, err
 		}
 	}
+	unpinned := startupTrustDefaults{
+		auth:          v.GetBool("features.auth"),
+		organizations: v.GetBool("features.multi_tenancy"),
+		loaded:        true,
+	}
+
+	// Configure environment variables
+	v.SetEnvPrefix("KANDEV")
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+
+	bindCatalogEnvironment(v)
+	// camelCase key, so AutomaticEnv would expose the undocumented
+	// KANDEV_AUTH_COOKIENAME; the canonical override is KANDEV_AUTH_COOKIE_NAME.
+	_ = v.BindEnv("auth.cookieName", "KANDEV_AUTH_COOKIE_NAME")
 	yamlKeys := configKeys(v)
 	envSnapshot := environmentSnapshot()
 
@@ -947,6 +964,7 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
+	cfg.unpinnedTrust = unpinned
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
 	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
 		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"

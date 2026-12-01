@@ -64,6 +64,12 @@ func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]R
 	if value != nil && *value && !s.isAvailable(def) {
 		return nil, ErrFlagUnavailable
 	}
+	if isAuthOverride(key) {
+		if err := s.setAuthOverride(ctx, key, value); err != nil {
+			return nil, err
+		}
+		return s.ListStates(ctx)
+	}
 	if value == nil {
 		if err := s.store.DeleteOverride(ctx, key); err != nil {
 			return nil, err
