@@ -185,6 +185,14 @@ func (s *Service) ensureOwnershipAvailable(candidate *manifest.Manifest) error {
 			return fmt.Errorf("plugins: repository provider %q is already owned by active plugin %q", provider, owner)
 		}
 	}
+	for _, provider := range candidate.SourceIssueProviders {
+		if manifest.IsReservedSourceIssueProvider(provider) {
+			return fmt.Errorf("plugins: source issue provider %q is reserved for the native integration", provider)
+		}
+		if owner, found := s.registry.activeSourceIssueProviderOwner(provider, candidate.ID); found {
+			return fmt.Errorf("plugins: source issue provider %q is already owned by active plugin %q", provider, owner)
+		}
+	}
 	for _, source := range candidate.ReferenceSources {
 		s.mu.Lock()
 		_, reservedSource := s.reservedReferenceSources[source.Source]

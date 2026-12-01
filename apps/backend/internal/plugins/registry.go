@@ -199,6 +199,25 @@ func (r *Registry) activeExecutorProviderOwner(identity, excludeID string) (stri
 	return "", false
 }
 
+// activeSourceIssueProviderOwner returns the active plugin that owns provider,
+// excluding excludeID (used while validating an in-place upgrade). A nil
+// registry or a provider no active plugin declares returns false.
+func (r *Registry) activeSourceIssueProviderOwner(provider, excludeID string) (string, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for id, rec := range r.byID {
+		if id == excludeID || rec.Status != StatusActive {
+			continue
+		}
+		for _, declared := range rec.SourceIssueProviders {
+			if strings.EqualFold(strings.TrimSpace(declared), strings.TrimSpace(provider)) {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}
+
 // activeReferenceSourceOwner returns the active plugin that owns source,
 // excluding excludeID (used while validating an in-place upgrade).
 func (r *Registry) activeReferenceSourceOwner(source, excludeID string) (string, bool) {

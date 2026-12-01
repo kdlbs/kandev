@@ -97,6 +97,15 @@ type Service struct {
 	dispatchLocks           *keyedContextRWMutex
 	formatterLifecycleLocks keyedContextRWMutex
 
+	// sourceWritebackSends serializes one in-flight provider send per Host
+	// operation id. A concurrent duplicate waits for the winner and then reads
+	// the durable receipt instead of marking a live send uncertain.
+	sourceWritebackSendsMu sync.Mutex
+	sourceWritebackSends   map[string]chan struct{}
+	// Test hooks observe the follower before it blocks. Production leaves them nil.
+	sourceWritebackWaitHook func()
+	sourceIssueLinkLockHook func(requestID string)
+
 	// agentToolInstallMu makes exposed-name collision validation and registry
 	// insertion one atomic catalog mutation across different plugin IDs.
 	agentToolInstallMu sync.Mutex
@@ -582,7 +591,8 @@ func (s *Service) SetWorkspaceAdminWriter(writer WorkspaceAdminWriter) {
 	s.workspaceAdminWriter = writer
 }
 
-// SetSourceIssueController wires native linked Jira and Linear operations.
+// SetSourceIssueController wires linked-issue observations and writes for
+// native Jira and Linear links and plugin-owned provider links.
 func (s *Service) SetSourceIssueController(controller SourceIssueController) {
 	s.sourceIssueController = controller
 }

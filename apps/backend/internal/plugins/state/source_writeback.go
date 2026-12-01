@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -173,6 +174,10 @@ func (s *CommandStore) GetSourceWriteback(ctx context.Context, operationID strin
 	return receipt, err
 }
 
+// sourceIssueProviderIDPattern is the provider ID shape a plugin may declare.
+// Registry ownership and manifest validation restrict the actual values.
+var sourceIssueProviderIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
 func validateSourceWritebackIntent(input SourceWritebackIntent) error {
 	for name, value := range map[string]string{
 		"operation_id": input.OperationID, "installation_id": input.InstallationID,
@@ -184,10 +189,12 @@ func validateSourceWritebackIntent(input SourceWritebackIntent) error {
 			return fmt.Errorf("plugin source writeback: invalid %s", name)
 		}
 	}
-	if input.Provider != "jira" && input.Provider != "linear" {
+	if !sourceIssueProviderIDPattern.MatchString(input.Provider) {
 		return errors.New("plugin source writeback: unsupported provider")
 	}
-	if input.Operation != "comment" && input.Operation != "transition" {
+	switch input.Operation {
+	case "comment", "transition", "worklog":
+	default:
 		return errors.New("plugin source writeback: unsupported operation")
 	}
 	return nil

@@ -3,8 +3,10 @@ package storeconformance
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	pluginstate "github.com/kandev/kandev/internal/plugins/state"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
 )
 
@@ -86,4 +88,113 @@ func pluginIdentityLinkAction() apiAction {
 		return nil
 	}
 	return action
+}
+
+// pluginSourceIssueLinkAction drives the command store's immutable
+// task/source association. Repeating the identical link is the supported
+// update path; a different association is a conflict.
+func pluginSourceIssueLinkAction() apiAction {
+	action := apiAction{name: "plugin_task_source_issue_links"}
+	action.create = func(s testconformance.ScenarioContext, id string) (any, error) {
+		taskID, _, err := ensureConformanceTaskAndSession(s, id)
+		if err != nil {
+			return nil, err
+		}
+		store, workspaceID, err := conformanceSourceIssueLinkStore(s)
+		if err != nil {
+			return nil, err
+		}
+		version, err := conformanceTaskVersion(s, taskID)
+		if err != nil {
+			return nil, err
+		}
+		created, _, err := store.LinkTaskSourceIssue(s.Context, conformanceSourceIssueLink(workspaceID, taskID, id), version)
+		if err != nil {
+			return nil, err
+		}
+		return &created, nil
+	}
+	action.read = func(s testconformance.ScenarioContext, id string) (any, error) {
+		store, workspaceID, err := conformanceSourceIssueLinkStore(s)
+		if err != nil {
+			return nil, err
+		}
+		found, err := store.GetTaskSourceIssueLink(s.Context, workspaceID, id+"-task")
+		if err != nil {
+			return nil, err
+		}
+		return &found, nil
+	}
+	action.update = func(s testconformance.ScenarioContext, id string, _ any) error {
+		store, workspaceID, err := conformanceSourceIssueLinkStore(s)
+		if err != nil {
+			return err
+		}
+		version, err := conformanceTaskVersion(s, id+"-task")
+		if err != nil {
+			return err
+		}
+		_, _, err = store.LinkTaskSourceIssue(s.Context, conformanceSourceIssueLink(workspaceID, id+"-task", id), version)
+		return err
+	}
+	action.assertUpdated = func(_, after any, _ string) error {
+		if got, ok := after.(*pluginstate.SourceIssueLink); !ok || got.Provider != conformanceProvider {
+			return fmt.Errorf("plugin source issue link was not retained: %+v", after)
+		}
+		return nil
+	}
+	action.delete = func(s testconformance.ScenarioContext, id string) error {
+		store, workspaceID, err := conformanceSourceIssueLinkStore(s)
+		if err != nil {
+			return err
+		}
+		return store.DeleteTaskSourceIssueLink(s.Context, workspaceID, id+"-task")
+	}
+	action.assertDeleted = func(s testconformance.ScenarioContext, id string, _ any) error {
+		store, workspaceID, err := conformanceSourceIssueLinkStore(s)
+		if err != nil {
+			return err
+		}
+		if _, err := store.GetTaskSourceIssueLink(s.Context, workspaceID, id+"-task"); !errors.Is(err, pluginstate.ErrSourceIssueLinkNotFound) {
+			return fmt.Errorf("plugin source issue link %q after delete: %v", id, err)
+		}
+		return nil
+	}
+	return action
+}
+
+func conformanceSourceIssueLinkStore(s testconformance.ScenarioContext) (*pluginstate.CommandStore, string, error) {
+	workspaceID, err := conformanceWorkspaceID(s)
+	if err != nil {
+		return nil, "", err
+	}
+	store, err := pluginCommandStoreFactory(s)
+	if err != nil {
+		return nil, "", err
+	}
+	return store, workspaceID, nil
+}
+
+func conformanceTaskVersion(s testconformance.ScenarioContext, taskID string) (string, error) {
+	repo, err := taskFactory(s)
+	if err != nil {
+		return "", err
+	}
+	value, err := invokeRecord(repo, "GetTask", s.Context, taskID)
+	if err != nil {
+		return "", err
+	}
+	task, ok := value.(*taskmodels.Task)
+	if !ok || task == nil {
+		return "", fmt.Errorf("GetTask returned %T", value)
+	}
+	return task.UpdatedAt.UTC().Format(time.RFC3339Nano), nil
+}
+
+func conformanceSourceIssueLink(workspaceID, taskID, sourceID string) pluginstate.SourceIssueLink {
+	return pluginstate.SourceIssueLink{
+		WorkspaceID: workspaceID, TaskID: taskID, Provider: conformanceProvider,
+		InstallationID: conformanceInstallation, SourceID: sourceID,
+		SourceURL: "https://tracker.example/issues/" + sourceID,
+	}
 }

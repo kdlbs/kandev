@@ -20,15 +20,18 @@ func (f pluginTaskReaderFake) GetTask(context.Context, string) (*taskmodels.Task
 }
 
 type pluginJiraSourceFake struct {
-	link        *jira.TaskIssueLink
-	linkErr     error
-	ticket      *jira.JiraTicket
-	ticketErr   error
-	commentErr  error
-	comments    int
-	lastBody    string
-	lastIssue   string
-	transitions []string
+	link          *jira.TaskIssueLink
+	linkErr       error
+	ticket        *jira.JiraTicket
+	ticketErr     error
+	commentErr    error
+	comments      int
+	lastBody      string
+	lastIssue     string
+	transitions   []string
+	worklogClient *jira.CloudClient
+	worklogCalls  int
+	worklogErr    error
 }
 
 func (f *pluginJiraSourceFake) GetTaskIssueLink(context.Context, string) (*jira.TaskIssueLink, error) {
@@ -60,6 +63,18 @@ func (f *pluginJiraSourceFake) AddCommentForWorkspace(_ context.Context, _, issu
 func (f *pluginJiraSourceFake) DoTransitionForWorkspace(_ context.Context, _, issue, transition string) error {
 	f.transitions = append(f.transitions, issue+":"+transition)
 	return nil
+}
+
+func (f *pluginJiraSourceFake) AddWorklogForWorkspace(ctx context.Context, _, issue string, seconds int32, started time.Time, comment string) (string, error) {
+	f.worklogCalls++
+	f.lastIssue, f.lastBody = issue, comment
+	if f.worklogErr != nil {
+		return "", f.worklogErr
+	}
+	if f.worklogClient != nil {
+		return f.worklogClient.AddWorklog(ctx, issue, seconds, started, comment)
+	}
+	return "jira-worklog-1", nil
 }
 
 type pluginLinearSourceFake struct {

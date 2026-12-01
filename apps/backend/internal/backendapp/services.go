@@ -140,6 +140,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	if services.Plugins != nil {
 		services.Plugins.SetSourceIssueController(pluginSourceIssueController{
 			tasks: services.Task, jira: services.Jira, linear: services.Linear,
+			links: services.Plugins, provider: services.Plugins,
 		})
 	}
 	mentionProviders := builtinMentionProviders(services, repos.Task)
