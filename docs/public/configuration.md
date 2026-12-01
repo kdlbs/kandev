@@ -285,6 +285,15 @@ unconfigured grades and unavailable population information are reported as such
 in queue status. The existing `KANDEV_MAX_CONCURRENT_SESSIONS` override retains
 automatic-only behavior and locks the Settings editor until removed and restarted.
 
+External automation can add `?observation=true` to
+`GET /api/v1/system/session-capacity/settings` to receive a live capacity snapshot.
+The response includes the policy, total and grade limits, and observation time.
+The `known` field shows whether usage counts are available. When it is `true`,
+`in_use` gives the total usage. Under the `all` policy, `grade_in_use` gives usage
+by grade when grade data is available. If there are no grade limits, the response
+contains `grade_limits: {}`. The observation does not reserve capacity. Without
+the query parameter, the settings response stays unchanged.
+
 | YAML key                                   | Environment variable                              | Type and default                  | Current behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------ | ------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `credentials.file`                         | `KANDEV_CREDENTIALS_FILE`                         | path, empty                       | Optional fallback JSON credential file. The file is read lazily and must be restricted to the Kandev service account.                                                                                                                                                                                                                                                                                                                                                                                                                      |

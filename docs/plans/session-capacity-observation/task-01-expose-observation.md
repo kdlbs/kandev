@@ -35,10 +35,16 @@ Waiting counts, UI, and admission behavior.
 
 - Without the query the response is unchanged.
 - With it, counts appear only when the population is known.
+- The response always returns `grade_limits` as an object.
+- Under the `all` policy, known grade counts are returned with the observation.
 - A target without a reader omits the object.
 
 ## Verification
 
 ```bash
-(cd apps/backend && go test ./internal/system/sessioncapacity/ ./internal/orchestrator/ -run 'SessionCapacityObservation|Handler' -count=1)
+(cd apps/backend && go test -trimpath ./internal/system/sessioncapacity ./internal/orchestrator -run 'Test(Handler|SessionCapacityObservation)' -count=1)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node --test scripts/validate-public-docs.test.mjs
+node scripts/validate-public-docs.mjs
 ```

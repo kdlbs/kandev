@@ -5,7 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/system/sessioncapacity"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestSessionCapacityObservationReportsAdmittedPopulation(t *testing.T) {
@@ -49,5 +52,29 @@ func TestSessionCapacityObservationDisabledCeiling(t *testing.T) {
 
 	if got := svc.SessionCapacityObservation(context.Background()); got.Enabled {
 		t.Fatalf("disabled ceiling reported enabled: %+v", got)
+	}
+}
+
+// @covers AC-AGENTS-SESSION-CEILING-002.8
+func TestSessionCapacityObservationIncludesExecutionGradePopulation(t *testing.T) {
+	lister := &fakeGradedExecutionLister{rows: []models.AdmittedExecution{
+		{ID: "s1", Grade: "work", GradeKnown: true},
+		{ID: "s2", Grade: "other", GradeKnown: true},
+	}}
+	controller := newSessionCeilingController(4, lister, zap.NewNop())
+	controller.policy = sessioncapacity.PolicyAll
+	controller.gradeLimits = map[string]int{"work": 3}
+	svc := &Service{sessionCeiling: controller}
+
+	got := svc.SessionCapacityObservation(context.Background())
+
+	if !got.Enabled || !got.Known || !got.NeedsConfiguration || got.Limit != 4 {
+		t.Fatalf("observation = %+v", got)
+	}
+	if got.InUse == nil || *got.InUse != 2 {
+		t.Fatalf("in_use = %v, want 2", got.InUse)
+	}
+	if got.GradeInUse["work"] != 1 || got.GradeInUse["other"] != 1 || len(got.GradeInUse) != 2 {
+		t.Fatalf("grade_in_use = %v, want work=1 and other=1", got.GradeInUse)
 	}
 }

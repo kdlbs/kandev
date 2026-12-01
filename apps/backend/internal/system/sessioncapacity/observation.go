@@ -34,5 +34,8 @@ func (s *Service) ReadObservation(ctx context.Context) *Observation {
 		return nil
 	}
 	observation := source.SessionCapacityObservation(ctx)
+	if observation.GradeLimits == nil {
+		observation.GradeLimits = map[string]int{}
+	}
 	return &observation
 }

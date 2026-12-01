@@ -33,4 +33,7 @@ read of the controller's existing observation to that endpoint.
 
 ## Verification results
 
-Handler and orchestrator unit tests pass. Pre-commit Go lint and spec lint pass.
+The settings handler omits unknown usage counts, preserves known zero usage,
+and returns empty grade limits as an object. The orchestrator test covers
+all-policy grade usage and missing grade configuration. See the work order for
+the post-fix verification commands.

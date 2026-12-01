@@ -201,13 +201,14 @@ func TestHandlerReturnsObservationOnlyWhenRequested(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-SESSION-CEILING-002.8
 func TestHandlerOmitsObservationForTargetWithoutReader(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := sessionCapacityRouter(NewService(NewStore(&memoryRawStore{}), &fakeTarget{}, Environment{}, testLogger(t)))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/system/session-capacity/settings?observation=true", nil))
 	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d", response.Code)
+		t.Fatalf("status = %d, body=%s", response.Code, response.Body.String())
 	}
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
@@ -218,6 +219,7 @@ func TestHandlerOmitsObservationForTargetWithoutReader(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-SESSION-CEILING-002.8
 func TestObservationJSONOmitsUnknownCountsAndKeepsGradeLimits(t *testing.T) {
 	raw, err := json.Marshal(Observation{Policy: PolicyAutomatic, Limit: 4, GradeLimits: map[string]int{}})
 	if err != nil {
@@ -236,8 +238,67 @@ func TestObservationJSONOmitsUnknownCountsAndKeepsGradeLimits(t *testing.T) {
 		t.Fatalf("grade_limits = %s, want {}", body["grade_limits"])
 	}
 	zero := 0
-	raw, _ = json.Marshal(Observation{Known: true, InUse: &zero, GradeLimits: map[string]int{}})
+	raw, err = json.Marshal(Observation{Known: true, InUse: &zero, GradeLimits: map[string]int{}})
+	if err != nil {
+		t.Fatalf("marshal known zero: %v", err)
+	}
 	if err := json.Unmarshal(raw, &body); err != nil || string(body["in_use"]) != "0" {
 		t.Fatalf("known zero in_use not serialized: %s", raw)
+	}
+}
+
+// @covers AC-AGENTS-SESSION-CEILING-002.8
+func TestHandlerOmitsUnknownUsageAndReturnsEmptyGradeLimits(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	target := &observingTarget{observation: Observation{
+		Policy: PolicyAutomatic, Enabled: true, Limit: 4,
+	}}
+	router := sessionCapacityRouter(NewService(NewStore(&memoryRawStore{}), target, Environment{}, testLogger(t)))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/system/session-capacity/settings?observation=true", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Observation map[string]json.RawMessage `json:"observation"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if _, present := body.Observation["in_use"]; present {
+		t.Fatalf("in_use present for unknown population: %s", body.Observation["in_use"])
+	}
+	if _, present := body.Observation["grade_in_use"]; present {
+		t.Fatalf("grade_in_use present for unknown population: %s", body.Observation["grade_in_use"])
+	}
+	if got := string(body.Observation["grade_limits"]); got != "{}" {
+		t.Fatalf("grade_limits = %s, want an empty object", got)
+	}
+}
+
+// @covers AC-AGENTS-SESSION-CEILING-002.8
+func TestHandlerKeepsKnownZeroUsage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	zero := 0
+	target := &observingTarget{observation: Observation{
+		Policy: PolicyAutomatic, Enabled: true, Known: true, InUse: &zero, Limit: 4,
+	}}
+	router := sessionCapacityRouter(NewService(NewStore(&memoryRawStore{}), target, Environment{}, testLogger(t)))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/system/session-capacity/settings?observation=true", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Observation map[string]json.RawMessage `json:"observation"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got := string(body.Observation["in_use"]); got != "0" {
+		t.Fatalf("in_use = %s, want 0", got)
+	}
+	if got := string(body.Observation["grade_limits"]); got != "{}" {
+		t.Fatalf("grade_limits = %s, want an empty object", got)
 	}
 }

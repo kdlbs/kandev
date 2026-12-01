@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-15
-updated: 2026-11-26
+updated: 2026-12-01
 owners:
   - kandev
 ---
@@ -158,10 +158,13 @@ bounded instance capacity, so that one installation does not overload its host.
   the ceiling before the user saves.
 - **AC-AGENTS-SESSION-CEILING-002.8:** `GET` settings with `?observation=true`
   shall also return a read-only `observation` of the live admission controller
-  (`policy`, `enabled`, `known`, `limit`, `grade_limits`, `observed_at`, and
-  `in_use`/`grade_in_use` only when the population is known). Without the query
-  the response shall be unchanged, and observing shall never admit, release, or
-  dispatch work.
+  (`policy`, `enabled`, `known`, `limit`, `grade_limits`, and `observed_at`). The
+  observation shall include `needs_configuration` when true and `in_use` only
+  when the total population is known. Under the `all` policy, it shall include
+  `grade_in_use` only when grade population data is known. It shall return
+  `grade_limits` as an object, including `{}` when none are configured. Without
+  the query, the response shall be unchanged. The observation shall not reserve
+  capacity or change admission, release, or dispatch behavior.
 
 ### REQ-AGENTS-SESSION-CEILING-003: Bound message turns
 
