@@ -242,6 +242,16 @@ Implementation authorized at `50417731a6ebca021061e93ad412eefea92adfa8`.
 Task 01 has a partial fail-closed relay cutover. No work-order gate has
 passed in full; Tasks 02 through 07 remain pending.
 
+In the disposable `/dev/sdd` verification checkout, `make fmt` passed.
+`make typecheck test lint` first stopped in TypeScript at the default Node
+heap limit. With Node 24 and an 8 GiB heap, typecheck reached the backend
+test target. The backend suite recorded failures and timeouts (including
+`internal/agent/mcpconfig` and `internal/backendapp`); the run was stopped
+before consuming more fixture resources. This is not a full verification pass.
+Standalone `make lint` exited 2 before analysis because another
+`golangci-lint` held its lock. The partial implementation committed with
+the normal changed-package hooks.
+
 External release inputs are not available in this checkout. GitHub did not
 resolve `kdlbs/kandev-plugin-oidc` to the current identity; the public template
 is readable. Task 06 requires access to the official repository and the active

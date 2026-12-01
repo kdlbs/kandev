@@ -211,11 +211,14 @@ generic relay. The relay removes SSO metadata and credential cookie families
 and rejects external assertions. The legacy assertion-to-session path and its
 email auto-linking are removed without deleting stored identities. Production
 boot does not advertise any adapter.
+Ordinary browser-session lookup now checks tenant eligibility before touching
+the session, so tenant lookup failure leaves its activity and expiry intact.
 
 Verification:
 
 - `go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1`
   exited 0 (15 packages with passing tests, 2 with no test files).
+- The same backend scopes with `-trimpath` passed after the final code changes.
 - `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1`
   exited 0, including the production boot seal case.
 - The exact `TestSSOBrowserStorageUnavailable` JSON/JQ check above returned

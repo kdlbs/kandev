@@ -140,4 +140,14 @@ floor for candidate staging. No dependency on a published host.
 
 ## Results
 
-Pending.
+Not started. Task 01 has not passed its host protocol gate.
+The official repository is not reachable with the current GitHub identity:
+`gh repo view kdlbs/kandev-plugin-oidc` could not resolve it, and
+`git ls-remote --exit-code https://github.com/kdlbs/kandev-plugin-oidc.git HEAD`
+returned `Repository not found` (128). The public template was reachable at
+`972ead935dd97b2150844eea28a83cd0e19f7ae0`.
+
+The official repository must be made accessible or bootstrapped from that
+template. Candidate staging also needs the release team's active signed
+compatibility floor and independently configured verification key. No plugin
+source, commit, staged archive, or Task 06 gate result exists yet.
