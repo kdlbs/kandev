@@ -52,9 +52,9 @@ in, close exactly the question a late answer answered, and let agents see them b
 ## Verification
 
 ```bash
-(cd apps/backend && go test ./internal/task/repository/sqlite -run 'Unanswered|LateAnswer' -count=1)
-(cd apps/backend && go test ./internal/clarification -count=1)
-(cd apps/backend && go test ./internal/mcp/handlers -count=1)
+(cd apps/backend && go test -tags fts5 -trimpath ./internal/task/repository/sqlite -run 'Unanswered|LateAnswer' -count=1)
+(cd apps/backend && go test -tags fts5 -trimpath ./internal/clarification -count=1)
+(cd apps/backend && go test -tags fts5 -trimpath ./internal/mcp/handlers -count=1)
 ```
 
 ## Completion report

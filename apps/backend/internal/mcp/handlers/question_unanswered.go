@@ -48,8 +48,16 @@ func (h *Handlers) mergeUnansweredQuestionBundles(
 	for _, bundle := range unanswered.Bundles {
 		ids[bundle.PendingID] = struct{}{}
 	}
+	// A question superseded between the two reads can appear in both. The
+	// unanswered copy is the current state, so the active copy is dropped
+	// before sorting and the page limit are applied.
 	combined := make([]models.ClarificationBundleSummary, 0, len(active.Bundles)+len(unanswered.Bundles))
-	combined = append(append(combined, active.Bundles...), unanswered.Bundles...)
+	for _, bundle := range active.Bundles {
+		if _, both := ids[bundle.PendingID]; !both {
+			combined = append(combined, bundle)
+		}
+	}
+	combined = append(combined, unanswered.Bundles...)
 	sort.SliceStable(combined, func(i, j int) bool {
 		if !combined[i].CreatedAt.Equal(combined[j].CreatedAt) {
 			return combined[i].CreatedAt.Before(combined[j].CreatedAt)

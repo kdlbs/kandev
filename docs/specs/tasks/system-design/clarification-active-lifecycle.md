@@ -31,7 +31,7 @@ The task system owns clarification bundle authority, turn scoping, response pers
 
 ## Data model
 
-No schema change.
+No schema change for clarification bundles. The only schema change is the two workspace settings columns in Unanswered clarifications > Settings.
 
 - Clarification questions remain `task_session_messages` rows with
   `type = "clarification_request"`.
@@ -390,6 +390,8 @@ touched.
   question in the bundle. If a question total is declared, all declared distinct questions must be
   present before automatic close; older bundles without a declared total retain their legacy path.
   Queued admissions use their own durable admission time, not the timestamp of a merged queue row.
+  A user close publishes the closed rows to bundle subscribers. Duplicate merges and retention expiry
+  do not publish; clients see them on the next list read.
 - **Send to task.** The late-answer body may name another `session_id` only when the asking session
   is terminal and the target belongs to the same task. The list offers the task's primary session in
   `send_to_task_session_id` under the same condition.
@@ -399,7 +401,9 @@ touched.
   identifiers are generated per call and are ignored as identity. The merge is best effort and runs
   after the new bundle is durable, so it cannot block or fail the question.
 - **Retention.** Applied lazily inside `ListUnansweredClarificationBundles`: before selecting a page,
-  it closes each enabled workspace's unanswered bundles older than its retention. Every observer of the
+  it closes each enabled workspace's unanswered bundles whose creation time (the earliest row
+  `created_at`) is older than its retention. The write applies only while the workspace still has the
+  retention value the read used. Every observer of the
   unanswered state (the inbox endpoint and the MCP option) goes through that read, so a background
   sweep would add a goroutine and schedule without changing anything a caller can see.
 

@@ -66,8 +66,8 @@ tool responses, while their workspace opts in.
 - **AC-TASKS-CLARIFICATION-UNANSWERED-001.1:** When the workspace setting is on and a newer turn
   supersedes a pending question, the Needs-you inbox shall list it in a separate "unanswered (agent
   not waiting)" section with answer, close, and open-task actions. When the setting is off, the
-  section, its endpoint data, duplicate merging, and retention shall not exist, and every existing
-  surface shall behave as before.
+  section shall not be shown, the endpoint shall return `enabled=false` with no bundles, duplicate
+  merging and retention writes shall not run, and every existing surface shall behave as before.
 - **AC-TASKS-CLARIFICATION-UNANSWERED-001.2:** The unanswered list shall exclude active questions,
   questions expired by the terminal-session rule, autopilot parent-question records, bundles with an
   unresolvable `question_id`, questions of archived tasks (they return when the task is

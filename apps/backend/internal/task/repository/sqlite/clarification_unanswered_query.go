@@ -208,11 +208,14 @@ func (r *Repository) expireUnansweredClarifications(
 		{key: models.ClarificationMetaClosedReason, value: string(models.ClarificationClosedExpiredUnanswered)},
 		{key: models.ClarificationMetaClosedAt, value: now.Format(time.RFC3339Nano)},
 	}
+	// The retention comparison keeps the write bound to the value the caller
+	// read. If the setting was lowered after that read, this write must not
+	// expire bundles the new retention still keeps, so the next read reloads it.
 	query := r.db.Rebind(unansweredPatchQuery(drv, patch,
-		"b.workspace_id = ? AND b.created_at < ?", false))
+		"b.workspace_id = ? AND b.created_at < ? AND (SELECT ws.clarification_unanswered_retention_days FROM workspaces ws WHERE ws.id = b.workspace_id) = ?", false))
 	for _, workspace := range workspaces {
 		cutoff := now.AddDate(0, 0, -workspace.retentionDays)
-		args := append(metadataPatchArgs(patch), now, workspace.id, cutoff)
+		args := append(metadataPatchArgs(patch), now, workspace.id, cutoff, workspace.retentionDays)
 		if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("expire unanswered clarifications in workspace %s: %w", workspace.id, err)
 		}

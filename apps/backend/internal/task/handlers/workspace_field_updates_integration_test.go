@@ -291,7 +291,7 @@ func registeredSettingsContract(t *testing.T, transport string) {
 		require.Nil(t, before.DefaultConfigAgentProfileID)
 		require.False(t, before.ACPIdleSuspensionEnabled)
 		require.Equal(t, 19, before.ACPIdleTimeoutMinutes)
-		for _, payload := range []string{`{`, `{"name":42}`, `{"acp_idle_suspension_enabled":"false"}`, `{"acp_idle_timeout_minutes":0}`, `{"acp_idle_timeout_minutes":-7}`} {
+		for _, payload := range []string{`{`, `{"name":42}`, `{"acp_idle_suspension_enabled":"false"}`, `{"acp_idle_timeout_minutes":0}`, `{"acp_idle_timeout_minutes":-7}`, `{"clarification_unanswered_retention_days":0}`, `{"clarification_unanswered_retention_days":91}`} {
 			result := f.update(t.Context(), transport, payload)
 			require.NoError(t, result.err)
 			if transport == "HTTP" {

@@ -150,7 +150,7 @@ func TestLateAnswerMergedQueueChecksEachAdmissionTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	queue, ok := baseQueue.(interface {
-		AdmitQueueMessage(context.Context, messagequeue.QueueSessionIdentity, string, *messagequeue.QueuedMessage, *messagequeue.QueueAttachmentClaim, int, *messagequeue.AutoMergePolicy, *messagequeue.WorkflowEntryIdentity) (*messagequeue.QueuedMessage, bool, error)
+		AdmitQueueMessage(context.Context, messagequeue.QueueSessionIdentity, string, *messagequeue.QueuedMessage, *messagequeue.QueueAttachmentClaim, int, *messagequeue.AdmissionPolicy, *messagequeue.WorkflowEntryIdentity) (*messagequeue.QueuedMessage, bool, error)
 		AutoMergeIntoAbove(context.Context, string, string) (*messagequeue.QueuedMessage, bool, error)
 	})
 	if !ok {

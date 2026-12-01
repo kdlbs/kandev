@@ -33,14 +33,25 @@ func TestUnansweredClarificationsPostgres(t *testing.T) {
 		t.Fatalf("retention metadata = %v", meta)
 	}
 
+	// A late answer closes only after an admitted user message carries the bound
+	// ID and was created at or after the bundle's latest question.
+	const lateMessageID = "late:pending-pg-a:550e8400-e29b-41d4-a716-446655440002"
+	if _, err := repo.db.Exec(repo.db.Rebind(`
+		INSERT INTO task_session_messages
+		(id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at)
+		VALUES (?, 'session-task-pg-a', 'task-pg-a', 'task-pg-a-turn-late', 'user', '', 'answer', false, 'message', '{}', ?)`),
+		lateMessageID, unansweredBase.Add(30*time.Minute)); err != nil {
+		t.Fatalf("seed late answer admission: %v", err)
+	}
+
 	closed, err := repo.CloseUnansweredClarificationBundle(ctx, "pending-pg-a", models.CloseUnansweredClarification{
 		Reason: models.ClarificationClosedAnsweredLate, At: unansweredBase.Add(time.Hour),
-		MessageID: "late-pg", SessionID: "session-task-pg-a",
+		MessageID: lateMessageID, SessionID: "session-task-pg-a",
 	})
 	if err != nil || len(closed) != 1 {
 		t.Fatalf("CloseUnansweredClarificationBundle = (%d rows, %v), want (1, nil)", len(closed), err)
 	}
-	if meta := bundleMetadata(t, repo, "pending-pg-a"); meta[models.ClarificationMetaLateAnswerMessageID] != "late-pg" || meta["status"] != "pending" {
+	if meta := bundleMetadata(t, repo, "pending-pg-a"); meta[models.ClarificationMetaLateAnswerMessageID] != lateMessageID || meta["status"] != "pending" {
 		t.Fatalf("late-answer metadata = %v", meta)
 	}
 

@@ -282,7 +282,11 @@ func (h *Handlers) authorizeUnansweredAction(c *gin.Context, taskID, sessionID s
 func (h *Handlers) validateSendToTaskTarget(c *gin.Context, originalSessionID, taskID, targetSessionID string) bool {
 	ctx := c.Request.Context()
 	original, err := h.repo.GetTaskSession(ctx, originalSessionID)
-	if err != nil || original == nil {
+	if err != nil {
+		h.respondSessionLookupError(c, err, http.StatusConflict, errUnansweredNotAvailable)
+		return false
+	}
+	if original == nil {
 		respondInboxError(c, http.StatusConflict, errUnansweredNotAvailable)
 		return false
 	}
@@ -291,11 +295,26 @@ func (h *Handlers) validateSendToTaskTarget(c *gin.Context, originalSessionID, t
 		return false
 	}
 	target, err := h.repo.GetTaskSession(ctx, targetSessionID)
-	if err != nil || target == nil || target.TaskID != taskID {
+	if err != nil {
+		h.respondSessionLookupError(c, err, http.StatusBadRequest, "session_id must name a session of the question's task")
+		return false
+	}
+	if target == nil || target.TaskID != taskID {
 		respondInboxError(c, http.StatusBadRequest, "session_id must name a session of the question's task")
 		return false
 	}
 	return true
+}
+
+// respondSessionLookupError maps a missing session to the caller's client
+// error. Any other lookup failure is a server error, not a bad request.
+func (h *Handlers) respondSessionLookupError(c *gin.Context, err error, notFoundStatus int, notFoundMessage string) {
+	if errors.Is(err, taskmodels.ErrTaskSessionNotFound) {
+		respondInboxError(c, notFoundStatus, notFoundMessage)
+		return
+	}
+	h.logger.Error("failed to read session for late answer", zap.Error(err))
+	respondInboxError(c, http.StatusInternalServerError, errClarificationInternal)
 }
 
 // authorizeUnansweredBundle runs the same bundle authorization as the
@@ -334,5 +353,17 @@ func (h *Handlers) closeInboxUnanswered(c *gin.Context, pendingID string, closeR
 		c.JSON(http.StatusConflict, inboxConflictBody{Error: errUnansweredNotAvailable, Code: unansweredConflictCode})
 		return
 	}
+	h.publishClosedUnanswered(c.Request.Context(), closed)
 	c.Status(http.StatusNoContent)
+}
+
+// publishClosedUnanswered lets open clients drop a closed question without a
+// reload. The close is already durable, so a publish failure is only logged.
+func (h *Handlers) publishClosedUnanswered(ctx context.Context, messages []*taskmodels.Message) {
+	if h.messageCreator == nil {
+		return
+	}
+	if err := h.messageCreator.PublishClarificationBundleUpdates(ctx, messages); err != nil {
+		h.logger.Warn("failed to publish closed unanswered clarification", zap.Error(err))
+	}
 }
