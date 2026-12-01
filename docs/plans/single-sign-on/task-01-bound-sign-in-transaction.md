@@ -261,8 +261,14 @@ Verification:
   durable lease confirmation, atomic credential replacement and causal
   cleanup against both SQLite and PostgreSQL. SQL guard exited 0 after the
   schema changes.
+- The isolated HTTP readback and public boot tests passed. The protected
+  loader ran only with an exact proof and live slot. The SDK subprocess
+  fixture completed initiate and callback through a disposable HTTPS IdP,
+  rejecting mismatched bindings, replaced revisions and replay.
+- The frontend IndexedDB, boot and outcome tests passed (27 cases), and
+  web typecheck exited 0 in the disposable checkout.
 
-Still required: wiring the binding, cleanup and protected readback endpoints
-to the canonical boot and SPA; a process-backed fixture adapter and real IdP
-flow; remaining v2 account-policy behavior and revocation integration; and
-dual-origin success and protected boot acceptance coverage.
+Still required: connecting the protected transport and adapter to an
+admitted application instance; remaining v2 account-policy behavior and
+revocation integration; and full desktop and phone acceptance for protected
+boot, successful sign-in on two HTTPS ports and held cookie delivery.

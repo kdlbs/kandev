@@ -12,6 +12,7 @@ import type {
 import type { ActivePlugin } from "@/lib/plugins/types";
 import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
 import { readSidebarGroupingProviders } from "@/lib/plugins/sidebar-grouping-metadata";
+import { BrowserReadbackError, readBrowserBoot } from "./browser-readback";
 
 export type { ActivePlugin };
 
@@ -26,6 +27,7 @@ export type BootRuntime = {
   apiPrefix?: string;
   webSocketPath?: string;
   bootId?: string;
+  browserReadbackRequired?: boolean;
   lspAutoInstallPreferenceLanguages?: string[];
   debug?: boolean;
   /**
@@ -307,6 +309,21 @@ export async function loadBootPayload(
   win: Window = window,
   fetcher: typeof fetch = fetch,
 ): Promise<BootPayload> {
+  const initial = await loadInitialBoot(win, fetcher);
+  if (!initial.runtime?.browserReadbackRequired) return initial;
+  const verified = await readBrowserBoot(win, fetcher);
+  if (verified === undefined) return initial;
+  if (!isRecord(verified) || !isRecord(verified.initialState))
+    throw new BrowserReadbackError(false);
+  const auth = verified.initialState.auth;
+  if (!isRecord(auth) || auth.authenticated !== true || auth.mode !== "enabled") {
+    throw new BrowserReadbackError(false);
+  }
+  (win as BootWindow).__KANDEV_BOOT_PAYLOAD__ = verified;
+  return readBootPayload(win);
+}
+
+async function loadInitialBoot(win: Window, fetcher: typeof fetch): Promise<BootPayload> {
   const injected = (win as BootWindow).__KANDEV_BOOT_PAYLOAD__;
   if (isRecord(injected)) {
     return readBootPayload(win);
@@ -340,6 +357,7 @@ function readRuntime(value: Record<string, unknown>): BootRuntime {
     apiPrefix: readString(value.apiPrefix),
     webSocketPath: readString(value.webSocketPath),
     bootId: readNonEmptyString(value.bootId),
+    browserReadbackRequired: value.browserReadbackRequired === true ? true : undefined,
     lspAutoInstallPreferenceLanguages: readStringArray(value.lspAutoInstallPreferenceLanguages),
     debug: value.debug === true ? true : undefined,
     nonProduction: value.nonProduction === true ? true : undefined,

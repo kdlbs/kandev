@@ -6,12 +6,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/common/httpmw"
 )
 
 // corsMiddleware returns a CORS middleware for HTTP and WebSocket connections.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if authhttpmw.IsBrowserTransportPath(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
 		if origin := c.Request.Header.Get("Origin"); origin != "" {
 			opaqueRuntime := origin == "null" && strings.HasPrefix(c.Request.URL.Path, "/api/v1/plugins/web-apps/runtime/")
 			if !opaqueRuntime && !httpmw.AllowedOrigin(origin, c.Request.Host) {

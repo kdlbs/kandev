@@ -25,10 +25,11 @@ const (
 func (o SSOOutcome) Error() string { return string(o) }
 
 type SSOAdapterPins struct {
-	Issuer   string
-	Endpoint string
-	Fence    uint64
-	Enabled  bool
+	Issuer          string
+	Endpoint        string
+	AdapterRevision string
+	Fence           uint64
+	Enabled         bool
 }
 
 type SSOAdapterRequest struct {
@@ -183,6 +184,9 @@ func (f *SSOFlow) dispatchInput(plugin, provider string, pins SSOAdapterPins, en
 
 func ssoDispatchFailure(result SSOAdapterResult, err error) SSOOutcome {
 	if err != nil {
+		if errors.Is(err, SSOExpired) || errors.Is(err, SSOUnavailable) {
+			return ssoOutcomeFromError(err)
+		}
 		return SSOFailed
 	}
 	if result.Failure == "" {

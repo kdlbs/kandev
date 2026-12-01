@@ -1173,6 +1173,7 @@ type routeParams struct {
 	secretStore                   secrets.SecretStore
 	mcpConfigSvc                  *mcpconfig.Service
 	authSvc                       *auth.Service
+	browserBoot                   *protectedBrowserBoot
 	agentRuntimeAvailability      *client.Availability
 	addCleanup                    func(func() error)
 	addRestoreCleanup             func(func() error)
@@ -1374,6 +1375,9 @@ func registerRoutes(p routeParams) {
 	if p.authSvc != nil {
 		authhttpapi.RegisterRoutes(p.router, p.authSvc, p.services.SessionHostnameResolver, p.log)
 	}
+	if p.browserBoot != nil {
+		p.browserBoot.register(p)
+	}
 
 	// /health is a liveness probe: it answers 200 unconditionally, matching
 	// the bootstrap handler's /health contract (internal/backendapp/
@@ -1411,7 +1415,8 @@ func registerRoutes(p routeParams) {
 			routePath = c.Request.URL.Path
 		}
 		route := webapp.ClassifyRoute(routePath)
-		payload := bootPayload(c.Request.Context(), c.Request, p, route)
+		payload := initialBrowserBoot(c.Request, p, route)
+		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, payload)
 	})
 	if p.webInternalURL == "" {
@@ -1539,7 +1544,7 @@ func newWebDevHandler(p routeParams) (*webapp.DevHandler, error) {
 func webAppHandlerOptions(p routeParams) []webapp.HandlerOption {
 	return []webapp.HandlerOption{
 		webapp.WithPayloadBuilder(func(req *http.Request, route webapp.RouteClassification) webapp.BootPayload {
-			return bootPayload(req.Context(), req, p, route)
+			return initialBrowserBoot(req, p, route)
 		}),
 	}
 }

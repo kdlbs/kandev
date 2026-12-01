@@ -18,6 +18,8 @@ import (
 
 var ErrBrowserCredentialMissing = errors.New("auth: current browser credential is missing")
 
+const browserLeaseRenewalMargin = time.Hour
+
 type BrowserDelivery struct {
 	proof     BrowserBindingProof
 	namespace httpcookie.BrowserNamespace
@@ -35,6 +37,9 @@ type BrowserAdmission struct {
 }
 
 func NewBrowserDelivery(svc *Service, key []byte, origin string) (*BrowserDelivery, error) {
+	if svc.SessionTTL()+browserLeaseRenewalMargin >= store.BrowserLeaseMaxAge {
+		return nil, store.ErrBrowserLeaseRequired
+	}
 	proof, err := NewBrowserBindingProof(key, origin)
 	if err != nil {
 		return nil, err
@@ -91,6 +96,9 @@ func (d *BrowserDelivery) AdmitReadback(r *http.Request, bootstrapSecret string)
 	confirmed, err := d.service.store.ConfirmBrowserLease(r.Context(), owner, lease, now)
 	if err != nil {
 		return BrowserAdmission{}, err
+	}
+	if confirmed.LeaseUntil.Before(now.Add(d.service.SessionTTL() + browserLeaseRenewalMargin)) {
+		return BrowserAdmission{}, store.ErrBrowserLeaseRequired
 	}
 	return d.readAdmission(r.Context(), owner, confirmed, cookies, now)
 }

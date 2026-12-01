@@ -86,6 +86,10 @@ func (s SSOBrowserRoutes) AuthenticateRequests(svc *auth.Service) gin.HandlerFun
 	}
 	cookieName := svc.CanonicalLegacyCookieName(strings.TrimPrefix(s.origin, "https://"))
 	return func(c *gin.Context) {
+		if IsBrowserTransportPath(c.Request.URL.Path) && s.IsCanonicalBrowserPOST(c.Request) {
+			c.Next()
+			return
+		}
 		if !s.Match(c.Request) || svc.Mode() == auth.ModeDisabled {
 			ordinary(c)
 			return
@@ -114,10 +118,13 @@ func (s SSOBrowserRoutes) Match(r *http.Request) bool {
 	if s.origin == "" || r.Method != http.MethodGet || r.URL.RawPath != "" || !ssoBrowserPath.MatchString(r.URL.Path) {
 		return false
 	}
-	return s.matchesOrigin(r)
+	return s.MatchesCanonicalOrigin(r)
 }
 
-func (s SSOBrowserRoutes) matchesOrigin(r *http.Request) bool {
+func (s SSOBrowserRoutes) MatchesCanonicalOrigin(r *http.Request) bool {
+	if s.origin == "" {
+		return false
+	}
 	secure, host := r.TLS != nil, r.Host
 	if s.proxy.contains(remoteAddrHost(r.RemoteAddr)) {
 		scheme, schemeSet, ok := singleForwardedValue(r.Header, "X-Forwarded-Proto")

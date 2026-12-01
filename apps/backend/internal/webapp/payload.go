@@ -66,6 +66,7 @@ type RuntimeConfig struct {
 	BootID                            string   `json:"bootId,omitempty"`
 	LSPAutoInstallPreferenceLanguages []string `json:"lspAutoInstallPreferenceLanguages,omitempty"`
 	Debug                             bool     `json:"debug,omitempty"`
+	BrowserReadbackRequired           bool     `json:"browserReadbackRequired,omitempty"`
 	// NonProduction marks a dev or e2e build. Distinct from Debug (which the SPA
 	// uses for verbose logging): this gates QA-only UI such as the pseudo-locale
 	// option, which the e2e harness needs even though it serves a PRODUCTION

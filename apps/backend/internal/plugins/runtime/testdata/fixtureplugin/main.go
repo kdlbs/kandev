@@ -26,6 +26,7 @@ import (
 //     real subprocess transport.
 type fixturePlugin struct {
 	pluginsdk.UnimplementedPlugin
+	auth fixtureAuth
 }
 
 func (p *fixturePlugin) OnEvent(ctx context.Context, e *pluginsdk.Event) error {
@@ -45,6 +46,9 @@ func (p *fixturePlugin) HandleWebhook(ctx context.Context, req *pluginsdk.Webhoo
 	}
 	if req.WebhookKey == "write" {
 		return p.handleWrite(ctx)
+	}
+	if req.WebhookKey == "sso-start" || req.WebhookKey == "sso-callback" {
+		return p.auth.handle(req)
 	}
 	return &pluginsdk.WebhookResponse{Status: 200, Body: req.Body}, nil
 }

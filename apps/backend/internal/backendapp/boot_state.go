@@ -43,7 +43,7 @@ func bootInitialState(
 			identityPtr = &identity
 		}
 		authState := p.authSvc.StateFor(ctx, identityPtr)
-		state["auth"] = authState
+		state[bootAuthKey] = authState
 		if p.authSvc.Mode() != auth.ModeDisabled && identityPtr == nil {
 			return state
 		}

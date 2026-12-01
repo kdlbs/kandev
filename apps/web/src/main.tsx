@@ -2,6 +2,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
 import "@/app/globals.css";
+import { BrowserRecovery } from "@/app/auth/browser-recovery";
 import { SSO_OUTCOME_PATH } from "@/app/auth/sso-outcome";
 import { setOnUnauthorized } from "@/lib/api/client";
 import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
@@ -14,8 +15,9 @@ import { resolveInitialLocale } from "@/lib/i18n/boot";
 import { shouldInstallBrowserDemo } from "@/lib/browser-demo/mode";
 import { AppShell } from "./app-shell";
 import { AuthGatedScreen, useAuthGateDecision } from "./auth-gate";
-import { loadBootPayload } from "./boot-payload";
+import { loadBootPayload, readBootPayload } from "./boot-payload";
 import type { BootPayload } from "./boot-payload";
+import { BrowserReadbackError } from "./browser-readback";
 import { RootErrorBoundary, RouteErrorBoundary } from "./app-error-boundary";
 import { SpaRoutes } from "./spa-routes";
 import { installVitePreloadRecovery } from "./vite-preload-recovery";
@@ -121,7 +123,12 @@ void demoReady
       </StrictMode>,
     );
   })
-  .catch((error: unknown) => {
+  .catch(async (error: unknown) => {
+    if (error instanceof BrowserReadbackError) {
+      await preloadLocale(resolveInitialLocale(readBootPayload()));
+      createRoot(root).render(<BrowserRecovery isolationRequired={error.isolationRequired} />);
+      return;
+    }
     console.error("Application boot failed", error);
     createRoot(root).render(<p role="alert">{i18n.t("common:failedToLoadRoute")}</p>);
   });
