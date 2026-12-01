@@ -562,10 +562,11 @@ Tasks 02 through 06.
 
 ## Results
 
-The release tooling commit is `382dc055607d07719547047a2e72b1a430287bcc`.
-It adds the signed preflight and Stable-host verifiers, pinned Actions
-role checks, a SQLite release operation journal and promotion driver, a
-journal-backed Pages resolver and publisher, and exact immutable registry
+The release tooling is in `382dc055607d07719547047a2e72b1a430287bcc` and
+`902a097132d72d40b1f2d5d5f178238ad4efab44`. It adds the signed preflight
+and Stable-host verifiers, pinned Actions role checks, a SQLite release
+operation journal and HTTP promotion broker, a journal-backed Pages
+resolver and publisher, and exact immutable registry
 pin verification. The legacy workflow gains a manual denial-only job
 without build, upload, Pages write, or OIDC permission. The ordinary
 legacy publisher and registry allowlist remain in use.
@@ -575,7 +576,7 @@ legacy publisher and registry allowlist remain in use.
   `node scripts/validate-public-docs.mjs` (56 pages), and
   `git diff --check -- docs` passed.
 - `node --test plugin-registry/*.test.mjs` passed 66 tests. Together with
-  the focused host release checks, 82 tests passed, zero skips. They used
+  the focused host release checks, 84 tests passed, zero skips. They used
   disposable SQLite journals and controlled provider responses. They do
   not prove GitHub mutation, exact correlation, environment denial,
   authority fencing, or immutability.

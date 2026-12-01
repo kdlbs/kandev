@@ -251,7 +251,7 @@ desktop and phone scenarios and named PostgreSQL evidence gates.
 
 Tasks 06 and 07 remain open. The standalone adapter and promotion client are
 available in the separate local repository and bundle listed in Task 06.
-Task 07's 82 registry and release tests and both stamped-host Playwright
+Task 07's 84 registry and release tests and both stamped-host Playwright
 scenarios passed locally. The hosts in that rehearsal are locally stamped
 builds, not the published Stable release pair. Read Task 07 for the exact
 external cutover and qualification gates and what the local tests prove.
@@ -280,14 +280,22 @@ and scoped acceptance checks are distinct from the final suite.
 
 The final `/dev/sdd` checkout first lacked generated release-note and
 changelog JSON. After `pnpm run prebuild` in `apps/web`, `make fmt` exited 0
-and `make typecheck test lint` passed typecheck and entered backend tests.
-The backend run logged failures and the `internal/backendapp` 10-minute
-test timeout. The disposable PostgreSQL service had stopped; restarted
-it before re-running the affected SSO gates. The focused real launcher
-test passed both engines, and the full auth and plugins package check
-passed with all nine named PostgreSQL cases passing, zero skips.
+and `make typecheck test lint` passed typecheck but exited 2 in
+`test-backend`; the chained lint target was not reached. The backend run
+logged PostgreSQL connection failures, failures outside the SSO suites, and
+10-minute timeouts in `internal/backendapp` and
+`internal/task/repository/sqlite`. The disposable PostgreSQL service had
+stopped; it was restarted before re-running the affected SSO gates.
+The focused real launcher test passed both engines, and the full auth
+and plugins package check passed all nine named PostgreSQL cases with
+zero skips.
 The separate standalone `make lint` exited 2 before analysis because
-the system-wide `golangci-lint` lock was held.
+the system-wide `golangci-lint` lock was held. A serial-runner retry and
+the independent full web unit test both timed out after 1,200 seconds.
+Separate `lint-web`, `lint-harness`, `lint-specs`, and `lint-architecture`
+checks each exited 0.
+The standalone CLI suite passed all five tests; the independent
+`test-scripts` run timed out at 230 seconds.
 
 GitHub did not resolve `kdlbs/kandev-plugin-oidc` to the current identity.
 The standalone local checkout and exact adapter commit are listed in Task 06.
