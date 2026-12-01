@@ -382,6 +382,11 @@ func pluginInstanceStateSchema(s testconformance.ScenarioContext) error {
 }
 
 func pluginCommandReceiptsSchema(s testconformance.ScenarioContext) error {
+	// The command store now owns the task-linked source-issue association.
+	// PostgreSQL rejects the foreign key unless the task schema exists first.
+	if _, err := taskFactory(s); err != nil {
+		return fmt.Errorf("plugin command receipts task schema: %w", err)
+	}
 	if _, err := pluginstate.NewCommandStore(pluginPool(s)); err != nil {
 		return fmt.Errorf("plugin command receipts schema: %w", err)
 	}
