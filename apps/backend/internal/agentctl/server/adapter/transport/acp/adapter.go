@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.opentelemetry.io/otel/attribute"
@@ -75,7 +76,7 @@ const acpNotifQueueDefault = 131072
 // SDK's inbound queue and the adapter's hand-off queue. Count limits alone let
 // one cumulative tool_output tree reach many GiB; at this bound the SDK
 // receive loop stops reading so the provider's pipe applies backpressure.
-const acpNotifQueueBytes int64 = shared.ACPNotificationByteBudget
+const acpNotifQueueBytes int64 = deliverylimits.ACPNotificationQueueBytes
 
 // notificationPauseWarnInterval rate-limits the operator warning emitted while
 // the hand-off queue waits for its byte budget.
@@ -250,6 +251,9 @@ type Adapter struct {
 	notifBudgetBytes int64
 	// notifPauseWarnAt rate-limits the paused-reader warning. Guarded by mu.
 	notifPauseWarnAt time.Time
+	// onNotificationBytePause is a test hook that runs on the notification
+	// goroutine when admission must wait for the byte budget. Nil in production.
+	onNotificationBytePause func()
 
 	// Permission handler
 	permissionHandler PermissionHandler

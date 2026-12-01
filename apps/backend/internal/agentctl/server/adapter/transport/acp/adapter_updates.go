@@ -111,6 +111,9 @@ func (a *Adapter) releaseNotificationBytes(weight int64) {
 // warning tells an operator that provider output exceeded what preparation
 // could keep up with.
 func (a *Adapter) warnNotificationBytePause() {
+	if hook := a.onNotificationBytePause; hook != nil {
+		hook()
+	}
 	a.mu.Lock()
 	now := time.Now()
 	if !a.notifPauseWarnAt.IsZero() && now.Sub(a.notifPauseWarnAt) < notificationPauseWarnInterval {

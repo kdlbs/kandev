@@ -11,14 +11,6 @@ import (
 // DefaultPermissionTimeout is the default timeout for permission requests (5 minutes).
 const DefaultPermissionTimeout = 5 * time.Minute
 
-// ACPNotificationByteBudget bounds the encoded provider notification bytes held
-// per agent connection before tool-report preparation. The ACP transports apply
-// it to the SDK receive queue and, where the adapter has its own hand-off
-// queue, to that queue too. At the bound the SDK stops reading so the provider's
-// pipe applies backpressure instead of the heap absorbing cumulative output.
-// Count limits remain independent; one oversized notification is admitted alone.
-const ACPNotificationByteBudget int64 = 32 << 20
-
 // Config holds configuration for creating transport adapters.
 // This is passed to transport adapters by the factory.
 type Config struct {

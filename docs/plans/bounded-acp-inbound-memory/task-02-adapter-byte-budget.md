@@ -15,7 +15,7 @@ acceptance_criteria:
   - AC-PLATFORM-DURABLE-AGENT-DELIVERY-004.5
 system_design:
   - ../../specs/platform/system-design/bounded-tool-delivery.md
-  - ../../specs/platform/system-design/delivery-stream-storage.md
+  - ../../specs/platform/system-design/durable-agent-delivery.md
 ---
 
 # Task 02: Byte-bounded ACP adapter hand-off and SDK bump
@@ -94,16 +94,18 @@ Completed on 2026-12-01.
   `Client.SessionUpdate` reads `acp.InboundMessageBytes(ctx)`.
   `acp_executor.go` and the ordering tests ignore the size.
 - The ACP adapter acquires `min(size, budget)` from
-  `semaphore.NewWeighted(shared.ACPNotificationByteBudget)` before channel
+  `semaphore.NewWeighted(deliverylimits.ACPNotificationQueueBytes)` before channel
   admission and releases it after `handleACPUpdate` on every worker path.
   `Initialize` passes the same budget to
   `acp.WithMaxQueuedNotificationBytes`. `acpv2` passes it to its SDK connection.
+  The shared value lives in `types/deliverylimits` so the inference and probe
+  connections in `server/utility` use it too.
 - A failed `TryAcquire` logs `ACP notification byte budget reached; pausing
   provider read` with the session ID and budget, rate-limited to once a minute
   per adapter.
-- Audit: no agent request is issued from `handleACPUpdate` or its callees. The
-  only `acpConn` RPCs in the package are `Initialize` and `Authenticate`, which
-  run on control paths before or outside the update worker.
+- Audit: no agent request is issued from `handleACPUpdate` or its callees.
+  `Initialize`, `Authenticate`, and `Prompt` run on control paths outside the
+  update worker, so a paused reader cannot deadlock them.
 - `go test -trimpath -race -count=1` passed for `server/acp`,
   `transport/acp`, `transport/acpv2`, and `server/utility`.
 - `go test -trimpath -count=1 ./internal/agentctl/...` passed in full.
@@ -122,3 +124,17 @@ Completed on 2026-12-01.
   `(notification, encodedBytes)`; the context parameter was unused. The
   `enqueueACPUpdate` comment now states the admission-and-release invariant
   instead of arguing the worker drains in microseconds.
+
+### Review follow-ups
+
+- The byte budget constant moved to `types/deliverylimits` as
+  `ACPNotificationQueueBytes`, so the inference and probe connections in
+  `server/utility` apply the same SDK bound as session adapters.
+- The regression tests synchronize on explicit channels: completed peer writes
+  feed a progress channel, and an adapter test hook signals the exact moment
+  admission waits for budget. Neither test polls shared state.
+- Documentation states the bound per queue (32 MiB each, about 64 MiB per
+  connection before decoding) instead of a single per-connection ceiling.
+- The plan links `REQ-PLATFORM-DURABLE-AGENT-DELIVERY-004` to its owning
+  `durable-agent-delivery.md` design, and the audit note names `Prompt` among
+  the control-path RPCs.

@@ -100,16 +100,16 @@ Typed collections also use explicit bounded traversal. String copies preserve UT
 
 ## Pre-preparation flow control
 
-Preparation runs on the adapter worker, after two count-only queues.
+Preparation runs on the adapter worker, after two queues that bound both count and encoded bytes.
 The SDK receive loop queues up to 131,072 raw notifications, and each line may reach 64 MiB.
-`enqueueACPUpdate` then queues up to 4,096 decoded `SessionNotification` values.
+`enqueueACPUpdate` then queues up to 4,096 decoded `SessionNotification` values under the same byte measure.
 When the worker or its consumer falls behind, large cumulative `rawOutput` trees accumulate there.
 Issue #5597 measured 15.9 GiB of sampled live heap under `SessionToolCallUpdate.UnmarshalJSON`.
 
 Bound both queues by encoded bytes and apply backpressure to the provider pipe.
 The forked SDK gains `WithMaxQueuedNotificationBytes`.
 `receive` charges `len(params)` before queueing a notification.
-It waits while the queue is non-empty and the charge would exceed the budget.
+It waits while earlier notifications are still charged and the new charge would exceed the budget.
 `processNotifications` releases the charge after `handleInbound` returns.
 The receive loop stops reading at the bound; the count-overflow fail-fast path remains unchanged.
 A paused receiver resumes when its handler drains the queue.

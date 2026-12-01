@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -76,22 +75,38 @@ func drainAdapterUpdates(a *Adapter) {
 	}
 }
 
-func waitForCondition(t *testing.T, timeout time.Duration, what string, condition func() bool) {
+// awaitCompletedWrites consumes completed peer writes until they cover want
+// bytes. The writer reports every finished Write on the channel, so the test
+// never polls shared state.
+func awaitCompletedWrites(t *testing.T, written <-chan int, wrote int, want int) int {
 	t.Helper()
 
-	deadline := time.Now().Add(timeout)
-	for !condition() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timeout waiting for %s", what)
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for wrote < want {
+		select {
+		case n := <-written:
+			wrote += n
+		case <-timer.C:
+			t.Fatalf("peer wrote %d bytes, want at least %d", wrote, want)
 		}
-		time.Sleep(time.Millisecond)
 	}
+	return wrote
 }
 
-func notifPauseWarned(a *Adapter) bool {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return !a.notifPauseWarnAt.IsZero()
+// drainCompletedWrites folds already-completed writes into wrote without
+// blocking.
+func drainCompletedWrites(written <-chan int, wrote int) int {
+drain:
+	for {
+		select {
+		case n := <-written:
+			wrote += n
+		default:
+			break drain
+		}
+	}
+	return wrote
 }
 
 // TestACPInboundMemoryBoundedWhileConsumerStalled fails before the byte bounds:
@@ -140,37 +155,38 @@ func TestACPInboundMemoryBoundedWhileConsumerStalled(t *testing.T) {
 	}
 	drainAdapterUpdates(a)
 
-	var wrote atomic.Int64
+	written := make(chan int, len(lines))
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
 		for _, line := range lines {
 			n, err := agentToClientWriter.Write(line)
-			wrote.Add(int64(n))
 			if err != nil {
 				return
 			}
+			written <- n
 		}
 	}()
 
-	waitForCondition(t, 5*time.Second, "peer writes to reach the byte budget", func() bool {
-		return wrote.Load() >= inboundMemoryBudget
-	})
+	wrote := awaitCompletedWrites(t, written, 0, int(inboundMemoryBudget))
 
 	// The consumer is stalled, so the peer cannot finish the burst: the SDK
-	// reader and the adapter hand-off both stop at their budget.
+	// reader and the adapter hand-off both stop at their budget. This bounded
+	// window proves absence of progress; the assertion below is an upper bound,
+	// so slow scheduling can never turn it into a false failure.
 	select {
 	case <-writeDone:
 		t.Fatalf("peer wrote all %d bytes while updatesCh had no reader", totalBytes)
 	case <-time.After(100 * time.Millisecond):
 	}
-	if got := wrote.Load(); got > pauseBound {
+	wrote = drainCompletedWrites(written, wrote)
+	if wrote > int(pauseBound) {
 		t.Fatalf("peer wrote %d bytes while the consumer was stalled, want at most %d "+
 			"(two %d-byte budgets + %d lines of %d bytes)",
-			got, pauseBound, inboundMemoryBudget, inboundMemoryHeldLines, maxLineBytes)
+			wrote, pauseBound, inboundMemoryBudget, inboundMemoryHeldLines, maxLineBytes)
 	}
-	if got := wrote.Load(); got >= int64(totalBytes) {
-		t.Fatalf("peer wrote %d of %d bytes while the consumer was stalled", got, totalBytes)
+	if wrote >= totalBytes {
+		t.Fatalf("peer wrote %d of %d bytes while the consumer was stalled", wrote, totalBytes)
 	}
 
 	delivered := make([]string, 0, inboundMemoryTotal)
@@ -231,27 +247,26 @@ func TestEnqueueACPUpdateReleasedOnClose(t *testing.T) {
 		},
 	}
 
-	firstDone := make(chan struct{})
-	go func() {
-		defer close(firstDone)
-		a.enqueueACPUpdate(stalling, int(inboundMemoryBudget))
-	}()
-	waitForCondition(t, 5*time.Second, "the first enqueue to charge the budget", func() bool {
-		if a.notifBytes.TryAcquire(1) {
-			a.notifBytes.Release(1)
-			return false
-		}
-		return true
-	})
+	// The hook signals the exact moment admission waits for budget, so the test
+	// never polls adapter state.
+	paused := make(chan struct{})
+	a.onNotificationBytePause = func() { close(paused) }
+
+	// This call charges the whole budget and returns after queueing; the worker
+	// holds the charge while it is stalled in sendUpdate.
+	a.enqueueACPUpdate(stalling, int(inboundMemoryBudget))
 
 	secondDone := make(chan struct{})
 	go func() {
 		defer close(secondDone)
 		a.enqueueACPUpdate(stalling, int(inboundMemoryBudget))
 	}()
-	waitForCondition(t, 5*time.Second, "the second enqueue to wait for the budget", func() bool {
-		return notifPauseWarned(a)
-	})
+
+	select {
+	case <-paused:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second enqueue did not wait for the byte budget")
+	}
 
 	closeDone := make(chan struct{})
 	go func() {
@@ -263,11 +278,6 @@ func TestEnqueueACPUpdateReleasedOnClose(t *testing.T) {
 	case <-closeDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close did not return while an enqueue was paused on the byte budget")
-	}
-	select {
-	case <-firstDone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the charging enqueue did not return after Close")
 	}
 	select {
 	case <-secondDone:

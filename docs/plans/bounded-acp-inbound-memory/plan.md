@@ -6,7 +6,7 @@ requirements:
   - REQ-PLATFORM-DURABLE-AGENT-DELIVERY-004
 system_design:
   - ../../specs/platform/system-design/bounded-tool-delivery.md
-  - ../../specs/platform/system-design/delivery-stream-storage.md
+  - ../../specs/platform/system-design/durable-agent-delivery.md
 legacy_specs: []
 ---
 
@@ -75,8 +75,9 @@ Sequential. No UI change, so no ASCII preview or E2E test.
 
 ## Tests
 
-- SDK: `TestConnectionPausesReceiveAtNotificationByteBudget` and `TestConnectionByteBudgetAdmitsOversizedAlone`
-  and `TestConnectionByteBudgetWaiterReleasedOnClose`, plus an `InboundMessageBytes` test.
+- SDK: `TestConnectionPausesReceiveAtNotificationByteBudget` and `TestConnectionByteBudgetAdmitsOversizedAlone`,
+  plus an `InboundMessageBytes` test. `TestConnectionByteBudgetWaiterReleasedOnClose` proves drain-then-EOF only:
+  the SDK `Connection` has no external close, so release of a paused reader comes from handler progress.
 - Kandev: `TestACPInboundMemoryBoundedWhileConsumerStalled` fails before the fix: the peer completes all writes
   while `updatesCh` has no reader. After the fix, peer writes block near the combined budget, and draining delivers every update in order.
 
