@@ -303,5 +303,6 @@
   "cloneSourceMissing": "源工作區已不可用。",
   "cloneConfigurationUnsupported": "此工作區包含無法複製的受管理設定、不可用的預設設定或工作流程引用。",
   "cloneFailed": "無法複製工作區，請重試。",
-  "workspaceActionsNamed": "{{name}}的操作"
+  "workspaceActionsNamed": "{{name}}的操作",
+  "sharedSecretScope": "共用"
 }

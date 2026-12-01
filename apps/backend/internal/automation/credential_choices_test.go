@@ -495,6 +495,9 @@ func credentialChoiceService(t *testing.T) (*Service, *Automation) {
 	require.NoError(t, err)
 	svc.SetWorkspaceAuthorizer(func(context.Context, string) error { return nil })
 	svc.SetWorkspaceCredentialOwnerRevisionLookup(testWorkspaceOwnerRevision)
+	svc.SetSharedSecretUseRecorder(func(context.Context, secrets.WorkspaceSecretUse, string, string) error {
+		return nil
+	})
 	a := &Automation{
 		ID: "automation-credential-choice", WorkspaceID: "workspace-1", CreatedByUserID: "creator-1",
 		Name: "credential automation", TaskMode: TaskModeAutomationRun, RepositoryMode: RepositoryModeSelected,
