@@ -30,8 +30,9 @@ type addSourceRequest struct {
 
 // updateSourceRequest is the PATCH body; nil fields are left unchanged.
 type updateSourceRequest struct {
-	Name    *string `json:"name"`
-	Enabled *bool   `json:"enabled"`
+	Name     *string `json:"name"`
+	Enabled  *bool   `json:"enabled"`
+	Revision string  `json:"revision"`
 }
 
 // mkt returns the attached marketplace service, writing a 503 and returning
@@ -134,7 +135,7 @@ func (c *Controller) updateSource(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
-	rec, err := m.UpdateSource(ctx.Param("sid"), req.Name, req.Enabled)
+	rec, err := m.UpdateSource(ctx.Param("sid"), req.Name, req.Enabled, req.Revision)
 	if err != nil {
 		c.writeSourceError(ctx, err)
 		return
@@ -160,7 +161,7 @@ func (c *Controller) writeSourceError(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, marketplace.ErrSourceNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, marketplace.ErrBuiltinImmutable):
+	case errors.Is(err, marketplace.ErrBuiltinImmutable), errors.Is(err, marketplace.ErrSourceRevision):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	default:
 		c.log.Warn("marketplace source error", zap.Error(err))

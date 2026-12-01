@@ -75,11 +75,13 @@ export function MarketplaceSourcesDialog({
 function SourceItem({ source, onChanged }: { source: MarketplaceSource; onChanged: () => void }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const [approval, setApproval] = useState<{ url: string; revision: string } | null>(null);
 
-  const toggle = async (enabled: boolean) => {
+  const toggle = async (enabled: boolean, revision?: string) => {
     setBusy(true);
     try {
-      await updateMarketplaceSource(source.id, { enabled });
+      await updateMarketplaceSource(source.id, revision ? { enabled, revision } : { enabled });
+      setApproval(null);
       onChanged();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("plugins:failedToUpdateSource"));
@@ -103,38 +105,93 @@ function SourceItem({ source, onChanged }: { source: MarketplaceSource; onChange
   return (
     <div
       data-testid={`marketplace-source-${source.id}`}
-      className="flex items-center justify-between gap-2 rounded-md border border-border/60 p-3"
+      className="grid gap-3 rounded-md border border-border/60 p-3"
     >
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium truncate">{source.name}</span>
-          {source.builtin && (
-            <Badge variant="outline" className="text-[10px]">
-              {t("plugins:sourceOfficial")}
-            </Badge>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium truncate">{source.name}</span>
+            {source.builtin && (
+              <Badge variant="outline" className="text-[10px]">
+                {t("plugins:sourceOfficial")}
+              </Badge>
+            )}
+            {source.healthy === false && (
+              <Badge variant="destructive" className="text-[10px]">
+                {t("plugins:sourceUnreachable")}
+              </Badge>
+            )}
+          </div>
+          <span className="text-xs text-muted-foreground truncate block">{source.url}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {source.approval_required ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || !source.revision}
+              onClick={() => {
+                if (source.revision) setApproval({ url: source.url, revision: source.revision });
+              }}
+            >
+              {t("plugins:marketplaceReviewSourceApproval")}
+            </Button>
+          ) : (
+            <Switch
+              checked={source.enabled}
+              disabled={busy}
+              onCheckedChange={(enabled) => void toggle(enabled)}
+            />
           )}
-          {source.healthy === false && (
-            <Badge variant="destructive" className="text-[10px]">
-              {t("plugins:sourceUnreachable")}
-            </Badge>
+          {!source.builtin && (
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={busy}
+              onClick={remove}
+              className={controlSizingClassName("icon", "cursor-pointer")}
+              aria-label={t("plugins:removeSource", { name: source.name })}
+            >
+              <IconTrash className="h-4 w-4" />
+            </Button>
           )}
         </div>
-        <span className="text-xs text-muted-foreground truncate block">{source.url}</span>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <Switch checked={source.enabled} disabled={busy} onCheckedChange={toggle} />
-        {!source.builtin && (
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={busy}
-            onClick={remove}
-            className={controlSizingClassName("icon", "cursor-pointer")}
-            aria-label={t("plugins:removeSource", { name: source.name })}
-          >
-            <IconTrash className="h-4 w-4" />
-          </Button>
-        )}
+      {approval && (
+        <SourceApprovalDetails
+          url={approval.url}
+          busy={busy}
+          onCancel={() => setApproval(null)}
+          onConfirm={() => void toggle(true, approval.revision)}
+        />
+      )}
+    </div>
+  );
+}
+
+function SourceApprovalDetails({
+  url,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  url: string;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid min-w-0 gap-2 rounded-md border p-3">
+      <p className="text-sm">{t("plugins:marketplaceSourceApprovalWarning")}</p>
+      <code className="break-all text-xs">{url}</code>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" disabled={busy} onClick={onConfirm}>
+          {t("plugins:marketplaceApproveSource")}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+          {t("common:cancel")}
+        </Button>
       </div>
     </div>
   );

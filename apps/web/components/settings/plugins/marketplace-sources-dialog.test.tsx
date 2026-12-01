@@ -58,6 +58,22 @@ describe("MarketplaceSourcesDialog", () => {
     );
   });
 
+  it("requires review of the exact source revision before enabling fetches", async () => {
+    const paused = source({ enabled: false, approval_required: true, revision: "source-r1" });
+    renderDialog([paused]);
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review approval" }));
+    expect(marketplaceApi.updateMarketplaceSource).not.toHaveBeenCalled();
+    expect(screen.getAllByText(paused.url, { exact: true })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Approve source" }));
+    await waitFor(() =>
+      expect(marketplaceApi.updateMarketplaceSource).toHaveBeenCalledWith(paused.id, {
+        enabled: true,
+        revision: "source-r1",
+      }),
+    );
+  });
+
   it("exposes one scroll body with the add form and touch-sized row actions outside it", () => {
     renderDialog([
       source({ id: "official", name: "Official", builtin: true }),

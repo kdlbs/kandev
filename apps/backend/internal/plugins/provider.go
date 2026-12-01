@@ -222,6 +222,9 @@ func seedMarketplace(svc *Service, sourceStore *marketplace.SourceStore, storeEr
 	if sourceStore == nil {
 		return
 	}
+	if svc.authEnabled && svc.organizationsEnabled {
+		sourceStore.RequireRevisionApproval()
+	}
 	officialURL := marketplace.OfficialSourceURL
 	if override := os.Getenv(marketplaceURLEnv); override != "" {
 		officialURL = override

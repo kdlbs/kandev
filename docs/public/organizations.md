@@ -29,6 +29,15 @@ KANDEV_FEATURES_AUTH=true
 KANDEV_FEATURES_MULTI_TENANCY=true
 ```
 
+The saved authentication and organization flags must also be valid without
+environment pins. If startup reports an unverified legacy override, explicitly
+set **both** environment variables to the intended values for one startup.
+Kandev saves the confirmed pair together. Remove either pin only when the
+resulting settings are still valid.
+
+After organizations are on, only an instance operator can change either flag.
+An organization administrator cannot change these instance-wide settings.
+
 On the first boot with the flag on, Kandev migrates itself:
 
 - A single **default organization** is created.
@@ -42,10 +51,16 @@ Nothing becomes visible to anyone new. The migration is idempotent, so a second 
 
 | Tier | Manages | Can read your workspaces? |
 |---|---|---|
-| **Instance operator** | Organization lifecycle and first administrators | **No** |
+| **Instance operator** | Organization lifecycle, first administrators, native plugin lifecycle and update sources | **No** |
 | **Organization admin** | Users, invites, settings and shared configuration; current user and system routes have install-wide gaps | Only what team access already grants them |
 
-The operator tier is an *administration* tier, not a visibility one. An operator creates, suspends and deletes organizations. The operator bit by itself grants no permission inside an organization; access to the operator's own workspaces comes from that account's organization and team membership, exactly like everyone else. Install-wide backup, database, storage, and feature-toggle operations are not yet restricted to this tier; org admins currently retain them.
+The operator tier is an *administration* tier, not a visibility one. An operator creates, suspends and deletes organizations. The operator bit by itself grants no permission inside an organization; access to the operator's own workspaces comes from that account's organization and team membership, exactly like everyone else. Install-wide backup, database, storage, and most feature toggles are not restricted to this tier yet.
+
+With organizations enabled, only the instance operator may install, configure,
+or enable native plugins and admit marketplace sources. Existing marketplace
+sources stay paused until the operator reviews the exact address and approves
+it in **Settings > Plugins > Browse > Sources**. Pausing a source or changing
+its address invalidates that approval.
 
 ## Managing organizations
 
@@ -107,7 +122,7 @@ Gary is an administrator of Globex on the **same server**. In workspace and task
 
 These are real and worth knowing before you put two untrusting groups on one server.
 
-- **Do not use one instance as a hard boundary between untrusted tenants yet.** The org-admin Users API currently lists accounts across organizations and accepts cross-org role or status changes. Install-wide backup, database, storage, and runtime-feature mutations also use the org-admin settings scope rather than the instance-operator tier, so an org admin can affect other tenants or download a backup containing their data.
+- **Do not use one instance as a hard boundary between untrusted tenants yet.** The org-admin Users API currently lists accounts across organizations, although it rejects cross-organization role and status changes. Install-wide backup, database, storage, and most runtime-feature mutations still use the org-admin settings scope, so an org admin can affect other tenants or download a backup containing their data.
 - **Ordinary WebSocket notification fan-out is not fail-closed.** Workspace-aware delivery normally narrows recipients by reach, but its regular path falls back to global delivery if reach and owner resolution both fail. Selected sensitive notifications use a fail-closed path; the general notification stream does not yet provide a hard tenant boundary. See [WebSocket API](websocket-api.md#emitted-notifications-and-recipients).
 - **Secrets are scoped per organization, but not encrypted per organization.**
   Reads are org-scoped, so one organization cannot fetch another's secret

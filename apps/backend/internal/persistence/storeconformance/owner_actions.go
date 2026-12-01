@@ -2189,7 +2189,7 @@ func marketplaceAction() apiAction {
 		if err != nil {
 			return err
 		}
-		_, err = store.(*marketplace.SourceStore).Update(id, nil, boolPointer(false))
+		_, err = store.(*marketplace.SourceStore).Update(id, nil, boolPointer(false), "")
 		return err
 	}
 	action.delete = func(s testconformance.ScenarioContext, id string) error {
@@ -2204,7 +2204,7 @@ func marketplaceAction() apiAction {
 		if err != nil {
 			return nil, err
 		}
-		value, err := store.(*marketplace.SourceStore).Update(id, nil, boolPointer(enabled))
+		value, err := store.(*marketplace.SourceStore).Update(id, nil, boolPointer(enabled), "")
 		return value, err
 	}
 	action.readBoolean = func(record any) (bool, bool) {

@@ -109,13 +109,15 @@ type CatalogEntry struct {
 // every catalog response so the UI can flag a degraded (unreachable/malformed)
 // source without failing the whole catalog.
 type SourceStatus struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	URL     string `json:"url"`
-	Enabled bool   `json:"enabled"`
-	Builtin bool   `json:"builtin"`
-	Healthy bool   `json:"healthy"`
-	Error   string `json:"error,omitempty"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	URL              string `json:"url"`
+	Enabled          bool   `json:"enabled"`
+	Builtin          bool   `json:"builtin"`
+	Healthy          bool   `json:"healthy"`
+	Error            string `json:"error,omitempty"`
+	Revision         string `json:"revision"`
+	ApprovalRequired bool   `json:"approval_required,omitempty"`
 }
 
 // CatalogResult is the merged, deduped catalog across all enabled sources.
@@ -135,13 +137,15 @@ type InstalledPlugin struct {
 
 // SourceRecord is a configured marketplace source (SQLite row).
 type SourceRecord struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	URL       string    `json:"url"`
-	Enabled   bool      `json:"enabled"`
-	Builtin   bool      `json:"builtin"`
-	CreatedAt time.Time `json:"created_at"`
-	Revision  string    `json:"-"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	URL              string    `json:"url"`
+	Enabled          bool      `json:"enabled"`
+	Builtin          bool      `json:"builtin"`
+	CreatedAt        time.Time `json:"created_at"`
+	Revision         string    `json:"revision"`
+	ApprovalRequired bool      `json:"approval_required,omitempty"`
+	approvedRevision string
 }
 
 // Query is the filter/sort applied to a merged catalog by the HTTP handler.

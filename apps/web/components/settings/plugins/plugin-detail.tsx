@@ -13,7 +13,7 @@ import Link from "@/components/routing/app-link";
 import { useRouter } from "@/lib/routing/client-router";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
-import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useInstancePluginAuthority } from "@/hooks/domains/plugins/use-instance-plugin-authority";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { PluginConfigForm } from "./plugin-config-form";
@@ -41,7 +41,7 @@ const PLUGINS_SETTINGS_HREF = "/settings/plugins";
  * GetConfig RPC.
  */
 export function PluginDetail({ pluginId }: { pluginId: string }) {
-  const canManage = useIsAdmin();
+  const canManage = useInstancePluginAuthority();
   const { items, loaded } = usePlugins();
   const router = useRouter();
   const { isFinePointer } = useResponsiveBreakpoint();

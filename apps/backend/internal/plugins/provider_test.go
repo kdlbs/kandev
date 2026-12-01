@@ -2,15 +2,20 @@ package plugins
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/plugins/marketplace"
 	"github.com/kandev/kandev/internal/plugins/store"
 )
 
@@ -232,4 +237,45 @@ func TestProvideWithStoreErrorsKeepsRequiredStoreResultsIndependent(t *testing.T
 			t.Errorf("%s error = nil, want independent database-pool error", id)
 		}
 	}
+}
+
+func TestSSOMarketplacePausesUnapprovedSourcesBeforeServing(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write([]byte(`{"schema_version":1,"source":{"name":"Fixture","url":""},"plugins":[]}`))
+	}))
+	defer server.Close()
+	t.Setenv(marketplaceURLEnv, server.URL)
+	db := newTestPool(t)
+	cfg := &config.Config{HomeDir: t.TempDir()}
+	initial, closeInitial, err := Provide(cfg, db, newFakeSecretRevealer(), nil, testLogger(t))
+	require.NoError(t, err)
+	source, err := initial.Marketplace().AddSource("Legacy", server.URL+"/legacy")
+	require.NoError(t, err)
+	require.NoError(t, closeInitial())
+
+	cfg.Features.Auth, cfg.Features.MultiTenancy = true, true
+	secured, closeSecured, err := Provide(cfg, db, newFakeSecretRevealer(), nil, testLogger(t))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, closeSecured()) }()
+	catalog, err := secured.Marketplace().Catalog(t.Context(), nil)
+	require.NoError(t, err)
+	require.Len(t, catalog.Sources, 2)
+	var revision string
+	for _, status := range catalog.Sources {
+		require.False(t, status.Enabled, "unapproved source %s is still enabled", status.Name)
+		if status.ID == source.ID {
+			revision = status.Revision
+		}
+	}
+	require.Zero(t, requests.Load())
+	_, err = secured.Marketplace().UpdateSource(source.ID, nil, bptr(true), "stale")
+	require.ErrorIs(t, err, marketplace.ErrSourceRevision)
+	require.NotEmpty(t, revision)
+	_, err = secured.Marketplace().UpdateSource(source.ID, nil, bptr(true), revision)
+	require.NoError(t, err)
+	_, err = secured.Marketplace().Catalog(t.Context(), nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, requests.Load())
 }

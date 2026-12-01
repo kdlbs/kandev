@@ -9,7 +9,7 @@ import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { useAppStore } from "@/components/state-provider";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useInstancePluginAuthority } from "@/hooks/domains/plugins/use-instance-plugin-authority";
 import { useMarketplace } from "@/hooks/domains/plugins/use-marketplace";
 import type { CatalogQuery } from "@/lib/api/domains/marketplace-api";
 import type { MarketplaceCatalog, MarketplaceEntry } from "@/lib/types/plugins";
@@ -39,7 +39,7 @@ export function CanvasMarketplace() {
   const { t } = useTranslation();
   const workspaces = useAppStore((state) => state.workspaces.items);
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
-  const canManageSources = useIsAdmin();
+  const canManageSources = useInstancePluginAuthority();
   const [workspaceId, setWorkspaceId] = useState(activeWorkspaceId ?? workspaces[0]?.id ?? "");
   const [text, setText] = useState("");
   const [category, setCategory] = useState(ALL_CATEGORIES);

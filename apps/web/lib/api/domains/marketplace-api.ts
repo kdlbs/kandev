@@ -70,7 +70,7 @@ export async function addMarketplaceSource(
 // (PATCH /api/plugins/marketplace/sources/:id).
 export async function updateMarketplaceSource(
   id: string,
-  patch: { name?: string; enabled?: boolean },
+  patch: { name?: string; enabled?: boolean; revision?: string },
   options?: ApiRequestOptions,
 ): Promise<MarketplaceSource> {
   return fetchJson<MarketplaceSource>(`${BASE}/sources/${encodeURIComponent(id)}`, {

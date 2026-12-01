@@ -10,6 +10,7 @@ export type AuthUser = {
   display_name: string;
   role: string;
   status: string;
+  is_operator?: boolean;
   created_at?: string;
   updated_at?: string;
 };

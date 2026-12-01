@@ -292,6 +292,8 @@ export interface MarketplaceSource {
   url: string;
   enabled: boolean;
   builtin: boolean;
+  revision?: string;
+  approval_required?: boolean;
   /** Present in catalog responses (SourceStatus); absent from bare SourceRecord. */
   healthy?: boolean;
   error?: string;

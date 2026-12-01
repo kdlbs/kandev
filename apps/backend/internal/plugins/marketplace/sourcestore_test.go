@@ -57,7 +57,7 @@ func TestEnsureBuiltinRepointsURLButKeepsDisabled(t *testing.T) {
 	}
 	sources, _ := s.List()
 	disabled := false
-	if _, err := s.Update(sources[0].ID, nil, &disabled); err != nil {
+	if _, err := s.Update(sources[0].ID, nil, &disabled, ""); err != nil {
 		t.Fatalf("disable builtin: %v", err)
 	}
 	// Re-seed with a new URL (constant changed): url updates, disabled sticks.
@@ -127,7 +127,7 @@ func TestUpdateRenamesAndToggles(t *testing.T) {
 	rec, _ := s.Add("Acme", "https://acme.example/index.json")
 	newName := "Acme Internal"
 	disabled := false
-	updated, err := s.Update(rec.ID, &newName, &disabled)
+	updated, err := s.Update(rec.ID, &newName, &disabled, "")
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}

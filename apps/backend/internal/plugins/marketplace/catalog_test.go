@@ -183,7 +183,7 @@ func TestCatalogSkipsDisabledSource(t *testing.T) {
 	_ = s.store.EnsureBuiltin("Official", official.URL)
 	rec, _ := s.store.Add("Acme", serve(t, indexJSON(entryJSON("beta", "1.0.0", 1))).URL)
 	disabled := false
-	if _, err := s.UpdateSource(rec.ID, nil, &disabled); err != nil {
+	if _, err := s.UpdateSource(rec.ID, nil, &disabled, ""); err != nil {
 		t.Fatal(err)
 	}
 	result, err := s.Catalog(context.Background(), nil)

@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useAutoUpdateSettings } from "@/hooks/domains/plugins/use-auto-update-settings";
-import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useInstancePluginAuthority } from "@/hooks/domains/plugins/use-instance-plugin-authority";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import { usePluginSetupStatus } from "@/hooks/domains/plugins/use-plugin-setup-status";
@@ -32,7 +32,7 @@ import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
  */
 export function PluginsSettings() {
   const { t } = useTranslation();
-  const canManage = useIsAdmin();
+  const canManage = useInstancePluginAuthority();
   const canvasesEnabled = useFeature("canvases");
   const { isFinePointer } = useResponsiveBreakpoint();
   const list = usePlugins();
@@ -63,6 +63,7 @@ export function PluginsSettings() {
       showSaveButton={false}
       contentFrame="none"
     >
+      <PluginManagementNotice canManage={canManage} />
       <Tabs
         defaultValue={
           new URLSearchParams(window.location.search).get("tab") === "browse"
@@ -127,6 +128,17 @@ export function PluginsSettings() {
         />
       )}
     </SettingsPageTemplate>
+  );
+}
+
+function PluginManagementNotice({ canManage }: { canManage: boolean }) {
+  const { t } = useTranslation();
+  const multiTenancy = useFeature("multiTenancy");
+  if (canManage || !multiTenancy) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {t("plugins:managementRequiresInstanceOperator")}
+    </p>
   );
 }
 

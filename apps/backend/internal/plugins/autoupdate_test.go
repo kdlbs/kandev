@@ -346,9 +346,9 @@ func TestSSOAdmissionPublishGuard(t *testing.T) {
 		}{
 			{"PausedAndReapprovedSource", func(t *testing.T, svc *Service) {
 				source := autoUpdateTestSource(t, svc)
-				_, err := svc.Marketplace().UpdateSource(source.ID, nil, bptr(false))
+				_, err := svc.Marketplace().UpdateSource(source.ID, nil, bptr(false), "")
 				require.NoError(t, err)
-				_, err = svc.Marketplace().UpdateSource(source.ID, nil, bptr(true))
+				_, err = svc.Marketplace().UpdateSource(source.ID, nil, bptr(true), "")
 				require.NoError(t, err)
 			}, "1.0.0"},
 			{"ReplacedSource", func(t *testing.T, svc *Service) {

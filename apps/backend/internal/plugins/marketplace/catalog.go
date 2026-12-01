@@ -85,8 +85,8 @@ func (s *Service) AddSource(name, url string) (*SourceRecord, error) {
 }
 
 // UpdateSource renames or enables/disables a source and clears the cache.
-func (s *Service) UpdateSource(id string, name *string, enabled *bool) (*SourceRecord, error) {
-	rec, err := s.store.Update(id, name, enabled)
+func (s *Service) UpdateSource(id string, name *string, enabled *bool, expectedRevision string) (*SourceRecord, error) {
+	rec, err := s.store.Update(id, name, enabled, expectedRevision)
 	if err == nil {
 		s.Refresh()
 	}
@@ -234,12 +234,14 @@ func mergeEntries(doc *IndexDocument, src SourceRecord, installed map[string]str
 
 func statusFor(src SourceRecord) SourceStatus {
 	return SourceStatus{
-		ID:      src.ID,
-		Name:    src.Name,
-		URL:     src.URL,
-		Enabled: src.Enabled,
-		Builtin: src.Builtin,
-		Healthy: true,
+		ID:               src.ID,
+		Name:             src.Name,
+		URL:              src.URL,
+		Enabled:          src.Enabled,
+		Builtin:          src.Builtin,
+		Healthy:          true,
+		Revision:         src.Revision,
+		ApprovalRequired: src.ApprovalRequired,
 	}
 }
 
