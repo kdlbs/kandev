@@ -65,6 +65,15 @@ export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
       ],
     },
     {
+      path: path.join(
+        BACKEND_DIR,
+        "bin",
+        `e2e-sso-fixture${process.platform === "win32" ? ".exe" : ""}`,
+      ),
+      rebuildTarget: "build-e2e-sso-fixture",
+      sourceFiles: [path.join(BACKEND_DIR, "internal/backendapp/sso_e2e_fixture_test.go")],
+    },
+    {
       path: path.join(BACKEND_DIR, ".build", "kandev-plugin-e2e-1.0.0.tar.gz"),
       rebuildTarget: "e2e-plugin-package",
     },

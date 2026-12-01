@@ -20,6 +20,8 @@ function feedbackKey(search: string) {
       return "auth:ssoEmailUnverified";
     case "unavailable":
       return "auth:ssoUnavailable";
+    case "isolated_recovery":
+      return "auth:ssoIsolatedRecovery";
     default:
       return "auth:ssoFailed";
   }

@@ -6,10 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"github.com/kandev/kandev/internal/startup"
@@ -67,24 +65,33 @@ func TestSSOBrowserStorageUnavailable(t *testing.T) {
 		assertSSOBootstrapControls(t, handler)
 	})
 	t.Run("RequiredStores", func(t *testing.T) {
-		tracker, err := requiredstores.NewTracker([]requiredstores.Descriptor{{
-			ID: "auth", OwnerPackage: "internal/auth/store", RequiredTables: []string{"auth_sessions"},
-			Sweep: startup.StepStoresRepositories,
-		}})
-		require.NoError(t, err)
-		require.NoError(t, tracker.RecordSuccess("auth"))
+		tracker := ssoRequiredStoreTracker(t)
 		require.NoError(t, tracker.RecordProbe("auth", errTestPersistence))
-		router := gin.New()
-		routes := authhttpmw.NewSSOBrowserRoutes(testSSOOrigin, []string{"192.0.2.10"})
-		router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil), routes))
-		router.Use(func(c *gin.Context) {
-			t.Error("auth middleware ran while required storage was degraded")
-			c.AbortWithStatus(http.StatusInternalServerError)
-		})
+		f := newSSOCredentialFixture(t, "")
+		router := newApplicationRouter(t, ssoApplicationConfig(), f.svc, requiredstores.NewHealth(tracker, nil, nil))
 		assertSSOBrowserVariants(t, router)
 		assertSSOJSONControls(t, router, `"code":"persistence_unavailable"`)
 	})
 	t.Run("CookieLookup", assertSSOCookieLookupFailure)
+}
+
+func ssoApplicationConfig() *config.Config {
+	cfg := &config.Config{}
+	cfg.Features.Auth = true
+	cfg.Auth.CanonicalOrigin = testSSOOrigin
+	cfg.Server.TrustedProxies = []string{"192.0.2.10"}
+	return cfg
+}
+
+func ssoRequiredStoreTracker(t *testing.T) *requiredstores.Tracker {
+	t.Helper()
+	tracker, err := requiredstores.NewTracker([]requiredstores.Descriptor{{
+		ID: "auth", OwnerPackage: "internal/auth/store", RequiredTables: []string{"auth_sessions"},
+		Sweep: startup.StepStoresRepositories,
+	}})
+	require.NoError(t, err)
+	require.NoError(t, tracker.RecordSuccess("auth"))
+	return tracker
 }
 
 func assertSSOBrowserVariants(t *testing.T, handler http.Handler) {

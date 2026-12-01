@@ -15,11 +15,12 @@ import (
 type SSOOutcome string
 
 const (
-	SSOExpired         SSOOutcome = "expired"
-	SSONotAllowed      SSOOutcome = "not_allowed"
-	SSOEmailUnverified SSOOutcome = "email_unverified"
-	SSOUnavailable     SSOOutcome = "unavailable"
-	SSOFailed          SSOOutcome = "failed"
+	SSOExpired          SSOOutcome = "expired"
+	SSONotAllowed       SSOOutcome = "not_allowed"
+	SSOEmailUnverified  SSOOutcome = "email_unverified"
+	SSOUnavailable      SSOOutcome = "unavailable"
+	SSOFailed           SSOOutcome = "failed"
+	SSOIsolatedRecovery SSOOutcome = "isolated_recovery"
 )
 
 func (o SSOOutcome) Error() string { return string(o) }
@@ -204,6 +205,8 @@ func ssoOutcomeFromError(err error) SSOOutcome {
 		return outcome
 	}
 	switch {
+	case errors.Is(err, store.ErrBrowserSlotLimit):
+		return SSOIsolatedRecovery
 	case errors.Is(err, ErrSSOAttemptExpired), errors.Is(err, store.ErrBrowserPredecessorChanged),
 		errors.Is(err, ErrBrowserBindingProof), errors.Is(err, ErrBrowserCredentialMissing):
 		return SSOExpired

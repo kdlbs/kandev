@@ -17,6 +17,7 @@ import (
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
@@ -101,11 +102,21 @@ func TestSSOClosedBrowserRoutes(t *testing.T) {
 func assertSSOCookieLookupFailure(t *testing.T) {
 	t.Helper()
 	f := newSSOCredentialFixture(t, "")
+	f.router = newApplicationRouter(t, ssoApplicationConfig(), f.svc, requiredstores.NewHealth(ssoRequiredStoreTracker(t), nil, nil))
 	_, err := f.conn.Exec("DROP TABLE auth_sessions")
 	require.NoError(t, err)
 	cookie := ssoTestSession + "=" + f.token
+	routes := authhttpmw.NewSSOBrowserRoutes(testSSOOrigin, []string{"192.0.2.10"})
 	assertSSOBrowserVariants(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Add("Cookie", f.svc.CookieNameForRequest(r)+"="+f.token)
+		cookieRequest := r
+		if r.RemoteAddr != testTrustedPeer {
+			cookieRequest = r.Clone(r.Context())
+			cookieRequest.Header.Del("X-Forwarded-Host")
+		}
+		r.Header.Add("Cookie", f.svc.CookieNameForRequest(cookieRequest)+"="+f.token)
+		if routes.Match(r) {
+			r.Header.Set("Authorization", "Bearer "+f.pat)
+		}
 		f.router.ServeHTTP(w, r)
 	}))
 	t.Run("LinkPOST", func(t *testing.T) {

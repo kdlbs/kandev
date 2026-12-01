@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/auth/store"
 )
 
 func TestSSOFlowFixtureConsumesOnlyCurrentAttempt(t *testing.T) {
@@ -72,12 +75,61 @@ func TestSSOFlowFixtureConsumesOnlyCurrentAttempt(t *testing.T) {
 	require.Equal(t, 1, adapter.callbacks)
 }
 
+func TestSSOFlowFailureDoesNotWriteIdentityOrCredential(t *testing.T) {
+	const origin = "https://kandev.example.test"
+	f := newServiceFixture(t, true)
+	_, _, err := f.svc.Setup(t.Context(), "operator@example.test", "operatorPassword123", "Operator", "", "")
+	require.NoError(t, err)
+	delivery, err := NewBrowserDelivery(f.svc, []byte(strings.Repeat("k", 32)), origin)
+	require.NoError(t, err)
+	secret := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("b", 32)))
+	binding, err := delivery.BeginBinding(httptest.NewRequest(http.MethodPost, origin, nil), secret)
+	require.NoError(t, err)
+	request := httptest.NewRequest(http.MethodGet, origin, nil)
+	request.AddCookie(binding)
+	_, err = delivery.AdmitReadback(request, secret)
+	require.NoError(t, err)
+	adapter := &fixtureSSOAdapter{t: t, service: f.svc, pins: SSOAdapterPins{
+		Issuer: "https://idp.example.test", Endpoint: "https://idp.example.test/authorize", Fence: 1, Enabled: true,
+	}}
+	flow := NewSSOFlow(delivery, adapter)
+	callback := func(attempt SSOResponse) *http.Request {
+		t.Helper()
+		u, err := url.Parse(attempt.Location)
+		require.NoError(t, err)
+		r := httptest.NewRequest(http.MethodGet, origin+"?"+u.RawQuery, nil)
+		r.AddCookie(binding)
+		return r
+	}
+	stale := callback(flow.Start(request, "fixture", "oidc", "192.0.2.1"))
+	adapter.pins.Fence++
+	require.Equal(t, SSOExpired, flow.Callback(stale, "fixture", "oidc").Outcome)
+	require.Equal(t, SSOExpired, NewSSOFlow(delivery, adapter).Callback(stale, "fixture", "oidc").Outcome)
+	require.Zero(t, adapter.callbacks)
+
+	adapter.guardError = errors.New("injected policy persistence outage")
+	current := callback(flow.Start(request, "fixture", "oidc", "192.0.2.1"))
+	failed := flow.Callback(current, "fixture", "oidc")
+	require.Equal(t, SSOUnavailable, failed.Outcome)
+	require.Nil(t, failed.Cookie)
+	_, err = f.svc.store.LookupSSOIdentity(t.Context(), "fixture", "oidc", "fixture-subject")
+	require.ErrorIs(t, err, store.ErrNotFound)
+	verified, err := delivery.AdmitReadback(request, secret)
+	require.NoError(t, err)
+	require.Empty(t, verified.Identity.SessionID)
+
+	adapter.guardError = nil
+	current = callback(flow.Start(request, "fixture", "oidc", "192.0.2.1"))
+	require.NotNil(t, flow.Callback(current, "fixture", "oidc").Cookie)
+}
+
 type fixtureSSOAdapter struct {
-	t         *testing.T
-	service   *Service
-	pins      SSOAdapterPins
-	bindings  map[string]string
-	callbacks int
+	t          *testing.T
+	service    *Service
+	pins       SSOAdapterPins
+	bindings   map[string]string
+	callbacks  int
+	guardError error
 }
 
 func (a *fixtureSSOAdapter) Select(_ context.Context, _, _ string) (SSOAdapterPins, error) {
@@ -109,6 +161,6 @@ func (a *fixtureSSOAdapter) PrepareAccount(ctx context.Context, in SSOAdapterReq
 		if a.pins.Fence != in.Pins.Fence || !a.pins.Enabled {
 			return SSOExpired
 		}
-		return nil
+		return a.guardError
 	}})
 }

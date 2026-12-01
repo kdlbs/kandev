@@ -13,6 +13,7 @@ import (
 	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
@@ -21,6 +22,7 @@ import (
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/retention"
 	"github.com/kandev/kandev/internal/orchestrator"
+	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	systemsvc "github.com/kandev/kandev/internal/system"
 	systemstorage "github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/task/models"
@@ -249,6 +251,15 @@ func TestStartupMCPReadyBeforeRecoveryAndLaunch(t *testing.T) {
 
 // @covers AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.8
 func TestStartupOfficeDisabled_MountsStorageAndRetention(t *testing.T) {
+	router := newApplicationRouter(t, &config.Config{}, nil, nil)
+	routes := router.Routes()
+	require.False(t, hasRoute(routes, http.MethodGet, "/api/v1/office/onboarding-state"), "office route should not be mounted when disabled")
+	require.True(t, hasRoute(routes, http.MethodGet, "/api/v1/system/storage"), "storage route should be mounted")
+	require.True(t, hasRoute(routes, http.MethodGet, "/api/v1/system/retention"), "retention route should be mounted")
+}
+
+func newApplicationRouter(t *testing.T, cfg *config.Config, authSvc *auth.Service, health *requiredstores.Health) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	harness := newBootStateTestHarness(t)
 	ctx := context.Background()
@@ -263,10 +274,6 @@ func TestStartupOfficeDisabled_MountsStorageAndRetention(t *testing.T) {
 	)
 	t.Cleanup(func() { _ = lifecycleMgr.Stop() })
 
-	cfg := &config.Config{
-		Features: config.FeaturesConfig{Office: false},
-	}
-
 	gateway := gateways.NewGateway(log)
 	taskRepoAdapter := &taskRepositoryAdapter{repo: harness.taskRepo, svc: harness.taskSvc}
 	orchestratorSvc := orchestrator.NewService(
@@ -279,6 +286,7 @@ func TestStartupOfficeDisabled_MountsStorageAndRetention(t *testing.T) {
 		Task:     harness.taskSvc,
 		Workflow: harness.workflowSvc,
 		User:     harness.userSvc,
+		Auth:     authSvc,
 	}
 
 	settingsRepo, cleanup, err := settingsstore.Provide(harness.db, harness.db, nil)
@@ -315,14 +323,10 @@ func TestStartupOfficeDisabled_MountsStorageAndRetention(t *testing.T) {
 		nil, nil, nil, nil, nil,
 		func(fn func() error) { t.Cleanup(func() { _ = fn() }) },
 		nil,
-		nil, systemSvc, nil, nil, dbPool, nil, nil, nil, nil,
+		nil, systemSvc, nil, nil, dbPool, nil, nil, nil, nil, health,
 	)
 	require.NoError(t, err)
 	router, ok := server.Handler.(*gin.Engine)
 	require.True(t, ok)
-
-	routes := router.Routes()
-	require.False(t, hasRoute(routes, http.MethodGet, "/api/v1/office/onboarding-state"), "office route should not be mounted when disabled")
-	require.True(t, hasRoute(routes, http.MethodGet, "/api/v1/system/storage"), "storage route should be mounted")
-	require.True(t, hasRoute(routes, http.MethodGet, "/api/v1/system/retention"), "retention route should be mounted")
+	return router
 }
