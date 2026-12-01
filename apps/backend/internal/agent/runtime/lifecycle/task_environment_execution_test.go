@@ -12,11 +12,13 @@ import (
 
 type primarySessionWorkspaceProvider struct {
 	*mockWorkspaceInfoProvider
-	primary *models.TaskSession
+	primary  *models.TaskSession
+	sessions []*models.TaskSession
 	// promoted, when set, is the primary every read after the first returns,
 	// modelling a primary-session change while the owner execution restores.
-	promoted *models.TaskSession
-	reads    atomic.Int32
+	promoted        *models.TaskSession
+	reads           atomic.Int32
+	onWorkspaceInfo func()
 }
 
 func (p *primarySessionWorkspaceProvider) GetPrimarySession(context.Context, string) (*models.TaskSession, error) {
@@ -24,6 +26,28 @@ func (p *primarySessionWorkspaceProvider) GetPrimarySession(context.Context, str
 		return p.promoted, nil
 	}
 	return p.primary, nil
+}
+
+func (p *primarySessionWorkspaceProvider) ListTaskSessions(_ context.Context, taskID string) ([]*models.TaskSession, error) {
+	var sessions []*models.TaskSession
+	for _, session := range p.sessions {
+		if session != nil && session.TaskID == taskID {
+			sessions = append(sessions, session)
+		}
+	}
+	if p.reads.Load() > 1 && p.promoted != nil && p.promoted.TaskID == taskID {
+		sessions = append(sessions, p.promoted)
+	}
+	return sessions, nil
+}
+
+func (p *primarySessionWorkspaceProvider) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessionID string) (*WorkspaceInfo, error) {
+	if p.onWorkspaceInfo != nil {
+		update := p.onWorkspaceInfo
+		p.onWorkspaceInfo = nil
+		update()
+	}
+	return p.mockWorkspaceInfoProvider.GetWorkspaceInfoForSession(ctx, taskID, sessionID)
 }
 
 func newSharedEnvironmentOwnerManager(t *testing.T, child *models.TaskSession) (*Manager, *createInstanceExecutor) {
@@ -35,7 +59,8 @@ func newSharedEnvironmentOwnerManager(t *testing.T, child *models.TaskSession) (
 				WorkspacePath: "/workspace/shared", AgentID: "auggie",
 			},
 		}},
-		primary: child,
+		primary:  child,
+		sessions: []*models.TaskSession{child},
 	}
 	mgr, backend := newEnvironmentExecutionTestManager(t, provider)
 	mgr.executorProfileReader = &fakeExecutorProfileReader{
@@ -53,6 +78,50 @@ func newSharedEnvironmentOwnerManager(t *testing.T, child *models.TaskSession) (
 		t.Fatalf("add parent execution: %v", err)
 	}
 	return mgr, backend
+}
+
+func TestGetOrEnsureExecutionForTaskEnvironmentUsesMatchingNonPrimarySession(t *testing.T) {
+	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
+	mgr, backend := newSharedEnvironmentOwnerManager(t, child)
+	provider := mgr.workspaceInfoProvider.(*primarySessionWorkspaceProvider)
+	provider.primary = &models.TaskSession{ID: "session-primary", TaskID: "task-child", TaskEnvironmentID: "env-other"}
+	provider.sessions = []*models.TaskSession{provider.primary, child}
+
+	got, err := mgr.GetOrEnsureExecutionForTaskEnvironment(context.Background(), "task-child", "env-shared")
+	if err != nil {
+		t.Fatalf("GetOrEnsureExecutionForTaskEnvironment: %v", err)
+	}
+	if got.TaskID != "task-child" || got.SessionID != child.ID || got.TaskEnvironmentID != "env-shared" {
+		t.Fatalf("execution owner = %s/%s/%s, want task-child/%s/env-shared", got.TaskID, got.SessionID, got.TaskEnvironmentID, child.ID)
+	}
+	if backend.createCount.Load() != 1 {
+		t.Fatalf("CreateInstance calls = %d, want 1 for the matching non-primary session", backend.createCount.Load())
+	}
+}
+
+func TestGetOrEnsureExecutionForTaskEnvironmentRejectsBindingChangeBeforeAdmission(t *testing.T) {
+	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
+	mgr, backend := newSharedEnvironmentOwnerManager(t, child)
+	provider := mgr.workspaceInfoProvider.(*primarySessionWorkspaceProvider)
+	profileReader := mgr.executorProfileReader.(*fakeExecutorProfileReader)
+	provider.onWorkspaceInfo = func() {
+		child.TaskEnvironmentID = "env-new"
+		provider.infos[child.ID].TaskEnvironmentID = "env-new"
+		profileReader.env = &models.TaskEnvironment{
+			ID: "env-new", TaskID: "task-child", Status: models.TaskEnvironmentStatusReady,
+		}
+	}
+
+	got, err := mgr.GetOrEnsureExecutionForTaskEnvironment(context.Background(), "task-child", "env-shared")
+	if !errors.Is(err, ErrSessionWorkspaceNotReady) {
+		t.Fatalf("error = %v (execution returned: %t), want ErrSessionWorkspaceNotReady", err, got != nil)
+	}
+	if got != nil {
+		t.Fatalf("execution = %s/%s/%s, want none after the environment binding changed", got.TaskID, got.SessionID, got.TaskEnvironmentID)
+	}
+	if backend.createCount.Load() != 0 {
+		t.Fatalf("CreateInstance calls = %d, want 0 after the environment binding changed", backend.createCount.Load())
+	}
 }
 
 func TestGetOrEnsureExecutionForTaskEnvironmentDoesNotBorrowSiblingExecution(t *testing.T) {

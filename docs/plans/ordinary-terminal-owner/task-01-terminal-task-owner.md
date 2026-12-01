@@ -6,10 +6,10 @@ wave: 1
 depends_on: []
 plan: "plan.md"
 requirements:
-  - REQ-TASKS-TASK-TERMINALS-001
+  - REQ-TASKS-TASK-TERMINALS-002
   - REQ-TASKS-TERMINAL-TARGET-001
 acceptance_criteria:
-  - AC-TASKS-TASK-TERMINALS-001.3
+  - AC-TASKS-TASK-TERMINALS-002.6
   - AC-TASKS-TERMINAL-TARGET-001.3
   - AC-TASKS-TERMINAL-TARGET-001.5
 system_design:

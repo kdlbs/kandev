@@ -2,7 +2,7 @@
 created: 2026-11-06
 status: implemented
 requirements:
-  - REQ-TASKS-TASK-TERMINALS-001
+  - REQ-TASKS-TASK-TERMINALS-002
   - REQ-TASKS-TERMINAL-TARGET-001
 system_design:
   - ../../specs/tasks/system-design/task-terminal-persistence.md
