@@ -1121,6 +1121,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 			}
 			queueMetadata["user_message_recorded"] = true
 			queueMetadata[messagequeue.MetadataDurableTranscriptMessageID] = capacityMessageID
+			queueMetadata[messagequeue.MetadataAdmissionReason] = messagequeue.AdmissionReasonSessionCapacity
 			queueMetadata[orchestrator.MetaKeyTurnStartAlreadyProcessed] = true
 			queued := &messagequeue.QueuedMessage{
 				ID: capacityMessageID, SessionID: req.TaskSessionID, TaskID: req.TaskID,
@@ -1563,6 +1564,9 @@ func validateAddMessageRequest(req wsAddMessageRequest) string {
 	}
 	if len(req.ClientMessageID) > 128 {
 		return "client_message_id is too long"
+	}
+	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) {
+		return "client_message_id uses a reserved prefix"
 	}
 	if (len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0) && req.ClientMessageID == "" {
 		return "client_message_id is required with task feedback"
@@ -2199,6 +2203,7 @@ func (h *MessageHandlers) queuePromptIfCapacityRefused(
 	queueMetadata["user_message_recorded"] = true
 	queueMetadata[orchestrator.MetaKeyTurnStartAlreadyProcessed] = true
 	queueMetadata[messagequeue.MetadataDurableTranscriptMessageID] = deliverySubmissionID
+	queueMetadata[messagequeue.MetadataAdmissionReason] = messagequeue.AdmissionReasonSessionCapacity
 	if queueErr := h.orchestrator.QueueUserPrompt(
 		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true,
 	); queueErr != nil {

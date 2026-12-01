@@ -125,7 +125,7 @@ kubectl apply -f k8s/executor-rbac.yaml
 The Role grants exactly:
 
 - `get`, `create`, `delete`, and `watch` on Pods;
-- `get` and `create` on `pods/exec` and `pods/portforward`; and
+- `get` and `create` on `pods/exec` and `pods/portforward` (an executor with `transport: exec` never uses `pods/portforward`); and
 - `get`, `create`, and `delete` on PVCs for the starter `managed_pvc` mode.
 
 Tailor the PVC rule to the profiles that use this identity:
@@ -176,6 +176,17 @@ Open **Settings > Executors > Kubernetes** and set one connection mode:
 
 Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access.
 
+### Choose the stream transport
+
+The backend reaches agentctl through a process-local `127.0.0.1` listener in every mode; agentctl stays bound to Pod loopback and no Service is created. The API-only executor field `transport` selects how bytes reach the Pod:
+
+- `port_forward` (default, also used when the field is absent) opens `pods/portforward`.
+- `exec` carries each connection over its own `pods/exec` stream into `/opt/kandev/agentctl tcp-stdio --port <port>`, which dials only `127.0.0.1` inside the Pod. Use it on runtimes whose `pods/portforward` cannot reach Pod loopback ports, such as some Kata Containers and gVisor configurations. It needs only the `pods/exec` permissions, and each new connection costs one exec round trip.
+
+With `exec`, each stream opens in the profile's main container, the one that runs the Kandev bootstrap, even when sidecars such as a service-mesh proxy or a Docker engine come first in the Pod. The two directions of a connection end independently: when the backend finishes sending, the bridge half-closes its TCP write side and keeps relaying agentctl's response until agentctl closes the connection, with no drain deadline. Each connection runs one short-lived `agentctl tcp-stdio` process in the main container, about 14 MB of memory counted against that container's limit, and appears as one `pods/exec` event in the API server audit log, so exec-alerting rules see one event per connection.
+
+Set it with the executor API, for example `"transport": "exec"` in the executor `config`. The settings form has no control for the field, but it keeps the saved value when you edit and save the connection. **Test Kubernetes** in the settings form sends the saved value. With `exec`, it checks exec permissions and, when a profile is supplied, proves the data path by sending random bytes through an exec stream and comparing the echo. Without a profile, the streaming step reports that the live probe was not run.
+
 ### Create and test a profile
 
 The create flow saves one executor plus its first profile. A profile sets:
@@ -191,7 +202,9 @@ Run **Test Kubernetes** before Save and after changing cluster, namespace, templ
 2. It discovers the API server version. The namespace step reports the configured namespace; it does not list or get a Namespace object.
 3. It submits self-access reviews for the exact Pod, streaming, and conditional PVC permissions.
 4. With a profile, it dry-runs the composed Pod and, for `managed_pvc`, the PVC. For `existing_claim`, it reads the exact named claim.
-5. It creates one disposable `emptyDir` probe Pod from the profile, waits for the main container, verifies exec and port-forward transport, and deletes that exact Pod with a UID precondition.
+5. It creates one disposable `emptyDir` probe Pod from the profile, waits for the main container, verifies the selected stream transport, and deletes that exact Pod with a UID precondition.
+
+Slow connection tests can return their structured result after the backend's ordinary HTTP write timeout. HTTP clients and reverse proxies still need budgets that cover diagnostic work and probe cleanup.
 
 No diagnostic PVC is retained. The streaming probe is a real temporary Pod, so quota, scheduling, image pulls, admission, and Pod billing can apply. A cleanup failure makes the test fail; inspect `kandev-stream-probe-*` in the configured namespace before retrying. Kandev returns sanitized errors and template-policy warnings, but do not place secrets in a template or error-producing field.
 
@@ -359,7 +372,19 @@ Current connection configuration and recorded workload configuration serve diffe
 
 On resume, Kandev reloads environment definitions from the recorded executor profile and resolves secret references at the launch checkpoint. Changes to that profile's environment can therefore affect a resumed process; they do not rewrite the Pod or storage snapshot. If the profile has been deleted, its environment definitions are unavailable. Profile lookup failures and executor ownership mismatches block resume.
 
+Resume also resolves selected remote authentication methods, including the GitHub CLI token, with the same rules as a fresh launch. These selections are separate from profile and repository environment secret references.
+
+On Kubernetes resume, Kandev reads these selections from the current configuration of the recorded profile. Replacing or clearing a selection affects the next resumed process; a deleted profile supplies no previous selection. An old runtime binding is not reused after it is cleared.
+
+If a selected remote authentication secret is unavailable, that method's value is omitted. Profile and repository environment secret references still block launch when unavailable. If authentication fails after resume, check that the selected secret still exists and is accessible to the user resuming the session.
+
 Stop, including force-stop, terminates only the selected session’s agentctl instance and closes its local clients and forwards. Sibling sessions, the Pod, and the workspace remain available. Backend shutdown closes local connections and preserves the remote resources. Agent or main-container restart keeps the Pod volumes; Kandev performs a new nonce handshake and local port-forward. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot.
+
+Reconnecting to the same helper keeps that session's bound built-in MCP tool
+selection, even if the desired selection has changed. Active recovery preserves
+that binding when it recreates the helper. A normal new process start uses its
+prepared selection; sharing the task's Pod or PVC does not copy another session's
+binding. Invalid or mismatched bindings block recovery instead of granting new tools.
 
 A recoverable agent error also preserves the established Pod, workspace, and
 recovery credentials. Use **Resume** to continue that session. If its retained

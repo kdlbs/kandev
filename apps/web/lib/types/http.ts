@@ -443,6 +443,7 @@ export function primaryTaskRepository(
 }
 
 export type Task = ActiveSubagentCountFields & {
+  flag_note?: string;
   id: TaskId;
   /** Caller-supplied create-idempotency identity, absent once released. */
   external_id?: string;
@@ -611,6 +612,8 @@ export type MoveTaskResponse = {
   task: Task;
   workflow_step: WorkflowStepDTO;
   workflow_entry_identity?: string;
+  /** This committed entry plans no session focus; omission leaves recipient resolution pending. */
+  workflow_focus_disposition?: "none";
   move_id?: string;
   entry_options?: {
     reset_context?: boolean;
@@ -941,6 +944,46 @@ export type PromptsResponse = {
 export type UserResponse = {
   user: User;
   settings: UserSettings;
+};
+
+/**
+ * Body of `POST /api/v1/tasks/:id/transfer`. `expected_task_updated_at` is the
+ * exact server string (nanosecond precision); never round-trip it through Date.
+ */
+export type TaskTransferRequest = {
+  expected_source_workspace_id: string;
+  expected_source_workflow_id: string;
+  expected_source_workflow_step_id: string;
+  expected_task_updated_at: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  idempotency_key: string;
+};
+
+/**
+ * Response of `GET /api/v1/tasks/:id/transfer-compatibility`: per destination
+ * workflow that has steps, the step IDs whose saved settings match the task's
+ * current step. Advisory; the transfer revalidates at commit.
+ */
+export type TaskTransferCompatibility = {
+  compatible_step_ids_by_workflow: Record<string, string[]>;
+};
+
+/** The committed operation result; not necessarily the task's latest placement. */
+export type TaskTransferReceipt = {
+  operation_id: string;
+  task_id: string;
+  source_workspace_id: string;
+  source_workflow_id: string;
+  source_workflow_step_id: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  destination_workflow_step_name: string;
+  idempotency_key: string;
+  preservation_policy: string;
+  transferred_at: string;
 };
 
 export type WorkflowSnapshot = {
@@ -1283,6 +1326,7 @@ export type WorkflowExportData = {
 
 export type AgentProfilePortable = {
   agent_name: string;
+  profile_name?: string;
   model?: string;
   mode?: string;
   config_options?: Record<string, string>;

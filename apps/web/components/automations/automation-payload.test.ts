@@ -8,12 +8,14 @@ vi.mock("@/app/actions/workspaces", () => ({
 
 import {
   automationDraftRevision,
+  personalBindingsForUpdate,
   reconcileSavedMCPSelection,
   mcpSelectionForUpdate,
   buildCreatePayload,
   buildUpdatePayload,
   canonicalPluginTools,
   normalizeRetryPolicyForTaskMode,
+  prContinuationPayload,
   resolveNormalizedRepositoryIds,
   resolveRepositoryIdsForMode,
   resolveRepositoryIds,
@@ -37,6 +39,10 @@ function baseForm(overrides: Partial<FormState> = {}): FormState {
     enabled: true,
     maxConcurrentRuns: 1,
     continuationPolicy: "new_task",
+    followUpPrompt: "",
+    prContinuationStepId: "",
+    prMergedAction: "keep",
+    prClosedAction: "keep",
     retryPolicy: {
       mode: "disabled",
       max_retries: "0",
@@ -45,6 +51,7 @@ function baseForm(overrides: Partial<FormState> = {}): FormState {
       history_mode: "attempts",
     },
     pluginTools: [],
+    personalCredentialBindings: [],
     ...overrides,
   };
 }
@@ -178,6 +185,11 @@ describe("buildCreatePayload / buildUpdatePayload", () => {
     ]);
   });
 
+  it("sends the enabled state when creating an automation", () => {
+    expect(buildCreatePayload("ws-1", baseForm({ enabled: false }), [], []).enabled).toBe(false);
+    expect(buildCreatePayload("ws-1", baseForm({ enabled: true }), [], []).enabled).toBe(true);
+  });
+
   it("sends repository_ids in row order on update", () => {
     const payload = buildUpdatePayload(baseForm(), [
       { repository_id: "repo-b", base_branch: "develop" },
@@ -225,11 +237,13 @@ describe("buildCreatePayload / buildUpdatePayload", () => {
         tool_names: ["list_findings"],
       },
     ];
-    expect(buildUpdatePayload(form, [], selection)).toMatchObject({ plugin_tools: selection });
-    expect(buildUpdatePayload(form, [], [])).toMatchObject({ plugin_tools: [] });
-    expect(buildUpdatePayload(baseForm({ taskMode: "normal_task" }), [], selection)).toMatchObject({
-      plugin_tools: [],
+    expect(buildUpdatePayload(form, [], { pluginTools: selection })).toMatchObject({
+      plugin_tools: selection,
     });
+    expect(buildUpdatePayload(form, [], { pluginTools: [] })).toMatchObject({ plugin_tools: [] });
+    expect(
+      buildUpdatePayload(baseForm({ taskMode: "normal_task" }), [], { pluginTools: selection }),
+    ).toMatchObject({ plugin_tools: [] });
   });
 
   it("compares plugin tool approvals without depending on tool order", () => {
@@ -243,6 +257,32 @@ describe("buildCreatePayload / buildUpdatePayload", () => {
     ];
     const right = [{ ...left[0], tool_names: ["complete_report", "list_findings"] }];
     expect(canonicalPluginTools(left)).toEqual(canonicalPluginTools(right));
+  });
+});
+
+describe("save boundary normalization", () => {
+  it("never saves a hidden workflow or repeat-run choice for a managed conversation", () => {
+    const form = baseForm({
+      taskMode: "managed_conversation",
+      workflowId: "wf-1",
+      continuationPolicy: "reuse_per_pr",
+      followUpPrompt: "Review",
+      prMergedAction: "archive",
+    });
+    for (const payload of [
+      buildCreatePayload("ws-1", form, [], []),
+      buildUpdatePayload(form, []),
+    ]) {
+      expect(payload.workflow_id).toBe("");
+      expect(payload.continuation_policy).toBe("new_task");
+      expect(payload.follow_up_prompt).toBe("");
+      expect(payload.pr_merged_action).toBe("keep");
+    }
+  });
+
+  it("creates a disabled automation when Enabled is off", () => {
+    expect(buildCreatePayload("ws-1", baseForm({ enabled: false }), [], []).enabled).toBe(false);
+    expect(buildCreatePayload("ws-1", baseForm({ enabled: true }), [], []).enabled).toBe(true);
   });
 });
 
@@ -371,7 +411,7 @@ describe("automation MCP selection", () => {
   it("preserves omission on unrelated updates and conditions changed selections", () => {
     const form = Object.assign(baseForm(), { mcpSelection: selection, mcpSelectionRevision: 3 });
     expect(buildUpdatePayload(form, [])).not.toHaveProperty("mcp_selection");
-    expect(buildUpdatePayload(form, [], undefined, selection)).toMatchObject({
+    expect(buildUpdatePayload(form, [], { mcpSelection: selection })).toMatchObject({
       mcp_selection: selection,
       expected_mcp_selection_revision: 3,
     });
@@ -427,11 +467,27 @@ it("omits MCP grants from managed conversation payloads", () => {
   });
   for (const payload of [
     buildCreatePayload("workspace", form, [], []),
-    buildUpdatePayload(form, [], undefined, form.mcpSelection!),
+    buildUpdatePayload(form, [], { mcpSelection: form.mcpSelection! }),
   ]) {
     expect(payload).not.toHaveProperty("mcp_selection");
     expect(payload).not.toHaveProperty("expected_mcp_selection_revision");
   }
+});
+
+it("persists personal credential choices on create and only sends changed bindings on update", () => {
+  const binding = { profile_id: "agent-1", key: "SERVICE_KEY", secret_id: "secret-1" };
+  const selected = baseForm({ personalCredentialBindings: [binding] });
+  expect(buildCreatePayload("workspace", selected, [], [])).toMatchObject({
+    personal_credential_bindings: [binding],
+  });
+
+  const saved = baseForm({ personalCredentialBindings: [binding] });
+  expect(personalBindingsForUpdate(selected, saved)).toBeUndefined();
+  expect(
+    buildUpdatePayload({ ...selected, personalCredentialBindings: [] }, [], {
+      personalCredentialBindings: [],
+    }),
+  ).toMatchObject({ personal_credential_bindings: [] });
 });
 
 it("resubmits the displayed selection when changing task mode", () => {
@@ -443,7 +499,47 @@ it("resubmits the displayed selection when changing task mode", () => {
 
 it("carries the editor revision when switching to a managed conversation", () => {
   const form = baseForm({ taskMode: "managed_conversation", mcpSelectionRevision: 3 });
-  const payload = buildUpdatePayload(form, [], undefined, undefined, true);
+  const payload = buildUpdatePayload(form, [], { modeChanged: true });
   expect(payload).not.toHaveProperty("mcp_selection");
   expect(payload.expected_mcp_selection_revision).toBe(3);
+});
+
+// @covers AC-OFFICE-AUTOMATIONS-PR-FOLLOW-UP-006.3
+describe("prContinuationPayload", () => {
+  const perPR = {
+    continuationPolicy: "reuse_per_pr" as const,
+    taskMode: "normal_task" as const,
+    followUpPrompt: "Review only new commits",
+    prContinuationStepId: "step-review",
+    prMergedAction: "archive" as const,
+    prClosedAction: "delete" as const,
+  };
+
+  it("saves the per-PR options for reuse_per_pr", () => {
+    const form = baseForm(perPR);
+    const expected = {
+      follow_up_prompt: "Review only new commits",
+      pr_continuation_step_id: "step-review",
+      pr_merged_action: "archive",
+      pr_closed_action: "delete",
+    };
+    expect(buildCreatePayload("ws-1", form, [], [])).toMatchObject({
+      continuation_policy: "reuse_per_pr",
+      ...expected,
+    });
+    expect(buildUpdatePayload(form, [])).toMatchObject(expected);
+  });
+
+  it("clears options that no longer apply before saving", () => {
+    expect(prContinuationPayload(baseForm({ ...perPR, continuationPolicy: "new_task" }))).toEqual({
+      follow_up_prompt: "",
+      pr_continuation_step_id: "",
+      pr_merged_action: "keep",
+      pr_closed_action: "keep",
+    });
+    expect(
+      prContinuationPayload(baseForm({ ...perPR, taskMode: "automation_run" }))
+        .pr_continuation_step_id,
+    ).toBe("");
+  });
 });

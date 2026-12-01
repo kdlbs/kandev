@@ -240,6 +240,30 @@ describe("StatusMessage branch replacement warnings", () => {
   });
 });
 
+describe("StatusMessage workflow review skips", () => {
+  it("renders a persisted skip notice returned by task history", () => {
+    const comment: Message = {
+      id: "workflow-review-no-changes:task-1:entry-42",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Automatic code review skipped because the task has no changed files to review.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: {
+        kind: "workflow_review_skipped",
+        reason: "review_no_changes",
+        status: "skipped",
+        workflow_entry_id: "entry-42",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(screen.getByText("No changes to review yet.")).toBeTruthy();
+  });
+});
+
 describe("StatusMessage explicit resume recovery", () => {
   it("uses only the notice's confirmed provider model and explains preserved conversation", () => {
     const backendContent =

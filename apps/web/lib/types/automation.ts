@@ -1,4 +1,18 @@
 import type { BuiltinMCPPackage, BuiltinMCPDescriptor } from "./builtin-mcp";
+import type { BackendMessage } from "./backend-message";
+
+/** Workspace-scoped notice that a run row was recorded. Identifiers only. */
+export type AutomationRunCreatedPayload = {
+  workspace_id: string;
+  automation_id: string;
+  run_id: string;
+  status: string;
+};
+
+export type AutomationBackendMessageMap = {
+  "automation.run.created": BackendMessage<"automation.run.created", AutomationRunCreatedPayload>;
+};
+
 export type AutomationMCPSelection = {
   builtin_packages: BuiltinMCPPackage[];
   definition_ids: string[];
@@ -54,7 +68,18 @@ export type ManagedDeliveryStatus =
   | "uncertain"
   | "unavailable";
 
-export type ContinuationPolicy = "new_task" | "reuse_thread";
+export type ContinuationPolicy = "new_task" | "reuse_thread" | "reuse_per_pr";
+
+/** What happens to a per-PR task when its pull request ends. */
+export type PREndAction = "keep" | "archive" | "delete";
+
+/** reuse_per_pr options; empty or keep for every other policy. */
+export type PRContinuationSettings = {
+  follow_up_prompt?: string;
+  pr_continuation_step_id?: string;
+  pr_merged_action?: PREndAction;
+  pr_closed_action?: PREndAction;
+};
 export type TaskMode = "automation_run" | "normal_task" | "managed_conversation";
 export type RepositoryMode = "workspace_default" | "selected" | "none";
 
@@ -73,6 +98,28 @@ export type ManagedConversationDestinationOption = ManagedConversationDestinatio
 export type AutomationRepository = {
   repository_id: string;
   base_branch: string;
+};
+
+export type AutomationCredentialChoice = {
+  kind: "personal" | "workspace";
+  profile_id?: string;
+  repository_id?: string;
+  key: string;
+  state: "selected" | "approval_needed" | "granted" | "revoked" | "stale" | "shared_available";
+  secret_id?: string;
+  secret_name?: string;
+  revision?: number;
+  can_grant?: boolean;
+  can_revoke?: boolean;
+  creator_name?: string;
+  binding_updated_at?: string;
+  workspace_owner_revision?: number;
+};
+
+export type PersonalCredentialBindingInput = {
+  profile_id: string;
+  key: string;
+  secret_id: string;
 };
 
 /**
@@ -111,10 +158,11 @@ export type AutomationPluginToolOptionsResponse = {
   groups: AutomationPluginToolGroup[];
 };
 
-export type Automation = {
+export type Automation = PRContinuationSettings & {
   mcp_selection?: AutomationMCPSelection | null;
   mcp_selection_revision?: number;
   id: string;
+  resource_revision?: number;
   workspace_id: string;
   name: string;
   description: string;
@@ -140,6 +188,9 @@ export type Automation = {
   created_at: string;
   updated_at: string;
   triggers: AutomationTrigger[];
+  credential_choices?: AutomationCredentialChoice[];
+  can_manage_credential_choices?: boolean;
+  can_trigger_now?: boolean;
   /**
    * This automation predates the withdrawal of execution modes and was stored
    * in the `task` mode — the default — so its firings used to put a card on
@@ -204,6 +255,7 @@ export type AutomationRun = {
   dedup_reason?: string;
   /** Why the webhook repository selector produced no binding. Empty when a repository was bound. */
   repository_reason?: string;
+  can_stop?: boolean;
 };
 
 export type AutomationRunsPage = {
@@ -270,6 +322,9 @@ export type GitHubPRTriggerConfig = {
   authors?: string[];
   labels?: string[];
   exclude_draft?: boolean;
+  quiet_period_minutes?: number;
+  reviewers?: string[];
+  include_existing_prs?: boolean;
 };
 
 export type GitHubPushTriggerConfig = {
@@ -346,7 +401,7 @@ export type TriggerTypeInfo = {
 
 // --- Request/response DTOs ---
 
-export type CreateAutomationRequest = {
+export type CreateAutomationRequest = PRContinuationSettings & {
   mcp_selection?: AutomationMCPSelection;
   workspace_id: string;
   name: string;
@@ -367,6 +422,7 @@ export type CreateAutomationRequest = {
   repository_mode?: RepositoryMode;
   retry_policy?: RetryPolicy;
   plugin_tools?: AutomationPluginToolSelection[];
+  personal_credential_bindings?: PersonalCredentialBindingInput[];
   triggers?: Array<{
     type: TriggerType;
     config: Record<string, unknown>;
@@ -374,7 +430,7 @@ export type CreateAutomationRequest = {
   }>;
 };
 
-export type UpdateAutomationRequest = {
+export type UpdateAutomationRequest = PRContinuationSettings & {
   mcp_selection?: AutomationMCPSelection;
   expected_mcp_selection_revision?: number;
   name?: string;
@@ -395,6 +451,7 @@ export type UpdateAutomationRequest = {
   repository_mode?: RepositoryMode;
   retry_policy?: RetryPolicy;
   plugin_tools?: AutomationPluginToolSelection[];
+  personal_credential_bindings?: PersonalCredentialBindingInput[];
 };
 
 // CreateAutomationResponse mirrors the backend's one-time webhook secret

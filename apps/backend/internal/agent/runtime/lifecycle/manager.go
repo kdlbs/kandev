@@ -293,6 +293,9 @@ type Manager struct {
 	// secretStore encrypts/decrypts runtime auth tokens (e.g., agentctl handshake tokens).
 	// Used to persist tokens across backend restarts for remote executor recovery.
 	secretStore secrets.SecretStore
+	// secretRuntimeResolver resolves workspace secret values with role and use
+	// policy enforcement. Nil preserves the store-level reveal behavior.
+	secretRuntimeResolver secrets.RuntimeResolver
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -314,7 +317,8 @@ type Manager struct {
 	// agentProfileReader resolves the full agent_profiles row (including the
 	// office-enrichment fields added in ADR 0005 Wave A) for the launch-prep
 	// SkillDeployer hook. Nil → skill deploy is skipped.
-	agentProfileReader AgentProfileReader
+	agentProfileReader                AgentProfileReader
+	automationCredentialBindingReader AutomationCredentialBindingReader
 
 	// reachabilityReader resolves an ssh executor's stored reachability
 	// record for the launch-time session.launch.warning producer. Nil →
@@ -1031,11 +1035,21 @@ func (m *Manager) SetSecretStore(store secrets.SecretStore) {
 	m.wireKubernetesEnvironmentStore()
 }
 
+// SetSecretRuntimeResolver wires role-aware workspace secret resolution for
+// task environments. A nil resolver keeps the store-level reveal behavior.
+func (m *Manager) SetSecretRuntimeResolver(resolver secrets.RuntimeResolver) {
+	m.secretRuntimeResolver = resolver
+}
+
 // SetAgentProfileReader wires the reader the launch-prep SkillDeployer uses
 // to resolve full agent_profiles rows by id. Without it, the skill deploy
 // step is silently skipped.
 func (m *Manager) SetAgentProfileReader(reader AgentProfileReader) {
 	m.agentProfileReader = reader
+}
+
+func (m *Manager) SetAutomationCredentialBindingReader(reader AutomationCredentialBindingReader) {
+	m.automationCredentialBindingReader = reader
 }
 
 // SetSkillDeployer plugs in a concrete deployer that materialises per-profile

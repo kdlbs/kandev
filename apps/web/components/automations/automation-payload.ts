@@ -5,7 +5,10 @@ import type {
   AutomationMCPSelection,
   AutomationRepository,
   AutomationPluginToolSelection,
+  PersonalCredentialBindingInput,
   ContinuationPolicy,
+  PRContinuationSettings,
+  PREndAction,
   ManagedConversationDestination,
   RepositoryMode,
   RetryPolicy,
@@ -49,8 +52,13 @@ export type FormState = {
   enabled: boolean;
   maxConcurrentRuns: number;
   continuationPolicy: ContinuationPolicy;
+  followUpPrompt: string;
+  prContinuationStepId: string;
+  prMergedAction: PREndAction;
+  prClosedAction: PREndAction;
   retryPolicy: RetryPolicy;
   pluginTools: AutomationPluginToolSelection[];
+  personalCredentialBindings: PersonalCredentialBindingInput[];
 };
 
 /** Canonical form for comparing two approvals without tool-order noise. */
@@ -213,56 +221,7 @@ export function buildCreatePayload(
     workspace_id: workspaceId,
     name: form.name || "New Automation",
     description: form.description,
-    workflow_id: form.workflowId,
-    workflow_step_id: "",
-    agent_profile_id: form.agentProfileId,
-    executor_profile_id: form.executorProfileId,
-    task_mode: form.taskMode,
-    managed_destination:
-      form.taskMode === "managed_conversation" ? form.managedDestination : undefined,
-    repository_mode: repositories.length > 0 ? "selected" : "none",
-    repository_ids: repositories.map((repository) => repository.repository_id),
-    repositories,
-    prompt: form.prompt,
-    task_title_template: form.taskTitleTemplate,
-    max_concurrent_runs: form.maxConcurrentRuns,
-    continuation_policy: form.continuationPolicy,
-    triggers: pending.map((trigger) => ({
-      type: trigger.type,
-      config: trigger.config,
-      enabled: trigger.enabled,
-    })),
-    retry_policy: normalizeRetryPolicyForTaskMode(form.taskMode, form.retryPolicy),
-    plugin_tools: form.taskMode === "automation_run" ? form.pluginTools : [],
-    ...(form.taskMode !== "managed_conversation" && form.mcpSelection
-      ? { mcp_selection: form.mcpSelection }
-      : {}),
-  };
-}
-
-/**
- * Build a partial update that preserves omitted grants and supplies the revision for selection
- * changes or mode changes.
- */
-export function buildUpdatePayload(
-  form: FormState,
-  repositories: AutomationRepository[],
-  pluginTools?: AutomationPluginToolSelection[],
-  mcpSelection?: AutomationMCPSelection,
-  modeChanged = false,
-): UpdateAutomationRequest {
-  return {
-    ...(mcpSelection && form.taskMode !== "managed_conversation"
-      ? {
-          mcp_selection: mcpSelection,
-        }
-      : {}),
-    ...((mcpSelection && form.taskMode !== "managed_conversation") || modeChanged
-      ? { expected_mcp_selection_revision: form.mcpSelectionRevision ?? 0 }
-      : {}),
-    name: form.name,
-    description: form.description,
-    workflow_id: form.workflowId,
+    workflow_id: savedWorkflowId(form),
     workflow_step_id: "",
     agent_profile_id: form.agentProfileId,
     executor_profile_id: form.executorProfileId,
@@ -276,12 +235,120 @@ export function buildUpdatePayload(
     task_title_template: form.taskTitleTemplate,
     enabled: form.enabled,
     max_concurrent_runs: form.maxConcurrentRuns,
-    continuation_policy: form.continuationPolicy,
+    continuation_policy: savedContinuationPolicy(form),
+    ...prContinuationPayload(form),
+    triggers: pending.map((trigger) => ({
+      type: trigger.type,
+      config: trigger.config,
+      enabled: trigger.enabled,
+    })),
+    retry_policy: normalizeRetryPolicyForTaskMode(form.taskMode, form.retryPolicy),
+    plugin_tools: form.taskMode === "automation_run" ? form.pluginTools : [],
+    ...(form.personalCredentialBindings.length > 0
+      ? {
+          personal_credential_bindings: canonicalPersonalCredentialBindings(
+            form.personalCredentialBindings,
+          ),
+        }
+      : {}),
+    ...(form.taskMode !== "managed_conversation" && form.mcpSelection
+      ? { mcp_selection: form.mcpSelection }
+      : {}),
+  };
+}
+
+export type BuildUpdatePayloadOptions = {
+  pluginTools?: AutomationPluginToolSelection[];
+  mcpSelection?: AutomationMCPSelection;
+  modeChanged?: boolean;
+  personalCredentialBindings?: PersonalCredentialBindingInput[];
+};
+
+/** Build an update without overwriting omitted grants or untouched bindings. */
+export function buildUpdatePayload(
+  form: FormState,
+  repositories: AutomationRepository[],
+  options: BuildUpdatePayloadOptions = {},
+): UpdateAutomationRequest {
+  const { pluginTools, mcpSelection, modeChanged = false, personalCredentialBindings } = options;
+  return {
+    ...(mcpSelection && form.taskMode !== "managed_conversation"
+      ? {
+          mcp_selection: mcpSelection,
+        }
+      : {}),
+    ...((mcpSelection && form.taskMode !== "managed_conversation") || modeChanged
+      ? { expected_mcp_selection_revision: form.mcpSelectionRevision ?? 0 }
+      : {}),
+    name: form.name,
+    description: form.description,
+    workflow_id: savedWorkflowId(form),
+    workflow_step_id: "",
+    agent_profile_id: form.agentProfileId,
+    executor_profile_id: form.executorProfileId,
+    task_mode: form.taskMode,
+    managed_destination:
+      form.taskMode === "managed_conversation" ? form.managedDestination : undefined,
+    repository_mode: repositories.length > 0 ? "selected" : "none",
+    repository_ids: repositories.map((repository) => repository.repository_id),
+    repositories,
+    prompt: form.prompt,
+    task_title_template: form.taskTitleTemplate,
+    enabled: form.enabled,
+    max_concurrent_runs: form.maxConcurrentRuns,
+    continuation_policy: savedContinuationPolicy(form),
+    ...prContinuationPayload(form),
     retry_policy: normalizeRetryPolicyForTaskMode(form.taskMode, form.retryPolicy),
     ...(pluginTools !== undefined
       ? { plugin_tools: form.taskMode === "automation_run" ? pluginTools : [] }
       : {}),
+    ...(personalCredentialBindings !== undefined
+      ? {
+          personal_credential_bindings: canonicalPersonalCredentialBindings(
+            personalCredentialBindings,
+          ),
+        }
+      : {}),
   };
+}
+
+/** A managed conversation runs in the plugin's session: it has no workflow. */
+function savedWorkflowId(form: FormState): string {
+  return form.taskMode === "managed_conversation" ? "" : form.workflowId;
+}
+
+/** A managed conversation has no repeat-run choice, so a hidden one never saves. */
+function savedContinuationPolicy(form: FormState): ContinuationPolicy {
+  return form.taskMode === "managed_conversation" ? "new_task" : form.continuationPolicy;
+}
+
+/**
+ * Per-PR options for the save boundary. Options that do not apply to the
+ * selected policy or target are sent empty so a stale draft never saves them.
+ */
+export function prContinuationPayload(form: FormState): PRContinuationSettings {
+  const perPR = savedContinuationPolicy(form) === "reuse_per_pr";
+  return {
+    follow_up_prompt: perPR ? form.followUpPrompt : "",
+    pr_continuation_step_id:
+      perPR && form.taskMode === "normal_task" ? form.prContinuationStepId : "",
+    pr_merged_action: perPR ? form.prMergedAction : "keep",
+    pr_closed_action: perPR ? form.prClosedAction : "keep",
+  };
+}
+
+function canonicalPersonalCredentialBindings(bindings: PersonalCredentialBindingInput[]) {
+  return [...bindings]
+    .map((binding) => ({ ...binding }))
+    .sort((left, right) =>
+      `${left.profile_id}\u0000${left.key}`.localeCompare(`${right.profile_id}\u0000${right.key}`),
+    );
+}
+
+export function personalBindingsForUpdate(form: FormState, saved: FormState) {
+  const current = canonicalPersonalCredentialBindings(form.personalCredentialBindings);
+  const previous = canonicalPersonalCredentialBindings(saved.personalCredentialBindings);
+  return JSON.stringify(current) === JSON.stringify(previous) ? undefined : current;
 }
 
 export function buildWebhookUrl(automationId: string): string {
