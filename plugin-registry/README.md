@@ -142,6 +142,18 @@ without a trusted prior fails before artifact upload, so the published Pages
 site stays at its last known-good catalog. The failed poll/build run and its
 annotations are the operator-visible evidence.
 
+The official OpenID Connect entry requires a maintainer-approved immutable
+Stable tag and the exact archive SHA-256. The builder does not resolve
+`latest` for that entry, and the poller does not update the approval.
+Do not add its registry pointer before the provider-backed publication
+cutover and official archive qualification pass.
+
+The legacy workflow's manual `denial_evidence` dispatch uses a separate
+concurrency group and targets the legacy `github-pages` environment. It
+has no build, artifact upload, Pages write permission, or OIDC credential.
+A run admitted by the environment fails explicitly and is not evidence
+of provider denial.
+
 ## Teams and corporates: host your own source instead
 
 You do **not** have to PR into this registry to share plugins internally. Kandev

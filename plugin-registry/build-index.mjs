@@ -32,6 +32,14 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import {
+  admitsPinnedRelease,
+  approvedRelease,
+  matchesApprovedRelease,
+  RegistryHTTPError,
+  requiresApprovedRelease,
+  transientRegistryFailure,
+} from "./approved-release.mjs";
 
 const GITHUB_API =
   process.env.PLUGIN_REGISTRY_GITHUB_API || "https://api.github.com";
@@ -114,7 +122,11 @@ export function parsePluginsYaml(text) {
         previewItemIndent = 0;
         continue;
       }
-      if (inPreviews && currentPreview && line.search(/\S/) > previewItemIndent) {
+      if (
+        inPreviews &&
+        currentPreview &&
+        line.search(/\S/) > previewItemIndent
+      ) {
         assignField(currentPreview, value);
         continue;
       }
@@ -139,6 +151,8 @@ function assignField(target, fragment) {
   if (colon === -1) return;
   const key = fragment.slice(0, colon).trim();
   if (!key) return;
+  if (Object.hasOwn(target, key))
+    throw new Error(`duplicate curated field ${key}`);
   target[key] = parseScalar(fragment.slice(colon + 1).trim());
 }
 
@@ -179,7 +193,7 @@ async function githubJson(apiPath) {
   if (process.env.GITHUB_TOKEN)
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const response = await fetchWithTimeout(url, { headers });
-  if (!response.ok) throw new Error(`GET ${url} -> ${response.status}`);
+  if (!response.ok) throw new RegistryHTTPError(url, response);
   return response.json();
 }
 
@@ -354,10 +368,7 @@ export function compareVersions(left, right) {
   for (let index = 0; index < prereleaseCount; index += 1) {
     if (index >= a.prerelease.length) return -1;
     if (index >= b.prerelease.length) return 1;
-    const order = compareIdentifier(
-      a.prerelease[index],
-      b.prerelease[index],
-    );
+    const order = compareIdentifier(a.prerelease[index], b.prerelease[index]);
     if (order !== 0) return order;
   }
   return 0;
@@ -375,7 +386,9 @@ function pickPackageAsset(assets, pluginId, version) {
 function pickCanvasPackageAsset(assets, pluginId, version) {
   const exactName = `${pluginId}-${version}.tar.gz`;
   const exact = assets.find((asset) => asset.name === exactName);
-  return exact ? { asset: exact } : { error: `release has no exact ${exactName} asset` };
+  return exact
+    ? { asset: exact }
+    : { error: `release has no exact ${exactName} asset` };
 }
 
 function validatePreviews(previews, required) {
@@ -383,9 +396,14 @@ function validatePreviews(previews, required) {
     return "canvas entries require at least one preview image";
   }
   if (previews === undefined) return undefined;
-  if (!Array.isArray(previews) || previews.length > 8) return "preview image count must be between 1 and 8";
+  if (!Array.isArray(previews) || previews.length > 8)
+    return "preview image count must be between 1 and 8";
   for (const preview of previews) {
-    if (!preview || typeof preview.url !== "string" || typeof preview.alt !== "string") {
+    if (
+      !preview ||
+      typeof preview.url !== "string" ||
+      typeof preview.alt !== "string"
+    ) {
       return "preview images require url and alt";
     }
     const alt = preview.alt.trim();
@@ -395,10 +413,18 @@ function validatePreviews(previews, required) {
     } catch {
       return "preview URLs must be absolute HTTPS URLs";
     }
-    if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password || parsed.hash || preview.url.length > 2048) {
+    if (
+      parsed.protocol !== "https:" ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.hash ||
+      preview.url.length > 2048
+    ) {
       return "preview URLs must be HTTPS without credentials or fragments";
     }
-    if (alt.length < 1 || alt.length > 300) return "preview alt text must be 1 to 300 characters";
+    if (alt.length < 1 || alt.length > 300)
+      return "preview alt text must be 1 to 300 characters";
   }
   return undefined;
 }
@@ -447,13 +473,34 @@ export async function buildEntry(
   const kind = spec.kind || "plugin";
   const previewError = validatePreviews(spec.previews, kind === "canvas");
   if (previewError) return { error: `${pluginId}: ${previewError}` };
-  if (kind !== "plugin" && kind !== "canvas") return { error: `${pluginId}: unsupported kind ${kind}` };
+  if (kind !== "plugin" && kind !== "canvas")
+    return { error: `${pluginId}: unsupported kind ${kind}` };
+
+  let pin;
+  try {
+    pin = approvedRelease(spec);
+  } catch (error) {
+    return { error: `${pluginId}: ${error.message}`, withdraw: true };
+  }
+  const reject = (reason, transient = false) => ({
+    error: `${pluginId}: ${reason}`,
+    ...(pin ? { withdraw: !transient } : {}),
+  });
 
   let release;
   try {
-    release = await githubJson(`/repos/${repo}/releases/latest`);
+    const ref = pin ? `tags/${encodeURIComponent(pin.tag)}` : "latest";
+    release = await githubJson(`/repos/${repo}/releases/${ref}`);
   } catch (error) {
-    return { error: `${pluginId}: no latest release (${error.message})` };
+    return reject(
+      `no ${pin ? "approved" : "latest"} release (${error.message})`,
+      transientRegistryFailure(error),
+    );
+  }
+  if (pin && !admitsPinnedRelease(release, pin)) {
+    return reject(
+      "approved release must be published, immutable Stable at the exact tag",
+    );
   }
 
   const tag = release.tag_name || "";
@@ -464,8 +511,14 @@ export async function buildEntry(
     };
   }
   const picker = kind === "canvas" ? pickCanvasPackageAsset : pickPackageAsset;
-  const { asset, error: assetError } = picker(release.assets || [], pluginId, version);
-  if (assetError) return { error: `${pluginId}: ${assetError}` };
+  const { asset, error: assetError } = picker(
+    release.assets || [],
+    pluginId,
+    version,
+  );
+  if (assetError) return reject(assetError);
+  if (pin && asset.browser_download_url !== pin.packageURL)
+    return reject("asset is not bound to the approved release URL");
 
   let verified = null;
   if (kind !== "canvas") {
@@ -479,22 +532,21 @@ export async function buildEntry(
         version,
       });
     } catch (error) {
-      return {
-        error: `${pluginId}: package verification failed (${error.message})`,
-      };
+      return reject(
+        `package verification failed (${error.message})`,
+        transientRegistryFailure(error),
+      );
     }
     if (verified.id !== pluginId || verified.version !== version) {
-      return {
-        error:
-          `${pluginId}: verified package identity ${verified.id}@${verified.version} ` +
-          `does not match curated release ${pluginId}@${version}`,
-      };
+      return reject(
+        `verified package identity ${verified.id}@${verified.version} does not match curated release ${pluginId}@${version}`,
+      );
     }
     if (!/^[a-f0-9]{64}$/.test(verified.sha256 || "")) {
-      return {
-        error: `${pluginId}: package verifier returned an invalid SHA-256 digest`,
-      };
+      return reject("package verifier returned an invalid SHA-256 digest");
     }
+    if (pin && verified.sha256 !== pin.digest)
+      return reject("archive differs from the approved package digest");
   }
 
   const manifest = tag ? await fetchManifest(repo, tag) : {};
@@ -505,10 +557,19 @@ export async function buildEntry(
   let packageSHA256 = null;
   let inspectedDescriptor = null;
   if (kind === "canvas") {
-    const inspected = await inspectCanvasAsset(asset.browser_download_url, pluginId);
+    const inspected = await inspectCanvasAsset(
+      asset.browser_download_url,
+      pluginId,
+    );
     if (inspected.error) return { error: `${pluginId}: ${inspected.error}` };
-    if (inspected.descriptor.id !== pluginId || inspected.descriptor.version !== version || inspected.descriptor.kind !== "canvas") {
-      return { error: `${pluginId}: inspected package identity does not match the registry entry` };
+    if (
+      inspected.descriptor.id !== pluginId ||
+      inspected.descriptor.version !== version ||
+      inspected.descriptor.kind !== "canvas"
+    ) {
+      return {
+        error: `${pluginId}: inspected package identity does not match the registry entry`,
+      };
     }
     inspectedDescriptor = inspected.descriptor;
     packageSHA256 = inspected.digest;
@@ -516,11 +577,17 @@ export async function buildEntry(
 
   const canonicalRepoURL = `https://github.com/${repo}`;
   if (kind === "canvas" && inspectedDescriptor.repo_url) {
-    if (canonicalizeRepoURL(inspectedDescriptor.repo_url) !== canonicalizeRepoURL(canonicalRepoURL)) {
-      return { error: `${pluginId}: inspected package repository does not match the registry entry` };
+    if (
+      canonicalizeRepoURL(inspectedDescriptor.repo_url) !==
+      canonicalizeRepoURL(canonicalRepoURL)
+    ) {
+      return {
+        error: `${pluginId}: inspected package repository does not match the registry entry`,
+      };
     }
   }
-  const presentation = kind === "canvas" ? { ...manifest, ...inspectedDescriptor } : manifest;
+  const presentation =
+    kind === "canvas" ? { ...manifest, ...inspectedDescriptor } : manifest;
   const record = {
     id: pluginId,
     kind,
@@ -530,7 +597,10 @@ export async function buildEntry(
     // manifest author cannot spoof the catalog owner.
     name: presentation.display_name || humanize(pluginId),
     description: presentation.description || release.name || "",
-    author: kind === "canvas" ? presentation.author || meta.author : curatedOwner(repo),
+    author:
+      kind === "canvas"
+        ? presentation.author || meta.author
+        : curatedOwner(repo),
     categories: [
       ...new Set([
         ...(manifest.categories ?? []),
@@ -540,12 +610,15 @@ export async function buildEntry(
     ],
     file_extensions: verified?.file_extensions ?? [],
     icon_url: iconUrl,
-    repo_url: presentation.repo_url || canonicalRepoURL,
+    repo_url: pin
+      ? canonicalRepoURL
+      : presentation.repo_url || canonicalRepoURL,
     version: version || null,
     min_kandev_version: presentation.min_kandev_version ?? null,
     ...(kind === "canvas" ? { license: inspectedDescriptor.license } : {}),
     package_url: asset.browser_download_url,
     package_sha256: kind === "canvas" ? packageSHA256 : verified.sha256,
+    ...(pin ? { approved_release_tag: pin.tag } : {}),
     ...(kind === "canvas"
       ? {
           permissions: {
@@ -612,7 +685,12 @@ async function verifyReleasePackage({
   }
 }
 
-export async function fetchBytes(url, maxBytes, timeoutMs = 30000, options = {}) {
+export async function fetchBytes(
+  url,
+  maxBytes,
+  timeoutMs = 30000,
+  options = {},
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response;
@@ -621,7 +699,7 @@ export async function fetchBytes(url, maxBytes, timeoutMs = 30000, options = {})
       ...options,
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error(`GET ${url} -> ${response.status}`);
+    if (!response.ok) throw new RegistryHTTPError(url, response);
     return await readResponseBytes(response, maxBytes);
   } catch (error) {
     try {
@@ -637,14 +715,18 @@ export async function fetchBytes(url, maxBytes, timeoutMs = 30000, options = {})
 
 async function inspectCanvasAsset(assetURL, pluginId) {
   const inspector = process.env.KANDEV_CANVAS_PACKAGE_INSPECTOR;
-  if (!inspector) return { error: "canvas package inspector is not configured" };
+  if (!inspector)
+    return { error: "canvas package inspector is not configured" };
   let response;
   try {
-    response = await fetchWithTimeout(assetURL, { headers: { Accept: "application/gzip", "User-Agent": USER_AGENT } });
+    response = await fetchWithTimeout(assetURL, {
+      headers: { Accept: "application/gzip", "User-Agent": USER_AGENT },
+    });
   } catch (error) {
     return { error: `canvas package download failed (${error.message})` };
   }
-  if (!response.ok) return { error: `canvas package download returned ${response.status}` };
+  if (!response.ok)
+    return { error: `canvas package download returned ${response.status}` };
   let body;
   try {
     body = await readBoundedResponse(response, MAX_CANVAS_PACKAGE_BYTES);
@@ -652,7 +734,9 @@ async function inspectCanvasAsset(assetURL, pluginId) {
     return { error: "canvas package exceeds the package size limit" };
   }
   const digest = createHash("sha256").update(body).digest("hex");
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "kandev-canvas-registry-"));
+  const directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "kandev-canvas-registry-"),
+  );
   const packagePath = path.join(directory, `${pluginId}.tar.gz`);
   try {
     await fs.writeFile(packagePath, body, { mode: 0o600 });
@@ -682,7 +766,8 @@ export async function readResponseBytes(response, maxBytes) {
 }
 
 async function readBoundedResponse(response, limit) {
-  if (!response.body?.getReader) throw new Error("response body stream unavailable");
+  if (!response.body?.getReader)
+    throw new Error("response body stream unavailable");
   const reader = response.body.getReader();
   const chunks = [];
   let received = 0;
@@ -714,7 +799,15 @@ function checksumForAsset(text, assetName) {
 function canonicalizeRepoURL(value) {
   try {
     const parsed = new URL(value);
-    if (parsed.protocol !== "https:" || parsed.hostname !== "github.com" || parsed.username || parsed.password || parsed.search || parsed.hash) return "";
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.hostname !== "github.com" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    )
+      return "";
     return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
   } catch {
     return "";
@@ -744,7 +837,12 @@ async function fetchRepoMeta(repo, pluginId) {
 
 export async function buildIndex(
   specs,
-  { priorDocument = null, verifyPackage, buildEntryFn = buildEntry } = {},
+  {
+    priorDocument = null,
+    verifyPackage,
+    buildEntryFn = buildEntry,
+    reconcilePublication = false,
+  } = {},
 ) {
   const records = [];
   const errors = [];
@@ -752,12 +850,32 @@ export async function buildIndex(
   const retained = [];
   const canvasErrors = [];
   let freshCount = 0;
+  const candidateIDs = new Set(specs.map((spec) => spec.id));
+  if (candidateIDs.size !== specs.length)
+    throw new Error("duplicate curated plugin IDs");
+  const pinErrors = [];
+  let withdrawal =
+    reconcilePublication &&
+    (!priorDocument ||
+      (priorDocument.plugins || []).some((record) => {
+        const spec = specs.find(({ id }) => id === record.id);
+        return !spec || !matchesCuratedRecord(record, spec);
+      }));
   for (const spec of specs) {
-    const { record, error } = await buildEntryFn(spec, { verifyPackage });
+    const { record, error, withdraw } = await buildEntryFn(spec, {
+      verifyPackage,
+    });
     if (error) {
       errors.push(error);
       if ((spec.kind || "plugin") === "canvas") canvasErrors.push(error);
-      const prior = trustedPriorRecord(priorDocument, spec);
+      const pinned = requiresApprovedRelease(spec);
+      if (pinned) pinErrors.push(error);
+      if (withdraw && priorDocument?.plugins?.some(({ id }) => id === spec.id))
+        withdrawal = reconcilePublication;
+      const prior =
+        !pinned || (reconcilePublication && withdraw === false)
+          ? trustedPriorRecord(priorDocument, spec)
+          : null;
       if (prior) {
         records.push(attributeRetainedRecord(prior, spec));
         retained.push(spec.id);
@@ -777,7 +895,8 @@ export async function buildIndex(
     source: { name: SOURCE_NAME, url: SOURCE_URL },
     plugins: records,
   };
-  if (specs.length > 0 && freshCount === 0) {
+  if (withdrawal) fatalErrors.length = 0;
+  if (!withdrawal && specs.length > 0 && freshCount === 0) {
     fatalErrors.push(
       "no fresh entries were built; refusing to replace the published catalog",
     );
@@ -787,6 +906,8 @@ export async function buildIndex(
     errors,
     fatalErrors,
     canvasErrors,
+    pinErrors,
+    withdrawal,
     retained,
     publishable: fatalErrors.length === 0,
   };
@@ -804,14 +925,28 @@ function trustedPriorRecord(priorDocument, spec) {
   );
   if (matches.length !== 1) return null;
   const prior = matches[0];
-  if (
-    prior.repo_url !== `https://github.com/${spec.repo}` ||
-    typeof prior.version !== "string" ||
-    typeof prior.package_url !== "string"
-  ) {
+  if (!matchesCuratedRecord(prior, spec)) {
     return null;
   }
   return prior;
+}
+
+function matchesCuratedRecord(record, spec) {
+  if (
+    record?.repo_url !== `https://github.com/${spec.repo}` ||
+    typeof record?.version !== "string" ||
+    typeof record?.package_url !== "string" ||
+    (record.kind || "plugin") !== (spec.kind || "plugin")
+  )
+    return false;
+  try {
+    const pin = approvedRelease(spec);
+    return pin
+      ? matchesApprovedRelease(record, pin)
+      : !record.approved_release_tag;
+  } catch {
+    return false;
+  }
 }
 
 async function main() {
@@ -826,11 +961,13 @@ async function main() {
   const result = await buildIndex(specs, { priorDocument });
 
   await writeBuildReport(result, specs.length);
-  if (
-    process.env.GITHUB_EVENT_NAME === "pull_request" &&
-    result.canvasErrors.length > 0
-  ) {
-    throw new Error("pull-request validation found invalid canvas entries");
+  if (process.env.GITHUB_EVENT_NAME === "pull_request") {
+    if (result.canvasErrors.length > 0)
+      throw new Error("pull-request validation found invalid canvas entries");
+    if (result.pinErrors.length > 0)
+      throw new Error(
+        "pull-request validation found invalid approved-release entries",
+      );
   }
   if (!result.publishable) {
     for (const error of result.fatalErrors) emitWorkflowError(error);

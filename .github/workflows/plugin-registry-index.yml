@@ -22,6 +22,11 @@ on:
       - ".github/workflows/plugin-registry-release-poll.yml"
   # Manual rebuild.
   workflow_dispatch:
+    inputs:
+      denial_evidence:
+        description: Observe legacy environment admission without building or publishing
+        type: boolean
+        default: false
   # Allow a sibling workflow (star refresh) to invoke this build.
   workflow_call:
     inputs:
@@ -38,7 +43,7 @@ permissions:
 
 # Only one concurrent Pages deployment; let an in-progress deploy finish.
 concurrency:
-  group: plugin-registry-pages
+  group: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.denial_evidence == 'true' && 'plugin-registry-legacy-denial-evidence' || 'plugin-registry-pages' }}
   cancel-in-progress: false
 
 jobs:
@@ -48,6 +53,7 @@ jobs:
   # deploy steps are skipped, which fails every PR that touches plugin-registry/.
   build:
     name: Build index.json
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.denial_evidence != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -120,7 +126,7 @@ jobs:
   # evaluated on non-PR events.
   deploy:
     name: Deploy to Pages
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || github.event.inputs.denial_evidence != 'true')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -137,3 +143,13 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0
+
+  legacy-denial-evidence:
+    name: Observe legacy Pages admission
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.denial_evidence == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: github-pages
+    steps:
+      - run: echo "::error::Legacy Pages environment admitted the denial-only job"; exit 1

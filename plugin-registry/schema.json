@@ -17,13 +17,23 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable plugin identifier. MUST equal the plugin manifest `id` of the repo's latest release. Unique across the file.",
+            "description": "Stable plugin identifier. Must equal the manifest ID of the resolved release. Unique across the file.",
             "pattern": "^[a-z0-9][a-z0-9-]*$"
           },
           "repo": {
             "type": "string",
             "description": "GitHub repository in owner/name form; the release source for this plugin.",
             "pattern": "^[^/]+/[^/]+$"
+          },
+          "approved_release_tag": {
+            "type": "string",
+            "pattern": "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "description": "Maintainer-approved immutable Stable release tag."
+          },
+          "approved_package_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Maintainer-approved SHA-256 of the exact archived package."
           },
           "featured": {
             "type": "boolean",
@@ -52,7 +62,27 @@
             "description": "Ordered listing images. Optional for plugins and required for canvas entries."
           }
         },
+        "dependentRequired": {
+          "approved_release_tag": ["approved_package_sha256"],
+          "approved_package_sha256": ["approved_release_tag"]
+        },
         "allOf": [
+          {
+            "if": {
+              "anyOf": [
+                {"properties": {"id": {"const": "kandev-plugin-oidc"}}},
+                {"properties": {"repo": {"const": "kdlbs/kandev-plugin-oidc"}}}
+              ]
+            },
+            "then": {
+              "required": ["approved_release_tag", "approved_package_sha256"],
+              "properties": {
+                "id": {"const": "kandev-plugin-oidc"},
+                "repo": {"const": "kdlbs/kandev-plugin-oidc"},
+                "kind": {"const": "plugin"}
+              }
+            }
+          },
           {
             "if": {
               "required": ["kind"],

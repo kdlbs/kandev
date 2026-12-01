@@ -38,7 +38,7 @@ test("index workflow preserves daily fallback and shared serialized concurrency"
 
   assert.match(index, /cron:\s*["']0 6 \* \* \*["']/);
   assert.match(index, /workflow_call:/);
-  assert.match(index, /group:\s*plugin-registry-pages/);
+  assert.match(index, /group:\s*\$\{\{ .* 'plugin-registry-pages' \}\}/);
   assert.match(index, /cancel-in-progress:\s*false/);
   assert.match(index, /if:\s*github\.event_name != 'pull_request'/);
 });
@@ -82,4 +82,29 @@ test("Pages and OIDC permission live on deployment-capable jobs, not the default
     index,
     /deploy:[\s\S]*permissions:[\s\S]*pages:\s*write[\s\S]*id-token:\s*write/,
   );
+});
+
+test("manual denial evidence uses its own slot, bypasses builds and has no publishing capability", async () => {
+  const index = await fs.readFile(indexPath, "utf8");
+  const predicate =
+    "github.event_name == 'workflow_dispatch' && github.event.inputs.denial_evidence == 'true'";
+  const expectedKey = `${predicate} && 'plugin-registry-legacy-denial-evidence' || 'plugin-registry-pages'`;
+  assert.ok(index.includes(`group: \${{ ${expectedKey} }}`));
+  const build = index.split("\n  build:\n")[1].split("\n  deploy:\n")[0];
+  const deploy = index
+    .split("\n  deploy:\n")[1]
+    .split("\n  legacy-denial-evidence:\n")[0];
+  const evidence = index.split("\n  legacy-denial-evidence:\n")[1];
+  for (const job of [build, deploy]) {
+    assert.ok(
+      job.includes(
+        "github.event_name != 'workflow_dispatch' || github.event.inputs.denial_evidence != 'true'",
+      ),
+    );
+  }
+  assert.ok(evidence.includes(`if: ${predicate}`));
+  assert.match(evidence, /permissions:\n\s+contents: read/);
+  assert.match(evidence, /environment: github-pages/);
+  assert.doesNotMatch(evidence, /needs:|write|uses:|upload/);
+  assert.match(evidence, /exit 1/);
 });

@@ -11,6 +11,7 @@ import {
   normalizeVersion,
   parsePluginsYaml,
 } from "./build-index.mjs";
+import { requiresApprovedRelease } from "./approved-release.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGINS_YAML =
@@ -41,6 +42,7 @@ export async function detectReleaseChanges(
   const errors = [];
   const slaBreaches = [];
   for (const spec of specs) {
+    if (requiresApprovedRelease(spec)) continue;
     let release;
     try {
       release = await fetchLatestRelease(spec);
