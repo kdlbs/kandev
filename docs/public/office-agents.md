@@ -64,7 +64,7 @@ Use **Memory** to inspect the agent's persistent entries and their scope. Keep e
 
 Open **Runs** to inspect why an agent was woken and how each attempt ended. A run detail can show its prompt, conversation, events, runtime context, and tasks touched. The agent's **Dashboard** summarizes its activity, tasks, and reported costs.
 
-Select an agent's error badge in the Office sidebar to open the latest failed run shown in the Inbox and read its error details.
+Select **1 error** in the Office sidebar to open the failed run and read its error details. If the badge shows multiple errors, select it to choose a run from the list.
 
 If an agent is paused, errored, or stopped, read its reason before selecting **Return agent to service**. Correct the cause first; returning it to service does not fix credentials, a workspace pause, or an exhausted budget. See [recovery](office-operations.md#troubleshoot-waiting-or-failed-work).
 

@@ -55,6 +55,53 @@ test.describe("Office agent error handling", () => {
     await prCapture.screenshot("office-sidebar-failed-run");
   });
 
+  test("the sidebar lets you choose between two failed runs", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+    officeApi,
+    prCapture,
+  }) => {
+    const agent = (await officeApi.createAgent(officeSeed.workspaceId, {
+      name: "Run Picker",
+      role: "worker",
+    })) as { id: string };
+    const messages = ["model not supported", "executor unavailable"];
+    const runPaths = [];
+    for (const errorMessage of messages) {
+      const task = await apiClient.createTask(officeSeed.workspaceId, errorMessage, {
+        workflow_id: officeSeed.workflowId,
+      });
+      await apiClient.rawRequest("PATCH", `/api/v1/office/tasks/${task.id}`, {
+        assignee_agent_profile_id: agent.id,
+      });
+      const { run_id: runId } = await apiClient.seedAgentFailure({
+        taskId: task.id,
+        agentProfileId: agent.id,
+        errorMessage,
+      });
+      runPaths.push(`/office/agents/${agent.id}/runs/${runId}`);
+    }
+
+    await testPage.goto("/office/inbox");
+    await new AppSidebarPage(testPage).expandSection("Agents");
+    await testPage.getByRole("button", { name: "2 errors", exact: true }).click();
+    const menu = testPage.getByRole("menu");
+    const olderRun = menu.getByRole("menuitem", { name: /model not supported/ });
+    const newerRun = menu.getByRole("menuitem", { name: /executor unavailable/ });
+    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    await expect(olderRun).toHaveAttribute("href", runPaths[0]);
+    await expect(newerRun).toHaveAttribute("href", runPaths[1]);
+    await prCapture.screenshot("office-sidebar-failed-run-picker");
+
+    const runDetail = testPage.waitForResponse(`**/api/v1${runPaths[0]}`);
+    await olderRun.click();
+    await runDetail;
+    await expect(testPage).toHaveURL(new URL(runPaths[0], testPage.url()).href);
+    await expect(testPage.getByTestId("run-error-message")).toHaveText(messages[0]);
+    await expect(testPage.getByRole("button", { name: "2 errors", exact: true })).toBeVisible();
+  });
+
   test("3 consecutive failures auto-pause and consolidate the inbox", async ({
     testPage,
     apiClient,
