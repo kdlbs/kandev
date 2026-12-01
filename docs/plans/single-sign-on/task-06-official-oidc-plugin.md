@@ -144,22 +144,30 @@ Implemented locally in the separate `../kandev-plugin-oidc` repository, based
 on the public template at `972ead935dd97b2150844eea28a83cd0e19f7ae0`.
 Adapter source commit: `e43fdb9f1c6cb8f8487211efdd983e57168da84e`.
 Host packaging pin: `6f6c14b0e3bf303439c5f827a8244fd06ee7e4b6`.
-Current plugin head: `fc539a40dde9386ed6ea0f0105a4ace483be978c` (manifest category
-accepted by the host verifier and the Task 07 promotion client).
-Verified portable bundle: `/home/clem/.cache/tmp/kandev-oidc-tooling/kandev-plugin-oidc-fc539a4.bundle`
-(`07fc0f89761d6130c880f70dc3338eed87e75b3a3ce896f8b23a3352494f663b` SHA-256,
+The installed-artifact smoke used `fc539a40dde9386ed6ea0f0105a4ace483be978c`.
+Current plugin head: `155bcd3e0d5e898e328c1c4e3c11d051410b0d90` (the additional
+manifest change declares the exact official repository URL).
+Verified portable bundle: `/home/clem/.cache/tmp/kandev-oidc-tooling/kandev-plugin-oidc-155bcd3.bundle`
+(`6ae53067d834baf2d9caa31fefcc32e006f13b7e8fa415ab7fbb9a2de2aeaf12` SHA-256,
 complete history, `refs/heads/main`).
 
 `npm ci`, `go mod tidy -diff`, `go test ./...`, `go test -race ./...`,
 `node --test scripts/stage-candidate.test.mjs` and `make check-format vet build`
-passed in a disposable checkout. At the current head, the exact gate ran
-from a clean clone of the bundle: the tooling pin, `npm ci`, Go tests and
+passed in a disposable checkout. At the installed-artifact revision, the
+exact gate ran from a clean clone of the bundle: the tooling pin, `npm ci`, Go tests and
 both staging tests passed; `make verify-package-host` stopped at
 `check-floor` on the unpinned source manifest (exit 2). A separate rehearsal
 using an ephemeral Ed25519 key and a disposable manifest floor passed host
 packaging and checksum verification and generated a receipt from read-back
 bytes. That was a local rehearsal, not provider-backed staging or a source
 qualification receipt.
+
+The current head's local protocol and promotion tests passed. With the
+same disposable floor, `make verify-package-host` and the host package
+verifier accepted the new manifest and confirmed its exact `repo_url`.
+The resulting local-only archive SHA-256 was
+`908f77e87cec71d8bbb6cf8c55e08b48e3c3fb5d7395bd1b6dce29903cfefd31`;
+it is not the archive used in the Task 07 browser evidence.
 
 The official remote is not reachable with the current GitHub identity
 (`git ls-remote` exited 128). Candidate staging still needs that repository,
