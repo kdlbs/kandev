@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { publishQualifiedPlugin } from "./plugin-promotion.mjs";
+import { promotionBroker } from "./promotion-broker.mjs";
 import { ReleaseOperationJournal } from "./release-operation-journal.mjs";
 import { sha256 } from "./signed-evidence.mjs";
 
@@ -277,6 +279,9 @@ async function fixture(t, event) {
     identity,
     request,
     manifests,
+    qualification,
+    reader,
+    writer,
     get journal() {
       return journal;
     },
@@ -410,3 +415,195 @@ test("total response loss keeps the writer across restart and requires independe
     assert.equal(f.journal.head().writer, null);
   }
 });
+
+for (const trigger of ["tag", "manual"]) {
+  test(`HTTP ${trigger} validates the reusable role and signed qualification before any provider mutation`, async (t) => {
+    const f = await fixture(t, trigger);
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+    });
+    const team = generateKeyPairSync("ed25519");
+    const smoke = generateKeyPairSync("ed25519");
+    const event = trigger === "tag" ? "push" : "workflow_dispatch";
+    const ref =
+      trigger === "tag"
+        ? `refs/tags/${f.request.destination}`
+        : "refs/heads/main";
+    const audience = "disposable-authority";
+    const role = {
+      name: "oidc-publisher",
+      callerRepositoryID: "21",
+      repositoryID: "21",
+      callerRef: `${repository}/.github/workflows/release.yml@${ref}`,
+      callerSHA: "b".repeat(40),
+      roleRef: `fixture/control/.github/workflows/release.yml@${"c".repeat(40)}`,
+      roleSHA: "c".repeat(40),
+      target: trigger === "tag" ? "stable-tag" : "branch",
+      protectedRef: ref,
+      events: [event],
+      operations: ["plugin.promote"],
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: "https://token.actions.githubusercontent.com",
+      aud: audience,
+      iat: now - 60,
+      nbf: now - 60,
+      exp: now + 240,
+      jti: "promotion-http-test",
+      repository_id: "21",
+      actor_id: "100",
+      event_name: event,
+      ref,
+      run_id: "7",
+      run_attempt: "2",
+      workflow_ref: role.callerRef,
+      workflow_sha: role.callerSHA,
+      job_workflow_ref: role.roleRef,
+      job_workflow_sha: role.roleSHA,
+    };
+    function token(fields) {
+      const input = `${Buffer.from(JSON.stringify({ alg: "RS256", kid: "local-rsa" })).toString("base64url")}.${Buffer.from(JSON.stringify({ ...claims, ...fields })).toString("base64url")}`;
+      return `${input}.${sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`;
+    }
+    function evidence(kind, fields, signer) {
+      const payload = Buffer.from(
+        JSON.stringify({ ...fields, kind, schema: 1 }),
+      );
+      return {
+        digest: sha256(payload),
+        document: JSON.stringify({
+          payload: payload.toString("base64"),
+          signature: sign(null, payload, signer).toString("base64"),
+        }),
+      };
+    }
+    const { qualification: record, manifests } = f;
+    const floorBytes = Buffer.from(
+      JSON.stringify({
+        schema: 1,
+        id: "disposable",
+        firstStableVersion: record.minimum,
+      }),
+    );
+    record.floorSHA256 = sha256(floorBytes);
+    manifests.hosts.plannedFloorSHA256 = record.floorSHA256;
+    const hostEnvelope = evidence(
+      "sso-smoke-hosts",
+      manifests.hosts,
+      team.privateKey,
+    );
+    record.hostManifestSHA256 = hostEnvelope.digest;
+    const smokeEnvelopes = Object.fromEntries(
+      Object.entries(manifests.smoke).map(([slot, row]) => [
+        slot,
+        evidence(
+          "sso-browser-smoke",
+          {
+            ...row,
+            hostManifestSHA256: hostEnvelope.digest,
+            slot,
+            artifactID: record.artifactID,
+            sourceCommit: commit,
+            destination: f.request.destination,
+          },
+          smoke.privateKey,
+        ),
+      ]),
+    );
+    record.v2Smoke.provenanceSHA256 = smokeEnvelopes.v2.digest;
+    record.preV2Smoke.provenanceSHA256 = smokeEnvelopes["pre-v2"].digest;
+    record.authentikSmoke.receiptSHA256 = smokeEnvelopes.authentik.digest;
+    record.expiresAt = new Date(Date.now() + 120_000).toISOString();
+    const approval = evidence("oidc-release-approval", record, team.privateKey);
+    const staged = {
+      artifactID: record.artifactID,
+      sourceCommit: commit,
+      archive: archived,
+      floorBytes,
+      floorSignature: sign(null, floorBytes, team.privateKey),
+      receipt: {
+        repository,
+        artifactID: record.artifactID,
+        sourceCommit: commit,
+        archiveSHA256,
+        floor: {
+          id: "disposable",
+          minimum: record.minimum,
+          sha256: record.floorSHA256,
+        },
+      },
+      hostEnvelope: hostEnvelope.document,
+      smokeEnvelopes: Object.fromEntries(
+        Object.entries(smokeEnvelopes).map(([slot, row]) => [
+          slot,
+          row.document,
+        ]),
+      ),
+    };
+    const send = promotionBroker({
+      journal: f.journal,
+      audience,
+      roles: [role],
+      repositoryID: "21",
+      reader: f.reader,
+      writer: f.writer,
+      signingKeys: () => ({
+        keys: [
+          {
+            ...publicKey.export({ format: "jwk" }),
+            kid: "local-rsa",
+            use: "sig",
+          },
+        ],
+      }),
+      qualification: {
+        releaseTeam: team.publicKey,
+        smokeOperator: smoke.publicKey,
+        readStaged: () => staged,
+        verifyPackage: () => manifests.package,
+      },
+    });
+    function submit(fields, signedApproval = approval.document) {
+      const body = new FormData();
+      body.set(
+        "binding",
+        JSON.stringify({ ...f.request, trigger, repository }),
+      );
+      body.set("approval", new Blob([signedApproval]), "approval.json");
+      body.set("archive", new Blob([archived]), "candidate.tar.gz");
+      return send(
+        new Request("https://disposable-authority.invalid/v1/promotion", {
+          method: "POST",
+          headers: { authorization: `Bearer ${token(fields)}` },
+          body,
+        }),
+      );
+    }
+    assert.equal((await submit({})).status, 503);
+    await f.journal.enable(0, preflightSHA256);
+    assert.equal(
+      (
+        await submit({
+          job_workflow_ref:
+            "fixture/control/.github/workflows/build.yml@refs/heads/main",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await submit(
+          {},
+          approval.document.replace(/"signature":"./, '"signature":"?'),
+        )
+      ).status,
+      409,
+    );
+    assert.deepEqual(f.calls, []);
+    const result = await submit({});
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).archiveSHA256, archiveSHA256);
+    assert.deepEqual(f.calls, operations.slice(1));
+  });
+}
