@@ -33,6 +33,7 @@ const (
 // callback, releasing the waiter once everything queued ahead has completed.
 type notifWork struct {
 	notif            acp.SessionNotification
+	cursorChild      *cursorChildFrame
 	native           *decodedCopilotNativeEvent
 	sync             chan struct{}
 	afterBarrier     func()
@@ -165,6 +166,10 @@ func (a *Adapter) runUpdateWorker() {
 				close(item.sync)
 				continue
 			}
+			if item.cursorChild != nil {
+				a.observeCursorChild(*item.cursorChild, item.promptGeneration)
+				continue
+			}
 			if item.native != nil {
 				a.handleCopilotNativeWork(*item.native)
 				continue
@@ -185,6 +190,9 @@ func (a *Adapter) handleACPUpdate(
 	promptGeneration uint64,
 ) {
 	sessionID := string(n.SessionId)
+	if a.agentID == cursorAgentID && a.ignoreCursorChildSession(sessionID) {
+		return
+	}
 	startupWarning, isStartupWarning := codexMCPStartupWarningEvent(a.agentID, sessionID, n.Update.ToolCall)
 	a.mu.Lock()
 	if isStartupWarning && a.sessionCreationPending && !a.closed {
@@ -196,6 +204,14 @@ func (a *Adapter) handleACPUpdate(
 	startupWarningOwned := !a.closed &&
 		((isLoading && a.loadingSessionID == sessionID) || (!isLoading && a.sessionID == sessionID))
 	a.mu.Unlock()
+	suppressed := a.dialect.suppresses(n)
+	var copilotNotice string
+	if !suppressed {
+		copilotNotice = a.observeCopilotInterruptionUpdate(sessionID, n.Update, promptGeneration)
+	} else if !isLoading && a.agentID == copilotAgentID {
+		a.logger.Debug("suppressed Copilot organization plugin notice",
+			zap.String("session_id", sessionID), zap.String("notice", n.Update.AgentMessageChunk.Content.Text.Text))
+	}
 	if isStartupWarning && !startupWarningOwned {
 		startupWarning = nil
 		if !isLoading {
@@ -239,6 +255,9 @@ func (a *Adapter) handleACPUpdate(
 		}
 	}
 
+	if !isLoading && a.agentID == cursorAgentID {
+		a.observeCursorBackgroundLaunch(sessionID, n.Update.ToolCallUpdate, promptGeneration)
+	}
 	if startupWarning == nil {
 		a.observeContinuationSafety(n, promptGeneration)
 		a.observeCapacityContinuation(n, promptGeneration)
@@ -271,12 +290,22 @@ func (a *Adapter) handleACPUpdate(
 	if n.Update.CurrentModeUpdate != nil {
 		a.observeConfigurationCommandMode(sessionID, promptGeneration, string(n.Update.CurrentModeUpdate.CurrentModeId))
 	}
-	suppressed := a.dialect.suppresses(n)
 	handled := suppressed
+	var cursorWatchEvent *AgentEvent
+	if !suppressed {
+		cursorWatchEvent = a.observeCursorShellWatch(sessionID, n.Update, promptGeneration)
+		handled = handled || cursorWatchEvent != nil
+	}
 	var event, leadingEvent *AgentEvent
 	var claudeResumeUpdate *AgentEvent
 	if !suppressed {
 		event = a.convertNotificationForGeneration(n, promptGeneration)
+		if copilotNotice != "" && event != nil {
+			if event.Data == nil {
+				event.Data = make(map[string]any)
+			}
+			event.Data[streams.AgentEventDataCopilotInterruptionNotice] = copilotNotice
+		}
 		if a.copilotNativeActive.Load() && n.Update.UsageUpdate != nil &&
 			event != nil && event.Type == streams.EventTypeContextWindow {
 			// The native usage_info stream owns the Copilot gauge. The ordinary
@@ -343,6 +372,12 @@ func (a *Adapter) handleACPUpdate(
 		a.stampUpdateTurnIdentity(claudeResumeUpdate, promptGeneration)
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, claudeResumeUpdate)
 		a.sendUpdate(*claudeResumeUpdate)
+	}
+	if cursorWatchEvent != nil {
+		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, cursorWatchEvent)
+		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
+			cursorWatchEvent.Type, rawData, cursorWatchEvent)
+		a.sendUpdate(*cursorWatchEvent)
 	}
 	if leadingEvent != nil {
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, leadingEvent)
@@ -660,8 +695,9 @@ func (a *Adapter) convertACPSessionNotification(n acp.SessionNotification) (*Age
 				ConfigOptions:             configOptions,
 				SessionSettingsPolicy:     providerRestoredPolicy(a.sessionSettingsPolicy),
 				SessionSettingsGeneration: a.sessionSettingsGeneration,
-				Data:                      map[string]any{"config_options_source": "provider_update"},
+				Data:                      map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceProviderUpdate},
 			}
+			a.stampModelCatalogLocked(event, u.ConfigOptionUpdate.ConfigOptions, "")
 			a.mu.Unlock()
 			return event, true
 		}

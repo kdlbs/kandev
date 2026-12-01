@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import type { ActionMeta } from "./action-message-details";
 import { ActionButtons } from "./action-message-actions";
 import { parseRetryAt, retryCountdownLabel } from "./transient-retry";
 import { formatDateTime } from "@/lib/i18n/formats";
-import { continuationActivityConfirmed, continuationPhase } from "./interruption-recovery-feedback";
+import { continuationPhase } from "./interruption-recovery-feedback";
 
 function transientRetryReasonKey(failureCode?: string) {
   switch (failureCode) {
@@ -48,7 +48,6 @@ export function TransientRetryNotice({
 }) {
   const { t } = useTranslation();
   const phase = continuationPhase(metadata);
-  const resumed = continuationActivityConfirmed(metadata);
   const retryAt = parseRetryAt(metadata.retry_at);
   const windowEndsAt = parseRetryAt(metadata.retry_window_ends_at);
   const fallbackDeadline = useMemo(
@@ -75,30 +74,24 @@ export function TransientRetryNotice({
   return (
     <section
       data-testid="transient-retry-card"
-      role={phase && !resumed ? undefined : "status"}
-      aria-live={phase && !resumed ? undefined : "polite"}
-      className={`flex w-full min-w-0 flex-col items-stretch gap-2 rounded-md border px-2 py-1.5 sm:flex-row sm:items-center sm:gap-3 sm:px-3 ${
-        resumed ? "border-border bg-muted/40" : "border-amber-500/25 bg-amber-500/[0.06]"
-      }`}
+      role={phase ? undefined : "status"}
+      aria-live={phase ? undefined : "polite"}
+      className="flex w-full min-w-0 flex-col items-stretch gap-2 rounded-md border border-amber-500/25 bg-amber-500/[0.06] px-2 py-1.5 sm:flex-row sm:items-center sm:gap-3 sm:px-3"
     >
-      {phase && !resumed && (
+      {phase && (
         <span className="sr-only" role="status" aria-live="polite">
           {t(`chat:continuationPhase_${phase}`)}
         </span>
       )}
-      <NoticeIcon resumed={resumed} />
+      <IconAlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-500" aria-hidden="true" />
       <div className="min-w-0 flex-1 text-xs wrap-anywhere">
-        {resumed ? (
-          <ResumedContinuationBody context={context} phase={phase} />
-        ) : (
-          <RetryWarningBody
-            metadata={metadata}
-            phase={phase}
-            countdown={countdown}
-            context={context}
-            windowEndsAt={windowEndsAt}
-          />
-        )}
+        <RetryWarningBody
+          metadata={metadata}
+          phase={phase}
+          countdown={countdown}
+          context={context}
+          windowEndsAt={windowEndsAt}
+        />
       </div>
       {metadata.actions && metadata.actions.length > 0 && (
         <ActionButtons
@@ -108,36 +101,6 @@ export function TransientRetryNotice({
         />
       )}
     </section>
-  );
-}
-
-function NoticeIcon({ resumed }: { resumed: boolean }) {
-  if (resumed) {
-    return (
-      <IconInfoCircle className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
-    );
-  }
-  return <IconAlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-500" aria-hidden="true" />;
-}
-
-function ResumedContinuationBody({
-  context,
-  phase,
-}: {
-  context: string | null;
-  phase: ReturnType<typeof continuationPhase>;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-foreground">
-        <span>{t("chat:continuationActivityResumed")}</span>
-      </div>
-      {context && <div className="mt-0.5 wrap-anywhere text-muted-foreground">{context}</div>}
-      {phase && (
-        <div className="mt-0.5 text-muted-foreground">{t("chat:continuationHistoryPreserved")}</div>
-      )}
-    </>
   );
 }
 

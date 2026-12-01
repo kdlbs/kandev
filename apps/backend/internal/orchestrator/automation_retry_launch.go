@@ -393,6 +393,13 @@ func retryLaunchClaimMatches(launch *automation.RetryLaunch, taskID string) bool
 		launch.State == automation.RetryLaunchPreparing && !launch.CancelRequested
 }
 
+// recoveredContinuationPrompt is the prompt a recovered continuation sends:
+// the resolved follow-up for a per-PR continuation, otherwise the resolved
+// main prompt, matching the selection made when the run first fired.
+func recoveredContinuationPrompt(snapshot automation.RetryLaunchConfigSnapshot) string {
+	return prContinuationPrompt(automationFromRetrySnapshot(snapshot), nil, &snapshot, true, snapshot.ResolvedPrompt)
+}
+
 func (s *Service) dispatchReservedRetryLaunch(ctx context.Context, run *automation.AutomationRun, launch *automation.RetryLaunch) bool {
 	snapshot, err := automation.DecodeRetryLaunchConfigSnapshot(run.RetryLaunchConfigSnapshot, run.RetryLaunchConfigVersion)
 	if err != nil {
@@ -403,12 +410,36 @@ func (s *Service) dispatchReservedRetryLaunch(ctx context.Context, run *automati
 		return true
 	}
 	a := automationFromRetrySnapshot(snapshot)
+	current, err := s.getAutomationForRunLaunch(ctx, snapshot.AutomationID)
+	if err != nil || current == nil {
+		s.recordFailedRun(ctx, &automation.AutomationTriggeredEvent{AutomationID: snapshot.AutomationID, RunID: run.ID}, "automation creator unavailable")
+		return true
+	}
+	a = automationWithCurrentCredentialAuthority(a, current)
 	if run.ThreadAction == automation.ThreadActionResumed {
 		session, err := s.repo.GetTaskSession(ctx, launch.SessionID)
 		if err != nil || session == nil {
 			return true
 		}
-		prompt := snapshot.ResolvedPrompt
+		ctx, err = s.autonomousExecutorActor(models.WithExecutorWorkspace(ctx, a.WorkspaceID), a.CreatedByUserID, a.ExecutorProfileID)
+		if err != nil {
+			failure := err.Error()
+			if len(a.CredentialChoices) > 0 {
+				failure = automation.ErrCredentialCreatorUnavailable.Error()
+			}
+			s.recordFailedRun(ctx, &automation.AutomationTriggeredEvent{AutomationID: a.ID, RunID: run.ID}, failure)
+			return true
+		}
+		repositoryIDs, err := s.automationTaskRepositoryIDs(ctx, task.ID)
+		if err != nil {
+			s.recordFailedRun(ctx, &automation.AutomationTriggeredEvent{AutomationID: a.ID, RunID: run.ID}, err.Error())
+			return true
+		}
+		if err := s.validateAutomationCredentials(ctx, a, repositoryIDs); err != nil {
+			s.recordFailedRunError(ctx, &automation.AutomationTriggeredEvent{AutomationID: a.ID, RunID: run.ID}, err)
+			return true
+		}
+		prompt := recoveredContinuationPrompt(snapshot)
 		s.dispatchAutomationRun(ctx, a.ID, task.ID, session.ID, run.ID, run.ThreadAction, run.ThreadReason, "recovered continuation", func() (automation.RunDispatch, error) {
 			return s.promptAutomationContinuation(ctx, task, session, prompt, run.ID, nil)
 		}, nil, true)

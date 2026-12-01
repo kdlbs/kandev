@@ -76,6 +76,35 @@ describe("ApiClient.cleanupTestProfiles", () => {
       "http://backend.test/api/v1/agent-profiles/profile-1?force=true",
     ]);
   });
+
+  it("treats a profile deleted since the snapshot as already cleaned", async () => {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        requests.push(url);
+        if (url.endsWith("/api/v1/app-state?path=%2Fsettings%2Fagents")) {
+          return Response.json({ interimSettingsInterlockToken: "test-token" });
+        }
+        if (url.endsWith("/api/v1/agent-profiles/stale-profile?force=true")) {
+          return Response.json({ error: "agent profile not found" }, { status: 404 });
+        }
+        throw new Error(`unexpected request: ${url}`);
+      }),
+    );
+    const agents = [
+      { id: "mock-agent", profiles: [{ id: "stale-profile" }] },
+    ] as unknown as Agent[];
+
+    await expect(
+      new ApiClient("http://backend.test").cleanupTestProfiles(["keep"], agents),
+    ).resolves.toBeUndefined();
+    expect(requests).toEqual([
+      "http://backend.test/api/v1/app-state?path=%2Fsettings%2Fagents",
+      "http://backend.test/api/v1/agent-profiles/stale-profile?force=true",
+    ]);
+  });
 });
 
 describe("ApiClient.createAgentProfile", () => {

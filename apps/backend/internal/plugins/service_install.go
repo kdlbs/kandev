@@ -133,6 +133,13 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	if hadOldRec {
 		rec.InstallationID = oldRec.InstallationID
 		rec.AutoUpdate = oldRec.AutoUpdate
+		// Transport policy is a host-managed operator choice, carried forward
+		// only while the upgraded manifest still declares repository providers.
+		// Dropping the capability resets the opt-in so it cannot silently
+		// reappear if a later version re-adds repository providers.
+		if len(rec.RepositoryProviders) > 0 {
+			rec.AllowInsecureHTTP = oldRec.AllowInsecureHTTP
+		}
 	}
 	if rec.InstallationID == "" {
 		rec.InstallationID = uuid.NewString()

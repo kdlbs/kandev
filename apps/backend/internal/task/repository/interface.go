@@ -627,6 +627,10 @@ type TurnRepository interface {
 	AbandonTurn(ctx context.Context, id string) error
 	CompletePendingToolCallsForTurn(ctx context.Context, turnID string) (int64, error)
 	ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error)
+	// ListSessionTurnTimings returns retained agent turn timing for one task or
+	// session inside filter.WorkspaceID. A zero Limit performs the target
+	// visibility check without loading timing rows.
+	ListSessionTurnTimings(ctx context.Context, filter models.SessionTurnTimingFilter) (models.SessionTurnTimingResult, error)
 }
 
 // SessionRepository handles task session lifecycle and workflow-session relationships.

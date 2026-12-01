@@ -83,7 +83,8 @@ type Client struct {
 	// lastSessionModelState is populated by session/new, session/reset, and
 	// session/load responses and by asynchronous session_models events. Lifecycle
 	// policy evaluation can use it before the event reaches its handler.
-	lastSessionModelState *streams.SessionModelState
+	lastSessionModelState  *streams.SessionModelState
+	lastVerifiedModelState *streams.SessionModelState
 
 	// Session capabilities are populated by the ACP initialize response and
 	// used by idle-session MCP reconfiguration to choose resume versus load.
@@ -130,7 +131,27 @@ type updatesStreamDialCleanup struct {
 func (c *Client) setLastSessionModelState(state *streams.SessionModelState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if state == nil {
+		c.lastSessionModelState = nil
+		c.lastVerifiedModelState = nil
+		return
+	}
+	if latest := c.lastSessionModelState; latest != nil &&
+		state.SessionSettingsGeneration > 0 && state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
+		return
+	}
 	c.lastSessionModelState = cloneSessionModelState(state)
+	if state.HasConfigOptionEvidence() {
+		c.lastVerifiedModelState = c.lastSessionModelState
+	}
+}
+
+// GetSessionModelEvidence returns the latest state and verified option report
+// together so a newer model can invalidate earlier option evidence.
+func (c *Client) GetSessionModelEvidence() (latest, verified *streams.SessionModelState) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return cloneSessionModelState(c.lastSessionModelState), cloneSessionModelState(c.lastVerifiedModelState)
 }
 
 // GetLastSessionModelState returns the latest session model catalog observed
@@ -185,12 +206,10 @@ func cloneSessionModelState(state *streams.SessionModelState) *streams.SessionMo
 	if state == nil {
 		return nil
 	}
-	cloned := &streams.SessionModelState{
-		CurrentModelID:       state.CurrentModelID,
-		Models:               append([]streams.SessionModelInfo(nil), state.Models...),
-		ConfigOptions:        append([]streams.ConfigOption(nil), state.ConfigOptions...),
-		ConfigOptionsSettled: state.ConfigOptionsSettled,
-	}
+	cloned := *state
+	cloned.VerifiedConfigOptionIDs = append([]string(nil), state.VerifiedConfigOptionIDs...)
+	cloned.Models = append([]streams.SessionModelInfo(nil), state.Models...)
+	cloned.ConfigOptions = append([]streams.ConfigOption(nil), state.ConfigOptions...)
 	for i, model := range cloned.Models {
 		if model.Meta == nil {
 			continue
@@ -203,7 +222,7 @@ func cloneSessionModelState(state *streams.SessionModelState) *streams.SessionMo
 	for i, option := range cloned.ConfigOptions {
 		cloned.ConfigOptions[i].Options = append([]streams.ConfigOptionValue(nil), option.Options...)
 	}
-	return cloned
+	return &cloned
 }
 
 // ClientOption configures optional Client settings.
@@ -642,7 +661,10 @@ func (c *Client) Health(ctx context.Context) error {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -1048,6 +1070,39 @@ func (c *Client) StartWithManagedRuntimePreparation(
 	return c.start(ctx, &directive)
 }
 
+// StartRejectedError reports that agentctl answered a start request without
+// starting the agent. The response text is retained for backend logging;
+// durable projections use only bounded evidence.
+type StartRejectedError struct {
+	StatusCode    int
+	AgentctlError string
+	message       string
+}
+
+func (e *StartRejectedError) Error() string {
+	return e.message
+}
+
+// AgentctlTransportError marks a request failure at the agentctl HTTP
+// boundary. It does not include HTTP status or response-body failures.
+type AgentctlTransportError struct {
+	Cause error
+}
+
+func (e *AgentctlTransportError) Error() string {
+	if e == nil || e.Cause == nil {
+		return "agentctl transport failed"
+	}
+	return e.Cause.Error()
+}
+
+func (e *AgentctlTransportError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
 func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePreparationDirective) (string, error) {
 	c.mu.Lock()
 	c.processGeneration = 0
@@ -1079,7 +1134,10 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		tracing.TraceHTTPResponse(span, 0, err)
-		return "", err
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -1090,7 +1148,15 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		httpErr := fmt.Errorf("start request failed with status %d: %s", resp.StatusCode, string(respBody))
+		var rejected struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(respBody, &rejected)
+		httpErr := &StartRejectedError{
+			StatusCode:    resp.StatusCode,
+			AgentctlError: rejected.Error,
+			message:       fmt.Sprintf("start request failed with status %d: %s", resp.StatusCode, string(respBody)),
+		}
 		tracing.TraceHTTPResponse(span, resp.StatusCode, httpErr)
 		return "", httpErr
 	}
@@ -1106,7 +1172,11 @@ func (c *Client) start(ctx context.Context, preparation *types.ManagedRuntimePre
 		return "", fmt.Errorf("failed to parse start response (status %d, body: %s): %w", resp.StatusCode, truncateBody(respBody), err)
 	}
 	if !result.Success {
-		startErr := fmt.Errorf("start failed: %s", result.Error)
+		startErr := &StartRejectedError{
+			StatusCode:    resp.StatusCode,
+			AgentctlError: result.Error,
+			message:       "start failed: " + result.Error,
+		}
 		tracing.TraceHTTPResponse(span, resp.StatusCode, startErr)
 		return "", startErr
 	}
@@ -1171,19 +1241,31 @@ func (c *Client) WaitForReady(ctx context.Context, timeout time.Duration) error 
 	deadline := time.Now().Add(timeout)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	var lastProbeError error
 
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if time.Now().After(deadline) {
+				var transportErr *AgentctlTransportError
+				if errors.As(lastProbeError, &transportErr) {
+					return fmt.Errorf("timeout waiting for agentctl to be ready: %w", transportErr)
+				}
 				return fmt.Errorf("timeout waiting for agentctl to be ready")
 			}
 
 			if err := c.Health(ctx); err == nil {
 				c.logger.Info("agentctl is ready")
 				return nil
+			} else if ctx.Err() != nil {
+				return ctx.Err()
+			} else {
+				lastProbeError = err
 			}
 		}
 	}

@@ -37,6 +37,7 @@ const (
 	revokedPullRequestID                           = "pull-request-revoked"
 	fixtureProviderID                              = "fixture-source-control"
 	fixtureCredentialHost                          = "bitbucket.example.test"
+	fixtureHTTPRepositoryHost                      = "forge-fixture.internal:3000"
 	fixtureCredentialPath                          = "/scm/TEAM/fixture"
 	connectionStatusAction                         = "connection-status"
 	utilityDefaultAction                           = "utility-default"
@@ -487,12 +488,21 @@ func (p *fixturePlugin) inspectRepository(body []byte) (*pluginsdk.PluginActionR
 	if err := json.Unmarshal(body, &request); err != nil || !fixtureRepositoryURL(request.URL) {
 		return &pluginsdk.PluginActionResponse{Body: []byte(`{"matched":false}`)}, nil
 	}
+	if fixtureHTTPRepositoryURL(request.URL) {
+		return &pluginsdk.PluginActionResponse{Body: []byte(`{"repository":{"provider_id":"fixture-source-control","provider_host":"http://forge-fixture.internal:3000","provider_scope":"","provider_repository_id":"fixture-http-repository","owner_or_project":"team","name":"http-repo","clone_url":"http://forge-fixture.internal:3000/team/http-repo.git","default_branch":"main"}}`)}, nil
+	}
 	return &pluginsdk.PluginActionResponse{Body: []byte(`{"repository":{"provider_id":"fixture-source-control","provider_host":"bitbucket.example.test","provider_scope":"","provider_repository_id":"fixture-repository","owner_or_project":"TEAM","name":"fixture","clone_url":"https://bitbucket.example.test/scm/TEAM/fixture.git","default_branch":"main"}}`)}, nil
 }
 
 func fixtureRepositoryURL(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	return err == nil && strings.EqualFold(parsed.Hostname(), fixtureCredentialHost)
+	return err == nil && (strings.EqualFold(parsed.Host, fixtureCredentialHost) ||
+		strings.EqualFold(parsed.Host, fixtureHTTPRepositoryHost))
+}
+
+func fixtureHTTPRepositoryURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && strings.EqualFold(parsed.Host, fixtureHTTPRepositoryHost)
 }
 
 func (p *fixturePlugin) listRepositoryBranches() (*pluginsdk.PluginActionResponse, error) {

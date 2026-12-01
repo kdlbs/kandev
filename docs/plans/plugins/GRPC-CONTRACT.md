@@ -1416,6 +1416,47 @@ workspace approval. A missing dependency fails closed as unsupported and returns
 `Unavailable` at call time. These reads never mutate automation, retry, task,
 session, execution, or delivery state and do not publish execution events.
 
+### Host v2 session turn timing reads
+
+The optional `pluginsdk.HostSessionTurns(host)` extension adds
+`ListSessionTurns`, mapping to `ListSessionTurnsExact`. The base `Host` and
+exact-query interfaces remain unchanged, and a remote wrapper cannot prove that
+an older server implements the RPC: consumers handle `Unimplemented` and use
+capability discovery.
+
+Reads require `api_read: session_turns` and the workspace grant
+`host.v2.read:session_turns`. The Host derives installation identity from the
+connection, applies admission on every page, and rechecks current workspace
+scope before serving cached timing. A missing target and a target in another
+workspace both return `NotFound` with no distinction.
+
+The request contains `request_id`, `workspace_id`, exactly one of `task_id` or
+`session_id`, optional `started_from` (inclusive) and `started_before`
+(exclusive) UTC RFC3339 timestamps, and `ExactReadPage`. A task selector covers
+every retained session of that task, including an archived task; a session
+selector covers only that session. Both or neither selector returns
+`InvalidArgument`.
+
+Items contain `turn_id`, `session_id`, `started_at`, and optional
+`completed_at`. An open turn has no completion time; a recorded zero-duration
+turn keeps equal start and completion times. Lifecycle bookkeeping rows and
+private prompt reservations are excluded by the existing history predicates.
+Rows are ordered by start time and turn identity ascending.
+
+Lists reuse the shared exact-read snapshots: at most 200 rows per page, 5,000
+rows or 8 MiB per snapshot, five-minute lifetime, and cursors bound to
+installation, workspace, method, normalized filters, and approval revision.
+The initial query reads at most 5,001 rows so an oversized filtered result fails
+with `ResourceExhausted` before returning a partial page. A continuation repeats
+its selector and bounds and rechecks target visibility; a task transfer
+invalidates the old workspace's continuation.
+
+`GetCapabilityContext` registers the method. `Supported` reflects the presence
+of the backing turn timing reader, and `Authorized` reflects current workspace
+approval. A missing dependency fails closed as unsupported
+(`session_turn_timing_data_unavailable`) and returns `Unavailable` at call time.
+This read never mutates task, session, or turn state and publishes no events.
+
 ### Host v2 exact workspace administration
 
 `pluginsdk.HostWorkspaceAdministration(host)` exposes one typed exact command

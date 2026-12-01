@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "./api-client";
 import type { PrAssetCapture } from "./pr-asset-capture";
 import { waitForFiniteAnimations } from "./animations";
@@ -84,7 +84,7 @@ export async function checkBuiltinWorkspace(page: Page, api: ApiClient, touch: b
     await chooseBuiltin(page, "diagnostics", "On by default", touch);
     await expect(defaultChoice).toBeChecked();
     await page.getByTestId("builtin-mcp-packages").screenshot({
-      path: `../../artifacts/mcp-switches/list-workspace-${touch ? "phone" : "desktop"}.png`,
+      path: test.info().outputPath(`list-workspace-${touch ? "phone" : "desktop"}.png`),
     });
     await activate(save, touch);
     await expect
@@ -265,7 +265,9 @@ export async function checkBuiltinCreationLoading(page: Page, touch: boolean) {
     await expect(trigger).toBeEnabled();
     await activate(trigger, touch);
     const options = page.getByTestId("task-create-mcp-options");
-    await expect(options.getByRole("status")).toContainText("Loading");
+    // The additional-server status follows the built-in package status.
+    const additionalServersLoading = options.getByRole("status").last();
+    await expect(additionalServersLoading).toContainText("Loading");
     await activate(options.getByTestId("builtin-mcp-package-configuration"), touch);
     await chooseBuiltin(page, "configuration", "On", touch);
     await expect(options.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");
@@ -274,7 +276,7 @@ export async function checkBuiltinCreationLoading(page: Page, touch: boolean) {
     );
     release.resolve();
     expect((await response).ok()).toBe(true);
-    await expect(options.getByRole("status")).toBeHidden();
+    await expect(additionalServersLoading).toBeHidden();
     await expect(options.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");
     await closeCreationMCP(page, options, touch);
   } finally {
@@ -301,7 +303,7 @@ export async function checkBuiltinCreation(page: Page, api: ApiClient, touch: bo
   await chooseBuiltin(page, "configuration", "On", touch);
   await expect(packages.getByTestId("builtin-mcp-detail")).toHaveCount(0);
   await packages.screenshot({
-    path: `../../artifacts/mcp-switches/list-new-task-${touch ? "phone" : "desktop"}.png`,
+    path: test.info().outputPath(`list-new-task-${touch ? "phone" : "desktop"}.png`),
   });
   await closeCreationMCP(page, options, touch);
   await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), touch);

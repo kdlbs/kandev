@@ -6,7 +6,7 @@ import { planScript } from "../../helpers/seed-session-messages";
 import { SessionPage } from "../../pages/session-page";
 
 const INITIAL = "## Plan\n\nOriginal plan.";
-const EXPECTED = "## Plan\n\nOriginal plan. Café 🌍\n\nNext line 雪";
+export const EXPECTED = "## Plan\n\nOriginal plan. Café 🌍\n\nNext line 雪";
 
 export async function openDownloadPlan(
   page: Page,
@@ -49,7 +49,7 @@ export async function openDownloadPlan(
       content: EXPECTED,
     });
   await expect(panel.getByTestId("plan-toolbar-implement-button")).toBeEnabled();
-  return panel;
+  return { panel, taskId: task.id };
 }
 
 export async function checkDownload(page: Page, mobile: boolean) {
