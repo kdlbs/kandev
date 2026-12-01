@@ -12,30 +12,37 @@ import (
 
 type primarySessionWorkspaceProvider struct {
 	*mockWorkspaceInfoProvider
-	primary  *models.TaskSession
 	sessions []*models.TaskSession
-	// promoted, when set, is the primary every read after the first returns,
-	// modelling a primary-session change while the owner execution restores.
+	// promoted becomes the primary on the second session-list read.
 	promoted        *models.TaskSession
 	reads           atomic.Int32
 	onWorkspaceInfo func()
 }
 
-func (p *primarySessionWorkspaceProvider) GetPrimarySession(context.Context, string) (*models.TaskSession, error) {
-	if p.reads.Add(1) > 1 && p.promoted != nil {
-		return p.promoted, nil
+func TestGetOrEnsureExecutionForTaskEnvironmentWithoutPrimarySession(t *testing.T) {
+	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
+	mgr, _ := newSharedEnvironmentOwnerManager(t, child)
+
+	got, err := mgr.GetOrEnsureExecutionForTaskEnvironment(context.Background(), child.TaskID, child.TaskEnvironmentID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return p.primary, nil
+	if got == nil || got.SessionID != child.ID || got.TaskID != child.TaskID || got.TaskEnvironmentID != child.TaskEnvironmentID {
+		t.Fatalf("execution = %v, want the terminal owner's matching session", got)
+	}
 }
 
 func (p *primarySessionWorkspaceProvider) ListTaskSessions(_ context.Context, taskID string) ([]*models.TaskSession, error) {
+	promoted := p.reads.Add(1) > 1 && p.promoted != nil && p.promoted.TaskID == taskID
 	var sessions []*models.TaskSession
 	for _, session := range p.sessions {
 		if session != nil && session.TaskID == taskID {
-			sessions = append(sessions, session)
+			snapshot := *session
+			snapshot.IsPrimary = snapshot.IsPrimary && !promoted
+			sessions = append(sessions, &snapshot)
 		}
 	}
-	if p.reads.Load() > 1 && p.promoted != nil && p.promoted.TaskID == taskID {
+	if promoted {
 		sessions = append(sessions, p.promoted)
 	}
 	return sessions, nil
@@ -59,7 +66,6 @@ func newSharedEnvironmentOwnerManager(t *testing.T, child *models.TaskSession) (
 				WorkspacePath: "/workspace/shared", AgentID: "auggie",
 			},
 		}},
-		primary:  child,
 		sessions: []*models.TaskSession{child},
 	}
 	mgr, backend := newEnvironmentExecutionTestManager(t, provider)
@@ -84,8 +90,8 @@ func TestGetOrEnsureExecutionForTaskEnvironmentUsesMatchingNonPrimarySession(t *
 	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
 	mgr, backend := newSharedEnvironmentOwnerManager(t, child)
 	provider := mgr.workspaceInfoProvider.(*primarySessionWorkspaceProvider)
-	provider.primary = &models.TaskSession{ID: "session-primary", TaskID: "task-child", TaskEnvironmentID: "env-other"}
-	provider.sessions = []*models.TaskSession{provider.primary, child}
+	primary := &models.TaskSession{ID: "session-primary", TaskID: "task-child", TaskEnvironmentID: "env-other", IsPrimary: true}
+	provider.sessions = []*models.TaskSession{primary, child}
 
 	got, err := mgr.GetOrEnsureExecutionForTaskEnvironment(context.Background(), "task-child", "env-shared")
 	if err != nil {
@@ -152,10 +158,10 @@ func TestGetOrEnsureExecutionForTaskEnvironmentDoesNotBorrowSiblingExecution(t *
 // A primary-session change while the owner execution restores must not hand
 // the terminal the previous primary's execution.
 func TestGetOrEnsureExecutionForTaskEnvironmentRejectsPrimaryChangeDuringRestore(t *testing.T) {
-	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
+	child := &models.TaskSession{ID: "session-child", TaskID: "task-child", TaskEnvironmentID: "env-shared", IsPrimary: true}
 	mgr, _ := newSharedEnvironmentOwnerManager(t, child)
 	provider := mgr.workspaceInfoProvider.(*primarySessionWorkspaceProvider)
-	provider.promoted = &models.TaskSession{ID: "session-child-2", TaskID: "task-child", TaskEnvironmentID: "env-shared"}
+	provider.promoted = &models.TaskSession{ID: "session-child-2", TaskID: "task-child", TaskEnvironmentID: "env-shared", IsPrimary: true}
 
 	got, err := mgr.GetOrEnsureExecutionForTaskEnvironment(context.Background(), "task-child", "env-shared")
 	if !errors.Is(err, ErrSessionWorkspaceNotReady) {
@@ -165,6 +171,6 @@ func TestGetOrEnsureExecutionForTaskEnvironmentRejectsPrimaryChangeDuringRestore
 		t.Fatalf("execution = %s/%s, want none after the primary changed", got.TaskID, got.SessionID)
 	}
 	if provider.reads.Load() < 2 {
-		t.Fatalf("primary reads = %d, want the post-restore re-read", provider.reads.Load())
+		t.Fatalf("session list reads = %d, want the post-restore re-read", provider.reads.Load())
 	}
 }

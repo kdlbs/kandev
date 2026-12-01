@@ -67,7 +67,7 @@ func TestCursorMCPAuthenticateAfterCompletedTerminalReconnectStartsFreshLogin(t 
 		t.Fatal(err)
 	}
 	// Managed terminals run in their persisted owner's execution, which the
-	// manager resolves from the owner task's primary session and environment.
+	// manager resolves from the owner task's session and environment.
 	ownerSession := &models.TaskSession{
 		ID: execution.SessionID, TaskID: execution.TaskID, TaskEnvironmentID: execution.TaskEnvironmentID,
 	}
@@ -190,10 +190,6 @@ func (w cursorTerminalOwnerWorkspace) GetWorkspaceInfoForSession(context.Context
 
 func (w cursorTerminalOwnerWorkspace) GetWorkspaceInfoForEnvironment(context.Context, string) (*lifecycle.WorkspaceInfo, error) {
 	return w.info(), nil
-}
-
-func (w cursorTerminalOwnerWorkspace) GetPrimarySession(context.Context, string) (*models.TaskSession, error) {
-	return w.session, nil
 }
 
 func (w cursorTerminalOwnerWorkspace) ListTaskSessions(context.Context, string) ([]*models.TaskSession, error) {

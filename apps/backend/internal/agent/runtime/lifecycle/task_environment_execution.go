@@ -7,12 +7,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-type taskPrimarySessionReader interface {
-	GetPrimarySession(context.Context, string) (*models.TaskSession, error)
-}
-
 type taskTerminalSessionReader interface {
-	taskPrimarySessionReader
 	ListTaskSessions(context.Context, string) ([]*models.TaskSession, error)
 }
 
@@ -56,10 +51,6 @@ func (m *Manager) terminalTaskSession(ctx context.Context, taskID, environmentID
 	if !ok || m.executorProfileReader == nil {
 		return nil, fmt.Errorf("%w: terminal task owner unavailable", ErrSessionWorkspaceNotReady)
 	}
-	primary, err := reader.GetPrimarySession(ctx, taskID)
-	if err != nil {
-		return nil, err
-	}
 	sessions, err := reader.ListTaskSessions(ctx, taskID)
 	if err != nil {
 		return nil, err
@@ -71,54 +62,28 @@ func (m *Manager) terminalTaskSession(ctx context.Context, taskID, environmentID
 	if environment == nil || environment.ID != environmentID || environment.IsRetired() {
 		return nil, fmt.Errorf("%w: terminal task environment unavailable", ErrSessionWorkspaceNotReady)
 	}
-	primaryID := ""
-	if primary != nil && primary.TaskID == taskID {
-		primaryID = primary.ID
-	}
-	if session := matchingTerminalTaskSession(sessions, taskID, environment.ID, primaryID); session != nil {
+	if session := matchingTerminalTaskSession(sessions, taskID, environment.ID); session != nil {
 		return session, nil
 	}
-	session, err := m.legacyPrimaryTerminalTaskSession(ctx, sessions, taskID, primaryID, environment)
-	if err != nil {
-		return nil, err
-	}
-	if session != nil {
-		return session, nil
+	if primary := matchingTerminalTaskSession(sessions, taskID, ""); primary != nil && primary.IsPrimary {
+		if err := m.validateLegacyTerminalSessionEnvironment(ctx, primary, environment); err != nil {
+			return nil, err
+		}
+		return primary, nil
 	}
 	return nil, fmt.Errorf("%w: terminal task session binding changed", ErrSessionWorkspaceNotReady)
 }
 
-func (m *Manager) legacyPrimaryTerminalTaskSession(
-	ctx context.Context,
-	sessions []*models.TaskSession,
-	taskID, primaryID string,
-	environment *models.TaskEnvironment,
-) (*models.TaskSession, error) {
-	if primaryID == "" {
-		return nil, nil
-	}
-	for _, session := range sessions {
-		if session == nil || session.ID != primaryID || session.TaskID != taskID || session.TaskEnvironmentID != "" {
-			continue
-		}
-		if err := m.validateTerminalSessionEnvironment(ctx, session, environment); err != nil {
-			return nil, err
-		}
-		return session, nil
-	}
-	return nil, nil
-}
-
 func matchingTerminalTaskSession(
 	sessions []*models.TaskSession,
-	taskID, environmentID, preferredSessionID string,
+	taskID, environmentID string,
 ) *models.TaskSession {
 	var firstMatch *models.TaskSession
 	for _, session := range sessions {
 		if session == nil || session.ID == "" || session.TaskID != taskID || session.TaskEnvironmentID != environmentID {
 			continue
 		}
-		if preferredSessionID != "" && session.ID == preferredSessionID {
+		if session.IsPrimary {
 			return session
 		}
 		if firstMatch == nil {
@@ -128,11 +93,8 @@ func matchingTerminalTaskSession(
 	return firstMatch
 }
 
-func (m *Manager) validateTerminalSessionEnvironment(ctx context.Context, session *models.TaskSession, environment *models.TaskEnvironment) error {
-	if session.TaskEnvironmentID == environment.ID {
-		return nil
-	}
-	if session.TaskEnvironmentID != "" || environment.TaskID != session.TaskID {
+func (m *Manager) validateLegacyTerminalSessionEnvironment(ctx context.Context, session *models.TaskSession, environment *models.TaskEnvironment) error {
+	if environment.TaskID != session.TaskID {
 		return fmt.Errorf("%w: terminal task environment binding changed", ErrSessionWorkspaceNotReady)
 	}
 	// Legacy unbound sessions may use only their own canonical environment,
