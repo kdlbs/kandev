@@ -63,6 +63,7 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   executors: "common:executors",
   "external-mcp": "common:externalMcp",
   "feature-toggles": "system:navFeatureToggles",
+  "single-sign-on": "auth:ssoSettingsTitle",
   organizations: "orgs:navOrganizations",
   integrations: "common:integrations",
   "keyboard-shortcuts": "settings:keyboardShortcuts",

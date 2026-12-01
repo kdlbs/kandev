@@ -227,6 +227,11 @@ export const SETTINGS_MENU_SECTIONS: SettingsMenuSection[] = [
         labelKey: "system:navFeatureToggles",
         icon: IconFlask,
       },
+      {
+        href: "/settings/system/single-sign-on",
+        labelKey: "auth:ssoSettingsTitle",
+        icon: IconShieldLock,
+      },
       { href: "/settings/system/updates", labelKey: "system:navUpdates", icon: IconRefresh },
       { href: SYSTEM_ABOUT_SETTINGS_HREF, labelKey: "system:navAbout", icon: IconInfoCircle },
     ],

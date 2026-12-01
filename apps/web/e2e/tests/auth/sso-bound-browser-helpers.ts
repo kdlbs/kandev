@@ -3,6 +3,7 @@ import {
   request,
   type Browser,
   type BrowserContextOptions,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { spawn } from "node:child_process";
@@ -17,13 +18,18 @@ const readyPrefix = "SSO_FIXTURE_JSON ";
 
 type SsoSite = { origin: string; email: string };
 
-async function startFixture() {
+async function startFixture(mode: "flow" | "settings" = "flow") {
   const executable = `e2e-sso-fixture${process.platform === "win32" ? ".exe" : ""}`;
   const bin = resolve(__dirname, "../../../../backend/bin", executable);
   const dist = resolve(__dirname, "../../../dist");
   const child = spawn(bin, ["-test.v", "-test.run=^TestSSODisposableBrowserFixture$"], {
     detached: process.platform !== "win32",
-    env: { ...process.env, GIN_MODE: "release", KANDEV_SSO_FIXTURE_DIST: dist },
+    env: {
+      ...process.env,
+      GIN_MODE: "release",
+      KANDEV_SSO_FIXTURE_DIST: dist,
+      KANDEV_SSO_FIXTURE_MODE: mode,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const { promise, resolve: ready, reject } = Promise.withResolvers<SsoSite[]>();
@@ -211,4 +217,63 @@ async function exhaustDeliveryBudget(page: Page, site: SsoSite, port: string) {
   await expect(page).toHaveURL(`${site.origin}/login/sso-outcome`);
   expect(await slots()).toEqual(before);
   await readIdentity(page, site);
+}
+
+export async function proveSsoSettings(browser: Browser, device: BrowserContextOptions) {
+  const fixture = await startFixture("settings");
+  const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  try {
+    const [site] = fixture.sites;
+    if (!site) throw new Error("Missing SSO settings fixture");
+    const page = await context.newPage();
+    await page.goto(`${site.origin}/login`);
+    await page.getByLabel("Email", { exact: true }).fill(site.email);
+    await page.getByLabel("Password", { exact: true }).fill("operatorPassword123");
+    await Promise.all([
+      page.waitForURL(`${site.origin}/`, { waitUntil: "domcontentloaded" }),
+      page.getByRole("button", { name: "Sign in" }).click(),
+    ]);
+    await page.goto(`${site.origin}/settings/system/single-sign-on`);
+    const onboarding = page.getByRole("dialog", { name: "AI Agents" });
+    if (await onboarding.isVisible())
+      await onboarding.getByRole("button", { name: "Skip" }).click();
+    await expect(page.getByRole("heading", { name: "Single sign-on", exact: true })).toBeVisible();
+    await expect(
+      page.getByText("https://kandev.example.test:8443/api/v1/auth/sso/callback/fixture/oidc"),
+    ).toBeVisible();
+    const issuer = page.getByLabel("Issuer", { exact: true });
+    const endpoint = page.getByLabel("Authorization endpoint");
+    await issuer.fill("https://issuer.example.test");
+    await endpoint.fill("https://issuer.example.test/old");
+    await page.getByRole("button", { name: "Add group rule" }).click();
+    await page.getByLabel("Provider group").fill("operators");
+    await page.getByLabel("Kandev role").selectOption("admin");
+    await expect(page.getByRole("alert")).toContainText(/who becomes an administrator/);
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    if (device.isMobile) await expectPhoneSaveContained(page, save);
+    await save.click();
+    const replace = page.getByRole("button", { name: "Replace approved endpoints" });
+    await expect(replace).toBeVisible();
+    await expect(issuer).toHaveAttribute("readonly", "");
+    await replace.click();
+    await endpoint.last().fill("https://issuer.example.test/replacement");
+    await expect(replace).toBeDisabled();
+    await page.getByLabel("Remove this provider's existing account links.").check();
+    await replace.click();
+    await expect(page.getByLabel("Remove this provider's existing account links.")).toHaveCount(0);
+    await page.reload();
+    await expect(endpoint).toHaveValue("https://issuer.example.test/replacement");
+  } finally {
+    await context.close();
+    await fixture.close();
+  }
+}
+
+async function expectPhoneSaveContained(page: Page, save: Locator) {
+  const box = await save.boundingBox();
+  const viewport = page.viewportSize();
+  if (!box || !viewport) throw new Error("Missing phone viewport or Save bounds");
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.height).toBeGreaterThanOrEqual(44);
 }

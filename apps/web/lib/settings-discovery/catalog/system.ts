@@ -179,6 +179,14 @@ export const SYSTEM_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
     order: 640,
   },
   {
+    id: "system-single-sign-on",
+    kind: "page",
+    labelKey: "auth:ssoSettingsTitle",
+    groupId: "system",
+    href: "/settings/system/single-sign-on",
+    order: 645,
+  },
+  {
     id: "system-updates",
     kind: "page",
     labelKey: "system:navUpdates",

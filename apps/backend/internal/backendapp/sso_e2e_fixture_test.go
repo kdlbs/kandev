@@ -26,6 +26,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/webapp"
 )
@@ -45,12 +46,11 @@ func TestSSODisposableBrowserFixture(t *testing.T) {
 	assets := os.DirFS(dist)
 	_, err := os.Stat(dist + "/index.html")
 	require.NoError(t, err)
-	idp := httptest.NewTLSServer(http.HandlerFunc(ssoFixtureAuthorize))
-	t.Cleanup(idp.Close)
-	issuer := strings.Replace(idp.URL, "127.0.0.1", "localhost", 1)
-	sites := []ssoFixtureSite{
-		startSSOBrowserFixture(t, assets, issuer, "first"),
-		startSSOBrowserFixture(t, assets, issuer, "second"),
+	var sites []ssoFixtureSite
+	if os.Getenv("KANDEV_SSO_FIXTURE_MODE") == "settings" {
+		sites = []ssoFixtureSite{startSSOSettingsFixture(t, assets)}
+	} else {
+		sites = startSSOFlowFixtures(t, assets)
 	}
 	ready, err := json.Marshal(sites)
 	require.NoError(t, err)
@@ -58,6 +58,35 @@ func TestSSODisposableBrowserFixture(t *testing.T) {
 	ctx, cancel := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	<-ctx.Done()
+}
+
+func startSSOFlowFixtures(t *testing.T, assets fs.FS) []ssoFixtureSite {
+	t.Helper()
+	idp := httptest.NewTLSServer(http.HandlerFunc(ssoFixtureAuthorize))
+	t.Cleanup(idp.Close)
+	issuer := strings.Replace(idp.URL, "127.0.0.1", "localhost", 1)
+	return []ssoFixtureSite{
+		startSSOBrowserFixture(t, assets, issuer, "first"),
+		startSSOBrowserFixture(t, assets, issuer, "second"),
+	}
+}
+
+func startSSOSettingsFixture(t *testing.T, assets fs.FS) ssoFixtureSite {
+	t.Helper()
+	f := newSSOCredentialFixture(t, "fixture_session")
+	catalog := func() []authhttpapi.SSODeclaration {
+		return []authhttpapi.SSODeclaration{{
+			SSOProviderKey: authstore.SSOProviderKey{PluginID: "fixture", ProviderID: "oidc"},
+			Label:          "Fixture OIDC", Revision: policyFixtureRevision,
+		}}
+	}
+	authhttpapi.RegisterSSOApprovalRoutes(f.router, f.svc, catalog, testSSOOrigin, nil)
+	p := routeParams{router: f.router, authSvc: f.svc, features: config.FeaturesConfig{Auth: true}, log: testLogger(t)}
+	handler := webapp.NewHandler(assets, webAppHandlerOptions(p)...)
+	f.router.NoRoute(func(c *gin.Context) { handler.ServeHTTP(c.Writer, c.Request) })
+	site := httptest.NewTLSServer(f.router)
+	t.Cleanup(site.Close)
+	return ssoFixtureSite{Origin: site.URL, Email: "operator@example.test"}
 }
 
 func startSSOBrowserFixture(t *testing.T, assets fs.FS, issuer, label string) ssoFixtureSite {

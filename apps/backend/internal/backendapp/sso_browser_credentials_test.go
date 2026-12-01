@@ -42,6 +42,11 @@ func newSSOCredentialFixture(t *testing.T, cookieBase string) ssoCredentialFixtu
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	conn.SetMaxOpenConns(1)
+	return newSSOCredentialFixtureWithDB(t, cookieBase, conn)
+}
+
+func newSSOCredentialFixtureWithDB(t *testing.T, cookieBase string, conn *sqlx.DB) ssoCredentialFixture {
+	t.Helper()
 	users, closeUserStore, err := userstore.Provide(conn, conn)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = closeUserStore() })

@@ -191,3 +191,50 @@ export function updateUser(
     init: { method: "PATCH", body: JSON.stringify(body), ...(options?.init ?? {}) },
   });
 }
+
+export type SsoRole = "admin" | "member" | "guest";
+export type SsoPins = { issuer: string; authorization_endpoint: string };
+export type SsoProviderPolicy = SsoPins & {
+  plugin_id: string;
+  provider_id: string;
+  display_name: string;
+  org_id: string;
+  setup_default_org: boolean;
+  enabled: boolean;
+  default_role: Exclude<SsoRole, "admin"> | "deny";
+  allowed_domains: string[] | null;
+  role_rules: { group: string; role: SsoRole }[] | null;
+  sync_role: boolean;
+  trust_unverified_email: boolean;
+  revision: number;
+  redirect_uri: string;
+};
+
+const ssoProvidersPath = "/sso/providers";
+const ssoPolicyPath = (policy: SsoProviderPolicy) =>
+  `${ssoProvidersPath}/${encodeURIComponent(policy.plugin_id)}/${encodeURIComponent(policy.provider_id)}`;
+
+export async function listSsoProviders(signal: AbortSignal): Promise<SsoProviderPolicy[]> {
+  const { providers } = await fetchJson<{ providers: SsoProviderPolicy[] }>(
+    `${AUTH_BASE}${ssoProvidersPath}`,
+    { init: { signal } },
+  );
+  return providers;
+}
+
+export function saveSsoProvider(policy: SsoProviderPolicy): Promise<SsoProviderPolicy> {
+  return fetchJson<SsoProviderPolicy>(`${AUTH_BASE}${ssoPolicyPath(policy)}`, {
+    init: { method: "PUT", body: JSON.stringify(policy) },
+  });
+}
+
+export function replaceSsoPins(
+  policy: SsoProviderPolicy,
+  pins: SsoPins,
+): Promise<SsoProviderPolicy> {
+  return post(`${ssoPolicyPath(policy)}/repin`, {
+    ...pins,
+    revision: policy.revision,
+    confirm_link_removal: true,
+  });
+}

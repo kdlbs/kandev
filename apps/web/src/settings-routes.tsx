@@ -53,6 +53,7 @@ import { UsersTable } from "@/components/settings/system/users-table";
 import { DataLogsSettings } from "@/components/settings/system/data-logs-settings";
 import { DiskUsageCard } from "@/components/settings/system/disk-usage-card";
 import { FeatureTogglesRoute } from "@/components/settings/system/feature-toggles-route";
+import { SingleSignOnSettings } from "@/components/settings/system/single-sign-on-settings";
 import { OrganizationsPage } from "@/components/settings/system/organizations/organizations-page";
 import { UnitsPage } from "@/components/settings/units/units-page";
 import { HealthIssuesCard } from "@/components/settings/system/health-issues-card";
@@ -208,6 +209,11 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
       descriptionKey="system:featureTogglesPageDescription"
     >
       <FeatureTogglesRoute />
+    </SystemRouteShell>
+  ),
+  "/settings/system/single-sign-on": () => (
+    <SystemRouteShell titleKey="auth:ssoSettingsTitle" descriptionKey="auth:ssoSettingsDescription">
+      <SingleSignOnSettings />
     </SystemRouteShell>
   ),
   "/settings/system/licenses": () => <SettingsRedirect to={SYSTEM_ABOUT_SETTINGS_HREF} />,
