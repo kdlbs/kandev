@@ -16,17 +16,17 @@ func (s *Server) registerListTasksTool() {
 }
 
 func (s *Server) registerMoveTaskTool() {
-	argumentDescription := "Legacy alias for entry_options.instructions. Optional hand-off message applied once for a new step. Supplying both this and entry_options.instructions is rejected; non-empty prompts are invalid for a current-step request. Omit it when the target step does not start an agent on entry."
+	argumentDescription := "Legacy alias for entry_options.instructions. Supply only one on a step change. Omit if the target does not start an agent on entry."
 	if s.profile.Surface == mcpprofile.SurfaceKanbanTask || s.profile.Surface == mcpprofile.SurfaceAutomation {
-		argumentDescription = "Optional hand-off message for the receiving agent at a new step. Only actual step changes are deferred during an active turn; non-empty prompts are invalid for a current-step request. Omit it when the target step does not start an agent on entry."
+		argumentDescription = "Agent handoff on a step change. Omit if the target does not start an agent on entry."
 	}
 	s.mcpServer.AddTool(
 		mcp.NewTool("move_task_kandev",
-			mcp.WithDescription(`Move a task to a different workflow step. A request naming the task's current workflow and step, without entry options, returns "applied" with the stored task because the destination already holds; no retry is needed. Only an actual step change is deferred to turn-end while the source session is RUNNING or STARTING. Idle-session and admin step changes apply immediately. Returns a move-result envelope: "disposition" is "applied" for a completed move or current-step no-op, or "deferred" when a step change was recorded for turn-end; "task" is the stored or moved task. An optioned step change also returns "move_id" and the accepted "entry_options" so you can correlate the one-shot override with the eventual entry. Moving to a manual step that does not start an agent on entry (for example Waiting, Blocked, or Done) must not carry a prompt or entry_options; such a call is rejected with a validation error. Record the instruction in the task description or plan instead.`),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID")),
-			mcp.WithString("workflow_id", mcp.Required(), mcp.Description("Target workflow ID")),
-			mcp.WithString("workflow_step_id", mcp.Required(), mcp.Description("Target workflow step ID")),
-			mcp.WithNumber("position", mcp.Description("Requested position (0-based); the server determines arrival order, and a current-step request preserves the stored position.")),
+			mcp.WithDescription(`Move a task to another step. The current workflow and step without overrides return "applied" and no retry is needed. Only an actual step change in a running or starting session is "deferred" until turn end. Idle and admin moves apply immediately. Both dispositions include the task. Overrides add move_id and entry_options. If the step does not start an agent on entry, put instructions in the plan.`),
+			mcp.WithString("task_id", mcp.Required()),
+			mcp.WithString("workflow_id", mcp.Required()),
+			mcp.WithString("workflow_step_id", mcp.Required()),
+			mcp.WithNumber("position", mcp.Description("Zero-based position. The server determines arrival order. A current-step request preserves the stored position.")),
 			mcp.WithString("prompt", mcp.Description(argumentDescription)),
 			moveTaskEntryOptionsToolOption(),
 		),

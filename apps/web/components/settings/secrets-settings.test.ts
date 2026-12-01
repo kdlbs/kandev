@@ -88,7 +88,12 @@ afterEach(() => cleanup());
 
 describe("getSecretDraftMeta", () => {
   it("treats a newly opened secret form as dirty before persistence", () => {
-    const state = getSecretDraftMeta([], null, true, { name: "", value: "" });
+    const state = getSecretDraftMeta([], null, true, {
+      name: "",
+      value: "",
+      ownerKind: "user",
+      usePolicy: "owner",
+    });
 
     expect(state.isDirty).toBe(true);
     expect(state.revision.startsWith("new:")).toBe(true);
@@ -96,10 +101,20 @@ describe("getSecretDraftMeta", () => {
 
   it("tracks existing secret edits against the saved name", () => {
     expect(
-      getSecretDraftMeta([secret], secret.id, false, { name: secret.name, value: "" }).isDirty,
+      getSecretDraftMeta([secret], secret.id, false, {
+        name: secret.name,
+        value: "",
+        ownerKind: "user",
+        usePolicy: "owner",
+      }).isDirty,
     ).toBe(false);
     expect(
-      getSecretDraftMeta([secret], secret.id, false, { name: "Renamed", value: "" }).isDirty,
+      getSecretDraftMeta([secret], secret.id, false, {
+        name: "Renamed",
+        value: "",
+        ownerKind: "user",
+        usePolicy: "owner",
+      }).isDirty,
     ).toBe(true);
   });
 });

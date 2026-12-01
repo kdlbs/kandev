@@ -166,7 +166,9 @@ The TypeScript catalog is the source of component names and property contracts.
 The deterministic generator under `apps/web/scripts/` exports property schemas
 from the catalog components and applies the closed Kandev envelope and literal
 restrictions. Its `spec` declares only `root` and `elements`; library exports
-cannot widen that boundary. It writes the embedded backend schema and examples.
+cannot widen that boundary. It writes the embedded backend schema and a
+separate example fixture for backend tests. The schema omits example payloads
+to reduce the catalog size for agents that load full tool definitions.
 Check artifacts for drift in the frontend build/CI path. `--check` does not write.
 
 Do not change the shared portable-schema contract to accommodate this feature.
@@ -515,18 +517,16 @@ components retain their authorization and identity semantics.
 
 Guidance requires the [Rich Output binding](builtin-mcp-management.md).
 
-Schema examples in `lib/rich-output/examples.ts` cover inline and CSV Table,
-StatusList and Callout, including a composed report. Descriptions tell agents:
-use Table for multi-row/structured comparisons, StatusList for reported checks,
-and Callout for a main finding, limitation or recommended investigation. Update
+The [authoring guide](../../../public/automation-and-mcp.md#native-rich-output)
+shows inline and CSV tables, status lists and callouts. Test examples in
+`lib/rich-output/examples.ts` include a composed report. Descriptions direct
+agents to Table for structured comparisons, StatusList for reported checks,
+and Callout for a main finding, limitation or recommended investigation. Keep
 the tool description and both task/Office guidance without exceeding their
-650-/750-rune budgets. Generate compact element/property guidance from the
-catalog schema and validated examples with `generate-rich-output-catalog.ts`;
-embed its checked artifact alongside the schema in the backend. Keep routing
-policy separate from generated shape metadata. Put component-local examples
-on the corresponding schema variants so discovery does not rely solely on
-root examples. Generation must fail on drift or budget overflow, rather than
-silently truncating guidance. Remove the handwritten duplicate shape recipe.
+650-/750-rune budgets. Generate compact element and property guidance from
+the catalog schema with `generate-rich-output-catalog.ts`. Embed its checked
+artifact alongside the schema in the backend. Keep routing policy separate
+from generated shape metadata. Generation must report drift or budget overflow.
 Prose and small Markdown tables remain available; do not
 require every answer to become a dashboard. Discovery teaches shape and limits;
 user prompts describe the question, not components or JSON.

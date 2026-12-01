@@ -46,6 +46,9 @@ export function validateRepositorySecretBindings(
 }
 
 function secretScopeLabel(t: TFunction, secret: SecretListItem) {
+  if (secret.owner_kind === "workspace") {
+    return t("workspaces:sharedSecretScope");
+  }
   return secret.scope === "workspace"
     ? t("workspaces:workspaceSecretScope")
     : t("workspaces:globalSecretScope");
