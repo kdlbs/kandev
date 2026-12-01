@@ -1,0 +1,35 @@
+---
+created: 2026-12-01
+status: done
+requirements:
+  - REQ-UI-INBOX-RECOVERY-BLOCKS-001
+system_design: []
+legacy_specs: []
+---
+
+# Implementation Plan: Inbox recovery blocks
+
+## Overview
+
+Open session recovery blocks are visible only on each task's chat card. This
+adds a read-only, workspace-scoped list next to the other Needs-you Inbox reads,
+per the [requirements](../../specs/ui/requirements/inbox-recovery-blocks.md).
+
+## Scope
+
+### In scope
+
+- `GET /api/v1/clarification-inbox/recovery-blocks`.
+- A repository read of current-generation open blocks for one workspace.
+
+### Out of scope
+
+- Deciding a block from the Inbox, and any web surface.
+
+## Work orders
+
+- [x] [Task 01: List open recovery blocks](task-01-list-recovery-blocks.md)
+
+## Verification results
+
+Handler and repository unit tests pass. Pre-commit Go lint and spec lint pass.
