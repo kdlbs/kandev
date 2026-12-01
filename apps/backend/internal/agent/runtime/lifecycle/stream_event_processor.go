@@ -245,7 +245,8 @@ func (p *streamEventProcessor) batchableEvent(event agentctl.AgentEvent) bool {
 	if _, ok := p.delivery.(canonicalAgentDeliveryBatchReceiver); !ok {
 		return false
 	}
-	return event.Type != streams.EventTypeShellOutputUpdate && event.Type != streams.EventTypeToolCall &&
+	return !event.ReplaceMessageContent &&
+		event.Type != streams.EventTypeShellOutputUpdate && event.Type != streams.EventTypeToolCall &&
 		canonicalAgentDeliveryEvent(event)
 }
 
@@ -283,7 +284,7 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		return nil
 	}
 	if prepared.durableEvent != nil && prepared.durableEvent.Terminal {
-		if err := sm.projectDurableAgentDeliveryEventWithEffect(
+		if _, err := sm.projectDurableAgentDeliveryEventWithEffect(
 			ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
 		); err != nil {
 			return fmt.Errorf("project durable terminal agent event: %w", err)
@@ -303,16 +304,63 @@ func (sm *StreamManager) processPreparedAgentEvent(
 	if err != nil {
 		return fmt.Errorf("canonical agent event projection: %w", err)
 	}
+	if prepared.durableEvent == nil || canonicalProjected {
+		if notify && !prepared.skipCallback {
+			sm.notifyAgentEvent(execution, event, startupGeneration)
+		}
+		return nil
+	}
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+		return sm.processCopilotManagedPluginsWarning(
+			ctx, execution, client, delivery, prepared, event, notify, startupGeneration,
+		)
+	}
+	// Ordinary events keep callback-before-projection ordering so recovery can
+	// replay a callback that was never persisted by its owner.
 	if notify && !prepared.skipCallback {
 		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
-	if prepared.durableEvent == nil || canonicalProjected {
-		return nil
-	}
-	if err := sm.projectDurableAgentDeliveryEventWithEffect(
+	if _, err := sm.projectDurableAgentDeliveryEventWithEffect(
 		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
 	); err != nil {
 		return fmt.Errorf("project durable agent event: %w", err)
+	}
+	if !prepared.skipAcknowledgement {
+		sm.scheduleDurableDeliveryAck(execution, client, event)
+	}
+	return nil
+}
+
+func (sm *StreamManager) processCopilotManagedPluginsWarning(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	delivery AgentDeliveryRepository,
+	prepared preparedAgentEvent,
+	event agentctl.AgentEvent,
+	notify bool,
+	startupGeneration uint64,
+) error {
+	projection, err := sm.projectCopilotManagedPluginsWarningEventWithEffect(
+		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
+	)
+	if err != nil {
+		return fmt.Errorf("project Copilot managed plugin warning: %w", err)
+	}
+	if projection.FirstRecorded {
+		if event.Data == nil {
+			event.Data = make(map[string]any)
+		}
+		event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirst] = true
+		if !projection.CommittedAt.IsZero() {
+			event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirstAt] =
+				projection.CommittedAt.UTC().Format(time.RFC3339Nano)
+		}
+	}
+	event.PromptGeneration = 0
+	event.DeliverySubmissionID = ""
+	if notify && !prepared.skipCallback {
+		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
 	if !prepared.skipAcknowledgement {
 		sm.scheduleDurableDeliveryAck(execution, client, event)

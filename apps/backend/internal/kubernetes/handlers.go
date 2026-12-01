@@ -75,10 +75,11 @@ type StreamingProbe func(
 ) error
 
 type Handler struct {
-	repo           ResourceRepository
-	access         AccessChecker
-	clients        ClientFactory
-	probeStreaming StreamingProbe
+	repo               ResourceRepository
+	access             AccessChecker
+	clients            ClientFactory
+	probeStreaming     StreamingProbe
+	probeExecStreaming StreamingProbe
 }
 
 type TestRequest struct {
@@ -121,7 +122,7 @@ func NewHandler(repo ResourceRepository, access AccessChecker, clients ClientFac
 	}
 	return &Handler{
 		repo: repo, access: access, clients: clients,
-		probeStreaming: probeStreamingTransport,
+		probeStreaming: probeStreamingTransport, probeExecStreaming: probeExecStreamingTransport,
 	}
 }
 
@@ -161,7 +162,28 @@ func (h *Handler) httpTest(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{errorJSONKey: "invalid request body"})
 		return
 	}
-	c.JSON(http.StatusOK, h.testConnection(c.Request.Context(), request))
+	result, err := h.httpTestConnection(c, request)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{errorJSONKey: "cannot extend diagnostic response deadline"})
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) httpTestConnection(c *gin.Context, request TestRequest) (*TestResult, error) {
+	server, ok := c.Request.Context().Value(http.ServerContextKey).(*http.Server)
+	if !ok || server.WriteTimeout <= 0 {
+		return h.testConnection(c.Request.Context(), request), nil
+	}
+	response := http.NewResponseController(c.Writer)
+	if err := response.SetWriteDeadline(time.Time{}); err != nil {
+		return nil, err
+	}
+	// Work and cleanup retain their own budgets; response writes get a fresh allowance.
+	defer func() {
+		_ = response.SetWriteDeadline(time.Now().Add(server.WriteTimeout))
+	}()
+	return h.testConnection(c.Request.Context(), request), nil
 }
 
 func (h *Handler) wsTest(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -340,14 +362,8 @@ func (h *Handler) testConnection(ctx context.Context, request TestRequest) *Test
 			)
 		}
 	}
-	streamingPermissions := []requiredPermission{
-		{verb: verbGet, resource: resourcePods, subresource: "exec"},
-		{verb: verbCreate, resource: resourcePods, subresource: "exec"},
-		{verb: verbGet, resource: resourcePods, subresource: "portforward"},
-		{verb: verbCreate, resource: resourcePods, subresource: "portforward"},
-	}
 	streamingStep := h.runStreamingStep(
-		testCtx, client, config.Namespace, streamingPermissions,
+		testCtx, client, config.Namespace, config.EffectiveTransport(),
 		profile, rbacStep.Success && admissionSuccess,
 	)
 	result.Steps = append(result.Steps, streamingStep)
@@ -481,6 +497,10 @@ func runPodDryRun(
 ) {
 	started := time.Now()
 	template, err := agentkubernetes.ParsePodTemplate(profile.PodTemplateYAML)
+	storageLayout := agentkubernetes.StorageLayoutLegacy
+	if profile.Workspace.Mode == agentkubernetes.WorkspaceModeManagedPVC {
+		storageLayout = agentkubernetes.StorageLayoutSplitV1
+	}
 	var pod *corev1.Pod
 	var warnings []agentkubernetes.Warning
 	if err == nil {
@@ -488,7 +508,7 @@ func runPodDryRun(
 			Name: name, Namespace: namespace, Identity: identity,
 			Command: []string{"sh"}, Args: []string{"-c", "sleep 1"},
 			WorkingDir: "/workspace", AgentctlPort: agentkubernetes.DefaultAgentctlPort,
-			ManagedPVCName: name,
+			ManagedPVCName: name, StorageLayout: storageLayout,
 		})
 	}
 	if err == nil {

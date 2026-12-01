@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -446,14 +447,16 @@ func TestStart_ReturnsTheExecutedCommand(t *testing.T) {
 
 func TestStart_FailureModes(t *testing.T) {
 	tests := []struct {
-		name    string
-		status  int
-		body    string
-		wantErr string
+		name              string
+		status            int
+		body              string
+		wantErr           string
+		wantRejected      bool
+		wantAgentctlError string
 	}{
-		{"non-2xx status", http.StatusConflict, `already running`, "start request failed with status 409"},
-		{"malformed body", http.StatusOK, `{"success":`, "failed to parse start response"},
-		{"unsuccessful", http.StatusOK, `{"success":false,"error":"binary not found"}`, "start failed: binary not found"},
+		{"non-2xx status", http.StatusConflict, `already running`, "start request failed with status 409", true, ""},
+		{"malformed body", http.StatusOK, `{"success":`, "failed to parse start response", false, ""},
+		{"unsuccessful", http.StatusOK, `{"success":false,"error":"binary not found"}`, "start failed: binary not found", true, "binary not found"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -462,6 +465,13 @@ func TestStart_FailureModes(t *testing.T) {
 			command, err := newHTTPOnlyClient(srv.URL).Start(context.Background())
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+			var rejection *StartRejectedError
+			if errors.As(err, &rejection) != tc.wantRejected {
+				t.Fatalf("typed rejection = %v, want %v", rejection != nil, tc.wantRejected)
+			}
+			if rejection != nil && (rejection.StatusCode != tc.status || rejection.AgentctlError != tc.wantAgentctlError) {
+				t.Fatal("typed rejection did not retain the response status and structured reason")
 			}
 			if command != "" {
 				t.Errorf("command = %q, want empty on failure", command)
@@ -555,6 +565,73 @@ func TestWaitForReady_TimesOutWhenNeverHealthy(t *testing.T) {
 		err := client.WaitForReady(context.Background(), 0)
 		if err == nil || !strings.Contains(err.Error(), "timeout waiting for agentctl to be ready") {
 			t.Fatalf("error = %v, want the ready timeout", err)
+		}
+	})
+}
+
+type readyRoundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f readyRoundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.4
+func TestWaitForReadyRetainsLatestTransportFailure(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		err := client.WaitForReady(context.Background(), time.Second)
+		if err == nil || !strings.Contains(err.Error(), "connection refused") {
+			t.Fatalf("WaitForReady error = %v, want the latest transport failure", err)
+		}
+		var transportErr *AgentctlTransportError
+		if !errors.As(err, &transportErr) {
+			t.Fatalf("WaitForReady error = %T, want typed agentctl transport evidence", err)
+		}
+	})
+}
+
+func TestWaitForReadyKeepsHTTPFailureAsReadinessTimeout(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusServiceUnavailable,
+			Body:       http.NoBody,
+			Header:     make(http.Header),
+			Request:    request,
+		}, nil
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		err := client.WaitForReady(context.Background(), time.Second)
+		if err == nil || !strings.Contains(err.Error(), "timeout waiting for agentctl to be ready") {
+			t.Fatalf("WaitForReady error = %v, want readiness timeout", err)
+		}
+		if strings.Contains(err.Error(), "503") {
+			t.Fatalf("HTTP health failure leaked as transport evidence: %v", err)
+		}
+	})
+}
+
+func TestWaitForReadyReturnsCallerDeadlineInsteadOfTransportClass(t *testing.T) {
+	client := newHTTPOnlyClient("http://agentctl.test")
+	client.httpClient.Transport = readyRoundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		defer cancel()
+		err := client.WaitForReady(ctx, 5*time.Second)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("WaitForReady error = %v, want caller deadline", err)
+		}
+		var transportErr *AgentctlTransportError
+		if errors.As(err, &transportErr) {
+			t.Fatalf("caller deadline acquired transport evidence: %v", err)
 		}
 	})
 }

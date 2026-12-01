@@ -61,6 +61,8 @@ func TestClassifySharedProviderCatalog(t *testing.T) {
 		{"temporarily rate-limited upstream, please retry shortly", "provider.rate_limit.v1", CodeRateLimited},
 		{"Error: Error from provider (Console): Rate limit exceeded", "provider.catalog.console_rate.v1", CodeRateLimited},
 		{"Error: No endpoints found for model", "provider.catalog.model_unavailable.v1", CodeModelUnavailable},
+		{"Error: model not found", "provider.catalog.model_unavailable.v1", CodeModelUnavailable},
+		{"Error: [Nvidia] error code: 503", "provider.catalog.server_error.v1", CodeProviderUnavailable},
 		{"Error: Upstream request failed: This Go model requires Global regions", "provider.catalog.go_configuration.v1", CodeProviderNotConfigured},
 		{"ProviderHeaderTimeoutError: Provider response headers timed out", "provider.catalog.timeout.v1", CodeProviderUnavailable},
 		{"Error: Cannot connect to API: The socket connection was closed unexpectedly", "provider.catalog.connection.v1", CodeNetworkUnavailable},
@@ -81,13 +83,29 @@ func TestClassifySharedProviderCatalog(t *testing.T) {
 			if got.RawExcerpt != Sanitize(tc.text+"\n") {
 				t.Fatalf("stored excerpt does not use the existing sanitizer: %q", got.RawExcerpt)
 			}
-			// The temporary-upstream-rate signature predates this catalogue and
-			// retains its existing unanchored matching contract.
-			if tc.rule != "provider.rate_limit.v1" {
-				prose := Classify(Input{Phase: PhasePromptSend, ProviderID: "catalogue-provider", Stderr: "Assistant quoted " + tc.text})
-				if prose.ClassifierRule == tc.rule {
-					t.Fatalf("catalogue rule matched mid-sentence prose: %q", tc.text)
-				}
+			prose := Classify(Input{Phase: PhasePromptSend, ProviderID: "catalogue-provider", Stderr: "Assistant quoted " + tc.text})
+			if prose.ClassifierRule == tc.rule {
+				t.Fatalf("catalogue rule matched mid-sentence prose: %q", tc.text)
+			}
+		})
+	}
+}
+
+// Generic tool and gateway errors that share a catalogue wording must not
+// receive the provider-specific recovery class.
+func TestClassifyCatalogueSignatureNegatives(t *testing.T) {
+	resetInjection()
+	for _, tc := range []struct {
+		text, rule string
+	}{
+		{"Error: Not found", "provider.catalog.model_unavailable.v1"},
+		{"Error: [Nvidia] error code: 401", "provider.catalog.server_error.v1"},
+		{"Error: [Nvidia] error code: 404", "provider.catalog.server_error.v1"},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			got := Classify(Input{Phase: PhasePromptSend, ProviderID: "catalogue-provider", Stderr: tc.text})
+			if got.ClassifierRule == tc.rule {
+				t.Fatalf("%q matched %s with class %s", tc.text, tc.rule, got.Class)
 			}
 		})
 	}
