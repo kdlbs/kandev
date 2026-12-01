@@ -497,6 +497,10 @@ func runPodDryRun(
 ) {
 	started := time.Now()
 	template, err := agentkubernetes.ParsePodTemplate(profile.PodTemplateYAML)
+	storageLayout := agentkubernetes.StorageLayoutLegacy
+	if profile.Workspace.Mode == agentkubernetes.WorkspaceModeManagedPVC {
+		storageLayout = agentkubernetes.StorageLayoutSplitV1
+	}
 	var pod *corev1.Pod
 	var warnings []agentkubernetes.Warning
 	if err == nil {
@@ -504,7 +508,7 @@ func runPodDryRun(
 			Name: name, Namespace: namespace, Identity: identity,
 			Command: []string{"sh"}, Args: []string{"-c", "sleep 1"},
 			WorkingDir: "/workspace", AgentctlPort: agentkubernetes.DefaultAgentctlPort,
-			ManagedPVCName: name,
+			ManagedPVCName: name, StorageLayout: storageLayout,
 		})
 	}
 	if err == nil {

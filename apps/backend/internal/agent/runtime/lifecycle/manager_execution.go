@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/appctx"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
@@ -1309,6 +1310,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err != nil {
 		return nil, err
 	}
+	launchWrapper := launchwrapper.Spec{}
+	if agentConfig != nil {
+		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
+	}
 
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
@@ -1340,6 +1345,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			McpMode:                          info.McpMode,
 			PromptSuggestions:                m.promptSuggestionsForLaunch(ctx, info.McpMode),
 			AgentConfig:                      agentConfig,
+			LaunchWrapper:                    launchWrapper,
 			Metadata:                         workspace.Metadata,
 			ApprovedSecretEnvKeys:            append([]string(nil), envPreparation.approvedSecretEnvKeys...),
 			PreviousExecutionID:              info.AgentExecutionID,
