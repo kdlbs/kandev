@@ -3,7 +3,8 @@ created: 2026-12-01
 status: implemented
 requirements:
   - REQ-UI-INBOX-RECOVERY-BLOCKS-001
-system_design: []
+system_design:
+  - ../../specs/ui/system-design/inbox-recovery-blocks.md
 legacy_specs: []
 ---
 

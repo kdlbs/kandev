@@ -13,7 +13,8 @@ acceptance_criteria:
   - AC-UI-INBOX-RECOVERY-BLOCKS-001.3
   - AC-UI-INBOX-RECOVERY-BLOCKS-001.4
   - AC-UI-INBOX-RECOVERY-BLOCKS-001.5
-system_design: []
+system_design:
+  - ../../specs/ui/system-design/inbox-recovery-blocks.md
 ---
 
 # Task 01: List open recovery blocks
@@ -55,6 +56,6 @@ git diff --check
 ## Results
 
 - The focused clarification and SQLite repository tests passed.
-- `python3 scripts/list-docs.py validate` validated 471 decisions and 2,159 specifications.
+- `python3 scripts/list-docs.py validate` passed.
 - `python3 scripts/lint-spec-files.py --all` passed.
 - `git diff --check` passed.
