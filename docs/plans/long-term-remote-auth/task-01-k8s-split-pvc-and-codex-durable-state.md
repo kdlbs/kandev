@@ -193,13 +193,19 @@ adapter configuration cannot influence the result.
   device, and mount fields while accepting ordinary API mounts such as the
   service-account token. Managed-PVC connection tests use the same layout.
 - The init container creates workspace with group access (`0770`) and state
-  owner-only (`0700`), and declares small CPU/memory requests and limits for
-  per-container namespace quotas.
+  owner-only (`0700`), and declares equal `50m` CPU / `64Mi` memory requests and
+  limits so Guaranteed QoS and namespace `LimitRange` ratios remain valid.
 - Session state location is pinned on first launch: credential, runtime,
   wrapper, or template changes that would move a session between ephemeral and
   durable homes fail explicitly instead of stranding native state.
 - Profile `command_prefix` wrappers are checked for a `CODEX_PATH` override;
-  wrapped launches with an unqualified binary stay ephemeral.
+  wrapped launches with an unqualified binary or opaque shell construct stay
+  ephemeral.
+- The agent and executor designs state the Tier 0/Tier 2 boundary explicitly:
+  master credentials and OAuth refresh tokens never enter durable state, MCP
+  OAuth stores must be excluded or kept ephemeral before qualification, and
+  operator `PortableConfig` files are non-auth configuration that must not
+  contain raw secrets.
 - File-credential classification uses the launching agent's effective selected
   methods, so sibling selections and empty lists do not disable durability.
 - Remote journal paths use POSIX `path.Join`.
