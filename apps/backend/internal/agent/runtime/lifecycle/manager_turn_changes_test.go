@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -382,6 +384,61 @@ func TestTerminalCaptureReleasesFenceBeforeSummaryProcessing(t *testing.T) {
 	}
 }
 
+func TestSummarySettlementReleasesAgentctlLeaseBeforeConcurrentStop(t *testing.T) {
+	manager := newTestManager(t)
+	mock := newMockAgentServer(t)
+	t.Cleanup(mock.Close)
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	execution := &AgentExecution{ID: "execution-summary-stop-race", agentctl: client}
+	handler := &turnChangeSummaryStopRaceHandler{
+		processing: make(chan struct{}), release: make(chan struct{}), settled: make(chan struct{}),
+	}
+	manager.SetTurnChangeCaptureHandler(handler)
+
+	processingDone := make(chan struct{})
+	go func() {
+		manager.processTurnChangeSummaryBeforeTeardown(execution, TurnChangeTerminal{})
+		close(processingDone)
+	}()
+	select {
+	case <-handler.processing:
+	case <-time.After(time.Second):
+		t.Fatal("summary processing did not start")
+	}
+
+	stopDone := make(chan struct{})
+	go func() {
+		manager.stopExecutionAgentctl(context.Background(), execution.ID, execution, false)
+		close(stopDone)
+	}()
+	deadline := time.Now().Add(time.Second)
+	for execution.agentctlLifecycleMu.TryRLock() {
+		execution.agentctlLifecycleMu.RUnlock()
+		if time.Now().After(deadline) {
+			t.Fatal("stop did not wait for the active agentctl read lease")
+		}
+		runtime.Gosched()
+	}
+
+	close(handler.release)
+	select {
+	case <-handler.settled:
+	case <-time.After(time.Second):
+		t.Fatal("summary settlement deadlocked behind the waiting stop")
+	}
+	select {
+	case <-processingDone:
+	case <-time.After(time.Second):
+		t.Fatal("summary processing did not finish after settlement")
+	}
+	select {
+	case <-stopDone:
+	case <-time.After(time.Second):
+		t.Fatal("stop did not finish after the summary released its lease")
+	}
+}
+
 func TestStreamDisconnectFinishesAdmittedTurnBeforeErrorPublication(t *testing.T) {
 	manager := newTestManager(t)
 	execution := &AgentExecution{
@@ -571,24 +628,29 @@ func TestSummaryExhaustionContinuesDurableSettlement(t *testing.T) {
 	}
 	execution.setPromptTurnID("turn-summary-settlement")
 	require.NoError(t, manager.executionStore.Add(execution))
-	handler := &turnChangeSummarySettlementHandler{abandonFailures: 1, settled: make(chan struct{})}
+	handler := &turnChangeSummarySettlementHandler{
+		abandonFailures: 1, settled: make(chan struct{}), publishErr: errors.New("event bus unavailable"),
+	}
 	manager.SetTurnChangeCaptureHandler(handler)
 	terminal := turnChangeTerminalForEvent(execution, &agentctl.AgentEvent{
 		PromptGeneration: 1, TurnID: "turn-summary-settlement",
 	}, false, "completed")
 
-	manager.scheduleTurnChangeSummary(execution, terminal)
+	manager.scheduleTurnChangeSummary(execution, terminal, 0)
 
 	select {
 	case <-handler.settled:
 	case <-time.After(5 * time.Second):
 		t.Fatal("summary exhaustion did not continue durable settlement")
 	}
+	manager.wg.Wait()
 	handler.mu.Lock()
 	defer handler.mu.Unlock()
 	require.Equal(t, turnChangeMaximumAttempts, handler.summaryCalls)
 	require.Equal(t, 2, handler.abandonCalls)
+	require.Equal(t, 1, handler.publishCalls)
 	require.Zero(t, handler.captureCalls)
+	require.Zero(t, execution.turnChangeCaptureGeneration, "publication failure must not retain the capture fence")
 }
 
 type turnChangeSummarySettlementHandler struct {
@@ -598,6 +660,8 @@ type turnChangeSummarySettlementHandler struct {
 	abandonCalls    int
 	abandonFailures int
 	settled         chan struct{}
+	publishErr      error
+	publishCalls    int
 }
 
 func (h *turnChangeSummarySettlementHandler) AdmitTurnChanges(context.Context, TurnChangeAdmission, TurnChangeCheckpointClient) error {
@@ -627,6 +691,39 @@ func (h *turnChangeSummarySettlementHandler) AbandonTurnChanges(context.Context,
 		return errors.New("settlement storage unavailable")
 	}
 	close(h.settled)
+	return nil
+}
+
+func (h *turnChangeSummarySettlementHandler) PublishTurnChangeSummary(context.Context, TurnChangeTerminal) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.publishCalls++
+	return h.publishErr
+}
+
+type turnChangeSummaryStopRaceHandler struct {
+	processing chan struct{}
+	release    chan struct{}
+	settled    chan struct{}
+	once       sync.Once
+}
+
+func (*turnChangeSummaryStopRaceHandler) AdmitTurnChanges(context.Context, TurnChangeAdmission, TurnChangeCheckpointClient) error {
+	return nil
+}
+
+func (*turnChangeSummaryStopRaceHandler) FinishTurnChanges(context.Context, TurnChangeTerminal, TurnChangeCheckpointClient) error {
+	return nil
+}
+
+func (h *turnChangeSummaryStopRaceHandler) ProcessTurnChanges(context.Context, TurnChangeTerminal, TurnChangeCheckpointClient) error {
+	close(h.processing)
+	<-h.release
+	return repoerrors.ErrTurnChangeRelationship
+}
+
+func (h *turnChangeSummaryStopRaceHandler) AbandonTurnChanges(context.Context, TurnChangeTerminal, TurnChangeCheckpointClient) error {
+	h.once.Do(func() { close(h.settled) })
 	return nil
 }
 

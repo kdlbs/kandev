@@ -58,6 +58,12 @@ type TurnChangeSummaryProcessor interface {
 	ProcessTurnChanges(context.Context, TurnChangeTerminal, TurnChangeCheckpointClient) error
 }
 
+// TurnChangeSummaryPublisher publishes the stored summary after durable
+// settlement without coupling delivery failure to the capture fence.
+type TurnChangeSummaryPublisher interface {
+	PublishTurnChangeSummary(context.Context, TurnChangeTerminal) error
+}
+
 func turnChangeCheckoutsFromWorkspaceRepositories(repositories []WorkspaceRepositorySpec) []TurnChangeCheckout {
 	if len(repositories) == 0 {
 		return nil

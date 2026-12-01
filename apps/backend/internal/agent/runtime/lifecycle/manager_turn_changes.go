@@ -99,7 +99,7 @@ func (m *Manager) failTurnChangeDispatch(ctx context.Context, execution *AgentEx
 			zap.String("execution_id", execution.ID), zap.Uint64("prompt_generation", generation), zap.Error(err))
 		return
 	}
-	m.scheduleTurnChangeSummary(execution, terminal)
+	m.scheduleTurnChangeSummary(execution, terminal, 0)
 }
 
 func (m *Manager) finishTurnChangeCapture(execution *AgentExecution, event *agentctl.AgentEvent, isError bool, stopReason string) {
@@ -147,14 +147,15 @@ func (m *Manager) processTurnChangeSummaryBeforeTeardown(execution *AgentExecuti
 	}
 	_, canSettle := m.turnChangeCaptureHandler.(turnChangeAbandoner)
 	client, release := execution.AcquireAgentCtlClient()
-	defer release()
 	ctx, cancel := m.turnChangeAttemptContext(turnChangeSummaryTimeout)
-	defer cancel()
-	if err := processor.ProcessTurnChanges(ctx, terminal, client); err != nil {
+	err := processor.ProcessTurnChanges(ctx, terminal, client)
+	cancel()
+	release()
+	if err != nil {
 		if reason := turnChangeSummaryStopReason(err); reason != "" && (!canSettle || permanentTurnChangeError(err)) {
 			m.logTurnChangeSummaryStopped(execution, terminal, err, reason, 1)
 			if canSettle {
-				m.abandonTurnChange(execution, terminal, err)
+				m.abandonTurnChangeSummary(execution, terminal, err)
 			}
 			return
 		}
@@ -163,7 +164,7 @@ func (m *Manager) processTurnChangeSummaryBeforeTeardown(execution *AgentExecuti
 			zap.Uint64("prompt_generation", terminal.PromptGeneration),
 			zap.Error(err))
 		if permanentTurnChangeError(err) {
-			m.abandonTurnChange(execution, terminal, err)
+			m.abandonTurnChangeSummary(execution, terminal, err)
 			return
 		}
 		m.scheduleTurnChangeSummary(execution, terminal, 1)
@@ -221,21 +222,18 @@ func (m *Manager) completeRetriedTurnChangeCapture(execution *AgentExecution, te
 	finishRetriedTurnChangeCapture(execution, terminal)
 	// A durably abandoned interval needs the same stored-summary notification
 	// as a successful capture. Publication failures do not retain its fence.
-	m.scheduleTurnChangeSummary(execution, terminal)
+	m.scheduleTurnChangeSummary(execution, terminal, 0)
 }
 
-func (m *Manager) scheduleTurnChangeSummary(execution *AgentExecution, terminal TurnChangeTerminal, completedAttempts ...int) {
+func (m *Manager) scheduleTurnChangeSummary(execution *AgentExecution, terminal TurnChangeTerminal, completedAttempts int) {
 	processor, ok := m.turnChangeCaptureHandler.(TurnChangeSummaryProcessor)
 	if !ok {
 		return
 	}
-	completed := 0
-	if len(completedAttempts) > 0 {
-		completed = completedAttempts[0]
-	}
+	completed := completedAttempts
 	_, canSettle := m.turnChangeCaptureHandler.(turnChangeAbandoner)
 	m.startTurnChangeRetry(func() {
-		delay := time.Duration(0)
+		delay := turnChangeSummaryRetryDelay(completed)
 		for attempts := completed + 1; ; attempts++ {
 			if !m.waitTurnChangeDelay(delay) {
 				return
@@ -274,6 +272,17 @@ func (m *Manager) scheduleTurnChangeSummary(execution *AgentExecution, terminal 
 			}
 		}
 	})
+}
+
+func turnChangeSummaryRetryDelay(completedAttempts int) time.Duration {
+	if completedAttempts <= 0 {
+		return 0
+	}
+	delay := turnChangeRetryInitialDelay
+	for attempts := 1; attempts < completedAttempts; attempts++ {
+		delay = min(delay*2, turnChangeRetryMaximumDelay)
+	}
+	return delay
 }
 
 func turnChangeSummaryStopReason(err error) string {
@@ -402,7 +411,7 @@ func (m *Manager) captureTurnChangesBeforeStop(ctx context.Context, execution *A
 	execution.promptLifecycleMu.Unlock()
 	// The accepted checkpoint is the stop-safety boundary. Summary generation
 	// is derived work and continues through the retry worker after teardown.
-	m.scheduleTurnChangeSummary(execution, terminal)
+	m.scheduleTurnChangeSummary(execution, terminal, 0)
 	return nil
 }
 

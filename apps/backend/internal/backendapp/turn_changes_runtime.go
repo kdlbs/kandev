@@ -63,6 +63,13 @@ func (h *runtimeTurnChangeCaptureHandler) ProcessTurnChanges(
 	return h.publishTurnChangeSummary(ctx, terminal)
 }
 
+func (h *runtimeTurnChangeCaptureHandler) PublishTurnChangeSummary(
+	ctx context.Context,
+	terminal agentruntime.TurnChangeTerminal,
+) error {
+	return h.publishTurnChangeSummary(ctx, terminal)
+}
+
 func (h *runtimeTurnChangeCaptureHandler) publishTurnChangeSummary(ctx context.Context, terminal agentruntime.TurnChangeTerminal) error {
 	if h.publisher == nil {
 		return nil
@@ -111,6 +118,7 @@ func runtimeTurnChangeCheckouts(checkouts []agentruntime.TurnChangeCheckout) []c
 
 var _ agentruntime.TurnChangeCaptureHandler = (*runtimeTurnChangeCaptureHandler)(nil)
 var _ agentruntime.TurnChangeSummaryProcessor = (*runtimeTurnChangeCaptureHandler)(nil)
+var _ agentruntime.TurnChangeSummaryPublisher = (*runtimeTurnChangeCaptureHandler)(nil)
 
 // historyCompactorAdapter maps the task-owned history operations onto the
 // shared system-page compaction contract without importing each other's types.

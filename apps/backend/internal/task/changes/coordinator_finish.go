@@ -339,6 +339,9 @@ func (c *Coordinator) loadTerminalRepositoryRows(
 		c.logger.Warn("failed to reconcile turn-change overlap intervals",
 			zap.String("change_set_id", changeSet.ID), zap.Error(overlapErr))
 	} else if latest, readErr := c.readTerminalTurnChangeSet(terminal); readErr == nil {
+		if !terminalChangeSetMatchesTerminalClaim(latest, terminal) {
+			return nil, repoerrors.ErrTurnChangeRelationship
+		}
 		changeSet.OverlapIntervals = latest.OverlapIntervals
 		changeSet.Revision = latest.Revision
 	}
@@ -685,6 +688,9 @@ func (c *Coordinator) persistTerminalFinalization(
 	latest, readErr := c.repository.GetTurnChangeSet(latestCtx, terminal.TaskID, terminal.SessionID, changeSet.ID)
 	latestCancel()
 	if readErr == nil && latest.TerminalAt == nil && latest.Revision != changeSet.Revision {
+		if !terminalChangeSetMatchesTerminalClaim(latest, terminal) {
+			return repoerrors.ErrTurnChangeRelationship
+		}
 		retryCtx, retryCancel := turnChangePersistenceContext()
 		retried, retryErr := c.repository.FinalizeTurnChangeSet(retryCtx, latest.ID, latest.Revision, finalization)
 		retryCancel()
@@ -696,7 +702,7 @@ func (c *Coordinator) persistTerminalFinalization(
 		return nil
 	}
 	if readErr == nil {
-		if !sameTurnChangeTerminalOwner(latest, terminal.Admission) {
+		if !terminalChangeSetMatchesTerminalClaim(latest, terminal) {
 			return repoerrors.ErrTurnChangeRelationship
 		}
 		if settleErr := c.finalizeUnavailable(context.Background(), latest, terminal, models.TurnChangeReasonContentUnavailable, client); settleErr != nil {
@@ -705,4 +711,13 @@ func (c *Coordinator) persistTerminalFinalization(
 		return nil
 	}
 	return fmt.Errorf("finalize turn change set: %w", errors.Join(err, readErr))
+}
+
+func terminalChangeSetMatchesTerminalClaim(changeSet *models.TurnChangeSet, terminal Terminal) bool {
+	return sameTurnChangeTerminalOwner(changeSet, terminal.Admission) &&
+		changeSet.TerminalCaptureStartedAt != nil &&
+		terminalChangeClaimMatches(changeSet, models.TurnChangeSetTerminalClaim{
+			ExecutionID: terminal.ExecutionID, StartupAttemptID: terminal.StartupAttemptID,
+			PromptGeneration: int64(terminal.PromptGeneration), TaskEnvironmentID: terminal.TaskEnvironmentID,
+		})
 }

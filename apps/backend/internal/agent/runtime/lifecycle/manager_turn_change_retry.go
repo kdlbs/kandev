@@ -104,6 +104,18 @@ func (m *Manager) abandonTurnChange(execution *AgentExecution, terminal TurnChan
 	return err == nil
 }
 
+func (m *Manager) abandonTurnChangeSummary(execution *AgentExecution, terminal TurnChangeTerminal, cause error) {
+	if m.abandonTurnChange(execution, terminal, cause) {
+		m.publishTurnChangeSummary(terminal)
+		return
+	}
+	if _, ok := m.turnChangeCaptureHandler.(turnChangeAbandoner); ok {
+		m.startTurnChangeRetry(func() {
+			m.settleTurnChangeSummary(execution, terminal, cause)
+		})
+	}
+}
+
 // settleTurnChange continues only the durable terminal write after processing
 // has stopped. Every attempt keeps the captured terminal identity, and
 // ownership is re-checked before each write; shutdown cancels the wait.
@@ -143,9 +155,35 @@ func (m *Manager) settleTurnChangeCapture(execution *AgentExecution, terminal Tu
 // identity is the ownership boundary: the repository settles only that exact
 // interval and treats a missing or superseded one as a durable no-op.
 func (m *Manager) settleTurnChangeSummary(execution *AgentExecution, terminal TurnChangeTerminal, cause error) bool {
-	return m.settleTurnChange(execution, terminal, cause, func() bool {
+	settled := m.settleTurnChange(execution, terminal, cause, func() bool {
 		return execution.ID == terminal.ExecutionID && execution.currentStartupAttemptID() == terminal.StartupAttemptID
 	})
+	if settled {
+		m.publishTurnChangeSummary(terminal)
+	}
+	return settled
+}
+
+func (m *Manager) publishTurnChangeSummary(terminal TurnChangeTerminal) {
+	publisher, ok := m.turnChangeCaptureHandler.(TurnChangeSummaryPublisher)
+	if !ok {
+		return
+	}
+	ctx, cancel := m.turnChangeAttemptContext(turnChangeSummaryTimeout)
+	err := publisher.PublishTurnChangeSummary(ctx, terminal)
+	cancel()
+	if err == nil {
+		return
+	}
+	select {
+	case <-m.stopCh:
+		return
+	default:
+	}
+	m.logger.Warn("failed to publish settled turn-change summary",
+		zap.String("execution_id", terminal.ExecutionID),
+		zap.Uint64("prompt_generation", terminal.PromptGeneration),
+		zap.Error(err))
 }
 
 func turnChangeCaptureStillOwned(execution *AgentExecution, terminal TurnChangeTerminal) bool {

@@ -161,7 +161,15 @@ The [preservation lifecycle](turn-change-preservation.md) owns terminal capture,
 `ProcessTerminal` compares those accepted objects and verifies a retained Git source independently from the prompt fence.
 Transient content errors retain pending work until bounded retry succeeds or settles a final failure.
 Lifecycle summary processing stops immediately for missing change sets or invalid ownership, including wrapped errors.
-Transient summary and publication failures remain retryable until success or shutdown, with exponential backoff capped at five seconds.
+The production adapter allows three summary attempts total, including an inline attempt.
+After an inline attempt, the worker waits 250 ms before attempt two and 500 ms before attempt three.
+When no inline attempt ran, the worker starts immediately and then uses those waits.
+After summary exhaustion, the manager retries only durable unavailable settlement with capped exponential backoff.
+It does not capture new endpoints during settlement retries.
+Once settlement is durable, the runtime publishes the stored summary revision through the existing task summary publisher.
+Publication errors are logged and do not change durable settlement or hold the capture fence.
+The publisher sends the revision to subscribed task-session clients, which can read the latest stored state through the existing history request.
+A handler without durable abandonment can keep retrying transient summary errors until success or shutdown.
 A permanent summary failure logs its reason and attempt count once. Background shutdown cancellation stops quietly.
 Stopping summary retries does not release an unresolved terminal-capture fence or manufacture historical endpoints.
 Runtime cleanup preserves content or explicitly settles outstanding work before destroying its executor source.

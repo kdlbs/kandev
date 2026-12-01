@@ -57,8 +57,7 @@ or operating-data change is included. No new permanent test framework is added.
   logical attempts total, including any inline attempt. Background continuations retain that budget and use
   shutdown-cancellable 250 ms and 500 ms waits.
 - Typed missing-set and ownership-loss errors stop retry work immediately.
-  A joined unrelated storage error retains bounded retries. A missing historical
-  summary has nothing to publish; unrelated publication errors remain errors.
+  A joined unrelated storage error retains bounded retries.
 - On exhaustion, abandon only the exact still-owned pending interval, guarded
   by revision and terminal claim. Preserve accepted refs/content and completed
   summaries. Missing or superseded intervals are not recreated or cleaned.
@@ -68,6 +67,13 @@ or operating-data change is included. No new permanent test framework is added.
 - Existing handlers without durable abandonment keep upstream summary
   publication retries and typed missing-set/ownership stop classification. The
   optional abandonment method is not added to the required handler interface.
+- After durable unavailable settlement, publish the stored summary revision
+  through the existing task summary publisher. Log delivery errors separately
+  so they do not retry durable settlement or hold the capture fence.
+- Validate the original owner and terminal claim before adopting a fresh
+  revision after overlap reconciliation or a failed finalization compare-and-set.
+- Count the inline summary attempt when selecting background backoff. The
+  second and third attempts wait 250 ms and 500 ms.
 - Existing versioned completion/failure owners settle session turns and managed
   inputs. The correction does not synthesize success or bypass route/queue guards.
 
@@ -81,7 +87,7 @@ The work order records the original observed RED/GREEN evidence and exact
 existing focused commands. Real SQLite/publisher, originating-turn settlement,
 route/queue delivery, startup/generation protection and shutdown checks passed.
 The implementation's normal commit hooks and independent review passed.
-These unchanged runtime checks are reused for this documentation-only follow-up.
+The maintainer fixup below adds permanent regression coverage for review findings.
 
 ## Documentation CI follow-up
 
@@ -99,6 +105,32 @@ and the declared requirement/design references. No checker or exemption changed.
 The new public head's actual coverage result remains pending until these
 documents are applied to the same PR. This record does not claim that an old
 failed run has passed.
+
+## Maintainer fixup (2026-12-01)
+
+The same PR now releases the agentctl read lease before summary settlement,
+checks the original generation and terminal claim before it adopts a newer
+revision, and publishes the durable unavailable summary after retry exhaustion.
+Summary publication errors do not change settlement or keep the capture fence.
+The retry schedule now counts the inline attempt before it selects the next wait.
+
+Permanent regressions cover the queued-Stop lock ordering, both fresh-revision
+ownership boundaries, inline retry timing, summary settlement after three
+processing errors, adapter publication, and delivery of the latest unavailable
+revision to a subscribed task-session client.
+
+Focused local verification passed:
+
+```text
+cd apps/backend
+go test ./internal/agent/runtime/lifecycle -run 'Test(SummarySettlementReleasesAgentctlLeaseBeforeConcurrentStop|InlineSummaryAttemptCountsTowardRetryDelay|SummaryExhaustionContinuesDurableSettlement|TurnChangeSummaryRetryTerminates|TurnChangeSummaryBeforeTeardownDoesNotRetryPermanentFailure|TurnChangeSummaryRetryStopsOnShutdown)$' -count=1
+go test ./internal/task/changes -run 'Test(TerminalFinalizationDoesNotAdoptNextPromptGenerationRevision|LoadTerminalRowsRejectsRevisionAfterPromptGenerationAdvance|CoordinatorPersistsPolicyAndCapturesBeforeDispatch|CoordinatorAcceptsTerminalEndpointsBeforeSummaryProcessing|TerminalOverlapClosureFailureIsLogged)$' -count=1
+go test ./internal/backendapp -run TestRuntimeTurnChangeSummary -count=1
+go test ./internal/task/service -run TestPublishTurnChangeSummaryDeliversLatestSettledRevision -count=1
+```
+
+These are focused package checks for the fixup. They do not claim that hosted
+CI on the pushed head has completed.
 
 ## Risks
 

@@ -26,8 +26,9 @@ system_design:
 
 Bound terminal capture/summary retries and stop proven missing-set or ownership
 loss without mutating a successor's live interval. This work order records the
-implemented source in PR #4785 and its review correction. The correction has focused verification recorded below; historical evidence
-remains scoped to its original source.
+implemented source in PR #4785 and its review correction. The correction has
+focused verification recorded below. Historical evidence remains scoped to its
+original source.
 
 ## In scope
 
@@ -39,16 +40,18 @@ valid summary/checkpoints and normal completion/failure/route/queue authority.
 ## Out of scope
 
 Production data repair, forced live errors or restarts, new settings/UI/schema,
-retention policy, completion gates, provider routing and new standing test files.
-The review correction changes only the existing lifecycle retry/summary paths
-and existing documentation. Coordinator and canonical publisher APIs stay unchanged.
+retention policy, completion gates, provider routing and a new test framework.
+The review correction adds permanent regressions to existing packages and an
+optional runtime publisher interface. The task service keeps its canonical
+summary publication API.
 
 ## Acceptance
 
 1. Capture and settlement-capable runtime summary handlers each end within
    three logical attempts, counting inline work, with
    250/500 ms cancellable waits. Typed permanent loss stops immediately; joined
-   storage failures remain visible and bounded.
+   storage failures remain visible and bounded. The production summary adapter
+   counts the inline attempt before it selects the next wait.
 2. Terminal processing validates the exact turn, execution, environment, startup
    attempt and generation. Abandonment uses revision/claim guards, preserves
    accepted refs/content and finalized summaries, and cannot settle or clean
@@ -57,22 +60,29 @@ and existing documentation. Coordinator and canonical publisher APIs stay unchan
    until its existing durable/no-op result, shutdown or replacement ownership.
    It uses cancellable backoff capped at the existing five seconds; it does not
    restart capture or expire the fence. A stored unavailable result enters the
-   normal summary phase after safe fence completion, so publisher failure does
-   not reopen the capture fence.
+   normal summary phase after safe fence completion. Summary publication uses
+   the existing task summary publisher; delivery errors do not reopen the
+   capture fence or retry durable settlement.
 3. Existing versioned completion/failure owners still settle the originating
    turn and managed input. Ordinary route and queued-prompt admission continue
    through their existing guards rather than a synthesized success path.
 
 ## Files likely touched
 
-These are the six actual implementation paths in the published change:
+The published change and maintainer fixup touch these implementation paths:
 
 - `apps/backend/internal/agent/runtime/lifecycle/manager_turn_change_retry.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_turn_changes.go`
+- `apps/backend/internal/agent/runtime/lifecycle/turn_changes.go`
+- `apps/backend/internal/agent/runtime/runtime.go`
 - `apps/backend/internal/backendapp/turn_changes_runtime.go`
 - `apps/backend/internal/task/changes/coordinator_abandon.go`
 - `apps/backend/internal/task/changes/coordinator_finish.go`
 - `apps/backend/internal/task/changes/coordinator_test.go`
+- `apps/backend/internal/task/service/service_turn_change_summary_publish_test.go`
+- `apps/backend/internal/backendapp/turn_changes_runtime_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/manager_turn_changes_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/manager_turn_change_summary_retry_test.go`
 
 ## Requirement-to-evidence mapping
 
@@ -87,10 +97,10 @@ These are the six actual implementation paths in the published change:
 
 ## Verification
 
-The following existing focused commands were executed during the original
+The following focused commands were executed during the original
 implementation from `apps/backend`. Their results remain historical evidence
-for unchanged code. The review correction requires only the affected lifecycle
-controls and disposable fault cases recorded in the correction results below.
+for unchanged code. The maintainer fixup adds the permanent focused checks
+recorded below.
 
 ```text
 go test -trimpath ./internal/task/changes -run 'TestCoordinator(SettlesUnacceptedStart|AcceptsTerminalEndpointsBeforeSummaryProcessing|RejectsTerminalFromMismatchedOwnership|KeepsBaselineForValidSameTurnContinuation|SettlesCaptureDeadlineAndPersistenceFailuresBeforeSuccessorAdmission)$' -count=1
@@ -98,10 +108,11 @@ go test -trimpath ./internal/agent/runtime/lifecycle -run 'Test(TerminalCaptureR
 go test -trimpath ./internal/orchestrator -run 'Test(ApplyRouteActionRejectsActiveTurn|ApplyRouteActionRunsAfterTurnSettles|AgentTurnFailedSettlesDurableErrorWithoutStoppingRuntime|RetainedFailureCompleteStreamDefersSettlementToTurnOwner|AgentTurnFailureStorageErrorKeepsSessionAdmissionClosed|DrainQueuedMessage_LifecycleEntryRemainsDurableUntilPromptAcceptance)$' -count=1
 ```
 
-Run only the following documentation checks from the repository root for this
-follow-up, plus the existing coverage module against the actual combined PR
-paths and linked document contents. Require `ok: true`, `status: covered` and no
-errors. Normal commit hooks remain required.
+The earlier documentation-only follow-up used the following documentation
+checks from the repository root, plus the existing coverage module against the
+actual combined PR paths and linked document contents. It required `ok: true`,
+`status: covered` and no errors. The current maintainer fixup also runs the
+focused Go checks listed in its results. Normal commit hooks remain required.
 
 ```text
 python -X utf8 scripts/list-docs.py validate
@@ -186,6 +197,21 @@ Root verification for the correction:
 - Formatting completed. Normal hooks, updated-head hosted CI and readback are
   recorded by the integrator after publication; the original CI result is not
   reinterpreted as a new pass.
+
+Maintainer fixup on 2026-12-01:
+- Permanent regressions cover release of the agentctl read lease before
+  settlement, generation ownership checks before fresh-revision adoption,
+  inline summary retry timing, durable settlement after summary exhaustion,
+  runtime adapter publication and delivery of the settled revision to a
+  subscribed task-session client.
+- Focused lifecycle, task changes, backend runtime adapter and task service
+  checks passed. The lifecycle and task changes selections also passed with
+  `-race`.
+- Changed-package Go lint reported zero issues. `scripts/list-docs.py validate`
+  validated 458 decisions and 2066 specifications. Specification lint,
+  `git diff --check` and the changed-file `gofmt -l` check passed.
+- Normal commit hooks and hosted CI for the new head are recorded after push.
+  No merge or full backend test result is claimed.
 
 ## Upstream reconciliation at 30a3e06372d4
 
