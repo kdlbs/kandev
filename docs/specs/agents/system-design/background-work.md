@@ -184,9 +184,10 @@ also includes open runs under terminal parents, so older partial settlements
 remain repairable. Delayed non-terminal observations cannot reopen terminal
 parents or runs, including runs first observed after their parent ended. Late
 terminal provider observations may still supply the actual outcome and exit code.
-Verified process termination ends unconfirmed work. See the Claude [shell exit
-design](claude-background-shell-terminal-evidence.md) and [Monitor lifecycle
-design](claude-monitor-lifecycle.md). Browser disconnection alone does not imply
+Verified process termination ends unconfirmed work. See Claude [shell
+exits](claude-background-shell-terminal-evidence.md), [Monitor
+lifecycle](claude-monitor-lifecycle.md), and [subagent
+lifecycle](subagent-provider-lifecycle.md). Browser disconnection alone does not imply
 provider disconnection. Session reset and deletion fence the incarnation before
 clearing client state. Late events cannot recreate it.
 
