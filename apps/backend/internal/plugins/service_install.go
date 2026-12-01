@@ -152,6 +152,10 @@ func (s *Service) publishPreparedPackage(ctx context.Context, result *pkgtar.Ins
 		}
 		defer release()
 	}
+	if err := s.guardSSOPluginLoss(ctx, oldRec); err != nil {
+		_ = os.RemoveAll(result.InstallPath)
+		return nil, err
+	}
 	wasRunning, err := s.stopSupersededRuntime(rec.ID, oldRec)
 	if err != nil {
 		_ = os.RemoveAll(result.InstallPath)
@@ -508,7 +512,6 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	s.filePreviewGrantStore().revokeInstallation(rec.InstallationID)
 	if len(rec.ExecutorProviders) > 0 {
 		s.closeExecutorProviderAdmission(id)
 		defer s.reopenExecutorProviderAdmissionIfActive(id)
@@ -527,6 +530,10 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	if err := s.guardExecutorProviderUninstall(ctx, rec); err != nil {
 		return err
 	}
+	if err := s.guardSSOPluginLoss(ctx, rec); err != nil {
+		return err
+	}
+	s.filePreviewGrantStore().revokeInstallation(rec.InstallationID)
 	if err := s.cancelAutomationDeliveries(id); err != nil {
 		return err
 	}

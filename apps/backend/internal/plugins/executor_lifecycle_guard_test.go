@@ -60,7 +60,7 @@ func TestPluginExecutorDisableRetention(t *testing.T) {
 	}
 	const secretID = "plugin:kandev-plugin-remote-test:provider-token"
 	vault.set(secretID, "provider-secret")
-	disableResult, err := service.DisableWithResult(installed.ID)
+	disableResult, err := service.DisableWithResult(t.Context(), installed.ID)
 	if err != nil {
 		t.Fatalf("Disable() error = %v", err)
 	}

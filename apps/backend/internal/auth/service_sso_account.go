@@ -137,5 +137,15 @@ func (s *Service) syncSSOAccountRole(ctx context.Context, tx *sqlx.Tx, user *mod
 		}
 		return nil
 	}
+	preservesRecovery, err := s.preservesRecoveryOnRoleSync(ctx, tx, user, role)
+	if err != nil {
+		return err
+	}
+	if !preservesRecovery {
+		if s.log != nil {
+			s.log.Warn("SSO role sync retained the last recovery authority", zap.String("user_id", user.ID))
+		}
+		return nil
+	}
 	return userstore.SetAccountRoleStatusInAuthTransaction(ctx, tx, user, role, user.Status)
 }

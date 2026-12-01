@@ -488,6 +488,9 @@ type AuthConfig struct {
 	// NativePluginApprovals pins exact archive bytes for operator-only startup.
 	NativePluginApprovals []string `mapstructure:"nativePluginApprovals"`
 
+	// LocalLoginOverride is operator environment input, not a YAML setting.
+	LocalLoginOverride string `mapstructure:"-"`
+
 	// SessionTTLHours is the sliding lifetime of a browser session. A session
 	// is extended whenever it is used with less than TTL-24h remaining.
 	SessionTTLHours int `mapstructure:"sessionTTLHours"`
@@ -971,6 +974,14 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 	}
 	cfg.unpinnedTrust = unpinned
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
+	if mode, set := envSnapshot["KANDEV_AUTH_LOCAL_LOGIN"]; set {
+		switch mode {
+		case "all", "admins", "none":
+			cfg.Auth.LocalLoginOverride = mode
+		default:
+			return nil, fmt.Errorf("KANDEV_AUTH_LOCAL_LOGIN must be all, admins, or none")
+		}
+	}
 	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
 		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"
 	fromYAML, err := applySQLiteReaderConns(&cfg, yamlConfig, yamlKeys, envSnapshot, sources)

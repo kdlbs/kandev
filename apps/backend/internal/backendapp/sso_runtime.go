@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"errors"
+
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
@@ -19,6 +22,29 @@ func deriveBrowserProofKey(masterKey []byte) []byte {
 	return signer.Sum(nil)
 }
 
+func prepareLocalLoginAtStartup(ctx context.Context, cfg *config.Config, services *Services) error {
+	return services.Auth.ValidateLocalLoginOverride(ctx, func() {
+		if services.Plugins != nil && cfg.Auth.CanonicalOrigin != "" {
+			services.Plugins.StartSSOAdaptersForReadiness(ctx)
+		}
+	})
+}
+
+func installSSORecoveryGuards(services *Services) {
+	if services.Plugins != nil {
+		services.Plugins.SetSSOProviderLossGuard(services.Auth.PrepareSSOPluginLoss)
+	}
+	if services.Org != nil && services.Org.Enabled() {
+		services.Org.SetRecoveryGuard(func(ctx context.Context, tx *sqlx.Tx) error {
+			err := services.Auth.RequireSSORecovery(ctx, tx)
+			if errors.Is(err, auth.ErrLastSSORecovery) {
+				return org.ErrRecoveryAuthority
+			}
+			return err
+		})
+	}
+}
+
 func newProductionBrowserBoot(cfg *config.Config, routes authhttpmw.SSOBrowserRoutes, authService *auth.Service, pluginService *plugins.Service, key []byte) (*protectedBrowserBoot, error) {
 	if !cfg.Features.Auth || cfg.Auth.CanonicalOrigin == "" {
 		return nil, nil
@@ -31,6 +57,7 @@ func newProductionBrowserBoot(cfg *config.Config, routes authhttpmw.SSOBrowserRo
 	if cfg.Features.MultiTenancy {
 		authority.tenant = org.ActiveInAuthTransaction
 	}
+	authService.SetSSOAdapterAvailability(authority.isActive)
 	return &protectedBrowserBoot{
 		routes: routes, delivery: delivery, flow: auth.NewSSOFlow(delivery, authority),
 		offers:        func(ctx context.Context) []auth.SSOProvider { return authority.offers(ctx, nil) },

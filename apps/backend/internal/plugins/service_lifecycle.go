@@ -51,13 +51,13 @@ type DisableResult struct {
 // Disable stops id's process (if running) and transitions it to
 // StatusDisabled. Repeated calls reapply idempotent lifecycle reconciliation.
 func (s *Service) Disable(id string) error {
-	_, err := s.DisableWithResult(id)
+	_, err := s.DisableWithResult(context.Background(), id)
 	return err
 }
 
 // DisableWithResult reports whether the plugin declares remote executor
 // providers so the settings UI can warn that their compute may remain live.
-func (s *Service) DisableWithResult(id string) (DisableResult, error) {
+func (s *Service) DisableWithResult(ctx context.Context, id string) (DisableResult, error) {
 	var result DisableResult
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
@@ -82,6 +82,9 @@ func (s *Service) DisableWithResult(id string) (DisableResult, error) {
 	if err != nil {
 		return result, err
 	}
+	if err := s.guardSSOPluginLoss(ctx, rec); err != nil {
+		return result, err
+	}
 	if rec.Status == StatusActive || rec.Status == StatusError {
 		// Deny new Host effects before stopping the plugin or reconciling its
 		// retained conversations. Exact effects hold this guard through their
@@ -100,14 +103,8 @@ func (s *Service) DisableWithResult(id string) (DisableResult, error) {
 	if err := s.cancelAutomationDeliveries(id); err != nil {
 		return result, err
 	}
-	if rec.InstallationID != "" {
-		if managed := s.managedAgentConversationDeps(); managed != nil {
-			if err := managed.PauseManagedForInstallation(context.Background(), rec.InstallationID); err != nil {
-				_ = s.SetStatus(id, StatusError)
-				s.notifyDeliverer()
-				return result, fmt.Errorf("plugins: disable could not pause managed conversations: %w", err)
-			}
-		}
+	if err := s.pauseDisabledPluginConversations(rec); err != nil {
+		return result, err
 	}
 	if err := s.deletePluginAgentConversations(context.Background(), id); err != nil {
 		// Keep failed cleanup visible and let a later Disable retry remove the
@@ -128,6 +125,20 @@ func (s *Service) DisableWithResult(id string) (DisableResult, error) {
 	s.notifyAgentToolCatalogChanged()
 	result.Disabled = true
 	return result, nil
+}
+
+func (s *Service) pauseDisabledPluginConversations(rec *store.Record) error {
+	if rec.InstallationID == "" {
+		return nil
+	}
+	if managed := s.managedAgentConversationDeps(); managed != nil {
+		if err := managed.PauseManagedForInstallation(context.Background(), rec.InstallationID); err != nil {
+			_ = s.SetStatus(rec.ID, StatusError)
+			s.notifyDeliverer()
+			return fmt.Errorf("plugins: disable could not pause managed conversations: %w", err)
+		}
+	}
+	return nil
 }
 
 // activateStartTimeout bounds the context activate hands to runtime.Start,
@@ -393,61 +404,63 @@ func (s *Service) recordRestartCount(id string) {
 // StatusError rather than aborting the rest of the boot sequence.
 func (s *Service) StartActivePlugins(ctx context.Context) {
 	s.logBootScanResult(s.bootScan(ctx))
+	s.startBootPlugins(ctx, false)
+}
 
+// StartSSOAdaptersForReadiness starts only admitted login adapters before a
+// restrictive password override can take effect. Normal plugins start after readiness.
+func (s *Service) StartSSOAdaptersForReadiness(ctx context.Context) {
+	s.startBootPlugins(ctx, true)
+}
+
+func (s *Service) startBootPlugins(ctx context.Context, ssoOnly bool) {
 	if s.runtime == nil {
 		return
 	}
 	for _, rec := range s.List() {
-		if rec.Status != StatusActive || !rec.IsManaged() || s.runtime.Running(rec.ID) {
+		if ctx.Err() != nil {
+			return
+		}
+		if rec.Status != StatusActive || !rec.IsManaged() || s.runtime.Running(rec.ID) ||
+			(ssoOnly && len(rec.AuthAdapterProviders()) == 0) {
 			continue
 		}
-		if err := s.ensureOwnershipAvailable(&rec.Manifest); err != nil {
-			s.log.Warn("plugins: active ownership collision", zap.String("plugin_id", rec.ID), zap.Error(err))
-			if statusErr := s.SetStatus(rec.ID, StatusError); statusErr == nil {
-				s.notifyAgentToolCatalogChanged()
-			}
-			continue
-		}
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
-			s.log.Warn("plugins: failed to spawn active plugin at boot",
-				zap.String("plugin_id", rec.ID), zap.Error(err))
-			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
-				s.log.Warn("plugins: could not persist boot activation failure",
-					zap.String("plugin_id", rec.ID), zap.Error(setErr))
-			} else {
-				// The deliverer was refreshed before boot activation began, so
-				// reconcile it after an active plugin fails to spawn. Otherwise
-				// its worker would continue treating the plugin as active.
-				s.notifyDeliverer()
-				s.notifyAgentToolCatalogChanged()
-			}
-			continue
-		}
-		probeCtx, cancelProbe := context.WithTimeout(ctx, activateStartTimeout)
-		probeErr := s.validateExecutorProviderRuntime(probeCtx, rec)
-		cancelProbe()
-		if probeErr != nil {
-			s.runtime.Stop(rec.ID)
-			s.log.Warn("plugins: active provider does not implement the executor contract",
-				zap.String("plugin_id", rec.ID), zap.Error(probeErr))
-			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, probeErr, true); setErr != nil {
-				s.log.Warn("plugins: could not persist executor provider contract failure",
-					zap.String("plugin_id", rec.ID), zap.Error(setErr))
-			} else {
-				s.notifyDeliverer()
-				s.notifyAgentToolCatalogChanged()
-			}
-			continue
-		}
-		// Boot is the only trigger that reaches an instance which already
-		// accumulated superseded versions but installs nothing new (a plugin
-		// already at its latest version, or one whose auto-update is off), so
-		// it prunes too — under the same confirmed-start precondition as
-		// Install, which is what keeps disabled plugins, sideloads registered
-		// disabled, and plugins that fail to spawn untouched. Unlike Install,
-		// this loop holds no lifecycle lock, so the prune takes one itself.
-		s.pruneUnderLifecycleLock(rec.ID, rec.Version, "")
+		s.startBootPlugin(ctx, rec)
 	}
+}
+
+func (s *Service) startBootPlugin(ctx context.Context, rec *store.Record) {
+	if err := s.ensureOwnershipAvailable(&rec.Manifest); err != nil {
+		s.log.Warn("plugins: active ownership collision", zap.String("plugin_id", rec.ID), zap.Error(err))
+		if statusErr := s.SetStatus(rec.ID, StatusError); statusErr == nil {
+			s.notifyAgentToolCatalogChanged()
+		}
+		return
+	}
+	if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		s.log.Warn("plugins: failed to spawn active plugin at boot", zap.String("plugin_id", rec.ID), zap.Error(err))
+		s.recordBootPluginFailure(rec.ID, err)
+		return
+	}
+	probeCtx, cancelProbe := context.WithTimeout(ctx, activateStartTimeout)
+	probeErr := s.validateExecutorProviderRuntime(probeCtx, rec)
+	cancelProbe()
+	if probeErr != nil {
+		s.runtime.Stop(rec.ID)
+		s.log.Warn("plugins: active provider does not implement the executor contract", zap.String("plugin_id", rec.ID), zap.Error(probeErr))
+		s.recordBootPluginFailure(rec.ID, probeErr)
+		return
+	}
+	s.pruneUnderLifecycleLock(rec.ID, rec.Version, "")
+}
+
+func (s *Service) recordBootPluginFailure(id string, err error) {
+	if setErr := s.setStatusAndDiagnostic(id, StatusError, err, true); setErr != nil {
+		s.log.Warn("plugins: could not persist boot activation failure", zap.String("plugin_id", id), zap.Error(setErr))
+		return
+	}
+	s.notifyDeliverer()
+	s.notifyAgentToolCatalogChanged()
 }
 
 // logBootScanResult logs what the boot filesystem scan found, if anything —

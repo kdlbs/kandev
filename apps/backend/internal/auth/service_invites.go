@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	userstore "github.com/kandev/kandev/internal/user/store"
@@ -43,10 +44,33 @@ func (s *Service) CreateInvite(ctx context.Context, createdBy, email, role strin
 		CreatedBy: createdBy,
 		ExpiresAt: time.Now().UTC().Add(ttl),
 	}
-	if err := s.store.CreateInvite(ctx, invite); err != nil {
+	if err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		return s.commitInviteCreation(ctx, tx, invite)
+	}); err != nil {
 		return nil, "", err
 	}
 	return invite, token, nil
+}
+
+func (s *Service) commitInviteCreation(ctx context.Context, tx *sqlx.Tx, invite *store.Invite) error {
+	actor, err := userstore.LockUserInAuthTransaction(ctx, tx, invite.CreatedBy)
+	if err != nil {
+		return ErrUserScope
+	}
+	if actor.Status != usermodels.StatusActive || actor.Role != usermodels.RoleAdmin || actor.OrgID != invite.OrgID {
+		return ErrUserScope
+	}
+	id, present := authn.IdentityFromContext(ctx)
+	if (!present && invite.OrgID != "") || (present && (id.Synthetic || id.UserID != actor.ID || !id.IsAdmin())) {
+		return ErrUserScope
+	}
+	if err := s.guardCredentialTenant(ctx, tx, invite.OrgID); err != nil {
+		return err
+	}
+	if err := s.guardLocalLogin(ctx, tx, invite.Role, false); err != nil {
+		return err
+	}
+	return store.CreateInviteInAuthTransaction(ctx, tx, invite)
 }
 
 // AcceptInvite consumes a valid invite, creates the user + local identity,
@@ -96,10 +120,25 @@ func (s *Service) prepareInviteAcceptance(ctx context.Context, token, email, pas
 }
 
 func (s *Service) commitInviteAcceptance(ctx context.Context, tx *sqlx.Tx, inviteID string, user *usermodels.User, hash string) error {
+	invite, err := store.GetInviteInAuthTransaction(ctx, tx, inviteID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrInviteInvalid
+	}
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if invite.UsedAt != nil || !invite.ExpiresAt.After(now) ||
+		invite.Role != user.Role || invite.OrgID != user.OrgID || (invite.Email != "" && invite.Email != user.Email) {
+		return ErrInviteInvalid
+	}
 	if err := s.guardCredentialTenant(ctx, tx, user.OrgID); err != nil {
 		return err
 	}
-	if err := store.MarkInviteUsedInAuthTransaction(ctx, tx, inviteID, user.ID, time.Now().UTC()); err != nil {
+	if err := s.guardLocalLogin(ctx, tx, invite.Role, false); err != nil {
+		return err
+	}
+	if err := store.MarkInviteUsedInAuthTransaction(ctx, tx, inviteID, user.ID, now); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrInviteInvalid
 		}
@@ -117,7 +156,18 @@ func (s *Service) commitInviteAcceptance(ctx context.Context, tx *sqlx.Tx, invit
 
 // InspectInvite validates a raw invite token for the accept page (prefill).
 func (s *Service) InspectInvite(ctx context.Context, token string) (*store.Invite, error) {
-	return s.validInvite(ctx, token, "")
+	invite, err := s.validInvite(ctx, token, "")
+	if err != nil {
+		return nil, err
+	}
+	settings, err := s.LocalLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.Effective.permits(invite.Role, false) {
+		return nil, ErrLocalLoginDisabled
+	}
+	return invite, nil
 }
 
 // ListInvites returns all invites for the admin UI.

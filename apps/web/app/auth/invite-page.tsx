@@ -13,13 +13,24 @@ type InvitePageProps = {
   token?: string;
 };
 
+function restrictedInvite(err: unknown) {
+  return (
+    err instanceof ApiError &&
+    (err.body as { code?: string } | null)?.code === "local_login_disabled"
+  );
+}
+
 function useInvitePreview(token: string | undefined) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<InvitePreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setBlocked(false);
+    setPreviewError(null);
+    setPreview(null);
     if (!token) {
       setPreviewError(t("auth:inviteLinkMissingToken"));
       setLoading(false);
@@ -34,6 +45,10 @@ function useInvitePreview(token: string | undefined) {
       })
       .catch((err) => {
         if (cancelled) return;
+        if (restrictedInvite(err)) {
+          setBlocked(true);
+          return;
+        }
         setPreviewError(
           err instanceof ApiError
             ? t("auth:inviteLinkInvalidOrExpired")
@@ -48,7 +63,7 @@ function useInvitePreview(token: string | undefined) {
     };
   }, [token]);
 
-  return { preview, previewError, loading };
+  return { preview, previewError, loading, blocked };
 }
 
 type AcceptFormProps = {
@@ -141,12 +156,14 @@ function AcceptForm({
 
 export function InvitePage({ token }: InvitePageProps) {
   const { t } = useTranslation();
-  const { preview, previewError, loading } = useInvitePreview(token);
+  const { preview, previewError, loading, blocked } = useInvitePreview(token);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [blockedAtCommit, setBlockedAtCommit] = useState(false);
+  const unavailable = blocked || blockedAtCommit;
 
   useEffect(() => {
     if (preview?.email) setEmail(preview.email);
@@ -162,6 +179,10 @@ export function InvitePage({ token }: InvitePageProps) {
       window.location.assign("/");
     } catch (err) {
       setSubmitting(false);
+      if (restrictedInvite(err)) {
+        setBlockedAtCommit(true);
+        return;
+      }
       setError(
         err instanceof ApiError
           ? (err.message ?? t("auth:couldNotAcceptInvite"))
@@ -189,12 +210,13 @@ export function InvitePage({ token }: InvitePageProps) {
               {t("auth:checkingInvite")}
             </p>
           )}
-          {!loading && previewError && (
+          {!loading && unavailable && <BlockedInvite />}
+          {!loading && !unavailable && previewError && (
             <p className="text-sm text-destructive" data-testid="invite-preview-error">
               {previewError}
             </p>
           )}
-          {!loading && !previewError && (
+          {!loading && !unavailable && !previewError && (
             <AcceptForm
               displayName={displayName}
               setDisplayName={setDisplayName}
@@ -210,6 +232,20 @@ export function InvitePage({ token }: InvitePageProps) {
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function BlockedInvite() {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-3">
+      <p role="alert" className="text-sm text-destructive">
+        {t("auth:localLoginBlockedInvite")}
+      </p>
+      <a href="/login" className="inline-flex min-h-11 items-center text-sm underline">
+        {t("auth:localLoginBackToSignIn")}
+      </a>
     </div>
   );
 }

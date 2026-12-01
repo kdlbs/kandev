@@ -18,6 +18,12 @@ import { readSidebarGroupingProviders } from "@/lib/plugins/sidebar-grouping-met
 
 const BASE = "/api/plugins";
 
+type PluginMutationOptions = ApiRequestOptions & { confirmSsoProviderLoss?: true };
+
+function pluginMutationPath(path: string, options?: PluginMutationOptions) {
+  return options?.confirmSsoProviderLoss ? `${path}?confirm_sso_provider_loss=true` : path;
+}
+
 export async function listManagedConversationDestinations(
   workspaceId: string,
   options?: ApiRequestOptions,
@@ -67,9 +73,9 @@ export type InstallResult = {
 // version is already installed).
 export async function installPluginFromUrl(
   url: string,
-  options?: ApiRequestOptions,
+  options?: PluginMutationOptions,
 ): Promise<InstallResult> {
-  return fetchJson<InstallResult>(`${BASE}/install`, {
+  return fetchJson<InstallResult>(pluginMutationPath(`${BASE}/install`, options), {
     ...options,
     init: {
       ...(options?.init ?? {}),
@@ -82,9 +88,12 @@ export async function installPluginFromUrl(
 export async function installMarketplacePlugin(
   entry: MarketplaceEntry,
   installedRevision: string,
+  options?: PluginMutationOptions,
 ): Promise<InstallResult> {
-  return fetchJson<InstallResult>(`${BASE}/marketplace/install`, {
+  return fetchJson<InstallResult>(pluginMutationPath(`${BASE}/marketplace/install`, options), {
+    ...options,
     init: {
+      ...(options?.init ?? {}),
       method: "POST",
       body: JSON.stringify({
         plugin_id: entry.id,
@@ -105,7 +114,7 @@ export async function installMarketplacePlugin(
 // return shape and error semantics as installPluginFromUrl.
 export async function installPluginUpload(
   file: File,
-  options?: ApiRequestOptions,
+  options?: PluginMutationOptions,
 ): Promise<InstallResult> {
   const baseUrl = options?.baseUrl ?? getBackendConfig().apiBaseUrl;
   const formData = new FormData();
@@ -115,7 +124,7 @@ export async function installPluginUpload(
   // right boundary for a FormData body. Spread caller init *first* so
   // method/body always win, or a caller passing a stale method or body would
   // silently break the upload.
-  const response = await fetch(`${baseUrl}${BASE}/install`, {
+  const response = await fetch(`${baseUrl}${pluginMutationPath(`${BASE}/install`, options)}`, {
     ...options?.init,
     method: "POST",
     body: formData,
@@ -188,9 +197,9 @@ export async function approveNativePlugin(id: string, digest: string, revision: 
 }
 
 // disablePlugin transitions a plugin to disabled (POST /api/plugins/:id/disable).
-export async function disablePlugin(id: string, options?: ApiRequestOptions) {
+export async function disablePlugin(id: string, options?: PluginMutationOptions) {
   return fetchJson<{ disabled: boolean; remote_resources_may_remain: boolean }>(
-    `${BASE}/${encodeURIComponent(id)}/disable`,
+    pluginMutationPath(`${BASE}/${encodeURIComponent(id)}/disable`, options),
     {
       ...options,
       init: { ...(options?.init ?? {}), method: "POST" },
@@ -199,11 +208,14 @@ export async function disablePlugin(id: string, options?: ApiRequestOptions) {
 }
 
 // uninstallPlugin removes a plugin's registration (DELETE /api/plugins/:id).
-export async function uninstallPlugin(id: string, options?: ApiRequestOptions) {
-  return fetchJson<{ deleted: boolean }>(`${BASE}/${encodeURIComponent(id)}`, {
-    ...options,
-    init: { ...(options?.init ?? {}), method: "DELETE" },
-  });
+export async function uninstallPlugin(id: string, options?: PluginMutationOptions) {
+  return fetchJson<{ deleted: boolean }>(
+    pluginMutationPath(`${BASE}/${encodeURIComponent(id)}`, options),
+    {
+      ...options,
+      init: { ...(options?.init ?? {}), method: "DELETE" },
+    },
+  );
 }
 
 // getPluginSettings fetches the instance-wide plugin preferences

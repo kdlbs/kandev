@@ -497,6 +497,7 @@ func startServices( //nolint:cyclop
 		// may still be valid once the organization store recovers.
 		services.Auth.SetOrgStatusChecker(organizationStatusChecker(services.Org))
 	}
+	installSSORecoveryGuards(services)
 	hostnameStore := repos.HostnameCache
 	if hostnameStore == nil {
 		log.Error("Failed to initialize session hostname cache: required store is unavailable")
@@ -1660,6 +1661,11 @@ func startGatewayAndServe(
 		zap.String("health", "/health"),
 		zap.String("http", "/api/v1"),
 	)
+	if err := prepareLocalLoginAtStartup(ctx, cfg, services); err != nil {
+		log.Error("Local password sign-in policy rejected before readiness", zap.Error(err))
+		closeBoundListeners(server, listeners, log)
+		return false
+	}
 	// Record the version only after every required store, the immediate health
 	// probe, and the complete HTTP wiring have succeeded. A late startup
 	// failure must leave the previous version marker intact so the next boot

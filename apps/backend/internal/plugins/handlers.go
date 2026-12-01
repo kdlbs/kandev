@@ -232,7 +232,7 @@ func (c *Controller) installFromRequest(ctx *gin.Context) (*store.Record, error)
 			return nil, errBadRequest("failed to read uploaded package")
 		}
 		defer func() { _ = f.Close() }()
-		return c.svc.Install(ctx.Request.Context(), f)
+		return c.svc.Install(ssoMutationContext(ctx), f)
 	}
 
 	var req InstallRequest
@@ -245,7 +245,7 @@ func (c *Controller) installFromRequest(ctx *gin.Context) (*store.Record, error)
 func (c *Controller) downloadPackage(ctx *gin.Context, url string, candidate *catalogCandidate) (*store.Record, error) {
 	server, ok := ctx.Request.Context().Value(http.ServerContextKey).(*http.Server)
 	if !ok || server.WriteTimeout <= 0 {
-		return c.svc.installFromURL(ctx.Request.Context(), url, candidate)
+		return c.svc.installFromURL(ssoMutationContext(ctx), url, candidate)
 	}
 
 	response := http.NewResponseController(ctx.Writer)
@@ -255,7 +255,7 @@ func (c *Controller) downloadPackage(ctx *gin.Context, url string, candidate *ca
 	defer func() {
 		_ = response.SetWriteDeadline(time.Now().Add(server.WriteTimeout))
 	}()
-	return c.svc.installFromURL(ctx.Request.Context(), url, candidate)
+	return c.svc.installFromURL(ssoMutationContext(ctx), url, candidate)
 }
 
 // errBadRequest is a sentinel-ish wrapper writeInstallError recognizes to
@@ -270,6 +270,9 @@ func (e errBadRequest) Error() string { return string(e) }
 // "ErrVersionExists -> 409 semantics"), every other pkgtar validation
 // error and errBadRequest -> 400, anything else -> 500.
 func (c *Controller) writeInstallError(ctx *gin.Context, err error) {
+	if respondSSOProviderLoss(ctx, err) {
+		return
+	}
 	var badReq errBadRequest
 	switch {
 	case errors.Is(err, pkgtar.ErrVersionExists), errors.Is(err, ErrNativeApprovalRequired), errors.Is(err, errCatalogCandidateSuperseded):
@@ -344,7 +347,7 @@ func (c *Controller) updateConfig(ctx *gin.Context) {
 }
 
 func (c *Controller) uninstall(ctx *gin.Context) {
-	if err := c.svc.Uninstall(ctx.Request.Context(), ctx.Param("id")); err != nil {
+	if err := c.svc.Uninstall(ssoMutationContext(ctx), ctx.Param("id")); err != nil {
 		c.writeLookupError(ctx, err)
 		return
 	}
@@ -360,7 +363,7 @@ func (c *Controller) enable(ctx *gin.Context) {
 }
 
 func (c *Controller) disable(ctx *gin.Context) {
-	result, err := c.svc.DisableWithResult(ctx.Param("id"))
+	result, err := c.svc.DisableWithResult(ssoMutationContext(ctx), ctx.Param("id"))
 	if err != nil {
 		c.writeLookupError(ctx, err)
 		return
@@ -423,6 +426,9 @@ func (c *Controller) setAutoUpdate(ctx *gin.Context) {
 // writeLookupError maps common Service errors to HTTP status codes shared
 // by most management handlers.
 func (c *Controller) writeLookupError(ctx *gin.Context, err error) {
+	if respondSSOProviderLoss(ctx, err) {
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return

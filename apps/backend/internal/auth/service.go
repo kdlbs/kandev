@@ -105,6 +105,7 @@ type Service struct {
 	// adminCreated locates the bootstrap account's tenant in the same commit.
 	adminCreated                BackfillFunc
 	ssoSetupDefaultOrganization func(context.Context) (string, error)
+	ssoAdapterActive            SSOAdapterAvailability
 }
 
 // SetAdminCreatedHook installs the transactional setup placement callback.

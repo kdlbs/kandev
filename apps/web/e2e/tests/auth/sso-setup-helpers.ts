@@ -59,24 +59,19 @@ async function completeWithoutDeliveringCredential(page: Page, origin: string, p
   const callback = authorized.headers().location;
   const proxy = await request.newContext({ ignoreHTTPSErrors: true });
   try {
-    await page.route(
-      callback,
-      async (route) => {
-        const cookie = (await route.request().allHeaders()).cookie;
-        if (!cookie) throw new Error("Setup callback did not carry its fixture binding");
-        const delivered = await proxy.get(callback, { headers: { cookie }, maxRedirects: 0 });
-        expect(delivered.status()).toBe(303);
-        expect(delivered.headers().location).toBe("/");
-        const headers = delivered.headers();
-        expect(headers).toHaveProperty("set-cookie");
-        delete headers["set-cookie"];
-        await route.fulfill({ response: delivered, headers });
-      },
-      { times: 1 },
-    );
+    const cookie = (await page.context().cookies(callback))
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+    expect(cookie).not.toBe("");
+    const delivered = await proxy.get(callback, { headers: { cookie }, maxRedirects: 0 });
+    expect(delivered.status()).toBe(303);
+    expect(delivered.headers().location).toBe("/");
+    expect(delivered.headers()).toHaveProperty("set-cookie");
+    // The isolated request carries the original envelope but never applies
+    // the callback's new credential to the real browser jar.
     const [readback] = await Promise.all([
       page.waitForResponse(`${origin}/api/v1/auth/browser/readback`, { timeout: 12_000 }),
-      page.goto(callback),
+      page.goto(`${origin}${delivered.headers().location}`),
     ]);
     expect(readback.status()).toBe(409);
     expect(await readback.json()).toEqual({ code: "browser_credential_missing" });

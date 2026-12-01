@@ -64,7 +64,10 @@ func (s *Service) disconnectIdentityInTransaction(ctx context.Context, tx *sqlx.
 	if err := store.DeleteUserSSOIdentity(ctx, tx, user.ID, identityID); err != nil {
 		return err
 	}
-	return s.requireUsableSignInMethod(ctx, tx, user, available)
+	if err := s.requireUsableSignInMethod(ctx, tx, user, available); err != nil {
+		return err
+	}
+	return s.RequireSSORecovery(ctx, tx)
 }
 
 func (s *Service) requireUsableSignInMethod(ctx context.Context, tx *sqlx.Tx, user *usermodels.User, available SSOAdapterAvailability) error {
@@ -78,7 +81,9 @@ func (s *Service) requireUsableSignInMethod(ctx context.Context, tx *sqlx.Tx, us
 		return err
 	}
 	if password != nil && password.PasswordHash != "" {
-		return nil
+		if err := s.guardLocalLogin(ctx, tx, user.Role, user.IsOperator); !errors.Is(err, ErrLocalLoginDisabled) {
+			return err
+		}
 	}
 	if available == nil {
 		return ErrLastSignInMethod

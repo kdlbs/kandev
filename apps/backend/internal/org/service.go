@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/logger"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
@@ -23,6 +25,7 @@ var (
 	ErrSlugMismatch       = errors.New("the typed slug does not match the organization")
 	ErrCannotDeleteLast   = errors.New("the last organization cannot be deleted")
 	ErrCannotDeleteActive = errors.New("stop the organization's running work before deleting it")
+	ErrRecoveryAuthority  = errors.New("the change would remove the last SSO recovery authority")
 	ErrNameRequired       = errors.New("organization name is required")
 )
 
@@ -64,13 +67,20 @@ type FirstAdminCreator func(ctx context.Context, orgID, email, password, display
 
 // Service owns organization lifecycle and the tenancy migration.
 type Service struct {
-	store      *Store
-	accounts   AccountMigrator
-	data       DataMigrator
-	log        *logger.Logger
-	enabled    bool
-	firstAdmin FirstAdminCreator
-	units      UnitDeleter
+	store         *Store
+	accounts      AccountMigrator
+	data          DataMigrator
+	log           *logger.Logger
+	enabled       bool
+	firstAdmin    FirstAdminCreator
+	units         UnitDeleter
+	lifecycle     sync.Mutex
+	recoveryGuard func(context.Context, *sqlx.Tx) error
+}
+
+// SetRecoveryGuard wires the auth invariant for tenant status changes before serving.
+func (s *Service) SetRecoveryGuard(check func(context.Context, *sqlx.Tx) error) {
+	s.recoveryGuard = check
 }
 
 // SetUnitDeleter wires the tree-deletion seam. It is optional only because the
@@ -226,7 +236,9 @@ func (s *Service) Create(ctx context.Context, name, slug string) (*Org, error) {
 // SetStatus suspends or resumes an organization. Suspension is reversible and
 // retains every row and file; it is the lever for a billing lapse.
 func (s *Service) SetStatus(ctx context.Context, id, status string) (*Org, error) {
-	org, err := s.store.UpdateNameStatus(ctx, id, "", status)
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
+	org, err := s.setStatus(ctx, id, status)
 	if err != nil {
 		return nil, err
 	}
@@ -235,9 +247,27 @@ func (s *Service) SetStatus(ctx context.Context, id, status string) (*Org, error
 	return org, nil
 }
 
+func (s *Service) setStatus(ctx context.Context, id, status string) (*Org, error) {
+	if s.recoveryGuard == nil {
+		return s.store.UpdateNameStatus(ctx, id, "", status)
+	}
+	var updated *Org
+	err := authstore.WithAuthMutation(ctx, s.store.db, func(tx *sqlx.Tx) error {
+		var err error
+		updated, err = updateOrgNameStatus(ctx, tx, id, "", status)
+		if err != nil || updated.Active() {
+			return err
+		}
+		return s.recoveryGuard(ctx, tx)
+	})
+	return updated, err
+}
+
 // Rename changes an organization's display name. The slug is immutable
 // because it is the confirmation token for deletion.
 func (s *Service) Rename(ctx context.Context, id, name string) (*Org, error) {
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
 	if strings.TrimSpace(name) == "" {
 		return nil, ErrNameRequired
 	}
@@ -248,6 +278,8 @@ func (s *Service) Rename(ctx context.Context, id, name string) (*Org, error) {
 // to type the slug, refuses the last remaining organization, and removes the
 // org row last so a failure part-way leaves the org still identifiable.
 func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
 	org, err := s.store.Get(ctx, id)
 	if err != nil {
 		return err
@@ -261,6 +293,11 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	}
 	if count <= 1 {
 		return ErrCannotDeleteLast
+	}
+	if s.recoveryGuard != nil && org.Active() {
+		if _, err := s.setStatus(ctx, id, string(StatusSuspended)); err != nil {
+			return err
+		}
 	}
 	if err := s.data.DeleteOrgData(ctx, id); err != nil {
 		return fmt.Errorf("delete organization data: %w", err)

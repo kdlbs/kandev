@@ -18,8 +18,20 @@ import {
 } from "@/lib/api/domains/auth-api";
 import type { Org } from "@/lib/types/org";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
+import { confirmSsoProviderLoss } from "@/lib/utils/confirm-sso-provider-loss";
+import { LocalLoginSection } from "./local-login-settings";
 
 export function SingleSignOnSettings() {
+  const enabled = useAppStore((s) => s.auth.mode === "enabled");
+  return (
+    <div className="grid min-w-0 gap-4">
+      {enabled && <LocalLoginSection />}
+      <ProviderSettings />
+    </div>
+  );
+}
+
+function ProviderSettings() {
   const { t } = useTranslation();
   const { result, update, retry } = useSsoProviderSettings(useFeature("multiTenancy"));
 
@@ -68,14 +80,17 @@ function ProviderCard({
     setDraft((value) => ({ ...value, ...patch }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void save.run(() =>
-      saveSsoProvider({
-        ...draft,
-        allowed_domains: domains
-          .split(",")
-          .map((domain) => domain.trim())
-          .filter(Boolean),
-      }),
+    void save.run((confirmed) =>
+      saveSsoProvider(
+        {
+          ...draft,
+          allowed_domains: domains
+            .split(",")
+            .map((domain) => domain.trim())
+            .filter(Boolean),
+        },
+        confirmed,
+      ),
     );
   };
   return (
@@ -125,7 +140,7 @@ function ProviderCard({
             </Button>
           </fieldset>
         </form>
-        {save.failed && <p role="alert">{t("auth:ssoSettingsSaveFailed")}</p>}
+        {save.error && <p role="alert">{save.error}</p>}
         {approved && !editingPins && (
           <Button
             type="button"
@@ -233,20 +248,22 @@ function OrganizationTarget({
 }
 
 function usePolicyMutation(onSaved: (value: SsoProviderPolicy) => void) {
+  const { t } = useTranslation();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function run(mutate: () => Promise<SsoProviderPolicy>) {
+  const [error, setError] = useState<string | null>(null);
+  async function run(mutate: (confirmed?: true) => Promise<SsoProviderPolicy>) {
     setPending(true);
-    setFailed(false);
+    setError(null);
     try {
-      onSaved(await mutate());
-    } catch {
-      setFailed(true);
+      const saved = await confirmSsoProviderLoss(mutate);
+      if (saved) onSaved(saved);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("auth:ssoSettingsSaveFailed"));
     } finally {
       setPending(false);
     }
   }
-  return { pending, failed, run };
+  return { pending, error, run };
 }
 
 function RepinForm({
@@ -277,12 +294,13 @@ function RepinForm({
       }}
     >
       <PinFields pins={pins} onChange={(patch) => setPins((value) => ({ ...value, ...patch }))} />
+      <p className="text-sm text-muted-foreground">{t("auth:providerLossWarning")}</p>
       <Check
         label={t("auth:ssoSettingsConfirmRemoval")}
         checked={confirmed}
         onChange={setConfirmed}
       />
-      {save.failed && <p role="alert">{t("auth:ssoSettingsSaveFailed")}</p>}
+      {save.error && <p role="alert">{save.error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"

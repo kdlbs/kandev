@@ -186,7 +186,15 @@ func (s *Store) Count(ctx context.Context) (int, error) {
 
 // UpdateNameStatus changes an org's display name and/or status.
 func (s *Store) UpdateNameStatus(ctx context.Context, id, name, status string) (*Org, error) {
-	existing, err := s.Get(ctx, id)
+	return updateOrgNameStatus(ctx, s.db, id, name, status)
+}
+
+func updateOrgNameStatus(ctx context.Context, conn sqlx.ExtContext, id, name, status string) (*Org, error) {
+	row := conn.QueryRowxContext(ctx, conn.Rebind(`SELECT `+orgColumns+` FROM orgs WHERE id = ?`), id)
+	existing, err := scanOrg(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrOrgNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +206,7 @@ func (s *Store) UpdateNameStatus(ctx context.Context, id, name, status string) (
 	}
 	status = string(NormalizeStatus(status))
 	now := time.Now().UTC()
-	if _, err := s.db.ExecContext(ctx, s.db.Rebind(
+	if _, err := conn.ExecContext(ctx, conn.Rebind(
 		`UPDATE orgs SET name = ?, status = ?, updated_at = ? WHERE id = ?`,
 	), name, status, now, id); err != nil {
 		return nil, err

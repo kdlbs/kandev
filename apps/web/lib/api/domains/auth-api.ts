@@ -1,5 +1,10 @@
 import { fetchJson, type ApiRequestOptions } from "../client";
-import type { AuthMode, AuthUser, SsoProvider } from "@/lib/state/slices/auth/types";
+import type {
+  AuthMode,
+  AuthUser,
+  LocalLoginMode,
+  SsoProvider,
+} from "@/lib/state/slices/auth/types";
 
 export type { AuthMode, AuthUser };
 
@@ -14,6 +19,7 @@ export type AuthState = {
   mode: AuthMode;
   authenticated: boolean;
   user?: AuthUser;
+  localLogin?: LocalLoginMode;
 };
 
 export type AuthSession = {
@@ -242,6 +248,24 @@ export type SsoProviderPolicy = SsoPins & {
   redirect_uri: string;
 };
 
+export type LocalLoginSettings = {
+  value: LocalLoginMode;
+  effective: LocalLoginMode;
+  envForced: boolean;
+};
+
+const localLoginPath = `${AUTH_BASE}/sso/local-login`;
+
+export function getLocalLoginSettings(signal: AbortSignal): Promise<LocalLoginSettings> {
+  return fetchJson<LocalLoginSettings>(localLoginPath, { init: { signal } });
+}
+
+export function saveLocalLoginSettings(value: LocalLoginMode): Promise<LocalLoginSettings> {
+  return fetchJson<LocalLoginSettings>(localLoginPath, {
+    init: { method: "PUT", body: JSON.stringify({ value }) },
+  });
+}
+
 const ssoProvidersPath = "/sso/providers";
 const ssoPolicyPath = (policy: SsoProviderPolicy) =>
   `${ssoProvidersPath}/${encodeURIComponent(policy.plugin_id)}/${encodeURIComponent(policy.provider_id)}`;
@@ -254,9 +278,12 @@ export async function listSsoProviders(signal: AbortSignal): Promise<SsoProvider
   return providers;
 }
 
-export function saveSsoProvider(policy: SsoProviderPolicy): Promise<SsoProviderPolicy> {
+export function saveSsoProvider(
+  policy: SsoProviderPolicy,
+  confirmed?: true,
+): Promise<SsoProviderPolicy> {
   return fetchJson<SsoProviderPolicy>(`${AUTH_BASE}${ssoPolicyPath(policy)}`, {
-    init: { method: "PUT", body: JSON.stringify(policy) },
+    init: { method: "PUT", body: JSON.stringify({ ...policy, confirm_provider_loss: confirmed }) },
   });
 }
 

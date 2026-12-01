@@ -273,11 +273,19 @@ func (s *Store) DeleteAPITokensByUser(ctx context.Context, userID string) error 
 
 // CreateInvite inserts an invite record.
 func (s *Store) CreateInvite(ctx context.Context, invite *Invite) error {
+	return insertInvite(ctx, s.db, invite)
+}
+
+func CreateInviteInAuthTransaction(ctx context.Context, tx *sqlx.Tx, invite *Invite) error {
+	return insertInvite(ctx, tx, invite)
+}
+
+func insertInvite(ctx context.Context, db sqlx.ExtContext, invite *Invite) error {
 	if invite.ID == "" {
 		invite.ID = uuid.New().String()
 	}
 	invite.CreatedAt = time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	_, err := db.ExecContext(ctx, db.Rebind(`
 		INSERT INTO auth_invites (id, token_sha256, email, role, org_id, created_by, created_at, expires_at, used_by, used_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), invite.ID, invite.TokenHash, invite.Email, invite.Role, invite.OrgID, invite.CreatedBy, invite.CreatedAt, invite.ExpiresAt, invite.UsedBy, invite.UsedAt)
@@ -294,6 +302,15 @@ func (s *Store) GetInviteByTokenHash(ctx context.Context, tokenHash string) (*In
 		return nil, ErrNotFound
 	}
 	return &invite, err
+}
+
+func GetInviteInAuthTransaction(ctx context.Context, tx *sqlx.Tx, id string) (Invite, error) {
+	var invite Invite
+	err := tx.GetContext(ctx, &invite, tx.Rebind(`SELECT * FROM auth_invites WHERE id = ?`), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return invite, err
 }
 
 // MarkInviteUsed consumes an invite exactly once; returns ErrNotFound if it

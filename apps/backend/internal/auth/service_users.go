@@ -62,6 +62,9 @@ func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status
 		if err := updateAdminRoleStatus(ctx, tx, target, role, status); err != nil {
 			return err
 		}
+		if err := s.RequireSSORecovery(ctx, tx); err != nil {
+			return err
+		}
 		updated = target
 		return nil
 	})

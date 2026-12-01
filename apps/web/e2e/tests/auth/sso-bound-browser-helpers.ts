@@ -347,20 +347,26 @@ export async function proveLinkSessionLoss(browser: Browser, device: BrowserCont
     if (!site) throw new Error("Missing SSO fixture origin");
     const page = await context.newPage();
     await passwordSignInFixture(page, site);
-    await page.route(
-      `${site.origin}/api/v1/auth/identities/links`,
-      async (route) => {
-        const started = await route.fetch();
-        expect(started.ok()).toBe(true);
-        const signedOut = await page.request.post(`${site.origin}/api/v1/auth/logout`, {
-          headers: { Origin: site.origin },
-        });
-        expect(signedOut.status()).toBe(204);
-        await route.fulfill({ response: started });
-      },
-      { times: 1 },
-    );
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    const started = await page.request.post(`${site.origin}/api/v1/auth/identities/links`, {
+      headers: { Origin: site.origin },
+      data: { pluginId: "fixture", providerId: "oidc" },
+    });
+    expect(started.status()).toBe(200);
+    const { url } = (await started.json()) as { url: string };
+    const idp = await page.request.get(url, { maxRedirects: 0 });
+    expect(idp.status()).toBe(303);
+    const callback = idp.headers().location;
+    expect(new URL(callback).pathname).toBe(callbackPath);
+    await page.goto("about:blank");
+    const signedOut = await page.request.post(`${site.origin}/api/v1/auth/logout`, {
+      headers: { Origin: site.origin },
+    });
+    expect(signedOut.status()).toBe(204);
+    const rejected = await page.request.get(callback, { maxRedirects: 0 });
+    expect(rejected.status()).toBe(303);
+    expect(rejected.headers().location).toBe("/login/sso-outcome?sso_error=expired&intent=link");
+    expect(rejected.headers()["set-cookie"]).toBeUndefined();
+    await page.goto(`${site.origin}${rejected.headers().location}`);
     await expect(page.getByRole("alert")).toHaveText(
       /your session changed before the link was saved/i,
     );

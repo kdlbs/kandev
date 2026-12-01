@@ -228,6 +228,7 @@ type Service struct {
 	settings                          *settingsStore
 	authEnabled, organizationsEnabled bool
 	nativeStartupApprovals            []string
+	ssoProviderLoss                   func(context.Context, string, bool) error
 
 	reservedReferenceSources       map[string]struct{}
 	reservedReferenceProviderKinds map[string]struct{}

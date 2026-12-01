@@ -16,6 +16,7 @@ export type AuthUser = {
 };
 
 export type AuthMode = "disabled" | "setup" | "enabled";
+export type LocalLoginMode = "all" | "admins" | "none";
 
 // SsoProvider is a host-owned sign-in option keyed by plugin/provider.
 export type SsoProvider = {
@@ -33,6 +34,7 @@ export type AuthSliceState = {
     mode: AuthMode;
     authenticated: boolean;
     user: AuthUser | null;
+    localLogin?: LocalLoginMode;
     // External-login options for the login screen. Optional: GET
     // /api/auth/me omits it, only the anonymous boot payload carries it.
     ssoProviders?: SsoProvider[];

@@ -27,6 +27,7 @@ import { summarizeSyncResult } from "@/lib/plugins/sync-summary";
 import type { InstallResult } from "@/lib/api/domains/plugins-api";
 import type { MarketplaceEntry, PluginRecord, PluginStatus, SyncError } from "@/lib/types/plugins";
 import type { AppState } from "@/lib/state/store";
+import { confirmSsoProviderLoss } from "@/lib/utils/confirm-sso-provider-loss";
 
 export type MarketplaceInstaller = (
   entry: MarketplaceEntry,
@@ -114,7 +115,12 @@ function useEnableDisableActions(upsertPlugin: (p: PluginRecord) => void) {
   const handleDisable = async (plugin: PluginRecord) => {
     setBusyId(plugin.id);
     try {
-      const result = await disablePlugin(plugin.id);
+      const result = await confirmSsoProviderLoss((confirmed) =>
+        confirmed
+          ? disablePlugin(plugin.id, { confirmSsoProviderLoss: confirmed })
+          : disablePlugin(plugin.id),
+      );
+      if (!result) return;
       unloadPlugin(plugin.id);
       upsertPlugin(withStatus(plugin, "disabled"));
       if (result.remote_resources_may_remain) {
@@ -191,7 +197,12 @@ function useUninstallAction(removePlugin: (id: string) => void) {
   const confirmUninstall = async (target: PluginRecord) => {
     setUninstallBusy(true);
     try {
-      await uninstallPlugin(target.id);
+      const result = await confirmSsoProviderLoss((confirmed) =>
+        confirmed
+          ? uninstallPlugin(target.id, { confirmSsoProviderLoss: confirmed })
+          : uninstallPlugin(target.id),
+      );
+      if (!result) return false;
       unloadPlugin(target.id);
       removePlugin(target.id);
       return true;
@@ -245,12 +256,12 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
     closeInstallDialog();
   };
 
-  const runInstall = async (install: () => Promise<InstallResult>) => {
+  const runInstall = async (install: (confirmed?: true) => Promise<InstallResult>) => {
     setInstallBusy(true);
     setInstallError(null);
     try {
-      const result = await install();
-      await afterInstall(result);
+      const result = await confirmSsoProviderLoss(install);
+      if (result) await afterInstall(result);
     } catch (err) {
       setInstallError(err instanceof Error ? err.message : t("plugins:failedToInstallPlugin"));
     } finally {
@@ -269,7 +280,14 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
   // also duplicating the toast.
   const marketplaceInstall: MarketplaceInstaller = async (entry, installedRevision) => {
     try {
-      const result = await installMarketplacePlugin(entry, installedRevision);
+      const result = await confirmSsoProviderLoss((confirmed) =>
+        confirmed
+          ? installMarketplacePlugin(entry, installedRevision, {
+              confirmSsoProviderLoss: confirmed,
+            })
+          : installMarketplacePlugin(entry, installedRevision),
+      );
+      if (!result) return { ok: false };
       await afterInstall(result);
       return { ok: true, pluginId: result.plugin.id };
     } catch (err) {
@@ -285,8 +303,18 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
     setInstallOpen: (open: boolean) => (open ? setInstallOpenState(true) : closeInstallDialog()),
     installBusy,
     installError,
-    submitInstallUrl: (url: string) => runInstall(() => installPluginFromUrl(url)),
-    submitInstallFile: (file: File) => runInstall(() => installPluginUpload(file)),
+    submitInstallUrl: (url: string) =>
+      runInstall((confirmed) =>
+        confirmed
+          ? installPluginFromUrl(url, { confirmSsoProviderLoss: confirmed })
+          : installPluginFromUrl(url),
+      ),
+    submitInstallFile: (file: File) =>
+      runInstall((confirmed) =>
+        confirmed
+          ? installPluginUpload(file, { confirmSsoProviderLoss: confirmed })
+          : installPluginUpload(file),
+      ),
     marketplaceInstall,
     closeInstallDialog,
   };

@@ -62,10 +62,10 @@ type ssoPolicyRow struct {
 }
 
 func (s *Store) GetSSOProviderPolicy(ctx context.Context, key SSOProviderKey) (SSOProviderPolicy, error) {
-	return getSSOProviderPolicy(ctx, s.ro, key)
+	return GetSSOProviderPolicy(ctx, s.ro, key)
 }
 
-func getSSOProviderPolicy(ctx context.Context, db sqlx.ExtContext, key SSOProviderKey) (SSOProviderPolicy, error) {
+func GetSSOProviderPolicy(ctx context.Context, db sqlx.ExtContext, key SSOProviderKey) (SSOProviderPolicy, error) {
 	var row ssoPolicyRow
 	err := sqlx.GetContext(ctx, db, &row, db.Rebind(`SELECT plugin_id, provider_id, issuer, authorization_endpoint,
 		label, org_id, setup_default_org, enabled, adapter_revision, default_role, admission_rules, revision, fence
@@ -227,7 +227,7 @@ func lockSSOProviderPolicy(ctx context.Context, tx *sqlx.Tx, key SSOProviderKey)
 		WHERE plugin_id = ? AND provider_id = ?`), key.PluginID, key.ProviderID); err != nil {
 		return SSOProviderPolicy{}, err
 	}
-	return getSSOProviderPolicy(ctx, tx, key)
+	return GetSSOProviderPolicy(ctx, tx, key)
 }
 
 func (s *Store) writeSSOProviderPolicy(ctx context.Context, mutate func(*sqlx.Tx) (SSOProviderPolicy, error)) (SSOProviderPolicy, error) {

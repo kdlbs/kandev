@@ -43,6 +43,7 @@ type ssoApprovalPayload struct {
 	TrustUnverifiedEmail  bool                `json:"trust_unverified_email"`
 	Revision              int64               `json:"revision"`
 	RedirectURI           string              `json:"redirect_uri"`
+	ConfirmProviderLoss   bool                `json:"confirm_provider_loss,omitempty"`
 }
 
 type ssoRepinPayload struct {
@@ -104,7 +105,7 @@ func (h ssoApprovalHandler) save(c *gin.Context) {
 		Enabled: input.Enabled, AdapterRevision: entry.Revision, DefaultRole: input.DefaultRole, Revision: input.Revision,
 		Admission: store.SSOAdmissionRules{AllowedDomains: input.AllowedDomains, RoleRules: input.RoleRules,
 			SyncRole: input.SyncRole, TrustUnverifiedEmail: input.TrustUnverifiedEmail},
-	}, h.tenant)
+	}, h.tenant, input.ConfirmProviderLoss)
 	if err != nil {
 		writeSSOApprovalError(c, err)
 		return
@@ -160,12 +161,21 @@ func (h ssoApprovalHandler) payload(policy store.SSOProviderPolicy) ssoApprovalP
 func writeSSOApprovalError(c *gin.Context, err error) {
 	status, reason := http.StatusServiceUnavailable, "provider policy is unavailable"
 	switch {
+	case errors.Is(err, auth.ErrSSOProviderLossMode):
+		c.JSON(http.StatusConflict, gin.H{ssoAPIErrorKey: err.Error(), authCodeKey: "sso_provider_loss_restore_all"})
+		return
+	case errors.Is(err, auth.ErrSSOProviderLossConfirmation):
+		c.JSON(http.StatusConflict, gin.H{ssoAPIErrorKey: err.Error(), authCodeKey: "sso_provider_loss_confirmation"})
+		return
+	}
+	switch {
 	case errors.Is(err, auth.ErrSSOAuthority), errors.Is(err, auth.ErrOrgUnavailable):
 		status, reason = http.StatusForbidden, err.Error()
 	case errors.Is(err, auth.ErrValidation):
 		status, reason = http.StatusBadRequest, "invalid provider policy"
 	case errors.Is(err, store.ErrSSOPinnedPair), errors.Is(err, store.ErrSSORepinConfirmation),
-		errors.Is(err, store.ErrSSOPolicyRevision), errors.Is(err, store.ErrSSOPolicyLinkedTenant):
+		errors.Is(err, store.ErrSSOPolicyRevision), errors.Is(err, store.ErrSSOPolicyLinkedTenant),
+		errors.Is(err, auth.ErrLastSSORecovery):
 		status, reason = http.StatusConflict, err.Error()
 	case errors.Is(err, store.ErrNotFound):
 		status, reason = http.StatusNotFound, "provider policy not found"

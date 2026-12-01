@@ -183,6 +183,7 @@ func startSSOBrowserFixture(t *testing.T, assets fs.FS, issuer, label string) ss
 	p.browserBoot.adapterActive = func(key authstore.SSOProviderKey, revision string) bool {
 		return key.PluginID+"/"+key.ProviderID == fixtureProviderKey && revision == policyFixtureRevision
 	}
+	f.svc.SetSSOAdapterAvailability(p.browserBoot.adapterActive)
 	router.Use(corsMiddleware(), routes.AuthenticateRequests(f.svc, delivery))
 	routes.RegisterRoutes(router, flow)
 	p.browserBoot.register(p)
@@ -193,6 +194,12 @@ func startSSOBrowserFixture(t *testing.T, assets fs.FS, issuer, label string) ss
 		c.JSON(http.StatusOK, gin.H{"count": count})
 	})
 	authhttpapi.RegisterRoutes(router, f.svc, nil, p.log, p.browserBoot.credentialTransport())
+	authhttpapi.RegisterSSOApprovalRoutes(router, f.svc, func() []authhttpapi.SSODeclaration {
+		return []authhttpapi.SSODeclaration{{
+			SSOProviderKey: authstore.SSOProviderKey{PluginID: "fixture", ProviderID: "oidc"},
+			Label:          "Fixture OIDC", Revision: policyFixtureRevision,
+		}}
+	}, origin, nil)
 	router.GET("/api/v1/_test/sso/current", func(c *gin.Context) {
 		var current struct {
 			SessionID string `db:"session_id" json:"sessionId"`

@@ -36,7 +36,7 @@ func (s *Service) AuthorizeSSOApproval(ctx context.Context) error {
 
 // SaveSSOApproval saves policy for a host-selected adapter revision. Callers
 // must supply the tenant guard when organizations are enabled.
-func (s *Service) SaveSSOApproval(ctx context.Context, next store.SSOProviderPolicy, tenant SSOTenantGuard) (store.SSOProviderPolicy, error) {
+func (s *Service) SaveSSOApproval(ctx context.Context, next store.SSOProviderPolicy, tenant SSOTenantGuard, confirmed bool) (store.SSOProviderPolicy, error) {
 	return s.mutateSSOApproval(ctx, func(tx *sqlx.Tx) (store.SSOProviderPolicy, error) {
 		if err := validateSSOApproval(&next); err != nil {
 			return store.SSOProviderPolicy{}, err
@@ -44,14 +44,34 @@ func (s *Service) SaveSSOApproval(ctx context.Context, next store.SSOProviderPol
 		if err := s.validateSSOTenantTarget(ctx, tx, next, tenant); err != nil {
 			return store.SSOProviderPolicy{}, err
 		}
+		if err := s.guardApprovalReplacement(ctx, tx, next, confirmed); err != nil {
+			return store.SSOProviderPolicy{}, err
+		}
 		return store.SaveSSOProviderPolicyTx(ctx, tx, next)
 	})
+}
+
+func (s *Service) guardApprovalReplacement(ctx context.Context, tx *sqlx.Tx, next store.SSOProviderPolicy, confirmed bool) error {
+	prev, err := store.GetSSOProviderPolicy(ctx, tx, next.SSOProviderKey)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if (prev.Enabled && !next.Enabled) || prev.AdapterRevision != next.AdapterRevision {
+		return s.guardSSOProviderLoss(ctx, tx, next.SSOProviderKey, confirmed)
+	}
+	return nil
 }
 
 func (s *Service) ReplaceSSOPins(ctx context.Context, key store.SSOProviderKey, revision int64, pins store.SSOProviderPins, confirmed bool) (store.SSOProviderPolicy, error) {
 	return s.mutateSSOApproval(ctx, func(tx *sqlx.Tx) (store.SSOProviderPolicy, error) {
 		if !validSSOPins(pins) {
 			return store.SSOProviderPolicy{}, store.ErrSSOPinnedPair
+		}
+		if err := s.guardSSOProviderLoss(ctx, tx, key, confirmed); err != nil {
+			return store.SSOProviderPolicy{}, err
 		}
 		return store.RepinSSOProviderTx(ctx, tx, key, revision, pins, confirmed)
 	})
@@ -65,7 +85,10 @@ func (s *Service) mutateSSOApproval(ctx context.Context, mutate func(*sqlx.Tx) (
 		}
 		var err error
 		policy, err = mutate(tx)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.RequireSSORecovery(ctx, tx)
 	})
 	if err != nil {
 		return store.SSOProviderPolicy{}, err

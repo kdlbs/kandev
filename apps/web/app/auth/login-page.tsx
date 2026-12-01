@@ -14,16 +14,24 @@ import { useTranslation } from "react-i18next";
 import { SsoProviderLinks } from "./sso-provider-links";
 
 // LoginSsoButtons links to host-owned sign-in starts.
-function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
+function LoginSsoButtons({
+  providers,
+  separator,
+}: {
+  providers: SsoProvider[];
+  separator: boolean;
+}) {
   const { t } = useTranslation();
   if (providers.length === 0) return null;
   return (
     <div className="mt-4 flex flex-col gap-2" data-testid="login-sso">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" />
-        {t("auth:orContinueWith")}
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      {separator && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          {t("auth:orContinueWith")}
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      )}
       <SsoProviderLinks providers={providers} intent="login" />
     </div>
   );
@@ -31,11 +39,41 @@ function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
 
 export function LoginPage({ feedback }: { feedback?: ReactNode }) {
   const { t } = useTranslation();
+  const mode = useAppStore((s) => s.auth.localLogin) ?? "all";
+  const providers = useAppStore((s) => s.auth.ssoProviders) ?? [];
+  return (
+    <div className="flex min-h-screen items-center justify-center p-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <IconLock className="h-4 w-4" /> {t("auth:signIn")}
+          </CardTitle>
+          <CardDescription>{t("auth:signInToYourKandevAccount")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {feedback}
+          {mode === "all" && <PasswordLoginForm />}
+          <LoginSsoButtons providers={providers} separator={mode === "all"} />
+          {mode === "admins" && (
+            <details className="mt-4">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                {t("auth:localLoginAdminSignIn")}
+              </summary>
+              <PasswordLoginForm />
+            </details>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PasswordLoginForm() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const ssoProviders = useAppStore((s) => s.auth.ssoProviders) ?? [];
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,63 +95,49 @@ export function LoginPage({ feedback }: { feedback?: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <IconLock className="h-4 w-4" /> {t("auth:signIn")}
-          </CardTitle>
-          <CardDescription>{t("auth:signInToYourKandevAccount")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {feedback}
-          <form className="flex flex-col gap-3" onSubmit={(e) => void onSubmit(e)}>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="login-email" className="text-xs text-muted-foreground">
-                {t("auth:email")}
-              </label>
-              <Input
-                id="login-email"
-                data-testid="login-email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="login-password" className="text-xs text-muted-foreground">
-                {t("auth:password")}
-              </label>
-              <Input
-                id="login-password"
-                data-testid="login-password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            {error && (
-              <p className="text-xs text-destructive" data-testid="login-error">
-                {error}
-              </p>
-            )}
-            <Button
-              type="submit"
-              className="cursor-pointer"
-              disabled={submitting}
-              data-testid="login-submit"
-            >
-              {submitting ? t("auth:signingIn") : t("auth:signIn")}
-            </Button>
-          </form>
-          <LoginSsoButtons providers={ssoProviders} />
-        </CardContent>
-      </Card>
-    </div>
+    <form className="flex flex-col gap-3" onSubmit={(e) => void onSubmit(e)}>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="login-email" className="text-xs text-muted-foreground">
+          {t("auth:email")}
+        </label>
+        <Input
+          id="login-email"
+          data-testid="login-email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="login-password" className="text-xs text-muted-foreground">
+          {t("auth:password")}
+        </label>
+        <Input
+          id="login-password"
+          data-testid="login-password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      {error && (
+        <p className="text-xs text-destructive" data-testid="login-error">
+          {error}
+        </p>
+      )}
+      <Button
+        type="submit"
+        className="cursor-pointer"
+        disabled={submitting}
+        data-testid="login-submit"
+      >
+        {submitting ? t("auth:signingIn") : t("auth:signIn")}
+      </Button>
+    </form>
   );
 }
 
@@ -127,5 +151,6 @@ function loginErrorMessage(err: ApiError, t: TFunction): string {
   if (err.status === 429) return t("auth:tooManyAttempts");
   const code = (err.body as { code?: string } | null)?.code;
   if (code === "org_suspended") return t("auth:organizationUnavailable");
+  if (code === "local_login_disabled") return t("auth:localLoginDisabled");
   return t("auth:invalidEmailOrPassword");
 }

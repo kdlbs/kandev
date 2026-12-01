@@ -92,6 +92,9 @@ func (s *Service) guardPasswordLogin(verified *usermodels.User, password *store.
 		if password.ID != identity.ID || password.PasswordHash != identity.PasswordHash {
 			return ErrInvalidCredentials
 		}
+		if err := s.guardLocalLogin(ctx, tx, current.Role, current.IsOperator); err != nil {
+			return err
+		}
 		*verified = *current
 		if current.IsOperator {
 			return nil

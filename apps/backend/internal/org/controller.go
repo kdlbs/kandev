@@ -188,6 +188,8 @@ func (c *Controller) respond(ctx *gin.Context, err error, message string) {
 	switch {
 	case errors.Is(err, ErrOrgNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})
+	case errors.Is(err, ErrRecoveryAuthority):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": "sso_recovery_required"})
 	case errors.Is(err, ErrSlugMismatch), errors.Is(err, ErrSlugTaken),
 		errors.Is(err, ErrNameRequired), errors.Is(err, ErrCannotDeleteLast),
 		errors.Is(err, ErrCannotDeleteActive):

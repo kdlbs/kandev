@@ -73,6 +73,8 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	managed.GET("/tokens", h.listTokens)
 	managed.POST("/tokens", h.mintToken)
 	managed.DELETE("/tokens/:id", h.revokeToken)
+	managed.GET("/sso/local-login", h.localLogin)
+	managed.PUT("/sso/local-login", h.saveLocalLogin)
 
 	// RequireAdmin allows the synthetic admin, so RequireRealIdentity must
 	// precede it to keep these locked while auth is disabled.
@@ -275,6 +277,14 @@ func (h *Handlers) writeAuthError(c *gin.Context, err error) {
 		authn.AbortAuthenticationUnavailable(c)
 	case errors.Is(err, auth.ErrRateLimited):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, auth.ErrLocalLoginDisabled):
+		status := http.StatusConflict
+		if c.FullPath() == "/api/v1/auth/login" {
+			status = http.StatusForbidden
+		}
+		c.JSON(status, gin.H{"error": err.Error(), authCodeKey: "local_login_disabled"})
+	case errors.Is(err, auth.ErrLocalLoginForced), errors.Is(err, auth.ErrLocalLoginEvidence), errors.Is(err, auth.ErrLastSSORecovery):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), authCodeKey: "sso_recovery_required"})
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 	// 403, not 401: the credential was accepted, so the browser must not

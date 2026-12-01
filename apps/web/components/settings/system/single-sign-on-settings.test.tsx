@@ -2,17 +2,25 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import {
   listSsoProviders,
+  getLocalLoginSettings,
+  saveLocalLoginSettings,
   replaceSsoPins,
   type SsoProviderPolicy,
 } from "@/lib/api/domains/auth-api";
+import { ApiError } from "@/lib/api/client";
 import { SingleSignOnSettings } from "./single-sign-on-settings";
 
-vi.mock("@/components/state-provider", () => ({ useAppStore: () => false }));
+const store = vi.hoisted(() => ({ auth: { mode: "disabled" } }));
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (select: (state: typeof store) => unknown) => select(store),
+}));
 vi.mock("@/hooks/domains/features/use-feature", () => ({ useFeature: () => false }));
 vi.mock("@/lib/api/domains/auth-api", () => ({
   listSsoProviders: vi.fn(),
   saveSsoProvider: vi.fn(),
   replaceSsoPins: vi.fn(),
+  getLocalLoginSettings: vi.fn(),
+  saveLocalLoginSettings: vi.fn(),
 }));
 
 const policy: SsoProviderPolicy = {
@@ -35,6 +43,7 @@ const policy: SsoProviderPolicy = {
 
 afterEach(() => {
   cleanup();
+  store.auth.mode = "disabled";
   vi.resetAllMocks();
 });
 
@@ -87,4 +96,37 @@ it("does not replace an endpoint until link removal is explicitly confirmed", as
     issuer: policy.issuer,
     authorization_endpoint: nextEndpoint,
   });
+});
+
+it("shows the forced effective policy without offering edits", async () => {
+  store.auth.mode = "enabled";
+  vi.mocked(listSsoProviders).mockResolvedValue([]);
+  vi.mocked(getLocalLoginSettings).mockResolvedValue({
+    value: "all",
+    effective: "admins",
+    envForced: true,
+  });
+  render(<SingleSignOnSettings />);
+  const radio = (await screen.findByRole("radio", { name: "Admins" })) as HTMLInputElement;
+  expect(radio.checked).toBe(true);
+  expect(radio.matches(":disabled")).toBe(true);
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+it("explains rejected restrictions without committing the choice", async () => {
+  store.auth.mode = "enabled";
+  vi.mocked(listSsoProviders).mockResolvedValue([]);
+  vi.mocked(getLocalLoginSettings).mockResolvedValue({
+    value: "all",
+    effective: "all",
+    envForced: false,
+  });
+  vi.mocked(saveLocalLoginSettings).mockRejectedValue(
+    new ApiError("conflict", 409, { code: "sso_recovery_required" }),
+  );
+  render(<SingleSignOnSettings />);
+  fireEvent.click(await screen.findByRole("radio", { name: "Nobody" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("recovery password");
+  expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
 });

@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthGatedScreen, useAuthGateDecision } from "@/src/auth-gate";
 
 const state = vi.hoisted(() => ({
-  auth: { mode: "enabled", authenticated: false, ssoProviders: [] },
+  auth: {
+    mode: "enabled",
+    authenticated: false,
+    localLogin: "all",
+    ssoProviders: [] as { key: string; displayName: string; initiateUrl: string }[],
+  },
 }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (select: (store: typeof state) => unknown) => select(state),
@@ -18,6 +23,8 @@ afterEach(() => {
   cleanup();
   state.auth.mode = "enabled";
   state.auth.authenticated = false;
+  state.auth.localLogin = "all";
+  state.auth.ssoProviders = [];
   window.history.replaceState(null, "", "/");
 });
 
@@ -54,4 +61,29 @@ describe("SSO callback outcome", () => {
       expect(window.location.search).toBe("");
     },
   );
+});
+
+describe("Password sign-in policy", () => {
+  const provider = {
+    key: "fixture/oidc",
+    displayName: "Fixture OIDC",
+    initiateUrl: "/api/v1/auth/sso/start/fixture/oidc",
+  };
+
+  it("offers only SSO when password sign-in is disabled", () => {
+    state.auth.localLogin = "none";
+    state.auth.ssoProviders = [provider];
+    render(<AuthGate />);
+    expect(screen.getByRole("link", { name: "Continue with Fixture OIDC" })).toBeDefined();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+  });
+
+  it("keeps the admin outage recovery form behind a disclosure", () => {
+    state.auth.localLogin = "admins";
+    render(<AuthGate />);
+    const summary = screen.getByText("Administrator sign-in");
+    const details = summary.closest("details");
+    expect(details?.hasAttribute("open")).toBe(false);
+    expect(details?.contains(screen.getByLabelText("Password"))).toBe(true);
+  });
 });

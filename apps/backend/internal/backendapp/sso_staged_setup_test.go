@@ -102,14 +102,14 @@ func (d *stagedSSOSetupSandbox) stage(t *testing.T, approveBoth bool, regularSec
 	t.Helper()
 	actor := authn.Identity{UserID: userstore.DefaultUserID, Synthetic: true, Role: authn.RoleAdmin}
 	ctx := authn.WithIdentity(t.Context(), actor)
-	_, err := d.stagingAuth.SaveSSOApproval(ctx, d.stagedPolicy(d.approved, ""), nil)
+	_, err := d.stagingAuth.SaveSSOApproval(ctx, d.stagedPolicy(d.approved, ""), nil, false)
 	require.NoError(t, err)
 	if regularSecond {
 		// An existing regular approval for the default organization models
 		// configuration present before this first-setup attempt.
 		_, err = d.store.SaveSSOProviderPolicy(ctx, d.stagedPolicy(d.other, d.defaultOrg.ID))
 	} else {
-		_, err = d.stagingAuth.SaveSSOApproval(ctx, d.stagedPolicy(d.other, ""), nil)
+		_, err = d.stagingAuth.SaveSSOApproval(ctx, d.stagedPolicy(d.other, ""), nil, false)
 	}
 	require.NoError(t, err)
 	d.cfg.Auth.NativePluginApprovals = []string{d.approved.PackageSHA256}

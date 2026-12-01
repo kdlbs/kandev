@@ -18,7 +18,8 @@ type StatePayload struct {
 	Authenticated bool             `json:"authenticated"`
 	User          *usermodels.User `json:"user,omitempty"`
 	// SSOProviders is the public projection of providers eligible for sign-in.
-	SSOProviders []SSOProvider `json:"ssoProviders,omitempty"`
+	SSOProviders []SSOProvider  `json:"ssoProviders,omitempty"`
+	LocalLogin   LocalLoginMode `json:"localLogin,omitempty"`
 }
 
 // SSOProvider describes a host-owned sign-in option, keyed by plugin/provider.
@@ -33,6 +34,13 @@ type SSOProvider struct {
 func (s *Service) StateFor(ctx context.Context, identity *authn.Identity) StatePayload {
 	payload := StatePayload{
 		Mode: string(s.Mode()),
+	}
+	if s.Mode() == ModeEnabled {
+		settings, err := s.LocalLogin(ctx)
+		payload.LocalLogin = settings.Effective
+		if err != nil {
+			payload.LocalLogin = LocalLoginNone
+		}
 	}
 	if identity == nil {
 		return payload
