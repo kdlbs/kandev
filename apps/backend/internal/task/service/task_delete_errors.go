@@ -56,6 +56,32 @@ func (e *TaskDeleteChildWorkspaceConflictError) Unwrap() error {
 	return errWorkspaceMetadataChangedConcurrently
 }
 
+type taskDeleteCompensationError struct {
+	err error
+}
+
+func (e *taskDeleteCompensationError) Error() string { return e.err.Error() }
+
+func (e *taskDeleteCompensationError) Unwrap() error { return e.err }
+
+func wrapTaskDeleteCompensationError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &taskDeleteCompensationError{err: err}
+}
+
+// TaskDeleteChildConflictHasCompensationErrors reports whether a child
+// conflict also includes a failed compensation operation.
+func TaskDeleteChildConflictHasCompensationErrors(err error) bool {
+	var conflict *TaskDeleteChildWorkspaceConflictError
+	if !errors.As(err, &conflict) {
+		return false
+	}
+	var compensationErr *taskDeleteCompensationError
+	return errors.As(err, &compensationErr)
+}
+
 func newTaskDeleteDirtyWorktreeError(dirty []worktree.DirtyWorktree) error {
 	if len(dirty) == 0 {
 		return nil

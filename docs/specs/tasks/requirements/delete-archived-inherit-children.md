@@ -47,16 +47,19 @@ archived subtasks, so that I can clean up a board without losing history.
   promotes an archived inherited child, the system shall normalize that child the
   same way as an unarchived one: mode `shared_group`, orphan marker keys removed,
   parent cleared. The child shall stay archived, and the delete shall succeed.
+  The system shall reparent only children read for the delete and shall stop
+  before deleting the root if any direct child remains under it.
 - **AC-TASKS-DELETE-ARCHIVED-INHERIT-CHILDREN-001.2:** When the normalization write
   loses its guard, the system shall abort before any child is promoted or task is
   deleted, and return a typed conflict naming the child and the reason
-  (`child_deleted`, `child_reparented`, or `child_workspace_changed`). REST shall
-  answer `409` with `error_code` `task_delete_child_workspace_changed`,
-  `child_task_id`, and `reason`; WebSocket shall answer `CONFLICT` with the same
-  details.
+  (`child_deleted`, `child_reparented`, or `child_workspace_changed`). Compensation
+  shall restore only child changes that succeeded in this delete and shall leave
+  newer concurrent child edits intact. REST shall answer `409` with `error_code`
+  `task_delete_child_workspace_changed`, `child_task_id`, and `reason`; WebSocket
+  shall answer `CONFLICT` with the same details.
 - **AC-TASKS-DELETE-ARCHIVED-INHERIT-CHILDREN-001.3:** The delete error text shall
-  state the cause once, and the server log of an unmapped delete failure shall
-  include `task_id` and `cascade`.
+  state the cause once and omit compensation diagnostics. The server log shall
+  include `task_id` and `cascade` when compensation fails.
 
 ## Out of scope
 

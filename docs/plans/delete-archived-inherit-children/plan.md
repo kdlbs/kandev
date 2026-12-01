@@ -46,11 +46,13 @@ and the log fields.
 
 ## Verification strategy
 
-A service test on a real SQLite repository reproduces the `500` path with an
-archived inherited child, with and without an orphan marker. A fake-repository
-test injects a real guard loss and checks the typed error and the error text. A
-handler test checks the `409` mapping. All fail on the base commit and pass
-after.
+A service test on a real SQLite repository covers archived inherited children
+with and without an orphan marker. A deterministic competing write checks that
+compensation restores an earlier child and preserves the winning edit. A second
+competing reparent check confirms that the service preserves the winning parent
+and publishes its actual value. Handler tests cover joined conflict errors over
+HTTP and WebSocket. The service tests also check that a detached-child event
+sends an explicit null parent.
 
 ## Verification results
 
@@ -66,5 +68,6 @@ Recorded in the task work order.
 
 The 2026-10-23 port preserves the original source and history. Its real archived
 child cases reproduced the old guard failure, then passed with the candidate
-and selected existing controls under race detection. The work order separates
-those results from historical integrated checks. No standing test is imported.
+and selected existing controls under race detection. At that point the port had
+no permanent regression tests. The current review follow-up adds permanent
+coverage and records its results in the work order.

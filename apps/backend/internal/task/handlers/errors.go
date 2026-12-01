@@ -61,6 +61,10 @@ func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback stri
 		c.JSON(status, taskErrorBody(err))
 		return
 	}
+	if taskDeleteChildConflictHasCompensationErrors(err) {
+		fields := append(append([]zap.Field{}, logFields...), zap.Error(err))
+		log.Warn("task delete conflict compensation failed", fields...)
+	}
 	if handleTaskMutationHTTPError(c, err) {
 		return
 	}
@@ -138,11 +142,27 @@ func taskErrorBody(err error) gin.H {
 			"error_code": models.WorkspaceDefaultExecutorUnavailableErrorCode,
 		}
 	}
-	body := gin.H{"error": err.Error()}
+	message := err.Error()
+	if conflictMessage, ok := taskDeleteChildConflictMessage(err); ok {
+		message = conflictMessage
+	}
+	body := gin.H{"error": message}
 	for key, value := range taskErrorDetails(err) {
 		body[key] = value
 	}
 	return body
+}
+
+func taskDeleteChildConflictMessage(err error) (string, bool) {
+	var conflict *service.TaskDeleteChildWorkspaceConflictError
+	if !errors.As(err, &conflict) {
+		return "", false
+	}
+	return conflict.Error(), true
+}
+
+func taskDeleteChildConflictHasCompensationErrors(err error) bool {
+	return service.TaskDeleteChildConflictHasCompensationErrors(err)
 }
 
 func taskErrorDetails(err error) map[string]interface{} {

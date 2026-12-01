@@ -450,8 +450,13 @@ func (h *TaskHandlers) wsDeleteTask(ctx context.Context, msg *ws.Message) (*ws.M
 		case errors.Is(err, service.ErrForbidden):
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Task not found", nil)
 		case errors.As(err, new(*service.TaskDeleteChildWorkspaceConflictError)):
+			if taskDeleteChildConflictHasCompensationErrors(err) {
+				h.logger.Warn("task delete conflict compensation failed",
+					zap.String("task_id", req.ID), zap.Bool("cascade", req.Cascade), zap.Error(err))
+			}
 			details, _ := taskDeleteChildConflictDetails(err)
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), details)
+			message, _ := taskDeleteChildConflictMessage(err)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, message, details)
 		case errors.Is(err, repoerrors.ErrTaskNotFound):
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Task not found", nil)
 		case errors.Is(err, service.ErrKubernetesAdminRequired):

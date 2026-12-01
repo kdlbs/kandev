@@ -62,8 +62,28 @@ including a failed re-read, is `child_workspace_changed`. The error wraps
 
 `handleNotFound` maps it to `409` with the details from
 `taskDeleteChildConflictDetails`; `wsDeleteTask` maps it to `CONFLICT` with the
-same details. The abort happens before any child is promoted, and the existing
-compensation restores any earlier child writes.
+same details. The abort happens before any child is promoted.
+
+## Compensation
+
+The service records each child's original state and the expected state after
+each successful write. A child enters compensation only after its normalization
+write succeeds. The parent reparent update returns the IDs that it changed. The
+service sends only the IDs from its child read and marks only changed rows as
+reparented. A child that changed to another parent is kept under that parent. If
+any child remains under the deleted root, the service stops before it deletes
+the root. A guard loss on one child does not trigger a write to that child or
+to later children.
+
+The repository restores the parent link and, when this delete normalized the
+workspace, the mode and orphan marker fields in one transaction. It compares
+each field with the state written by this delete. It restores each field that
+still has the expected value and its prior key presence. It keeps any newer
+value. A workspace field conflict does not block restoration of the parent or
+other workspace fields. A parent conflict does not block restoration of the
+workspace fields. The repository reports each compensation conflict. The
+conflict response keeps its stable message and details; server logs retain
+joined compensation errors.
 
 ## Error text and logs
 
