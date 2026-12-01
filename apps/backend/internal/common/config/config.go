@@ -635,6 +635,10 @@ type FeaturesConfig struct {
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
 
+	// UsageHistory enables retained token and cost history: native admission,
+	// preservation, the migration worker, Host reads, and the Token Usage
+	// surface. Erasure and task/session completion remain active when it is off.
+	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 	// OfficeAgentErrorSessionVerdict defers an Office task run's terminal
 	// failure, and its on_agent_error replacement run, until the failed
 	// session records its verdict. A successor launched in the same session
