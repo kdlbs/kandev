@@ -100,7 +100,7 @@ func TestPublishPostedMessageSkipsTerminalAndDuplicateStarts(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
 	finished := postToolCall("finished")
 	finished.ToolStatus = "success"
-	h.send(finished, postToolCall("once"), postToolCall("once"))
+	h.send(finished, postToolCall("once"), postToolCall("once"), textEvent("sync"))
 
 	_, err := h.manager.PublishPostedMessage(context.Background(), "first")
 	require.NoError(t, err)
@@ -109,7 +109,7 @@ func TestPublishPostedMessageSkipsTerminalAndDuplicateStarts(t *testing.T) {
 	require.NoError(t, <-result)
 
 	events := h.stop()
-	require.Equal(t, []string{"tool:finished", "tool:once", "tool:once", "post:first", "tool:twice", "post:second"}, eventSummary(events))
+	require.Equal(t, []string{"tool:finished", "tool:once", "tool:once", "message_chunk:sync", "post:first", "tool:twice", "post:second"}, eventSummary(events))
 }
 
 func TestPublishPostedMessageRequiresDurableDelivery(t *testing.T) {
@@ -117,4 +117,39 @@ func TestPublishPostedMessageRequiresDurableDelivery(t *testing.T) {
 	require.False(t, manager.PostedMessagesAvailable())
 	_, err := manager.PublishPostedMessage(context.Background(), "content")
 	require.ErrorIs(t, err, errPostedMessageNotDurable)
+}
+
+func TestPublishPostedMessageRejectedPostConsumesItsLateCall(t *testing.T) {
+	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
+	h.manager.postedMessageClaimTimeout = 20 * time.Millisecond
+	h.send(adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "turn", PromptGeneration: 3}, textEvent("sync"))
+	_, err := h.manager.PublishPostedMessage(context.Background(), " ")
+	require.Error(t, err)
+
+	h.manager.postedMessageClaimTimeout = 2 * time.Second
+	h.send(postToolCall("rejected"))
+	result := requirePublishBlocks(t, h, "valid")
+	h.send(postToolCall("own"))
+	require.NoError(t, <-result)
+
+	events := h.stop()
+	post := events[len(events)-1]
+	require.Equal(t, []string{"message_chunk:turn", "message_chunk:sync", "tool:rejected", "tool:own", "post:valid"}, eventSummary(events))
+	require.Equal(t, streams.PostedOrderingConfirmed, streams.PostedMessageMetadata(post.Data)[streams.AgentEventDataPostedOrdering])
+}
+
+func TestPublishPostedMessageRejectedPostInABatchKeepsTheNextPairing(t *testing.T) {
+	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
+	h.send(postToolCall("rejected"), postToolCall("valid"), textEvent("sync"))
+
+	_, err := h.manager.PublishPostedMessage(context.Background(), "")
+	require.Error(t, err)
+	_, err = h.manager.PublishPostedMessage(context.Background(), "valid")
+	require.NoError(t, err)
+	result := requirePublishBlocks(t, h, "next")
+	h.send(postToolCall("next"))
+	require.NoError(t, <-result)
+
+	events := h.stop()
+	require.Equal(t, []string{"tool:rejected", "tool:valid", "message_chunk:sync", "post:valid", "tool:next", "post:next"}, eventSummary(events))
 }

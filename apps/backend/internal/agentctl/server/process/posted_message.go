@@ -242,6 +242,8 @@ func (m *Manager) PublishPostedMessage(ctx context.Context, content string) (str
 		return "", errPostedMessageNotDurable
 	}
 	timeout := m.postedMessageTimeout()
+	// Claim before validating: every post, even a rejected one, has its own
+	// tool call, and that call must not pair with a later post.
 	call, confirmed, err := m.postedMessages.claim(ctx, timeout)
 	if err != nil {
 		return "", err
