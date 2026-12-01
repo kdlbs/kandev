@@ -27,7 +27,7 @@ type AgentStateSpec struct {
 	// StateEnvVar points the CLI at StateSubdir, for example CODEX_HOME.
 	StateEnvVar string
 	// DurableSafeDeliveries lists credential deliveries that were qualified
-	// against the pinned CLI version.
+	// against the minimum CLI version.
 	DurableSafeDeliveries []string
 	// StateConfigRelPath is the configuration file below StateSubdir that
 	// EphemeralStoreConfig updates, for example "config.toml". Empty disables
@@ -38,11 +38,11 @@ type AgentStateSpec struct {
 	// configuration bytes, which may be empty, and must fail cleanly when they
 	// are malformed.
 	EphemeralStoreConfig func(existing []byte) ([]byte, error)
-	// RuntimePackage and QualifiedRuntimeVersion identify the exact managed ACP
-	// runtime used for pinned-version qualification. Empty package disables the
-	// runtime-version gate.
-	RuntimePackage          string
-	QualifiedRuntimeVersion string
+	// RuntimePackage and MinRuntimeVersion identify the managed ACP runtime floor
+	// used for qualification. Any version at or above the floor qualifies. An
+	// empty package or minimum disables the runtime-version gate.
+	RuntimePackage    string
+	MinRuntimeVersion string
 	// BinaryOverrideEnvVar names an environment variable that makes the adapter
 	// use an external CLI binary instead of the qualified packaged runtime.
 	BinaryOverrideEnvVar string
@@ -62,7 +62,7 @@ func (s *AgentStateSpec) DurableSafe(delivery string) bool {
 }
 
 // StateSpecAgent is implemented by agents whose native state may live on an
-// executor's durable state plane after pinned-version qualification.
+// executor's durable state plane after minimum-version qualification.
 type StateSpecAgent interface {
 	Agent
 	StateSpec() *AgentStateSpec

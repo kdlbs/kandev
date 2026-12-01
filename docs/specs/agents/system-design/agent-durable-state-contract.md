@@ -66,9 +66,9 @@ type AgentStateSpec struct {
     DurableSafeDeliveries []string
     // Optional config overlay applied safely onto the durable dir (e.g., Codex TOML).
     EphemeralStoreConfig func(existing []byte) ([]byte, error)
-    // Exact managed ACP runtime package/version used for qualification.
-    RuntimePackage          string
-    QualifiedRuntimeVersion string
+    // Managed ACP runtime package and minimum version used for qualification.
+    RuntimePackage    string
+    MinRuntimeVersion string
     // Adapter environment variable that selects an external CLI binary.
     BinaryOverrideEnvVar string
     // Optional proxy adapter binding (ACP gateway, base URL env, or ephemeral config file).
@@ -89,22 +89,26 @@ Resolution rules:
 4. If the active delivery is not listed in `DurableSafeDeliveries` (for example
    Codex `.codex/auth.json` upload or Claude `CLAUDE_CODE_OAUTH_TOKEN`
    `SetupScript`), return `StatePolicyEphemeralHomeOnly`.
-5. Never symlink subdirectories such as `$HOME/.codex/sessions` onto a PVC;
+5. If `RuntimePackage` and `MinRuntimeVersion` are set, require the effective
+   managed launch command to select the same package at or above the minimum
+   version; otherwise return `StatePolicyEphemeralHomeOnly`.
+6. Never symlink subdirectories such as `$HOME/.codex/sessions` onto a PVC;
    always relocate the CLI's native root env var after confirming credential
    persistence is disabled.
 
 ## Per-agent contract matrix
 
-Every claim marked **[Qualify]** requires pinned-version verification before
-enabling durable state or proxy wiring in production.
+Every claim marked **[Qualify]** requires verification at or above the agent's
+declared minimum CLI version before enabling durable state or proxy wiring in
+production.
 
 | Agent | Durable State Env / Dir | Safe Durable Deliveries | Proxy Adapter (Phase 3) | `executor` Mode Invariant |
 | --- | --- | --- | --- | --- |
-| `codex-acp` | `CODEX_HOME=/var/lib/kandev/sessions/<hash>/codex` + `cli_auth_credentials_store = "ephemeral"` | API key, ACP gateway, Mechanism A proxy (**[Qualify]** pinned `@agentclientprotocol/codex-acp@2.12.1` with bundled `@openai/codex@0.172.0`: no `auth.json`, no gateway key in `config.toml`; no `CODEX_PATH` override) | Existing ACP `authenticate(gateway)` (`internal/common/acpprovider`) | Leave `CODEX_HOME`, `OPENAI_API_KEY`, `config.toml`, `auth.json` untouched |
-| `codex-app-server` | `CODEX_HOME` + `cli_auth_credentials_store = "ephemeral"` | API key, Mechanism A (**[Qualify]** pinned `@openai/codex app-server`) | `OPENAI_BASE_URL` + `OPENAI_API_KEY=<nonce>` | Leave `CODEX_HOME` and auth untouched |
+| `codex-acp` | `CODEX_HOME=/var/lib/kandev/sessions/<hash>/codex` + `cli_auth_credentials_store = "ephemeral"` | API key, ACP gateway, Mechanism A proxy (**[Qualify]** minimum `@agentclientprotocol/codex-acp@2.12.1` with bundled `@openai/codex@0.172.0`: no `auth.json`, no gateway key in `config.toml`; no `CODEX_PATH` override) | Existing ACP `authenticate(gateway)` (`internal/common/acpprovider`) | Leave `CODEX_HOME`, `OPENAI_API_KEY`, `config.toml`, `auth.json` untouched |
+| `codex-app-server` | `CODEX_HOME` + `cli_auth_credentials_store = "ephemeral"` | API key, Mechanism A (**[Qualify]** reviewed `@openai/codex app-server` version) | `OPENAI_BASE_URL` + `OPENAI_API_KEY=<nonce>` | Leave `CODEX_HOME` and auth untouched |
 | `claude-acp` | `CLAUDE_CONFIG_DIR=/var/lib/kandev/sessions/<hash>/claude` | `ANTHROPIC_API_KEY`, Mechanism A (**[Qualify]** `.claude.json` inside `$CLAUDE_CONFIG_DIR` writes no secrets) | `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>/anthropic` (origin-only) + `ANTHROPIC_AUTH_TOKEN=<nonce>` | Do not set `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*`; skip `SetupScript` |
 | `opencode-acp` (v1 & v2) | `XDG_DATA_HOME=/var/lib/kandev/sessions/<hash>/xdg-data` | Mechanism A proxy (v2 personal OAuth stays on ephemeral `opencode-credential-bootstrap.v1`) | Ephemeral `/run/kandev` `OPENCODE_CONFIG` with `{env:KANDEV_LLM_PROXY_NONCE}` | Leave `$XDG_DATA_HOME` / `$XDG_CONFIG_HOME` untouched; skip export |
-| `copilot-acp` | `~/.copilot` / XDG (after qualification) | `COPILOT_GITHUB_TOKEN` (**[Qualify]** pinned `@github/copilot --acp` never writes env token to `~/.copilot`; verify org `ghs_` vs user-to-server token) | Mechanism B (`COPILOT_GITHUB_TOKEN`) + backend serialized refresh coordinator | Omit `COPILOT_GITHUB_TOKEN`; isolate managed Git `GH_TOKEN` from subprocess |
+| `copilot-acp` | `~/.copilot` / XDG (after qualification) | `COPILOT_GITHUB_TOKEN` (**[Qualify]** reviewed `@github/copilot --acp` version never writes env token to `~/.copilot`; verify org `ghs_` vs user-to-server token) | Mechanism B (`COPILOT_GITHUB_TOKEN`) + backend serialized refresh coordinator | Omit `COPILOT_GITHUB_TOKEN`; isolate managed Git `GH_TOKEN` from subprocess |
 | `cursor-acp` | `~/.cursor` (after qualification) | `CURSOR_API_KEY` (**[Qualify]** never caches key into `~/.cursor`; classify MCP OAuth bridge separately) | Mechanism B (`CURSOR_API_KEY`; HTTP/2 proprietary protocol has no LLM base URL) | Leave `~/.cursor` untouched; omit `CURSOR_API_KEY` / `CURSOR_AUTH_TOKEN` |
 | `omp-acp` | `/var/lib/kandev/sessions/<hash>/omp` | API keys without `/login` OAuth, Mechanism A proxy | Ephemeral `models.yml` with `baseUrl` + `apiKey: KANDEV_LLM_PROXY_NONCE` (no literal secret) | Leave `~/.omp/agent/` untouched; `omp update --check` stays credential-free |
 | `antigravity-acp` | Ephemeral by default (API/Vertex **[Qualify]**) | Sanctioned API/Vertex only (**[Qualify]** CLI vs standalone proxy support) | Mechanism A for Gemini/Vertex; vendor OAuth stays Mechanism C ephemeral | Disable local-personal env stripping (`GEMINI_API_KEY`, `GOOGLE_CLOUD_*`, `GOOGLE_APPLICATION_CREDENTIALS`) |

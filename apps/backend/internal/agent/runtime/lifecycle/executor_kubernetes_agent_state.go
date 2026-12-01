@@ -13,6 +13,7 @@ import (
 	goruntime "runtime"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 
@@ -171,7 +172,7 @@ func kubernetesAgentStateRuntimeQualified(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) bool {
-	if spec.RuntimePackage == "" || spec.QualifiedRuntimeVersion == "" {
+	if spec.RuntimePackage == "" || spec.MinRuntimeVersion == "" {
 		return true
 	}
 	managed, ok := req.AgentConfig.(agents.ManagedNPMRuntimeAgent)
@@ -182,6 +183,10 @@ func kubernetesAgentStateRuntimeQualified(
 	if runtimeSpec.Package != spec.RuntimePackage {
 		return false
 	}
+	minimum, err := semver.NewVersion(spec.MinRuntimeVersion)
+	if err != nil {
+		return false
+	}
 	command := req.AgentConfig.BuildCommand(agents.CommandOptions{
 		ManagedRuntimeVersion: req.ManagedRuntimeVersion,
 	})
@@ -189,7 +194,23 @@ func kubernetesAgentStateRuntimeQualified(
 	if !ok {
 		return false
 	}
-	return invocation.PackageSpec == runtimeSpec.PackageSpec(spec.QualifiedRuntimeVersion)
+	version, ok := packageSpecVersion(invocation.PackageSpec)
+	if !ok {
+		return false
+	}
+	effective, err := semver.NewVersion(version)
+	if err != nil {
+		return false
+	}
+	return !effective.LessThan(minimum)
+}
+
+func packageSpecVersion(packageSpec string) (string, bool) {
+	separator := strings.LastIndexByte(packageSpec, '@')
+	if separator <= 0 || separator == len(packageSpec)-1 {
+		return "", false
+	}
+	return packageSpec[separator+1:], true
 }
 
 func kubernetesAgentHasBinaryOverride(

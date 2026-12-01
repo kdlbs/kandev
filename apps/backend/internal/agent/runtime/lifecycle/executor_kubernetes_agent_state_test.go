@@ -87,8 +87,8 @@ func TestKubernetesSessionEnvironmentClassifiesActiveFileCredential(t *testing.T
 
 func TestKubernetesSessionEnvironmentGatesDurableStateOnEffectiveRuntime(t *testing.T) {
 	tests := map[string]func(*ExecutorCreateRequest){
-		"alternate managed bridge version": func(req *ExecutorCreateRequest) {
-			req.ManagedRuntimeVersion = "2.11.0"
+		"managed bridge below minimum floor": func(req *ExecutorCreateRequest) {
+			req.ManagedRuntimeVersion = "2.12.0"
 		},
 		"external Codex binary": func(req *ExecutorCreateRequest) {
 			req.Env["CODEX_PATH"] = "/opt/custom/codex"
@@ -113,10 +113,12 @@ func TestKubernetesSessionEnvironmentGatesDurableStateOnEffectiveRuntime(t *test
 			require.Empty(t, kubernetesSessionEnvironment(req)["CODEX_HOME"])
 		})
 	}
-	req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
-	req.ManagedRuntimeVersion = "2.12.1"
-	req.LaunchWrapper = launchwrapper.Profile([]string{"sandbox-wrapper"})
-	require.NotEmpty(t, kubernetesSessionEnvironment(req)["CODEX_HOME"])
+	for _, version := range []string{"2.12.1", "2.12.2", "2.13.0", "3.0.0"} {
+		req := durableStateRequest(kubeexecutor.StorageLayoutSplitV1)
+		req.ManagedRuntimeVersion = version
+		req.LaunchWrapper = launchwrapper.Profile([]string{"sandbox-wrapper"})
+		require.NotEmpty(t, kubernetesSessionEnvironment(req)["CODEX_HOME"], version)
+	}
 }
 
 func TestKubernetesSessionStateStaysPinnedAcrossCredentialChange(t *testing.T) {
@@ -374,8 +376,7 @@ func TestKubernetesTaskPodReplacementKeepsSplitV1Layout(t *testing.T) {
 		kubeexecutor.WorkspaceVolumeName, kubeexecutor.WorkspaceMountPath, kubeexecutor.WorkspaceContentSubPath)
 	requireVolumeMount(t, replacement.Spec.Containers[0].VolumeMounts,
 		kubeexecutor.WorkspaceVolumeName, kubeexecutor.StateMountPath, kubeexecutor.StateContentSubPath)
-	require.Len(t, replacement.Spec.InitContainers, 1)
-	require.Equal(t, kubeexecutor.StorageInitContainerName, replacement.Spec.InitContainers[0].Name)
+	require.Empty(t, replacement.Spec.InitContainers)
 }
 
 func requireVolumeMount(t *testing.T, mounts []corev1.VolumeMount, name, mountPath, subPath string) {

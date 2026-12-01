@@ -38,6 +38,8 @@ Amend `2026-08-24-kubernetes-executor-resource-ownership.md` for newly created
    - `/var/lib/kandev` is reserved in Pod template validation and admission
      (`isReservedMountPath` / `ValidateAdmittedPod`) just like `/workspace`,
      `/opt/kandev`, and `/run/kandev`.
+   - Kubernetes creates both subdirectories on a fresh claim; Kandev does not
+     add a storage-init container.
 2. **Durable journal relocation:**
    - For `split-v1` tasks, `agentctl` stores `delivery.bbolt` under
      `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt` instead of
@@ -67,14 +69,12 @@ Amend `2026-08-24-kubernetes-executor-resource-ownership.md` for newly created
   must verify exact `subPath` values for both `split-v1` and legacy layouts.
 - AKS Kata (`kata-vm-isolation`, AKS Kubernetes v1.37.1, Azure Linux 3.0,
   `containerd 2.3.7`, `managed-csi` / Azure Disk `StandardSSD_LRS`, `virtiofs`,
-  UID 1000) was empirically validated in issue #5590 for worker writes to both
-  mounts, companion isolation to `/workspace`, and Pod-replacement persistence,
-  using an init container to pre-create `workspace` and `state`. Phase 1A
-  composes the same minimal `kandev-storage-init` step into every `split-v1` Pod
-  so fresh claims do not depend on kubelet `subPath` auto-creation or non-root
-  directory ownership defaults. The init step creates the workspace directory
-  with group access (`0770`) for authorized companion containers and keeps the
-  state directory private (`0700`).
+  UID/GID 1000, `fsGroup: 1000`) was validated on a fresh PVC without any init
+  container in [issue #5590](https://github.com/kdlbs/kandev/issues/5590#issuecomment-7304899061).
+  Kubernetes auto-created `workspace` and `state` as `uid=0 gid=1000 mode=2775`;
+  UID 1000 wrote to both mounts, companion isolation to `/workspace` held, and
+  Pod replacement preserved both markers. Phase 1A therefore relies on bare
+  `subPath` mounts and does not compose a storage-init container.
 
 ## Alternatives Considered
 

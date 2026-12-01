@@ -49,9 +49,9 @@ contracts:
      declarative `AgentStateSpec` owned by the `agents` system.
    - Undeclared agents default to `ephemeral_home_only` and retain their
      existing `RemoteAuth()` and `PortableConfig()` behavior unchanged.
-   - Each agent's durable-state eligibility is gated on pinned CLI qualification
-     proving upstream master credentials are not written to the durable state
-     directory.
+   - Each agent's durable-state eligibility is gated on qualification at or
+     above its declared minimum CLI version, proving upstream master credentials
+     are not written to the durable state directory.
 3. **Two-axis credential policy (`auth_mode` + secret binding scope):**
    - Executor profiles store `auth_mode: managed | executor` (aligned with
      `github-authentication-02.md`).

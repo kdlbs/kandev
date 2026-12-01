@@ -32,9 +32,10 @@ phases.
 
 ## Implementation order
 
-1. Qualify API-key and gateway authentication against the pinned
-   `@agentclientprotocol/codex-acp` runtime. The managed npm version is `2.12.1`
-   in [the runtime manifest](../../../apps/backend/internal/agent/agents/managed_npm_runtime_versions.json).
+1. Qualify API-key and gateway authentication against the
+   `@agentclientprotocol/codex-acp` minimum runtime floor. The verified floor is
+   `2.12.1`; any managed version at or above it qualifies. See
+   [the runtime manifest](../../../apps/backend/internal/agent/agents/managed_npm_runtime_versions.json).
 2. Use TDD to persist the `split-v1` layout for new managed PVCs. Cover main and
    companion mounts, admission, journal placement, and missing-Pod replacement.
 3. Use TDD to add the Codex ACP `AgentStateSpec`, including the TOML overlay
@@ -47,18 +48,19 @@ phases.
 
 ## Verification
 
-Run the exact commands in Task 01. Record the pinned CLI qualification, live
+Run the exact commands in Task 01. Record the minimum CLI qualification, live
 Kind and Kata storage evidence, and check results in its `Results` section.
 
-The [reported Kata test](https://github.com/kdlbs/kandev/issues/5590#issuecomment-7287976759)
-verified write access, companion isolation, and replacement with an init
-container that created both subdirectories. Verify fresh-PVC behavior for
-UID 1000 and `fsGroup: 1000` as required by Task 01.
+The [follow-up Kata test](https://github.com/kdlbs/kandev/issues/5590#issuecomment-7304899061)
+verified a fresh PVC without an init container: Kubernetes auto-created
+`workspace` and `state` with UID/GID 1000 and `fsGroup: 1000`, worker writes
+succeeded, companion isolation held, and Pod replacement preserved both markers.
 
 ## Verification results
 
 The documentation catalog, specification lint, backend unit/race tests, and the
-pinned `@agentclientprotocol/codex-acp@2.12.1` qualification passed. Live Kind
-and AKS Kata acceptance could not run in this workspace because it has no
-cluster and its Docker environment cannot start a healthy Kind kubelet. Those
-checks remain for a cluster-capable runner; see Task 01 `Results`.
+minimum-floor `@agentclientprotocol/codex-acp@2.12.1` qualification passed. Live
+Kind could not run in this workspace because it has no cluster and its Docker
+environment cannot start a healthy Kind kubelet; the external AKS Kata
+bare-`subPath` test is recorded in Task 01 `Results`. A local Kind/DinD rerun
+remains desirable on a cluster-capable runner.

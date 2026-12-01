@@ -234,12 +234,10 @@ Kandev owns generated resource names, namespace, `restartPolicy: Always`, Linux 
 New `managed_pvc` task environments use the `split-v1` layout on their single
 managed claim. `/workspace` mounts `subPath: workspace` (also for an authorized
 companion grant), and `/var/lib/kandev` mounts `subPath: state` in the main
-container only. Kandev adds a `kandev-storage-init` init container that uses the
-main image to create both subdirectories before the workload starts. The init
-container declares small CPU and memory requests and limits so per-container
-namespace quotas can admit it. The workspace directory keeps group access
-(`0770`) for authorized companions that share `fsGroup`; the state directory
-stays owner-only (`0700`). Pre-existing
+container only. Kubernetes creates the two subdirectories on a fresh claim; a
+verified AKS Kata run with `fsGroup: 1000` and UID/GID 1000 produced
+`uid=0 gid=1000 mode=2775` directories, allowed worker writes to both, preserved
+companion isolation, and retained both markers across Pod replacement. Pre-existing
 claims without `split-v1`, administrator-owned `existing_claim` environments, and
 `empty_dir` environments keep the legacy claim-root mount at `/workspace` without
 `/var/lib/kandev`.
@@ -248,7 +246,7 @@ Task-owned sessions default npm and XDG caches to `/opt/kandev/cache/npm` and
 `/opt/kandev/cache/xdg`; set `NPM_CONFIG_CACHE` (or `npm_config_cache`) or
 `XDG_CACHE_HOME` in the profile environment to override them.
 
-The template cannot set the main container's command, args, or working directory; use reserved volume names or mount paths except the explicit companion workspace grant below; use container port 8765 or the `kandev-agentctl` port name; define `HOME`, `AGENTCTL_*`, or `KANDEV_*` environment keys; or use the reserved `kandev-storage-init` init-container name. It also cannot set Pod name/namespace/UID, owner references, finalizers, restart policy, node name, OS, or Linux OS/architecture selectors. Kandev defaults `automountServiceAccountToken: false` only when the template leaves it unset.
+The template cannot set the main container's command, args, or working directory; use reserved volume names or mount paths except the explicit companion workspace grant below; use container port 8765 or the `kandev-agentctl` port name; or define `HOME`, `AGENTCTL_*`, or `KANDEV_*` environment keys. It also cannot set Pod name/namespace/UID, owner references, finalizers, restart policy, node name, OS, or Linux OS/architecture selectors. Kandev defaults `automountServiceAccountToken: false` only when the template leaves it unset.
 
 An ordinary non-main container may explicitly mount `kandev-workspace` once at
 exactly `/workspace`, with `readOnly: true` or `false`. Kandev still defines the
@@ -384,19 +382,20 @@ Durable state on `split-v1` is private to the task and never part of
 `/workspace/.kandev`. Qualified agents may place native conversation state
 under `/var/lib/kandev/sessions/<hash>/<agent>`. `codex-acp` is qualified for
 API-key and ACP gateway authentication: Kandev sets `CODEX_HOME` there and merges
-`cli_auth_credentials_store = "ephemeral"` into `config.toml`, so the pinned CLI
-writes no `auth.json` or gateway key to the claim. Qualification is pinned to
-`@agentclientprotocol/codex-acp@2.12.1` with its bundled Codex CLI 0.172.0.
-Alternate managed bridge versions, a `CODEX_PATH` external-binary override,
-passthrough or non-ACP launches, and operator template `CODEX_HOME` values keep
-the existing ephemeral behavior. Kandev installs the portable configuration and
+`cli_auth_credentials_store = "ephemeral"` into `config.toml`, so the qualified
+CLI writes no `auth.json` or gateway key to the claim. Durable state requires a
+managed bridge version at or above the verified floor
+`@agentclientprotocol/codex-acp@2.12.1` (bundled Codex CLI 0.172.0). Versions
+below that floor, a `CODEX_PATH` external-binary override, passthrough or
+non-ACP launches, and operator template `CODEX_HOME` values keep the existing
+ephemeral behavior. Kandev installs the portable configuration and
 ephemeral-store overlay before every new Codex process, including a second
 session attached to an existing task Pod, but does not overwrite a running
 instance's remote edits. Codex sessions that copy `~/.codex/auth.json` keep that
 credential file in memory-backed `/run/kandev` and remain ephemeral; they recover
 across Pod replacement through conversation history, not native transcript
-state. All other agents remain ephemeral until their pinned CLI version is
-qualified.
+state. All other agents remain ephemeral until a minimum CLI version is
+qualified for them.
 
 ### Recovery, snapshots, and cleanup
 

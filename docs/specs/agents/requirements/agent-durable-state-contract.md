@@ -57,15 +57,16 @@ disk-backed OAuth sessions safe on ephemeral storage.
   using API-key or OpenAI-compatible gateway authentication (with no
   `.codex/auth.json` file upload and no explicit operator `CODEX_HOME`
   override), sets `cli_auth_credentials_store = "ephemeral"` merged safely with
-  any `codex.config` portable bundle, and is verified against the pinned CLI
-  version to never persist `auth.json` or gateway keys into `CODEX_HOME`.
+  any `codex.config` portable bundle, and is verified at or above its minimum
+  CLI floor to never persist `auth.json` or gateway keys into `CODEX_HOME`.
 - **AC-AGENTS-DURABLE-STATE-001.4:** Additional primary agents
   (`codex-app-server`, `claude-acp`, `copilot-acp`, `cursor-acp`,
   `opencode-acp`, `omp-acp`, `antigravity-acp`) shall opt into durable state
-  or loopback proxy adapters only after pinned-version qualification confirms
-  no upstream master credential is persisted into the durable state directory
-  (including Claude's `$CLAUDE_CONFIG_DIR/.claude.json`, Copilot's
-  `~/.copilot`, and Cursor's `~/.cursor`).
+  or loopback proxy adapters only after qualification at or above their minimum
+  CLI floor confirms no upstream master credential is persisted into the
+  durable state directory (including Claude's
+  `$CLAUDE_CONFIG_DIR/.claude.json`, Copilot's `~/.copilot`, and Cursor's
+  `~/.cursor`).
 - **AC-AGENTS-DURABLE-STATE-001.5:** The virtual `dynamic` agent shall carry no
   state or credential contract of its own and shall resolve `AgentStateSpec`
   and credential delivery from the selected concrete target agent profile after

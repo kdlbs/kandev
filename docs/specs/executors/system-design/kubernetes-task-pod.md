@@ -177,14 +177,6 @@ mount geometry across the task's lifetime.
   `/var/lib/kandev` in `isReservedMountPath`. `ValidateAdmittedPod` verifies the
   exact `subPath` values for `split-v1` (and verifies absence of `/var/lib/kandev`
   and empty `subPath` for legacy/`existing_claim` pods).
-- **Subdirectory initialization (`kandev-storage-init`):** `ComposePod` adds an
-  init container that reuses the main container image and security context and
-  creates `workspace` (`0770`, preserving group access for workspace companions)
-  and `state` (`0700`) on the claim before the main container starts.
-  `ValidateAdmittedPod` verifies that exact owned root mount, one-shot restart
-  policy, runtime identity, and reserved fields while allowing ordinary API
-  additions such as a service-account token mount; it rejects operator use of
-  the reserved name.
 - **Durable journal relocation (`durable_journal.go`, `executor_kubernetes_bootstrap.go`):**
   For `split-v1` tasks, `agentctl` writes `delivery.bbolt` under
   `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`, removing
@@ -203,10 +195,12 @@ mount geometry across the task's lifetime.
   Live Kind (with DinD companion) and non-root `fsGroup` tests verify Pod
   replacement preserves durable agent state and journal replay while keeping
   `/workspace` clean and credential files off the PVC. AKS Kata
-  (`kata-vm-isolation`, `virtiofs`, UID 1000) passed worker/companion/replacement
-  checks in issue #5590 with an init container pre-creating `workspace` and
-  `state`. Phase 1A composes that step into every `split-v1` Pod rather than
-  depending on kubelet `subPath` auto-creation and non-root ownership behavior.
+  (`kata-vm-isolation`, `virtiofs`, UID/GID 1000, `fsGroup: 1000`) passed a
+  fresh-PVC worker/companion/replacement test without an init container in
+  [issue #5590](https://github.com/kdlbs/kandev/issues/5590#issuecomment-7304899061):
+  Kubernetes auto-created `workspace` and `state` as `uid=0 gid=1000 mode=2775`,
+  UID 1000 wrote to both, companion isolation held, and both markers survived
+  replacement. Phase 1A therefore uses bare `subPath` mounts.
 
 ## Managed Git environment handoff
 

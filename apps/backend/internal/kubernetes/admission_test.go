@@ -335,8 +335,7 @@ func TestManagedPVCPodDryRunUsesSplitV1Layout(t *testing.T) {
 
 	require.Len(t, result.Steps, 1)
 	require.True(t, result.Steps[0].Success)
-	require.Len(t, composed.Spec.InitContainers, 1)
-	require.Equal(t, agentkubernetes.StorageInitContainerName, composed.Spec.InitContainers[0].Name)
+	require.Empty(t, composed.Spec.InitContainers)
 	requireVolumeMount(t, composed.Spec.Containers[0].VolumeMounts,
 		agentkubernetes.WorkspaceVolumeName, agentkubernetes.WorkspaceMountPath,
 		agentkubernetes.WorkspaceContentSubPath)

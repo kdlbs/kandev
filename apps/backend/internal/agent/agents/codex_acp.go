@@ -23,10 +23,11 @@ var codexACPLogoDark []byte
 
 const (
 	codexACPPackage = "@agentclientprotocol/codex-acp"
-	// Durable-state qualification was recorded against this exact bridge
-	// version and the Codex CLI bundled by that release.
-	codexACPQualifiedRuntimeVersion = "2.12.1"
-	codexEphemeralAuthStore         = "ephemeral"
+	// Durable-state qualification was recorded at this minimum bridge version
+	// and the Codex CLI bundled by that release. Later versions qualify without
+	// a new pin until a qualification regresses.
+	codexACPMinRuntimeVersion = "2.12.1"
+	codexEphemeralAuthStore   = "ephemeral"
 )
 
 var (
@@ -190,14 +191,14 @@ func (a *CodexACP) RemoteAuth() *RemoteAuth {
 // same directory and therefore stays on ephemeral home storage.
 func (a *CodexACP) StateSpec() *AgentStateSpec {
 	return &AgentStateSpec{
-		StateSubdir:             "codex",
-		StateEnvVar:             "CODEX_HOME",
-		DurableSafeDeliveries:   []string{StateDeliveryAPIKey, StateDeliveryGateway},
-		StateConfigRelPath:      "config.toml",
-		EphemeralStoreConfig:    mergeCodexEphemeralAuthStore,
-		RuntimePackage:          codexACPPackage,
-		QualifiedRuntimeVersion: codexACPQualifiedRuntimeVersion,
-		BinaryOverrideEnvVar:    "CODEX_PATH",
+		StateSubdir:           "codex",
+		StateEnvVar:           "CODEX_HOME",
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway},
+		StateConfigRelPath:    "config.toml",
+		EphemeralStoreConfig:  mergeCodexEphemeralAuthStore,
+		RuntimePackage:        codexACPPackage,
+		MinRuntimeVersion:     codexACPMinRuntimeVersion,
+		BinaryOverrideEnvVar:  "CODEX_PATH",
 	}
 }
 

@@ -23,7 +23,7 @@ const versions = JSON.parse(fs.readFileSync(versionsFile, "utf8"));
 const packageName = "@agentclientprotocol/codex-acp";
 const version = versions[packageName];
 if (!version) {
-  throw new Error(`missing pinned version for ${packageName}`);
+  throw new Error(`missing minimum qualified version for ${packageName}`);
 }
 
 const apiKeyMarker = "sk-qualification-api-key-not-real";

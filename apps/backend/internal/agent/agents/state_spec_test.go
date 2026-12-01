@@ -3,6 +3,7 @@ package agents
 import (
 	"testing"
 
+	"github.com/Masterminds/semver/v3"
 	toml "github.com/pelletier/go-toml/v2"
 )
 
@@ -27,13 +28,21 @@ func TestCodexStateSpecQualifiesOnlyKeyAndGatewayDeliveries(t *testing.T) {
 		t.Fatalf("codex state spec = %#v", spec)
 	}
 	if spec.RuntimePackage != "@agentclientprotocol/codex-acp" ||
-		spec.QualifiedRuntimeVersion != "2.12.1" ||
+		spec.MinRuntimeVersion != "2.12.1" ||
 		spec.BinaryOverrideEnvVar != "CODEX_PATH" {
 		t.Fatalf("codex runtime qualification = %#v", spec)
 	}
-	if defaultVersion := NewCodexACP().ManagedNPMRuntime().DefaultVersionOrPinned(); defaultVersion != spec.QualifiedRuntimeVersion {
-		t.Fatalf("managed default %q no longer matches the qualified bridge %q; re-run qualification and update the pin",
-			defaultVersion, spec.QualifiedRuntimeVersion)
+	minVersion, err := semver.NewVersion(spec.MinRuntimeVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaultVersion, err := semver.NewVersion(NewCodexACP().ManagedNPMRuntime().DefaultVersionOrPinned())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaultVersion.LessThan(minVersion) {
+		t.Fatalf("managed default %q is below the qualified floor %q; re-run qualification and update the floor",
+			defaultVersion, spec.MinRuntimeVersion)
 	}
 	for _, delivery := range []string{StateDeliveryAPIKey, StateDeliveryGateway} {
 		if !spec.DurableSafe(delivery) {

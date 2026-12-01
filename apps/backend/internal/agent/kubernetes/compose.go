@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -223,53 +222,6 @@ func applyStorageLayout(pod *corev1.Pod, mainContainer string, layout StorageLay
 			Name: WorkspaceVolumeName, MountPath: StateMountPath, SubPath: StateContentSubPath,
 		})
 	}
-	main := podContainerByName(pod.Spec.Containers, mainContainer)
-	if main == nil {
-		return
-	}
-	pod.Spec.InitContainers = append(pod.Spec.InitContainers, corev1.Container{
-		Name:            StorageInitContainerName,
-		Image:           main.Image,
-		ImagePullPolicy: main.ImagePullPolicy,
-		Command:         []string{"sh", "-c"},
-		Args:            []string{storageInitCommand()},
-		Resources:       storageInitResources(),
-		SecurityContext: main.SecurityContext.DeepCopy(),
-		VolumeMounts: []corev1.VolumeMount{
-			{Name: WorkspaceVolumeName, MountPath: StorageInitMountPath},
-		},
-	})
-}
-
-// storageInitResources satisfy namespace quota rules that require every
-// container to declare requests and limits. The step only runs mkdir/chmod, so
-// its footprint stays far below the main workload.
-func storageInitResources() corev1.ResourceRequirements {
-	resources := corev1.ResourceList{
-		corev1.ResourceCPU:    resource.MustParse("50m"),
-		corev1.ResourceMemory: resource.MustParse("64Mi"),
-	}
-	// Equal requests and limits keep an operator template's Guaranteed QoS and
-	// avoid namespace LimitRange maxLimitRequestRatio rejections.
-	return corev1.ResourceRequirements{Requests: resources.DeepCopy(), Limits: resources.DeepCopy()}
-}
-
-// storageInitCommand prepares the split-v1 subdirectories. Workspace keeps
-// group access for authorized companion containers that share fsGroup; private
-// state stays owner-only.
-func storageInitCommand() string {
-	return "set -eu; umask 022; mkdir -p " + StorageInitMountPath + "/workspace " + StorageInitMountPath + "/state; " +
-		"chmod 0770 " + StorageInitMountPath + "/workspace; " +
-		"chmod 0700 " + StorageInitMountPath + "/state"
-}
-
-func podContainerByName(containers []corev1.Container, name string) *corev1.Container {
-	for i := range containers {
-		if containers[i].Name == name {
-			return &containers[i]
-		}
-	}
-	return nil
 }
 
 func managedVolumes(workspace corev1.VolumeSource) []corev1.Volume {

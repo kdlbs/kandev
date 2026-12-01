@@ -3,7 +3,6 @@ package kubernetes
 import (
 	"errors"
 	"fmt"
-	pathpkg "path"
 	"reflect"
 	"strings"
 
@@ -300,9 +299,6 @@ func validateAdmittedContainers(
 	}
 	for index := range admitted.Spec.Containers {
 		container := &admitted.Spec.Containers[index]
-		if isReservedContainerName(container.Name) {
-			return errors.New("admitted Pod added a reserved container name")
-		}
 		if container.Name != mainContainer {
 			checked, _, err := companionWithoutWorkspaceGrant(container, true)
 			if err != nil {
@@ -314,190 +310,19 @@ func validateAdmittedContainers(
 			return err
 		}
 	}
-	if err := validateAdmittedStorageInit(admitted, desired, desiredMain); err != nil {
-		return err
-	}
 	for index := range admitted.Spec.InitContainers {
-		if admitted.Spec.InitContainers[index].Name == StorageInitContainerName {
-			continue
-		}
 		if err := validateAdmittedContainer(&admitted.Spec.InitContainers[index], desiredMain, false); err != nil {
 			return err
 		}
 	}
 	for index := range admitted.Spec.EphemeralContainers {
 		container := corev1.Container(admitted.Spec.EphemeralContainers[index].EphemeralContainerCommon)
-		if isReservedContainerName(container.Name) {
-			return errors.New("admitted Pod added a reserved container name")
-		}
 		if err := validateAdmittedContainer(&container, desiredMain, false); err != nil {
 			return err
 		}
 	}
 	main := admittedContainerByName(admitted.Spec.Containers, mainContainer)
 	return validateRequiredMainContainerFields(main, desiredMain)
-}
-
-func validateAdmittedStorageInit(
-	admitted, desired *corev1.Pod,
-	desiredMain *corev1.Container,
-) error {
-	desiredInit := admittedContainerByName(desired.Spec.InitContainers, StorageInitContainerName)
-	admittedInit := admittedContainerByName(admitted.Spec.InitContainers, StorageInitContainerName)
-	if countContainersByName(admitted.Spec.InitContainers, StorageInitContainerName) > 1 {
-		return errors.New("admitted Pod duplicated the storage init container")
-	}
-	if desiredInit == nil {
-		if admittedInit != nil {
-			return errors.New("admitted Pod added the reserved storage init container")
-		}
-		return nil
-	}
-	if admittedInit == nil {
-		return errors.New("admitted Pod removed the storage init container")
-	}
-	if err := validateAdmittedStorageInitIdentity(admittedInit, desiredInit); err != nil {
-		return err
-	}
-	if err := validateAdmittedStorageInitMounts(admittedInit); err != nil {
-		return err
-	}
-	if err := validateAdmittedContainerEnvironment(admittedInit); err != nil {
-		return err
-	}
-	if err := validateAdmittedContainerPorts(admittedInit, desiredMain, false); err != nil {
-		return err
-	}
-	if err := validateAdmittedContainerDevices(admittedInit); err != nil {
-		return err
-	}
-	return validateAdmittedStorageInitSecurityContext(admittedInit.SecurityContext, desiredInit.SecurityContext)
-}
-
-func validateAdmittedStorageInitIdentity(admitted, desired *corev1.Container) error {
-	if admitted.RestartPolicy != nil {
-		return errors.New("admitted Pod changed the storage init container to a sidecar")
-	}
-	if admitted.Image != desired.Image ||
-		!reflect.DeepEqual(admitted.Command, desired.Command) ||
-		!reflect.DeepEqual(admitted.Args, desired.Args) ||
-		admitted.WorkingDir != desired.WorkingDir ||
-		admitted.Stdin != desired.Stdin ||
-		admitted.TTY != desired.TTY {
-		return errors.New("admitted Pod mutated the storage init container")
-	}
-	return nil
-}
-
-func validateAdmittedStorageInitMounts(container *corev1.Container) error {
-	owned := 0
-	want := corev1.VolumeMount{Name: WorkspaceVolumeName, MountPath: StorageInitMountPath}
-	for _, mount := range container.VolumeMounts {
-		if mount.Name == WorkspaceVolumeName && mount.MountPath == StorageInitMountPath {
-			if !reflect.DeepEqual(mount, want) {
-				return errors.New("admitted storage init container changed its root mount")
-			}
-			owned++
-			continue
-		}
-		if isReservedVolumeName(mount.Name) ||
-			isReservedMountPath(mount.MountPath) ||
-			isPathAtOrBelow(pathpkg.Clean(mount.MountPath), StorageInitMountPath) {
-			return errors.New("admitted storage init container added a conflicting mount")
-		}
-	}
-	if owned != 1 {
-		return errors.New("admitted storage init container lost its root mount")
-	}
-	return nil
-}
-
-func validateAdmittedStorageInitSecurityContext(admitted, desired *corev1.SecurityContext) error {
-	if !reflect.DeepEqual(securityContextRunAsUser(admitted), securityContextRunAsUser(desired)) ||
-		!reflect.DeepEqual(securityContextRunAsGroup(admitted), securityContextRunAsGroup(desired)) {
-		return errors.New("admitted storage init container changed its runtime identity")
-	}
-	if boolPointerValue(admitted, func(sc *corev1.SecurityContext) *bool { return sc.Privileged }) &&
-		!boolPointerValue(desired, func(sc *corev1.SecurityContext) *bool { return sc.Privileged }) {
-		return errors.New("admitted storage init container became privileged")
-	}
-	if boolPointerValue(admitted, func(sc *corev1.SecurityContext) *bool { return sc.AllowPrivilegeEscalation }) &&
-		!boolPointerValue(desired, func(sc *corev1.SecurityContext) *bool { return sc.AllowPrivilegeEscalation }) {
-		return errors.New("admitted storage init container enabled privilege escalation")
-	}
-	if boolPointerValue(desired, func(sc *corev1.SecurityContext) *bool { return sc.ReadOnlyRootFilesystem }) &&
-		!boolPointerValue(admitted, func(sc *corev1.SecurityContext) *bool { return sc.ReadOnlyRootFilesystem }) {
-		return errors.New("admitted storage init container dropped its read-only root filesystem")
-	}
-	if boolPointerValue(desired, func(sc *corev1.SecurityContext) *bool { return sc.RunAsNonRoot }) &&
-		!boolPointerValue(admitted, func(sc *corev1.SecurityContext) *bool { return sc.RunAsNonRoot }) {
-		return errors.New("admitted storage init container dropped its non-root requirement")
-	}
-	if capabilitiesAdded(admitted, desired) {
-		return errors.New("admitted storage init container added capabilities")
-	}
-	if capabilitiesDropped(admitted, desired) {
-		return errors.New("admitted storage init container removed capability drops")
-	}
-	return nil
-}
-
-func securityContextRunAsUser(sc *corev1.SecurityContext) *int64 {
-	if sc == nil {
-		return nil
-	}
-	return sc.RunAsUser
-}
-
-func securityContextRunAsGroup(sc *corev1.SecurityContext) *int64 {
-	if sc == nil {
-		return nil
-	}
-	return sc.RunAsGroup
-}
-
-func boolPointerValue(sc *corev1.SecurityContext, value func(*corev1.SecurityContext) *bool) bool {
-	if sc == nil {
-		return false
-	}
-	pointer := value(sc)
-	return pointer != nil && *pointer
-}
-
-func capabilitiesAdded(admitted, desired *corev1.SecurityContext) bool {
-	if admitted == nil || admitted.Capabilities == nil {
-		return false
-	}
-	allowed := map[corev1.Capability]bool{}
-	if desired != nil && desired.Capabilities != nil {
-		for _, capability := range desired.Capabilities.Add {
-			allowed[capability] = true
-		}
-	}
-	for _, capability := range admitted.Capabilities.Add {
-		if !allowed[capability] {
-			return true
-		}
-	}
-	return false
-}
-
-func capabilitiesDropped(admitted, desired *corev1.SecurityContext) bool {
-	if desired == nil || desired.Capabilities == nil || len(desired.Capabilities.Drop) == 0 {
-		return false
-	}
-	dropped := map[corev1.Capability]bool{}
-	if admitted != nil && admitted.Capabilities != nil {
-		for _, capability := range admitted.Capabilities.Drop {
-			dropped[capability] = true
-		}
-	}
-	for _, capability := range desired.Capabilities.Drop {
-		if !dropped[capability] {
-			return true
-		}
-	}
-	return false
 }
 
 func validateAdmittedContainer(container, desiredMain *corev1.Container, isMain bool) error {
@@ -602,16 +427,6 @@ func admittedContainerByName(containers []corev1.Container, name string) *corev1
 		}
 	}
 	return nil
-}
-
-func countContainersByName(containers []corev1.Container, name string) int {
-	count := 0
-	for index := range containers {
-		if containers[index].Name == name {
-			count++
-		}
-	}
-	return count
 }
 
 func countContainerPorts(values []corev1.ContainerPort, want corev1.ContainerPort) int {
