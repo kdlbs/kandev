@@ -1863,6 +1863,7 @@ func constructOfficeServices(
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
+	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -2827,6 +2828,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		ExecutorProfileID:    launch.ExecutorProfileID,
 		Priority:             launch.Priority,
 		CausingRunID:         launch.CausingRunID,
+		SessionPrepared:      launch.SessionPrepared,
 		Prompt:               launch.Prompt,
 		WorkflowStepID:       launch.WorkflowStepID,
 		PlanMode:             launch.PlanMode,

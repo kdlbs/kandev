@@ -409,6 +409,24 @@ func (s *Service) notifyCeilingDeferredLaunchReplayed(
 	}
 }
 
+func (s *Service) bindCeilingDeferredLaunchSession(
+	ctx context.Context, taskID, causingRunID, sessionID string,
+) error {
+	claim, ok := ctx.Value(ceilingDispatchClaimContextKey{}).(*ceilingDeferredLaunchClaim)
+	if !ok || claim == nil || claim.svc != s || !claim.held || claim.taskID != taskID || causingRunID == "" {
+		return nil
+	}
+	if recordedRunID := stringField(claim.deferral.Payload, ceilingPayloadCausingRunIDKey); recordedRunID != causingRunID {
+		return fmt.Errorf("ceiling replay causing run changed before session binding")
+	}
+	if s.ceilingDeferredLaunchSettler == nil {
+		return fmt.Errorf("ceiling replay session binding is unavailable")
+	}
+	return s.ceilingDeferredLaunchSettler.CeilingDeferredLaunchSessionPrepared(
+		ctx, taskID, causingRunID, sessionID,
+	)
+}
+
 // notifyCeilingDeferredLaunchDropped reports a terminal drop to the caller that
 // queued the launch. The caller's settlement must succeed before the deferred
 // record is cleared.
