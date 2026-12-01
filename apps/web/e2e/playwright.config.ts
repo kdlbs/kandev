@@ -59,6 +59,17 @@ export default defineConfig({
           },
         ]
       : []),
+    ...(process.env.KANDEV_E2E_SSO_OFFICIAL_PACKAGE === "1"
+      ? [
+          {
+            name: "sso-official-package",
+            testMatch: /auth\/sso-official-package\.spec\.ts$/,
+            retries: 0,
+            timeout: 180_000,
+            use: { ...devices["Desktop Chrome"] },
+          },
+        ]
+      : []),
     {
       // The office-routing-* specs call `backend.restart()` with
       // KANDEV_MOCK_PROVIDERS, which permanently mutates the backend's
@@ -81,7 +92,7 @@ export default defineConfig({
       testMatch: /auth\/.*\.spec\.ts/,
       // mobile-users-* specs under tests/auth/ run in the mobile-chrome
       // project (Pixel 5) instead of here.
-      testIgnore: /mobile-.*\.spec\.ts/,
+      testIgnore: [/mobile-.*\.spec\.ts/, /auth\/sso-official-package\.spec\.ts$/],
       use: { ...devices["Desktop Chrome"] },
     },
     {
