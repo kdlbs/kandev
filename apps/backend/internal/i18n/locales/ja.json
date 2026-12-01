@@ -1,4 +1,7 @@
 {
+  "sso.unavailable.title": "現在サインインできません",
+  "sso.unavailable.message": "Kandev はセッションを確認できませんでした。サインイン画面に戻って、もう一度お試しください。",
+  "sso.unavailable.back": "サインインに戻る",
   "share.brandTag": "共有タスク",
   "share.builtWith": "構築",
   "share.ctaTryKandev": "GitHub で kandev を試す",

@@ -168,6 +168,14 @@ func (s *Service) CookieNameForRequest(r *http.Request) string {
 	return httpcookie.ScopedName(r, httpcookie.DefaultSessionName)
 }
 
+// CanonicalLegacyCookieName selects the pre-adoption predecessor namespace.
+func (s *Service) CanonicalLegacyCookieName(authority string) string {
+	if name := strings.TrimSpace(s.cfg.Auth.CookieName); name != "" {
+		return name
+	}
+	return httpcookie.HTTPSScopedName(authority, httpcookie.DefaultSessionName)
+}
+
 // SessionTTL returns the sliding session lifetime.
 func (s *Service) SessionTTL() time.Duration {
 	hours := s.cfg.Auth.SessionTTLHours

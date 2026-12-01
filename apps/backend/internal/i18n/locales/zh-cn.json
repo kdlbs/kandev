@@ -1,4 +1,7 @@
 {
+  "sso.unavailable.title": "暂时无法登录",
+  "sso.unavailable.message": "Kandev 无法验证你的会话。请返回登录页面重试。",
+  "sso.unavailable.back": "返回登录",
   "share.brandTag": "分享的任务",
   "share.builtWith": "基于",
   "share.ctaTryKandev": "在 GitHub 上试用 kandev",

@@ -2,6 +2,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
 import "@/app/globals.css";
+import { SSO_OUTCOME_PATH } from "@/app/auth/sso-outcome";
 import { setOnUnauthorized } from "@/lib/api/client";
 import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 import { setBackendReloadDiagnosticReporter } from "@/lib/platform/backend-reload-coordinator";
@@ -32,7 +33,7 @@ setBackendReloadDiagnosticReporter((source) => {
   scheduleFrontendErrorReport({ source: "backend-reload", title: source });
 });
 
-const AUTH_ROUTE_PATHS = new Set(["/login", "/setup", "/invite"]);
+const AUTH_ROUTE_PATHS = new Set(["/login", "/setup", "/invite", SSO_OUTCOME_PATH]);
 
 /** Registers the 401 handler once: clear the auth slice and bounce to
  * /login, guarding against redirect loops when already on an auth page. */

@@ -1,4 +1,7 @@
 {
+  "sso.unavailable.title": "Início de sessão temporariamente indisponível",
+  "sso.unavailable.message": "O Kandev não conseguiu verificar a sua sessão. Volte ao início de sessão e tente novamente.",
+  "sso.unavailable.back": "Voltar ao início de sessão",
   "share.brandTag": "tarefa partilhada",
   "share.builtWith": "Criado com",
   "share.ctaTryKandev": "Experimente o kandev no GitHub",

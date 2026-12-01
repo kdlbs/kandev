@@ -85,6 +85,16 @@ A `503` does not carry `WWW-Authenticate`, does not clear the session cookie, an
 
 Requests whose session or PAT lookup remains unresolved after credential fallback receive `503` even on a public or deferred path, so an outage is not projected as an anonymous user or rewritten as a `401` downstream. A successfully verified fallback credential still authenticates the request. Credentialless health and readiness probes, and requests without a Kandev session or PAT, keep their existing behavior.
 
+The exception is an exact browser `GET` to
+`/api/v1/auth/sso/start/{plugin}/{provider}` or
+`/api/v1/auth/sso/callback/{plugin}/{provider}` on `auth.canonicalOrigin`
+(`KANDEV_AUTH_CANONICAL_ORIGIN`). These paths use read-only session
+verification without PAT fallback. During startup or a required-storage
+failure they show a localized, standalone `503` page with no redirect or
+cookie change. The setting must be an HTTPS origin without a path. Behind a
+reverse proxy, only configured trusted peers may supply the forwarded scheme
+and authority. Configuring an origin alone does not enable plugin sign-in.
+
 Operators can find failed verification reads in the backend log under the `auth.credential_lookup_failed` event. Its bounded fields identify the credential kind, lookup operation, and error category; raw tokens, cookies, hashes, database URLs, headers, and database error text are never logged.
 
 ## Endpoints that stay public

@@ -239,8 +239,9 @@ The tasks run in waves:
 ## Verification results
 
 Implementation authorized at `50417731a6ebca021061e93ad412eefea92adfa8`.
-Task 01 has a partial fail-closed relay cutover. No work-order gate has
-passed in full; Tasks 02 through 07 remain pending.
+Task 01 has a partial fail-closed relay cutover, canonical route storage
+failure handling, and a localized outcome screen.
+No work-order gate has passed in full; Tasks 02 through 07 remain pending.
 
 In the disposable `/dev/sdd` verification checkout, `make fmt` passed.
 `make typecheck test lint` first stopped in TypeScript at the default Node

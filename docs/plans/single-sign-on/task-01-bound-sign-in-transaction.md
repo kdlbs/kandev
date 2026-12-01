@@ -213,6 +213,14 @@ email auto-linking are removed without deleting stored identities. Production
 boot does not advertise any adapter.
 Ordinary browser-session lookup now checks tenant eligibility before touching
 the session, so tenant lookup failure leaves its activity and expiry intact.
+Canonical GET start and callback paths now share an HTTPS origin classifier
+and localized, no-cookie `503` page across bootstrap, required-store
+middleware, and read-only credential lookup without PAT fallback.
+Healthy canonical start requests are denied and obsolete callbacks reach the
+host-owned localized outcome page. Stale callbacks keep the signed-in session.
+The host has independently tested attempt reservation, overflow limiting,
+assertion and redirect validation, and a separate v2 identity schema. These
+pieces do not yet drive credential issuance or adapter dispatch.
 
 Verification:
 
@@ -222,14 +230,26 @@ Verification:
 - `go test -tags fts5 -run 'SSO|Boot' ./internal/backendapp -count=1`
   exited 0, including the production boot seal case.
 - The exact `TestSSOBrowserStorageUnavailable` JSON/JQ check above returned
-  `false` and exited 1: the required matrix is not implemented.
+  `true` with no skipped subtests. The storage modes use the production
+  middleware in a test router, not the full `buildHTTPServer` composition.
 - `pnpm install --frozen-lockfile` exited 0 in a disposable verification
   checkout on `/dev/sdd`.
-- `pnpm vitest run app/auth/login-page.test.tsx` exited 1: no test files
-  found. The desktop and phone SSO Playwright specs were not run because
-  they are not implemented.
+- `pnpm vitest run app/auth/login-page.test.tsx` failed at the expected
+  assertions before the outcome screen implementation, then passed all
+  four cases without skips.
+- `go test -race -p 6 -trimpath -tags fts5 ./internal/auth ./internal/auth/store
+  -run '^TestSSO(Attempt|Assertion|Initiate|Identity)' -count=1` exited 0
+  with a disposable PostgreSQL DSN; the SQLite and PostgreSQL identity
+  isolation cases both passed without skips.
+- The desktop `auth` and phone `mobile-chrome` Playwright commands each
+  passed one test without skips against a disposable HTTPS proxy and SQLite
+  instance. They verify the stale-callback redirect, cleaned URL and
+  unchanged signed-in credential, not an actual IdP success or dual-origin
+  session separation. Playwright's download endpoint refused connections;
+  the checks used Chromium headless shell 149.0.7827.0 from
+  `@sparticuz/chromium@149.0.0` in the verification checkout.
 
-Still required: canonical start/callback routing and read-only 503 handling;
-bound attempts and revision-scoped credential delivery; isolated v2 identity
-storage and dispatch; the fixture adapter and localized browser outcomes; and
-the exact browser and acceptance gates above.
+Still required: connecting the attempt state machine to durable browser
+ownership, revision-scoped credential delivery and the v2 identity/session
+transaction; adapter dispatch and its fixture; and the dual-origin success
+and protected boot acceptance coverage above.

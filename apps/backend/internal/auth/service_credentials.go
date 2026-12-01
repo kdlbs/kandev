@@ -104,6 +104,15 @@ func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, 
 // store read that failed returns an error wrapping
 // ErrCredentialLookupUnavailable and no identity.
 func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (authn.Identity, bool, error) {
+	return s.resolveSessionToken(ctx, token, ip, false)
+}
+
+// ReadSessionToken verifies a browser session without touching or deleting it.
+func (s *Service) ReadSessionToken(ctx context.Context, token string) (authn.Identity, bool, error) {
+	return s.resolveSessionToken(ctx, token, "", true)
+}
+
+func (s *Service) resolveSessionToken(ctx context.Context, token, ip string, readOnly bool) (authn.Identity, bool, error) {
 	if token == "" {
 		return authn.Identity{}, false, nil
 	}
@@ -116,7 +125,9 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 	}
 	now := time.Now().UTC()
 	if sess.ExpiresAt.Before(now) {
-		_ = s.store.DeleteSession(ctx, sess.ID, sess.UserID)
+		if !readOnly {
+			_ = s.store.DeleteSession(ctx, sess.ID, sess.UserID)
+		}
 		return authn.Identity{}, false, nil
 	}
 	user, err := s.activeUser(ctx, sess.UserID)
@@ -133,7 +144,7 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 	if !usable {
 		return authn.Identity{}, false, nil
 	}
-	if now.Sub(sess.LastSeenAt) > sessionTouchInterval {
+	if !readOnly && now.Sub(sess.LastSeenAt) > sessionTouchInterval {
 		refreshIP := ""
 		if ip != "" && ip != sess.IP {
 			refreshIP = ip

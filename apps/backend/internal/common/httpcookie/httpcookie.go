@@ -62,6 +62,15 @@ func PortSuffix(r *http.Request) string {
 	if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
 		host = firstValue(xfh)
 	}
+	return portSuffixForAuthority(host, defaultPortForRequest(r))
+}
+
+// HTTPSScopedName resolves a legacy cookie name from a canonical HTTPS authority.
+func HTTPSScopedName(authority, base string) string {
+	return base + portSuffixForAuthority(authority, 443)
+}
+
+func portSuffixForAuthority(host string, defaultPort int) string {
 	_, port, err := net.SplitHostPort(host)
 	if err != nil {
 		return ""
@@ -70,7 +79,7 @@ func PortSuffix(r *http.Request) string {
 	if err != nil || n < 1 || n > 65535 {
 		return ""
 	}
-	if n == defaultPortForRequest(r) {
+	if n == defaultPort {
 		return ""
 	}
 	return "_" + port

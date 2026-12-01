@@ -86,7 +86,7 @@ func TestPersistenceMiddlewareRemainsAvailableDuringManagedMaintenance(t *testin
 		}
 
 		router := gin.New()
-		router.Use(requiredPersistenceMiddleware(health))
+		router.Use(requiredPersistenceMiddleware(health, authhttpmw.SSOBrowserRoutes{}))
 		router.GET("/api/v1/tasks", func(c *gin.Context) { c.Status(http.StatusOK) })
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tasks", nil))
@@ -113,7 +113,7 @@ func TestRequiredPersistenceMiddlewareBlocksStatefulTrafficButAllowsDiagnostics(
 	}
 
 	router := gin.New()
-	router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil)))
+	router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil), authhttpmw.SSOBrowserRoutes{}))
 	router.GET("/api/v1/tasks", func(c *gin.Context) { c.Status(http.StatusOK) })
 	router.GET("/api/v1/system/diagnostics/persistence", func(c *gin.Context) { c.Status(http.StatusOK) })
 	router.GET("/health", func(c *gin.Context) { c.Status(http.StatusOK) })
@@ -169,7 +169,7 @@ func TestRequiredPersistenceMiddlewareRunsBeforeAuthentication(t *testing.T) {
 	router := gin.New()
 	// This middleware stands in for auth-enabled token resolution. If the
 	// persistence gate is registered after it, a failed DB lookup becomes 401.
-	router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil)))
+	router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil), authhttpmw.SSOBrowserRoutes{}))
 	router.Use(func(c *gin.Context) {
 		authResolved = true
 		c.AbortWithStatus(http.StatusUnauthorized)
@@ -234,7 +234,7 @@ func TestRequiredPersistenceMiddlewarePrecedesDatabaseBackedAuthentication(t *te
 	}
 
 	router := gin.New()
-	router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil)))
+	router.Use(requiredPersistenceMiddleware(requiredstores.NewHealth(tracker, nil, nil), authhttpmw.SSOBrowserRoutes{}))
 	router.Use(authhttpmw.Middleware(svc))
 	router.GET("/api/v1/tasks", func(c *gin.Context) { c.Status(http.StatusOK) })
 	rec := httptest.NewRecorder()

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/ports"
 	"github.com/kandev/kandev/internal/profiles"
 	"github.com/spf13/viper"
@@ -468,6 +469,9 @@ type AuthConfig struct {
 	JWTSecret     string `mapstructure:"jwtSecret"`
 	TokenDuration int    `mapstructure:"tokenDuration"` // in seconds
 
+	// CanonicalOrigin is the operator-configured HTTPS origin for browser SSO.
+	CanonicalOrigin string `mapstructure:"canonicalOrigin"`
+
 	// SessionTTLHours is the sliding lifetime of a browser session. A session
 	// is extended whenever it is used with less than TTL-24h remaining.
 	SessionTTLHours int `mapstructure:"sessionTTLHours"`
@@ -806,6 +810,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.tokenDuration", 3600)  // 1 hour
 	v.SetDefault("auth.sessionTTLHours", 720) // 30 days, sliding
 	v.SetDefault("auth.cookieName", "")
+	v.SetDefault("auth.canonicalOrigin", "")
 
 	// Office defaults
 	v.SetDefault("office.jwtSigningKey", "")
@@ -1048,6 +1053,11 @@ func validate(cfg *Config) error {
 
 	if err := cfg.GitHubCredentialBroker.validate(); err != nil {
 		errs = append(errs, err.Error())
+	}
+	if cfg.Auth.CanonicalOrigin != "" {
+		if _, err := httpmw.HTTPSOrigin(cfg.Auth.CanonicalOrigin); err != nil {
+			errs = append(errs, "auth.canonicalOrigin "+err.Error())
+		}
 	}
 
 	if len(errs) > 0 {

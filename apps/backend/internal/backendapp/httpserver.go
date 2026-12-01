@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/startup"
@@ -111,7 +112,16 @@ func writeBootstrapJSON(w http.ResponseWriter, status int, body map[string]any) 
 // returned *http.Server and *serverListeners are the same instances that
 // must flow unmodified into awaitShutdown, so shutdown needs no changes.
 func bindBootstrapListeners(cfg *config.Config, log *logger.Logger, version string, reporters ...*startup.Reporter) (*handlerSwitch, *http.Server, *serverListeners, error) {
-	handler := newHandlerSwitch(newBootstrapHandler(version, reporters...))
+	bootstrap := newBootstrapHandler(version, reporters...)
+	trusted, _ := resolveTrustedProxyEntries(cfg.Server.TrustedProxies)
+	routes := authhttpmw.NewSSOBrowserRoutes(cfg.Auth.CanonicalOrigin, trusted)
+	handler := newHandlerSwitch(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if routes.Match(r) {
+			authhttpmw.WriteSSOBrowserUnavailable(w, r)
+			return
+		}
+		bootstrap.ServeHTTP(w, r)
+	}))
 	server := &http.Server{
 		Handler:      handler,
 		ReadTimeout:  cfg.Server.ReadTimeoutDuration(),

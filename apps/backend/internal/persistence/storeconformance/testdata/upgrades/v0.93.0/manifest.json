@@ -464,6 +464,9 @@
     "coordinator"
   ],
   "known_missing_required_tables": {
+    "auth": [
+      "auth_sso_identities"
+    ],
     "task": [
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",

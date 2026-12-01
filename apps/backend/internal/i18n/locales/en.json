@@ -1,4 +1,7 @@
 {
+  "sso.unavailable.title": "Sign-in temporarily unavailable",
+  "sso.unavailable.message": "Kandev could not verify your session. Return to sign-in and try again.",
+  "sso.unavailable.back": "Back to sign-in",
   "share.brandTag": "shared task",
   "share.builtWith": "Built with",
   "share.ctaTryKandev": "Try kandev on GitHub",

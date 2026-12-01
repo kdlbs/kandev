@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
@@ -95,7 +95,7 @@ function SetupForm({
   );
 }
 
-export function SetupWizard() {
+export function SetupWizard({ feedback }: { feedback?: ReactNode }) {
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -135,6 +135,7 @@ export function SetupWizard() {
           <CardDescription>{t("auth:authenticationIsEnabledForThisDeployment")}</CardDescription>
         </CardHeader>
         <CardContent>
+          {feedback}
           <SetupForm
             email={email}
             setEmail={setEmail}

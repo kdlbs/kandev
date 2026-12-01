@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
@@ -40,7 +40,7 @@ function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
   );
 }
 
-export function LoginPage() {
+export function LoginPage({ feedback }: { feedback?: ReactNode }) {
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -77,6 +77,7 @@ export function LoginPage() {
           <CardDescription>{t("auth:signInToYourKandevAccount")}</CardDescription>
         </CardHeader>
         <CardContent>
+          {feedback}
           <form className="flex flex-col gap-3" onSubmit={(e) => void onSubmit(e)}>
             <div className="flex flex-col gap-1">
               <label htmlFor="login-email" className="text-xs text-muted-foreground">

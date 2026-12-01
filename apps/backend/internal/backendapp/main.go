@@ -3187,14 +3187,16 @@ func buildHTTPServer(
 	// Gate stateful requests before authentication can query the required
 	// stores. This preserves the actionable persistence_unavailable 503 when
 	// auth is enabled and the database is unhealthy.
-	router.Use(requiredPersistenceMiddleware(requiredHealth))
+	ssoRoutes := authhttpmw.NewSSOBrowserRoutes(cfg.Auth.CanonicalOrigin, trusted)
+	router.Use(requiredPersistenceMiddleware(requiredHealth, ssoRoutes))
 	// Opt-in authentication. In disabled mode it only injects the synthetic
 	// single-user identity (behavior unchanged).
-	router.Use(authhttpmw.Middleware(services.Auth))
+	router.Use(ssoRoutes.AuthenticateRequests(services.Auth))
 	// Per-user workspace ownership on the third-party integration route
 	// groups (jira/gitlab/github/...), which resolve a caller-supplied
 	// workspace_id with no gate of their own. No-op when auth is disabled.
 	router.Use(integrationWorkspaceScopeMiddleware(services.Auth, services.Task))
+	ssoRoutes.RegisterClosedRoutes(router)
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{

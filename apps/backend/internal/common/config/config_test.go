@@ -36,6 +36,29 @@ func TestGitHubCredentialBrokerConfigEnvironmentBinding(t *testing.T) {
 	}
 }
 
+func TestCanonicalSSOOriginConfiguration(t *testing.T) {
+	const key = "KANDEV_AUTH_CANONICAL_ORIGIN"
+	const origin = "https://kandev.example.test:8443"
+	home := t.TempDir()
+	t.Setenv(key, origin)
+	cfg, err := LoadWithPath(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.CanonicalOrigin != origin {
+		t.Fatalf("auth.canonicalOrigin = %q, want %q", cfg.Auth.CanonicalOrigin, origin)
+	}
+	for _, invalid := range []string{"http://kandev.example.test", origin + "/login", origin + "?", "https://kandev.example.test:0"} {
+		t.Run(invalid, func(t *testing.T) {
+			t.Setenv(key, invalid)
+			_, err := LoadWithPath(home)
+			if err == nil || !strings.Contains(err.Error(), "auth.canonicalOrigin") {
+				t.Fatalf("invalid canonical origin returned %v", err)
+			}
+		})
+	}
+}
+
 func TestWebTitlePrefixEnvironmentBinding(t *testing.T) {
 	t.Setenv("KANDEV_WEB_TITLE_PREFIX", "TEST")
 	cfg, err := LoadWithPath(t.TempDir())

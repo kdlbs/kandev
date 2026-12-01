@@ -27,6 +27,17 @@ func (s *Store) initSchema() error {
 			UNIQUE (user_id, provider),
 			UNIQUE (provider, subject)
 		)`, timestampType, timestampType),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_sso_identities (
+			id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL,
+			plugin_id TEXT NOT NULL,
+			provider_id TEXT NOT NULL,
+			issuer TEXT NOT NULL,
+			subject TEXT NOT NULL,
+			created_at %s NOT NULL,
+			UNIQUE (plugin_id, provider_id, subject),
+			UNIQUE (user_id, plugin_id, provider_id)
+		)`, timestampType),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_sessions (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
