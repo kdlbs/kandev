@@ -239,11 +239,19 @@ const canvasGuidanceSection = `CANVAS AUTHORING:
 Use these tools only when the user explicitly asks for a Kandev canvas: create_canvas_kandev, read_canvas_authoring_skill_kandev, and publish_canvas_kandev. Create it in Kandev before writing app files. Read the skill once, edit only in its returned source directory, then publish through MCP. Report publication status, including failures. Local files or a successful build do not publish a canvas.
 `
 
+// WithCanvasGuidance supplies the current attachment's instructions on its first prompt.
+func WithCanvasGuidance(prompt string) string {
+	if strings.Contains(prompt, canvasGuidanceSection) {
+		return prompt
+	}
+	return "<kandev-system>" + canvasGuidanceSection + "</kandev-system>\n\n" + prompt
+}
+
 const worktreeAdoptionSection = `WORKTREE ADOPTION:
 If you create a Git worktree, create it inside the task workspace, then call add_branch_to_task_kandev with worktree_path so Kandev tracks it. Or call add_branch_to_task_kandev without worktree_path and Kandev creates the worktree.
 `
 
-const richOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Table compares; StatusList checks; Callout notes. Use version=2,catalog_version=1,spec; discover schema/examples. Workspace-relative paths. Kandev owns layout/styling. Label series with units. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables.
+const richOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Table compares; StatusList checks; Callout notes. Use version=2,catalog_version=1,spec; discover schema. Workspace-relative paths. Kandev owns layout/styling. Label series with units. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables.
 `
 
 // stepCompleteSection is the description + instruction block for the

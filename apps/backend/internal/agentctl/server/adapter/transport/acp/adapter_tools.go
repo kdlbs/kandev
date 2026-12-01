@@ -256,6 +256,7 @@ func (a *Adapter) trackToolCallPayload(
 		a.trackCodexSubagentControlLocked(sessionID, toolCallID, payload)
 		a.trackCopilotSubagentCallLocked(sessionID, toolCallID, payload)
 		a.applyPendingCursorTaskMetaLocked(sessionID, toolCallID, payload)
+		a.trackAntigravityPermissionToolNameLocked(sessionID, call)
 		a.activeToolCalls[toolCallID] = payload
 		return payload, eventType, signal, toolCallID, "", false
 	}
@@ -780,6 +781,14 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	supplemental := toolCallUpdateSupplemental(tcu)
 	pluginPromptGeneration := promptGeneration
 	agentName, agentVersion := a.connectedAgentIdentity()
+	outputPath, outputPathValid := "", false
+	if a.backgroundWorkEnabled && status == toolStatusComplete &&
+		verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) {
+		outputPath, outputPathValid = claudeShellOutputPath(
+			normalizeFinalShellResult(tcu.RawOutput).stdout,
+			sessionID,
+		)
+	}
 
 	a.mu.Lock()
 	if a.isStaleClaudeNativeToolFrameLocked(sessionID) {
@@ -807,6 +816,16 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		return nil
 	}
 	monitorCommand := ""
+	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
+		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
+		(a.agentID == cursorAgentID || a.agentID == grokAgentID) {
+		if frame, ok := a.dialect.parseMCPToolCall(tcu.Meta, tcu.RawInput); ok {
+			promoted := streams.NewMCPTool(frame.name, frame.arguments)
+			promoted.Generic().Output = payload.Generic().Output
+			payload = promoted
+			a.activeToolCalls[emittedToolCallID] = promoted
+		}
+	}
 	canonicalMCPUpdate := payload != nil && payload.IsMCPTool() && payload.Generic() != nil
 	if payload != nil && !canonicalMCPUpdate && (tcu.RawInput != nil || len(tcu.Locations) > 0) {
 		a.normalizer.UpdatePayloadInput(payload, tcu.RawInput, supplemental)
@@ -838,6 +857,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		}
 	}
 	var earlyMonitorSettlement *claudeMonitorSettlement
+	var taskStopMonitorSettlement *claudeMonitorSettlement
 
 	// A terminal tool_call_update for an already-tracked Monitor (the agent
 	// proactively ended the watch). NormalizeToolResult would otherwise stomp
@@ -866,6 +886,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	// view rather than getting clobbered by the rawOutput string.
 	recognizedShellUpdate := false
 	var claudeTerminalObservation *streams.WorkloadRunObservation
+	claudeOutputFinishID := ""
 	if payload != nil && payload.Kind() == streams.ToolKindShellExec {
 		recognizedShellUpdate = a.normalizer.NormalizeShellToolUpdate(payload, tcu.Meta, convertedContents, tcu.RawOutput)
 		a.normalizer.confirmBackgroundLaunch(payload, tcu.RawOutput)
@@ -875,6 +896,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			background := payload.BackgroundWork()
 			payload.SetBackgroundWorkIdentity(background.Kind, toolCallID, background.Detached, background.Ended)
 		}
+		a.registerClaudeShellOutputLocked(sessionID, payload, outputPath, outputPathValid)
 		a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload)
 		if claudeBackgroundTerminalExit(
 			a.agentID, agentName, agentVersion, tcu.Meta, toolCallID, payload,
@@ -884,6 +906,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			claudeTerminalObservation = claudeBackgroundTerminalObservation(
 				payload, emittedToolCallID, time.Now().UTC(),
 			)
+			claudeOutputFinishID = background.WorkID
 		}
 	} else if tcu.RawOutput != nil && payload != nil && !isTrackedMonitor {
 		result := tcu.RawOutput
@@ -911,6 +934,9 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if shellExitCode != nil && payload != nil && payload.ShellExec() != nil {
 		if background := payload.BackgroundWork(); background != nil && background.Kind == streams.BackgroundWorkKindShell {
 			payload.SetBackgroundWorkIdentity(background.Kind, background.WorkID, background.Detached, true)
+			if verifiedClaudeTerminalBridge(a.agentID, agentName, agentVersion) {
+				claudeOutputFinishID = background.WorkID
+			}
 		}
 	}
 	if claudeTerminalObservation != nil {
@@ -918,6 +944,11 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		statusMissing = false
 	}
 	isTerminal := status == toolStatusComplete || status == toolStatusError || status == toolStatusCancelled
+	if (a.agentID == claudeAgentID || a.agentID == mockAgentID) && status == toolStatusComplete && isTaskStopMeta(tcu.Meta) {
+		if taskID, confirmed := recognizeTaskStopCompletedTaskID(tcu.Meta, tcu.RawOutput, tcu.RawInput, payload); confirmed {
+			taskStopMonitorSettlement = a.settleTrackedMonitorFromTaskStopLocked(sessionID, taskID)
+		}
+	}
 
 	// Subagent (Task) result metadata is split across meta (Claude) and
 	// rawOutput (OpenCode/Cursor); enrich the stored payload from both.
@@ -978,6 +1009,9 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	}
 
 	if isTerminal {
+		delete(a.antigravityPermissionToolNames, permissionToolNameKey{
+			sessionID: sessionID, toolCallID: toolCallID,
+		})
 		if payload == nil || !payload.IsActiveBackgroundWork() {
 			delete(a.activeToolCalls, emittedToolCallID)
 			a.forgetPromptHandoffToolLocked(emittedToolCallID)
@@ -991,7 +1025,11 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	}
 	emittedPayload := cloneSubagentPayload(payload)
 	a.mu.Unlock()
+	if claudeOutputFinishID != "" && a.claudeShellOutput != nil {
+		a.claudeShellOutput.finish(sessionID, claudeOutputFinishID)
+	}
 	earlyMonitorSettlement.sendBackgroundWork(a)
+	taskStopMonitorSettlement.send(a)
 	a.trackToolCallLineage(emittedToolCallID, parentToolCallID)
 
 	// ScheduleWakeup tracking: tool_call_update is where rawInput.prompt and
@@ -1048,6 +1086,32 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		ToolCallContents:  convertedContents,
 		BackgroundWork:    selectWorkloadObservation(claudeTerminalObservation, claudeMonitorObservation),
 	}
+}
+
+// registerClaudeShellOutputLocked registers a validated Claude output file and
+// advertises streaming for its verified detached shell workload.
+func (a *Adapter) registerClaudeShellOutputLocked(
+	sessionID string,
+	payload *streams.NormalizedPayload,
+	outputPath string,
+	outputPathValid bool,
+) bool {
+	if !outputPathValid || outputPath == "" || payload == nil || a.claudeShellOutput == nil ||
+		a.sessionID != sessionID || !payload.IsDetachedBackgroundLaunch() || !payload.IsVerifiedBackgroundWork() {
+		return false
+	}
+	background := payload.BackgroundWork()
+	if background == nil || background.WorkID == "" ||
+		!a.claudeShellOutput.follow(sessionID, background.WorkID, outputPath) {
+		return false
+	}
+	capabilities := streams.InspectionOnlyWorkloadCapabilities()
+	if background.Capabilities != nil {
+		capabilities = *background.Capabilities
+	}
+	capabilities.Output = "stream"
+	payload.SetBackgroundWorkCapabilities(capabilities)
+	return true
 }
 
 func (a *Adapter) enrichSubagentResultLocked(

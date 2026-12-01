@@ -223,6 +223,58 @@ func TestServiceTransferTaskRejectsForeignDestinationWithoutMutation(t *testing.
 	}
 }
 
+func TestServiceTransferTaskDoesNotRevealUnreachableExpectedSource(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	if err := repo.CreateWorkspace(context.Background(), &models.Workspace{
+		ID: "transfer-ws-hidden", Name: "Hidden source", OwnerID: "owner-1",
+	}); err != nil {
+		t.Fatalf("CreateWorkspace hidden source: %v", err)
+	}
+	for _, workspaceID := range []string{"transfer-ws-source", "transfer-ws-destination"} {
+		if err := repo.UpsertWorkspaceMember(context.Background(), &models.WorkspaceMember{
+			WorkspaceID: workspaceID, UserID: "member-1", Role: "collaborator", AddedBy: "owner-1",
+		}); err != nil {
+			t.Fatalf("UpsertWorkspaceMember %s: %v", workspaceID, err)
+		}
+	}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+	for _, sourceWorkspaceID := range []string{"transfer-ws-hidden", "transfer-ws-missing"} {
+		command := serviceTaskTransferCommand(task)
+		command.ExpectedSourceWorkspaceID = sourceWorkspaceID
+		command.IdempotencyKey = "service-transfer-source-" + sourceWorkspaceID
+		command.Actor.ID = "member-1"
+
+		if _, err := svc.TransferTask(ctx, command); !errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+			t.Fatalf("TransferTask with expected source %q = %v, want workspace not found", sourceWorkspaceID, err)
+		}
+	}
+}
+
+func TestServiceTaskTransferCompatibilityPinsAuthorizedSourceDuringRead(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	svc.tasks = &workspaceChangingTransferCompatibilityRepository{Repository: repo}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+
+	if _, err := svc.TaskTransferCompatibleSteps(ctx, task.ID, "transfer-ws-destination"); !errors.Is(err, repoerrors.ErrTaskNotFound) {
+		t.Fatalf("TaskTransferCompatibleSteps after source changed = %v, want task not found", err)
+	}
+}
+
+type workspaceChangingTransferCompatibilityRepository struct {
+	*sqliterepo.Repository
+}
+
+func (r *workspaceChangingTransferCompatibilityRepository) TaskTransferCompatibleSteps(
+	ctx context.Context, taskID, sourceWorkspaceID, destinationWorkspaceID string,
+) (map[string][]string, error) {
+	if _, err := r.DB().ExecContext(ctx, `UPDATE tasks SET workspace_id = ? WHERE id = ?`, destinationWorkspaceID, taskID); err != nil {
+		return nil, err
+	}
+	return r.Repository.TaskTransferCompatibleSteps(ctx, taskID, sourceWorkspaceID, destinationWorkspaceID)
+}
+
 func TestServiceTransferTaskReplayRequiresCurrentDestinationAccess(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	task := seedServiceTaskTransfer(t, repo, "owner-1")
@@ -241,6 +293,207 @@ func TestServiceTransferTaskReplayRequiresCurrentDestinationAccess(t *testing.T)
 	if _, found, err := svc.ResolveTaskTransferReplayActor(ctx, command); err == nil || found {
 		t.Fatalf("ResolveTaskTransferReplayActor found=%v err=%v, want denied", found, err)
 	}
+}
+
+func TestServiceTransferTaskReplayKeepsCurrentAccessPrecedence(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	for _, workspaceID := range []string{"transfer-ws-source", "transfer-ws-destination"} {
+		if err := repo.UpsertWorkspaceMember(context.Background(), &models.WorkspaceMember{
+			WorkspaceID: workspaceID, UserID: "member-1", Role: "collaborator", AddedBy: "owner-1",
+		}); err != nil {
+			t.Fatalf("UpsertWorkspaceMember %s: %v", workspaceID, err)
+		}
+	}
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+	command := serviceTaskTransferCommand(task)
+	command.Actor.ID = "member-1"
+	receipt, err := svc.TransferTask(ctx, command)
+	if err != nil {
+		t.Fatalf("TransferTask: %v", err)
+	}
+	if _, err := repo.DB().Exec(`DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?`,
+		"transfer-ws-source", "member-1"); err != nil {
+		t.Fatalf("revoke source workspace access: %v", err)
+	}
+
+	replayed, err := svc.TransferTask(ctx, command)
+	if err != nil || !replayed.IdempotentReplay || replayed.OperationID != receipt.OperationID {
+		t.Fatalf("TransferTask replay = %+v, %v; want exact replay with current destination access", replayed, err)
+	}
+}
+
+func TestServiceTransferTaskDurableRejectionWritesOneAuditRowPerAttempt(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+	if _, err := repo.DB().Exec(`UPDATE workflow_steps SET prompt = ? WHERE id = ?`,
+		"different instructions", "transfer-step-destination"); err != nil {
+		t.Fatalf("make destination incompatible: %v", err)
+	}
+	command := serviceTaskTransferCommand(task)
+	command.DurableRejection = true
+
+	if _, err := svc.TransferTask(ctx, command); err == nil {
+		t.Fatal("first durable attempt committed an incompatible transfer")
+	}
+	if got := serviceTransferAuditRows(t, repo, command.IdempotencyKey); got != 1 {
+		t.Fatalf("audit rows after rejection = %d, want 1", got)
+	}
+
+	if _, err := svc.TransferTask(ctx, command); !errors.Is(err, repoerrors.ErrTaskTransferConflict) {
+		t.Fatalf("barrier retry error = %v, want task transfer conflict", err)
+	}
+	if got := serviceTransferAuditRows(t, repo, command.IdempotencyKey); got != 2 {
+		t.Fatalf("audit rows after barrier retry = %d, want 2", got)
+	}
+}
+
+func TestServiceTransferTaskDurableBoundaryAuditKeepsInterruptionsRetryable(t *testing.T) {
+	t.Run("cancelled attempt leaves the key retryable", func(t *testing.T) {
+		svc, _, repo := createTestService(t)
+		task := seedServiceTaskTransfer(t, repo, "owner-1")
+		ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+		command := serviceTaskTransferCommand(task)
+		command.DurableRejection = true
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+
+		if _, err := svc.TransferTask(cancelled, command); !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled TransferTask error = %v, want context canceled", err)
+		}
+		if got := serviceTransferAuditResults(t, repo, command.IdempotencyKey); got != "conflict" {
+			t.Fatalf("audit results after cancellation = %q, want one conflict", got)
+		}
+		receipt, err := svc.TransferTask(ctx, command)
+		if err != nil {
+			t.Fatalf("same-key retry after cancellation: %v", err)
+		}
+		if receipt.DestinationWorkspaceID != "transfer-ws-destination" {
+			t.Fatalf("retry receipt = %+v", receipt)
+		}
+	})
+	t.Run("authorization denial stays a terminal barrier", func(t *testing.T) {
+		svc, _, repo := createTestService(t)
+		task := seedServiceTaskTransfer(t, repo, "owner-2")
+		ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+		command := serviceTaskTransferCommand(task)
+		command.DurableRejection = true
+
+		if _, err := svc.TransferTask(ctx, command); !errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+			t.Fatalf("TransferTask error = %v, want workspace not found", err)
+		}
+		if got := serviceTransferAuditResults(t, repo, command.IdempotencyKey); got != "denied" {
+			t.Fatalf("audit results after denial = %q, want one denied", got)
+		}
+	})
+}
+
+// failingUnitReach fails exactly the failOn-th inherited-role lookup and grants
+// no unit role otherwise, so workspace membership alone decides access.
+type failingUnitReach struct{ calls, failOn int }
+
+func (r *failingUnitReach) InheritedRole(context.Context, string, string) (string, error) {
+	r.calls++
+	if r.calls == r.failOn {
+		return "", errors.New("unit reach unavailable")
+	}
+	return "", nil
+}
+
+func (r *failingUnitReach) InheritedRolesByUnit(context.Context, string, []string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+func (r *failingUnitReach) UnitReaders(context.Context, string) ([]string, error) { return nil, nil }
+
+// Each case fails one access lookup in a different boundary check; the check is
+// identified by the fail-closed not-found sentinel it returns.
+func TestServiceTransferTaskDurableAccessLookupFailureStaysRetryable(t *testing.T) {
+	for _, tt := range []struct {
+		name             string
+		breakMembership  bool
+		failUnitLookupOn int
+		want             error
+	}{
+		{name: "membership lookup in task check", breakMembership: true, want: repoerrors.ErrTaskNotFound},
+		{name: "unit reach in task check", failUnitLookupOn: 1, want: repoerrors.ErrTaskNotFound},
+		{name: "unit reach in destination workspace check", failUnitLookupOn: 2, want: repoerrors.ErrWorkspaceNotFound},
+		{name: "unit reach in destination workflow check", failUnitLookupOn: 3, want: repoerrors.ErrWorkflowNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _, repo := createTestService(t)
+			task := seedServiceTaskTransfer(t, repo, "owner-1")
+			for _, workspaceID := range []string{"transfer-ws-source", "transfer-ws-destination"} {
+				if err := repo.UpsertWorkspaceMember(context.Background(), &models.WorkspaceMember{
+					WorkspaceID: workspaceID, UserID: "member-1", Role: "collaborator", AddedBy: "owner-1",
+				}); err != nil {
+					t.Fatalf("UpsertWorkspaceMember: %v", err)
+				}
+			}
+			if tt.failUnitLookupOn > 0 {
+				if _, err := repo.DB().Exec(`UPDATE workspaces SET unit_id = 'transfer-unit'`); err != nil {
+					t.Fatalf("place workspaces in a unit: %v", err)
+				}
+				svc.SetUnitReach(&failingUnitReach{failOn: tt.failUnitLookupOn})
+			}
+			setMembershipLookup := func(available bool) {
+				from, to := "workspace_members_unavailable", "workspace_members"
+				if !available {
+					from, to = to, from
+				}
+				if _, err := repo.DB().Exec(`ALTER TABLE ` + from + ` RENAME TO ` + to); err != nil {
+					t.Fatalf("toggle membership lookup: %v", err)
+				}
+			}
+			ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "member-1", Role: authn.RoleMember})
+			command := serviceTaskTransferCommand(task)
+			command.Actor.ID = "member-1"
+			command.DurableRejection = true
+
+			if tt.breakMembership {
+				setMembershipLookup(false)
+			}
+			if _, err := svc.TransferTask(ctx, command); !errors.Is(err, tt.want) {
+				t.Fatalf("TransferTask error = %v, want fail-closed %v", err, tt.want)
+			}
+			if got := serviceTransferAuditResults(t, repo, command.IdempotencyKey); got != "conflict" {
+				t.Fatalf("audit results after access lookup failure = %q, want one conflict", got)
+			}
+			if tt.breakMembership {
+				setMembershipLookup(true)
+			}
+			receipt, err := svc.TransferTask(ctx, command)
+			if err != nil {
+				t.Fatalf("same-key retry after access lookup recovered: %v", err)
+			}
+			if receipt.DestinationWorkspaceID != "transfer-ws-destination" {
+				t.Fatalf("retry receipt = %+v", receipt)
+			}
+		})
+	}
+}
+
+func serviceTransferAuditResults(t *testing.T, repo *sqliterepo.Repository, key string) string {
+	t.Helper()
+	var results string
+	if err := repo.DB().QueryRow(
+		`SELECT COALESCE(GROUP_CONCAT(result), '') FROM task_transfer_audit WHERE idempotency_key = ?`, key,
+	).Scan(&results); err != nil {
+		t.Fatalf("read audit results: %v", err)
+	}
+	return results
+}
+
+func serviceTransferAuditRows(t *testing.T, repo *sqliterepo.Repository, key string) int {
+	t.Helper()
+	var count int
+	if err := repo.DB().QueryRow(
+		`SELECT COUNT(*) FROM task_transfer_audit WHERE idempotency_key = ?`, key,
+	).Scan(&count); err != nil {
+		t.Fatalf("count audit rows: %v", err)
+	}
+	return count
 }
 
 func seedServiceTaskTransfer(t *testing.T, repo *sqliterepo.Repository, destinationOwner string) *models.Task {

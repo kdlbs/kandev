@@ -28,6 +28,18 @@ Stable releases create a mechanical version commit and must continue after that 
 - **AC-RELEASE-RELEASE-PR-QUEUE-BYPASS-001.7:** The workflow creates the signed tag only after GitHub reports that the pull request merged.
 - **AC-RELEASE-RELEASE-PR-QUEUE-BYPASS-001.8:** The signed tag targets the reported release merge commit, even when another commit reaches `main` immediately afterward.
 
+### REQ-RELEASE-RELEASE-PR-QUEUE-BYPASS-002: Recovery from a transient merge error
+
+**Intent:** Continue a normal Stable release in the same run when GitHub returns a transient error during the release PR merge.
+
+#### Acceptance criteria
+
+- **AC-RELEASE-RELEASE-PR-QUEUE-BYPASS-002.1:** After a transient merge error, the workflow shall read the release PR state. It shall retry only while the PR remains open at the expected head and targets `main`. It shall make at most three merge attempts with a delay between attempts.
+- **AC-RELEASE-RELEASE-PR-QUEUE-BYPASS-002.2:** If GitHub reports that the expected PR head already merged into `main`, the workflow shall proceed to verify the reported merge commit before signing.
+- **AC-RELEASE-RELEASE-PR-QUEUE-BYPASS-002.3:** A permanent error, changed PR head or target, closed PR, or unreadable PR state shall stop the workflow before tag creation. If the PR still reports `OPEN` after the third merge attempt fails, the workflow shall stop. Each failure shall identify the release PR and why the workflow stopped.
+
+The [merge recovery design](../system-design/release-pr-queue-bypass.md) covers recovery during the original workflow run.
+
 ## Migrated source detail
 
 ## Why

@@ -303,5 +303,6 @@
   "cloneSourceMissing": "O espaço de trabalho de origem já não está disponível.",
   "cloneConfigurationUnsupported": "Este espaço de trabalho tem definições geridas, predefinições indisponíveis ou referências em fluxos de trabalho que não podem ser clonadas.",
   "cloneFailed": "Não foi possível clonar o espaço de trabalho. Tente novamente.",
-  "workspaceActionsNamed": "Ações de {{name}}"
+  "workspaceActionsNamed": "Ações de {{name}}",
+  "sharedSecretScope": "Partilhado"
 }

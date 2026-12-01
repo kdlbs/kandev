@@ -140,15 +140,16 @@ const (
 	ActionSessionRouteAction              = "session.route_action"
 
 	// Agent actions
-	ActionAgentList   = "agent.list"
-	ActionAgentLaunch = "agent.launch"
-	ActionAgentStatus = "agent.status"
-	ActionAgentLogs   = "agent.logs"
-	ActionAgentStop   = "agent.stop"
-	ActionAgentPrompt = "agent.prompt"
-	ActionAgentCancel = "agent.cancel"
-	ActionTaskSession = "task.session"
-	ActionAgentTypes  = "agent.types"
+	ActionAgentList       = "agent.list"
+	ActionAgentLaunch     = "agent.launch"
+	ActionAgentStatus     = "agent.status"
+	ActionAgentLogs       = "agent.logs"
+	ActionAgentStop       = "agent.stop"
+	ActionAgentPrompt     = "agent.prompt"
+	ActionAgentCancel     = "agent.cancel"
+	ActionAgentCancelTurn = "agent.cancel_turn"
+	ActionTaskSession     = "task.session"
+	ActionAgentTypes      = "agent.types"
 
 	// Agent passthrough actions
 	ActionAgentStdin  = "agent.stdin"  // Send input to agent process stdin (passthrough mode)
@@ -294,6 +295,7 @@ const (
 	ActionSessionModelSelectionWarning  = "session.model_selection_warning"
 	ActionSessionLaunchWarning          = "session.launch.warning"
 	ActionSessionMCPStatusUpdated       = "session.mcp_status_updated"
+	ActionSessionCopilotManagedPlugins  = "session.copilot_managed_plugins_warning"
 	ActionSessionInfoUpdated            = "session.info_updated"
 	ActionSessionPromptSuggestion       = "session.prompt_suggestion"
 	ActionSessionSetMode                = "session.set_mode"
@@ -519,6 +521,7 @@ const (
 	ActionMCPDeleteWalkthrough                     = "mcp.delete_walkthrough"
 	ActionMCPPublishReviewFindings                 = "mcp.publish_review_findings"
 	ActionMCPClarificationTimeout                  = "mcp.clarification_timeout"
+	ActionMCPCancelNativeClarification             = "mcp.cancel_native_clarification"
 	ActionMCPSetTaskTitle                          = "mcp.set_task_title"
 	ActionMCPGetDiagnosticBundle                   = "mcp.get_diagnostic_bundle"
 	// Office task handoffs (cross-task context).
@@ -727,11 +730,16 @@ const (
 	ActionAutomationTriggerUpdate       = "automation.trigger.update"
 	ActionAutomationTriggerDelete       = "automation.trigger.delete"
 	ActionAutomationTriggerTypes        = "automation.trigger_types"
+	ActionAutomationCredentialGrant     = "automation.credential.grant_workspace"
+	ActionAutomationCredentialRevoke    = "automation.credential.revoke_workspace"
 	ActionAutomationPluginToolOptions   = "automation.plugin_tool_options"
 	ActionAutomationWebhookRevealSecret = "automation.webhook.reveal_secret"
 	ActionAutomationRunDelete           = "automation.run.delete"
 	ActionAutomationRunStop             = "automation.run.stop"
 	ActionAutomationRunsDeleteAll       = "automation.runs.delete_all"
+	// ActionAutomationRunCreated is a workspace-scoped notification that a run
+	// was recorded, so open run pages refresh.
+	ActionAutomationRunCreated = "automation.run.created"
 )
 
 // Error codes

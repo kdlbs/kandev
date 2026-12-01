@@ -1538,6 +1538,7 @@ func (s *Service) validateRepositorySecretBindings(
 	if !ok {
 		return nil, fmt.Errorf("%w: secret binding validation is unavailable", ErrInvalidRepositorySettings)
 	}
+	bindingStore, _ := s.secretStore.(secrets.WorkspaceSecretBindingStore)
 	seen := make(map[string]struct{}, len(inputs))
 	bindings := make([]models.RepositorySecretBinding, 0, len(inputs))
 	for _, input := range inputs {
@@ -1554,7 +1555,13 @@ func (s *Service) validateRepositorySecretBindings(
 		if secretID == "" {
 			return nil, fmt.Errorf("%w: secret binding reference is required", ErrInvalidRepositorySettings)
 		}
-		if _, err := catalog.GetForWorkspace(ctx, secretID, workspaceID); err != nil {
+		var lookupErr error
+		if bindingStore != nil {
+			_, lookupErr = bindingStore.GetBindableForWorkspace(ctx, secretID, workspaceID)
+		} else {
+			_, lookupErr = catalog.GetForWorkspace(ctx, secretID, workspaceID)
+		}
+		if lookupErr != nil {
 			return nil, fmt.Errorf("%w: secret binding reference is not available", ErrInvalidRepositorySettings)
 		}
 		bindings = append(bindings, models.RepositorySecretBinding{Key: key, SecretID: secretID})

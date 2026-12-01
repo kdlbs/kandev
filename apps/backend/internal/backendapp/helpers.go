@@ -519,7 +519,7 @@ func appendSessionStateMessageWithCancellation(
 		payload["review_status"] = string(session.ReviewStatus)
 	}
 	if session.Metadata != nil {
-		payload["session_metadata"] = session.Metadata
+		payload["session_metadata"] = models.PublicSessionMetadata(session.Metadata)
 	}
 	if session.TaskEnvironmentID != "" {
 		payload["task_environment_id"] = session.TaskEnvironmentID
@@ -2141,6 +2141,7 @@ func registerSecondaryRoutes(
 			p.services.Plugins.SetHumanInteractionResponseAuthorizer(func(ctx context.Context, workspaceID string) error {
 				return p.services.Task.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeSessionControl)
 			})
+			p.services.Plugins.SetLinkedUserResolver(pluginLinkedUserResolver(p.authSvc, p.services.User))
 		}
 		plugins.RegisterRoutes(
 			p.router,
