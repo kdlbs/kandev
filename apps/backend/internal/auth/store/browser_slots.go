@@ -29,17 +29,23 @@ type BrowserSlot struct {
 // bounded account or policy transaction; keep adapter I/O outside it.
 func (s *Store) CommitBrowserCredential(
 	ctx context.Context, ownerID string, expectedRevision int64, presentedHash string,
-	session Session, slotName string, now time.Time, apply func(context.Context, *sqlx.Tx) error,
+	session *Session, slotName string, clock func() time.Time, apply func(context.Context, *sqlx.Tx) error,
 ) (BrowserSlot, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return BrowserSlot{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := LockAuthMutation(ctx, tx); err != nil {
+		return BrowserSlot{}, err
+	}
 	owner, err := lockBrowserOwner(ctx, tx, ownerID)
 	if err != nil {
 		return BrowserSlot{}, err
 	}
+	now := clock().UTC()
+	ttl := session.ExpiresAt.Sub(session.CreatedAt)
+	session.CreatedAt, session.LastSeenAt, session.ExpiresAt = now, now, now.Add(ttl)
 	if owner.Revoked || !session.ExpiresAt.After(now) || owner.LeaseUntil.Before(session.ExpiresAt) {
 		return BrowserSlot{}, ErrBrowserLeaseRequired
 	}
@@ -53,15 +59,15 @@ func (s *Store) CommitBrowserCredential(
 	if used >= browserSlotLimit {
 		return BrowserSlot{}, ErrBrowserSlotLimit
 	}
+	if err := consumeBrowserPredecessor(ctx, tx, owner, presentedHash, now); err != nil {
+		return BrowserSlot{}, err
+	}
 	if apply != nil {
 		if err := apply(ctx, tx); err != nil {
 			return BrowserSlot{}, err
 		}
 	}
-	if err := consumeBrowserPredecessor(ctx, tx, owner, presentedHash, now); err != nil {
-		return BrowserSlot{}, err
-	}
-	return commitBrowserSuccessor(ctx, tx, ownerID, owner.Revision+1, &session, slotName)
+	return commitBrowserSuccessor(ctx, tx, ownerID, owner.Revision+1, session, slotName)
 }
 
 func consumeBrowserPredecessor(ctx context.Context, tx *sqlx.Tx, owner BrowserOwner, hash string, now time.Time) error {

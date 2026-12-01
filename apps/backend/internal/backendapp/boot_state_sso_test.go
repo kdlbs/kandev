@@ -88,7 +88,7 @@ runtime:
 	catalog := installedSSODeclarations(pluginsService)
 	require.Len(t, catalog, 1)
 	require.Equal(t, "oidc", catalog[0].ProviderID)
-	require.Equal(t, installed.PackageSHA256, catalog[0].Revision)
+	require.Equal(t, installed.AgentToolPolicyVersion, catalog[0].Revision)
 	if providers := pluginsService.SSOProviders(); len(providers) != 1 || providers[0].Key != "auth-adapter/oidc" {
 		t.Fatalf("active adapter declarations: %+v", providers)
 	}

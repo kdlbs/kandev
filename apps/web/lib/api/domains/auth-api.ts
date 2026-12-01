@@ -1,5 +1,5 @@
 import { fetchJson, type ApiRequestOptions } from "../client";
-import type { AuthMode, AuthUser } from "@/lib/state/slices/auth/types";
+import type { AuthMode, AuthUser, SsoProvider } from "@/lib/state/slices/auth/types";
 
 export type { AuthMode, AuthUser };
 
@@ -105,6 +105,38 @@ export function changePassword(
   options?: ApiRequestOptions,
 ): Promise<void> {
   return patch("/password", body, options);
+}
+
+export type LinkedSignInIdentity = {
+  id: string;
+  plugin_id: string;
+  provider_id: string;
+  linked_at: string;
+};
+
+export type SignInMethods = {
+  password_set: boolean;
+  identities: LinkedSignInIdentity[];
+  offers?: SsoProvider[];
+};
+
+export function listSignInMethods(options?: ApiRequestOptions): Promise<SignInMethods> {
+  return fetchJson<SignInMethods>(`${AUTH_BASE}/identities`, options);
+}
+
+export function connectSignInIdentity(
+  pluginId: string,
+  providerId: string,
+): Promise<{ url: string }> {
+  return post("/identities/links", { pluginId, providerId });
+}
+
+export function disconnectSignInIdentity(id: string): Promise<void> {
+  return del(`/identities/${encodeURIComponent(id)}`);
+}
+
+export function setInitialPassword(password: string): Promise<void> {
+  return post("/password/initial", { password });
 }
 
 // --- sessions ---

@@ -64,6 +64,15 @@ func OpenSQLite(dbPath string) (*sql.DB, error) {
 	if err := ensureSQLiteFile(normalizedPath); err != nil {
 		return nil, fmt.Errorf("failed to create database file: %w", err)
 	}
+	return openSQLiteWriter(normalizedPath, "rwc")
+}
+
+// OpenExistingSQLite opens a writer without creating a database file.
+func OpenExistingSQLite(dbPath string) (*sql.DB, error) {
+	return openSQLiteWriter(normalizeSQLitePath(dbPath), "rw")
+}
+
+func openSQLiteWriter(normalizedPath, mode string) (*sql.DB, error) {
 
 	// Writer DSN settings:
 	// - foreign_keys=on: enforce FK constraints consistently.
@@ -76,9 +85,8 @@ func OpenSQLite(dbPath string) (*sql.DB, error) {
 	// - txlock=immediate: acquire the writer before transaction predicate reads.
 	// journal_size_limit has no DSN parameter; applyWriterPragmas sets it.
 	dsn := fmt.Sprintf(
-		"file:%s?_foreign_keys=on&_mode=rwc&_busy_timeout=%d&_journal_mode=WAL&_synchronous=NORMAL&_cache=shared&_txlock=immediate",
-		normalizedPath,
-		int(defaultBusyTimeout/time.Millisecond),
+		"file:%s?_foreign_keys=on&mode=%s&_busy_timeout=%d&_journal_mode=WAL&_synchronous=NORMAL&_cache=shared&_txlock=immediate",
+		normalizedPath, mode, int(defaultBusyTimeout/time.Millisecond),
 	)
 	db, err := sql.Open(sqliteWriterDriverName, dsn)
 	if err != nil {

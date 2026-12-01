@@ -23,8 +23,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
+	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/auth"
-	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	authstore "github.com/kandev/kandev/internal/auth/store"
@@ -34,17 +34,21 @@ import (
 	"github.com/kandev/kandev/internal/plugins/marketplace"
 	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	pluginstore "github.com/kandev/kandev/internal/plugins/store"
+	usermodels "github.com/kandev/kandev/internal/user/models"
 	"github.com/kandev/kandev/internal/webapp"
 )
 
 const fixtureProviderKey = "fixture/oidc"
 
 type ssoFixtureSite struct {
-	Origin        string `json:"origin"`
-	Email         string `json:"email"`
-	PackageDigest string `json:"packageDigest,omitempty"`
-	SourceID      string `json:"sourceId,omitempty"`
-	SourceURL     string `json:"sourceUrl,omitempty"`
+	Origin         string `json:"origin"`
+	Email          string `json:"email"`
+	PackageDigest  string `json:"packageDigest,omitempty"`
+	SourceID       string `json:"sourceId,omitempty"`
+	SourceURL      string `json:"sourceUrl,omitempty"`
+	StagingOrigin  string `json:"stagingOrigin,omitempty"`
+	ApprovedPlugin string `json:"approvedPlugin,omitempty"`
+	OtherPlugin    string `json:"otherPlugin,omitempty"`
 }
 
 // This exact-name Go test is the disposable Playwright host. It cannot be
@@ -61,6 +65,8 @@ func TestSSODisposableBrowserFixture(t *testing.T) {
 		sites = []ssoFixtureSite{startSSOSettingsFixture(t, assets)}
 	case "native":
 		sites = []ssoFixtureSite{startSSONativeSettingsFixture(t, assets)}
+	case "setup":
+		sites = []ssoFixtureSite{startSSOSetupBrowserFixture(t, assets)}
 	default:
 		sites = startSSOFlowFixtures(t, assets)
 	}
@@ -163,21 +169,63 @@ func startSSOBrowserFixture(t *testing.T, assets fs.FS, issuer, label string) ss
 	delivery, err := auth.NewBrowserDelivery(f.svc, key, origin)
 	require.NoError(t, err)
 	routes := authhttpmw.NewSSOBrowserRoutes(origin, nil)
-	adapter := &ssoE2EAdapter{svc: f.svc, issuer: issuer, subject: label, email: email, attempts: map[string]string{}}
+	adapter := seedE2ESSOAdapter(t, f, issuer, label, email)
 	flow := auth.NewSSOFlow(delivery, adapter)
+	availability := agentctlclient.NewAvailability(nil, testLogger(t))
+	availability.MarkAvailable()
 	p := routeParams{
-		router: router, authSvc: f.svc, browserBoot: &protectedBrowserBoot{routes: routes, delivery: delivery},
+		router: router, authSvc: f.svc, browserBoot: &protectedBrowserBoot{routes: routes, delivery: delivery, flow: flow},
 		features: config.FeaturesConfig{Auth: true}, log: testLogger(t),
+		agentRuntimeAvailability: availability,
 	}
-	router.Use(corsMiddleware(), func(c *gin.Context) {
-		if admission, err := delivery.AdmitNavigation(c.Request); err == nil && admission.Identity.SessionID != "" {
-			authn.SetOnGin(c, admission.Identity)
-		}
-	})
+	p.browserBoot.offers = func(ctx context.Context) []auth.SSOProvider { return adapter.offers(ctx, nil) }
+	p.browserBoot.linkOffers = func(ctx context.Context, org string) []auth.SSOProvider { return adapter.offers(ctx, &org) }
+	p.browserBoot.adapterActive = func(key authstore.SSOProviderKey, revision string) bool {
+		return key.PluginID+"/"+key.ProviderID == fixtureProviderKey && revision == policyFixtureRevision
+	}
+	router.Use(corsMiddleware(), routes.AuthenticateRequests(f.svc, delivery))
 	routes.RegisterRoutes(router, flow)
 	p.browserBoot.register(p)
-	authhttpapi.RegisterRoutes(router, f.svc, nil, p.log)
-	router.POST("/__sso_fixture/expire-current", func(c *gin.Context) {
+	router.GET("/api/v1/_test/sso/dispatches", func(c *gin.Context) {
+		adapter.mu.Lock()
+		count := adapter.dispatches
+		adapter.mu.Unlock()
+		c.JSON(http.StatusOK, gin.H{"count": count})
+	})
+	authhttpapi.RegisterRoutes(router, f.svc, nil, p.log, p.browserBoot.credentialTransport())
+	router.GET("/api/v1/_test/sso/current", func(c *gin.Context) {
+		var current struct {
+			SessionID string `db:"session_id" json:"sessionId"`
+			Slot      string `db:"name" json:"slot"`
+			Revision  int64  `db:"revision" json:"revision"`
+		}
+		err := f.conn.GetContext(c.Request.Context(), &current, `SELECT owner.session_id, slot.name, owner.revision
+			FROM auth_browser_owners AS owner JOIN auth_browser_slots AS slot ON slot.session_id = owner.session_id
+			JOIN auth_sessions AS sess ON sess.id = owner.session_id AND sess.token_sha256 = slot.token_sha256`)
+		if err != nil {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		c.JSON(http.StatusOK, current)
+	})
+	router.POST("/api/v1/_test/sso/revoke-current", func(c *gin.Context) {
+		var current struct {
+			ID     string `db:"id"`
+			UserID string `db:"user_id"`
+		}
+		ctx := c.Request.Context()
+		if err := f.conn.GetContext(ctx, &current, `SELECT sess.id, sess.user_id FROM auth_sessions AS sess
+			JOIN auth_browser_owners AS owner ON owner.session_id = sess.id`); err != nil {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		if err := f.svc.Logout(ctx, current.ID, current.UserID); err != nil {
+			c.AbortWithStatus(http.StatusInternalServerError)
+			return
+		}
+		c.Status(http.StatusNoContent)
+	})
+	router.POST("/api/v1/_test/sso/expire-current", func(c *gin.Context) {
 		result, err := f.conn.ExecContext(c.Request.Context(), `UPDATE auth_sessions SET expires_at = ?
 			WHERE id IN (SELECT session_id FROM auth_browser_owners)`, time.Now().UTC().Add(-time.Hour))
 		if err == nil {
@@ -189,6 +237,22 @@ func startSSOBrowserFixture(t *testing.T, assets fs.FS, issuer, label string) ss
 			}
 		}
 		c.Status(http.StatusInternalServerError)
+	})
+	router.POST("/api/v1/_test/sso/near-renewal", func(c *gin.Context) {
+		ctx := c.Request.Context()
+		if err := f.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+			// A browser can keep its previous envelope after its short
+			// confirmation window has passed.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM auth_browser_leases`); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `UPDATE auth_browser_owners SET lease_until = ?`, time.Now().UTC().Add(f.svc.SessionTTL()-time.Minute))
+			return err
+		}); err != nil {
+			c.AbortWithStatus(http.StatusInternalServerError)
+			return
+		}
+		c.Status(http.StatusNoContent)
 	})
 	router.GET("/api/v1/app-state", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
@@ -218,18 +282,40 @@ type ssoE2EAdapter struct {
 	issuer, subject, email string
 	mu                     sync.Mutex
 	attempts               map[string]string
+	fence                  uint64
+	dispatches             int
+}
+
+func seedE2ESSOAdapter(t *testing.T, f ssoCredentialFixture, issuer, subject, email string) *ssoE2EAdapter {
+	t.Helper()
+	policy, err := f.store.SaveSSOProviderPolicy(t.Context(), authstore.SSOProviderPolicy{
+		SSOProviderKey:  authstore.SSOProviderKey{PluginID: "fixture", ProviderID: "oidc"},
+		SSOProviderPins: authstore.SSOProviderPins{Issuer: issuer, Endpoint: issuer + "/authorize"},
+		Label:           "Fixture OIDC", DefaultRole: usermodels.RoleMember, AdapterRevision: policyFixtureRevision, Enabled: true,
+	})
+	require.NoError(t, err)
+	return &ssoE2EAdapter{svc: f.svc, issuer: issuer, subject: subject, email: email, attempts: map[string]string{}, fence: uint64(policy.Fence)}
+}
+
+func (a *ssoE2EAdapter) offers(ctx context.Context, org *string) []auth.SSOProvider {
+	key := authstore.SSOProviderKey{PluginID: "fixture", ProviderID: "oidc"}
+	if offer, ok := a.svc.ApprovedSSOOffer(ctx, key, policyFixtureRevision, "Fixture OIDC", org); ok {
+		return []auth.SSOProvider{offer}
+	}
+	return nil
 }
 
 func (a *ssoE2EAdapter) Select(_ context.Context, plugin, provider string) (auth.SSOAdapterPins, error) {
 	if plugin+"/"+provider != fixtureProviderKey {
 		return auth.SSOAdapterPins{}, auth.SSOExpired
 	}
-	return auth.SSOAdapterPins{Issuer: a.issuer, Endpoint: a.issuer + "/authorize", Fence: 1, Enabled: true}, nil
+	return auth.SSOAdapterPins{Issuer: a.issuer, Endpoint: a.issuer + "/authorize", Fence: a.fence, AdapterRevision: policyFixtureRevision, Enabled: true}, nil
 }
 
 func (a *ssoE2EAdapter) Dispatch(_ context.Context, in auth.SSOAdapterRequest) (auth.SSOAdapterResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.dispatches++
 	if !in.Callback {
 		a.attempts[in.State] = in.Binding
 		query := url.Values{"state": {in.State}, "redirect_uri": {in.RedirectURI}, "response_type": {"code"}}
@@ -248,5 +334,5 @@ func (a *ssoE2EAdapter) Dispatch(_ context.Context, in auth.SSOAdapterRequest) (
 }
 
 func (a *ssoE2EAdapter) PrepareAccount(ctx context.Context, in auth.SSOAdapterRequest, assertion auth.SSOAssertion) (auth.SSOAccountCommit, error) {
-	return a.svc.PrepareSSOSignIn(ctx, in, assertion, auth.SSOSignInTarget{Guard: func(context.Context, *sqlx.Tx) error { return nil }})
+	return a.svc.PrepareApprovedSSOSignIn(ctx, in, assertion, nil)
 }

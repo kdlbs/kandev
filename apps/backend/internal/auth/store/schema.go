@@ -42,6 +42,10 @@ func (s *Store) initSchema() error {
 			UNIQUE (plugin_id, provider_id, subject),
 			UNIQUE (user_id, plugin_id, provider_id)
 		)`, timestampType),
+		`CREATE TABLE IF NOT EXISTS auth_sso_login_evidence (
+			identity_id TEXT PRIMARY KEY REFERENCES auth_sso_identities(id) ON DELETE CASCADE,
+			fence BIGINT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS auth_sso_provider_policies (
 			plugin_id TEXT NOT NULL,
 			provider_id TEXT NOT NULL,

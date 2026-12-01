@@ -478,6 +478,7 @@ func startServices( //nolint:cyclop
 	taskservice.SetTenancyEnforced(cfg.Features.MultiTenancy)
 	if services.Org != nil && services.Org.Enabled() {
 		services.Auth.SetAdminCreatedHook(services.Org.ClaimSetupAdmin)
+		services.Auth.SetSSOSetupDefaultOrganization(services.Org.ActiveDefaultID)
 		services.Org.SetFirstAdminCreator(services.Auth.CreateUserInOrg)
 		// Workspace fan-out needs to know which organization a user belongs
 		// to, so an org-visible workspace reaches its own org only.
@@ -3184,15 +3185,24 @@ func buildHTTPServer(
 	// stores. This preserves the actionable persistence_unavailable 503 when
 	// auth is enabled and the database is unhealthy.
 	ssoRoutes := authhttpmw.NewSSOBrowserRoutes(cfg.Auth.CanonicalOrigin, trusted)
+	browserBoot, err := newProductionBrowserBoot(cfg, ssoRoutes, services.Auth, services.Plugins, repos.authBrowserKey)
+	if err != nil {
+		return nil, fmt.Errorf("initialize canonical SSO transport: %w", err)
+	}
 	router.Use(requiredPersistenceMiddleware(requiredHealth, ssoRoutes))
 	// Opt-in authentication. In disabled mode it only injects the synthetic
 	// single-user identity (behavior unchanged).
-	router.Use(ssoRoutes.AuthenticateRequests(services.Auth))
+	if browserBoot != nil {
+		router.Use(ssoRoutes.AuthenticateRequests(services.Auth, browserBoot.delivery))
+		ssoRoutes.RegisterRoutes(router, browserBoot.flow)
+	} else {
+		router.Use(ssoRoutes.AuthenticateRequests(services.Auth))
+		ssoRoutes.RegisterRoutes(router, nil)
+	}
 	// Per-user workspace ownership on the third-party integration route
 	// groups (jira/gitlab/github/...), which resolve a caller-supplied
 	// workspace_id with no gate of their own. No-op when auth is disabled.
 	router.Use(integrationWorkspaceScopeMiddleware(services.Auth, services.Task))
-	ssoRoutes.RegisterRoutes(router, nil)
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{
@@ -3257,6 +3267,7 @@ func buildHTTPServer(
 		secretStore:                   userSecretStore,
 		mcpConfigSvc:                  mcpconfig.NewService(repos.AgentSettings),
 		authSvc:                       services.Auth,
+		browserBoot:                   browserBoot,
 		agentRuntimeAvailability:      agentRuntimeAvailability,
 		addCleanup:                    addCleanup,
 		addRestoreCleanup:             addRestoreCleanup,

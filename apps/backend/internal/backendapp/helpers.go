@@ -1374,7 +1374,7 @@ func registerRoutes(p routeParams) {
 	registerTaskRoutes(p, planService, handoffSvc)
 	registerSecondaryRoutes(p, workflowCtrl, clarificationStore, clarificationCanceller, clarificationResolver, planService, handoffSvc)
 	if p.authSvc != nil {
-		authhttpapi.RegisterRoutes(p.router, p.authSvc, p.services.SessionHostnameResolver, p.log)
+		authhttpapi.RegisterRoutes(p.router, p.authSvc, p.services.SessionHostnameResolver, p.log, p.browserBoot.credentialTransport())
 		registerSSOApprovals(p)
 	}
 	if p.browserBoot != nil {

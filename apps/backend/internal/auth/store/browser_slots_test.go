@@ -44,7 +44,7 @@ func checkBrowserSlotCommit(t *testing.T, s *Store) {
 	for revision := 1; revision <= 8; revision++ {
 		session := browserSlotTestSession(revision, now)
 		name := fmt.Sprintf("credential_%d", revision)
-		slot, err := s.CommitBrowserCredential(ctx, id, owner.Revision, predecessor, session, name, now, nil)
+		slot, err := s.CommitBrowserCredential(ctx, id, owner.Revision, predecessor, &session, name, func() time.Time { return now }, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(revision), slot.Revision)
 		require.Equal(t, name, slot.Name)
@@ -62,12 +62,13 @@ func checkBrowserSlotCommit(t *testing.T, s *Store) {
 		t.Error("refused credential attempt reached account mutation")
 		return nil
 	}
-	_, err = s.CommitBrowserCredential(ctx, id, first.Revision, "", loser, "credential_9", now, apply)
+	_, err = s.CommitBrowserCredential(ctx, id, first.Revision, "", &loser, "credential_9", func() time.Time { return now }, apply)
 	require.ErrorIs(t, err, ErrBrowserPredecessorChanged)
-	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, predecessor, loser, "credential_9", now, apply)
+	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, predecessor, &loser, "credential_9", func() time.Time { return now }, apply)
 	require.ErrorIs(t, err, ErrBrowserSlotLimit)
 	late := now.Add(2 * time.Hour)
-	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, predecessor, browserSlotTestSession(9, late), "credential_9", late, apply)
+	loser = browserSlotTestSession(9, late)
+	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, predecessor, &loser, "credential_9", func() time.Time { return late }, apply)
 	require.ErrorIs(t, err, ErrBrowserSlotLimit, "time alone must not release delivery reservations")
 	_, err = s.GetSessionByTokenHash(ctx, loser.TokenHash)
 	require.ErrorIs(t, err, ErrNotFound)
@@ -94,11 +95,11 @@ func checkBrowserCausalCleanup(t *testing.T, s *Store, id string, owner BrowserO
 	require.Equal(t, []string{firstName}, cleanup.Names)
 	require.NotEmpty(t, cleanup.ID)
 	require.ErrorIs(t, s.ConfirmBrowserCleanup(ctx, id, "", nil, now), ErrBrowserCleanupProof)
-	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, candidate, nextName, now, nil)
+	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, &candidate, nextName, func() time.Time { return now }, nil)
 	require.ErrorIs(t, err, ErrBrowserSlotLimit)
 	require.NoError(t, s.ConfirmBrowserCleanup(ctx, id, cleanup.ID, observation, now))
 	require.ErrorIs(t, s.ConfirmBrowserCleanup(ctx, id, cleanup.ID, nil, now), ErrBrowserCleanupProof)
-	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, candidate, nextName, now, nil)
+	_, err = s.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, &candidate, nextName, func() time.Time { return now }, nil)
 	require.ErrorIs(t, err, ErrBrowserSlotLimit)
 	cleanup, err = s.BeginBrowserCleanup(ctx, id, nil, now)
 	require.NoError(t, err)
@@ -108,7 +109,7 @@ func checkBrowserCausalCleanup(t *testing.T, s *Store, id string, owner BrowserO
 	verified, err := reopened.ReadBrowserSlot(ctx, id, now)
 	require.NoError(t, err)
 	checkBrowserCredentialRollback(t, reopened, id, verified, currentHash, now)
-	slot, err := reopened.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, candidate, nextName, now, nil)
+	slot, err := reopened.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, &candidate, nextName, func() time.Time { return now }, nil)
 	require.NoError(t, err)
 	require.Equal(t, nextName, slot.Name)
 	late := now.Add(2 * time.Hour)
@@ -116,7 +117,8 @@ func checkBrowserCausalCleanup(t *testing.T, s *Store, id string, owner BrowserO
 	require.NoError(t, err)
 	require.Empty(t, retired.SessionID)
 	require.Equal(t, slot.Revision+1, retired.Revision)
-	_, err = reopened.CommitBrowserCredential(ctx, id, retired.Revision, "", browserSlotTestSession(10, late), "credential_10", late, nil)
+	candidate = browserSlotTestSession(10, late)
+	_, err = reopened.CommitBrowserCredential(ctx, id, retired.Revision, "", &candidate, "credential_10", func() time.Time { return late }, nil)
 	require.ErrorIs(t, err, ErrBrowserSlotLimit)
 }
 
@@ -124,7 +126,7 @@ func checkBrowserCredentialRollback(t *testing.T, s *Store, ownerID string, slot
 	t.Helper()
 	ctx := t.Context()
 	next := browserSlotTestSession(10, now)
-	_, err := s.CommitBrowserCredential(ctx, ownerID, slot.Revision, hash, next, "credential_10", now, func(ctx context.Context, tx *sqlx.Tx) error {
+	_, err := s.CommitBrowserCredential(ctx, ownerID, slot.Revision, hash, &next, "credential_10", func() time.Time { return now }, func(ctx context.Context, tx *sqlx.Tx) error {
 		pending := &SSOIdentity{
 			UserID: next.UserID, PluginID: "test-plugin", ProviderID: "oidc",
 			Issuer: "https://idp.example.test", Subject: "transaction-rollback", CreatedAt: now,

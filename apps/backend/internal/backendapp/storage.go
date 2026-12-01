@@ -226,6 +226,7 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		QuickTerminal:                    quickTerminalRepoImpl,
 		RuntimeFlags:                     runtimeFlagsStore,
 		Auth:                             authRepo,
+		authBrowserKey:                   deriveBrowserProofKey(masterKeyProvider.Key()),
 		HostnameCache:                    hostnameCache,
 		SystemSettings:                   systemSettings,
 	}

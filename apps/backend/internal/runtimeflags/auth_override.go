@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 )
@@ -72,6 +74,23 @@ func (s *Service) ResolveStartup(ctx context.Context) ([]RuntimeFlagState, error
 		return nil, err
 	}
 	return s.ListStates(ctx)
+}
+
+// RecoveryUsesTenancy resolves the startup trust flags without writing
+// overrides or migrating a schema. The caller owns the offline database.
+func RecoveryUsesTenancy(ctx context.Context, reader *sqlx.DB, opts Options) (bool, error) {
+	existing, err := loadAuthOverrides(ctx, reader)
+	if err != nil {
+		return false, err
+	}
+	service := Service{opts: opts}
+	if _, err := service.confirmAuthOverrides(existing); err != nil {
+		return false, err
+	}
+	if opts.IsExplicitEnv(envMultiTenancy) {
+		return opts.EnvValues[envMultiTenancy], nil
+	}
+	return service.unpinnedAuthFlag(existing, keyMultiTenancy), nil
 }
 
 func hasUnprovenAuthOverride(existing map[string]authOverride) bool {

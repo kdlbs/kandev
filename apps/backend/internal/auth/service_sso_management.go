@@ -98,13 +98,26 @@ func (s *Service) lockSSOAuthority(ctx context.Context, tx *sqlx.Tx) error {
 }
 
 func (s *Service) validateSSOTenantTarget(ctx context.Context, tx *sqlx.Tx, policy store.SSOProviderPolicy, tenant SSOTenantGuard) error {
-	if !s.cfg.Features.MultiTenancy {
-		if policy.OrgID != "" || (policy.SetupDefaultOrg && s.Mode() != ModeDisabled) {
+	if policy.SetupDefaultOrg {
+		if s.cfg.Features.Auth || s.cfg.Features.MultiTenancy || policy.OrgID != "" {
+			return ErrValidation
+		}
+		complete, err := store.SetupCompletedInTransaction(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if complete {
 			return ErrValidation
 		}
 		return nil
 	}
-	if policy.OrgID == "" || tenant == nil || policy.SetupDefaultOrg {
+	if !s.cfg.Features.MultiTenancy {
+		if policy.OrgID != "" {
+			return ErrValidation
+		}
+		return nil
+	}
+	if policy.OrgID == "" || tenant == nil {
 		return ErrValidation
 	}
 	active, err := tenant(ctx, tx, policy.OrgID)

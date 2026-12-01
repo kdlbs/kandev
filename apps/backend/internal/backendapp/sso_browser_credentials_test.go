@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,48 +109,60 @@ func assertSSOCookieLookupFailure(t *testing.T) {
 	t.Helper()
 	f := newSSOCredentialFixture(t, "")
 	f.router = newApplicationRouter(t, ssoApplicationConfig(), f.svc, requiredstores.NewHealth(ssoRequiredStoreTracker(t), nil, nil))
-	_, err := f.conn.Exec("DROP TABLE auth_sessions")
+	r := httptest.NewRequest(http.MethodPost, testSSOOrigin, nil)
+	delivery, err := auth.NewBrowserDelivery(f.svc, deriveBrowserProofKey([]byte(t.Name())), testSSOOrigin)
 	require.NoError(t, err)
-	cookie := ssoTestSession + "=" + f.token
-	routes := authhttpmw.NewSSOBrowserRoutes(testSSOOrigin, []string{"192.0.2.10"})
-	assertSSOBrowserVariants(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookieRequest := r
-		if r.RemoteAddr != testTrustedPeer {
-			cookieRequest = r.Clone(r.Context())
-			cookieRequest.Header.Del("X-Forwarded-Host")
-		}
-		r.Header.Add("Cookie", f.svc.CookieNameForRequest(cookieRequest)+"="+f.token)
-		if routes.Match(r) {
-			r.Header.Set("Authorization", "Bearer "+f.pat)
-		}
+	const secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	binding, err := delivery.BeginBinding(r, secret)
+	require.NoError(t, err)
+	r.AddCookie(binding)
+	_, err = delivery.AdmitReadback(r, secret)
+	require.NoError(t, err)
+	_, session, err := delivery.PasswordLogin(r, "operator@example.test", "operatorPassword123", "")
+	require.NoError(t, err)
+	_, err = f.conn.Exec("DROP TABLE auth_sessions")
+	require.NoError(t, err)
+	cookie := session.Name + "=" + session.Value
+	envelope := binding.Name + "=" + binding.Value
+	assertSSOBrowserVariantStatus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Add("Cookie", envelope+"; "+cookie)
 		f.router.ServeHTTP(w, r)
-	}))
+	}), func(v ssoBrowserVariant) int {
+		switch v.name {
+		case "UntrustedForwarded", "WrongOrigin", "AmbiguousForwardedAuthority":
+			return http.StatusUnauthorized
+		default:
+			return http.StatusServiceUnavailable
+		}
+	})
 	t.Run("LinkPOST", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodPost, testSSOOrigin+"/api/v1/auth/identities/links", nil)
-		r.Header.Add("Cookie", cookie)
+		r := httptest.NewRequest(http.MethodPost, testSSOOrigin+"/api/v1/auth/identities/links", strings.NewReader(`{"pluginId":"fixture","providerId":"oidc"}`))
+		r.Header.Set("Origin", testSSOOrigin)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Add("Cookie", envelope+"; "+cookie)
 		rec := serveSSOBrowserTest(f.router, r)
 		require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 		require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 		require.Empty(t, rec.Header().Values("Set-Cookie"))
 	})
 	t.Run("PortScopedCookie", func(t *testing.T) {
-		assertSSOCredentialHTML(t, f.request(ssoTestCallback, true, cookie))
+		assertSSOCredentialHTML(t, f.request(ssoTestCallback+"?state=opaque", true, envelope, cookie))
 		pat, err := f.store.GetAPITokenByHash(t.Context(), auth.HashToken(f.pat))
 		require.NoError(t, err)
 		require.Nil(t, pat.LastUsedAt)
 	})
 	t.Run("AdjacentAPI", func(t *testing.T) {
-		rec := f.request(ssoTestAuthMe, true, cookie)
+		rec := f.request(ssoTestAuthMe, true, envelope, cookie)
 		require.Equal(t, http.StatusOK, rec.Code)
 		require.Contains(t, rec.Body.String(), `"authenticated":true`)
 	})
 	t.Run("AdjacentWithoutUsablePAT", func(t *testing.T) {
-		rec := f.request(ssoTestAuthMe, false, cookie)
+		rec := f.request(ssoTestAuthMe, false, envelope, cookie)
 		require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 		require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 	})
 	t.Run("RepeatedCookieHeaders", func(t *testing.T) {
-		assertSSORepeatedCookieHeaders(t, f, cookie)
+		assertSSORepeatedCookieHeaders(t, f, envelope, cookie, session.Name)
 	})
 	t.Run("CustomCookie", func(t *testing.T) {
 		f := newSSOCredentialFixture(t, "custom_session")
@@ -175,14 +188,14 @@ func assertSSOCookieLookupFailure(t *testing.T) {
 	})
 }
 
-func assertSSORepeatedCookieHeaders(t *testing.T, f ssoCredentialFixture, cookie string) {
+func assertSSORepeatedCookieHeaders(t *testing.T, f ssoCredentialFixture, binding, cookie, name string) {
 	t.Helper()
 	for _, cookies := range [][]string{{"other=value", cookie}, {cookie, "other=value"}} {
-		assertSSOCredentialHTML(t, f.request(ssoTestCallback, true, cookies...))
+		assertSSOCredentialHTML(t, f.request(ssoTestCallback+"?state=opaque", true, append(cookies, binding)...))
 	}
-	alternate := ssoTestSession + "=different"
+	alternate := name + "=different"
 	for _, cookies := range [][]string{{alternate, cookie}, {cookie, alternate}} {
-		rec := f.request(ssoTestCallback, true, cookies...)
+		rec := f.request(ssoTestCallback+"?state=opaque", true, append(cookies, binding)...)
 		require.Equal(t, http.StatusSeeOther, rec.Code)
 		require.Equal(t, "/login/sso-outcome?sso_error=expired", rec.Header().Get("Location"))
 		require.Empty(t, rec.Header().Values("Set-Cookie"))

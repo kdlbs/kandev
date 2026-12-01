@@ -5,9 +5,11 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
 import { IconShieldLock } from "@tabler/icons-react";
+import { useAppStore } from "@/components/state-provider";
 import { ApiError } from "@/lib/api/client";
 import { setup } from "@/lib/api/domains/auth-api";
 import { useTranslation } from "react-i18next";
+import { SsoProviderLinks } from "./sso-provider-links";
 
 type SetupFormProps = {
   email: string;
@@ -102,6 +104,7 @@ export function SetupWizard({ feedback }: { feedback?: ReactNode }) {
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const providers = useAppStore((s) => s.auth.ssoProviders);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -136,6 +139,16 @@ export function SetupWizard({ feedback }: { feedback?: ReactNode }) {
         </CardHeader>
         <CardContent>
           {feedback}
+          {providers && providers.length > 0 && (
+            <section className="mb-4 grid gap-2" data-testid="setup-sso">
+              <SsoProviderLinks providers={providers} intent="setup" />
+              <div className="flex items-center gap-2 text-center text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                {t("auth:ssoOrCreatePassword")}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </section>
+          )}
           <SetupForm
             email={email}
             setEmail={setEmail}

@@ -21,6 +21,7 @@ const (
 	SSOUnavailable      SSOOutcome = "unavailable"
 	SSOFailed           SSOOutcome = "failed"
 	SSOIsolatedRecovery SSOOutcome = "isolated_recovery"
+	SSOSessionLost      SSOOutcome = "session_lost"
 )
 
 func (o SSOOutcome) Error() string { return string(o) }
@@ -31,6 +32,7 @@ type SSOAdapterPins struct {
 	AdapterRevision string
 	Fence           uint64
 	Enabled         bool
+	SetupEnabled    bool
 }
 
 type SSOAdapterRequest struct {
@@ -39,6 +41,7 @@ type SSOAdapterRequest struct {
 	RedirectURI, Query   string
 	Pins                 SSOAdapterPins
 	Callback             bool
+	Setup                bool
 }
 
 type SSOAdapterResult struct {
@@ -60,10 +63,15 @@ type SSOAdapterAuthority interface {
 	PrepareAccount(ctx context.Context, in SSOAdapterRequest, assertion SSOAssertion) (SSOAccountCommit, error)
 }
 
+type ssoCompletionAuthority interface {
+	HoldSSOCompletion(context.Context, SSOAdapterRequest) (release func(), err error)
+}
+
 type SSOResponse struct {
-	Outcome  SSOOutcome
-	Location string
-	Cookie   *http.Cookie
+	Outcome                SSOOutcome
+	Location               string
+	Cookie                 *http.Cookie
+	PersistenceUnavailable bool
 }
 
 type SSOFlow struct {
@@ -76,26 +84,43 @@ func NewSSOFlow(browser *BrowserDelivery, adapters SSOAdapterAuthority) *SSOFlow
 	return &SSOFlow{browser: browser, adapters: adapters, attempts: newSSOAttempts()}
 }
 
-// Start accepts only an already-classified canonical GET. Setup and link
-// need their own explicit intents; neither can be admitted as a login.
+// Start accepts only an already-classified canonical GET.
 func (f *SSOFlow) Start(r *http.Request, plugin, provider, clientIP string) SSOResponse {
-	if f.browser.service.Mode() != ModeEnabled {
-		return SSOResponse{Outcome: SSONotAllowed}
+	return f.start(r, plugin, provider, clientIP, ssoLogin)
+}
+
+// StartLink accepts a same-origin browser POST and never provisions an account.
+func (f *SSOFlow) StartLink(r *http.Request, plugin, provider, clientIP string) SSOResponse {
+	return f.start(r, plugin, provider, clientIP, ssoLink)
+}
+
+func (f *SSOFlow) start(r *http.Request, plugin, provider, clientIP string, intent ssoIntent) SSOResponse {
+	intent, err := f.browser.service.ssoStartIntent(r.Context(), intent)
+	if err != nil {
+		return navigationSSOFailure(err)
+	}
+	admission, err := f.browser.AdmitNavigation(r)
+	if err != nil {
+		return navigationSSOFailure(err)
 	}
 	pins, err := f.adapters.Select(r.Context(), plugin, provider)
 	if err != nil {
 		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
 	}
-	if !pins.Enabled || pins.Issuer == "" || pins.Endpoint == "" {
+	if !pins.allows(intent == ssoSetup) || pins.Issuer == "" || pins.Endpoint == "" {
 		return SSOResponse{Outcome: SSONotAllowed}
 	}
-	admission, err := f.browser.AdmitNavigation(r)
-	if err != nil {
-		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
+	if intent == ssoLink {
+		if !f.browser.isBoundSession(admission) {
+			return SSOResponse{Outcome: SSOSessionLost}
+		}
+		if err := f.browser.service.validateSSOLinkTarget(r.Context(), plugin, provider, admission.Identity.OrgID); err != nil {
+			return SSOResponse{Outcome: ssoOutcomeFromError(err)}
+		}
 	}
 	entry, err := f.attempts.start(ssoAttemptInput{
 		browser: sha256.Sum256([]byte(admission.owner)), provider: plugin + "/" + provider,
-		clientIP: clientIP, fence: pins.Fence, intent: ssoLogin, predecessor: admission,
+		clientIP: clientIP, fence: pins.Fence, intent: intent, predecessor: admission,
 	})
 	if err != nil {
 		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
@@ -113,47 +138,78 @@ func (f *SSOFlow) Start(r *http.Request, plugin, provider, clientIP string) SSOR
 	return SSOResponse{Location: result.Location}
 }
 
+func (pins SSOAdapterPins) allows(setup bool) bool {
+	if setup {
+		return pins.SetupEnabled
+	}
+	return pins.Enabled
+}
+
 // Callback reserves once before dispatch and completes under the browser
 // lock using the exact start snapshot, never a new credential admission.
 func (f *SSOFlow) Callback(r *http.Request, plugin, provider string) SSOResponse {
 	ctx := r.Context()
-	if f.browser.service.Mode() != ModeEnabled {
+	mode, err := f.browser.service.ssoMode(ctx)
+	if err != nil {
+		return navigationSSOFailure(err)
+	}
+	if mode == ModeDisabled {
 		return SSOResponse{Outcome: SSOExpired}
 	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(query["state"]) != 1 || query["state"][0] == "" {
+	state := ssoCallbackState(r.URL.RawQuery)
+	if state == "" {
 		return SSOResponse{Outcome: SSOExpired}
 	}
 	admission, err := f.browser.AdmitNavigation(r)
 	if err != nil {
-		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
+		return navigationSSOFailure(err)
 	}
 	pins, err := f.adapters.Select(ctx, plugin, provider)
 	if err != nil {
 		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
 	}
-	entry, err := f.attempts.reserve(sha256.Sum256([]byte(admission.owner)), plugin+"/"+provider, pins.Fence, query["state"][0])
+	entry, err := f.attempts.reserve(sha256.Sum256([]byte(admission.owner)), plugin+"/"+provider, pins.Fence, state)
 	if err != nil {
 		return SSOResponse{Outcome: SSOExpired}
 	}
 	defer f.attempts.discard(entry)
-	if !pins.Enabled {
-		return SSOResponse{Outcome: SSONotAllowed}
+	setup := entry.input.intent == ssoSetup && mode == ModeSetup
+	if (mode == ModeSetup && !setup) || !pins.allows(setup) {
+		return f.attemptFailure(r, entry, SSONotAllowed)
 	}
 	input := f.dispatchInput(plugin, provider, pins, entry)
 	input.Callback, input.Query = true, r.URL.RawQuery
+	input.Setup = setup
 	result, err := f.adapters.Dispatch(ctx, input)
 	if outcome := ssoDispatchFailure(result, err); outcome != "" {
-		return SSOResponse{Outcome: outcome}
+		return f.attemptFailure(r, entry, outcome)
 	}
 	assertion, err := DecodeSSOAssertion(result.Assertion, provider, entry.binding, pins.Issuer)
 	if err != nil || result.Location != "" {
-		return SSOResponse{Outcome: SSOFailed}
+		return f.attemptFailure(r, entry, SSOFailed)
 	}
 	return f.complete(r, input, entry, assertion)
 }
 
+func ssoCallbackState(rawQuery string) string {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil || len(query["state"]) != 1 {
+		return ""
+	}
+	return query["state"][0]
+}
+
 func (f *SSOFlow) complete(r *http.Request, in SSOAdapterRequest, entry *ssoAttempt, assertion SSOAssertion) SSOResponse {
+	if authority, ok := f.adapters.(ssoCompletionAuthority); ok {
+		release, err := authority.HoldSSOCompletion(r.Context(), in)
+		if err != nil {
+			return f.attemptFailure(r, entry, ssoOutcomeFromError(err))
+		}
+		defer release()
+	}
+	if entry.input.intent == ssoLink {
+		return f.completeLink(r, in, entry, assertion)
+	}
 	account, err := f.adapters.PrepareAccount(r.Context(), in, assertion)
 	if err != nil {
 		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
@@ -163,7 +219,9 @@ func (f *SSOFlow) complete(r *http.Request, in SSOAdapterRequest, entry *ssoAtte
 	}
 	var cookie *http.Cookie
 	err = f.attempts.commit(entry, func(atStart ssoAttemptInput) error {
-		if atStart.intent != ssoLogin || f.browser.service.Mode() != ModeEnabled {
+		mode := f.browser.service.Mode()
+		if (in.Setup && (atStart.intent != ssoSetup || mode != ModeSetup)) ||
+			(!in.Setup && mode != ModeEnabled) {
 			return SSOExpired
 		}
 		var err error
@@ -172,6 +230,9 @@ func (f *SSOFlow) complete(r *http.Request, in SSOAdapterRequest, entry *ssoAtte
 	})
 	if err != nil {
 		return SSOResponse{Outcome: ssoOutcomeFromError(err)}
+	}
+	if in.Setup {
+		f.browser.service.finishSetup(normalizeEmail(assertion.Email))
 	}
 	return SSOResponse{Location: "/", Cookie: cookie}
 }
@@ -199,6 +260,13 @@ func ssoDispatchFailure(result SSOAdapterResult, err error) SSOOutcome {
 	return SSOFailed
 }
 
+func navigationSSOFailure(err error) SSOResponse {
+	if errors.Is(err, ErrCredentialLookupUnavailable) {
+		return SSOResponse{PersistenceUnavailable: true}
+	}
+	return SSOResponse{Outcome: ssoOutcomeFromError(err)}
+}
+
 func ssoOutcomeFromError(err error) SSOOutcome {
 	var outcome SSOOutcome
 	if errors.As(err, &outcome) {
@@ -208,7 +276,7 @@ func ssoOutcomeFromError(err error) SSOOutcome {
 	case errors.Is(err, store.ErrBrowserSlotLimit):
 		return SSOIsolatedRecovery
 	case errors.Is(err, ErrSSOAttemptExpired), errors.Is(err, store.ErrBrowserPredecessorChanged),
-		errors.Is(err, ErrBrowserBindingProof), errors.Is(err, ErrBrowserCredentialMissing):
+		errors.Is(err, ErrBrowserBindingProof), errors.Is(err, ErrBrowserCredentialMissing), errors.Is(err, store.ErrBrowserLeaseRequired):
 		return SSOExpired
 	default:
 		return SSOUnavailable

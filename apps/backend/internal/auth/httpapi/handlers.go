@@ -41,11 +41,15 @@ type Handlers struct {
 	svc      *auth.Service
 	resolver *hostnames.Resolver
 	log      *logger.Logger
+	browser  *BrowserCredentials
 }
 
 // RegisterRoutes mounts the auth API on the main router.
-func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.Resolver, log *logger.Logger) {
+func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.Resolver, log *logger.Logger, browser ...*BrowserCredentials) {
 	h := &Handlers{svc: svc, resolver: resolver, log: log}
+	if len(browser) != 0 {
+		h.browser = browser[0]
+	}
 	group := router.Group("/api/v1/auth")
 	// Public bootstrap + credential-issuing endpoints (allowlisted in httpmw).
 	group.POST("/setup", h.setup)
@@ -54,12 +58,16 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	group.GET("/me", h.me)
 	group.GET("/invites/preview", h.previewInvite)
 	group.POST("/invites/accept", h.acceptInvite)
+	group.POST("/password/initial", h.setInitialPassword)
+	group.POST("/identities/links", h.startLink)
 
 	// Credential/session management requires a real (non-synthetic) session:
 	// while auth is disabled the synthetic admin must not mint PATs or manage
 	// sessions — those credentials would outlive enablement.
 	managed := group.Group("", authn.RequireRealIdentity())
 	managed.PATCH("/password", h.changePassword)
+	managed.GET("/identities", h.listSignInMethods)
+	managed.DELETE("/identities/:id", h.disconnectSSOIdentity)
 	managed.GET("/sessions", h.listSessions)
 	managed.DELETE("/sessions/:id", h.revokeSession)
 	managed.GET("/tokens", h.listTokens)
@@ -91,6 +99,14 @@ func (h *Handlers) setup(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
+	if h.browser != nil {
+		if !h.authorizeBrowserMutation(c) {
+			return
+		}
+		user, cookie, err := h.browser.Delivery.PasswordSetup(c.Request, req.Email, req.Password, req.DisplayName, c.ClientIP())
+		h.writeBoundCredential(c, user, cookie, err)
+		return
+	}
 	user, token, err := h.svc.Setup(c.Request.Context(), req.Email, req.Password, req.DisplayName, c.Request.UserAgent(), c.ClientIP())
 	if err != nil {
 		h.writeAuthError(c, err)
@@ -104,6 +120,14 @@ func (h *Handlers) login(c *gin.Context) {
 	var req credentialsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	if h.browser != nil {
+		if !h.authorizeBrowserMutation(c) {
+			return
+		}
+		user, cookie, err := h.browser.Delivery.PasswordLogin(c.Request, req.Email, req.Password, c.ClientIP())
+		h.writeBoundCredential(c, user, cookie, err)
 		return
 	}
 	user, token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent(), c.ClientIP())
@@ -120,6 +144,10 @@ func (h *Handlers) login(c *gin.Context) {
 // on a host serving a default-port instance it is that instance's live
 // session cookie (see spec: no proactive legacy scrubbing).
 func (h *Handlers) logout(c *gin.Context) {
+	if h.browser != nil {
+		h.logoutBrowser(c)
+		return
+	}
 	identity, ok := authn.FromGin(c)
 	if ok && identity.SessionID != "" {
 		if err := h.svc.Logout(c.Request.Context(), identity.SessionID, identity.UserID); err != nil {
@@ -158,6 +186,17 @@ func (h *Handlers) changePassword(c *gin.Context) {
 	var req changePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	if h.browser != nil && identity.SessionID != "" {
+		if !h.authorizeBrowserMutation(c) {
+			return
+		}
+		if err := h.browser.Delivery.ChangePassword(c.Request, req.CurrentPassword, req.NewPassword); err != nil {
+			h.writeBrowserCredentialError(c, err)
+			return
+		}
+		c.Status(http.StatusNoContent)
 		return
 	}
 	if err := h.svc.ChangePassword(c.Request.Context(), identity.UserID, identity.SessionID, req.CurrentPassword, req.NewPassword); err != nil {
@@ -232,6 +271,8 @@ func requireIdentity(c *gin.Context) (authn.Identity, bool) {
 
 func (h *Handlers) writeAuthError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, auth.ErrCredentialLookupUnavailable):
+		authn.AbortAuthenticationUnavailable(c)
 	case errors.Is(err, auth.ErrRateLimited):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
 	case errors.Is(err, auth.ErrInvalidCredentials):

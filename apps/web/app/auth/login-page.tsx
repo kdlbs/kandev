@@ -11,6 +11,7 @@ import { login } from "@/lib/api/domains/auth-api";
 import { useAppStore } from "@/components/state-provider";
 import type { SsoProvider } from "@/lib/state/slices/auth/types";
 import { useTranslation } from "react-i18next";
+import { SsoProviderLinks } from "./sso-provider-links";
 
 // LoginSsoButtons links to host-owned sign-in starts.
 function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
@@ -23,19 +24,7 @@ function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
         {t("auth:orContinueWith")}
         <span className="h-px flex-1 bg-border" />
       </div>
-      {providers.map((provider) => (
-        <Button
-          key={provider.key}
-          asChild
-          variant="outline"
-          className="cursor-pointer"
-          data-testid={`login-sso-${provider.key}`}
-        >
-          <a href={provider.initiateUrl}>
-            {t("auth:continueWithProvider", { provider: provider.displayName })}
-          </a>
-        </Button>
-      ))}
+      <SsoProviderLinks providers={providers} intent="login" />
     </div>
   );
 }

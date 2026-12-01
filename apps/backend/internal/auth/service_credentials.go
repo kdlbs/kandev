@@ -6,11 +6,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 // ErrCredentialLookupUnavailable reports that a required credential, account,
@@ -27,28 +29,40 @@ var errAccountInactive = errors.New("account inactive")
 // Login verifies email+password and mints a browser session. The returned
 // string is the raw session token to place in the cookie.
 func (s *Service) Login(ctx context.Context, email, password, userAgent, ip string) (*usermodels.User, string, error) {
+	user, credential, err := s.verifyPasswordLogin(ctx, email, password, ip)
+	if err != nil {
+		return nil, "", err
+	}
+	token, err := s.issueLegacyCredential(ctx, user.ID, userAgent, ip, s.guardPasswordLogin(user, credential))
+	if err != nil {
+		return nil, "", err
+	}
+	return user, token, nil
+}
+
+func (s *Service) verifyPasswordLogin(ctx context.Context, email, password, ip string) (*usermodels.User, *store.LoginIdentity, error) {
 	email = normalizeEmail(email)
 	limiterKey := ip + "|" + email
 	if !s.limiter.Allow(limiterKey) {
-		return nil, "", ErrRateLimited
+		return nil, nil, ErrRateLimited
 	}
 	user, err := s.users.GetUserByEmail(ctx, email)
 	if err != nil {
 		// Equalize timing with the real verification path.
 		_ = VerifyPassword(password, s.dummyHash)
-		return nil, "", ErrInvalidCredentials
+		return nil, nil, ErrInvalidCredentials
 	}
 	if user.Status != usermodels.StatusActive {
 		_ = VerifyPassword(password, s.dummyHash)
-		return nil, "", ErrInvalidCredentials
+		return nil, nil, ErrInvalidCredentials
 	}
 	identity, err := s.store.GetLocalIdentity(ctx, user.ID)
 	if err != nil {
 		_ = VerifyPassword(password, s.dummyHash)
-		return nil, "", ErrInvalidCredentials
+		return nil, nil, ErrInvalidCredentials
 	}
 	if err := VerifyPassword(password, identity.PasswordHash); err != nil {
-		return nil, "", ErrInvalidCredentials
+		return nil, nil, ErrInvalidCredentials
 	}
 	s.limiter.Reset(limiterKey)
 	// A suspended organization refuses login outright rather than handing out
@@ -57,13 +71,50 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent, ip stri
 	// telling the user their password is wrong would send them to reset it.
 	usable, err := s.orgUsable(ctx, user.OrgID)
 	if err != nil || !usable {
-		return nil, "", ErrOrgUnavailable
+		return nil, nil, ErrOrgUnavailable
 	}
-	token, err := s.createSession(ctx, user.ID, userAgent, ip)
+	return user, identity, nil
+}
+
+func (s *Service) guardPasswordLogin(verified *usermodels.User, password *store.LoginIdentity) func(context.Context, *sqlx.Tx) error {
+	return func(ctx context.Context, tx *sqlx.Tx) error {
+		current, err := userstore.LockUserInAuthTransaction(ctx, tx, verified.ID)
+		if err != nil {
+			return err
+		}
+		if current.Status != usermodels.StatusActive || current.OrgID != verified.OrgID || current.Email != verified.Email {
+			return ErrInvalidCredentials
+		}
+		identity, err := store.GetLocalPasswordInTransaction(ctx, tx, current.ID)
+		if err != nil {
+			return err
+		}
+		if password.ID != identity.ID || password.PasswordHash != identity.PasswordHash {
+			return ErrInvalidCredentials
+		}
+		*verified = *current
+		if current.IsOperator {
+			return nil
+		}
+		return s.guardCredentialTenant(ctx, tx, current.OrgID)
+	}
+}
+
+func (s *Service) guardCredentialTenant(ctx context.Context, tx *sqlx.Tx, orgID string) error {
+	if !s.cfg.Features.MultiTenancy {
+		return nil
+	}
+	if orgID == "" || s.tenantGuard == nil {
+		return ErrOrgUnavailable
+	}
+	active, err := s.tenantGuard(ctx, tx, orgID)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
-	return user, token, nil
+	if !active {
+		return ErrOrgUnavailable
+	}
+	return nil
 }
 
 // Logout deletes the session backing the current cookie.
@@ -74,24 +125,43 @@ func (s *Service) Logout(ctx context.Context, sessionID, userID string) error {
 // ChangePassword verifies the current password, stores the new hash, and
 // revokes every other session of the user.
 func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, current, newPassword string) error {
+	change, err := s.preparePasswordChange(ctx, userID, current, newPassword)
+	if err != nil {
+		return err
+	}
+	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		return change(ctx, tx, currentSessionID)
+	})
+}
+
+func (s *Service) preparePasswordChange(ctx context.Context, userID, current, newPassword string) (func(context.Context, *sqlx.Tx, string) error, error) {
 	if len(newPassword) < minPasswordLength {
-		return ErrValidation
+		return nil, ErrValidation
 	}
 	identity, err := s.store.GetLocalIdentity(ctx, userID)
 	if err != nil {
-		return ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 	if err := VerifyPassword(current, identity.PasswordHash); err != nil {
-		return ErrInvalidCredentials
+		return nil, ErrInvalidCredentials
 	}
 	hash, err := HashPassword(newPassword)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := s.store.UpdatePasswordHash(ctx, userID, hash); err != nil {
-		return err
-	}
-	return s.store.DeleteSessionsByUser(ctx, userID, currentSessionID)
+	return func(ctx context.Context, tx *sqlx.Tx, keepSessionID string) error {
+		now, err := store.GetLocalPasswordInTransaction(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if now.ID != identity.ID || now.PasswordHash != identity.PasswordHash {
+			return ErrInvalidCredentials
+		}
+		if err := store.UpdateLocalPasswordInTransaction(ctx, tx, userID, hash); err != nil {
+			return err
+		}
+		return store.RevokeUserSessionsInTransaction(ctx, tx, userID, keepSessionID)
+	}, nil
 }
 
 // ResolveSessionToken authenticates a raw session-cookie value. The passed
@@ -289,12 +359,12 @@ func (s *Service) activeUser(ctx context.Context, userID string) (*usermodels.Us
 	return user, nil
 }
 
-func (s *Service) createSession(ctx context.Context, userID, userAgent, ip string) (string, error) {
+func (s *Service) issueLegacyCredential(ctx context.Context, userID, userAgent, ip string, apply func(context.Context, *sqlx.Tx) error) (string, error) {
 	session, token, err := s.prepareSession(userID, userAgent, ip)
 	if err != nil {
 		return "", err
 	}
-	if err := s.store.CreateSession(ctx, session); err != nil {
+	if err := s.store.CommitLegacyCredential(ctx, session, apply); err != nil {
 		return "", err
 	}
 	return token, nil

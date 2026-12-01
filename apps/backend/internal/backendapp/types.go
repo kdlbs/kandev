@@ -81,6 +81,7 @@ type Repositories struct {
 	RuntimeFlags  *runtimeflags.SQLiteStore
 	// Auth persists login identities, sessions, PATs, and invites.
 	Auth           *authstore.Store
+	authBrowserKey []byte
 	HostnameCache  *hostnames.Store
 	SystemSettings *systemsettings.Store
 }

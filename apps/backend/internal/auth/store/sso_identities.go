@@ -48,6 +48,33 @@ func (s *Store) LookupSSOIdentity(ctx context.Context, plugin, provider, subject
 	return GetSSOIdentity(ctx, s.ro, plugin, provider, subject)
 }
 
+func HasSSOProviderIdentity(ctx context.Context, tx *sqlx.Tx, userID string, key SSOProviderKey) (bool, error) {
+	var exists bool
+	err := tx.GetContext(ctx, &exists, tx.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM auth_sso_identities WHERE user_id = ? AND plugin_id = ? AND provider_id = ?
+	)`), userID, key.PluginID, key.ProviderID)
+	return exists, err
+}
+
+func (s *Store) ListUserSSOIdentities(ctx context.Context, userID string) ([]SSOIdentity, error) {
+	var records []SSOIdentity
+	err := s.ro.SelectContext(ctx, &records, s.ro.Rebind(`SELECT id, user_id, plugin_id, provider_id, issuer, subject, created_at
+		FROM auth_sso_identities WHERE user_id = ? ORDER BY created_at, id`), userID)
+	return records, err
+}
+
+func DeleteUserSSOIdentity(ctx context.Context, tx *sqlx.Tx, userID, identityID string) error {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sso_identities WHERE user_id = ? AND id = ?`), userID, identityID)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count != 1 {
+		return ErrNotFound
+	}
+	return err
+}
+
 // DeleteSSOProviderIdentities removes v2 links only within the selected pair.
 func DeleteSSOProviderIdentities(ctx context.Context, tx sqlx.ExtContext, plugin, provider string) error {
 	_, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sso_identities WHERE plugin_id = ? AND provider_id = ?`), plugin, provider)

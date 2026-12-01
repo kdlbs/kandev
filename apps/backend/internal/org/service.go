@@ -191,6 +191,21 @@ func (s *Service) Get(ctx context.Context, id string) (*Org, error) { return s.s
 // List returns every organization.
 func (s *Service) List(ctx context.Context) ([]*Org, error) { return s.store.List(ctx) }
 
+// ActiveDefaultID returns the current default organization for setup admission.
+func (s *Service) ActiveDefaultID(ctx context.Context) (string, error) {
+	organization, err := s.store.Default(ctx)
+	if errors.Is(err, ErrOrgNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !organization.Active() {
+		return "", nil
+	}
+	return organization.ID, nil
+}
+
 // Create adds an organization.
 func (s *Service) Create(ctx context.Context, name, slug string) (*Org, error) {
 	name = strings.TrimSpace(name)

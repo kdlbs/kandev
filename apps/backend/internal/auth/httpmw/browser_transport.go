@@ -117,8 +117,17 @@ func (s SSOBrowserRoutes) browserPOST(handler func(*gin.Context, browserTranspor
 }
 
 func (s SSOBrowserRoutes) IsCanonicalBrowserPOST(r *http.Request) bool {
+	return r.Method == http.MethodPost && s.IsCanonicalBrowserMutation(r)
+}
+
+func (s SSOBrowserRoutes) IsCanonicalBrowserMutation(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodPost, http.MethodPatch, http.MethodDelete:
+	default:
+		return false
+	}
 	origins := r.Header.Values("Origin")
-	return s.origin != "" && r.Method == http.MethodPost && r.URL.RawPath == "" && r.URL.RawQuery == "" &&
+	return s.origin != "" && r.URL.RawPath == "" && r.URL.RawQuery == "" &&
 		!r.URL.ForceQuery && len(origins) == 1 && origins[0] == s.origin && s.MatchesCanonicalOrigin(r)
 }
 
@@ -139,6 +148,8 @@ func validBrowserRoute(route string) bool {
 func writeBrowserTransportError(c *gin.Context, err error) {
 	status, code := http.StatusServiceUnavailable, authn.AuthUnavailableCode
 	switch {
+	case errors.Is(err, auth.ErrBrowserIdentityMismatch):
+		status, code = http.StatusConflict, "browser_identity_mismatch"
 	case errors.Is(err, auth.ErrBrowserBindingProof):
 		status, code = http.StatusConflict, "browser_binding_conflict"
 	case errors.Is(err, auth.ErrBrowserCredentialMissing):

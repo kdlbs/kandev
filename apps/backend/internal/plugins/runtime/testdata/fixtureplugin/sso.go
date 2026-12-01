@@ -67,8 +67,8 @@ func (a *fixtureAuth) start(state string, attempt fixtureAuthAttempt) (*pluginsd
 }
 
 func (a *fixtureAuth) complete(rawQuery, state string, presented fixtureAuthAttempt) (*pluginsdk.WebhookResponse, error) {
-	query, err := url.ParseQuery(rawQuery)
-	if err != nil || len(query["state"]) != 1 || query.Get("state") != state || query.Get("code") != "fixture-code" {
+	code := fixtureCallbackCode(rawQuery, state)
+	if code == "" {
 		return &pluginsdk.WebhookResponse{Status: http.StatusBadRequest}, nil
 	}
 	saved, ok := a.pending[state]
@@ -77,14 +77,39 @@ func (a *fixtureAuth) complete(rawQuery, state string, presented fixtureAuthAtte
 		return fixtureAuthFailure(http.StatusConflict, "expired"), nil
 	}
 	delete(a.pending, state)
+	subject, email := os.Getenv("KANDEV_FIXTURE_SSO_SUBJECT"), os.Getenv("KANDEV_FIXTURE_SSO_EMAIL")
+	if subject == "" {
+		subject = "production-wiring-fixture-user"
+	}
+	if email == "" {
+		email = "production-wiring-fixture@example.test"
+	}
+	var groups []string
+	if code == "fixture-code" {
+		groups = []string{"bootstrap-admin"}
+	}
 	assertion, err := json.Marshal(map[string]any{
 		"version": 2, "auth_provider": "oidc", "issuer": saved.issuer, "binding": saved.binding,
-		"subject": os.Getenv("KANDEV_FIXTURE_SSO_SUBJECT"), "email": os.Getenv("KANDEV_FIXTURE_SSO_EMAIL"), "email_verified": true,
+		"subject": subject, "email": email, "email_verified": true,
+		"groups": groups,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &pluginsdk.WebhookResponse{Status: http.StatusOK, Headers: map[string]string{"X-Kandev-Auth-Login": string(assertion)}}, nil
+}
+
+func fixtureCallbackCode(rawQuery, state string) string {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil || len(query["state"]) != 1 || query.Get("state") != state {
+		return ""
+	}
+	switch code := query.Get("code"); code {
+	case "fixture-code", "fixture-denied":
+		return code
+	default:
+		return ""
+	}
 }
 
 func fixtureAuthFailure(status int32, code string) *pluginsdk.WebhookResponse {

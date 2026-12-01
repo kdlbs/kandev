@@ -32,6 +32,10 @@ import (
 
 // Middleware returns the global auth gin middleware.
 func Middleware(svc *auth.Service) gin.HandlerFunc {
+	return authMiddleware(svc, ResolveRequest)
+}
+
+func authMiddleware(svc *auth.Service, resolve func(*gin.Context, *auth.Service) (authn.Identity, bool, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		mode := svc.Mode()
 		if mode == auth.ModeDisabled {
@@ -41,7 +45,7 @@ func Middleware(svc *auth.Service) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		if identity, ok, err := ResolveRequest(c, svc); ok {
+		if identity, ok, err := resolve(c, svc); ok {
 			authn.SetOnGin(c, identity)
 			c.Next()
 			return
@@ -330,7 +334,7 @@ func isPublicPath(method, path string) bool {
 		// SPA bootstrap reads; app-state returns the auth-aware boot payload
 		// (empty initialState + auth block when unauthenticated).
 		return method == http.MethodGet
-	case "/api/v1/auth/login", "/api/v1/auth/setup", "/api/v1/auth/invites/accept":
+	case authLoginPath, authSetupPath, inviteAcceptPath:
 		return method == http.MethodPost
 	case "/api/v1/auth/invites/preview":
 		return method == http.MethodGet

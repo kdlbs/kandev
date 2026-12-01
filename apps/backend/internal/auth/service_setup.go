@@ -11,46 +11,60 @@ import (
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
+type preparedPasswordSetup struct {
+	email, displayName, hash string
+	user                     *usermodels.User
+}
+
 // Setup atomically promotes the bootstrap user, claims unowned data, and
 // writes the credential and setup marker. The cached mode is not the write gate.
 func (s *Service) Setup(ctx context.Context, email, password, displayName, userAgent, ip string) (*usermodels.User, string, error) {
+	setup, err := s.preparePasswordSetup(email, password, displayName)
+	if err != nil {
+		return nil, "", err
+	}
+	token, err := s.issueLegacyCredential(ctx, userstore.DefaultUserID, userAgent, ip,
+		func(ctx context.Context, tx *sqlx.Tx) error { return s.writePasswordSetup(ctx, tx, setup) })
+	if err != nil {
+		return nil, "", err
+	}
+	s.finishSetup(setup.email)
+	return setup.user, token, nil
+}
+
+func (s *Service) preparePasswordSetup(email, password, displayName string) (*preparedPasswordSetup, error) {
 	if s.Mode() != ModeSetup {
-		return nil, "", ErrSetupNotAvailable
+		return nil, ErrSetupNotAvailable
 	}
 	email = normalizeEmail(email)
 	if err := validateEmailPassword(email, password); err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	hash, err := HashPassword(password)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	bootstrapID := userstore.DefaultUserID
-	identity := store.LoginIdentity{UserID: bootstrapID, Provider: store.ProviderLocal, Subject: email, PasswordHash: hash}
-	session, token, err := s.prepareSession(bootstrapID, userAgent, ip)
+	return &preparedPasswordSetup{email: email, displayName: displayName, hash: hash}, nil
+}
+
+func (s *Service) writePasswordSetup(ctx context.Context, tx *sqlx.Tx, setup *preparedPasswordSetup) error {
+	const bootstrapID = userstore.DefaultUserID
+	if err := s.claimSetupAccount(ctx, tx, bootstrapID); err != nil {
+		return err
+	}
+	account, err := userstore.PromoteSetupUser(ctx, tx, bootstrapID, setup.email, setup.displayName)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
-	var user *usermodels.User
-	err = s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
-		if err := s.claimSetupAccount(ctx, tx, bootstrapID); err != nil {
-			return err
-		}
-		account, err := userstore.PromoteSetupUser(ctx, tx, bootstrapID, email, displayName)
-		if err != nil {
-			return err
-		}
-		user = account
-		return store.PersistPasswordSetup(ctx, tx, &identity, session)
-	})
-	if err != nil {
-		return nil, "", err
-	}
+	setup.user = account
+	return store.InsertLocalPasswordInTransaction(ctx, tx, bootstrapID, setup.email, setup.hash)
+}
+
+func (s *Service) finishSetup(email string) {
 	s.mode.Store(ModeEnabled)
 	if s.log != nil {
 		s.log.Info("authentication setup completed", zap.String("admin_email", email))
 	}
-	return user, token, nil
 }
 
 func (s *Service) claimSetupAccount(ctx context.Context, tx *sqlx.Tx, userID string) error {

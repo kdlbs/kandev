@@ -10,8 +10,16 @@ import (
 )
 
 func (s *Store) SetupCompleted(ctx context.Context) (bool, error) {
+	return readSetupCompleted(ctx, s.ro)
+}
+
+func SetupCompletedInTransaction(ctx context.Context, tx *sqlx.Tx) (bool, error) {
+	return readSetupCompleted(ctx, tx)
+}
+
+func readSetupCompleted(ctx context.Context, reader sqlx.ExtContext) (bool, error) {
 	var complete bool
-	err := s.ro.GetContext(ctx, &complete, `SELECT completed FROM auth_setup_state WHERE id = 1`)
+	err := sqlx.GetContext(ctx, reader, &complete, `SELECT completed FROM auth_setup_state WHERE id = 1`)
 	return complete, err
 }
 
@@ -27,13 +35,6 @@ func ClaimSetupCompletion(ctx context.Context, tx *sqlx.Tx) (bool, error) {
 	}
 	written, err := result.RowsAffected()
 	return written == 1, err
-}
-
-func PersistPasswordSetup(ctx context.Context, tx *sqlx.Tx, identity *LoginIdentity, session *Session) error {
-	if err := insertIdentity(ctx, tx, identity); err != nil {
-		return err
-	}
-	return insertSession(ctx, tx, session)
 }
 
 // CommitSSOV2Cutover is safe to retry after an ambiguous commit. Ordinary

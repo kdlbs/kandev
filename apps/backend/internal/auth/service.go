@@ -70,11 +70,12 @@ type BackfillFunc func(ctx context.Context, tx *sqlx.Tx, ownerID string) error
 
 // Deps are the service dependencies.
 type Deps struct {
-	Cfg       *config.Config
-	Store     *store.Store
-	Users     userstore.AccountRepository
-	Backfills []BackfillFunc
-	Log       *logger.Logger
+	Cfg         *config.Config
+	Store       *store.Store
+	Users       userstore.AccountRepository
+	Backfills   []BackfillFunc
+	Log         *logger.Logger
+	TenantGuard SSOTenantGuard
 }
 
 // Service implements authentication flows and mode resolution.
@@ -98,10 +99,12 @@ type Service struct {
 
 	// orgStatus fails sessions and tokens closed for a suspended
 	// organization. Nil when organizations are off.
-	orgStatus OrgStatusChecker
+	orgStatus   OrgStatusChecker
+	tenantGuard SSOTenantGuard
 
 	// adminCreated locates the bootstrap account's tenant in the same commit.
-	adminCreated BackfillFunc
+	adminCreated                BackfillFunc
+	ssoSetupDefaultOrganization func(context.Context) (string, error)
 }
 
 // SetAdminCreatedHook installs the transactional setup placement callback.
@@ -116,13 +119,14 @@ func NewService(ctx context.Context, deps Deps) (*Service, error) {
 		return nil, err
 	}
 	s := &Service{
-		cfg:       deps.Cfg,
-		store:     deps.Store,
-		users:     deps.Users,
-		backfills: deps.Backfills,
-		log:       deps.Log,
-		limiter:   newLoginLimiter(loginRateWindow, loginRateAttempts),
-		dummyHash: dummy,
+		cfg:         deps.Cfg,
+		store:       deps.Store,
+		users:       deps.Users,
+		backfills:   deps.Backfills,
+		log:         deps.Log,
+		limiter:     newLoginLimiter(loginRateWindow, loginRateAttempts),
+		dummyHash:   dummy,
+		tenantGuard: deps.TenantGuard,
 	}
 	if err := s.refreshMode(ctx); err != nil {
 		return nil, err

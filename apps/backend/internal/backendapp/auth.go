@@ -63,12 +63,17 @@ func provideAuthService(
 	}); ok {
 		backfills = append(backfills, claimer.ClaimUnownedInTx)
 	}
+	var tenant auth.SSOTenantGuard
+	if cfg.Features.MultiTenancy {
+		tenant = org.ActiveInAuthTransaction
+	}
 	return auth.NewService(ctx, auth.Deps{
-		Cfg:       cfg,
-		Store:     repos.Auth,
-		Users:     repos.UserAccounts,
-		Backfills: backfills,
-		Log:       log,
+		Cfg:         cfg,
+		Store:       repos.Auth,
+		Users:       repos.UserAccounts,
+		Backfills:   backfills,
+		Log:         log,
+		TenantGuard: tenant,
 	})
 }
 

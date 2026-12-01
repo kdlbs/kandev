@@ -123,6 +123,14 @@ func (h *Handlers) acceptInvite(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
+	if h.browser != nil {
+		if !h.authorizeBrowserMutation(c) {
+			return
+		}
+		user, cookie, err := h.browser.Delivery.AcceptInvite(c.Request, req.Token, req.Email, req.Password, req.DisplayName, c.ClientIP())
+		h.writeBoundCredential(c, user, cookie, err)
+		return
+	}
 	user, token, err := h.svc.AcceptInvite(c.Request.Context(), req.Token, req.Email, req.Password, req.DisplayName, c.Request.UserAgent(), c.ClientIP())
 	if err != nil {
 		h.writeAuthError(c, err)

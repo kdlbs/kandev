@@ -58,8 +58,8 @@ func testSSOCutoverStore(t *testing.T, s *Store, initialized bool) {
 	require.NoError(t, err)
 	_, err = s.ConfirmBrowserLease(ctx, owner, lease, now)
 	require.NoError(t, err)
-	kept, err := s.CommitBrowserCredential(ctx, owner, 0, "", Session{UserID: account, TokenHash: "with-provenance",
-		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}, "provenance-slot", now, nil)
+	kept, err := s.CommitBrowserCredential(ctx, owner, 0, "", &Session{UserID: account, TokenHash: "with-provenance",
+		CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}, "provenance-slot", func() time.Time { return now }, nil)
 	require.NoError(t, err)
 
 	complete, err := s.SetupCompleted(ctx)

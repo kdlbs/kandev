@@ -21,7 +21,11 @@ var (
 
 type ssoIntent uint8
 
-const ssoLogin ssoIntent = 1
+const (
+	ssoLogin ssoIntent = iota + 1
+	ssoLink
+	ssoSetup
+)
 
 type ssoAttemptInput struct {
 	browser     [sha256.Size]byte

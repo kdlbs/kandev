@@ -126,7 +126,12 @@ void demoReady
   .catch(async (error: unknown) => {
     if (error instanceof BrowserReadbackError) {
       await preloadLocale(resolveInitialLocale(readBootPayload()));
-      createRoot(root).render(<BrowserRecovery isolationRequired={error.isolationRequired} />);
+      createRoot(root).render(
+        <BrowserRecovery
+          isolationRequired={error.isolationRequired}
+          credentialMissing={error.credentialMissing}
+        />,
+      );
       return;
     }
     console.error("Application boot failed", error);

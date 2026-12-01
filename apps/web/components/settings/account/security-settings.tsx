@@ -44,6 +44,8 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { createQueuedUserSettingsSyncWithResponse } from "@/lib/user-settings-sync";
 import { toast } from "@/lib/toast/sonner";
 import type { LastSeenDisplay } from "@/lib/types/http";
+import { hasCanonicalBrowserTransport } from "@/src/boot-payload";
+import { LinkedIdentitiesCard } from "./linked-identities-card";
 
 /** Queued sync that persists the last-seen display preference to the backend. */
 const syncLastSeenDisplay = createQueuedUserSettingsSyncWithResponse<LastSeenDisplay>(
@@ -548,7 +550,11 @@ function ResolveHostnamesCard() {
 export function SecuritySettings() {
   return (
     <div className="space-y-4">
-      <ChangePasswordCard />
+      {hasCanonicalBrowserTransport() ? (
+        <LinkedIdentitiesCard changePassword={<ChangePasswordCard />} />
+      ) : (
+        <ChangePasswordCard />
+      )}
       <ResolveHostnamesCard />
       <SessionsCard />
     </div>

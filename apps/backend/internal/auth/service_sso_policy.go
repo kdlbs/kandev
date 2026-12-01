@@ -26,7 +26,49 @@ func (s *Service) SelectApprovedSSOAdapter(ctx context.Context, plugin, provider
 	if activeRevision == "" || activeRevision != policy.AdapterRevision {
 		return SSOAdapterPins{}, SSOExpired
 	}
-	return policyPins(policy), nil
+	pins := policyPins(policy)
+	if s.Mode() == ModeSetup {
+		_, targetErr := s.setupSSOTarget(ctx, policy)
+		if targetErr != nil && !errors.Is(targetErr, SSONotAllowed) {
+			return SSOAdapterPins{}, targetErr
+		}
+		pins.SetupEnabled = targetErr == nil
+	}
+	return pins, nil
+}
+
+// ApprovedSSOOffer projects an eligible exact declaration without exposing
+// policy details, secrets or an adapter-controlled browser URL.
+func (s *Service) ApprovedSSOOffer(ctx context.Context, key store.SSOProviderKey, revision, label string, forOrg *string) (SSOProvider, bool) {
+	policy, err := s.store.GetSSOProviderPolicy(ctx, key)
+	if err != nil || policy.AdapterRevision != revision || policy.Issuer == "" || policy.Endpoint == "" {
+		return SSOProvider{}, false
+	}
+	mode, err := s.ssoMode(ctx)
+	switch {
+	case err != nil || mode == ModeDisabled:
+		return SSOProvider{}, false
+	case mode == ModeSetup:
+		if _, err := s.setupSSOTarget(ctx, policy); forOrg != nil || err != nil {
+			return SSOProvider{}, false
+		}
+	case !s.availableForRegularSSO(ctx, policy, forOrg):
+		return SSOProvider{}, false
+	}
+	if policy.Label != "" {
+		label = policy.Label
+	}
+	ID := key.PluginID + "/" + key.ProviderID
+	return SSOProvider{Key: ID, DisplayName: label, InitiateURL: "/api/v1/auth/sso/start/" + ID}, true
+}
+
+func (s *Service) availableForRegularSSO(ctx context.Context, policy store.SSOProviderPolicy, forOrg *string) bool {
+	if !policy.Enabled || policy.SetupDefaultOrg || s.cfg.Features.MultiTenancy != (policy.OrgID != "") ||
+		(forOrg != nil && policy.OrgID != *forOrg) {
+		return false
+	}
+	active, err := s.orgUsable(ctx, policy.OrgID)
+	return err == nil && active
 }
 
 func policyPins(p store.SSOProviderPolicy) SSOAdapterPins {
@@ -50,8 +92,12 @@ func (s *Service) PrepareApprovedSSOSignIn(ctx context.Context, in SSOAdapterReq
 	}
 	current, expected := policyPins(policy), in.Pins
 	current.Enabled = expected.Enabled
+	current.SetupEnabled = expected.SetupEnabled
 	if current != expected {
 		return SSOAccountCommit{}, SSOExpired
+	}
+	if in.Setup {
+		return s.prepareApprovedSSOSetup(ctx, in, assertion, policy)
 	}
 	if !policy.Enabled || policy.SetupDefaultOrg || (tenant == nil) != (policy.OrgID == "") {
 		return SSOAccountCommit{}, SSONotAllowed
@@ -60,11 +106,22 @@ func (s *Service) PrepareApprovedSSOSignIn(ctx context.Context, in SSOAdapterReq
 	if err != nil {
 		return SSOAccountCommit{}, err
 	}
-	return s.PrepareSSOSignIn(ctx, in, assertion, SSOSignInTarget{
+	commit, err := s.PrepareSSOSignIn(ctx, in, assertion, SSOSignInTarget{
 		OrgID: policy.OrgID, Role: role, SyncRole: policy.Admission.SyncRole,
 		TrustUnverifiedEmail: policy.Admission.TrustUnverifiedEmail,
 		Guard:                approvedSSOGuard(policy, tenant),
 	})
+	if err != nil {
+		return SSOAccountCommit{}, err
+	}
+	apply, userID := commit.Apply, commit.UserID
+	commit.Apply = func(ctx context.Context, tx *sqlx.Tx) error {
+		if err := apply(ctx, tx); err != nil {
+			return err
+		}
+		return store.RecordSSOLogin(ctx, tx, policy.SSOProviderKey, userID, policy.Fence)
+	}
+	return commit, nil
 }
 
 func approvedSSOGuard(policy store.SSOProviderPolicy, tenant SSOTenantGuard) func(context.Context, *sqlx.Tx) error {

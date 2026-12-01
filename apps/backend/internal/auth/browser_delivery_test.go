@@ -38,7 +38,7 @@ func TestBrowserDeliveryProtectsReadbackAndCurrentSlot(t *testing.T) {
 	_, err = delivery.AdmitReadback(request(binding), secret)
 	require.ErrorIs(t, err, ErrBrowserCredentialMissing)
 	_, err = delivery.AdmitReadback(request(binding, first), other)
-	require.ErrorIs(t, err, ErrBrowserBindingProof)
+	require.ErrorIs(t, err, ErrBrowserIdentityMismatch)
 	_, legacyOK, err := svc.ResolveSessionToken(t.Context(), first.Value, "")
 	require.NoError(t, err)
 	require.False(t, legacyOK, "a bound session token cannot select a legacy session")
@@ -56,4 +56,14 @@ func TestBrowserDeliveryProtectsReadbackAndCurrentSlot(t *testing.T) {
 	verified, err := delivery.AdmitReadback(request(first, binding, second), secret)
 	require.NoError(t, err)
 	require.NotEqual(t, admission.Identity.SessionID, verified.Identity.SessionID)
+
+	// Revocation retires the owner immediately without requiring a new
+	// browser readback. A pending attempt still carries the old revision.
+	require.NoError(t, svc.Logout(t.Context(), verified.Identity.SessionID, user.ID))
+	empty, err := delivery.AdmitNavigation(request(binding))
+	require.NoError(t, err)
+	require.Empty(t, empty.Identity.SessionID)
+	require.Greater(t, empty.revision, verified.revision)
+	_, err = delivery.Commit(request(binding, second), verified, user.ID, "", "", nil)
+	require.Error(t, err)
 }

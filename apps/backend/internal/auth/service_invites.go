@@ -2,12 +2,15 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 const (
@@ -49,30 +52,35 @@ func (s *Service) CreateInvite(ctx context.Context, createdBy, email, role strin
 // AcceptInvite consumes a valid invite, creates the user + local identity,
 // and mints their first session.
 func (s *Service) AcceptInvite(ctx context.Context, token, email, password, displayName, userAgent, ip string) (*usermodels.User, string, error) {
-	if s.Mode() != ModeEnabled {
-		return nil, "", ErrInviteInvalid
-	}
-	email = normalizeEmail(email)
-	if err := validateEmailPassword(email, password); err != nil {
-		return nil, "", err
-	}
-	invite, err := s.validInvite(ctx, token, email)
+	user, apply, err := s.prepareInviteAcceptance(ctx, token, email, password, displayName)
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := s.users.GetUserByEmail(ctx, email); err == nil {
-		return nil, "", ErrEmailTaken
+	sessionToken, err := s.issueLegacyCredential(ctx, user.ID, userAgent, ip, apply)
+	if err != nil {
+		return nil, "", err
 	}
-	// Consume the invite FIRST — MarkInviteUsed is atomic (WHERE used_by IS
-	// NULL). This is the serialization point: two concurrent accepts of the
-	// same (empty-email) invite cannot both proceed to create a user, closing
-	// the double-provisioning race.
-	userID := uuid.New().String()
-	if err := s.store.MarkInviteUsed(ctx, invite.ID, userID, time.Now().UTC()); err != nil {
-		return nil, "", ErrInviteInvalid
+	return user, sessionToken, nil
+}
+
+func (s *Service) prepareInviteAcceptance(ctx context.Context, token, email, password, displayName string) (*usermodels.User, func(context.Context, *sqlx.Tx) error, error) {
+	if s.Mode() != ModeEnabled {
+		return nil, nil, ErrInviteInvalid
+	}
+	email = normalizeEmail(email)
+	if err := validateEmailPassword(email, password); err != nil {
+		return nil, nil, err
+	}
+	invite, err := s.validInvite(ctx, token, email)
+	if err != nil {
+		return nil, nil, err
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, nil, err
 	}
 	user := &usermodels.User{
-		ID:          userID,
+		ID:          uuid.NewString(),
 		Email:       email,
 		DisplayName: displayName,
 		Role:        invite.Role,
@@ -82,27 +90,29 @@ func (s *Service) AcceptInvite(ctx context.Context, token, email, password, disp
 		// the only trustworthy source for it.
 		OrgID: invite.OrgID,
 	}
-	if err := s.users.CreateUser(ctx, user); err != nil {
-		return nil, "", ErrEmailTaken
+	return user, func(ctx context.Context, tx *sqlx.Tx) error {
+		return s.commitInviteAcceptance(ctx, tx, invite.ID, user, hash)
+	}, nil
+}
+
+func (s *Service) commitInviteAcceptance(ctx context.Context, tx *sqlx.Tx, inviteID string, user *usermodels.User, hash string) error {
+	if err := s.guardCredentialTenant(ctx, tx, user.OrgID); err != nil {
+		return err
 	}
-	hash, err := HashPassword(password)
+	if err := store.MarkInviteUsedInAuthTransaction(ctx, tx, inviteID, user.ID, time.Now().UTC()); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrInviteInvalid
+		}
+		return err
+	}
+	created, err := userstore.InsertUserIfEmailAvailable(ctx, tx, user)
 	if err != nil {
-		return nil, "", err
+		return err
 	}
-	identity := &store.LoginIdentity{
-		UserID:       user.ID,
-		Provider:     store.ProviderLocal,
-		Subject:      email,
-		PasswordHash: hash,
+	if !created {
+		return ErrEmailTaken
 	}
-	if err := s.store.CreateIdentity(ctx, identity); err != nil {
-		return nil, "", err
-	}
-	sessionToken, err := s.createSession(ctx, user.ID, userAgent, ip)
-	if err != nil {
-		return nil, "", err
-	}
-	return user, sessionToken, nil
+	return store.InsertLocalPasswordInTransaction(ctx, tx, user.ID, user.Email, hash)
 }
 
 // InspectInvite validates a raw invite token for the accept page (prefill).

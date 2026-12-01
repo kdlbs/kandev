@@ -98,6 +98,13 @@ type BootWindow = Window & {
   __KANDEV_DEBUG?: boolean;
 };
 
+export function hasCanonicalBrowserTransport(win: Window = window): boolean {
+  const value = (win as BootWindow).__KANDEV_BOOT_PAYLOAD__;
+  return (
+    isRecord(value) && isRecord(value.runtime) && value.runtime.browserReadbackRequired === true
+  );
+}
+
 export function readBootPayload(win: Window = window): BootPayload {
   const payload = (win as BootWindow).__KANDEV_BOOT_PAYLOAD__;
   if (!isRecord(payload)) return { initialState: {} };

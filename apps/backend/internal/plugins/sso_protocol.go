@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/auth"
+	"github.com/kandev/kandev/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
@@ -14,21 +15,53 @@ const authResultHeader = "X-Kandev-Login-Result"
 
 var ErrSSOAdapterProtocol = errors.New("plugins: invalid SSO adapter response")
 
-// DispatchSSOAdapter accepts only the authority's selected active adapter
-// revision. It sends a new relay request made solely from host protocol data.
-func (s *Service) DispatchSSOAdapter(ctx context.Context, in auth.SSOAdapterRequest) (auth.SSOAdapterResult, error) {
+// SSOAdapterReady reports whether the admitted runtime can serve a provider.
+func (s *Service) SSOAdapterReady(plugin string) bool {
+	return s.runtime != nil && s.runtime.Running(plugin)
+}
+
+// HoldSSOAdapter retains the admitted generation during the final local write.
+// The caller must not perform remote I/O while holding this completion lease.
+func (s *Service) HoldSSOAdapter(ctx context.Context, in auth.SSOAdapterRequest) (func(), error) {
+	record, release, err := s.leaseSSOAdapter(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if s.SSOAdapterReady(in.PluginID) {
+		for _, provider := range record.AuthAdapterProviders() {
+			if provider.ID == in.ProviderID {
+				return release, nil
+			}
+		}
+	}
+	release()
+	return nil, auth.SSOExpired
+}
+
+func (s *Service) leaseSSOAdapter(ctx context.Context, in auth.SSOAdapterRequest) (*store.Record, func(), error) {
 	record, err := s.Get(in.PluginID)
 	if err != nil {
-		return auth.SSOAdapterResult{}, auth.SSOExpired
+		return nil, nil, auth.SSOExpired
 	}
 	leased, release, err := s.beginPluginDispatchContext(ctx, in.PluginID, dispatchGeneration(record))
 	if err != nil {
-		return auth.SSOAdapterResult{}, auth.SSOExpired
+		return nil, nil, auth.SSOExpired
+	}
+	if in.Pins.AdapterRevision == "" || in.Pins.AdapterRevision != leased.AgentToolPolicyVersion {
+		release()
+		return nil, nil, auth.SSOExpired
+	}
+	return leased, release, nil
+}
+
+// DispatchSSOAdapter accepts only the authority's selected active adapter
+// revision. It sends a new relay request made solely from host protocol data.
+func (s *Service) DispatchSSOAdapter(ctx context.Context, in auth.SSOAdapterRequest) (auth.SSOAdapterResult, error) {
+	leased, release, err := s.leaseSSOAdapter(ctx, in)
+	if err != nil {
+		return auth.SSOAdapterResult{}, err
 	}
 	defer release()
-	if in.Pins.AdapterRevision == "" || in.Pins.AdapterRevision != leased.AgentToolPolicyVersion {
-		return auth.SSOAdapterResult{}, auth.SSOExpired
-	}
 	for _, provider := range leased.AuthAdapterProviders() {
 		if provider.ID != in.ProviderID {
 			continue

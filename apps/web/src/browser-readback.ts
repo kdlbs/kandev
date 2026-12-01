@@ -4,7 +4,10 @@ const proofKey = "bootstrap";
 const transport = "/api/v1/auth/browser";
 
 export class BrowserReadbackError extends Error {
-  constructor(readonly isolationRequired: boolean) {
+  constructor(
+    readonly isolationRequired: boolean,
+    readonly credentialMissing = false,
+  ) {
     super("Browser credential readback failed");
   }
 }
@@ -84,10 +87,10 @@ export async function readBrowserBoot(win: Window, fetcher: typeof fetch): Promi
     let response = await post(fetcher, "readback", { secret, path });
     if (response.status === 428) {
       const binding = await post(fetcher, "binding", { secret });
-      if (binding.status !== 204) throw responseError(binding);
+      if (binding.status !== 204) throw await responseError(binding);
       response = await post(fetcher, "readback", { secret, path });
     }
-    if (!response.ok) throw responseError(response);
+    if (!response.ok) throw await responseError(response);
     const payload: unknown = response.status === 204 ? undefined : await response.json();
     await attemptCausalCleanup(fetcher, secret);
     return payload;
@@ -97,14 +100,21 @@ export async function readBrowserBoot(win: Window, fetcher: typeof fetch): Promi
   }
 }
 
-function responseError(response: Response) {
-  return new BrowserReadbackError(response.status === 409);
+async function responseError(response: Response) {
+  if (response.status !== 409) return new BrowserReadbackError(false);
+  const body: unknown = await response.json().catch(() => undefined);
+  const missing =
+    !!body &&
+    typeof body === "object" &&
+    "code" in body &&
+    body.code === "browser_credential_missing";
+  return new BrowserReadbackError(true, missing);
 }
 
 async function attemptCausalCleanup(fetcher: typeof fetch, secret: string) {
   try {
     const observation = await post(fetcher, "cleanup", { secret });
-    if (observation.status === 409) throw responseError(observation);
+    if (observation.status === 409) throw await responseError(observation);
     if (!observation.ok) return;
     const data = (await observation.json()) as { challenge?: unknown };
     if (typeof data.challenge !== "string" || !data.challenge) return;

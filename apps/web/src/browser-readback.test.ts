@@ -21,6 +21,17 @@ describe("browser credential proof", () => {
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/v1/auth/browser/readback"]);
   });
 
+  it("distinguishes a missing delivered credential from conflicting ownership", async () => {
+    const win = { indexedDB: new IDBFactory(), crypto, location: { pathname: "/" } } as Window;
+    const response = Response.json({ code: "browser_credential_missing" }, { status: 409 });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response);
+    await expect(readBrowserBoot(win, fetcher)).rejects.toMatchObject({
+      isolationRequired: true,
+      credentialMissing: true,
+    });
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/v1/auth/browser/readback"]);
+  });
+
   it("round-trips an absence challenge only after receiving its response", async () => {
     const win = { indexedDB: new IDBFactory(), crypto, location: { pathname: "/tasks" } } as Window;
     const fetcher = vi.fn<typeof fetch>();

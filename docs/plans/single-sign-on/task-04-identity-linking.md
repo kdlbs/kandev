@@ -227,4 +227,20 @@ Task 02.
 
 ## Results
 
-Pending.
+- The exact `go test -tags fts5 ./internal/auth/... ./internal/plugins/... -count=1`
+  command exited 0 with the disposable PostgreSQL DSN. The named no-skip
+  gates returned `true` for the ten SQLite and ten PostgreSQL
+  session-replacement cases, the two real launcher PTY cases, and
+  `EnabledOfferAndDispatch` and `SetupSSOClosed`.
+- `TestSQLiteSSOBrowserFullTTL` and `TestPostgresSSOBrowserFullTTL` passed all
+  four issuers on both engines. An issued but unconfirmed renewal did not
+  advance the lease; the retried credential after confirmation got exactly
+  the configured TTL in storage. The production wiring test also held a
+  first SSO attempt across password issuance and revocation and observed a
+  successful fresh attempt on the same binding.
+- `linked-identities-card.test.tsx`: two passed. Initial `--host` E2E attempts
+  stopped before running tests: the default pnpm store could not fetch pinned
+  archives, and the external virtual store could not resolve the hoisted
+  `@lezer/highlight` dependency. The verified offline content store and a
+  checkout-local virtual store restored `pnpm install --frozen-lockfile` and
+  the Vite build. Desktop and phone result gates are not yet established.

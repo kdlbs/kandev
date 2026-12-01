@@ -96,6 +96,11 @@ func ssoRequiredStoreTracker(t *testing.T) *requiredstores.Tracker {
 
 func assertSSOBrowserVariants(t *testing.T, handler http.Handler) {
 	t.Helper()
+	assertSSOBrowserVariantStatus(t, handler, func(ssoBrowserVariant) int { return http.StatusServiceUnavailable })
+}
+
+func assertSSOBrowserVariantStatus(t *testing.T, handler http.Handler, status func(ssoBrowserVariant) int) {
+	t.Helper()
 	for _, v := range ssoBrowserVariants() {
 		t.Run(v.name, func(t *testing.T) {
 			for _, route := range []struct{ name, path string }{{"Start", "start"}, {"Callback", "callback"}} {
@@ -105,7 +110,7 @@ func assertSSOBrowserVariants(t *testing.T, handler http.Handler) {
 					r.Header.Set("Accept-Language", "pt-PT")
 					v.request(r)
 					rec := serveSSOBrowserTest(handler, r)
-					require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+					require.Equal(t, status(v), rec.Code)
 					require.Empty(t, rec.Header().Values("Set-Cookie"))
 					require.Empty(t, rec.Header().Get("Location"))
 					if v.canonical {

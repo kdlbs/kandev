@@ -52,8 +52,16 @@ func insertIdentity(ctx context.Context, tx sqlx.ExtContext, identity *LoginIden
 
 // GetLocalIdentity returns the local (email+password) identity for a user.
 func (s *Store) GetLocalIdentity(ctx context.Context, userID string) (*LoginIdentity, error) {
+	return getLocalPassword(ctx, s.ro, userID)
+}
+
+func GetLocalPasswordInTransaction(ctx context.Context, tx *sqlx.Tx, userID string) (*LoginIdentity, error) {
+	return getLocalPassword(ctx, tx, userID)
+}
+
+func getLocalPassword(ctx context.Context, db sqlx.ExtContext, userID string) (*LoginIdentity, error) {
 	var identity LoginIdentity
-	err := s.ro.GetContext(ctx, &identity, s.ro.Rebind(`
+	err := sqlx.GetContext(ctx, db, &identity, db.Rebind(`
 		SELECT * FROM auth_identities WHERE user_id = ? AND provider = ?
 	`), userID, ProviderLocal)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -79,7 +87,15 @@ func (s *Store) GetIdentityByProviderSubject(ctx context.Context, provider, subj
 
 // UpdatePasswordHash replaces the password hash of a user's local identity.
 func (s *Store) UpdatePasswordHash(ctx context.Context, userID, passwordHash string) error {
-	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return updatePasswordHash(ctx, s.db, userID, passwordHash)
+}
+
+func UpdateLocalPasswordInTransaction(ctx context.Context, tx *sqlx.Tx, userID, passwordHash string) error {
+	return updatePasswordHash(ctx, tx, userID, passwordHash)
+}
+
+func updatePasswordHash(ctx context.Context, tx sqlx.ExtContext, userID, passwordHash string) error {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE auth_identities SET password_hash = ?, updated_at = ?
 		WHERE user_id = ? AND provider = ?
 	`), passwordHash, time.Now().UTC(), userID, ProviderLocal)
@@ -179,29 +195,20 @@ func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]*Sessi
 
 // DeleteSession removes one session owned by userID.
 func (s *Store) DeleteSession(ctx context.Context, id, userID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		DELETE FROM auth_sessions WHERE id = ? AND user_id = ?
-	`), id, userID)
-	return err
+	return s.revokeSessions(ctx, `id = ? AND user_id = ?`, id, userID)
 }
 
 // DeleteSessionsByUser removes all sessions for a user, optionally keeping one
 // (used by change-password to preserve the current session).
 func (s *Store) DeleteSessionsByUser(ctx context.Context, userID, keepSessionID string) error {
-	if keepSessionID == "" {
-		_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_sessions WHERE user_id = ?`), userID)
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		DELETE FROM auth_sessions WHERE user_id = ? AND id != ?
-	`), userID, keepSessionID)
-	return err
+	return s.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		return RevokeUserSessionsInTransaction(ctx, tx, userID, keepSessionID)
+	})
 }
 
 // DeleteExpiredSessions garbage-collects expired rows.
 func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_sessions WHERE expires_at < ?`), now)
-	return err
+	return s.revokeSessions(ctx, `expires_at < ?`, now)
 }
 
 // --- personal access tokens ---
@@ -292,9 +299,17 @@ func (s *Store) GetInviteByTokenHash(ctx context.Context, tokenHash string) (*In
 // MarkInviteUsed consumes an invite exactly once; returns ErrNotFound if it
 // was already used (guards concurrent accepts).
 func (s *Store) MarkInviteUsed(ctx context.Context, id, usedBy string, usedAt time.Time) error {
-	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		UPDATE auth_invites SET used_by = ?, used_at = ? WHERE id = ? AND used_by IS NULL
-	`), usedBy, usedAt, id)
+	return markInviteUsed(ctx, s.db, id, usedBy, usedAt)
+}
+
+func MarkInviteUsedInAuthTransaction(ctx context.Context, tx *sqlx.Tx, id, usedBy string, usedAt time.Time) error {
+	return markInviteUsed(ctx, tx, id, usedBy, usedAt)
+}
+
+func markInviteUsed(ctx context.Context, conn sqlx.ExtContext, id, usedBy string, usedAt time.Time) error {
+	result, err := conn.ExecContext(ctx, conn.Rebind(`
+		UPDATE auth_invites SET used_by = ?, used_at = ? WHERE id = ? AND used_by IS NULL AND expires_at > ?
+	`), usedBy, usedAt, id, usedAt)
 	if err != nil {
 		return err
 	}

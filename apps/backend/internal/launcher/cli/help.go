@@ -9,12 +9,14 @@ Usage:
   kandev [--port <port>] [--verbose] [--debug]
   kandev --dev [--port <port>]
   kandev service install|uninstall|start|stop|restart|status|logs [--system]
+  kandev auth recover-password --user-id ID
 
 Options:
   dev              Use local repo for dev (Go backend + Vite dev server).
   start            Use local production build.
   run              Use installed runtime bundle (default).
   service          Manage kandev as an OS service.
+  auth             Recover an existing authority's password with the backend stopped.
   --dev            Alias for "dev".
   --version, -V    Print CLI version and exit.
   --json           With --version, print version, commit and build_time as JSON.

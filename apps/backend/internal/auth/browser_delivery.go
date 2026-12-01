@@ -17,6 +17,7 @@ import (
 )
 
 var ErrBrowserCredentialMissing = errors.New("auth: current browser credential is missing")
+var ErrBrowserIdentityMismatch = errors.New("auth: saved browser identity does not match the binding")
 
 const browserLeaseRenewalMargin = time.Hour
 
@@ -86,6 +87,9 @@ func (d *BrowserDelivery) AdmitReadback(r *http.Request, bootstrapSecret string)
 		return BrowserAdmission{}, err
 	}
 	cookies, lease, err := d.snapshot(r, owner)
+	if errors.Is(err, ErrBrowserBindingProof) && d.isPairedIdentityMismatch(r, owner) {
+		return BrowserAdmission{}, ErrBrowserIdentityMismatch
+	}
 	if err != nil {
 		return BrowserAdmission{}, err
 	}
@@ -103,6 +107,15 @@ func (d *BrowserDelivery) AdmitReadback(r *http.Request, bootstrapSecret string)
 	return d.readAdmission(r.Context(), owner, confirmed, cookies, now)
 }
 
+func (d *BrowserDelivery) isPairedIdentityMismatch(r *http.Request, owner string) bool {
+	presentedOwner, err := d.navigationOwner(r)
+	if err != nil || sameBrowserProof(owner, presentedOwner) {
+		return false
+	}
+	_, _, err = d.snapshot(r, presentedOwner)
+	return err == nil
+}
+
 // AdmitNavigation captures a predecessor before adapter I/O. Top-level
 // navigations present the signed browser envelope, not IndexedDB material.
 func (d *BrowserDelivery) AdmitNavigation(r *http.Request) (BrowserAdmission, error) {
@@ -117,7 +130,10 @@ func (d *BrowserDelivery) AdmitNavigation(r *http.Request) (BrowserAdmission, er
 	now := d.now().UTC()
 	confirmed, err := d.service.store.BrowserOwner(r.Context(), owner, now)
 	if err != nil {
-		return BrowserAdmission{}, err
+		if errors.Is(err, store.ErrBrowserLeaseRequired) {
+			return BrowserAdmission{}, err
+		}
+		return BrowserAdmission{}, d.service.lookupUnavailable("session", "browser_owner", err)
 	}
 	admission, err := d.readAdmission(r.Context(), owner, confirmed, cookies, now)
 	if err != nil || confirmed.Revision != 0 {
@@ -159,7 +175,7 @@ func (d *BrowserDelivery) readAdmission(ctx context.Context, owner string, confi
 		if errors.Is(err, store.ErrNotFound) {
 			return BrowserAdmission{}, ErrBrowserCredentialMissing
 		}
-		return BrowserAdmission{}, err
+		return BrowserAdmission{}, d.service.lookupUnavailable("session", "browser_slot", err)
 	}
 	token := cookies[slot.Name]
 	hash := HashToken(token)
@@ -171,7 +187,7 @@ func (d *BrowserDelivery) readAdmission(ctx context.Context, owner string, confi
 		return BrowserAdmission{}, ErrBrowserCredentialMissing
 	}
 	if err != nil {
-		return BrowserAdmission{}, err
+		return BrowserAdmission{}, d.service.lookupUnavailable("session", "session_read", err)
 	}
 	identity, ok, err := d.service.verifySessionRecord(ctx, session, "", true)
 	if err != nil {
@@ -208,7 +224,7 @@ func (d *BrowserDelivery) Commit(r *http.Request, admission BrowserAdmission, us
 		ExpiresAt: now.Add(d.service.SessionTTL()), UserAgent: userAgent, IP: ip,
 	}
 	name := d.namespace.SlotName(admission.owner, uint64(admission.revision)+1)
-	if _, err := d.service.store.CommitBrowserCredential(r.Context(), admission.owner, admission.revision, admission.hash, session, name, now, apply); err != nil {
+	if _, err := d.service.store.CommitBrowserCredential(r.Context(), admission.owner, admission.revision, admission.hash, &session, name, d.now, apply); err != nil {
 		return nil, err
 	}
 	cookie := secureBrowserCookie(name, token)

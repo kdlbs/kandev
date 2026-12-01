@@ -199,6 +199,27 @@ func LockSSOProviderFence(ctx context.Context, tx *sqlx.Tx, expected SSOProvider
 	return nil
 }
 
+// BindSSOSetupProvider turns only the winning staging approval into a regular
+// tenant policy. The caller has already locked this exact approval fence.
+func BindSSOSetupProvider(ctx context.Context, tx *sqlx.Tx, policy SSOProviderPolicy, orgID string) (int64, error) {
+	if !policy.SetupDefaultOrg || orgID == "" || policy.Fence == math.MaxInt64 {
+		return 0, ErrSSOPolicyFence
+	}
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_provider_policies
+		SET org_id = ?, setup_default_org = FALSE, revision = revision + 1, fence = fence + 1
+		WHERE plugin_id = ? AND provider_id = ? AND fence = ?
+			AND setup_default_org = TRUE AND revision < 9223372036854775807`),
+		orgID, policy.PluginID, policy.ProviderID, policy.Fence)
+	if err != nil {
+		return 0, err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count != 1 {
+		return 0, ErrSSOPolicyFence
+	}
+	return policy.Fence + 1, err
+}
+
 func lockSSOProviderPolicy(ctx context.Context, tx *sqlx.Tx, key SSOProviderKey) (SSOProviderPolicy, error) {
 	// The no-op write locks the selected row on PostgreSQL and acquires the
 	// writer on SQLite before any read that might otherwise need upgrading.

@@ -64,7 +64,7 @@ func lockAuthOverrides(ctx context.Context, tx *sqlx.Tx) error {
 	return nil
 }
 
-func loadAuthOverrides(ctx context.Context, tx *sqlx.Tx) (map[string]authOverride, error) {
+func loadAuthOverrides(ctx context.Context, tx sqlx.ExtContext) (map[string]authOverride, error) {
 	rows, err := tx.QueryxContext(ctx, tx.Rebind(`SELECT flags.key, flags.value, trusted.key IS NOT NULL
 		FROM runtime_flag_overrides AS flags LEFT JOIN runtime_auth_override_provenance AS trusted
 		ON trusted.key = flags.key AND trusted.value = flags.value AND trusted.updated_at = flags.updated_at

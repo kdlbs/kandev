@@ -294,8 +294,9 @@ func newApplicationRouter(t *testing.T, cfg *config.Config, authSvc *auth.Servic
 	t.Cleanup(func() { _ = cleanup() })
 
 	repos := &Repositories{
-		Task:          harness.taskRepo,
-		AgentSettings: settingsRepo,
+		Task:           harness.taskRepo,
+		AgentSettings:  settingsRepo,
+		authBrowserKey: deriveBrowserProofKey([]byte(t.Name())),
 	}
 
 	_, ok := constructOfficeServices(

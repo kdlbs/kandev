@@ -63,10 +63,24 @@ func writeSSOOutcome(c *gin.Context, outcome string) {
 }
 
 func writeSSOResponse(c *gin.Context, response auth.SSOResponse) {
+	if response.PersistenceUnavailable {
+		c.Abort()
+		WriteSSOBrowserUnavailable(c.Writer, c.Request)
+		return
+	}
 	c.Header("Cache-Control", "no-store")
 	c.Header("Referrer-Policy", "no-referrer")
+	if response.Outcome == auth.SSOSessionLost {
+		c.Header("Location", "/login/sso-outcome?sso_error=expired&intent=link")
+		c.AbortWithStatus(http.StatusSeeOther)
+		return
+	}
 	if response.Outcome != "" {
-		c.Header("Location", "/login/sso-outcome?sso_error="+string(response.Outcome))
+		target := response.Location
+		if target == "" {
+			target = "/login/sso-outcome"
+		}
+		c.Header("Location", target+"?sso_error="+string(response.Outcome))
 		c.AbortWithStatus(http.StatusSeeOther)
 		return
 	}
@@ -79,10 +93,13 @@ func writeSSOResponse(c *gin.Context, response auth.SSOResponse) {
 
 // AuthenticateRequests keeps ordinary authentication intact except for exact
 // canonical browser SSO requests, which use read-only cookies and no bearer.
-func (s SSOBrowserRoutes) AuthenticateRequests(svc *auth.Service) gin.HandlerFunc {
+func (s SSOBrowserRoutes) AuthenticateRequests(svc *auth.Service, delivery ...*auth.BrowserDelivery) gin.HandlerFunc {
 	ordinary := Middleware(svc)
 	if s.origin == "" {
 		return ordinary
+	}
+	if len(delivery) != 0 && delivery[0] != nil {
+		return s.authenticateBoundRequests(svc, delivery[0])
 	}
 	cookieName := svc.CanonicalLegacyCookieName(strings.TrimPrefix(s.origin, "https://"))
 	return func(c *gin.Context) {

@@ -22,9 +22,12 @@ type SsoSite = {
   packageDigest?: string;
   sourceId?: string;
   sourceUrl?: string;
+  stagingOrigin?: string;
+  approvedPlugin?: string;
+  otherPlugin?: string;
 };
 
-async function startFixture(mode: "flow" | "settings" | "native" = "flow") {
+export async function startFixture(mode: "flow" | "settings" | "native" | "setup" = "flow") {
   const executable = `e2e-sso-fixture${process.platform === "win32" ? ".exe" : ""}`;
   const bin = resolve(__dirname, "../../../../backend/bin", executable);
   const dist = resolve(__dirname, "../../../dist");
@@ -142,6 +145,397 @@ async function removeBrowserProof(page: Page) {
   });
 }
 
+// Each mutation touches only the fixture page's saved identity, not its jar.
+async function swapFixtureIdentity(page: Page, replacement: string) {
+  return page.evaluate(async (next) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("kandev-browser-binding", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () =>
+        reject(new Error("Cannot open the disposable browser identity store"));
+    });
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        const tx = database.transaction("proof", "readwrite");
+        const proof = tx.objectStore("proof");
+        const current = proof.get("bootstrap");
+        current.onsuccess = () => proof.put(next, "bootstrap");
+        tx.oncomplete = () => resolve(current.result as string);
+        tx.onabort = () => reject(new Error("Cannot write the disposable browser identity"));
+      });
+    } finally {
+      database.close();
+    }
+  }, replacement);
+}
+
+export async function provePairedIdentityReadback(browser: Browser, device: BrowserContextOptions) {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  try {
+    const [site] = fixture.sites;
+    if (!site) throw new Error("Missing SSO fixture origin");
+    const page = await context.newPage();
+    const bindingName = `__Host-kandev-sso_${new URL(site.origin).port}`;
+    await page.goto(`${site.origin}/login`);
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    const boundJar = await context.cookies(site.origin);
+    const binding = boundJar.find(({ name }) => name === bindingName);
+    expect(binding).toBeDefined();
+    const callback = await getFixtureCallback(page, site);
+    const currentURL = `${site.origin}/api/v1/_test/sso/current`;
+    expect((await page.request.get(currentURL)).status()).toBe(404);
+    const original = await swapFixtureIdentity(page, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    expect((await context.cookies(site.origin)).find(({ name }) => name === bindingName)).toEqual(
+      binding,
+    );
+    const [completion, refused, shell] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === callbackPath && response.status() === 303,
+        { timeout: 12_000 },
+      ),
+      page.waitForResponse(`${site.origin}${callbackReadbackPath}`, { timeout: 12_000 }),
+      page.goto(callback),
+    ]);
+    expect(completion.status()).toBe(303);
+    expect(completion.headers().location).toBe("/");
+    expect(await shell?.text()).not.toContain(site.email);
+    const current = (await (await page.request.get(currentURL)).json()) as {
+      sessionId: string;
+      slot: string;
+      revision: number;
+    };
+    expect(current.sessionId).toBeTruthy();
+    expect(current.revision).toBe(1);
+    const issuedSlot = (await context.cookies(site.origin)).find(
+      ({ name }) => name === current.slot,
+    );
+    if (!issuedSlot) throw new Error("No delivered cookie for the committed slot");
+    const carriedSlot = (await refused.request().headerValue("cookie"))
+      ?.split("; ")
+      .includes(`${current.slot}=${issuedSlot.value}`);
+    expect(carriedSlot).toBe(true);
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toEqual({ code: "browser_identity_mismatch" });
+    await expect(page.getByRole("alert")).toHaveText(/open kandev in a new browser profile/i);
+    await expect(page.getByTestId("app-sidebar-layout")).toHaveCount(0);
+    await assertPublicFallback(page, site);
+
+    await swapFixtureIdentity(page, original);
+    const [accepted] = await Promise.all([
+      page.waitForResponse(`${site.origin}${callbackReadbackPath}`),
+      page.reload(),
+    ]);
+    expect(accepted.status()).toBe(200);
+    expect(await accepted.json()).toMatchObject({
+      initialState: {
+        auth: { authenticated: true, user: { email: site.email } },
+        agentRuntime: { status: "available" },
+      },
+    });
+    await expect(page.getByTestId("app-sidebar-layout")).toBeAttached();
+    expect(await (await page.request.get(currentURL)).json()).toEqual(current);
+    const jar = await context.cookies(site.origin);
+    expect(jar.find(({ name }) => name === current.slot)).toEqual(issuedSlot);
+    expect(jar.find(({ name }) => name === bindingName)).toEqual(binding);
+    await assertMixedNamespaceRejected(browser, device, page, site, current.slot);
+  } finally {
+    await context.close();
+    await fixture.close();
+  }
+}
+
+async function assertMixedNamespaceRejected(
+  browser: Browser,
+  device: BrowserContextOptions,
+  original: Page,
+  site: SsoSite,
+  currentSlot: string,
+) {
+  const control = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  try {
+    const pending = await getFixtureCallback(original, site);
+    const other = await control.newPage();
+    await passwordSignInFixture(other, site);
+    const prefix = `__Host-kandev-session-v2_${new URL(site.origin).port}_`;
+    const foreign = (await control.cookies(site.origin)).find(({ name }) =>
+      name.startsWith(prefix),
+    );
+    if (!foreign || foreign.name === currentSlot)
+      throw new Error("Missing independent fixture ownership");
+    const counts = `${site.origin}/api/v1/_test/sso/dispatches`;
+    const before: unknown = await (await original.request.get(counts)).json();
+    await original.context().addCookies([foreign]);
+    for (const address of [`${site.origin}${startPath}`, pending]) {
+      const refused = await original.request.get(address, { maxRedirects: 0 });
+      expect(refused.status()).toBe(303);
+      expect(refused.headers().location).toBe("/login/sso-outcome?sso_error=expired");
+      expect(refused.headers()["set-cookie"]).toBeUndefined();
+    }
+    expect(await (await original.request.get(counts)).json()).toEqual(before);
+    expect(
+      await (await original.request.get(`${site.origin}/api/v1/auth/me`)).json(),
+    ).toMatchObject({
+      authenticated: false,
+    });
+    await original.context().clearCookies({ name: foreign.name, domain: foreign.domain });
+    await readIdentity(original, site);
+    expect(await (await other.request.get(`${site.origin}/api/v1/auth/me`)).json()).toMatchObject({
+      authenticated: true,
+      user: { email: "operator@example.test" },
+    });
+  } finally {
+    await control.close();
+  }
+}
+
+const securityPath = "/settings/account/security";
+
+async function passwordSignInFixture(page: Page, site: SsoSite) {
+  await page.goto(`${site.origin}/login`);
+  await page.getByLabel("Email", { exact: true }).fill("operator@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("operatorPassword123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${site.origin}/`);
+  await page.goto(`${site.origin}${securityPath}`);
+  await expect(page.getByRole("heading", { name: "Sign-in methods" })).toBeVisible();
+}
+
+export async function proveIdentityManagement(browser: Browser, device: BrowserContextOptions) {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  try {
+    const [first, second] = fixture.sites;
+    if (!first || !second) throw new Error("Identity management requires two fixture origins");
+    const page = await context.newPage();
+    await passwordSignInFixture(page, first);
+    const currentURL = `${first.origin}/api/v1/_test/sso/current`;
+    const before: unknown = await (await page.request.get(currentURL)).json();
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page).toHaveURL(`${first.origin}${securityPath}`);
+    const disconnect = page.getByRole("button", { name: "Disconnect", exact: true });
+    await expect(disconnect).toBeVisible();
+    expect(await (await page.request.get(currentURL)).json()).toEqual(before);
+    await disconnect.click();
+    await page.getByRole("button", { name: "Confirm disconnect" }).click();
+    await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+
+    await signIn(page, second);
+    await page.goto(`${second.origin}${securityPath}`);
+    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm disconnect" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Keep at least one usable sign-in method" }),
+    ).toBeVisible();
+    const setPassword = page.getByRole("button", { name: "Set password", exact: true });
+    await page.getByLabel("New password", { exact: true }).fill("new-fixture-password");
+    await setPassword.click();
+    await expect(setPassword).toHaveCount(0);
+    await expect(page.getByLabel("Current password", { exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+    await fixture.close();
+  }
+}
+
+export async function proveLinkSessionLoss(browser: Browser, device: BrowserContextOptions) {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  try {
+    const [site] = fixture.sites;
+    if (!site) throw new Error("Missing SSO fixture origin");
+    const page = await context.newPage();
+    await passwordSignInFixture(page, site);
+    await page.route(
+      `${site.origin}/api/v1/auth/identities/links`,
+      async (route) => {
+        const started = await route.fetch();
+        expect(started.ok()).toBe(true);
+        const signedOut = await page.request.post(`${site.origin}/api/v1/auth/logout`, {
+          headers: { Origin: site.origin },
+        });
+        expect(signedOut.status()).toBe(204);
+        await route.fulfill({ response: started });
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      /your session changed before the link was saved/i,
+    );
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await passwordSignInFixture(page, site);
+    await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
+  } finally {
+    await context.close();
+    await fixture.close();
+  }
+}
+
+export async function proveRevokedDeliveryDoesNotReplaceSuccessor(
+  browser: Browser,
+  device: BrowserContextOptions,
+) {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  const proxy = await request.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const [site] = fixture.sites;
+    if (!site) throw new Error("Missing SSO fixture origin");
+    const page = await context.newPage();
+    await page.goto(`${site.origin}/login`);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    const currentURL = `${site.origin}/api/v1/_test/sso/current`;
+    let winner: unknown;
+    await page.route(`${site.origin}${callbackPath}?*`, async (route) => {
+      const envelope = (await route.request().allHeaders()).cookie ?? "";
+      const held = await proxy.get(route.request().url(), {
+        headers: { cookie: envelope },
+        maxRedirects: 0,
+      });
+      expect(held.status()).toBe(303);
+      const retired = (await (await page.request.get(currentURL)).json()) as { slot: string };
+      const delayedCookie = held.headers()["set-cookie"]?.split(";", 1)[0] ?? "";
+      expect(delayedCookie.startsWith(`${retired.slot}=`)).toBe(true);
+      expect(
+        (await page.request.post(`${site.origin}/api/v1/_test/sso/revoke-current`)).status(),
+      ).toBe(204);
+      const password = await page.request.post(`${site.origin}/api/v1/auth/login`, {
+        headers: { Origin: site.origin },
+        data: { email: "operator@example.test", password: "operatorPassword123" },
+      });
+      expect(password.ok()).toBe(true);
+      winner = await (await page.request.get(currentURL)).json();
+      expect(winner).not.toEqual(retired);
+      await route.fulfill({ response: held });
+
+      const oldCredential = await proxy.get(`${site.origin}/api/v1/auth/me`, {
+        headers: { cookie: `${envelope}; ${delayedCookie}` },
+      });
+      expect(await oldCredential.json()).toMatchObject({ authenticated: false });
+    });
+    const callback = await getFixtureCallback(page, site);
+    const [readback] = await Promise.all([
+      page.waitForResponse(`${site.origin}${callbackReadbackPath}`),
+      page.goto(callback),
+    ]);
+    expect(await readback.json()).toMatchObject({
+      initialState: { auth: { authenticated: true, user: { email: "operator@example.test" } } },
+    });
+    await expect(page.getByTestId("app-sidebar-layout")).toBeAttached();
+    expect(await (await page.request.get(currentURL)).json()).toEqual(winner);
+    const me = await page.request.get(`${site.origin}/api/v1/auth/me`);
+    expect(await me.json()).toMatchObject({
+      authenticated: true,
+      user: { email: "operator@example.test" },
+    });
+  } finally {
+    await proxy.dispose();
+    await context.close();
+    await fixture.close();
+  }
+}
+
+type SupersededBoot = "deliver" | "navigate" | "close" | "abort";
+
+async function holdNormalBoot(page: Page, site: SsoSite, outcome: SupersededBoot) {
+  const proxy = await request.newContext({ ignoreHTTPSErrors: true });
+  const sent = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  const bindingRoute = `${site.origin}/api/v1/auth/browser/binding`;
+  await page.route(
+    bindingRoute,
+    async (route) => {
+      try {
+        const headers = await route.request().allHeaders();
+        const response = await proxy.post(bindingRoute, {
+          headers: {
+            ...(headers.cookie ? { cookie: headers.cookie } : {}),
+            origin: site.origin,
+            "content-type": "application/json",
+          },
+          data: route.request().postData() ?? "",
+        });
+        expect(response.status()).toBe(204);
+        sent.resolve();
+        await release.promise;
+        if (outcome === "abort") await route.abort();
+        else await route.fulfill({ response });
+        finished.resolve();
+      } catch (error) {
+        sent.reject(error);
+        if (outcome === "navigate" || outcome === "close") finished.resolve();
+        else finished.reject(error);
+      }
+    },
+    { times: 1 },
+  );
+  return {
+    pending: sent.promise,
+    settle: async () => {
+      release.resolve();
+      try {
+        await finished.promise;
+      } finally {
+        await proxy.dispose();
+      }
+    },
+    cancel: async () => {
+      release.resolve();
+      await proxy.dispose();
+    },
+  };
+}
+
+export async function proveConcurrentBootDelivery(
+  browser: Browser,
+  device: BrowserContextOptions,
+  outcome: SupersededBoot,
+  renewal: boolean,
+) {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
+  try {
+    const [site] = fixture.sites;
+    if (!site) throw new Error("Missing SSO fixture origin");
+    const first = await context.newPage();
+    const second = await context.newPage();
+    if (renewal) {
+      await second.goto(`${site.origin}/login`);
+      await expect(second.getByTestId("login-submit")).toBeVisible();
+      const stale = await second.request.post(`${site.origin}/api/v1/_test/sso/near-renewal`);
+      expect(stale.status()).toBe(204);
+    }
+    const held = await holdNormalBoot(first, site, outcome);
+    try {
+      await first.goto(`${site.origin}/login`);
+      await held.pending;
+      await passwordSignInFixture(second, site);
+      const currentURL = `${site.origin}/api/v1/_test/sso/current`;
+      const winner: unknown = await (await second.request.get(currentURL)).json();
+      if (outcome === "navigate") await first.goto(site.origin);
+      if (outcome === "close") await first.close();
+      await held.settle();
+      await second.reload();
+      await expect(second.getByRole("heading", { name: "Sign-in methods" })).toBeVisible();
+      expect(await (await second.request.get(currentURL)).json()).toEqual(winner);
+      const me = await second.request.get(`${site.origin}/api/v1/auth/me`);
+      expect(await me.json()).toMatchObject({
+        authenticated: true,
+        user: { email: "operator@example.test" },
+      });
+    } finally {
+      await held.cancel();
+    }
+  } finally {
+    await context.close();
+    await fixture.close();
+  }
+}
+
 export async function proveHeldSSODelivery(browser: Browser, device: BrowserContextOptions) {
   const fixture = await startFixture();
   const context = await browser.newContext({ ...device, ignoreHTTPSErrors: true });
@@ -161,7 +555,7 @@ export async function proveHeldSSODelivery(browser: Browser, device: BrowserCont
       expect(response.status()).toBe(303);
       expect(response.headers()).toHaveProperty("date");
       expect(response.headers()).toHaveProperty("set-cookie");
-      const expire = await proxy.post(`${site.origin}/__sso_fixture/expire-current`);
+      const expire = await proxy.post(`${site.origin}/api/v1/_test/sso/expire-current`);
       expect(expire.status()).toBe(204);
       // Forward the original Date and Set-Cookie only after the row has expired.
       await route.fulfill({ response });
