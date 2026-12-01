@@ -519,7 +519,7 @@ func appendSessionStateMessageWithCancellation(
 		payload["review_status"] = string(session.ReviewStatus)
 	}
 	if session.Metadata != nil {
-		payload["session_metadata"] = session.Metadata
+		payload["session_metadata"] = models.PublicSessionMetadata(session.Metadata)
 	}
 	if session.TaskEnvironmentID != "" {
 		payload["task_environment_id"] = session.TaskEnvironmentID

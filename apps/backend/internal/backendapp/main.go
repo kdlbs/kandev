@@ -873,6 +873,10 @@ func startAgentInfrastructure(
 			newRepositoryCloneCredentialProvider(services.GitHub, services.Plugins),
 		)
 	}
+	if services.Plugins != nil {
+		repoCloner.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
+		services.Task.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
+	}
 	log.Info("Repository cloner configured",
 		zap.String("base_path", cfg.RepoClone.BasePath))
 
@@ -899,6 +903,9 @@ func startAgentInfrastructure(
 	}
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
+	if services.Plugins != nil {
+		orchestratorSvc.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
+	}
 	// These queries distinguish successfully re-tracked executions from remote
 	// owners whose guarded retry is still pending during startup reconciliation.
 	orchestratorSvc.SetRetrackedSessionChecker(lifecycleMgr.WasSessionRetracked)
@@ -1910,6 +1917,7 @@ func constructOfficeServices(
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
+	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -2876,6 +2884,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		ExecutorProfileID:    launch.ExecutorProfileID,
 		Priority:             launch.Priority,
 		CausingRunID:         launch.CausingRunID,
+		SessionPrepared:      launch.SessionPrepared,
 		Prompt:               launch.Prompt,
 		WorkflowStepID:       launch.WorkflowStepID,
 		PlanMode:             launch.PlanMode,
@@ -3299,6 +3308,35 @@ func buildHTTPServer(
 	router.Use(integrationWorkspaceScopeMiddleware(services.Auth, services.Task))
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
+	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
+	secretsSvc.SetSharedSecretAuthority(sharedSecretAuthorityFor(services.Task, services.Auth))
+	secretsSvc.SetSharedSecretUsageEnrichers(
+		func(ctx context.Context, userID string) (string, error) {
+			user, err := repos.UserAccounts.GetUser(ctx, userID)
+			if err != nil || user == nil {
+				return "", err
+			}
+			if user.DisplayName != "" {
+				return user.DisplayName, nil
+			}
+			return user.Email, nil
+		},
+		func(ctx context.Context, taskID string) (string, error) {
+			task, err := repos.Task.GetTask(ctx, taskID)
+			if err != nil || task == nil {
+				return "", err
+			}
+			return task.Title, nil
+		},
+	)
+	if lifecycleMgr != nil {
+		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
+	}
+	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
+	if services.Automation != nil && services.Automation.Service != nil {
+		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
+		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordGrantedSharedSecretUse)
+	}
 	var automationSecretReferences secretAutomationReferenceReader
 	if services.Automation != nil && services.Automation.Service != nil {
 		automationSecretReferences = services.Automation.Service.Store()

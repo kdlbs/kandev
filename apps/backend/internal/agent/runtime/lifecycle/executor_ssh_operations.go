@@ -104,12 +104,16 @@ func SSHCheckAgentctlCached(ctx context.Context, client *ssh.Client, resolver *A
 			return false, err
 		}
 	}
-	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(platform), platform)
+	remoteBin, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
 	if err != nil {
 		return false, err
 	}
 	if isWindowsRemotePlatform(platform) {
-		return checkWindowsAgentctlCached(ctx, client, remoteShaFile, localSha)
+		return checkWindowsAgentctlCached(client, remoteBin, localSha)
+	}
+	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(), platform)
+	if err != nil {
+		return false, err
 	}
 	// The `|| true` falls back to empty stdout if the sidecar is missing,
 	// so a successful SSH session with no file is the "not cached" path —
@@ -515,12 +519,12 @@ func ensureAgentctlOnHostWithProgress(ctx, helperCtx context.Context, client *ss
 	if err != nil {
 		return "", err
 	}
-	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(platform), platform)
+	if isWindowsRemotePlatform(platform) {
+		return ensureWindowsAgentctlOnHost(client, localSha, localData, localPath, remoteBin, log)
+	}
+	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(), platform)
 	if err != nil {
 		return "", err
-	}
-	if isWindowsRemotePlatform(platform) {
-		return ensureWindowsAgentctlOnHost(ctx, client, localSha, localData, localPath, remoteBin, remoteShaFile, log)
 	}
 
 	// Compare existing remote sha256, if any. Every path that lands in a

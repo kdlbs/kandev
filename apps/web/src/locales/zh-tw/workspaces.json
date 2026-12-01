@@ -311,5 +311,6 @@
   "failedRouteAutoRetryEnabled": "自動重試失敗的路由",
   "failedRouteAutoRetryDescription": "當速率限制、配額耗盡或提供方過載使路由等待你的操作時，在提供方限制解除後（至少一分鐘後）自動重試。重試會從已儲存的任務上下文繼續，失敗的請求不會重新傳送。如果同一提供方以相同原因再次失敗或達到次數上限，工作階段將等待你的操作。關閉時，工作階段將等待你的操作。",
   "failedRouteAutoRetryMax": "輪次成功前的自動重試次數",
-  "failedRouteAutoRetryMaxRange": "請輸入 1 到 3 之間的整數。"
+  "failedRouteAutoRetryMaxRange": "請輸入 1 到 3 之間的整數。",
+  "sharedSecretScope": "共用"
 }

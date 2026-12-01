@@ -65,6 +65,7 @@ func TestAskUserQuestion_ConciseContextGuidance(t *testing.T) {
 		"about 100 words or fewer",
 		"full reports, logs, and repeated conversation outside this call, before it",
 		"questions and options self-contained",
+		"Wait for all answers or rejection",
 	} {
 		assert.Contains(t, tool.Description, expected)
 	}
@@ -74,12 +75,15 @@ func TestAskUserQuestion_ConciseContextGuidance(t *testing.T) {
 	var parsed map[string]interface{}
 	require.NoError(t, json.Unmarshal(schema, &parsed))
 	props := parsed["properties"].(map[string]interface{})
-	for _, fieldName := range []string{"context", "context_paragraphs"} {
+	for fieldName, expected := range map[string]string{
+		"context":            "Preserved verbatim",
+		"context_paragraphs": "overrides context",
+	} {
 		field := props[fieldName].(map[string]interface{})
 		description, ok := field["description"].(string)
 		require.True(t, ok, "%s needs a description", fieldName)
-		assert.Contains(t, description, "1-3 short sentences or brief bullets", fieldName)
-		assert.Contains(t, description, "about 100 words or fewer", fieldName)
+		assert.Contains(t, description, expected, fieldName)
+		assert.NotContains(t, description, "about 100 words or fewer", fieldName)
 	}
 }
 

@@ -49,7 +49,7 @@ repair.
   the bounded continuation package, never the failed prompt or replayed tools.
   Missing or stale evidence, every other code, and a repeated same-code failure
   on a candidate already tried in that chain still fail closed into manual
-  recovery. See `AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.17`.
+  recovery. See `AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.1`.
 - A second, independent per-workspace setting, also off by default, retries a
   route that such a provider-capacity failure left in `action_required` or in
   `waiting` with no eligible candidate. It submits the same Retry route action

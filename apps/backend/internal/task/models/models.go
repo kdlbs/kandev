@@ -2452,6 +2452,10 @@ type Message struct {
 	PayloadSize int64 `json:"-"`
 }
 
+// WorkflowReviewNoChangesMessageIDPrefix reserves server-generated IDs for
+// automatic workflow review skip notices.
+const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2686,6 +2690,11 @@ type TaskSession struct {
 	// the divider before overwriting it.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
 
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning for this session. Nil means the
+	// warning has not been observed. See REQ-AGENTS-ACP-SESSION-EVENTS-008.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+
 	// Usage/cost rollup columns (docs/specs/task-cost-ledger/spec.md AC-28,
 	// AC-29). task_usage_events is the source of truth; these are the
 	// running totals internal/task/usage's writer maintains transactionally
@@ -2694,6 +2703,13 @@ type TaskSession struct {
 	TokensIn       int64 `json:"tokens_in"`
 	TokensCachedIn int64 `json:"tokens_cached_in"`
 	TokensOut      int64 `json:"tokens_out"`
+}
+
+// SessionRuntimeConfigOwner identifies the concrete route that owns runtime
+// configuration requests for a session.
+type SessionRuntimeConfigOwner struct {
+	ExecutionProfileID string
+	RouteGeneration    int64
 }
 
 // WorkspaceRecoveryErrorObservation is the session and environment identity
@@ -2851,6 +2867,9 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	}
 	if s.LastReadMessageID != "" {
 		result["last_read_message_id"] = s.LastReadMessageID
+	}
+	if s.CopilotManagedPluginsWarningAt != nil {
+		result["copilot_managed_plugins_warning_at"] = s.CopilotManagedPluginsWarningAt
 	}
 	return result
 }

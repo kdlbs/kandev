@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"go.uber.org/zap"
+
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
@@ -13,6 +15,11 @@ import (
 
 type dynamicCandidateSnapshotUpdater interface {
 	UpdateTaskSessionIfCurrentSnapshot(context.Context, *models.TaskSession, models.TaskSessionState, time.Time, map[string]interface{}) (bool, error)
+}
+
+// candidateAgentResolver reports the agent a concrete candidate profile runs.
+type candidateAgentResolver interface {
+	ProfileAgentID(ctx context.Context, profileID string) (string, error)
 }
 
 // DynamicCandidateRuntimeResetRequired reports whether a route projection moves
@@ -63,16 +70,17 @@ func rejectedDynamicRuntimeExecution(session *models.TaskSession) string {
 }
 
 // PersistDynamicCandidateSwitch persists a route projection that selected a new
-// concrete candidate, together with the candidate runtime reset. It reports
-// false when the session changed since expectedState/expectedUpdatedAt.
+// concrete candidate, together with the candidate runtime reset.
+// previousProfileID is the candidate the session ran before this selection.
+// It reports false when the session changed since expectedState/expectedUpdatedAt.
 func (s *Service) PersistDynamicCandidateSwitch(
-	ctx context.Context, session *models.TaskSession,
+	ctx context.Context, session *models.TaskSession, previousProfileID string,
 	expectedState models.TaskSessionState, expectedUpdatedAt time.Time,
 ) (bool, error) {
 	settingsLock := s.sessionSettingsSnapshotLock(session.ID)
 	settingsLock.Lock()
 	defer settingsLock.Unlock()
-	return s.persistDynamicCandidateRuntimeReset(ctx, session, expectedState, expectedUpdatedAt)
+	return s.persistDynamicCandidateRuntimeReset(ctx, session, previousProfileID, expectedState, expectedUpdatedAt)
 }
 
 // persistDynamicRouteProjection writes a route projection applied to session.
@@ -85,7 +93,7 @@ func (s *Service) persistDynamicRouteProjection(
 	if !DynamicCandidateSelectionResetRequired(session, previousProfileID) {
 		return s.repo.UpdateTaskSession(ctx, session)
 	}
-	changed, err := s.PersistDynamicCandidateSwitch(ctx, session, expectedState, expectedUpdatedAt)
+	changed, err := s.PersistDynamicCandidateSwitch(ctx, session, previousProfileID, expectedState, expectedUpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -98,10 +106,11 @@ func (s *Service) persistDynamicRouteProjection(
 // persistDynamicCandidateRuntimeReset is called with the settings snapshot lock
 // held. The model, mode, and ACP options observed from the previous concrete
 // provider are dropped so the next candidate does not launch with them. Explicit
-// user overrides survive, and the current workflow step's declared mode is
-// restored. The write is guarded by the session revision.
+// user overrides survive, except a mode override chosen while a different agent
+// ran, and the current workflow step's declared mode is restored. The write is
+// guarded by the session revision.
 func (s *Service) persistDynamicCandidateRuntimeReset(
-	ctx context.Context, session *models.TaskSession,
+	ctx context.Context, session *models.TaskSession, previousProfileID string,
 	expectedState models.TaskSessionState, expectedUpdatedAt time.Time,
 ) (bool, error) {
 	updater, ok := s.repo.(dynamicCandidateSnapshotUpdater)
@@ -116,6 +125,9 @@ func (s *Service) persistDynamicCandidateRuntimeReset(
 	if rejected := rejectedDynamicRuntimeExecution(session); rejected != "" {
 		session.Metadata[rejectedRuntimeSettingsExecution] = rejected
 	}
+	if s.dynamicCandidateAgentChanged(ctx, previousProfileID, session.ExecutionProfileID) {
+		dropRuntimeModeOverride(session.Metadata)
+	}
 	delete(session.Metadata, models.SessionMetaKeyRuntimeConfig)
 	delete(session.Metadata, models.SessionMetaKeySessionMode)
 	if mode != "" {
@@ -126,6 +138,44 @@ func (s *Service) persistDynamicCandidateRuntimeReset(
 		return false, fmt.Errorf("persist dynamic candidate runtime reset: %w", err)
 	}
 	return changed, nil
+}
+
+// dropRuntimeModeOverride removes the explicit mode override. A mode is
+// agent-specific, so one chosen while another agent ran can be unknown to the
+// selected candidate. Model and config option overrides stay.
+func dropRuntimeModeOverride(metadata map[string]interface{}) {
+	overrides, ok := models.LoadSessionRuntimeConfigOverrides(metadata)
+	if !ok || overrides.Mode == "" {
+		return
+	}
+	overrides.Mode = ""
+	if overrides.IsZero() {
+		delete(metadata, models.SessionMetaKeyRuntimeConfigOverrides)
+		return
+	}
+	metadata[models.SessionMetaKeyRuntimeConfigOverrides] = overrides
+}
+
+// dynamicCandidateAgentChanged reports whether two candidate profiles run
+// different agents. An agent that cannot be read counts as a change, so a mode
+// chosen for an unverified agent is not forced on the selected candidate.
+func (s *Service) dynamicCandidateAgentChanged(ctx context.Context, previousProfileID, nextProfileID string) bool {
+	if s.candidateAgents == nil || previousProfileID == "" || nextProfileID == "" || previousProfileID == nextProfileID {
+		return false
+	}
+	previousAgent, err := s.candidateAgents.ProfileAgentID(ctx, previousProfileID)
+	if err == nil {
+		var nextAgent string
+		nextAgent, err = s.candidateAgents.ProfileAgentID(ctx, nextProfileID)
+		if err == nil {
+			return previousAgent != nextAgent
+		}
+	}
+	s.logger.Warn("dynamic candidate agent unknown; dropping the mode override",
+		zap.String("previous_profile_id", previousProfileID),
+		zap.String("next_profile_id", nextProfileID),
+		zap.Error(err))
+	return true
 }
 
 // dynamicCandidateWorkflowMode returns the session mode declared by the task's

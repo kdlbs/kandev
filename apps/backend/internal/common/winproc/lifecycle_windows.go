@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -60,7 +61,13 @@ func InstallKillOnCloseJobForProcess(pid int) (KillOnCloseJob, error) {
 }
 
 func InstallKillOnCloseJobForSuspendedProcess(pid int) (KillOnCloseJob, error) {
-	job, err := createKillOnCloseJob()
+	return InstallNamedKillOnCloseJobForSuspendedProcess(pid, "")
+}
+
+// InstallNamedKillOnCloseJobForSuspendedProcess retains the job's kernel name
+// so a saved runtime owner can inspect containment after its launcher exits.
+func InstallNamedKillOnCloseJobForSuspendedProcess(pid int, name string) (KillOnCloseJob, error) {
+	job, err := createNamedKillOnCloseJob(name)
 	if err != nil {
 		return KillOnCloseJob{}, errors.Join(err, terminateSuspendedProcess(pid))
 	}
@@ -125,24 +132,38 @@ func (j KillOnCloseJob) Valid() bool {
 // until Windows reports that the job is empty before releasing its handle.
 // On failure the handle remains owned so teardown can retry safely.
 func (j KillOnCloseJob) TerminateAndWait(ctx context.Context) error {
+	_, err := j.TerminateAndWaitResult(ctx)
+	return err
+}
+
+// TerminateAndWaitResult reports whether the job contained processes that it
+// had to terminate before it became empty.
+func (j KillOnCloseJob) TerminateAndWaitResult(ctx context.Context) (bool, error) {
 	if j.state == nil {
-		return nil
+		return false, nil
 	}
 	j.state.mu.Lock()
 	defer j.state.mu.Unlock()
 	if j.state.handle == 0 {
-		return nil
+		return false, nil
 	}
 
-	if err := TerminateJobAndWaitHandle(ctx, uintptr(j.state.handle)); err != nil {
-		return err
+	active, err := activeJobProcesses(j.state.handle)
+	if err != nil {
+		return false, err
+	}
+	forced := active > 0
+	if forced {
+		if err := TerminateJobAndWaitHandle(ctx, uintptr(j.state.handle)); err != nil {
+			return forced, err
+		}
 	}
 
 	if err := windows.CloseHandle(j.state.handle); err != nil {
-		return err
+		return forced, err
 	}
 	j.state.handle = 0
-	return nil
+	return forced, nil
 }
 
 // TerminateJobAndWaitHandle terminates and waits for every process in an
@@ -207,8 +228,30 @@ func activeJobProcesses(job windows.Handle) (uint32, error) {
 }
 
 func createKillOnCloseJob() (windows.Handle, error) {
-	job, err := windows.CreateJobObject(nil, nil)
-	if err != nil {
+	return createNamedKillOnCloseJob("")
+}
+
+var createJobObjectW = windows.NewLazySystemDLL("kernel32.dll").NewProc("CreateJobObjectW")
+
+func createNamedKillOnCloseJob(name string) (windows.Handle, error) {
+	var jobName *uint16
+	if name != "" {
+		var err error
+		jobName, err = windows.UTF16PtrFromString(name)
+		if err != nil {
+			return 0, err
+		}
+	}
+	rawHandle, _, err := createJobObjectW.Call(0, uintptr(unsafe.Pointer(jobName)))
+	runtime.KeepAlive(jobName)
+	job := windows.Handle(rawHandle)
+	if job == 0 {
+		return 0, fmt.Errorf("CreateJobObject: %w", err)
+	}
+	// CreateJobObjectW can succeed by opening an existing named object.
+	// Reject that handle before changing its limits or assigning a process.
+	if jobName != nil && errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		_ = windows.CloseHandle(job)
 		return 0, fmt.Errorf("CreateJobObject: %w", err)
 	}
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{

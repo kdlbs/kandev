@@ -52,6 +52,15 @@ func (s *Service) PublishTaskUpdated(ctx context.Context, task *models.Task, old
 	s.publishTaskEvent(ctx, events.TaskUpdated, task, nil, oldWorkflowIDs...)
 }
 
+// PublishTaskUpdatedWithExtra publishes task.updated with explicit lifecycle fields.
+func (s *Service) PublishTaskUpdatedWithExtra(
+	ctx context.Context,
+	task *models.Task,
+	extra map[string]interface{},
+) {
+	s.publishTaskEventWithExtra(ctx, events.TaskUpdated, task, nil, extra)
+}
+
 // PublishTaskUpdatedByID reloads and publishes the canonical task.updated
 // event inside the task's FIFO publication queue. Callers use this after a
 // direct task-row mutation when the database row is the source of truth.

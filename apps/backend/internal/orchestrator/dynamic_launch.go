@@ -232,7 +232,7 @@ func (s *Service) persistDynamicLaunchDecision(
 		session.DownstreamACPSessionID = ""
 	}
 	if DynamicCandidateSelectionResetRequired(session, previousExecutionProfileID) {
-		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, expectedState, expectedUpdatedAt)
+		changed, err := s.persistDynamicCandidateRuntimeReset(ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt)
 		if err != nil {
 			return err
 		}
@@ -872,7 +872,7 @@ func (s *Service) reevaluatedDynamicLaunchDecision(
 
 func (s *Service) persistReevaluatedDynamicSelection(ctx context.Context, observed, selected *models.TaskSession) (bool, error) {
 	if DynamicCandidateSelectionResetRequired(selected, observed.ExecutionProfileID) {
-		return s.PersistDynamicCandidateSwitch(ctx, selected, observed.State, observed.UpdatedAt)
+		return s.PersistDynamicCandidateSwitch(ctx, selected, observed.ExecutionProfileID, observed.State, observed.UpdatedAt)
 	}
 	lock := s.sessionSettingsSnapshotLock(selected.ID)
 	lock.Lock()
@@ -1417,7 +1417,7 @@ func (s *Service) settleDetachedUnclassifiedWorkflowRejection(
 	data.ErrorMessage = errMsg
 	// A workflow-context rejection is a user-owned recovery boundary, so do
 	// not run the returned workflow trigger after settling the failed turn.
-	_ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
+	_, _ = s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure)
 	state, err = s.repo.GetTaskSession(failureCtx, data.SessionID)
 	if err != nil || state == nil || state.RouteGeneration != claim.decision.Generation {
 		return
@@ -1454,7 +1454,7 @@ func (s *Service) settleDetachedDynamicSuccessorFailure(
 		errMsg = "dynamic successor launch failed for " + executionProfileID
 	}
 	s.finalizeAutomationRun(failureCtx, data.TaskID, false, errMsg)
-	if dispatch := s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure); dispatch != nil {
+	if dispatch, _ := s.handleRecoverableFailureLockedState(failureCtx, data, agentruntime.StopReasonRecoverableAgentFailure); dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
 }
@@ -1860,7 +1860,7 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	if launchMode != dynamicRelaunchLaunchModePrompt {
 		targetState = models.TaskSessionStateCreated
 	}
-	if !s.resetDynamicRelaunchSession(ctx, data.SessionID, targetState) {
+	if !s.resetDynamicRelaunchSessionForRecovery(ctx, data.SessionID, targetState, session.RouteGeneration, origin == launchOriginManual) {
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
@@ -1895,10 +1895,9 @@ func (s *Service) stopDynamicRelaunchPredecessor(ctx context.Context, agentExecu
 	return false
 }
 
-func (s *Service) resetDynamicRelaunchSession(
-	ctx context.Context,
-	sessionID string,
-	targetState models.TaskSessionState,
+func (s *Service) resetDynamicRelaunchSessionForRecovery(
+	ctx context.Context, sessionID string, targetState models.TaskSessionState,
+	expectedGeneration int64, allowFailed bool,
 ) bool {
 	// Reload immediately before the reset: StopExecution is I/O and a
 	// coordinator stop can commit a terminal state while it runs. A stale
@@ -1909,7 +1908,12 @@ func (s *Service) resetDynamicRelaunchSession(
 	if err != nil || preResetState == nil {
 		return false
 	}
-	if isTerminalSessionState(preResetState.State) {
+	if expectedGeneration > 0 && preResetState.RouteGeneration != expectedGeneration {
+		return false
+	}
+	manualFailedRetry := allowFailed && preResetState.State == models.TaskSessionStateFailed &&
+		targetState == models.TaskSessionStateWaitingForInput
+	if isTerminalSessionState(preResetState.State) && !manualFailedRetry {
 		return false
 	}
 	changed, _, err := s.repo.UpdateTaskSessionStateIfCurrent(

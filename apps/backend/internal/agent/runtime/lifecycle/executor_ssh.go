@@ -1232,12 +1232,6 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 		return fmt.Errorf("ssh resume: connect: %w", err)
 	}
 	platform := sshPlatformFromMetadata(req.Metadata, taskDir, sessionDir)
-	agentctlBin, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
-	if err != nil {
-		_ = client.Close()
-		return fmt.Errorf("ssh resume: resolve agentctl path: %w", err)
-	}
-
 	if receipt != nil {
 		absent, err := r.verifySSHResumeController(ctx, client, *receipt)
 		if err != nil {
@@ -1264,6 +1258,19 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 			clearSSHResumeRuntimeMetadata(req.Metadata)
 			return nil
 		}
+	}
+	var agentctlBin string
+	if isWindowsRemotePlatform(platform) && r.agentctlResolver != nil {
+		// Resumed Windows controllers keep the executable image that started them.
+		// Install the current helper at its immutable versioned path for any new
+		// commands that use KANDEV_CLI from the restored environment.
+		agentctlBin, err = ensureAgentctlOnHost(ctx, client, r.agentctlResolver, platform, r.logger)
+	} else {
+		agentctlBin, err = expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
+	}
+	if err != nil {
+		_ = client.Close()
+		return fmt.Errorf("ssh resume: resolve agentctl path: %w", err)
 	}
 	runtimeAPITunnel, _, err := openSSHRuntimeAPITunnelForRequest(client, req)
 	if err != nil {

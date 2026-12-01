@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -370,6 +371,7 @@ func (r *recordingKubernetesExec) Exec(ctx context.Context, request kubeexecutor
 	r.requests = append(r.requests, recordedKubernetesExec{request: request, stdin: data})
 	r.mu.Unlock()
 	if r.execFunc != nil {
+		request.Stdin = bytes.NewReader(data)
 		return r.execFunc(ctx, request)
 	}
 	return r.err

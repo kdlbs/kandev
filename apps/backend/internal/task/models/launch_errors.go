@@ -88,16 +88,20 @@ const (
 	AgentErrorCauseCodePluginPreparationFailed   = "plugin_preparation_failed"
 	AgentErrorCauseCodeProcessExited             = "process_exited"
 
-	AgentErrorCauseReasonRequestedNotAdvertised = "requested_not_advertised"
-	AgentErrorCauseReasonCatalogEmpty           = "catalog_empty"
-	AgentErrorCauseReasonSelectionUnsupported   = "selection_unsupported"
-	AgentErrorCauseReasonApplicationFailed      = "application_failed"
-	AgentErrorCauseReasonSelectionMissing       = "selection_missing"
-	AgentErrorCauseReasonClientUnavailable      = "client_unavailable"
-	AgentErrorCauseReasonConfirmationMissing    = "confirmation_missing"
-	AgentErrorCauseReasonEffectiveMismatch      = "effective_mismatch"
-	AgentErrorCauseReasonMiseConfigUntrusted    = "mise_config_untrusted"
-	AgentErrorCauseReasonUnclassified           = "unclassified"
+	AgentErrorCauseReasonRequestedNotAdvertised       = "requested_not_advertised"
+	AgentErrorCauseReasonCatalogEmpty                 = "catalog_empty"
+	AgentErrorCauseReasonSelectionUnsupported         = "selection_unsupported"
+	AgentErrorCauseReasonApplicationFailed            = "application_failed"
+	AgentErrorCauseReasonSelectionMissing             = "selection_missing"
+	AgentErrorCauseReasonClientUnavailable            = "client_unavailable"
+	AgentErrorCauseReasonConfirmationMissing          = "confirmation_missing"
+	AgentErrorCauseReasonEffectiveMismatch            = "effective_mismatch"
+	AgentErrorCauseReasonMiseConfigUntrusted          = "mise_config_untrusted"
+	AgentErrorCauseReasonUnclassified                 = "unclassified"
+	AgentErrorCauseReasonAgentctlStartRejected        = "agentctl_start_rejected"
+	AgentErrorCauseReasonAgentctlUnreachable          = "agentctl_unreachable"
+	AgentErrorCauseReasonPassthroughCLIUnavailable    = "passthrough_cli_unavailable"
+	AgentErrorCauseReasonRemoteInitialPromptUncertain = "remote_initial_prompt_uncertain"
 )
 
 const AgentErrorCausePluginPreparationDetail = "The selected Copilot plugins could not be prepared."
@@ -324,6 +328,13 @@ func normalizeAgentErrorCauseEvidence(cause *AgentErrorCause) {
 		if cause.Operation != AgentErrorCauseOperationDelivery {
 			clearAgentErrorCauseEvidence(cause)
 		}
+	case AgentErrorCauseCodeUnknown:
+		reason := cause.Reason
+		clearAgentErrorCauseEvidence(cause)
+		if (cause.Operation == AgentErrorCauseOperationStart || cause.Operation == AgentErrorCauseOperationResume) &&
+			isKnownAgentErrorCauseReason(cause.Code, reason) {
+			cause.Reason = reason
+		}
 	default:
 		clearAgentErrorCauseEvidence(cause)
 	}
@@ -398,6 +409,12 @@ func isKnownAgentErrorCauseReason(code, reason string) bool {
 		}
 	case AgentErrorCauseCodeProcessExited:
 		return reason == AgentErrorCauseReasonMiseConfigUntrusted ||
+			reason == AgentErrorCauseReasonUnclassified
+	case AgentErrorCauseCodeUnknown:
+		return reason == AgentErrorCauseReasonAgentctlStartRejected ||
+			reason == AgentErrorCauseReasonAgentctlUnreachable ||
+			reason == AgentErrorCauseReasonPassthroughCLIUnavailable ||
+			reason == AgentErrorCauseReasonRemoteInitialPromptUncertain ||
 			reason == AgentErrorCauseReasonUnclassified
 	default:
 		return false
