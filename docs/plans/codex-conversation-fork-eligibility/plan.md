@@ -69,4 +69,4 @@ One sequential work order covers the turn-ID producer and the fork consumer.
 ## Risks
 
 - Previously completed turns that lack `codex_native_turn_id` cannot be forked. A later native turn can capture the required ID.
-- Live Codex provider acceptance remains untested. The reproduction uses the repository and a stubbed provider boundary.
+- Live Codex provider acceptance remains untested and is the closure gate for the broader [native Codex plan](../../codex-app-server/plan.md). This repair is otherwise complete against repository-backed regressions and a stubbed provider boundary.
