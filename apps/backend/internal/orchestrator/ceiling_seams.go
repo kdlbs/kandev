@@ -217,6 +217,9 @@ func seam1StartPayload(
 	if opts.CausingRunID != "" {
 		payload[ceilingPayloadCausingRunIDKey] = opts.CausingRunID
 	}
+	if opts.AgentRequested {
+		payload["agent_requested"] = true
+	}
 	return payload
 }
 

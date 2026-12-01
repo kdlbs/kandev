@@ -19,10 +19,10 @@ therefore run the instance well above the configured ceiling.
 
 ## Scope
 
-In scope: `LaunchSessionRequest.Origin` set to `LaunchOriginAutomatic`, origin selection in
-`session_launch.go`, `task_create_prompt.go`, `startCreatedSession` and the
-`start_created` replay payload, and the MCP create-task auto-start requests,
-with permanent tests.
+In scope: `LaunchSessionRequest.Origin` set to `LaunchOriginAutomatic`, the
+server-owned marker for direct MCP task starts, origin selection in
+`session_launch.go`, `task_create_prompt.go`, `startCreatedSession`, and both
+ceiling replay payloads, with permanent tests.
 
 Excluded: `spawn_session` and message follow-up resumes, whose MCP responses do
 not yet report a queued launch, server recovery paths, and any change to the
@@ -42,4 +42,4 @@ Reuse the existing automatic origin and its `startTaskOptions.Origin` override
 
 The work order owns the orchestrator and MCP handler files above, their
 permanent tests, the new criterion in the session concurrency ceiling
-requirement, and the matching paragraph in its system design.
+requirement, and the delivery records in this plan package.

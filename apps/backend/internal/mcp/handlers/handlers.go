@@ -2076,6 +2076,7 @@ func (h *Handlers) launchAutoStartTask(ctx context.Context, task *models.Task, c
 			WorkflowStepID:    task.WorkflowStepID,
 			Prompt:            task.Description,
 			Origin:            orchestrator.LaunchOriginAutomatic,
+			AgentRequested:    true,
 		}
 		if config.InitialCreatePrompt {
 			prepResp, prepErr := h.sessionLauncher.LaunchSession(ctx, &orchestrator.LaunchSessionRequest{
@@ -2088,6 +2089,7 @@ func (h *Handlers) launchAutoStartTask(ctx context.Context, task *models.Task, c
 				InitialPromptPreview: models.NewInitialPromptPreview(strings.TrimSpace(task.Description), nil),
 				DeferredStart:        true,
 				Origin:               orchestrator.LaunchOriginAutomatic,
+				AgentRequested:       true,
 			})
 			if prepErr != nil {
 				h.logger.Error("failed to prepare initial MCP creation prompt",
@@ -2111,6 +2113,7 @@ func (h *Handlers) launchAutoStartTask(ctx context.Context, task *models.Task, c
 				PromptIsTaskDescription: true,
 				InitialCreatePrompt:     true,
 				Origin:                  orchestrator.LaunchOriginAutomatic,
+				AgentRequested:          true,
 			}
 		}
 

@@ -44,6 +44,7 @@ func TestLaunchAutoStartTask_MarksLaunchRequestsAgentOrigin(t *testing.T) {
 			require.Len(t, requests, want)
 			for _, req := range requests {
 				require.Equal(t, orchestrator.LaunchOriginAutomatic, req.Origin, "intent %s must be marked agent-requested", req.Intent)
+				require.True(t, req.AgentRequested, "intent %s must preserve explicit MCP start intent", req.Intent)
 			}
 		})
 	}

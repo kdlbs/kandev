@@ -118,11 +118,14 @@ bounded instance capacity, so that one installation does not overload its host.
   incomplete, an unrouted entry whose step now routes sessions, and a task with
   no durable entry identity. A failed step, transition, or task read during that
   check shall preserve the record for a later pass.
-- **AC-AGENTS-SESSION-CEILING-001.13:** A start that an agent requests through a
-  Kandev MCP tool, such as the auto-start of a task it creates, is not a direct
-  user action. The ceiling shall admit it as automatic, including its prepared
-  start, and its replay shall keep that class. A user's own start keeps the
-  manual override. Delivery is recorded in the
+- **AC-AGENTS-SESSION-CEILING-001.13:** When `create_task_kandev` directly starts
+  a task because `start_agent` is true, the ceiling shall admit the start and
+  its session-capacity replay as automatic. Replay shall preserve the explicit
+  agent request and apply `OnEnterAutoStartAgent` eligibility only to
+  workflow-triggered starts. It shall retain task, workflow-entry, route,
+  ownership, and terminal-PR checks. Dependency-delayed starts,
+  `spawn_session`, and follow-up resumes keep their existing admission policy.
+  A user's own start keeps the manual override. Delivery is recorded in the
   [agent origin package](../../../plans/agent-origin-ceiling-admission/plan.md).
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity
