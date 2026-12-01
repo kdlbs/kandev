@@ -357,14 +357,6 @@ func setBuildInfo(build BuildInfo) {
 
 // run initializes all services and runs the server. Returns false on fatal startup error.
 func run(cfg *config.Config, log *logger.Logger, cleanups *[]func() error, runCleanups func()) bool {
-	// Organizations without authentication is the one configuration that
-	// cannot work: a tenant boundary needs identities to belong to it. Refuse
-	// at startup rather than booting an instance whose boundary is decorative.
-	if err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth); err != nil {
-		log.Error("Invalid feature configuration", zap.Error(err))
-		return false
-	}
-
 	addCleanup := func(fn func() error) { *cleanups = append(*cleanups, fn) }
 
 	// 3. Create context with cancellation
@@ -401,10 +393,14 @@ func startTaskBackgroundWorkers(ctx context.Context, taskSvc *taskservice.Servic
 // no-op when no runtime-flag repository is configured.
 func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Repositories, log *logger.Logger) bool {
 	if repos.RuntimeFlags == nil {
+		if err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth); err != nil {
+			log.Error("Invalid feature configuration", zap.Error(err))
+			return false
+		}
 		return true
 	}
 	svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
-	states, err := svc.ListStates(ctx)
+	states, err := svc.ResolveStartup(ctx)
 	if err != nil {
 		log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
 		return false
@@ -3272,6 +3268,7 @@ func buildHTTPServer(
 		devMode:                       cfg.Debug.DevMode || cfg.Debug.PprofEnabled,
 		httpPort:                      resolvedHTTPPort(cfg),
 		features:                      cfg.Features,
+		ssoOrigin:                     cfg.Auth.CanonicalOrigin,
 		planCoalesceWindow:            time.Duration(cfg.Planning.CoalesceWindowMs) * time.Millisecond,
 		planCoalesceWindowConfigured:  true,
 		homeDir:                       cfg.ResolvedHomeDir(),

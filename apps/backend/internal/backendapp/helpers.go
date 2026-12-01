@@ -1174,6 +1174,7 @@ type routeParams struct {
 	mcpConfigSvc                  *mcpconfig.Service
 	authSvc                       *auth.Service
 	browserBoot                   *protectedBrowserBoot
+	ssoOrigin                     string
 	agentRuntimeAvailability      *client.Availability
 	addCleanup                    func(func() error)
 	addRestoreCleanup             func(func() error)
@@ -1374,6 +1375,7 @@ func registerRoutes(p routeParams) {
 	registerSecondaryRoutes(p, workflowCtrl, clarificationStore, clarificationCanceller, clarificationResolver, planService, handoffSvc)
 	if p.authSvc != nil {
 		authhttpapi.RegisterRoutes(p.router, p.authSvc, p.services.SessionHostnameResolver, p.log)
+		registerSSOApprovals(p)
 	}
 	if p.browserBoot != nil {
 		p.browserBoot.register(p)
