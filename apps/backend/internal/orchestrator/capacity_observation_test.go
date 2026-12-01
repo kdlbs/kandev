@@ -24,6 +24,9 @@ func TestSessionCapacityObservationReportsAdmittedPopulation(t *testing.T) {
 	if got.ObservedAt.IsZero() {
 		t.Fatal("observed_at is zero")
 	}
+	if got.GradeLimits == nil {
+		t.Fatal("grade_limits is nil for the automatic policy")
+	}
 }
 
 func TestSessionCapacityObservationOmitsCountsWhenPopulationUnknown(t *testing.T) {

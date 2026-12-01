@@ -17,10 +17,11 @@ func (s *Service) SessionCapacityObservation(ctx context.Context) sessioncapacit
 		Enabled:            observation.Limit != unlimitedSessionCeiling,
 		Known:              err == nil && observation.Known,
 		Limit:              observation.Limit,
-		GradeLimits:        maps.Clone(observation.GradeLimits),
+		GradeLimits:        map[string]int{},
 		NeedsConfiguration: observation.NeedsConfiguration,
 		ObservedAt:         observation.ObservedAt,
 	}
+	maps.Copy(result.GradeLimits, observation.GradeLimits)
 	if result.Known {
 		inUse := observation.InUse
 		result.InUse = &inUse

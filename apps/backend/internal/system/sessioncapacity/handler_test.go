@@ -206,7 +206,38 @@ func TestHandlerOmitsObservationForTargetWithoutReader(t *testing.T) {
 	router := sessionCapacityRouter(NewService(NewStore(&memoryRawStore{}), &fakeTarget{}, Environment{}, testLogger(t)))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/system/session-capacity/settings?observation=true", nil))
-	if strings.Contains(response.Body.String(), `"observation"`) {
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d", response.Code)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if _, present := body["observation"]; present {
 		t.Fatalf("unexpected observation: %s", response.Body.String())
+	}
+}
+
+func TestObservationJSONOmitsUnknownCountsAndKeepsGradeLimits(t *testing.T) {
+	raw, err := json.Marshal(Observation{Policy: PolicyAutomatic, Limit: 4, GradeLimits: map[string]int{}})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	for _, key := range []string{"in_use", "grade_in_use"} {
+		if _, present := body[key]; present {
+			t.Fatalf("%s present for unknown population: %s", key, raw)
+		}
+	}
+	if string(body["grade_limits"]) != "{}" {
+		t.Fatalf("grade_limits = %s, want {}", body["grade_limits"])
+	}
+	zero := 0
+	raw, _ = json.Marshal(Observation{Known: true, InUse: &zero, GradeLimits: map[string]int{}})
+	if err := json.Unmarshal(raw, &body); err != nil || string(body["in_use"]) != "0" {
+		t.Fatalf("known zero in_use not serialized: %s", raw)
 	}
 }
