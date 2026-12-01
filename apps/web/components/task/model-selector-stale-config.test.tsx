@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => {
     sessionModels: { bySessionId: {} as Record<string, SessionModelsEntry | undefined> },
     settingsAgents: { items: [] as Agent[] },
     taskSessions: { items: {} as Record<string, TaskSession> },
+    turns: { bySession: {} },
+    quickChat: { sessions: [] },
+    recordSessionConfigurationFeedback: vi.fn(),
     sessionAgentctl: {
       itemsBySessionId: {} as Record<string, { status?: string; agentExecutionId?: string }>,
     },
@@ -56,6 +59,7 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/components/state-provider", async () => {
   const { useEffect, useReducer } = await import("react");
   return {
+    useAppStoreApi: () => ({ getState: () => mocks.appState }),
     useAppStore: (selector: (state: typeof mocks.appState) => unknown) => {
       const [, force] = useReducer((count: number) => count + 1, 0);
       useEffect(() => {

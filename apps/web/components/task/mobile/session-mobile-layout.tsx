@@ -11,6 +11,11 @@ import { TaskPlanPanel } from "../task-plan-panel";
 import { MobileChangesPanel } from "./mobile-changes-panel";
 import { SessionMobileReviewDialog } from "./session-mobile-review-dialog";
 import { TaskFilesPanel } from "../task-files-panel";
+import {
+  ROOT_ACTIVATE_EVENT,
+  ROOT_FOCUS_EVENT,
+  type RootActivationDetail,
+} from "../root-context-menu";
 import { PassthroughToolbar } from "../passthrough-toolbar";
 import { MobileTerminalKeybar, KEYBAR_HEIGHT_PX } from "./mobile-terminal-keybar";
 import { MobileTerminalPane } from "./mobile-terminal-pane";
@@ -26,7 +31,8 @@ import { MobileReviewPanel } from "./mobile-review-panel";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import type { OpenFileTab } from "@/lib/types/backend";
 import type { HistoricalTurnDiffTarget } from "@/lib/state/diff-target-types";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { hasTaskRouteFocus, consumeTaskRouteFocus } from "@/lib/state/task-navigation-focus";
 import { useNormalizedTaskReviewsState } from "../review-panel-provider";
 import type {
   PluginOpenMessageResult,
@@ -39,6 +45,8 @@ import { PluginTaskPanel } from "../plugin-task-panel";
 import { parsePluginPanelId } from "@/lib/state/layout-manager/plugin-panels";
 import { useEffectiveMobilePanel, type MobileReviewSource } from "./mobile-plugin-panel-lifecycle";
 import { useTranslation } from "react-i18next";
+import { takeFileViewerReturn } from "@/lib/plugins/file-viewer-return";
+import { previewFileState } from "@/lib/plugins/file-viewer-selection";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { LaunchQueueStatus } from "../launch-queue-status";
@@ -56,6 +64,36 @@ function useMobilePanelChangeHandler(
     },
     [handlePanelChangeAndClearSheet],
   );
+}
+
+/**
+ * Switches to the surface named by the shared root menu, then forwards the
+ * reveal only after the destination panel has mounted. The Files tree listens
+ * for the reveal event; dispatching it before that commit loses it.
+ */
+function useMobileRootActivation(
+  handlePanelChangeAndClearSheet: (panel: MobileSessionPanel) => void,
+  activePanel: MobileSessionPanel,
+) {
+  const pendingRootRevealRef = useRef<RootActivationDetail | null>(null);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<RootActivationDetail>).detail;
+      if (detail?.surface !== "files" && detail?.surface !== "changes") return;
+      pendingRootRevealRef.current = detail;
+      handlePanelChangeAndClearSheet(detail.surface);
+    };
+    window.addEventListener(ROOT_ACTIVATE_EVENT, handler);
+    return () => window.removeEventListener(ROOT_ACTIVATE_EVENT, handler);
+  }, [handlePanelChangeAndClearSheet]);
+
+  useEffect(() => {
+    const pending = pendingRootRevealRef.current;
+    if (!pending || activePanel !== pending.surface) return;
+    pendingRootRevealRef.current = null;
+    window.dispatchEvent(new CustomEvent(ROOT_FOCUS_EVENT, { detail: pending }));
+  }, [activePanel]);
 }
 
 export function useMobileReviewPanelFallback(
@@ -164,6 +202,8 @@ function MobileChatPanelContent({
             key={effectiveSessionId}
             sessionId={effectiveSessionId}
             taskId={activeTaskId}
+            isVisible={isVisible}
+            detailActive={isVisible}
           />
         </div>
       ) : (
@@ -600,9 +640,11 @@ function MobileTopBarSticky(props: MobileTopBarStickyProps) {
 export function useMobilePanelHandlers({
   effectiveSessionId,
   handlePanelChange,
+  activePanel,
 }: {
   effectiveSessionId: string | null;
   handlePanelChange: (panel: MobileSessionPanel) => void;
+  activePanel: MobileSessionPanel;
 }) {
   const { toast } = useToast();
   const [selectedFile, setSelectedFile] = useState<OpenFileTab | null>(null);
@@ -674,6 +716,12 @@ export function useMobilePanelHandlers({
     [handlePanelChange],
   );
 
+  useEffect(() => {
+    if (!effectiveSessionId) return;
+    const selection = takeFileViewerReturn(effectiveSessionId);
+    if (selection) handleOpenFile(previewFileState(selection.path, selection.repo));
+  }, [effectiveSessionId, handleOpenFile]);
+
   const handlePanelChangeAndClearSheet = useCallback(
     (panel: MobileSessionPanel) => {
       latestRequestIdRef.current += 1;
@@ -685,6 +733,8 @@ export function useMobilePanelHandlers({
     },
     [handlePanelChange],
   );
+
+  useMobileRootActivation(handlePanelChangeAndClearSheet, activePanel);
 
   return {
     selectedFile,
@@ -799,7 +849,11 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     handleOpenFileFromChat,
     handleOpenFile,
     handlePanelChangeAndClearSheet,
-  } = useMobilePanelHandlers({ effectiveSessionId, handlePanelChange });
+  } = useMobilePanelHandlers({
+    effectiveSessionId,
+    handlePanelChange,
+    activePanel: currentMobilePanel,
+  });
   const handleCloseHistoricalDiff = useCallback(
     (target: HistoricalTurnDiffTarget) => {
       handlePanelChangeAndClearSheet("chat");
@@ -833,6 +887,28 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     handlePanelChangeAndClearSheet("chat");
     acknowledgeWorkflowSessionFocus(workflowFocusRequest.requestId);
   }, [acknowledgeWorkflowSessionFocus, handlePanelChangeAndClearSheet, workflowFocusRequest]);
+  const appStore = useAppStoreApi();
+  const navigationRevision = useAppStore((state) => state.taskRemoval.navigationRevision);
+  useEffect(() => {
+    if (!effectiveSessionId || !hasTaskRouteFocus(appStore, activeTaskId, effectiveSessionId))
+      return;
+    handlePanelChangeAndClearSheet("chat");
+    const state = appStore.getState();
+    consumeTaskRouteFocus(
+      appStore,
+      activeTaskId,
+      effectiveSessionId,
+      state.environmentIdBySessionId[effectiveSessionId] ??
+        state.taskSessions.items[effectiveSessionId]?.task_environment_id ??
+        null,
+    );
+  }, [
+    appStore,
+    activeTaskId,
+    effectiveSessionId,
+    navigationRevision,
+    handlePanelChangeAndClearSheet,
+  ]);
   const [mobileScrollTarget, setMobileScrollTarget] = useState<PendingMessageScrollTarget | null>(
     null,
   );

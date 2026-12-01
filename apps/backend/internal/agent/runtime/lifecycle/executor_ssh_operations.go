@@ -25,6 +25,7 @@ import (
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -37,6 +38,7 @@ const (
 
 	sshRemoteGOOSLinux   = "linux"
 	sshRemoteGOOSDarwin  = "darwin"
+	sshRemoteGOOSWindows = "windows"
 	sshRemoteGOARCHAMD64 = "amd64"
 	sshRemoteGOARCHARM64 = "arm64"
 )
@@ -73,9 +75,15 @@ func SSHProbeRemote(ctx context.Context, client *ssh.Client) (*SSHRemoteInfo, er
 	return detectRemoteInfo(ctx, client)
 }
 
-// SSHRequireSupportedRemotePlatform is the exported platform support gate.
+// SSHRequireSupportedRemotePlatform is the exported Linux and macOS gate that
+// Remote Docker uses.
 func SSHRequireSupportedRemotePlatform(platform SSHRemotePlatform) error {
 	return requireSupportedRemotePlatform(platform)
+}
+
+// SSHRequireSupportedExecutorPlatform is the exported SSH executor gate.
+func SSHRequireSupportedExecutorPlatform(platform SSHRemotePlatform) error {
+	return requireSupportedSSHPlatform(platform)
 }
 
 // SSHCheckAgentctlCached reports whether the remote already has an agentctl
@@ -96,7 +104,14 @@ func SSHCheckAgentctlCached(ctx context.Context, client *ssh.Client, resolver *A
 			return false, err
 		}
 	}
-	remoteShaFile, err := expandRemoteHome(ctx, client, sshRemoteAgentctlSha256)
+	remoteBin, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
+	if err != nil {
+		return false, err
+	}
+	if isWindowsRemotePlatform(platform) {
+		return checkWindowsAgentctlCached(client, remoteBin, localSha)
+	}
+	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(), platform)
 	if err != nil {
 		return false, err
 	}
@@ -149,6 +164,105 @@ func runSSHCommandStdin(ctx context.Context, client *ssh.Client, cmd string, std
 		return outBuf.String(), errBuf.String(), ctx.Err()
 	case err := <-done:
 		return outBuf.String(), errBuf.String(), err
+	}
+}
+
+// boundedSSHOutput retains at most limit bytes of one remote stream while
+// always draining the channel. Overflow is reported once through onOverflow so
+// the command can be torn down instead of letting a faulty remote grow backend
+// memory until the context deadline.
+type boundedSSHOutput struct {
+	mu         sync.Mutex
+	buf        bytes.Buffer
+	limit      int
+	overflow   bool
+	onOverflow func()
+}
+
+func newBoundedSSHOutput(limit int, onOverflow func()) *boundedSSHOutput {
+	if limit < 0 {
+		limit = 0
+	}
+	return &boundedSSHOutput{limit: limit, onOverflow: onOverflow}
+}
+
+func (b *boundedSSHOutput) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	remaining := b.limit - b.buf.Len()
+	if remaining > 0 {
+		writeLen := len(p)
+		if writeLen > remaining {
+			writeLen = remaining
+		}
+		_, _ = b.buf.Write(p[:writeLen])
+	}
+	overflowed := len(p) > remaining
+	if overflowed {
+		b.overflow = true
+	}
+	onOverflow := b.onOverflow
+	b.mu.Unlock()
+	if overflowed && onOverflow != nil {
+		onOverflow()
+	}
+	// Consume the whole chunk so the SSH channel keeps draining.
+	return len(p), nil
+}
+
+func (b *boundedSSHOutput) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *boundedSSHOutput) Overflowed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.overflow
+}
+
+// runSSHCommandStdinBounded is the bounded form used for private helper
+// responses. Both streams are capped while every chunk is still drained; any
+// overflow tear down the session and is reported to the caller.
+func runSSHCommandStdinBounded(
+	ctx context.Context,
+	client *ssh.Client,
+	cmd string,
+	stdin io.Reader,
+	limit int,
+) (stdout, stderr string, overflow bool, err error) {
+	session, err := openSSHSession(ctx, client)
+	if err != nil {
+		return "", "", false, fmt.Errorf("ssh: new session: %w", err)
+	}
+	defer func() { _ = session.Close() }()
+
+	var overflowOnce sync.Once
+	overflowCh := make(chan struct{})
+	signalOverflow := func() { overflowOnce.Do(func() { close(overflowCh) }) }
+	outBuf := newBoundedSSHOutput(limit, signalOverflow)
+	errBuf := newBoundedSSHOutput(limit, signalOverflow)
+	session.Stdout = outBuf
+	session.Stderr = errBuf
+	if stdin != nil {
+		session.Stdin = stdin
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- session.Run(cmd) }()
+	select {
+	case <-ctx.Done():
+		_ = session.Signal(ssh.SIGTERM)
+		return outBuf.String(), errBuf.String(), outBuf.Overflowed() || errBuf.Overflowed(), ctx.Err()
+	case <-overflowCh:
+		_ = session.Close()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
+		return outBuf.String(), errBuf.String(), true, nil
+	case err := <-done:
+		return outBuf.String(), errBuf.String(), outBuf.Overflowed() || errBuf.Overflowed(), err
 	}
 }
 
@@ -226,11 +340,17 @@ func detectRemoteInfo(ctx context.Context, client *ssh.Client) (*SSHRemoteInfo, 
 	}
 	out, _, err := runSSHCommand(ctx, client, "uname -m")
 	if err != nil {
+		if winInfo, ok := detectWindowsRemoteInfo(ctx, client); ok {
+			return winInfo, nil
+		}
 		return nil, fmt.Errorf("ssh: uname -m: %w", err)
 	}
 	info.Arch = strings.TrimSpace(out)
 	out, _, err = runSSHCommand(ctx, client, "uname -s")
 	if err != nil {
+		if winInfo, ok := detectWindowsRemoteInfo(ctx, client); ok {
+			return winInfo, nil
+		}
 		return nil, fmt.Errorf("ssh: uname -s: %w", err)
 	}
 	info.OS = strings.TrimSpace(out)
@@ -247,18 +367,24 @@ func normalizeSSHRemotePlatform(osName, arch string) (SSHRemotePlatform, bool) {
 	goos := normalizeSSHRemoteOS(osName)
 	goarch := normalizeSSHRemoteArch(arch)
 	platform := SSHRemotePlatform{GOOS: goos, GOARCH: goarch, UnameOS: osName, UnameArch: arch}
-	if err := requireSupportedRemotePlatform(platform); err != nil {
+	if err := requireSupportedSSHPlatform(platform); err != nil {
 		return platform, false
 	}
 	return platform, true
 }
 
 func normalizeSSHRemoteOS(osName string) string {
-	switch strings.ToLower(strings.TrimSpace(osName)) {
-	case "linux":
+	lower := strings.ToLower(strings.TrimSpace(osName))
+	switch {
+	case lower == sshRemoteGOOSLinux:
 		return sshRemoteGOOSLinux
-	case "darwin":
+	case lower == sshRemoteGOOSDarwin:
 		return sshRemoteGOOSDarwin
+	case lower == sshRemoteGOOSWindows, lower == "windows_nt",
+		strings.HasPrefix(lower, "mingw"),
+		strings.HasPrefix(lower, "msys"),
+		strings.HasPrefix(lower, "cygwin"):
+		return sshRemoteGOOSWindows
 	default:
 		return ""
 	}
@@ -268,51 +394,94 @@ func normalizeSSHRemoteArch(arch string) string {
 	switch strings.ToLower(strings.TrimSpace(arch)) {
 	case "x86_64", "amd64":
 		return sshRemoteGOARCHAMD64
-	case "arm64", "aarch64":
+	case "arm64", "aarch64", "arm64v8":
 		return sshRemoteGOARCHARM64
 	default:
 		return ""
 	}
 }
 
+// requireSupportedRemotePlatform is the Linux and macOS gate shared by Remote
+// Docker and plugin executors. The SSH executor uses requireSupportedSSHPlatform.
 func requireSupportedRemotePlatform(platform SSHRemotePlatform) error {
+	if isPOSIXRemotePlatform(platform) {
+		return nil
+	}
+	return fmt.Errorf(
+		"unsupported remote platform %q — supported platforms are linux/{amd64,arm64} and darwin/{amd64,arm64}",
+		reportedRemotePlatform(platform),
+	)
+}
+
+// requireSupportedSSHPlatform accepts the platforms the SSH executor can drive:
+// Linux and macOS through a POSIX shell, and x64 Windows through PowerShell.
+func requireSupportedSSHPlatform(platform SSHRemotePlatform) error {
+	if isPOSIXRemotePlatform(platform) || platform.String() == sshRemoteGOOSWindows+"/"+sshRemoteGOARCHAMD64 {
+		return nil
+	}
+	return fmt.Errorf(
+		"unsupported remote platform %q — SSH executor supports linux/{amd64,arm64}, darwin/{amd64,arm64}, and windows/amd64",
+		reportedRemotePlatform(platform),
+	)
+}
+
+func isPOSIXRemotePlatform(platform SSHRemotePlatform) bool {
 	switch platform.String() {
 	case sshRemoteGOOSLinux + "/" + sshRemoteGOARCHAMD64,
 		sshRemoteGOOSLinux + "/" + sshRemoteGOARCHARM64,
 		sshRemoteGOOSDarwin + "/" + sshRemoteGOARCHARM64,
 		sshRemoteGOOSDarwin + "/" + sshRemoteGOARCHAMD64:
-		return nil
+		return true
 	default:
-		reported := platform.String()
-		if reported == "unknown" && (platform.UnameOS != "" || platform.UnameArch != "") {
-			reported = fmt.Sprintf("%s/%s", platform.UnameOS, platform.UnameArch)
-		}
-		return fmt.Errorf(
-			"unsupported remote platform %q — SSH executor supports linux/{amd64,arm64} and darwin/{amd64,arm64}",
-			reported,
-		)
+		return false
 	}
 }
 
+// reportedRemotePlatform names a platform for errors, preferring the raw uname
+// values when normalization could not map them.
+func reportedRemotePlatform(platform SSHRemotePlatform) string {
+	reported := platform.String()
+	if reported == "unknown" && (platform.UnameOS != "" || platform.UnameArch != "") {
+		reported = fmt.Sprintf("%s/%s", platform.UnameOS, platform.UnameArch)
+	}
+	return reported
+}
+
 // expandRemoteHome rewrites a leading ~/ to the home directory reported by the
-// remote (`echo $HOME`). The result is an absolute path. Called once per
-// connection and cached by the caller.
+// remote (`echo $HOME`, or %USERPROFILE% on Windows). The result is an
+// absolute path. Called once per connection and cached by the caller.
 func expandRemoteHome(ctx context.Context, client *ssh.Client, path string) (string, error) {
-	if !strings.HasPrefix(path, "~/") && path != "~" {
-		return path, nil
+	return expandRemoteHomeForPlatform(ctx, client, path, SSHRemotePlatform{})
+}
+
+func expandRemoteHomeForPlatform(ctx context.Context, client *ssh.Client, rawPath string, platform SSHRemotePlatform) (string, error) {
+	if isWindowsRemotePlatform(platform) || isWindowsRemotePath(rawPath) {
+		return expandWindowsRemoteHome(ctx, client, rawPath)
+	}
+	if !strings.HasPrefix(rawPath, "~/") && rawPath != "~" {
+		return rawPath, nil
 	}
 	out, _, err := runSSHCommand(ctx, client, "printf %s \"$HOME\"")
 	if err != nil {
+		if winExpanded, winErr := expandWindowsRemoteHome(ctx, client, rawPath); winErr == nil {
+			return winExpanded, nil
+		}
 		return "", fmt.Errorf("ssh: resolve $HOME: %w", err)
 	}
 	home := strings.TrimSpace(out)
 	if home == "" {
 		return "", errors.New("ssh: remote $HOME is empty")
 	}
-	if path == "~" {
+	if isWindowsRemotePath(home) {
+		if rawPath == "~" {
+			return cleanWindowsRemotePath(home), nil
+		}
+		return joinWindowsRemotePath(home, rawPath[2:]), nil
+	}
+	if rawPath == "~" {
 		return home, nil
 	}
-	return home + "/" + strings.TrimPrefix(path, "~/"), nil
+	return home + "/" + rawPath[2:], nil
 }
 
 // localAgentctlSha256 returns the hex sha256 of the local agentctl binary
@@ -346,11 +515,14 @@ func ensureAgentctlOnHostWithProgress(ctx, helperCtx context.Context, client *ss
 		return "", err
 	}
 
-	remoteBin, err := expandRemoteHome(ctx, client, sshRemoteAgentctlPath)
+	remoteBin, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlBinaryPath(platform), platform)
 	if err != nil {
 		return "", err
 	}
-	remoteShaFile, err := expandRemoteHome(ctx, client, sshRemoteAgentctlSha256)
+	if isWindowsRemotePlatform(platform) {
+		return ensureWindowsAgentctlOnHost(client, localSha, localData, localPath, remoteBin, log)
+	}
+	remoteShaFile, err := expandRemoteHomeForPlatform(ctx, client, sshRemoteAgentctlSha256Path(), platform)
 	if err != nil {
 		return "", err
 	}
@@ -451,10 +623,28 @@ const defaultLoginShell = "bash"
 // SSHDefaultShellForPlatform returns the login shell Kandev should prefer
 // when an SSH profile has no explicit shell saved.
 func SSHDefaultShellForPlatform(platform SSHRemotePlatform) string {
-	if platform.GOOS == sshRemoteGOOSDarwin {
+	switch platform.GOOS {
+	case sshRemoteGOOSDarwin:
 		return "zsh"
+	case sshRemoteGOOSWindows:
+		return defaultWindowsLoginShell
+	default:
+		return defaultLoginShell
 	}
-	return defaultLoginShell
+}
+
+// SSHCompatibleShell returns shell when the host platform can run it, and the
+// platform default otherwise: Windows runs only PowerShell, and Linux and macOS
+// run only POSIX login shells. An unknown platform keeps the saved shell.
+func SSHCompatibleShell(shell string, platform SSHRemotePlatform) string {
+	trimmed := strings.TrimSpace(shell)
+	if trimmed == "" {
+		return SSHDefaultShellForPlatform(platform)
+	}
+	if platform.GOOS != "" && isWindowsRemotePlatform(platform) != isPowerShellShell(trimmed) {
+		return SSHDefaultShellForPlatform(platform)
+	}
+	return trimmed
 }
 
 // WrapLoginShell wraps cmd in `${shell} -lc '<cmd>'` so commands run under
@@ -473,7 +663,8 @@ func WrapLoginShell(shell, cmd string) string {
 	return shell + " -lc " + shellQuote(cmd)
 }
 
-// ProbeRemoteBinary runs `command -v <binary>` over the existing SSH client
+// ProbeRemoteBinary runs `command -v <binary>` (or Get-Command under
+// PowerShell) over the existing SSH client
 // and reports whether the binary resolves on the remote's $PATH. Returns
 // the resolved absolute path on success (the `command -v` stdout), or an
 // empty string when missing. err is non-nil only when the SSH call itself
@@ -488,6 +679,9 @@ func WrapLoginShell(shell, cmd string) string {
 // outside lifecycle would otherwise have to copy the shellQuote + run
 // dance and risk drifting from the launch-time pre-flight semantics.
 func ProbeRemoteBinary(ctx context.Context, client *ssh.Client, shell, binary string) (string, error) {
+	if isPowerShellShell(shell) {
+		return probeWindowsRemoteBinary(ctx, client, shell, binary)
+	}
 	probe := "command -v " + shellQuote(binary) + " 2>/dev/null || true"
 	out, _, err := runSSHCommand(ctx, client, WrapLoginShell(shell, probe))
 	if err != nil {
@@ -499,9 +693,12 @@ func ProbeRemoteBinary(ctx context.Context, client *ssh.Client, shell, binary st
 // ensureRemoteTaskDir creates <workdirRoot>/<taskDirName> if missing and
 // returns the absolute remote path. Repo clones happen via the prepare-script
 // path (scriptengine), not here; this is just the parent dir.
-func ensureRemoteTaskDir(ctx context.Context, client *ssh.Client, workdirRoot, taskDirName string) (string, error) {
+func ensureRemoteTaskDir(ctx context.Context, client *ssh.Client, workdirRoot, taskDirName string, platform SSHRemotePlatform) (string, error) {
 	if taskDirName == "" {
 		return "", errors.New("ssh: task dir name is empty")
+	}
+	if isWindowsRemotePlatform(platform) || isWindowsRemotePath(workdirRoot) {
+		return ensureWindowsRemoteTaskDir(ctx, client, workdirRoot, taskDirName)
 	}
 	root, err := expandRemoteHome(ctx, client, workdirRoot)
 	if err != nil {
@@ -522,6 +719,9 @@ func ensureReuseRequiredRemoteTaskDirExists(ctx context.Context, client *ssh.Cli
 	if strings.TrimSpace(taskDir) == "" {
 		return fmt.Errorf("%w: missing remote task directory", models.ErrWorkspaceReuseUnsafe)
 	}
+	if isWindowsRemotePath(taskDir) {
+		return ensureReuseRequiredWindowsRemoteTaskDirExists(ctx, client, taskDir)
+	}
 	if _, _, err := runSSHCommand(ctx, client, "test -d "+shellQuote(taskDir)); err != nil {
 		return fmt.Errorf("%w: remote task directory is unavailable", models.ErrWorkspaceReuseUnsafe)
 	}
@@ -534,6 +734,9 @@ func ensureReuseRequiredRemoteTaskDirExists(ctx context.Context, client *ssh.Cli
 func ensureRemoteSessionDir(ctx context.Context, client *ssh.Client, taskDir, sessionID string) (string, error) {
 	if sessionID == "" {
 		return "", errors.New("ssh: session ID is empty")
+	}
+	if isWindowsRemotePath(taskDir) {
+		return ensureWindowsRemoteSessionDir(ctx, client, taskDir, sessionID)
 	}
 	sessionDir := taskDir + "/.kandev/sessions/" + sessionID
 	// Change into the canonical directory before creating session-scoped state.
@@ -565,6 +768,13 @@ func startRemoteAgentctl(
 	env map[string]string,
 	log *logger.Logger,
 ) (port int, pid int, err error) {
+	if isPowerShellShell(shell) {
+		return retryRemoteAgentctlPort(pickRemoteAgentctlPort, func(port int) (int, error) {
+			return startRemoteWindowsAgentctlOnPort(
+				ctx, client, shell, agentctlBin, workspacePath, sessionDir, env, port, log,
+			)
+		})
+	}
 	envScript, err := buildSSHEnvInitScript(env)
 	if err != nil {
 		return 0, 0, fmt.Errorf("ssh: launch agentctl: %w", err)
@@ -669,10 +879,10 @@ func awaitRemoteAgentctlReady(
 	timeout, poll time.Duration,
 	log *logger.Logger,
 ) (int, error) {
+	platform := sshPlatformFromMetadata(nil, sessionDir)
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		logOut, _, _ := runSSHCommand(ctx, client,
-			"cat "+shellQuote(sessionDir+"/agentctl.log")+" 2>/dev/null")
+		logOut := readRemoteAgentctlLogTail(ctx, client, sessionDir, 0)
 		if strings.Contains(logOut, "HTTP server bound successfully") {
 			log.Info("agentctl started on remote",
 				zap.Int("port", port),
@@ -686,8 +896,8 @@ func awaitRemoteAgentctlReady(
 				lastLines(logOut, sshAgentctlLogTailLines))
 		}
 		// Also catch "exited without binding" via pid check — if the wrapper
-		// exited before logging, kill -0 confirms absence and we fail fast.
-		alive, probeErr := probeRemoteAgentctlLiveness(ctx, client, pid)
+		// exited before logging, kill -0 / Get-Process confirms absence and we fail fast.
+		alive, probeErr := probeRemoteAgentctlLiveness(ctx, client, pid, platform)
 		if !alive {
 			if probeErr != nil {
 				return pid, fmt.Errorf(
@@ -700,8 +910,7 @@ func awaitRemoteAgentctlReady(
 		}
 		time.Sleep(poll)
 	}
-	tail, _, _ := runSSHCommand(ctx, client,
-		"tail -n 50 "+shellQuote(sessionDir+"/agentctl.log")+" 2>/dev/null")
+	tail := readRemoteAgentctlLogTail(ctx, client, sessionDir, 50)
 	// The loop above only reaches the deadline after a liveness probe reported
 	// the process alive. That probe is not a permanent guarantee, so describe
 	// it as alive on the last probe before the deadline. Return its pid so the
@@ -719,6 +928,7 @@ func buildSSHCreateInstanceRequest(
 ) agentctl.CreateInstanceRequest {
 	createRequest := agentctl.CreateInstanceRequest{
 		ID:                    req.InstanceID,
+		ScopedMCPRoutes:       true,
 		WorkspacePath:         workspacePath,
 		SessionID:             req.SessionID,
 		TaskID:                req.TaskID,
@@ -732,10 +942,12 @@ func buildSSHCreateInstanceRequest(
 		McpServers:                 req.McpServers,
 		McpMode:                    req.McpMode,
 		PromptSuggestions:          req.PromptSuggestions,
+		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
 		McpProviders:               req.McpProviders,
 		McpProfile:                 req.McpProfile,
 		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
 		RequiresProcessKill:        requiresProcessKillFromReq(req),
+		OfflineBudgetMinutes:       offlineBudgetFromMetadata(req.Metadata),
 		StripEnv:                   stripEnvFromReq(req),
 		ProviderGatewayAuth:        req.ProviderGatewayAuth,
 		BaseBranches:               getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
@@ -752,7 +964,7 @@ func buildSSHCreateInstanceRequest(
 		// The SSH task directory is the stable remote environment. Keep the
 		// journal below it so agentctl replacement does not move delivery state
 		// with the process or session directory.
-		createRequest.DurableJournalPath = filepath.Join(
+		createRequest.DurableJournalPath = joinRemotePath(
 			workspacePath, ".kandev", "agentctl-journals", req.DurableJournalOwnerID, "delivery.bbolt",
 		)
 	}
@@ -774,10 +986,10 @@ func createRemoteAgentInstance(
 	req *ExecutorCreateRequest,
 	authToken string,
 	log *logger.Logger,
-) (int, error) {
+) (*agentctl.CreateInstanceResponse, error) {
 	body, err := json.Marshal(buildSSHCreateInstanceRequest(req, workspacePath, agentctlBin))
 	if err != nil {
-		return 0, fmt.Errorf("ssh: marshal create-instance: %w", err)
+		return nil, fmt.Errorf("ssh: marshal create-instance: %w", err)
 	}
 
 	// HTTP-over-direct-tcpip: every request dials a fresh SSH channel to the
@@ -794,42 +1006,42 @@ func createRemoteAgentInstance(
 	}
 
 	if err := requireSSHBuiltinHelper(ctx, httpClient, controlPort, authToken, req); err != nil {
-		return 0, err
+		return nil, err
 	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/v1/instances", controlPort)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return 0, fmt.Errorf("ssh: build create-instance request: %w", err)
+		return nil, fmt.Errorf("ssh: build create-instance request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	setSSHControlAuthorization(httpReq, authToken)
 
 	httpResp, err := httpClient.Do(httpReq)
 	if err != nil {
-		return 0, fmt.Errorf("ssh: create-instance dial: %w", err)
+		return nil, fmt.Errorf("ssh: create-instance dial: %w", err)
 	}
 	defer func() { _ = httpResp.Body.Close() }()
 
 	respBody, err := io.ReadAll(httpResp.Body)
 	if err != nil {
-		return 0, fmt.Errorf("ssh: read create-instance response: %w", err)
+		return nil, fmt.Errorf("ssh: read create-instance response: %w", err)
 	}
 	if httpResp.StatusCode >= http.StatusBadRequest {
-		return 0, fmt.Errorf("ssh: create-instance returned %d: %s", httpResp.StatusCode, strings.TrimSpace(string(respBody)))
+		return nil, fmt.Errorf("ssh: create-instance returned %d: %s", httpResp.StatusCode, strings.TrimSpace(string(respBody)))
 	}
 
 	var resp agentctl.CreateInstanceResponse
 	if err := json.Unmarshal(respBody, &resp); err != nil {
-		return 0, fmt.Errorf("ssh: parse create-instance response: %w (body: %s)", err, string(respBody))
+		return nil, fmt.Errorf("ssh: parse create-instance response: %w (body: %s)", err, string(respBody))
 	}
 	if resp.Port == 0 {
-		return 0, fmt.Errorf("ssh: create-instance returned port 0 (body: %s)", string(respBody))
+		return nil, fmt.Errorf("ssh: create-instance returned port 0 (body: %s)", string(respBody))
 	}
 	log.Info("created remote agent instance",
 		zap.Int("control_port", controlPort),
 		zap.Int("instance_port", resp.Port),
 		zap.String("instance_id", resp.ID))
-	return resp.Port, nil
+	return &resp, nil
 }
 
 func setSSHControlAuthorization(req *http.Request, token string) {
@@ -845,50 +1057,69 @@ func setSSHControlAuthorization(req *http.Request, token string) {
 // retrying, as opposed to a transport failure or a malformed response.
 var errSSHAgentctlHandshakeRejected = errors.New("ssh: agentctl handshake rejected")
 
-func remoteControlHandshake(ctx context.Context, client *ssh.Client, controlPort int, nonce string) (string, error) {
+// sshControlHandshakeResult is the authenticated launch response. Token is
+// always present; Launch carries the controller's self-captured proof for a
+// managed SSH launch that requested one.
+type sshControlHandshakeResult struct {
+	Token  string
+	Launch *sshlaunch.Receipt
+}
+
+func remoteControlHandshake(ctx context.Context, client *ssh.Client, controlPort int, nonce string) (sshControlHandshakeResult, error) {
 	body, err := json.Marshal(map[string]string{"nonce": nonce})
 	if err != nil {
-		return "", err
+		return sshControlHandshakeResult{}, err
 	}
 	httpClient := remoteControlHTTPClient(client, controlPort)
 	defer httpClient.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/auth/handshake", controlPort), bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return sshControlHandshakeResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("ssh: agentctl handshake: %w", err)
+		return sshControlHandshakeResult{}, fmt.Errorf("ssh: agentctl handshake: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusForbidden {
 		// 403 is exactly ConsumeNonce rejecting the nonce (control_server.go) —
 		// the one case worth a fresh instance and a retry.
-		return "", fmt.Errorf("%w: status %d", errSSHAgentctlHandshakeRejected, resp.StatusCode)
+		return sshControlHandshakeResult{}, fmt.Errorf("%w: status %d", errSSHAgentctlHandshakeRejected, resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
 		// Any other non-200 (400/404/500/...) is not the nonce rejection and
 		// must not trigger retryAgentctlHandshake's retry — that would cost
 		// up to sshAgentctlHandshakeAttempts full start-agentctl-and-tear-down
 		// cycles for a failure a fresh instance can't fix.
-		return "", fmt.Errorf("ssh: agentctl handshake: unexpected status %d", resp.StatusCode)
+		return sshControlHandshakeResult{}, fmt.Errorf("ssh: agentctl handshake: unexpected status %d", resp.StatusCode)
 	}
 	var result struct {
-		Token string `json:"token"`
+		Token  string             `json:"token"`
+		Launch *sshlaunch.Receipt `json:"launch"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || result.Token == "" {
-		return "", errors.New("ssh: agentctl handshake returned no token")
+		return sshControlHandshakeResult{}, errors.New("ssh: agentctl handshake returned no token")
 	}
-	return result.Token, nil
+	return sshControlHandshakeResult{Token: result.Token, Launch: result.Launch}, nil
 }
 
 // readRemoteAgentctlLogTail best-effort reads the tail of the current
 // session's agentctl.log, for attaching to a diagnosable error. Errors are
 // swallowed — a missing or unreadable log must not mask the real failure.
-func readRemoteAgentctlLogTail(ctx context.Context, client *ssh.Client, sessionDir string) string {
-	tail, _, _ := runSSHCommand(ctx, client,
-		"tail -n "+strconv.Itoa(sshAgentctlLogTailLines)+" "+shellQuote(sessionDir+"/agentctl.log")+" 2>/dev/null")
+func readRemoteAgentctlLogTail(ctx context.Context, client *ssh.Client, sessionDir string, lines int) string {
+	if isWindowsRemotePath(sessionDir) {
+		logText := readRemoteWindowsAgentctlLog(ctx, client, sessionDir)
+		if lines > 0 {
+			return lastLines(logText, lines)
+		}
+		return logText
+	}
+	command := "cat " + shellQuote(sessionDir+"/agentctl.log")
+	if lines > 0 {
+		command = "tail -n " + strconv.Itoa(lines) + " " + shellQuote(sessionDir+"/agentctl.log")
+	}
+	tail, _, _ := runSSHCommand(ctx, client, command+" 2>/dev/null")
 	return tail
 }
 
@@ -917,21 +1148,22 @@ const sshAgentctlHandshakeRetryDelay = 15 * time.Second
 // delay is called between attempts (not after the last one) and is injectable
 // so tests can run the retry loop without waiting on the real backoff; ctx
 // cancellation during the wait aborts the retry immediately.
-func retryAgentctlHandshake(
+func retryAgentctlHandshake[T any](
 	ctx context.Context,
-	attempt func() (port, pid int, token string, err error),
+	attempt func() (port, pid int, value T, err error),
 	teardown func(port, pid int) error,
 	delay func(ctx context.Context, d time.Duration) error,
-) (port, pid int, token string, err error) {
+) (port, pid int, value T, err error) {
 	var lastErr error
+	var zero T
 	for i := range sshAgentctlHandshakeAttempts {
-		port, pid, token, err = attempt()
+		port, pid, value, err = attempt()
 		if err == nil {
-			return port, pid, token, nil
+			return port, pid, value, nil
 		}
 		if pid > 0 {
 			if teardownErr := teardown(port, pid); teardownErr != nil {
-				return 0, 0, "", fmt.Errorf(
+				return 0, 0, zero, fmt.Errorf(
 					"ssh: agentctl teardown after attempt %d: %w",
 					i+1, errors.Join(teardownErr, err))
 			}
@@ -939,16 +1171,16 @@ func retryAgentctlHandshake(
 		// teardown removes sessionDir. startRemoteAgentctl recreates it before
 		// each new pid/log pair, so every retry starts with a clean directory.
 		if !errors.Is(err, errSSHAgentctlHandshakeRejected) {
-			return 0, 0, "", err
+			return 0, 0, zero, err
 		}
 		lastErr = err
 		if i < sshAgentctlHandshakeAttempts-1 {
 			if derr := delay(ctx, sshAgentctlHandshakeRetryDelay); derr != nil {
-				return 0, 0, "", fmt.Errorf("ssh: agentctl handshake retry cancelled: %w", derr)
+				return 0, 0, zero, fmt.Errorf("ssh: agentctl handshake retry cancelled: %w", derr)
 			}
 		}
 	}
-	return 0, 0, "", fmt.Errorf(
+	return 0, 0, zero, fmt.Errorf(
 		"ssh: agentctl exhausted %d handshake attempts: %w",
 		sshAgentctlHandshakeAttempts, lastErr,
 	)
@@ -992,6 +1224,12 @@ const (
 	envKeyOpenAIAPIKey         = "OPENAI_API_KEY"
 	envKeyGeminiAPIKey         = "GEMINI_API_KEY"
 	envKeyGoogleAPIKey         = "GOOGLE_API_KEY"
+	envKeyOpenRouterAPIKey     = "OPENROUTER_API_KEY"
+	envKeyCursorAPIKey         = "CURSOR_API_KEY"
+	envKeyAugmentSessionAuth   = "AUGMENT_SESSION_AUTH"
+	envKeyMetaAPIKey           = "META_API_KEY"
+	envKeyWindsurfAPIKey       = "WINDSURF_API_KEY"
+	envKeyXAIAPIKey            = "XAI_API_KEY"
 	envKeyGitHubToken          = "GITHUB_TOKEN"
 	envKeyGHToken              = "GH_TOKEN"
 	envKeyGitLabToken          = "GITLAB_TOKEN"
@@ -1019,6 +1257,12 @@ var sshRemoteAgentCredentialEnvKeys = []string{
 	envKeyOpenAIAPIKey,
 	envKeyGeminiAPIKey,
 	envKeyGoogleAPIKey,
+	envKeyOpenRouterAPIKey,
+	envKeyCursorAPIKey,
+	envKeyAugmentSessionAuth,
+	envKeyMetaAPIKey,
+	envKeyWindsurfAPIKey,
+	envKeyXAIAPIKey,
 	envKeyGitHubToken,
 	envKeyGHToken,
 	envKeyGitLabToken,
@@ -1126,6 +1370,9 @@ const sshAgentctlStopPollAttempts = 50
 // stopRemoteAgentctl stops a remote agentctl by PID, waits for graceful exit,
 // escalates if necessary, and only then removes the session runtime dir.
 func stopRemoteAgentctl(ctx context.Context, client *ssh.Client, sessionDir string, pid int) error {
+	if isWindowsRemotePath(sessionDir) {
+		return stopRemoteWindowsAgentctl(ctx, client, sessionDir, pid)
+	}
 	_, _, err := runSSHCommand(ctx, client, remoteAgentctlStopCommand(sessionDir, pid))
 	return err
 }
@@ -1167,6 +1414,16 @@ func removeRemoteDirCommand(dir string) string {
 	return "rm -rf " + shellQuote(dir)
 }
 
+// removeRemoteDir removes a remote session directory on either host family.
+func removeRemoteDir(ctx context.Context, client *ssh.Client, dir string) error {
+	if isWindowsRemotePath(dir) {
+		_, _, err := runPowerShell(ctx, client, defaultWindowsLoginShell, removeWindowsRemoteDirScript(cleanWindowsRemotePath(dir)), false)
+		return err
+	}
+	_, _, err := runSSHCommand(ctx, client, removeRemoteDirCommand(dir))
+	return err
+}
+
 // verifyRemoteAgentctlIdentity confirms that a pid recovered from persisted
 // executors_running metadata still belongs to the agentctl this row
 // describes, before that pid is signalled. A persisted row can outlive a
@@ -1200,6 +1457,9 @@ func verifyRemoteAgentctlIdentity(ctx context.Context, client *ssh.Client, pid i
 	if pid <= 0 {
 		return false, nil
 	}
+	if isWindowsRemotePath(sessionDir) || isWindowsRemotePath(taskDir) {
+		return verifyRemoteWindowsAgentctlIdentity(ctx, client, pid, sessionDir, taskDir)
+	}
 	stdout, stderr, err := runSSHCommand(ctx, client, remoteProcessCommandLineCommand(pid))
 	if err != nil {
 		var exitErr *ssh.ExitError
@@ -1211,7 +1471,14 @@ func verifyRemoteAgentctlIdentity(ctx context.Context, client *ssh.Client, pid i
 		}
 		return verifyAbandonedRemoteAgentctlDirectory(ctx, client, pid, sessionDir)
 	}
-	if !remoteAgentctlCommandLineMatches(stdout, taskDir) {
+	return confirmRemoteAgentctlIdentity(ctx, client, pid, sessionDir, remoteAgentctlCommandLineMatches(stdout, taskDir))
+}
+
+// confirmRemoteAgentctlIdentity finishes an identity check for a live pid:
+// a command line that is not this row's agentctl means the pid is abandoned,
+// and a matching one still needs the session pidfile to name it.
+func confirmRemoteAgentctlIdentity(ctx context.Context, client *ssh.Client, pid int, sessionDir string, commandLineMatches bool) (bool, error) {
+	if !commandLineMatches {
 		return verifyAbandonedRemoteAgentctlDirectory(ctx, client, pid, sessionDir)
 	}
 	if err := remoteAgentctlPidFileConfirms(ctx, client, sessionDir, pid); err != nil {
@@ -1229,7 +1496,7 @@ func verifyAbandonedRemoteAgentctlDirectory(ctx context.Context, client *ssh.Cli
 		return false, nil
 	}
 	if filePID != pid {
-		return false, fmt.Errorf("remote pidfile %s/agentctl.pid names pid %d, not %d", sessionDir, filePID, pid)
+		return false, fmt.Errorf("remote pidfile %s names pid %d, not %d", joinRemotePath(sessionDir, "agentctl.pid"), filePID, pid)
 	}
 	return false, nil
 }
@@ -1309,10 +1576,10 @@ func remoteAgentctlPidFileConfirms(ctx context.Context, client *ssh.Client, sess
 		return err
 	}
 	if !present {
-		return fmt.Errorf("remote agentctl session directory %s disappeared before pidfile verification", sessionDir)
+		return fmt.Errorf("%w: %s", errSSHRemoteSessionDirectoryMissing, sessionDir)
 	}
 	if filePID != pid {
-		return fmt.Errorf("remote pidfile %s/agentctl.pid names pid %d, not %d", sessionDir, filePID, pid)
+		return fmt.Errorf("remote pidfile %s names pid %d, not %d", joinRemotePath(sessionDir, "agentctl.pid"), filePID, pid)
 	}
 	return nil
 }
@@ -1320,6 +1587,9 @@ func remoteAgentctlPidFileConfirms(ctx context.Context, client *ssh.Client, sess
 func readRemoteAgentctlPidFile(ctx context.Context, client *ssh.Client, sessionDir string) (int, bool, error) {
 	if strings.TrimSpace(sessionDir) == "" {
 		return 0, false, errors.New("remote agentctl pidfile check: no session directory")
+	}
+	if isWindowsRemotePath(sessionDir) {
+		return readRemoteWindowsAgentctlPidFile(ctx, client, sessionDir)
 	}
 	path := sessionDir + "/agentctl.pid"
 	stdout, stderr, err := runSSHCommand(ctx, client, "cat -- "+shellQuote(path))
@@ -1364,9 +1634,12 @@ func remoteSessionDirExists(ctx context.Context, client *ssh.Client, sessionDir 
 
 // probeRemoteAgentctlLiveness distinguishes a completed remote process probe
 // from an SSH failure that leaves the process state unknown.
-func probeRemoteAgentctlLiveness(ctx context.Context, client *ssh.Client, pid int) (bool, error) {
+func probeRemoteAgentctlLiveness(ctx context.Context, client *ssh.Client, pid int, platform SSHRemotePlatform) (bool, error) {
 	if pid <= 0 {
 		return false, nil
+	}
+	if isWindowsRemotePlatform(platform) {
+		return probeRemoteWindowsAgentctlLiveness(ctx, client, pid)
 	}
 	_, stderr, err := runSSHCommand(ctx, client, fmt.Sprintf("kill -0 %d", pid))
 	if err == nil {
@@ -1414,8 +1687,8 @@ func remoteProcessProbeError(command string, pid int, err error, stderr string) 
 
 // isRemoteAgentctlAlive is the best-effort boolean form used by status and
 // startup polling, where either absence or an unavailable probe means down.
-func isRemoteAgentctlAlive(ctx context.Context, client *ssh.Client, pid int) bool {
-	alive, _ := probeRemoteAgentctlLiveness(ctx, client, pid)
+func isRemoteAgentctlAlive(ctx context.Context, client *ssh.Client, pid int, platform SSHRemotePlatform) bool {
+	alive, _ := probeRemoteAgentctlLiveness(ctx, client, pid, platform)
 	return alive
 }
 

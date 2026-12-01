@@ -5,10 +5,11 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 )
 
 const (
-	codexAgentID                   = "codex-acp"
+	codexAgentID                   = acpcompat.CodexAgentID
 	codexCollaborationSpawnAgent   = "spawnAgent"
 	codexSubagentStarted           = "started"
 	codexSystemErrorType           = "systemError"
@@ -29,7 +30,7 @@ const (
 // "started" activity are creation signals.
 func newCodexACPDialect() acpDialect {
 	return acpDialect{
-		capacityContinuationSupport: streams.CapacityContinuationCodexLiveSessionV1,
+		capacityContinuationSupport: streams.CapacityContinuationCodexLiveSessionV2,
 		subagentFrame:               parseCodexSubagentFrame,
 		subagentControl:             codexSubagentControl,
 		normalizePromptUsage:        normalizeCodexPromptUsage,

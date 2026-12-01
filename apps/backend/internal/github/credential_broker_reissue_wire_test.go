@@ -198,6 +198,28 @@ func TestCredentialBrokerReissueRejectsLegacyCapabilityField(t *testing.T) {
 	}
 }
 
+func TestCredentialBrokerReissueRejectsCapabilityWhenDisabledOverHTTP(t *testing.T) {
+	for _, route := range brokerReissueRoutes {
+		t.Run(route.reissue, func(t *testing.T) {
+			broker, _ := newReissueCapabilityBroker(t, "test-signing-key")
+			_, capability := issueBrokerLeaseWithCapability(t, broker)
+			broker.broker.SetReissueCapabilitySigner(nil)
+			router := newBrokerHTTPTestRouter(t, broker)
+
+			requireBrokerLeaseFailure(t,
+				postBrokerBody(t, router, route.reissue, brokerReissueRequest(capability.Token)), route.code)
+			lease, err := broker.broker.Issue(t.Context(), gitcredentials.Scope{
+				ProviderID: "github", WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1",
+				RepositoryID: "repository-1", Host: "github.com", Path: "/kdlbs/kandev.git",
+			})
+			if err != nil {
+				t.Fatalf("lease-only Issue() while disabled: %v", err)
+			}
+			requireBrokerCredential(t, postBrokerBody(t, router, route.resolve, brokerResolveRequest(lease.Token)))
+		})
+	}
+}
+
 // TestCredentialBrokerReissueRecoversRotatedLeaseOverHTTP covers
 // AC-PLATFORM-GIT-CREDENTIAL-LEASE-REISSUE-001.7 through the real router: the
 // old lease is revoked by the rotation, one reissue binds a lease to the new
@@ -241,4 +263,31 @@ func TestCredentialBrokerReissueRecoversAfterRestartOverHTTP(t *testing.T) {
 	)
 	reissued := decodeBrokerLeaseToken(t, postBrokerBody(t, router, "/api/v1/github/credentials/reissue", brokerReissueRequest(capability.Token)))
 	requireBrokerCredential(t, postBrokerBody(t, router, "/api/v1/github/credentials/resolve", brokerResolveRequest(reissued)))
+}
+
+func TestCredentialBrokerRejectsHTTPProtocolOnHTTPSLease(t *testing.T) {
+	broker, _ := newReissueCapabilityBroker(t, "stable-test-key")
+	lease, capability := issueBrokerLeaseWithCapability(t, broker)
+	router := newBrokerHTTPTestRouter(t, broker)
+
+	resolveBody := brokerResolveRequest(lease.Token)
+	resolveBody.Protocol = "http"
+	resolve := postBrokerBody(t, router, "/api/v1/github/credentials/resolve", resolveBody)
+	if resolve.Code == http.StatusOK {
+		t.Fatalf("resolve accepted protocol=http on an HTTPS lease: %s", resolve.Body.String())
+	}
+
+	reissueBody := brokerReissueRequest(capability.Token)
+	reissueBody.Protocol = "http"
+	reissue := postBrokerBody(t, router, "/api/v1/github/credentials/reissue", reissueBody)
+	requireBrokerLeaseFailure(t, reissue, "github_credential_denied")
+}
+
+func TestCredentialBrokerDefaultsOmittedProtocolToHTTPS(t *testing.T) {
+	broker, _ := newReissueCapabilityBroker(t, "stable-test-key")
+	lease, _ := issueBrokerLeaseWithCapability(t, broker)
+	router := newBrokerHTTPTestRouter(t, broker)
+
+	resolve := postBrokerBody(t, router, "/api/v1/github/credentials/resolve", brokerResolveRequest(lease.Token))
+	requireBrokerCredential(t, resolve)
 }

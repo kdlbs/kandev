@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/hostutility"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
@@ -33,12 +34,13 @@ func (c *Controller) FetchProfileDynamicModels(
 	if _, ok := c.agentRegistry.Get(agentName); !ok {
 		return nil, ErrAgentNotFound
 	}
-	profileContext, err := c.resolveProfileProbeContext(ctx, agentName, req.AuthorizationScope, req.ProfileID, req.LaunchSettings)
+	profileContext, err := c.resolveProfileProbeContext(ctx, agentName, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, nil)
 	if err != nil {
 		return nil, err
 	}
 	resp := &dto.DynamicModelsResponse{
-		AgentName: agentName, Status: string(hostutility.StatusNotConfigured),
+		AgentName: agentName, RuntimeVariant: c.localRuntimeVariant(ctx, agentName),
+		Status: string(hostutility.StatusNotConfigured),
 		Models: []dto.ModelEntryDTO{}, Modes: []dto.ModeEntryDTO{},
 	}
 	if c.hostUtility == nil {
@@ -58,6 +60,20 @@ func (c *Controller) FetchProfileDynamicModels(
 		return nil, err
 	}
 	caps := result.Capabilities
+	currentVariant := c.localRuntimeVariant(ctx, agentName)
+	if agentName == agents.AntigravityACPAgentID {
+		if currentVariant == "" {
+			resp.RuntimeVariant = ""
+			resp.Status = string(hostutility.StatusNotInstalled)
+			return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+		}
+		if caps.RuntimeVariant != currentVariant {
+			resp.RuntimeVariant = currentVariant
+			resp.Status = string(hostutility.StatusProbing)
+			return c.finishDynamicModels(ctx, agentName, resp, req.Refresh), nil
+		}
+	}
+	resp.RuntimeVariant = caps.RuntimeVariant
 	resp.Status = string(caps.Status)
 	resp.ContextRevision = result.ContextRevision
 	resp.RuntimeInfo = caps.RuntimeInfo
@@ -101,11 +117,12 @@ func (c *Controller) resolveProfileProbeContext(
 	ctx context.Context,
 	agentName, authorizationScope, profileID string,
 	launchSettings *dto.ProfileLaunchSettingsRequest,
+	modeOverride *string,
 ) (hostutility.ProfileProbeContext, error) {
 	if c.repo == nil || c.agentRegistry == nil || authorizationScope == "" {
 		return hostutility.ProfileProbeContext{}, ErrInvalidProfileDiscovery
 	}
-	agentID, registered, inference, err := c.resolveProfileProbeAgent(ctx, agentName)
+	agentID, registered, inference, err := c.resolveProfileProbeAgent(ctx, agentName, profileID != "")
 	if err != nil {
 		return hostutility.ProfileProbeContext{}, err
 	}
@@ -115,6 +132,13 @@ func (c *Controller) resolveProfileProbeContext(
 	}
 	launch, err := c.resolveProfileProbeLaunchSettings(ctx, registered, profile, launchSettings)
 	if err != nil {
+		return hostutility.ProfileProbeContext{}, err
+	}
+	if err := validateDevinProfilePermissionIntent(
+		agentName,
+		profilePermissionIntentMode(profile, launchSettings, modeOverride),
+		launch.envVars,
+	); err != nil {
 		return hostutility.ProfileProbeContext{}, err
 	}
 	if len(launch.copilotPlugins) > 0 && registered.ID() != agents.CopilotACPAgentID {
@@ -135,17 +159,45 @@ func (c *Controller) resolveProfileProbeContext(
 	return profileContext, nil
 }
 
+// profilePermissionIntentMode chooses the mode that belongs to the request's
+// permission intent. A draft snapshot or an explicit resolution mode overrides
+// the saved mode; a saved-only request keeps the persisted value. When a draft
+// omits its mode, no saved conflict is invented.
+func profilePermissionIntentMode(
+	profile *models.AgentProfile,
+	launchSettings *dto.ProfileLaunchSettingsRequest,
+	modeOverride *string,
+) string {
+	if modeOverride != nil {
+		return *modeOverride
+	}
+	if launchSettings != nil {
+		if launchSettings.Mode != nil {
+			return *launchSettings.Mode
+		}
+		// An older client can send a launch snapshot without a mode. Fall back
+		// to the saved profile so a genuine sandbox/mode conflict still fails.
+		if profile != nil {
+			return profile.Mode
+		}
+		return ""
+	}
+	if profile != nil {
+		return profile.Mode
+	}
+	return ""
+}
+
+// resolveProfileProbeAgent resolves the registered provider identity for one
+// discovery request. A supplied profile ID always requires the saved parent
+// row; an omitted profile ID is a new draft that may be configured before its
+// first save, so only the registry entry is required. The draft scope uses the
+// canonical registry ID, which keeps it stable when the parent row is created.
 func (c *Controller) resolveProfileProbeAgent(
 	ctx context.Context,
 	agentName string,
+	requireSavedParent bool,
 ) (string, agents.Agent, agents.InferenceAgent, error) {
-	agent, err := c.repo.GetAgentByName(ctx, agentName)
-	if errors.Is(err, sql.ErrNoRows) || agent == nil {
-		return "", nil, nil, ErrAgentNotFound
-	}
-	if err != nil {
-		return "", nil, nil, err
-	}
 	registered, ok := c.agentRegistry.Get(agentName)
 	if !ok || isDisabledOptionalAgent(registered) {
 		return "", nil, nil, ErrAgentNotFound
@@ -153,6 +205,16 @@ func (c *Controller) resolveProfileProbeAgent(
 	inference, ok := c.agentRegistry.GetInferenceAgent(agentName)
 	if !ok {
 		return "", nil, nil, ErrInvalidProfileDiscovery
+	}
+	if !requireSavedParent {
+		return registered.ID(), registered, inference, nil
+	}
+	agent, err := c.repo.GetAgentByName(ctx, agentName)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && agent == nil) {
+		return "", nil, nil, ErrAgentNotFound
+	}
+	if err != nil {
+		return "", nil, nil, err
 	}
 	return agent.ID, registered, inference, nil
 }
@@ -232,9 +294,13 @@ func (c *Controller) resolveProfileProbeLaunchSettings(
 	if err := c.validateProfileDiscoverySecrets(ctx, envVars); err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
 	}
-	cliTokens, err := cliflags.Resolve(cliFlagsFromDTO(cliFlags))
+	profileFlags := normalizeAntigravityCLIFlags(registered.ID(), cliFlagsFromDTO(cliFlags))
+	cliTokens, err := cliflags.Resolve(profileFlags)
 	if err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
+	}
+	if registered.ID() == agents.AntigravityACPAgentID {
+		cliTokens = antigravityruntime.FilterDangerouslySkipPermissionTokens(cliTokens)
 	}
 	prefixTokens, err := cliflags.Tokenise(commandPrefix)
 	if err != nil {

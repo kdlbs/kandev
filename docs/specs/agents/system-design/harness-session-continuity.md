@@ -159,9 +159,14 @@ The snapshot contains the current task objective, saved plan reference, workspac
 It includes recent user messages, assistant messages, and concise tool outcomes.
 It excludes debug protocol frames, credential material, sibling conversations, and private child-session history.
 It does not read arbitrary workspace files or private harness databases.
+The explicit continuation prompt labels that material as historical context and
+asks the agent not to retry an earlier action solely because its result is
+missing or uncertain. This guidance does not replace delivery authorization,
+queue fencing, or an operator's current explicit instructions.
 
 The serialized snapshot has a 64 KiB UTF-8 limit.
 The builder reserves 16 KiB for task, workspace, and reduced plan context.
+The historical-context guidance counts within that reservation.
 Included plan text uses `planinjection.Reduce` with `planinjection.HandoverBudget` (12,000 bytes).
 That plan text counts within the 16 KiB reservation and the 64 KiB total, not in addition to either.
 The remaining snapshot budget holds recent conversation.
@@ -189,6 +194,12 @@ The snapshot does not expand old saved-prompt tokens or grant historical permiss
 The backend persists the snapshot hash and submission association before delivery.
 Retries reuse the same snapshot and final prompt hash.
 An uncertain delivery cannot clear the checkpoint or cause another automatic injection.
+
+The replacement runs on the next harness generation with its own delivery stream.
+Kandev commits that generation only after launch, so setup events can be retained
+first. Delivery replays them from the start of the stream and admits them only
+after the commit, as specified in
+[successor setup replay](../../platform/system-design/durable-agent-stream-processing.md#successor-setup-replay).
 
 ## Workspace identity
 
@@ -352,3 +363,22 @@ Root `AGENTS.md` documents the family when implementation ships.
 - [Durable sessions across harness generations](../../../decisions/2026-09-10-durable-harness-session-boundaries.md)
 - [Runtime configuration after context reset](../../../decisions/2026-08-18-context-reset-preserves-runtime-configuration.md)
 - [Explicit branch recovery](../../../decisions/2026-08-31-explicit-new-branch-session-recovery.md)
+
+
+## Legacy generation-zero continuation setup
+
+The existing explicit continuation producer can authorize expected generation
+zero and prepare snapshot generation one before any canonical generation
+exists. A native-bound or resumed candidate cannot use ordinary fresh-bootstrap
+replay. On typed positive absence only, the successor setup preflight may use
+an optional read-only repository check for that exact authorized unfinished
+blocked attempt, prepared snapshot and current execution/incarnation. A missing
+reader, failed read, cancelled session, completed/unauthorized attempt, changed
+identity or existing generation/submission/cursor does not grant the exception.
+
+Retained journal setup must remain complete and unacknowledged with no
+unresolved, retained or truncated submissions. Admission permits reading setup
+from zero only. The existing cancellable first-generation wait still prevents
+receipts/projection until the real native generation commits; no new deadline,
+recovery mode, schema, business-prompt replay or unknown-outcome resolution is
+introduced.

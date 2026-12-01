@@ -556,6 +556,18 @@ describe("BackgroundWorkPanel overview", () => {
     expect(screen.getByTestId(CARD_WORK_1_TEST_ID)).toBeTruthy();
   });
 
+  it("clears the empty-output notice when readable output arrives", () => {
+    mockWorkloads = [workload({ output: undefined })];
+    const { rerender } = render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(screen.getByTestId(CARD_WORK_1_TEST_ID).textContent).toContain("No output");
+
+    mockWorkloads = [workload({ output: "Build started" })];
+    rerender(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(screen.getByTestId(CARD_WORK_1_TEST_ID).textContent).not.toContain("No output");
+  });
+
   it("shows the complete command in the detail surface", () => {
     const command = "npm run build --watch --filter=@kandev/a-very-long-unbroken-package-name";
     mockWorkloads = [workload({ title: command, state: "running" })];

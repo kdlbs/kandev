@@ -17,6 +17,10 @@ import (
 
 const ManagedToolPolicyMetadataKey = "kandev.managed_tool_policy"
 
+// SurfaceMetadataKey records the typed MCP surface that controls launch policy
+// across backend recovery.
+const SurfaceMetadataKey = "kandev.mcp_profile_surface"
+
 type Surface string
 
 const (
@@ -188,6 +192,7 @@ func Normalize(c Context) Context {
 	if c.CoordinatorToolPolicy != nil && c.Surface == SurfaceCoordinator {
 		policy := *c.CoordinatorToolPolicy
 		policy.ToolNames = slices.Clone(c.CoordinatorToolPolicy.ToolNames)
+		policy.PluginTools = slices.Clone(c.CoordinatorToolPolicy.PluginTools)
 		normalized.CoordinatorToolPolicy = &policy
 	}
 	return normalized
