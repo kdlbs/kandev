@@ -61,7 +61,7 @@ func newSSOCredentialFixture(t *testing.T, cookieBase string) ssoCredentialFixtu
 	routes := authhttpmw.NewSSOBrowserRoutes(cfg.Auth.CanonicalOrigin, []string{"192.0.2.10"})
 	router.Use(routes.AuthenticateRequests(svc))
 	authhttpapi.RegisterRoutes(router, svc, nil, log)
-	routes.RegisterClosedRoutes(router)
+	routes.RegisterRoutes(router, nil)
 	return ssoCredentialFixture{conn, st, svc, router, token, pat}
 }
 

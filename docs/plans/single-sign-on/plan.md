@@ -240,7 +240,8 @@ The tasks run in waves:
 
 Implementation authorized at `50417731a6ebca021061e93ad412eefea92adfa8`.
 Task 01 has a partial fail-closed relay cutover, canonical route storage
-failure handling, and a localized outcome screen.
+failure handling, localized outcomes, and durable credential delivery
+verified through an isolated Go flow fixture. Production dispatch is closed.
 No work-order gate has passed in full; Tasks 02 through 07 remain pending.
 
 In the disposable `/dev/sdd` verification checkout, `make fmt` passed.

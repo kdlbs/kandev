@@ -48,6 +48,32 @@ func (n BrowserNamespace) IsCredentialName(name string) bool {
 	return name == n.bindingName || strings.HasPrefix(name, n.portPrefix)
 }
 
+// OwnsSlotName accepts current and retired base tags in this port's family,
+// but not names from a different browser binding.
+func (n BrowserNamespace) OwnsSlotName(name, owner string) bool {
+	slot, ok := strings.CutPrefix(name, n.portPrefix)
+	if !ok {
+		return false
+	}
+	tag, rest, ok := strings.Cut(slot, "_")
+	if !ok || len(tag) != 32 {
+		return false
+	}
+	binding, revision, ok := strings.Cut(rest, "_")
+	if !ok || binding != owner {
+		return false
+	}
+	for _, c := range tag {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f':
+		default:
+			return false
+		}
+	}
+	number, err := strconv.ParseUint(revision, 10, 63)
+	return err == nil && number > 0
+}
+
 // CurrentSlot never lets another slot displace the name owned by the database.
 func (n BrowserNamespace) CurrentSlot(r *http.Request, binding string, revision uint64) (string, error) {
 	return ExactCookieValue(r, n.SlotName(binding, revision))

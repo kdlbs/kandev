@@ -116,13 +116,17 @@ func (s *Service) resolveSessionToken(ctx context.Context, token, ip string, rea
 	if token == "" {
 		return authn.Identity{}, false, nil
 	}
-	sess, err := s.store.GetSessionByTokenHash(ctx, HashToken(token))
+	sess, err := s.store.GetUnboundSessionByTokenHash(ctx, HashToken(token))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return authn.Identity{}, false, nil
 		}
 		return authn.Identity{}, false, s.lookupUnavailable("session", "session_read", err)
 	}
+	return s.verifySessionRecord(ctx, sess, ip, readOnly)
+}
+
+func (s *Service) verifySessionRecord(ctx context.Context, sess *store.Session, ip string, readOnly bool) (authn.Identity, bool, error) {
 	now := time.Now().UTC()
 	if sess.ExpiresAt.Before(now) {
 		if !readOnly {

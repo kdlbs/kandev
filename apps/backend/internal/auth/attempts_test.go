@@ -11,7 +11,7 @@ import (
 func testAttemptInput(browser, provider string) ssoAttemptInput {
 	return ssoAttemptInput{
 		browser: sha256.Sum256([]byte(browser)), provider: provider, fence: 7, intent: ssoLogin,
-		predecessor: ssoPredecessor{revision: 4, sessionID: "captured-session"},
+		predecessor: BrowserAdmission{revision: 4, name: "captured-slot"},
 	}
 }
 

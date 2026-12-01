@@ -23,18 +23,13 @@ type ssoIntent uint8
 
 const ssoLogin ssoIntent = 1
 
-type ssoPredecessor struct {
-	revision  uint64
-	sessionID string
-}
-
 type ssoAttemptInput struct {
 	browser     [sha256.Size]byte
 	provider    string
 	clientIP    string
 	fence       uint64
 	intent      ssoIntent
-	predecessor ssoPredecessor
+	predecessor BrowserAdmission
 }
 
 type ssoAttempt struct {

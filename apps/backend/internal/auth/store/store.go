@@ -115,10 +115,14 @@ func (s *Store) CountAdminIdentities(ctx context.Context) (int, error) {
 
 // CreateSession inserts a browser session.
 func (s *Store) CreateSession(ctx context.Context, session *Session) error {
+	return insertSession(ctx, s.db, session)
+}
+
+func insertSession(ctx context.Context, tx sqlx.ExtContext, session *Session) error {
 	if session.ID == "" {
 		session.ID = uuid.New().String()
 	}
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	_, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO auth_sessions (id, user_id, token_sha256, created_at, expires_at, last_seen_at, user_agent, ip)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`), session.ID, session.UserID, session.TokenHash, session.CreatedAt, session.ExpiresAt, session.LastSeenAt, session.UserAgent, session.IP)
@@ -127,10 +131,21 @@ func (s *Store) CreateSession(ctx context.Context, session *Session) error {
 
 // GetSessionByTokenHash resolves a session by credential digest.
 func (s *Store) GetSessionByTokenHash(ctx context.Context, tokenHash string) (*Session, error) {
+	return s.getSessionByDigest(ctx, tokenHash, false)
+}
+
+// GetUnboundSessionByTokenHash is the only selection path for legacy cookies.
+func (s *Store) GetUnboundSessionByTokenHash(ctx context.Context, tokenHash string) (*Session, error) {
+	return s.getSessionByDigest(ctx, tokenHash, true)
+}
+
+func (s *Store) getSessionByDigest(ctx context.Context, hash string, unboundOnly bool) (*Session, error) {
 	var session Session
-	err := s.ro.GetContext(ctx, &session, s.ro.Rebind(`
-		SELECT * FROM auth_sessions WHERE token_sha256 = ?
-	`), tokenHash)
+	query := `SELECT * FROM auth_sessions WHERE token_sha256 = ?`
+	if unboundOnly {
+		query += ` AND NOT EXISTS (SELECT 1 FROM auth_browser_slots WHERE session_id = auth_sessions.id)`
+	}
+	err := s.ro.GetContext(ctx, &session, s.ro.Rebind(query), hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

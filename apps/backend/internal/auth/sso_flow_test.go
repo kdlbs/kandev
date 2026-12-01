@@ -1,0 +1,110 @@
+package auth
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/jmoiron/sqlx"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSSOFlowFixtureConsumesOnlyCurrentAttempt(t *testing.T) {
+	const (
+		origin   = "https://kandev.example.test"
+		plugin   = "fixture"
+		provider = "oidc"
+	)
+	f := newServiceFixture(t, true)
+	u, _, err := f.svc.Setup(t.Context(), "operator@example.test", "operatorPassword123", "Operator", "", "")
+	require.NoError(t, err)
+	delivery, err := NewBrowserDelivery(f.svc, []byte(strings.Repeat("k", 32)), origin)
+	require.NoError(t, err)
+	secret := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("b", 32)))
+	binding, err := delivery.BeginBinding(httptest.NewRequest(http.MethodPost, origin, nil), secret)
+	require.NoError(t, err)
+	request := func(path string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, origin+path, nil)
+		r.AddCookie(binding)
+		return r
+	}
+	_, err = delivery.AdmitReadback(request("/"), secret)
+	require.NoError(t, err)
+	adapter := &fixtureSSOAdapter{t: t, userID: u.ID, pins: SSOAdapterPins{
+		Issuer: "https://idp.example.test", Endpoint: "https://idp.example.test/authorize", Fence: 1, Enabled: true,
+	}}
+	flow := NewSSOFlow(delivery, adapter)
+	start := request("/api/v1/auth/sso/start/fixture/oidc")
+	first := flow.Start(start, plugin, provider, "192.0.2.1")
+	require.Empty(t, first.Outcome)
+	second := flow.Start(start, plugin, provider, "192.0.2.1")
+	require.Empty(t, second.Outcome)
+	callback := func(location string) *http.Request {
+		target, err := url.Parse(location)
+		require.NoError(t, err)
+		return request("/api/v1/auth/sso/callback/fixture/oidc?state=" + target.Query().Get("state"))
+	}
+	stale := flow.Callback(callback(first.Location), plugin, provider)
+	require.Equal(t, SSOExpired, stale.Outcome)
+	require.Zero(t, adapter.callbacks)
+	current := callback(second.Location)
+	completed := flow.Callback(current, plugin, provider)
+	require.Empty(t, completed.Outcome)
+	require.NotNil(t, completed.Cookie)
+	require.Equal(t, "/", completed.Location)
+	require.Equal(t, 1, adapter.callbacks)
+	current.AddCookie(completed.Cookie)
+	verified, err := delivery.AdmitReadback(current, secret)
+	require.NoError(t, err)
+	require.Equal(t, u.ID, verified.Identity.UserID)
+	stale = flow.Callback(current, plugin, provider)
+	require.Equal(t, SSOExpired, stale.Outcome)
+	require.Nil(t, stale.Cookie)
+	require.Equal(t, 1, adapter.callbacks)
+}
+
+type fixtureSSOAdapter struct {
+	t         *testing.T
+	userID    string
+	pins      SSOAdapterPins
+	bindings  map[string]string
+	callbacks int
+}
+
+func (a *fixtureSSOAdapter) Select(_ context.Context, _, _ string) (SSOAdapterPins, error) {
+	return a.pins, nil
+}
+
+func (a *fixtureSSOAdapter) Dispatch(_ context.Context, in SSOAdapterRequest) (SSOAdapterResult, error) {
+	if !in.Callback {
+		if a.bindings == nil {
+			a.bindings = make(map[string]string)
+		}
+		a.bindings[in.State] = in.Binding
+		query := url.Values{"state": {in.State}, "redirect_uri": {in.RedirectURI}, "response_type": {"code"}}
+		return SSOAdapterResult{Location: in.Pins.Endpoint + "?" + query.Encode()}, nil
+	}
+	a.callbacks++
+	value := a.bindings[in.State]
+	delete(a.bindings, in.State)
+	raw, err := json.Marshal(SSOAssertion{Version: 2, AuthProvider: in.ProviderID, Issuer: in.Pins.Issuer, Subject: "known", Binding: value})
+	require.NoError(a.t, err)
+	return SSOAdapterResult{Assertion: raw}, nil
+}
+
+func (a *fixtureSSOAdapter) PrepareAccount(_ context.Context, in SSOAdapterRequest, assertion SSOAssertion) (SSOAccountCommit, error) {
+	if assertion.Subject != "known" {
+		return SSOAccountCommit{}, SSONotAllowed
+	}
+	return SSOAccountCommit{UserID: a.userID, Apply: func(context.Context, *sqlx.Tx) error {
+		if a.pins.Fence != in.Pins.Fence || !a.pins.Enabled {
+			return SSOExpired
+		}
+		return nil
+	}}, nil
+}

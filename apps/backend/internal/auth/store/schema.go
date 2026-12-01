@@ -49,6 +49,32 @@ func (s *Store) initSchema() error {
 			ip TEXT NOT NULL DEFAULT ''
 		)`, timestampType, timestampType, timestampType),
 		`CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id)`,
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_browser_owners (
+			id TEXT PRIMARY KEY,
+			revision BIGINT NOT NULL DEFAULT 0,
+			session_id TEXT NOT NULL DEFAULT '',
+			lease_until %s NOT NULL,
+			revoked BOOLEAN NOT NULL DEFAULT FALSE,
+			cleanup_id TEXT NOT NULL DEFAULT '',
+			cleanup_until %s
+		)`, timestampType, timestampType),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_browser_leases (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL REFERENCES auth_browser_owners(id),
+			confirm_until %s NOT NULL,
+			delivery_until %s NOT NULL
+		)`, timestampType, timestampType),
+		`CREATE INDEX IF NOT EXISTS idx_auth_browser_leases_owner ON auth_browser_leases(owner_id, confirm_until)`,
+		`CREATE TABLE IF NOT EXISTS auth_browser_slots (
+			owner_id TEXT NOT NULL REFERENCES auth_browser_owners(id),
+			revision BIGINT NOT NULL,
+			name TEXT NOT NULL UNIQUE,
+			session_id TEXT NOT NULL UNIQUE,
+			token_sha256 TEXT NOT NULL,
+			observed BOOLEAN NOT NULL DEFAULT FALSE,
+			cleanup_id TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (owner_id, revision)
+		)`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_api_tokens (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,

@@ -465,6 +465,9 @@
   ],
   "known_missing_required_tables": {
     "auth": [
+      "auth_browser_leases",
+      "auth_browser_owners",
+      "auth_browser_slots",
       "auth_sso_identities"
     ],
     "task": [

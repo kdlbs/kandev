@@ -218,9 +218,12 @@ and localized, no-cookie `503` page across bootstrap, required-store
 middleware, and read-only credential lookup without PAT fallback.
 Healthy canonical start requests are denied and obsolete callbacks reach the
 host-owned localized outcome page. Stale callbacks keep the signed-in session.
-The host has independently tested attempt reservation, overflow limiting,
-assertion and redirect validation, and a separate v2 identity schema. These
-pieces do not yet drive credential issuance or adapter dispatch.
+Durable browser ownership now keeps the confirmed lease high-water mark,
+exact revision slot and reservation budget across restarts. Cleanup requires
+an observed token and a one-use absence challenge. In the isolated Go flow
+fixture, the host links the start snapshot, the adapter's assertion and
+transactional credential delivery. Production registers the closed routes
+without a dispatcher.
 
 Verification:
 
@@ -254,8 +257,12 @@ Verification:
 - SQL guard exited 0. Store conformance timed out (480 seconds). A focused
   rerun passed `TestUpgradeFixtureManifest` and timed out in
   `TestPreviousStableUpgrade` (250 seconds).
+- Race tests passed for the isolated flow and binding readback, and for
+  durable lease confirmation, atomic credential replacement and causal
+  cleanup against both SQLite and PostgreSQL. SQL guard exited 0 after the
+  schema changes.
 
-Still required: connecting the attempt state machine to durable browser
-ownership, revision-scoped credential delivery and the v2 identity/session
-transaction; adapter dispatch and its fixture; and the dual-origin success
-and protected boot acceptance coverage above.
+Still required: wiring the binding, cleanup and protected readback endpoints
+to the canonical boot and SPA; a process-backed fixture adapter and real IdP
+flow; remaining v2 account-policy behavior and revocation integration; and
+dual-origin success and protected boot acceptance coverage.

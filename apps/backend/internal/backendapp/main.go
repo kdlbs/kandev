@@ -3196,7 +3196,7 @@ func buildHTTPServer(
 	// groups (jira/gitlab/github/...), which resolve a caller-supplied
 	// workspace_id with no gate of their own. No-op when auth is disabled.
 	router.Use(integrationWorkspaceScopeMiddleware(services.Auth, services.Task))
-	ssoRoutes.RegisterClosedRoutes(router)
+	ssoRoutes.RegisterRoutes(router, nil)
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{

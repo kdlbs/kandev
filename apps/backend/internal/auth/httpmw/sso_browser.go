@@ -29,27 +29,51 @@ func NewSSOBrowserRoutes(origin string, trusted []string) SSOBrowserRoutes {
 	return SSOBrowserRoutes{origin: normalized, proxy: newTrustedProxyMatcher(trusted)}
 }
 
-// RegisterClosedRoutes owns obsolete callbacks and denies starts until an
-// admitted adapter can be dispatched. These routes never forward input.
-func (s SSOBrowserRoutes) RegisterClosedRoutes(router *gin.Engine) {
-	router.GET("/api/v1/auth/sso/start/:pluginId/:providerId", s.closedRoute("not_allowed"))
-	router.GET("/api/v1/auth/sso/callback/:pluginId/:providerId", s.closedRoute("expired"))
+// RegisterRoutes reserves the host paths even when the applied policy layer
+// has not installed a dispatcher. Only matched browser requests can enter it.
+func (s SSOBrowserRoutes) RegisterRoutes(router *gin.Engine, flow *auth.SSOFlow) {
+	router.GET("/api/v1/auth/sso/start/:pluginId/:providerId", s.browserRoute(flow, false))
+	router.GET("/api/v1/auth/sso/callback/:pluginId/:providerId", s.browserRoute(flow, true))
 }
 
-func (s SSOBrowserRoutes) closedRoute(outcome string) gin.HandlerFunc {
+func (s SSOBrowserRoutes) browserRoute(flow *auth.SSOFlow, callback bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !s.Match(c.Request) {
 			c.AbortWithStatus(http.StatusNotFound)
 			return
 		}
-		writeSSOOutcome(c, outcome)
+		response := auth.SSOResponse{Outcome: auth.SSONotAllowed}
+		if callback {
+			response.Outcome = auth.SSOExpired
+		}
+		if flow != nil {
+			plugin, provider := c.Param("pluginId"), c.Param("providerId")
+			if callback {
+				response = flow.Callback(c.Request, plugin, provider)
+			} else {
+				response = flow.Start(c.Request, plugin, provider, c.ClientIP())
+			}
+		}
+		writeSSOResponse(c, response)
 	}
 }
 
 func writeSSOOutcome(c *gin.Context, outcome string) {
+	writeSSOResponse(c, auth.SSOResponse{Outcome: auth.SSOOutcome(outcome)})
+}
+
+func writeSSOResponse(c *gin.Context, response auth.SSOResponse) {
 	c.Header("Cache-Control", "no-store")
 	c.Header("Referrer-Policy", "no-referrer")
-	c.Header("Location", "/login/sso-outcome?sso_error="+outcome)
+	if response.Outcome != "" {
+		c.Header("Location", "/login/sso-outcome?sso_error="+string(response.Outcome))
+		c.AbortWithStatus(http.StatusSeeOther)
+		return
+	}
+	if response.Cookie != nil {
+		http.SetCookie(c.Writer, response.Cookie)
+	}
+	c.Header("Location", response.Location)
 	c.AbortWithStatus(http.StatusSeeOther)
 }
 
