@@ -92,6 +92,9 @@ func (s *Store) ConfirmBrowserLease(ctx context.Context, ownerID, leaseID string
 	if !owner.LeaseUntil.After(now) {
 		return BrowserOwner{}, ErrBrowserLeaseRequired
 	}
+	if err := retireExpiredOwnerSession(ctx, tx, ownerID, &owner, now); err != nil {
+		return BrowserOwner{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return BrowserOwner{}, err
 	}

@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // ReadBrowserSlot returns only the slot of the current live database owner.
@@ -20,4 +23,32 @@ func (s *Store) ReadBrowserSlot(ctx context.Context, ownerID string, now time.Ti
 		return BrowserSlot{}, ErrNotFound
 	}
 	return slot, err
+}
+
+// Readback may retire an expired or revoked current session. It keeps every
+// delivery reservation and advances, rather than resetting, the revision.
+func retireExpiredOwnerSession(ctx context.Context, tx *sqlx.Tx, id string, owner *BrowserOwner, now time.Time) error {
+	if owner.SessionID == "" {
+		return nil
+	}
+	var live bool
+	if err := tx.GetContext(ctx, &live, tx.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM auth_sessions WHERE id = ? AND expires_at > ?
+	)`), owner.SessionID, now); err != nil {
+		return err
+	}
+	if live {
+		return nil
+	}
+	if owner.Revision == math.MaxInt64 {
+		return ErrBrowserPredecessorChanged
+	}
+	_, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_browser_owners
+		SET session_id = '', revision = revision + 1 WHERE id = ?`), id)
+	if err != nil {
+		return err
+	}
+	owner.SessionID = ""
+	owner.Revision++
+	return nil
 }

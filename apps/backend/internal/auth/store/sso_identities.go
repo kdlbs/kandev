@@ -44,6 +44,10 @@ func GetSSOIdentity(ctx context.Context, tx sqlx.ExtContext, plugin, provider, s
 	return i, err
 }
 
+func (s *Store) LookupSSOIdentity(ctx context.Context, plugin, provider, subject string) (SSOIdentity, error) {
+	return GetSSOIdentity(ctx, s.ro, plugin, provider, subject)
+}
+
 // DeleteSSOProviderIdentities removes v2 links only within the selected pair.
 func DeleteSSOProviderIdentities(ctx context.Context, tx sqlx.ExtContext, plugin, provider string) error {
 	_, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sso_identities WHERE plugin_id = ? AND provider_id = ?`), plugin, provider)

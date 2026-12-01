@@ -111,6 +111,13 @@ func checkBrowserCausalCleanup(t *testing.T, s *Store, id string, owner BrowserO
 	slot, err := reopened.CommitBrowserCredential(ctx, id, owner.Revision, currentHash, candidate, nextName, now, nil)
 	require.NoError(t, err)
 	require.Equal(t, nextName, slot.Name)
+	late := now.Add(2 * time.Hour)
+	retired, err := reopened.ConfirmBrowserLease(ctx, id, "old-authenticated-envelope", late)
+	require.NoError(t, err)
+	require.Empty(t, retired.SessionID)
+	require.Equal(t, slot.Revision+1, retired.Revision)
+	_, err = reopened.CommitBrowserCredential(ctx, id, retired.Revision, "", browserSlotTestSession(10, late), "credential_10", late, nil)
+	require.ErrorIs(t, err, ErrBrowserSlotLimit)
 }
 
 func checkBrowserCredentialRollback(t *testing.T, s *Store, ownerID string, slot BrowserSlot, hash string, now time.Time) {

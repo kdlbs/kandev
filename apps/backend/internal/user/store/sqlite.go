@@ -217,15 +217,19 @@ func (r *sqliteRepository) DeleteUser(ctx context.Context, id string) error {
 
 // CreateUser inserts a new account with default preferences and timestamps.
 func (r *sqliteRepository) CreateUser(ctx context.Context, user *models.User) error {
+	_, err := insertUser(ctx, r.db, user, "")
+	return err
+}
+
+func insertUser(ctx context.Context, tx sqlx.ExtContext, user *models.User, conflictClause string) (sql.Result, error) {
 	now := time.Now().UTC()
 	user.CreatedAt = now
 	user.UpdatedAt = now
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	return tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO users (id, email, display_name, role, status, org_id, is_operator, settings, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), user.ID, user.Email, user.DisplayName, user.Role, user.Status, user.OrgID, dialect.BoolToInt(user.IsOperator), newSidebarPresentationJSON,
+	`+conflictClause), user.ID, user.Email, user.DisplayName, user.Role, user.Status, user.OrgID, dialect.BoolToInt(user.IsOperator), newSidebarPresentationJSON,
 		user.CreatedAt, user.UpdatedAt)
-	return err
 }
 
 // UpdateUserProfile sets identity-facing fields. Used by the setup wizard to

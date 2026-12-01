@@ -35,7 +35,7 @@ func TestSSOFlowFixtureConsumesOnlyCurrentAttempt(t *testing.T) {
 	}
 	_, err = delivery.AdmitReadback(request("/"), secret)
 	require.NoError(t, err)
-	adapter := &fixtureSSOAdapter{t: t, userID: u.ID, pins: SSOAdapterPins{
+	adapter := &fixtureSSOAdapter{t: t, service: f.svc, pins: SSOAdapterPins{
 		Issuer: "https://idp.example.test", Endpoint: "https://idp.example.test/authorize", Fence: 1, Enabled: true,
 	}}
 	flow := NewSSOFlow(delivery, adapter)
@@ -61,7 +61,11 @@ func TestSSOFlowFixtureConsumesOnlyCurrentAttempt(t *testing.T) {
 	current.AddCookie(completed.Cookie)
 	verified, err := delivery.AdmitReadback(current, secret)
 	require.NoError(t, err)
-	require.Equal(t, u.ID, verified.Identity.UserID)
+	require.NotEqual(t, u.ID, verified.Identity.UserID)
+	require.Equal(t, "member", string(verified.Identity.Role))
+	link, err := f.svc.store.LookupSSOIdentity(t.Context(), plugin, provider, "fixture-subject")
+	require.NoError(t, err)
+	require.Equal(t, link.UserID, verified.Identity.UserID)
 	stale = flow.Callback(current, plugin, provider)
 	require.Equal(t, SSOExpired, stale.Outcome)
 	require.Nil(t, stale.Cookie)
@@ -70,7 +74,7 @@ func TestSSOFlowFixtureConsumesOnlyCurrentAttempt(t *testing.T) {
 
 type fixtureSSOAdapter struct {
 	t         *testing.T
-	userID    string
+	service   *Service
 	pins      SSOAdapterPins
 	bindings  map[string]string
 	callbacks int
@@ -92,19 +96,19 @@ func (a *fixtureSSOAdapter) Dispatch(_ context.Context, in SSOAdapterRequest) (S
 	a.callbacks++
 	value := a.bindings[in.State]
 	delete(a.bindings, in.State)
-	raw, err := json.Marshal(SSOAssertion{Version: 2, AuthProvider: in.ProviderID, Issuer: in.Pins.Issuer, Subject: "known", Binding: value})
+	raw, err := json.Marshal(SSOAssertion{
+		Version: 2, AuthProvider: in.ProviderID, Issuer: in.Pins.Issuer, Subject: "fixture-subject", Binding: value,
+		Email: "fixture-member@example.test", EmailVerified: true,
+	})
 	require.NoError(a.t, err)
 	return SSOAdapterResult{Assertion: raw}, nil
 }
 
-func (a *fixtureSSOAdapter) PrepareAccount(_ context.Context, in SSOAdapterRequest, assertion SSOAssertion) (SSOAccountCommit, error) {
-	if assertion.Subject != "known" {
-		return SSOAccountCommit{}, SSONotAllowed
-	}
-	return SSOAccountCommit{UserID: a.userID, Apply: func(context.Context, *sqlx.Tx) error {
+func (a *fixtureSSOAdapter) PrepareAccount(ctx context.Context, in SSOAdapterRequest, assertion SSOAssertion) (SSOAccountCommit, error) {
+	return a.service.PrepareSSOSignIn(ctx, in, assertion, SSOSignInTarget{Guard: func(context.Context, *sqlx.Tx) error {
 		if a.pins.Fence != in.Pins.Fence || !a.pins.Enabled {
 			return SSOExpired
 		}
 		return nil
-	}}, nil
+	}})
 }
