@@ -73,7 +73,7 @@ The published change and maintainer fixup touch these implementation paths:
 
 - `apps/backend/internal/agent/runtime/lifecycle/manager_turn_change_retry.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_turn_changes.go`
-- `apps/backend/internal/agent/runtime/lifecycle/turn_changes.go`
+- `apps/backend/internal/agent/runtime/lifecycle/turn_change_summary_publisher.go`
 - `apps/backend/internal/agent/runtime/runtime.go`
 - `apps/backend/internal/backendapp/turn_changes_runtime.go`
 - `apps/backend/internal/task/changes/coordinator_abandon.go`
