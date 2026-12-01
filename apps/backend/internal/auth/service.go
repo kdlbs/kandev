@@ -58,6 +58,7 @@ var (
 	ErrSetupNotAvailable  = errors.New("setup is not available")
 	ErrInviteInvalid      = errors.New("invite is invalid, expired, or already used")
 	ErrLastAdmin          = errors.New("cannot remove or disable the last active admin")
+	ErrUserScope          = errors.New("account is outside the administrator's scope")
 	ErrEmailTaken         = errors.New("email is already in use")
 	ErrValidation         = errors.New("invalid input")
 )

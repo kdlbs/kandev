@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -28,4 +29,27 @@ func InsertUserIfEmailAvailable(ctx context.Context, tx *sqlx.Tx, user *models.U
 	}
 	affected, err := result.RowsAffected()
 	return affected == 1, err
+}
+
+// HasOtherActiveAdmin reads the target tenant under the shared auth mutation guard.
+func HasOtherActiveAdmin(ctx context.Context, tx *sqlx.Tx, user *models.User) (bool, error) {
+	var exists bool
+	err := tx.GetContext(ctx, &exists, tx.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM users WHERE org_id = ? AND role = ? AND status = ? AND id <> ?
+	)`), user.OrgID, models.RoleAdmin, models.StatusActive, user.ID)
+	return exists, err
+}
+
+func SetAccountRoleStatusInAuthTransaction(ctx context.Context, tx *sqlx.Tx, user *models.User, role, status string) error {
+	now := time.Now().UTC()
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE users SET role = ?, status = ?, updated_at = ?
+		WHERE id = ?`), role, status, now, user.ID)
+	if err != nil {
+		return err
+	}
+	if err := checkUserRowsAffected(result, user.ID); err != nil {
+		return err
+	}
+	user.Role, user.Status, user.UpdatedAt = role, status, now
+	return nil
 }

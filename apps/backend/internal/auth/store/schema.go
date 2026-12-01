@@ -16,6 +16,8 @@ func (s *Store) initSchema() error {
 		timestampType = "TIMESTAMPTZ"
 	}
 	statements := []string{
+		`CREATE TABLE IF NOT EXISTS auth_mutation_guard (id INTEGER PRIMARY KEY CHECK (id = 1))`,
+		`INSERT INTO auth_mutation_guard (id) VALUES (1) ON CONFLICT (id) DO NOTHING`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_identities (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
@@ -38,6 +40,22 @@ func (s *Store) initSchema() error {
 			UNIQUE (plugin_id, provider_id, subject),
 			UNIQUE (user_id, plugin_id, provider_id)
 		)`, timestampType),
+		`CREATE TABLE IF NOT EXISTS auth_sso_provider_policies (
+			plugin_id TEXT NOT NULL,
+			provider_id TEXT NOT NULL,
+			issuer TEXT NOT NULL,
+			authorization_endpoint TEXT NOT NULL,
+			label TEXT NOT NULL,
+			org_id TEXT NOT NULL,
+			setup_default_org BOOLEAN NOT NULL,
+			enabled BOOLEAN NOT NULL,
+			adapter_revision TEXT NOT NULL,
+			default_role TEXT NOT NULL,
+			admission_rules TEXT NOT NULL,
+			revision BIGINT NOT NULL,
+			fence BIGINT NOT NULL,
+			PRIMARY KEY (plugin_id, provider_id)
+		)`,
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_sessions (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,

@@ -27,6 +27,7 @@ func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	conn.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = conn.Close() })
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {

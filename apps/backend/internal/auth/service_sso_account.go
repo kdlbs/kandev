@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/user/models"
@@ -19,12 +20,14 @@ import (
 // Guard locks and rechecks the applied policy and tenant before account I/O.
 type SSOSignInTarget struct {
 	OrgID                string
+	Role                 string
+	SyncRole             bool
 	TrustUnverifiedEmail bool
 	Guard                func(context.Context, *sqlx.Tx) error
 }
 
-// PrepareSSOSignIn plans ordinary member sign-in. It never uses an email as
-// proof of an existing account's identity and does no writes during planning.
+// PrepareSSOSignIn plans ordinary sign-in without treating email as proof of
+// an existing identity. The returned mutation makes no writes until commit.
 func (s *Service) PrepareSSOSignIn(ctx context.Context, in SSOAdapterRequest, assertion SSOAssertion, target SSOSignInTarget) (SSOAccountCommit, error) {
 	if s.Mode() != ModeEnabled || !in.Pins.Enabled || target.Guard == nil {
 		return SSOAccountCommit{}, SSONotAllowed
@@ -39,7 +42,7 @@ func (s *Service) PrepareSSOSignIn(ctx context.Context, in SSOAdapterRequest, as
 			return SSOAccountCommit{}, SSOExpired
 		}
 		return SSOAccountCommit{UserID: known.UserID, Apply: func(ctx context.Context, tx *sqlx.Tx) error {
-			return completeKnownSSOAccount(ctx, tx, known, target)
+			return s.completeKnownSSOAccount(ctx, tx, known, target)
 		}}, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {
@@ -57,17 +60,20 @@ func prepareNewSSOAccount(in SSOAdapterRequest, assertion SSOAssertion, target S
 	if err != nil || addr.Address != email {
 		return SSOAccountCommit{}, SSONotAllowed
 	}
+	if target.Role == "" {
+		target.Role = models.RoleMember
+	}
 	user := models.User{
 		ID: uuid.NewString(), Email: email, DisplayName: assertion.DisplayName, OrgID: target.OrgID,
-		Role: models.RoleMember, Status: models.StatusActive,
+		Role: target.Role, Status: models.StatusActive,
 	}
 	return SSOAccountCommit{UserID: user.ID, Apply: func(ctx context.Context, tx *sqlx.Tx) error {
 		return provisionSSOAccount(ctx, tx, in, assertion.Subject, user, target)
 	}}, nil
 }
 
-func completeKnownSSOAccount(ctx context.Context, tx *sqlx.Tx, known store.SSOIdentity, target SSOSignInTarget) error {
-	if err := target.Guard(ctx, tx); err != nil {
+func (s *Service) completeKnownSSOAccount(ctx context.Context, tx *sqlx.Tx, known store.SSOIdentity, target SSOSignInTarget) error {
+	if err := target.lock(ctx, tx); err != nil {
 		return err
 	}
 	link, err := store.GetSSOIdentity(ctx, tx, known.PluginID, known.ProviderID, known.Subject)
@@ -90,11 +96,14 @@ func completeKnownSSOAccount(ctx context.Context, tx *sqlx.Tx, known store.SSOId
 	if user.OrgID != target.OrgID || user.Status != models.StatusActive {
 		return SSONotAllowed
 	}
+	if target.SyncRole && target.Role != user.Role {
+		return s.syncSSOAccountRole(ctx, tx, user, target.Role)
+	}
 	return nil
 }
 
 func provisionSSOAccount(ctx context.Context, tx *sqlx.Tx, in SSOAdapterRequest, subject string, user models.User, target SSOSignInTarget) error {
-	if err := target.Guard(ctx, tx); err != nil {
+	if err := target.lock(ctx, tx); err != nil {
 		return err
 	}
 	inserted, err := userstore.InsertUserIfEmailAvailable(ctx, tx, &user)
@@ -109,4 +118,24 @@ func provisionSSOAccount(ctx context.Context, tx *sqlx.Tx, in SSOAdapterRequest,
 		Subject: subject, CreatedAt: time.Now().UTC(),
 	}
 	return link.Insert(ctx, tx)
+}
+
+func (target SSOSignInTarget) lock(ctx context.Context, tx *sqlx.Tx) error {
+	if err := store.LockAuthMutation(ctx, tx); err != nil {
+		return err
+	}
+	return target.Guard(ctx, tx)
+}
+
+func (s *Service) syncSSOAccountRole(ctx context.Context, tx *sqlx.Tx, user *models.User, role string) error {
+	if err := ensureTenantAdmin(ctx, tx, user, role, user.Status); err != nil {
+		if !errors.Is(err, ErrLastAdmin) {
+			return err
+		}
+		if s.log != nil {
+			s.log.Warn("SSO role sync retained the tenant's last active admin", zap.String("user_id", user.ID))
+		}
+		return nil
+	}
+	return userstore.SetAccountRoleStatusInAuthTransaction(ctx, tx, user, role, user.Status)
 }

@@ -6,9 +6,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 // ListUsers returns all users for the admin UI.
@@ -47,10 +50,25 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, password, displayN
 // AdminSetRoleStatus updates a user's role and/or status with a last-admin
 // guard. Disabling a user revokes all of their sessions and API tokens.
 func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status string) (*usermodels.User, error) {
-	target, err := s.users.GetUser(ctx, targetID)
-	if err != nil {
-		return nil, err
-	}
+	var updated *usermodels.User
+	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		target, err := userstore.LockUserInAuthTransaction(ctx, tx, targetID)
+		if err != nil {
+			return err
+		}
+		if err := authorizeAdminAccountMutation(ctx, tx, target); err != nil {
+			return err
+		}
+		if err := updateAdminRoleStatus(ctx, tx, target, role, status); err != nil {
+			return err
+		}
+		updated = target
+		return nil
+	})
+	return updated, err
+}
+
+func updateAdminRoleStatus(ctx context.Context, tx *sqlx.Tx, target *usermodels.User, role, status string) error {
 	if role == "" {
 		role = target.Role
 	}
@@ -61,26 +79,16 @@ func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status
 	if status != usermodels.StatusDisabled {
 		status = usermodels.StatusActive
 	}
-	losesAdmin := target.Role == usermodels.RoleAdmin && target.Status == usermodels.StatusActive &&
-		(role != usermodels.RoleAdmin || status != usermodels.StatusActive)
-	if losesAdmin {
-		if err := s.ensureAnotherAdmin(ctx, targetID); err != nil {
-			return nil, err
-		}
+	if err := ensureTenantAdmin(ctx, tx, target, role, status); err != nil {
+		return err
 	}
-	updated, err := s.users.UpdateUserRoleStatus(ctx, targetID, role, status)
-	if err != nil {
-		return nil, err
+	if err := userstore.SetAccountRoleStatusInAuthTransaction(ctx, tx, target, role, status); err != nil {
+		return err
 	}
 	if status == usermodels.StatusDisabled {
-		if err := s.store.DeleteSessionsByUser(ctx, targetID, ""); err != nil {
-			return nil, err
-		}
-		if err := s.store.DeleteAPITokensByUser(ctx, targetID); err != nil {
-			return nil, err
-		}
+		return store.RevokeAccountCredentials(ctx, tx, target.ID)
 	}
-	return updated, nil
+	return nil
 }
 
 // MintToken creates a personal access token. Returns the raw token once.
@@ -118,20 +126,38 @@ func (s *Service) RevokeToken(ctx context.Context, tokenID, userID string) error
 	return s.store.DeleteAPIToken(ctx, tokenID, userID)
 }
 
-func (s *Service) ensureAnotherAdmin(ctx context.Context, excludingID string) error {
-	users, err := s.users.ListUsers(ctx)
-	if err != nil {
-		return err
+func authorizeAdminAccountMutation(ctx context.Context, tx *sqlx.Tx, target *usermodels.User) error {
+	actor, present := authn.IdentityFromContext(ctx)
+	if !present && target.OrgID == "" {
+		return nil
 	}
-	for _, user := range users {
-		if user.ID == excludingID {
-			continue
-		}
-		if user.Role == usermodels.RoleAdmin && user.Status == usermodels.StatusActive {
-			return nil
+	if !present || actor.Synthetic || !actor.IsAdmin() || actor.OrgID != target.OrgID {
+		return ErrUserScope
+	}
+	account := target
+	if actor.UserID != target.ID {
+		var err error
+		account, err = userstore.LockUserInAuthTransaction(ctx, tx, actor.UserID)
+		if err != nil {
+			return err
 		}
 	}
-	return ErrLastAdmin
+	if account.OrgID != target.OrgID || account.Status != usermodels.StatusActive || account.Role != usermodels.RoleAdmin {
+		return ErrUserScope
+	}
+	return nil
+}
+
+func ensureTenantAdmin(ctx context.Context, tx *sqlx.Tx, target *usermodels.User, role, status string) error {
+	if target.Role != usermodels.RoleAdmin || target.Status != usermodels.StatusActive ||
+		(role == usermodels.RoleAdmin && status == usermodels.StatusActive) {
+		return nil
+	}
+	other, err := userstore.HasOtherActiveAdmin(ctx, tx, target)
+	if err == nil && !other {
+		return ErrLastAdmin
+	}
+	return err
 }
 
 // CreateUserInOrg provisions an account in a named organization.

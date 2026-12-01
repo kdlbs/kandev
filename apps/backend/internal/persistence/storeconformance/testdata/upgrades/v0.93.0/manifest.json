@@ -468,7 +468,9 @@
       "auth_browser_leases",
       "auth_browser_owners",
       "auth_browser_slots",
-      "auth_sso_identities"
+      "auth_mutation_guard",
+      "auth_sso_identities",
+      "auth_sso_provider_policies"
     ],
     "task": [
       "agent_delivery_cursors",
