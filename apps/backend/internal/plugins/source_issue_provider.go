@@ -91,21 +91,26 @@ func (s *Service) LinkTaskSourceIssue(ctx context.Context, link SourceIssueLink,
 // GetSourceIssueProviderCapabilities dispatches one bounded provider read.
 func (s *Service) GetSourceIssueProviderCapabilities(ctx context.Context, binding SourceIssueProviderBinding) (*SourceIssueProviderCapabilities, error) {
 	var capabilities *SourceIssueProviderCapabilities
-	err := s.withSourceIssueProvider(ctx, binding, []string{
-		"host.v2.read:source_issues", "host.v2.write:source_issues",
-	}, "", func(callCtx context.Context, remote *pluginsdk.RemotePlugin, record *store.Record, contextMsg *pluginsdk.SourceIssueProviderContext) error {
-		response, err := remote.GetSourceIssueProviderCapabilities(callCtx, &pluginsdk.SourceIssueProviderCapabilitiesRequest{
-			RequestId: uuid.NewString(), Context: contextMsg, SourceId: binding.SourceID,
+	err := s.withSourceIssueProvider(ctx, binding, []string{"host.v2.read:source_issues"}, "",
+		func(callCtx context.Context, remote *pluginsdk.RemotePlugin, record *store.Record, contextMsg *pluginsdk.SourceIssueProviderContext) error {
+			response, err := remote.GetSourceIssueProviderCapabilities(callCtx, &pluginsdk.SourceIssueProviderCapabilitiesRequest{
+				RequestId: uuid.NewString(), Context: contextMsg, SourceId: binding.SourceID,
+			})
+			if err != nil {
+				return sourceIssueProviderReadError(err)
+			}
+			if response == nil || response.GetSourceId() != binding.SourceID ||
+				strings.TrimSpace(response.GetRevision()) == "" ||
+				len(response.GetRevision()) > sourceIssueMaxIdentifierBytes {
+				return &SourceIssueError{Kind: SourceIssueErrorStale, Cause: errors.New("provider observation has no usable revision")}
+			}
+			capabilities = validateSourceIssueProviderCapabilities(response, binding.SourceID)
+			if capabilities == nil {
+				return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: errors.New("provider observation is invalid")}
+			}
+			capabilities.Generation = s.sourceIssueProviderGeneration(record)
+			return nil
 		})
-		if err != nil {
-			return sourceIssueProviderReadError(err)
-		}
-		capabilities = validateSourceIssueProviderCapabilities(response, binding.SourceID)
-		if capabilities != nil {
-			capabilities.Generation = pluginDispatchGenerationIdentity(record)
-		}
-		return nil
-	})
 	if err != nil {
 		return nil, err
 	}
@@ -144,8 +149,9 @@ func (s *Service) ApplySourceIssueProviderWriteback(
 		if err != nil {
 			return sourceIssueProviderWriteError(err)
 		}
-		if response == nil || len(response.GetReceiptId()) > sourceIssueMaxIdentifierBytes {
-			return &SourceIssueError{Kind: SourceIssueErrorUncertain, Cause: errors.New("provider returned an invalid receipt")}
+		if response == nil || strings.TrimSpace(response.GetReceiptId()) == "" ||
+			len(response.GetReceiptId()) > sourceIssueMaxIdentifierBytes {
+			return &SourceIssueError{Kind: SourceIssueErrorUncertain, Cause: errors.New("provider returned an invalid or missing receipt")}
 		}
 		receiptID = response.GetReceiptId()
 		return nil
@@ -184,7 +190,7 @@ func (s *Service) withSourceIssueProvider(
 		return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: err}
 	}
 	defer release()
-	if err := validateLeasedSourceIssueProvider(leased, binding, expectedGeneration); err != nil {
+	if err := s.validateLeasedSourceIssueProvider(leased, binding, expectedGeneration); err != nil {
 		return err
 	}
 	if len(capabilities) > 0 {
@@ -214,18 +220,18 @@ func (s *Service) sourceIssueProviderRecord(binding SourceIssueProviderBinding, 
 	if activeOwner, found := s.registry.activeSourceIssueProviderOwner(binding.Provider, ""); !found || activeOwner != record.ID {
 		return nil, &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: ErrSourceIssueProviderUnavailable}
 	}
-	if expectedGeneration != "" && pluginDispatchGenerationIdentity(record) != expectedGeneration {
+	if expectedGeneration != "" && s.sourceIssueProviderGeneration(record) != expectedGeneration {
 		return nil, &SourceIssueError{Kind: SourceIssueErrorStale, Cause: errors.New("provider generation changed")}
 	}
 	return record, nil
 }
 
-func validateLeasedSourceIssueProvider(record *store.Record, binding SourceIssueProviderBinding, expectedGeneration string) error {
+func (s *Service) validateLeasedSourceIssueProvider(record *store.Record, binding SourceIssueProviderBinding, expectedGeneration string) error {
 	if record == nil || record.InstallationID != binding.InstallationID ||
 		!manifestDeclaresSourceIssueProvider(record.Manifest, binding.Provider) {
 		return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: ErrSourceIssueProviderUnavailable}
 	}
-	if expectedGeneration != "" && pluginDispatchGenerationIdentity(record) != expectedGeneration {
+	if expectedGeneration != "" && s.sourceIssueProviderGeneration(record) != expectedGeneration {
 		return &SourceIssueError{Kind: SourceIssueErrorStale, Cause: errors.New("provider generation changed")}
 	}
 	return nil
@@ -234,6 +240,27 @@ func validateLeasedSourceIssueProvider(record *store.Record, binding SourceIssue
 func pluginDispatchGenerationIdentity(record *store.Record) string {
 	generation := dispatchGeneration(record)
 	return fmt.Sprintf("%s:%s:%d", generation.version, generation.installPath, generation.installedAt.UnixNano())
+}
+
+// sourceIssueProviderGeneration pins observations to the record's dispatch
+// generation and its current process token. A config restart, disable/enable,
+// or crash restart replaces the token.
+func (s *Service) sourceIssueProviderGeneration(record *store.Record) string {
+	if record == nil {
+		return ""
+	}
+	token := "no-process"
+	s.processTokensMu.Lock()
+	if current := s.processTokens[record.ID]; current != "" {
+		token = current
+	}
+	s.processTokensMu.Unlock()
+	if token == "no-process" {
+		if remote, ok := s.pluginRemote(record.ID); ok && remote != nil {
+			token = fmt.Sprintf("remote-%p", remote)
+		}
+	}
+	return pluginDispatchGenerationIdentity(record) + ":" + token
 }
 
 // authorizeSourceIssueOwnerLocked checks the owner installation's active

@@ -203,6 +203,9 @@ func (r *Registry) activeExecutorProviderOwner(identity, excludeID string) (stri
 // excluding excludeID (used while validating an in-place upgrade). A nil
 // registry or a provider no active plugin declares returns false.
 func (r *Registry) activeSourceIssueProviderOwner(provider, excludeID string) (string, bool) {
+	if r == nil {
+		return "", false
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for id, rec := range r.byID {

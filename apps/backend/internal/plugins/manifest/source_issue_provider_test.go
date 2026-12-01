@@ -32,6 +32,9 @@ func TestSourceIssueProviderManifest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse() unexpected error: %v", err)
 	}
+	if err := parsed.Validate(); err != nil {
+		t.Fatalf("Validate() unexpected error: %v", err)
+	}
 	if len(parsed.SourceIssueProviders) != 2 || parsed.SourceIssueProviders[0] != "acme" {
 		t.Fatalf("providers = %v", parsed.SourceIssueProviders)
 	}
@@ -68,6 +71,10 @@ func TestSourceIssueProviderManifest(t *testing.T) {
 			body: "source_issue_providers: [acme]\n",
 			want: "api_write",
 		},
+		"missing read capability": {
+			body: "source_issue_providers: [acme]\n",
+			want: "api_read",
+		},
 		"missing minimum version": {
 			body: "source_issue_providers: [acme]\n",
 			want: "min_kandev_version",
@@ -81,6 +88,9 @@ func TestSourceIssueProviderManifest(t *testing.T) {
 			yaml := sourceIssueProviderManifest + tc.body
 			if name == "missing write capability" {
 				yaml = strings.ReplaceAll(yaml, `api_write: ["source_issues"]`, `api_write: ["tasks"]`)
+			}
+			if name == "missing read capability" {
+				yaml = strings.ReplaceAll(yaml, `api_read: ["source_issues"]`, `api_read: ["tasks"]`)
 			}
 			if name == "missing minimum version" {
 				yaml = strings.ReplaceAll(yaml, `min_kandev_version: "0.106.0"`, "")

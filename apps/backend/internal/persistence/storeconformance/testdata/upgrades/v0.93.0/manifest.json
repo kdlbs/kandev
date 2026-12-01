@@ -450,6 +450,7 @@
     "plugin-instance-state",
     "plugin-user-state",
     "plugin-command-receipts",
+    "plugin-source-issue-links",
     "canvas",
     "github",
     "gitlab",

@@ -1800,6 +1800,7 @@ func recordPluginStores(ctx context.Context, tracker *requiredstores.Tracker, in
 		"plugin-instance-state",
 		"plugin-user-state",
 		"plugin-command-receipts",
+		"plugin-source-issue-links",
 	} {
 		if err := recordRequiredStore(ctx, tracker, id, initErrors[id]); err != nil {
 			failures = append(failures, err)

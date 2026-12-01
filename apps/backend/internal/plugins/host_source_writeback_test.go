@@ -33,6 +33,7 @@ type sourceIssueControllerFake struct {
 
 	linkErr          error
 	linkHook         func()
+	linkValidate     func(SourceIssueLinkInput) error
 	linkCalls        int
 	lastLink         SourceIssueLinkInput
 	lastInput        SourceIssueWritebackInput
@@ -57,6 +58,9 @@ func (f *sourceIssueControllerFake) ValidateSourceIssueLink(_ context.Context, i
 	}
 	f.linkCalls++
 	f.lastLink = input
+	if f.linkValidate != nil {
+		return f.linkValidate(input)
+	}
 	return f.linkErr
 }
 
@@ -68,8 +72,7 @@ func (f *sourceIssueControllerFake) ValidateSourceIssueWritebackReservation(_ co
 
 func (f *sourceIssueControllerFake) ApplyWriteback(_ context.Context, input SourceIssueWritebackInput, beforeSend func() error) (string, error) {
 	f.lastInput = input
-	if f.capabilities != nil && len(f.capabilities.Operations) > 0 &&
-		!sourceIssueOperationIncluded(f.capabilities.Operations, input.Operation) {
+	if f.capabilities != nil && !sourceIssueOperationIncluded(f.capabilities.Operations, input.Operation) {
 		return "", &SourceIssueError{Kind: SourceIssueErrorUnsupported}
 	}
 	if f.apply != nil {
@@ -127,6 +130,7 @@ func TestSourceWritebackReceipts(t *testing.T) {
 		Provider: "jira", SourceID: "jira-issue-42", Identifier: "ENG-42",
 		URL: "https://jira.example/browse/ENG-42", Title: "Coordinate release",
 		StatusID: "status-open", StatusName: "Open", ResourceVersion: "source-v1",
+		Operations:  []string{"comment"},
 		Transitions: []pluginsdk.SourceIssueTransition{{TargetID: "transition-review", TargetName: "In Review"}},
 	}}
 	host := svc.hostForPlugin(record.ID).(*pluginHost)

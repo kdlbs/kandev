@@ -69,7 +69,7 @@ func TestCommandStoreSourceIssueLink(t *testing.T) {
 	if err != nil || !replayed {
 		t.Fatalf("identical replay: replayed=%v err=%v", replayed, err)
 	}
-	if repeated.CreatedAt != created.CreatedAt {
+	if repeated.CreatedAt != created.CreatedAt || repeated.UpdatedAt != created.UpdatedAt {
 		t.Fatalf("identical replay changed timestamps: %+v vs %+v", repeated, created)
 	}
 

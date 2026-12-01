@@ -78,6 +78,7 @@ func TestJiraWorklogUnconfirmedRetry(t *testing.T) {
 			ID: "jira-id-7", Key: "ENG-7", Summary: "Jira worklog", StatusID: "open",
 			Updated: "2026-11-30T12:00:00Z",
 		},
+		worklogSupported: true,
 		worklogClient: jira.NewCloudClient(&jira.JiraConfig{
 			SiteURL: server.URL, AuthMethod: jira.AuthMethodAPIToken,
 		}, "token"),

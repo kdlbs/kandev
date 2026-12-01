@@ -43,6 +43,17 @@ func (s *Service) AddCommentForWorkspace(ctx context.Context, workspaceID, issue
 	return commenter.AddComment(ctx, issueKey, body)
 }
 
+// SupportsWorklogForWorkspace reports whether the workspace-owned client
+// implements the worklog endpoint. OAuth uses the MCP client, which does not.
+func (s *Service) SupportsWorklogForWorkspace(ctx context.Context, workspaceID string) (bool, error) {
+	client, err := s.clientFor(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	_, ok := client.(pluginWorklogClient)
+	return ok, nil
+}
+
 // AddWorklogForWorkspace records work with the workspace-owned client and
 // returns the tracker worklog ID.
 func (s *Service) AddWorklogForWorkspace(ctx context.Context, workspaceID, issueKey string, timeSpentSeconds int32, started time.Time, comment string) (string, error) {

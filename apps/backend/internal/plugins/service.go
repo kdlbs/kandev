@@ -102,6 +102,11 @@ type Service struct {
 	// the durable receipt instead of marking a live send uncertain.
 	sourceWritebackSendsMu sync.Mutex
 	sourceWritebackSends   map[string]chan struct{}
+	// processTokens identify the current Host process for each plugin. A new
+	// Host is created on every spawn, including config restarts and crash
+	// recovery, so an observation cannot survive a process replacement.
+	processTokensMu sync.Mutex
+	processTokens   map[string]string
 	// Test hooks observe the follower before it blocks. Production leaves them nil.
 	sourceWritebackWaitHook func()
 	sourceIssueLinkLockHook func(requestID string)
@@ -921,6 +926,12 @@ func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
 	if err != nil {
 		rec = &store.Record{} // every capability check below denies; should not happen in practice
 	}
+	s.processTokensMu.Lock()
+	if s.processTokens == nil {
+		s.processTokens = make(map[string]string)
+	}
+	s.processTokens[pluginID] = uuid.NewString()
+	s.processTokensMu.Unlock()
 	return &pluginHost{
 		service:                    s,
 		pluginID:                   pluginID,

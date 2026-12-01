@@ -16,7 +16,10 @@ import (
 
 type SourceIssueErrorKind string
 
-var errSourceIssueSessionNotOnTask = errors.New("plugin source issue session is not on the task")
+var (
+	errSourceIssueSessionNotOnTask = errors.New("plugin source issue session is not on the task")
+	errSourceIssueSessionLookup    = errors.New("plugin source issue session lookup is unavailable")
+)
 
 const (
 	sourceWritebackStateSending   = "sending"
@@ -90,9 +93,11 @@ type SourceIssueWritebackInput struct {
 	SourceID    string
 	// ExpectedInstallationID and ExpectedGeneration are set for plugin-owned
 	// providers. The reservation rechecks them against the stored link and
-	// active dispatch generation.
+	// active dispatch generation. ExpectedSourceIdentifier fences native link
+	// identity.
 	ExpectedInstallationID        string
 	ExpectedGeneration            string
+	ExpectedSourceIdentifier      string
 	Operation                     string
 	ExpectedTaskResourceVersion   string
 	ExpectedSourceResourceVersion string
@@ -189,15 +194,7 @@ func (h *pluginHost) applySourceIssueWritebackValidated(
 	if result != nil {
 		return result, receipt, nil
 	}
-	if validate != nil {
-		if err := validate(ctx, command); err != nil {
-			status, reason := sourceIssueErrorResult(err)
-			if errors.Is(err, errSourceIssueSessionNotOnTask) {
-				status, reason = pluginsdk.CommandDenied, "session_not_on_task"
-			}
-			return completeSourceWritebackCommand(ctx, admission, status, reason, command.TaskID)
-		}
-	}
+	admission.validate = validate
 	return h.executeSourceWriteback(ctx, admission)
 }
 
@@ -289,6 +286,7 @@ type sourceWritebackAdmission struct {
 	payloadDigest  string
 	installationID string
 	controller     SourceIssueController
+	validate       func(context.Context, pluginsdk.SourceIssueWritebackCommand) error
 }
 
 func (h *pluginHost) executeSourceWriteback(ctx context.Context, admission *sourceWritebackAdmission) (*pluginsdk.CommandResult, *pluginsdk.SourceIssueWritebackReceipt, error) {
@@ -307,6 +305,12 @@ func (h *pluginHost) executeSourceWriteback(ctx context.Context, admission *sour
 	commandRecord := admission.record
 	if result, receipt, handled := resumeSourceWritebackReceipt(ctx, admission); handled {
 		return result, receipt, nil
+	}
+	// Validation runs under the per-operation live-send lock after replay
+	// resolution. A transient lookup failure leaves the admitted command open
+	// for retry instead of turning it into a durable denial.
+	if result, handled := h.validateSourceWritebackAdmission(ctx, admission); handled {
+		return result, nil, nil
 	}
 	capabilities, readErr := admission.controller.GetCapabilities(ctx, admission.command.WorkspaceID, admission.command.TaskID)
 	if capabilities == nil {
@@ -388,7 +392,8 @@ func (h *pluginHost) sendSourceWriteback(ctx context.Context, admission *sourceW
 		OperationID: admission.record.Intent.OperationID,
 		WorkspaceID: command.WorkspaceID, TaskID: command.TaskID, Provider: capabilities.Provider,
 		SourceID: capabilities.SourceID, ExpectedInstallationID: capabilities.InstallationID,
-		ExpectedGeneration: capabilities.Generation, Operation: admission.operation,
+		ExpectedGeneration: capabilities.Generation, ExpectedSourceIdentifier: capabilities.Identifier,
+		Operation:                     admission.operation,
 		ExpectedTaskResourceVersion:   command.ExpectedTaskResourceVersion,
 		ExpectedSourceResourceVersion: command.ExpectedSourceResourceVersion,
 		Body:                          command.Body, TargetID: command.TargetID,
@@ -442,7 +447,7 @@ func (h *pluginHost) authorizeSourceWritebackOwnerLocked(input SourceIssueWriteb
 	if activeOwner, found := h.service.registry.activeSourceIssueProviderOwner(input.Provider, ""); !found || activeOwner != owner.ID {
 		return &SourceIssueError{Kind: SourceIssueErrorUnavailable, Cause: ErrSourceIssueProviderUnavailable}
 	}
-	if pluginDispatchGenerationIdentity(owner) != input.ExpectedGeneration {
+	if h.service.sourceIssueProviderGeneration(owner) != input.ExpectedGeneration {
 		return &SourceIssueError{Kind: SourceIssueErrorStale, Cause: errors.New("provider generation changed")}
 	}
 	return h.service.authorizeSourceIssueOwnerLocked(owner, input.WorkspaceID, "host.v2.write:source_issues")
@@ -486,6 +491,25 @@ func (h *pluginHost) reserveSourceWriteback(ctx context.Context, admission *sour
 		return &SourceIssueError{Kind: SourceIssueErrorUncertain, Cause: errors.New("writeback send was already reserved")}
 	}
 	return nil
+}
+
+func (h *pluginHost) validateSourceWritebackAdmission(ctx context.Context, admission *sourceWritebackAdmission) (*pluginsdk.CommandResult, bool) {
+	if admission.validate == nil {
+		return nil, false
+	}
+	err := admission.validate(ctx, admission.command)
+	if err == nil {
+		return nil, false
+	}
+	if errors.Is(err, errSourceIssueSessionLookup) {
+		return &pluginsdk.CommandResult{Status: pluginsdk.CommandUnavailable, Reason: "session_lookup_unavailable"}, true
+	}
+	status, reason := sourceIssueErrorResult(err)
+	if errors.Is(err, errSourceIssueSessionNotOnTask) {
+		status, reason = pluginsdk.CommandDenied, "session_not_on_task"
+	}
+	result, _, _ := completeSourceWritebackCommand(ctx, admission, status, reason, admission.command.TaskID)
+	return result, true
 }
 
 func sourceWritebackOutcome(writeErr error, started bool) (pluginsdk.CommandStatus, string) {

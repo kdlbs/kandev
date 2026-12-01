@@ -88,9 +88,13 @@ type sourceIssueTaskData struct {
 	taskDataSource
 	task     *taskmodels.Task
 	sessions map[string][]*taskmodels.TaskSession
+	err      error
 }
 
 func (d sourceIssueTaskData) GetTask(_ context.Context, id string) (*taskmodels.Task, error) {
+	if d.err != nil {
+		return nil, d.err
+	}
 	if d.task == nil || d.task.ID != id {
 		return nil, errors.New("task not found")
 	}
@@ -99,6 +103,9 @@ func (d sourceIssueTaskData) GetTask(_ context.Context, id string) (*taskmodels.
 }
 
 func (d sourceIssueTaskData) ListTaskSessions(_ context.Context, taskID string) ([]*taskmodels.TaskSession, error) {
+	if d.err != nil {
+		return nil, d.err
+	}
 	return d.sessions[taskID], nil
 }
 
@@ -182,10 +189,16 @@ func TestLinkTaskSourceIssueRejectsStaleTaskVersion(t *testing.T) {
 	fixture := newSourceIssueHostFixture(t, []string{"acme"}, manifest.Capabilities{
 		APIRead: []string{"source_issues"}, APIWrite: []string{"source_issues"},
 	})
-	fixture.controller.linkErr = &SourceIssueError{Kind: SourceIssueErrorStale}
+	staleVersion := "2026-11-30T09:00:00Z"
+	fixture.controller.linkValidate = func(input SourceIssueLinkInput) error {
+		if input.ExpectedTaskResourceVersion != staleVersion {
+			t.Fatalf("link validation expected version = %q, want %q", input.ExpectedTaskResourceVersion, staleVersion)
+		}
+		return &SourceIssueError{Kind: SourceIssueErrorStale}
+	}
 	manager, _ := pluginsdk.HostSourceIssueLink(fixture.host)
 	command := fixture.linkCommand()
-	command.ExpectedTaskResourceVersion = "2026-11-30T09:00:00Z"
+	command.ExpectedTaskResourceVersion = staleVersion
 	result, _, err := manager.Link(ctx, command)
 	if err != nil || result == nil || result.Status != pluginsdk.CommandConflict {
 		t.Fatalf("stale link = result:%+v err:%v", result, err)
@@ -687,7 +700,7 @@ func TestSourceWritebackOwnerRevocationBeforeReservationPreventsSend(t *testing.
 		WorkspaceID: fixture.workspace, TaskID: "task-source-1", TaskResourceVersion: "task-v1",
 		Provider: "acme", SourceID: "ACME-7", Identifier: "ACME-7",
 		InstallationID: fixture.record.InstallationID,
-		Generation:     pluginDispatchGenerationIdentity(fixture.record),
+		Generation:     fixture.service.sourceIssueProviderGeneration(fixture.record),
 		Operations:     []string{"comment"}, ResourceVersion: "source-v1",
 	}
 	sends := 0
@@ -712,5 +725,97 @@ func TestSourceWritebackOwnerRevocationBeforeReservationPreventsSend(t *testing.
 	result, _, err := manager.Comment(ctx, command)
 	if err != nil || result == nil || result.Status != pluginsdk.CommandDenied || sends != 0 {
 		t.Fatalf("owner-revoked send = result:%+v sends:%d err:%v", result, sends, err)
+	}
+}
+
+func TestSourceIssueWorklogTransientLookupDoesNotBecomeDenial(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSourceIssueHostFixture(t, []string{"acme"}, manifest.Capabilities{
+		APIRead: []string{"source_issues"}, APIWrite: []string{"source_issues", "source_issue_worklogs"},
+	})
+	fixture.controller.capabilities = &pluginsdk.SourceIssueCapabilities{
+		WorkspaceID: fixture.workspace, TaskID: "task-source-1", TaskResourceVersion: "task-v1",
+		Provider: "acme", SourceID: "ACME-7", Operations: []string{"worklog"}, ResourceVersion: "source-v1",
+	}
+	fixture.controller.apply = func(beforeSend func() error) (string, error) {
+		if err := beforeSend(); err != nil {
+			return "", err
+		}
+		fixture.controller.sends++
+		return "worklog-9", nil
+	}
+	healthy := fixture.host.taskData
+	fixture.host.taskData = sourceIssueTaskData{err: errors.New("session store unavailable")}
+	manager, _ := pluginsdk.HostSourceIssueWorklog(fixture.host)
+	command := pluginsdk.SourceIssueWorklogCommand{
+		RequestID: "worklog-transient-1", WorkspaceID: fixture.workspace, TaskID: "task-source-1", SessionID: "session-1",
+		IdempotencyKey: "worklog-transient-key", ExpectedTaskResourceVersion: "task-v1",
+		ExpectedSourceResourceVersion: "source-v1", DurationSeconds: 60,
+		StartedAt: "2026-11-30T09:00:00Z", ApprovalRevision: 1, ManifestDigest: fixture.manifestDigest(),
+	}
+	result, _, err := manager.Log(ctx, command)
+	if err != nil || result == nil || result.Status != pluginsdk.CommandUnavailable ||
+		result.Reason != "session_lookup_unavailable" || fixture.controller.sends != 0 {
+		t.Fatalf("transient lookup = result:%+v sends:%d err:%v", result, fixture.controller.sends, err)
+	}
+	fixture.host.taskData = healthy
+	result, _, err = manager.Log(ctx, command)
+	if err != nil || result == nil || result.Status != pluginsdk.CommandApplied || fixture.controller.sends != 1 {
+		t.Fatalf("retry after transient lookup = result:%+v sends:%d err:%v", result, fixture.controller.sends, err)
+	}
+}
+
+func TestSourceIssueWorklogDuplicateWaitsBeforeSessionValidation(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSourceIssueHostFixture(t, []string{"acme"}, manifest.Capabilities{
+		APIRead: []string{"source_issues"}, APIWrite: []string{"source_issues", "source_issue_worklogs"},
+	})
+	fixture.controller.capabilities = &pluginsdk.SourceIssueCapabilities{
+		WorkspaceID: fixture.workspace, TaskID: "task-source-1", TaskResourceVersion: "task-v1",
+		Provider: "acme", SourceID: "ACME-7", Operations: []string{"worklog"}, ResourceVersion: "source-v1",
+	}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	fixture.controller.apply = func(beforeSend func() error) (string, error) {
+		if err := beforeSend(); err != nil {
+			return "", err
+		}
+		close(started)
+		<-release
+		fixture.controller.sends++
+		return "worklog-9", nil
+	}
+	manager, _ := pluginsdk.HostSourceIssueWorklog(fixture.host)
+	command := pluginsdk.SourceIssueWorklogCommand{
+		RequestID: "worklog-duplicate-1", WorkspaceID: fixture.workspace, TaskID: "task-source-1", SessionID: "session-1",
+		IdempotencyKey: "worklog-duplicate-key", ExpectedTaskResourceVersion: "task-v1",
+		ExpectedSourceResourceVersion: "source-v1", DurationSeconds: 60,
+		StartedAt: "2026-11-30T09:00:00Z", ApprovalRevision: 1, ManifestDigest: fixture.manifestDigest(),
+	}
+	winnerDone := make(chan *pluginsdk.CommandResult, 1)
+	go func() {
+		result, _, _ := manager.Log(ctx, command)
+		winnerDone <- result
+	}()
+	<-started
+	duplicate := command
+	duplicate.RequestID = "worklog-duplicate-2"
+	waiting := make(chan struct{})
+	fixture.service.sourceWritebackWaitHook = func() { close(waiting) }
+	duplicateDone := make(chan *pluginsdk.CommandResult, 1)
+	go func() {
+		result, _, _ := manager.Log(ctx, duplicate)
+		duplicateDone <- result
+	}()
+	<-waiting
+	// A session lookup failure now cannot complete the shared command as denied;
+	// the duplicate is already waiting for the live winner.
+	fixture.host.taskData = sourceIssueTaskData{err: errors.New("session store unavailable")}
+	close(release)
+	winner := <-winnerDone
+	replay := <-duplicateDone
+	if winner == nil || winner.Status != pluginsdk.CommandApplied || replay == nil ||
+		(replay.Status != pluginsdk.CommandApplied && replay.Status != pluginsdk.CommandAlreadyApplied) {
+		t.Fatalf("winner=%+v replay=%+v", winner, replay)
 	}
 }

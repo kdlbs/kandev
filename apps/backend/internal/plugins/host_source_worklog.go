@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
@@ -40,7 +41,11 @@ func (m exactSourceIssueWorklogManager) Log(
 		SessionID: command.SessionID, DurationSeconds: command.DurationSeconds,
 		StartedAt: command.StartedAt, Comment: command.Comment,
 	}, sourceIssueOperationWorklog, func(ctx context.Context, command pluginsdk.SourceIssueWritebackCommand) error {
-		if !m.host.taskSessionBelongsToTask(ctx, command.WorkspaceID, command.TaskID, command.SessionID) {
+		member, err := m.host.taskSessionBelongsToTask(ctx, command.WorkspaceID, command.TaskID, command.SessionID)
+		if err != nil {
+			return errSourceIssueSessionLookup
+		}
+		if !member {
 			return errSourceIssueSessionNotOnTask
 		}
 		return nil
@@ -76,22 +81,28 @@ func sourceIssueWorklogLedgerKey(taskID, sessionID, key string) string {
 	return "worklog:" + hex.EncodeToString(digest[:])
 }
 
-func (h *pluginHost) taskSessionBelongsToTask(ctx context.Context, workspaceID, taskID, sessionID string) bool {
+func (h *pluginHost) taskSessionBelongsToTask(ctx context.Context, workspaceID, taskID, sessionID string) (bool, error) {
 	if h.taskData == nil {
-		return false
+		return false, nil
 	}
 	task, err := h.taskData.GetTask(ctx, taskID)
-	if err != nil || task == nil || task.WorkspaceID != workspaceID {
-		return false
+	if err != nil {
+		if errors.Is(err, repoerrors.ErrTaskNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	if task == nil || task.WorkspaceID != workspaceID {
+		return false, nil
 	}
 	sessions, err := h.taskData.ListTaskSessions(ctx, taskID)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, session := range sessions {
 		if session != nil && session.ID == sessionID {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }

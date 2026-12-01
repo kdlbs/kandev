@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: plugins
 requirements:
   - REQ-PLUGINS-SOURCE-ISSUE-001
@@ -29,8 +29,8 @@ defines the existing exact command and receipt semantics.
 
 Add the top-level `source_issue_providers` list to binary plugin manifests. Use
 the existing lowercase identifier rules. Reserve `jira` and `linear`. Require
-`api_write: [source_issues]` and the minimum host version that ships this
-contract. Validate the declaration for bundled, sideloaded, and packaged
+`api_read: [source_issues]`, `api_write: [source_issues]`, and the minimum host
+version that ships this contract. Validate the declaration for bundled, sideloaded, and packaged
 plugins. Check unique active ownership through `Service.ensureOwnershipAvailable`
 and the registry under the existing ownership lock. Include the sorted
 declarations in the capability manifest digest when present. Preserve the digest

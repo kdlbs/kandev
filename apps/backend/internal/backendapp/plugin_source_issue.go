@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/plugins"
 	"github.com/kandev/kandev/internal/plugins/state"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
@@ -47,6 +48,7 @@ type pluginJiraSourceService interface {
 	AddCommentForWorkspace(context.Context, string, string, string) (string, error)
 	DoTransitionForWorkspace(context.Context, string, string, string) error
 	AddWorklogForWorkspace(context.Context, string, string, int32, time.Time, string) (string, error)
+	SupportsWorklogForWorkspace(context.Context, string) (bool, error)
 }
 
 type pluginLinearSourceService interface {
@@ -156,7 +158,10 @@ func (c pluginSourceIssueController) jiraCapabilities(ctx context.Context, resul
 	}
 	result.Title, result.StatusID, result.StatusName = ticket.Summary, ticket.StatusID, ticket.StatusName
 	result.Transitions = jiraSourceTransitions(ticket.Transitions)
-	result.Operations = []string{pluginSourceOperationComment, pluginSourceOperationTransition, pluginSourceOperationWorklog}
+	result.Operations = []string{pluginSourceOperationComment, pluginSourceOperationTransition}
+	if supported, supportErr := c.jira.SupportsWorklogForWorkspace(ctx, result.WorkspaceID); supportErr == nil && supported {
+		result.Operations = append(result.Operations, pluginSourceOperationWorklog)
+	}
 	result.ResourceVersion = pluginSourceIssueVersion(result, ticket.Updated)
 	return result, nil
 }
@@ -481,8 +486,14 @@ func (c pluginSourceIssueController) ValidateSourceIssueLink(ctx context.Context
 		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorUnavailable}
 	}
 	task, err := c.tasks.GetTask(ctx, input.TaskID)
-	if err != nil || task == nil || task.WorkspaceID != input.WorkspaceID {
-		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorNotFound, Cause: err}
+	if err != nil {
+		if errors.Is(err, repoerrors.ErrTaskNotFound) {
+			return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorNotFound, Cause: err}
+		}
+		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorUnavailable, Cause: err}
+	}
+	if task == nil || task.WorkspaceID != input.WorkspaceID {
+		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorNotFound}
 	}
 	if task.UpdatedAt.UTC().Format(time.RFC3339Nano) != input.ExpectedTaskResourceVersion {
 		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorStale}
@@ -515,8 +526,14 @@ func (c pluginSourceIssueController) ValidateSourceIssueWritebackReservation(ctx
 		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorUnavailable}
 	}
 	task, err := c.tasks.GetTask(ctx, input.TaskID)
-	if err != nil || task == nil || task.WorkspaceID != input.WorkspaceID {
-		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorNotFound, Cause: err}
+	if err != nil {
+		if errors.Is(err, repoerrors.ErrTaskNotFound) {
+			return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorNotFound, Cause: err}
+		}
+		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorUnavailable, Cause: err}
+	}
+	if task == nil || task.WorkspaceID != input.WorkspaceID {
+		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorNotFound}
 	}
 	if task.UpdatedAt.UTC().Format(time.RFC3339Nano) != input.ExpectedTaskResourceVersion {
 		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorStale}
@@ -533,6 +550,9 @@ func (c pluginSourceIssueController) validateNativeWritebackReservation(ctx cont
 		return err
 	}
 	if task == nil || link.provider != input.Provider {
+		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorStale}
+	}
+	if input.ExpectedSourceIdentifier != "" && link.identity != input.ExpectedSourceIdentifier {
 		return &plugins.SourceIssueError{Kind: plugins.SourceIssueErrorStale}
 	}
 	return nil

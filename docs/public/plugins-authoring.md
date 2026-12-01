@@ -1420,8 +1420,8 @@ if err != nil || observation == nil || observation.Status != pluginsdk.CommandAp
     return errors.New("linked source issue is unavailable")
 }
 
-// Reuse one start time across retries of the same worklog key.
-started := time.Now().UTC().Truncate(time.Second)
+// Persist this value with the worklog key and reuse it on every retry.
+started := sessionStartedAt
 worklogs, ok := pluginsdk.HostSourceIssueWorklog(host)
 if !ok {
     return errors.New("source issue worklogs are unavailable")

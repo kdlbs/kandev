@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+
+	kandevdb "github.com/kandev/kandev/internal/db"
 )
 
 var (
@@ -71,6 +73,12 @@ func (s *CommandStore) LinkTaskSourceIssue(ctx context.Context, link SourceIssue
 		return SourceIssueLink{}, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := kandevdb.LockTaskRowInTx(ctx, tx, s.db.DriverName(), link.TaskID); err != nil {
+		if errors.Is(err, kandevdb.ErrTaskRowNotFound) {
+			return SourceIssueLink{}, false, ErrSourceIssueLinkTaskNotFound
+		}
+		return SourceIssueLink{}, false, err
+	}
 	var updatedAt time.Time
 	err = tx.GetContext(ctx, &updatedAt, tx.Rebind(`
 		SELECT updated_at FROM tasks WHERE id = ? AND workspace_id = ?

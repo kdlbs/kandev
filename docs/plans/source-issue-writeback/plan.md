@@ -110,6 +110,21 @@ python3 scripts/lint-spec-files.py --all                                     # p
 python3 scripts/list-docs.py validate                                        # pass
 ```
 
+## Fixup remediation
+
+Review remediation for PR #5627 added a task-row lock to the link insert, a
+process token to plugin provider generations, worklog validation inside the
+live-send lock with transient lookup results left retryable, Jira client
+capability detection for worklog advertising, and a native link identity fence
+at reservation. Provider reads now require the read grant; provider writes
+require a revision and a non-empty receipt. Link conformance moved to a
+dedicated `plugin-source-issue-links` descriptor with conflict and transaction
+probes.
+
+Focused race suites, the SQLite conformance suite, required-store tests, and
+the full backend suite passed after these changes. PostgreSQL conformance
+remains pending without `KANDEV_TEST_POSTGRES_DSN`.
+
 ## Risks
 
 - A crash after a send reservation can leave a worklog outcome uncertain. The

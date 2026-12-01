@@ -109,6 +109,8 @@ min_kandev_version: "0.106.0"
 type sourceIssueProviderPluginStub struct {
 	capabilitiesRequest *pluginsdk.SourceIssueProviderCapabilitiesRequest
 	writebackRequest    *pluginsdk.SourceIssueProviderWritebackRequest
+	omitRevision        bool
+	omitReceipt         bool
 }
 
 func (*sourceIssueProviderPluginStub) OnEvent(context.Context, *pluginsdk.Event) error { return nil }
@@ -122,12 +124,16 @@ func (p *sourceIssueProviderPluginStub) GetSourceIssueProviderCapabilities(
 	request *pluginsdk.SourceIssueProviderCapabilitiesRequest,
 ) (*pluginsdk.SourceIssueProviderCapabilitiesResponse, error) {
 	p.capabilitiesRequest = request
+	revision := "revision-7"
+	if p.omitRevision {
+		revision = ""
+	}
 	return &pluginsdk.SourceIssueProviderCapabilitiesResponse{
 		SourceId: request.GetSourceId(), Identifier: "ACME-7", Url: "https://tracker.example/ACME-7",
 		Title: "Fix the widget", StatusId: "open", StatusName: "Open",
 		Transitions: []*pluginsdk.SourceIssueProviderTransition{{TargetId: "done", TargetName: "Done"}},
 		Operations:  []string{"worklog", "comment", "dangerous", "comment"},
-		Revision:    "revision-7",
+		Revision:    revision,
 	}, nil
 }
 
@@ -136,8 +142,11 @@ func (p *sourceIssueProviderPluginStub) ApplySourceIssueProviderWriteback(
 	request *pluginsdk.SourceIssueProviderWritebackRequest,
 ) (*pluginsdk.SourceIssueProviderWritebackResponse, error) {
 	p.writebackRequest = request
-	if request.GetOperation() == "comment" && request.GetBody() == "reject" {
+	if request.GetExpectedRevision() == "stale" {
 		return nil, status.Error(codes.FailedPrecondition, "revision changed")
+	}
+	if p.omitReceipt {
+		return &pluginsdk.SourceIssueProviderWritebackResponse{}, nil
 	}
 	return &pluginsdk.SourceIssueProviderWritebackResponse{ReceiptId: "provider-receipt-7"}, nil
 }
@@ -200,7 +209,7 @@ func TestSourceIssueProviderDispatch(t *testing.T) {
 
 	if _, err := svc.ApplySourceIssueProviderWriteback(context.Background(), binding, SourceIssueProviderWriteback{
 		OperationID: "operation-2", Operation: "comment", ExpectedRevision: "stale",
-		ExpectedGeneration: capabilities.Generation, Body: "reject",
+		ExpectedGeneration: capabilities.Generation, Body: "ready",
 	}, func() error { return nil }); err == nil {
 		t.Fatal("provider rejection was not surfaced")
 	} else {
@@ -208,6 +217,21 @@ func TestSourceIssueProviderDispatch(t *testing.T) {
 		if !errors.As(err, &sourceErr) || sourceErr.Kind != SourceIssueErrorStale {
 			t.Fatalf("provider rejection = %v, want stale", err)
 		}
+	}
+	if request := implementation.writebackRequest; request == nil || request.GetExpectedRevision() != "stale" {
+		t.Fatalf("stale revision was not forwarded: %+v", request)
+	}
+
+	beforeReservationFailure := implementation.writebackRequest
+	reservationErr := errors.New("reservation failed")
+	if _, err := svc.ApplySourceIssueProviderWriteback(context.Background(), binding, SourceIssueProviderWriteback{
+		OperationID: "operation-reservation", Operation: "comment", ExpectedRevision: capabilities.Revision,
+		ExpectedGeneration: capabilities.Generation, Body: "ready",
+	}, func() error { return reservationErr }); !errors.Is(err, reservationErr) {
+		t.Fatalf("reservation failure = %v", err)
+	}
+	if implementation.writebackRequest != beforeReservationFailure {
+		t.Fatal("reservation failure still reached the provider")
 	}
 
 	beforeMissingRevision := implementation.writebackRequest
@@ -224,6 +248,49 @@ func TestSourceIssueProviderDispatch(t *testing.T) {
 	}
 	if implementation.writebackRequest != beforeMissingRevision {
 		t.Fatal("missing revision reached the provider")
+	}
+
+	implementation.omitRevision = true
+	if _, err := svc.GetSourceIssueProviderCapabilities(context.Background(), binding); err == nil {
+		t.Fatal("capabilities without a revision were accepted")
+	} else {
+		var sourceErr *SourceIssueError
+		if !errors.As(err, &sourceErr) || sourceErr.Kind != SourceIssueErrorStale {
+			t.Fatalf("missing observation revision = %v, want stale", err)
+		}
+	}
+	implementation.omitRevision = false
+
+	implementation.omitReceipt = true
+	if _, err := svc.ApplySourceIssueProviderWriteback(context.Background(), binding, SourceIssueProviderWriteback{
+		OperationID: "operation-empty-receipt", Operation: "comment", ExpectedRevision: capabilities.Revision,
+		ExpectedGeneration: capabilities.Generation, Body: "ready",
+	}, func() error { return nil }); err == nil {
+		t.Fatal("empty provider receipt was accepted")
+	} else {
+		var sourceErr *SourceIssueError
+		if !errors.As(err, &sourceErr) || sourceErr.Kind != SourceIssueErrorUncertain {
+			t.Fatalf("empty provider receipt = %v, want uncertain", err)
+		}
+	}
+	implementation.omitReceipt = false
+
+	if _, err := svc.GrantCapabilityApproval(record.InstallationID, "workspace-1", 2,
+		ManifestCapabilityDigest(record.Manifest), []string{"host.v2.write:source_issues"},
+		"human", "grant", "audit-read-denied"); err != nil {
+		t.Fatalf("regrant write-only: %v", err)
+	}
+	beforeReadDenied := implementation.capabilitiesRequest
+	if _, err := svc.GetSourceIssueProviderCapabilities(context.Background(), binding); err == nil {
+		t.Fatal("capability read succeeded with only a write grant")
+	} else {
+		var sourceErr *SourceIssueError
+		if !errors.As(err, &sourceErr) || sourceErr.Kind != SourceIssueErrorDenied {
+			t.Fatalf("write-only read = %v, want denied", err)
+		}
+	}
+	if implementation.capabilitiesRequest != beforeReadDenied {
+		t.Fatal("write-only read reached the provider")
 	}
 }
 
@@ -313,5 +380,24 @@ func TestSourceIssueProviderWriteRejectsChangedGeneration(t *testing.T) {
 	}
 	if implementation.writebackRequest != nil {
 		t.Fatal("changed generation reached the provider")
+	}
+}
+
+func TestSourceIssueProviderGenerationChangesOnProcessReplacement(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	record := &store.Record{
+		Manifest: manifest.Manifest{
+			ID:                   "kandev-plugin-generation",
+			Capabilities:         manifest.Capabilities{APIWrite: []string{"source_issues"}},
+			SourceIssueProviders: []string{"acme"},
+		},
+		InstallationID: "installation-generation", Status: StatusActive,
+	}
+	svc.registry.Add(record)
+	first := svc.sourceIssueProviderGeneration(record)
+	_ = svc.hostForPlugin(record.ID)
+	second := svc.sourceIssueProviderGeneration(record)
+	if first == second {
+		t.Fatalf("process replacement did not change the generation: %q", first)
 	}
 }

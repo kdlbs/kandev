@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: plugins
 created: 2026-11-30
 owners:
@@ -43,7 +43,7 @@ tracker plugin.
 
 - **AC-PLUGINS-SOURCE-ISSUE-002.1:** The capability read shall report the issue identity, title, URL, current state, supported operations, and available transitions for the task's linked issue.
 - **AC-PLUGINS-SOURCE-ISSUE-002.2:** An approved comment or transition shall return the existing write-back receipt. Changed versions, unsupported operations, and unadvertised transitions shall fail before a provider mutation.
-- **AC-PLUGINS-SOURCE-ISSUE-002.3:** Provider calls shall use the task's workspace and the owning installation. Each call shall have a deadline, and a stalled provider shall allow an unrelated write-back to complete.
+- **AC-PLUGINS-SOURCE-ISSUE-002.3:** Provider calls shall use the task's workspace and the owning installation. Each call shall have a 15-second deadline, and a stalled provider shall allow an unrelated write-back to complete.
 - **AC-PLUGINS-SOURCE-ISSUE-002.4:** Jira and Linear callers shall continue to resolve their existing links, use workspace credentials, and receive the existing comment, transition, and conflict results.
 
 ### REQ-PLUGINS-SOURCE-ISSUE-003: Optional session worklogs

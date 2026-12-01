@@ -40,8 +40,21 @@ func TestJiraWorklogPayload(t *testing.T) {
 			t.Fatalf("worklog payload = %#v", payload)
 		}
 		comment, ok := payload["comment"].(map[string]any)
-		if !ok || comment["type"] != "doc" || !strings.Contains(gotBody, `"text":"Pairing session"`) {
+		if !ok || comment["type"] != "doc" {
 			t.Fatalf("cloud comment is not Atlassian Document Format: %s", gotBody)
+		}
+		content, _ := comment["content"].([]any)
+		if len(content) != 1 {
+			t.Fatalf("cloud comment content = %#v", comment["content"])
+		}
+		paragraph, _ := content[0].(map[string]any)
+		texts, _ := paragraph["content"].([]any)
+		if len(texts) != 1 {
+			t.Fatalf("cloud comment paragraph = %#v", paragraph)
+		}
+		text, _ := texts[0].(map[string]any)
+		if text["text"] != "Pairing session" {
+			t.Fatalf("cloud comment text = %#v", text)
 		}
 	})
 

@@ -46,6 +46,9 @@ func (m *Manifest) validateSourceIssueProviders() []error {
 	if !m.IsManaged() {
 		errs = append(errs, errors.New("source_issue_providers require runtime.type binary"))
 	}
+	if !m.Capabilities.CanRead(sourceIssueResource) {
+		errs = append(errs, fmt.Errorf("source_issue_providers require api_read: [%s]", sourceIssueResource))
+	}
 	if !m.Capabilities.CanWrite(sourceIssueResource) {
 		errs = append(errs, fmt.Errorf("source_issue_providers require api_write: [%s]", sourceIssueResource))
 	}

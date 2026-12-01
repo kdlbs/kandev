@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/plugins"
 	"github.com/kandev/kandev/internal/plugins/state"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
@@ -106,7 +107,8 @@ func TestPluginSourceIssueProviderEndToEnd(t *testing.T) {
 		ExpectedSourceResourceVersion: capabilities.ResourceVersion, Body: "ready",
 	}, func() error { sent = true; return nil })
 	if err != nil || receiptID != "provider-comment-1" || !sent || provider.writeback.Operation != "comment" ||
-		provider.writeback.Body != "ready" || provider.writeback.ExpectedRevision != "revision-7" {
+		provider.writeback.Body != "ready" || provider.writeback.ExpectedRevision != "revision-7" ||
+		provider.writeback.ExpectedGeneration != capabilities.Generation {
 		t.Fatalf("comment = receipt:%q sent:%v writeback:%+v err:%v", receiptID, sent, provider.writeback, err)
 	}
 
@@ -238,8 +240,9 @@ func TestPluginSourceIssueWorklogCapabilities(t *testing.T) {
 	ctx := context.Background()
 	task := pluginSourceIssueTask()
 	jiraSource := &pluginJiraSourceFake{
-		link:   &jira.TaskIssueLink{WorkspaceID: task.WorkspaceID, IssueKey: "ENG-7", IssueURL: "https://jira.example/browse/ENG-7"},
-		ticket: &jira.JiraTicket{ID: "jira-id-7", Key: "ENG-7", Summary: "Fix", StatusID: "open", Updated: "2026-11-30T12:00:00Z"},
+		link:             &jira.TaskIssueLink{WorkspaceID: task.WorkspaceID, IssueKey: "ENG-7", IssueURL: "https://jira.example/browse/ENG-7"},
+		ticket:           &jira.JiraTicket{ID: "jira-id-7", Key: "ENG-7", Summary: "Fix", StatusID: "open", Updated: "2026-11-30T12:00:00Z"},
+		worklogSupported: true,
 	}
 	task.Metadata = map[string]interface{}{
 		"jira_issue_key": "ENG-7", "jira_issue_url": "https://jira.example/browse/ENG-7",
@@ -248,6 +251,14 @@ func TestPluginSourceIssueWorklogCapabilities(t *testing.T) {
 	capabilities, err := controller.GetCapabilities(ctx, task.WorkspaceID, task.ID)
 	if err != nil || !pluginOperationsContain(capabilities.Operations, "worklog") {
 		t.Fatalf("Jira capabilities = %+v err=%v", capabilities, err)
+	}
+
+	withoutWorklog := *jiraSource
+	withoutWorklog.worklogSupported = false
+	withoutWorklogController := pluginSourceIssueController{tasks: pluginTaskReaderFake{task}, jira: &withoutWorklog}
+	withoutWorklogCapabilities, err := withoutWorklogController.GetCapabilities(ctx, task.WorkspaceID, task.ID)
+	if err != nil || pluginOperationsContain(withoutWorklogCapabilities.Operations, "worklog") {
+		t.Fatalf("Jira without worklog = %+v err=%v", withoutWorklogCapabilities, err)
 	}
 
 	sent := false
@@ -348,11 +359,26 @@ func TestPluginSourceIssueWritebackReservationRejectsLateChanges(t *testing.T) {
 
 	removed := pluginSourceIssueController{tasks: pluginTaskReaderFake{task}, jira: &pluginJiraSourceFake{}}
 	nativeInput := plugins.SourceIssueWritebackInput{
-		WorkspaceID: task.WorkspaceID, TaskID: task.ID,
+		WorkspaceID: task.WorkspaceID, TaskID: task.ID, Provider: "jira",
 		ExpectedTaskResourceVersion: task.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		ExpectedSourceIdentifier:    "ENG-7",
 	}
 	if err := removed.ValidateSourceIssueWritebackReservation(ctx, nativeInput); err == nil {
 		t.Fatal("missing native link was accepted at reservation")
+	}
+
+	nativeTask := *task
+	nativeTask.Metadata = map[string]interface{}{
+		"jira_issue_key": "ENG-8", "jira_issue_url": "https://jira.example/browse/ENG-8",
+	}
+	replacedNative := pluginSourceIssueController{
+		tasks: pluginTaskReaderFake{&nativeTask},
+		jira: &pluginJiraSourceFake{link: &jira.TaskIssueLink{
+			WorkspaceID: task.WorkspaceID, IssueKey: "ENG-8", IssueURL: "https://jira.example/browse/ENG-8",
+		}},
+	}
+	if err := replacedNative.ValidateSourceIssueWritebackReservation(ctx, nativeInput); err == nil {
+		t.Fatal("changed native link identity was accepted at reservation")
 	}
 
 	replaced := link
@@ -367,6 +393,35 @@ func TestPluginSourceIssueWritebackReservationRejectsLateChanges(t *testing.T) {
 		var sourceErr *plugins.SourceIssueError
 		if !errors.As(err, &sourceErr) || sourceErr.Kind != plugins.SourceIssueErrorStale {
 			t.Fatalf("replaced link = %v, want stale", err)
+		}
+	}
+}
+
+type pluginTaskReaderErrorFake struct{ err error }
+
+func (f pluginTaskReaderErrorFake) GetTask(context.Context, string) (*taskmodels.Task, error) {
+	return nil, f.err
+}
+
+func TestPluginSourceIssueLinkDistinguishesTaskLookupFailures(t *testing.T) {
+	ctx := context.Background()
+	input := plugins.SourceIssueLinkInput{
+		WorkspaceID: "workspace-1", TaskID: "task-1", Provider: "acme",
+		SourceID: "ACME-7", SourceURL: "https://tracker.example/issues/ACME-7",
+		ExpectedTaskResourceVersion: "task-v1",
+	}
+	for name, tc := range map[string]struct {
+		err  error
+		kind plugins.SourceIssueErrorKind
+	}{
+		"not found": {err: repoerrors.ErrTaskNotFound, kind: plugins.SourceIssueErrorNotFound},
+		"lookup":    {err: errors.New("database unavailable"), kind: plugins.SourceIssueErrorUnavailable},
+	} {
+		controller := pluginSourceIssueController{tasks: pluginTaskReaderErrorFake{err: tc.err}}
+		err := controller.ValidateSourceIssueLink(ctx, input)
+		var sourceErr *plugins.SourceIssueError
+		if !errors.As(err, &sourceErr) || sourceErr.Kind != tc.kind {
+			t.Fatalf("%s lookup error = %v, want %s", name, err, tc.kind)
 		}
 	}
 }
