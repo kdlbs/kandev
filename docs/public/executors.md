@@ -111,6 +111,8 @@ The plugin provisions and removes provider compute. Kandev owns agentctl, agent 
 
 Review each provider's retention and expiry before launch. `persistent` means the provider reports no fixed expiry. `bounded` includes a maximum lifetime. `ephemeral` means workspace data ends with the compute environment. `unknown` makes no retention promise. The task environment disclosure reports effective retention, known expiry, current status, and available cleanup actions.
 
+A backend restart preserves the attachment record for an established provider resource so recovery can retry with the original operation identity. This does not extend the lifetime reported by the provider.
+
 Remote environments need outbound access to the Kandev API. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to a non-local HTTPS URL of this Kandev; plugin launches fail without it. Select agent credentials on the profile page as for other remote executors: Kandev copies the selected credential files into the environment and passes selected secrets as agent environment variables. When the profile sets both a Git name and email, Kandev writes them to the same effective global Git configuration that the agent uses, before the agent starts. Providers return short-lived HTTPS connection leases for agentctl. Do not place provider credentials in endpoint URLs, task metadata, or resource state. See [Authoring plugins](plugins-authoring.md#remote-executor-providers) and the [plugin manifest reference](plugins-manifest.md#remote-executor-providers).
 
 ## Embedded VS Code availability
@@ -147,6 +149,10 @@ A profile stores:
 - runtime-specific configuration.
 
 Literal environment values are stored with the profile. Use secret references for credentials. Resolved values and copied credential files normally become accessible to the agent and commands in that environment, including repository setup scripts and the terminal panel's shells. A terminal that is already open keeps the environment it started with; open a new terminal after changing the profile. SSH is narrower: its remote agent process and terminals receive only the credential allowlist documented below, not arbitrary profile variables.
+
+### Automation credential bindings
+
+An automation creator can choose a personal Global secret for a supported secret-backed field on a shared agent or executor profile. The creator makes this choice at the field in the automation editor. The choice is stored on that automation and overrides the profile's secret reference for its runs. It does not change the shared profile or another automation. The resolved value is available to the run's agent and commands, subject to the executor's environment boundary. Portable automation exports omit this choice and import disabled for review. See [Automation credentials](automation-and-mcp.md#automation-credentials).
 
 The MCP editor checks only that the value is a JSON object. Its presets cover stdio, HTTP, and SSE transport allowances, server allowlists, and URL rewrites. Test restrictive policies with the actual MCP servers the agent needs; see [Automation and MCP](automation-and-mcp.md).
 
@@ -264,6 +270,27 @@ Provider expiration and external process termination can still stop a remote
 agent. Backend tools and credential services require connectivity to Kandev.
 If the retained journal is unavailable, Kandev blocks unsafe prompt admission.
 It does not silently use a less durable path.
+
+### Offline budget
+
+While an agent cannot reach Kandev, its Kandev tool calls wait for the
+connection instead of failing, and nothing is queued or replayed. Each call
+sends a periodic keepalive so the harness does not time it out. If a call was
+already sent when the connection dropped, the agent receives an "outcome
+unknown" error and should check the result before retrying.
+
+The wait is limited by an offline budget of 15 minutes. To change it for an
+executor profile, set the key `offline_budget_minutes` to a whole number from
+1 to 1440. Any other value fails the profile save or launch with an error that
+names the key. When the budget runs out, Kandev cancels the running turn and
+records a "paused" notice in the conversation when the connection returns. A
+turn that ends while Kandev is unreachable is also marked with a notice.
+
+Upgrade note: for agents with a managed harness tool timeout, Kandev sets it
+to the offline budget plus 10 minutes so the budget elapses first. A profile
+that sets `MCP_TOOL_TIMEOUT` explicitly must exceed the budget by at least one
+minute (16 minutes at the default budget). A smaller or invalid value now fails
+launch; raise it or remove it.
 
 ### Model selection in remote executors
 
@@ -531,7 +558,7 @@ Docker profiles can inject resolved environment secrets. For agent file-based au
 
 A container is a useful boundary, not a hostile-code security sandbox. The Docker daemon has host-level power, bind mounts expose their sources, the agent can use every injected secret, and the default image has outbound network access. Kandev does **not** mount the Docker socket into agent containers automatically.
 
-Plain Stop preserves a healthy container for resume. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. A failed resume that attached to an existing container follows the same rule; a failed fresh allocation still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
+Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. A failed resume that attached to an existing container follows the same rule; a failed fresh allocation still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
 
 ```bash
 docker ps -a --filter label=kandev.managed=true
@@ -636,14 +663,48 @@ SSH is implemented as a separate remote connection per session. Kandev uploads a
 
 ### Host requirements
 
-- Linux `amd64`/`arm64` or macOS `amd64`/`arm64`;
+- Linux `amd64`/`arm64`, macOS `amd64`/`arm64`, or Windows x64 (`windows/amd64`);
 - SSH public-key authentication and SFTP;
-- `bash` on Linux or `zsh` on macOS by default, or a compatible configured login shell;
+- `bash` on Linux, `zsh` on macOS, or `powershell` on Windows by default, or a compatible configured login shell (on Windows, only `powershell` or `pwsh`; on Linux and macOS, a PowerShell shell fails the launch);
 - TCP forwarding enabled by `sshd` and enough `MaxSessions` capacity;
 - the selected agent command already installed and visible to a login shell;
 - writable remote home and adequate disk/process capacity.
 
-Released Kandev bundles include helpers for all four platform combinations. The full automated SSH task E2E target currently exercises a Linux/amd64 container; other platform gates and helper selection are unit-tested.
+Released Kandev bundles include helpers for all five supported platforms. The full automated SSH task E2E target currently exercises a Linux/amd64 container. Windows CI runs the generated PowerShell through `cmd.exe`, as stock Windows OpenSSH does. Other platform gates and helper selection are unit-tested.
+
+### Windows hosts
+
+Kandev runs every remote command on a Windows host through PowerShell, so the stock OpenSSH configuration works: `DefaultShell` can stay `cmd.exe`. The host needs:
+
+- the built-in OpenSSH Server with its `sftp` subsystem;
+- Windows PowerShell 5.1 or PowerShell 7 (`pwsh`);
+- Git for Windows and the agent CLI on the user or machine `PATH`;
+- permission for the SSH user to start processes through WMI (`Win32_Process.Create`), which a default local account has.
+
+Kandev starts `agentctl.exe` through WMI. Windows OpenSSH ends every process that an exec channel started when that channel closes, so a process started directly would not survive.
+
+On a Windows host:
+
+- The default shell is `powershell`; choose `pwsh` in the connection's shell setting to use PowerShell 7. Any other saved shell, including `cmd`, Git Bash, MSYS2, and Cygwin, fails the launch before preparation.
+- Profile prepare and cleanup scripts run as PowerShell. An empty prepare script uses Kandev's Windows default, which clones or reuses the task checkout and selects the Kandev branch, or the branch or pull request you chose for the task.
+- Kandev keeps its files under `%USERPROFILE%\.kandev`. The helper is `bin\agentctl.exe`, and task directories are under `tasks\`.
+- A helper upgrade renames a running `agentctl.exe` aside, so sessions that still use the old helper keep running.
+- Stop forcibly ends the controller's process tree, because Windows has no graceful stop signal. The next controller start removes the temporary files that a stopped controller left in `%TEMP%`.
+- The task terminal panel opens a PowerShell session in the task directory.
+
+<details>
+<summary>Not supported on Windows hosts</summary>
+
+- ARM64 Windows hosts. They fail the connection test as an unsupported platform.
+- Remote Docker and CLI passthrough.
+- Task-directory reclamation. Kandev keeps the directory and records the cleanup as skipped (`unsupported_platform`).
+- Agent remote-authentication setup scripts. They are POSIX shell scripts, so Kandev skips them and logs a warning.
+- WSL as a Windows host. Run `sshd` inside the WSL distribution and connect to it as a Linux host instead.
+- Paths that contain `%NAME%` sequences, which `cmd.exe` expands.
+
+</details>
+
+If Microsoft Defender quarantines the uploaded `agentctl.exe`, launches fail after a successful upload. Allow `%USERPROFILE%\.kandev\bin` in Defender, or use your organization's approval process for the helper.
 
 ### Create the connection
 
@@ -666,20 +727,33 @@ For Claude, the card offers two independent stored-secret choices: `CLAUDE_CODE_
 
 Kandev checks the selected binding when it previews or applies a guarded workflow change, using the current user's Global secret visibility. A missing, deleted, workspace-scoped, unreadable, or empty binding blocks the change before the task moves. An agent-profile `ANTHROPIC_API_KEY` binding satisfies this check without a duplicate executor binding. This check validates configuration only. It does not contact Anthropic and does not prove that the provider accepts the credential.
 
-OpenCode credential copies merge top-level provider entries with the existing remote `auth.json`. Remote-only providers remain, and the selected host entry replaces the same provider on the remote. If either file is unreadable or is not a JSON object, Kandev leaves the remote file unchanged and reports the credential-copy error.
+OpenCode V1 credential copies merge top-level provider entries with the existing remote `auth.json`. Remote-only providers remain, and the selected host entry replaces the same provider on the remote. If either file is unreadable or is not a JSON object, Kandev leaves the remote file unchanged and reports the credential-copy error.
+
+For managed OpenCode V2, **Copy auth files** bootstraps an empty session credential store through the CLI before ACP starts. This method requires managed V2 2.1.2 or newer and an agentctl worker advertising the credential-bootstrap capability. Native/custom V2 launchers are unsupported for this method. These requirements do not raise the minimum version for launches without credential provisioning.
+
+Sign in with V2 under the Kandev controller's OS account and its configured `HOME`/XDG environment before the first bootstrap. The controller captures that environment at startup. The destination uses the session's effective environment, including its credential-store overrides. Existing accounts, refreshed tokens, and active-account selections belong to the destination: restarting an already provisioned session does not export controller credentials, and changing the controller's active account does not switch existing sessions. A saved account is not proof that the provider still accepts it.
+
+An interrupted import leaves a secret-free pending marker beside the CLI's credential database. Retry the launch with controller credentials available to complete the merge; partial imports cannot count as completed bootstrap. Unknown status, unreadable state, incompatible workers, and import errors stop launch. Do not remove the marker to bypass recovery. Retaining a workspace alone does not retain provider history or recover a lost Kubernetes bootstrap environment.
+
+To reauthenticate or switch accounts in an existing session:
+
+1. Stop the agent and open an executor shell using that session's effective `HOME`, XDG variables, and any `OPENCODE_DB` override.
+2. Use the same pinned managed OpenCode V2 version as the session. Run `auth login --standalone` to authenticate, or `auth switch <integration> <credential> --standalone` to select an existing credential by ID or label. These are subcommands of that pinned CLI, not a different system-installed OpenCode.
+3. If a revoked account must be removed, explicitly choose it with `auth logout <integration> <credential> --standalone`, then log in again. Preserve unrelated accounts and session history.
+4. Restart the session. If a pending bootstrap still exists, first retry its import successfully; account recovery does not bypass that state.
+
+Legacy file transfers write sensitive material under the remote user's home and are best-effort; selected V2 provisioning must succeed before launch. Verify authentication on the remote after saving. Although the profile editor also stores Git name/email controls for SSH, the current SSH runtime does not apply them; configure Git identity on the remote host yourself.
 
 Pi credential copies merge `~/.pi/agent/auth.json` the same way, by provider. Pi can also take an API key for Anthropic, OpenAI, Gemini or OpenRouter from a stored secret; a credential in the remote `auth.json` takes precedence over it. The **Copy Pi settings and models** bundle copies `settings.json` and `models.json` from `~/.pi/agent`; `models.json` can hold inline API keys, which the copy carries. Kandev reads the default agent directory and ignores `PI_CODING_AGENT_DIR`.
 
 Kandev copies selected bundle files during fresh provisioning or environment reset. A warm resume keeps remote edits to these files.
-
-These transfers write sensitive material under the remote user's home and are best-effort. Verify authentication on the remote after saving. Although the profile editor also stores Git name/email controls for SSH, the current SSH runtime does not apply them; configure Git identity on the remote host yourself.
 
 </details>
 
 ### CLI passthrough
 
 Enable **CLI passthrough** on the selected agent profile to use its terminal UI
-on the SSH target. The CLI runs in the remote task workspace. Install and
+on the SSH target. Passthrough is unavailable on Windows hosts. The CLI runs in the remote task workspace. Install and
 authenticate that CLI on the target before starting the session. A custom
 prepare script is not required. Environment variables follow the same SSH
 credential forwarding policy as ACP sessions.
@@ -709,7 +783,7 @@ support, update Kandev and start a fresh session.
 
 ### Repository sources and cleanup
 
-> **Cleanup:** SSH task directories stay by default. A profile can enable task-directory reclamation after terminal archive or delete. Reclamation removes ignored files, including secrets. Keep required ignored data elsewhere.
+> **Cleanup:** SSH task directories stay by default. A profile can enable task-directory reclamation after terminal archive or delete. Reclamation removes ignored files, including secrets. Keep required ignored data elsewhere. Windows hosts never reclaim task directories.
 
 <details>
 <summary>SSH repository source details</summary>

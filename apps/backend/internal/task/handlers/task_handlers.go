@@ -298,10 +298,13 @@ func (h *TaskHandlers) registerHTTP(router *gin.Engine) {
 	api.DELETE("/tasks/:id/repositories/:repo_id", h.httpDetachTaskRepository)
 	api.POST("/tasks/:id/move", h.httpMoveTask)
 	api.POST("/tasks/:id/move-preview", h.httpMoveTaskPreview)
+	api.POST("/tasks/:id/transfer", h.httpTransferTask)
+	api.GET("/tasks/:id/transfer-compatibility", h.httpTaskTransferCompatibility)
 	api.DELETE("/tasks/:id", h.httpDeleteTask)
 	api.POST("/tasks/:id/archive", h.httpArchiveTask)
 	api.POST("/tasks/:id/unarchive", h.httpUnarchiveTask)
 	api.GET("/tasks/:id/subtask-count", h.httpTaskSubtaskCount)
+	api.GET("/tasks/:id/step-transitions", h.httpListTaskStepTransitions)
 
 	// Task-cost-ledger read surface (docs/specs/task-cost-ledger/spec.md
 	// AC-18): per-task and per-session usage/cost totals.

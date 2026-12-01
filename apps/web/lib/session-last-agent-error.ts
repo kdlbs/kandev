@@ -38,6 +38,13 @@ export type LastAgentError = {
 
 const DISMISSED_AGENT_ERRORS_KEY = "kandev.dismissedAgentErrors";
 const ACKNOWLEDGED_AGENT_ERRORS_KEY = "kandev.acknowledgedAgentErrors";
+const unknownBootstrapClassReasons = new Set([
+  "agentctl_start_rejected",
+  "agentctl_unreachable",
+  "passthrough_cli_unavailable",
+  "remote_initial_prompt_uncertain",
+  "unclassified",
+]);
 
 export function getStoredDismissedAgentErrors(): Record<string, string> {
   return getLocalStorage<Record<string, string>>(DISMISSED_AGENT_ERRORS_KEY, {});
@@ -189,10 +196,26 @@ function readAgentErrorCause(record: Record<string, unknown>): AgentErrorCause {
   };
   if (cause.code === "plugin_preparation_failed") return readPluginPreparationCause(cause, record);
   if (cause.code === "process_exited") return readProcessExitCause(cause, record);
+  if (cause.code === "unknown") return readUnknownBootstrapCause(cause, record);
   readCleanupPromptEvidence(cause, record);
   const storage = readStorageCauseValue(record.storage);
   if (storage) cause.storage = storage;
   return readSelectionCause(cause, record);
+}
+
+function readUnknownBootstrapCause(
+  cause: AgentErrorCause,
+  record: Record<string, unknown>,
+): AgentErrorCause {
+  const reason = boundedString(record.reason, 64);
+  if (
+    (cause.operation === "start" || cause.operation === "resume") &&
+    reason &&
+    unknownBootstrapClassReasons.has(reason)
+  ) {
+    cause.reason = reason;
+  }
+  return cause;
 }
 
 function readPluginPreparationCause(
@@ -242,6 +265,12 @@ function readSelectionCause(
     if (requested) cause.requested_model = requested;
     if (effective) cause.effective_model = effective;
     if (attempted) cause.attempted_model = attempted;
+  } else if (cause.code?.startsWith("thinking_level_")) {
+    cause.requested_setting = safeAgentErrorSelector(record.requested_setting);
+    cause.effective_setting = safeAgentErrorSelector(record.effective_setting);
+    cause.setting_config_id = safeAgentErrorSelector(record.setting_config_id);
+    if (record.setting_source === "agent_profile" || record.setting_source === "session_override")
+      cause.setting_source = record.setting_source;
   } else {
     const requested = safeAgentErrorSelector(record.requested_mode);
     const effective = safeAgentErrorSelector(record.effective_mode);
@@ -297,6 +326,7 @@ function boundedString(value: unknown, maxLength: number): string | undefined {
 
 function isKnownSelectionReason(code: string | undefined, reason: string): boolean {
   switch (code) {
+    case "thinking_level_unavailable":
     case "model_unavailable":
       return reason === "requested_not_advertised";
     case "model_selection_failed":
@@ -306,10 +336,13 @@ function isKnownSelectionReason(code: string | undefined, reason: string): boole
         "application_failed",
         "selection_missing",
       ].includes(reason);
+    case "thinking_level_failed":
     case "permission_mode_failed":
       return reason === "client_unavailable" || reason === "application_failed";
+    case "thinking_level_unconfirmed":
     case "permission_mode_unconfirmed":
       return reason === "confirmation_missing";
+    case "thinking_level_mismatch":
     case "permission_mode_mismatch":
       return reason === "effective_mismatch";
     default:

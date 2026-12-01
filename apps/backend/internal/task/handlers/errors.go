@@ -39,7 +39,12 @@ const (
 // human-readable message.
 const errorDetailKeyErrorCode = "error_code"
 
-func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback string) {
+const requestFailedMessage = "request failed"
+
+// handleNotFound maps a service error to an HTTP response. logFields are
+// added to the error log of an unmapped (500) failure so the caller can name
+// the request it was serving.
+func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback string, logFields ...zap.Field) {
 	if handleBuiltinCreationHTTPError(c, err) {
 		return
 	}
@@ -56,20 +61,11 @@ func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback stri
 		c.JSON(status, taskErrorBody(err))
 		return
 	}
-	if errors.Is(err, taskrepository.ErrTaskHierarchyConflict) {
-		c.JSON(http.StatusConflict, taskErrorBody(err))
-		return
+	if taskDeleteChildConflictHasCompensationErrors(err) {
+		fields := append(append([]zap.Field{}, logFields...), zap.Error(err))
+		log.Warn("task delete conflict compensation failed", fields...)
 	}
-	if errors.Is(err, taskrepository.ErrTaskCompletionGateBlocked) {
-		c.JSON(http.StatusConflict, gin.H{"code": "task_completion_gate_blocked"})
-		return
-	}
-	if errors.Is(err, models.ErrWorkspaceDefaultExecutorUnavailable) {
-		c.JSON(http.StatusConflict, taskErrorBody(err))
-		return
-	}
-	if errors.Is(err, models.ErrExecutorMutationDenied) {
-		c.JSON(http.StatusForbidden, gin.H{"error": models.ErrExecutorMutationDenied.Error()})
+	if handleTaskMutationHTTPError(c, err) {
 		return
 	}
 	if isNotFound(err) {
@@ -101,8 +97,34 @@ func handleNotFound(c *gin.Context, log *logger.Logger, err error, fallback stri
 		c.JSON(http.StatusBadRequest, taskErrorBody(err))
 		return
 	}
-	log.Error("request failed", append(cleanupInspectionFields(err), zap.Error(err))...)
-	c.JSON(http.StatusInternalServerError, gin.H{"error": "request failed"})
+	fields := append(append([]zap.Field{}, logFields...), cleanupInspectionFields(err)...)
+	log.Error(requestFailedMessage, append(fields, zap.Error(err))...)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": requestFailedMessage})
+}
+
+func handleTaskMutationHTTPError(c *gin.Context, err error) bool {
+	if errors.Is(err, taskrepository.ErrTaskHierarchyConflict) {
+		c.JSON(http.StatusConflict, taskErrorBody(err))
+		return true
+	}
+	if errors.Is(err, taskrepository.ErrTaskCompletionGateBlocked) {
+		c.JSON(http.StatusConflict, gin.H{"code": "task_completion_gate_blocked"})
+		return true
+	}
+	if errors.Is(err, models.ErrWorkspaceDefaultExecutorUnavailable) {
+		c.JSON(http.StatusConflict, taskErrorBody(err))
+		return true
+	}
+	if errors.Is(err, models.ErrExecutorMutationDenied) {
+		c.JSON(http.StatusForbidden, gin.H{"error": models.ErrExecutorMutationDenied.Error()})
+		return true
+	}
+	var childConflictErr *service.TaskDeleteChildWorkspaceConflictError
+	if errors.As(err, &childConflictErr) {
+		c.JSON(http.StatusConflict, taskErrorBody(err))
+		return true
+	}
+	return false
 }
 
 func cleanupInspectionFields(err error) []zap.Field {
@@ -120,11 +142,27 @@ func taskErrorBody(err error) gin.H {
 			"error_code": models.WorkspaceDefaultExecutorUnavailableErrorCode,
 		}
 	}
-	body := gin.H{"error": err.Error()}
+	message := err.Error()
+	if conflictMessage, ok := taskDeleteChildConflictMessage(err); ok {
+		message = conflictMessage
+	}
+	body := gin.H{"error": message}
 	for key, value := range taskErrorDetails(err) {
 		body[key] = value
 	}
 	return body
+}
+
+func taskDeleteChildConflictMessage(err error) (string, bool) {
+	var conflict *service.TaskDeleteChildWorkspaceConflictError
+	if !errors.As(err, &conflict) {
+		return "", false
+	}
+	return conflict.Error(), true
+}
+
+func taskDeleteChildConflictHasCompensationErrors(err error) bool {
+	return service.TaskDeleteChildConflictHasCompensationErrors(err)
 }
 
 func taskErrorDetails(err error) map[string]interface{} {
@@ -142,7 +180,24 @@ func taskErrorDetails(err error) map[string]interface{} {
 			"dirty_worktrees":       dirtyWorktreeErr.DirtyWorktrees,
 		}
 	}
+	if details, ok := taskDeleteChildConflictDetails(err); ok {
+		return details
+	}
 	return nil
+}
+
+// taskDeleteChildConflictDetails is the machine-readable body shared by the
+// HTTP and WebSocket delete responses for a child that changed concurrently.
+func taskDeleteChildConflictDetails(err error) (map[string]interface{}, bool) {
+	var conflict *service.TaskDeleteChildWorkspaceConflictError
+	if !errors.As(err, &conflict) {
+		return nil, false
+	}
+	return map[string]interface{}{
+		errorDetailKeyErrorCode: service.TaskDeleteChildWorkspaceConflictErrorCode,
+		"child_task_id":         conflict.ChildID,
+		"reason":                string(conflict.Reason),
+	}, true
 }
 
 func repositorySelectionHTTPStatus(err error) (int, bool) {
@@ -152,6 +207,8 @@ func repositorySelectionHTTPStatus(err error) (int, bool) {
 	}
 	switch selectionErr.Code {
 	case service.RepositorySelectionErrorInvalid:
+		return http.StatusBadRequest, true
+	case service.RepositorySelectionErrorInsecureHTTP:
 		return http.StatusBadRequest, true
 	case service.RepositorySelectionErrorNotFound:
 		return http.StatusNotFound, true
@@ -189,6 +246,8 @@ func repositorySelectionWSCode(err error) (string, bool) {
 	}
 	switch selectionErr.Code {
 	case service.RepositorySelectionErrorInvalid:
+		return ws.ErrorCodeValidation, true
+	case service.RepositorySelectionErrorInsecureHTTP:
 		return ws.ErrorCodeValidation, true
 	case service.RepositorySelectionErrorNotFound:
 		return ws.ErrorCodeNotFound, true
@@ -370,7 +429,7 @@ func isValidationError(err error) bool {
 	if errors.Is(err, service.ErrInvalidWorkflowChange) {
 		return true
 	}
-	if errors.Is(err, service.ErrTaskTitleTooLong) {
+	if errors.Is(err, service.ErrTaskTitleTooLong) || errors.Is(err, service.ErrTaskFlagNoteTooLong) {
 		return true
 	}
 	if errors.Is(err, service.ErrExplicitAgentProfileRequired) {

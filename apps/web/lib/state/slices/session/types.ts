@@ -13,6 +13,7 @@ import type {
 import type { EntityReference } from "@/lib/types/entity-reference";
 import type { ObservedPrompts } from "@/lib/session-last-prompt";
 import type { TurnChangeSetSummary } from "@/lib/types/turn-changes";
+import type { ConfirmedSessionRemovals } from "@/lib/state/session-removal";
 
 export type ActiveTurnWindowObservation = {
   activeTurnId: string | null;
@@ -51,6 +52,8 @@ export type PromptsState = MessagesState & {
 export type TurnsState = {
   bySession: Record<string, Turn[]>;
   activeBySession: Record<string, string | null>; // sessionId -> active turnId
+  /** Completed-turn IDs whose empty-turn notice was already emitted. */
+  emptyTurnNoticeTurnIdsBySession?: Record<string, Record<string, true>>;
   /** Message IDs whose matching turn rows were read with the same message window. */
   windowCoverageBySession?: Record<string, { messageIds: string[]; activeTurnObserved: boolean }>;
   /**
@@ -87,6 +90,8 @@ export type TurnChangesState = {
 
 export type TaskSessionsState = {
   items: Record<string, TaskSession>;
+  /** Client-only deletion evidence; ordinary cache eviction does not record it. */
+  confirmedRemovals?: ConfirmedSessionRemovals;
   /** Monotonic client event generation used to order live activity against REST refreshes. */
   activityEpochBySession?: Record<string, number>;
   /** Monotonic cursor generation used to keep older REST snapshots from regressing read state. */
@@ -235,10 +240,13 @@ export type QueuedMessage = {
     name?: string;
     size_bytes?: number;
     delivery_mode?: "prompt" | "path";
+    comment_id?: string;
   }>;
   metadata?: QueuedMessageMetadata;
   queued_at: string;
   queued_by?: string;
+  /** Server-owned reason recorded when the message entered the queue. */
+  admission_reason?: string;
   /** Response-only: the accepted prompt could not retire the observed turn-error badge. */
   turn_error_acknowledgement_failed?: boolean;
 };
@@ -383,6 +391,8 @@ export type SessionSliceActions = {
   setPromptMessagesLoadingMore: (sessionId: string, loading: boolean) => void;
   /** Upserts a turn row, rejecting stale updates (see shouldApplyTurnUpdate). */
   addTurn: (turn: Turn) => void;
+  /** Claims the one live empty-turn notice for a completed turn identity. */
+  claimEmptyTurnNotice: (sessionId: string, turnId: string) => boolean;
   /** Merges a complete REST snapshot and reconciles its marker atomically. */
   mergeTurnsSnapshot: (
     sessionId: string,
@@ -457,7 +467,7 @@ export type SessionSliceActions = {
     sessionIds: string[],
     projection: WorkspaceRecoveryProjection,
   ) => void;
-  removeTaskSession: (taskId: string, sessionId: string) => void;
+  removeTaskSession: (taskId: string, sessionId: string, options?: { confirmed?: boolean }) => void;
   setTaskSessionsForTask: (
     taskId: string,
     sessions: TaskSession[],

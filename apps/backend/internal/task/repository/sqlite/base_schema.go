@@ -607,6 +607,7 @@ const infraSchemaDDL = `
 		name TEXT NOT NULL,
 		description TEXT DEFAULT '',
 		owner_id TEXT DEFAULT '',
+		ownership_revision BIGINT NOT NULL DEFAULT 1,
 		org_id TEXT NOT NULL DEFAULT '',
 		default_executor_id TEXT DEFAULT '',
 		default_environment_id TEXT DEFAULT '',
@@ -1154,6 +1155,12 @@ func (r *Repository) initAttachmentsSchema() error {
 		ON task_message_attachments(owner_id, state, expires_at);
 	CREATE INDEX IF NOT EXISTS idx_task_message_attachments_scope
 		ON task_message_attachments(workspace_id, task_id, session_id, state);
+	CREATE TABLE IF NOT EXISTS task_plan_comment_attachments (
+		comment_id TEXT NOT NULL REFERENCES task_plan_comments(id) ON DELETE CASCADE,
+		attachment_id TEXT NOT NULL UNIQUE REFERENCES task_message_attachments(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		PRIMARY KEY (comment_id, position)
+	);
 	CREATE TABLE IF NOT EXISTS task_creation_attachments (
 		task_id TEXT NOT NULL,
 		attachment_id TEXT NOT NULL,
@@ -1435,6 +1442,7 @@ const sessionWorktreeSchemaDDL = `
 		is_primary INTEGER DEFAULT 0,
 		is_passthrough INTEGER DEFAULT 0,
 		review_status TEXT DEFAULT '',
+		copilot_managed_plugins_warning_at TIMESTAMP,
 		base_commit_sha TEXT DEFAULT '',
 		task_environment_id TEXT DEFAULT '',
 		cost_subcents INTEGER NOT NULL DEFAULT 0,

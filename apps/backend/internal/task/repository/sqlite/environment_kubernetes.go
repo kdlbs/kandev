@@ -18,6 +18,7 @@ const kubernetesEnvironmentSchemaDDL = `CREATE TABLE IF NOT EXISTS task_environm
  ownership_generation BIGINT NOT NULL,
  revision BIGINT NOT NULL DEFAULT 1,
  operation_id TEXT NOT NULL DEFAULT '',
+ storage_layout TEXT NOT NULL DEFAULT '',
  metadata TEXT NOT NULL DEFAULT '{}',
  control_secret_id TEXT NOT NULL DEFAULT '',
  bootstrap_secret_id TEXT NOT NULL DEFAULT ''
@@ -60,14 +61,14 @@ func (r *Repository) ClaimKubernetesEnvironment(ctx context.Context, environment
 	return record, tx.Commit()
 }
 
-const kubernetesEnvironmentSelect = `SELECT environment_id, task_id, ownership_generation, revision, operation_id, metadata, control_secret_id, bootstrap_secret_id FROM task_environment_kubernetes`
+const kubernetesEnvironmentSelect = `SELECT environment_id, task_id, ownership_generation, revision, operation_id, storage_layout, metadata, control_secret_id, bootstrap_secret_id FROM task_environment_kubernetes`
 
 type kubernetesInventoryScanner interface{ Scan(...interface{}) error }
 
 func scanKubernetesEnvironment(row kubernetesInventoryScanner) (*models.KubernetesEnvironment, error) {
 	record := &models.KubernetesEnvironment{}
 	var raw string
-	err := row.Scan(&record.EnvironmentID, &record.TaskID, &record.OwnershipGeneration, &record.Revision, &record.OperationID, &raw, &record.ControlSecretID, &record.BootstrapSecretID)
+	err := row.Scan(&record.EnvironmentID, &record.TaskID, &record.OwnershipGeneration, &record.Revision, &record.OperationID, &record.StorageLayout, &raw, &record.ControlSecretID, &record.BootstrapSecretID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, models.ErrKubernetesEnvironmentNotFound
 	}
@@ -98,8 +99,8 @@ func (r *Repository) SaveKubernetesEnvironment(ctx context.Context, record *mode
 	if release {
 		operation = ""
 	}
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE task_environment_kubernetes SET metadata = ?, control_secret_id = ?, bootstrap_secret_id = ?, operation_id = ?, revision = revision + 1
- WHERE environment_id = ? AND task_id = ? AND ownership_generation = ? AND revision = ? AND operation_id = ? AND (`+kubernetesEnvironmentWritable+`)`), string(raw), record.ControlSecretID, record.BootstrapSecretID, operation, record.EnvironmentID, record.TaskID, record.OwnershipGeneration, record.Revision, record.OperationID)
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE task_environment_kubernetes SET storage_layout = ?, metadata = ?, control_secret_id = ?, bootstrap_secret_id = ?, operation_id = ?, revision = revision + 1
+ WHERE environment_id = ? AND task_id = ? AND ownership_generation = ? AND revision = ? AND operation_id = ? AND (storage_layout = '' OR storage_layout = ?) AND (`+kubernetesEnvironmentWritable+`)`), record.StorageLayout, string(raw), record.ControlSecretID, record.BootstrapSecretID, operation, record.EnvironmentID, record.TaskID, record.OwnershipGeneration, record.Revision, record.OperationID, record.StorageLayout)
 	if err := requireKubernetesEnvironmentWrite(result, err); err != nil {
 		return err
 	}

@@ -667,6 +667,65 @@ describe("Git status refresh coordinator replay cancellation", () => {
   });
 });
 
+describe("Git status refresh coordinator empty membership replay", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("replays pending branch details when the complete file list is empty", async () => {
+    vi.useFakeTimers();
+    const store = createAppStore();
+    const requests: Deferred<SessionGitRefreshResponse>[] = [];
+    const client = refreshClient(requests);
+    const release = retainGitRefreshScope(client, SESSION);
+
+    try {
+      const attempt = requestGitStatusRefresh(client, store, SESSION, SESSION);
+      const pendingResponse = statusResponse("pending.txt");
+      const pendingEvent = pendingResponse.snapshots[0].payload as GitStatusUpdateEvent;
+      pendingEvent.status.detail_state = "pending";
+      pendingEvent.status.remote_branch = "origin/main";
+      pendingEvent.status.remote_ahead = 0;
+      pendingEvent.status.remote_behind = 0;
+      pendingEvent.status.files = {};
+      pendingEvent.status.modified = [];
+      requests[0].resolve(pendingResponse);
+      await attempt;
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(requests).toHaveLength(2);
+      expect(client.refreshSessionData).toHaveBeenLastCalledWith(
+        SESSION,
+        "replay",
+        expect.any(AbortSignal),
+      );
+
+      const replayResponse = statusResponse("pending.txt");
+      const replayEvent = replayResponse.snapshots[0].payload as GitStatusUpdateEvent;
+      replayEvent.timestamp = CURRENT_TIMESTAMP;
+      replayEvent.status.detail_state = "ready";
+      replayEvent.status.remote_branch = "origin/main";
+      replayEvent.status.remote_ahead = 1;
+      replayEvent.status.remote_behind = 0;
+      replayEvent.status.files = {};
+      replayEvent.status.modified = [];
+      requests[1].resolve(replayResponse);
+
+      await vi.waitFor(() => {
+        expect(store.getState().gitStatus.byEnvironmentId[SESSION]).toMatchObject({
+          detail_state: "ready",
+          remote_ahead: 1,
+          files: {},
+        });
+      });
+    } finally {
+      release();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Git status refresh coordinator stale quality responses", () => {
   beforeEach(() => {
     vi.useRealTimers();

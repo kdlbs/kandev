@@ -184,3 +184,14 @@ func TestBaseBranchSelection_RepositoryAdapters(t *testing.T) {
 		t.Fatalf("public JSON granted selection source %q", decoded.BaseBranchSelectionSource)
 	}
 }
+
+func TestRepositorySelectionErrorCodeMapsInsecureHTTPPolicy(t *testing.T) {
+	err := mapRepositoryProviderError(&plugins.RepositoryProviderError{Code: plugins.RepositoryProviderErrorInsecureHTTP})
+	var selectionErr *taskservice.RepositorySelectionError
+	if !errors.As(err, &selectionErr) {
+		t.Fatalf("mapRepositoryProviderError() = %T, want typed selection error", err)
+	}
+	if selectionErr.Code != taskservice.RepositorySelectionErrorInsecureHTTP {
+		t.Fatalf("mapped code = %q, want repository_selection_insecure_http", selectionErr.Code)
+	}
+}

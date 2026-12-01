@@ -136,14 +136,32 @@ Normal **Move here** and next-step actions use the destination step's saved defa
 | **Instructions**     | Adds one instruction block after the destination prompt.                                                                       |
 | **Skip step prompt** | Suppresses the destination prompt and task-description fallback. Without instructions, the task moves without starting a turn. |
 
-For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
+For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
 
 Moves keep the normal reachability, authorization, WIP, archive, workspace, and active-session rules. A move waits for a running agent to finish, and its options survive queueing and backend restarts. Instructions require an active target session or a destination that auto-starts an agent. Pull-request draft and review status use the PR step's automation. For the agent tool contract, see [Automation and MCP](automation-and-mcp.md#task-mcp).
 
+Moving an all-ended task into a step without agent auto-start does not select a
+new conversation. A conversation search you opened while that move was pending
+can finish after the move succeeds. A move with an actual session recipient
+keeps its explicit destination-focus behavior.
+
+## Move a task to a step, workflow, or workspace
+
+A single task's card, sidebar, task actions, preview, Threads, and command-palette
+menus group movement under **Move to**:
+
+- **Workflow step** moves the task within its current workflow, with the step's
+  normal entry options.
+- **Different workflow...** opens the workflow change form described below.
+- **Different workspace...** moves the task to another workspace you own.
+
+A multi-task selection keeps its plural step and workflow actions; it cannot move
+tasks to another workspace.
+
 ## Change a task's workflow
 
-Choose **Change workflow...** from a single task's card, sidebar, task actions,
-or command-palette menu. Select a destination workflow and the step where this
+Choose **Move to** > **Different workflow...** from a single task's card, sidebar,
+task actions, or command-palette menu. Select a destination workflow and the step where this
 task will enter. The form previews the destination's session and settings before
 you submit. The task keeps its identity, description, repositories, and existing
 conversations.
@@ -161,6 +179,66 @@ refresh confirms the requested workflow change, the form reports success;
 otherwise, review the current assignment and form choices before deciding whether
 to retry. A multi-task selection keeps the separate bulk workflow action and does
 not support per-task profile mappings.
+
+## Read a task's step history
+
+Scripts and external tools can read who moved a task between workflow steps, and how, without reading Kandev's database:
+
+```text
+GET /api/v1/tasks/:id/step-transitions?limit=50&cursor=
+```
+
+The response lists the task's recorded moves oldest first. Each item has `id`, the source and destination `*_workflow_id`, `*_workflow_step_id`, and current `*_workflow_step_name`, plus `trigger`, `actor_kind`, `actor_id`, and `occurred_at`.
+
+- `trigger` says what moved the task, for example `manual_move` (a person on the board or the move API), `mcp_move` (an agent tool), or `engine_transition` (a workflow step action).
+- `actor_kind` is `human`, `agent`, `system`, `integration`, or `unknown`. `actor_id` is the user ID, session ID, or watch ID, or `null`. For REST moves, `human` means the request used a user credential. An API client can use a user credential too, so this value does not identify the board UI.
+- A removed step, or a step in another workspace, keeps its ID with a `null` name. The task-creation record (`trigger` `task_created`) has no source step.
+- `limit` defaults to 50 and is capped at 200. While `has_more` is `true`, pass `next_cursor` as `cursor` to read the next page.
+
+The read needs the same workspace access as opening the task; an unknown or inaccessible task returns `404`. History starts when Kandev began recording step transitions and is never reconstructed for older moves.
+
+## Move a task to another workspace
+
+Choose **Move to** > **Different workspace...** for one task. The form shows the
+task's current workspace, workflow, and step. Choose a destination workspace,
+then a workflow, then a step; changing a workspace clears the workflow and step,
+and changing a workflow clears the step. Steps whose settings differ from the
+current step are greyed out, and so are workflows with no such step. A list
+left with only one option you can pick is filled in for you, so with a single
+other workspace the form opens with it selected. Browsing destinations does
+not switch your active workspace. On a phone, the form opens in a bottom
+drawer.
+
+The same task moves with its history, plan, sessions, repositories, and pull
+requests, including an agent turn that is still running. A workspace move does
+not enter the step as a new move, so the step's entry actions do not run.
+
+Kandev accepts a workspace move only when it is safe to keep everything intact:
+
+- You need permission to edit tasks in both workspaces, and both workspaces must
+  have the same owner.
+- The destination step must have the same saved settings as the current step,
+  including its prompt, events, agent profile, and limits. Its name can differ,
+  and it can be in a different workflow. Steps that move tasks to other steps
+  match when the target steps have the same names.
+- Workspace-owned associations such as labels, a project, or a workspace group,
+  workspace-specific agent profiles, and a queued move without a matching
+  destination step block the move until you resolve them.
+
+If the move is rejected, the form explains why and keeps your choices. After a
+successful move from a board or list, the listing stays where it is and offers
+**Open task**. A task that is already open stays open with its selected session
+and follows its new workspace.
+
+If the result of a move is not confirmed, for example after a network error,
+the form keeps the submitted choices and offers **Check result**. Checking
+repeats the same request and never creates a second move. If your current access
+cannot check the result, the same request is kept until you can check again.
+When the check reports that the move did not happen, refresh the task and review
+its placement before moving it again.
+
+Agents and integrations use the same audited transfer through the
+[MCP transfer tool](automation-and-mcp.md#task-mcp).
 
 ## Find a task from its conversation
 
@@ -186,7 +264,8 @@ description search remain available if conversation search is unavailable.
 
 While a task is open, `Cmd/Ctrl+K` offers the task actions available from its sidebar
 menu, including Pin/Unpin, Color, Priority, Edit, Rename, Create subtask, Nest under,
-Link, Move to, Change workflow..., Archive, and Delete. Detach and plugin actions
+Link, Move to (a workflow step, a different workflow, or a different workspace),
+Archive, and Delete. Detach and plugin actions
 appear when applicable. These commands target the open task, even when the search
 also shows other tasks. Duplicate remains disabled.
 
@@ -415,17 +494,16 @@ External MCP calls have no verified creating session. With **Creating session pr
 
 ### Choose task-specific workflow profiles
 
-When a workflow has fixed agent profiles on its steps, expand **Advanced
-settings** while creating a task to replace one or more of them for that task.
-Kandev groups steps that use the same fixed profile into one row and lists the
-affected steps. Select an enabled profile from the replacement picker, or
-choose **Use workflow profile** to keep the workflow choice.
+When you create a task, open **Advanced settings** to find **Workflow agents**.
+Each row lists the steps that share a fixed profile. The picker shows the
+workflow's default profile until you choose a replacement.
 
-These replacements belong to the task only. They do not change the workflow,
-the profile definitions, or another task in the same workflow. Kandev also
-keeps the choices out of recently used task settings. Use **Reset** to remove
-all replacements. Closing and reopening **Advanced settings** keeps the current
-choices, while changing the workflow or starting a new task clears them.
+Select an enabled profile to use for those steps. To restore the profile for
+one row, select **Use default** beside its picker. If several rows have
+replacements, select **Reset** to restore all defaults.
+
+Replacements apply only to this task. Kandev keeps them out of recently used task settings.
+Closing **Advanced settings** keeps your choices. Changing the workflow or opening a new task clears them.
 
 Explicit **Initial agent session** and earlier-step session targets keep their
 existing conversation selection. A replacement applies when a fixed step
@@ -609,7 +687,7 @@ provider session. See [Executors](executors.md#workspace-sources) and [Coordinat
 
 The task prompt supports image, audio, and resource attachments. Kandev accepts at most 10 files per submission, with a 100 MiB raw limit per file and a 100 MiB raw aggregate limit. Files are uploaded over authenticated HTTP before the task or message is submitted, so the task-create JSON and WebSocket frames carry attachment descriptors rather than base64 file contents. An upload that is still in progress or has failed must finish or be retried before the prompt can be sent. Removing a staged attachment discards its private upload; unclaimed uploads expire automatically after 24 hours. This prompt-attachment limit does not change the separate 10 MB task-document upload contract.
 
-Task-session chat uploads files to the task's workspace. It also works when you open a task from Office before a Kanban board loads. If Kandev cannot find the workspace, the draft keeps the files and text. Kandev blocks message and plan implementation actions while an attachment has no upload descriptor. You can retry the workspace lookup. You can still send plain text. A restored attachment is uploaded before use when its bytes can be recovered; remove and reattach it if they cannot. Office comments use a separate API. This change does not add file attachments to comments. Office run transcripts remain read-only.
+Task-session chat uploads files to the task's workspace. It also works when you open a task from Office before a Kanban board loads. If Kandev cannot find the workspace, the draft keeps the files and text. Kandev blocks message and plan implementation actions while an attachment has no upload descriptor. You can retry the workspace lookup. You can still send plain text. A restored attachment is uploaded before use when its bytes can be recovered; remove and reattach it if they cannot. Office thread comments use a separate API for text feedback. Office run transcripts remain read-only.
 
 During workspace preparation, the initial message shows your uploaded screenshots and file labels. You can open image previews before the agent starts. The preview survives a page reload and remains visible if preparation fails. It does not indicate successful delivery to the agent.
 
@@ -641,7 +719,9 @@ When you send the first message from Chat on a prepared task, Kandev keeps the t
 
 After a completed turn, Kandev can show a changed-files card below the agent reply. The card summarizes repository changes captured between that turn's start and end.
 
-For new accounts, this preference is off. Existing saved preferences are unchanged. To change it, open **Settings > General**. Under **Chat preferences**, set **Show changed files after each turn**, then select **Save**.
+This preference is on by default. If you saved a choice, Kandev uses that choice.
+
+To change it, open **Settings > Preferences > Task Behavior > Conversation**. Set **Show changed files after each turn**, then select **Save changes**.
 
 Each card uses retained data for that turn. Later edits, commits, or branch changes do not rewrite it. Select **Open diff** to review the full turn. Select a file row to open its historical diff. On a phone, the diff opens in a full-height drawer.
 
@@ -675,11 +755,19 @@ Selecting a job opens its own tab in the central area on desktop, or a
 full-height detail view on a phone. **View all work** opens the Background Work
 overview. Closing a tab or view does not stop the job.
 
+Cursor shell watches also appear as Monitor entries. An explicit ACP failure
+appears as Failed. A cancelled prompt interrupts only its watches that are still
+running, and a replaced native session leaves unresolved watches as Unknown.
+These states describe the watch, not the shell process. Cursor does not provide
+shell output, controls, or an exit status in this view.
+
 The overview has two tabs. **Active** lists running and waiting jobs. **History**
 lists completed, failed, interrupted, ended, and unknown jobs. Each tab shows its
-count before you search, and search filters the selected tab. Long commands
-truncate in the list, while the detail view shows the complete command and wraps
-it inside the available width.
+count before you search, and search filters the selected tab. Select anywhere
+in a job row to open its details. The row says **No output** when there is no
+output to show, or **Output unavailable** when the source provides no readable
+output. Long commands truncate in the list. The detail view shows the complete
+command and wraps it inside the available width.
 
 Background Work stays reachable without the chip. On desktop, open it from the
 **+** panel menu. On a phone in a managed session, open it from **Panels**;
@@ -783,9 +871,10 @@ Choosing **Start agent** (or a workflow step transition) always starts the
 agent as usual, and a failed or interrupted session still shows its recovery
 actions. Other clients and direct API calls do not enforce this web preference.
 
-An interrupted task keeps a warning indicator until the agent confirms
-recovery. Opening the task or starting a recovery attempt does not clear the
-indicator; a failed attempt keeps it visible with the existing retry actions.
+An interrupted task keeps its warning until the affected session accepts a new
+prompt. Restoring the conversation does not clear the warning. A prompt that is
+rejected, remains queued, or has an unknown delivery result also keeps it. If
+another session on the task is still interrupted, the task keeps the warning.
 
 ## Use agent commands in the composer
 
@@ -806,6 +895,20 @@ only when the session has confirmed that mode. A command can also show its
 advertised argument hint, such as `/goal`'s supported arguments. These labels
 and hints describe the command; they do not apply it until you send the draft.
 Pasted rich text does not create a command chip; Kandev uses its visible plain text.
+
+In task Chat, confirmed changes appear in one muted system message, such as
+“Changed model `Sonnet`, mode `Plan`.” Changes before the next turn share that
+message, with the latest result for each setting. Unconfirmed changes appear
+in red with a message that explains the outcome.
+
+Settings you choose before the agent starts appear as “Saved … for agent
+startup.” When the agent starts, later changes appear in a new message.
+
+A supported configuration command such as `/model <id>` can also report the
+setting that the agent applied. Kandev shows that result beneath the command
+for a short time. If the agent does not report a clear change, the message
+says that the requested setting could not be confirmed. Reloading the page
+clears these feedback messages.
 
 ## Recover from provider errors
 
@@ -1098,7 +1201,38 @@ When tasks are grouped, expand **Group by** and use **Indent grouped tasks** to 
 
 Expand **Task row** in sidebar filters to choose the details shown below each title and the value on the right. Choose **Nothing** on the right to hide change-request status icons; pull request numbers remain available as a separate detail. The task actions menu remains available.
 
+To flag a task, right-click its sidebar row and choose **Add flag**. Enter a note and choose **Save**. A red flag appears beside the title. Anyone who can see the task can read the note. The limit is 1,024 UTF-16 code units. Most characters count as one unit, and many emoji count as two or more.
+
+To read a saved note, hover over the flag or focus it with the keyboard on desktop. On a phone, tap the flag. Both previews are read-only.
+
+To edit a note, right-click the row on desktop or open **Task actions** on a phone. Choose **Change flag** → **Edit flag**, then **Save** or **Cancel**. To clear the flag immediately, choose **Change flag** → **Remove flag**. For an unflagged task, the phone’s **Task actions** menu offers **Add flag**.
+
 Each sidebar view shows up to 100 task rows at a time. Views with more than 100 matching rows show **Previous** and **Next** controls. Filters, grouping, and collapsed groups are applied before paging, so headings do not use task slots. Paging keeps the open task and conversation in place. This applies to active and archived tasks in built-in, saved, and draft views.
+
+An active plugin can add **Plugin groupings** to the saved-view selector. On a
+phone, open the navigation menu's **Tasks** section and tap **Plugin groupings**;
+the same chooser is available in the task switcher. Selecting a grouping creates
+a normal saved view or reuses its unchanged generated view. Save or discard an
+existing draft before selecting one. Renamed/custom views are not overwritten.
+
+Plugin grouping covers all authorized matching roots before pagination, not just
+the currently loaded page. A root with multiple values appears in each matching
+colored group, with its subtasks beneath each occurrence. **Untagged** contains
+roots without a value. The footer reports unique tasks separately from pages of
+display occurrences; repeated rows still navigate, select, and act on the same
+task. Group collapse belongs to the saved workspace view, while subtask collapse
+applies to the canonical task.
+
+Changing a draft's grouping starts its groups expanded. Collapse choices made
+in that preview belong to the draft: **Discard** leaves the saved view unchanged,
+while **Save** and **Save as** retain the preview's choices. A copied view's
+collapse choices remain independent of its source.
+
+If the plugin is disabled, unavailable, or returns an incomplete classification,
+the saved view remains selected with its original grouping. Enable the plugin,
+use **Retry**, or choose another view. Recovery restores the grouping without
+rewriting your settings. This is separate from plugin Sort/Group choices in the
+main **List** view, which still apply only to its loaded page.
 
 Views already covered by the current homepage data appear immediately, without
 another sidebar request. Larger covered views also page through the data already
@@ -1143,7 +1277,7 @@ limits apply to each selected value, not to the combined selection.
 
 On desktop and tablet, drag a card up or down within its column to reorder it relative to the other cards in that step. You can also focus a card and press **Space** or **Enter** to pick it up, **Arrow Up**/**Arrow Down** to move it, **Space**/**Enter** again to drop it, or **Escape** to cancel. The new order is saved immediately and shown to other viewers of the same board.
 
-On phones, Kanban focuses one workflow and one step at a time. The board navigator always names both; open it to choose either level, or use the previous/next controls and horizontal swipe to move between steps. Choosing a workflow makes it the active workflow for board actions and task creation. Tap a card to open that task directly. Its **More options** menu opens as a touch-sized bottom surface; **Move to** changes the task's workflow or step. **Edit** can still rename a task after work starts, while its original prompt remains locked.
+On phones, Kanban focuses one workflow and one step at a time. The board navigator always names both; open it to choose either level, or use the previous/next controls and horizontal swipe to move between steps. Choosing a workflow makes it the active workflow for board actions and task creation. Tap a card to open that task directly. Its **More options** menu opens as a touch-sized bottom surface; **Move to** changes the task's step, workflow, or workspace. **Edit** can still rename a task after work starts, while its original prompt remains locked.
 
 ### Color several tasks
 
@@ -1237,6 +1371,8 @@ If you add a composer instruction when starting implementation, Kandev clears
 that draft only after acceptance and while its text and attachments still match.
 Edits made while implementation starts remain available when you return to that
 session. Starting from the Plan panel leaves an unsent composer draft intact.
+
+To attach evidence, open the paperclip in the plan comment and choose **Add files**. Wait for the upload to finish before saving. The files stay with the saved comment when you switch sessions. When you send or run the comment, the receiving agent gets a readable path for each file.
 
 Each plan comment supports up to 64 KiB of feedback and 256 KiB of selected
 text. A plan supports up to 100 pending comments and 1 MiB of combined feedback

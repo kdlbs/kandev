@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/offlinebudget"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
@@ -180,9 +182,10 @@ type ExecutorBackend interface {
 type RecoveryCandidateOutcome string
 
 const (
-	RecoveryOutcomeNoMatchingInstance RecoveryCandidateOutcome = "no_matching_instance"
-	RecoveryOutcomeEnumerationFailed  RecoveryCandidateOutcome = "enumeration_failed"
-	RecoveryOutcomeUnknown            RecoveryCandidateOutcome = "unknown"
+	RecoveryOutcomeNoMatchingInstance     RecoveryCandidateOutcome = "no_matching_instance"
+	RecoveryOutcomeRecordedResourceAbsent RecoveryCandidateOutcome = "recorded_resource_absent"
+	RecoveryOutcomeEnumerationFailed      RecoveryCandidateOutcome = "enumeration_failed"
+	RecoveryOutcomeUnknown                RecoveryCandidateOutcome = "unknown"
 )
 
 // DetailedRecoveryBackend is an optional extension for ExecutorBackend implementations
@@ -248,6 +251,7 @@ const (
 	MetadataKeyKubernetesKubeContext           = "kube_context"
 	MetadataKeyKubernetesConfigNamespace       = "namespace"
 	MetadataKeyKubernetesRequestTimeoutSeconds = "request_timeout_seconds"
+	MetadataKeyKubernetesTransport             = "transport"
 	MetadataKeyKubernetesProfilePlatform       = "platform"
 	MetadataKeyKubernetesProfileMainContainer  = "main_container"
 	MetadataKeyKubernetesPodTemplateYAML       = "pod_template_yaml"
@@ -265,6 +269,9 @@ const (
 	MetadataKeyKubernetesMainContainer         = "kubernetes_main_container"
 	MetadataKeyKubernetesPlatform              = "kubernetes_platform"
 	MetadataKeyKubernetesRuntimeWorkspaceMode  = "kubernetes_workspace_mode"
+	MetadataKeyKubernetesStorageLayout         = "kubernetes_storage_layout"
+	MetadataKeyKubernetesAgentStatePolicy      = "kubernetes_agent_state_policy"
+	MetadataKeyKubernetesAgentStateHome        = "kubernetes_agent_state_home"
 	MetadataKeyKubernetesPVCName               = "kubernetes_pvc_name"
 	MetadataKeyKubernetesPVCUID                = "kubernetes_pvc_uid"
 	MetadataKeyKubernetesPVCCreated            = "kubernetes_pvc_created"
@@ -354,6 +361,9 @@ const (
 	// task-supplied metadata can never enable it, because that would let a
 	// task arm a destructive remote operation its profile never approved.
 	MetadataKeySSHReclaimTaskDir = "ssh_reclaim_task_dir"
+	// MetadataKeyOfflineBudgetMinutes carries the profile's offline budget.
+	// It is an authoritative profile key: task-supplied metadata cannot set it.
+	MetadataKeyOfflineBudgetMinutes = offlinebudget.Key
 	// MetadataKeySSHLaunchReceipt carries the immutable launch proof a managed
 	// SSH controller self-reported during its authenticated handshake. It is
 	// the only durable evidence that survives session-directory loss, so it
@@ -397,7 +407,9 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeySSHIdentitySource:       true,
 	MetadataKeySSHIdentityFile:         true,
 	MetadataKeySSHShell:                true,
+	MetadataKeySSHRemotePlatform:       true,
 	MetadataKeySSHReclaimTaskDir:       true,
+	MetadataKeyOfflineBudgetMinutes:    true,
 	MetadataKeySSHLaunchReceipt:        true,
 
 	// Remote Docker adopted agentctl identity.
@@ -409,12 +421,16 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesKubeContext:            true,
 	MetadataKeyKubernetesConfigNamespace:        true,
 	MetadataKeyKubernetesRequestTimeoutSeconds:  true,
+	MetadataKeyKubernetesTransport:              true,
 	MetadataKeyKubernetesNamespace:              true,
 	MetadataKeyKubernetesPodName:                true,
 	MetadataKeyKubernetesPodUID:                 true,
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -522,12 +538,16 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesKubeContext:            true,
 	MetadataKeyKubernetesConfigNamespace:        true,
 	MetadataKeyKubernetesRequestTimeoutSeconds:  true,
+	MetadataKeyKubernetesTransport:              true,
 	MetadataKeyKubernetesNamespace:              true,
 	MetadataKeyKubernetesPodName:                true,
 	MetadataKeyKubernetesPodUID:                 true,
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -681,6 +701,8 @@ type RemoteInstanceRefresher interface {
 
 // ExecutorCreateRequest contains parameters for creating an agentctl instance.
 type ExecutorCreateRequest struct {
+	PreferACPV2 bool
+
 	InstanceID    string
 	CausingRunID  string
 	IsPassthrough bool
@@ -760,7 +782,10 @@ type ExecutorCreateRequest struct {
 	AuthPolicy *acpcompat.AuthPolicy
 	// LocalRuntimeEnv pins a validated host-local helper after environment merge.
 	LocalRuntimeEnv map[string]string
-	AgentConfig     agents.Agent // Agent type info needed by runtimes
+	// LaunchWrapper is the profile command prefix applied to the final agent
+	// command. It is part of the effective runtime selection.
+	LaunchWrapper launchwrapper.Spec
+	AgentConfig   agents.Agent // Agent type info needed by runtimes
 	// ManagedRuntimeVersion is the effective exact version resolved for this
 	// launch. Remote executors use it during preflight before agentctl receives
 	// the final command.
@@ -1018,6 +1043,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		promptTurnID:                     req.PromptTurnID,
 		AgentID:                          agentID,
 		AuthPolicy:                       req.AuthPolicy,
+		LocalRuntimeEnv:                  cloneStringMap(req.LocalRuntimeEnv),
 		ContainerID:                      ri.ContainerID,
 		ContainerIP:                      ri.ContainerIP,
 		WorkspacePath:                    workspacePath,
