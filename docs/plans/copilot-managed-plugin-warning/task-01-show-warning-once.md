@@ -214,3 +214,9 @@ Sequential.
 - The desktop check used a known read cursor and confirmed two idle warnings
   add no turn or unread marker. The phone check confirmed one row, wrapping,
   contrast, reload persistence, and a normal reply.
+- The CI follow-up brought in the recovery fixture update from `main` and
+  held workspace root-file reads until the explicit recovery response. The
+  fixture unit tests and all four desktop and phone recovery cases passed.
+- The mobile task MCP test waits for the Advanced button to reach its 44 px
+  touch target. That test and the mobile Copilot test each passed three runs
+  with Playwright retries disabled.
