@@ -14,7 +14,7 @@ func TestFormatKandevContext_PostMessageGuidanceOnlyWhenOffered(t *testing.T) {
 		IncludePostMessageTool:  true,
 	})
 	for _, expected := range []string{
-		"- post_message_kandev:",
+		"- post_message_kandev(content): Post Markdown",
 		"verbatim",
 		"may be summarized away",
 		"post anything longer first, wait for its result, then ask with no prose between",
@@ -58,6 +58,6 @@ func TestPostMessageGuidanceFitsTheOrdinaryPromptBudget(t *testing.T) {
 		IncludeCoordinatorTaskControls: true,
 		IncludePostMessageTool:         true,
 	})
-	assert.Contains(t, claude, "- post_message_kandev:")
+	assert.Contains(t, claude, "- post_message_kandev(content):")
 	assert.LessOrEqual(t, len(claude), len(ordinary))
 }

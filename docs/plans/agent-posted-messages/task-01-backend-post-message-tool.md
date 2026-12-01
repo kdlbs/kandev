@@ -189,6 +189,15 @@ python3 scripts/lint-spec-files.py --all
   - The design states that cancellation after writer admission cannot revoke
     the commit.
   - The mock scenario is documented in `SCENARIOS.md`.
+- Test-phase follow-up: in a live Claude run, the first post failed because
+  Claude had not loaded the tool schema and guessed the argument `message`.
+  Claude Code returned the schema and the retry succeeded. The Claude prompt
+  entry now reads `post_message_kandev(content)`; the section stays at the
+  default section's length. Pairing tests also cover a rejected post followed
+  by a valid one.
+- The Office template keeps its `ask_user_question_kandev` entry, which the
+  onboarding contract test reads as the CEO capability catalog. Only the
+  `post_message_kandev` line is injected ahead of it, and only when offered.
 - Open limitation: on runtimes without a durable journal the prompt can still
   name `post_message_kandev` while the tool is absent. The agent then falls
   back to the question's `context`.

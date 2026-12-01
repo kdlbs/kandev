@@ -232,8 +232,11 @@ first through `post_message_kandev`, keep short background in `context`, and
 never rely on prose before the call.
 
 `userQuestionSection` in `internal/sysprompt/sysprompt.go` gets a Claude
-variant with the same change and a one-line `post_message_kandev` entry. The
-variant is no longer than the default section, so the rendered prompt stays
+variant with the same change and a one-line `post_message_kandev(content)`
+entry. The entry names the required `content` argument because Claude Code
+loads MCP tool schemas lazily: before its first call the agent sees only the
+tool name and can guess another argument name. The Office entry names it as
+`Required: content.` The variant is no longer than the default section, so the rendered prompt stays
 within its recorded budget. The Office context lists `post_message_kandev`
 beside `ask_user_question_kandev` when the launch offers it, because Office
 agents use only listed tools. Other

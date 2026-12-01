@@ -232,8 +232,8 @@ const userQuestionSection = `- ask_user_question_kandev: Ask the user 1-4 relate
 // offer post_message_kandev, whose model API path can summarize prose written
 // just before a tool call. It must not be longer than userQuestionSection, so
 // the rendered prompt stays within its recorded budget.
-const postMessageQuestionSection = `- post_message_kandev: Post Markdown the user must read, verbatim; prose just before a tool call may be summarized away. Not for routine progress.
-- ask_user_question_kandev: Ask 1-4 related questions; wait for all answers. Keep context to about 100 words; post anything longer first, wait for its result, then ask with no prose between. Keep each question and its options self-contained. Hard user-input barrier: no more work, tool calls, or final response until answers or structured rejection. On validation error before question creation, correct and retry. If an accepted call returns incomplete (timeout, disconnect, pending), end the turn without inferring an answer.
+const postMessageQuestionSection = `- post_message_kandev(content): Post Markdown the user must read verbatim; prose just before a tool call may be summarized away. Not for routine progress.
+- ask_user_question_kandev: Ask 1-4 related questions; wait for all answers. Keep context to about 100 words; post anything longer first, wait for its result, then ask with no prose between. Keep each question and its options self-contained. Hard user-input barrier: no more work, tool calls or final response until answers or structured rejection. On validation error before question creation, fix and retry. If an accepted call returns incomplete (timeout, disconnect, pending), end the turn without guessing answers.
 `
 
 const parentQuestionSection = `- ask_parent_question_kandev: Ask the direct parent task one or more critical questions. Use this only when you cannot continue safely without a parent decision. The question is sent to the parent task, and this call MUST end your turn; do not use an operator-question tool.

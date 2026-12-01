@@ -40,7 +40,7 @@ func TestPostMessageGuidanceFollowsResolvedCapability(t *testing.T) {
 				prompt: "explain then ask", taskID: "task", sessionID: "session",
 			})
 			if tt.want {
-				assert.Contains(t, prompt, "- post_message_kandev:")
+				assert.Contains(t, prompt, "- post_message_kandev(content):")
 			} else {
 				assert.NotContains(t, prompt, "post_message_kandev")
 			}

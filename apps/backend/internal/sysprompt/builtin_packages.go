@@ -9,11 +9,10 @@ import (
 
 const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV charts and tables are supported. Get exact properties and examples through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`
 const richOutputInstruction = "For charts, previews, or metrics with data, call show_rich_output_kandev with its discovered schema."
-const officeQuestionSection = "- ask_user_question_kandev: Ask the user one or more clarifying questions in a single call. Required: questions (1-4 items, each with prompt and 2-6 labeled options). Optional: context.\n"
 
-// officePostMessageQuestionSection lists post_message_kandev for Office
-// sessions whose launch offers it.
-const officePostMessageQuestionSection = "- post_message_kandev: Post Markdown the user must read to this chat as an agent message, verbatim. Send the explanation a question depends on here, wait for its result, then call ask_user_question_kandev with no prose in between. Not for progress updates. Required: content.\n" + officeQuestionSection
+// officePostMessageTool lists post_message_kandev for Office sessions whose
+// launch offers it, ahead of the template's ask_user_question_kandev entry.
+const officePostMessageTool = "- post_message_kandev: Post Markdown the user must read to this chat as an agent message, verbatim. Send the explanation a question depends on here, wait for its result, then call ask_user_question_kandev with no prose in between. Not for progress updates. Required: content.\n"
 
 const walkthroughSection = "- show_walkthrough_kandev, get_walkthrough_kandev, delete_walkthrough_kandev."
 
@@ -82,13 +81,13 @@ func FormatOfficeContextWithPackages(taskID, sessionID string, requiresSignal, i
 	if requiresSignal {
 		instruction = officeStepCompleteInstruction
 	}
-	questionSection := officeQuestionSection
+	postMessageTool := ""
 	if includePostMessage {
-		questionSection = officePostMessageQuestionSection
+		postMessageTool = officePostMessageTool
 	}
 	return resolveBuiltinPrompt("office-context", map[string]string{
 		"task_id": taskID, "session_id": sessionID, "step_complete_instruction": instruction,
-		"office_question_section": questionSection,
+		"office_post_message_tool": postMessageTool,
 	}, manifest)
 }
 
