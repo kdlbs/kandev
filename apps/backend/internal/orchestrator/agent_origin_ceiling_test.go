@@ -63,6 +63,9 @@ func TestLaunchSession_AgentOriginStartOverCeilingIsDeferred(t *testing.T) {
 	record := deferredLaunchOf(t, svc, taskID)
 	require.NotNil(t, record, "the refused launch must be kept for replay")
 	require.Equal(t, true, record[models.CeilingDeferredKey])
+	payload, ok := record[models.CeilingLaunchPayloadKey].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, string(launchOriginAutomatic), payload["origin"], "the start replay must retain its automatic admission class")
 }
 
 // The same holds for an agent-requested start of a prepared session, and the
