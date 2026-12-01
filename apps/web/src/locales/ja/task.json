@@ -3238,6 +3238,7 @@
   "copilotInterruptionClarification": "保留中の質問は中断されました。この会話を続けられます。",
   "copilotInterruptionTool": "ツール呼び出しが中断されました。再試行する前に、その影響を確認してください。",
   "copilotInterruptionDetails": "詳細",
+  "copilotManagedPluginsWarning": "Copilot は組織のプラグインを更新できませんでした。現在の設定のまま続行します。",
   "copilotInterruptionHideDetails": "詳細を閉じる",
   "contextCompactionActive": "コンテキストを圧縮中",
   "contextCompactionUnconfirmed": "圧縮状態は未確認です",

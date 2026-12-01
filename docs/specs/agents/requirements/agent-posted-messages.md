@@ -117,11 +117,11 @@ arrives with its context.
 #### Acceptance criteria
 
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-002.1:** The `ask_user_question_kandev`
-  tool description, its `context` and `context_paragraphs` argument
-  descriptions, and the task system prompt shall direct agents to send longer
-  pre-question material through `post_message_kandev` and short background
-  through `context` or `context_paragraphs`. They shall not tell agents to put
-  that material in prose before the call. This guidance shall be included by
+  tool description and the task system prompt shall direct agents to send
+  longer pre-question material through `post_message_kandev` and to keep short
+  background in the question's context. They shall not tell agents to put that
+  material in prose before the call. The `context` and `context_paragraphs`
+  argument descriptions carry no placement guidance for any agent. This guidance shall be included by
   default, with no opt-in, in every session that offers `post_message_kandev`.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-002.4:** Sessions that do not offer
   `post_message_kandev` shall receive no reference to it in tool descriptions

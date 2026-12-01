@@ -7,7 +7,7 @@ import (
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
-const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV charts and tables are supported. Get exact properties and examples through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`
+const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV charts and tables are supported. Get exact properties through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`
 const richOutputInstruction = "For charts, previews, or metrics with data, call show_rich_output_kandev with its discovered schema."
 
 // officePostMessageTool lists post_message_kandev for Office sessions whose

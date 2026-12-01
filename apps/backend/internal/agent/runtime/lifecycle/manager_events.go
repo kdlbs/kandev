@@ -1560,6 +1560,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	if m.handleCodexMCPStartupWarningEvent(execution, &event, attemptID) {
 		return
 	}
+	if m.handleCopilotManagedPluginsWarningEvent(execution, event, attemptID) {
+		return
+	}
 	if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 		if event.TurnID == "" && event.PromptGeneration != 0 {
 			event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
@@ -1645,6 +1648,37 @@ func (m *Manager) handleCodexMCPStartupWarningEvent(
 	event.ToolStatusMissing = false
 	event.ToolCallContents = nil
 	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, *event, attemptID)
+	return true
+}
+
+// handleCopilotManagedPluginsWarningEvent routes the verified Copilot
+// managed-plugin refresh warning outside turn, activity, and assistant message
+// handling. The durable projection already committed the session timestamp;
+// this only publishes the event so the backend can announce the first value.
+func (m *Manager) handleCopilotManagedPluginsWarningEvent(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+	attemptID string,
+) bool {
+	if event.Type != streams.EventTypeCopilotManagedPluginsWarning {
+		return false
+	}
+	event.PromptGeneration = 0
+	event.TurnID = ""
+	event.DeliverySubmissionID = ""
+	event.ProtocolMessageID = ""
+	event.Text = ""
+	event.Role = ""
+	event.CanonicalMessageID = ""
+	event.CanonicalMessageBaseID = ""
+	event.CanonicalMessageAppend = false
+	event.CanonicalProjection = false
+	event.ToolName = ""
+	event.ToolTitle = ""
+	event.ToolStatus = ""
+	event.ToolStatusMissing = false
+	event.ToolCallContents = nil
+	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
 	return true
 }
 

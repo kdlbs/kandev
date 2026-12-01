@@ -211,8 +211,7 @@ func (c *Coordinator) claimTerminalInterval(terminal Terminal, client Checkpoint
 		return changeSet, terminal, done, err
 	}
 	if !sameTurnChangeTerminalOwner(changeSet, terminal.Admission) {
-		terminal = terminalWithAcceptedOwner(terminal, changeSet)
-		return nil, terminal, true, c.finalizeUnavailable(context.Background(), changeSet, terminal, models.TurnChangeReasonCheckoutUnavailable, client)
+		return nil, terminal, true, repoerrors.ErrTurnChangeRelationship
 	}
 	claimed, latest, done, err := c.claimTerminalCapture(changeSet, terminal, client)
 	if err != nil || done {
@@ -255,17 +254,6 @@ func (c *Coordinator) loadTerminalTurnChangeSet(terminal Terminal, changeSetID s
 	return changeSet, terminal, false, nil
 }
 
-func terminalWithAcceptedOwner(terminal Terminal, changeSet *models.TurnChangeSet) Terminal {
-	terminal.Admission = Admission{
-		TaskID: changeSet.TaskID, SessionID: changeSet.TaskSessionID,
-		TaskEnvironmentID: changeSet.TaskEnvironmentID, TurnID: changeSet.TurnID,
-		ExecutionID: changeSet.RuntimeExecutionID, StartupAttemptID: changeSet.StartupAttemptID,
-		PromptGeneration: uint64(changeSet.PromptGeneration),
-	}
-	terminal.Outcome = "boundary_lost"
-	return terminal
-}
-
 func (c *Coordinator) claimTerminalCapture(
 	changeSet *models.TurnChangeSet,
 	terminal Terminal,
@@ -302,8 +290,11 @@ func (c *Coordinator) resolveExistingTerminalClaim(
 		return false, latest, true, nil
 	}
 	if !terminalChangeClaimMatches(latest, claim) {
-		err := c.finalizeUnavailable(context.Background(), latest, terminal, models.TurnChangeReasonCheckoutUnavailable, client)
-		return false, latest, true, err
+		if latest.TerminalCaptureStartedAt == nil && sameTurnChangeTerminalOwner(latest, terminal.Admission) {
+			err := c.finalizeUnavailable(context.Background(), latest, terminal, models.TurnChangeReasonCheckoutUnavailable, client)
+			return false, latest, true, err
+		}
+		return false, latest, true, repoerrors.ErrTurnChangeRelationship
 	}
 	return true, latest, false, nil
 }
@@ -326,6 +317,9 @@ func (c *Coordinator) reloadTerminalCapture(terminal Terminal, changeSetID strin
 	if changeSet.ID != changeSetID || changeSet.TerminalCaptureStartedAt == nil {
 		return nil, errors.New("claimed terminal turn change set has no durable capture timestamp")
 	}
+	if !sameTurnChangeTerminalOwner(changeSet, terminal.Admission) {
+		return nil, repoerrors.ErrTurnChangeRelationship
+	}
 	return changeSet, nil
 }
 
@@ -345,6 +339,9 @@ func (c *Coordinator) loadTerminalRepositoryRows(
 		c.logger.Warn("failed to reconcile turn-change overlap intervals",
 			zap.String("change_set_id", changeSet.ID), zap.Error(overlapErr))
 	} else if latest, readErr := c.readTerminalTurnChangeSet(terminal); readErr == nil {
+		if !terminalChangeSetMatchesTerminalClaim(latest, terminal) {
+			return nil, repoerrors.ErrTurnChangeRelationship
+		}
 		changeSet.OverlapIntervals = latest.OverlapIntervals
 		changeSet.Revision = latest.Revision
 	}
@@ -691,6 +688,9 @@ func (c *Coordinator) persistTerminalFinalization(
 	latest, readErr := c.repository.GetTurnChangeSet(latestCtx, terminal.TaskID, terminal.SessionID, changeSet.ID)
 	latestCancel()
 	if readErr == nil && latest.TerminalAt == nil && latest.Revision != changeSet.Revision {
+		if !terminalChangeSetMatchesTerminalClaim(latest, terminal) {
+			return repoerrors.ErrTurnChangeRelationship
+		}
 		retryCtx, retryCancel := turnChangePersistenceContext()
 		retried, retryErr := c.repository.FinalizeTurnChangeSet(retryCtx, latest.ID, latest.Revision, finalization)
 		retryCancel()
@@ -702,10 +702,22 @@ func (c *Coordinator) persistTerminalFinalization(
 		return nil
 	}
 	if readErr == nil {
+		if !terminalChangeSetMatchesTerminalClaim(latest, terminal) {
+			return repoerrors.ErrTurnChangeRelationship
+		}
 		if settleErr := c.finalizeUnavailable(context.Background(), latest, terminal, models.TurnChangeReasonContentUnavailable, client); settleErr != nil {
 			return errors.Join(err, settleErr)
 		}
 		return nil
 	}
 	return fmt.Errorf("finalize turn change set: %w", errors.Join(err, readErr))
+}
+
+func terminalChangeSetMatchesTerminalClaim(changeSet *models.TurnChangeSet, terminal Terminal) bool {
+	return sameTurnChangeTerminalOwner(changeSet, terminal.Admission) &&
+		changeSet.TerminalCaptureStartedAt != nil &&
+		terminalChangeClaimMatches(changeSet, models.TurnChangeSetTerminalClaim{
+			ExecutionID: terminal.ExecutionID, StartupAttemptID: terminal.StartupAttemptID,
+			PromptGeneration: int64(terminal.PromptGeneration), TaskEnvironmentID: terminal.TaskEnvironmentID,
+		})
 }

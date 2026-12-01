@@ -37,6 +37,14 @@ Other lookup and readiness failures keep their existing 503 and retry behavior.
 Authentication and environment access checks still precede this path. No
 persistence schema, environment identity, or recovery-block policy changes.
 
+For a managed ordinary terminal, the gateway reads its persisted task owner
+before selecting an execution. Lifecycle validates access to that task and
+environment, and selects a session of that task bound to the requested
+environment. It prefers a matching primary session when one exists. It checks
+the binding before restoring or creating that session's own workspace
+execution and checks the selection again afterwards. Reading the owner does
+not consume a one-shot shell command. Unmanaged terminal routing is unchanged.
+
 ## Browser state
 
 `ws-reconnect` stops only on the exact missing-environment close code/reason or

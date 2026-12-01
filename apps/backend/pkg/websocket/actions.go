@@ -295,6 +295,7 @@ const (
 	ActionSessionModelSelectionWarning  = "session.model_selection_warning"
 	ActionSessionLaunchWarning          = "session.launch.warning"
 	ActionSessionMCPStatusUpdated       = "session.mcp_status_updated"
+	ActionSessionCopilotManagedPlugins  = "session.copilot_managed_plugins_warning"
 	ActionSessionInfoUpdated            = "session.info_updated"
 	ActionSessionPromptSuggestion       = "session.prompt_suggestion"
 	ActionSessionSetMode                = "session.set_mode"

@@ -198,6 +198,10 @@ python3 scripts/lint-spec-files.py --all
 - The Office template keeps its `ask_user_question_kandev` entry, which the
   onboarding contract test reads as the CEO capability catalog. Only the
   `post_message_kandev` line is injected ahead of it, and only when offered.
+- Merging `main` after #5609 (compact tool discovery): the default question
+  description and both context argument descriptions now match `main`. Only
+  the description's placement sentence differs for sessions that offer
+  `post_message_kandev`.
 - Open limitation: on runtimes without a durable journal the prompt can still
   name `post_message_kandev` while the tool is absent. The agent then falls
   back to the question's `context`.

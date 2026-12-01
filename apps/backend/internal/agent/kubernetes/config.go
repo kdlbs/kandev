@@ -129,6 +129,27 @@ const (
 	WorkspaceModeExistingClaim WorkspaceMode = "existing_claim"
 )
 
+// StorageLayout identifies the durable storage geometry of a managed claim.
+// The zero value is the legacy layout where the claim root mounts at
+// /workspace. split-v1 mounts an isolated workspace subdirectory and a private
+// state subdirectory from the same claim.
+type StorageLayout string
+
+const (
+	StorageLayoutLegacy  StorageLayout = ""
+	StorageLayoutSplitV1 StorageLayout = "split-v1"
+)
+
+func ParseStorageLayout(value string) (StorageLayout, error) {
+	layout := StorageLayout(strings.TrimSpace(value))
+	switch layout {
+	case StorageLayoutLegacy, StorageLayoutSplitV1:
+		return layout, nil
+	default:
+		return StorageLayoutLegacy, fieldError("kubernetes_storage_layout", "must be empty or split-v1")
+	}
+}
+
 type WorkspaceConfig struct {
 	Mode         WorkspaceMode `json:"mode"`
 	Size         string        `json:"size,omitempty"`

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,9 @@ const (
 	taskWorkspaceModeInheritParent = "inherit_parent"
 	taskWorkspaceModeSharedGroup   = "shared_group"
 )
+
+var errNoCascadeWorkspaceChangedDuringRestore = errors.New("task workspace changed during compensation")
+var errNoCascadeParentChangedDuringRestore = errors.New("task parent changed during compensation")
 
 type taskScanColumn struct {
 	name       string
@@ -4354,28 +4358,78 @@ func (r *Repository) ReparentDirectChildren(ctx context.Context, oldParentID, ne
 func (r *Repository) ReparentDirectChildrenInWorkspace(
 	ctx context.Context, oldParentID, newParentID, workspaceID string,
 ) error {
+	_, err := r.reparentDirectChildrenInWorkspaceReturningIDs(ctx, oldParentID, newParentID, workspaceID, nil, false)
+	return err
+}
+
+// ReparentDirectChildrenInWorkspaceReturningIDs changes only the listed child
+// rows and returns the IDs changed by this operation.
+func (r *Repository) ReparentDirectChildrenInWorkspaceReturningIDs(
+	ctx context.Context, oldParentID, newParentID, workspaceID string, childIDs []string,
+) ([]string, error) {
+	return r.reparentDirectChildrenInWorkspaceReturningIDs(ctx, oldParentID, newParentID, workspaceID, childIDs, true)
+}
+
+func (r *Repository) reparentDirectChildrenInWorkspaceReturningIDs(
+	ctx context.Context,
+	oldParentID, newParentID, workspaceID string,
+	childIDs []string,
+	restrictToChildIDs bool,
+) ([]string, error) {
 	if oldParentID == "" {
-		return nil
+		return nil, nil
+	}
+	if restrictToChildIDs && len(childIDs) == 0 {
+		return nil, nil
 	}
 	if workspaceID == "" {
-		return errors.New("workspace id is required")
+		return nil, errors.New("workspace id is required")
 	}
 	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{oldParentID, newParentID}); err != nil {
-		return err
+		return nil, err
 	}
-	_, err = tx.ExecContext(ctx, r.db.Rebind(`
+	query := `
 		UPDATE tasks SET parent_id = ?, updated_at = ?
 		WHERE parent_id = ? AND workspace_id = ?
-	`), newParentID, time.Now().UTC(), oldParentID, workspaceID)
-	if err != nil {
-		return err
+	`
+	args := []interface{}{newParentID, time.Now().UTC(), oldParentID, workspaceID}
+	if restrictToChildIDs {
+		query += ` AND id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(childIDs)), ",") + `)`
+		for _, childID := range childIDs {
+			args = append(args, childID)
+		}
 	}
-	return tx.Commit()
+	query += ` RETURNING id`
+	rows, err := tx.QueryContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return nil, err
+	}
+	var reparentedIDs []string
+	for rows.Next() {
+		var childID string
+		if err := rows.Scan(&childID); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		reparentedIDs = append(reparentedIDs, childID)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	sort.Strings(reparentedIDs)
+	return reparentedIDs, nil
 }
 
 // ListSiblings returns non-archived, non-ephemeral sibling tasks. A task
@@ -4697,24 +4751,105 @@ func (r *Repository) RestoreTaskParentIfUnchanged(
 	taskID, expectedParentID, restoredParentID string,
 	restoredWorkspaceMode string,
 ) error {
+	return r.restoreTaskParentAndMetadataIfUnchanged(
+		ctx, taskID, expectedParentID, restoredParentID,
+		func(metadata map[string]interface{}) error {
+			if restoredWorkspaceMode != taskWorkspaceModeInheritParent {
+				return nil
+			}
+			if workspace, ok := metadata["workspace"].(map[string]interface{}); ok &&
+				workspace["mode"] == taskWorkspaceModeSharedGroup {
+				workspace["mode"] = restoredWorkspaceMode
+			}
+			return nil
+		},
+	)
+}
+
+// RestoreNoCascadeChildIfUnchanged compensates only the parent and workspace
+// fields changed by non-cascade deletion. It leaves concurrent edits intact.
+func (r *Repository) RestoreNoCascadeChildIfUnchanged(
+	ctx context.Context,
+	expected, restored *models.Task,
+	restoreWorkspace bool,
+) error {
+	if expected == nil || restored == nil || expected.ID == "" || expected.ID != restored.ID {
+		return errors.New("invalid child snapshot for compensation")
+	}
+	var compensationErrs []error
+	err := r.restoreTaskParentAndMetadata(
+		ctx, expected.ID, []string{expected.ParentID, restored.ParentID},
+		func(currentParentID string, metadata map[string]interface{}) (string, error) {
+			nextParentID := currentParentID
+			if currentParentID == expected.ParentID {
+				nextParentID = restored.ParentID
+			} else {
+				compensationErrs = append(compensationErrs, fmt.Errorf("task %s: %w", expected.ID, errNoCascadeParentChangedDuringRestore))
+			}
+			if !restoreWorkspace {
+				return nextParentID, nil
+			}
+			if err := restoreNoCascadeWorkspaceFields(metadata, expected.Metadata, restored.Metadata); err != nil {
+				if errors.Is(err, errNoCascadeWorkspaceChangedDuringRestore) {
+					compensationErrs = append(compensationErrs, fmt.Errorf("task %s: %w", expected.ID, err))
+				} else {
+					return currentParentID, err
+				}
+			}
+			return nextParentID, nil
+		},
+	)
+	return errors.Join(err, errors.Join(compensationErrs...))
+}
+
+func (r *Repository) restoreTaskParentAndMetadataIfUnchanged(
+	ctx context.Context,
+	taskID, expectedParentID, restoredParentID string,
+	restoreMetadata func(map[string]interface{}) error,
+) error {
+	return r.restoreTaskParentAndMetadata(
+		ctx, taskID, []string{expectedParentID, restoredParentID},
+		func(currentParentID string, metadata map[string]interface{}) (string, error) {
+			if currentParentID != expectedParentID {
+				return currentParentID, fmt.Errorf("task %s parent changed during compensation", taskID)
+			}
+			if err := restoreMetadata(metadata); err != nil {
+				return currentParentID, err
+			}
+			return restoredParentID, nil
+		},
+	)
+}
+
+func (r *Repository) restoreTaskParentAndMetadata(
+	ctx context.Context,
+	taskID string,
+	parentIDs []string,
+	restore func(string, map[string]interface{}) (string, error),
+) error {
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{taskID, restoredParentID}); err != nil {
+	if err := r.lockTaskHierarchy(ctx, tx, nil, append([]string{taskID}, parentIDs...)); err != nil {
 		return err
 	}
+	if err := r.restoreTaskParentAndMetadataInTx(ctx, tx, taskID, restore); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+func (r *Repository) restoreTaskParentAndMetadataInTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	taskID string,
+	restore func(string, map[string]interface{}) (string, error),
+) error {
 	reader := taskHierarchyReader{r, tx.Tx}
 	current, err := reader.GetTask(ctx, taskID)
 	if err != nil {
-		return err
-	}
-	if current.ParentID != expectedParentID {
-		return fmt.Errorf("task %s parent changed during compensation", taskID)
-	}
-	if err := hierarchy.ValidateParent(ctx, reader, current, restoredParentID); err != nil {
 		return err
 	}
 	query := `SELECT parent_id, metadata FROM tasks WHERE id = ?`
@@ -4726,21 +4861,30 @@ func (r *Repository) RestoreTaskParentIfUnchanged(
 	if err := tx.QueryRowxContext(ctx, r.db.Rebind(query), taskID).Scan(&currentParent, &metadataJSON); err != nil {
 		return err
 	}
-	if currentParent.String != expectedParentID {
-		return fmt.Errorf("task %s parent changed during compensation", taskID)
-	}
-
 	metadata := map[string]interface{}{}
 	if len(metadataJSON) > 0 {
 		if err := json.Unmarshal(metadataJSON, &metadata); err != nil {
 			return fmt.Errorf("decode task %s metadata during compensation: %w", taskID, err)
 		}
 	}
-	if restoredWorkspaceMode == taskWorkspaceModeInheritParent {
-		if workspace, ok := metadata["workspace"].(map[string]interface{}); ok &&
-			workspace["mode"] == taskWorkspaceModeSharedGroup {
-			workspace["mode"] = restoredWorkspaceMode
+	originalMetadata := map[string]interface{}{}
+	if len(metadataJSON) > 0 {
+		if err := json.Unmarshal(metadataJSON, &originalMetadata); err != nil {
+			return fmt.Errorf("decode task %s metadata before compensation: %w", taskID, err)
 		}
+	}
+	nextParentID, err := restore(currentParent.String, metadata)
+	if err != nil {
+		return err
+	}
+	if currentParent.String != nextParentID {
+		current.ParentID = currentParent.String
+		if err := hierarchy.ValidateParent(ctx, reader, current, nextParentID); err != nil {
+			return err
+		}
+	}
+	if currentParent.String == nextParentID && reflect.DeepEqual(metadata, originalMetadata) {
+		return nil
 	}
 	metadataJSON, err = json.Marshal(metadata)
 	if err != nil {
@@ -4748,11 +4892,56 @@ func (r *Repository) RestoreTaskParentIfUnchanged(
 	}
 	_, err = tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET parent_id = ?, metadata = ?, updated_at = ? WHERE id = ?
-	`), restoredParentID, string(metadataJSON), r.nowUTC(), taskID)
+	`), nextParentID, string(metadataJSON), r.nowUTC(), taskID)
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
+}
+
+func restoreNoCascadeWorkspaceFields(
+	metadata, expectedMetadata, restoredMetadata map[string]interface{},
+) error {
+	expectedWorkspace, _ := expectedMetadata["workspace"].(map[string]interface{})
+	restoredWorkspace, _ := restoredMetadata["workspace"].(map[string]interface{})
+	currentWorkspace, ok := metadata["workspace"].(map[string]interface{})
+	if _, exists := metadata["workspace"]; exists && !ok {
+		return errNoCascadeWorkspaceChangedDuringRestore
+	}
+	if !ok {
+		currentWorkspace = make(map[string]interface{})
+	}
+	keys := []string{
+		models.WorkspaceModeKey,
+		models.WorkspaceOrphanedKey,
+		models.WorkspaceOrphanedReasonKey,
+		models.WorkspaceOrphanedParentIDKey,
+		models.WorkspaceOrphanedAtKey,
+	}
+	changedDuringDelete := false
+	for _, key := range keys {
+		currentValue, currentHasKey := currentWorkspace[key]
+		expectedValue, expectedHasKey := expectedWorkspace[key]
+		if currentHasKey != expectedHasKey ||
+			(currentHasKey && !reflect.DeepEqual(currentValue, expectedValue)) {
+			changedDuringDelete = true
+			continue
+		}
+		if value, exists := restoredWorkspace[key]; exists {
+			if !currentHasKey || !reflect.DeepEqual(currentValue, value) {
+				currentWorkspace[key] = value
+			}
+		} else if currentHasKey {
+			delete(currentWorkspace, key)
+		}
+	}
+	if _, exists := metadata["workspace"]; exists || len(currentWorkspace) > 0 {
+		metadata["workspace"] = currentWorkspace
+	}
+	if changedDuringDelete {
+		return errNoCascadeWorkspaceChangedDuringRestore
+	}
+	return nil
 }
 
 // queryAllTasks fetches all tasks (no search) for a workspace with pagination.
@@ -6000,7 +6189,8 @@ func (r *Repository) tryUpdateTaskStateIfSessionState(
 	if err != nil {
 		return "", false, false, err
 	}
-	if oldState == v1.TaskStateCompleted && state == v1.TaskStateInProgress {
+	if oldState == v1.TaskStateCompleted &&
+		(state == v1.TaskStateInProgress || state == v1.TaskStateFailed) {
 		return oldState, false, false, nil
 	}
 	if archivedAt.Valid || currentSessionState != expectedSessionState ||

@@ -1661,6 +1661,12 @@ func (w *orchestratorWrapper) TaskSessionCanvasGuidanceEnabled(ctx context.Conte
 	return w.svc.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
 }
 
+// WorktreeAdoptionGuidance forwards the executor capability that controls the
+// worktree adoption section in a first-turn prompt.
+func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.WorktreeAdoptionGuidance(ctx, taskID, sessionID)
+}
+
 // ForegroundActivity forwards to the orchestrator service (ADR-0049).
 func (w *orchestratorWrapper) ForegroundActivity(sessionID string) v1.ForegroundActivity {
 	return w.svc.ForegroundActivity(sessionID)

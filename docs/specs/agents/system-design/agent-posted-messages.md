@@ -225,11 +225,12 @@ the package needs a separate decision before implementation.
 > ask_user_question_kandev next with no prose in between. Do not use it for
 > routine progress or status updates.
 
-`ask_user_question_kandev` description and its `context` and
-`context_paragraphs` argument descriptions replace "Put full reports, logs, and
-repeated conversation outside this call, before it" with: send longer material
-first through `post_message_kandev`, keep short background in `context`, and
-never rely on prose before the call.
+The `ask_user_question_kandev` description replaces "Put full reports, logs,
+and repeated conversation outside this call, before it" with: post anything
+longer through `post_message_kandev` first, wait for its result, then call the
+question tool with no prose in between. The `context` and `context_paragraphs`
+argument descriptions stay the same for every agent, to keep tool discovery
+small.
 
 `userQuestionSection` in `internal/sysprompt/sysprompt.go` gets a Claude
 variant with the same change and a one-line `post_message_kandev(content)`

@@ -36,36 +36,18 @@ func WithPostedMessagePublisher(publisher PostedMessagePublisher) ServerOption {
 	}
 }
 
-// questionToolCopy holds the ask_user_question_kandev description and the
-// descriptions of its shared-context arguments.
-type questionToolCopy struct {
-	description string
-	context     string
-	paragraphs  string
-}
-
 const (
-	questionToolLead       = `Ask the user 1-4 related questions; wait for all answers. Each needs a prompt and 2-6 labeled, described options. Use a stable id when response keys matter. Set allow_custom_text=false to require an offered option. Ask only when input is needed. Keep context to 1-3 short sentences or brief bullets, about 100 words or fewer. `
-	questionToolTail       = `Returns answers by question ID with selected_option and selected_label for matches. Rejections include rejected=true and may include reject_reason.`
-	questionContextLead    = "Optional single block of shared background. Aim for 1-3 short sentences or brief bullets (about 100 words or fewer). "
-	questionParagraphsLead = "Optional shared background split into paragraphs. Aim for 1-3 short sentences or brief bullets (about 100 words or fewer). "
-	questionContextTail    = "Preserved verbatim; use context_paragraphs for multiple paragraphs."
-	questionParagraphsTail = "Preferred for multiline context; when non-empty, overrides context and is joined with blank lines."
-	legacyContextPlacement = "Put full reports, logs, and repeated conversation outside the tool call, before it. "
-	postedContextPlacement = "Send longer material first with post_message_kandev, not as prose before this call. "
+	questionToolLead = `Ask 1-4 related questions when user input is needed. Wait for all answers or rejection. Keep context to 1-3 short sentences or brief bullets, about 100 words or fewer. `
+	questionToolTail = `Keep questions and options self-contained. Answers use question IDs with selected_option and selected_label for matches. Rejections include rejected=true and may include reject_reason.`
+
+	defaultQuestionToolDescription = questionToolLead +
+		`Put full reports, logs, and repeated conversation outside this call, before it. ` + questionToolTail
+	// postedMessageQuestionToolDescription routes longer material through
+	// post_message_kandev, because prose just before this call may not reach
+	// the user.
+	postedMessageQuestionToolDescription = questionToolLead +
+		`Post anything longer the user must read with post_message_kandev first, wait for its result, then call this tool with no prose in between. ` + questionToolTail
 )
-
-var defaultQuestionToolCopy = questionToolCopy{
-	description: questionToolLead + `Put full reports, logs, and repeated conversation outside this call, before it; keep questions and options self-contained. ` + questionToolTail,
-	context:     questionContextLead + legacyContextPlacement + questionContextTail,
-	paragraphs:  questionParagraphsLead + legacyContextPlacement + questionParagraphsTail,
-}
-
-var postedMessageQuestionToolCopy = questionToolCopy{
-	description: questionToolLead + `Send anything longer that the user must read first with post_message_kandev and wait for its result, then call this tool with no prose in between; prose written just before this call may not reach the user. Keep questions and options self-contained. ` + questionToolTail,
-	context:     questionContextLead + postedContextPlacement + questionContextTail,
-	paragraphs:  questionParagraphsLead + postedContextPlacement + questionParagraphsTail,
-}
 
 const postMessageToolDescription = `Post Markdown to this session's chat as an agent message, verbatim. Use it only for text the user must read, such as the explanation behind a question. When a question follows, wait for this call's result, then call ask_user_question_kandev next with no prose in between. Do not use it for routine progress or status updates.`
 
@@ -75,11 +57,11 @@ func (s *Server) postMessageEnabled() bool {
 		s.profile.HasCapability(mcpprofile.CapabilityPostMessage)
 }
 
-func (s *Server) questionToolCopy() questionToolCopy {
+func (s *Server) questionToolDescription() string {
 	if s.postMessageEnabled() {
-		return postedMessageQuestionToolCopy
+		return postedMessageQuestionToolDescription
 	}
-	return defaultQuestionToolCopy
+	return defaultQuestionToolDescription
 }
 
 func (s *Server) registerPostMessageTool() {
