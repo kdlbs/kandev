@@ -12,6 +12,7 @@ For internal migration status, architecture boundaries, and cleanup priorities, 
 - Agent reliability and compatibility - improve integration stability, recovery, and protocol support
 - Mobile UI - polish task orchestration and review on phones
 - Plugin ecosystem - expand plugin APIs and the marketplace
+- Kubernetes executor - improve runtime support and reliability
 - Authentication - develop the experimental access controls for shared deployments
 - Internationalization (i18n) - improve UI localization and supported locales
 - Office mode - develop agent teams, routines, scheduling, and cost tracking; the feature remains behind a flag
@@ -25,6 +26,7 @@ For internal migration status, architecture boundaries, and cleanup priorities, 
 ## Done
 
 - Remote SSH runtime - run agents on remote servers, including Windows hosts
+- Kubernetes executor - run agent workloads in a Kubernetes cluster
 - Plugin system - install extensions and use plugin APIs, including file viewers and chat bridges
 - Mobile foundation - install Kandev as a PWA and receive web push notifications
 - Workflow automation - automate task workflows and follow up on GitHub pull request activity
