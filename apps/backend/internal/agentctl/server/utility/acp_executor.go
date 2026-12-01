@@ -24,6 +24,7 @@ import (
 	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/sessionmodel"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -75,7 +76,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 		return &PromptResponse{Success: false, Error: "work_dir is required for ACP inference"}, nil
 	}
 	model, modelConfigOptions, _ := acpcompat.MigrateCursorModel(req.AgentID, req.Model, nil)
-	resolvedCmd, cmdErr := resolveSpawnCommandContext(ctx, cfg)
+	resolvedCmd, cmdErr := resolveSpawnCommandContext(ctx, req.AgentID, cfg)
 	if cmdErr != "" {
 		return &PromptResponse{Success: false, Error: cmdErr}, nil
 	}
@@ -94,7 +95,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 	if envErr != nil {
 		return &PromptResponse{Success: false, Error: envErr.Error()}, nil
 	}
-	args, prepareErr := prepareACPLaunch(cfg, resolvedCmd, args, env)
+	args, prepareErr := prepareACPLaunch(cfg, req.AgentID, resolvedCmd, args, env)
 	if prepareErr != nil {
 		return &PromptResponse{Success: false, Error: prepareErr.Error()}, nil
 	}
@@ -191,7 +192,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	var responseText strings.Builder
 	var mu sync.Mutex
 
-	updateHandler := func(n acp.SessionNotification) {
+	updateHandler := func(n acp.SessionNotification, _ int) {
 		updates.handle(n)
 		if n.Update.AgentMessageChunk != nil && n.Update.AgentMessageChunk.Content.Text != nil {
 			chunk := sanitizeInferenceChunk(n.Update.AgentMessageChunk.Content.Text.Text)
@@ -223,6 +224,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-inference"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Initialize ACP handshake
@@ -234,7 +236,7 @@ func (e *ACPInferenceExecutor) executeACPSession(
 	initResp, err := conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
 		ClientCapabilities: clientCapabilitiesForInference(agentID, gatewayAuth),
-		ClientInfo:         inferenceClientInfo(agentID, "kandev-inference"),
+		ClientInfo:         inferenceClientInfo(agentID, "kandev-inference", authPolicy),
 	})
 	if err != nil {
 		return "", describeACPFailure(ctx, "initialize", err)
@@ -544,7 +546,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 	if workDir == "" {
 		return &ProbeResponse{Success: false, Error: "work_dir is required for ACP probe"}, nil
 	}
-	resolvedCmd, cmdErr := resolveSpawnCommandContext(ctx, cfg)
+	resolvedCmd, cmdErr := resolveSpawnCommandContext(ctx, req.AgentID, cfg)
 	if cmdErr != "" {
 		return &ProbeResponse{Success: false, Error: cmdErr}, nil
 	}
@@ -614,7 +616,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 			return &ProbeResponse{Success: false, Error: "private managed runtime command validation failed"}, nil
 		}
 	}
-	args, prepareErr := prepareACPLaunch(cfg, resolvedCmd, args, env)
+	args, prepareErr := prepareACPLaunch(cfg, req.AgentID, resolvedCmd, args, env)
 	if prepareErr != nil {
 		return &ProbeResponse{Success: false, Error: prepareErr.Error(), FailureCode: ProbeFailureUnsupportedContext}, nil
 	}
@@ -819,7 +821,7 @@ func probeOpenCodeModels(
 		cfg = configs[0]
 	}
 	env := sanitizeEnvForAgent(cfg)
-	argv, err := prepareACPLaunch(cfg, resolvedCmd, append([]string{resolvedCmd}, args...), env)
+	argv, err := prepareACPLaunch(cfg, "", resolvedCmd, append([]string{resolvedCmd}, args...), env)
 	if err != nil {
 		return nil, err
 	}
@@ -1217,7 +1219,9 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	client := acpclient.NewClient(
 		acpclient.WithLogger(e.logger),
 		acpclient.WithWorkspaceRoot(workDir),
-		acpclient.WithUpdateHandler(updates.handle),
+		acpclient.WithUpdateHandler(func(n acp.SessionNotification, _ int) {
+			updates.handle(n)
+		}),
 	)
 
 	conn := acpclient.NewClientSideConnectionWithLogger(
@@ -1225,6 +1229,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		stdin,
 		stdout,
 		slog.Default().With("component", "acp-probe"),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
 
 	// Advertise the same model-picker capability the live session adapter sends.
@@ -1236,7 +1241,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	initResp, err := conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion:    acp.ProtocolVersionNumber,
 		ClientCapabilities: clientCapabilitiesForInference(agentID, gatewayAuth),
-		ClientInfo:         inferenceClientInfo(agentID, "kandev-probe"),
+		ClientInfo:         inferenceClientInfo(agentID, "kandev-probe", authPolicy),
 	})
 	if err != nil {
 		return nil, describeACPFailure(ctx, "initialize", err)
@@ -1412,6 +1417,17 @@ func applySessionCompatibility(out *ProbeResponse, agentID string) {
 		base = append(base, converted)
 	}
 	normalized := acpcompat.NormalizeSessionConfig(agentID, base, models, out.CurrentModelID)
+	if agentID == acpcompat.PiAgentID && len(base) > 0 {
+		out.Modes = nil
+		out.CurrentModeID = ""
+		if option, ok := acpcompat.ThinkingOption(base); ok {
+			out.CurrentModeID = option.CurrentValue
+			for _, choice := range option.Options {
+				out.Modes = append(out.Modes, ProbeMode{ID: choice.Value, Name: choice.Name, Description: choice.Description})
+			}
+		}
+	}
+
 	out.ConfigOptions = make([]ProbeConfigOption, 0, len(normalized))
 	for _, option := range normalized {
 		converted := ProbeConfigOption{
@@ -1692,13 +1708,20 @@ func resolveProbeCommand(name string) string {
 // from. The operator who typed the command is the operator who could run it
 // directly on the host.
 func resolveSpawnCommand(cfg *InferenceConfigDTO) (string, string) {
-	return resolveSpawnCommandContext(context.Background(), cfg)
+	return resolveSpawnCommandContext(context.Background(), "", cfg)
 }
 
-func resolveSpawnCommandContext(ctx context.Context, cfg *InferenceConfigDTO) (string, string) {
+func resolveSpawnCommandContext(ctx context.Context, agentID string, cfg *InferenceConfigDTO) (string, string) {
 	command := cfg.Command[0]
 	if cfg.OperatorDefined {
 		return command, ""
+	}
+	if acpcompat.IsAntigravity(agentID) && cfg.AuthPolicy != nil &&
+		cfg.AuthPolicy.RuntimeVariant == acpcompat.AntigravityRuntimeCLI {
+		if antigravityruntime.IsSelectedCLICommand(ctx, cfg.Command) {
+			return command, ""
+		}
+		return "", "Antigravity CLI command is not the qualified host runtime"
 	}
 	if filepath.IsAbs(command) {
 		if antigravityruntime.IsValidatedServerPath(ctx, command) {
@@ -1943,8 +1966,8 @@ func clientCapabilitiesForInference(agentID string, gw *acpprovider.GatewayAuth)
 
 // inferenceClientInfo keeps the provider-specific wire identity while leaving
 // every other agent on its existing name.
-func inferenceClientInfo(agentID, fallbackName string) *acp.Implementation {
-	if name, version := acpcompat.ClientInfoForAgent(agentID); name != "" {
+func inferenceClientInfo(agentID, fallbackName string, policy *acpcompat.AuthPolicy) *acp.Implementation {
+	if name, version := acpcompat.ClientInfoForLaunch(agentID, policy); name != "" {
 		return &acp.Implementation{Name: name, Version: version}
 	}
 	return &acp.Implementation{Name: fallbackName, Version: "1.0.0"}

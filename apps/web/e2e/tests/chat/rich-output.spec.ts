@@ -2,18 +2,55 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import type { Locator } from "@playwright/test";
+import { watchWs } from "../../helpers/causal-waits";
 import {
   seedSizedImage,
   expectTouchTarget,
   expectImageDialogContained,
 } from "./rich-output-image-helpers";
 import {
+  checkRichDiffPreview,
   RICH_OUTPUT_FILE,
   RICH_OUTPUT_FILE_CONTENT,
+  RICH_OUTPUT_FILE_UPDATED_CONTENT,
   RICH_OUTPUT_IMAGE,
+  reopenRichOutputPreviewWithCurrentContents,
   seedRichOutputImage,
   seedRichOutputTask,
 } from "./rich-output-helpers";
+
+// @covers AC-AGENTS-AGENT-RICH-OUTPUT-001.11
+test("reopens the rich-output preview with current workspace contents", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const watcher = watchWs(testPage);
+  const session = await seedRichOutputTask({
+    page: testPage,
+    apiClient,
+    seedData,
+    title: "Rich output preview refresh",
+  });
+  const report = session.activeChat().getByTestId("rich-output");
+  const card = report.getByTestId("rich-output-file").filter({ hasText: RICH_OUTPUT_FILE });
+  await expect(card).toHaveCount(1);
+  await reopenRichOutputPreviewWithCurrentContents({
+    card,
+    repositoryPath: seedData.repositoryPath,
+    watcher,
+    touch: false,
+  });
+  await expect(card).toContainText(RICH_OUTPUT_FILE_UPDATED_CONTENT.trim());
+  if (prCapture.capturing) {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeInViewport();
+    await prCapture.screenshot("desktop-preview-refresh", {
+      caption: "Desktop rich-output text preview after reopening",
+    });
+  }
+});
 
 // @covers AC-AGENTS-IMAGE-PREVIEW-DEFAULTS-001.1, AC-AGENTS-IMAGE-PREVIEW-DEFAULTS-001.2,
 // AC-AGENTS-IMAGE-PREVIEW-DEFAULTS-001.3, AC-AGENTS-IMAGE-PREVIEW-DEFAULTS-001.4
@@ -355,4 +392,19 @@ test("narrow fine-pointer image inspection retains touch-sized controls", async 
   await close.click();
   await expect(testPage.getByRole("dialog")).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test("switches diff preview layouts on the current page", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  await checkRichDiffPreview(testPage, apiClient, seedData);
+  if (prCapture.capturing) {
+    await testPage.getByTestId("rich-output-file").scrollIntoViewIfNeeded();
+    await prCapture.screenshot("expanded-diff", {
+      caption: "Automatically expanded side-by-side diff preview",
+    });
+  }
 });

@@ -20,6 +20,14 @@ raw `prompt_suggestion` filter; `adapter_prompt_suggestion.go` owns window and
 origin handling. Failed or same-ID transitions keep the prior window ambiguous.
 Design: `docs/specs/agents/system-design/native-prompt-suggestion-capability.md`.
 
+### Inferred MCP transport (Mistral Vibe)
+
+`acp.Adapter.Initialize` stores the HTTP MCP capability when the handshake
+implementation name is exactly `@mistralai/mistral-vibe` and both HTTP and SSE
+capabilities are false. Vibe accepts Streamable HTTP entries while omitting the
+flags. An advertised transport always wins, and no other peer inherits the
+inference. Design: `docs/specs/agents/system-design/mistral-vibe-acp.md`.
+
 ### ACP permission identity and injected MCP approval
 
 The ACP client preserves `ToolCall.Name` and `ToolCall.Meta` on the internal
@@ -44,6 +52,15 @@ separator. It rejects delimiter collisions, adjacent underscores at the
 boundary, and additional `__` sequences in the tool suffix. This prevents a
 server such as `kandev__external` from being read as the reserved `kandev`
 server. Tool names with these ambiguous forms keep the pending flow.
+
+Antigravity CLI uses the typed `mcp_kandev_<tool>` name observed in tool-call
+notifications. The adapter scopes notification correlation to the Antigravity
+CLI runtime and requires both the native session ID and tool-call ID to match
+when `session/request_permission` omits the name. The process manager resolves
+the alias only against the live Core tool catalog and the exact injected
+endpoint. A configured server whose name can also parse from the alias makes
+the identity ambiguous and keeps the request pending. Other Antigravity
+runtimes do not use this alias rule.
 
 ### ACP frame debug logging (`adapter/transport/shared/acplog.go`)
 

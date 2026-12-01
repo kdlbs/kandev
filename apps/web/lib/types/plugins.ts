@@ -139,6 +139,12 @@ export interface PluginRecord {
    * (`auto_update`, omitempty), so an absent field decodes as "inherit".
    */
   auto_update?: boolean | null;
+  /**
+   * Admin-managed plain-HTTP repository transport opt-in for this plugin's
+   * providers while the plugin is active. Absent/false keeps this plugin's
+   * repository clone URLs HTTPS-only; other plugins keep their own policy.
+   */
+  allow_insecure_http?: boolean;
 }
 
 /**
@@ -208,6 +214,24 @@ export interface RevokePluginCapabilityApprovalInput {
   expected_revision: number;
   reason: string;
   audit_id: string;
+}
+
+/** One external account linked to a Kandev user through a plugin
+ * installation (backend plugins.IdentityLinkDTO). */
+export interface PluginIdentityLink {
+  id: string;
+  provider: string;
+  subject: string;
+  display_name: string;
+  user_id: string;
+  user_display_name: string;
+  created_at: string;
+}
+
+/** A single-use link code the external surface redeems within ten minutes. */
+export interface PluginIdentityLinkCode {
+  code: string;
+  expires_at: string;
 }
 
 /**

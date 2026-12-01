@@ -571,6 +571,7 @@ type LaunchAgentRequest struct {
 	// ResumePassthrough selects conversation resume independently of runtime ownership.
 	ResumePassthrough            bool
 	RequiredNativeConversationID string
+	RuntimeAdapterVersion        string
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
@@ -877,10 +878,13 @@ type RouteOverride struct {
 // preserve the Office-built prompt and configuration that the legacy
 // path receives via StartTaskWithEnv.
 type LaunchContext struct {
-	ExecutorID           string
-	ExecutorProfileID    string
-	Priority             string
-	CausingRunID         string
+	ExecutorID        string
+	ExecutorProfileID string
+	Priority          string
+	CausingRunID      string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the first prompt can be dispatched.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
@@ -1210,6 +1214,7 @@ type Executor struct {
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	agentctlBinaryPath             string
 	hostGitHubCredentialProbe      hostGitHubCredentialProbe
 

@@ -228,9 +228,25 @@ func cancelClaudeWithQueuedLaunchUpdate(
 	}
 	releaseWorker()
 	require.True(t, <-workerDone)
-	require.Eventually(t, func() bool { return activeClaudeToolCallCount(a) == 2 }, 2*time.Second, time.Millisecond,
+	require.True(t, a.syncNotifQueue(), "cancellation notifications must be sent before draining events")
+	require.Equal(t, 2, activeClaudeToolCallCount(a),
 		"queued completion must be processed before the cancellation sweep")
-	return drainEvents(a)
+	var events []AgentEvent
+	cancelled := 0
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	for cancelled < 2 {
+		select {
+		case event := <-a.updatesCh:
+			events = append(events, event)
+			if event.ToolStatus == toolStatusCancelled {
+				cancelled++
+			}
+		case <-timer.C:
+			t.Fatalf("timed out waiting for cancellation updates; received %d of 2", cancelled)
+		}
+	}
+	return events
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-010.3
@@ -448,6 +464,36 @@ func TestClaudeBackgroundTerminalPromptCleanupScope(t *testing.T) {
 			wantPreserved: true,
 		},
 		{
+			name:          "runtime-updated bridge",
+			agentName:     verifiedClaudeTerminalBridgeName,
+			agentVersion:  "0.113.0",
+			wantPreserved: true,
+		},
+		{
+			name:          "far-future bridge",
+			agentName:     verifiedClaudeTerminalBridgeName,
+			agentVersion:  "1.4.0",
+			wantPreserved: true,
+		},
+		{
+			name:          "pre-floor bridge",
+			agentName:     verifiedClaudeTerminalBridgeName,
+			agentVersion:  "0.106.9",
+			wantPreserved: false,
+		},
+		{
+			name:          "prerelease bridge",
+			agentName:     verifiedClaudeTerminalBridgeName,
+			agentVersion:  "0.113.1-preview.1",
+			wantPreserved: false,
+		},
+		{
+			name:          "unparseable bridge version",
+			agentName:     verifiedClaudeTerminalBridgeName,
+			agentVersion:  "not-a-version",
+			wantPreserved: false,
+		},
+		{
 			name:          "legacy bridge",
 			agentName:     verifiedClaudeTerminalBridgeName,
 			agentVersion:  "0.81.2",
@@ -547,6 +593,25 @@ func TestClaudeBackgroundTerminalExit(t *testing.T) {
 		require.Equal(t, 1, activeClaudeToolCallCount(a))
 	})
 
+	t.Run("runtime-updated bridge versions settle", func(t *testing.T) {
+		for _, version := range []string{"0.113.0", "1.4.0"} {
+			t.Run(version, func(t *testing.T) {
+				a := claudeTerminalAdapter(t)
+				a.agentInfo.Version = version
+				launch := claudeBackgroundLaunch{
+					toolCallID: "toolu_floor", command: "go test ./...", title: "Run the test suite",
+				}
+				startClaudeBackgroundLaunch(t, a, "session-claude", launch)
+
+				event := a.convertToolCallResultUpdate("session-claude", claudeTerminalExitUpdate(launch.toolCallID, nil, nil))
+				require.NotNil(t, event)
+				require.NotNil(t, event.BackgroundWork)
+				require.Equal(t, streams.RunStateEnded, event.BackgroundWork.State)
+				require.Equal(t, 0, activeClaudeToolCallCount(a))
+			})
+		}
+	})
+
 	t.Run("numeric exit keeps the existing terminal-code path", func(t *testing.T) {
 		a := claudeTerminalAdapter(t)
 		launch := claudeBackgroundLaunch{
@@ -616,6 +681,9 @@ func TestClaudeBackgroundTerminalExit(t *testing.T) {
 	}{
 		{"legacy bridge launch exit", claudeAgentID, verifiedClaudeTerminalBridgeName, "0.81.2"},
 		{"unverified bridge version", claudeAgentID, verifiedClaudeTerminalBridgeName, "0.98.0"},
+		{"pre-floor bridge version", claudeAgentID, verifiedClaudeTerminalBridgeName, "0.106.9"},
+		{"prerelease bridge version", claudeAgentID, verifiedClaudeTerminalBridgeName, "0.113.1-preview.1"},
+		{"unparseable bridge version", claudeAgentID, verifiedClaudeTerminalBridgeName, "not-a-version"},
 		{"foreign provider", openCodeAgentID, verifiedClaudeTerminalBridgeName, verifiedClaudeTerminalBridgeVersion},
 		{"missing connected identity", claudeAgentID, "", ""},
 	} {

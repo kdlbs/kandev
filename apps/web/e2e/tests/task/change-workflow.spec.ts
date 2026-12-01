@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
@@ -11,6 +12,32 @@ import {
   waitForWorkflowMoveLifecycle,
   waitForWorkflowStep,
 } from "./task-workflow-agent-overrides-helpers";
+
+async function isolateSelectorGeometryFromReleaseNotices(page: Page) {
+  // A release notice adds height to the modal while it is visible.
+  await page.routeWebSocket(/\/ws$/, (browser) => {
+    const server = browser.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message !== "string") {
+        browser.send(message);
+        return;
+      }
+      const frames = message.split("\n").filter((frame) => !isKandevReleaseNotice(frame));
+      if (frames.length > 0) browser.send(frames.join("\n"));
+    });
+  });
+}
+
+function isKandevReleaseNotice(frame: string): boolean {
+  try {
+    const { action, payload } = JSON.parse(frame);
+    return (
+      action === "system.update_available" && !payload?.agent_name && !payload?.notification_kind
+    );
+  } catch {
+    return false;
+  }
+}
 
 test.describe("Change workflow", () => {
   // @covers AC-TASKS-CHANGE-WORKFLOW-001.9
@@ -176,6 +203,7 @@ test.describe("Change workflow", () => {
     await testPage.getByTestId("task-topbar-actions-menu").click();
     // The menu label follows the current product wording, while this stable
     // test id identifies the single-task workflow action across both labels.
+    await testPage.getByTestId("task-context-move-to").click();
     await expect(testPage.getByTestId("task-context-change-workflow")).toBeVisible();
     await testPage.getByTestId("task-context-change-workflow").click();
 
@@ -348,7 +376,7 @@ test.describe("Change workflow", () => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await kanban.openTaskContextMenu(task.id);
-    await expect(kanban.contextChangeWorkflow()).toBeVisible();
+    await expect(kanban.contextMoveTo()).toBeVisible();
     await kanban.openChangeWorkflowForm();
     await expect(testPage.getByRole("dialog", { name: "Change workflow..." })).toBeVisible();
     await testPage.getByTestId("change-workflow-cancel").click();
@@ -380,6 +408,7 @@ test.describe("Change workflow", () => {
       });
       await testPage.addInitScript((value) => localStorage.setItem("theme", value), theme);
       await testPage.setViewportSize({ width: 1440, height: 1000 });
+      await isolateSelectorGeometryFromReleaseNotices(testPage);
 
       const kanban = new KanbanPage(testPage);
       await kanban.goto(seedData.workflowId);
@@ -515,7 +544,7 @@ test.describe("coarse-pointer tablet Change workflow", () => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await kanban.openTaskActionsMenu(task.id);
-    await expect(kanban.contextChangeWorkflow()).toBeVisible();
+    await expect(kanban.contextMoveTo()).toBeVisible();
     await kanban.openChangeWorkflowForm();
 
     const form = new ChangeWorkflowPage(testPage);

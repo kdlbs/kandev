@@ -9,14 +9,7 @@ import { IconAlertTriangle, IconDownload } from "@tabler/icons-react";
 import { Card, CardContent } from "@kandev/ui/card";
 import { Button } from "@kandev/ui/button";
 import { Separator } from "@kandev/ui/separator";
-import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import {
-  createCustomTUIAgent,
-  listAgentDiscovery,
-  listAgents,
-  listAvailableAgents,
-} from "@/lib/api";
-import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useAppStore } from "@/components/state-provider";
 import type {
   AgentUpdateJob,
   AgentUpdateMode,
@@ -24,10 +17,6 @@ import type {
   AgentUpdateStatus,
   InstallJob,
 } from "@/lib/api";
-import { useAgentDiscovery } from "@/hooks/domains/settings/use-agent-discovery";
-import { useAgentRuntimeUpdates } from "@/hooks/domains/settings/use-agent-runtime-updates";
-import { useAgentRuntimeUpdateStatuses } from "@/hooks/domains/settings/use-agent-runtime-update-statuses";
-import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
 import { AddTUIAgentDialog } from "@/components/settings/add-tui-agent-dialog";
 import { AgentProfilesSubList } from "@/components/settings/agents/agent-profiles-section";
 import { HostShellDialog } from "@/components/settings/host-shell-dialog";
@@ -37,7 +26,6 @@ import { InstalledAgentCard } from "@/components/settings/installed-agent-card";
 import { DynamicAgentsCard } from "@/components/settings/dynamic-agents-card";
 import { AGENTS_BROWSE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import {
-  detectedAgents,
   DYNAMIC_AGENT_NAME,
   orderAgentsForDisplay,
   orphanedAgents,
@@ -49,9 +37,14 @@ import { AgentsRuntimeEntry } from "@/components/settings/agents-runtime-entry";
 import { RuntimeUpdateTargetActions } from "@/components/settings/runtime-update-target-actions";
 import { useAgentRuntimeUpdateManager } from "@/hooks/domains/settings/use-agent-runtime-update-manager";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import type { AgentDiscovery, Agent, AvailableAgent, RuntimeUpdate } from "@/lib/types/http";
+import type {
+  AgentDiscovery,
+  Agent,
+  AntigravityRuntimeVariant,
+  RuntimeUpdate,
+} from "@/lib/types/http";
 import { useProfileOrder } from "@/hooks/domains/settings/use-profile-order";
-import { getAgentListResourceScope } from "@/hooks/domains/settings/agent-list-resource";
+import { useAgentPageState } from "@/hooks/domains/settings/use-agent-page-state";
 
 const installedAgentsActionClassName = settingsActionClassName("cursor-pointer");
 
@@ -65,6 +58,8 @@ type InstalledAgentsSectionProps = {
   savedAgentsByName: Map<string, Agent>;
   resolveDisplayName: (name: string) => string;
   resolveCapabilityStatus: (name: string) => string | undefined;
+  resolveLoginCommand: (name: string) => AgentDiscovery["login_command"];
+  resolveRuntimeVariant: (name: string) => AntigravityRuntimeVariant | undefined;
   resolveRuntimeUpdate: (name: string) => RuntimeUpdate | undefined;
   resolveRuntimeUpdateStatus: (name: string) => AgentUpdateStatus | undefined;
   installJobs: Record<string, InstallJob>;
@@ -85,6 +80,7 @@ type InstalledAgentsSectionProps = {
   setTuiDialogOpen: (open: boolean) => void;
   handleRescan: () => Promise<void>;
   canManage: boolean;
+  reinstallOpenCodeHref?: string;
   onOpenRuntime: (agentName: string, opener: HTMLElement) => void;
 };
 
@@ -134,11 +130,14 @@ function renderInstalledAgentCards({
   resolveDisplayName,
   nativeCodexAvailable,
   resolveCapabilityStatus,
+  resolveLoginCommand,
+  resolveRuntimeVariant,
   resolveRuntimeUpdate,
   resolveRuntimeUpdateStatus,
   installJobs,
   updateJobs,
   canManage,
+  reinstallOpenCodeHref,
   previewUpdate,
   startUpdate,
   handleRescan,
@@ -149,11 +148,14 @@ function renderInstalledAgentCards({
   | "savedAgentsByName"
   | "resolveDisplayName"
   | "resolveCapabilityStatus"
+  | "resolveLoginCommand"
+  | "resolveRuntimeVariant"
   | "resolveRuntimeUpdate"
   | "resolveRuntimeUpdateStatus"
   | "installJobs"
   | "updateJobs"
   | "canManage"
+  | "reinstallOpenCodeHref"
   | "previewUpdate"
   | "startUpdate"
   | "handleRescan"
@@ -172,6 +174,9 @@ function renderInstalledAgentCards({
           savedAgent={savedAgentsByName.get(agent.name)}
           displayName={resolveDisplayName(agent.name)}
           profileCreationDisabled={agent.name === "codex-app-server" && !nativeCodexAvailable}
+          runtimeVariant={resolveRuntimeVariant(agent.name)}
+          loginCommand={resolveLoginCommand(agent.name)}
+          reinstallHref={agent.name === "opencode-acp" ? reinstallOpenCodeHref : undefined}
           {...(detected
             ? {
                 capabilityStatus: resolveCapabilityStatus(agent.name),
@@ -208,6 +213,8 @@ function InstalledAgentsSection({
   savedAgentsByName,
   resolveDisplayName,
   resolveCapabilityStatus,
+  resolveLoginCommand,
+  resolveRuntimeVariant,
   resolveRuntimeUpdate,
   resolveRuntimeUpdateStatus,
   installJobs,
@@ -217,6 +224,7 @@ function InstalledAgentsSection({
   setTuiDialogOpen,
   handleRescan,
   canManage,
+  reinstallOpenCodeHref,
   onOpenRuntime,
 }: InstalledAgentsSectionProps) {
   const { t } = useTranslation();
@@ -282,11 +290,14 @@ function InstalledAgentsSection({
         resolveDisplayName,
         nativeCodexAvailable,
         resolveCapabilityStatus,
+        resolveLoginCommand,
+        resolveRuntimeVariant,
         resolveRuntimeUpdate,
         resolveRuntimeUpdateStatus,
         installJobs,
         updateJobs,
         canManage,
+        reinstallOpenCodeHref,
         previewUpdate,
         startUpdate,
         handleRescan,
@@ -297,112 +308,38 @@ function InstalledAgentsSection({
   );
 }
 
-function useAgentPageState() {
-  const { items: discoveryAgents, loading: discoveryLoading } = useAgentDiscovery();
-  const savedAgents = useAppStore((state) => state.settingsAgents.items);
-  const setAgentDiscovery = useAppStore((state) => state.setAgentDiscovery);
-  const setAvailableAgents = useAppStore((state) => state.setAvailableAgents);
-  const storeApi = useAppStoreApi();
-  const installJobs = useAppStore((state) => state.installJobs.byAgent);
-  const { items: availableAgents } = useAvailableAgents();
-  const [rescanning, setRescanning] = useState(false);
-  const [tuiDialogOpen, setTuiDialogOpen] = useState(false);
-  // Agents and agent profiles are org configuration: every write behind this
-  // page requires org.config.manage, which only an administrator holds.
-  const canManage = useIsAdmin();
-  const { updateJobs, previewUpdate, startUpdate } = useAgentRuntimeUpdates();
-  const {
-    refresh: refreshRuntimeUpdateStatuses,
-    statusByAgent,
-    loading: runtimeStatusLoading,
-    refreshFailed: runtimeStatusFailed,
-  } = useAgentRuntimeUpdateStatuses(updateJobs);
-
-  const handleStartUpdate: InstalledAgentsSectionProps["startUpdate"] = async (...args) => {
-    const result = await startUpdate(...args);
-    if (!result.job_id && result.operation === "up_to_date") {
-      void refreshRuntimeUpdateStatuses().catch(() => {});
-    }
-    return result;
-  };
-
-  const installedAgents = useMemo(() => detectedAgents(discoveryAgents), [discoveryAgents]);
-  const savedAgentsByName = useMemo(
-    () => new Map(savedAgents.map((agent: Agent) => [agent.name, agent])),
-    [savedAgents],
+function InstalledAgentsSettingsSection({
+  state,
+  manager,
+}: {
+  state: ReturnType<typeof useAgentPageState>;
+  manager: ReturnType<typeof useAgentRuntimeUpdateManager>;
+}) {
+  return (
+    <InstalledAgentsSection
+      canManage={state.canManage}
+      reinstallOpenCodeHref={state.reinstallOpenCodeHref}
+      installedAgents={state.installedAgents}
+      discoveryOrder={state.discoveryAgents}
+      savedAgents={state.savedAgents}
+      discoveryLoading={state.discoveryLoading}
+      rescanning={state.rescanning}
+      savedAgentsByName={state.savedAgentsByName}
+      resolveDisplayName={state.resolveDisplayName}
+      resolveCapabilityStatus={state.resolveCapabilityStatus}
+      resolveLoginCommand={state.resolveLoginCommand}
+      resolveRuntimeVariant={state.resolveRuntimeVariant}
+      resolveRuntimeUpdate={state.resolveRuntimeUpdate}
+      resolveRuntimeUpdateStatus={state.resolveRuntimeUpdateStatus}
+      installJobs={state.installJobs}
+      updateJobs={state.updateJobs}
+      previewUpdate={state.previewUpdate}
+      startUpdate={state.startUpdate}
+      setTuiDialogOpen={state.setTuiDialogOpen}
+      handleRescan={state.handleRescan}
+      onOpenRuntime={manager.openRuntime}
+    />
   );
-  const resolveDisplayName = (name: string) =>
-    availableAgents.find((item: AvailableAgent) => item.name === name)?.display_name ?? name;
-  const resolveCapabilityStatus = (name: string) =>
-    availableAgents.find((item: AvailableAgent) => item.name === name)?.model_config?.status;
-  const resolveRuntimeUpdate = (name: string) =>
-    availableAgents.find((item: AvailableAgent) => item.name === name)?.runtime_update;
-  const resolveRuntimeUpdateStatus = (name: string) => statusByAgent[name];
-
-  const handleRescan = async () => {
-    if (rescanning) {
-      return;
-    }
-    setRescanning(true);
-    try {
-      const [discoveryResp, availableResp] = await Promise.all([
-        listAgentDiscovery({ cache: "no-store" }),
-        listAvailableAgents({ cache: "no-store" }),
-      ]);
-      setAgentDiscovery(discoveryResp.agents);
-      setAvailableAgents(availableResp.agents, availableResp.tools ?? []);
-      await refreshRuntimeUpdateStatuses();
-    } finally {
-      setRescanning(false);
-    }
-  };
-
-  const handleCreateCustomTUI = async (data: {
-    display_name: string;
-    model?: string;
-    command: string;
-    mcp_strategy?: string;
-    protocol?: string;
-  }) => {
-    await createCustomTUIAgent(data);
-    const profileVersion = storeApi.getState().agentProfiles.version;
-    const [discoveryResp, agentsResp, availableResp] = await Promise.all([
-      listAgentDiscovery({ cache: "no-store" }),
-      listAgents({ cache: "no-store" }),
-      listAvailableAgents({ cache: "no-store" }),
-    ]);
-    setAgentDiscovery(discoveryResp.agents);
-    if (!storeApi.getState().applyAgentListSnapshot(agentsResp.agents, profileVersion)) {
-      await getAgentListResourceScope(storeApi).ensure();
-    }
-    setAvailableAgents(availableResp.agents, availableResp.tools ?? []);
-  };
-
-  return {
-    canManage,
-    savedAgents,
-    installedAgents,
-    discoveryAgents,
-    savedAgentsByName,
-    discoveryLoading,
-    rescanning,
-    tuiDialogOpen,
-    setTuiDialogOpen,
-    resolveDisplayName,
-    resolveCapabilityStatus,
-    resolveRuntimeUpdate,
-    resolveRuntimeUpdateStatus,
-    statusByAgent,
-    runtimeStatusLoading,
-    runtimeStatusFailed,
-    refreshRuntimeUpdateStatuses,
-    handleRescan,
-    handleCreateCustomTUI,
-    installJobs,
-    updateJobs,
-    previewUpdate,
-    startUpdate: handleStartUpdate,
-  };
 }
 
 function AgentsPageHeader({
@@ -507,31 +444,24 @@ function AgentsRuntimeManagerOverlay({
 }
 
 export default function AgentsSettingsPage() {
+  const state = useAgentPageState();
   const {
     canManage,
-    savedAgents,
     installedAgents,
-    discoveryAgents,
-    savedAgentsByName,
-    discoveryLoading,
-    rescanning,
     tuiDialogOpen,
     setTuiDialogOpen,
     resolveDisplayName,
-    resolveCapabilityStatus,
     resolveRuntimeUpdate,
-    resolveRuntimeUpdateStatus,
     statusByAgent,
     runtimeStatusLoading,
     runtimeStatusFailed,
     refreshRuntimeUpdateStatuses,
-    handleRescan,
     handleCreateCustomTUI,
     installJobs,
     updateJobs,
     previewUpdate,
     startUpdate,
-  } = useAgentPageState();
+  } = state;
   const { isMobile } = useResponsiveBreakpoint();
   const manager = useAgentRuntimeUpdateManager();
   const statuses = useMemo(() => Object.values(statusByAgent), [statusByAgent]);
@@ -559,26 +489,7 @@ export default function AgentsSettingsPage() {
 
         <Separator />
 
-        <InstalledAgentsSection
-          canManage={canManage}
-          installedAgents={installedAgents}
-          discoveryOrder={discoveryAgents}
-          savedAgents={savedAgents}
-          discoveryLoading={discoveryLoading}
-          rescanning={rescanning}
-          savedAgentsByName={savedAgentsByName}
-          resolveDisplayName={resolveDisplayName}
-          resolveCapabilityStatus={resolveCapabilityStatus}
-          resolveRuntimeUpdate={resolveRuntimeUpdate}
-          resolveRuntimeUpdateStatus={resolveRuntimeUpdateStatus}
-          installJobs={installJobs}
-          updateJobs={updateJobs}
-          previewUpdate={previewUpdate}
-          startUpdate={startUpdate}
-          setTuiDialogOpen={setTuiDialogOpen}
-          handleRescan={handleRescan}
-          onOpenRuntime={manager.openRuntime}
-        />
+        <InstalledAgentsSettingsSection state={state} manager={manager} />
 
         <AgentsRuntimeManagerOverlay
           manager={manager}
