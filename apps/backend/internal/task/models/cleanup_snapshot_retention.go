@@ -126,9 +126,9 @@ type cleanupSnapshotWorktree struct {
 	CheckoutOptions           *RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
 }
 
-// retainedFieldsWellTyped checks the retained evidence against the fields read
-// by GetTaskSourceManifest. A non-empty manifest requires its workspace identity
-// and worktree inventory to remain readable.
+// retainedFieldsWellTyped checks the retained evidence against the types read
+// by GetTaskSourceManifest. Missing keys and JSON null retain the reader's
+// existing semantics.
 func retainedFieldsWellTyped(fields rawPayloadObject) bool {
 	raw, err := json.Marshal(fields)
 	if err != nil {
@@ -141,7 +141,23 @@ func retainedFieldsWellTyped(fields rawPayloadObject) bool {
 	if len(evidence.ArchiveSourceManifest) == 0 {
 		return true
 	}
-	return evidence.WorkspaceID != nil && *evidence.WorkspaceID != "" && evidence.Worktrees != nil
+	if evidence.WorkspaceID == nil || *evidence.WorkspaceID == "" || len(evidence.Worktrees) == 0 {
+		return false
+	}
+	for _, manifest := range evidence.ArchiveSourceManifest {
+		matched := false
+		for _, worktree := range evidence.Worktrees {
+			if worktree != nil && manifest.WorktreeID == worktree.ID && manifest.RepositoryID == worktree.RepositoryID &&
+				manifest.TaskEnvironmentID == worktree.TaskEnvironmentID && manifest.TaskID == worktree.TaskID {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
 }
 
 func encodeSnapshotReduction(fields rawPayloadObject, removed []string, snapshot string, reducedAt time.Time) (SnapshotReduction, error) {

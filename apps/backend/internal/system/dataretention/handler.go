@@ -81,10 +81,22 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log *logg
 // policyRequest requires every target to be present, so a client that does not
 // know a target cannot silently reset it.
 type policyRequest struct {
-	CleanupSnapshots *TargetPolicy `json:"cleanup_snapshots"`
-	Messages         *TargetPolicy `json:"message_metadata"`
-	Revision         *int64        `json:"revision"`
-	BackupChoice     string        `json:"backup_choice,omitempty"`
+	CleanupSnapshots *targetPolicyRequest `json:"cleanup_snapshots"`
+	Messages         *targetPolicyRequest `json:"message_metadata"`
+	Revision         *int64               `json:"revision"`
+	BackupChoice     string               `json:"backup_choice,omitempty"`
+}
+
+type targetPolicyRequest struct {
+	Enabled *bool `json:"enabled"`
+	Age     *Age  `json:"age"`
+}
+
+func (r *targetPolicyRequest) policy() (TargetPolicy, bool) {
+	if r == nil || r.Enabled == nil || r.Age == nil {
+		return TargetPolicy{}, false
+	}
+	return TargetPolicy{Enabled: *r.Enabled, Age: *r.Age}, true
 }
 
 func (r *policyRequest) allowMissingRevision() {
@@ -95,10 +107,15 @@ func (r *policyRequest) allowMissingRevision() {
 }
 
 func (r *policyRequest) policy() (Policy, bool) {
-	if r.CleanupSnapshots == nil || r.Messages == nil || r.Revision == nil || *r.Revision < 0 {
+	cleanupSnapshots, ok := r.CleanupSnapshots.policy()
+	if !ok {
 		return Policy{}, false
 	}
-	return Policy{CleanupSnapshots: *r.CleanupSnapshots, Messages: *r.Messages, Revision: *r.Revision}, true
+	messages, ok := r.Messages.policy()
+	if !ok || r.Revision == nil || *r.Revision < 0 {
+		return Policy{}, false
+	}
+	return Policy{CleanupSnapshots: cleanupSnapshots, Messages: messages, Revision: *r.Revision}, true
 }
 
 func decodeBody(c *gin.Context, target any) bool {

@@ -21,8 +21,10 @@ func cleanupJobScanFixture(t *testing.T) *sqlx.DB {
 	d.SetMaxOpenConns(1)
 	_, err = d.Exec(`
 	CREATE TABLE task_resource_cleanup_jobs(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,state TEXT NOT NULL,
-	 completed_at TIMESTAMP,resource_snapshot TEXT NOT NULL DEFAULT '{}',workspace_protection TEXT NOT NULL DEFAULT 'unclassified');
-	INSERT INTO task_resource_cleanup_jobs VALUES('job','task','succeeded','2020-01-01','{"progress":"x"}','');
+	 completed_at TIMESTAMP,resource_snapshot TEXT NOT NULL DEFAULT '{}',workspace_protection TEXT NOT NULL DEFAULT 'unclassified',
+	 created_at TIMESTAMP NOT NULL DEFAULT '2020-01-01T00:00:00Z');
+	INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection)
+	 VALUES('job','task','succeeded','2020-01-01','{"progress":"x"}','');
 	`)
 	require.NoError(t, err)
 	return d
@@ -46,10 +48,10 @@ func TestSucceededCleanupJobEligibleKeepsProtectedTasks(t *testing.T) {
 		{"unknown protection", `UPDATE task_resource_cleanup_jobs SET workspace_protection='unknown'`, false},
 		{"unclassified protection", `UPDATE task_resource_cleanup_jobs SET workspace_protection='unclassified'`, false},
 		{"finished cleanup protection", `UPDATE task_resource_cleanup_jobs SET workspace_protection='cleanup'`, true},
-		{"sibling retains workspace", `INSERT INTO task_resource_cleanup_jobs VALUES('other','task','succeeded','2020-01-01','{}','retain')`, false},
-		{"sibling cleanup unfinished", `INSERT INTO task_resource_cleanup_jobs VALUES('other','task','running',NULL,'{}','cleanup')`, false},
-		{"sibling cleanup finished", `INSERT INTO task_resource_cleanup_jobs VALUES('other','task','cancelled',NULL,'{}','cleanup')`, true},
-		{"other task retains", `INSERT INTO task_resource_cleanup_jobs VALUES('other','task-2','succeeded','2020-01-01','{}','retain')`, true},
+		{"sibling retains workspace", `INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection) VALUES('other','task','succeeded','2020-01-01','{}','retain')`, false},
+		{"sibling cleanup unfinished", `INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection) VALUES('other','task','running',NULL,'{}','cleanup')`, false},
+		{"sibling cleanup finished", `INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection) VALUES('other','task','cancelled',NULL,'{}','cleanup')`, true},
+		{"other task retains", `INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection) VALUES('other','task-2','succeeded','2020-01-01','{}','retain')`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d := cleanupJobScanFixture(t)
@@ -158,16 +160,37 @@ func TestWriteReducedCleanupSnapshotIsCompareAndSwap(t *testing.T) {
 func TestNextSucceededCleanupJobIDHonorsWindowAndUpper(t *testing.T) {
 	ctx := context.Background()
 	d := cleanupJobScanFixture(t)
-	_, err := d.Exec(`INSERT INTO task_resource_cleanup_jobs VALUES('job2','task','succeeded','2020-02-30T00:00:00Z','{}','cleanup'),
+	_, err := d.Exec(`INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection)
+	 VALUES('job2','task','succeeded','2020-02-30T00:00:00Z','{}','cleanup'),
 	 ('job3','task','succeeded','2020-01-01','{}','cleanup')`)
 	require.NoError(t, err)
 	cutoff := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	upper, err := SucceededCleanupUpperJobID(ctx, d)
 	require.NoError(t, err)
 	require.Equal(t, "job3", upper)
-	id, err := NextSucceededCleanupJobID(ctx, d, "job", upper, cutoff)
+	id, err := NextSucceededCleanupJobID(ctx, d, "job", upper, cutoff, cutoff.Add(24*time.Hour))
 	require.NoError(t, err)
 	require.Equal(t, "job3", id, "job2 has an impossible completion date and is skipped")
-	_, err = NextSucceededCleanupJobID(ctx, d, "job", "job2", cutoff)
+	_, err = NextSucceededCleanupJobID(ctx, d, "job", "job2", cutoff, cutoff.Add(24*time.Hour))
+	require.ErrorIs(t, err, sql.ErrNoRows)
+}
+
+func TestNextSucceededCleanupJobIDExcludesJobsCreatedAfterSnapshot(t *testing.T) {
+	ctx := context.Background()
+	d := cleanupJobScanFixture(t)
+	snapshotAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, err := d.Exec(`INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection,created_at)
+	 VALUES('job3','task','succeeded','2020-01-01','{}','cleanup','2020-01-01T00:00:00Z')`)
+	require.NoError(t, err)
+	upper, err := SucceededCleanupUpperJobID(ctx, d)
+	require.NoError(t, err)
+	require.Equal(t, "job3", upper)
+	_, err = d.Exec(`DELETE FROM task_resource_cleanup_jobs WHERE id='job3'`)
+	require.NoError(t, err)
+	_, err = d.Exec(`INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection,created_at)
+	 VALUES('job2','task','succeeded','2020-01-01','{}','cleanup','2026-01-01T00:00:01Z')`)
+	require.NoError(t, err)
+
+	_, err = NextSucceededCleanupJobID(ctx, d, "job", upper, snapshotAt, snapshotAt)
 	require.ErrorIs(t, err, sql.ErrNoRows)
 }

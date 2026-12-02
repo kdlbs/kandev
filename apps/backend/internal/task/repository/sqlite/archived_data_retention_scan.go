@@ -70,18 +70,18 @@ var succeededCleanupJobEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM task_resour
   AND (p.workspace_protection IN ('retain','unknown','unclassified')
   OR (p.workspace_protection='cleanup' AND p.state NOT IN ('succeeded','cancelled')))))`
 
-// NextSucceededCleanupJobID returns the next succeeded job completed at or
-// before the cutoff. The window is part of the cursor query so an out-of-window
-// job is never counted as a scanned row or charged to the batch budget.
-func NextSucceededCleanupJobID(ctx context.Context, q sqlx.QueryerContext, after, upper string, cutoff time.Time) (string, error) {
+// NextSucceededCleanupJobID returns a pre-existing succeeded job completed at
+// or before the cutoff. The creation fence keeps later inserts outside the pass.
+func NextSucceededCleanupJobID(ctx context.Context, q sqlx.QueryerContext, after, upper string, cutoff, startedAt time.Time) (string, error) {
 	var id string
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
 	err := sqlx.GetContext(stmt, q, &id, `SELECT j.id FROM task_resource_cleanup_jobs j
 		 WHERE j.state=? AND j.id>? AND j.id<=? AND j.completed_at IS NOT NULL
 		 AND `+sqliteRetentionTimestampAtOrBeforeCutoff("j.completed_at", "julianday(?)")+`
+		 AND `+sqliteRetentionTimestampBeforeCutoff("j.created_at", "julianday(?)")+`
 		 ORDER BY j.id LIMIT 1`,
-		models.TaskResourceCleanupStateSucceeded, after, upper, cutoff.UTC().Format(time.RFC3339Nano))
+		models.TaskResourceCleanupStateSucceeded, after, upper, cutoff.UTC().Format(time.RFC3339Nano), startedAt.UTC().Format(time.RFC3339Nano))
 	return id, err
 }
 
