@@ -4,6 +4,7 @@ import {
   enableSandboxSettingsFixture,
   checkSandboxSettingsSelection,
 } from "./execution-settings";
+import { WorkflowSettingsPage } from "../pages/workflow-settings-page";
 
 export function sandboxWorkflowSettingsScenario() {
   test("workflow policy preview preserves inherited agent selection", async ({
@@ -27,10 +28,14 @@ export function sandboxWorkflowSettingsScenario() {
         (await apiClient.listExecutors()).executors,
         { scope: "workflow_step", agentProfileId: profile.id, workspaceId: seedData.workspaceId },
       );
-      await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/workflows`);
-      await expect(testPage.getByTestId(`workflow-step-node-${step.id}`)).toBeVisible();
+      const settings = new WorkflowSettingsPage(testPage);
+      await settings.goto(seedData.workspaceId, { listView: "compact" });
+      const card = settings.workflowCard(workflow.id);
+      await card
+        .getByRole("button", { name: `Show or hide details for ${workflow.name}`, exact: true })
+        .click();
       await enableSandboxSettingsFixture(testPage);
-      await testPage.getByTestId(`workflow-step-node-${step.id}`).click();
+      await card.getByTestId(`workflow-step-node-${step.id}`).click();
       const section = testPage.getByTestId("workflow_step-sandbox-settings");
       await expect(section).toBeVisible();
       await section.getByLabel("Agent context", { exact: true }).click();
