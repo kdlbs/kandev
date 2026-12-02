@@ -1639,6 +1639,9 @@ type startTaskOptions struct {
 	// process to start now: an Office scheduler launch only chose a provider.
 	// Zero value means "derive from autoStart".
 	Origin launchOrigin
+	// AgentRequested preserves explicit MCP task-start intent independently of
+	// the automatic capacity class carried by Origin.
+	AgentRequested bool
 	// AutomationRun names the admitted automation run this start serves. A
 	// start queued by the session ceiling persists it so the replay binds the
 	// session and turn it creates to that run.

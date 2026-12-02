@@ -228,8 +228,12 @@ type LaunchSessionRequest struct {
 	AutoStart         bool   `json:"auto_start,omitempty"`
 	// Origin is server-owned launch provenance. It is excluded from the wire
 	// request so clients cannot request an automatic capacity policy.
-	Origin       string   `json:"-"`
-	MCPServerIDs []string `json:"mcp_server_ids,omitempty"`
+	Origin string `json:"-"`
+	// AgentRequested distinguishes an explicit MCP task-start request from a
+	// workflow-triggered auto-start. Capacity admission remains automatic; the
+	// flag only controls workflow auto-start eligibility during replay.
+	AgentRequested bool     `json:"-"`
+	MCPServerIDs   []string `json:"mcp_server_ids,omitempty"`
 	// NoAgentLaunch marks a prepare request that must NEVER be upgraded into an
 	// agent launch, even for passthrough profiles (whose prepare would normally
 	// be eagerly upgraded so the PTY exists). It backs the session.ensure
@@ -321,11 +325,6 @@ type LaunchSessionRequest struct {
 	// ActivationSource distinguishes passive task opening from an explicit
 	// launch action. An omitted value preserves the existing behavior.
 	ActivationSource LaunchActivationSource `json:"activation_source,omitempty"`
-	// Automatic marks a launch an agent requested through Kandev MCP tools
-	// rather than a direct user action, so the session ceiling admits it as
-	// automatic instead of as a manual override. It is set only by server-side
-	// handlers and is not part of the wire request.
-	Automatic bool `json:"-"`
 }
 
 // SpawnOrigin describes the agent session that spawned a new sibling session.
@@ -1137,6 +1136,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 			ProfileExplicit:               req.ProfileExplicit,
 			SpawnOrigin:                   req.SpawnOrigin,
 			Origin:                        agentLaunchOrigin(req),
+			AgentRequested:                req.AgentRequested,
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
@@ -1405,7 +1405,7 @@ func (s *Service) sessionOpenRecoveryWaitingResponse(
 }
 
 func launchOriginForActivation(req *LaunchSessionRequest) launchOrigin {
-	if req != nil && (req.Automatic || req.Origin == string(launchOriginAutomatic)) {
+	if req != nil && req.Origin == string(launchOriginAutomatic) {
 		return launchOriginAutomatic
 	}
 	if req != nil && req.ActivationSource == LaunchActivationSourceSessionOpen {
@@ -1414,11 +1414,11 @@ func launchOriginForActivation(req *LaunchSessionRequest) launchOrigin {
 	return originFromAutoStart(req != nil && req.AutoStart)
 }
 
-// agentLaunchOrigin is the admission origin an agent-requested launch carries
-// into startTask or startCreatedSession. Empty keeps their autoStart-derived
-// origin.
+// agentLaunchOrigin is the admission origin a server-owned automatic launch
+// (for example an agent's MCP start_agent) carries into startTask or
+// startCreatedSession. Empty keeps their autoStart-derived origin.
 func agentLaunchOrigin(req *LaunchSessionRequest) launchOrigin {
-	if req != nil && req.Automatic {
+	if req != nil && req.Origin == string(launchOriginAutomatic) {
 		return launchOriginAutomatic
 	}
 	return ""
