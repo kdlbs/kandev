@@ -48,6 +48,55 @@ func TestControlDashboardUsesTheAuthorizedWorkspaceRoute(t *testing.T) {
 	}
 }
 
+func TestControlTasksIsOptInOnTheTaskListRoute(t *testing.T) {
+	deps := newTestDeps(t)
+	ensureControlDashboardTables(t, deps.db)
+	insertTestTask(t, deps.db, "blocked-task", "workspace-a", "Blocked task", "BLOCKED", 2)
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/office/workspaces/workspace-a/tasks?view=control&filter=waiting", nil)
+	deps.router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("control tasks status = %d, want 200: %s", recorder.Code, recorder.Body.String())
+	}
+	var response struct {
+		Kind  string `json:"kind"`
+		Total int    `json:"total"`
+		Tasks []struct {
+			ID         string  `json:"task_id"`
+			WaitReason *string `json:"wait_reason"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode control tasks: %v", err)
+	}
+	if response.Kind != "tasks" || response.Total != 1 || len(response.Tasks) != 1 ||
+		response.Tasks[0].WaitReason == nil || *response.Tasks[0].WaitReason != "blocked" {
+		t.Fatalf("control tasks response = %s", recorder.Body.String())
+	}
+
+	recorder = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/api/v1/office/workspaces/workspace-a/tasks?view=control&limit=0", nil)
+	deps.router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("invalid limit status = %d, want 400", recorder.Code)
+	}
+
+	recorder = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/api/v1/office/workspaces/workspace-a/tasks", nil)
+	deps.router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || !json.Valid(recorder.Body.Bytes()) {
+		t.Fatalf("legacy task list status = %d", recorder.Code)
+	}
+	var legacy map[string]json.RawMessage
+	if err := json.Unmarshal(recorder.Body.Bytes(), &legacy); err != nil {
+		t.Fatalf("decode legacy list: %v", err)
+	}
+	if _, ok := legacy["kind"]; ok {
+		t.Fatalf("legacy task list changed shape: %s", recorder.Body.String())
+	}
+}
+
 func ensureControlDashboardTables(t *testing.T, db *sqlx.DB) {
 	t.Helper()
 	for _, statement := range []string{
@@ -56,6 +105,16 @@ func ensureControlDashboardTables(t *testing.T, db *sqlx.DB) {
 	} {
 		if _, err := db.Exec(statement); err != nil {
 			t.Fatalf("create control dashboard table: %v", err)
+		}
+	}
+	for column, definition := range map[string]string{
+		"queued_for_step_id": "TEXT NOT NULL DEFAULT ''",
+		"wip_admitted":       "INTEGER NOT NULL DEFAULT 1",
+	} {
+		if !dashboardTableHasColumn(t, db, "tasks", column) {
+			if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN ` + column + ` ` + definition); err != nil {
+				t.Fatalf("add tasks.%s: %v", column, err)
+			}
 		}
 	}
 	if !dashboardTableHasColumn(t, db, "task_sessions", "is_primary") {

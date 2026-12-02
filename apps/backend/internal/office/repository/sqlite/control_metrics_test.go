@@ -124,7 +124,10 @@ func createControlMetricsTables(t *testing.T, db *sqlx.DB) {
 	for _, statement := range []string{
 		`CREATE TABLE tasks (
 			id TEXT PRIMARY KEY, workspace_id TEXT, state TEXT, is_ephemeral INTEGER,
-			origin TEXT, workflow_step_id TEXT, archived_at TIMESTAMP
+			origin TEXT, workflow_step_id TEXT, archived_at TIMESTAMP,
+			title TEXT DEFAULT '', metadata TEXT DEFAULT '{}',
+			queued_for_step_id TEXT NOT NULL DEFAULT '', wip_admitted INTEGER NOT NULL DEFAULT 1,
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)`,
 		`CREATE TABLE workflow_steps (
 			id TEXT PRIMARY KEY, name TEXT, stage_type TEXT, complete_task_on_enter INTEGER
