@@ -85,7 +85,10 @@ func runTicks(t *testing.T, s *Service, done func(Status) bool) Status {
 
 func lastRunEnded(s Status) bool { return s.LastRun != nil && s.LastRun.State != stateRunning }
 
-const evidence = `"archive_source_manifest":[{"manifest":1}],"workspace_id":"ws-1","worktrees":[{"id":"w1"}]`
+func retentionSnapshotEvidence(taskID, cleanupJobID string) string {
+	return `"archive_source_manifest":[{"task_id":"` + taskID + `","cleanup_job_id":"` + cleanupJobID + `","worktree_id":"w1","repository_id":"repo-1"}],` +
+		`"workspace_id":"ws-1","worktrees":[{"id":"w1","task_id":"` + taskID + `","repository_id":"repo-1"}]`
+}
 
 func TestDefaultPolicyIsDisabled(t *testing.T) {
 	s, _ := testService(t, Options{})
@@ -239,12 +242,14 @@ func TestCancelDuringRunningAnalysis(t *testing.T) {
 func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 	s, d := testService(t, Options{})
 	operational := strings.Repeat("x", 4096)
-	eligible := `{` + evidence + `,"progress":"` + operational + `"}`
-	protected := `{` + evidence + `,"progress":"kept"}`
+	eligible := `{` + retentionSnapshotEvidence("task-a", "job-a") + `,"progress":"` + operational + `"}`
+	protected := `{` + retentionSnapshotEvidence("task-b", "job-b") + `,"progress":"kept"}`
+	running := `{` + retentionSnapshotEvidence("task-c", "job-c") + `,"progress":"kept"}`
+	future := `{` + retentionSnapshotEvidence("task-d", "job-d") + `,"progress":"kept"}`
 	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, eligible, "cleanup")
 	insertJob(t, d, "job-b", "task-b", "succeeded", oldTime, protected, "retain")
-	insertJob(t, d, "job-c", "task-c", "running", oldTime, protected, "cleanup")
-	insertJob(t, d, "job-d", "task-d", "succeeded", time.Now().UTC().Format(time.RFC3339), protected, "cleanup")
+	insertJob(t, d, "job-c", "task-c", "running", oldTime, running, "cleanup")
+	insertJob(t, d, "job-d", "task-d", "succeeded", time.Now().UTC().Format(time.RFC3339), future, "cleanup")
 
 	_, err := s.Save(context.Background(), enabledSnapshots(7, 0, choiceSkip))
 	require.NoError(t, err)
@@ -260,24 +265,24 @@ func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(snapshotOf(t, d, "job-a")), &fields))
-	require.Equal(t, `[{"manifest":1}]`, string(fields["archive_source_manifest"]))
+	require.Equal(t, `[{"task_id":"task-a","cleanup_job_id":"job-a","worktree_id":"w1","repository_id":"repo-1"}]`, string(fields["archive_source_manifest"]))
 	require.Equal(t, `"ws-1"`, string(fields["workspace_id"]))
-	require.Equal(t, `[{"id":"w1"}]`, string(fields["worktrees"]))
+	require.Equal(t, `[{"id":"w1","task_id":"task-a","repository_id":"repo-1"}]`, string(fields["worktrees"]))
 	require.NotContains(t, fields, "progress")
 	var marker struct {
 		RemovedFields []string `json:"removed_fields"`
 	}
 	require.NoError(t, json.Unmarshal(fields["snapshot_reduced"], &marker))
 	require.Equal(t, []string{"progress"}, marker.RemovedFields)
-	for _, id := range []string{"job-b", "job-c", "job-d"} {
-		require.Equal(t, protected, snapshotOf(t, d, id), id)
+	for _, row := range []struct{ id, snapshot string }{{"job-b", protected}, {"job-c", running}, {"job-d", future}} {
+		require.Equal(t, row.snapshot, snapshotOf(t, d, row.id), row.id)
 	}
 	require.NotNil(t, status.NextDueAt)
 }
 
 func TestAnalysisMeasuresDisabledTargetWithoutWriting(t *testing.T) {
 	s, d := testService(t, Options{})
-	original := `{` + evidence + `,"progress":"` + strings.Repeat("x", 2048) + `"}`
+	original := `{` + retentionSnapshotEvidence("task-a", "job-a") + `,"progress":"` + strings.Repeat("x", 2048) + `"}`
 	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, original, "cleanup")
 
 	draft := DefaultPolicy()
@@ -349,7 +354,7 @@ func TestFailedBackupLeavesSwitchUnarmed(t *testing.T) {
 		CreateBackup: func(context.Context) (string, error) { return "", errors.New("disk full") },
 	})
 	ctx := context.Background()
-	original := `{` + evidence + `,"progress":"` + strings.Repeat("x", 512) + `"}`
+	original := `{` + retentionSnapshotEvidence("task-a", "job-a") + `,"progress":"` + strings.Repeat("x", 512) + `"}`
 	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, original, "cleanup")
 	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
 	require.NoError(t, err)
@@ -382,7 +387,7 @@ func TestBackupReceiptIsVerifiedBeforeFirstMutation(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	original := `{` + evidence + `,"progress":"` + strings.Repeat("x", 512) + `"}`
+	original := `{` + retentionSnapshotEvidence("task-a", "job-a") + `,"progress":"` + strings.Repeat("x", 512) + `"}`
 	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, original, "cleanup")
 	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
 	require.NoError(t, err)
