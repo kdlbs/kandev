@@ -32,16 +32,11 @@ function statusPresentation(status: RemoteExecutorStatusData | null, loading: bo
   if (status?.remote_status_error) {
     return { Icon: IconAlertTriangle, tone: "text-red-600 dark:text-red-400" };
   }
-  const state = (status?.sandbox_state ?? status?.remote_state)?.toLowerCase();
-  if (state === "running" || state === "ready" || state === "connected") {
+  const state = (status?.sandbox_state ?? status?.remote_state ?? "").toLowerCase();
+  if (["running", "ready", "connected"].includes(state)) {
     return { Icon: IconCheck, tone: "text-emerald-600 dark:text-emerald-400" };
   }
-  if (
-    state === "pending" ||
-    state === "starting" ||
-    state === "provisioning" ||
-    state === "waiting"
-  ) {
+  if (["pending", "starting", "terminating", "provisioning", "waiting"].includes(state)) {
     return { Icon: IconClockHour4, tone: "text-amber-600 dark:text-amber-400" };
   }
   if (loading) return { Icon: IconLoader2, tone: "text-muted-foreground" };

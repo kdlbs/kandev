@@ -3,6 +3,7 @@ const SANDBOX_STATE_LABEL_KEYS: Record<string, string> = {
   pausing: "executors:kubernetesSandboxPausing",
   paused: "executors:kubernetesSandboxPaused",
   starting: "executors:kubernetesSessionStarting",
+  terminating: "executors:kubernetesRetentionTerminating",
   missing: "executors:kubernetesRetentionMissing",
 };
 

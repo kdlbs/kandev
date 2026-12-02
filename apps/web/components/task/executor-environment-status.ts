@@ -137,6 +137,7 @@ const SANDBOX_STATUS_TONES: Record<string, StatusTone> = {
   pausing: "warn",
   paused: "stopped",
   starting: "warn",
+  terminating: "warn",
   missing: "error",
 };
 

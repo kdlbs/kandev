@@ -103,6 +103,7 @@ describe("resolveExecutorEnvironmentStatus", () => {
     ["pausing", "Pausing", "warn"],
     ["paused", "Paused", "stopped"],
     ["starting", "Starting", "warn"],
+    ["terminating", "Terminating", "warn"],
     ["missing", "Missing", "error"],
     ["unknown", "Unknown", "neutral"],
   ])("shows Sandbox state %s independently of its Pod", (sandbox_state, label, tone) => {
