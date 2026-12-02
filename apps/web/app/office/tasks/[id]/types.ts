@@ -38,6 +38,7 @@ export type TaskComment = {
    * user comments that didn't trigger a run (assignee paused, etc.).
    */
   runId?: string;
+  runAgentId?: string;
   runStatus?: TaskRunStatus;
   runError?: string;
 };

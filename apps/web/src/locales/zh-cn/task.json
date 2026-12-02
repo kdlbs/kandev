@@ -3467,5 +3467,15 @@
   "workspaceMoveErrorInvalid": "移动请求未被接受。",
   "workspaceMoveRestoreUnverifiable": "无法在此浏览器中检查页面重新加载前的移动。这并不表示移动失败；请查看任务的当前位置。",
   "workspaceMoveStorageUnavailable": "此标签页无法保存移动记录，因此此处已停用移动。请允许网站数据或为此网站释放存储空间，然后重新加载页面。",
-  "repositorySelectionInsecureHTTP": "此插件仓库需要 HTTPS。要允许使用，请在设置 > 插件中为此插件启用不安全 HTTP。"
+  "repositorySelectionInsecureHTTP": "此插件仓库需要 HTTPS。要允许使用，请在设置 > 插件中为此插件启用不安全 HTTP。",
+  "commentRunAwaitingActivity": "正在等待代理活动",
+  "commentRunDisconnected": "实时更新已断开",
+  "commentRunLastActivity": "最近活动 {{age}}",
+  "commentRunNoEvents": "Kandev 尚未记录此次运行的活动。",
+  "commentRunClaimed": "运行已被领取",
+  "commentRunLaunchRequested": "已请求启动代理",
+  "commentRunActionRecorded": "已记录代理操作",
+  "commentRunTurnRecorded": "已记录代理回复",
+  "commentRunWaitingForWorkspace": "正在等待工作区",
+  "commentRunView": "查看运行"
 }

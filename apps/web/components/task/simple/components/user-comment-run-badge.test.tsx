@@ -26,18 +26,12 @@ describe("UserCommentRunBadge", () => {
     expect(badge.textContent).toContain("Queued");
   });
 
-  it("renders 'Working…' with a spinner for status=claimed", () => {
+  it("shows a neutral waiting state until there is evidence of activity", () => {
     const { container } = render(<UserCommentRunBadge status="claimed" />);
     const badge = screen.getByTestId(BADGE_TESTID);
     expect(badge.getAttribute(DATA_STATUS)).toBe("claimed");
-    expect(badge.textContent).toContain("Working");
-    // Spinner uses the animate-spin utility class.
-    const spinner = container.querySelector(".animate-spin");
-    expect(spinner).not.toBeNull();
-    expect(spinner?.tagName).toBe("SPAN");
-    const spinnerSvg = spinner?.querySelector("svg");
-    expect(spinnerSvg).not.toBeNull();
-    expect(spinnerSvg?.classList.contains("animate-spin")).toBe(false);
+    expect(badge.textContent).toContain("Waiting for agent activity");
+    expect(container.querySelector(".animate-spin")).toBeNull();
   });
 
   it("renders nothing for status=finished", () => {

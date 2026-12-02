@@ -13,7 +13,7 @@ const holdQueuedRun = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
  * carries a small pill that mirrors the run lifecycle:
  *
  *   queued    -> "Queued" pill
- *   claimed   -> "Working…" pill with spinner
+ *   claimed   -> "Waiting for agent activity" until linked events confirm it
  *   finished  -> no badge (the agent reply lands moments later)
  *   failed    -> red "Failed" pill + tooltip with error_message
  *   cancelled -> "Cancelled" pill
@@ -84,10 +84,12 @@ test.describe("User comment run status badge", () => {
     // pill is the matching active label.
     const initialStatus = await badge.getAttribute("data-status");
     expect(initialStatus).toMatch(/^(queued|claimed)$/);
-    await expect(badge).toContainText(initialStatus === "queued" ? "Queued" : "Working");
+    await expect(badge).toContainText(
+      initialStatus === "queued" ? "Queued" : "Waiting for agent activity",
+    );
   });
 
-  test("badge transitions queued → claimed over WS without page reload", async ({
+  test("badge reflects cancellation over WS without page reload", async ({
     testPage,
     apiClient,
     officeSeed,
@@ -145,6 +147,51 @@ test.describe("User comment run status badge", () => {
 
     await expect(badge).toHaveAttribute("data-status", "cancelled");
     await expect(badge).toContainText("Cancelled");
+  });
+
+  test("shows activity from the linked claim without reloading chat", async ({
+    testPage,
+    apiClient,
+    officeSeed,
+    prCapture,
+  }) => {
+    const task = await apiClient.createTask(officeSeed.workspaceId, "Chat run activity", {
+      workflow_id: officeSeed.workflowId,
+    });
+    const comment = await apiClient.seedComment({
+      taskId: task.id,
+      authorType: "user",
+      authorId: "user",
+      body: "Which jobs are ready to playtest?",
+    });
+    const { run_id: runId } = await apiClient.seedRun({
+      agentProfileId: officeSeed.agentId,
+      reason: "task_comment",
+      status: "claimed",
+      claimedAt: new Date().toISOString(),
+      taskId: task.id,
+      commentId: comment.comment_id,
+      idempotencyKey: `task_comment:${comment.comment_id}`,
+    });
+    await apiClient.seedRunEvent({ runId, eventType: "init", level: "info" });
+
+    await testPage.goto(`/office/tasks/${task.id}`);
+    const badge = testPage.getByTestId("user-comment-run-badge");
+    await expect(badge).toContainText("Waiting for agent activity");
+    await expect(badge).toHaveAttribute("aria-expanded", "false");
+    await badge.press("Enter");
+    await expect(testPage.getByText("Run claimed", { exact: true })).toBeVisible();
+    await expect(testPage.getByRole("link", { name: "View run" })).toHaveAttribute(
+      "href",
+      `/office/agents/${officeSeed.agentId}/runs/${runId}`,
+    );
+    await apiClient.seedRunEvent({ runId, eventType: "runtime.action", level: "info" });
+    await expect(badge).toContainText("Last activity");
+    await expect(testPage.getByText("Agent action recorded", { exact: true })).toBeVisible();
+    await prCapture.screenshot("office-chat-run-activity", {
+      caption:
+        "Office chat shows when the linked run last recorded activity and its recent events.",
+    });
   });
 
   test("failed run shows Failed pill with error_message tooltip", async ({
