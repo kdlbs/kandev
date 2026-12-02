@@ -239,7 +239,7 @@ func TestCleanupLiveExecutionRetriesThroughControlAfterDataPlaneCloses(t *testin
 			require.True(t, retained, "uncertain cleanup must retain its execution for retry")
 			persisted, err := repo.GetExecutorRunningBySessionID(ctx, execution.SessionID)
 			require.NoError(t, err)
-			require.Equal(t, models.ExecutorRunningStatusRunning, persisted.Status)
+			require.Equal(t, row.Status, persisted.Status)
 			require.Equal(t, "resume-token", persisted.ResumeToken)
 
 			confirmed, err = mgr.CleanupLiveExecutionIfCurrent(ctx, execution.SessionID, execution.ID, row.UpdatedAt)

@@ -1115,67 +1115,101 @@ func (m *Manager) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, 
 // Callers use it only for terminal sessions when the per-instance data plane
 // is no longer available.
 func (m *Manager) ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool {
-	if ctx.Err() != nil || expected == nil || expected.SessionID == "" || expected.TaskID == "" || expected.AgentExecutionID == "" ||
-		expected.UpdatedAt.IsZero() || expected.Runtime != agentruntime.RuntimeStandalone {
-		return false
-	}
-	reader, ok := m.runningWriter.(executorRunningReader)
+	execution, ok := m.terminalExecutionForUnavailableConfirmation(ctx, expected)
 	if !ok {
-		return false
-	}
-	current, err := reader.GetExecutorRunningBySessionID(ctx, expected.SessionID)
-	if err != nil || current == nil || current.AgentExecutionID != expected.AgentExecutionID ||
-		!current.UpdatedAt.Equal(expected.UpdatedAt) || current.Runtime != agentruntime.RuntimeStandalone {
-		return false
-	}
-	execution, exists := m.executionStore.GetBySessionID(expected.SessionID)
-	if !exists || !m.canReclaimLiveExecution(execution, expected.AgentExecutionID) ||
-		execution.TaskID != expected.TaskID || execution.SessionID != expected.SessionID ||
-		(m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(expected.SessionID) != nil) {
 		return false
 	}
 	unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
 	return err == nil && unavailable && ctx.Err() == nil
 }
 
+func (m *Manager) terminalExecutionForUnavailableConfirmation(ctx context.Context, expected *models.ExecutorRunning) (*AgentExecution, bool) {
+	if !terminalRuntimeRowCanBeConfirmed(ctx, expected) {
+		return nil, false
+	}
+	reader, ok := m.runningWriter.(executorRunningReader)
+	if !ok {
+		return nil, false
+	}
+	current, err := reader.GetExecutorRunningBySessionID(ctx, expected.SessionID)
+	if err != nil || !sameTerminalRuntimeRow(current, expected) {
+		return nil, false
+	}
+	execution, exists := m.executionStore.GetBySessionID(expected.SessionID)
+	if !exists || !m.canReclaimLiveExecution(execution, expected.AgentExecutionID) || !sameTerminalRuntimeOwner(execution, expected) {
+		return nil, false
+	}
+	if m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(expected.SessionID) != nil {
+		return nil, false
+	}
+	return execution, true
+}
+
 func (m *Manager) confirmStandaloneInstanceUnavailable(ctx context.Context, execution *AgentExecution) (bool, error) {
-	if ctx.Err() != nil || execution == nil || execution.SessionID == "" || execution.TaskID == "" ||
-		execution.runtimeEpoch == 0 || execution.standaloneInstanceID == "" {
+	lease, control, err := m.acquireStandaloneControlForExecution(ctx, execution)
+	if err != nil || lease == nil || control == nil {
+		return false, err
+	}
+	defer lease.Close()
+	info, err := control.GetInstance(lease.Context(), execution.standaloneInstanceID)
+	if errors.Is(err, agentctl.ErrInstanceNotFound) {
+		return lease.CheckCurrent() == nil, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !terminalControlInstanceMatchesExecution(info, execution) {
 		return false, nil
+	}
+	if info.Status != standaloneOwnerStatusStopping && info.Status != standaloneOwnerStatusStopped {
+		return false, nil
+	}
+	return lease.CheckCurrent() == nil, nil
+}
+
+func (m *Manager) acquireStandaloneControlForExecution(ctx context.Context, execution *AgentExecution) (*agentctl.RuntimeLease, *agentctl.ControlClient, error) {
+	if ctx.Err() != nil || execution == nil || execution.SessionID == "" || execution.TaskID == "" || execution.runtimeEpoch == 0 || execution.standaloneInstanceID == "" {
+		return nil, nil, nil
 	}
 	m.runtimeAvailabilityMu.Lock()
 	owner := m.runtimeOwner
 	m.runtimeAvailabilityMu.Unlock()
 	if owner == nil {
-		return false, nil
+		return nil, nil, nil
 	}
 	lease, err := owner.Acquire(ctx)
 	if err != nil {
-		return false, err
+		return nil, nil, err
 	}
-	defer lease.Close()
 	if lease.Epoch() != execution.runtimeEpoch {
-		return false, nil
+		lease.Close()
+		return nil, nil, nil
 	}
 	control := lease.NewControlClient(m.logger)
 	if control == nil {
-		return false, nil
+		lease.Close()
+		return nil, nil, nil
 	}
-	info, err := control.GetInstance(lease.Context(), execution.standaloneInstanceID)
-	confirmed := errors.Is(err, agentctl.ErrInstanceNotFound)
-	if err == nil {
-		if info == nil || info.ID != execution.standaloneInstanceID ||
-			info.SessionID != execution.SessionID || info.TaskID != execution.TaskID {
-			return false, nil
-		}
-		confirmed = info.Status == "stopping" || info.Status == "stopped"
-	} else if !confirmed {
-		return false, err
-	}
-	if lease.CheckCurrent() != nil {
-		return false, nil
-	}
-	return confirmed, nil
+	return lease, control, nil
+}
+
+func terminalRuntimeRowCanBeConfirmed(ctx context.Context, expected *models.ExecutorRunning) bool {
+	return ctx.Err() == nil && expected != nil && expected.SessionID != "" && expected.TaskID != "" &&
+		expected.AgentExecutionID != "" && !expected.UpdatedAt.IsZero() && expected.Runtime == agentruntime.RuntimeStandalone
+}
+
+func sameTerminalRuntimeRow(current, expected *models.ExecutorRunning) bool {
+	return current != nil && current.AgentExecutionID == expected.AgentExecutionID &&
+		current.UpdatedAt.Equal(expected.UpdatedAt) && current.Runtime == agentruntime.RuntimeStandalone
+}
+
+func sameTerminalRuntimeOwner(execution *AgentExecution, expected *models.ExecutorRunning) bool {
+	return execution != nil && execution.TaskID == expected.TaskID && execution.SessionID == expected.SessionID
+}
+
+func terminalControlInstanceMatchesExecution(info *agentctl.InstanceInfo, execution *AgentExecution) bool {
+	return info != nil && info.ID == execution.standaloneInstanceID &&
+		info.SessionID == execution.SessionID && info.TaskID == execution.TaskID
 }
 
 func (m *Manager) cleanupLiveExecutionLocked(ctx context.Context, reader executorRunningReader, writer executorRunningCASWriter, sessionID, executionID string, updatedAt time.Time) (bool, error) {
