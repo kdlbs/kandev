@@ -4,7 +4,6 @@ test("Office chat run details open by touch and fit the phone viewport", async (
   testPage,
   apiClient,
   officeSeed,
-  prCapture,
 }) => {
   const task = await apiClient.createTask(officeSeed.workspaceId, "Chat activity on a phone", {
     workflow_id: officeSeed.workflowId,
@@ -38,7 +37,6 @@ test("Office chat run details open by touch and fit the phone viewport", async (
   const box = await link.boundingBox();
   expect(box?.x).toBeGreaterThanOrEqual(0);
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
-  await prCapture.screenshot("office-chat-run-activity-mobile", {
-    caption: "Office chat shows recent run activity on a phone.",
-  });
+  await badge.scrollIntoViewIfNeeded();
+  await expect(badge).toBeInViewport();
 });
