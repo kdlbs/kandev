@@ -366,7 +366,7 @@ func TestQueuedPlanCommentTurnStartProfileSwitchPrecedesModelRestart(t *testing.
 				return false
 			}
 			for _, session := range sessions {
-				if session.IsPrimary {
+				if session.IsPrimary && session.ID != sourceID {
 					destination = session
 					return true
 				}
