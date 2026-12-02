@@ -224,3 +224,28 @@ func TestManagedPrecedenceDoesNotApplyToLocalLaunches(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "executor-value", env["ANTHROPIC_API_KEY"])
 }
+
+func TestResolveAgentAuthModeReportsExplicitSelection(t *testing.T) {
+	t.Parallel()
+
+	m := newTestManager(t)
+	agent := agents.NewClaudeACP()
+
+	implicit := &LaunchRequest{
+		ExecutorType:            string(models.ExecutorTypeSprites),
+		ExecutorProfileResolved: true,
+		ExecutorProfileConfig:   map[string]string{},
+	}
+	require.NoError(t, m.resolveAgentAuthMode(implicit, agent, &AgentProfileInfo{ProfileID: "profile-1"}))
+	require.Equal(t, authmode.Managed, implicit.AgentAuthMode)
+	require.False(t, implicit.AgentAuthModeExplicit)
+
+	explicit := &LaunchRequest{
+		ExecutorType:            string(models.ExecutorTypeSprites),
+		ExecutorProfileResolved: true,
+		ExecutorProfileConfig:   map[string]string{"auth_mode": "managed"},
+	}
+	require.NoError(t, m.resolveAgentAuthMode(explicit, agent, &AgentProfileInfo{ProfileID: "profile-1"}))
+	require.Equal(t, authmode.Managed, explicit.AgentAuthMode)
+	require.True(t, explicit.AgentAuthModeExplicit)
+}

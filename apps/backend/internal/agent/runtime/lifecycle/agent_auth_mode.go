@@ -99,11 +99,12 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 			input.Config = config
 		}
 	}
-	mode, err := authmode.Resolve(input)
+	mode, explicit, err := authmode.ResolveDetails(input)
 	if err != nil {
 		return fmt.Errorf("resolve agent authentication mode: %w", err)
 	}
 	req.AgentAuthMode = mode
+	req.AgentAuthModeExplicit = explicit
 	if req.Metadata == nil {
 		req.Metadata = make(map[string]interface{})
 	}

@@ -19,12 +19,34 @@ func TestInstanceAgentEnvAuthPolicy(t *testing.T) {
 			"ANTHROPIC_API_KEY": "resolved-managed",
 			"HTTP_PROXY":        "http://proxy",
 		}, InstanceAgentEnvPolicy{
-			AuthMode:        "managed",
-			ProviderEnvKeys: []string{"ANTHROPIC_API_KEY"},
+			AuthMode:         "managed",
+			AuthModeExplicit: true,
+			ProviderEnvKeys:  []string{"ANTHROPIC_API_KEY"},
 		})
 		require.NoError(t, err)
 		require.Equal(t, "resolved-managed", envValue(env, "ANTHROPIC_API_KEY"))
 		require.Equal(t, "http://proxy", envValue(env, "HTTP_PROXY"))
+	})
+
+	t.Run("implicit managed preserves ambient provider env", func(t *testing.T) {
+		withEnv("OPENAI_API_KEY", "pod-template-key")
+		env, err := CollectInstanceAgentEnvWithPolicy(nil, InstanceAgentEnvPolicy{
+			AuthMode:        "managed",
+			ProviderEnvKeys: []string{"OPENAI_API_KEY"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, "pod-template-key", envValue(env, "OPENAI_API_KEY"))
+	})
+
+	t.Run("explicit managed strips ambient provider env", func(t *testing.T) {
+		withEnv("OPENAI_API_KEY", "pod-template-key")
+		env, err := CollectInstanceAgentEnvWithPolicy(nil, InstanceAgentEnvPolicy{
+			AuthMode:         "managed",
+			AuthModeExplicit: true,
+			ProviderEnvKeys:  []string{"OPENAI_API_KEY"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, "", envValue(env, "OPENAI_API_KEY"))
 	})
 
 	t.Run("executor preserves the destination value and drops the controller value", func(t *testing.T) {

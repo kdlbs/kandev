@@ -252,6 +252,7 @@ func (m *Manager) admitCreate(ctx context.Context, req *CreateRequest) (*createA
 
 	agentEnv, err := config.CollectInstanceAgentEnvWithPolicy(req.Env, config.InstanceAgentEnvPolicy{
 		AuthMode:               req.AgentAuthMode,
+		AuthModeExplicit:       req.AgentAuthModeExplicit,
 		AgentType:              req.AgentType,
 		ProviderEnvKeys:        req.AgentProviderEnvKeys,
 		ProviderEnvKeyPrefixes: req.AgentProviderEnvKeyPrefixes,
@@ -416,6 +417,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		AutoStart:                    &autoStart,
 		Env:                          agentEnv,
 		AgentAuthMode:                req.AgentAuthMode,
+		AgentAuthModeExplicit:        req.AgentAuthModeExplicit,
 		AgentProviderEnvKeys:         req.AgentProviderEnvKeys,
 		AgentProviderEnvKeyPrefixes:  req.AgentProviderEnvKeyPrefixes,
 		ControllerEnvKeys:            mapKeys(req.Env),

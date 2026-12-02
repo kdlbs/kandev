@@ -99,6 +99,8 @@ header containment reuses
 - **Implicit mode.** A missing key stays implicit. The selected agent can
   supply profile environment credentials that are unknown when the executor
   profile is saved. An omitted mode on update preserves the saved choice.
+  Pre-existing profiles with omitted `auth_mode` preserve ambient container,
+  PodTemplate, or host provider environment until `auth_mode` is explicitly set.
 - **Provider environment.** In `managed` mode, clear inherited provider keys
   declared by the selected agent before applying its resolved credentials.
   For conflicting provider literals from the two profiles, the agent profile

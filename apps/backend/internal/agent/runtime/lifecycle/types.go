@@ -97,6 +97,8 @@ type AgentExecution struct {
 	// AgentAuthMode is the resolved managed vs executor authentication policy
 	// for this execution's agent subprocess.
 	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit profile selection.
+	AgentAuthModeExplicit bool
 	// AgentProviderEnvKeys are the provider keys governed by that policy.
 	AgentProviderEnvKeys []string
 	// AgentProviderEnvKeyPrefixes are provider key prefixes governed by it.
@@ -1889,13 +1891,14 @@ type LaunchRequest struct {
 	ExecutorProfileEnvVars []models.ProfileEnvVar
 	// AgentAuthMode is the final resolved agent authentication mode. It is
 	// process-local and also persisted as recovery evidence in metadata.
-	AgentAuthMode       authmode.Mode
-	PreviousExecutionID string   // Previous execution ID for runtime reconnect
-	McpMode             string   // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
-	McpProviders        []string // Normalized provider capabilities attached to the task
-	McpProfile          *mcpprofile.Context
-	Owner               ExecutionOwner
-	OwnerAdmission      OwnerAdmission
+	AgentAuthMode         authmode.Mode
+	AgentAuthModeExplicit bool
+	PreviousExecutionID   string   // Previous execution ID for runtime reconnect
+	McpMode               string   // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
+	McpProviders          []string // Normalized provider capabilities attached to the task
+	McpProfile            *mcpprofile.Context
+	Owner                 ExecutionOwner
+	OwnerAdmission        OwnerAdmission
 
 	// Environment preparation
 	SetupScript string // Setup script to run before agent starts

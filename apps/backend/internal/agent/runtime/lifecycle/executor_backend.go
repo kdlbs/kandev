@@ -719,6 +719,8 @@ type ExecutorCreateRequest struct {
 	// AgentAuthMode is the resolved agent authentication policy for this
 	// launch. Empty preserves legacy managed behavior.
 	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit profile selection.
+	AgentAuthModeExplicit bool
 	// AgentProviderEnvKeys are the selected agent's declared provider
 	// authentication keys, used by the agentctl subprocess policy.
 	AgentProviderEnvKeys []string
@@ -1076,6 +1078,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		TerminalCausingRunID:             terminalCausingRunID,
 		ExecutorType:                     executorType,
 		AgentAuthMode:                    authMode,
+		AgentAuthModeExplicit:            req.AgentAuthModeExplicit,
 		AgentProviderEnvKeys:             providerEnvKeys,
 		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixes,
 		RunID:                            req.Env["KANDEV_RUN_ID"],

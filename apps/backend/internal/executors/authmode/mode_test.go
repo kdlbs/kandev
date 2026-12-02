@@ -125,6 +125,22 @@ func TestResolveExecutorProfileAuthMode(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "github cli file selection does not select managed on ssh",
+			input: Input{
+				ExecutorType: string(models.ExecutorTypeSSH),
+				Config:       map[string]string{"remote_credentials": `["gh_cli_token"]`},
+			},
+			want: Executor,
+		},
+		{
+			name: "github cli secret selection does not select managed on ssh",
+			input: Input{
+				ExecutorType: string(models.ExecutorTypeSSH),
+				Config:       map[string]string{"remote_auth_secrets": `{"gh_cli_env":"secret-1"}`},
+			},
+			want: Executor,
+		},
+		{
 			name: "malformed credential files fail before the ssh default",
 			input: Input{
 				ExecutorType: string(models.ExecutorTypeSSH),
@@ -155,4 +171,21 @@ func TestResolveExecutorProfileAuthMode(t *testing.T) {
 			require.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestResolveDetailsReportsExplicitSelection(t *testing.T) {
+	t.Parallel()
+
+	mode, explicit, err := ResolveDetails(Input{ExecutorType: "sprites"})
+	require.NoError(t, err)
+	require.Equal(t, Managed, mode)
+	require.False(t, explicit)
+
+	mode, explicit, err = ResolveDetails(Input{
+		ExecutorType: "sprites",
+		Config:       map[string]string{ConfigKey: "managed"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, Managed, mode)
+	require.True(t, explicit)
 }

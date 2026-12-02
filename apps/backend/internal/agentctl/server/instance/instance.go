@@ -248,7 +248,8 @@ type CreateRequest struct {
 
 	// AgentAuthMode selects managed vs destination-owned provider auth for the
 	// child environment. Empty preserves the legacy managed behavior.
-	AgentAuthMode string `json:"agent_auth_mode,omitempty"`
+	AgentAuthMode         string `json:"agent_auth_mode,omitempty"`
+	AgentAuthModeExplicit bool   `json:"agent_auth_mode_explicit,omitempty"`
 	// AgentProviderEnvKeys are the selected agent's provider authentication
 	// keys. Executor mode removes inherited values for these keys.
 	AgentProviderEnvKeys []string `json:"agent_provider_env_keys,omitempty"`

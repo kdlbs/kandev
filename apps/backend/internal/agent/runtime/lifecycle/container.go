@@ -50,6 +50,7 @@ type ContainerConfig struct {
 	ProviderGatewayAuth            *acpprovider.GatewayAuth
 	AgentConfig                    agents.Agent
 	AgentAuthMode                  authmode.Mode
+	AgentAuthModeExplicit          bool
 	AgentProviderEnvKeys           []string
 	AgentProviderEnvKeyPrefixes    []string
 	WorkspacePath                  string // If empty, workspace is not mounted (will clone inside container)
@@ -166,6 +167,7 @@ func buildContainerCreateInstanceRequest(
 		OfflineBudgetMinutes:        offlineBudgetFromMetadata(config.Metadata),
 		StripEnv:                    stripEnv,
 		AgentAuthMode:               string(config.AgentAuthMode),
+		AgentAuthModeExplicit:       config.AgentAuthModeExplicit,
 		AgentProviderEnvKeys:        config.AgentProviderEnvKeys,
 		AgentProviderEnvKeyPrefixes: config.AgentProviderEnvKeyPrefixes,
 		ProviderGatewayAuth:         config.ProviderGatewayAuth,

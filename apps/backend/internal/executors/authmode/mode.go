@@ -99,24 +99,33 @@ type Input struct {
 // provider environment selects managed; without managed intent SSH defaults
 // to executor and every other remote executor defaults to managed.
 func Resolve(input Input) (Mode, error) {
+	mode, _, err := ResolveDetails(input)
+	return mode, err
+}
+
+// ResolveDetails returns the effective mode and whether an explicit profile
+// selection supplied it. An omitted key stays implicit even when the effective
+// mode is managed; callers use that distinction to preserve destination
+// provider environment for legacy profiles.
+func ResolveDetails(input Input) (Mode, bool, error) {
 	explicit, present, err := FromConfig(input.Config)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if present {
-		return explicit, nil
+		return explicit, true, nil
 	}
 	managedIntent, err := hasManagedIntent(input.Config)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if managedIntent || input.AgentDeclaresProviderEnv {
-		return Managed, nil
+		return Managed, false, nil
 	}
 	if models.ExecutorType(strings.TrimSpace(input.ExecutorType)) == models.ExecutorTypeSSH {
-		return Executor, nil
+		return Executor, false, nil
 	}
-	return Managed, nil
+	return Managed, false, nil
 }
 
 func hasManagedIntent(config map[string]string) (bool, error) {
@@ -149,7 +158,7 @@ func parseCredentialFiles(raw string) (bool, error) {
 		if len(value) > maxSelectionValueLength {
 			return false, fmt.Errorf("%w: remote_credentials entry is too large", ErrInvalidMode)
 		}
-		if strings.TrimSpace(value) != "" {
+		if strings.HasPrefix(strings.TrimSpace(value), "agent:") {
 			return true, nil
 		}
 	}
@@ -174,7 +183,7 @@ func parseAuthSecrets(raw string) (bool, error) {
 		if len(key) > maxSelectionValueLength || len(value) > maxSelectionValueLength {
 			return false, fmt.Errorf("%w: remote_auth_secrets entry is too large", ErrInvalidMode)
 		}
-		if strings.TrimSpace(value) != "" {
+		if strings.HasPrefix(strings.TrimSpace(key), "agent:") && strings.TrimSpace(value) != "" {
 			return true, nil
 		}
 	}

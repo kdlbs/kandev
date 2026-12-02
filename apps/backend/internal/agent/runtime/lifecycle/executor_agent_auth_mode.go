@@ -85,6 +85,7 @@ func applyAgentAuthPolicyToCreateRequest(target *agentctl.CreateInstanceRequest,
 		return
 	}
 	target.AgentAuthMode = string(executorAgentAuthMode(source))
+	target.AgentAuthModeExplicit = source.AgentAuthModeExplicit
 	target.AgentProviderEnvKeys = agentProviderEnvKeysForChild(source)
 	target.AgentProviderEnvKeyPrefixes = agentProviderEnvKeyPrefixesForChild(source)
 }

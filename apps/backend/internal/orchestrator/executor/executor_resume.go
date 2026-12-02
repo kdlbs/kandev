@@ -2475,6 +2475,7 @@ func (e *Executor) applyRecordedKubernetesExecutorConfigToResumeRequest(
 	req.ExecutorProfileResolved = config.ProfileResolved
 	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), config.ProfileEnvVars...)
 	req.AgentAuthMode = config.AgentAuthMode
+	req.AgentAuthModeExplicit = config.AgentAuthModeExplicit
 	req.Metadata = metadata
 	return config, nil
 }
@@ -2602,6 +2603,7 @@ func (e *Executor) applyExecutorConfigToResumeRequest(ctx context.Context, req *
 	req.ExecutorProfileResolved = execConfig.ProfileResolved
 	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
 	req.AgentAuthMode = execConfig.AgentAuthMode
+	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
 	req.SetupScript = execConfig.SetupScript
 	if executorWasEmpty && session.ExecutorID != "" {
 		session.UpdatedAt = time.Now().UTC()

@@ -315,6 +315,9 @@ type InstanceConfig struct {
 	// AgentAuthMode is the resolved managed vs executor policy for this
 	// instance's agent child environment.
 	AgentAuthMode string
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
 	// AgentProviderEnvKeys are the agent-declared provider auth keys governed
 	// by the policy.
 	AgentProviderEnvKeys []string
@@ -848,6 +851,7 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.AgentAuthMode != "" {
 		cfg.AgentAuthMode = overrides.AgentAuthMode
 	}
+	cfg.AgentAuthModeExplicit = overrides.AgentAuthModeExplicit
 	cfg.AgentProviderEnvKeys = append([]string(nil), overrides.AgentProviderEnvKeys...)
 	cfg.AgentProviderEnvKeyPrefixes = append([]string(nil), overrides.AgentProviderEnvKeyPrefixes...)
 	cfg.ControllerEnvKeys = append([]string(nil), overrides.ControllerEnvKeys...)
@@ -971,6 +975,7 @@ type InstanceOverrides struct {
 	AutoStart                    *bool
 	Env                          []string
 	AgentAuthMode                string
+	AgentAuthModeExplicit        bool
 	AgentProviderEnvKeys         []string
 	AgentProviderEnvKeyPrefixes  []string
 	ControllerEnvKeys            []string

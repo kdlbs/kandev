@@ -3068,7 +3068,7 @@ func (m *Manager) ConfigureRuntime(command string, agentArgs []string, agentArgs
 
 func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
 	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
-		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", nil, nil)
+		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
 }
 
 // ConfigureRuntimeWithAuthPolicy applies the resolved child authentication
@@ -3086,12 +3086,13 @@ func (m *Manager) ConfigureRuntimeWithAuthPolicy(
 	runtime opencode.Runtime,
 	wrapper launchwrapper.Spec,
 	authMode string,
+	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
 ) error {
 	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
 		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
-		authMode, providerEnvKeys, providerEnvKeyPrefixes)
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
 }
 
 func configuredAgentArgs(command string, agentArgs []string, present bool) ([]string, error) {
@@ -3107,6 +3108,7 @@ func configuredAgentArgs(command string, agentArgs []string, present bool) ([]st
 
 type agentAuthPolicySnapshot struct {
 	mode     string
+	explicit bool
 	keys     []string
 	prefixes []string
 	copilot  bool
@@ -3115,6 +3117,7 @@ type agentAuthPolicySnapshot struct {
 func snapshotAgentAuthPolicy(cfg *config.InstanceConfig) agentAuthPolicySnapshot {
 	return agentAuthPolicySnapshot{
 		mode:     cfg.AgentAuthMode,
+		explicit: cfg.AgentAuthModeExplicit,
 		keys:     append([]string(nil), cfg.AgentProviderEnvKeys...),
 		prefixes: append([]string(nil), cfg.AgentProviderEnvKeyPrefixes...),
 		copilot:  cfg.CopilotGitIsolated,
@@ -3123,6 +3126,7 @@ func snapshotAgentAuthPolicy(cfg *config.InstanceConfig) agentAuthPolicySnapshot
 
 func restoreAgentAuthPolicy(cfg *config.InstanceConfig, policy agentAuthPolicySnapshot) {
 	cfg.AgentAuthMode = policy.mode
+	cfg.AgentAuthModeExplicit = policy.explicit
 	cfg.AgentProviderEnvKeys = policy.keys
 	cfg.AgentProviderEnvKeyPrefixes = policy.prefixes
 	cfg.CopilotGitIsolated = policy.copilot
@@ -3167,11 +3171,12 @@ func (m *Manager) commitConfiguredAgentState(state configuredAgentState) {
 	m.setTrackerGitEnvironment(m.cfg.AgentEnv)
 }
 
-func (m *Manager) applyAgentAuthPolicy(authMode string, providerEnvKeys, providerEnvKeyPrefixes []string) {
+func (m *Manager) applyAgentAuthPolicy(authMode string, authModeExplicit bool, providerEnvKeys, providerEnvKeyPrefixes []string) {
 	if authMode == "" {
 		return
 	}
 	m.cfg.AgentAuthMode = authMode
+	m.cfg.AgentAuthModeExplicit = authModeExplicit
 	m.cfg.CopilotGitIsolated = authMode == agentAuthModeExecutor && m.cfg.AgentType == "copilot-acp"
 	m.cfg.AgentProviderEnvKeys = append([]string(nil), providerEnvKeys...)
 	if len(providerEnvKeyPrefixes) == 0 && m.cfg.AgentType == "antigravity-acp" {
@@ -3193,6 +3198,7 @@ func (m *Manager) configureWithAuthPolicy(
 	runtime opencode.Runtime,
 	wrapper []launchwrapper.Spec,
 	authMode string,
+	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
 ) error {
@@ -3208,7 +3214,7 @@ func (m *Manager) configureWithAuthPolicy(
 	if authMode != "" && authMode != agentAuthModeManaged && authMode != agentAuthModeExecutor {
 		return errors.New("invalid agent auth mode")
 	}
-	m.applyAgentAuthPolicy(authMode, providerEnvKeys, providerEnvKeyPrefixes)
+	m.applyAgentAuthPolicy(authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
 	if m.credentialImport {
 		return errors.New("OpenCode credential import is in progress")
 	}

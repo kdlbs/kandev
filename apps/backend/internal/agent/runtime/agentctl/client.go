@@ -823,6 +823,7 @@ type configureAgentPayload struct {
 	ContinueArgs                *[]string                           `json:"continue_args,omitempty"`
 	Env                         map[string]string                   `json:"env,omitempty"`
 	AgentAuthMode               string                              `json:"agent_auth_mode,omitempty"`
+	AgentAuthModeExplicit       bool                                `json:"agent_auth_mode_explicit,omitempty"`
 	AgentProviderEnvKeys        []string                            `json:"agent_provider_env_keys,omitempty"`
 	AgentProviderEnvKeyPrefixes []string                            `json:"agent_provider_env_key_prefixes,omitempty"`
 	ReplaceEnv                  bool                                `json:"replace_env,omitempty"`
@@ -848,6 +849,7 @@ func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
 	wrapper launchwrapper.Spec,
 	preferACPV2 bool,
 	authMode string,
+	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
 ) error {
@@ -863,12 +865,12 @@ func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
 	}
 	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
 		false, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
-		authMode, providerEnvKeys, providerEnvKeyPrefixes)
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
 }
 
 func (c *Client) configureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
 	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
-		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", nil, nil)
+		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
 }
 
 func (c *Client) configureAgentWithAuthPolicy(
@@ -883,7 +885,7 @@ func (c *Client) configureAgentWithAuthPolicy(
 	installContext *types.ManagedRuntimeInstallContext,
 	runtime opencode.Runtime,
 	wrapper []launchwrapper.Spec,
-	authMode string,
+	authMode string, authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
 ) error {
@@ -904,6 +906,7 @@ func (c *Client) configureAgentWithAuthPolicy(
 		ContinueCommand:             continueCommand,
 		Env:                         env,
 		AgentAuthMode:               authMode,
+		AgentAuthModeExplicit:       authModeExplicit,
 		AgentProviderEnvKeys:        providerEnvKeys,
 		AgentProviderEnvKeyPrefixes: providerEnvKeyPrefixes,
 		ReplaceEnv:                  replaceEnv,

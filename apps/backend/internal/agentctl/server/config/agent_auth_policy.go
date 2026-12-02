@@ -20,7 +20,9 @@ func applyInstanceAgentEnvAuthPolicy(
 	}
 	switch policy.AuthMode {
 	case "managed":
-		removeInheritedProviderKeys(inherited, policy)
+		if policy.AuthModeExplicit {
+			removeInheritedProviderKeys(inherited, policy)
+		}
 		return additional
 	case "executor":
 		removeInheritedControllerProviderKeys(inherited, policy)

@@ -663,7 +663,10 @@ type LaunchAgentRequest struct {
 	ExecutorProfileEnvVars []models.ProfileEnvVar
 	// AgentAuthMode is the provisional authentication mode resolved from the
 	// executor type and stored profile config.
-	AgentAuthMode         authmode.Mode
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
 	PreviousExecutionID   string              // Previous execution ID for runtime reconnect
 	McpMode               string              // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	McpProviders          []string            // Normalized provider capabilities attached to the task

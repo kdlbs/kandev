@@ -141,8 +141,10 @@ type executorConfig struct {
 	// AgentAuthMode is the provisional auth mode resolved from executor type
 	// and stored profile config before agent-specific declarations are known.
 	AgentAuthMode authmode.Mode
-	Resumable     bool   // Whether the executor supports session resume
-	RuntimeName   string // Runtime name from the executor type (e.g. "local_pc")
+	// AgentAuthModeExplicit reports an explicit config.auth_mode selection.
+	AgentAuthModeExplicit bool
+	Resumable             bool   // Whether the executor supports session resume
+	RuntimeName           string // Runtime name from the executor type (e.g. "local_pc")
 	// ResolutionErr records a failed concrete executor/profile lookup. The
 	// resulting config must never be treated as an unspecified selection.
 	ResolutionErr error
@@ -405,7 +407,7 @@ func (e *Executor) applyProfile(ctx context.Context, profileID string, cfg *exec
 	if !models.IsRemoteExecutorType(models.ExecutorType(cfg.ExecutorType)) {
 		return nil
 	}
-	mode, err := authmode.Resolve(authmode.Input{
+	mode, explicit, err := authmode.ResolveDetails(authmode.Input{
 		ExecutorType: cfg.ExecutorType,
 		Config:       profile.Config,
 	})
@@ -413,6 +415,7 @@ func (e *Executor) applyProfile(ctx context.Context, profileID string, cfg *exec
 		return fmt.Errorf("executor profile %q has an invalid agent authentication mode: %w", profileID, err)
 	}
 	cfg.AgentAuthMode = mode
+	cfg.AgentAuthModeExplicit = explicit
 	return nil
 }
 

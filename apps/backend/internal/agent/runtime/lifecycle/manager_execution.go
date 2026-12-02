@@ -1256,6 +1256,7 @@ type executionEnvironmentPreparation struct {
 	managedRuntimeInstallerEnvDigest string
 	managedRuntimeOwnerUserID        string
 	agentAuthMode                    authmode.Mode
+	agentAuthModeExplicit            bool
 	executorProfileConfig            map[string]string
 	executorProfileResolved          bool
 }
@@ -1333,6 +1334,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			InstanceID:                       executionID,
 			ExecutorType:                     info.ExecutorType,
 			AgentAuthMode:                    envPreparation.agentAuthMode,
+			AgentAuthModeExplicit:            envPreparation.agentAuthModeExplicit,
 			ExecutorProfileConfig:            envPreparation.executorProfileConfig,
 			ExecutorProfileResolved:          envPreparation.executorProfileResolved,
 			AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, envPreparation.agentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
@@ -1480,6 +1482,7 @@ func (m *Manager) prepareExecutionEnvironment(
 		managedRuntimeInstallerEnvDigest: managedReq.ManagedRuntimeInstallerEnvDigest,
 		managedRuntimeOwnerUserID:        m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
 		agentAuthMode:                    managedReq.AgentAuthMode,
+		agentAuthModeExplicit:            managedReq.AgentAuthModeExplicit,
 		executorProfileConfig:            managedReq.ExecutorProfileConfig,
 		executorProfileResolved:          managedReq.ExecutorProfileResolved,
 	}, nil

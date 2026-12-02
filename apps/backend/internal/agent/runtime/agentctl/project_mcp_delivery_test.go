@@ -116,7 +116,7 @@ func TestRemoteAuthModeConfigureCapability(t *testing.T) {
 			err := newHTTPOnlyClient(server.URL).ConfigureAgentRuntimeWithAuthPolicy(
 				context.Background(), "copilot", nil, nil, "", nil, nil, nil,
 				opencode.Runtime{}, launchwrapper.Spec{}, false,
-				"executor", []string{"GH_TOKEN"}, nil,
+				"executor", true, []string{"GH_TOKEN"}, nil,
 			)
 			if tc.wantErr {
 				require.ErrorContains(t, err, "agent-auth-policy-v1")

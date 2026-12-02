@@ -1579,6 +1579,7 @@ func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Tas
 		ExecutorProfileResolved: execConfig.ProfileResolved,
 		ExecutorProfileEnvVars:  append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...),
 		AgentAuthMode:           execConfig.AgentAuthMode,
+		AgentAuthModeExplicit:   execConfig.AgentAuthModeExplicit,
 		Metadata:                execConfig.Metadata,
 		SetupScript:             execConfig.SetupScript,
 		IsEphemeral:             task.IsEphemeral,

@@ -119,7 +119,7 @@ own auth file delivery and child environment composition.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v \
   ./internal/agent/remoteauth ./internal/agent/runtime/environment \
   ./internal/backendapp ./internal/orchestrator/executor ./internal/agent/runtime/lifecycle \
-  -run '^Test(RemoteAuthAdmission.*|TaskAgentExecutorCompatibility.*|ManagedRemoteCredentialProfilePrecedence|RemoteAuthLaunchEnvironment|SelectedProviderBindingFailures|PreferAgentProviderLiterals|Resolve_Migration.*|KubernetesResume.*RemoteCredential.*|ResumeRemoteCredentialsRespectSecretVisibility)$')
+  -run '^Test(RemoteAuthAdmission.*|TaskAgentExecutorCompatibility.*|ManagedRemoteCredentialProfilePrecedence|RemoteAuthLaunchEnvironment|SelectedProviderBindingFailures|PreferAgentProviderLiterals|Resolve_Migration.*|KubernetesResume.*RemoteCredential.*|ResumeRemoteCredentialsRespectSecretVisibility|RemoteAuthPreparedWorkspacePolicy)$')
 ```
 
 - Extend `admission_test.go` with `TestRemoteAuthAdmissionAuthMode` and

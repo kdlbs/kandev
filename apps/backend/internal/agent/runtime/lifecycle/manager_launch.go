@@ -1631,6 +1631,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		CausingRunID:                     reqWithWorktree.CausingRunID,
 		ExecutorType:                     reqWithWorktree.ExecutorType,
 		AgentAuthMode:                    reqWithWorktree.AgentAuthMode,
+		AgentAuthModeExplicit:            reqWithWorktree.AgentAuthModeExplicit,
 		ExecutorProfileConfig:            reqWithWorktree.ExecutorProfileConfig,
 		ExecutorProfileResolved:          reqWithWorktree.ExecutorProfileResolved,
 		AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, reqWithWorktree.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
@@ -2270,6 +2271,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.preferACPV2 = preferACPV2
 		execution.AuthPolicy = req.AuthPolicy
 		execution.AgentAuthMode = req.AgentAuthMode
+		execution.AgentAuthModeExplicit = req.AgentAuthModeExplicit
 		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, req.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig))
 		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode)
 		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(req.AgentAuthMode))
@@ -3576,7 +3578,7 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		ctx, execution.AgentCommand, agentArgs, configureEnv,
 		execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
 		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
-		string(execution.AgentAuthMode), execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
+		string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
 	); err != nil {
 		if execution.AgentAuthMode != "" {
 			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)

@@ -505,6 +505,7 @@ func buildLifecycleLaunchRequest(
 		ExecutorProfileResolved:       req.ExecutorProfileResolved,
 		ExecutorProfileEnvVars:        append([]models.ProfileEnvVar(nil), req.ExecutorProfileEnvVars...),
 		AgentAuthMode:                 req.AgentAuthMode,
+		AgentAuthModeExplicit:         req.AgentAuthModeExplicit,
 		PreviousExecutionID:           req.PreviousExecutionID,
 		McpMode:                       req.McpMode,
 		McpProviders:                  req.McpProviders,

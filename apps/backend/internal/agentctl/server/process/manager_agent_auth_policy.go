@@ -40,7 +40,7 @@ func configuredAgentAuthBase(cfg *config.InstanceConfig, previousMode string) []
 		// Switching from executor mode to managed replaces destination values
 		// with the configure overlay. A same-mode managed configure keeps its
 		// existing managed values and overlays only changed ones.
-		if previousMode != agentAuthModeManaged {
+		if cfg.AgentAuthModeExplicit && previousMode != agentAuthModeManaged {
 			delete(base, key)
 		}
 	}

@@ -55,6 +55,7 @@ func TestRemoteAuthModeConfigureRecomposesBothTransitions(t *testing.T) {
 	require.Equal(t, "http://proxy", executorBase["HTTP_PROXY"])
 
 	cfg.AgentAuthMode = "managed"
+	cfg.AgentAuthModeExplicit = true
 	managedBase := environmentMapFromSlice(configuredAgentAuthBase(cfg, "executor"))
 	require.NotContains(t, managedBase, "ANTHROPIC_API_KEY")
 	require.Equal(t, "http://proxy", managedBase["HTTP_PROXY"])

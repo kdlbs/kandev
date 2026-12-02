@@ -18,6 +18,7 @@ func CollectInstanceAgentEnvWithError(additional map[string]string) ([]string, e
 // It carries key names and the resolved mode only, never values.
 type InstanceAgentEnvPolicy struct {
 	AuthMode               string
+	AuthModeExplicit       bool
 	AgentType              string
 	ProviderEnvKeys        []string
 	ProviderEnvKeyPrefixes []string
