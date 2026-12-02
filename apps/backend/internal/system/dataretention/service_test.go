@@ -34,6 +34,8 @@ func testService(t *testing.T, opts Options) (*Service, *sqlx.DB) {
 		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '')`,
 		`CREATE TABLE task_resource_cleanup_jobs (id TEXT PRIMARY KEY, task_id TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '',
 		 completed_at TEXT, resource_snapshot TEXT, workspace_protection TEXT NOT NULL DEFAULT 'unclassified')`,
+		`CREATE TABLE tasks (id TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT '', archived_at TEXT)`,
+		`CREATE TABLE task_session_messages (id TEXT PRIMARY KEY, task_session_id TEXT, metadata TEXT)`,
 	} {
 		_, err = d.Exec(ddl)
 		require.NoError(t, err)
@@ -56,7 +58,10 @@ func snapshotOf(t *testing.T, d *sqlx.DB, id string) string {
 }
 
 func enabledSnapshots(days int, revision int64, choice string) Update {
-	return Update{Policy: Policy{CleanupSnapshots: TargetPolicy{Enabled: true, Age: Age{Days: days}}, Revision: revision}, BackupChoice: choice}
+	policy := DefaultPolicy()
+	policy.CleanupSnapshots = TargetPolicy{Enabled: true, Age: Age{Days: days}}
+	policy.Revision = revision
+	return Update{Policy: policy, BackupChoice: choice}
 }
 
 // runTicks drives the worker synchronously until the condition holds.
@@ -510,8 +515,9 @@ func TestSaveRequestRequiresEveryTarget(t *testing.T) {
 	RegisterRoutes(router.Group(""), router.Group(""), s)
 	for _, body := range []string{
 		`{"revision":0}`,
-		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}}}`,
-		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"revision":0,"enabled":true}`,
+		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}}}`,
+		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"revision":0}`,
+		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0,"enabled":true}`,
 	} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention", strings.NewReader(body)))
@@ -519,12 +525,12 @@ func TestSaveRequestRequiresEveryTarget(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention",
-		strings.NewReader(`{"cleanup_snapshots":{"enabled":false,"age":{"days":0}},"revision":0}`)))
+		strings.NewReader(`{"cleanup_snapshots":{"enabled":false,"age":{"days":0}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0}`)))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Contains(t, w.Body.String(), "invalid_age")
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention",
-		strings.NewReader(`{"cleanup_snapshots":{"enabled":true,"age":{"days":7}},"revision":0}`)))
+		strings.NewReader(`{"cleanup_snapshots":{"enabled":true,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0}`)))
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Contains(t, w.Body.String(), "backup_choice_required")
 }

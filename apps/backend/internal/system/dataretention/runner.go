@@ -39,6 +39,7 @@ func (s *Service) stepCleanup(ctx context.Context, id string) error {
 	if err != nil || handled {
 		return err
 	}
+	var changed []string
 	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
 		if !activeOperation(r, id) {
 			return nil
@@ -46,14 +47,19 @@ func (s *Service) stepCleanup(ctx context.Context, id string) error {
 		if !approved(r) || r.Policy.Revision != r.Progress.Revision {
 			return errors.New("conflict")
 		}
-		if err := s.scanBatch(ctx, tx, r, true); err != nil {
-			return err
+		var scanErr error
+		changed, scanErr = s.scanBatch(ctx, tx, r, true)
+		if scanErr != nil {
+			return scanErr
 		}
 		if r.Operation.State != stateRunning {
 			scheduleNextPass(r, s.opts.Now())
 		}
 		return nil
 	})
+	if err == nil && len(changed) > 0 && s.opts.Changed != nil {
+		s.opts.Changed(ctx, changed)
+	}
 	return err
 }
 
@@ -66,7 +72,7 @@ func (s *Service) prepareFirstBatch(ctx context.Context, r record) (bool, error)
 		return false, nil
 	}
 	r.Operation = r.Operation.clone()
-	if err := s.scanBatch(ctx, s.pool.Reader(), &r, false); err != nil {
+	if _, err := s.scanBatch(ctx, s.pool.Reader(), &r, false); err != nil {
 		return false, err
 	}
 	if _, eligible := r.Operation.totals(); eligible == 0 {

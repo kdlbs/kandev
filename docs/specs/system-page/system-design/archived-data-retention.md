@@ -4,6 +4,7 @@ system: system-page
 requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003
 ---
 
 # Archived Data Retention System Design
@@ -141,3 +142,26 @@ Bodies are decoded strictly (unknown fields rejected, one JSON value, 1 MiB).
 Errors map to `invalid_age`, `invalid_backup_choice`, `backup_choice_required`
 (400), `conflict`, `busy`, `preparation_required`, `not_found` (409), and
 `unsupported` (501).
+
+## Message metadata target
+
+Target name `message_metadata`, default window 14 days, second in pass order.
+`startOperation` captures the highest candidate task id (`HistoryUpperTaskID`)
+and the highest message rowid (`HistoryUpperMessageRowID`); every session's upper
+cursor is clamped to that rowid.
+
+The scanner walks candidate tasks (archived, or in a terminal state) by id, then
+their sessions, then message pages by rowid. A task is checked with
+`HistoryTaskEligible`: archived at or before the cutoff, or terminal and
+`PayloadTaskEligible` (the tool payload inactivity contract) at the cutoff. Rows
+not authored by the agent or stored under another task are skipped as
+`invalid_message`. Each row is sized first, loaded only at the measured size,
+reduced with `models.ReduceToolPayload`, re-checked for task eligibility inside
+the writer transaction, and written with `WriteReducedMessageMetadata`
+(compare-and-swap). A message that used incremental shell output loses its
+`task_message_shell_output` rows through `RemoveMessageShellOutputTx` in the same
+transaction. After commit, the rewritten ids go to `Options.Changed`, which is
+wired to the same `ToolPayloadChanged` notification as tool payload retention.
+
+Steps that skip a task or open a session charge no row, so the message loop is
+also bounded by 100 steps and the batch time budget.

@@ -20,9 +20,11 @@ import (
 type Options struct {
 	CreateBackup func(context.Context) (string, error)
 	VerifyBackup func(context.Context, string) error
-	Report       func(context.Context, *Operation)
-	Log          func(context.Context, string, error)
-	Now          func() time.Time
+	// Changed is called with the message ids a committed batch rewrote.
+	Changed func(context.Context, []string)
+	Report  func(context.Context, *Operation)
+	Log     func(context.Context, string, error)
+	Now     func() time.Time
 }
 
 type Service struct {

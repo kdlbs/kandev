@@ -4,6 +4,7 @@ status: in_progress
 requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003
 system_design:
   - ../../specs/system-page/system-design/archived-data-retention.md
 legacy_specs: []
@@ -46,6 +47,7 @@ and results.
 ## Work orders
 
 - [x] [Task 01: Shared policy and cleanup-snapshot target](task-01-shared-policy-and-cleanup-snapshots.md)
+- [x] [Task 02: Finished-task message metadata target](task-02-message-metadata-target.md)
 
 ## Changed-path coverage
 
@@ -55,3 +57,7 @@ Task 01 owns `apps/backend/internal/system/dataretention/**`,
 `apps/backend/internal/task/repository/sqlite/archived_data_retention_scan*.go`,
 `apps/backend/internal/db/sqlguard/exemptions.json`, and the archived data
 retention specs and plan package.
+
+Task 02 owns `apps/backend/internal/system/dataretention/scan_messages*.go`,
+`apps/backend/internal/task/repository/sqlite/archived_message_retention_scan*.go`,
+and the message target entries in the policy, handler, wiring, and specs.

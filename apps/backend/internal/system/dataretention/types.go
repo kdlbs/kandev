@@ -116,8 +116,18 @@ type progress struct {
 	Job           string `json:"job"`
 	JobAfter      string `json:"job_after"`
 	UpperJob      string `json:"upper_job"`
-	Revision      int64  `json:"revision"`
-	Started       bool   `json:"started"`
+	Task          string `json:"task"`
+	TaskAfter     string `json:"task_after"`
+	UpperTask     string `json:"upper_task"`
+	Session       string `json:"session"`
+	SessionAfter  string `json:"session_after"`
+	Message       int64  `json:"message"`
+	UpperMessage  int64  `json:"upper_message"`
+	// UpperMessageRow is the highest message rowid when the pass started; every
+	// session's UpperMessage is clamped to it.
+	UpperMessageRow int64 `json:"upper_message_row"`
+	Revision        int64 `json:"revision"`
+	Started         bool  `json:"started"`
 }
 
 type record struct {
