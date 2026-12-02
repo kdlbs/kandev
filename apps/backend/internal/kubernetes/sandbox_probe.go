@@ -24,7 +24,7 @@ func (h *Handler) runSandboxControllerProbe(
 	ctx context.Context, client *agentkubernetes.Client, dynamicClient dynamic.Interface,
 	config agentkubernetes.ExecutorConfig, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource,
 ) (probeErr error) {
-	name := "kandev-sandbox-probe-" + uuid.NewString()[:8]
+	name := "kandev-sandbox-probe-" + uuid.NewString()
 	desired, expectedPod, err := buildSandboxControllerProbe(config.Namespace, name, profile, source)
 	if err != nil {
 		return err
@@ -34,15 +34,31 @@ func (h *Handler) runSandboxControllerProbe(
 		resource = agentkubernetes.SandboxClaimResource
 	}
 	endpoint := dynamicClient.Resource(resource).Namespace(config.Namespace)
+	cleanup, err := h.recordSandboxProbeCleanup(client, config, desired)
+	if err != nil {
+		return err
+	}
 	root, err := createSandboxProbe(ctx, endpoint, desired)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if err := deleteSandboxProbe(ctx, endpoint, root); err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sandboxProbeCleanupTimeout)
+		defer cancel()
+		if err := deleteSandboxProbe(cleanupCtx, endpoint, root); err != nil {
 			probeErr = errors.Join(probeErr, errors.New("could not confirm Sandbox probe cleanup"))
+			return
+		}
+		if cleanup != nil {
+			h.probeCleanups.forget(root.GetName())
 		}
 	}()
+	if cleanup != nil {
+		cleanup.UID = root.GetUID()
+		if err := h.probeCleanups.save(*cleanup); err != nil {
+			return errors.New("could not record Sandbox probe UID for cleanup")
+		}
+	}
 	ready, err := waitForSandboxProbe(ctx, endpoint, root)
 	if err != nil {
 		return err
@@ -121,14 +137,12 @@ func sameSandboxProbe(actual, expected *unstructured.Unstructured) bool {
 }
 
 func deleteSandboxProbe(ctx context.Context, endpoint dynamic.ResourceInterface, root *unstructured.Unstructured) error {
-	// Foreground deletion includes the worker's termination grace period.
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
-	defer cancel()
 	uid := root.GetUID()
 	foreground := metav1.DeletePropagationForeground
-	err := endpoint.Delete(cleanupCtx, root.GetName(), metav1.DeleteOptions{
+	err := endpoint.Delete(ctx, root.GetName(), metav1.DeleteOptions{
 		Preconditions: &metav1.Preconditions{UID: &uid}, PropagationPolicy: &foreground,
 	})
+	err = agentkubernetes.SandboxRootLookupError(err, root.GetName())
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -138,7 +152,8 @@ func deleteSandboxProbe(ctx context.Context, endpoint dynamic.ResourceInterface,
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		current, err := endpoint.Get(cleanupCtx, root.GetName(), metav1.GetOptions{})
+		current, err := endpoint.Get(ctx, root.GetName(), metav1.GetOptions{})
+		err = agentkubernetes.SandboxRootLookupError(err, root.GetName())
 		if apierrors.IsNotFound(err) || (err == nil && current.GetUID() != uid) {
 			return nil
 		}
@@ -146,8 +161,8 @@ func deleteSandboxProbe(ctx context.Context, endpoint dynamic.ResourceInterface,
 			return err
 		}
 		select {
-		case <-cleanupCtx.Done():
-			return cleanupCtx.Err()
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-ticker.C:
 		}
 	}

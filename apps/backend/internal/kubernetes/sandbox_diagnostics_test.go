@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"sync"
 	"testing"
 
@@ -243,7 +244,12 @@ func (p *sandboxProbeAPIFixture) serve(t *testing.T, w http.ResponseWriter, r *h
 	}
 	if p.object == nil {
 		w.WriteHeader(http.StatusNotFound)
-		if err := json.NewEncoder(w).Encode(&metav1.Status{Status: metav1.StatusFailure, Reason: metav1.StatusReasonNotFound, Code: http.StatusNotFound}); err != nil {
+		status := &metav1.Status{
+			TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Status"},
+			Status:   metav1.StatusFailure, Reason: metav1.StatusReasonNotFound, Code: http.StatusNotFound,
+			Details: &metav1.StatusDetails{Name: path.Base(r.URL.Path)},
+		}
+		if err := json.NewEncoder(w).Encode(status); err != nil {
 			t.Error(err)
 		}
 		return

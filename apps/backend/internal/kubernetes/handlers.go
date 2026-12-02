@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -81,6 +82,7 @@ type Handler struct {
 	clients            ClientFactory
 	probeStreaming     StreamingProbe
 	probeExecStreaming StreamingProbe
+	probeCleanups      *sandboxProbeCleanupJournal
 }
 
 type TestRequest struct {
@@ -130,15 +132,19 @@ func NewHandler(repo ResourceRepository, access AccessChecker, clients ClientFac
 
 // RegisterRoutes wires Kubernetes executor diagnostics.
 func RegisterRoutes(
+	ctx context.Context,
 	router *gin.Engine,
 	dispatcher *ws.Dispatcher,
 	repo ResourceRepository,
 	access AccessChecker,
-	_ *logger.Logger,
-) {
+	dataDir string,
+	log *logger.Logger,
+) func() error {
 	handler := NewHandler(repo, access, nil)
+	handler.probeCleanups = newSandboxProbeCleanupJournal(filepath.Join(dataDir, "sandbox-probe-cleanup"), handler.clients, log)
 	handler.registerHTTP(router)
 	handler.registerWS(dispatcher)
+	return handler.probeCleanups.start(ctx)
 }
 
 func (h *Handler) registerHTTP(router *gin.Engine) {

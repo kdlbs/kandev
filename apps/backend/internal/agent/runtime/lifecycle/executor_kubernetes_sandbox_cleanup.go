@@ -16,49 +16,76 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-func deleteTaskSandbox(ctx context.Context, runtime *kubernetesRuntimeClient, metadata map[string]any, identity kubeexecutor.ResourceIdentity) error {
+func deleteTaskSandbox(
+	ctx context.Context, runtime *kubernetesRuntimeClient, metadata map[string]any, identity kubeexecutor.ResourceIdentity,
+	checkpoint func(context.Context, map[string]any) error,
+) error {
 	var volumes map[string]kubernetesSandboxPVCRef
 	if raw := getMetadataString(metadata, kubeexecutor.MetadataKeySandboxPVCInventory); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &volumes); err != nil {
 			return err
 		}
 	}
-	if getMetadataString(metadata, kubeexecutor.MetadataKeySandboxRootUID) == "" {
-		err := reconcileUnrecordedKubernetesSandboxRoot(ctx, runtime, metadata, identity)
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
-	ns := getMetadataString(metadata, MetadataKeyKubernetesNamespace)
-	sandbox := getMetadataString(metadata, kubeexecutor.MetadataKeySandboxName)
-	sandboxUID := types.UID(getMetadataString(metadata, kubeexecutor.MetadataKeySandboxUID))
-	rootUID := types.UID(getMetadataString(metadata, kubeexecutor.MetadataKeySandboxRootUID))
-	if err := checkSandboxVolumesForDeletion(ctx, runtime.resources, ns, sandbox, sandboxUID, rootUID, volumes); err != nil {
-		return err
-	}
-	client, root, err := kubeexecutor.ReadSandboxRoot(ctx, runtime.sandboxes, metadata, identity)
+	client, root, err := sandboxRootForCleanup(ctx, runtime, metadata, identity)
 	if apierrors.IsNotFound(err) {
-		return waitForSandboxVolumeCleanup(ctx, runtime.resources, ns, volumes)
+		return waitForSandboxVolumeCleanup(ctx, runtime.resources, getMetadataString(metadata, MetadataKeyKubernetesNamespace), volumes)
 	}
 	if err != nil {
 		return err
 	}
-	if len(volumes) == 0 {
+	provisional := getMetadataString(metadata, MetadataKeyKubernetesInventoryState) == kubernetesInventoryStateSandboxCreating
+	if len(volumes) == 0 && !provisional {
 		return models.ErrWorkspaceReuseUnsafe
 	}
-	if getMetadataString(metadata, kubeexecutor.MetadataKeySandboxUID) != "" {
-		_, err = kubeexecutor.ReadBoundSandbox(ctx, runtime.sandboxes, root, metadata)
-		if err != nil && !apierrors.IsNotFound(err) {
+	if volumes == nil {
+		volumes, err = recoverSandboxCleanupInventory(ctx, runtime, root, metadata, identity, checkpoint)
+		if err != nil {
 			return err
 		}
+	}
+	if err := verifySandboxCleanupInventory(ctx, runtime, root, metadata, volumes); err != nil {
+		return err
 	}
 	if err := deleteVerifiedSandboxRoot(ctx, client, root); err != nil {
 		return err
 	}
-	return waitForSandboxVolumeCleanup(ctx, runtime.resources, ns, volumes)
+	return waitForSandboxVolumeCleanup(ctx, runtime.resources, root.GetNamespace(), volumes)
+}
+
+func sandboxRootForCleanup(ctx context.Context, runtime *kubernetesRuntimeClient, metadata map[string]any, identity kubeexecutor.ResourceIdentity) (dynamic.ResourceInterface, *unstructured.Unstructured, error) {
+	if getMetadataString(metadata, kubeexecutor.MetadataKeySandboxRootUID) == "" {
+		if err := reconcileUnrecordedKubernetesSandboxRoot(ctx, runtime, metadata, identity); err != nil {
+			return nil, nil, err
+		}
+	}
+	return kubeexecutor.ReadSandboxRoot(ctx, runtime.sandboxes, metadata, identity)
+}
+
+func verifySandboxCleanupInventory(ctx context.Context, runtime *kubernetesRuntimeClient, root *unstructured.Unstructured, metadata map[string]any, volumes map[string]kubernetesSandboxPVCRef) error {
+	sandbox := getMetadataString(metadata, kubeexecutor.MetadataKeySandboxName)
+	sandboxUID := types.UID(getMetadataString(metadata, kubeexecutor.MetadataKeySandboxUID))
+	if err := checkSandboxVolumesForDeletion(ctx, runtime.resources, root.GetNamespace(), sandbox, sandboxUID, root.GetUID(), volumes); err != nil {
+		return err
+	}
+	if sandboxUID != "" {
+		bound, err := kubeexecutor.ReadBoundSandbox(ctx, runtime.sandboxes, root, metadata)
+		if err != nil {
+			return ignoreAbsentSandboxBinding(err, sandbox)
+		}
+		if getMetadataString(metadata, MetadataKeyKubernetesInventoryState) == kubernetesInventoryStateSandboxCreating {
+			_, err = readSandboxWorkerForCleanup(ctx, runtime.resources, bound, metadata)
+			return err
+		}
+	}
+	return nil
+}
+
+func ignoreAbsentSandboxBinding(err error, name string) error {
+	err = kubeexecutor.SandboxRootLookupError(err, name)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func deleteVerifiedSandboxRoot(ctx context.Context, client dynamic.ResourceInterface, root *unstructured.Unstructured) error {
@@ -68,11 +95,13 @@ func deleteVerifiedSandboxRoot(ctx context.Context, client dynamic.ResourceInter
 	}
 	foreground := metav1.DeletePropagationForeground
 	err := client.Delete(ctx, root.GetName(), metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}, PropagationPolicy: &foreground})
+	err = kubeexecutor.SandboxRootLookupError(err, root.GetName())
 	if err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return wait.PollUntilContextCancel(ctx, 250*time.Millisecond, true, func(ctx context.Context) (bool, error) {
 		obj, err := client.Get(ctx, root.GetName(), metav1.GetOptions{})
+		err = kubeexecutor.SandboxRootLookupError(err, root.GetName())
 		if apierrors.IsNotFound(err) {
 			return true, nil
 		}

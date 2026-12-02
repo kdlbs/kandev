@@ -54,7 +54,7 @@ func (r *KubernetesExecutor) GetRemoteStatus(
 		return nil, err
 	}
 	if isSandboxEnvironment(instance.Metadata) {
-		status := &RemoteStatus{RuntimeName: r.Name(), RemoteName: getMetadataString(instance.Metadata, kubeexecutor.MetadataKeySandboxRootName), State: "unknown", LastCheckedAt: checkedAt}
+		status := &RemoteStatus{RuntimeName: r.Name(), RemoteName: getMetadataString(instance.Metadata, kubeexecutor.MetadataKeySandboxRootName), LastCheckedAt: checkedAt}
 		_, root, err := kubeexecutor.ReadSandboxRoot(ctx, runtime.sandboxes, instance.Metadata, identity)
 		if apierrors.IsNotFound(err) {
 			status.State = kubernetesStatusMissing

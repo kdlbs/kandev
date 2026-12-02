@@ -135,7 +135,9 @@ func (r *KubernetesExecutor) deleteTaskKubernetesResources(ctx context.Context, 
 		}
 		deleteCtx, cancel := kubernetesRequestContext(ctx, config.RequestTimeoutSeconds)
 		defer cancel()
-		return deleteTaskSandbox(deleteCtx, runtime, metadata, identity)
+		return deleteTaskSandbox(deleteCtx, runtime, metadata, identity, func(ctx context.Context, recovered map[string]any) error {
+			return r.checkpointSandboxCleanup(ctx, record, recovered)
+		})
 	}
 	recorded, identity, err := kubernetesCleanupInventory(instance)
 	if err != nil {
@@ -149,6 +151,18 @@ func (r *KubernetesExecutor) deleteTaskKubernetesResources(ctx context.Context, 
 		return fmt.Errorf("delete task Kubernetes resources: %w", err)
 	}
 	return nil
+}
+
+func (r *KubernetesExecutor) checkpointSandboxCleanup(ctx context.Context, record *models.KubernetesEnvironment, metadata map[string]any) error {
+	for _, key := range []string{
+		MetadataKeyKubernetesSandboxRootUID, MetadataKeyKubernetesSandboxName, MetadataKeyKubernetesSandboxUID,
+		MetadataKeyKubernetesPodName, MetadataKeyKubernetesPodUID, kubeexecutor.MetadataKeySandboxPVCInventory,
+	} {
+		if value, ok := metadata[key]; ok {
+			record.Metadata[key] = value
+		}
+	}
+	return r.environmentStore.SaveKubernetesEnvironment(ctx, record, false)
 }
 
 // ResetKubernetesSandbox releases compute under the task reset barrier. The next
