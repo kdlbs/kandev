@@ -15,7 +15,7 @@ import (
 const (
 	taskEnvironmentRepoStatusActive  = "active"
 	taskEnvironmentRepoStatusFailed  = "failed"
-	taskEnvironmentRepoStatusDeleted = "deleted"
+	taskEnvironmentRepoStatusDeleted = models.TaskEnvironmentRepoStatusDeleted
 )
 
 // validateReuseEnvironmentInventory proves that every repository/branch slot

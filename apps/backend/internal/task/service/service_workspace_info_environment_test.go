@@ -216,6 +216,134 @@ func TestRetainedLocalColdWorkspaceProjectionUsesInheritedContext(t *testing.T) 
 	}
 }
 
+func TestRetainedLocalColdWorkspaceProjectionUsesDetachedEnvironmentBeforeResume(t *testing.T) {
+	for _, executorType := range []string{string(models.ExecutorTypeLocal), "local_pc"} {
+		for _, status := range []models.TaskEnvironmentStatus{models.TaskEnvironmentStatusReady, models.TaskEnvironmentStatusStopped} {
+			t.Run(executorType+"/"+string(status), func(t *testing.T) {
+				fixture := newDetachedLocalProjectionFixture(t, executorType, status)
+				fixture.persist(t)
+
+				info, err := fixture.service.GetWorkspaceInfoForSession(context.Background(), fixture.session.TaskID, fixture.session.ID)
+				require.NoError(t, err)
+				require.Equal(t, fixture.environment.WorkspacePath, info.WorkspacePath,
+					"opening Files before agent resume must select the retained task environment")
+				require.NotEqual(t, fixture.historicalPath, info.WorkspacePath)
+			})
+		}
+	}
+}
+
+func TestRetainedDetachedLocalColdProjectionPreservesOtherContexts(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(*detachedLocalProjectionFixture)
+	}{
+		{"worktree_executor", func(f *detachedLocalProjectionFixture) {
+			f.environment.ExecutorType = string(models.ExecutorTypeWorktree)
+		}},
+		{"remote_executor", func(f *detachedLocalProjectionFixture) {
+			f.environment.ExecutorType = string(models.ExecutorTypeSSH)
+		}},
+		{"physical_inventory", func(f *detachedLocalProjectionFixture) {
+			f.environment.Repos = []*models.TaskEnvironmentRepo{{
+				ID: "r3-detached-physical", TaskEnvironmentID: f.environment.ID,
+				RepositoryID: f.source.ID, Status: "ready", WorktreeID: "physical",
+				WorktreePath: f.environment.WorkspacePath,
+			}}
+		}},
+		{"foreign_environment_owner", func(f *detachedLocalProjectionFixture) {
+			f.environment.TaskID = "r3-detached-foreign"
+		}},
+		{"current_repository_attachment", func(f *detachedLocalProjectionFixture) {
+			f.attachSource = true
+			f.environment.Repos = []*models.TaskEnvironmentRepo{{
+				ID: "r3-detached-attached-inventory", TaskEnvironmentID: f.environment.ID,
+				RepositoryID: f.source.ID, Status: "ready",
+			}}
+		}},
+		{"unqualified_environment", func(f *detachedLocalProjectionFixture) {
+			f.session.TaskEnvironmentID = "missing-environment"
+		}},
+		{"live_execution", func(f *detachedLocalProjectionFixture) {
+			f.liveExecution = true
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newDetachedLocalProjectionFixture(t, string(models.ExecutorTypeLocal), models.TaskEnvironmentStatusReady)
+			tc.change(fixture)
+			fixture.persist(t)
+
+			info, err := fixture.service.GetWorkspaceInfoForSession(context.Background(), fixture.session.TaskID, fixture.session.ID)
+			require.NoError(t, err)
+			require.Equal(t, fixture.historicalPath, info.WorkspacePath,
+				"an unqualified or non-local workspace must keep its session path")
+		})
+	}
+}
+
+type detachedLocalProjectionFixture struct {
+	service        *Service
+	repo           *sqliterepo.Repository
+	session        *models.TaskSession
+	environment    *models.TaskEnvironment
+	source         *models.Repository
+	historicalPath string
+	attachSource   bool
+	liveExecution  bool
+}
+
+func newDetachedLocalProjectionFixture(
+	t *testing.T, executorType string, status models.TaskEnvironmentStatus,
+) *detachedLocalProjectionFixture {
+	t.Helper()
+	service, _, repo := createTestService(t)
+	setupTestTask(t, repo)
+	historicalPath := t.TempDir()
+	source := &models.Repository{
+		ID: "r3-detached-source", WorkspaceID: "ws-1", Name: "Historical local",
+		SourceType: sourceTypeLocal, LocalPath: historicalPath,
+	}
+	session := &models.TaskSession{
+		ID: "r3-detached-session", TaskID: "task-123", RepositoryID: source.ID,
+		TaskEnvironmentID: "r3-detached-env", State: models.TaskSessionStateWaitingForInput,
+		RepositorySnapshot: map[string]interface{}{"path": historicalPath},
+	}
+	environment := &models.TaskEnvironment{
+		ID: session.TaskEnvironmentID, TaskID: session.TaskID,
+		ExecutorType: executorType, WorkspacePath: t.TempDir(), Status: status,
+		OwnershipGeneration: 5,
+	}
+	return &detachedLocalProjectionFixture{
+		service: service, repo: repo, session: session, environment: environment,
+		source: source, historicalPath: historicalPath,
+	}
+}
+
+func (f *detachedLocalProjectionFixture) persist(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	if f.environment.TaskID != f.session.TaskID {
+		require.NoError(t, f.repo.CreateTask(ctx, &models.Task{
+			ID: f.environment.TaskID, WorkspaceID: "ws-1", WorkflowID: "wf-123",
+			WorkflowStepID: "step-123", Title: "Foreign owner", Priority: "medium",
+		}))
+	}
+	require.NoError(t, f.repo.CreateRepository(ctx, f.source))
+	if f.attachSource {
+		require.NoError(t, f.repo.CreateTaskRepository(ctx, &models.TaskRepository{
+			ID: "r3-detached-link", TaskID: f.session.TaskID, RepositoryID: f.source.ID,
+		}))
+	}
+	require.NoError(t, f.repo.CreateTaskEnvironment(ctx, f.environment))
+	require.NoError(t, f.repo.CreateTaskSession(ctx, f.session))
+	if f.liveExecution {
+		require.NoError(t, f.repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+			SessionID: f.session.ID, TaskID: f.session.TaskID, Runtime: "standalone", Status: "running",
+		}))
+	}
+}
+
 // @covers AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.2
 func TestRetainedLocalColdProjectionPreservesOtherContexts(t *testing.T) {
 	cases := []struct {

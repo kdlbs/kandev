@@ -31,7 +31,7 @@ func localExistingWorkspaceResume(req *LaunchAgentRequest, env *models.TaskEnvir
 		req.UseWorktree || env.ID == "" || env.WorkspacePath == "" {
 		return false
 	}
-	if req.ExecutorType != string(models.ExecutorTypeLocal) && req.ExecutorType != "local_pc" {
+	if !models.IsLocalWorkspaceExecutorType(req.ExecutorType) {
 		return false
 	}
 	if env.ExecutorType != "" && env.ExecutorType != req.ExecutorType {

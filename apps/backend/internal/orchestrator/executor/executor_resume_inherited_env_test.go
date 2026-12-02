@@ -506,6 +506,23 @@ func TestRetainedLocalInheritedResumeKeepsParentWorkspace(t *testing.T) {
 	}
 }
 
+func TestRetainedLocalInheritedResumeSkipsLivePRBaseResolution(t *testing.T) {
+	f := newRetainedLocalFixture(t, true, string(models.ExecutorTypeLocal))
+	f.source.Provider = "github"
+	f.source.ProviderOwner = "acme"
+	f.source.ProviderName = "widgets"
+	f.repo.taskRepositories["r3-link"].Metadata = map[string]interface{}{"pr_number": 42}
+	resolver := &recordingPRBaseResolver{err: context.Canceled}
+	f.executor.SetPRBaseResolver(resolver)
+
+	_, _, repositories, err := f.executor.prepareResumeRepositorySettings(
+		context.Background(), f.task, f.session, f.request, ResumeOptions{},
+	)
+	require.NoError(t, err, "verified inherited history must not depend on a live PR lookup")
+	require.Empty(t, repositories)
+	require.Empty(t, resolver.calls, "historical source must be classified before live PR resolution")
+}
+
 // @covers AC-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-002.1
 func TestRetainedLocalDetachedExceptionRejectsOtherContexts(t *testing.T) {
 	cases := []struct {

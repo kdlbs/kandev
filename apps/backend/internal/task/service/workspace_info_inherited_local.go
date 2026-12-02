@@ -11,7 +11,7 @@ import (
 // Cold workspace reconstruction uses the same persisted direct-parent proof as
 // native resume before treating the child's deleted local source as historical.
 func (s *Service) projectInheritedLocalTaskWorkspace(ctx context.Context, session *models.TaskSession, env *models.TaskEnvironment, info *agentruntime.WorkspaceInfo) error {
-	if !inheritedLocalWorkspaceContextMatches(session, env, info) || !deletedInheritedLocalInventoryMatches(session, env) || s.taskRepos == nil || s.repoEntities == nil {
+	if !inheritedLocalWorkspaceContextMatches(session, env, info) || s.taskRepos == nil || s.repoEntities == nil {
 		return nil
 	}
 	task, err := s.tasks.GetTask(ctx, session.TaskID)
@@ -21,9 +21,12 @@ func (s *Service) projectInheritedLocalTaskWorkspace(ctx context.Context, sessio
 	if !directParentWorkspaceTaskMatches(task, session, env) {
 		return nil
 	}
-	sourceMatches, err := s.inheritedLocalWorkspaceSourceMatches(ctx, task, session)
-	if err != nil || !sourceMatches {
+	source, err := s.inheritedLocalWorkspaceSource(ctx, task, session)
+	if err != nil {
 		return err
+	}
+	if !models.IsDeletedHistoricalLocalWorkspaceSource(session, env, source) {
+		return nil
 	}
 	ownerMatches, err := s.inheritedLocalWorkspaceOwnerMatches(ctx, task, env)
 	if err != nil {
@@ -36,19 +39,22 @@ func (s *Service) projectInheritedLocalTaskWorkspace(ctx context.Context, sessio
 	return nil
 }
 
-func (s *Service) inheritedLocalWorkspaceSourceMatches(ctx context.Context, task *models.Task, session *models.TaskSession) (bool, error) {
+func (s *Service) inheritedLocalWorkspaceSource(ctx context.Context, task *models.Task, session *models.TaskSession) (*models.Repository, error) {
 	attached, err := s.taskRepos.ListTaskRepositories(ctx, task.ID)
 	if err != nil {
-		return false, fmt.Errorf("list inherited workspace task repositories: %w", err)
+		return nil, fmt.Errorf("list inherited workspace task repositories: %w", err)
 	}
 	if len(attached) != 1 || attached[0] == nil || attached[0].RepositoryID != session.RepositoryID {
-		return false, nil
+		return nil, nil
 	}
 	source, err := s.repoEntities.GetRepository(ctx, session.RepositoryID)
 	if err != nil {
-		return false, fmt.Errorf("get inherited workspace source: %w", err)
+		return nil, fmt.Errorf("get inherited workspace source: %w", err)
 	}
-	return source != nil && source.ID == session.RepositoryID && source.SourceType == sourceTypeLocal, nil
+	if source == nil || source.ID != session.RepositoryID || source.SourceType != models.RepositorySourceTypeLocal {
+		return nil, nil
+	}
+	return source, nil
 }
 
 func (s *Service) inheritedLocalWorkspaceOwnerMatches(ctx context.Context, task *models.Task, env *models.TaskEnvironment) (bool, error) {
@@ -68,7 +74,7 @@ func (s *Service) inheritedLocalWorkspaceOwnerMatches(ctx context.Context, task 
 
 func inheritedLocalWorkspaceContextMatches(session *models.TaskSession, env *models.TaskEnvironment, info *agentruntime.WorkspaceInfo) bool {
 	if session == nil || env == nil || info == nil || info.TaskID != session.TaskID || info.TaskEnvironmentID != env.ID ||
-		(info.ExecutorType != string(models.ExecutorTypeLocal) && info.ExecutorType != "local_pc") {
+		!models.IsLocalWorkspaceExecutorType(info.ExecutorType) {
 		return false
 	}
 	return env.ID != "" && env.WorkspacePath != "" && session.TaskEnvironmentID == env.ID &&
@@ -88,13 +94,4 @@ func directParentWorkspaceTaskMatches(task *models.Task, session *models.TaskSes
 	}
 	workspace, _ := task.Metadata["workspace"].(map[string]interface{})
 	return workspace["mode"] == workspaceModeInheritParent
-}
-
-func deletedInheritedLocalInventoryMatches(session *models.TaskSession, env *models.TaskEnvironment) bool {
-	if len(env.Repos) != 1 || env.Repos[0] == nil || session.RepositoryID == "" {
-		return false
-	}
-	inventory := env.Repos[0]
-	return inventory.TaskEnvironmentID == env.ID && inventory.RepositoryID == session.RepositoryID && inventory.Status == "deleted" &&
-		inventory.WorktreeID == "" && inventory.WorktreePath == "" && inventory.WorktreeSourceClonePath == "" && inventory.WorktreeSourceCommonDir == ""
 }
