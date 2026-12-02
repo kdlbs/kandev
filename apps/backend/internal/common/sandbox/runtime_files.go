@@ -34,15 +34,18 @@ type RuntimeFiles struct {
 }
 
 func MaterializeRuntime(ctx context.Context, base string, executable []byte, digest string, artifacts []RuntimeArtifact, values map[string]string) (*RuntimeFiles, error) {
+	return MaterializeRuntimeWithReferences(ctx, base, executable, digest, artifacts, func(string) (map[string]string, error) {
+		return values, nil
+	})
+}
+
+// MaterializeRuntimeWithReferences resolves references inside the private attempt directory.
+func MaterializeRuntimeWithReferences(ctx context.Context, base string, executable []byte, digest string, artifacts []RuntimeArtifact, resolve func(string) (map[string]string, error)) (*RuntimeFiles, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if !validRuntimeDirectory(base) || len(executable) == 0 || len(executable) > 128<<20 || runtimeDigest(executable) != digest {
 		return nil, ErrInvalidPolicy
-	}
-	rendered, err := renderRuntimeArtifacts(artifacts, values)
-	if err != nil {
-		return nil, err
 	}
 	root, err := os.MkdirTemp(base, "attempt-")
 	if err != nil {
@@ -54,11 +57,23 @@ func MaterializeRuntime(ctx context.Context, base string, executable []byte, dig
 		_ = os.RemoveAll(root)
 		return nil, ErrInvalidPolicy
 	}
-	if err = files.write(ctx, executable, rendered); err != nil {
+	if err = files.populate(ctx, executable, artifacts, resolve); err != nil {
 		_ = files.Close()
 		return nil, err
 	}
 	return files, nil
+}
+
+func (f *RuntimeFiles) populate(ctx context.Context, executable []byte, artifacts []RuntimeArtifact, resolve func(string) (map[string]string, error)) error {
+	values, err := resolve(f.Root)
+	if err != nil {
+		return err
+	}
+	rendered, err := renderRuntimeArtifacts(artifacts, values)
+	if err != nil {
+		return err
+	}
+	return f.write(ctx, executable, rendered)
 }
 
 func (f *RuntimeFiles) Close() error {

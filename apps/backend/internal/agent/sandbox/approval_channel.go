@@ -17,6 +17,10 @@ import (
 
 // ApprovalReplies contains the provider's bounded, static response protocol.
 type ApprovalReplies struct{ Allow, Deny, Timeout string }
+
+// ErrApprovalUnixPathUnsupported means that the path cannot be used in a Unix callback URI.
+var ErrApprovalUnixPathUnsupported = errors.New("sandbox approval socket path is unsupported")
+
 type approvalChannelKey struct{ org, attempt string }
 type ApprovalNormalizer func(context.Context, *Attempt, []byte) (ApprovalOperation, error)
 type ApprovalLiveCheck func(context.Context, *Attempt) error
@@ -37,6 +41,7 @@ type ApprovalChannel struct {
 	url       string
 	path      string
 	server    *http.Server
+	serveDone chan struct{}
 	ctx       context.Context
 	cancel    context.CancelFunc
 	mu        sync.Mutex
@@ -52,18 +57,57 @@ func NewApprovalChannels(service *Service, normalize ApprovalNormalizer, live Ap
 	return channels
 }
 
+type approvalListener struct {
+	net.Listener
+	url  string
+	path string
+}
+
 // Open reserves a private callback before the immutable launch is materialized.
 // Its URL must be written only to a protected runtime artifact.
 func (b *ApprovalChannels) Open(ctx context.Context, orgID, attemptID string, excludedPorts []int, replies ApprovalReplies) (*ApprovalChannel, error) {
-	if ctx.Err() != nil || attemptID == "" || b.normalize == nil || b.live == nil || !validApprovalReplies(replies) {
+	return b.open(ctx, approvalChannelKey{orgID, attemptID}, replies, func(context.Context) (*approvalListener, error) {
+		return openTCPApprovalListener(excludedPorts)
+	})
+}
+
+// OpenUnix accepts callbacks from the captured local supervisor on a private socket.
+func (b *ApprovalChannels) OpenUnix(ctx context.Context, orgID, attemptID, socket string, replies ApprovalReplies) (*ApprovalChannel, error) {
+	key := approvalChannelKey{orgID, attemptID}
+	return b.open(ctx, key, replies, func(lifetime context.Context) (*approvalListener, error) {
+		return b.openUnixApprovalListener(lifetime, key, socket)
+	})
+}
+
+func (b *ApprovalChannels) open(ctx context.Context, key approvalChannelKey, replies ApprovalReplies, listen func(context.Context) (*approvalListener, error)) (*ApprovalChannel, error) {
+	if ctx.Err() != nil || key.attempt == "" || b.normalize == nil || b.live == nil || !validApprovalReplies(replies) {
 		return nil, ErrConflict
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	key := approvalChannelKey{orgID, attemptID}
 	if b.closed || b.channels[key] != nil {
 		return nil, ErrConflict
 	}
+	lifetime, cancel := context.WithCancel(ctx)
+	listener, err := listen(lifetime)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	channel := &ApprovalChannel{owner: b, key: key, replies: replies, path: listener.path, url: listener.url, ctx: lifetime, cancel: cancel, serveDone: make(chan struct{}), pending: map[string]context.Context{}}
+	channel.server = &http.Server{Handler: channel, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 55 * time.Second, IdleTimeout: time.Second, MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0)}
+	channel.server.SetKeepAlivesEnabled(false)
+	b.channels[key] = channel
+	go func() {
+		defer close(channel.serveDone)
+		_ = channel.server.Serve(listener)
+		cancel()
+	}()
+	go func() { <-lifetime.Done(); _ = channel.Close() }()
+	return channel, nil
+}
+
+func openTCPApprovalListener(excludedPorts []int) (*approvalListener, error) {
 	listener, err := privateApprovalListener(excludedPorts)
 	if err != nil {
 		return nil, err
@@ -73,15 +117,8 @@ func (b *ApprovalChannels) Open(ctx context.Context, orgID, attemptID string, ex
 		_ = listener.Close()
 		return nil, err
 	}
-	lifetime, cancel := context.WithCancel(ctx)
-	channel := &ApprovalChannel{owner: b, key: key, replies: replies, path: "/" + base64.RawURLEncoding.EncodeToString(token), ctx: lifetime, cancel: cancel, pending: map[string]context.Context{}}
-	channel.url = "http://" + listener.Addr().String() + channel.path
-	channel.server = &http.Server{Handler: channel, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 55 * time.Second, IdleTimeout: time.Second, MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0)}
-	channel.server.SetKeepAlivesEnabled(false)
-	b.channels[key] = channel
-	go func() { _ = channel.server.Serve(listener); cancel() }()
-	go func() { <-lifetime.Done(); _ = channel.Close() }()
-	return channel, nil
+	path := "/" + base64.RawURLEncoding.EncodeToString(token)
+	return &approvalListener{Listener: listener, url: "http://" + listener.Addr().String() + path, path: path}, nil
 }
 
 func validApprovalReplies(replies ApprovalReplies) bool {
@@ -139,6 +176,7 @@ func (c *ApprovalChannel) Close() error {
 		c.closed = true
 		c.mu.Unlock()
 		c.closeErr = c.server.Close()
+		<-c.serveDone
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		c.closeErr = errors.Join(c.closeErr, c.owner.service.CloseApprovals(ctx, c.key.org, c.key.attempt))

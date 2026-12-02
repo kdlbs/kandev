@@ -85,7 +85,10 @@ func runSandboxRuntimeApproval(t *testing.T, providerUnavailable bool) {
 	require.NoError(t, err)
 	_, err = policies.PutBinding(ctx, policy.Binding{Scope: policy.ScopeExecutor, TargetID: selection.ExecutorID, Executor: &policy.ExecutorPolicy{Mode: policy.ModeRequired, InstallationID: binding.InstallationID, ProviderKey: binding.ProviderKey, CeilingRevisionID: ceiling.ID, DefaultRevisionID: revision.ID, EligibleRevisionIDs: []string{revision.ID}}}, 0)
 	require.NoError(t, err)
-	manager := NewManager(policies, pluginService, t.TempDir())
+	runtimeBase, err := os.MkdirTemp("", "kd runtime-")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, os.RemoveAll(runtimeBase)) })
+	manager := NewManager(policies, pluginService, runtimeBase)
 	t.Cleanup(func() { require.NoError(t, manager.Close()) })
 	forward, calls := runtimeMCPFixture(t)
 	prepared, err := manager.Prepare(ctx, PrepareRequest{MCPPaths: []string{"/mcp", "/mcp/packages/configuration"}, MCPForward: forward, Selection: selection, SessionID: "approval-session", ExecutionID: "approval-execution", Generation: 1, WorkDir: work, Arguments: []string{child}})
@@ -167,12 +170,20 @@ func runSandboxRuntimeApproval(t *testing.T, providerUnavailable bool) {
 	}
 	callback, err := url.Parse(prepared.channel.URL())
 	require.NoError(t, err)
-	send("connect", callback.Host)
-	result(false)
 	send("proxy", destinationURL.Host)
 	result(true)
-	send("proxy", callback.Host)
-	result(false)
+	if callback.Scheme == "unix" {
+		require.Equal(t, filepath.Join(prepared.Launch().Root, "approval.sock"), callback.Path)
+		send("unix-http", callback.Path)
+		result(false)
+	} else {
+		require.NotContains(t, prepared.description.SupportedFeatures, unixApprovalSocketFeature)
+		require.NotEmpty(t, callback.Host)
+		send("connect", callback.Host)
+		result(false)
+		send("proxy", callback.Host)
+		result(false)
+	}
 	send("mcp", prepared.Launch().MCPURL)
 	result(true)
 	require.EqualValues(t, 1, calls.Load())
@@ -200,6 +211,10 @@ func runSandboxRuntimeApproval(t *testing.T, providerUnavailable bool) {
 		require.NoError(t, pluginService.Disable(binding.PluginID))
 	}
 	require.NoError(t, prepared.Close())
+	if callback.Scheme == "unix" {
+		_, err = os.Lstat(callback.Path)
+		require.ErrorIs(t, err, os.ErrNotExist)
+	}
 	report, err = policies.ReadReport(ctx, "approval-session", prepared.Launch().AttemptID)
 	require.NoError(t, err)
 	if providerUnavailable {
@@ -248,7 +263,24 @@ func buildApprovalChild(t *testing.T, ctx context.Context) string {
 	binary := filepath.Join(root, "child")
 	code := `package main
 import("bufio";"encoding/json";"encoding/base64";"fmt";"net";"net/http";"net/url";"os";"time";"strings";"io")
-func main(){fmt.Println("ready");scanner:=bufio.NewScanner(os.Stdin);for scanner.Scan(){if scanner.Text()=="exit"{return};var op map[string]string;if json.Unmarshal(scanner.Bytes(),&op)!=nil{os.Exit(2)};ok:=false;switch op["operation"]{case "read":_,err:=os.ReadFile(op["target"]);ok=err==nil;case "write":ok=os.WriteFile(op["target"],[]byte("ok"),0600)==nil;case "state":ok=state();case "env":ok=os.Getenv(op["target"])!="";case "proxy":ok=proxy(op["target"]);case "mcp":ok=mcp(op["target"]);case "mcp-init":ok=mcpinit(op["target"]);case "connect":connection,err:=net.DialTimeout("tcp",op["target"],500*time.Millisecond);ok=err==nil;if connection!=nil{_=connection.Close()}};fmt.Println(ok)}}
+func main(){fmt.Println("ready");scanner:=bufio.NewScanner(os.Stdin);for scanner.Scan(){if scanner.Text()=="exit"{return};var op map[string]string;if json.Unmarshal(scanner.Bytes(),&op)!=nil{os.Exit(2)};ok:=false;switch op["operation"]{case "read":_,err:=os.ReadFile(op["target"]);ok=err==nil;case "write":ok=os.WriteFile(op["target"],[]byte("ok"),0600)==nil;case "state":ok=state();case "env":ok=os.Getenv(op["target"])!="";case "proxy":ok=proxy(op["target"]);case "mcp":ok=mcp(op["target"]);case "mcp-init":ok=mcpinit(op["target"]);case "unix-http":ok=unixHTTP(op["target"]);case "connect":connection,err:=net.DialTimeout("tcp",op["target"],500*time.Millisecond);ok=err==nil;if connection!=nil{_=connection.Close()}};fmt.Println(ok)}}
+func unixHTTP(path string) bool {
+    connection, err := net.DialTimeout("unix", path, time.Second)
+    if err != nil {
+        return false
+    }
+    defer connection.Close()
+    _ = connection.SetDeadline(time.Now().Add(time.Second))
+    if _, err := io.WriteString(connection, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil {
+        return false
+    }
+    response, err := http.ReadResponse(bufio.NewReader(connection), &http.Request{Method: "GET"})
+    if err != nil {
+        return false
+    }
+    _ = response.Body.Close()
+    return true
+}
 func state()bool{home:=os.Getenv("HOME");if home==""{return false};for _,key:=range []string{"XDG_CONFIG_HOME","XDG_STATE_HOME","TMPDIR"}{dir:=os.Getenv(key);if !strings.HasPrefix(dir,home+"/")||os.WriteFile(dir+"/owned",[]byte("session"),0600)!=nil{return false}};return os.WriteFile(home+"/conversation",[]byte("retained"),0600)==nil}
 func proxy(target string)bool{address,err:=url.Parse(os.Getenv("HTTP_PROXY"));if err!=nil{return false};connection,err:=net.DialTimeout("tcp",address.Host,time.Second);if err!=nil{return false};defer connection.Close();_=connection.SetDeadline(time.Now().Add(time.Second));auth:="";if address.User!=nil{password,_:=address.User.Password();auth="Proxy-Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte(address.User.Username()+":"+password))+"\r\n"};_,err=fmt.Fprintf(connection,"CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n",target,target,auth);if err!=nil{return false};response,err:=http.ReadResponse(bufio.NewReader(connection),&http.Request{Method:"CONNECT"});return err==nil && response.StatusCode==200}
 func mcpinit(target string)bool{proxyURL,err:=url.Parse(os.Getenv("HTTP_PROXY"));if err!=nil{return false};transport:=&http.Transport{Proxy:http.ProxyURL(proxyURL)};defer transport.CloseIdleConnections();client:=&http.Client{Transport:transport,Timeout:4*time.Second};body:=` + "`" + `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"sandbox-test","version":"1"}}}` + "`" + `;request,err:=http.NewRequest("POST",target,strings.NewReader(body));if err!=nil{return false};request.Header.Set("Content-Type","application/json");request.Header.Set("Accept","application/json, text/event-stream");response,err:=client.Do(request);if err!=nil{return false};defer response.Body.Close();content,err:=io.ReadAll(response.Body);return err==nil&&response.StatusCode==200&&strings.Contains(string(content),"kandev-configuration")}

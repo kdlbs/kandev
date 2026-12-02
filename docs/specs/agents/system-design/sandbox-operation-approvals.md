@@ -60,6 +60,8 @@ Add schema-tagged operation and caller binding to approval/report persistence us
 
 Keep callback secrets private and isolate callbacks from child filesystem, procfs, inherited descriptors, proxy destinations, and environment. Each operation class uses a declared attempt-owned channel. Core chooses the channel ID and rotates its secret with each attempt. The provider can bind the protected reference into configuration, but cannot receive its secret through RPC output or public state.
 
+For the existing filesystem endpoint, `approval_unix_socket.v1` in the provider description selects a Linux socket inside the private attempt root. Core checks the socket peer's kernel PID and birth identity against the running attempt's supervisor before it parses HTTP. The filesystem request still needs the provider session and the requesting child's identity. Older providers and unsupported socket URI paths use the existing protected HTTP endpoint. Other socket setup failures refuse launch. The socket closes on teardown, and recovery removes the owning runtime directory.
+
 The normalized actor has two alternatives:
 
 - `child_process`: provider session plus actual requesting PID. Core verifies birth identity, containment membership, and permitted caller lineage. A mediated command's requester may be a shim descendant; do not substitute the session-root PID.
@@ -88,6 +90,8 @@ Pinned 0.81.0 probes found that the default port-based kernel restriction admits
 The old exact TCP egress relay remains the static v1 implementation. Selecting v2 is explicit. A failed v2 capability check must not switch modes. Tests must include same host/different port, hostname aliases, direct IP, IPv6, DNS changes, proxy bypass, callback access, concurrent requests, and a second connection after one grant.
 
 One approved connection may carry multiple HTTP requests or a long-lived protocol. The UI states this. A connection approval is not a one-request HTTP grant.
+
+In the pinned Nono 0.82.0 runtime, CONNECT and plain HTTP forwarding both use the same TCP callback fields. The callback also omits the final resolved address. Keep the existing static egress relay for this runtime. Native typed approval still requires evidence of the exact route, destination, and operation scope.
 
 ## Command path
 

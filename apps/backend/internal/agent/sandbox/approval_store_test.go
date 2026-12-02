@@ -26,6 +26,12 @@ func approvalStoreFixture(t *testing.T, database *sqlx.DB, protocol ...uint32) (
 
 func approvalPolicyFixture(t *testing.T, database *sqlx.DB, policy, ceiling Policy, protocol ...uint32) (*Service, *Attempt, string) {
 	t.Helper()
+	owner := &AttemptOwner{SupervisorPID: 100, SupervisorBirth: "supervisor-birth", ChildPID: 101, ChildBirth: "child-birth", ProviderSessionID: "provider-session", AgentctlIdentity: "runtime"}
+	return approvalPolicyFixtureWithOwner(t, database, policy, ceiling, owner, protocol...)
+}
+
+func approvalPolicyFixtureWithOwner(t *testing.T, database *sqlx.DB, policy, ceiling Policy, owner *AttemptOwner, protocol ...uint32) (*Service, *Attempt, string) {
+	t.Helper()
 	ctx := operatorContext(t)
 	service, err := NewService(database, true, nil)
 	require.NoError(t, err)
@@ -66,7 +72,7 @@ func approvalPolicyFixture(t *testing.T, database *sqlx.DB, policy, ceiling Poli
 	require.NoError(t, err)
 	attempt, err = service.TransitionAttempt(ctx, "org", attempt.ID, attempt.Version, AttemptStarting, nil)
 	require.NoError(t, err)
-	attempt, err = service.TransitionAttempt(ctx, "org", attempt.ID, attempt.Version, AttemptRunning, &AttemptOwner{SupervisorPID: 100, SupervisorBirth: "supervisor-birth", ChildPID: 101, ChildBirth: "child-birth", ProviderSessionID: "provider-session", AgentctlIdentity: "runtime"})
+	attempt, err = service.TransitionAttempt(ctx, "org", attempt.ID, attempt.Version, AttemptRunning, owner)
 	require.NoError(t, err)
 	return service, attempt, file
 }

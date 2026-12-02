@@ -2,7 +2,8 @@ package sandboxruntime
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/common/sandboxproxy"
+	"errors"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -10,9 +11,12 @@ import (
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	"github.com/kandev/kandev/internal/common/processcontainment"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/common/sandboxproxy"
 	"github.com/kandev/kandev/internal/plugins"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
+
+const unixApprovalSocketFeature = "approval_unix_socket.v1"
 
 func wirePolicy(resolved *policy.Resolved, grants contract.Grants, typed *contract.PolicyV2) *pluginsdk.SandboxPolicySnapshot {
 	result := &pluginsdk.SandboxPolicySnapshot{PolicyId: resolved.Revision.Policy.ID, Revision: uint64(resolved.Revision.Number), Digest: resolved.Revision.Digest, CeilingDigest: resolved.Ceiling.Digest, Grants: &pluginsdk.SandboxGrants{KandevMcp: grants.KandevMCP, EnvironmentKeys: grants.EnvironmentKeys}}
@@ -37,30 +41,6 @@ func wirePolicy(resolved *policy.Resolved, grants contract.Grants, typed *contra
 }
 
 func (p *Prepared) materialize(ctx context.Context, binary *plugins.SandboxRuntimeBinary, compiled *pluginsdk.SandboxCompiledPolicy, grants contract.Grants) error {
-	wire := p.description.ApprovalWire
-	if wire == nil {
-		return policy.ErrIneligible
-	}
-	ports := make([]int, 0, len(p.runtimeNetwork))
-	for _, grant := range p.runtimeNetwork {
-		ports = append(ports, int(grant.Port))
-	}
-	channel, err := p.manager.channels.Open(p.manager.ctx, p.orgID, p.request.AttemptId, ports, policy.ApprovalReplies{Allow: wire.AllowOnceBodyUtf8, Deny: wire.DenyBodyUtf8, Timeout: wire.TimeoutBodyUtf8})
-	if err != nil {
-		return err
-	}
-	p.channel = channel
-	values := map[string]string{"sandbox.approval.endpoint": channel.URL()}
-	for _, ref := range p.childDirectoryReferences() {
-		values[ref.Key] = ref.Value
-	}
-	if slices.Contains(compiled.RequiredCapabilities, "egress_proxy") {
-		p.egress, err = sandboxproxy.Open(p.manager.ctx, p.runtimeNetwork, p.protectedPorts...)
-		if err != nil {
-			return err
-		}
-		values["sandbox.egress.endpoint"] = p.egress.Address()
-	}
 	artifacts := make([]contract.RuntimeArtifact, 0, len(compiled.Artifacts))
 	for _, artifact := range compiled.Artifacts {
 		value := contract.RuntimeArtifact{Name: artifact.Name, Content: artifact.ContentUtf8}
@@ -69,7 +49,10 @@ func (p *Prepared) materialize(ctx context.Context, binary *plugins.SandboxRunti
 		}
 		artifacts = append(artifacts, value)
 	}
-	p.files, err = contract.MaterializeRuntime(ctx, p.manager.base, binary.Content, binary.Digest, artifacts, values)
+	var err error
+	p.files, err = contract.MaterializeRuntimeWithReferences(ctx, p.manager.base, binary.Content, binary.Digest, artifacts, func(root string) (map[string]string, error) {
+		return p.openRuntimeReferences(root, compiled.RequiredCapabilities)
+	})
 	if err != nil {
 		return err
 	}
@@ -88,6 +71,45 @@ func (p *Prepared) materialize(ctx context.Context, binary *plugins.SandboxRunti
 		p.launch.MCPPaths = slices.Clone(p.mcpPaths)
 	}
 	return p.launch.Validate()
+}
+
+func (p *Prepared) openRuntimeReferences(root string, capabilities []string) (map[string]string, error) {
+	var err error
+	p.channel, err = p.openApprovalChannel(root)
+	if err != nil {
+		return nil, err
+	}
+	values := map[string]string{"sandbox.approval.endpoint": p.channel.URL()}
+	for _, ref := range p.childDirectoryReferences() {
+		values[ref.Key] = ref.Value
+	}
+	if slices.Contains(capabilities, "egress_proxy") {
+		p.egress, err = sandboxproxy.Open(p.manager.ctx, p.runtimeNetwork, p.protectedPorts...)
+		if err != nil {
+			return nil, err
+		}
+		values["sandbox.egress.endpoint"] = p.egress.Address()
+	}
+	return values, nil
+}
+
+func (p *Prepared) openApprovalChannel(root string) (*policy.ApprovalChannel, error) {
+	wire := p.description.ApprovalWire
+	if wire == nil {
+		return nil, policy.ErrIneligible
+	}
+	replies := policy.ApprovalReplies{Allow: wire.AllowOnceBodyUtf8, Deny: wire.DenyBodyUtf8, Timeout: wire.TimeoutBodyUtf8}
+	if slices.Contains(p.description.SupportedFeatures, unixApprovalSocketFeature) {
+		channel, err := p.manager.channels.OpenUnix(p.manager.ctx, p.orgID, p.request.AttemptId, filepath.Join(root, "approval.sock"), replies)
+		if !errors.Is(err, policy.ErrApprovalUnixPathUnsupported) {
+			return channel, err
+		}
+	}
+	ports := make([]int, 0, len(p.runtimeNetwork))
+	for _, grant := range p.runtimeNetwork {
+		ports = append(ports, int(grant.Port))
+	}
+	return p.manager.channels.Open(p.manager.ctx, p.orgID, p.request.AttemptId, ports, replies)
 }
 
 func materializedPrefix(arguments []*pluginsdk.SandboxArgument, files *contract.RuntimeFiles) ([]string, error) {
