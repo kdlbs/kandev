@@ -1,6 +1,7 @@
 package dataretention
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,11 +10,13 @@ import (
 )
 
 // RegisterRoutes keeps status readable while all work requires admin admission.
-func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
+type HTTPLogger func(context.Context, string, error)
+
+func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPLogger) {
 	const base = "/database/archived-data-retention"
 	read.GET(base, func(c *gin.Context) {
 		status, err := service.Get(c.Request.Context())
-		respond(c, http.StatusOK, status, err)
+		respond(c, http.StatusOK, status, err, log)
 	})
 	admin.PUT(base, func(c *gin.Context) {
 		var req policyRequest
@@ -26,7 +29,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		status, err := service.Save(c.Request.Context(), Update{Policy: policy, BackupChoice: req.BackupChoice})
-		respond(c, http.StatusOK, status, err)
+		respond(c, http.StatusOK, status, err, log)
 	})
 	admin.POST(base+"/analyze", func(c *gin.Context) {
 		var req policyRequest
@@ -44,7 +47,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		id, err := service.Analyze(c.Request.Context(), policy)
-		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err)
+		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err, log)
 	})
 	admin.POST(base+"/run", func(c *gin.Context) {
 		var req struct {
@@ -58,7 +61,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		id, err := service.Run(c.Request.Context(), *req.Revision)
-		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err)
+		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err, log)
 	})
 	admin.POST(base+"/cancel", func(c *gin.Context) {
 		var req struct {
@@ -72,16 +75,28 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
-		respond(c, http.StatusOK, status, err)
+		respond(c, http.StatusOK, status, err, log)
 	})
 }
 
 // policyRequest requires every target to be present, so a client that does not
 // know a target cannot silently reset it.
 type policyRequest struct {
-	CleanupSnapshots *TargetPolicy `json:"cleanup_snapshots"`
-	Revision         *int64        `json:"revision"`
-	BackupChoice     string        `json:"backup_choice,omitempty"`
+	CleanupSnapshots *targetPolicyRequest `json:"cleanup_snapshots"`
+	Revision         *int64               `json:"revision"`
+	BackupChoice     string               `json:"backup_choice,omitempty"`
+}
+
+type targetPolicyRequest struct {
+	Enabled *bool `json:"enabled"`
+	Age     *Age  `json:"age"`
+}
+
+func (r *targetPolicyRequest) policy() (TargetPolicy, bool) {
+	if r == nil || r.Enabled == nil || r.Age == nil {
+		return TargetPolicy{}, false
+	}
+	return TargetPolicy{Enabled: *r.Enabled, Age: *r.Age}, true
 }
 
 func (r *policyRequest) allowMissingRevision() {
@@ -92,10 +107,11 @@ func (r *policyRequest) allowMissingRevision() {
 }
 
 func (r *policyRequest) policy() (Policy, bool) {
-	if r.CleanupSnapshots == nil || r.Revision == nil || *r.Revision < 0 {
+	cleanupSnapshots, ok := r.CleanupSnapshots.policy()
+	if !ok || r.Revision == nil || *r.Revision < 0 {
 		return Policy{}, false
 	}
-	return Policy{CleanupSnapshots: *r.CleanupSnapshots, Revision: *r.Revision}, true
+	return Policy{CleanupSnapshots: cleanupSnapshots, Revision: *r.Revision}, true
 }
 
 func decodeBody(c *gin.Context, target any) bool {
@@ -115,7 +131,7 @@ func decodeBody(c *gin.Context, target any) bool {
 
 func badRequest(c *gin.Context) { c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_request"}) }
 
-func respond(c *gin.Context, status int, result any, err error) {
+func respond(c *gin.Context, status int, result any, err error, log HTTPLogger) {
 	if err == nil {
 		c.JSON(status, result)
 		return
@@ -124,11 +140,16 @@ func respond(c *gin.Context, status int, result any, err error) {
 	switch code {
 	case "invalid_age", "invalid_backup_choice", "backup_choice_required":
 		status = http.StatusBadRequest
-	case "conflict", "busy", "preparation_required", "not_found":
+	case "not_found":
+		status = http.StatusNotFound
+	case "conflict", "busy", "preparation_required":
 		status = http.StatusConflict
 	case "unsupported":
 		status = http.StatusNotImplemented
 	default:
+		if log != nil {
+			log(c.Request.Context(), "archived data retention request failed", err)
+		}
 		status = http.StatusInternalServerError
 		code = "internal_error"
 	}

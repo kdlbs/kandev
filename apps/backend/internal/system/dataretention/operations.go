@@ -83,7 +83,7 @@ func (s *Service) Cancel(ctx context.Context, id string) (Status, error) {
 			return err
 		}
 		now := s.opts.Now()
-		finishOperation(r, stateCancelled, "cancelled", now)
+		finishOperation(r, stateCancelled, "", now)
 		if r.Operation.Kind == choiceBackup {
 			clearApproval(r)
 			r.Preparation = Preparation{State: stateNone}

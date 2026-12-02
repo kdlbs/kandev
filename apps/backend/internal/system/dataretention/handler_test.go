@@ -17,8 +17,9 @@ import (
 const archivedRetentionPath = "/api/v1/system/database/archived-data-retention"
 
 type dataRetentionHandlerFake struct {
-	calls []string
-	err   error
+	calls  []string
+	err    error
+	logged []error
 }
 
 func (s *dataRetentionHandlerFake) Get(context.Context) (Status, error) {
@@ -55,7 +56,11 @@ func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
 	})
 	read := router.Group("/api/v1/system")
 	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
-	RegisterRoutes(read, admin, service)
+	RegisterRoutes(read, admin, service, func(_ context.Context, _ string, err error) {
+		if fake, ok := service.(*dataRetentionHandlerFake); ok {
+			fake.logged = append(fake.logged, err)
+		}
+	})
 	return router
 }
 
@@ -95,7 +100,7 @@ func TestHandlerMapsOperationErrors(t *testing.T) {
 		{code: "conflict", status: http.StatusConflict},
 		{code: "busy", status: http.StatusConflict},
 		{code: "preparation_required", status: http.StatusConflict},
-		{code: "not_found", status: http.StatusConflict},
+		{code: "not_found", status: http.StatusNotFound},
 		{code: "unsupported", status: http.StatusNotImplemented},
 		{code: "database secret /private/path", status: http.StatusInternalServerError},
 	} {
@@ -110,6 +115,12 @@ func TestHandlerMapsOperationErrors(t *testing.T) {
 				code = "internal_error"
 			}
 			require.JSONEq(t, `{"code":"`+code+`"}`, response.Body.String())
+			if tc.status == http.StatusInternalServerError {
+				require.Len(t, service.logged, 1)
+				require.EqualError(t, service.logged[0], tc.code)
+			} else {
+				require.Empty(t, service.logged)
+			}
 		})
 	}
 }
@@ -129,6 +140,33 @@ func TestHandlerRejectsInvalidBodies(t *testing.T) {
 
 			require.Equal(t, http.StatusBadRequest, response.Code)
 			require.Empty(t, service.calls)
+		})
+	}
+}
+
+func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
+	for _, field := range []string{"enabled", "age"} {
+		missingField := field
+		t.Run("cleanup_snapshots missing "+missingField, func(t *testing.T) {
+			var missingTarget string
+			if missingField == "enabled" {
+				missingTarget = `{"age":{"days":7}}`
+			} else {
+				missingTarget = `{"enabled":false}`
+			}
+			body := `{"cleanup_snapshots":` + missingTarget + `,"revision":0}`
+			for _, endpoint := range []struct{ method, path string }{
+				{http.MethodPut, ""},
+				{http.MethodPost, "/analyze"},
+			} {
+				service := &dataRetentionHandlerFake{}
+				router := dataRetentionRouter(service, authn.RoleAdmin)
+				response := dataRetentionRequest(router, endpoint.method, endpoint.path, body)
+
+				require.Equal(t, http.StatusBadRequest, response.Code)
+				require.JSONEq(t, `{"code":"invalid_request"}`, response.Body.String())
+				require.Empty(t, service.calls)
+			}
 		})
 	}
 }

@@ -33,7 +33,8 @@ func testService(t *testing.T, opts Options) (*Service, *sqlx.DB) {
 	for _, ddl := range []string{
 		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '')`,
 		`CREATE TABLE task_resource_cleanup_jobs (id TEXT PRIMARY KEY, task_id TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '',
-		 completed_at TEXT, resource_snapshot TEXT, workspace_protection TEXT NOT NULL DEFAULT 'unclassified')`,
+		 completed_at TEXT, resource_snapshot TEXT, workspace_protection TEXT NOT NULL DEFAULT 'unclassified',
+		 created_at TEXT NOT NULL DEFAULT '2000-01-01T00:00:00Z')`,
 	} {
 		_, err = d.Exec(ddl)
 		require.NoError(t, err)
@@ -78,7 +79,8 @@ func runTicks(t *testing.T, s *Service, done func(Status) bool) Status {
 
 func lastRunEnded(s Status) bool { return s.LastRun != nil && s.LastRun.State != stateRunning }
 
-const evidence = `"archive_source_manifest":[{"manifest":1}],"workspace_id":"ws-1","worktrees":[{"id":"w1"}]`
+const evidence = `"archive_source_manifest":[{"task_id":"task-a","cleanup_job_id":"job-a","worktree_id":"w1","repository_id":"repo-1"}],` +
+	`"workspace_id":"ws-1","worktrees":[{"id":"w1","task_id":"task-a","repository_id":"repo-1"}]`
 
 func TestDefaultPolicyIsDisabled(t *testing.T) {
 	s, _ := testService(t, Options{})
@@ -199,6 +201,7 @@ func TestRunAndCancelOperationLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, id, status.Operation.ID)
 	require.Equal(t, stateCancelled, status.Operation.State)
+	require.Empty(t, status.Operation.Error)
 	_, err = s.Cancel(ctx, id)
 	require.EqualError(t, err, "conflict")
 }
@@ -213,8 +216,10 @@ func TestCancelDuringRunningAnalysis(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, id, status.Operation.ID)
 	require.Equal(t, stateCancelled, status.Operation.State)
+	require.Empty(t, status.Operation.Error)
 	require.NotNil(t, status.LastAnalysis)
 	require.Equal(t, stateCancelled, status.LastAnalysis.State)
+	require.Empty(t, status.LastAnalysis.Error)
 }
 
 func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
@@ -241,15 +246,53 @@ func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(snapshotOf(t, d, "job-a")), &fields))
-	require.Equal(t, `[{"manifest":1}]`, string(fields["archive_source_manifest"]))
+	require.Equal(t, `[{"task_id":"task-a","cleanup_job_id":"job-a","worktree_id":"w1","repository_id":"repo-1"}]`, string(fields["archive_source_manifest"]))
 	require.Equal(t, `"ws-1"`, string(fields["workspace_id"]))
-	require.Equal(t, `[{"id":"w1"}]`, string(fields["worktrees"]))
+	require.Equal(t, `[{"id":"w1","task_id":"task-a","repository_id":"repo-1"}]`, string(fields["worktrees"]))
 	require.NotContains(t, fields, "progress")
-	require.Contains(t, string(fields["snapshot_reduced"]), `"removed_fields":["progress"]`)
+	var marker struct {
+		RemovedFields []string `json:"removed_fields"`
+	}
+	require.NoError(t, json.Unmarshal(fields["snapshot_reduced"], &marker))
+	require.Equal(t, []string{"progress"}, marker.RemovedFields)
 	for _, id := range []string{"job-b", "job-c", "job-d"} {
 		require.Equal(t, protected, snapshotOf(t, d, id), id)
 	}
 	require.NotNil(t, status.NextDueAt)
+}
+
+func TestReduceCleanupJobSkipsRowRemovedBeforeSizeRead(t *testing.T) {
+	s, d := testService(t, Options{})
+	r := record{Status: Status{Operation: &Operation{Results: map[string]*TargetResult{}}}}
+	r.Progress.Job = "removed"
+
+	deferred, err := s.reduceCleanupJob(context.Background(), d, &r, &batch{started: time.Now()})
+	require.NoError(t, err)
+	require.False(t, deferred)
+	require.EqualValues(t, 1, r.Operation.Results[TargetCleanupSnapshots].Skipped[skipChanged])
+	require.Equal(t, "removed", r.Progress.JobAfter)
+	require.Empty(t, r.Progress.Job)
+}
+
+func TestFailActiveLogsWhenFailureCannotBeSaved(t *testing.T) {
+	var logged []error
+	s, d := testService(t, Options{Log: func(_ context.Context, _ string, err error) { logged = append(logged, err) }})
+	r := defaultRecord()
+	r.Operation = &Operation{ID: "op", Kind: kindAnalysis, State: stateRunning, Results: map[string]*TargetResult{}}
+	r.Progress = progress{Started: true, Phase: TargetCleanupSnapshots}
+	encoded, err := json.Marshal(r)
+	require.NoError(t, err)
+	_, err = d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, string(encoded))
+	require.NoError(t, err)
+	_, err = d.Exec(`CREATE TRIGGER retention_write_failure BEFORE UPDATE ON settings
+	 WHEN OLD.key='archived_data_retention' BEGIN SELECT RAISE(ABORT,'write blocked'); END`)
+	require.NoError(t, err)
+
+	cause := errors.New("scan failed")
+	s.failActive(context.Background(), "op", cause)
+	require.Len(t, logged, 1)
+	require.ErrorIs(t, logged[0], cause)
+	require.Contains(t, logged[0].Error(), "write blocked")
 }
 
 func TestAnalysisMeasuresDisabledTargetWithoutWriting(t *testing.T) {
@@ -507,7 +550,7 @@ func TestSaveRequestRequiresEveryTarget(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s, _ := testService(t, Options{})
 	router := gin.New()
-	RegisterRoutes(router.Group(""), router.Group(""), s)
+	RegisterRoutes(router.Group(""), router.Group(""), s, nil)
 	for _, body := range []string{
 		`{"revision":0}`,
 		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}}}`,

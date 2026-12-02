@@ -229,4 +229,7 @@ func (s *Service) failActive(ctx context.Context, id string, cause error) {
 	if err == nil && terminal != nil && s.opts.Report != nil {
 		s.opts.Report(ctx, terminal)
 	}
+	if err != nil {
+		s.logFailure(ctx, "archived data retention failure could not be recorded", errors.Join(cause, err))
+	}
 }

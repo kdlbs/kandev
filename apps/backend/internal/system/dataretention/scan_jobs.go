@@ -27,7 +27,7 @@ func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *re
 	cutoff := r.Operation.Cutoffs[TargetCleanupSnapshots]
 	for !b.full() {
 		if p.Job == "" {
-			id, err := tasksqlite.NextSucceededCleanupJobID(ctx, q, p.JobAfter, p.UpperJob, cutoff)
+			id, err := tasksqlite.NextSucceededCleanupJobID(ctx, q, p.JobAfter, p.UpperJob, cutoff, r.Operation.StartedAt)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return false, err
 			}
@@ -53,6 +53,11 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 	jobID := r.Progress.Job
 	result := r.Operation.result(TargetCleanupSnapshots)
 	size, err := tasksqlite.CleanupJobSnapshotBytes(ctx, q, jobID)
+	if errors.Is(err, sql.ErrNoRows) {
+		result.Skipped[skipChanged]++
+		finishCleanupJob(&r.Progress)
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
@@ -76,42 +81,47 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 	result.Rows++
 	result.TotalBytes += size
 	finishCleanupJob(&r.Progress)
+	return false, s.reduceCleanupSnapshot(ctx, q, r, b, jobID, size)
+}
+
+func (s *Service) reduceCleanupSnapshot(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch, jobID string, size int64) error {
+	result := r.Operation.result(TargetCleanupSnapshots)
 	snapshot, err := tasksqlite.CleanupJobSnapshotBody(ctx, q, jobID, size)
 	if errors.Is(err, sql.ErrNoRows) {
 		result.Skipped[skipChanged]++
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	eligible, err := s.cleanupJobEligible(ctx, q, r, jobID)
 	if err != nil || !eligible {
-		return false, err
+		return err
 	}
 	reduced, err := models.ReduceCleanupSnapshot(snapshot, r.Operation.StartedAt)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if reduced.Reason != "" {
 		result.Skipped[reduced.Reason]++
-		return false, nil
+		return nil
 	}
 	result.Eligible++
 	if !b.mutate {
 		result.Bytes += reduced.RemovedBytes
-		return false, nil
+		return nil
 	}
 	tx, ok := q.(*sqlx.Tx)
 	if !ok {
-		return false, errWriterRequired
+		return errWriterRequired
 	}
 	if err := tasksqlite.WriteReducedCleanupSnapshot(ctx, tx, jobID, snapshot, reduced.Snapshot); err != nil {
-		return false, err
+		return err
 	}
 	result.Bytes += reduced.RemovedBytes
 	result.Reduced++
 	r.FirstMutation = true
-	return false, nil
+	return nil
 }
 
 // cleanupJobEligible decides whether a job may be reduced and records why it is

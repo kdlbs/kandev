@@ -135,7 +135,29 @@ func retainedFieldsWellTyped(fields rawPayloadObject) bool {
 		return false
 	}
 	var evidence cleanupSnapshotEvidence
-	return json.Unmarshal(raw, &evidence) == nil
+	if json.Unmarshal(raw, &evidence) != nil {
+		return false
+	}
+	if len(evidence.ArchiveSourceManifest) == 0 {
+		return true
+	}
+	if evidence.WorkspaceID == nil || *evidence.WorkspaceID == "" || len(evidence.Worktrees) == 0 {
+		return false
+	}
+	for _, manifest := range evidence.ArchiveSourceManifest {
+		matched := false
+		for _, worktree := range evidence.Worktrees {
+			if worktree != nil && manifest.WorktreeID == worktree.ID && manifest.RepositoryID == worktree.RepositoryID &&
+				manifest.TaskEnvironmentID == worktree.TaskEnvironmentID && manifest.TaskID == worktree.TaskID {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
 }
 
 func encodeSnapshotReduction(fields rawPayloadObject, removed []string, snapshot string, reducedAt time.Time) (SnapshotReduction, error) {

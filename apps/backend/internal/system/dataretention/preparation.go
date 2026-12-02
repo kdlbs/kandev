@@ -123,9 +123,8 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 // message cannot bloat the settings row.
 const preparationDetailLimit = 1024
 
-// limitPreparationDetail normalizes invalid UTF-8 before bounding the persisted
-// message and cuts on a rune boundary, so JSON encoding cannot expand the stored
-// detail beyond the limit.
+// limitPreparationDetail bounds the normalized raw string in UTF-8 bytes and
+// cuts on a rune boundary. JSON encoding can use more bytes than this limit.
 func limitPreparationDetail(message string) string {
 	message = strings.ToValidUTF8(message, "�")
 	if len(message) <= preparationDetailLimit {
