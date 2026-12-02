@@ -18,11 +18,12 @@ type nativeExecutionUsage struct {
 }
 
 // ConfigureExecutionUsage follows Configure, while no child is running. A nil
-// policy preserves the disabled legacy path and does not inspect credentials.
+// policy preserves the disabled legacy path: it never refuses a configure and
+// does not inspect credentials.
 func (m *Manager) ConfigureExecutionUsage(policy *usage.ExecutionUsagePolicy) error {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
-	if m.Status() == StatusRunning || m.Status() == StatusStarting {
+	if policy != nil && (m.Status() == StatusRunning || m.Status() == StatusStarting) {
 		return fmt.Errorf("cannot configure usage while agent is running")
 	}
 	if policy != nil && (policy.AgentID != m.cfg.AgentType) {
