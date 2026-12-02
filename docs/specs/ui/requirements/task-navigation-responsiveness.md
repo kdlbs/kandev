@@ -139,6 +139,9 @@ without redundant reads or data from another navigation context.
   and settle independently between sessions and app stores. Settlement SHALL
   retain existing failure and process-status reconciliation semantics.
 
+- **AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.19:** On desktop and phone, when a selected conversation displays cached messages and its entry refresh takes perceptible time, show a visible, accessible refresh status at the reader's current scroll position. Keep the conversation usable. Clear the status when this entry settles. On failure, expose recovery for the selected session.
+- **AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.20:** Start the selected session's latest-history read as soon as ownership and subscription readiness permit. Start this read independently of optional panel data. Reuse completed rendering work for unchanged cached messages to reduce time to current content.
+
 ## Compatibility
 
 These criteria supplement existing [column visibility](board-step-visibility-filter.md),
@@ -152,6 +155,8 @@ available content renders before deliberately held, unrelated responses.
 Comparable isolated measurements assess actual navigation improvement.
 
 ## System design
+
+- [Reopening a cached conversation](../system-design/cached-task-reopen.md)
 
 - [Task navigation responsiveness](../system-design/task-navigation-responsiveness.md)
 - [Files reply and move settlement](../system-design/file-browser-reply-freshness.md)

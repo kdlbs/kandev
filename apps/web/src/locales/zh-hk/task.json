@@ -958,6 +958,7 @@
   "loadingCommandOutput": "正在載入命令輸出…",
   "loadingCommit": "正在載入提交…",
   "loadingConversation": "正在載入對話…",
+  "updatingConversation": "正在更新對話…",
   "loadingDependencies": "正在載入依賴關係…",
   "loadingEditor": "正在載入編輯器…",
   "loadingFile": "正在載入檔案…",

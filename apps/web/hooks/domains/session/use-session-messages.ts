@@ -161,6 +161,7 @@ interface UseSessionMessagesReturn {
   isLoading: boolean;
   isInitialMessagesLoading: boolean;
   historyRefreshPending: boolean;
+  cachedHistoryRefreshPending: boolean;
   messages: Message[];
   historyInitialized: boolean;
   hasMore: boolean;
@@ -890,7 +891,10 @@ function useSessionEntryMessageFetch(params: SessionEntryFetchParams): void {
     refs: fetchRefs,
   } = fetchState;
   useEffect(() => {
-    if (!detailActive) return;
+    if (!detailActive) {
+      prevSessionIdRef.current = null;
+      return;
+    }
     const generation = sessionFetchGenerationRef.current;
     const isCurrentGeneration = () => sessionFetchGenerationRef.current === generation;
     if (!taskSessionId || connectionStatus !== "connected") return;
@@ -908,7 +912,7 @@ function useSessionEntryMessageFetch(params: SessionEntryFetchParams): void {
       setIsWaitingForInitialMessages(false);
       return;
     }
-    if (isFreshMount && messagesLength > 0) {
+    if ((isFreshMount || sessionChanged) && messagesLength > 0) {
       lastFetchedSessionIdRef.current = taskSessionId;
       setIsWaitingForInitialMessages(false);
       setIsCachedHistoryRefreshPending(true);
@@ -1348,11 +1352,12 @@ export function useSessionMessages(
     isWaitingForInitialMessages ||
     messagesMeta.isLoading ||
     historyRecovery.isCoreRecoveryRetrying;
+  const cachedHistoryRefreshPending = isCachedHistoryRefreshPending || isSessionEntryRefreshPending;
   return {
     isLoading: isHistoryLoading,
     isInitialMessagesLoading: isWaitingForInitialMessages,
-    historyRefreshPending:
-      isHistoryLoading || isCachedHistoryRefreshPending || isSessionEntryRefreshPending,
+    historyRefreshPending: isHistoryLoading || cachedHistoryRefreshPending,
+    cachedHistoryRefreshPending,
     messages,
     historyInitialized: messagesMeta.historyInitialized,
     hasMore: messagesMeta.hasMore,

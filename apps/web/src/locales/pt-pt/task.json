@@ -959,6 +959,7 @@
   "loadingCommandOutput": "A carregar a saída do comando...",
   "loadingCommit": "A carregar o commit...",
   "loadingConversation": "A carregar a conversa...",
+  "updatingConversation": "A atualizar a conversa…",
   "loadingDependencies": "A carregar dependências...",
   "loadingEditor": "A carregar o editor...",
   "loadingFile": "A carregar o ficheiro...",

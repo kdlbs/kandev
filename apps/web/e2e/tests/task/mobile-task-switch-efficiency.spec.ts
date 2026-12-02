@@ -1,3 +1,4 @@
+import { verifyCachedTaskRefresh } from "../../helpers/cached-task-reopen";
 import { expect, test } from "../../fixtures/test-base";
 import {
   associateNavigationPR,
@@ -253,5 +254,20 @@ test.describe("mobile progressive task navigation", () => {
         await apiClient.deleteTask(task.id).catch(() => undefined);
       }
     }
+  });
+});
+
+// @covers AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.19
+test("keeps cached transcript refresh visible on return", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  await verifyCachedTaskRefresh(testPage, apiClient, seedData, async (title) => {
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+    await picker.getByTestId("sidebar-task-item").filter({ hasText: title }).tap();
+    await expect(picker).not.toBeVisible();
   });
 });

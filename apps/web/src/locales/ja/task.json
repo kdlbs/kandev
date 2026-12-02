@@ -1009,6 +1009,7 @@
   "loadingCommandOutput": "コマンド出力を読み込み中...",
   "loadingCommit": "コミットを読み込み中...",
   "loadingConversation": "会話を読み込み中...",
+  "updatingConversation": "会話を更新中…",
   "loadingDependencies": "依存関係を読み込み中...",
   "loadingEditor": "エディタを読み込み中...",
   "loadingFile": "ファイルを読み込み中...",
