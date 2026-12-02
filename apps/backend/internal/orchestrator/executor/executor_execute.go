@@ -1312,10 +1312,11 @@ func (e *Executor) classifyFailedSessionLaunchWrite(
 		)
 	}
 	return fmt.Errorf(
-		"session %s state changed from %s to %s before runtime persistence",
+		"session %s state changed from %s to %s before runtime persistence: %w",
 		session.ID,
 		expected,
 		current.State,
+		ErrSessionStateChangedBeforeStart,
 	)
 }
 
@@ -2145,6 +2146,16 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if session.TaskID != task.ID {
 			return nil, fmt.Errorf("session does not belong to task")
 		}
+		expectedStartState := session.State
+		if startAgent && opts.RequiredSessionState != nil {
+			expectedStartState = *opts.RequiredSessionState
+			if session.State != expectedStartState {
+				return nil, fmt.Errorf(
+					"%w: session %s changed from required %s to %s before executor admission",
+					ErrSessionStateChangedBeforeStart, session.ID, expectedStartState, session.State,
+				)
+			}
+		}
 		if e.executorAdmission != nil {
 			ctx, err = e.executorAdmission(ctx, session.ID, executorID, session.ExecutorProfileID)
 			if err != nil {
@@ -2424,7 +2435,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				launchCtx, task, session, prompt, startAgent, opts.McpMode, req,
 				opts.OnExecutionAdmitted, opts.OnStartAttemptClaimed, opts.BeforeInitialPromptDispatch,
 				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
-				opts.RefuseIfAgentRunning, opts.TurnID,
+				opts.RefuseIfAgentRunning, expectedStartState, opts.TurnID,
 			)
 			switch {
 			case errors.Is(existingErr, ErrStaleExecution) || errors.Is(existingErr, ErrAgentCommandMissing):
@@ -2513,7 +2524,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			e.captureBaseCommit(captureCtx, sid)
 		}(sessionID)
 
-		execution, finalizeErr := e.finalizeLaunch(launchCtx, task, session, agentProfileID, sessionID, primaryRepo, resp, startAgent, execCfg, req.WorkspaceInventoryRecoveryReceipt)
+		execution, finalizeErr := e.finalizeLaunch(launchCtx, task, session, agentProfileID, sessionID, primaryRepo, resp, startAgent, expectedStartState, execCfg, req.WorkspaceInventoryRecoveryReceipt)
 		if releaseErr := releaseSelectedWorktreeRecovery(ctx, &recoveryAdmission); releaseErr != nil {
 			if finalizeErr == nil {
 				finalizeErr = fmt.Errorf("release worktree recovery admission: %w", releaseErr)
@@ -2901,9 +2912,9 @@ func (e *Executor) transitionLaunchFailure(
 }
 
 // finalizeLaunch persists launch state and returns the resulting TaskExecution.
-func (e *Executor) finalizeLaunch(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, sessionID string, repoInfo *repoInfo, resp *LaunchAgentResponse, startAgent bool, execCfg executorConfig, workspaceInventoryRecoveryReceipt *models.WorkspaceInventoryRecoveryReceipt) (*TaskExecution, error) {
+func (e *Executor) finalizeLaunch(ctx context.Context, task *v1.Task, session *models.TaskSession, agentProfileID, sessionID string, repoInfo *repoInfo, resp *LaunchAgentResponse, startAgent bool, expectedStartState models.TaskSessionState, execCfg executorConfig, workspaceInventoryRecoveryReceipt *models.WorkspaceInventoryRecoveryReceipt) (*TaskExecution, error) {
 	now := time.Now().UTC()
-	if err := e.persistLaunchState(ctx, task.ID, sessionID, session, resp, startAgent, now); err != nil {
+	if err := e.persistLaunchState(ctx, task.ID, sessionID, session, resp, startAgent, expectedStartState, now); err != nil {
 		e.cleanupUnstartedExecutionAfterPersistError(ctx, sessionID, resp.AgentExecutionID, err)
 		return nil, err
 	}
@@ -3441,7 +3452,7 @@ func (e *Executor) startAgentOnExistingWorkspace(ctx context.Context, task *v1.T
 		Env:         cloneStringMap(env),
 	}
 	return e.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, turnIDs...,
+		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
 	)
 }
 
@@ -3459,6 +3470,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	onInitialPromptAccepted func(string),
 	onInitialPromptFailed func(),
 	refuseIfAgentRunning bool,
+	expectedStartState models.TaskSessionState,
 	turnIDs ...string,
 ) (*TaskExecution, error) {
 	executionID, err := e.agentManager.GetExecutionIDForSession(ctx, session.ID)
@@ -3539,7 +3551,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	}
 
 	// Transition session to STARTING
-	expectedState := session.State
+	expectedState := expectedStartState
 	now := time.Now().UTC()
 	session.State = models.TaskSessionStateStarting
 	session.ErrorMessage = ""

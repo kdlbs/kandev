@@ -1901,13 +1901,6 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}()
 	lifecyclePrompt := isLifecycleAutomationMessage(queuedMsg)
 
-	claimEntryID, handoffDone := s.claimQueuedMessageHandoff(
-		promptCtx, callerSessionID, queuedMsg, reservation,
-	)
-	if handoffDone {
-		return
-	}
-
 	if reservation != nil && reservation.identity.SessionIncarnationID != "" {
 		current, err := s.messageQueue.ResolveSessionIdentity(
 			promptCtx,
@@ -1986,6 +1979,26 @@ func (s *Service) executeQueuedMessageWithReservation(
 		}
 		return
 	}
+	workflowEntry, entryErr := queuedWorkflowStartPromptEntry(queuedMsg)
+	if entryErr == nil {
+		entryErr = s.validateWorkflowStartPromptEntry(promptCtx, queuedMsg.TaskID, workflowEntry)
+	}
+	if entryErr != nil {
+		if errors.Is(entryErr, errWorkflowStartPromptEntryUnavailable) {
+			allowFollowupDrain = false
+		}
+		s.finishQueuedMessageExecution(
+			promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
+			lifecyclePrompt, false, false, entryErr,
+		)
+		return
+	}
+	claimEntryID, handoffDone := s.claimQueuedMessageHandoff(
+		promptCtx, callerSessionID, queuedMsg, reservation,
+	)
+	if handoffDone {
+		return
+	}
 
 	var intentErr error
 	promptCtx, intentErr = s.prepareQueuedBuiltinIntent(promptCtx, queuedMsg)
@@ -2032,6 +2045,18 @@ func (s *Service) executeQueuedMessageWithReservation(
 		promptCtx, dispatchIdentity, queuedMsg, attachments, lifecyclePrompt, &userMessageRecorded,
 		preparedPromptContent,
 	)
+	if workflowEntry != nil {
+		previousAfterClaim := afterClaim
+		afterClaim = func() error {
+			if err := s.validateWorkflowStartPromptEntry(promptCtx, queuedMsg.TaskID, workflowEntry); err != nil {
+				return err
+			}
+			if previousAfterClaim != nil {
+				return previousAfterClaim()
+			}
+			return nil
+		}
+	}
 	afterDispatch := s.queuedMessageAfterDispatch(promptCtx, queuedMsg, lifecyclePrompt)
 	var beforeDispatch func() error
 	var afterDispatchAdmission func() error
@@ -2059,6 +2084,18 @@ func (s *Service) executeQueuedMessageWithReservation(
 		afterDispatchAdmission = s.planCommentDeliveryBoundary(
 			promptCtx, dispatchIdentity, queuedMsg, &deliveryAttempted,
 		)
+	}
+	if workflowEntry != nil {
+		previousBeforeDispatch := beforeDispatch
+		beforeDispatch = func() error {
+			if err := s.validateWorkflowStartPromptEntry(promptCtx, queuedMsg.TaskID, workflowEntry); err != nil {
+				return err
+			}
+			if previousBeforeDispatch != nil {
+				return previousBeforeDispatch()
+			}
+			return nil
+		}
 	}
 	deliveryProtocol, deliverySubmissionID, deliveryPayloadHash := queuedMsg.DeliverySubmission()
 	requiredLiveExecutionID := ""
@@ -2125,6 +2162,9 @@ func (s *Service) executeQueuedMessageWithReservation(
 		return
 	}
 	if err != nil {
+		if errors.Is(err, errWorkflowStartPromptEntryUnavailable) {
+			allowFollowupDrain = false
+		}
 		if _, refusedForCapacity := messageTurnCapacityRefusalOf(err); refusedForCapacity {
 			// The refusal restores the head and registers a capacity wait. An
 			// immediate tail drain would take the same head back before the
@@ -2356,6 +2396,24 @@ func (s *Service) finishQueuedMessageExecution(
 	err error,
 ) {
 	exactReservation := reservation != nil && reservation.identity.SessionIncarnationID != ""
+	if errors.Is(err, errWorkflowStartPromptEntrySuperseded) {
+		if !s.recoverSupersededWorkflowPromptHandoff(ctx, queuedMsg, reservation) {
+			if exactReservation && queuedMsg.IsDurableDelivery() {
+				s.acknowledgeLifecycleQueueEntryForSession(ctx, reservation.identity, queuedMsg)
+			} else {
+				s.acknowledgeOrdinaryQueueEntry(ctx, reservedSessionID, queuedMsg)
+			}
+		}
+		return
+	}
+	if errors.Is(err, errWorkflowStartPromptEntryUnavailable) || errors.Is(err, ErrCeilingEntryDispatchCommitted) {
+		if exactReservation {
+			_ = s.requeueMessageForSession(ctx, reservation.identity, queuedMsg, "workflow-auto-start-retry")
+		} else {
+			s.requeueMessage(ctx, queuedMsg, "workflow-auto-start-retry")
+		}
+		return
+	}
 	if deliveryAttempted && err != nil {
 		s.logPossiblyDeliveredAcknowledgement(queuedMsg, err)
 		if exactReservation {
@@ -2501,6 +2559,58 @@ func (s *Service) finishQueuedMessageExecution(
 	} else {
 		s.acknowledgeOrdinaryQueueEntry(ctx, reservedSessionID, queuedMsg)
 	}
+}
+
+func (s *Service) recoverSupersededWorkflowPromptHandoff(
+	ctx context.Context,
+	queuedMsg *messagequeue.QueuedMessage,
+	reservation *queuedDispatchReservation,
+) bool {
+	if s.messageQueue == nil || queuedMsg == nil {
+		return false
+	}
+	handoff := stepHandoffFromQueuedMetadata(queuedMsg.Metadata)
+	if handoff == "" {
+		return false
+	}
+	identity := messagequeue.QueueSessionIdentity{}
+	if reservation != nil {
+		identity = reservation.identity
+	}
+	if identity.SessionIncarnationID == "" {
+		var err error
+		identity, err = s.messageQueue.ResolveSessionIdentity(ctx, queuedMsg.TaskID, queuedMsg.SessionID)
+		if err != nil {
+			s.logger.Warn("failed to resolve identity for superseded workflow handoff",
+				zap.String("task_id", queuedMsg.TaskID), zap.String("session_id", queuedMsg.SessionID), zap.Error(err))
+			return true
+		}
+	}
+	metadata := map[string]interface{}{messagequeue.MetadataStepHandoff: handoff}
+	if recorded, _ := queuedMsg.Metadata[metaKeyUserMessageRecorded].(bool); recorded {
+		metadata[metaKeyUserMessageRecorded] = true
+	}
+	_, err := s.messageQueue.QueueMessageWithMetadataForSession(
+		ctx, identity, "", "", messagequeue.QueuedByWorkflow, false, nil, metadata,
+	)
+	if err == nil {
+		s.publishQueueStatusEventForIdentity(ctx, identity)
+		return false
+	}
+	handoffOnly := *queuedMsg
+	handoffOnly.Content = ""
+	handoffOnly.Model = ""
+	handoffOnly.PlanMode = false
+	handoffOnly.Attachments = nil
+	handoffOnly.Metadata = metadata
+	handoffOnly.QueuedBy = messagequeue.QueuedByWorkflow
+	if requeueErr := s.requeueMessageForSession(ctx, identity, &handoffOnly, messagequeue.QueuedByWorkflow); requeueErr != nil {
+		s.logger.Error("failed to retain handoff after superseded workflow prompt",
+			zap.String("task_id", queuedMsg.TaskID), zap.String("session_id", queuedMsg.SessionID),
+			zap.String("queue_id", queuedMsg.ID), zap.Error(errors.Join(err, requeueErr)))
+		return true
+	}
+	return true
 }
 
 func (s *Service) handleQueuedMessageExecutionError(
@@ -2822,7 +2932,8 @@ func metadataWithoutQueueOnlyKeys(metadata map[string]interface{}) map[string]in
 	}
 	copy := make(map[string]interface{}, len(metadata))
 	for key, value := range metadata {
-		if key != messagequeue.MetadataEntityReferences && key != messagequeue.MetadataStepHandoff {
+		if key != messagequeue.MetadataEntityReferences && key != messagequeue.MetadataStepHandoff &&
+			key != metaKeyWorkflowStartPromptEntry {
 			copy[key] = value
 		}
 	}

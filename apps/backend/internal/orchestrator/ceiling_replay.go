@@ -842,6 +842,9 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		ceilingEntryBinding:         entryBinding,
 		origin:                      launchOrigin(stringField(payload, "origin")),
 	}
+	if requiredState := models.TaskSessionState(stringField(payload, "required_session_state")); requiredState != "" {
+		options.requiredSessionState = &requiredState
+	}
 
 	execution, err := s.startCreatedSession(
 		ctx, task.ID,
