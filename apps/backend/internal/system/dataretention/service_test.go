@@ -546,7 +546,7 @@ func TestCleanupScanSkipsJobDeletedAfterCursorRead(t *testing.T) {
 	cutoff := time.Now()
 	upper, err := tasksqlite.SucceededCleanupUpperJobID(context.Background(), d)
 	require.NoError(t, err)
-	jobID, err := tasksqlite.NextSucceededCleanupJobID(context.Background(), d, "", upper, cutoff)
+	jobID, err := tasksqlite.NextSucceededCleanupJobID(context.Background(), d, "", upper, cutoff, cutoff)
 	require.NoError(t, err)
 	_, err = d.Exec(`DELETE FROM task_resource_cleanup_jobs WHERE id=?`, jobID)
 	require.NoError(t, err)

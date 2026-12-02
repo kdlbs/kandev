@@ -24,7 +24,7 @@ func HistoryTaskEligible(ctx context.Context, q sqlx.QueryerContext, driverName,
 		return false, err
 	}
 	if archived {
-		return ArchivedTaskHasNoLiveWork(ctx, q, driverName, taskID)
+		return budgetedEligibility(ctx, q, payloadTaskActivitySQL, cutoff.UTC().Format(time.RFC3339Nano), taskID)
 	}
 	terminal, err := terminalTaskState(ctx, q, taskID)
 	if err != nil || !terminal {
@@ -40,15 +40,6 @@ func ArchivedTaskEligible(ctx context.Context, q sqlx.QueryerContext, driverName
 		return false, err
 	}
 	return budgetedEligibility(ctx, q, archivedTaskEligibilitySQL, taskID, cutoff.UTC().Format(time.RFC3339Nano))
-}
-
-// ArchivedTaskHasNoLiveWork keeps an archived task while a session, queued
-// message, pending move, or unfinished run can still change its conversation.
-func ArchivedTaskHasNoLiveWork(ctx context.Context, q sqlx.QueryerContext, driverName, taskID string) (bool, error) {
-	if err := requireArchivedRetentionSQLite(driverName); err != nil {
-		return false, err
-	}
-	return budgetedEligibility(ctx, q, archivedTaskNoLiveWorkSQL, taskID)
 }
 
 func terminalTaskState(ctx context.Context, q sqlx.QueryerContext, taskID string) (bool, error) {
@@ -76,24 +67,6 @@ const terminalTaskStateSQL = `SELECT EXISTS(SELECT 1 FROM tasks
 var archivedTaskEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM tasks t
  WHERE t.id=? AND t.archived_at IS NOT NULL
  AND ` + sqliteRetentionTimestampAtOrBeforeCutoff("t.archived_at", "julianday(?)") + `)`
-
-// archivedTaskNoLiveWorkSQL mirrors the activity guards shared by tool payload
-// retention. Archive age does not replace these live-work protections.
-const archivedTaskNoLiveWorkSQL = `SELECT EXISTS(SELECT 1 FROM tasks t
- WHERE t.id=? AND COALESCE(t.queued_for_step_id,'')='' AND t.queued_at IS NULL
- AND NOT EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id
-   AND (s.state NOT IN ('COMPLETED','FAILED','CANCELLED') OR s.state IS NULL))
- AND NOT EXISTS(SELECT 1 FROM queued_messages q WHERE q.task_id=t.id OR q.session_id IN
-   (SELECT id FROM task_sessions WHERE task_id=t.id))
- AND NOT EXISTS(SELECT 1 FROM pending_moves p WHERE p.task_id=t.id OR p.session_id IN
-   (SELECT id FROM task_sessions WHERE task_id=t.id))
- AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.rowid IN (
-   SELECT rowid FROM runs INDEXED BY idx_run_status_requested WHERE status NOT IN ('finished','failed','cancelled') OR status IS NULL)
-   AND (CASE WHEN json_valid(r.payload) AND json_type(r.payload)='object' THEN
-     COALESCE(json_extract(r.payload,'$.task_id')=t.id,0)
-     OR (COALESCE(json_type(r.payload,'$.task_id')='text' AND json_extract(r.payload,'$.task_id')!='',0)=0 AND COALESCE(r.session_id,'')='')
-     ELSE 1 END
-     OR r.session_id IN (SELECT id FROM task_sessions WHERE task_id=t.id))))`
 
 // ArchivedMessageRow is one candidate message with its stored metadata length,
 // so a batch can be bounded before any body is fetched.
@@ -178,15 +151,17 @@ func SessionUpperMessageRowID(ctx context.Context, q sqlx.QueryerContext, sessio
 
 // NextArchivedMessageRows lists the next page of one session's messages with
 // their metadata lengths.
-func NextArchivedMessageRows(ctx context.Context, q sqlx.QueryerContext, sessionID string, afterRowID, upperRowID int64, limit int) ([]ArchivedMessageRow, error) {
+func NextArchivedMessageRows(ctx context.Context, q sqlx.QueryerContext, sessionID string, afterRowID, upperRowID int64, startedAt time.Time, limit int) ([]ArchivedMessageRow, error) {
 	rows := []ArchivedMessageRow{}
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.SelectContext(stmt, q, &rows, `SELECT rowid AS row_id,id,COALESCE(task_id,'') AS task_id,COALESCE(author_type,'') AS author_type,type,
+	err := sqlx.SelectContext(stmt, q, &rows, `SELECT m.rowid AS row_id,m.id,COALESCE(m.task_id,'') AS task_id,COALESCE(m.author_type,'') AS author_type,m.type,
 	 COALESCE(LENGTH(CAST(metadata AS BLOB)),0) AS bytes
-	 FROM task_session_messages
-	 WHERE task_session_id=? AND rowid>? AND rowid<=? ORDER BY rowid LIMIT ?`,
-		sessionID, afterRowID, upperRowID, limit)
+	 FROM task_session_messages m
+	 WHERE m.task_session_id=? AND m.rowid>? AND m.rowid<=?
+	 AND `+sqliteRetentionTimestampBeforeCutoff("m.created_at", "julianday(?)")+`
+	 ORDER BY m.rowid LIMIT ?`,
+		sessionID, afterRowID, upperRowID, startedAt.UTC().Format(time.RFC3339Nano), limit)
 	return rows, err
 }
 

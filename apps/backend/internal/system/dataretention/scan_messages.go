@@ -159,7 +159,7 @@ func openMessageSession(ctx context.Context, q sqlx.QueryerContext, p *progress)
 func (s *Service) consumeMessagePage(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
 	p := &r.Progress
 	limit := int(batchRows - b.rows)
-	rows, err := tasksqlite.NextArchivedMessageRows(ctx, q, p.Session, p.Message, p.UpperMessage, limit)
+	rows, err := tasksqlite.NextArchivedMessageRows(ctx, q, p.Session, p.Message, p.UpperMessage, r.Operation.StartedAt, limit)
 	if err != nil {
 		return false, err
 	}
