@@ -25,7 +25,7 @@ func (m *Manager) builtinPermissionAllowed(name, tool string) bool {
 	if catalog == nil || !slices.Contains(catalog()[id], tool) {
 		return false
 	}
-	expected, err := config.BuiltinMCPServersForInstance(m.cfg.McpProfile.BuiltinPackages, m.cfg.MCPHost, m.cfg.Port, m.cfg.InstanceID, m.cfg.ScopedMCPRoutes)
+	expected, err := config.BuiltinMCPServersForExecution(m.cfg.McpProfile.BuiltinPackages, m.cfg.MCPHost, m.cfg.Port, m.cfg.InstanceID, m.cfg.ScopedMCPRoutes, m.cfg.Sandbox)
 	if err != nil {
 		return false
 	}

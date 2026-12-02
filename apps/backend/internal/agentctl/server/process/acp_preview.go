@@ -72,6 +72,9 @@ func (m *Manager) restartACPWithV1(
 	if err := ctx.Err(); err != nil {
 		return nil, generation, err
 	}
+	if m.cfg.SandboxRequired || m.cfg.Sandbox != nil {
+		return nil, generation, errors.New("sandbox ACP fallback requires a new owned launch")
+	}
 	release, err := m.admitStart()
 	if err != nil {
 		return nil, generation, err
@@ -101,7 +104,7 @@ func (m *Manager) restartACPWithV1(
 	m.status.Store(StatusStarting)
 	m.exitCode.Store(-1)
 	m.exitErr.Store(errorWrapper{})
-	current, err = m.startManagedProcess()
+	current, err = m.startManagedProcess(nil)
 	return m.GetAdapter(), current, err
 }
 

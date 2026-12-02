@@ -139,6 +139,9 @@ func (m *Manager) reconcileAndMaterializeCursorProjectMCPWithClient(
 	if err := prepCtx.Err(); err != nil {
 		return err
 	}
+	if err := m.prepareSandboxMCP(prepCtx, execution); err != nil {
+		return err
+	}
 	release, err := acquireCursorMCPWorkspacePreparation(prepCtx, workspaceKey)
 	if err != nil {
 		return err

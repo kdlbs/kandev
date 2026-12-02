@@ -26,6 +26,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
 	"github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kandev/kandev/internal/common/sandbox"
 	lspinstaller "github.com/kandev/kandev/internal/lsp/installer"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -141,6 +142,9 @@ func (s *Server) setupRoutes() {
 
 		// Process control
 		api.POST("/agent/configure", s.handleAgentConfigure)
+		api.GET("/agent/sandbox/owner", s.handleSandboxOwner)
+		api.GET("/agent/sandbox/:attemptID/receipt", s.handleSandboxStartReceipt)
+		api.PUT("/agent/sandbox/owner", s.handleSetSandboxOwner)
 		api.GET("/agent/launch-wrapper", s.handleLaunchWrapper)
 		api.POST("/agent/opencode/credentials", s.handleOpenCodeCredentials)
 		api.GET("/agent/opencode/credentials", s.handleOpenCodeCredentialStatus)
@@ -303,6 +307,8 @@ func (s *Server) setupRoutes() {
 			nativeRoutes = s.router.Group(s.cfg.NativeMCPRoutePrefix)
 		}
 		s.mcpServer.RegisterRoutes(nativeRoutes)
+		api.Any("/agent/sandbox/mcp", s.handleSandboxMCP)
+		api.Any("/agent/sandbox/mcp/packages/:package", s.handleSandboxMCP)
 		api.PUT("/mcp/mode", s.handleSetMcpMode)
 		api.PUT("/mcp/builtin-binding", s.handlePrepareBuiltinMCP)
 		api.GET("/mcp/builtin-binding", func(c *gin.Context) { c.JSON(http.StatusOK, s.mcpServer.Profile()) })
@@ -547,6 +553,7 @@ func (s *Server) handleStart(c *gin.Context) {
 
 // AgentConfigure request/response - configures the agent command before starting
 type AgentConfigureRequest struct {
+	Sandbox         *sandbox.Launch    `json:"sandbox,omitempty"`
 	OpenCodeRuntime opencode.Runtime   `json:"opencode_runtime,omitzero"`
 	LaunchWrapper   launchwrapper.Spec `json:"launch_wrapper,omitzero"`
 	Command         string             `json:"command"`
@@ -596,15 +603,8 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 		return
 	}
 
-	if !req.LaunchWrapper.IsZero() {
-		if !c.GetBool(authenticatedControlContextKey) {
-			c.JSON(http.StatusForbidden, AgentConfigureResponse{Error: "authenticated control is required for launch wrappers"})
-			return
-		}
-		if !req.AgentArgs.Present || req.LaunchWrapper.Validate() != nil {
-			c.JSON(http.StatusBadRequest, AgentConfigureResponse{Error: "invalid launch wrapper configuration"})
-			return
-		}
+	if !s.admitExecutionConfiguration(c, req) {
+		return
 	}
 
 	if req.ProjectMCPDelivery != nil && !c.GetBool(authenticatedControlContextKey) {
@@ -628,7 +628,12 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 		return
 	}
 
-	configureErr := s.procMgr.ConfigureRuntime(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ReplaceEnv, req.PreferACPV2, req.ProjectMCPDelivery, req.InstallContext, req.OpenCodeRuntime, req.LaunchWrapper)
+	configureErr := s.procMgr.ConfigureExecution(process.ExecutionConfiguration{
+		Command: req.Command, Args: req.AgentArgs.Args, ArgsPresent: req.AgentArgs.Present, Environment: req.Env,
+		ContinueCommand: req.ContinueCommand, ContinueArgs: req.ContinueArgs.Args, ContinueArgsPresent: req.ContinueArgs.Present,
+		ReplaceEnvironment: req.ReplaceEnv, Sandbox: req.Sandbox, Wrapper: req.LaunchWrapper,
+		PreferACPV2: req.PreferACPV2, ProjectMCPDelivery: req.ProjectMCPDelivery, InstallContext: req.InstallContext, OpenCodeRuntime: req.OpenCodeRuntime,
+	})
 	if configureErr != nil {
 		s.logger.Error("failed to configure agent",
 			append(s.agentConfigureFailureFields(configureErr), zap.Error(configureErr))...)

@@ -62,7 +62,7 @@ func (m *Manager) repairContextInputLocked() (managedruntime.RepairContextInput,
 	if !installContext.Valid() {
 		return managedruntime.RepairContextInput{}, false
 	}
-	if m.cfg.LaunchWrapperRequired || !m.cfg.LaunchWrapper.IsZero() {
+	if m.cfg.SandboxRequired || m.cfg.Sandbox != nil || m.cfg.LaunchWrapperRequired || !m.cfg.LaunchWrapper.IsZero() {
 		return managedruntime.RepairContextInput{}, false
 	}
 	command := m.managedRuntimeCommand

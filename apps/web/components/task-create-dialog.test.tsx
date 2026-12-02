@@ -2,14 +2,18 @@
 import {
   createRef,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
   useContext,
   useEffect,
   useImperativeHandle,
   useRef,
 } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultAuthState } from "@/lib/state/slices/auth/auth-slice";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 
 import { TaskCreateDialog } from "./task-create-dialog";
 import type { DialogFormState, TaskFormInputsHandle } from "./task-create-dialog-types";
@@ -148,6 +152,10 @@ vi.mock("@/components/task-create-dialog-handlers", () => ({
 
 function getDialogStoreState() {
   return {
+    features: defaultFeatureFlags,
+    auth: defaultAuthState.auth,
+    agentProfiles: { items: [] },
+    executors: { items: [] },
     userSettings: { taskCreateLastUsed: null, autoFocusNewTasks },
     repositorySets: {
       itemsByWorkspaceId: { [DEFAULT_WORKSPACE_ID]: [], [SECOND_WORKSPACE_ID]: [] },
@@ -432,11 +440,20 @@ function buildMockFs(initialDescription = ORIGINAL_PROMPT): DialogFormState {
   };
 }
 
+function renderWithQueryClient(dialog: ReactElement) {
+  const client = new QueryClient();
+  return render(dialog, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
 function renderDialog(
   mode: "create" | "edit" | "session" = "create",
   extraProps: Partial<ComponentProps<typeof TaskCreateDialog>> = {},
 ) {
-  return render(
+  return renderWithQueryClient(
     <TaskCreateDialog
       open
       mode={mode}
@@ -479,7 +496,7 @@ it("defers form initialization until first opening and retains the close lifecyc
     defaultStepId: null,
     steps: [],
   };
-  const view = render(<TaskCreateDialog {...props} open={false} />);
+  const view = renderWithQueryClient(<TaskCreateDialog {...props} open={false} />);
   expect(formInitializationSpy).not.toHaveBeenCalled();
 
   view.rerender(<TaskCreateDialog {...props} open />);

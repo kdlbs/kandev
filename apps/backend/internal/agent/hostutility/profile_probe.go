@@ -117,9 +117,12 @@ func (m *Manager) ProbeProfileCapabilities(
 	if strings.TrimSpace(req.Context.Scope) == "" {
 		return ProfileCapabilityResult{}, errors.New("profile scope is required")
 	}
+	if err := m.admitSandbox(ctx, &req.Context); err != nil {
+		return ProfileCapabilityResult{}, err
+	}
 	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelConfigResolveTimeout)
 	defer cancel()
-	inst, ia, cfg, command, localEnv, runtimeGeneration, err := m.profileProbeInputs(probeCtx, agentType)
+	inst, ia, cfg, command, localEnv, runtimeGeneration, err := m.profileProbeInputs(probeCtx, agentType, req.Context.SandboxSelection != nil)
 	if err != nil {
 		return ProfileCapabilityResult{}, err
 	}
@@ -213,7 +216,12 @@ func (m *Manager) probeProfileCapabilitiesFlight(
 		}
 		return ProfileCapabilityResult{}, err
 	}
-	resp, err := inst.client.Probe(probeCtx, probeReq)
+	var resp *agentctlutil.ProbeResponse
+	err = m.runSandboxUtility(probeCtx, inst, &req.Context, probeReq.InferenceConfig, func(callCtx context.Context) error {
+		var callErr error
+		resp, callErr = inst.client.Probe(callCtx, probeReq)
+		return callErr
+	})
 	release()
 	if err != nil {
 		if errors.Is(context.Cause(probeCtx), errProfileContextChanged) {
@@ -232,6 +240,9 @@ func (m *Manager) probeProfileCapabilitiesFlight(
 	if errors.Is(context.Cause(probeCtx), errProfileContextChanged) ||
 		!m.profileContextIsCurrent(inst.agentType, baseRevision, runtimeGeneration, contextGeneration) {
 		return ProfileCapabilityResult{}, errProfileContextChanged
+	}
+	if err := m.validateSandboxProbeContext(ctx, req.Context); err != nil {
+		return ProfileCapabilityResult{}, err
 	}
 	caps := capabilitiesFromProbe(inst.agentType, resp, time.Now())
 	stampConfiguredRuntimeVersion(&caps, ia, command)
@@ -265,9 +276,12 @@ func (m *Manager) resolveProfileModelConfig(
 	if req.Model == "" || req.ProfileContext == nil || strings.TrimSpace(req.ProfileContext.Scope) == "" {
 		return ModelConfigResolution{}, errors.New("profile model context is incomplete")
 	}
+	if err := m.admitSandbox(ctx, req.ProfileContext); err != nil {
+		return ModelConfigResolution{}, err
+	}
 	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelConfigResolveTimeout)
 	defer cancel()
-	inst, ia, cfg, command, localEnv, runtimeGeneration, err := m.profileProbeInputs(probeCtx, agentType)
+	inst, ia, cfg, command, localEnv, runtimeGeneration, err := m.profileProbeInputs(probeCtx, agentType, req.ProfileContext.SandboxSelection != nil)
 	if err != nil {
 		return ModelConfigResolution{}, err
 	}
@@ -395,7 +409,12 @@ func (m *Manager) resolveProfileModelConfigFlight(
 		}
 		return ModelConfigResolution{}, err
 	}
-	resp, err := inst.client.Probe(probeCtx, probeReq)
+	var resp *agentctlutil.ProbeResponse
+	err = m.runSandboxUtility(probeCtx, inst, req.ProfileContext, probeReq.InferenceConfig, func(callCtx context.Context) error {
+		var callErr error
+		resp, callErr = inst.client.Probe(callCtx, probeReq)
+		return callErr
+	})
 	release()
 	if err != nil {
 		if errors.Is(context.Cause(probeCtx), errProfileContextChanged) {
@@ -414,6 +433,9 @@ func (m *Manager) resolveProfileModelConfigFlight(
 	if errors.Is(context.Cause(probeCtx), errProfileContextChanged) ||
 		!m.profileContextIsCurrent(inst.agentType, baseRevision, runtimeGeneration, contextGeneration) {
 		return ModelConfigResolution{}, errProfileContextChanged
+	}
+	if err := m.validateSandboxProbeContext(ctx, *req.ProfileContext); err != nil {
+		return ModelConfigResolution{}, err
 	}
 	resolution := ModelConfigResolution{
 		AgentType: inst.agentType, Model: req.Model, Status: profileProbeStatus(resp),
@@ -441,9 +463,10 @@ func (m *Manager) resolveProfileModelConfigFlight(
 func (m *Manager) profileProbeInputs(
 	ctx context.Context,
 	agentType string,
+	sandboxed bool,
 ) (*instance, agents.InferenceAgent, *agents.InferenceConfig, agents.Command, map[string]string, uint64, error) {
 	runtimeGeneration := m.profileGeneration(agentType)
-	inst, ia, err := m.getInstance(ctx, agentType)
+	inst, ia, err := m.getInstance(ctx, agentType, sandboxed)
 	if err != nil {
 		return nil, nil, nil, agents.Command{}, nil, 0, err
 	}

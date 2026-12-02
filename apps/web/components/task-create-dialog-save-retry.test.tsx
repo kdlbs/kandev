@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
@@ -346,14 +347,17 @@ function submitLabel(started: boolean, withAgent: boolean): string {
 
 async function openEditor(started = false, withAgent = false) {
   const target = makeTarget(started);
+  const client = new QueryClient();
   render(
-    <StateProvider initialState={initialState(target)}>
-      <ToastProvider>
-        <TooltipProvider>
-          <EditorConsumer initialTarget={target} />
-        </TooltipProvider>
-      </ToastProvider>
-    </StateProvider>,
+    <QueryClientProvider client={client}>
+      <StateProvider initialState={initialState(target)}>
+        <ToastProvider>
+          <TooltipProvider>
+            <EditorConsumer initialTarget={target} />
+          </TooltipProvider>
+        </ToastProvider>
+      </StateProvider>
+    </QueryClientProvider>,
   );
   await waitFor(() =>
     expect((screen.getByTestId(SELECTORS.title) as HTMLInputElement).value).toBe(SAVED_TITLE),

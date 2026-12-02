@@ -38,6 +38,7 @@ import (
 	"github.com/kandev/kandev/internal/common/mcpmode"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kandev/kandev/internal/common/sandbox"
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/startupdiag"
 	"github.com/kandev/kandev/internal/gitconfigenv"
@@ -146,6 +147,8 @@ type Manager struct {
 	logger                    *logger.Logger
 	managedGitTools           installedManagedGitTools
 	materializeGitHelperPath  string
+	sandboxOwner              atomic.Pointer[sandbox.ProcessOwner]
+	sandboxStarts             map[string]*sandboxStartRecord
 
 	// deliveryJournal is opened before any agent process starts. A configured
 	// but unreadable journal is an admission error, never a legacy fallback.
@@ -2402,10 +2405,15 @@ func (m *Manager) startWithGeneration(
 	// streams workspace state again.
 	m.renewWorkspaceTrackersForStart(ctx)
 	m.refreshAntigravityMCPInventory()
+	record, err := m.beginSandboxStart()
+	if err != nil {
+		return 0, err
+	}
+	defer m.completeSandboxStart(record)
 
 	m.logger.Info("starting agent process",
 		zap.String("protocol", string(m.cfg.Protocol)),
-		zap.Strings("args", m.cfg.AgentArgs),
+		zap.Strings("args", m.sandboxLogArgs(m.cfg.AgentArgs)),
 		zap.String("workdir", m.cfg.WorkDir),
 		zap.Int("mcp_servers", len(m.cfg.McpServers)))
 
@@ -2424,13 +2432,17 @@ func (m *Manager) startWithGeneration(
 		return 0, err
 	}
 
-	return m.startConfiguredProcess()
+	return m.startConfiguredProcess(record)
 }
 
-func (m *Manager) startConfiguredProcess() (uint64, error) {
+func (m *Manager) startConfiguredProcess(record *sandboxStartRecord) (uint64, error) {
 	// One-shot adapters manage their own subprocess per prompt.
 	// Skip process creation — the adapter spawns processes in Prompt().
 	if oneShotAdapter, ok := m.adapter.(adapter.OneShotAdapter); ok && oneShotAdapter.IsOneShot() {
+		if record != nil {
+			m.status.Store(StatusError)
+			return 0, sandbox.ErrInvalidPolicy
+		}
 		if err := m.startOneShot(); err != nil {
 			return 0, err
 		}
@@ -2443,7 +2455,7 @@ func (m *Manager) startConfiguredProcess() (uint64, error) {
 		m.closeOpenCodePlugin(context.Background())
 		return 0, err
 	}
-	generation, err := m.startManagedProcess()
+	generation, err := m.startManagedProcess(record)
 	if err != nil {
 		m.closeOpenCodePlugin(context.Background())
 	}
@@ -2497,7 +2509,8 @@ func (m *Manager) detachPreparedRuntimeLocked() {
 	}
 }
 
-func (m *Manager) startManagedProcess() (uint64, error) {
+func (m *Manager) startManagedProcess(record *sandboxStartRecord) (uint64, error) {
+	m.sandboxOwner.Store(nil)
 	// Set up stdin/stdout/stderr pipes (must happen before process starts)
 	if err := m.startProcessPipes(); err != nil {
 		m.status.Store(StatusError)
@@ -2506,14 +2519,23 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 
 	m.ClearStderrBuffer()
 	// Start the subprocess now that pipes are connected
-	if err := m.cmd.Start(); err != nil {
+	if err := startSandboxCommand(m.cmd, m.cfg.Sandbox, record); err != nil {
 		_ = m.closeStderrPipe()
 		m.status.Store(StatusError)
-		if !m.cfg.LaunchWrapper.IsZero() {
+		if !m.cfg.LaunchWrapper.IsZero() || m.cfg.Sandbox != nil {
 			return 0, errors.New("wrapped agent process failed to start")
 		}
 		return 0, formatAgentStartError(err, m.cfg.AgentEnv)
 	}
+	owner, ownerErr := sandbox.CaptureProcessOwner(m.cfg.Sandbox, m.cmd.Process.Pid)
+	if ownerErr != nil {
+		_ = killProcessGroup(m.cmd.Process.Pid)
+		_ = killAndWaitStartedCommand(m.cmd)
+		_ = m.closeStderrPipe()
+		m.status.Store(StatusError)
+		return 0, ownerErr
+	}
+	m.sandboxOwner.Store(owner)
 	processGeneration := m.beginManagedStartupGeneration()
 	m.watchOpenCodePluginReadiness()
 	if err := m.closeStderrWriter(); err != nil {
@@ -2534,21 +2556,8 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 	m.stopChClosed.Store(false)
 	m.shutdownIntent.Store(&atomic.Bool{})
 
-	// Connect adapter to the process stdin/stdout pipes
-	if err := m.adapter.Connect(m.stdin, m.stdout); err != nil {
-		reapErr, owned := m.reapMainProcessLifecycle()
-		switch {
-		case !owned:
-			reapErr = killAndWaitStartedCommand(m.cmd)
-		case reapErr != nil:
-			fallbackErr := killAndWaitStartedCommand(m.cmd)
-			reapErr = errors.Join(reapErr, fallbackErr)
-		default:
-			reapErr = killAndWaitStartedCommand(m.cmd)
-		}
-		_ = m.closeStderrReader()
-		m.status.Store(StatusError)
-		return 0, errors.Join(fmt.Errorf("failed to connect adapter: %w", err), reapErr)
+	if err := m.connectStartedAdapter(); err != nil {
+		return 0, err
 	}
 
 	m.recordAgentProcessIdentity(m.cmd.Process.Pid)
@@ -2565,11 +2574,7 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 	go m.forwardUpdates(m.adapter, m.stopCh)
 
 	// Start workspace tracker with background context (not tied to HTTP request)
-	root, trackers := m.snapshotTrackers()
-	root.Start(context.Background())
-	for _, t := range trackers {
-		t.Start(context.Background())
-	}
+	m.startWorkspaceTrackers()
 
 	// Auto-create shell session if enabled
 	m.startAgentShell()
@@ -2578,6 +2583,14 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 	m.logger.Info("agent process started", zap.Int("pid", m.cmd.Process.Pid))
 
 	return processGeneration, nil
+}
+
+func (m *Manager) startWorkspaceTrackers() {
+	root, trackers := m.snapshotTrackers()
+	root.Start(context.Background())
+	for _, tracker := range trackers {
+		tracker.Start(context.Background())
+	}
 }
 
 // startOneShot initialises a one-shot adapter without spawning a long-lived subprocess.
@@ -2603,11 +2616,7 @@ func (m *Manager) startOneShot() error {
 	go m.forwardUpdates(m.adapter, m.stopCh)
 
 	// Start workspace tracker with background context (not tied to HTTP request)
-	root, trackers := m.snapshotTrackers()
-	root.Start(context.Background())
-	for _, t := range trackers {
-		t.Start(context.Background())
-	}
+	m.startWorkspaceTrackers()
 
 	// Auto-create shell session if enabled
 	m.startAgentShell()
@@ -2780,7 +2789,7 @@ func (m *Manager) buildFinalCommand() error {
 		return err
 	}
 	m.finalCommand = strings.Join(finalArgs, " ")
-	if !m.cfg.LaunchWrapper.IsZero() {
+	if !m.cfg.LaunchWrapper.IsZero() || m.cfg.Sandbox != nil {
 		m.finalCommand = "[wrapped agent]"
 	}
 	cmdArgs = finalArgs[1:]
@@ -2796,11 +2805,16 @@ func (m *Manager) buildFinalCommand() error {
 	// This is important for agents like OpenCode that spawn child processes
 	// (npx -> sh -> node -> opencode binary).
 	setAgentProcGroup(m.cmd)
+	if m.cfg.Sandbox != nil {
+		if err := sandbox.ConfigureProcess(m.cmd); err != nil {
+			return err
+		}
+	}
 
 	envBytes, largestEnv := summarizeEnvBytes(m.cfg.AgentEnv, 3)
 	m.logger.Info("agent command prepared",
-		zap.Strings("args", m.cfg.AgentArgs),
-		zap.Strings("extra_args", extraArgs),
+		zap.Strings("args", m.sandboxLogArgs(m.cfg.AgentArgs)),
+		zap.Strings("extra_args", m.sandboxLogArgs(extraArgs)),
 		zap.String("workdir", m.cfg.WorkDir),
 		zap.Int("env_count", len(m.cfg.AgentEnv)),
 		zap.Int("env_bytes", envBytes),
@@ -3027,7 +3041,7 @@ func lookupEnvValue(env []string, key string) string {
 // This must be called before Start() if the instance was created without a command.
 // continueCommand is optional — when set, the adapter uses it for one-shot follow-up prompts.
 func (m *Manager) Configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent bool, wrapper ...launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, false, false, nil, nil, opencode.Runtime{}, wrapper...)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, false, false, nil, nil, opencode.Runtime{}, nil, wrapper...)
 }
 
 // ConfigureWithEnvironment sets the agent command and replaces the complete
@@ -3035,41 +3049,41 @@ func (m *Manager) Configure(command string, agentArgs []string, agentArgsPresent
 // instance variables that are absent from env remain available to the agent.
 // This must be called before Start() if the instance was created without a command.
 func (m *Manager) ConfigureWithEnvironment(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent bool, wrapper ...launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, true, false, nil, nil, opencode.Runtime{}, wrapper...)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, true, false, nil, nil, opencode.Runtime{}, nil, wrapper...)
 }
 
 // ConfigureWithProjectDelivery sets the agent command together with
 // execution-bound project delivery evidence. A missing record clears any
 // previous evidence so a new configuration cannot inherit it by omission.
 func (m *Manager) ConfigureWithProjectDelivery(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent bool, delivery *types.ProjectMCPDelivery, wrapper ...launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, false, false, delivery, nil, opencode.Runtime{}, wrapper...)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, false, false, delivery, nil, opencode.Runtime{}, nil, wrapper...)
 }
 
 // ConfigureWithProjectDeliveryAndInstallContext adds authenticated installer
 // provenance for reusable managed npm repairs.
 func (m *Manager) ConfigureWithProjectDeliveryAndInstallContext(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, wrapper ...launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, false, false, delivery, installContext, opencode.Runtime{}, wrapper...)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, false, false, delivery, installContext, opencode.Runtime{}, nil, wrapper...)
 }
 
 // ConfigureWithEnvironmentAndProjectDelivery combines complete environment
 // replacement with execution-bound project delivery evidence.
 func (m *Manager) ConfigureWithEnvironmentAndProjectDelivery(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent bool, delivery *types.ProjectMCPDelivery, wrapper ...launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, true, false, delivery, nil, opencode.Runtime{}, wrapper...)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, true, false, delivery, nil, opencode.Runtime{}, nil, wrapper...)
 }
 
 // ConfigureWithEnvironmentAndProjectDeliveryAndInstallContext combines
 // complete environment replacement with authenticated installer provenance.
 func (m *Manager) ConfigureWithEnvironmentAndProjectDeliveryAndInstallContext(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, wrapper ...launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, true, false, delivery, installContext, opencode.Runtime{}, wrapper...)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, true, false, delivery, installContext, opencode.Runtime{}, nil, wrapper...)
 }
 
 // ConfigureRuntime atomically carries resolved runtime identity with launch
 // configuration.
 func (m *Manager) ConfigureRuntime(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper launchwrapper.Spec) error {
-	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper)
+	return m.configure(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs, continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, nil, wrapper)
 }
 
-func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, sandboxLaunch *sandbox.Launch, wrapper ...launchwrapper.Spec) error {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
 	if m.credentialImport {
@@ -3080,15 +3094,15 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 		return ErrConfigureWhileRunning
 	}
 
+	if err := m.validateSandboxConfiguration(sandboxLaunch, agentArgsPresent); err != nil {
+		return err
+	}
 	spec, err := configuredLaunchWrapper(wrapper, agentArgsPresent)
 	if err != nil {
 		return err
 	}
-	args := agentArgs
-	if !agentArgsPresent {
-		args = config.ParseCommand(command)
-	}
-	if err := config.ValidateCommandArgs(args); err != nil {
+	args, err := configuredCommandArgs(command, agentArgs, agentArgsPresent)
+	if err != nil {
 		return err
 	}
 	continueArgs, err = configuredContinueArgs(continueArgs, continueArgsPresent, continueCommand)
@@ -3109,6 +3123,11 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 		return err
 	}
 
+	servers, injected, err := configuredSandboxMCP(m.cfg, sandboxLaunch)
+	if err != nil {
+		return err
+	}
+
 	if !sameManagedCommand(m.cfg.AgentArgs, args) || !sameManagedCommand(m.cfg.LaunchWrapper.Argv, spec.Argv) {
 		m.invalidateManagedStartupEvidence()
 		m.managedRuntimeCommand = nil
@@ -3120,6 +3139,10 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 	m.cfg.PreferACPV2 = preferACPV2
 	m.cfg.LaunchWrapper = launchwrapper.Profile(spec.Argv)
 	m.cfg.LaunchWrapperRequired = !spec.IsZero()
+	m.cfg.Sandbox = sandboxLaunch.Clone()
+	m.cfg.SandboxRequired = sandboxLaunch != nil
+	m.cfg.McpServers = servers
+	m.cfg.InjectedKandevMCP = injected
 	m.cfg.ProjectMCPDelivery = acceptedDelivery
 
 	// Store continue command for one-shot adapters
@@ -3128,17 +3151,21 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 		m.cfg.ContinueArgs = continueArgs
 	}
 
+	m.applyConfiguredEnvironment(mergedEnv, installContext)
+
+	m.configRevision++
+	m.logger.Info("agent configured", zap.Int("env_count", len(env)), zap.Bool("wrapped", !spec.IsZero()))
+
+	return nil
+}
+
+func (m *Manager) applyConfiguredEnvironment(mergedEnv []string, installContext *types.ManagedRuntimeInstallContext) {
 	m.cfg.AgentEnv = mergedEnv
 	m.cfg.ManagedRuntimeInstallContext = installContext.Clone()
 	if m.adapterCfg != nil && m.adapterCfg.OneShotConfig != nil {
 		m.adapterCfg.OneShotConfig.Env = append([]string(nil), m.cfg.AgentEnv...)
 	}
 	m.setTrackerGitEnvironment(m.cfg.AgentEnv)
-
-	m.configRevision++
-	m.logger.Info("agent configured", zap.Int("env_count", len(env)), zap.Bool("wrapped", !spec.IsZero()))
-
-	return nil
 }
 
 // configuredContinueArgs normalizes the optional continue command while
@@ -4388,7 +4415,7 @@ func (m *Manager) readStderr(stderrDone chan<- stderrReadResult) {
 		}
 
 		line, keep := safeManagedNpmStderrLine(rawLine)
-		if !keep && m.cfg != nil && !m.cfg.LaunchWrapper.IsZero() {
+		if !keep && m.cfg != nil && (!m.cfg.LaunchWrapper.IsZero() || m.cfg.Sandbox != nil) {
 			continue
 		}
 		if !keep {

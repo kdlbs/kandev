@@ -44,6 +44,7 @@ import {
   type WorkspaceRestorationAttempt,
 } from "@/lib/state/slices/session-runtime/workspace-restoration";
 import { applyForegroundActivity, applyCancellationPending } from "./session-activity";
+import { registerSessionExecutionHandlers } from "./session-execution";
 import {
   clearPinnedSessionIfOverridden,
   isTerminalSessionState,
@@ -142,6 +143,9 @@ export function shouldAdoptNewSession(
 // composer can switch affordance without a refetch; cancellation_* carry the
 // backend-owned cancellation projection.
 const CARRIED_WHEN_DEFINED = [
+  "execution_snapshot",
+  "execution_observation",
+  "queue_incarnation_id",
   "session_recovery_blocks",
   "review_status",
   "error_message",
@@ -808,6 +812,7 @@ function clearResumeAndLaunchWarnings(store: StoreApi<AppState>, sessionId: stri
 // eslint-disable-next-line max-lines-per-function -- session events remain one ordered registry.
 export function registerTaskSessionHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
+    ...registerSessionExecutionHandlers(store),
     "session.removed": (message) =>
       followRemovedSession(store, message.payload?.session_id, message.payload?.task_id),
     "message.queue.status_changed": (message) =>
