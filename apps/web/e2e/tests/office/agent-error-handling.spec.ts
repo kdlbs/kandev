@@ -48,8 +48,12 @@ test.describe("Office agent error handling", () => {
     await new AppSidebarPage(testPage).expandSection("Agents");
     const runPath = `/office/agents/${officeSeed.agentId}/runs/${runId}`;
     const runDetail = testPage.waitForResponse(`**/api/v1${runPath}`);
-    await testPage.getByRole("link", { name: "1 error", exact: true }).click();
+    await testPage.getByRole("link", { name: "CEO 1 error", exact: true }).click();
     await runDetail;
+    await expect(testPage).toHaveURL(new URL(runPath, testPage.url()).href);
+    await expect(testPage.getByTestId("run-error-message")).toHaveText("model not supported");
+
+    await testPage.reload();
     await expect(testPage).toHaveURL(new URL(runPath, testPage.url()).href);
     await expect(testPage.getByTestId("run-error-message")).toHaveText("model not supported");
     await prCapture.screenshot("office-sidebar-failed-run");
@@ -85,7 +89,7 @@ test.describe("Office agent error handling", () => {
 
     await testPage.goto("/office/inbox");
     await new AppSidebarPage(testPage).expandSection("Agents");
-    await testPage.getByRole("button", { name: "2 errors", exact: true }).click();
+    await testPage.getByRole("button", { name: "Run Picker 2 errors", exact: true }).click();
     const menu = testPage.getByRole("menu");
     const olderRun = menu.getByRole("menuitem", { name: /model not supported/ });
     const newerRun = menu.getByRole("menuitem", { name: /executor unavailable/ });
@@ -99,7 +103,9 @@ test.describe("Office agent error handling", () => {
     await runDetail;
     await expect(testPage).toHaveURL(new URL(runPaths[0], testPage.url()).href);
     await expect(testPage.getByTestId("run-error-message")).toHaveText(messages[0]);
-    await expect(testPage.getByRole("button", { name: "2 errors", exact: true })).toBeVisible();
+    await expect(
+      testPage.getByRole("button", { name: "Run Picker 2 errors", exact: true }),
+    ).toBeVisible();
   });
 
   test("3 consecutive failures auto-pause and consolidate the inbox", async ({

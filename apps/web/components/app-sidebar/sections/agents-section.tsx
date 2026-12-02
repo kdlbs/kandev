@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { usePathname, useRouter } from "@/lib/routing/client-router";
@@ -36,7 +37,9 @@ type AgentsSectionProps = {
 };
 
 const AGENT_ALERT_BADGE =
-  "rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium";
+  "inline-flex items-center rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium";
+const AGENT_ERROR_BADGE_CONTROL =
+  "relative z-10 inline-flex shrink-0 items-center justify-center cursor-pointer [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
 
 // This section owns no fetching: `useOfficeWorkspaceData` (mounted in
 // `AppSidebar`) loads the agents, keyed by workspace, and the selector only
@@ -109,6 +112,7 @@ export function AgentsSection({ collapsed }: AgentsSectionProps) {
 
 function AgentRow({ agent }: { agent: AgentProfile }) {
   const { t } = useTranslation();
+  const agentNameId = useId();
   const pathname = usePathname();
   const href = `/office/agents/${agent.id}`;
   const isActive = pathname === href;
@@ -132,14 +136,16 @@ function AgentRow({ agent }: { agent: AgentProfile }) {
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 after:absolute after:inset-0"
       >
         <AgentAvatar role={agent.role} name={agent.name} size="sm" />
-        <span className="truncate">{agent.name}</span>
+        <span id={agentNameId} className="truncate">
+          {agent.name}
+        </span>
       </Link>
       {isAutoPaused ? (
         <span data-testid="sidebar-agent-paused-badge" className={AGENT_ALERT_BADGE}>
           {t("sidebar:pausedBadge")}
         </span>
       ) : (
-        <AgentErrorBadge errors={errors} runsHref={`${href}/runs`} />
+        <AgentErrorBadge errors={errors} runsHref={`${href}/runs`} agentNameId={agentNameId} />
       )}
       {liveCount > 0 && <LiveAgentIndicator count={liveCount} />}
       {liveCount === 0 && !isAutoPaused && errors.length === 0 && (
@@ -149,8 +155,17 @@ function AgentRow({ agent }: { agent: AgentProfile }) {
   );
 }
 
-function AgentErrorBadge({ errors, runsHref }: { errors: InboxItem[]; runsHref: string }) {
+function AgentErrorBadge({
+  errors,
+  runsHref,
+  agentNameId,
+}: {
+  errors: InboxItem[];
+  runsHref: string;
+  agentNameId: string;
+}) {
   const { t } = useTranslation();
+  const badgeLabelId = useId();
   const runs = errors.map((error) => {
     const runId = typeof error.payload?.run_id === "string" ? error.payload.run_id : "";
     return {
@@ -164,11 +179,14 @@ function AgentErrorBadge({ errors, runsHref }: { errors: InboxItem[]; runsHref: 
   if (!firstRun) return null;
 
   const label = t("sidebar:runErrors", { count: runs.length });
-  const className = cn(AGENT_ALERT_BADGE, "relative cursor-pointer hover:underline");
+  const labelledBy = `${agentNameId} ${badgeLabelId}`;
+  const className = cn(AGENT_ERROR_BADGE_CONTROL, "hover:underline");
   if (runs.length === 1) {
     return (
-      <Link href={firstRun.href} className={className}>
-        {label}
+      <Link href={firstRun.href} className={className} aria-labelledby={labelledBy}>
+        <span id={badgeLabelId} className={AGENT_ALERT_BADGE}>
+          {label}
+        </span>
       </Link>
     );
   }
@@ -176,20 +194,27 @@ function AgentErrorBadge({ errors, runsHref }: { errors: InboxItem[]; runsHref: 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className={className}>
-          {label}
+        <button type="button" className={className} aria-labelledby={labelledBy}>
+          <span id={badgeLabelId} className={AGENT_ALERT_BADGE}>
+            {label}
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         {runs.map((run) => (
           <DropdownMenuItem asChild key={run.key}>
-            <Link href={run.href} className="cursor-pointer">
+            <Link
+              href={run.href}
+              className="min-h-7 cursor-pointer [@media(pointer:coarse)]:min-h-11"
+            >
               <span className="min-w-0 flex-1 truncate" title={run.label}>
                 {run.label}
               </span>
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                {run.shortId}
-              </span>
+              {run.shortId && (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  {run.shortId}
+                </span>
+              )}
             </Link>
           </DropdownMenuItem>
         ))}
