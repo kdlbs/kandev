@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -149,20 +150,20 @@ func TestPublishPostedMessageDiscardsFinishedUnclaimedToolCall(t *testing.T) {
 
 func TestPublishPostedMessageRejectsInvalidContentAndConsumesItsCall(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
-	h.send(postToolCall("blank"))
-
-	for _, content := range []string{"", " \n\t ", strings.Repeat("x", streams.MaxPostedMessageBytes+1)} {
+	invalid := []string{"", " \n\t ", strings.Repeat("x", streams.MaxPostedMessageBytes+1)}
+	for index, content := range invalid {
+		h.send(postToolCall(fmt.Sprintf("invalid-%d", index)))
 		_, err := h.manager.PublishPostedMessage(context.Background(), content)
 		require.Error(t, err)
-		h.manager.postedMessageClaimTimeout = 20 * time.Millisecond
 	}
-	h.manager.postedMessageClaimTimeout = 2 * time.Second
 	h.send(postToolCall("valid"))
 	_, err := h.manager.PublishPostedMessage(context.Background(), "valid")
 	require.NoError(t, err)
 
 	events := h.stop()
-	require.Equal(t, []string{"tool:blank", "tool:valid", "post:valid"}, eventSummary(events))
+	require.Equal(t, []string{"tool:invalid-0", "tool:invalid-1", "tool:invalid-2", "tool:valid", "post:valid"}, eventSummary(events))
+	post := events[len(events)-1]
+	require.Equal(t, streams.PostedOrderingConfirmed, streams.PostedMessageMetadata(post.Data)[streams.AgentEventDataPostedOrdering])
 }
 
 func TestPublishPostedMessageReturnsCommitFailure(t *testing.T) {

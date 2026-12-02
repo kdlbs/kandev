@@ -153,3 +153,16 @@ func TestPublishPostedMessageRejectedPostInABatchKeepsTheNextPairing(t *testing.
 	events := h.stop()
 	require.Equal(t, []string{"tool:rejected", "tool:valid", "message_chunk:sync", "post:valid", "tool:next", "post:next"}, eventSummary(events))
 }
+
+func TestPublishPostedMessageIgnoresALateCallFromAnEarlierGeneration(t *testing.T) {
+	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
+	h.send(adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "next turn", PromptGeneration: 4},
+		postToolCallInGeneration("stale", 3), textEvent("sync"))
+
+	result := requirePublishBlocks(t, h, "fresh")
+	h.send(postToolCallInGeneration("current", 4))
+	require.NoError(t, <-result)
+
+	events := h.stop()
+	require.Equal(t, []string{"message_chunk:next turn", "tool:stale", "message_chunk:sync", "tool:current", "post:fresh"}, eventSummary(events))
+}

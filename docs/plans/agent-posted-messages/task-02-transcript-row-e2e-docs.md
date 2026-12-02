@@ -73,15 +73,14 @@ question card after it; same order on phone.
 ## Verification
 
 ```bash
-# From apps/web:
-pnpm vitest run components/task/chat/messages/kandev/registry.test.ts
-pnpm run typecheck
-pnpm run lint
-pnpm e2e:run --host --shards 1 --project chromium tests/chat/clarification-posted-context.spec.ts
-pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-clarification-posted-context.spec.ts
-# From apps/backend:
-go test -trimpath ./cmd/mock-agent/... -count=1
-# From the repository root:
+# From the repository root, in a fresh worktree:
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm vitest run components/task/chat/messages/kandev/registry.test.ts components/task/chat/messages/kandev/post-message-renderer.test.tsx)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm run lint)
+(cd apps/web && pnpm e2e:run --host e2e/tests/chat/clarification-posted-context.spec.ts)
+(cd apps/web && pnpm e2e:run --host --project mobile-chrome e2e/tests/chat/mobile-clarification-posted-context.spec.ts)
+(cd apps/backend && go test -trimpath -tags fts5 ./cmd/mock-agent/... -count=1)
 node scripts/validate-public-docs.mjs
 python3 scripts/lint-spec-files.py --all
 ```

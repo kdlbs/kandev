@@ -82,3 +82,12 @@ func TestPostedMessageBarrierKeepsTheLatestCommittedPosition(t *testing.T) {
 	b.recordCommitted(postedMessageCursor{streamID: "rotated", sequence: 2})
 	require.Equal(t, postedMessageCursor{streamID: "rotated", sequence: 2}, b.committed)
 }
+
+func TestWaitForDeliveryAckDoesNotTreatAnUnknownStreamAsAcknowledged(t *testing.T) {
+	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
+	deadline := time.Now().Add(30 * time.Millisecond)
+	acknowledged := h.manager.waitForDeliveryAck(context.Background(), postedMessageCursor{streamID: "missing", sequence: 1}, deadline)
+	require.False(t, acknowledged)
+	require.False(t, time.Now().Before(deadline), "an unknown stream is polled until the deadline")
+	h.close()
+}

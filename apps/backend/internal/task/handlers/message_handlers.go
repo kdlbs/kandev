@@ -283,8 +283,11 @@ func (h *MessageHandlers) injectMessageContext(
 	)
 	if task.IsFromOffice {
 		return sysprompt.InjectOfficeContextWithPackages(
-			req.TaskID, req.TaskSessionID, content, requiresSignal,
-			h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID), req.builtinPackages,
+			req.TaskID, req.TaskSessionID, content, sysprompt.OfficeContextOptions{
+				RequiresCompletionSignal: requiresSignal,
+				IncludePostMessageTool:   h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
+				BuiltinPackages:          req.builtinPackages,
+			},
 			referenceContext, trustedPromptContext, pullRequestTargetContext,
 		)
 	}
@@ -326,7 +329,14 @@ func (h *MessageHandlers) resolvePostMessageGuidance(ctx context.Context, taskID
 		return false
 	}
 	enabled, err := resolver.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
-	return err == nil && enabled
+	if err != nil {
+		h.logger.Warn("failed to resolve post-message prompt capability; omitting optional guidance",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return false
+	}
+	return enabled
 }
 
 func (h *MessageHandlers) resolveWorktreeAdoptionGuidance(

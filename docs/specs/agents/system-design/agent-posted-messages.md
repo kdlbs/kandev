@@ -267,9 +267,13 @@ and the instruction budget tests must stay green.
   event, its commit is not revocable, as for every agent event. A cancelled
   caller can then get an error for a post that still appears.
 - Without a durable delivery journal (a legacy agentctl peer or a Kubernetes
-  `emptyDir` runtime) the tool is not registered. Prompt sites still decide
-  guidance from the MCP profile, so such a runtime can see the guidance
-  without the tool; the agent then falls back to the question's `context`.
+  `emptyDir` runtime) the tool is not registered.
+  `TaskSessionPostMessageGuidance` then omits the guidance whenever the
+  session has a running execution whose negotiated delivery capability is
+  legacy or not durable. The first launch prompt is built before the
+  execution exists and follows the MCP profile alone, so on such a runtime it
+  can still name the tool; the agent then falls back to the question's
+  `context` (`AC-AGENTS-AGENT-POSTED-MESSAGES-002.4`).
 - If the agent output stream has stopped, the tool returns an error.
 - The tool has no idempotency key. A retry after a lost response can post a
   duplicate. This matches other non-idempotent Kandev tools.

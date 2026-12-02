@@ -34,7 +34,7 @@ Source: [kdlbs/kandev#5612](https://github.com/kdlbs/kandev/issues/5612).
   matching tool call, with a 2-second barrier and an unconfirmed fallback. This
   replaces the earlier direct backend write.
 - **Show narration when distinguishable (user, 2026-12-01).** It is not
-  distinguishable today: claude-agent-acp 0.99.1 drops the signature. Kandev
+  distinguishable today: the pinned claude-agent-acp 0.109.0 drops the signature. Kandev
   reads an explicit kind and never decodes signatures.
 - **Retire when Anthropic fixes the defect (user, 2026-12-01).** The tool is a
   workaround. The system design's Retirement section defines the trigger and

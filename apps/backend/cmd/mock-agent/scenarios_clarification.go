@@ -201,7 +201,7 @@ func scenarioClarificationPostedContext(e *emitter) {
 	e.text("Let me compare the two fixes.")
 
 	const toolName = "mcp__kandev__post_message_kandev"
-	toolCallID := acp.ToolCallId("post-message-context")
+	toolCallID := nextToolID()
 	args := map[string]any{"content": postedContextMarkdown}
 	e.startClaudeControlTool(toolCallID, toolName, toolName, args)
 	posted, err := e.callMCPTool("kandev", "post_message_kandev", args)
@@ -213,7 +213,7 @@ func scenarioClarificationPostedContext(e *emitter) {
 	e.completeTool(toolCallID, posted)
 
 	const questionToolName = "mcp__kandev__ask_user_question_kandev"
-	questionCallID := acp.ToolCallId("posted-context-question")
+	questionCallID := nextToolID()
 	questionArgs := clarificationQuestionArgs()
 	e.startClaudeControlTool(questionCallID, questionToolName, questionToolName, questionArgs)
 	result, err := e.callMCPTool("kandev", "ask_user_question_kandev", questionArgs)

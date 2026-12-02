@@ -63,14 +63,15 @@ summary text inside.
 ## Verification
 
 ```bash
-# From apps/backend:
-go test -trimpath ./internal/agentctl/server/adapter/transport/acp/... -run 'Thought|Narration' -count=1
-go test -trimpath ./internal/task/repository/sqlite/... -run 'Narration|CanonicalAgentDelivery' -count=1
-# From apps/web:
-pnpm run typecheck
-pnpm run lint
-pnpm e2e:run --host --shards 1 --project chromium tests/chat/narration-thinking.spec.ts
-pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-narration-thinking.spec.ts
+# From the repository root, in a fresh worktree:
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp/... -run 'Thought|Narration' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite/... -run 'Narration|CanonicalAgentDelivery' -count=1)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm run lint)
+(cd apps/web && pnpm e2e:run --host e2e/tests/chat/narration-thinking.spec.ts)
+(cd apps/web && pnpm e2e:run --host --project mobile-chrome e2e/tests/chat/mobile-narration-thinking.spec.ts)
+python3 scripts/lint-spec-files.py --all
 ```
 
 ## Files likely touched

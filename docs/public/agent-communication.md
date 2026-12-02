@@ -238,7 +238,10 @@ depends on.
 
 Claude ACP sessions that can ask the operator questions also get
 `post_message_kandev`. It posts Markdown to the session chat as an ordinary
-agent message, exactly as sent. Other agents do not see this tool.
+agent message, exactly as sent. Other agents do not see this tool. The tool
+needs durable agent output, so runtimes without it (an older agentctl, or a
+Kubernetes pod using `emptyDir`) do not register it. Agents there put the
+explanation in the question's `context` instead.
 
 ```json
 {
@@ -251,8 +254,11 @@ The tool returns `{"message_id": "<id>"}`. Wait for that result, then call
 Use the tool only for text the operator must read, not for routine progress.
 
 - Content must contain non-whitespace text and is limited to 32 KiB.
-- The message appears after everything the agent reported before the call, and
-  before anything it reports afterwards.
+- When Kandev matches the call to the agent's reported tool call within 2
+  seconds, the message appears after everything the agent reported before the
+  call, and before anything it reports afterwards. If no matching tool call
+  arrives in time, Kandev posts the message where the stream is at that moment
+  and records `posted_ordering: "unconfirmed"`.
 - If the agent sends both calls in one batch, Kandev holds the question until
   the message is saved, for up to 2 seconds.
 - The message is ordinary agent text, so search, shared tasks, and

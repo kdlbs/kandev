@@ -1295,10 +1295,11 @@ func (s *Service) wrapCreatedSessionPrompt(
 		return prompt
 	case isOfficeTask:
 		return sysprompt.InjectOfficeContextWithPackages(
-			taskID, sessionID, prompt,
-			s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
-			s.postMessageGuidance(ctx, taskID, sessionID),
-			preparedBuiltinPackages(ctx, taskID, sessionID),
+			taskID, sessionID, prompt, sysprompt.OfficeContextOptions{
+				RequiresCompletionSignal: s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
+				IncludePostMessageTool:   s.postMessageGuidance(ctx, taskID, sessionID),
+				BuiltinPackages:          preparedBuiltinPackages(ctx, taskID, sessionID),
+			},
 			referenceContext, promptReferenceContext, pullRequestTargetContext,
 		)
 	case dbTask.Origin == models.TaskOriginCoordinator:
@@ -2367,10 +2368,11 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 	prompt, spawnContext := applySpawnOriginContext(p.prompt, p.spawnOrigin)
 	if p.isOfficeTask {
 		return sysprompt.InjectOfficeContextWithPackages(
-			p.taskID, p.sessionID, prompt,
-			s.StepRequiresCompletionSignal(ctx, p.taskID),
-			s.postMessageGuidance(ctx, p.taskID, p.sessionID),
-			preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+			p.taskID, p.sessionID, prompt, sysprompt.OfficeContextOptions{
+				RequiresCompletionSignal: s.StepRequiresCompletionSignal(ctx, p.taskID),
+				IncludePostMessageTool:   s.postMessageGuidance(ctx, p.taskID, p.sessionID),
+				BuiltinPackages:          preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+			},
 			p.referenceContext, spawnContext, pullRequestTargetContext,
 		)
 	}

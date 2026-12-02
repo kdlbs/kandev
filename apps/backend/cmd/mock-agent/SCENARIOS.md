@@ -11,7 +11,7 @@ The background and async-subagent aliases exercise foreground-yield and detached
 
 `/e2e:clarification-posted-context` calls `post_message_kandev` and then asks a question. Only Claude ACP
 sessions are offered that tool, so start the backend with `KANDEV_MOCK_PROVIDERS=claude-acp` and run the task
-on a `claude-acp` profile whose model is `mock-fast`. `e2e/helpers/posted-context.ts` shows the setup.
+on a `claude-acp` profile whose model is `mock-fast`. `apps/web/e2e/helpers/posted-context.ts` shows the setup.
 
 ## Errors and recovery fixtures
 

@@ -95,7 +95,11 @@ that I can answer the question with the context the agent intended.
   match the stream order live, after reload, and after restart.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-001.11:** When the agent has not reported
   the matching tool call within a bounded wait, the system shall still post the
-  message, set the ordering tag to unconfirmed, and log the timeout.
+  message, set the ordering tag to unconfirmed, and log the timeout. The
+  call-relative order in 001.10 then does not apply: the message enters the
+  stream after every event committed before the wait ended, and before every
+  later event. The transcript keeps that order live, after reload, and after
+  restart.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-001.12:** The tool shall report success only
   after the message is committed to durable agent output. When the commit fails,
   the tool shall return an error and no message shall appear.
@@ -125,7 +129,11 @@ arrives with its context.
   default, with no opt-in, in every session that offers `post_message_kandev`.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-002.4:** Sessions that do not offer
   `post_message_kandev` shall receive no reference to it in tool descriptions
-  or the system prompt.
+  or the system prompt. Once a session's execution reports that it has no
+  durable agent output, its later prompts shall not name the tool. A session's
+  first launch prompt is built before its execution exists, so on such a
+  runtime that one prompt can still name the tool; the agent then uses the
+  question's context.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-002.2:** The `post_message_kandev`
   description and system-prompt entry shall limit the tool to text the operator
   must read, shall direct agents to call `ask_user_question_kandev` next with no

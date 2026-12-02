@@ -73,24 +73,33 @@ func AppendBuiltinBindingGuidance(prompt string, manifest *p.BuiltinManifest) st
 	return prompt + "\n\n<kandev-system>" + builtinPackageGuidance(manifest) + "</kandev-system>"
 }
 
+// OfficeContextOptions selects the optional parts of the Office context.
+type OfficeContextOptions struct {
+	// RequiresCompletionSignal adds the step-completion instruction.
+	RequiresCompletionSignal bool
+	// IncludePostMessageTool lists post_message_kandev when the launch offers it.
+	IncludePostMessageTool bool
+	// BuiltinPackages is the manifest prepared for this execution.
+	BuiltinPackages *p.BuiltinManifest
+}
+
 // FormatOfficeContextWithPackages retains Office lifecycle rules while reflecting
 // the manifest prepared for this execution.
-// includePostMessage lists post_message_kandev when the launch offers it.
-func FormatOfficeContextWithPackages(taskID, sessionID string, requiresSignal, includePostMessage bool, manifest *p.BuiltinManifest) string {
+func FormatOfficeContextWithPackages(taskID, sessionID string, opts OfficeContextOptions) string {
 	instruction := ""
-	if requiresSignal {
+	if opts.RequiresCompletionSignal {
 		instruction = officeStepCompleteInstruction
 	}
 	postMessageTool := ""
-	if includePostMessage {
+	if opts.IncludePostMessageTool {
 		postMessageTool = officePostMessageTool
 	}
 	return resolveBuiltinPrompt("office-context", map[string]string{
 		"task_id": taskID, "session_id": sessionID, "step_complete_instruction": instruction,
 		"office_post_message_tool": postMessageTool,
-	}, manifest)
+	}, opts.BuiltinPackages)
 }
 
-func InjectOfficeContextWithPackages(taskID, sessionID, prompt string, requiresSignal, includePostMessage bool, manifest *p.BuiltinManifest, trustedContents ...string) string {
-	return canonicalizeKandevContext(FormatOfficeContextWithPackages(taskID, sessionID, requiresSignal, includePostMessage, manifest), prompt, trustedContextContents(sessionID, trustedContents...))
+func InjectOfficeContextWithPackages(taskID, sessionID, prompt string, opts OfficeContextOptions, trustedContents ...string) string {
+	return canonicalizeKandevContext(FormatOfficeContextWithPackages(taskID, sessionID, opts), prompt, trustedContextContents(sessionID, trustedContents...))
 }

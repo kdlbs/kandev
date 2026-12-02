@@ -20,6 +20,7 @@ describe("PostMessageRenderer", () => {
           result={{ message_id: "post-1" }}
         />,
       );
+      expect(html).toContain("Kandev: posted message");
       expect(html).not.toContain("Two ways to fix the import");
       expect(html).not.toContain("post-1");
     },

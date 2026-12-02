@@ -75,7 +75,34 @@ func TestPostedMessageProjectsVerbatimTaggedRowInStreamOrder(t *testing.T) {
 				WHERE task_session_id = ? AND content = ?`, combinedDeliverySessionID, "After the post."); got != 1 {
 				t.Fatalf("rows for text after post = %d, want a separate row", got)
 			}
+			requireMessageContentOrder(t, repo, "Let me check.", postedMessageContent, "After the post.")
 		})
+	}
+}
+
+// requireMessageContentOrder asserts that the session's rows with the given
+// contents are listed in that order.
+func requireMessageContentOrder(t *testing.T, repo *Repository, contents ...string) {
+	t.Helper()
+	messages, err := repo.ListMessages(context.Background(), combinedDeliverySessionID)
+	if err != nil {
+		t.Fatalf("list messages: %v", err)
+	}
+	listed := make([]string, 0, len(contents))
+	for _, message := range messages {
+		for _, content := range contents {
+			if message.Content == content {
+				listed = append(listed, content)
+			}
+		}
+	}
+	if len(listed) != len(contents) {
+		t.Fatalf("listed contents = %q, want each of %q once", listed, contents)
+	}
+	for index := range contents {
+		if listed[index] != contents[index] {
+			t.Fatalf("listed contents = %q, want %q", listed, contents)
+		}
 	}
 }
 

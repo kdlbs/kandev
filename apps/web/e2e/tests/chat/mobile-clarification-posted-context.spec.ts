@@ -33,6 +33,7 @@ test("phone shows the posted explanation as agent text before the question", asy
     await session.clarificationOption("PostgreSQL").tap();
     await session.submitClarification();
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await expect(session.activeChat()).toContainText("You answered");
     await expectPostedContext(session);
   } finally {
     await fixture.dispose();

@@ -7,11 +7,12 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 )
 
 const (
-	postMessageToolName   = "post_message_kandev"
+	postMessageToolName   = streams.PostMessageToolName
 	postMessageContentArg = "content"
 )
 
@@ -69,7 +70,7 @@ func (s *Server) registerPostMessageTool() {
 		return
 	}
 	s.mcpServer.AddTool(
-		mcp.NewTool(postMessageToolName,
+		mcp.NewTool("post_message_kandev",
 			mcp.WithDescription(postMessageToolDescription),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithIdempotentHintAnnotation(false),

@@ -30,7 +30,7 @@ func TestResolvePostMessageGuidanceUsesOrchestratorCapability(t *testing.T) {
 		{name: "resolver error", orch: &postMessageGuidanceOrchestrator{enabled: true, err: errors.New("denied")}, want: false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := &MessageHandlers{orchestrator: tt.orch}
+			h := &MessageHandlers{orchestrator: tt.orch, logger: newTestLogger(t)}
 			if got := h.resolvePostMessageGuidance(context.Background(), "task", "session"); got != tt.want {
 				t.Fatalf("resolvePostMessageGuidance = %v, want %v", got, tt.want)
 			}

@@ -65,6 +65,9 @@ func (b *postedMessageBarrier) observe(event adapter.AgentEvent) {
 	if event.PromptGeneration > b.generation {
 		b.resetLocked(event.PromptGeneration)
 	}
+	if event.PromptGeneration != 0 && event.PromptGeneration < b.generation {
+		return
+	}
 	switch {
 	case event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError:
 		b.resetLocked(b.generation)
@@ -142,10 +145,7 @@ func (b *postedMessageBarrier) claim(ctx context.Context, timeout time.Duration)
 	defer timer.Stop()
 	for {
 		b.mu.Lock()
-		if len(b.pending) > 0 {
-			call = b.pending[0]
-			b.pending = b.pending[1:]
-			b.publishing++
+		if call, ok := b.takePendingLocked(); ok {
 			b.mu.Unlock()
 			return call, true, nil
 		}
@@ -154,14 +154,37 @@ func (b *postedMessageBarrier) claim(ctx context.Context, timeout time.Duration)
 		select {
 		case <-wake:
 		case <-timer.C:
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			b.orphans++
-			return b.last, false, nil
+			return b.expireClaim()
 		case <-ctx.Done():
+			b.mu.Lock()
+			b.orphans++
+			b.mu.Unlock()
 			return adapter.AgentEvent{}, false, ctx.Err()
 		}
 	}
+}
+
+// expireClaim ends a claim at its timeout. A call observed at the same moment
+// is still claimed; otherwise the post becomes an orphan whose late call a
+// later observation consumes.
+func (b *postedMessageBarrier) expireClaim() (adapter.AgentEvent, bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if call, ok := b.takePendingLocked(); ok {
+		return call, true, nil
+	}
+	b.orphans++
+	return b.last, false, nil
+}
+
+func (b *postedMessageBarrier) takePendingLocked() (adapter.AgentEvent, bool) {
+	if len(b.pending) == 0 {
+		return adapter.AgentEvent{}, false
+	}
+	call := b.pending[0]
+	b.pending = b.pending[1:]
+	b.publishing++
+	return call, true
 }
 
 // published releases a call returned by a confirmed claim and records where
@@ -225,8 +248,7 @@ func (b *postedMessageBarrier) settle(ctx context.Context, deadline time.Time) p
 func (b *postedMessageBarrier) claimQuestion(ctx context.Context, expired <-chan time.Time) bool {
 	for {
 		b.mu.Lock()
-		if len(b.questions) > 0 {
-			b.questions = b.questions[1:]
+		if b.takeQuestionLocked() {
 			b.mu.Unlock()
 			return true
 		}
@@ -235,19 +257,31 @@ func (b *postedMessageBarrier) claimQuestion(ctx context.Context, expired <-chan
 		select {
 		case <-wake:
 		case <-expired:
-			b.orphanQuestion()
-			return false
+			return b.expireQuestion()
 		case <-ctx.Done():
-			b.orphanQuestion()
-			return false
+			return b.expireQuestion()
 		}
 	}
 }
 
-func (b *postedMessageBarrier) orphanQuestion() {
+func (b *postedMessageBarrier) takeQuestionLocked() bool {
+	if len(b.questions) == 0 {
+		return false
+	}
+	b.questions = b.questions[1:]
+	return true
+}
+
+// expireQuestion claims a question call observed at the same moment, or
+// records an orphan for its late call.
+func (b *postedMessageBarrier) expireQuestion() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.takeQuestionLocked() {
+		return true
+	}
 	b.questionOrphans++
+	return false
 }
 
 func (b *postedMessageBarrier) latestCommitted() postedMessageCursor {
@@ -389,7 +423,8 @@ func (m *Manager) SettlePostedMessages(ctx context.Context) {
 }
 
 // waitForDeliveryAck reports whether the backend acknowledged projecting the
-// cursor before the deadline. A missing journal or stream ends the wait.
+// cursor before the deadline. A missing journal ends the wait; a stream that
+// cannot be read is polled until the deadline.
 func (m *Manager) waitForDeliveryAck(ctx context.Context, cursor postedMessageCursor, deadline time.Time) bool {
 	deliveryJournal, err := m.DeliveryJournal()
 	if err != nil {
@@ -399,7 +434,7 @@ func (m *Manager) waitForDeliveryAck(ctx context.Context, cursor postedMessageCu
 	defer ticker.Stop()
 	for {
 		stream, err := deliveryJournal.GetStream(ctx, cursor.streamID)
-		if err != nil || stream.Acknowledged >= cursor.sequence {
+		if err == nil && stream.Acknowledged >= cursor.sequence {
 			return true
 		}
 		if !time.Now().Before(deadline) {

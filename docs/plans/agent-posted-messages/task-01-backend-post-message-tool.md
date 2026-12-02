@@ -50,11 +50,13 @@ tags. Update the question tool and system-prompt guidance.
   over-32 KiB content. Return `{message_id}`.
 - `cmd/agentctl/main.go`: pass the process manager as the publisher.
 - `internal/agentctl/server/process`: in a new file, add
-  `PublishPostedMessage`, a per-session FIFO of unclaimed `post_message` tool
-  call IDs filled by `forwardUpdates`, a 2-second claim wait, and a publish
-  request channel that `forwardUpdates` selects alongside adapter updates. The
-  loop persists the post event and replies with the ID or commit error. Pending
-  requests fail when the adapter stops.
+  `PublishPostedMessage`, `SettlePostedMessages`, and a barrier that
+  `forwardUpdates` feeds with every committed event. The barrier holds the
+  unclaimed `post_message_kandev` and `ask_user_question_kandev` tool calls of
+  the current prompt generation. A post claims its call within 2 seconds,
+  persists the post event through the durable delivery writer, and publishes
+  it; a question claims its own call, then waits for earlier posts and their
+  acknowledgement. A stopped stream returns an error.
 - `internal/agentctl/types/streams`: posted-message data keys and a constructor
   for the post event (fresh canonical ID, fixed protocol message ID, route and
   ordering data).
@@ -64,8 +66,7 @@ tags. Update the question tool and system-prompt guidance.
   the tool to `PackageCore`.
 - `internal/mcp/server/server.go`: when the profile has
   `CapabilityPostMessage`, use the Claude variant of the
-  `ask_user_question_kandev` description and its `context` and
-  `context_paragraphs` argument descriptions. Otherwise keep today's text.
+  `ask_user_question_kandev` description. Otherwise keep today's text.
 - `internal/sysprompt/sysprompt.go`: add `IncludePostMessageTool` and a Claude
   variant of `userQuestionSection` with the `post_message_kandev` entry. Set the
   option from the resolved profile at each prompt-building site
@@ -95,15 +96,14 @@ tags. Update the question tool and system-prompt guidance.
 ## Verification
 
 ```bash
-# From apps/backend:
-go test -trimpath ./internal/agentctl/server/process/... -run 'PostedMessage' -race -count=1
-go test -trimpath ./internal/mcp/server/... -run 'PostMessage|AskUserQuestion|BuiltinPackages|Sysprompt|ToolArgument' -count=1
-go test -trimpath ./internal/task/repository/sqlite/... -run 'PostedMessage|CanonicalAgentDelivery' -count=1
-go test -trimpath ./internal/mcp/profile/... ./internal/sysprompt/... ./internal/agentctl/types/streams/... -count=1
-go test -trimpath ./internal/orchestrator/executor/... -run 'MCPProfile|PostMessage' -count=1
-go test -trimpath ./internal/orchestrator/... ./internal/task/handlers/... -run 'KandevContext|Sysprompt|PostMessage' -count=1
 # From the repository root:
-bash scripts/lint-go-changed $(git diff --name-only -- '*.go')
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process/... -run 'PostedMessage|SettlePostedMessages|WaitForDeliveryAck|IsPostMessage' -race -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/server/... -run 'PostMessage|AskUserQuestion|BuiltinPackages|Sysprompt|ToolArgument' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite/... -run 'PostedMessage|UnconfirmedPost|CanonicalAgentDelivery' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/profile/... ./internal/sysprompt/... ./internal/agentctl/types/streams/... -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator/executor/... -run 'MCPProfile|PostMessage' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator/... ./internal/task/handlers/... -run 'KandevContext|Sysprompt|PostMessage|SessionKeyed' -count=1)
+bash scripts/lint-go-changed $(git diff --name-only origin/main...HEAD -- '*.go')
 python3 scripts/lint-spec-files.py --all
 ```
 
@@ -113,7 +113,7 @@ python3 scripts/lint-spec-files.py --all
 - `apps/backend/internal/mcp/server/server.go`
 - `apps/backend/cmd/agentctl/main.go`
 - `apps/backend/internal/agentctl/server/process/posted_message.go` (new) and test
-- `apps/backend/internal/agentctl/server/process/manager.go` (`forwardUpdates` select)
+- `apps/backend/internal/agentctl/server/process/manager.go` (`forwardUpdates` feeds the barrier)
 - `apps/backend/internal/agentctl/types/streams/posted_message.go` (new)
 - `apps/backend/internal/task/repository/sqlite/agent_delivery_projection.go` and test
 - `apps/backend/internal/mcp/profile/builtin_catalog.go`, `builtin_descriptors.go`
@@ -207,6 +207,8 @@ python3 scripts/lint-spec-files.py --all
   notification is still queued. The latest committed position no longer moves
   back when concurrent publishers finish out of order. The mock posted-context
   scenario reports the question's tool call the way Claude does.
-- Open limitation: on runtimes without a durable journal the prompt can still
-  name `post_message_kandev` while the tool is absent. The agent then falls
-  back to the question's `context`.
+- PR review (cubic, CodeRabbit): prompts for a session with a running
+  execution now omit the guidance when that execution's delivery capability
+  is legacy or not durable. Remaining, recorded in AC 002.4: on such a
+  runtime the first launch prompt, built before the execution exists, can
+  still name the tool, and the agent falls back to the question's `context`.

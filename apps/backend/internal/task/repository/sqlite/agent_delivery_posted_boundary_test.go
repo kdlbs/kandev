@@ -50,6 +50,15 @@ func TestUnconfirmedPostSplitsSurroundingText(t *testing.T) {
 				WHERE task_session_id = ? AND content = ?`, combinedDeliverySessionID, "after"); got != 1 {
 				t.Fatalf("rows for text after post = %d, want a separate row", got)
 			}
+			posted, err := repo.GetMessage(ctx, postedMessagePostID)
+			if err != nil {
+				t.Fatalf("read posted message: %v", err)
+			}
+			if posted.Content != "posted" ||
+				posted.Metadata[streams.AgentEventDataPostedOrdering] != streams.PostedOrderingUnconfirmed {
+				t.Fatalf("posted message = %+v, want the unconfirmed post persisted", posted)
+			}
+			requireMessageContentOrder(t, repo, "before", "posted", "after")
 		})
 	}
 }

@@ -183,7 +183,7 @@ const officeStepCompleteInstruction = "This workflow step requires an explicit c
 // workflow step. The imperative completion instruction is present only when
 // the step's auto-advance policy requires the signal.
 func FormatOfficeContextWithOptions(taskID, sessionID string, requiresSignal bool) string {
-	return FormatOfficeContextWithPackages(taskID, sessionID, requiresSignal, false, nil)
+	return FormatOfficeContextWithPackages(taskID, sessionID, OfficeContextOptions{RequiresCompletionSignal: requiresSignal})
 }
 
 // InjectOfficeContext ensures a first-turn prompt has the restricted Office context.
