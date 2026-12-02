@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures/test-base";
 import type { Page } from "@playwright/test";
 import type { AppState } from "@/lib/state/store";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { waitForFiniteAnimations } from "./pr-capture";
 
 export async function projectExecutionFixture(page: Page, id: string) {
   await page.evaluate((sessionId) => {
@@ -162,7 +163,11 @@ export function executionDetailsScenario() {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("fixture-wrapper", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Verified mechanism: fixture-kernel")).toBeVisible();
-    await expect(dialog.getByText(/Denial reports are unavailable/)).toBeAttached();
+    await dialog.getByRole("button", { name: "Reports", exact: true }).click();
+    const reports = testPage.getByRole("dialog", { name: "Reports", exact: true });
+    await expect(reports.getByText(/Denial reports are unavailable/)).toBeVisible();
+    await reports.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(dialog).toBeVisible();
     const facts = dialog.getByTestId("execution-facts");
     await expect(facts.getByRole("heading", { name: "Launch checks", exact: true })).toBeAttached();
     await expect(facts.getByText("Passed", { exact: true })).toBeAttached();
@@ -174,6 +179,7 @@ export function executionDetailsScenario() {
       "contain",
     );
     await facts.scrollIntoViewIfNeeded();
+    await waitForFiniteAnimations(dialog);
     await dialog.screenshot({ path: testInfo.outputPath("execution-details.png") });
     if (mobile) {
       for (const width of [393, 700, 767]) {
@@ -196,6 +202,7 @@ export function executionDetailsScenario() {
       await testPage.getByRole("menuitem", { name: "Execution details", exact: true }).click();
       const back = dialog.getByRole("button", { name: "Back", exact: true });
       await expect(back).toBeVisible();
+      await waitForFiniteAnimations(dialog);
       expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await assertNoDocumentHorizontalOverflow(testPage, "narrow fine-pointer execution facts");
       await testPage.setViewportSize({ width: 768, height: 851 });

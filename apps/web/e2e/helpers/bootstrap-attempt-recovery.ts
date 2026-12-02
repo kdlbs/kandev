@@ -47,10 +47,10 @@ export function bootstrapAttemptRecoveryScenario() {
         actions: [
           {
             type: "ws_request",
-            label: "Resume session",
+            label: "Restart session",
             params: {
               method: "session.recover",
-              payload: { task_id: task.id, session_id: sessionId, action: "resume" },
+              payload: { task_id: task.id, session_id: sessionId, action: "fresh_start" },
             },
           },
         ],
@@ -58,7 +58,7 @@ export function bootstrapAttemptRecoveryScenario() {
     });
     const identity = await apiClient.getQueueSessionIdentity(task.id, sessionId);
     await apiClient.queueMessage(identity, "Keep this prompt on the failed session");
-    const recoveryRequests: Array<{ stamp?: string; sessionId: string }> = [];
+    const recoveryRequests: Array<{ stamp?: string; sessionId: string; action: string }> = [];
     testPage.on("websocket", (socket) => {
       socket.on("framesent", ({ payload }) => {
         if (typeof payload !== "string") return;
@@ -72,6 +72,7 @@ export function bootstrapAttemptRecoveryScenario() {
             recoveryRequests.push({
               stamp: frame.payload.error_stamp,
               sessionId: frame.payload.session_id,
+              action: frame.payload.action,
             });
           }
         }
@@ -80,15 +81,18 @@ export function bootstrapAttemptRecoveryScenario() {
     await testPage.goto(`/t/${task.id}`);
     const card = testPage.getByTestId("session-recovery-card");
     await expect(card).toBeVisible();
-    const resume = card.getByTestId("recovery-resume-button");
-    await expect(resume).toBeEnabled();
+    await expect(card.getByTestId("recovery-resume-button")).toHaveCount(0);
+    const restart = card.getByRole("button", { name: "Restart session", exact: true });
+    await expect(restart).toBeEnabled();
     if (testInfo.project.name === "mobile-chrome") {
-      expect((await resume.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect((await restart.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
-    await resume.click();
-    await expect.poll(() => recoveryRequests).toEqual([{ stamp, sessionId }]);
+    await restart.click();
+    await expect
+      .poll(() => recoveryRequests)
+      .toEqual([{ stamp, sessionId, action: "fresh_start" }]);
     await expect(card.getByTestId("session-recovery-error")).toBeVisible();
-    await expect(resume).toBeEnabled();
+    await expect(restart).toBeEnabled();
     await expect(card).toBeVisible();
     const queue = await apiClient.getQueueStatus(identity);
     expect(queue.entries.map((entry) => entry.content)).toEqual([
