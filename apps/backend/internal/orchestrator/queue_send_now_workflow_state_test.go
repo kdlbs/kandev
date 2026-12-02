@@ -73,8 +73,14 @@ func TestSendNowWorkflowTransitionPreservesRunningState(t *testing.T) {
 			// the prompt and the recorded user message arrive after executeQueuedMessage
 			// returns.
 			require.Eventually(t, func() bool {
-				return len(agent.capturedPrompts) == 1 &&
-					len(svc.messageCreator.(*mockMessageCreator).userMessages) == 1
+				agent.mu.Lock()
+				promptCount := len(agent.capturedPrompts)
+				agent.mu.Unlock()
+				creator := svc.messageCreator.(*mockMessageCreator)
+				creator.mu.Lock()
+				messageCount := len(creator.userMessages)
+				creator.mu.Unlock()
+				return promptCount == 1 && messageCount == 1
 			}, 5*time.Second, 10*time.Millisecond)
 		})
 	}

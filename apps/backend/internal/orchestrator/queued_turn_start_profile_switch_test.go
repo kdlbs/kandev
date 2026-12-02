@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/plancomments"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -162,6 +165,21 @@ func (f *queuedTurnStartSwitchFixture) queueCount(sessionID string) int {
 	return f.svc.messageQueue.GetStatus(context.Background(), sessionID).Count
 }
 
+func (f *queuedTurnStartSwitchFixture) reserveHead(t *testing.T, sessionID string) (
+	messagequeue.QueueSessionIdentity,
+	*messagequeue.QueuedMessage,
+) {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, f.svc.messageQueue.SetAutoRun(ctx, sessionID, true))
+	identity, err := f.svc.messageQueue.ResolveSessionIdentity(ctx, "t1", sessionID)
+	require.NoError(t, err)
+	queued, ok, _, err := f.svc.messageQueue.ReserveQueuedWithAutoRunForSession(ctx, identity)
+	require.NoError(t, err)
+	require.True(t, ok, "the queued message must be reserved")
+	return identity, queued
+}
+
 // waitForDelivery waits until the queued content reached an agent and no
 // dispatch is still in flight for the task's sessions.
 func (f *queuedTurnStartSwitchFixture) waitForDelivery(t *testing.T, content, sourceID string) {
@@ -286,10 +304,7 @@ func TestQueuedTurnStartProfileSwitchFailureKeepsMessageQueuedOnSource(t *testin
 // on_turn_start settles the owning session, so the comment is recorded on and
 // prompted to the destination profile session once.
 func TestQueuedPlanCommentTurnStartProfileSwitchDeliversToDestination(t *testing.T) {
-	// Memory queue only: a reserved plan comment drained through the SQLite
-	// FIFO path is not prompted even without a profile switch, which is a
-	// separate defect outside this change.
-	forEachWorkflowMode(t, []bool{false}, func(t *testing.T, mode queuedTurnStartSwitchMode) {
+	forEachWorkflowMode(t, []bool{false, true}, func(t *testing.T, mode queuedTurnStartSwitchMode) {
 		ctx := context.Background()
 		fixture := newQueuedTurnStartSwitchFixture(t, mode)
 		sourceID := fixture.current.ID
@@ -307,4 +322,239 @@ func TestQueuedPlanCommentTurnStartProfileSwitchDeliversToDestination(t *testing
 		fixture.waitForDelivery(t, queuedSwitchPlanComment, sourceID)
 		fixture.requireDeliveredOnceToDestination(t, queuedSwitchPlanComment, sourceID)
 	})
+}
+
+func TestQueuedPlanCommentTurnStartProfileSwitchPrecedesModelRestart(t *testing.T) {
+	forEachWorkflowMode(t, []bool{false, true}, func(t *testing.T, mode queuedTurnStartSwitchMode) {
+		ctx := context.Background()
+		fixture := newQueuedTurnStartSwitchFixture(t, mode)
+		sourceID := fixture.current.ID
+		source, err := fixture.repo.GetTaskSession(ctx, sourceID)
+		require.NoError(t, err)
+		source.AgentProfileSnapshot = map[string]interface{}{"model": "old-model"}
+		require.NoError(t, fixture.repo.UpdateTaskSession(ctx, source))
+
+		type launchRequest struct {
+			sessionID string
+			prompt    string
+		}
+		launches := make(chan launchRequest, 4)
+		fixture.agentMgr.launchAgentFunc = func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			launches <- launchRequest{sessionID: req.SessionID, prompt: req.TaskDescription}
+			seedExecutorRunning(t, fixture.repo, req.SessionID, req.TaskID, queuedSwitchDestExecID)
+			return &executor.LaunchAgentResponse{AgentExecutionID: queuedSwitchDestExecID}, nil
+		}
+		_, err = fixture.svc.messageQueue.QueueMessageWithMetadata(
+			ctx, sourceID, "t1", queuedSwitchPlanComment, "new-model",
+			messagequeue.QueuedByUser, false, nil,
+			map[string]interface{}{
+				plancomments.MetadataClientQueueID:      "client-queue-model-switch",
+				plancomments.MetadataRequestFingerprint: "fingerprint-model-switch",
+			},
+		)
+		require.NoError(t, err)
+
+		require.True(t, fixture.svc.drainQueuedMessageForPromptableSession(ctx, sourceID))
+		var destination *models.TaskSession
+		require.Eventually(t, func() bool {
+			task, taskErr := fixture.repo.GetTask(ctx, "t1")
+			if taskErr != nil || task.WorkflowStepID != "step-b" {
+				return false
+			}
+			sessions, sessionsErr := fixture.repo.ListTaskSessions(ctx, "t1")
+			if sessionsErr != nil {
+				return false
+			}
+			for _, session := range sessions {
+				if session.IsPrimary {
+					destination = session
+					return true
+				}
+			}
+			return false
+		}, 5*time.Second, 10*time.Millisecond, "turn-start must switch the queued comment to the destination session")
+
+		var observedLaunches []launchRequest
+		var destinationPromptLaunched bool
+		if !assert.Eventually(t, func() bool {
+			for {
+				select {
+				case launch := <-launches:
+					observedLaunches = append(observedLaunches, launch)
+					if launch.sessionID == destination.ID && strings.Contains(launch.prompt, queuedSwitchPlanComment) {
+						destinationPromptLaunched = true
+					}
+				default:
+					goto launchesDrained
+				}
+			}
+		launchesDrained:
+			return fixture.queueCount(sourceID) == 0 &&
+				fixture.queueCount(destination.ID) == 0 &&
+				!fixture.svc.isQueuedDispatchInFlight(sourceID) && destinationPromptLaunched
+		}, 5*time.Second, 10*time.Millisecond, "the model-restart path must admit the queued comment on the destination") {
+			for {
+				select {
+				case launch := <-launches:
+					observedLaunches = append(observedLaunches, launch)
+				default:
+					goto launchesForFailureDrained
+				}
+			}
+		launchesForFailureDrained:
+			t.Logf("source queue=%+v destination queue=%+v source in-flight=%t destination in-flight=%t destination prompt launched=%t launches=%+v prompts=%+v user messages=%+v",
+				fixture.svc.messageQueue.GetStatus(ctx, sourceID),
+				fixture.svc.messageQueue.GetStatus(ctx, destination.ID),
+				fixture.svc.isQueuedDispatchInFlight(sourceID),
+				fixture.svc.isQueuedDispatchInFlight(destination.ID),
+				destinationPromptLaunched,
+				observedLaunches,
+				fixture.promptsContaining(queuedSwitchPlanComment),
+				fixture.userMessagesContaining(queuedSwitchPlanComment))
+			t.FailNow()
+		}
+		for {
+			select {
+			case launch := <-launches:
+				observedLaunches = append(observedLaunches, launch)
+			default:
+				goto finalLaunchesDrained
+			}
+		}
+	finalLaunchesDrained:
+		var destinationPrompts []string
+		for _, launch := range observedLaunches {
+			if launch.sessionID == destination.ID && strings.Contains(launch.prompt, queuedSwitchPlanComment) {
+				destinationPrompts = append(destinationPrompts, launch.prompt)
+			}
+		}
+		require.Len(t, destinationPrompts, 1, "the restart must dispatch the plan comment once to the destination")
+		fixture.agentMgr.mu.Lock()
+		startedExecutions := append([]string(nil), fixture.agentMgr.startAgentProcessCalls...)
+		fixture.agentMgr.mu.Unlock()
+		require.Equal(t, []string{queuedSwitchDestExecID}, startedExecutions,
+			"the restart must start the destination execution")
+		recorded := fixture.userMessagesContaining(queuedSwitchPlanComment)
+		require.Len(t, recorded, 1, "the queued plan comment must be recorded once")
+		require.Equal(t, destination.ID, recorded[0].sessionID,
+			"the queued plan comment transcript must belong to the destination")
+		require.Zero(t, fixture.queueCount(sourceID))
+		require.Zero(t, fixture.queueCount(destination.ID))
+		parked, err := fixture.repo.GetTaskSession(ctx, sourceID)
+		require.NoError(t, err)
+		require.False(t, parked.IsPrimary)
+	})
+}
+
+func TestQueuedTurnStartFollowUpKeepsItsOwnQueueWhenTransitionIsSkipped(t *testing.T) {
+	forEachWorkflowMode(t, []bool{false, true}, func(t *testing.T, mode queuedTurnStartSwitchMode) {
+		ctx := context.Background()
+		fixture := newQueuedTurnStartSwitchFixture(t, mode)
+		sourceID := fixture.current.ID
+		source, err := fixture.repo.GetTaskSession(ctx, sourceID)
+		require.NoError(t, err)
+		source.IsPrimary = false
+		require.NoError(t, fixture.repo.UpdateTaskSession(ctx, source))
+		require.NoError(t, fixture.repo.SetSessionMetadataKey(
+			ctx, sourceID, models.SessionMetaKeyCompletionFollowUp, true,
+		))
+		primaryID := "session-current-primary"
+		require.NoError(t, fixture.repo.CreateTaskSession(ctx, &models.TaskSession{
+			ID: primaryID, TaskID: "t1", AgentProfileID: "profile-a", ExecutorID: "exec-local",
+			ExecutorProfileID: "ep1", TaskEnvironmentID: "env-1", State: models.TaskSessionStateWaitingForInput,
+			StartedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		}))
+		require.NoError(t, fixture.repo.SetSessionPrimary(ctx, primaryID))
+		storedSource, err := fixture.repo.GetTaskSession(ctx, sourceID)
+		require.NoError(t, err)
+		require.False(t, storedSource.IsPrimary)
+		require.True(t, models.IsCompletionFollowUpSession(storedSource.Metadata))
+
+		_, err = fixture.svc.messageQueue.QueueMessageWithMetadata(
+			ctx, sourceID, "t1", queuedSwitchPrompt, "",
+			messagequeue.QueuedByUser, false, nil, nil,
+		)
+		require.NoError(t, err)
+		require.True(t, fixture.svc.drainQueuedMessageForPromptableSession(ctx, sourceID))
+		fixture.waitForDelivery(t, queuedSwitchPrompt, sourceID)
+		prompts := fixture.promptsContaining(queuedSwitchPrompt)
+		require.Len(t, prompts, 1, "the historical completion session must receive the queued prompt")
+		require.Equal(t, queuedSwitchSourceExeID, prompts[0].ExecutionID,
+			"a skipped turn-start must keep delivery on the resumed session")
+		recorded := fixture.userMessagesContaining(queuedSwitchPrompt)
+		require.Len(t, recorded, 1)
+		require.Equal(t, sourceID, recorded[0].sessionID,
+			"the transcript must stay on the historical completion session")
+		task, err := fixture.repo.GetTask(ctx, "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-a", task.WorkflowStepID, "a skipped turn-start must not move the active task")
+		require.Equal(t, primaryID, fixture.primarySession(t).ID)
+	})
+}
+
+func TestQueuedTurnStartUsesOneWorkflowStepEvaluation(t *testing.T) {
+	forEachWorkflowMode(t, []bool{false, true}, func(t *testing.T, mode queuedTurnStartSwitchMode) {
+		ctx := context.Background()
+		fixture := newQueuedTurnStartSwitchFixture(t, mode)
+		sourceID := fixture.current.ID
+		currentStep := fixture.stepGetter.steps["step-a"]
+		var stepReads atomic.Int32
+		fixture.stepGetter.getStepFunc = func(_ context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
+			if stepID != "step-a" {
+				return fixture.stepGetter.steps[stepID], nil
+			}
+			if stepReads.Add(1) == 1 {
+				stepWithoutMove := *currentStep
+				stepWithoutMove.Events.OnTurnStart = nil
+				return &stepWithoutMove, nil
+			}
+			return currentStep, nil
+		}
+		_, err := fixture.svc.messageQueue.QueueMessageWithMetadata(
+			ctx, sourceID, "t1", queuedSwitchPrompt, "",
+			messagequeue.QueuedByUser, false, nil, nil,
+		)
+		require.NoError(t, err)
+		identity, queued := fixture.reserveHead(t, sourceID)
+
+		require.NoError(t, fixture.svc.applyQueuedTurnStartAfterClaim(ctx, identity, queued, false))
+		task, err := fixture.repo.GetTask(ctx, "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-a", task.WorkflowStepID,
+			"turn-start must use one workflow decision even if configuration changes between reads")
+		require.EqualValues(t, 1, stepReads.Load(), "the queue path must evaluate the source workflow step once")
+	})
+}
+
+func TestQueuedTurnStartSameSessionRedispatchPublishesRetainedWaitingState(t *testing.T) {
+	ctx := context.Background()
+	fixture := newQueuedTurnStartSwitchFixture(t, queuedTurnStartSwitchMode{})
+	eventBus := &recordingEventBus{}
+	fixture.svc.eventBus = eventBus
+	require.NoError(t, fixture.svc.messageQueue.SetAutoRun(ctx, fixture.current.ID, false))
+	queued, err := fixture.svc.messageQueue.QueueMessageWithMetadata(
+		ctx, fixture.current.ID, "t1", queuedSwitchPrompt, "",
+		messagequeue.QueuedByUser, false, nil, nil,
+	)
+	require.NoError(t, err)
+
+	fixture.svc.finishQueuedTurnStartRestart(ctx, queued, &queuedTurnStartRestartError{
+		sourceSessionID: fixture.current.ID, redrainSessionID: fixture.current.ID,
+	})
+
+	require.Equal(t, 1, fixture.queueCount(fixture.current.ID),
+		"a paused queue must retain its entry after same-session redrain")
+	var waitingPublished bool
+	for _, published := range eventBus.events {
+		if published.subject != events.TaskSessionStateChanged {
+			continue
+		}
+		data, ok := published.event.Data.(map[string]interface{})
+		if ok && data["session_id"] == fixture.current.ID &&
+			data["new_state"] == string(models.TaskSessionStateWaitingForInput) {
+			waitingPublished = true
+		}
+	}
+	require.True(t, waitingPublished,
+		"the retained queue must publish the settled waiting state when redrain cannot take it")
 }

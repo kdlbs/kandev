@@ -56,17 +56,16 @@ after-claim callback now marks its context the same way before calling
 
 For delivery, the queue path mirrors the direct send path, where
 `on_turn_start` runs before the user message is recorded and
-`resolveSessionAfterTurnStart` picks the session to prompt. When the current
-step has an `on_turn_start` transition, the after-claim callback returns the
-claimed entry to the head of its source queue with
-`turn_start_already_processed` set, then runs `on_turn_start` under the held
-guard. A profile switch moves the entry and its attachments through the
-ordinary queue transfer. The callback ends the claim with
-`queuedTurnStartRestartError`; the worker rolls back the source claim without
-recording or prompting and drains the session that is primary afterwards. If
-the transition fails and the source stays primary, the entry stays queued on
-the source. The plan-comment transcript is recorded in the after-claim callback
-after this step, so it lands on the delivering session.
+`resolveSessionAfterTurnStart` picks the session to prompt. One workflow
+evaluation decides whether the queued entry must return to the head of its
+source queue. A no-op keeps the claim on that session. Before an evaluated
+transition commits, the callback requeues the entry with
+`turn_start_already_processed`. A profile switch moves the entry and its
+attachments through the ordinary queue transfer. After commit, the worker
+releases the claim and drains the session returned by the workflow handoff. If
+the transition fails, the entry stays queued and the worker does not record or
+prompt it. The plan-comment transcript is recorded after this step, so it lands
+on the delivering session before its durable delivery receipt is marked.
 
 ## Work orders
 
@@ -75,34 +74,28 @@ after this step, so it lands on the delivering session.
 
 ## Changed-path coverage
 
-The work order owns the `event_handlers_agent.go` change, the permanent
-`queued_turn_start_profile_switch_test.go` regression test, the extended
+Task 01 owns the `event_handlers_agent.go` change, the permanent
+`queued_turn_start_profile_switch_test.go` regression tests, the extended
 `docs/specs/tasks/requirements/workflow-profile-session-lifecycle.md`
-acceptance criteria, and the
+acceptance criterion 001.19, and the
 `docs/specs/tasks/system-design/workflow-profile-session-lifecycle.md` control
-flow step 11. Task 02 owns `queued_turn_start_profile_switch.go`, the
-`event_handlers_agent.go` delivery changes, the `task_operations.go` claim
-acknowledgement, the `messagequeue/repository_sqlite.go` reserved-delivery
-requeue, the rewritten `queued_turn_start_profile_switch_test.go`, acceptance
-criterion 001.16, and the design's queued-delivery paragraph.
+flow step 11. Task 02 owns `queued_turn_start_profile_switch.go`, the queued
+delivery changes in `event_handlers_agent.go` and `task_operations.go`, the
+`messagequeue/repository_sqlite.go` reserved-delivery requeue, acceptance
+criterion 001.18, and the design's queued-delivery paragraph.
 
 ## Verification
 
-`TestQueuedTurnStartProfileSwitchParksSourceUnderClaimGuard` drains a real
-queued prompt through the claim and after-claim callback on both the legacy and
-workflow-engine paths. It times out on the previous source with the dispatch
-goroutine blocked in `parkSessionForProfileSwitch` and passes with the change.
-
-Task 02 replaces that test with
 `TestQueuedTurnStartProfileSwitchDeliversOnceToDestination`,
-`TestQueuedTurnStartProfileSwitchFailureKeepsMessageQueuedOnSource` and
-`TestQueuedPlanCommentTurnStartProfileSwitchDeliversToDestination` on the
-legacy and engine paths. The first two also run on the SQLite queue
-repository; the plan-comment case uses the in-memory queue because a reserved
-plan comment drained through the SQLite FIFO path is not prompted even without
-a profile switch, a separate existing defect.
-On the Task 01 source the first and third find no prompt and the second finds
-the message prompted to the source; all pass with the change.
+`TestQueuedTurnStartProfileSwitchFailureKeepsMessageQueuedOnSource`, and
+`TestQueuedPlanCommentTurnStartProfileSwitchDeliversToDestination` cover
+delivery on the legacy and workflow-engine paths. Each also covers the SQLite
+queue repository. The model-restart regression checks one transcript and one
+provider launch on the destination. The historical completion-session test
+checks that a skipped turn-start keeps delivery on its own queue, and the
+single-evaluation test checks that one workflow-step decision controls both
+requeue and transition. The FIFO state-order test reads asynchronous mock
+prompt and transcript state under its mutexes.
 
 ## Risks
 

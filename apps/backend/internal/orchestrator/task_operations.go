@@ -7314,7 +7314,24 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 		}
 	}
 	runBeforeDispatch := runBeforeDispatchOnce(options.beforeDispatch)
+	hasAfterClaim := options.afterClaim != nil
+	runAfterClaim := runBeforeDispatchOnce(options.afterClaim)
 	runAfterDispatchAdmission := runBeforeDispatchOnce(options.afterDispatchAdmission)
+	runModelSwitchAfterDispatchAdmission := runBeforeDispatchOnce(func() error {
+		if options.claimEntryID != "" && hasAfterClaim {
+			guard := s.lockCancelInFlightGuard(sessionID)
+			defer guard.release()
+			if err := s.waitForCancellationWithGuard(
+				resumePromptCtx, sessionID, guard.unlock, guard.relock,
+			); err != nil {
+				return err
+			}
+		}
+		if err := runAfterClaim(); err != nil {
+			return err
+		}
+		return runAfterDispatchAdmission()
+	})
 
 	// Keep the replay payload only after this provider attempt is accepted.
 	// Admission and dispatch failures must not retain prompt attachments until
@@ -7380,7 +7397,7 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 
 	switchResult, switchHandled, modelSwitchGuard, switchErr := s.resolveModelSwitchAttempt(
 		resumePromptCtx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch, runBeforeDispatch,
-		runAfterDispatchAdmission, modelSwitchAdmission, acceptModelSwitchAdmission, releaseModelSwitchAdmission,
+		runModelSwitchAfterDispatchAdmission, modelSwitchAdmission, acceptModelSwitchAdmission, releaseModelSwitchAdmission,
 		resumeAttempt, modelSwitchGuard, releaseModelSwitchAttemptGuard,
 	)
 	if switchHandled {
@@ -7397,8 +7414,10 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 		}
 	}
 
+	claimOptions := options
+	claimOptions.afterClaim = runAfterClaim
 	session, rollback, releaseDispatchGuard, err := s.claimAndGuardDispatch(
-		resumePromptCtx, taskID, sessionID, foregroundClaim, options, foregroundDispatch, resumeAttempt,
+		resumePromptCtx, taskID, sessionID, foregroundClaim, claimOptions, foregroundDispatch, resumeAttempt,
 		queuedDispatchGuard,
 	)
 	if err != nil {
@@ -7408,9 +7427,9 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	if rollback.dispatchGuard != nil {
 		defer rollback.dispatchGuard.release()
 	}
-	// An in-place path that fell through model switching has now claimed the
-	// queued prompt under its normal dispatch guard. The asynchronous fallback
-	// path returns earlier and keeps this reservation until provider acceptance.
+	// An in-place model switch may already have run afterClaim before it falls
+	// through to the normal guarded claim. The one-shot wrapper preserves that
+	// boundary, while restart fallback returns earlier with the reservation held.
 	releaseModelSwitchAdmission()
 	if releaseDispatchGuard != nil {
 		// The agentctl dispatch callback is the acceptance boundary; releasing here keeps

@@ -9,7 +9,6 @@ plan: "plan.md"
 requirements:
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
 acceptance_criteria:
-  - AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.17
   - AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
 system_design:
   - ../../specs/tasks/system-design/workflow-profile-session-lifecycle.md
@@ -28,13 +27,13 @@ session the switch makes primary, the way the direct send path does.
 
 ## In scope
 
-- When the current step has an `on_turn_start` transition, the after-claim
-  callback returns the claimed entry to the head of its source queue with
-  `turn_start_already_processed`, runs `on_turn_start` under the held guard,
-  and ends the claim with `queuedTurnStartRestartError`.
-- The worker rolls back the source claim without recording or prompting and
-  drains the session that is primary afterwards; a failed transition leaves the
-  entry queued on the source.
+- One `on_turn_start` evaluation decides whether to requeue the entry. A no-op
+  keeps the claim on its source session. Before an evaluated transition
+  commits, the after-claim callback returns the entry to the head of its source
+  queue with `turn_start_already_processed`.
+- The worker rolls back the source claim without recording or prompting, then
+  drains the recipient selected by the committed workflow handoff. An
+  evaluation or transition error retains the entry without dispatch.
 - The plan-comment transcript is recorded in the after-claim callback, after
   `on_turn_start`; the delivery boundary no longer runs `on_turn_start`.
 - The SQLite queue requeues a reserved delivery through its reservation token
@@ -61,9 +60,9 @@ deferred runtime teardown are unchanged.
 
 - `go test ./internal/orchestrator/ -run 'QueuedTurnStartProfileSwitch|QueuedPlanCommentTurnStartProfileSwitch'`
   runs each case on the legacy and engine paths; the message and failure cases
-  also run on the SQLite queue repository. On the Task 01 source the delivery
-  cases find no prompt and the failure case finds the message prompted to the
-  source; all pass with the change.
+  and plan-comment cases also run on the SQLite queue repository. The model
+  restart, historical completion-session, and single-evaluation regressions
+  cover the additional delivery boundaries.
 
 ## Files likely touched
 
@@ -89,8 +88,9 @@ Task 01.
 
 The restart costs one extra queue round trip for entries on steps with an
 `on_turn_start` transition. The entry carries `turn_start_already_processed`
-before `on_turn_start` runs, so a failed transition is not retried by the next
-delivery of that entry.
+before the transition commits, so an application failure is not retried by the
+next delivery. A failure during workflow evaluation retains the entry without
+that marker.
 
 ## Parallelism
 

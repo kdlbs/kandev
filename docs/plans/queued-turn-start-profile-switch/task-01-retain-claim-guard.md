@@ -9,7 +9,7 @@ requirements:
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
 acceptance_criteria:
   - AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.4
-  - AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.17
+  - AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.19
 system_design:
   - ../../specs/tasks/system-design/workflow-profile-session-lifecycle.md
 ---
@@ -43,12 +43,9 @@ teardown, and unblocking a process that is already stalled.
 
 ## Verification
 
-- `go test ./internal/orchestrator/ -run TestQueuedTurnStartProfileSwitchParksSourceUnderClaimGuard`
-  fails on the previous source after 10 seconds per subtest with the dispatch
-  goroutine blocked in `parkSessionForProfileSwitch`, and passes with the
-  change, including 10 repeated runs under `-race`.
-- Task 02 replaced that test with tests that also check exactly-once delivery
-  to the destination session.
+- `TestQueuedTurnStartProfileSwitchDeliversOnceToDestination` exercises the
+  claim and after-claim callback on the legacy and workflow-engine paths. The
+  destination receives the prompt once, and the source session is parked.
 
 ## Files likely touched
 

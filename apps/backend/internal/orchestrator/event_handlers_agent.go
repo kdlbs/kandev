@@ -2009,6 +2009,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 	)
 	afterDispatch := s.queuedMessageAfterDispatch(promptCtx, queuedMsg, lifecyclePrompt)
 	var beforeDispatch func() error
+	var afterDispatchAdmission func() error
 	managedInputID, managedInput := managedInputIDFromQueueMessage(queuedMsg)
 	if managedInput {
 		afterDispatch = nil
@@ -2030,20 +2031,21 @@ func (s *Service) executeQueuedMessageWithReservation(
 			return nil
 		}
 	} else if queuedMsg.IsDurablePlanComment() {
-		beforeDispatch = s.planCommentDeliveryBoundary(
+		afterDispatchAdmission = s.planCommentDeliveryBoundary(
 			promptCtx, dispatchIdentity, queuedMsg, &deliveryAttempted,
 		)
 	}
 	deliveryProtocol, deliverySubmissionID, deliveryPayloadHash := queuedMsg.DeliverySubmission()
 	options := promptTaskOptions{
-		capacityIntent:       queuedMessageCapacityIntent(queuedMsg),
-		claimEntryID:         claimEntryID,
-		lifecyclePrompt:      lifecyclePrompt,
-		afterClaim:           afterClaim,
-		afterDispatch:        afterDispatch,
-		beforeDispatch:       beforeDispatch,
-		disableDispatchRetry: queuedMsg.IsDurablePlanComment() || managedInput,
-		configModeOverride:   workflowQueuedConfigModeOverride(queuedMsg),
+		capacityIntent:         queuedMessageCapacityIntent(queuedMsg),
+		claimEntryID:           claimEntryID,
+		lifecyclePrompt:        lifecyclePrompt,
+		afterClaim:             afterClaim,
+		afterDispatch:          afterDispatch,
+		beforeDispatch:         beforeDispatch,
+		afterDispatchAdmission: afterDispatchAdmission,
+		disableDispatchRetry:   queuedMsg.IsDurablePlanComment() || managedInput,
+		configModeOverride:     workflowQueuedConfigModeOverride(queuedMsg),
 		onAccepted: func(turnID string) {
 			s.bindQueuedCIAutoFixAttempt(promptCtx, queuedMsg, turnID)
 			if !managedInput {
@@ -2224,12 +2226,42 @@ func (s *Service) applyQueuedTurnStartAfterClaim(
 	if err != nil || !s.queuedSessionMatchesIdentity(session, identity) {
 		return nil
 	}
-	if s.queuedTurnStartNeedsRequeue(ctx, queuedMsg, lifecyclePrompt) {
-		return s.requeueForQueuedTurnStart(ctx, identity, queuedMsg, session)
-	}
 	workflowCtx := withWorkflowProfileSwitchGuardHeld(ctx, session.ID, "")
-	s.processOnTurnStartViaEngine(workflowCtx, queuedMsg.TaskID, session)
-	return nil
+	capture := &workflowTurnStartCapture{}
+	workflowCtx = withWorkflowTurnStartCapture(workflowCtx, capture)
+	transitionRequeue, beforeTransition := s.newQueuedTurnStartTransitionRequeue(
+		ctx, identity, queuedMsg, lifecyclePrompt,
+	)
+	_, turnStartErr := s.processOnTurnStartViaEngineResultWithBeforeTransition(
+		workflowCtx, queuedMsg.TaskID, session, beforeTransition,
+	)
+	if transitionRequeue == nil {
+		// Preserve the existing lifecycle and managed-input behavior. These
+		// entries have their own delivery boundary and do not restart here.
+		return nil
+	}
+	if transitionRequeue.requeued {
+		restart := &queuedTurnStartRestartError{sourceSessionID: session.ID, turnStartErr: turnStartErr}
+		if turnStartErr == nil && capture.applied {
+			restart.redrainSessionID = capture.recipientSessionID
+			if restart.redrainSessionID == "" {
+				restart.redrainSessionID = session.ID
+			}
+		} else if turnStartErr == nil {
+			restart.turnStartErr = errors.New("queued on_turn_start transition was not committed")
+		}
+		return restart
+	}
+	if turnStartErr == nil {
+		return nil
+	}
+	if transitionRequeue.attempted {
+		return turnStartErr
+	}
+	if err := s.requeueQueuedTurnStartEntry(ctx, identity, queuedMsg, false); err != nil {
+		return errors.Join(turnStartErr, err)
+	}
+	return &queuedTurnStartRestartError{sourceSessionID: session.ID, turnStartErr: turnStartErr}
 }
 
 func (s *Service) planCommentDeliveryBoundary(
