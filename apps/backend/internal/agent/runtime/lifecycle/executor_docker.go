@@ -218,12 +218,8 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 		return nil, fmt.Errorf("%w: existing Docker workspace could not be attached", models.ErrWorkspaceReuseUnsafe)
 	}
 
-	// A durable state launch keeps credentials off shared host auth files and
-	// uses only the private state plane.
-	if req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
-		if err := r.seedSessionDir(baseCtx, req); err != nil {
-			return nil, fmt.Errorf("prepare agent session configuration: %w", err)
-		}
+	if err := r.seedSessionDir(baseCtx, req); err != nil {
+		return nil, fmt.Errorf("prepare agent session configuration: %w", err)
 	}
 
 	containerCfg, err := r.buildContainerLaunchConfig(req)
@@ -304,17 +300,34 @@ func (r *DockerExecutor) tryReconnect(ctx context.Context, dockerClient *docker.
 		return nil, false, reconnectErr
 	}
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
-		if durableStateVolumeAvailable(ctx, dockerClient, req) {
-			r.logger.Info("retained Docker container is unavailable; launching a fresh container on the pinned state volume",
-				zap.String("previous_execution_id", req.PreviousExecutionID), zap.Error(reconnectErr))
-			return nil, false, nil
+		if err := r.replacePinnedDockerContainer(ctx, dockerClient, req, reconnectErr); err != nil {
+			return nil, false, err
 		}
-		return nil, false, fmt.Errorf("pinned durable session state is unavailable on the retained Docker compute: %w", reconnectErr)
+		return nil, false, nil
 	}
 	r.logger.Info("could not reconnect to existing container",
 		zap.String("previous_execution_id", req.PreviousExecutionID),
 		zap.Error(reconnectErr))
 	return nil, false, nil
+}
+
+func (r *DockerExecutor) replacePinnedDockerContainer(
+	ctx context.Context,
+	dockerClient *docker.Client,
+	req *ExecutorCreateRequest,
+	reconnectErr error,
+) error {
+	if !durableStateVolumeAvailable(ctx, dockerClient, req) {
+		return fmt.Errorf("pinned durable session state is unavailable on the retained Docker compute: %w", reconnectErr)
+	}
+	if containerRef, refErr := resolveReconnectContainerRef(req); refErr == nil && containerRef != "" {
+		if stopErr := dockerClient.StopContainer(ctx, containerRef, dockerStopContainerTimeout); stopErr != nil {
+			return fmt.Errorf("stop retained Docker container before pinned-state replacement: %w", stopErr)
+		}
+	}
+	r.logger.Info("retained Docker container is unavailable; launching a fresh container on the pinned state volume",
+		zap.String("previous_execution_id", req.PreviousExecutionID), zap.Error(reconnectErr))
+	return nil
 }
 
 // seedSessionDir copies the agent's auth files and selected configuration
@@ -333,6 +346,7 @@ func (r *DockerExecutor) seedSessionDir(ctx context.Context, req *ExecutorCreate
 		instanceRoot,
 		r.logger,
 		selectedBundles,
+		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1),
 		func(warnings []PortableConfigWarning) {
 			reportPortableConfigWarnings(req.OnProgress, warnings)
 		},
@@ -441,6 +455,8 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 			MetadataKeyContainerID:                    info.ID,
 			MetadataKeyReuseExistingProcess:           conn.reusingProcess,
 			MetadataKeyRemoteDockerAgentctlInstanceID: instanceID,
+			MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
+			MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
 		},
 		AuthToken: refreshedAuthToken,
 	}, nil
@@ -863,7 +879,11 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 
 	if instance.ContainerID == "" {
 		if removesOwnedTaskState(instance.StopReason) {
-			if client, _, err := r.ensureClient(); err == nil {
+			client, _, err := r.ensureClient()
+			if err != nil {
+				r.logger.Warn("skipping durable state volume cleanup: docker unavailable",
+					zap.String("instance_id", instance.InstanceID), zap.Error(err))
+			} else {
 				return cleanupDurableStateVolume(ctx, client, instance, r.logger)
 			}
 		}

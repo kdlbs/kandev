@@ -59,8 +59,8 @@ type AgentStateSpec struct {
 	// RuntimePackage and MinRuntimeVersion pin the inclusive runtime floor used
 	// for qualification. A non-empty package must select that managed npm
 	// package; an empty package qualifies the native binary observed in
-	// ExecutorCreateRequest.NativeRuntimeVersion. An empty minimum disables the
-	// runtime-version gate.
+	// ExecutorCreateRequest.NativeRuntimeVersion. An empty minimum never
+	// qualifies: declarations without verified runtime evidence stay ineligible.
 	RuntimePackage    string
 	MinRuntimeVersion string
 	// BinaryOverrideEnvVar names an environment variable that makes the adapter

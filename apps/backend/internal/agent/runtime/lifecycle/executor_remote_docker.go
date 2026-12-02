@@ -454,6 +454,13 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 		}
 		if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
 			if durableStateVolumeAvailable(ctx, session.dockerClient, req) {
+				if containerID := getMetadataString(req.Metadata, MetadataKeyContainerID); containerID != "" {
+					if stopErr := session.dockerClient.StopContainer(ctx, containerID, dockerStopContainerTimeout); stopErr != nil {
+						return nil, fmt.Errorf("remote docker: stop retained container before pinned-state replacement: %w", stopErr)
+					}
+				}
+				r.logger.Info("remote docker: retained container is unavailable; launching a fresh container on the pinned state volume",
+					zap.String("instance_id", req.InstanceID), zap.Error(err))
 				return nil, nil
 			}
 			return nil, fmt.Errorf("remote docker: pinned durable session state is unavailable: %w", err)
@@ -463,6 +470,11 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 		return nil, nil
 	}
 	instance.RuntimeName = r.Name()
+	if instance.Metadata == nil {
+		instance.Metadata = map[string]interface{}{}
+	}
+	instance.Metadata[MetadataKeyDockerStateVolume] = getMetadataString(req.Metadata, MetadataKeyDockerStateVolume)
+	instance.Metadata[MetadataKeyAgentStateLayout] = getMetadataString(req.Metadata, MetadataKeyAgentStateLayout)
 	return instance, nil
 }
 

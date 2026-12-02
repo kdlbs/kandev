@@ -116,8 +116,9 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 	if err != nil {
 		return ContainerConfig{}, err
 	}
+	statePrepareScript := ""
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
-		prepareScript += dockerStatePrepareScript(req)
+		statePrepareScript = dockerStatePrepareScript(req)
 	}
 	containerNet, err := resolveContainerNetwork(req.Metadata)
 	if err != nil {
@@ -173,6 +174,7 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		PromptSuggestions:              req.PromptSuggestions,
 		CopilotNativeSessionEvents:     req.CopilotNativeSessionEvents,
 		PrepareScript:                  prepareScript,
+		StatePrepareScript:             statePrepareScript,
 		ImageTagOverride:               getMetadataString(req.Metadata, MetadataKeyImageTagOverride),
 		AllowUserNamespaces:            getMetadataString(req.Metadata, MetadataKeyAllowUserNamespaces) == boolStringTrue,
 		LocalClonePath:                 localCloneMountPathFor(req.Metadata, executorType),

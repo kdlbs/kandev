@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -47,18 +49,37 @@ func TestDockerDurableEntrypointBlocksOnPrepareFailure(t *testing.T) {
 }
 
 func TestDockerStatePrepareScriptMergesRetainedConfig(t *testing.T) {
+	dir := t.TempDir() + "/codex"
 	req := &ExecutorCreateRequest{
 		SessionID:   "session-config-merge",
 		AgentConfig: agents.NewCodexACP(),
 		StateLayout: string(models.TaskSessionStateLayoutDurableStateV1),
 		Metadata: map[string]interface{}{
-			MetadataKeyAgentStateDir: "/var/lib/kandev/sessions/hash/codex",
+			MetadataKeyAgentStateDir: dir,
 		},
 	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	existing := "model = \"gpt-5\"\ncli_auth_credentials_store = \"file\"\n[profiles.work]\nmodel = \"gpt-5-mini\"\n"
+	if err := os.WriteFile(dir+"/config.toml", []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	script := dockerStatePrepareScript(req)
-	for _, want := range []string{"if [ -f", "grep -vE", "cli_auth_credentials_store", "chmod 600"} {
-		if !strings.Contains(script, want) {
-			t.Fatalf("prepare script missing %q:\n%s", want, script)
-		}
+	if out, err := exec.Command("sh", "-c", script).CombinedOutput(); err != nil {
+		t.Fatalf("prepare script: %v (%s)", err, out)
+	}
+	merged, err := os.ReadFile(dir + "/config.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(merged)
+	if !strings.Contains(text, "cli_auth_credentials_store = \"ephemeral\"") ||
+		!strings.Contains(text, "model = \"gpt-5\"") ||
+		!strings.Contains(text, "[profiles.work]") {
+		t.Fatalf("merged config = %s", text)
+	}
+	if strings.Index(text, "cli_auth_credentials_store") > strings.Index(text, "[profiles.work]") {
+		t.Fatalf("credential store was written inside a table: %s", text)
 	}
 }

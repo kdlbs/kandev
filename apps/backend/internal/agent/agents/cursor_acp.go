@@ -121,10 +121,10 @@ func (a *CursorACP) Runtime() *RuntimeConfig {
 	}
 }
 
-// StateSpec qualifies CURSOR_CONFIG_DIR for direct API-key delivery. The
-// cursor-agent binary is installed outside npm, so qualification is by the
-// effective binary identity in the launch environment rather than a managed
-// package version.
+// StateSpec declares CURSOR_CONFIG_DIR for direct API-key delivery. The
+// cursor-agent binary is installed outside npm; its declaration stays
+// ineligible until a verified native version floor and process-replacement
+// resume evidence are recorded.
 func (a *CursorACP) StateSpec() *AgentStateSpec {
 	return &AgentStateSpec{
 		StateSubdir:           "cursor",

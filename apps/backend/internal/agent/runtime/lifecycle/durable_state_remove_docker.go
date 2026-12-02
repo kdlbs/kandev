@@ -20,9 +20,13 @@ func (r *DockerExecutor) RemoveSessionDurableState(
 	if err != nil {
 		return err
 	}
+	if !client.LocalDaemon() {
+		return ErrDurableStateRemovalUnsupported
+	}
 	volume := getMetadataString(removal.RuntimeMetadata, MetadataKeyDockerStateVolume)
 	if volume == "" {
 		volume = dockerStateVolumeNameFor(removal.TaskEnvironmentID, removal.TaskID)
 	}
-	return client.RemoveVolumeSubdir(ctx, volume, sessionStateHash(removal.SessionID))
+	return client.RemoveVolumeSubdir(ctx, volume, sessionStateHash(removal.SessionID),
+		dockerStateVolumeLabelsFor(removal.TaskEnvironmentID))
 }

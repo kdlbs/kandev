@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -34,7 +35,7 @@ func (m *Manager) RemoveSessionDurableState(
 	}
 	backend, err := m.getExecutorBackend(removal.ExecutorType)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrDurableStateRemovalUnsupported, err)
 	}
 	remover, ok := backend.(interface {
 		RemoveSessionDurableState(context.Context, *SessionDurableStateRemoval) error

@@ -15,12 +15,13 @@ import (
 
 func stateLayoutRequest(executorType models.ExecutorType, agent agents.Agent) *ExecutorCreateRequest {
 	return &ExecutorCreateRequest{
-		SessionID:    "session-layout",
-		TaskID:       "task-layout",
-		ExecutorType: string(executorType),
-		Env:          map[string]string{"OPENAI_API_KEY": "sk-test"},
-		Metadata:     map[string]interface{}{},
-		AgentConfig:  agent,
+		SessionID:        "session-layout",
+		TaskID:           "task-layout",
+		ExecutorType:     string(executorType),
+		Env:              map[string]string{"OPENAI_API_KEY": "sk-test"},
+		Metadata:         map[string]interface{}{},
+		AgentConfig:      agent,
+		StateLayoutKnown: true,
 	}
 }
 
@@ -46,6 +47,7 @@ func TestSessionStateLayoutFreshUnqualifiedAgentStaysEphemeral(t *testing.T) {
 
 func TestSessionStateLayoutHistoricalDockerKeepsHostDir(t *testing.T) {
 	req := stateLayoutRequest(models.ExecutorTypeLocalDocker, agents.NewCodexACP())
+	req.StateLayoutKnown = false
 	req.PreviousExecutionID = "previous-execution"
 	require.NoError(t, resolveAndPersistStateLayout(context.Background(), req))
 	require.Equal(t, string(models.TaskSessionStateLayoutLegacyDockerHostDir), req.StateLayout)
@@ -53,6 +55,7 @@ func TestSessionStateLayoutHistoricalDockerKeepsHostDir(t *testing.T) {
 
 func TestSessionStateLayoutHistoricalSSHKeepsRemoteHome(t *testing.T) {
 	req := stateLayoutRequest(models.ExecutorTypeSSH, agents.NewCodexACP())
+	req.StateLayoutKnown = false
 	req.PreviousExecutionID = "previous-execution"
 	require.NoError(t, resolveSSHStateLayout(context.Background(), req,
 		SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}))
@@ -86,6 +89,7 @@ func TestSessionStateLayoutPinnedEphemeralStaysEphemeralAfterQualification(t *te
 
 func TestSessionStateLayoutKubernetesDefersPinToEnvironment(t *testing.T) {
 	req := stateLayoutRequest(models.ExecutorTypeKubernetes, agents.NewCodexACP())
+	req.StateLayoutKnown = false
 	req.Metadata[MetadataKeyKubernetesStorageLayout] = string(kubeexecutor.StorageLayoutSplitV1)
 	require.NoError(t, resolveAndPersistStateLayout(context.Background(), req))
 	require.False(t, req.StateLayoutKnown, "Kubernetes records its pin after resolving the environment layout")

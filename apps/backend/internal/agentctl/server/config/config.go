@@ -633,6 +633,9 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		SSHLaunchBinding:           sshLaunchBinding,
 	}
 
+	if token := strings.TrimSpace(os.Getenv("AGENTCTL_AUTH_TOKEN")); token != "" {
+		cfg.AuthToken = token
+	}
 	// Bootstrap nonce mode: agentctl generates its own token and the backend
 	// retrieves it via handshake using the nonce as proof-of-parentage.
 	if nonce := os.Getenv("AGENTCTL_BOOTSTRAP_NONCE"); nonce != "" {

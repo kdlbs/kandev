@@ -86,8 +86,8 @@ Run the first two commands for red and green. Use a disposable PostgreSQL
 database supplied through `KANDEV_TEST_POSTGRES_DSN` for the PostgreSQL case.
 
 ```bash
-(cd apps/backend && go test -trimpath -race ./internal/task/repository/sqlite -run 'Test(SessionStateLayout|PostgresSessionStateLayout|TaskSessionQueueIncarnationMigration|Cutover_)' -count=1 -v)
-(cd apps/backend && go test -trimpath -race ./internal/orchestrator/executor ./internal/agent/runtime/lifecycle -run 'Test(SessionStateLayout|KubernetesAgentStateMetadata|KubernetesLegacyResumeKeepsEphemeralHome|KubernetesSessionState)' -count=1 -v)
+(cd apps/backend && go test -tags fts5 -trimpath -race ./internal/task/repository/sqlite -run 'Test(SessionStateLayout|PostgresSessionStateLayout|TaskSessionQueueIncarnationMigration|Cutover_)' -count=1 -v)
+(cd apps/backend && go test -tags fts5 -trimpath -race ./internal/orchestrator/executor ./internal/agent/runtime/lifecycle -run 'Test(SessionStateLayout|KubernetesAgentStateMetadata|KubernetesLegacyResumeKeepsEphemeralHome|KubernetesSessionState)' -count=1 -v)
 (cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 ```

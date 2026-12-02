@@ -93,7 +93,7 @@ func kubernetesAgentStateEnvOverridden(
 func kubernetesResolveSessionAgentState(
 	req *ExecutorCreateRequest,
 ) (kubernetesAgentStatePlan, bool, error) {
-	if req.StateLayoutKnown {
+	if req.StateLayoutKnown && req.StateLayout != "" {
 		switch models.TaskSessionStateLayout(req.StateLayout) {
 		case models.TaskSessionStateLayoutDurableStateV1:
 			plan, ok := kubernetesResolveAgentState(req)

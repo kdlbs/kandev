@@ -3041,7 +3041,10 @@ func (e *Executor) persistStateLayoutForSession(session *models.TaskSession) fun
 		if err != nil {
 			return err
 		}
-		attemptID, _ := current.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		attemptID, _ := session.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		if attemptID == "" {
+			attemptID, _ = current.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		}
 		pin := models.TaskSessionStateLayoutPin{
 			SessionID:      current.ID,
 			Layout:         models.TaskSessionStateLayout(layout),
@@ -3079,28 +3082,36 @@ func (e *Executor) durableStateKeepHashes(ctx context.Context, session *models.T
 	if session == nil {
 		return nil
 	}
-	var sessions []*models.TaskSession
-	var err error
+	sessions, err := e.repo.ListTaskSessions(ctx, session.TaskID)
+	if err != nil || sessions == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(sessions))
+	hashes := make([]string, 0, len(sessions))
+	add := func(candidates []*models.TaskSession) {
+		for _, candidate := range candidates {
+			if candidate == nil || candidate.ID == "" {
+				continue
+			}
+			if _, ok := seen[candidate.ID]; ok {
+				continue
+			}
+			seen[candidate.ID] = struct{}{}
+			sum := sha256.Sum256([]byte(candidate.ID))
+			hashes = append(hashes, hex.EncodeToString(sum[:16]))
+		}
+	}
+	add(sessions)
 	if session.TaskEnvironmentID != "" {
 		if lister, ok := e.repo.(interface {
 			ListTaskSessionsByTaskEnvironment(context.Context, string) ([]*models.TaskSession, error)
 		}); ok {
-			sessions, err = lister.ListTaskSessionsByTaskEnvironment(ctx, session.TaskEnvironmentID)
+			if envSessions, err := lister.ListTaskSessionsByTaskEnvironment(ctx, session.TaskEnvironmentID); err == nil {
+				add(envSessions)
+			} else {
+				return nil
+			}
 		}
-	}
-	if sessions == nil && err == nil {
-		sessions, err = e.repo.ListTaskSessions(ctx, session.TaskID)
-	}
-	if err != nil || sessions == nil {
-		return nil
-	}
-	hashes := make([]string, 0, len(sessions))
-	for _, candidate := range sessions {
-		if candidate == nil || candidate.ID == "" {
-			continue
-		}
-		sum := sha256.Sum256([]byte(candidate.ID))
-		hashes = append(hashes, hex.EncodeToString(sum[:16]))
 	}
 	return hashes
 }

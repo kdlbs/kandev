@@ -27,6 +27,9 @@ func (r *SSHExecutor) prepareSSHStateLayout(
 	if req == nil {
 		return nil
 	}
+	if strings.TrimSpace(req.TaskID) == "" {
+		return errors.New("ssh durable state requires a task identity")
+	}
 	if err := resolveSSHStateLayout(ctx, req, platform); err != nil {
 		return err
 	}
@@ -73,11 +76,7 @@ func (r *SSHExecutor) prepareSSHStateLayout(
 func resolveSSHStateLayout(ctx context.Context, req *ExecutorCreateRequest, platform SSHRemotePlatform) error {
 	recorded := models.TaskSessionStateLayout(req.StateLayout)
 	if req.StateLayoutKnown && recorded != "" {
-		if recorded == models.TaskSessionStateLayoutDurableStateV1 &&
-			(!platform.isKnown() || isWindowsRemotePlatform(platform)) {
-			return errors.New("ssh durable state is unavailable on this host")
-		}
-		return nil
+		return validateRecordedSSHStateLayout(recorded, req, platform)
 	}
 	layout := models.TaskSessionStateLayoutEphemeralHomeOnly
 	if !req.StateLayoutKnown && historicalLaunch(req) {
@@ -92,6 +91,23 @@ func resolveSSHStateLayout(ctx context.Context, req *ExecutorCreateRequest, plat
 	}
 	req.StateLayout = string(layout)
 	req.StateLayoutKnown = true
+	return nil
+}
+
+func validateRecordedSSHStateLayout(
+	recorded models.TaskSessionStateLayout,
+	req *ExecutorCreateRequest,
+	platform SSHRemotePlatform,
+) error {
+	if recorded != models.TaskSessionStateLayoutDurableStateV1 {
+		return nil
+	}
+	if !platform.isKnown() || isWindowsRemotePlatform(platform) {
+		return errors.New("ssh durable state is unavailable on this host")
+	}
+	if !durableStateEligible(req) {
+		return errors.New("ssh durable state is incompatible with the current credentials or runtime")
+	}
 	return nil
 }
 
@@ -127,9 +143,10 @@ func verifySSHStateDirectory(ctx context.Context, client *ssh.Client, dir string
 }
 
 func sshDirectoryExists(ctx context.Context, client *ssh.Client, dir string) (bool, error) {
-	out, _, err := runSSHCommand(ctx, client, "test -d "+shellQuote(dir)+" && printf "+durableStateProbeYes)
+	out, _, err := runSSHCommand(ctx, client,
+		"if [ -d "+shellQuote(dir)+" ]; then printf "+durableStateProbeYes+"; else printf no; fi")
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	return strings.TrimSpace(out) == durableStateProbeYes, nil
 }
@@ -145,9 +162,13 @@ func materializeSSHStateConfig(
 		return nil
 	}
 	target := path.Join(dir, spec.StateConfigRelPath)
-	existing := []byte(nil)
-	if out, _, err := runSSHCommand(ctx, client, "cat "+shellQuote(target)+" 2>/dev/null || true"); err == nil {
-		existing = []byte(out)
+	out, _, err := runSSHCommand(ctx, client, "if [ -f "+shellQuote(target)+" ]; then cat "+shellQuote(target)+"; else printf "+durableStateMissingMarker+"; fi")
+	if err != nil {
+		return fmt.Errorf("ssh durable state: read %s: %w", target, err)
+	}
+	existing := []byte(out)
+	if out == durableStateMissingMarker {
+		existing = nil
 	}
 	merged, err := spec.EphemeralStoreConfig(existing)
 	if err != nil {

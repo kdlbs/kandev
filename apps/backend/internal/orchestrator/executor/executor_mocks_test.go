@@ -709,6 +709,13 @@ func (m *mockRepository) PinTaskSessionStateLayoutIfCurrentAttempt(
 		session.StateLayout != pin.Layout {
 		return false, models.ErrTaskSessionStateLayoutConflict
 	}
+	attemptID, _ := session.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+	if pin.ExpectedState != "" && session.State != pin.ExpectedState ||
+		(pin.EnvironmentID != "" && session.TaskEnvironmentID != pin.EnvironmentID) ||
+		(pin.IncarnationID != "" && session.QueueIncarnationID != pin.IncarnationID) ||
+		(pin.StartAttemptID != "" && attemptID != pin.StartAttemptID) {
+		return false, models.ErrTaskSessionStateLayoutStale
+	}
 	session.StateLayout = pin.Layout
 	session.StateLayoutKnown = true
 	return true, nil

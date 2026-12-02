@@ -217,8 +217,7 @@ func unusedImageBytes(images []agentdocker.ImageUsage, cutoff time.Time) int64 {
 }
 
 // managedVolumeUsage counts Kandev-owned state volumes exactly once. A volume
-// without a reported size contributes zero bytes but still counts, so the
-// operator sees that the daemon could not account for it.
+// without a reported size still counts but contributes zero bytes.
 func managedVolumeUsage(volumes []agentdocker.VolumeUsage) (int, int64) {
 	var count int
 	var bytes int64

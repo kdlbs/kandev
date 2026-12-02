@@ -447,9 +447,8 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 	return client, forward, token, createResponse.Port, nil
 }
 
-// applyKubernetesDurableJournalPath places delivery state on a volume that
-// survives Pod replacement. Split-v1 keeps Kandev-internal state out of
-// /workspace; legacy PVC layouts retain their recorded journal location.
+// reconcileKubernetesDurableState performs the inventory-fenced sweep after a
+// new, retained, or reattached controller is authenticated.
 func (r *KubernetesExecutor) reconcileKubernetesDurableState(
 	ctx context.Context,
 	control *agentctl.ControlClient,
@@ -470,6 +469,9 @@ func (r *KubernetesExecutor) reconcileKubernetesDurableState(
 	}
 }
 
+// applyKubernetesDurableJournalPath places delivery state on a volume that
+// survives Pod replacement. Split-v1 keeps Kandev-internal state out of
+// /workspace; legacy PVC layouts retain their recorded journal location.
 func applyKubernetesDurableJournalPath(createRequest *agentctl.CreateInstanceRequest, req *ExecutorCreateRequest) {
 	if createRequest == nil || req == nil {
 		return

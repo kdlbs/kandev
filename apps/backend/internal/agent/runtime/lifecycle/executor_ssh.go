@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"path/filepath"
 	"strconv"
+
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"strings"
 	"sync"
 	"time"
@@ -949,6 +951,14 @@ func (r *SSHExecutor) buildResumedInstance(req *ExecutorCreateRequest, state *ss
 	}
 }
 
+func sshOwnedTaskStateRoot(root, taskID string) bool {
+	taskID = strings.TrimSpace(taskID)
+	if root == "" || taskID == "" {
+		return false
+	}
+	return strings.HasSuffix(filepath.Clean(root), string(filepath.Separator)+taskID)
+}
+
 func copySSHRuntimeAPIMetadata(dst, src map[string]interface{}) {
 	for _, key := range []string{
 		MetadataKeySSHRuntimeAPILocalURL,
@@ -1001,16 +1011,6 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 			r.logger.Warn("failed to run SSH cleanup script", zap.String("instance_id", instance.InstanceID), zap.Error(err))
 		}
 	}
-	if classification == sshTransportAnswering && removesOwnedTaskState(instance.StopReason) && state.client != nil {
-		if root := getMetadataString(mergeSSHMetadata(state.metadata, instance.Metadata), MetadataKeySSHStateRoot); root != "" {
-			cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
-			if err := removeRemoteDir(cleanupCtx, state.client, root); err != nil {
-				r.logger.Warn("failed to remove SSH task durable state",
-					zap.String("instance_id", instance.InstanceID), zap.String("path", root), zap.Error(err))
-			}
-			cancel()
-		}
-	}
 	if !sshShouldStopRemoteAgentctl(instance, force) {
 		r.logger.Info("preserving SSH agentctl after agent stop",
 			zap.String("instance_id", instance.InstanceID),
@@ -1053,6 +1053,16 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 			defer cancel()
 			return stopRemote(cleanupCtx, state.client, state.remoteDir, state.pid)
 		})
+	}
+	if classification == sshTransportAnswering && removesOwnedTaskState(instance.StopReason) && state.client != nil {
+		if root := getMetadataString(mergeSSHMetadata(state.metadata, instance.Metadata), MetadataKeySSHStateRoot); sshOwnedTaskStateRoot(root, instance.TaskID) {
+			cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
+			if err := removeRemoteDir(cleanupCtx, state.client, root); err != nil {
+				r.logger.Warn("failed to remove SSH task durable state",
+					zap.String("instance_id", instance.InstanceID), zap.String("path", root), zap.Error(err))
+			}
+			cancel()
+		}
 	}
 	// Step 5: close the session SSH client, through its once-guard.
 	_ = r.closeClientOnce(state)

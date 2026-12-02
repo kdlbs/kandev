@@ -138,6 +138,7 @@ func (a *OmpACP) StateSpec() *AgentStateSpec {
 			"META_API_KEY",
 			"GROQ_API_KEY",
 		},
+		ConflictingEnvVars:    []string{"OMP_PROFILE", "PI_PROFILE", "PI_CONFIG_DIR"},
 		DurableSafeDeliveries: []string{StateDeliveryAPIKey},
 	}
 }

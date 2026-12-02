@@ -48,6 +48,9 @@ func (c *Client) EnsureVolume(ctx context.Context, name string, labels map[strin
 	if err != nil {
 		// A concurrent launch may have created the same environment volume.
 		if concurrent, ok, inspectErr := c.InspectVolume(ctx, name); inspectErr == nil && ok {
+			if !labelsMatch(concurrent.Labels, labels) {
+				return VolumeInfo{}, fmt.Errorf("docker volume %s is not owned by this environment", name)
+			}
 			return concurrent, nil
 		}
 		return VolumeInfo{}, fmt.Errorf("create docker volume %s: %w", name, err)
@@ -78,7 +81,11 @@ func (c *Client) LocalDaemon() bool {
 // volume. Remote daemons return an error because their mountpoint is not a
 // backend-host path; those sweeps belong to the authenticated agentctl
 // reconciliation boundary instead.
-func (c *Client) RemoveVolumeSubdir(ctx context.Context, volumeName, child string) error {
+func (c *Client) RemoveVolumeSubdir(
+	ctx context.Context,
+	volumeName, child string,
+	requiredLabels ...map[string]string,
+) error {
 	if !c.LocalDaemon() {
 		return fmt.Errorf("docker volume %s is on a remote daemon", volumeName)
 	}
@@ -91,6 +98,11 @@ func (c *Client) RemoveVolumeSubdir(ctx context.Context, volumeName, child strin
 	}
 	if !found {
 		return nil
+	}
+	for _, labels := range requiredLabels {
+		if !labelsMatch(info.Labels, labels) {
+			return fmt.Errorf("docker volume %s is not owned by this session", volumeName)
+		}
 	}
 	target := filepath.Join(info.Mountpoint, child)
 	if err := os.RemoveAll(target); err != nil {

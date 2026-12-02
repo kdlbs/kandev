@@ -1,7 +1,7 @@
 ---
 id: "03-adopt-remote-state-planes"
 title: "Adopt private state on Docker, Sprites, and SSH"
-status: completed
+status: in_progress
 wave: 3
 depends_on:
   - "01-pin-session-state-layout"
@@ -100,17 +100,17 @@ original storage and native conversation identity.
 ## Verification
 
 Extend each executor's launch and reconnect fixtures. Use
-`TestRemoteExecutorDurableState*` for legacy and fresh layout coverage and
-`TestDockerDurableState*` for volume and accounting coverage. Start with
+`TestSessionStateLayout*` for legacy and fresh layout coverage and
+`TestDocker*`/dockerstore coverage for volume and accounting behavior. Start with
 distinct failures at config creation, transport, or retained start.
 The canary uses a disposable daemon and a local image with `sh` and `stat`.
-Add a tagged `TestSpritesE2E_DurableState` using a disposable Sprite and
-an injected `SPRITES_API_TOKEN`. Use the fixture's test agent and isolated
+The tagged Sprite durable-state canary remains an open live gate; no disposable
+Sprite was available in this workspace. Use the fixture's test agent and isolated
 session inputs for this check.
 
 ```bash
-(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run 'Test(RemoteExecutorDurableState|DockerDurableState|RemoteDockerReconnect|Sprites.*(Lifecycle|Recovery)|SSHRemoteAgentEnv|Build.*StorageBounds)' -count=1 -v)
-(cd apps/backend && go test -trimpath ./internal/agent/docker ./internal/system/storage/dockerstore -run 'Test(DockerDurableState|.*StorageBounds|.*Usage|Analyze)' -count=1 -v)
+(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run 'Test(SessionStateLayout|Docker|RemoteDockerReconnect|Sprites.*(Lifecycle|Recovery)|SSHRemoteAgentEnv|Build.*StorageBounds)' -count=1 -v)
+(cd apps/backend && go test -trimpath ./internal/agent/docker ./internal/system/storage/dockerstore -run 'Test(Docker|.*StorageBounds|.*Usage|Analyze)' -count=1 -v)
 (cd apps/backend && go test -trimpath ./internal/backendapp -run 'Test(ScopeDockerUsage|StorageOverviewIncludesQuarantineAndManagedContainers|DockerDurableState)' -count=1 -v)
 (cd apps/backend && KANDEV_DOCKER_STORAGE_CANARY_IMAGE="${KANDEV_DOCKER_STORAGE_CANARY_IMAGE:?set a disposable local canary image}" go test -trimpath ./internal/agent/docker -run 'TestDockerDurableStateOnLocalDaemon|TestContainerTmpfsOnLocalDaemon|TestContainerLogRotationOnCompatibleLocalDaemon' -count=1 -v)
 bash scripts/build-remote-docker-test-image.sh

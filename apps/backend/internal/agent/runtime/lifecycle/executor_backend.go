@@ -478,6 +478,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyDockerLogMaxSize:         true,
 	MetadataKeyDockerLogMaxFiles:        true,
 	MetadataKeyContainerID:              true,
+	MetadataKeyDockerStateVolume:        true,
+	MetadataKeyAgentStateLayout:         true,
 	MetadataKeyWorktreeBranch:           true,
 	metadataCheckoutBranch:              true,
 	metadataCheckoutRef:                 true,
@@ -753,9 +755,11 @@ type ExecutorCreateRequest struct {
 	// StateLayout is the session's persisted native state layout. Known is
 	// false for historical rows. PersistStateLayout records a newly resolved
 	// layout before the executor creates native state.
-	StateLayout              string
-	StateLayoutKnown         bool
-	PersistStateLayout       func(context.Context, string) error
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is a test-only static snapshot. Production sets
+	// DurableStateKeepHashesFn so the read happens at sweep time.
 	DurableStateKeepHashes   []string
 	DurableStateKeepHashesFn func(context.Context) ([]string, error)
 	// RetainedBuiltinBinding is the exact persisted built-in MCP binding of the

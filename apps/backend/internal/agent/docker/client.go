@@ -89,7 +89,8 @@ type PortBindingConfig struct {
 }
 
 // MountConfig holds mount configuration. Volume mounts name a daemon-owned
-// volume instead of a host path and never copy image content into the volume.
+// volume instead of a host path. NoCopy keeps image content out of the volume
+// and is ignored unless Volume is set.
 type MountConfig struct {
 	Source   string // Host path or Docker volume name
 	Target   string // Container path

@@ -360,10 +360,14 @@ func kubernetesRecordedUpload(t *testing.T, execs *recordingKubernetesExec, dest
 
 func TestKubernetesControlEnvironmentKeepsDurableStateRootAndOwner(t *testing.T) {
 	env := kubernetesAuthEnvironment(map[string]string{
-		"AGENTCTL_DURABLE_STATE_ROOT":  kubernetesDurableStateSessionsRoot,
-		"AGENTCTL_DURABLE_STATE_OWNER": "environment-1",
+		"AGENTCTL_DURABLE_STATE_ROOT":  "/caller/override",
+		"AGENTCTL_DURABLE_STATE_OWNER": "caller-owner",
 		"AGENTCTL_AUTH_TOKEN":          "must-not-leak",
 	}, "nonce")
+	mergeKubernetesDurableControlEnv(env, &ExecutorCreateRequest{
+		TaskEnvironmentID: "environment-1",
+		StateLayout:       "durable_state_v1",
+	})
 	if env["AGENTCTL_DURABLE_STATE_ROOT"] != kubernetesDurableStateSessionsRoot {
 		t.Fatalf("root = %q", env["AGENTCTL_DURABLE_STATE_ROOT"])
 	}

@@ -59,7 +59,7 @@ func TestAdditionalAgentStateSpecsQualifyOnlyDirectEnvDelivery(t *testing.T) {
 		if !spec.DurableSafe(StateDeliveryAPIKey) {
 			t.Fatalf("%s API-key delivery is not durable-safe", tc.name)
 		}
-		if spec.DurableSafe(StateDeliveryGateway) && tc.name != "codex-app-server" {
+		if spec.DurableSafe(StateDeliveryGateway) {
 			t.Fatalf("%s unexpectedly qualifies gateway delivery", tc.name)
 		}
 		delivery, ok := spec.CredentialDelivery(map[string]string{tc.credential: "secret"}, false)
@@ -104,6 +104,14 @@ func TestCodexStateSpecQualifiesOnlyKeyAndGatewayDeliveries(t *testing.T) {
 	}
 	if spec.DurableSafe("auth_file") || spec.DurableSafe("") {
 		t.Fatal("unqualified delivery is durable-safe")
+	}
+}
+
+func TestCodexShellOverlayMatchesGoOverlay(t *testing.T) {
+	spec := StateSpecFor(NewCodexACP())
+	if spec.StateConfigKey != "cli_auth_credentials_store" ||
+		spec.StateConfigValue != codexEphemeralAuthStore {
+		t.Fatalf("shell overlay key/value = %q/%q", spec.StateConfigKey, spec.StateConfigValue)
 	}
 }
 

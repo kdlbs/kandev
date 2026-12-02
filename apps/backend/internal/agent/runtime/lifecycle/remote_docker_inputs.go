@@ -155,10 +155,6 @@ func (r *remoteContainerInputs) addAgentSession(ctx context.Context, up *tarFile
 	if config.AgentConfig == nil || r.commandBuilder == nil {
 		return
 	}
-	if config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
-		// Qualified env-only launches must not inherit host auth files.
-		return
-	}
 	target := r.commandBuilder.GetSessionDirTarget(config.AgentConfig)
 	if target == "" {
 		// The agent relies on its in-container setup script instead.
@@ -177,7 +173,8 @@ func (r *remoteContainerInputs) addAgentSession(ctx context.Context, up *tarFile
 		return
 	}
 	if err := seedAgentSessionArchive(ctx, up, config.AgentConfig, home,
-		selectedPortableConfigBundleIDs(config.Metadata), r.logger,
+		selectedPortableConfigBundleIDs(config.Metadata),
+		config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1), r.logger,
 		func(warnings []PortableConfigWarning) {
 			reportPortableConfigWarnings(config.OnProgress, warnings)
 		}); err != nil {
@@ -240,6 +237,7 @@ func seedAgentSessionArchive(
 	ag agents.Agent,
 	targetHomeDir string,
 	selectedBundleIDs []string,
+	skipAuth bool,
 	log *logger.Logger,
 	onWarnings func([]PortableConfigWarning),
 ) error {
@@ -251,7 +249,7 @@ func seedAgentSessionArchive(
 	}
 
 	var authErr error
-	if auth := ag.RemoteAuth(); auth != nil {
+	if auth := ag.RemoteAuth(); auth != nil && !skipAuth {
 		// Source files are read from the backend host, so the host OS selects
 		// which of the agent's declared source lists applies.
 		methods := authMethodsForHost(auth.Methods, runtime.GOOS)

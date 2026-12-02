@@ -170,6 +170,10 @@ Open gaps:
 
 - Post-commit removal is implemented for local Docker; remote Docker,
   Kubernetes, and SSH defer to their next authenticated sweep.
+- The durable-state-specific delete, idle-suspension, Docker, and task-cleanup
+  test names in the verification command are not all present; existing
+  delete/idle and Docker suites cover the behavior, and focused follow-ups
+  remain open.
 - A focused concurrent-wakeup assertion is still covered by the existing idle
   parking suite rather than a new durable-state-specific test.
 

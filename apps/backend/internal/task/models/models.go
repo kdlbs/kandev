@@ -2630,9 +2630,9 @@ const (
 	TaskSessionStateLayoutDurableStateV1 TaskSessionStateLayout = "durable_state_v1"
 )
 
-// Valid reports whether the layout is one of the persisted values. The empty
-// value is a valid unpinned state only for rows created with
-// TaskSession.StateLayoutKnown set.
+// Valid reports whether the layout is one of the persisted, non-empty values.
+// The empty string is not a layout; callers treat it as unpinned only when
+// TaskSession.StateLayoutKnown is true.
 func (l TaskSessionStateLayout) Valid() bool {
 	switch l {
 	case TaskSessionStateLayoutLegacyHome,

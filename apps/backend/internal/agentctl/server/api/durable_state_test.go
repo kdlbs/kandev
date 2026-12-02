@@ -64,7 +64,7 @@ func TestDurableStateReconcileRemovesOnlyFencedOrphans(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	journal := filepath.Join(t.TempDir(), "agentctl-journals", "owner", "delivery.bbolt")
+	journal := filepath.Join(root, "agentctl-journals", "owner", "delivery.bbolt")
 	if err := os.MkdirAll(filepath.Dir(journal), 0o700); err != nil {
 		t.Fatal(err)
 	}

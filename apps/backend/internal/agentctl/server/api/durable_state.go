@@ -196,6 +196,13 @@ func removeDurableStateCandidate(root string, rootFS *os.Root, hash string) erro
 	if !same {
 		return errors.New("session state crosses a mount boundary")
 	}
+	nested, err := durableStateHasNestedMount(root, filepath.Join(root, hash))
+	if err != nil {
+		return fmt.Errorf("inspect nested mounts: %w", err)
+	}
+	if nested {
+		return errors.New("session state contains a nested mount")
+	}
 	if err := rootFS.RemoveAll(hash); err != nil {
 		return fmt.Errorf("remove orphaned session state: %w", err)
 	}
@@ -227,6 +234,15 @@ func durableStateCandidates(root string) ([]string, string, error) {
 	return candidates, hex.EncodeToString(sum[:]), nil
 }
 
+func durablePathHasComponent(pathValue, component string) bool {
+	for _, part := range strings.Split(filepath.Clean(pathValue), string(filepath.Separator)) {
+		if part == component {
+			return true
+		}
+	}
+	return false
+}
+
 func validatedDurableStateRoot(root string) (string, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
@@ -242,8 +258,7 @@ func validatedDurableStateRoot(root string) (string, error) {
 	if clean == "/workspace" || strings.HasPrefix(clean, "/workspace/") {
 		return "", errors.New("durable state root must stay outside the workspace")
 	}
-	if strings.Contains(clean, string(filepath.Separator)+"agentctl-journals") ||
-		strings.Contains(clean, string(filepath.Separator)+"logs") {
+	if durablePathHasComponent(clean, "agentctl-journals") || durablePathHasComponent(clean, "logs") {
 		return "", errors.New("durable state root overlaps runtime storage")
 	}
 	resolved, err := filepath.EvalSymlinks(clean)

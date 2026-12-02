@@ -58,6 +58,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 	}
 
 	authEnv := kubernetesAuthEnvironment(req.Env, nonce)
+	mergeKubernetesDurableControlEnv(authEnv, req)
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		authEnv["HOME"] = kubernetesSessionHome(req)
 		if err := r.writeKubernetesSessionAuth(ctx, runtime, req, pod, profile.MainContainer); err != nil {
@@ -79,7 +80,9 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(kubernetesDurableStateControlEnv(req), nonce))
+		controlValues := kubernetesAuthEnvironment(nil, nonce)
+		mergeKubernetesDurableControlEnv(controlValues, req)
+		controlEnv, err := kubernetesSerializeEnvironment(controlValues)
 		if err != nil {
 			return err
 		}
@@ -221,10 +224,13 @@ func kubernetesDurableStateControlEnv(req *ExecutorCreateRequest) map[string]str
 	}
 }
 
-func isKubernetesOwnedControlEnvironmentKey(key string) bool {
-	if key == "AGENTCTL_DURABLE_STATE_ROOT" || key == "AGENTCTL_DURABLE_STATE_OWNER" {
-		return false
+func mergeKubernetesDurableControlEnv(values map[string]string, req *ExecutorCreateRequest) {
+	for key, value := range kubernetesDurableStateControlEnv(req) {
+		values[key] = value
 	}
+}
+
+func isKubernetesOwnedControlEnvironmentKey(key string) bool {
 	if key == "HOME" || key == githubauth.CredentialHelperPathEnv || strings.HasPrefix(key, "AGENTCTL_") {
 		return true
 	}

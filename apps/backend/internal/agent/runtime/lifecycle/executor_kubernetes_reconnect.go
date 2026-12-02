@@ -359,6 +359,7 @@ func (r *KubernetesExecutor) reattachKubernetesAgentctl(
 		_ = forward.Close()
 		return nil, nil, fmt.Errorf("%w: %w", errKubernetesInstanceModeRead, err)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	return client, forward, nil
 }
 

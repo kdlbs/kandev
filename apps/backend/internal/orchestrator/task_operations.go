@@ -6166,7 +6166,9 @@ func (s *Service) removeDeletedSessionDurableState(
 	if session == nil || session.StateLayout != models.TaskSessionStateLayoutDurableStateV1 {
 		return
 	}
-	if _, err := s.repo.GetTaskSession(ctx, session.ID); err == nil {
+	removalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if _, err := s.repo.GetTaskSession(removalCtx, session.ID); err == nil {
 		return
 	} else if !errors.Is(err, models.ErrTaskSessionNotFound) {
 		s.logger.Warn("skipping durable state removal after an unreadable session fence",
@@ -6183,7 +6185,6 @@ func (s *Service) removeDeletedSessionDurableState(
 	if executorType == "" {
 		return
 	}
-	removalCtx := context.WithoutCancel(ctx)
 	if err := remover.RemoveSessionDurableState(removalCtx, &lifecycle.SessionDurableStateRemoval{
 		SessionID:         session.ID,
 		TaskID:            session.TaskID,

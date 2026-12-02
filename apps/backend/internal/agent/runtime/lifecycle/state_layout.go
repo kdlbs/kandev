@@ -28,11 +28,15 @@ const (
 	// MetadataKeyDockerStateVolume names the environment-owned Docker volume
 	// mounted at the private session state root.
 	MetadataKeyDockerStateVolume = "docker_state_volume"
+	// MetadataKeySpritesControlToken authenticates the Sprite controller
+	// process started by the prepare script.
+	MetadataKeySpritesControlToken = "sprites_control_token"
 	// MetadataKeySSHStateRoot is the managed SSH task state root.
 	MetadataKeySSHStateRoot = "ssh_state_root"
 
-	agentStateSessionsRoot = "/var/lib/kandev/sessions"
-	durableStateProbeYes   = "yes"
+	agentStateSessionsRoot    = "/var/lib/kandev/sessions"
+	durableStateProbeYes      = "yes"
+	durableStateMissingMarker = "__KANDEV_MISSING__"
 )
 
 // resolveAndPersistStateLayout decides the session's native state location,
@@ -101,10 +105,7 @@ func resolveStateLayout(req *ExecutorCreateRequest) (models.TaskSessionStateLayo
 
 	// SQL NULL is a historical row from before per-session layout pinning.
 	// It keeps its original native location even after runtime-row loss.
-	if historicalLaunch(req) {
-		return historicalStateLayout(req), nil
-	}
-	return freshStateLayout(req), nil
+	return historicalStateLayout(req), nil
 }
 
 func freshStateLayout(req *ExecutorCreateRequest) models.TaskSessionStateLayout {
@@ -259,15 +260,16 @@ func dockerStateVolumeNameFor(environmentID, taskID string) string {
 }
 
 func dockerStateVolumeLabels(req *ExecutorCreateRequest) map[string]string {
+	return dockerStateVolumeLabelsFor(req.TaskEnvironmentID)
+}
+
+func dockerStateVolumeLabelsFor(environmentID string) map[string]string {
 	labels := map[string]string{
 		"kandev.managed":    boolStringTrue,
 		"kandev.state_root": agentStateSessionsRoot,
 	}
-	if req.TaskID != "" {
-		labels["kandev.task_id"] = req.TaskID
-	}
-	if req.TaskEnvironmentID != "" {
-		labels["kandev.environment_id"] = req.TaskEnvironmentID
+	if environmentID != "" {
+		labels["kandev.environment_id"] = environmentID
 	}
 	return labels
 }
@@ -313,11 +315,18 @@ func stateConfigMergeShell(spec *agents.AgentStateSpec, target string) string {
 		return boolStringTrue
 	}
 	tmp := target + ".kandev-tmp"
+	filtered := target + ".kandev-filtered"
+	assignment := spec.StateConfigKey + " = \"" + spec.StateConfigValue + "\""
+	awk := `awk -v assignment='` + assignment + `' '` +
+		`BEGIN { inserted = 0 } ` +
+		`/^[[:space:]]*\[/ { if (!inserted) { print assignment; inserted = 1 } } ` +
+		`{ print } ` +
+		`END { if (!inserted) print assignment }'`
 	return "grep -vE '^[[:space:]]*" + spec.StateConfigKey + "[[:space:]]*=' " + shellQuote(target) +
-		" > " + shellQuote(tmp) + " || true; " +
-		"printf '%s = \"%s\"\\n' " + shellQuote(spec.StateConfigKey) + " " + shellQuote(spec.StateConfigValue) +
-		" >> " + shellQuote(tmp) + "; " +
-		"chmod 600 " + shellQuote(tmp) + " && mv " + shellQuote(tmp) + " " + shellQuote(target)
+		" > " + shellQuote(filtered) + " || true; " +
+		awk + " " + shellQuote(filtered) + " > " + shellQuote(tmp) + "; " +
+		"chmod 600 " + shellQuote(tmp) + " && mv " + shellQuote(tmp) + " " + shellQuote(target) +
+		"; rm -f " + shellQuote(filtered)
 }
 
 // durableStateKeepSet resolves the authoritative keep set as close to the
@@ -408,7 +417,7 @@ func verifyReconnectedDurableState(
 	if err := verifyDockerStateMount(info, volumeName); err != nil {
 		return err
 	}
-	if client.LocalDaemon() {
+	if client.LocalDaemon() && req.PreviousExecutionID != "" {
 		sessionDir := path.Join(volume.Mountpoint, sessionStateHash(req.SessionID))
 		if stat, err := os.Stat(sessionDir); err != nil || !stat.IsDir() {
 			return fmt.Errorf("durable session state directory %s is missing from the retained volume", sessionDir)
@@ -437,6 +446,13 @@ func durableStateVolumeAvailable(
 		return false
 	}
 	if !client.LocalDaemon() {
+		// A remote daemon's mountpoint is not a backend-host path. Without a
+		// verified peer read, fail closed and leave replacement to the sweep.
+		return false
+	}
+	if req.PreviousExecutionID == "" {
+		// A fresh sibling cannot have created its own directory yet; the
+		// retained volume is still the correct shared state plane.
 		return true
 	}
 	sessionDir := path.Join(volume.Mountpoint, sessionStateHash(req.SessionID))

@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -53,7 +54,7 @@ func TestPostgresSessionStateLayoutPinFencesOnStartAttempt(t *testing.T) {
 	}
 	stale := pin
 	stale.StartAttemptID = "attempt-replaced"
-	if _, err := repo.PinTaskSessionStateLayoutIfCurrentAttempt(ctx, stale); err == nil {
-		t.Fatal("stale PostgreSQL pin was accepted")
+	if _, err := repo.PinTaskSessionStateLayoutIfCurrentAttempt(ctx, stale); !errors.Is(err, models.ErrTaskSessionStateLayoutStale) {
+		t.Fatalf("stale PostgreSQL pin error = %v", err)
 	}
 }

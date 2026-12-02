@@ -95,9 +95,9 @@ launch error if its original location becomes unavailable or unsafe.
 | Acceptance criteria | Evidence |
 | --- | --- |
 | `AC-AGENTS-DURABLE-STATE-001.1`, `.2`, `.4`, `.5`, `.6` | Extend `state_spec_test.go`, `executor_kubernetes_agent_state_test.go`, and the orchestrator dynamic-routing tests. Run `TestAgentStateQualification` with the real five runtime paths. |
-| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.1`, `.2`, `.5` | `TestSessionStateLayout*` covers the session store and launch entry points. `TestRemoteExecutorDurableState*` covers fresh, retained, and historical layouts and credential containment. |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.1`, `.2`, `.5` | `TestSessionStateLayout*` covers the session store and launch entry points. `TestSessionStateLayout*` covers fresh, retained, and historical layouts and credential containment. |
 | `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.3` | `TestDurableStateReconcile*` and `TestDeleteSessionDurableState*` exercise control authorization, storage ownership, and deletion. `TestDockerDurableState*` covers volume accounting and release. |
-| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.4` | `TestIdleSuspensionDurableState*` exercises focus and prompt wakeup with a retained native conversation. |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-001.4` | Existing idle-parking suites exercise focus and prompt wakeup with a retained native conversation. |
 
 The work orders give exact Go commands. The backend integration scenarios
 exercise the storage lifecycle through launch, resume, and deletion entry
@@ -106,8 +106,8 @@ points. They use isolated compute or protocol fixtures with attributable state.
 ## Work orders
 
 - [x] [Task 01. Pin native session state layouts](task-01-pin-session-state-layout.md)
-- [x] [Task 02. Qualify additional agent state declarations](task-02-qualify-agent-state.md)
-- [x] [Task 03. Adopt private state on Docker, Sprites, and SSH](task-03-adopt-remote-state-planes.md)
+- [ ] [Task 02. Qualify additional agent state declarations](task-02-qualify-agent-state.md)
+- [ ] [Task 03. Adopt private state on Docker, Sprites, and SSH](task-03-adopt-remote-state-planes.md)
 - [ ] [Task 04. Reconcile durable state and prove idle wakeup](task-04-reconcile-durable-state.md)
 
 ## Risks
@@ -124,7 +124,8 @@ points. They use isolated compute or protocol fixtures with attributable state.
 
 ## Verification results
 
-Tasks 01-03 are implemented and their focused suites pass. Task 04 ships the
+Task 01 is implemented. Tasks 02-03 have their code and focused suites, but their
+live qualification/canary gates are still open, so they remain in progress. Task 04 ships the
 credential-and-owner-bound agentctl reconciliation boundary, inventory-first
 sweeps for Docker/Kubernetes/SSH/Sprites, retained session-only compute, and a
 post-commit removal fence (local Docker today; other runtimes retry on their

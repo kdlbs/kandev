@@ -75,7 +75,8 @@ func spritesDurableStateEnv(req *ExecutorCreateRequest) string {
 		owner = req.TaskID
 	}
 	return "umask 077\nexport AGENTCTL_DURABLE_STATE_ROOT=" + shellQuote(agentStateSessionsRoot) + "\n" +
-		"export AGENTCTL_DURABLE_STATE_OWNER=" + shellQuote(owner)
+		"export AGENTCTL_DURABLE_STATE_OWNER=" + shellQuote(owner) + "\n" +
+		"export AGENTCTL_AUTH_TOKEN=" + shellQuote(getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
 }
 
 // reconcileSpritesDurableState uses the same inventory-first ordering as the
@@ -88,8 +89,10 @@ func (r *SpritesExecutor) reconcileSpritesDurableState(
 	if req == nil || sprite == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
 		return
 	}
+	token := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)
 	out, err := sprite.CommandContext(ctx, "sh", "-c", fmt.Sprintf(
-		"curl -sf http://localhost:%d/api/v1/durable-state/candidates", r.agentctlPort,
+		"curl -sf -H %s http://localhost:%d/api/v1/durable-state/candidates",
+		shellQuote("Authorization: Bearer "+token), r.agentctlPort,
 	)).Output()
 	if err != nil {
 		r.logger.Debug("sprites durable state candidates unavailable", zap.Error(err))
@@ -116,8 +119,8 @@ func (r *SpritesExecutor) reconcileSpritesDurableState(
 		return
 	}
 	cmd := sprite.CommandContext(ctx, "sh", "-c", fmt.Sprintf(
-		"curl -sf -X POST -H 'Content-Type: application/json' -d @- http://localhost:%d/api/v1/durable-state/reconcile",
-		r.agentctlPort,
+		"curl -sf -X POST -H 'Content-Type: application/json' -H %s -d @- http://localhost:%d/api/v1/durable-state/reconcile",
+		shellQuote("Authorization: Bearer "+token), r.agentctlPort,
 	))
 	cmd.Stdin = bytes.NewReader(body)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -145,7 +148,14 @@ func materializeSpriteStateConfig(
 		return nil
 	}
 	target := dir + "/" + spec.StateConfigRelPath
-	existing, _ := sprite.CommandContext(ctx, "sh", "-c", "cat "+shellQuote(target)+" 2>/dev/null || true").CombinedOutput()
+	existing, err := sprite.CommandContext(ctx, "sh", "-c",
+		"if [ -f "+shellQuote(target)+" ]; then cat "+shellQuote(target)+"; else printf "+durableStateMissingMarker+"; fi").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("sprites durable state: read %s: %w", target, err)
+	}
+	if string(existing) == durableStateMissingMarker {
+		existing = nil
+	}
 	merged, err := spec.EphemeralStoreConfig(existing)
 	if err != nil {
 		return fmt.Errorf("sprites durable state: merge %s: %w", target, err)

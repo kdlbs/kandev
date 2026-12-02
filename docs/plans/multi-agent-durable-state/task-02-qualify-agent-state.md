@@ -1,7 +1,7 @@
 ---
 id: "02-qualify-agent-state"
 title: "Qualify additional agent state declarations"
-status: completed
+status: in_progress
 wave: 2
 depends_on:
   - "01-pin-session-state-layout"

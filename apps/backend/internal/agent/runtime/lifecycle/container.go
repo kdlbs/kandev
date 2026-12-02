@@ -68,6 +68,7 @@ type ContainerConfig struct {
 	McpProviders                   []string
 	McpProfile                     *mcpprofile.Context
 	PrepareScript                  string // Script to run inside container before agent starts (e.g., clone repo)
+	StatePrepareScript             string // Mandatory durable-state preparation, run as a separate checked stage.
 	ImageTagOverride               string // If set, replaces the agent runtime's default image (e.g. profile.config.image_tag)
 	AllowUserNamespaces            bool   // If true, the container is launched with a relaxed seccomp profile and apparmor=unconfined.
 	LocalClonePath                 string // Host path for file:// repository clone URLs; mounted read-only at the same path.
@@ -640,6 +641,9 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	if config.PrepareScript != "" {
 		env = append(env, "KANDEV_PREPARE_SCRIPT="+config.PrepareScript)
 	}
+	if config.StatePrepareScript != "" {
+		env = append(env, "KANDEV_DURABLE_STATE_SCRIPT="+config.StatePrepareScript)
+	}
 	if selectedCheckoutIsPullRequest(config.Metadata) {
 		env = append(env, selectedCheckoutMarker+"=1")
 	}
@@ -736,6 +740,14 @@ if [ -n "$KANDEV_PREPARE_SCRIPT" ]; then
     fi
     echo "[kandev-bootstrap] prepare script failed (exit $prep_rc); starting agentctl anyway so the host can connect and the user can debug via Executor Settings" >&2
 	fi
+fi
+if [ -n "$KANDEV_DURABLE_STATE_SCRIPT" ]; then
+  timeout -s TERM -k 1s ` + prepareTimeout + ` sh -c 'eval "$KANDEV_DURABLE_STATE_SCRIPT"'
+  state_rc=$?
+  if [ "$state_rc" -ne 0 ]; then
+    echo "[kandev-bootstrap] durable state preparation failed (exit $state_rc); refusing to start the agent" >&2
+    exit "$state_rc"
+  fi
 fi
 if [ "${` + selectedCheckoutMarker + `:-}" = "1" ]; then
   ` + selectedCheckoutCredentialScrubScript(config.Metadata) + `
