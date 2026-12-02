@@ -1,6 +1,6 @@
 ---
 created: 2026-10-20
-status: in-progress
+status: done
 requirements:
   - REQ-TASKS-CLARIFICATION-UNANSWERED-001
 system_design:
@@ -37,9 +37,9 @@ with the workspace setting off, every surface behaves as before.
 ## Work orders
 
 - [x] [Task 01: Unanswered clarification inbox: backend](task-01-unanswered-inbox.md) (done)
-- [ ] Task 02: Needs-you unanswered section, late-answer hook close, and settings card (web, follow-up PR)
+- [x] [Task 02: Unanswered clarification inbox: web](task-02-unanswered-inbox-web.md) (done)
 
 ## Verification results
 
-See the work order. Backend unit tests (SQLite repository, clarification handlers, MCP handlers)
-pass.
+See the work orders. Backend unit tests (SQLite repository, clarification handlers, MCP handlers)
+pass. Web typecheck and the unit tests named in task 02 pass.
