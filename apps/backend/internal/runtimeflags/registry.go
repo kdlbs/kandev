@@ -98,6 +98,22 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:             "features.providerUsageLimits",
+			EnvVar:          "KANDEV_FEATURES_PROVIDER_USAGE_LIMITS",
+			Kind:            KindFeature,
+			Label:           "Provider usage and limits",
+			Description:     "Observes provider usage of the account each running agent actually uses and refuses a prompt with a quota error when that measured usage is exhausted.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskMedium,
+			RiskDescription: "Prompts are refused only on a measured exhausted window of the execution's own account. Unknown accounts, unsupported providers and read failures pass unchanged.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ProviderUsageLimits },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ProviderUsageLimits = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:             "features.workspaceCollaboration",
 			EnvVar:          "KANDEV_FEATURES_WORKSPACE_COLLABORATION",
 			Kind:            KindFeature,

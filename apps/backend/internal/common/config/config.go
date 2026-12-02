@@ -569,6 +569,11 @@ type FeaturesConfig struct {
 	// embedded profile until the complete feature is ready.
 	DynamicAgentRouting bool `mapstructure:"dynamic_agent_routing" json:"dynamicAgentRouting"`
 
+	// ProviderUsageLimits observes the provider usage of the account a running
+	// execution actually uses and refuses a prompt when that measured usage is
+	// exhausted. Off by default; unknown usage never blocks a prompt.
+	ProviderUsageLimits bool `mapstructure:"provider_usage_limits" json:"providerUsageLimits"`
+
 	// ClaudeBackgroundPromptHandoff gates the high-risk experiment that lets a
 	// claude-acp session accept a successor prompt after an adapter-attested
 	// foreground handoff while background work remains live. It is off in every

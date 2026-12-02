@@ -772,6 +772,23 @@ select the custom entry, and save the profile. The host probe runs outside the
 task repository, so it may omit that mode and show options for the host default.
 Leaving the mode unset uses the agent's default.
 
+### Provider usage from the running execution
+
+Enable **Provider usage and limits** in **Settings > System > Feature Toggles**
+and restart Kandev. The toggle is off by default.
+
+When it is on, a supported running local execution (Claude or Codex with a
+local subscription login) reports usage from the provider account that
+execution actually uses, and a new prompt is refused with a quota error when a
+measured window of that account is exhausted. The account is established by
+the execution's own environment, never by assuming the host profile's account.
+A missing credential, an unsupported provider, a provider gateway, a changed
+login or a failed read is unknown usage and the prompt proceeds unchanged.
+
+The configuration-authorized `GET /api/v1/agent-profiles/:id/usage` reads the
+matching running executions. It can refresh provider usage and never starts an
+execution.
+
 ### Use an OpenAI-compatible provider
 
 Open the **Provider** section in a profile that supports this feature. Select

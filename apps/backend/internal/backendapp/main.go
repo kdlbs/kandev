@@ -1305,6 +1305,11 @@ func startGatewayAndServe(
 	hostUtilityMgr.SetProviderGatewayAuthResolver(lifecycleMgr.ResolveProviderGatewayAuth)
 	hostUtilityMgr.SetManagedRuntimeSelectionStore(services.ManagedRuntimeSelections)
 	hostUtilityMgr.SetManagedRuntimeSingleUserOwner(singleUserManagedRuntimeOwner(services.Auth))
+	lifecycleMgr.SetProviderUsageLimitsEnabled(cfg.Features.ProviderUsageLimits)
+	if cfg.Features.ProviderUsageLimits {
+		agentSettingsController.SetNativeUsageReader(lifecycleMgr.ReadProfileExecutionUsage)
+	}
+	hostUtilityMgr.SetProviderUsageLimitsEnabled(cfg.Features.ProviderUsageLimits)
 	// Wire the host utility manager into the settings controller so
 	// /api/v1/agent-models/:agentName reads live capability data.
 	agentSettingsController.SetHostUtility(hostUtilityMgr)
@@ -1620,7 +1625,7 @@ func startGatewayAndServe(
 	// Skipped when the Office feature flag is off (services.OfficeSvcs is nil).
 	if services.OfficeSvcs != nil && services.OfficeSvcs.Agents != nil {
 		usageAdapter := newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
-		services.OfficeSvcs.Agents.SetUsageProvider(usageAdapter)
+		services.OfficeSvcs.Agents.SetUsageProvider(officeUsageProvider(cfg.Features.ProviderUsageLimits, lifecycleMgr.ReadOfficeProfileExecutionUsage, usageAdapter))
 	}
 
 	startTaskBackgroundWorkers(ctx, services.Task, cfg.Tasks.StallDetectionThreshold)

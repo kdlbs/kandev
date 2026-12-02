@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/agentctl/types"
@@ -823,6 +824,7 @@ type configureAgentPayload struct {
 	ContinueArgs       *[]string                           `json:"continue_args,omitempty"`
 	Env                map[string]string                   `json:"env,omitempty"`
 	ReplaceEnv         bool                                `json:"replace_env,omitempty"`
+	UsagePolicy        *usage.ExecutionUsagePolicy         `json:"usage_policy,omitempty"`
 	PreferACPV2        bool                                `json:"prefer_acp_v2,omitempty"`
 	ProjectMCPDelivery *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
 	InstallContext     *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
@@ -847,6 +849,7 @@ func (c *Client) configureAgent(ctx context.Context, command string, agentArgs [
 		Env:                env,
 		ReplaceEnv:         replaceEnv,
 		PreferACPV2:        preferACPV2,
+		UsagePolicy:        executionUsagePolicyFromContext(ctx),
 		ProjectMCPDelivery: delivery.Clone(),
 		InstallContext:     installContext.Clone(),
 	}

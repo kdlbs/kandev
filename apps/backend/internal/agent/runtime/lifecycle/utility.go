@@ -188,6 +188,7 @@ func (m *Manager) ExecuteInferenceProfilePrompt(ctx context.Context, sessionID, 
 	return client.InferencePrompt(ctx, &utility.PromptRequest{
 		Prompt: prompt, AgentID: agentName, Model: profile.Model, Mode: profile.Mode,
 		AutoApprovePermissions: &autoApprove,
+		UsagePolicy:            m.inferenceUsagePolicy(profileID, agentName, execution),
 		InferenceConfig: &utility.InferenceConfigDTO{
 			Protocol: cfg.Protocol,
 			Command:  command.Args(), ModelFlag: cfg.ModelFlag.Args(), WorkDir: execution.WorkspacePath,

@@ -57,6 +57,9 @@ func (c *Client) InferencePrompt(ctx context.Context, req *utility.PromptRequest
 	if err := c.doLongRunningJSON(ctx, "/api/v1/inference/prompt", "utility prompt", req, &result); err != nil {
 		return nil, err
 	}
+	if result.Usage != nil {
+		return &result, ExecutionUsageAdmissionError(result.Usage)
+	}
 	return &result, nil
 }
 

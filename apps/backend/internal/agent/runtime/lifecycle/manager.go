@@ -50,6 +50,7 @@ const (
 
 // Manager manages agent instance lifecycles
 type Manager struct {
+	providerUsageLimits      bool
 	openCodeCredentialSource openCodeCredentialSource
 	registry                 *registry.Registry
 	eventBus                 bus.EventBus

@@ -130,6 +130,7 @@ const processStderrDrainTimeout = time.Second
 type Manager struct {
 	filePreviewOnce           sync.Once
 	filePreviews              *filePreviewPool
+	executionUsage            nativeExecutionUsage
 	processManagerID          string
 	questionImageWorkDir      string
 	questionImageOnce         sync.Once
@@ -2421,13 +2422,14 @@ func (m *Manager) startWithGeneration(
 		return 0, err
 	}
 
-	return m.startConfiguredProcess()
+	return m.startConfiguredProcess(ctx)
 }
 
-func (m *Manager) startConfiguredProcess() (uint64, error) {
+func (m *Manager) startConfiguredProcess(ctx context.Context) (uint64, error) {
 	// One-shot adapters manage their own subprocess per prompt.
 	// Skip process creation — the adapter spawns processes in Prompt().
 	if oneShotAdapter, ok := m.adapter.(adapter.OneShotAdapter); ok && oneShotAdapter.IsOneShot() {
+		m.bindExecutionUsage(ctx)
 		if err := m.startOneShot(); err != nil {
 			return 0, err
 		}
@@ -2440,6 +2442,7 @@ func (m *Manager) startConfiguredProcess() (uint64, error) {
 		m.closeOpenCodePlugin(context.Background())
 		return 0, err
 	}
+	m.bindExecutionUsage(ctx, m.cmd.Args)
 	generation, err := m.startManagedProcess()
 	if err != nil {
 		m.closeOpenCodePlugin(context.Background())
