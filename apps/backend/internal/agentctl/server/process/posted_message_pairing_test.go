@@ -166,3 +166,26 @@ func TestPublishPostedMessageIgnoresALateCallFromAnEarlierGeneration(t *testing.
 	events := h.stop()
 	require.Equal(t, []string{"message_chunk:next turn", "tool:stale", "message_chunk:sync", "tool:current", "post:fresh"}, eventSummary(events))
 }
+
+func TestPostedMessageBarrierStaleEventDoesNotOverwriteTimeoutFallback(t *testing.T) {
+	var b postedMessageBarrier
+	b.observe(adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "current", PromptGeneration: 4, DeliverySubmissionID: "sub-4"})
+	b.observe(adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "stale", PromptGeneration: 3, DeliverySubmissionID: "sub-3"})
+
+	fallback, confirmed, err := b.expireClaim()
+	require.NoError(t, err)
+	require.False(t, confirmed)
+	require.Equal(t, uint64(4), fallback.PromptGeneration)
+	require.Equal(t, "sub-4", fallback.DeliverySubmissionID)
+}
+
+func TestPostedMessageBarrierCancelClaimDropsConcurrentPendingCall(t *testing.T) {
+	var b postedMessageBarrier
+	b.observe(postToolCall("arrived"))
+	b.cancelClaim()
+	require.Empty(t, b.pending)
+	require.Zero(t, b.orphans)
+
+	b.cancelClaim()
+	require.Equal(t, 1, b.orphans)
+}

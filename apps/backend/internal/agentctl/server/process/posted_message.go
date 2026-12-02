@@ -61,13 +61,13 @@ type postedMessageBarrier struct {
 func (b *postedMessageBarrier) observe(event adapter.AgentEvent) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.last = event
 	if event.PromptGeneration > b.generation {
 		b.resetLocked(event.PromptGeneration)
 	}
 	if event.PromptGeneration != 0 && event.PromptGeneration < b.generation {
 		return
 	}
+	b.last = event
 	switch {
 	case event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError:
 		b.resetLocked(b.generation)
@@ -156,17 +156,30 @@ func (b *postedMessageBarrier) claim(ctx context.Context, timeout time.Duration)
 		case <-timer.C:
 			return b.expireClaim()
 		case <-ctx.Done():
-			b.mu.Lock()
-			b.orphans++
-			b.mu.Unlock()
+			b.cancelClaim()
 			return adapter.AgentEvent{}, false, ctx.Err()
 		}
 	}
 }
 
+// cancelClaim ends a claim when its caller cancels. A call observed at the same
+// moment is dropped instead of recording an orphan, so it cannot shift pairing
+// for later posts in the generation.
+func (b *postedMessageBarrier) cancelClaim() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.pending) > 0 {
+		b.pending = b.pending[1:]
+		b.signalLocked()
+		return
+	}
+	b.orphans++
+}
+
 // expireClaim ends a claim at its timeout. A call observed at the same moment
 // is still claimed; otherwise the post becomes an orphan whose late call a
-// later observation consumes.
+// later observation consumes. Both paths hold publishing until the post commits
+// or fails so SettlePostedMessages does not overtake an in-flight publish.
 func (b *postedMessageBarrier) expireClaim() (adapter.AgentEvent, bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -174,6 +187,7 @@ func (b *postedMessageBarrier) expireClaim() (adapter.AgentEvent, bool, error) {
 		return call, true, nil
 	}
 	b.orphans++
+	b.publishing++
 	return b.last, false, nil
 }
 
@@ -367,9 +381,7 @@ func (m *Manager) PublishPostedMessage(ctx context.Context, content string) (str
 		return "", err
 	}
 	var committed postedMessageCursor
-	if confirmed {
-		defer func() { m.postedMessages.published(committed) }()
-	}
+	defer func() { m.postedMessages.published(committed) }()
 	if err := streams.ValidatePostedMessageContent(content); err != nil {
 		return "", err
 	}
@@ -396,9 +408,6 @@ func (m *Manager) PublishPostedMessage(ctx context.Context, content string) (str
 		return "", errPostedMessageStreamStopped
 	}
 	committed = postedMessageCursor{streamID: persisted.DeliveryStreamID, sequence: persisted.DeliverySequence}
-	if !confirmed {
-		m.postedMessages.recordCommitted(committed)
-	}
 	m.logger.Debug("published posted message",
 		zap.String("message_id", messageID),
 		zap.Int("content_bytes", len(content)),
@@ -413,10 +422,10 @@ func (m *Manager) PublishPostedMessage(ctx context.Context, content string) (str
 func (m *Manager) SettlePostedMessages(ctx context.Context) {
 	deadline := time.Now().Add(m.postedMessageTimeout())
 	committed := m.postedMessages.settle(ctx, deadline)
-	if committed.sequence == 0 {
+	if committed.sequence == 0 || ctx.Err() != nil {
 		return
 	}
-	if !m.waitForDeliveryAck(ctx, committed, deadline) {
+	if !m.waitForDeliveryAck(ctx, committed, deadline) && ctx.Err() == nil {
 		m.logger.Warn("posted message not acknowledged before the question was created",
 			zap.Uint64("delivery_sequence", committed.sequence))
 	}

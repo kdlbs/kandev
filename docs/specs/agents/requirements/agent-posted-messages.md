@@ -129,10 +129,10 @@ arrives with its context.
   default, with no opt-in, in every session that offers `post_message_kandev`.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-002.4:** Sessions that do not offer
   `post_message_kandev` shall receive no reference to it in tool descriptions
-  or the system prompt. Once a session's execution reports that it has no
-  durable agent output, its later prompts shall not name the tool. A session's
-  first launch prompt is built before its execution exists, so on such a
-  runtime that one prompt can still name the tool; the agent then uses the
+  or the system prompt, except on a session's first launch prompt before its
+  execution exists to report delivery durability. Once a session's execution
+  reports that it has no durable agent output, its later prompts shall not
+  name the tool; on that first launch prompt the agent falls back to the
   question's context.
 - **AC-AGENTS-AGENT-POSTED-MESSAGES-002.2:** The `post_message_kandev`
   description and system-prompt entry shall limit the tool to text the operator

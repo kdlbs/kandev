@@ -91,3 +91,29 @@ func TestWaitForDeliveryAckDoesNotTreatAnUnknownStreamAsAcknowledged(t *testing.
 	require.False(t, time.Now().Before(deadline), "an unknown stream is polled until the deadline")
 	h.close()
 }
+
+func TestPostedMessageBarrierExpireClaimHoldsSettleUntilPublished(t *testing.T) {
+	var b postedMessageBarrier
+	_, confirmed, err := b.expireClaim()
+	require.NoError(t, err)
+	require.False(t, confirmed)
+	b.observe(questionToolCall("question"))
+
+	got := make(chan postedMessageCursor, 1)
+	go func() {
+		got <- b.settle(context.Background(), time.Now().Add(time.Second))
+	}()
+	select {
+	case cursor := <-got:
+		t.Fatalf("settle returned %+v while an unconfirmed publish was still in flight", cursor)
+	case <-time.After(50 * time.Millisecond):
+	}
+	want := postedMessageCursor{streamID: "stream", sequence: 7}
+	b.published(want)
+	select {
+	case cursor := <-got:
+		require.Equal(t, want, cursor)
+	case <-time.After(time.Second):
+		t.Fatal("settle did not return after the unconfirmed publish finished")
+	}
+}
