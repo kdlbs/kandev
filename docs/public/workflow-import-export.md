@@ -13,7 +13,7 @@ Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md
 
 1. Export a regular Kanban workflow from **Settings > Workspaces > Workflows**.
 2. Copy the YAML or download it as `workflows.yaml`.
-3. Import it into the destination workspace. If a review screen opens, review the warnings and assign any missing profiles. Then confirm the import.
+3. Import it into the destination workspace. If a review screen opens, review the warnings and assign any missing profiles. Confirm if the review screen stays open.
 4. Check the result for created and skipped names.
 
 ## Use the UI
@@ -23,7 +23,7 @@ Open **Settings → Workspaces → select a workspace → Workflows**.
 - **Export All** opens a YAML dialog for the saved Kanban workflows visible on that settings page. Unsaved drafts and Office-style workflows are excluded. Choose **Copy** to put the text on the clipboard or **Download** to save `workflows.yaml`.
 - A workflow's **Export** button exports only that workflow. In the **Compact** view, select the workflow's row first to open its editor.
 - **Import** accepts a `.yml` or `.yaml` file, or pasted YAML. Kandev selects exact direct step-profile matches automatically. If Kandev finds every required profile match and there are no warnings, the import completes after you select **Import**.
-- If a direct step needs a profile or the import has warnings, Kandev opens a review screen before creating workflows. Select a profile for each unmatched step. If no eligible profile exists, create or enable one in **Settings > Agents**, then select **Retry**. Canceling the review leaves the workspace unchanged.
+- If a direct step needs a profile or the import has warnings, Kandev opens a review screen before creating workflows. Select a profile for each unmatched step. If no eligible profile exists, create or enable one in **Settings > Agents**, then select **Retry**. If all required profiles now match and no warnings remain, **Retry** creates the workflows immediately without further confirmation. Canceling the review leaves the workspace unchanged.
 - The result reports created and skipped workflow names.
 
 Export does not change the workflow. Import creates new workflows; it never overwrites a same-named workflow. Delete an unwanted imported workflow through the normal workflow settings flow.
