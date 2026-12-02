@@ -189,3 +189,16 @@ func TestVerifyDockerStateMountUsesInspectedVolumeIdentity(t *testing.T) {
 	require.Error(t, verifyDockerStateMount(sourceOnly, "kandev-state-123"),
 		"a source-path-only mount list must not satisfy the pinned volume identity")
 }
+
+func TestKubernetesKnownEmptyPinIgnoresFailedLaunchHistory(t *testing.T) {
+	req := stateLayoutRequest(models.ExecutorTypeKubernetes, agents.NewCodexACP())
+	req.StateLayout = ""
+	req.StateLayoutKnown = true
+	req.PreviousExecutionID = "failed-launch"
+	req.Metadata[MetadataKeyKubernetesStorageLayout] = string(kubeexecutor.StorageLayoutSplitV1)
+
+	plan, durable, err := kubernetesResolveSessionAgentState(req)
+	require.NoError(t, err)
+	require.True(t, durable)
+	require.Equal(t, path.Join(kubernetesDurableStateSessionsRoot, sessionStateHash(req.SessionID), "codex"), plan.Dir)
+}

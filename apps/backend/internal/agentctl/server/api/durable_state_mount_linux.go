@@ -29,9 +29,3 @@ func durableStateHasNestedMount(target string) (bool, error) {
 	}
 	return false, nil
 }
-
-func unescapeMountInfo(value string) string {
-	return strings.NewReplacer(
-		`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`,
-	).Replace(value)
-}

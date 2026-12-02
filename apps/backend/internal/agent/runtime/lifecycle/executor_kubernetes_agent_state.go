@@ -113,6 +113,10 @@ func kubernetesResolveSessionAgentState(
 			return kubernetesAgentStatePlan{}, false, nil
 		}
 	}
+	if req.StateLayoutKnown && req.StateLayout == "" {
+		plan, ok := kubernetesResolveAgentState(req)
+		return plan, ok, nil
+	}
 	policy, home, recorded := kubernetesRecordedAgentState(req)
 	if recorded {
 		switch policy {
