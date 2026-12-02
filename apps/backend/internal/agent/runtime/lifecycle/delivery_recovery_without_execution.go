@@ -51,7 +51,7 @@ func (m *Manager) RecoverAgentPromptStreamWithIdentity(
 	if execution, exists := m.GetExecutionBySessionID(requested.SessionID); exists {
 		if !agentDeliveryRecoveryExecutionMatches(execution, requested) {
 			if execution.ID != requested.ExecutionID && loadedRecoverySuccessorMatches(execution, requested) &&
-				proveHistoricalDeliveryOwnerDead(requested) == nil {
+				!historicalOwnerConfirmedAlive(requested) {
 				return m.recoverLoadedSuccessorDelivery(ctx, execution, requested)
 			}
 			return deliveryRecoveryResult(identity, DeliveryReconciliationOwnerMismatch,
@@ -161,7 +161,7 @@ func (m *Manager) recoverRetainedInstance(ctx context.Context, lease *agentctl.R
 		}
 		result := deliveryRecoveryResult(identity, DeliveryReconciliationUncertain,
 			"terminal_outcome_missing", ErrUncertainPromptDelivery)
-		result.ProcessTerminated = proveHistoricalDeliveryOwnerDead(requested) == nil
+		result.ProcessTerminated = requested.OriginalRuntime.Validate() == nil && !historicalOwnerConfirmedAlive(requested)
 		return result
 	}
 	if descriptor.Stream == nil || submission.TerminalSequence > descriptor.Stream.HighWater {

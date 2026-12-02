@@ -171,6 +171,12 @@ The transaction requires the observed incomplete revision and preserves the
 immutable payload and block association. Complete identities cannot be replaced
 through reconstruction. The reconciler checks termination after this commit.
 
+[ACP-first delivery recovery](acp-first-delivery-recovery.md) amends the
+missing-process-evidence restriction for resumable native ACP conversations:
+when no historical owner is confirmed alive, automatic recovery and explicit
+`Resume` may restore the existing ACP session and settle incomplete delivery
+records without resending the interrupted prompt.
+
 If the original process is alive, retain attachment/Stop behavior and prohibit
 a replacement prompt. If verified termination and native identity permit
 restoration, use PR #4380's automatic restore-only checkpoint and ordinary

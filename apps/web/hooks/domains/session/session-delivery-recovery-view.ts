@@ -62,12 +62,7 @@ export function canResumeDeliveryBlock(
   recovery: AgentDeliveryRecovery | null,
   block: SessionRecoveryBlockProjection | undefined,
 ): boolean {
-  if (recovery?.phase === "uncertain" || recovery?.phase === "reconnecting") return false;
+  if (recovery?.phase === "reconnecting") return false;
   if (block?.consumer_reference !== "agent_delivery") return false;
-  if (block.reason === "unknown_prompt_outcome" && block.delivery_submission_id) return true;
-  return (
-    block.reason === "unresolved_durable_work" &&
-    !block.delivery_submission_id &&
-    !block.delivery_stream_id
-  );
+  return true;
 }

@@ -80,6 +80,33 @@ func Inspect(identity Identity) (State, error) {
 	return StateAlive, nil
 }
 
+// originalOwnerDescendantsAlive reports whether work owned by an exited or
+// reused root process still runs in its recorded session or agent group.
+func originalOwnerDescendantsAlive(identity Identity) (bool, error) {
+	if identity.SessionID == identity.PID && identity.SessionID > 0 {
+		_, start, err := parseBirthToken(identity.BirthToken)
+		if err != nil {
+			return false, err
+		}
+		processes, err := processesInOwnedSession(identity.SessionID, start)
+		if err != nil {
+			return false, err
+		}
+		return len(processes) > 0, nil
+	}
+	if identity.AgentGroupID > 0 && identity.AgentBirthToken != "" {
+		group := Identity{PID: identity.AgentGroupID, GroupID: identity.AgentGroupID, BirthToken: identity.AgentBirthToken}
+		terminated, err := OwnedGroupTerminated(group)
+		if err == nil {
+			return !terminated, nil
+		}
+		if !errors.Is(err, ErrUnverifiableIdentity) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
 func TerminateOwnedSession(ctx context.Context, identity Identity, grace time.Duration) error {
 	if err := identity.Validate(); err != nil {
 		return err

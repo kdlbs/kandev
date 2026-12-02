@@ -78,10 +78,10 @@ func TestSilentRestoreSourceDeathProof(t *testing.T) {
 			recovery: recovery, liveness: models.ProcessLivenessUnknown, terminated: true,
 		},
 		{
-			name: "incomplete process identity blocks fallback",
+			name: "incomplete process identity without binding permits cleanup",
 			row:  row, recovery: models.AgentDeliveryRecovery{
 				SessionID: "session", AgentExecutionID: "source",
-			}, liveness: models.ProcessLivenessUnknown, terminated: true,
+			}, liveness: models.ProcessLivenessUnknown, wantDead: true,
 		},
 		{
 			name:     "remote row never uses local process proof",
@@ -207,4 +207,59 @@ func TestSilentRestoreSourceCleanupRejectsExistingWorkspaceSuccessor(t *testing.
 	current, readErr := fixture.repo.GetExecutorRunningBySessionID(fixture.ctx, fixture.session.ID)
 	require.NoError(t, readErr)
 	require.Equal(t, "workspace-successor", current.AgentExecutionID)
+}
+
+func TestSilentRestoreIncompleteIdentityUsesPersistedPromptBinding(t *testing.T) {
+	identity := processidentity.Identity{PID: 42, GroupID: 42, SessionID: 42, BirthToken: "linux:boot:1"}
+	running := &models.ExecutorRunning{
+		SessionID: "session", AgentExecutionID: "stale", Runtime: agentruntime.RuntimeStandalone,
+		Metadata: map[string]interface{}{models.SessionMetaKeyDeliveryPromptTurnBinding: models.AgentDeliveryPromptTurnBinding{
+			OriginalRuntime: identity, TaskID: "task", SessionID: "session", ExecutionID: "stale",
+			IncarnationID: "incarnation", HarnessGeneration: 1, StreamID: "stream",
+			SubmissionID: "prompt", TurnID: "turn", PromptGeneration: 1,
+		}},
+	}
+	recovery := models.AgentDeliveryRecovery{SessionID: "session", AgentExecutionID: ""}
+	dead, err := silentRestoreSourceIsProvenDead(running, recovery, models.ProcessLivenessUnknown,
+		func(got processidentity.Identity) (bool, error) {
+			require.Equal(t, identity, got)
+			return true, nil
+		}, nil)
+	require.NoError(t, err)
+	require.True(t, dead)
+
+	dead, err = silentRestoreSourceIsProvenDead(running, recovery, models.ProcessLivenessUnknown,
+		func(got processidentity.Identity) (bool, error) {
+			require.Equal(t, identity, got)
+			return false, nil
+		}, nil)
+	require.Error(t, err)
+	require.False(t, dead)
+}
+
+func TestLoadSilentRestoreSourceExecutionAllowsUnpinnedStandaloneRow(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateFailed)
+	ctx := context.Background()
+	session, err := repo.GetTaskSession(ctx, "session1")
+	require.NoError(t, err)
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+		ID: "running1", SessionID: session.ID, TaskID: session.TaskID,
+		AgentExecutionID: "stale-execution", Runtime: agentruntime.RuntimeStandalone,
+	}))
+	task, err := repo.GetTask(ctx, session.TaskID)
+	require.NoError(t, err)
+	service := &Service{repo: repo}
+	inputs := &silentRestoreInputs{
+		session: session, task: task, recovery: models.AgentDeliveryRecovery{SessionID: session.ID},
+	}
+	running, err := service.loadSilentRestoreSourceExecution(ctx, inputs, models.SilentRestoreCheckpoint{}, nil)
+	require.NoError(t, err)
+	require.NotNil(t, running)
+	require.Equal(t, "stale-execution", running.AgentExecutionID)
+
+	running.Runtime = agentruntime.RuntimeDocker
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+	_, err = service.loadSilentRestoreSourceExecution(ctx, inputs, models.SilentRestoreCheckpoint{}, nil)
+	require.ErrorContains(t, err, "does not match either pinned identity")
 }

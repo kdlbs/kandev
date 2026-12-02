@@ -150,7 +150,16 @@ func (s *Service) restartMissingOwnerProvenDead(ctx context.Context, session *mo
 	evidence, err := inspector.InspectDeliveryRecordEvidence(ctx, agentruntime.DeliveryRecordEvidenceRequest{
 		TaskID: session.TaskID, SessionID: session.ID, IncarnationID: session.QueueIncarnationID,
 		HarnessGeneration: uint64(generation.Generation)})
-	return err == nil && evidence != nil && evidence.ProcessTerminated != nil && *evidence.ProcessTerminated
+	if err != nil || evidence == nil {
+		return false
+	}
+	if evidence.ProcessTerminated != nil {
+		return *evidence.ProcessTerminated
+	}
+	// No active runtime instance and no identified owner: there is no
+	// confirmed-live work to protect. A later source-death proof still gates
+	// the actual replacement launch.
+	return evidence.LiveExecutionID == "" && evidence.ControlIdentity == nil
 }
 
 func (s *Service) restartRecoveryPresentationRepairAllowed(ctx context.Context, session *models.TaskSession, generation *models.HarnessSessionGeneration, recovery models.AgentDeliveryRecovery, exists bool) bool {

@@ -105,6 +105,28 @@ func (identity Identity) WithAgentGroup(agent Identity) Identity {
 	return identity
 }
 
+// OriginalOwnerConfirmedAlive reports whether evidence proves that a recorded
+// historical owner is still running its work. Unlike the strict containment
+// helpers, an identity that cannot be verified, or whose process is proven
+// exited or reused, is not a confirmed-live owner. Callers may then recover a
+// resumable native conversation without taking over an active process.
+func OriginalOwnerConfirmedAlive(identity Identity) (bool, error) {
+	return originalOwnerConfirmedAliveFromState(identity, Inspect, originalOwnerDescendantsAlive)
+}
+
+// originalOwnerAgentGroupTerminated reports whether the recorded agent group
+// has no live members. A shared runtime can outlive one session's agent, so a
+// live root PID alone does not prove the session's owner is still running.
+func originalOwnerAgentGroupTerminated(identity Identity) bool {
+	if identity.AgentGroupID <= 0 || identity.AgentBirthToken == "" {
+		return false
+	}
+	terminated, err := OwnedGroupTerminated(Identity{
+		PID: identity.AgentGroupID, GroupID: identity.AgentGroupID, BirthToken: identity.AgentBirthToken,
+	})
+	return err == nil && terminated
+}
+
 // OriginalOwnerTerminated proves that the recorded owner stopped writing: the
 // runtime's owned OS session ended, or every process in the recorded agent
 // group exited. A shared runtime can outlive one session's agent, so either

@@ -56,7 +56,7 @@ func (r *adoptionDeliveryRepository) GetCurrentHarnessSessionGeneration(context.
 func (r *adoptionDeliveryRepository) GetAgentDeliverySubmission(_ context.Context, id string) (*models.AgentDeliverySubmission, error) {
 	submission := r.submissions[id]
 	if submission == nil {
-		return nil, errors.New("submission not found")
+		return nil, journal.ErrSubmissionNotFound
 	}
 	copy := *submission
 	return &copy, nil

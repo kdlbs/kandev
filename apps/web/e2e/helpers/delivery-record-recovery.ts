@@ -252,9 +252,7 @@ export async function exerciseDeliveryRecordRecovery({
   await session.waitForLoad();
   await expect(page.getByTestId("user-message-delivery-blocked")).toBeVisible();
   await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
-  await expect(banner).toContainText(
-    "The record was restored, but the original process identity is missing. Continuing stays blocked.",
-  );
+  await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
   await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
   if (mobile) await assertDeliveryRecoveryGeometry(page);
   await page.screenshot({
@@ -265,33 +263,44 @@ export async function exerciseDeliveryRecordRecovery({
 
   await prCapture?.screenshot("record-restored", {
     caption:
-      "Retry restored the saved record. Missing original process proof keeps continuation blocked.",
+      "Retry restored the saved record. Resume now loads the real ACP conversation without resending the prompt.",
   });
 
-  await expect(banner.getByTestId("recovery-resume-button")).toHaveCount(0);
+  await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
   const firstRecovery = await recoverySnapshot(apiClient, broken.task.id, broken.sessionId);
   expect(firstRecovery.revision).toBe(1);
   expect(firstRecovery.messageCount).toBe(1);
-  await retryIncompleteRecovery(page, banner, mobile);
-  await deliveryRecordRecoveryFixture(backend.tmpDir, broken.sessionId, "assert_reconstructed");
+  await resumeACPRecovery(page, banner, mobile);
+  await session.composerReady();
+  await expect(page.getByTestId("user-message-delivery-blocked")).toHaveCount(0);
+  await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
   expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore);
-  expect((await recoverySnapshot(apiClient, broken.task.id, broken.sessionId)).revision).toBe(1);
+
+  await page.reload();
+  await session.waitForLoad();
+  await expect(banner).toBeHidden();
+  await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
+  await expect
+    .poll(async () => (await apiClient.getTaskSession(broken.sessionId)).session.state, {
+      timeout: 60_000,
+    })
+    .toBe("WAITING_FOR_INPUT");
+  await apiClient.addUserMessage(
+    broken.task.id,
+    broken.sessionId,
+    "Start a distinct new turn after recovery",
+  );
+  await expect
+    .poll(() => mockPromptCount(broken.tracePath), { timeout: 60_000 })
+    .toBe(promptCountBefore + 1);
 
   await backend.restart();
   await backend.ensureReady();
   await page.reload();
   await session.waitForLoad();
-  await expect(page.getByTestId("user-message-delivery-blocked")).toBeVisible();
-  await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
-  await expect(banner).toContainText(
-    "The record was restored, but the original process identity is missing. Continuing stays blocked.",
-  );
-  await retryIncompleteRecovery(page, banner, mobile);
-  await deliveryRecordRecoveryFixture(backend.tmpDir, broken.sessionId, "assert_reconstructed");
-  expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore);
-  const afterRestart = await recoverySnapshot(apiClient, broken.task.id, broken.sessionId);
-  expect(afterRestart.revision).toBe(1);
-  expect(afterRestart.messageCount).toBe(1);
+  await expect(banner).toBeHidden();
+  await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
+  expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore + 1);
 
   const ambiguous = await createDeliveryRecordRecoverySession(
     apiClient,
@@ -323,19 +332,24 @@ export async function exerciseDeliveryRecordRecovery({
   expect(mockPromptCount(ambiguous.tracePath)).toBe(ambiguousPromptCount);
 }
 
-async function retryIncompleteRecovery(
+async function resumeACPRecovery(
   page: Page,
   banner: ReturnType<Page["getByTestId"]>,
   mobile: boolean,
 ) {
-  const retry = banner.getByTestId("recovery-retry-connection-button");
-  if (mobile) await retry.tap();
-  else await retry.click();
-  await expect(banner.getByTestId("delivery-recovery-result")).toContainText(
-    "The record was restored, but the original process identity is missing. Continuing stays blocked.",
-    { timeout: 30_000 },
-  );
+  const resume = banner.getByTestId("recovery-resume-button");
+  if (mobile) await resume.tap();
+  else await resume.click();
+  await expect(banner).toBeHidden({ timeout: 120_000 });
   await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
+}
+
+const RESTORED_NOTICE =
+  "The session was interrupted. Your conversation is restored. You can continue.";
+
+async function recoveryNoticeCount(apiClient: ApiClient, sessionId: string): Promise<number> {
+  const { messages } = await apiClient.listSessionMessages(sessionId);
+  return messages.filter((message) => message.content === RESTORED_NOTICE).length;
 }
 
 async function recoverySession(apiClient: ApiClient, taskId: string, sessionId: string) {

@@ -270,11 +270,27 @@ func historicalProcessTermination(request DeliveryRecordEvidenceRequest, liveExe
 		}
 		return nil
 	}
-	terminated, err := processidentity.OriginalOwnerTerminated(*request.OriginalRuntime)
+	alive, err := processidentity.OriginalOwnerConfirmedAlive(*request.OriginalRuntime)
 	if err != nil {
 		return nil
 	}
+	if alive && request.ExecutionID != "" && request.ExecutionID == liveExecutionID &&
+		originalOwnerAgentGroupTerminated(*request.OriginalRuntime) {
+		terminated := true
+		return &terminated
+	}
+	terminated := !alive
 	return &terminated
+}
+
+func originalOwnerAgentGroupTerminated(identity processidentity.Identity) bool {
+	if identity.AgentGroupID <= 0 || identity.AgentBirthToken == "" {
+		return false
+	}
+	terminated, err := processidentity.OwnedGroupTerminated(processidentity.Identity{
+		PID: identity.AgentGroupID, GroupID: identity.AgentGroupID, BirthToken: identity.AgentBirthToken,
+	})
+	return err == nil && terminated
 }
 
 func (m *Manager) targetedDeliveryRecordControlIdentity(ctx context.Context, request DeliveryRecordEvidenceRequest, result *DeliveryRecordEvidence) *AgentDeliveryRecoveryIdentity {

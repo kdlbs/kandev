@@ -84,7 +84,7 @@ func nativeResumeJournalPeer(t *testing.T, store *journal.Journal, rejectRetirem
 					Hash: missingPeer.Hash, State: journal.SubmissionInterruptedUnknown, Retired: true,
 				})
 			} else {
-				_, retirementErr = store.RetireSubmission(r.Context(), id, 2)
+				_, retirementErr = store.RetireStaleSubmission(r.Context(), id, 2)
 			}
 			if retirementErr != nil {
 				http.Error(w, "retirement rejected", http.StatusConflict)
@@ -141,15 +141,21 @@ func TestNativeResumeAcknowledgesRealJournalBeforeNewWork(t *testing.T) {
 			resumer, ok := any(mgr).(nativeDeliveryResumer)
 			require.True(t, ok, "explicit native resume must reconcile the retained journal")
 			err = resumer.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID)
-			if condition == "interrupted" || condition == "earlier generation" || condition == "legacy failure" {
+			retires := condition == "interrupted" || condition == "earlier generation" ||
+				condition == "legacy failure" || condition == "live work"
+			if retires {
 				require.NoError(t, err)
 			} else {
 				require.Error(t, err)
 			}
 			stored, err := store.GetSubmission(ctx, original.ID)
 			require.NoError(t, err)
-			require.Equal(t, condition == "interrupted" || condition == "earlier generation" || condition == "legacy failure", stored.Retired)
-			require.Equal(t, original.State, stored.State)
+			require.Equal(t, retires, stored.Retired)
+			expectedState := original.State
+			if condition == "live work" {
+				expectedState = journal.SubmissionInterruptedUnknown
+			}
+			require.Equal(t, expectedState, stored.State)
 			require.Equal(t, original.Payload, stored.Payload)
 			require.Equal(t, "native-conversation", execution.ACPSessionID)
 			if stored.Retired {
@@ -157,8 +163,10 @@ func TestNativeResumeAcknowledgesRealJournalBeforeNewWork(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, execution.ACPSessionID, proof.NativeSessionID)
 				require.Equal(t, execution.DeliveryStreamID, proof.StreamID)
-				require.Len(t, proof.Submissions, 1)
-				require.Equal(t, original.Hash, proof.Submissions[0].PayloadHash)
+				if !proof.ACPFirst {
+					require.Len(t, proof.Submissions, 1)
+					require.Equal(t, original.Hash, proof.Submissions[0].PayloadHash)
+				}
 				require.NoError(t, mgr.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID), "repeated recovery must use retained evidence")
 				status, err := execution.agentctl.GetDeliveryStatus(ctx, execution.DeliveryStreamID)
 				require.NoError(t, err)

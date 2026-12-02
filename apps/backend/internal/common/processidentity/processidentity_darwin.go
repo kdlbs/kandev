@@ -81,6 +81,19 @@ func Inspect(identity Identity) (State, error) {
 	return StateAlive, nil
 }
 
+// originalOwnerDescendantsAlive reports whether work owned by an exited or
+// reused root process still runs in its recorded session.
+func originalOwnerDescendantsAlive(identity Identity) (bool, error) {
+	if identity.SessionID != identity.PID || identity.SessionID <= 0 {
+		return false, nil
+	}
+	groups, err := processGroupsInSession(identity.SessionID, identity.BirthToken)
+	if err != nil {
+		return false, err
+	}
+	return len(groups) > 0, nil
+}
+
 // TerminateOwnedSession never signals orphaned Darwin session members: a numeric
 // session ID cannot bind them to a dead leader's birth identity after ID reuse.
 func TerminateOwnedSession(ctx context.Context, identity Identity, _ time.Duration) error {
