@@ -40,7 +40,7 @@ func TestPostgresSetSessionPrimaryIfAutomaticCandidateChecksCurrentEligibility(t
 	idleCandidate := &models.TaskSession{
 		ID: "idle-candidate-" + uuid.NewString(), TaskID: taskID, State: models.TaskSessionStateIdle,
 	}
-	oldPrimary := &models.TaskSession{ID: "old-primary-" + uuid.NewString(), TaskID: taskID, State: models.TaskSessionStateWaitingForInput}
+	oldPrimary := &models.TaskSession{ID: "old-primary-" + uuid.NewString(), TaskID: taskID, State: models.TaskSessionStateWaitingForInput, IsPrimary: true}
 	for _, session := range []*models.TaskSession{candidate, routeCandidate, idleCandidate, oldPrimary} {
 		require.NoError(t, repo.CreateTaskSession(ctx, session))
 	}
