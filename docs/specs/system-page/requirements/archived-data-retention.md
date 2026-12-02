@@ -26,12 +26,12 @@ the other.
   snapshots. A target has a switch and a whole-day window.
 - **Armed:** The saved policy has at least one enabled target and the
   preparation for the saved revision succeeded. Only an armed policy mutates rows.
-- **Succeeded cleanup job:** A `task_resource_cleanup_jobs` row in the
-  `succeeded` state with a readable `completed_at` at or before the target's
-  cutoff.
-- **Archive source evidence:** The snapshot fields `archive_source_manifest`,
-  `workspace_id`, and `worktrees`, which the archive-source-manifest reader still
-  consumes from a succeeded job.
+- **Succeeded cleanup job:** A cleanup job that completed successfully and has
+  a readable completion time.
+- **Archive source evidence:** The evidence the archive-source-manifest reader
+  needs to serve source manifests after task deletion.
+- **Committed deletion evidence:** The evidence needed to replay a managed
+  deletion that already committed.
 - **Stored-byte reduction:** The reduction in stored column bytes. It is not a
   reduction in database file size.
 
@@ -55,12 +55,14 @@ trust, each with its own window, so that I can adopt them one at a time.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.2:** A save request shall name
   every target, so a client that omits a target cannot reset it. A save against
   a stale revision shall be rejected as a conflict.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.3:** A save that enables a target,
-  moves an enabled target's cutoff later, or changes a policy that is not armed
-  shall require an explicit backup or skip choice and shall arm nothing until that
-  preparation succeeds. A save that only disables a target or lengthens a window
-  of an armed policy shall stay armed without a new choice only while at least one
-  target remains enabled. Disabling the last enabled target shall disarm the policy.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.3:** A save that enables a target
+  or moves an enabled target's cutoff later shall require an explicit backup or
+  skip choice. It shall arm nothing until preparation succeeds. A change to an
+  unarmed policy shall require a choice only when at least one target remains
+  enabled. If no target remains enabled, the save shall clear preparation and
+  require no choice. A save that only disables a target or lengthens a window on
+  an armed policy shall stay armed without a new choice while at least one target
+  remains enabled. Disabling the last enabled target shall disarm the policy.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.4:** The backup choice shall use
   the same retention backup and receipt verification as tool payload retention.
   The receipt shall be verified once, before the first row is changed. A failed,
@@ -89,7 +91,7 @@ trust, each with its own window, so that I can adopt them one at a time.
 ### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002: Succeeded cleanup-job snapshots
 
 **Intent:** Reclaim the operational snapshot of cleanup jobs that already
-succeeded, without losing the evidence the archive-source-manifest reader serves.
+succeeded, without losing archive source or committed deletion evidence.
 
 **User story:** As an administrator, I want old succeeded cleanup snapshots
 shrunk to their evidence, so that finished cleanups stop occupying storage.
@@ -97,21 +99,21 @@ shrunk to their evidence, so that finished cleanups stop occupying storage.
 #### Acceptance criteria
 
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.1:** Only a succeeded cleanup job
-  with a readable completion time at or before the cutoff shall be reduced. Every
-  other state, and a missing or unreadable completion time, shall be kept.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.2:** A job shall be kept while any
-  job of the same task has a `retain`, `unknown`, or `unclassified` workspace
-  protection, or an unfinished `cleanup` protection, because the workspace
-  protection inventory still derives decisions from those snapshots.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.3:** Reduction shall keep the
-  archive source evidence fields byte-for-byte, drop every other field, and add a
-  `snapshot_reduced` marker that lists the removed fields and bytes. A snapshot
-  that already carries the marker, has no other field, or whose evidence fields do
-  not have the types the reader decodes shall be left unchanged.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4:** Eligibility shall be checked
-  again inside the writing transaction, and the write shall apply only to the
-  exact stored value the reduction was computed from while the job is still
-  succeeded. A failed write shall roll back the batch.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.5:** A snapshot larger than the
-  payload size limit shall be counted as oversize and never loaded. A snapshot
-  whose size changed between measuring and loading shall be skipped.
+  with a readable completion time at or before the cutoff shall be reduced.
+  Every other state, and a missing or unreadable completion time, shall be kept.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.2:** A cleanup snapshot shall be
+  kept while another cleanup record for the same task indicates that its
+  workspace must be retained, cannot be classified, or still needs cleanup.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.3:** Reduction shall keep archive
+  source and committed deletion evidence byte-for-byte, drop operational data,
+  and record which fields and how many bytes it removed. A snapshot that was
+  already reduced, has no operational data, or contains evidence the reader
+  cannot decode shall be left unchanged.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4:** A job that is no longer
+  eligible when its reduced snapshot is saved shall remain unchanged. A snapshot
+  that changed while it was processed shall also remain unchanged. A failed
+  batch shall leave that batch unchanged.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.5:** A snapshot above the payload
+  size limit shall be counted as oversize and left unchanged. If a snapshot's
+  size changes during processing, the system shall skip it and leave it
+  unchanged.

@@ -90,6 +90,15 @@ advances without touching the backup; otherwise the receipt is verified once.
 
 ## Cleanup-snapshot target
 
+`task_resource_cleanup_jobs.state` and `completed_at` define job eligibility.
+The reducer reads `resource_snapshot`, which stores the source evidence under
+`archive_source_manifest`, `workspace_id`, and `worktrees`. It preserves those
+raw JSON values and writes its removal summary under `snapshot_reduced`.
+The `managed_delete` envelope stores committed deletion evidence consumed by
+`InspectManagedDeletion`, so the reducer also preserves its original JSON bytes.
+Workspace protection remains derived from sibling jobs' `workspace_protection`
+values.
+
 `NextSucceededCleanupJobID` walks succeeded jobs in id order with the window in
 the cursor, so out-of-window jobs cost nothing. For each job the scanner reads
 the length, applies the oversize and byte bounds, loads the body only at the
@@ -97,9 +106,13 @@ measured size, re-checks `SucceededCleanupJobEligible` (state, completion time,
 and the task's workspace protection rows), and writes `ReduceCleanupSnapshot`'s
 output with `WriteReducedCleanupSnapshot`.
 
-`ReduceCleanupSnapshot` rebuilds the object from the original bytes of the
-evidence fields and appends a deterministic `snapshot_reduced` marker. The marker
-makes a second pass a no-op (`already_removed`).
+The writer transaction repeats eligibility and compares the stored snapshot
+with the exact value that the reducer inspected. A failed write rolls back the
+batch. If the measured size changes before loading, the scanner skips the row
+without reading the body. `ReduceCleanupSnapshot` rebuilds the object from the
+original bytes of the archive and deletion evidence fields and appends a
+deterministic `snapshot_reduced` marker. The marker makes a second pass a no-op
+(`already_removed`).
 
 ## Scheduling and recovery
 
@@ -108,7 +121,9 @@ The worker ticks every minute, continues a running pass in 100 ms steps for up t
 cancels a running operation of the older revision. A preparation still marked
 running when a tick observes it has lost its worker and is failed as
 `backup_interrupted`. Five consecutive failures of one operation end it as failed,
-or partial when it already reduced rows; maintenance deferrals do not count.
+or partial when it already reduced rows; maintenance deferrals do not count. The
+worker reports that terminal operation after its state commits, so a client can
+finish the job with the same operation ID.
 
 ## API
 

@@ -198,12 +198,16 @@ func (s *Service) reconcile(ctx context.Context) error {
 // stays visible. Only the operation that failed is finished: a cancel or a new
 // operation committed since then is left alone.
 func (s *Service) failActive(ctx context.Context, id string, cause error) {
-	_, _ = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+	var terminal *Operation
+	_, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
 		if id == "" || currentID(r) != id {
 			return nil
 		}
 		if r.Preparation.State == stateRunning {
 			s.failPreparation(r)
+			if r.Operation != nil {
+				terminal = r.Operation.clone()
+			}
 			return nil
 		}
 		if r.Operation == nil || r.Operation.State != stateRunning {
@@ -218,7 +222,11 @@ func (s *Service) failActive(ctx context.Context, id string, cause error) {
 			code = errBackupVerificationFailed.Error()
 		}
 		finishOperation(r, state, code, s.opts.Now())
+		terminal = r.Operation.clone()
 		scheduleNextPass(r, s.opts.Now())
 		return nil
 	})
+	if err == nil && terminal != nil && s.opts.Report != nil {
+		s.opts.Report(ctx, terminal)
+	}
 }

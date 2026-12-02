@@ -177,6 +177,46 @@ func TestStalePreparationTickDoesNotStartNewerRevision(t *testing.T) {
 	require.Nil(t, current.LastRun)
 }
 
+func TestRunAndCancelOperationLifecycle(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testService(t, Options{})
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceSkip))
+	require.NoError(t, err)
+	status := runTicks(t, s, lastRunEnded)
+	require.True(t, status.Active)
+
+	_, err = s.Run(ctx, status.Policy.Revision-1)
+	require.EqualError(t, err, "conflict")
+	id, err := s.Run(ctx, status.Policy.Revision)
+	require.NoError(t, err)
+	require.NotEmpty(t, id)
+	_, err = s.Run(ctx, status.Policy.Revision)
+	require.EqualError(t, err, "busy")
+	_, err = s.Cancel(ctx, "missing")
+	require.EqualError(t, err, "not_found")
+
+	status, err = s.Cancel(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, id, status.Operation.ID)
+	require.Equal(t, stateCancelled, status.Operation.State)
+	_, err = s.Cancel(ctx, id)
+	require.EqualError(t, err, "conflict")
+}
+
+func TestCancelDuringRunningAnalysis(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testService(t, Options{})
+	id, err := s.Analyze(ctx, DefaultPolicy())
+	require.NoError(t, err)
+
+	status, err := s.Cancel(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, id, status.Operation.ID)
+	require.Equal(t, stateCancelled, status.Operation.State)
+	require.NotNil(t, status.LastAnalysis)
+	require.Equal(t, stateCancelled, status.LastAnalysis.State)
+}
+
 func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 	s, d := testService(t, Options{})
 	operational := strings.Repeat("x", 4096)
@@ -247,6 +287,11 @@ func TestPolicyChangesNeedChoiceOnlyWhenTheyRemoveDataSooner(t *testing.T) {
 	require.True(t, status.Active)
 	require.Equal(t, stateReady, status.Preparation.State)
 
+	// An equal window does not widen the policy and keeps it armed.
+	status, err = s.Save(ctx, enabledSnapshots(30, status.Policy.Revision, ""))
+	require.NoError(t, err)
+	require.True(t, status.Active)
+
 	// A shorter window needs a fresh choice and disarms until it is satisfied.
 	_, err = s.Save(ctx, enabledSnapshots(3, status.Policy.Revision, ""))
 	require.EqualError(t, err, "backup_choice_required")
@@ -263,6 +308,14 @@ func TestPolicyChangesNeedChoiceOnlyWhenTheyRemoveDataSooner(t *testing.T) {
 	require.False(t, status.Active)
 	require.Equal(t, stateNone, status.Preparation.State)
 	require.Nil(t, status.NextDueAt)
+
+	// Changes to a disabled policy still need no choice.
+	off.Revision = status.Policy.Revision
+	off.CleanupSnapshots.Age.Days = 30
+	status, err = s.Save(ctx, off)
+	require.NoError(t, err)
+	require.False(t, status.Active)
+	require.Equal(t, stateNone, status.Preparation.State)
 
 	_, err = s.Save(ctx, enabledSnapshots(3, 0, choiceSkip))
 	require.EqualError(t, err, "conflict")
@@ -365,7 +418,10 @@ func TestAnalyzeRefusedWhilePreparationPending(t *testing.T) {
 }
 
 func TestFailActiveFinishesOnlyTheFailedOperation(t *testing.T) {
-	s, _ := testService(t, Options{})
+	var reports []Operation
+	s, _ := testService(t, Options{Report: func(_ context.Context, op *Operation) {
+		reports = append(reports, *op.clone())
+	}})
 	ctx := context.Background()
 	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
 		r.Operation = &Operation{ID: "new", Kind: kindAnalysis, State: stateRunning, StartedAt: time.Now()}
@@ -374,14 +430,59 @@ func TestFailActiveFinishesOnlyTheFailedOperation(t *testing.T) {
 	})
 	require.NoError(t, err)
 	s.failActive(ctx, "old", errors.New("boom"))
+	require.Empty(t, reports, "a stale failure must not report a replacement operation")
 	status, err := s.Get(ctx)
 	require.NoError(t, err)
 	require.Equal(t, stateRunning, status.Operation.State)
 	s.failActive(ctx, "new", errors.New("boom"))
+	require.Len(t, reports, 1)
+	require.Equal(t, "new", reports[0].ID)
+	require.Equal(t, stateFailed, reports[0].State)
 	status, err = s.Get(ctx)
 	require.NoError(t, err)
 	require.Equal(t, stateFailed, status.Operation.State)
 	require.Equal(t, "scan_failed", status.Operation.Error)
+}
+
+func TestFailActiveReportsCommittedTerminalCleanupState(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		reduced int64
+		state   string
+	}{
+		{name: "failed", state: stateFailed},
+		{name: "partial", reduced: 1, state: statePartial},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			var s *Service
+			var reports []Operation
+			s, _ = testService(t, Options{Report: func(reportCtx context.Context, op *Operation) {
+				status, err := s.Get(reportCtx)
+				require.NoError(t, err)
+				require.NotNil(t, status.LastRun)
+				require.Equal(t, op.State, status.LastRun.State, "report follows the durable state update")
+				reports = append(reports, *op.clone())
+			}})
+			_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+				r.Operation = &Operation{
+					ID:      "cleanup",
+					Kind:    kindCleanup,
+					State:   stateRunning,
+					Results: map[string]*TargetResult{"cleanup_snapshots": {Reduced: tc.reduced}},
+				}
+				r.Progress.Started = true
+				return nil
+			})
+			require.NoError(t, err)
+
+			s.failActive(ctx, "cleanup", errors.New("scan failed"))
+
+			require.Len(t, reports, 1)
+			require.Equal(t, "cleanup", reports[0].ID)
+			require.Equal(t, tc.state, reports[0].State)
+		})
+	}
 }
 
 func TestWorkerStopsAndRestarts(t *testing.T) {
