@@ -178,7 +178,7 @@ func TestPublishPostedMessageReturnsCommitFailure(t *testing.T) {
 
 func TestSettlePostedMessagesWaitsForObservedPostToPublish(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
-	h.send(postToolCall("parallel"), textEvent("sync"))
+	h.send(postToolCall("parallel"), questionToolCall("question"), textEvent("sync"))
 
 	settled := make(chan struct{})
 	go func() {
@@ -214,9 +214,15 @@ func TestSettlePostedMessagesIsBoundedWithoutAPublish(t *testing.T) {
 
 	start := time.Now()
 	h.manager.SettlePostedMessages(context.Background())
-	require.Less(t, time.Since(start), 20*time.Millisecond, "nothing pending returns at once")
+	require.GreaterOrEqual(t, time.Since(start), 20*time.Millisecond, "an unobserved question call waits")
+	require.Less(t, time.Since(start), time.Second)
 
-	h.send(postToolCall("never-called"), textEvent("sync"))
+	h.send(questionToolCall("late"), questionToolCall("asked"), textEvent("sync"))
+	start = time.Now()
+	h.manager.SettlePostedMessages(context.Background())
+	require.Less(t, time.Since(start), 20*time.Millisecond, "the late call belongs to the timed-out question")
+
+	h.send(postToolCall("never-called"), questionToolCall("waiting"), textEvent("sync"))
 	start = time.Now()
 	h.manager.SettlePostedMessages(context.Background())
 	require.GreaterOrEqual(t, time.Since(start), 20*time.Millisecond)

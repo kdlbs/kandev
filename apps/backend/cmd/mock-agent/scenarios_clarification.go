@@ -192,9 +192,10 @@ const postedContextMarkdown = "## Two ways to fix the import\n\n" +
 	"1. **Pin the version**: keeps today's API.\n" +
 	"2. **Upgrade**: needs three call-site changes."
 
-// scenarioClarificationPostedContext reports a post_message_kandev tool call
-// the way Claude does, posts the explanation through it, then asks. The
-// reported tool call lets agentctl confirm the post's position in the stream.
+// scenarioClarificationPostedContext reports post_message_kandev and
+// ask_user_question_kandev tool calls the way Claude does, posts the
+// explanation, then asks. The reported tool calls let agentctl confirm the
+// post's position and settle the question after it.
 func scenarioClarificationPostedContext(e *emitter) {
 	fixedDelay(100)
 	e.text("Let me compare the two fixes.")
@@ -211,11 +212,17 @@ func scenarioClarificationPostedContext(e *emitter) {
 	}
 	e.completeTool(toolCallID, posted)
 
-	result, err := e.callMCPTool("kandev", "ask_user_question_kandev", clarificationQuestionArgs())
+	const questionToolName = "mcp__kandev__ask_user_question_kandev"
+	questionCallID := acp.ToolCallId("posted-context-question")
+	questionArgs := clarificationQuestionArgs()
+	e.startClaudeControlTool(questionCallID, questionToolName, questionToolName, questionArgs)
+	result, err := e.callMCPTool("kandev", "ask_user_question_kandev", questionArgs)
 	if err != nil {
+		e.completeToolWithMeta(questionCallID, acp.ToolCallStatusFailed, err.Error(), nil)
 		e.text(fmt.Sprintf("Question failed: %s", err))
 		return
 	}
+	e.completeTool(questionCallID, result)
 	fixedDelay(50)
 	e.text(fmt.Sprintf("You answered: %s", result))
 }

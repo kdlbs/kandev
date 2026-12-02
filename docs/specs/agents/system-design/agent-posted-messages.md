@@ -144,10 +144,19 @@ often agents post and how often the barrier times out.
 Claude can issue `post_message_kandev` and `ask_user_question_kandev` in one
 tool-call batch, and then runs both MCP calls at once. Before it creates a
 question, the `ask_user_question_kandev` handler calls `SettlePostedMessages`.
-That call waits until the barrier holds no unclaimed post call and no claimed
-call awaiting its commit. It then waits until the backend's delivery
-acknowledgement covers the latest committed post, which the backend sends only
-after projection. The whole wait is bounded by the same 2-second timeout. The question
+That call first claims the question's own reported tool call, the same way a
+post claims its call. The agent reports a batch's tool calls in order, so once
+the question's call is observed, every post call before it in the batch has
+been observed too, even when the question's MCP call arrives before those
+notifications are processed. A question call that ends in a terminal update
+without reaching the tool is discarded, and a call that arrives after a timed-out
+settle is consumed as that question's orphan. Settling then waits until the
+barrier holds no unclaimed post call and no claimed call awaiting its commit.
+It then waits until the backend's delivery acknowledgement covers the latest
+committed post, which the backend sends only after projection. Concurrent
+publishers can commit out of order, so the latest committed position never
+moves back on the same stream; a commit on a new stream replaces it after a
+stream rotation. The whole wait is bounded by the same 2-second timeout. The question
 card therefore follows the posted Markdown
 (`AC-AGENTS-AGENT-POSTED-MESSAGES-001.13`). The ask tool call row was reported
 before either MCP call ran, so it sorts before the posted Markdown. The chat

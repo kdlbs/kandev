@@ -202,6 +202,11 @@ python3 scripts/lint-spec-files.py --all
   description and both context argument descriptions now match `main`. Only
   the description's placement sentence differs for sessions that offer
   `post_message_kandev`.
+- PR review (Greptile): settling a question now first claims the question's own
+  reported tool call, so a question cannot overtake a batched post whose
+  notification is still queued. The latest committed position no longer moves
+  back when concurrent publishers finish out of order. The mock posted-context
+  scenario reports the question's tool call the way Claude does.
 - Open limitation: on runtimes without a durable journal the prompt can still
   name `post_message_kandev` while the tool is absent. The agent then falls
   back to the question's `context`.

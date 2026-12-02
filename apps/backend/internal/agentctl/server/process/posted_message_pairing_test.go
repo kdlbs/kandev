@@ -18,7 +18,7 @@ func TestIsPostMessageToolCallMatchesOnlyTheKandevTool(t *testing.T) {
 		{Type: streams.EventTypeToolCall, NormalizedPayload: streams.NewGeneric("mcp__kandev__post_message_kandev", nil)},
 	}
 	for _, event := range matching {
-		require.True(t, isPostMessageToolCall(event), "%+v", event)
+		require.True(t, isKandevToolCall(event, streams.PostMessageToolName), "%+v", event)
 	}
 	other := []adapter.AgentEvent{
 		{Type: streams.EventTypeToolCall, ToolName: "mcp__kandev__ask_user_question_kandev"},
@@ -28,7 +28,7 @@ func TestIsPostMessageToolCallMatchesOnlyTheKandevTool(t *testing.T) {
 		{Type: streams.EventTypeToolCall, ToolName: "mcp__kandev__post_message_kandev", ParentToolCallID: "parent"},
 	}
 	for _, event := range other {
-		require.False(t, isPostMessageToolCall(event), "%+v", event)
+		require.False(t, isKandevToolCall(event, streams.PostMessageToolName), "%+v", event)
 	}
 }
 

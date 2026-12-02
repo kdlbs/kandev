@@ -19,6 +19,7 @@ const (
 	maxPendingPostedMessageCalls     = 16
 	postedMessageAckPollInterval     = 10 * time.Millisecond
 	kandevMCPServerName              = "kandev"
+	askUserQuestionToolName          = "ask_user_question_kandev"
 )
 
 // postedMessageCursor is a committed post's delivery stream and sequence.
@@ -32,10 +33,11 @@ var (
 	errPostedMessageNotDurable    = errors.New("posted messages require durable agent output delivery")
 )
 
-// postedMessageBarrier pairs post_message_kandev MCP calls with the tool_call
-// events the agent reported for them, within the current prompt generation.
-// forwardUpdates records each committed event, so once a call is claimed every
-// earlier agent event is already in the delivery journal.
+// postedMessageBarrier pairs post_message_kandev and ask_user_question_kandev
+// MCP calls with the tool_call events the agent reported for them, within the
+// current prompt generation. forwardUpdates records each committed event, so
+// once a call is claimed every earlier agent event is already in the delivery
+// journal.
 type postedMessageBarrier struct {
 	mu         sync.Mutex
 	generation uint64
@@ -45,6 +47,11 @@ type postedMessageBarrier struct {
 	// post tool calls in the generation belong to them and are not claimable.
 	orphans    int
 	publishing int
+	// questions holds unclaimed question tool call IDs. A question settles only
+	// after claiming its own call, so every post the agent issued before it in
+	// the same batch has been observed.
+	questions       []string
+	questionOrphans int
 	// committed locates the latest committed post in the delivery journal.
 	committed postedMessageCursor
 	wake      chan struct{}
@@ -61,24 +68,47 @@ func (b *postedMessageBarrier) observe(event adapter.AgentEvent) {
 	switch {
 	case event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError:
 		b.resetLocked(b.generation)
-	case isPostMessageToolCall(event):
+	case isKandevToolCall(event, streams.PostMessageToolName):
 		b.recordCallLocked(event)
+	case isKandevToolCall(event, askUserQuestionToolName):
+		b.recordQuestionLocked(event)
 	case event.Type == streams.EventTypeToolUpdate && terminalToolStatus(event.ToolStatus):
 		b.discardLocked(event.ToolCallID)
 	}
 }
 
-func (b *postedMessageBarrier) recordCallLocked(event adapter.AgentEvent) {
+// firstActiveStartLocked reports whether a tool_call event is the first,
+// non-terminal start of its call.
+func (b *postedMessageBarrier) firstActiveStartLocked(event adapter.AgentEvent) bool {
 	if b.seen == nil {
 		b.seen = make(map[string]struct{})
 	}
 	if event.ToolCallID != "" {
 		if _, duplicate := b.seen[event.ToolCallID]; duplicate {
-			return
+			return false
 		}
 		b.seen[event.ToolCallID] = struct{}{}
 	}
-	if terminalToolStatus(event.ToolStatus) {
+	return !terminalToolStatus(event.ToolStatus)
+}
+
+func (b *postedMessageBarrier) recordQuestionLocked(event adapter.AgentEvent) {
+	if !b.firstActiveStartLocked(event) {
+		return
+	}
+	if b.questionOrphans > 0 {
+		b.questionOrphans--
+		return
+	}
+	b.questions = append(b.questions, event.ToolCallID)
+	if len(b.questions) > maxPendingPostedMessageCalls {
+		b.questions = b.questions[len(b.questions)-maxPendingPostedMessageCalls:]
+	}
+	b.signalLocked()
+}
+
+func (b *postedMessageBarrier) recordCallLocked(event adapter.AgentEvent) {
+	if !b.firstActiveStartLocked(event) {
 		return
 	}
 	if b.orphans > 0 {
@@ -99,6 +129,8 @@ func (b *postedMessageBarrier) resetLocked(generation uint64) {
 	b.pending = nil
 	b.seen = nil
 	b.orphans = 0
+	b.questions = nil
+	b.questionOrphans = 0
 	b.signalLocked()
 }
 
@@ -147,18 +179,26 @@ func (b *postedMessageBarrier) recordCommitted(cursor postedMessageCursor) {
 	b.recordCommittedLocked(cursor)
 }
 
+// recordCommittedLocked keeps the latest committed post. Concurrent publishers
+// can finish out of order, so a lower sequence on the same stream never
+// replaces a higher one; a post on another stream follows a stream rotation
+// and replaces it.
 func (b *postedMessageBarrier) recordCommittedLocked(cursor postedMessageCursor) {
-	if cursor.sequence > 0 {
+	if cursor.sequence > 0 && (cursor.streamID != b.committed.streamID || cursor.sequence > b.committed.sequence) {
 		b.committed = cursor
 	}
 	b.signalLocked()
 }
 
-// settle waits until every observed post call has been committed or retired,
-// or until the deadline passes, and returns the latest committed post.
+// settle claims the question's own tool call, then waits until every observed
+// post call has been committed or retired, or until the deadline passes, and
+// returns the latest committed post.
 func (b *postedMessageBarrier) settle(ctx context.Context, deadline time.Time) postedMessageCursor {
 	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
+	if !b.claimQuestion(ctx, timer.C) {
+		return b.latestCommitted()
+	}
 	for {
 		b.mu.Lock()
 		if len(b.pending) == 0 && b.publishing == 0 {
@@ -179,9 +219,53 @@ func (b *postedMessageBarrier) settle(ctx context.Context, deadline time.Time) p
 	}
 }
 
+// claimQuestion takes the oldest unclaimed question tool call. It reports
+// false when the deadline or context ends first; the question's call is then
+// an orphan that a later observation consumes.
+func (b *postedMessageBarrier) claimQuestion(ctx context.Context, expired <-chan time.Time) bool {
+	for {
+		b.mu.Lock()
+		if len(b.questions) > 0 {
+			b.questions = b.questions[1:]
+			b.mu.Unlock()
+			return true
+		}
+		wake := b.waitChLocked()
+		b.mu.Unlock()
+		select {
+		case <-wake:
+		case <-expired:
+			b.orphanQuestion()
+			return false
+		case <-ctx.Done():
+			b.orphanQuestion()
+			return false
+		}
+	}
+}
+
+func (b *postedMessageBarrier) orphanQuestion() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.questionOrphans++
+}
+
+func (b *postedMessageBarrier) latestCommitted() postedMessageCursor {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.committed
+}
+
 func (b *postedMessageBarrier) discardLocked(toolCallID string) {
 	if toolCallID == "" {
 		return
+	}
+	for index, id := range b.questions {
+		if id == toolCallID {
+			b.questions = append(b.questions[:index], b.questions[index+1:]...)
+			b.signalLocked()
+			return
+		}
 	}
 	for index, call := range b.pending {
 		if call.ToolCallID == toolCallID {
@@ -206,9 +290,9 @@ func (b *postedMessageBarrier) signalLocked() {
 	b.wake = make(chan struct{})
 }
 
-// isPostMessageToolCall reports whether a top-level tool_call event invokes the
-// Kandev post_message_kandev tool, by its bare or Kandev-qualified name.
-func isPostMessageToolCall(event adapter.AgentEvent) bool {
+// isKandevToolCall reports whether a top-level tool_call event invokes the
+// named Kandev tool, by its bare or Kandev-qualified name.
+func isKandevToolCall(event adapter.AgentEvent, tool string) bool {
 	if event.Type != streams.EventTypeToolCall || event.ParentToolCallID != "" {
 		return false
 	}
@@ -217,11 +301,11 @@ func isPostMessageToolCall(event adapter.AgentEvent) bool {
 		names = append(names, event.NormalizedPayload.Generic().Name)
 	}
 	for _, name := range names {
-		if name == streams.PostMessageToolName {
+		if name == tool {
 			return true
 		}
-		if server, tool, ok := types.ParseQualifiedMCPToolName(name); ok &&
-			server == kandevMCPServerName && tool == streams.PostMessageToolName {
+		if server, qualified, ok := types.ParseQualifiedMCPToolName(name); ok &&
+			server == kandevMCPServerName && qualified == tool {
 			return true
 		}
 	}
