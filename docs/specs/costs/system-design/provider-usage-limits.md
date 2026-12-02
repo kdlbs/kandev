@@ -6,6 +6,7 @@ requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-004
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-006
 ---
 
 # Provider usage limits design
@@ -18,6 +19,7 @@ requirements:
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-002  | Limit computation              |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-003  | Provider limits API            |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-004  | Allowance admission            |
+| REQ-COSTS-PROVIDER-USAGE-LIMITS-006  | Go and Zen Free quota scope    |
 
 ## Execution usage observation
 
@@ -64,3 +66,7 @@ Admission runs while the dynamic profile loads, before the engine takes its sele
 `providerTierLimitService.Check` resolves the account context (including `ids`, the profiles of the same account and tier) and `readUsage`: active turns from `task_sessions` and starting dynamic routes (`CountLimitActiveTurns`, excluding the session), request counts as the larger of the usage ledger (`GetManualWindowUsageForProfiles`, attributed through `task_session_turns.execution_profile_id`) and response boundaries recorded from the agent stream, per-model counts from `GetManualModelWindowUsageForProfiles`, budget amounts by unit, and percent budgets from the provider windows that apply to the model. A model attribution failure is returned after account-wide usage is read; `provenAccountLimit` then applies only account-wide evidence.
 
 Failures reach the engine as before. `Engine.ApplyFailureContext` and `RecordFailureCircuit` ask `LimitFailureResolver` for a refined failure and its `LimitSuspension` scope, open a provider- or model-scoped circuit key for a scoped reset (probed together with the binding key), otherwise the existing binding circuit, and notify `LimitObserver`. The adapter's observer records a `usage_limit_observations` row and learns off the routing path with its own timeout; learning runs under one lock per service so same-minute model refusals see each other.
+
+## Go and Zen Free quota scope
+
+`tierLimitAdapter.ResolveLimitFailure` returns `SuspensionProvider` for `IsGoSubscriptionQuota` when the profile's proved binding key is the `opencode-go` account. `FailureCauseFor` treats the OpenCode Free usage-limit rules on a free Zen candidate as `CauseFreeDailyLimit`, which `limitSuspensionScope` turns into `SuspensionModel` and the learner into a model daily scope. `Engine.openLimitScopedCircuit` opens the scoped key until a reported reset, or, for these two known scopes without a reset (`shortQuotaSuspension`), the scoped key with the ordinary failure backoff. `limitSuspensionKeys` leaves the Go provider key out for known free Go models.

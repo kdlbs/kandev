@@ -63,7 +63,7 @@ func (s *providerTierLimitService) refreshOpenRouterCounter(ctx context.Context,
 
 // classifyDimension never guesses a long window from an ambiguous plan notice.
 func classifyLimitDimension(c dynamicruntime.Candidate, failure *routingerr.Error, observed *agentusage.ProviderUsage) string {
-	switch dynamicruntime.FailureCauseFor(failure) {
+	switch dynamicruntime.FailureCauseFor(c, failure) {
 	case dynamicruntime.CauseAccountMinuteLimit:
 		return "minute"
 	case dynamicruntime.CauseFreeDailyLimit:

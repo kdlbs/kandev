@@ -89,8 +89,7 @@ func (e *Engine) observeLimitFailure(
 // reset of a limit failure whose scope the limit resolver established. Every
 // other failure keeps the existing binding-wide circuit.
 func (e *Engine) openLimitScopedCircuit(profile Profile, candidateID string, failure *routingerr.Error, scope LimitSuspension) {
-	if failure == nil || scope == SuspensionBinding || failure.ResetHint == nil || !failure.ResetHint.After(e.now()) ||
-		routingerr.HoldsUntilRelease(failure.Code) || !qualifiesForCircuit(failure.Code) {
+	if failure == nil || scope == SuspensionBinding || routingerr.HoldsUntilRelease(failure.Code) || !qualifiesForCircuit(failure.Code) {
 		e.openCircuitForFailure(profile, candidateID, failure)
 		return
 	}
@@ -104,7 +103,17 @@ func (e *Engine) openLimitScopedCircuit(profile Profile, candidateID string, fai
 		e.openCircuitForFailure(profile, candidateID, failure)
 		return
 	}
-	e.circuits.OpenPreservingDeadline(key, *failure.ResetHint, failure.Code)
+	if failure.ResetHint != nil && failure.ResetHint.After(e.now()) {
+		e.circuits.OpenPreservingDeadline(key, *failure.ResetHint, failure.Code)
+		return
+	}
+	// A known quota scope also narrows the short backoff when the provider
+	// reported no reset; no reset is invented for it.
+	if failure.ResetHint == nil && shortQuotaSuspension(candidate, failure, scope) {
+		e.circuits.OpenFailure(key, FailureOpen{Code: failure.Code, Now: e.now(), ResetHintInferred: failure.ResetHintInferred})
+		return
+	}
+	e.openCircuitForFailure(profile, candidateID, failure)
 }
 
 // limitSuspensionKey is the circuit key of one provider or one model on the
@@ -128,7 +137,10 @@ func limitSuspensionKeys(candidate Candidate) []string {
 		return nil
 	}
 	keys := make([]string, 0, 2)
-	if key := limitSuspensionKey(candidate, SuspensionProvider); key != "" {
+	// Known free Go models keep their separate allowances and do not share the
+	// Go subscription suspension.
+	goFree := ProviderOf(candidate.ModelID) == providerOpenCodeGo && (candidate.CatalogFree || IsFreeModel(candidate.ModelID))
+	if key := limitSuspensionKey(candidate, SuspensionProvider); key != "" && !goFree {
 		keys = append(keys, key)
 	}
 	return append(keys, limitSuspensionKey(candidate, SuspensionModel))

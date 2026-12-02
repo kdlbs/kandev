@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,6 +54,12 @@ func (a *tierLimitAdapter) ResolveLimitFailure(
 		resolved = failure
 	}
 	scope := limitSuspensionScope(candidate, failure, resolved)
+	if dynamicruntime.IsGoSubscriptionQuota(candidate, resolved) && a.goAccountBound(ctx, candidate.ID) {
+		// Go subscription exhaustion covers its non-free models on this
+		// account, while other providers on the same credential binding and
+		// known free Go models remain usable.
+		scope = dynamicruntime.SuspensionProvider
+	}
 	// A classified quota limit on a paid model without the provider's own
 	// reset waits for the provider's monthly reset, which is provider-scoped.
 	if reset, ok := a.monthlyReset(ctx, candidate, resolved); ok {
@@ -74,7 +81,7 @@ func limitSuspensionScope(candidate dynamicruntime.Candidate, failure, resolved 
 		}
 		return dynamicruntime.SuspensionProvider
 	}
-	if dynamicruntime.FailureCauseFor(failure) == dynamicruntime.CauseFreeDailyLimit &&
+	if dynamicruntime.FailureCauseFor(candidate, failure) == dynamicruntime.CauseFreeDailyLimit &&
 		(dynamicruntime.IsFreeModel(candidate.ModelID) || dynamicruntime.ModelScoped(candidate.ModelID)) {
 		return dynamicruntime.SuspensionModel
 	}
@@ -143,4 +150,16 @@ func (a *tierLimitAdapter) accountKey(ctx context.Context, profileID string) str
 		}
 	}
 	return accountPrefixProfile + ":" + profileID
+}
+
+// goAccountBound reports that the profile's proved binding is the separate
+// OpenCode Go account. An override or unavailable profile keeps the
+// binding-wide scope rather than being attributed to the host account.
+func (a *tierLimitAdapter) goAccountBound(ctx context.Context, profileID string) bool {
+	profile, agentType, ok := a.tiers.usage.loadProfile(ctx, profileID)
+	if !ok {
+		return false
+	}
+	binding, ok := a.tiers.usage.bindingFor(profile, agentType)
+	return ok && strings.HasPrefix(binding.accountKey, accountPrefixOpenCodeGo+":")
 }

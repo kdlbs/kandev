@@ -821,6 +821,11 @@ built-in defaults are never replaced by learning. A limit on one model or one
 provider pauses only that model or provider; other models on the same login
 stay available.
 
+OpenCode Go and OpenCode Zen share one login file but are separate accounts. A
+spent Go subscription pauses only paid Go models; free Go models, Zen and other
+providers keep working. A Zen Free usage-limit message pauses only that free
+model until its daily reset and teaches its allowance.
+
 ### Use an OpenAI-compatible provider
 
 Open the **Provider** section in a profile that supports this feature. Select

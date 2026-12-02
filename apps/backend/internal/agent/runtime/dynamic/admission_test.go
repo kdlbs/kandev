@@ -102,11 +102,11 @@ func TestFailureCauseReadsProviderWording(t *testing.T) {
 		"insufficient credits":                            "",
 	}
 	for text, want := range cases {
-		if got := FailureCauseFor(&routingerr.Error{RawExcerpt: text}); got != want {
+		if got := FailureCauseFor(Candidate{}, &routingerr.Error{RawExcerpt: text}); got != want {
 			t.Fatalf("FailureCauseFor(%q) = %q, want %q", text, got, want)
 		}
 	}
-	if FailureCauseFor(nil) != "" {
+	if FailureCauseFor(Candidate{}, nil) != "" {
 		t.Fatal("nil failure must have no cause")
 	}
 }

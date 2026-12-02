@@ -65,6 +65,15 @@ Subscription and free provider accounts (Claude and Codex subscriptions, OpenCod
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-004.5:** An OpenRouter rate refusal on a free model re-reads the key counter: remaining requests mean a one-minute provider-scoped block (or the reported rate-limit reset), none remaining means a block of that model until 00:00 UTC. A quota refusal on a paid model without a reported reset waits for the provider's monthly window, a configured monthly budget, or the owner's monthly reset, scoped to that provider.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-004.6:** A provider- or model-scoped suspension opens only that provider or model on the credential binding; other providers and models on the binding stay selectable, and every other failure keeps the existing binding-wide circuit.
 
+### REQ-COSTS-PROVIDER-USAGE-LIMITS-006: OpenCode Go and Zen Free quota scope
+
+**Intent:** OpenCode Go and OpenCode Zen share one credential file, so one exhausted allowance must not block the other or the free models.
+
+#### Acceptance criteria
+
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-006.1:** With the feature on, a classified quota failure on a paid OpenCode Go model of a profile whose proved binding is the OpenCode Go account suspends only the paid Go models on that binding, including when no reset is reported (the existing short backoff, no invented reset). Known free Go models, Zen and other providers on the binding stay selectable; an unproved binding keeps the binding-wide behavior.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-006.2:** An explicit OpenCode Free usage-limit signature on a free Zen candidate is a model daily cause: it suspends only that model and feeds the model or group daily learner. It never relabels a paid model or another provider.
+
 ## Exclusions
 
 The settings screen and execution-account binding of routing usage are delivered by later requirements in this file.

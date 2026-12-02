@@ -6,6 +6,7 @@ requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-004
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-006
 system_design:
   - ../../specs/costs/system-design/provider-usage-limits.md
 legacy_specs: []
@@ -44,6 +45,7 @@ admits.
 - [x] [Task 02: Limit computation library and provider counters](task-02-limit-library.md)
 - [x] [Task 03: Provider limits API and operator block](task-03-provider-limits-api.md)
 - [x] [Task 04: Allowance admission and learning](task-04-allowance-admission.md)
+- [x] [Task 06: OpenCode Go and Zen Free quota scope](task-06-go-zen-quota-scope.md)
 
 ## Changed-path coverage
 
@@ -74,3 +76,7 @@ Task 04 owns `internal/backendapp/provider_tier_limit_*.go`,
 in `dynamic_resource_limits.go`, and the usage and observation queries in
 `internal/task/repository/sqlite/provider_limit_*.go` and
 `usage_limit_observations.go`.
+
+Task 06 owns `internal/agent/runtime/dynamic/quota_scope.go`, the short-backoff
+scope in `admission.go`, the candidate-aware `FailureCauseFor`, and the Go
+account scope in `internal/backendapp/dynamic_tier_admission.go`.

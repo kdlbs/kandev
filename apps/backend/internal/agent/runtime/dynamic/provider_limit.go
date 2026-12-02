@@ -102,10 +102,15 @@ const (
 )
 
 // FailureCauseFor refines a classified limit failure from the provider wording.
+// An explicit OpenCode Free usage-limit notice on a free Zen candidate is a
+// model daily cause.
 // An unrecognized cause stays empty and the caller falls back to observations.
-func FailureCauseFor(failure *routingerr.Error) FailureCause {
+func FailureCauseFor(candidate Candidate, failure *routingerr.Error) FailureCause {
 	if failure == nil {
 		return ""
+	}
+	if isFreeUsageQuota(candidate, failure) {
+		return CauseFreeDailyLimit
 	}
 	text := strings.ToLower(failure.RawExcerpt)
 	switch {
