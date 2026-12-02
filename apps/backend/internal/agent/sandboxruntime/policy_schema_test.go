@@ -11,6 +11,7 @@ import (
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	"github.com/kandev/kandev/internal/auth/authn"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,7 +39,7 @@ func TestPackagedProviderRefusesUnadvertisedPolicySchema(t *testing.T) {
 		CeilingRevisionID: revision.ID, DefaultRevisionID: revision.ID, EligibleRevisionIDs: []string{revision.ID},
 	}}, 0)
 	require.NoError(t, err)
-	manager := NewManager(policies, providers, t.TempDir())
+	manager := NewManager(policies, providers, testutil.PrivateTempDir(t))
 	t.Cleanup(func() { require.NoError(t, manager.Close()) })
 	prepared, err := manager.Prepare(ctx, PrepareRequest{Selection: selection, SessionID: "session", ExecutionID: "execution", Generation: 1, WorkDir: work, Arguments: []string{"unstarted-agent"}})
 	require.ErrorIs(t, err, policy.ErrIneligible, "protocol major 2 does not imply support for policy schema 2")

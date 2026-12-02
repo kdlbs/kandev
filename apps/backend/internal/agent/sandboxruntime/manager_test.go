@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kandev/kandev/internal/testutil"
 	"io"
 	"os"
 	"os/exec"
@@ -55,7 +56,7 @@ func runPackagedProviderOwnership(t *testing.T, failWhileLive bool) {
 	require.NoError(t, err)
 	_, err = policies.PutBinding(ctx, policy.Binding{Scope: policy.ScopeExecutor, TargetID: selection.ExecutorID, Executor: &policy.ExecutorPolicy{Mode: policy.ModeRequired, InstallationID: binding.InstallationID, ProviderKey: binding.ProviderKey, CeilingRevisionID: revision.ID, DefaultRevisionID: revision.ID, EligibleRevisionIDs: []string{revision.ID}}}, 0)
 	require.NoError(t, err)
-	manager := NewManager(policies, pluginService, t.TempDir())
+	manager := NewManager(policies, pluginService, testutil.PrivateTempDir(t))
 	t.Cleanup(func() { require.NoError(t, manager.Close()) })
 	prepared, err := manager.Prepare(ctx, PrepareRequest{Selection: selection, SessionID: "session", ExecutionID: "execution", Generation: 1, WorkDir: work, Arguments: []string{child}})
 	require.NoError(t, err)

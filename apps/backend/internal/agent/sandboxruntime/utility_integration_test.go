@@ -10,6 +10,7 @@ import (
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	"github.com/kandev/kandev/internal/auth/authn"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +36,7 @@ func TestSandboxUtilityOmitsTaskMCPWithoutChangingPolicy(t *testing.T) {
 		Mode: policy.ModeRequired, InstallationID: binding.InstallationID, ProviderKey: binding.ProviderKey, CeilingRevisionID: revision.ID,
 		DefaultRevisionID: revision.ID, EligibleRevisionIDs: []string{revision.ID}}}, 0)
 	require.NoError(t, err)
-	manager := NewManager(policies, providers, t.TempDir())
+	manager := NewManager(policies, providers, testutil.PrivateTempDir(t))
 	t.Cleanup(func() { require.NoError(t, manager.Close()) })
 	req := PrepareRequest{Selection: selection, ExecutionID: "utility", Generation: 1, WorkDir: t.TempDir(), Arguments: []string{"agent"}}
 	prepared, err := manager.Prepare(ctx, req)

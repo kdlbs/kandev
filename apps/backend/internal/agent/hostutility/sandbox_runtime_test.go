@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,7 +61,7 @@ func (a *utilityAttemptFixture) ApplyStartReceipt(_ context.Context, _ string, r
 func TestHostUtilitySelectedSandboxRequiresOwnershipAndCleanup(t *testing.T) {
 	content := []byte("fixture")
 	digest := sha256.Sum256(content)
-	files, err := sandbox.MaterializeRuntime(t.Context(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := sandbox.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, files.Close()) }()
 	attempt := &utilityAttemptFixture{launch: &sandbox.Launch{Version: 1, AttemptID: "utility-attempt", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}}
@@ -126,7 +127,7 @@ func TestHostUtilitySelectedSandboxRequiresOwnershipAndCleanup(t *testing.T) {
 func TestHostUtilityFailedSpawnConsumesReceiptBeforeCleanup(t *testing.T) {
 	content := []byte("fixture")
 	digest := sha256.Sum256(content)
-	files, err := sandbox.MaterializeRuntime(t.Context(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := sandbox.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, files.Close()) }()
 	launch := &sandbox.Launch{Version: 1, AttemptID: "failed-start", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}

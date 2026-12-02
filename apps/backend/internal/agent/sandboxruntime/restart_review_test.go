@@ -10,6 +10,7 @@ import (
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	"github.com/kandev/kandev/internal/auth/authn"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,7 +29,7 @@ func TestSandboxRuntimeCompilesExplicitReviewedRestart(t *testing.T) {
 	require.NoError(t, err)
 	saved, err := policies.PutBinding(ctx, policy.Binding{Scope: policy.ScopeExecutor, TargetID: selection.ExecutorID, Executor: &policy.ExecutorPolicy{Mode: policy.ModeRequired, InstallationID: binding.InstallationID, ProviderKey: binding.ProviderKey, CeilingRevisionID: revision.ID, DefaultRevisionID: revision.ID, EligibleRevisionIDs: []string{revision.ID}}}, 0)
 	require.NoError(t, err)
-	manager := NewManager(policies, providers, t.TempDir())
+	manager := NewManager(policies, providers, testutil.PrivateTempDir(t))
 	t.Cleanup(func() { require.NoError(t, manager.Close()) })
 	request := PrepareRequest{Selection: selection, SessionID: "session", ExecutionID: "execution", Generation: 1, WorkDir: t.TempDir(), Arguments: []string{"agent"}}
 	first, err := manager.Prepare(ctx, request)

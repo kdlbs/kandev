@@ -6,13 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func launchFixture(t *testing.T) *Launch {
 	t.Helper()
 	binary := []byte("fixture runtime")
-	files, err := MaterializeRuntime(context.Background(), t.TempDir(), binary, fixtureRuntimeDigest(binary), []RuntimeArtifact{{Name: "profile.json", Content: `{}`}}, nil)
+	files, err := MaterializeRuntime(context.Background(), testutil.PrivateTempDir(t), binary, fixtureRuntimeDigest(binary), []RuntimeArtifact{{Name: "profile.json", Content: `{}`}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	return &Launch{Version: 1, AttemptID: "attempt-1", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable, "--profile", files.Artifacts["profile.json"], "--"}, Digests: files.Digests, EnvironmentKeys: []string{"OPENAI_API_KEY"}}

@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/common/processcontainment"
 	"github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +36,7 @@ func processSandboxFixture(t *testing.T) (*sandbox.Launch, string) {
 	receipt := filepath.Join(t.TempDir(), "receipt")
 	content := []byte("#!/bin/sh\n[ -z \"$UNAPPROVED_SECRET\" ] || exit 61\nprintf 'sandbox\\n' >> \"$SANDBOX_RECEIPT\"\nexec \"$@\"\n")
 	digest := sha256.Sum256(content)
-	files, err := sandbox.MaterializeRuntime(context.Background(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := sandbox.MaterializeRuntime(context.Background(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	return &sandbox.Launch{Containment: group, Version: 1, AttemptID: "process-attempt", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests, EnvironmentKeys: []string{"SANDBOX_RECEIPT"}}, receipt

@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +22,7 @@ func apiSandboxFixture(t *testing.T) *sandbox.Launch {
 	t.Helper()
 	content := []byte("fixture runtime")
 	digest := sha256.Sum256(content)
-	files, err := sandbox.MaterializeRuntime(context.Background(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := sandbox.MaterializeRuntime(context.Background(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	return &sandbox.Launch{Version: 1, AttemptID: "configure-attempt", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}

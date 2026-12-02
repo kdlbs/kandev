@@ -6,12 +6,13 @@ import (
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
 	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )
 
 func TestTypedPolicyPreparesEnvelopeAgentState(t *testing.T) {
-	prepared := &Prepared{manager: &Manager{base: t.TempDir()}, binding: plugins.SandboxProviderBinding{InstallationID: "installation", ProviderKey: "provider"}}
+	prepared := &Prepared{manager: &Manager{base: testutil.PrivateTempDir(t)}, binding: plugins.SandboxProviderBinding{InstallationID: "installation", ProviderKey: "provider"}}
 	t.Cleanup(func() { require.NoError(t, prepared.releaseAgentState()) })
 	resolved := &policy.Resolved{Revision: &policy.Revision{SchemaVersion: 2, Policy: policy.Policy{PolicyV2: &contract.PolicyV2{
 		SchemaVersion:    2,

@@ -7,11 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func TestRemoveCapturedAgentStatePreservesSiblingAndIsIdempotent(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	state, err := OpenAgentState(base, stateScope())
 	require.NoError(t, err)
 	snapshot := state.Snapshot()
@@ -29,7 +30,7 @@ func TestRemoveCapturedAgentStatePreservesSiblingAndIsIdempotent(t *testing.T) {
 }
 
 func TestRemoveCapturedAgentStateRejectsLiveLeaseAndForeignPath(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	state, err := OpenAgentState(base, stateScope())
 	require.NoError(t, err)
 	snapshot := state.Snapshot()
@@ -44,7 +45,7 @@ func TestRemoveCapturedAgentStateRejectsLiveLeaseAndForeignPath(t *testing.T) {
 }
 
 func TestRemoveCapturedAgentStateRejectsSubstitutedOwnershipMarker(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	state, err := OpenAgentState(base, stateScope())
 	require.NoError(t, err)
 	snapshot := state.Snapshot()

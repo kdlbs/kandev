@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/common/processidentity"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,7 +39,7 @@ func (f *startSandboxFixture) Close() error { f.closed = true; return nil }
 func TestSandboxLifecycleConfiguresBeforeStartAndBindsOwner(t *testing.T) {
 	bytes := []byte("fixture")
 	digest := sha256.Sum256(bytes)
-	files, err := contract.MaterializeRuntime(t.Context(), t.TempDir(), bytes, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := contract.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), bytes, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	attempt := &startSandboxFixture{launch: &contract.Launch{Version: 1, AttemptID: "attempt", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}}
@@ -131,7 +132,7 @@ func (f *startSandboxFixture) ApplyStartReceipt(_ context.Context, _ string, rec
 func TestSandboxLifecycleFailedStartUsesCompletedReceipt(t *testing.T) {
 	content := []byte("fixture")
 	digest := sha256.Sum256(content)
-	files, err := contract.MaterializeRuntime(t.Context(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := contract.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	attempt := &startSandboxFixture{launch: &contract.Launch{Version: 1, AttemptID: "failed-attempt", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}}

@@ -24,6 +24,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/processcontainment"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,7 +37,7 @@ func TestSandboxLifecycleExitBeforeBindingConsumesReceipt(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, group.Kill(context.Background())); require.NoError(t, group.Remove()) })
 	content := []byte("fixture")
 	digest := sha256.Sum256(content)
-	files, err := contract.MaterializeRuntime(t.Context(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := contract.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	attempt := &startSandboxFixture{launch: &contract.Launch{Containment: group, Version: 1, AttemptID: "early-exit", Generation: 1, PolicyDigest: strings.Repeat("a", 64), PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}}

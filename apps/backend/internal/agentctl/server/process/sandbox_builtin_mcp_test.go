@@ -3,19 +3,24 @@ package process
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/common/sandbox"
 	p "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSandboxBuiltinConfigurationIsAtomicAndScoped(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX sandbox runtime file permissions")
+	}
 	content := []byte("fixture runtime")
 	digest := sha256.Sum256(content)
-	files, err := sandbox.MaterializeRuntime(t.Context(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := sandbox.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	profile := p.New(p.SurfaceKanbanTask, nil, nil)

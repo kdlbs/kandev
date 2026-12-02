@@ -60,7 +60,7 @@ func approvalPolicyFixtureWithOwner(t *testing.T, database *sqlx.DB, policy, cei
 	content := []byte("fixture")
 	digest := sha256.Sum256(content)
 	runtimeDigest := hex.EncodeToString(digest[:])
-	files, err := contract.MaterializeRuntime(ctx, t.TempDir(), content, runtimeDigest, nil, nil)
+	files, err := contract.MaterializeRuntime(ctx, testutil.PrivateTempDir(t), content, runtimeDigest, nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	launch := &contract.Launch{Version: 1, AttemptID: "approval-attempt", Generation: 1, PolicyDigest: revision.Digest, PackageDigest: strings.Repeat("b", 64), Root: files.Root, Prefix: []string{files.Executable}, Digests: files.Digests}

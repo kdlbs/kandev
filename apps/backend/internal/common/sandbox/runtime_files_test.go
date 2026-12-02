@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +18,7 @@ func fixtureRuntimeDigest(content []byte) string {
 }
 
 func TestSandboxRuntimeFilesArePrivateImmutableCopies(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	content := []byte("fixture runtime")
 	artifacts := []RuntimeArtifact{{Name: "profiles/policy.json", Content: `{"endpoint":""}`, Bindings: []ArtifactBinding{{Path: []string{"endpoint"}, Reference: "callback"}}}}
 	files, err := MaterializeRuntime(context.Background(), base, content, fixtureRuntimeDigest(content), artifacts, map[string]string{"callback": "private-fixture"})
@@ -57,7 +58,7 @@ func TestSandboxRuntimeFilesRejectCorruptionAndLeaveNoPartialAttempt(t *testing.
 		{"unbound secret", fixtureRuntimeDigest(content), []RuntimeArtifact{{Name: "profile.json", Content: `{"token":""}`, Bindings: []ArtifactBinding{{Path: []string{"token"}, Reference: "missing"}}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := t.TempDir()
+			base := testutil.PrivateTempDir(t)
 			files, err := MaterializeRuntime(context.Background(), base, content, tc.digest, tc.artifacts, nil)
 			require.Error(t, err)
 			require.Nil(t, files)
@@ -69,7 +70,7 @@ func TestSandboxRuntimeFilesRejectCorruptionAndLeaveNoPartialAttempt(t *testing.
 }
 
 func TestSandboxRuntimeCleanupRefusesReplacedDirectory(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	content := []byte("fixture runtime")
 	files, err := MaterializeRuntime(context.Background(), base, content, fixtureRuntimeDigest(content), nil, nil)
 	require.NoError(t, err)

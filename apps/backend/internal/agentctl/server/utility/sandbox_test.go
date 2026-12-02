@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/processcontainment"
 	"github.com/kandev/kandev/internal/common/sandbox"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -26,7 +27,7 @@ func utilitySandboxFixture(t *testing.T, cfg *InferenceConfigDTO) string {
 	t.Helper()
 	content := []byte("#!/bin/sh\n[ -z \"$UNAPPROVED_SECRET\" ] || exit 61\n[ \"$APPROVED_SECRET\" = fixture ] || exit 62\nprintf 'started' >> \"$SANDBOX_RECEIPT\"\nexec \"$@\"\n")
 	digest := sha256.Sum256(content)
-	files, err := sandbox.MaterializeRuntime(context.Background(), t.TempDir(), content, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := sandbox.MaterializeRuntime(context.Background(), testutil.PrivateTempDir(t), content, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	group, groupErr := processcontainment.Create()

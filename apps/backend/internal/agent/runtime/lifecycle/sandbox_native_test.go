@@ -24,6 +24,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,7 +39,7 @@ func testSandboxNativeLaunch(t *testing.T, failed, exited bool) {
 	manager, runner, execution := newPassthroughRunnerManager(t)
 	runtime := []byte("#!/bin/sh\nexec \"$@\"\n")
 	digest := sha256.Sum256(runtime)
-	files, err := contract.MaterializeRuntime(t.Context(), t.TempDir(), runtime, hex.EncodeToString(digest[:]), nil, nil)
+	files, err := contract.MaterializeRuntime(t.Context(), testutil.PrivateTempDir(t), runtime, hex.EncodeToString(digest[:]), nil, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, files.Close()) })
 	group, err := processcontainment.Create()

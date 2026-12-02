@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/sandbox"
 	pluginruntime "github.com/kandev/kandev/internal/plugins/runtime"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )
@@ -119,7 +120,7 @@ func materializeExternalSandbox(t *testing.T, ctx context.Context, runtime *Sand
 		}
 		artifacts = append(artifacts, value)
 	}
-	files, err := sandbox.MaterializeRuntime(ctx, t.TempDir(), runtime.Content, runtime.Digest, artifacts, map[string]string{sandboxApprovalEndpoint: callback.URL})
+	files, err := sandbox.MaterializeRuntime(ctx, testutil.PrivateTempDir(t), runtime.Content, runtime.Digest, artifacts, map[string]string{sandboxApprovalEndpoint: callback.URL})
 	require.NoError(t, err)
 	return files
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,7 +16,7 @@ func stateScope() AgentStateScope {
 }
 
 func TestAgentStateSupportsUnassignedOrganizationWithoutSharingNamedOrganization(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	scope := stateScope()
 	scope.OrgID = ""
 	state, err := OpenAgentState(base, scope)
@@ -33,7 +34,7 @@ func TestAgentStateSupportsUnassignedOrganizationWithoutSharingNamedOrganization
 }
 
 func TestAgentStatePersistsAcrossAttemptsWithoutExposingSupervisorFiles(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	state, err := OpenAgentState(base, stateScope())
 	require.NoError(t, err)
 	home := state.Directories().Home
@@ -68,7 +69,7 @@ func TestAgentStatePersistsAcrossAttemptsWithoutExposingSupervisorFiles(t *testi
 }
 
 func TestAgentStateRejectsReplacedChildDirectoryAndClosedLease(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	state, err := OpenAgentState(base, stateScope())
 	require.NoError(t, err)
 	home := state.Directories().Home
@@ -82,7 +83,7 @@ func TestAgentStateRejectsReplacedChildDirectoryAndClosedLease(t *testing.T) {
 	_, err = OpenAgentState(base, stateScope())
 	require.ErrorIs(t, err, ErrInvalidPolicy)
 	require.DirExists(t, outside)
-	clean, err := OpenAgentState(t.TempDir(), stateScope())
+	clean, err := OpenAgentState(testutil.PrivateTempDir(t), stateScope())
 	require.NoError(t, err)
 	require.NoError(t, clean.Close())
 	_, err = ResolveRuntimeDirectories(intent, t.TempDir(), clean, nil)
@@ -90,7 +91,7 @@ func TestAgentStateRejectsReplacedChildDirectoryAndClosedLease(t *testing.T) {
 }
 
 func TestUtilityAgentStateHasExecutionScopeAndOwnedCleanup(t *testing.T) {
-	base := t.TempDir()
+	base := testutil.PrivateTempDir(t)
 	scope := stateScope()
 	scope.WorkspaceID = ""
 	scope.SessionID = ""

@@ -6,11 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSandboxRuntimeSourcesReadOnlyBoundedPrivateFiles(t *testing.T) {
-	state := t.TempDir()
+	state := testutil.PrivateTempDir(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(state, "records", "session"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(state, "records", "session", "audit.ndjson"), []byte("record\n"), 0600))
 	source := RuntimeSource{Key: "fixture.audit.v1", Kind: "audit", Directory: "records", Suffix: ".ndjson", MaxDepth: 2, MaxFiles: 4, MaxBytes: 1024}
@@ -33,7 +34,7 @@ func TestSandboxRuntimeSourcesReadOnlyBoundedPrivateFiles(t *testing.T) {
 }
 
 func TestSandboxRuntimeSourceSelectsEventFileWithoutLedger(t *testing.T) {
-	state := t.TempDir()
+	state := testutil.PrivateTempDir(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(state, "records", "session"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(state, "records", "ledger.ndjson"), []byte("ledger\n"), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(state, "records", "session", "audit-events.ndjson"), []byte("event\n"), 0600))
@@ -47,7 +48,7 @@ func TestSandboxRuntimeSourceSelectsEventFileWithoutLedger(t *testing.T) {
 func TestSandboxRuntimeSourcesRejectEscapesAndLimits(t *testing.T) {
 	for _, kind := range []string{"parent", "absolute", "symlink", "directory-alias", "oversized", "too-many", "cancelled", "suffix-path", "empty-suffix"} {
 		t.Run(kind, func(t *testing.T) {
-			state := t.TempDir()
+			state := testutil.PrivateTempDir(t)
 			require.NoError(t, os.Mkdir(filepath.Join(state, "records"), 0700))
 			source := RuntimeSource{Key: "fixture.identity.v1", Kind: "identity", Directory: "records", Suffix: ".json", MaxDepth: 1, MaxFiles: 1, MaxBytes: 16}
 			require.NoError(t, os.WriteFile(filepath.Join(state, "records", "one.json"), []byte("{}"), 0600))
