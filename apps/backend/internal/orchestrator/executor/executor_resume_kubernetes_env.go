@@ -42,7 +42,7 @@ func (e *Executor) restoreKubernetesProfileEnvironment(
 	config.ProfileEnvVars = append([]models.ProfileEnvVar(nil), profile.EnvVars...)
 	config.ProfileConfig = cloneStringMap(profile.Config)
 	config.ProfileResolved = true
-	mode, err := authmode.Resolve(authmode.Input{
+	mode, explicit, err := authmode.ResolveDetails(authmode.Input{
 		ExecutorType: config.ExecutorType,
 		Config:       profile.Config,
 	})
@@ -50,6 +50,7 @@ func (e *Executor) restoreKubernetesProfileEnvironment(
 		return fmt.Errorf("resume Kubernetes executor: recorded profile has an invalid agent authentication mode: %w", err)
 	}
 	config.AgentAuthMode = mode
+	config.AgentAuthModeExplicit = explicit
 	if config.Metadata != nil {
 		config.Metadata[profileKeyRemoteAuthSecrets] = profile.Config[profileKeyRemoteAuthSecrets]
 		config.Metadata[profileKeyRemoteCredentials] = profile.Config[profileKeyRemoteCredentials]
