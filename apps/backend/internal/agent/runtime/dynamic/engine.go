@@ -255,6 +255,9 @@ func (e *Engine) candidateSelectable(candidate Candidate, sessionID string, gene
 	if preferredProfileID != "" && candidate.ID != preferredProfileID {
 		return false
 	}
+	if candidate.SuspendedUntil.After(now) {
+		return false
+	}
 	if e.circuits.IsHeld(accountBlockKey(candidate.ID)) {
 		return false
 	}

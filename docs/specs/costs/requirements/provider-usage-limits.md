@@ -39,6 +39,19 @@ Subscription and free provider accounts (Claude and Codex subscriptions, OpenCod
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-002.5:** The embedded catalog holds installation defaults with provenance (`published`, `measured`, `approximate`) as data. Invalid catalog or owner values (negative numbers, unknown windows, units or resets, malformed anchors) are rejected.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-002.6:** The OpenRouter client reads the key endpoint's free-model daily request counter for the free-model scope; the OpenCode Go client reads the Go subscription windows. Both read the local credential file, never follow redirects, and report failures as bounded reasons without a provider body or key.
 
+### REQ-COSTS-PROVIDER-USAGE-LIMITS-003: Provider limits API and operator block
+
+**Intent:** Owners see and set each provider account's limits in one place, and can pause a provider by hand until a known reset.
+
+#### Acceptance criteria
+
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-003.1:** With the feature on, `GET /api/v1/provider-limits` lists every provider that enabled profiles launch, that has saved settings, or that has a bound account. Each account shows its profiles with their billing tier and, per tier, the catalog defaults, learned values, owner overrides and effective limits. Accounts are named by a client-safe identity, never a credential path.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-003.2:** A profile is bound to a provider account only when it provably uses the host's own credentials (no command prefix, provider gateway, remote executor, relocated credential home, own key or base URL, or Claude provider selector). OpenCode Go and OpenCode Zen are separate accounts even when they share one credential file.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-003.3:** `PUT /api/v1/provider-limits/:provider` with `account_id` and `account_limits` replaces that account's owner overrides after validation; learned markers and provenance in the request are dropped, and a profile tier override must name a profile of that account. Without them it replaces the provider's monthly reset (any one occurrence and a time zone) and manual block. Invalid values return 400 and store nothing.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-003.4:** The response reports the next monthly reset from the provider's own monthly window when one is reported, otherwise from the owner setting (clamped to the last day of shorter months), and the latest reset of a provider-reported exhausted window.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-003.5:** Dynamic routing does not select a candidate whose provider has a manual block in the future; an expired block has no effect and a failed settings read blocks nothing.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-003.6:** With the feature off, the routes are not wired, routing ignores saved settings and no provider usage is read for limits.
+
 ## Exclusions
 
-Storage and the provider limits API, candidate admission in dynamic routing, learning from refusals and the settings screen are delivered by later requirements in this file.
+Allowance admission in dynamic routing, learning from refusals and the settings screen are delivered by later requirements in this file.

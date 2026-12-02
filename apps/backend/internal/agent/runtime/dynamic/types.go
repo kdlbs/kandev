@@ -47,8 +47,10 @@ type Candidate struct {
 	ID                    string
 	Enabled               bool
 	BindingKey            string
-	Rules                 map[string]Action
-	Policies              routingpolicy.Document
+	// SuspendedUntil is an operator-entered provider block.
+	SuspendedUntil time.Time
+	Rules          map[string]Action
+	Policies       routingpolicy.Document
 }
 
 type Profile struct {

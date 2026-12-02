@@ -4,6 +4,7 @@ status: in-progress
 requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-001
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
 system_design:
   - ../../specs/costs/system-design/provider-usage-limits.md
 legacy_specs: []
@@ -22,10 +23,11 @@ them.
 
 In scope: the `features.providerUsageLimits` flag (default off), usage observed
 from the running execution's own account, a measured-limit refusal mapped to the
-existing quota routing error, and the profile usage read API.
+existing quota routing error, the profile usage read API, the limit computation
+library, and the provider limits API with the operator provider block.
 
-Excluded from the first two work orders: configured per-provider limits,
-learned allowances, dynamic routing candidate admission and the settings screen.
+Excluded from the first three work orders: allowance admission in dynamic
+routing, learning from refusals and the settings screen.
 
 ## Technical approach
 
@@ -38,6 +40,7 @@ admits.
 
 - [x] [Task 01: Observe usage from the running execution](task-01-execution-usage-observation.md)
 - [x] [Task 02: Limit computation library and provider counters](task-02-limit-library.md)
+- [x] [Task 03: Provider limits API and operator block](task-03-provider-limits-api.md)
 
 ## Changed-path coverage
 
@@ -52,3 +55,11 @@ Task 02 owns `internal/agent/usage/tier_limits.go`, `tier_scopes.go`,
 `tier_groups.go`, `windows.go`, `limit_catalog.go`, `limit_catalog.json`,
 `client_opencode_go.go`, `client_openrouter.go`, the window scope, model class
 and free-model counter types, and the cache refresh.
+
+Task 03 owns `internal/backendapp/provider_limits*.go`, `provider_tier_limits.go`,
+`usage_bindings.go`, `usage_binding_proof.go`, the limits gate in
+`usage_adapter.go`, `internal/agent/settings/controller/provider_limits.go`,
+`handlers/provider_limit_handlers.go`, `internal/agent/runtime/dynamic/provider_limit.go`,
+`dynamic_resource_limits.go`, `Candidate.SuspendedUntil`, the provider limit
+tables in `internal/task/repository/sqlite/provider_limits.go`, and the
+required-store catalog and upgrade manifest entries.

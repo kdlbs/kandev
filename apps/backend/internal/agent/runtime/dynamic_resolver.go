@@ -48,8 +48,11 @@ type ProfileExecutionResolver struct {
 	engine                 *dynamic.Engine
 	bindingResolver        *dynamic.CredentialBindingResolver
 	keywordBindingResolver func(context.Context, string, *agentsettingsmodels.AgentProfile, string) dynamic.CredentialBindingDescriptor
-	enabled                atomic.Bool
-	keywordContextEnabled  atomic.Bool
+	// providerLimits is installed before service start; nil keeps candidate
+	// resolution unchanged.
+	providerLimits        ProviderLimitReader
+	enabled               atomic.Bool
+	keywordContextEnabled atomic.Bool
 }
 
 func NewProfileExecutionResolver(profiles store.Repository, engine *dynamic.Engine, enabled bool) *ProfileExecutionResolver {
@@ -906,9 +909,13 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 				r.bindingResolver.Resolve(binding, route.ExecutionProfileID),
 			)
 		}
+		if r.providerLimits != nil && candidate.Enabled && concrete != nil {
+			candidate.ModelID = concrete.Model
+		}
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
 		profile.Candidates = append(profile.Candidates, candidate)
 	}
+	r.applyResourceLimits(ctx, profile.Candidates)
 	return profile, nil
 }
 

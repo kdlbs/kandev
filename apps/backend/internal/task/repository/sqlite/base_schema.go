@@ -38,6 +38,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initAgentDeliverySchema,
 		r.initTurnChangesSchema,
 		r.initDynamicRoutingSchema,
+		r.initProviderLimitsSchema,
 		r.initStepTransitionsSchema,
 		r.initStepEntriesSchema,
 		r.initTaskUsageEventsSchema,

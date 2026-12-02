@@ -1426,6 +1426,10 @@ func startGatewayAndServe(
 		return false
 	}
 
+	if cfg.Features.ProviderUsageLimits {
+		wireProviderLimits(repos.AgentSettings, agentRegistry, repos.Task, agentSettingsController, services.DynamicProfileResolver)
+	}
+
 	if err := repos.RequiredStores.ValidateComplete(); err != nil {
 		log.Error("Required-store bootstrap is incomplete", zap.Error(err))
 		closeBoundListeners(server, listeners, log)

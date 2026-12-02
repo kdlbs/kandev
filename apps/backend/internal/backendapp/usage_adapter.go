@@ -15,6 +15,10 @@ import (
 //  2. Looking up the agent type from the registry to get its billing type.
 //  3. Delegating to the UsageService with the appropriate client registered.
 type usageProviderAdapter struct {
+	// tierLimits is installed while provider usage limits are enabled. A
+	// reading then feeds account allowances, so only a proved account binding
+	// is read; the legacy reader is unchanged while limits are off.
+	tierLimits    *providerTierLimitService
 	svc           *agentusage.UsageService
 	settingsStore settingsstore.Repository
 	agentRegistry *agentregistry.Registry
@@ -31,11 +35,17 @@ func (a *usageProviderAdapter) GetUsage(ctx context.Context, profileID string) (
 	if !ok {
 		return nil, nil
 	}
+	if a.tierLimits != nil && !usageHostBinding(profile) {
+		return nil, nil
+	}
 	if a.proxyResolver != nil {
 		if client, cacheKey, ok := a.proxyResolver.Resolve(profile); ok {
 			a.svc.Register(profileID, client, cacheKey)
 			return a.svc.GetUsage(ctx, profileID)
 		}
+	}
+	if a.tierLimits != nil {
+		return a.boundUsage(ctx, profileID)
 	}
 	if ag.BillingType() != agentusage.BillingTypeSubscription {
 		return nil, nil

@@ -75,6 +75,7 @@ var (
 
 type Controller struct {
 	nativeUsageReader              func(context.Context, string) ([]usage.ProfileExecutionUsage, error)
+	providerLimits                 ProviderLimitService
 	repo                           store.Repository
 	accountBlockReleaser           AccountBlockReleaser
 	routingCircuitReader           RoutingCircuitReader

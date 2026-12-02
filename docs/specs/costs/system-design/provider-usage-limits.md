@@ -4,6 +4,7 @@ system: costs
 requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-001
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
 ---
 
 # Provider usage limits design
@@ -14,6 +15,7 @@ requirements:
 | ------------------------------------ | ------------------------------ |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-001  | Execution usage observation    |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-002  | Limit computation              |
+| REQ-COSTS-PROVIDER-USAGE-LIMITS-003  | Provider limits API            |
 
 ## Execution usage observation
 
@@ -38,3 +40,15 @@ The settings handler exposes `GET /api/v1/agent-profiles/:id/usage` over `lifecy
 `limit_catalog.json` is embedded data with provenance labels (`published`, `measured`, `approximate`). It is validated on load and only supplies defaults below learned and owner values.
 
 `OpenCodeGoUsageClient` reads the Go subscription windows and `OpenRouterUsageClient` the key endpoint's free-model daily counter, each from the local credential file, without following redirects and with bounded `UsageReadError` reasons. `UsageService.RefreshUsage` re-reads one registered account after a classified limit.
+
+## Provider limits API
+
+`wireProviderLimits` runs only while the flag is on. It installs `providerLimitService` on the settings controller and the task repository as the dynamic resolver's `ProviderLimitReader`.
+
+Storage is two task-repository tables. `dynamic_provider_limits` holds a provider's monthly reset occurrence, its time zone and a manual block. `provider_account_limits` holds an account key with separate `config_json` (owner) and `learned_json` columns, so learning can never overwrite an owner edit.
+
+`usageProviderAdapter.bindingFor` maps a concrete profile to its account key: the host Claude or Codex credential file, or, for OpenCode, the model's provider plus the OpenCode credential file (Go and Zen are separate keys). Profiles with a command prefix, gateway, remote executor, relocated home, own key or base URL, or Claude provider selector are not bound. `accountIdentityFor` derives the client-safe account ID. While the flag is on, `usageProviderAdapter.GetUsage` reads only a proved binding, and also reads OpenRouter and OpenCode Go paid-model usage.
+
+`providerTierLimitService.contextFor` resolves a profile's account, tier (owner profile override, model class from the catalog and plan, then agent type) and `MergeTierLimits(MergeTierLimits(defaults, learned), owner)`. Subscription defaults add a 100% budget for each window the provider reports. `ListAccounts` groups bound profiles by account; `UpdateAccount` strips learned markers and provenance, validates, and checks profile tier overrides belong to the account.
+
+`ProfileExecutionResolver.applyResourceLimits` sets `Candidate.SuspendedUntil` from a future manual block of the candidate's provider, and `Engine.candidateSelectable` skips it. A settings read failure returns no limits, so it never makes a candidate unselectable.

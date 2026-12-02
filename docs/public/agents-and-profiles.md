@@ -789,6 +789,23 @@ The configuration-authorized `GET /api/v1/agent-profiles/:id/usage` reads the
 matching running executions. It can refresh provider usage and never starts an
 execution.
 
+### Provider limits
+
+With the same toggle on, `GET /api/v1/provider-limits` lists each provider that
+your profiles use. Profiles that run on the host with its own login are grouped
+into provider accounts (Claude, Codex, OpenCode Zen, OpenCode Go, OpenRouter);
+OpenCode Go and OpenCode Zen are separate accounts. For each account and billing
+tier (free, subscription, paid) the response shows the built-in defaults,
+learned values, your overrides and the effective limits. Built-in defaults carry
+their source: published, measured or approximate.
+
+`PUT /api/v1/provider-limits/:provider` with `account_id` and `account_limits`
+replaces your overrides for that account, for example a daily request allowance
+or a shared allowance for a group of free models. Without them, it sets the
+provider's monthly reset (any one past or future reset and a time zone) and a
+manual block. While a block is in the future, dynamic routing does not pick a
+model of that provider. An empty value removes a setting.
+
 ### Use an OpenAI-compatible provider
 
 Open the **Provider** section in a profile that supports this feature. Select
