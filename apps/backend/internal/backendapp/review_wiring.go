@@ -65,8 +65,22 @@ func buildReviewComponents(p routeParams) reviewComponents {
 		// Off by default: a workflow-step review may otherwise run on the
 		// writer's own model, which is the existing behavior.
 		ExcludeWorkflowWriter: p.features.ReviewWriterExclusion,
+		ReviewSources:         reviewSourceLookup(p),
 	})
 	return reviewComponents{service: service, runner: runner}
+}
+
+// reviewSourceLookup wires explicit and saved local Git review sources only
+// while features.reviewMcpTools is enabled.
+func reviewSourceLookup(p routeParams) review.ReviewSourceLookup {
+	if !p.features.ReviewMCPTools || p.taskSvc == nil {
+		return nil
+	}
+	sources := reviewSourceContext{tasks: p.taskSvc}
+	if p.authSvc != nil {
+		sources.operatorIdentity = p.authSvc.IdentityForUser
+	}
+	return sources
 }
 
 // reviewLocalSessionReader reads the current workspace through lifecycle when

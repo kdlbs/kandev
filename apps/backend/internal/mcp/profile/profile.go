@@ -43,6 +43,9 @@ const (
 	CapabilityGitHubPR       Capability = "github-pr"
 	CapabilityGitLabMR       Capability = "gitlab-mr"
 	CapabilityCanvas         Capability = "canvas-authoring"
+	// CapabilityTaskReview exposes the task code-review run, source and
+	// readback tools while features.reviewMcpTools is enabled.
+	CapabilityTaskReview Capability = "task-review"
 	// CapabilityWorkspaceCollaborationReport exposes the report-only delivery
 	// mode on the task message tool while collaboration enforcement is enabled.
 	CapabilityWorkspaceCollaborationReport Capability = "workspace-collaboration-report"

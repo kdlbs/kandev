@@ -10,8 +10,9 @@ requirements:
 ## Purpose
 
 With `features.reviewWriterExclusion` on, a workflow-step review runs on a
-reviewer distinct from the execution that wrote the change. With the flag off,
-or for manual and agent reviews, nothing changes.
+reviewer distinct from the execution that wrote the change, and so does a
+manual review an agent starts through MCP. With the flag off, or for reviews
+started from the UI and agent-published findings, nothing changes.
 
 ## Writer identity
 
@@ -55,3 +56,15 @@ exclusion both pass an empty model and keep the profile's own model.
 
 The writer is the reviewed session's recorded execution. A step entered after
 several sessions changed the workspace compares only with that session.
+
+## Manual reviews started through MCP
+
+`handleRunTaskReview` sets `RunRequest.Origin` only for an MCP caller. A task
+session caller (an `mcpscope` principal) reviews its own session, ignoring any
+payload session, and its writer is read from that session record; a review of
+another task uses that task's primary session. Such a request sets
+`OriginRequired`, so an unreadable writer refuses the run. A trusted external
+MCP caller uses the target task's primary session writer and does not require
+one when the session has no agent profile. With the flag on, the runner builds
+the same exclusion from `Origin` for a non-workflow trigger; with it off, the
+field is ignored. A UI request sets neither field.

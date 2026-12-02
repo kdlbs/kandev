@@ -2197,6 +2197,14 @@ func (s *Service) SetCanvasesEnabled(enabled bool) {
 	}
 }
 
+// SetReviewToolsEnabled applies features.reviewMcpTools to task MCP profiles.
+// Disabled profiles do not register the task code-review tools.
+func (s *Service) SetReviewToolsEnabled(enabled bool) {
+	if s.executor != nil {
+		s.executor.SetReviewToolsEnabled(enabled)
+	}
+}
+
 // SetManagedRuntimeSingleUserOwner wires the live single-user repair-owner
 // fallback. The callback must report allowed only for disabled authentication.
 func (s *Service) SetManagedRuntimeSingleUserOwner(owner func() (string, bool)) {

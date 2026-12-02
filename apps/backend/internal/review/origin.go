@@ -191,10 +191,14 @@ func (r *Resolver) resolveDistinct(ctx context.Context, profileID string) (Revie
 }
 
 // prepareWriterExclusion attaches the writer exclusion to a workflow-step run
-// when the feature is enabled. Other triggers keep their selection unchanged.
+// when the feature is enabled. A manual review started through MCP carries its
+// writer in req.Origin; other triggers keep their selection unchanged.
 func (r *Runner) prepareWriterExclusion(ctx context.Context, req *RunRequest) (context.Context, error) {
-	if !r.excludeWorkflowWriter || req.Trigger != models.ReviewTriggerWorkflowStep {
+	if !r.excludeWorkflowWriter {
 		return ctx, nil
+	}
+	if req.Trigger != models.ReviewTriggerWorkflowStep {
+		return r.prepareCallerOriginExclusion(ctx, req)
 	}
 	if r.origins == nil {
 		return ctx, fmt.Errorf("%w: %w", ErrAgentUnavailable, ErrOriginUnreadable)
@@ -204,6 +208,20 @@ func (r *Runner) prepareWriterExclusion(ctx context.Context, req *RunRequest) (c
 		return ctx, fmt.Errorf("%w: %w: %w", ErrAgentUnavailable, ErrOriginUnreadable, err)
 	}
 	ex, err := r.resolver.originExclusion(ctx, origin)
+	if err != nil {
+		return ctx, err
+	}
+	req.originExclusion = ex
+	return withOriginExclusion(ctx, ex), nil
+}
+
+// prepareCallerOriginExclusion applies the writer an MCP caller supplied. A
+// nil, optional origin means a person wrote the changes, so nothing is excluded.
+func (r *Runner) prepareCallerOriginExclusion(ctx context.Context, req *RunRequest) (context.Context, error) {
+	if req.Origin == nil && !req.OriginRequired {
+		return ctx, nil
+	}
+	ex, err := r.resolver.originExclusion(ctx, req.Origin)
 	if err != nil {
 		return ctx, err
 	}

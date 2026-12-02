@@ -94,6 +94,7 @@ Kandev host, which retain their own plugin-system ownership.
 
 - [Rich diff preview](system-design/rich-diff-preview.md)
 - [Native code review writer exclusion](system-design/native-code-review-writer-exclusion.md)
+- [Native code review local sources](system-design/native-code-review-local-source.md)
 - [Agent Resume and Runtime Recovery](system-design/agent-resume-runtime-recovery.md)
 - [Google Antigravity ACP Agent](system-design/antigravity-acp-agent.md)
 - [Agent Install Detection Bounds](system-design/agent-install-detection-bounds.md)
