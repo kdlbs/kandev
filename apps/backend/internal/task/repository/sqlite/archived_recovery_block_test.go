@@ -10,7 +10,19 @@ import (
 
 func newArchivedRecoveryBlockFixture(t *testing.T, taskID, sessionID, blockID string, sessionState models.TaskSessionState) *Repository {
 	t.Helper()
-	repo := newRepoForSessionTests(t)
+	return newArchivedRecoveryBlockFixtureWithRepo(
+		t, newRepoForSessionTests(t), taskID, sessionID, blockID, sessionState, "",
+	)
+}
+
+func newArchivedRecoveryBlockFixtureWithRepo(
+	t *testing.T,
+	repo *Repository,
+	taskID, sessionID, blockID string,
+	sessionState models.TaskSessionState,
+	submissionID string,
+) *Repository {
+	t.Helper()
 	ctx := context.Background()
 	if err := repo.CreateTask(ctx, &models.Task{ID: taskID, Title: taskID}); err != nil {
 		t.Fatalf("CreateTask: %v", err)
@@ -24,10 +36,105 @@ func newArchivedRecoveryBlockFixture(t *testing.T, taskID, sessionID, blockID st
 		ID: blockID, SessionID: sessionID, IncarnationID: "incarnation-1",
 		ExpectedGeneration: 0, Reason: "unknown_prompt_outcome",
 		State: models.RecoveryBlockOpen, ConsumerReference: "agent_delivery",
+		DeliverySubmissionID: submissionID, DeliveryStreamID: "stream-" + blockID,
+		DeliverySequence: 1, DeliveryTurnID: "turn-" + blockID, DeliveryOutcome: "pending",
 	}); err != nil {
 		t.Fatalf("UpsertSessionRecoveryBlock: %v", err)
 	}
 	return repo
+}
+
+func TestArchivedRecoveryBlockRepeatedWritesKeepCanonicalIdentity(t *testing.T) {
+	for _, engine := range []string{"SQLite", "Postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			for _, unarchivePath := range []string{"ordinary", "cascade"} {
+				t.Run(unarchivePath, func(t *testing.T) {
+					suffix := engine + "-" + unarchivePath
+					taskID := "task-archived-repeated-" + suffix
+					sessionID := "session-archived-repeated-" + suffix
+					blockID := "block-archived-repeated-" + suffix
+					submissionID := "submission-archived-repeated-" + suffix
+					repo := newArchivedRecoveryBlockFixtureWithRepo(
+						t, newRetentionTestRepo(t, engine), taskID, sessionID, blockID,
+						models.TaskSessionStateCancelled, submissionID,
+					)
+					ctx := context.Background()
+					if unarchivePath == "cascade" {
+						if changed, err := repo.ArchiveTaskIfActive(ctx, taskID, "cascade-"+suffix); err != nil || !changed {
+							t.Fatalf("ArchiveTaskIfActive = %v, %v; want true", changed, err)
+						}
+					} else if err := repo.ArchiveTask(ctx, taskID); err != nil {
+						t.Fatalf("ArchiveTask: %v", err)
+					}
+					changed, err := repo.ResolveSessionRecoveryBlockForArchivedTask(
+						ctx, blockID, models.RecoveryBlockActionTaskArchived, time.Now().UTC(),
+					)
+					if err != nil || !changed {
+						t.Fatalf("archive close = %v, %v; want true", changed, err)
+					}
+
+					for _, writeID := range []string{blockID + "-late-1", blockID + "-late-2"} {
+						late := &models.SessionRecoveryBlock{
+							ID: writeID, SessionID: sessionID, IncarnationID: "incarnation-1",
+							ExpectedGeneration: 0, Reason: "unknown_prompt_outcome",
+							State: models.RecoveryBlockOpen, ConsumerReference: "agent_delivery",
+							DeliverySubmissionID: submissionID, DeliveryStreamID: "stream-" + blockID,
+							DeliverySequence: 1, DeliveryTurnID: "turn-" + blockID, DeliveryOutcome: "pending",
+						}
+						if err := repo.UpsertSessionRecoveryBlock(ctx, late); err != nil {
+							t.Fatalf("upsert repeated archived recovery block %q: %v", writeID, err)
+						}
+						if late.ID != blockID {
+							t.Fatalf("canonical recovery block ID after %q = %q, want %q", writeID, late.ID, blockID)
+						}
+					}
+
+					var count int
+					if err := repo.db.GetContext(ctx, &count, repo.db.Rebind(
+						"SELECT COUNT(*) FROM session_recovery_blocks WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ? AND reason = ?",
+					), sessionID, "incarnation-1", 0, "unknown_prompt_outcome"); err != nil {
+						t.Fatalf("count recovery blocks after repeated writes: %v", err)
+					}
+					if count != 1 {
+						t.Fatalf("recovery block count after repeated writes = %d, want one", count)
+					}
+					closed, err := repo.GetSessionRecoveryBlock(ctx, blockID)
+					if err != nil {
+						t.Fatalf("load canonical archived block: %v", err)
+					}
+					if closed.State != models.RecoveryBlockResolved ||
+						closed.AuthorizedAction != models.RecoveryBlockActionTaskArchived ||
+						closed.ExpectedGeneration != 0 || closed.DeliverySubmissionID != submissionID ||
+						closed.DeliverySequence != 1 || closed.DeliveryTurnID != "turn-"+blockID ||
+						closed.DeliveryOutcome != "pending" {
+						t.Fatalf("canonical archived block lost state or evidence: %+v", closed)
+					}
+
+					if unarchivePath == "cascade" {
+						changed, err := repo.UnarchiveTaskByCascade(ctx, taskID, "cascade-"+suffix)
+						if err != nil || !changed {
+							t.Fatalf("UnarchiveTaskByCascade = %v, %v; want true", changed, err)
+						}
+					} else {
+						changed, err := repo.UnarchiveTask(ctx, taskID)
+						if err != nil || !changed {
+							t.Fatalf("UnarchiveTask = %v, %v; want true", changed, err)
+						}
+					}
+
+					reopened, err := repo.GetSessionRecoveryBlock(ctx, blockID)
+					if err != nil {
+						t.Fatalf("load canonical block after unarchive: %v", err)
+					}
+					if reopened.State != models.RecoveryBlockOpen || reopened.AuthorizedAction != "" || reopened.ResolvedAt != nil ||
+						reopened.DeliverySubmissionID != submissionID || reopened.DeliverySequence != 1 ||
+						reopened.DeliveryTurnID != "turn-"+blockID || reopened.DeliveryOutcome != "pending" {
+						t.Fatalf("canonical block after unarchive = %+v, want open with preserved delivery evidence", reopened)
+					}
+				})
+			}
+		})
+	}
 }
 
 func TestArchivedRecoveryBlockClosesAndUnarchiveReopens(t *testing.T) {

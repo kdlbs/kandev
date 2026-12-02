@@ -63,37 +63,34 @@ retention policy changes, operating database repair or new recurring procedure.
 
 ## Verification
 
-Reuse the existing archive, cascade-unarchive, delivery-retention and scheduler
-checks. Disposable Go overlays exercise archive closure, reopen and explicit
-recovery of the same Office run, plus real PostgreSQL multi-connection ordering.
-These temporary cases stay outside automatic test collection and are not added
-as a permanent suite. Record actual execution and limitations below.
+Permanent repository checks cover repeated archive-time upserts, terminal
+delivery settlement, both unarchive paths, retention's prompt and event passes,
+and the Office scheduler's recovery park. PostgreSQL checks use isolated schemas
+and multiple connections to verify session-before-block lock ordering for both
+unarchive paths. Record actual execution and limitations below.
 
 ## Results
 
-- A disposable Office overlay reproduced the incorrect park release before the
-  guard, then passed after the fix. The same run stayed parked through archive
-  bookkeeping and reopened state; genuine explicit recovery still reentered
-  normal budget admission. The existing explicit-recovery scheduler control
-  also passed.
-- Existing SQLite archive/cascade/live-session checks passed with the race
-  detector. Existing real PostgreSQL ordinary and cascade unarchive/reorder
-  locking checks passed with the race detector.
-- A disposable real PostgreSQL probe used three independent pooled connections
-  and a held task-row lock. Both close-first and unarchive-first orderings passed
-  for ordinary and cascade unarchive; all four completed with an active task,
-  an open original fence and unchanged delivery evidence. The final ordinary
-  cases and the unchanged successful cascade cases were verified in targeted
-  runs.
-- The probe's activity observer refreshes its transaction-local statistics
-  snapshot before checking waiters. Its ordinary fixture uses ordinary archive;
-  cascade ownership is tested only through the matching cascade API.
-- PostgreSQL ran in an isolated localhost-only container using the cached
-  postgres:16 image. Temporary credentials were not logged; containers stopped
-  and removed after each run. No operating database was used.
+- The permanent Office scheduler regression keeps the run parked after
+  archive-only closure and confirms that explicit recovery still reenters
+  normal budget admission.
+- Permanent repository regressions cover repeated upserts while archived,
+  canonical block identity, ordinary and cascade unarchive, exact terminal
+  settlement before unarchive, and payload protection during both retention
+  passes. The PostgreSQL cases use the existing isolated-schema test helpers.
+- A permanent multi-connection PostgreSQL regression holds a session row lock
+  while ordinary or cascade unarchive waits. It verifies that the recovery
+  block remains unlocked until the session lock is released.
+- Before the production fix, the focused SQLite command failed on the expected
+  regressions: repeated writes returned a new block ID, and terminal settlement
+  left the archive marker in place. The retention regression passed. The
+  PostgreSQL subtests were skipped because `KANDEV_TEST_POSTGRES_DSN` was unset.
+- The post-fix focused Go command was stopped after more than eight minutes in
+  the shared Go build-lock queue. It did not produce a passing result. Current
+  PR CI must verify the pushed changes.
+- `python3 scripts/list-docs.py validate`,
+  `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
 - The existing documentation coverage evaluator reports covered with no errors
   for every triggering source path.
-- Temporary probe files remain outside automatic collection; no permanent test
-  suite or new verification procedure is introduced.
 
 No operating state was changed.

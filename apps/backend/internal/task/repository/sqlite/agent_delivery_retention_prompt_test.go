@@ -151,6 +151,26 @@ func TestDeliveryRetentionTaskArchivedBlockKeepsPromptPayload(t *testing.T) {
 			if batch.PromptPayloadsPruned != 0 || batch.PayloadBytesPruned != 0 {
 				t.Fatalf("task_archived block did not protect prompt payload: %+v", batch)
 			}
+			eventPass, err := repo.RunAgentDeliveryRetentionBatch(context.Background(), models.AgentDeliveryRetentionBatchOptions{
+				MaxCandidates: 1,
+			})
+			if err != nil {
+				t.Fatalf("run retention event pass with task_archived block: %v", err)
+			}
+			if eventPass.Candidates != 1 || !eventPass.DiscoveryAdvanced || !eventPass.DiscoveryAfter.CompactionValid ||
+				eventPass.EventPayloadsPruned != 0 || eventPass.EventRowsRetired != 0 {
+				t.Fatalf("task_archived block did not protect terminal event during event pass: %+v", eventPass)
+			}
+			var eventPayload []byte
+			var eventPayloadPrunedAt sql.NullTime
+			if err := repo.db.QueryRowx(repo.db.Rebind("SELECT payload, payload_pruned_at FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = ?"),
+				event.StreamID, event.Sequence).Scan(&eventPayload, &eventPayloadPrunedAt); err != nil {
+				t.Fatalf("read protected terminal event: %v", err)
+			}
+			if len(eventPayload) == 0 || eventPayloadPrunedAt.Valid {
+				t.Fatalf("task_archived block did not retain terminal event payload: %d bytes, pruned=%v",
+					len(eventPayload), eventPayloadPrunedAt)
+			}
 			var payload []byte
 			var payloadPrunedAt sql.NullTime
 			if err := repo.db.QueryRowx(repo.db.Rebind(`

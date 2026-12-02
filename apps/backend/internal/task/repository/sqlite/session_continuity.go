@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -447,6 +448,15 @@ func (r *Repository) upsertSessionRecoveryBlockTx(
 	if err := r.bindProjectedTerminalToRecoveryBlock(ctx, tx, block); err != nil {
 		return err
 	}
+	if block.State == models.RecoveryBlockOpen {
+		handled, err := r.upsertArchivedSessionRecoveryBlockTx(ctx, tx, block)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return nil
+		}
+	}
 	if block.State == models.RecoveryBlockResolved {
 		handled, err := r.upsertResolvedSessionRecoveryBlockTx(ctx, tx, block)
 		if err != nil {
@@ -531,6 +541,57 @@ func (r *Repository) upsertSessionRecoveryBlockTx(
 		return err
 	}
 	return nil
+}
+
+func (r *Repository) upsertArchivedSessionRecoveryBlockTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	block *models.SessionRecoveryBlock,
+) (bool, error) {
+	stored, err := r.findRecoveryBlockBindingTx(ctx, tx, `session_id = ? AND incarnation_id = ?
+		AND expected_generation = ? AND reason = ? AND state = ? AND authorized_action = ?
+		ORDER BY created_at, id LIMIT 1`, block.SessionID, block.IncarnationID,
+		block.ExpectedGeneration, block.Reason, models.RecoveryBlockResolved,
+		models.RecoveryBlockActionTaskArchived)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	block.ID = stored.ID
+	submissionDiffers := stored.ConsumerReference == reconstructionDeliveryConsumer &&
+		block.ConsumerReference == reconstructionDeliveryConsumer &&
+		stored.DeliverySubmissionID != block.DeliverySubmissionID
+	if submissionDiffers {
+		_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE session_recovery_blocks SET updated_at = ? WHERE id = ?`),
+			block.UpdatedAt, stored.ID)
+		return true, err
+	}
+	streamID := block.DeliveryStreamID
+	if stored.ConsumerReference == reconstructionDeliveryConsumer &&
+		block.ConsumerReference == reconstructionDeliveryConsumer &&
+		stored.DeliverySubmissionID == block.DeliverySubmissionID && streamID == "" {
+		streamID = stored.DeliveryStreamID
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE session_recovery_blocks SET
+		consumer_reference = ?, delivery_submission_id = ?, delivery_stream_id = ?, delivery_sequence = ?,
+		delivery_turn_id = ?, delivery_outcome = ?, updated_at = ?
+		WHERE id = ? AND state = ? AND authorized_action = ?`),
+		block.ConsumerReference, block.DeliverySubmissionID, streamID, block.DeliverySequence,
+		block.DeliveryTurnID, block.DeliveryOutcome, block.UpdatedAt, stored.ID,
+		models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
+	if err != nil {
+		return false, err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if updated != 1 {
+		return false, fmt.Errorf("update archived session recovery block %q: affected %d rows", stored.ID, updated)
+	}
+	return true, nil
 }
 
 func prepareSessionRecoveryBlock(block *models.SessionRecoveryBlock) error {
@@ -795,7 +856,8 @@ func (r *Repository) reopenTaskArchivedRecoveryBlocksTx(
 		SELECT DISTINCT b.session_id
 		FROM session_recovery_blocks b
 		JOIN task_sessions ts ON ts.id = b.session_id
-		WHERE ts.task_id = ? AND b.state = ? AND b.authorized_action = ?`),
+		WHERE ts.task_id = ? AND b.state = ? AND b.authorized_action = ?
+		ORDER BY b.session_id`),
 		taskID, models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
 	if err != nil {
 		return err
@@ -818,6 +880,11 @@ func (r *Repository) reopenTaskArchivedRecoveryBlocksTx(
 	if len(sessionIDs) == 0 {
 		return nil
 	}
+	for _, sessionID := range sessionIDs {
+		if err := r.advanceRecoverySessionRevisionTx(ctx, tx, sessionID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE session_recovery_blocks
 		SET state = ?, authorized_action = '', resolved_at = NULL, updated_at = ?
@@ -826,11 +893,6 @@ func (r *Repository) reopenTaskArchivedRecoveryBlocksTx(
 		models.RecoveryBlockOpen, now, models.RecoveryBlockResolved,
 		models.RecoveryBlockActionTaskArchived, taskID); err != nil {
 		return err
-	}
-	for _, sessionID := range sessionIDs {
-		if err := r.advanceRecoverySessionRevisionTx(ctx, tx, sessionID); err != nil {
-			return err
-		}
 	}
 	return nil
 }

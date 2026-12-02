@@ -287,9 +287,11 @@ func (r *Repository) resolveBoundDeliveryBlocksTx(
 		SELECT id, reason FROM session_recovery_blocks
 		WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ?
 		  AND consumer_reference = 'agent_delivery' AND delivery_submission_id = ?
-		  AND (delivery_stream_id = '' OR delivery_stream_id = ?) AND state = ?`),
+		  AND (delivery_stream_id = '' OR delivery_stream_id = ?)
+		  AND (state = ? OR (state = ? AND authorized_action = ?))`),
 		effect.SessionID, effect.IncarnationID, effect.HarnessGeneration,
-		effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen)
+		effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen,
+		models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
 	if err != nil {
 		return err
 	}
@@ -323,11 +325,12 @@ func (r *Repository) resolveBoundDeliveryBlocksTx(
 			WHERE id = ? AND reason = ? AND session_id = ? AND incarnation_id = ?
 			  AND expected_generation = ? AND consumer_reference = 'agent_delivery'
 			  AND delivery_submission_id = ? AND (delivery_stream_id = '' OR delivery_stream_id = ?)
-			  AND state = ?`),
+			  AND (state = ? OR (state = ? AND authorized_action = ?))`),
 			models.RecoveryBlockResolved, effect.StreamID, effect.Sequence, effect.TurnID,
 			effect.Outcome, "durable_delivery_"+effect.Outcome, settledAt, settledAt,
 			block.id, block.reason, effect.SessionID, effect.IncarnationID,
-			effect.HarnessGeneration, effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen)
+			effect.HarnessGeneration, effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen,
+			models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
 		if err != nil {
 			return err
 		}
