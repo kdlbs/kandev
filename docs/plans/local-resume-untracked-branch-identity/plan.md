@@ -29,6 +29,9 @@ branch identity as branch-untracked and matches on repository alone.
 **default** branch. The spec therefore requires slot `main`, the only canonical
 row is `docs-agents-md`, the match count is 0, and
 `validateReuseEnvironmentInventory` refuses the resume.
+`environmentReposForLaunch` made the same fallback for persistence, so even an
+admitted resume would save a new `main` row. The next resume would then match
+two rows and fail.
 
 The existing regression
 `TestPrepareResumeRepositorySettings_LocalExecutorResumeWithUntrackedBranchMatches`
@@ -49,10 +52,12 @@ has `UseWorktree`, `CheckoutBranch`, or `BaseBranch` set. An explicit
 because they set `UseWorktree`. Clone-URL resumes still derive it because
 `applyResumeRepoConfig` sets `BaseBranch` (and `BranchIdentitySlug`) for them.
 
-Only `validateReuseEnvironmentInventory` reaches this helper without
-`UseWorktree`. The other callers (`adoptCheckoutBranchCanonicalSlots`,
-`reuseExistingRepositoryWorktrees`) return early on non-worktree requests, so
-their behavior is unchanged.
+`environmentReposForLaunch` applies the same tracked-identity rule to its
+top-level persistence fallback, so a saved branch-untracked resume keeps an
+empty slot and the canonical store reuses its sole existing row instead of
+inserting a default-branch duplicate. The other helper callers keep deriving an
+identity for worktree, checkout-branch, or base-branch launches; only fully
+branch-untracked non-worktree launches skip derivation.
 
 ## Work orders
 
@@ -69,16 +74,21 @@ Run the focused executor resume, reuse, and inventory suites from
 - The untracked match still requires exactly one eligible row per repository
   and placement. A local environment with two eligible rows for the same
   repository remains refused, which is unchanged behavior.
-- No change to `applyResumeRepoConfig`, `LocalPreparer`, persisted slugs,
-  worktree or clone-URL identity, public APIs, or UI.
+- Persistence must also stay branch-untracked. A non-empty incoming slug
+  inserts a duplicate canonical row and makes the next resume ambiguous, so the
+  regression covers a saved resume followed by a second admission.
+- No change to `applyResumeRepoConfig`, `LocalPreparer`, worktree or clone-URL
+  identity, public APIs, or UI.
 - No public docs change: this restores documented reuse behavior.
 
 ## Results
 
 The implementation derives a top-level branch identity only for worktree,
-checkout-branch, or base-branch launches. A local resume with no tracked branch
-keeps its branch-untracked slot and matches its canonical row by repository and
-placement. The regression reproduced the original `branch "main"` refusal
-before the change and passes after it. Focused resume/reuse/inventory suites,
-the full executor package, the backend build, and the specification checks
-pass.
+checkout-branch, or base-branch launches, for both admission and persistence. A
+local resume with no tracked branch keeps its branch-untracked slot, matches
+its canonical row by repository and placement, and saves an empty slot so the
+canonical store retains that row. The admission regression reproduced the
+original `branch "main"` refusal before the change. The persistence regression
+reproduced the duplicate-row fallback for the saved inventory and now passes,
+including a second admission check. Focused resume/reuse/inventory suites, the
+full executor package, the backend build, and the specification checks pass.

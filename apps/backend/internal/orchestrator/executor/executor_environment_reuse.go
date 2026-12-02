@@ -578,10 +578,7 @@ func topLevelLaunchRepoSpec(req *LaunchAgentRequest) (RepoSpec, bool) {
 		return RepoSpec{}, false
 	}
 	branchIdentity := req.BranchIdentitySlug
-	// A non-worktree launch with no checkout or base branch is branch-untracked:
-	// the repository default branch does not describe the materialized checkout,
-	// so it never supplies that launch's slot identity.
-	if branchIdentity == "" && (req.UseWorktree || req.CheckoutBranch != "" || req.BaseBranch != "") {
+	if branchIdentity == "" && topLevelBranchIdentityTracked(req) {
 		branchIdentity = topLevelBranchIdentitySlug(req)
 	}
 	return RepoSpec{
@@ -610,6 +607,14 @@ func topLevelLaunchRepoSpec(req *LaunchAgentRequest) (RepoSpec, bool) {
 		BranchIdentitySlug:         branchIdentity,
 		WorkspaceRelativePath:      req.WorkspaceRelativePath,
 	}, true
+}
+
+// topLevelBranchIdentityTracked reports whether the launch names a branch
+// identity. A non-worktree launch with no checkout or base branch keeps the
+// branch already on disk, so the repository default branch does not describe
+// its materialized checkout and never supplies its slot identity.
+func topLevelBranchIdentityTracked(req *LaunchAgentRequest) bool {
+	return req.UseWorktree || req.CheckoutBranch != "" || req.BaseBranch != ""
 }
 
 func topLevelBranchIdentitySlug(req *LaunchAgentRequest) string {

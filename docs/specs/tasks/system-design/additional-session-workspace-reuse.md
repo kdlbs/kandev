@@ -239,7 +239,9 @@ branch, or base branch is branch-untracked: LOCAL and local_pc preparation keep
 the branch already on disk. Its slot matches by repository and placement alone,
 and still requires exactly one eligible row. The repository default branch never
 supplies a slot identity, because it does not describe the materialized
-checkout. Worktree and clone-URL launches keep a derived branch identity.
+checkout. Persistence keeps the saved slot branch-untracked, so a later resume
+retains the same canonical row. Worktree and clone-URL launches keep a derived
+branch identity.
 
 Delivery: [Local resume branch-untracked identity](../../../plans/local-resume-untracked-branch-identity/plan.md).
 

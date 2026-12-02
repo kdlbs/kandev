@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -470,6 +471,76 @@ func TestPrepareResumeRepositorySettings_LocalExecutorResumeIgnoresDefaultBranch
 	}
 	if req.BaseBranch != "" {
 		t.Fatalf("req.BaseBranch = %q, want empty: the on-disk branch must be preserved", req.BaseBranch)
+	}
+}
+
+// TestLocalExecutorResumePersistsBranchUntrackedIdentity extends the admission
+// regression through persistence: a saved branch-untracked resume must retain
+// the canonical row instead of adding a default-branch row that makes the next
+// resume ambiguous.
+func TestLocalExecutorResumePersistsBranchUntrackedIdentity(t *testing.T) {
+	db, _ := remoteSelectionSQLiteTemplate.Open(t)
+	repo := tasksqlite.NewWithInitializedDB(db, db, nil)
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "workspace-1", Name: "Workspace"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := repo.CreateRepository(ctx, &models.Repository{
+		ID: "repo-1", WorkspaceID: "workspace-1", Name: "repo", LocalPath: "/tmp/repo", DefaultBranch: "main",
+	}); err != nil {
+		t.Fatalf("CreateRepository: %v", err)
+	}
+	if err := repo.CreateTask(ctx, &models.Task{ID: "task-1", WorkspaceID: "workspace-1", Title: "Task"}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
+		ID: "tr-1", TaskID: "task-1", RepositoryID: "repo-1", Position: 0,
+		BaseBranch: "main", CheckoutBranch: "docs/agents-md",
+	}); err != nil {
+		t.Fatalf("CreateTaskRepository: %v", err)
+	}
+	env := &models.TaskEnvironment{
+		ID: "env-1", TaskID: "task-1", ExecutorType: "local",
+		Status: models.TaskEnvironmentStatusReady, WorkspacePath: "/tmp/repo",
+		Repos: []*models.TaskEnvironmentRepo{{
+			ID: "canonical", RepositoryID: "repo-1", BranchSlug: "docs-agents-md", Position: 0,
+		}},
+	}
+	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	req := &LaunchAgentRequest{
+		TaskID: "task-1", SessionID: "sess-1", ExecutorType: "local",
+		RepositoryID: "repo-1", DefaultBranch: "main", WorkspaceReuseRequired: true,
+	}
+	if err := exec.validateReuseEnvironmentInventory(ctx, req, env); err != nil {
+		t.Fatalf("initial admission: %v", err)
+	}
+	inventory := environmentReposForLaunch(req, &LaunchAgentResponse{})
+	if len(inventory) != 1 || inventory[0].BranchSlug != "" {
+		t.Fatalf("saved inventory = %#v, want one branch-untracked row so the canonical row is retained", inventory)
+	}
+	persistedEnv, err := repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment: %v", err)
+	}
+	if err := repo.PersistTaskEnvironmentTransition(ctx, persistedEnv, inventory, false); err != nil {
+		t.Fatalf("PersistTaskEnvironmentTransition: %v", err)
+	}
+	rows, err := repo.ListTaskEnvironmentRepos(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("ListTaskEnvironmentRepos: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ID != "canonical" || rows[0].BranchSlug != "docs-agents-md" {
+		t.Fatalf("persisted rows = %#v, want the original canonical row retained", rows)
+	}
+	secondReq := &LaunchAgentRequest{
+		TaskID: "task-1", SessionID: "sess-2", ExecutorType: "local",
+		RepositoryID: "repo-1", DefaultBranch: "main", WorkspaceReuseRequired: true,
+	}
+	if err := exec.validateReuseEnvironmentInventory(ctx, secondReq, persistedEnv); err != nil {
+		t.Fatalf("second admission: %v", err)
 	}
 }
 
