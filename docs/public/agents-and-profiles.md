@@ -798,6 +798,8 @@ OpenCode Go and OpenCode Zen are separate accounts. For each account and billing
 tier (free, subscription, paid) the response shows the built-in defaults,
 learned values, your overrides and the effective limits. Built-in defaults carry
 their source: published, measured or approximate.
+Profiles whose agent has no known provider account are listed together under
+`profile`; they can carry their own limits but no provider reset or block.
 
 `PUT /api/v1/provider-limits/:provider` with `account_id` and `account_limits`
 replaces your overrides for that account, for example a daily request allowance
