@@ -164,6 +164,29 @@ test("reports an unreadable artifact list as an evidence probe failure", async (
   });
 });
 
+test("labels HTTP 429 and rate-limited HTTP 403 probe reads", async () => {
+  for (const [status, response] of [
+    ["HTTP 429", "Too Many Requests"],
+    ["HTTP 403", "API rate limit exceeded"],
+  ]) {
+    const fixture = makeProbeFixture({
+      readFailure: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from(`${status}: ${response}`),
+      }),
+    });
+    await assert.rejects(probe(fixture), (error) => {
+      assert.equal(
+        error.message,
+        `SDK evidence probe: artifact_download failed with ${status} (rate limited)`,
+      );
+      assert.equal(error.readName, "artifact_download");
+      assert.equal(error.readStatus, status);
+      assert.equal(error.readRateLimited, true);
+      return true;
+    });
+  }
+});
+
 test("attempt artifact names cannot overlap the probe namespace", () => {
   assert.ok(
     Object.values(artifactNames("0.6.0")).every(

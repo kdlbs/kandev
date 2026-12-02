@@ -187,8 +187,9 @@ Use these failure categories:
 | Accepted or uncertain upload awaiting visibility | Rerun the failed job to observe the same version |
 | Upload rejected | Repair the SDK publisher and backfill the same signed release |
 | Upload history unresolved | Verify the exact version and examine the recorded attempt before authorizing an upload |
-| Upload history unreadable after HTTP 4xx | Repair the helper or permission on `main`, then dispatch a backfill for the same tag; a rerun reuses the failed workflow revision. The backfill uploads only when retained evidence proves `never_started`; otherwise it resumes observation |
-| Upload history unreadable after HTTP 5xx, timeout, or transport failure | Wait for GitHub artifact storage to recover, then rerun the failed SDK job in the same workflow run so it observes the retained attempt |
+| Upload history unreadable after HTTP 429 or rate-limited 403 | Wait until GitHub's retry or reset time, then rerun the job to resolve history. If the read failed before npm started, use a same-tag backfill because the attempt can be retained as `never_started` |
+| Upload history unreadable after another HTTP 4xx | Fix the helper or permission on `main`, then dispatch a same-tag backfill. A rerun uses the failed workflow revision. Upload only when every retained attempt is `rejected` or `never_started`; a missing result with a skipped publish step proves `never_started`. Otherwise, observe |
+| Upload history unreadable after HTTP 5xx, timeout, or transport failure | Wait for GitHub artifact storage to recover, then rerun the job to resolve history. If the read failed before npm started, use a same-tag backfill because the attempt can be retained as `never_started` |
 | Registry read error | Restore readable public registry access, then retry the same release |
 | Identity or provenance conflict | Stop recovery and investigate the existing immutable evidence |
 | Consumer verification | Inspect the named consumer check and rerun verification after correction |

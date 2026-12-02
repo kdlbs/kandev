@@ -152,10 +152,16 @@ the package, HTTP status, and a fixed failure reason. It does not include
 response bodies or credentials.
 
 An evidence-read error names the failed GitHub read and its HTTP status,
-timeout, or transport failure. Treat HTTP 4xx as a helper or permission defect.
-Fix it on `main`, then dispatch a new Stable release. Treat HTTP 5xx, timeout,
-and transport failures as transient. Wait for GitHub artifact storage to
-recover, then rerun the failed Stable workflow.
+timeout, or transport failure.
+
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the failed Stable workflow. Read [GitHub's rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+- If a read returns another HTTP 4xx, fix the helper or permission on `main`.
+  Then dispatch a new Stable release. A rerun uses the old workflow revision.
+- If a read returns HTTP 5xx, timeout, or transport failure, wait for GitHub
+  artifact storage to recover. Then rerun the failed Stable workflow.
 
 For an HTTP authentication rejection, check that package's trusted publisher
 configuration and the protected workflow context. For an invalid HTTP 201
@@ -292,16 +298,23 @@ recorded rejection or proof that the upload never started.
   the trusted publisher if needed. Then dispatch a new Stable backfill with the
   same `backfill_tag`. The job requires a new run before it can authorize an
   upload.
-- If a failed GitHub read reports HTTP 4xx, treat the history as unreadable.
-  Fix the helper or its permission on `main`, then dispatch a Stable backfill
-  with the same `backfill_tag`. A rerun uses the failed workflow revision. The
-  backfill can authorize one upload only when the retained result proves
-  `never_started`, as it did for `v0.106.0`. Otherwise, the backfill resumes
-  observation of the accepted or uncertain attempt.
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the SDK job in the same workflow run when it resolves retained history.
+  If the summary says the failure happened before npm started, dispatch a new
+  Stable backfill with the same `backfill_tag` after the rate limit clears.
+- If a failed GitHub read reports another HTTP 4xx, treat the history as
+  unreadable. Fix the helper or its permission on `main`. Then dispatch a
+  Stable backfill with the same `backfill_tag`. A rerun uses the old workflow
+  revision. The backfill can upload only when every retained attempt is
+  `rejected` or `never_started`. A missing result artifact with a skipped
+  publish step also proves `never_started`. Otherwise, the backfill resumes
+  observation of accepted, uncertain, or already-public attempts.
 - If a failed GitHub read reports HTTP 5xx, timeout, or transport failure,
-  treat it as transient. Wait for GitHub artifact storage to recover, then
-  rerun the failed SDK job in the same workflow run so it observes the retained
-  attempt.
+  wait for GitHub artifact storage to recover. Then rerun the SDK job in the
+  same workflow run when it resolves retained history. If the summary says the
+  failure happened before npm started, dispatch a new same-tag Stable backfill.
 - If the history is missing, expired, or conflicting, do not publish. Keep the
   attempt artifacts and producer runs. Reconcile the exact public version and
   signed receipt before you authorize another upload.

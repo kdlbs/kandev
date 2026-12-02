@@ -52,11 +52,14 @@ function asProbeReadError(error) {
   if (error?.reason !== "unreadable") return error;
   const readName = error.readName ?? "github_read";
   const readStatus = error.readStatus ?? "transport";
+  const readRateLimited =
+    error.readRateLimited === true || readStatus === "HTTP 429";
   const failure = new Error(
-    `SDK evidence probe: ${readName} failed with ${readStatus}`,
+    `SDK evidence probe: ${readName} failed with ${readStatus}${readRateLimited ? " (rate limited)" : ""}`,
   );
   failure.readName = readName;
   failure.readStatus = readStatus;
+  failure.readRateLimited = readRateLimited;
   return failure;
 }
 

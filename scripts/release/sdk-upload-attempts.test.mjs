@@ -348,8 +348,25 @@ test("an unreadable artifact download names the read and status without stderr c
     {
       label: "HTTP 403",
       status: "HTTP 403",
+      readRateLimited: false,
       error: Object.assign(new Error("request rejected"), {
         stderr: Buffer.from("HTTP 403: Forbidden"),
+      }),
+    },
+    {
+      label: "HTTP 403 rate limit",
+      status: "HTTP 403",
+      readRateLimited: true,
+      error: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from("HTTP 403: API rate limit exceeded"),
+      }),
+    },
+    {
+      label: "HTTP 429",
+      status: "HTTP 429",
+      readRateLimited: true,
+      error: Object.assign(new Error("request rejected"), {
+        stderr: Buffer.from("HTTP 429: Too Many Requests"),
       }),
     },
     {
@@ -372,7 +389,12 @@ test("an unreadable artifact download names the read and status without stderr c
     },
   ];
 
-  for (const { label, status, error: readError } of cases) {
+  for (const {
+    label,
+    status,
+    readRateLimited = false,
+    error: readError,
+  } of cases) {
     const fixture = makeFixture();
     const directory = await fixture.directory;
     try {
@@ -401,6 +423,7 @@ test("an unreadable artifact download names the read and status without stderr c
           assert.equal(failure.reason, "unreadable", label);
           assert.equal(failure.readName, "artifact_download", label);
           assert.equal(failure.readStatus, status, label);
+          assert.equal(failure.readRateLimited, readRateLimited, label);
           assert.match(failure.message, /artifact_download/, label);
           assert.match(failure.message, new RegExp(status), label);
           assert.equal(failure.message.includes("sensitive-token"), false);

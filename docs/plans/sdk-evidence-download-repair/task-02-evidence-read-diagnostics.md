@@ -32,12 +32,13 @@ Distinguish an unreadable history from missing or conflicting evidence and give 
   It keeps code `SDK_UPLOAD_HISTORY_UNRESOLVED` and category `upload_history`, and adds `reason: "unreadable"`.
   Message: `SDK upload history for <version> is unreadable: <read> failed with <status>`.
 - Optionally append a sanitized stderr summary through `sanitizeOutput`, capped at 512 bytes.
-- Unreadable errors expose `readName` and `readStatus`.
-- `sdk-diagnostics.mjs` recommends a helper or permission fix plus a backfill for HTTP 4xx. For HTTP 5xx, timeout, and transport failures, it recommends rerunning the failed SDK job in the same workflow run.
+- Unreadable errors expose `readName`, `readStatus`, and a rate-limit signal without retaining response bodies.
+- `sdk-diagnostics.mjs` treats HTTP 429 and HTTP 403 with a rate-limit signal as transient. It treats other HTTP 4xx responses as helper or permission defects.
+- Transient reads during history resolution recommend a same-run job rerun. A transient read while verifying the retained intent before npm starts can retain `never_started` and requires a same-tag backfill.
 
 ## Out of scope
 
-- Automatic retries inside `gh()`. An HTTP 4xx indicates a helper or permission defect; HTTP 5xx, timeout, and transport failures are transient run failures.
+- Automatic retries inside `gh()`.
 - Changes to authorization outcomes or trust checks.
 
 ## Acceptance
@@ -53,7 +54,8 @@ Start with `an unreadable artifact download names the read and HTTP status`, usi
 Observe the current generic `could not be downloaded` message before the change.
 Add one table test over 415, 403, timeout, and transport stderr fixtures.
 Include a stderr fixture with a bearer token and a signed blob URL; assert neither appears.
-Add diagnostics cases that HTTP 4xx shows the helper recovery action and HTTP 5xx and timeout show rerun guidance.
+Add diagnostics cases for HTTP 415, HTTP 429, rate-limited and ordinary HTTP 403, HTTP 5xx, timeout, and transport recovery.
+Exercise a pre-upload read failure and make sure its summary requires a same-tag backfill.
 
 ## Verification
 
@@ -66,7 +68,7 @@ git diff --check
 
 ## Results
 
-Passed on 2026-12-02 with Node 24.19.0: 98 tests passed across the targeted SDK upload, diagnostics, probe, and publisher suite. `git diff --check` passed.
+Passed on 2026-12-02: 103 tests passed across the targeted SDK upload, diagnostics, probe, and publisher suite. The 87-test full SDK suite also passed with Node 24.19.0 and npm 11.21.0. `git diff --check` passed.
 
 ## Files likely touched
 

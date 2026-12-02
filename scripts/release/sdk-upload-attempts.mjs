@@ -42,16 +42,23 @@ function unreadableError(version, readName, status) {
   error.reason = "unreadable";
   error.readName = readName;
   error.readStatus = status;
+  error.readRateLimited = false;
   return error;
 }
 
 function asUnreadableError(version, error, readName = "github_read") {
-  return unreadableError(
+  const failure = unreadableError(
     version,
     error?.readName ?? readName,
     error?.readStatus ?? "transport",
   );
+  failure.readRateLimited =
+    error?.readRateLimited === true || error?.readStatus === "HTTP 429";
+  return failure;
 }
+
+const RATE_LIMIT_SIGNAL =
+  /\b(?:API rate limit exceeded|rate limit exceeded|primary rate limit|secondary rate limit|abuse detection)\b/i;
 
 function publishJobName(hostTag) {
   return `Publish and verify public plugin SDK for ${hostTag}`;
@@ -204,6 +211,9 @@ export class SDKUploadAttempts {
         : timedOut
           ? "timeout"
           : "transport";
+      failure.readRateLimited =
+        httpStatus === "429" ||
+        (httpStatus === "403" && RATE_LIMIT_SIGNAL.test(stderr));
       throw failure;
     }
   }

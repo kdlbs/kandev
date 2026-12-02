@@ -27,10 +27,11 @@ Describe the new early evidence gate.
 ## In scope
 
 - `docs/public/release-process.md`, section "Recover an SDK upload":
-  add the unreadable-history case. An HTTP 4xx points to a helper or permission defect.
-  Fix it on `main`, then dispatch a backfill with the same `backfill_tag`. A rerun reuses the failed workflow revision.
-  The backfill can upload only when the retained result proves `never_started`, as it did for `v0.106.0`; otherwise, it resumes observation.
-  HTTP 5xx, timeout, and transport failures are transient; rerun the failed SDK job in the same workflow run after GitHub artifact storage recovers.
+  document separate actions for permanent HTTP 4xx, rate limits, and transient read failures.
+  A permanent 4xx requires a helper or permission fix on `main` and a same-tag backfill.
+  A rate limit requires a wait before retry. A transient read during retained-history resolution uses a same-run retry.
+  A transient read while verifying the retained intent can retain `never_started` and requires a same-tag backfill.
+  Document that rejected attempts and skipped publish-step evidence can also authorize a later backfill.
 - Same guide, early npm authentication section: describe `sdk-evidence-preflight`, its modes, and the retry action after a GitHub storage outage.
 - `.agents/skills/release/SKILL.md`: one rule beside the backfill invariant with the same recovery path.
 
@@ -41,8 +42,9 @@ Describe the new early evidence gate.
 ## Acceptance
 
 1. The guide distinguishes unreadable history from missing or conflicting history.
-2. The guide and skill both say HTTP 4xx helper defects need a fix on `main` plus a backfill, not a rerun, while transient read failures need a same-run retry.
+2. The guide and skill distinguish rate-limited HTTP 429 and confirmed 403 responses from permanent 4xx defects.
 3. The guide lists the evidence gate's modes and failure action.
+4. The guide and skill state that a backfill may upload only after rejected or never-started evidence, including a skipped publish step with no result artifact.
 
 ## TDD cases
 

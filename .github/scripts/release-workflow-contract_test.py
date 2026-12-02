@@ -2510,7 +2510,14 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         self.assertIn("outputs.artifact-id", probe)
         self.assertIn("outputs.artifact-digest", probe)
         self.assertIn("GH_TOKEN: ${{ github.token }}", probe)
-        self.assertIn("node scripts/release/sdk-evidence-probe.mjs", probe)
+        probe_command = " ".join(probe.replace("\\\n", " ").split())
+        self.assertIn(
+            "node scripts/release/sdk-evidence-probe.mjs "
+            '--artifact-id "$SDK_EVIDENCE_ARTIFACT_ID" '
+            '--artifact-digest "$SDK_EVIDENCE_ARTIFACT_DIGEST" '
+            '--name "$SDK_EVIDENCE_ARTIFACT_NAME"',
+            probe_command,
+        )
         for forbidden in (
             "secrets.",
             "contents: write",

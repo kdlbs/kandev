@@ -23,7 +23,7 @@ system_design:
 ## Summary
 
 Run the SDK publisher's artifact list and download path against a fresh probe artifact before `prepare`.
-A broken path then fails in under a minute, before any tag or publication.
+A broken path then fails before any tag or publication.
 
 ## In scope
 
@@ -43,6 +43,7 @@ A broken path then fails in under a minute, before any tag or publication.
 - Change `prepare` to `needs: [npm-auth-preflight, sdk-evidence-preflight]`.
   Apply the existing success-or-permitted-skip clause to each job.
 - Extend `.github/scripts/release-workflow-contract_test.py`.
+- Add the probe, SDK attempt, diagnostics, and publisher tests to the root `test-scripts` target.
 
 ## Out of scope
 
@@ -57,6 +58,7 @@ A broken path then fails in under a minute, before any tag or publication.
 3. Dry run, desktop validation, backfill, and Nightly skip the probe and still reach their existing paths.
 4. The probe job has no write permission beyond the artifact upload, no environment, and no secrets.
 5. History resolution never reads a probe artifact.
+6. The root `test-scripts` target runs the probe, attempt, diagnostics, and publisher test files.
 
 ## TDD cases
 
@@ -80,6 +82,10 @@ git diff --check
 
 Check that the `backend-tests.yml` path filter `scripts/release/sdk-*` covers the new script and test.
 Run actionlint if available on `.github/workflows/release.yml`.
+
+## Results
+
+Passed on 2026-12-02: the 87-test SDK suite, the 89-test workflow contract suite, the 9-test action-pinning suite, and the 103-test targeted upload, diagnostics, probe, and publisher suite. The root `test-scripts` target also passed with Rust 1.90 after building the desktop Vite preview assets.
 
 ## Files likely touched
 

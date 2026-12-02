@@ -46,7 +46,8 @@ The late discovery motivates `REQ-RELEASE-NPM-PUBLICATION-005`.
 - Make the test `gh` fake reject `Accept: application/octet-stream` on artifact archive endpoints.
 - Report the GitHub read name and HTTP status for evidence read failures.
 - Classify GitHub read failures without including response bodies, credentials, or signed URLs.
-- Give unreadable history status-specific recovery actions: fix and backfill after HTTP 4xx, rerun the same job after transient HTTP 5xx, timeout, or transport failures.
+- Give unreadable history status-specific recovery actions: repair permanent HTTP 4xx defects, wait and retry rate limits, and retry transient HTTP 5xx, timeout, or transport failures.
+- Direct a transient read during retained-intent verification to a same-tag backfill because the run can retain `never_started`; use a same-run retry for retained-history resolution.
 - Add the `sdk-evidence-preflight` job and `scripts/release/sdk-evidence-probe.mjs`.
 - Share one archive download method between history resolution and the probe.
 - Update public release instructions and the release skill.
@@ -104,9 +105,9 @@ Mirror the recovery rule in `.agents/skills/release/SKILL.md`.
 | Criteria         | Evidence                                                                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `004.1`, `004.3` | Header-strict fake: retained-intent verification and history resolution download archives without the rejected header.                                              |
-| `002.6`          | A 415 fake stderr yields `artifact_download` and `HTTP 415`; bodies, tokens, and redirect URLs stay out of the message. Timeout and transport cases are classified. |
+| `002.6`          | 415, rate-limited 403/429, ordinary 403, 5xx, timeout, and transport cases retain the read status and get stage-specific guidance; bodies, tokens, and redirect URLs stay out of the message. |
 | `005.1`, `005.4` | Probe tests cover success, ID/digest/size mismatch, extra entries, HTTP 415, and identity mismatch; probe names do not match attempt names.                         |
-| `005.2`, `005.3` | Workflow contract: probe permissions, mode conditions, `prepare` dependency, and blocked preparation on probe failure.                                              |
+| `005.2`, `005.3` | Workflow contract: probe permissions, mode conditions, uploaded artifact ID/digest/name arguments, `prepare` dependency, and blocked preparation on probe failure. |
 
 All numbers refer to `AC-RELEASE-NPM-PUBLICATION-<number>`.
 
@@ -154,9 +155,21 @@ Implementation validation passed on 2026-12-02:
 
 Follow-up review corrections passed on 2026-12-02 after fast-forwarding to current `origin/main`:
 
-- HTTP 4xx read failures now direct maintainers to repair and backfill; HTTP 5xx, timeout, and transport failures direct them to rerun the same SDK job.
-- Probe read errors identify the evidence probe, and the backfill guidance allows a new upload only when the retained result proves `never_started`.
+- HTTP 415 and other permanent 4xx reads direct maintainers to repair and backfill. Rate-limited 429 and confirmed 403 reads direct them to wait and retry.
+- A transient read during retained-intent verification directs maintainers to a same-tag backfill. A transient read during history resolution directs them to rerun the failed SDK job.
+- Backfill guidance includes `rejected` and `never_started` attempts, plus a missing result artifact with a skipped publish step. Probe read errors identify the evidence probe.
 - SDK (83 tests), workflow contract (89 tests), action-pinning (9 tests), public documentation (63 tests and 56 pages), specification (476 decisions and 2181 specifications), Prettier, and diff checks all passed after the corrections.
+
+PR review fixup results on 2026-12-02:
+
+- The diagnostics expose rate-limit classification only for HTTP 429 or HTTP 403 with a confirmed rate-limit message. Other HTTP 403 responses retain permanent helper or permission guidance.
+- The upload runner marks unreadable retained-intent checks before npm starts. Diagnostics then require a same-tag backfill because the attempt can be retained as `never_started`.
+- The workflow contract test checks the probe's uploaded artifact ID, digest, and name arguments. The root `test-scripts` target runs the probe, attempt, diagnostics, and publisher tests.
+- `RUSTUP_TOOLCHAIN=1.90.0 make test-scripts` passed after `pnpm --filter @kandev/desktop build:vite` created the desktop preview assets required by that target.
+- `node --test scripts/release/sdk-*.test.mjs` passed with Node 24.19.0 and npm 11.21.0: 87 tests.
+- The targeted upload, diagnostics, probe, and publisher suite passed: 103 tests. The release workflow contract passed: 89 tests. Action pinning passed: 9 tests.
+- Public documentation tests passed: 63. Public docs validation passed: 56 pages. Specification validation passed: 476 decisions and 2181 specifications. Specification lint passed.
+- Prettier checks for the changed JavaScript files and `git diff --check` passed.
 
 ## Risks and recovery
 
