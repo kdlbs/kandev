@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
@@ -180,5 +181,65 @@ func TestCancelledResumeRestoresExactReservation(t *testing.T) {
 	again, ok := queue.ReserveQueued(ctx, "session-1")
 	if !ok || again.ID != source.ID {
 		t.Fatalf("re-reserve after a cancelled resume = %#v, ok=%t; the entry is still claimed", again, ok)
+	}
+}
+
+func TestCancelAgentPausesAutoRunBeforeUnacceptedDispatchIsRestored(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateRunning)
+	queue := newAuthoritativeMemoryQueue(repo, testLogger())
+	svc.messageQueue = queue
+
+	identity, err := queue.ResolveSessionIdentity(ctx, "task-1", "session-1")
+	if err != nil {
+		t.Fatalf("resolve queue identity: %v", err)
+	}
+	queued, err := queue.QueueMessageWithMetadataForSession(
+		ctx, identity, "follow-up", "", "", false, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("queue prompt: %v", err)
+	}
+	reserved, ok := queue.ReserveQueued(ctx, "session-1")
+	if !ok || reserved.ID != queued.ID {
+		t.Fatalf("reserved = %#v, ok=%t; want the queued entry", reserved, ok)
+	}
+	guard, release := svc.acquireCancelInFlightGuard("session-1")
+	guard.Lock()
+	reservation := svc.markQueuedDispatchInFlightWithIdentityLocked(ctx, identity, reserved.ID, reserved)
+	guard.Unlock()
+	release()
+
+	allowRestore := make(chan struct{})
+	workerReady := make(chan struct{})
+	workerDone := make(chan struct{})
+	go func() {
+		close(workerReady)
+		<-allowRestore
+		svc.finishQueuedMessageExecution(
+			ctx, "session-1", "session-1", reserved, reservation, false, false, false, errCancelledResumeDispatch,
+		)
+		close(workerDone)
+	}()
+	<-workerReady
+	if err := svc.CancelAgent(ctx, "session-1"); err != nil {
+		t.Fatalf("cancel agent: %v", err)
+	}
+	beforeRestore := queue.GetStatus(ctx, "session-1")
+	if beforeRestore.Count != 0 || beforeRestore.AutoRun {
+		t.Fatalf("queue state after cancel and before restore = %#v, want empty with Auto-run OFF", beforeRestore)
+	}
+
+	close(allowRestore)
+	select {
+	case <-workerDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not restore its cancelled queued message")
+	}
+	assertCancelledResumeRestored(t, ctx, queue, "session-1", queued.ID)
+	if status := queue.GetStatus(ctx, "session-1"); status.AutoRun {
+		t.Fatal("restoring a pre-delivery claim re-enabled Auto-run after explicit cancel")
 	}
 }

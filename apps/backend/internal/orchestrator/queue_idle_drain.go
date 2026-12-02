@@ -70,8 +70,8 @@ func (b *idleQueueDrainBackoff) attempted(sessionID string, now time.Time) {
 // will deliver. Queue drains run on turn end, boot, enqueue and explicit
 // requests; a dispatch that timed out and was returned to the queue, or a row
 // left on a session that went idle, otherwise waits until the next such event.
-// It reuses DrainQueuedMessageIfAutoRun, so the Auto-run policy,
-// promptability, recovery-block and in-flight guards all still apply.
+// It uses the same atomic Auto-run reservation as DrainQueuedMessageIfAutoRun,
+// and keeps the promptability, recovery-block and in-flight guards.
 func (s *Service) drainIdleQueues(ctx context.Context) {
 	if s.messageQueue == nil {
 		return
@@ -117,6 +117,39 @@ func (s *Service) tryDrainQueuedMessageIfAutoRun(ctx context.Context, sessionID 
 		return false, true, nil
 	}
 	defer lock.Unlock()
-	dispatched, err = s.drainQueuedMessageIfAutoRunLocked(ctx, sessionID)
+	executionID, ready := s.readyQueueDispatchExecution(ctx, sessionID)
+	if !ready {
+		return false, false, nil
+	}
+	dispatched, err = s.drainQueuedMessageIfAutoRunLockedWithRequiredExecution(ctx, sessionID, executionID)
 	return dispatched, false, err
+}
+
+func (s *Service) readyQueueDispatchExecution(ctx context.Context, sessionID string) (string, bool) {
+	if s.executor == nil || s.agentManager == nil {
+		return "", false
+	}
+	execution, ok := s.executor.GetExecutionBySession(sessionID)
+	if !ok || execution == nil || execution.AgentExecutionID == "" {
+		return "", false
+	}
+	liveExecutionID, err := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
+	if err != nil || liveExecutionID == "" || liveExecutionID != execution.AgentExecutionID {
+		return "", false
+	}
+	if !s.agentManager.IsAgentReadyForPrompt(ctx, sessionID) {
+		return "", false
+	}
+	return liveExecutionID, true
+}
+
+func (s *Service) validateRequiredQueueDispatchExecution(ctx context.Context, sessionID, expectedExecutionID string) error {
+	if expectedExecutionID == "" {
+		return nil
+	}
+	liveExecutionID, ready := s.readyQueueDispatchExecution(ctx, sessionID)
+	if !ready || liveExecutionID != expectedExecutionID {
+		return ErrResumeAttemptCancelled
+	}
+	return nil
 }

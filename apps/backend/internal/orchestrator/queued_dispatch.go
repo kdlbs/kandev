@@ -102,11 +102,13 @@ const (
 )
 
 type queuedDispatchReservation struct {
-	sessionID string
-	entryID   string
-	identity  messagequeue.QueueSessionIdentity
-	source    *messagequeue.QueuedMessage
-	phase     atomic.Uint32
+	sessionID           string
+	entryID             string
+	identity            messagequeue.QueueSessionIdentity
+	source              *messagequeue.QueuedMessage
+	requiredExecutionID string
+	phase               atomic.Uint32
+	providerAccepted    atomic.Bool
 	// Recovery and deferred drains remain owned by the generation that took the row.
 	recoveryOwner *reservedPromptCallbackOwner
 	// successorTurn is the replacement turn this dispatch opened. A late
@@ -235,6 +237,24 @@ func (s *Service) acceptedQueuedDispatchForSession(sessionID string) *queuedDisp
 	}
 	reservation, _ := value.(*queuedDispatchReservation)
 	return reservation
+}
+
+func (s *Service) hasUnacceptedQueuedDispatch(sessionID string) bool {
+	for _, reservation := range []*queuedDispatchReservation{
+		s.pendingQueuedDispatch(sessionID),
+		s.acceptedQueuedDispatchForSession(sessionID),
+	} {
+		if reservation != nil && !reservation.providerAccepted.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+func (reservation *queuedDispatchReservation) markProviderAccepted() {
+	if reservation != nil {
+		reservation.providerAccepted.Store(true)
+	}
 }
 
 // claimQueuedDispatchForExecution moves a pending reservation to the accepted

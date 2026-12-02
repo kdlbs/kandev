@@ -1640,7 +1640,17 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 	if state.dispatchErr = s.validateQueuedPassthroughDelivery(ctx, identity); state.dispatchErr != nil {
 		return
 	}
+	if reservation != nil && reservation.requiredExecutionID != "" {
+		if state.dispatchErr = s.validateRequiredQueueDispatchExecution(
+			ctx, identity.SessionID, reservation.requiredExecutionID,
+		); state.dispatchErr != nil {
+			return
+		}
+	}
 	s.deliverQueuedPassthroughPrompt(ctx, identity, queuedMsg, &state)
+	if state.dispatchErr == nil {
+		reservation.markProviderAccepted()
+	}
 }
 
 type queuedPassthroughExecutionState struct {
@@ -1679,7 +1689,9 @@ func (s *Service) finishQueuedPassthroughExecution(
 		state.userMessageRecorded, state.deliveryAttempted, state.dispatchErr,
 	)
 	s.clearQueuedDispatchInFlightIfCurrent(identity.SessionID, reservation)
-	s.drainQueuedDispatchIfPending(ctx, identity.SessionID)
+	if reservation == nil || reservation.requiredExecutionID == "" {
+		s.drainQueuedDispatchIfPending(ctx, identity.SessionID)
+	}
 	s.finishPassthroughRunningIfCurrent(ctx, identity, state.finishRunning)
 	if s.onQueuedMessageExecutionComplete != nil {
 		s.onQueuedMessageExecutionComplete()
@@ -1801,10 +1813,10 @@ func (s *Service) executeQueuedMessageWithReservation(
 ) {
 	promptCtx := context.Background() // Use a fresh context for async execution
 	reservedSessionID := queuedMsg.SessionID
-	allowFollowupDrain := true
 	if reservation == nil {
 		reservation = s.queuedDispatchReservationForEntry(reservedSessionID, queuedMsg.ID)
 	}
+	allowFollowupDrain := reservation == nil || reservation.requiredExecutionID == ""
 	promptCtx = s.queuedRecoveryContext(promptCtx, reservation)
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
@@ -1839,6 +1851,17 @@ func (s *Service) executeQueuedMessageWithReservation(
 				promptCtx,
 				queuedMsg,
 				reservation.identity,
+			)
+			return
+		}
+	}
+	if reservation != nil && reservation.requiredExecutionID != "" {
+		if err := s.validateRequiredQueueDispatchExecution(
+			promptCtx, reservedSessionID, reservation.requiredExecutionID,
+		); err != nil {
+			s.finishQueuedMessageExecution(
+				promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
+				lifecyclePrompt, false, false, err,
 			)
 			return
 		}
@@ -1965,15 +1988,21 @@ func (s *Service) executeQueuedMessageWithReservation(
 		)
 	}
 	deliveryProtocol, deliverySubmissionID, deliveryPayloadHash := queuedMsg.DeliverySubmission()
+	requiredLiveExecutionID := ""
+	if reservation != nil {
+		requiredLiveExecutionID = reservation.requiredExecutionID
+	}
 	options := promptTaskOptions{
-		claimEntryID:         claimEntryID,
-		lifecyclePrompt:      lifecyclePrompt,
-		afterClaim:           afterClaim,
-		afterDispatch:        afterDispatch,
-		beforeDispatch:       beforeDispatch,
-		disableDispatchRetry: queuedMsg.IsDurablePlanComment() || managedInput,
-		configModeOverride:   workflowQueuedConfigModeOverride(queuedMsg),
+		claimEntryID:            claimEntryID,
+		lifecyclePrompt:         lifecyclePrompt,
+		requiredLiveExecutionID: requiredLiveExecutionID,
+		afterClaim:              afterClaim,
+		afterDispatch:           afterDispatch,
+		beforeDispatch:          beforeDispatch,
+		disableDispatchRetry:    queuedMsg.IsDurablePlanComment() || managedInput,
+		configModeOverride:      workflowQueuedConfigModeOverride(queuedMsg),
 		onAccepted: func(turnID string) {
+			reservation.markProviderAccepted()
 			s.bindQueuedCIAutoFixAttempt(promptCtx, queuedMsg, turnID)
 			if !managedInput {
 				return
