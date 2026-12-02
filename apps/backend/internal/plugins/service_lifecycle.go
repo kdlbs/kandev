@@ -18,6 +18,9 @@ func (s *Service) Enable(id string) error {
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
 	dispatchLock := s.dispatchLocks.lockFor(id)
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
@@ -56,6 +59,9 @@ func (s *Service) DisableWithResult(id string) (DisableResult, error) {
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
 	rec, err := s.Get(id)
 	if err != nil {
 		return result, err
@@ -141,7 +147,7 @@ func (s *Service) activate(rec *store.Record) error {
 	if s.runtime != nil && !s.runtime.Running(rec.ID) {
 		ctx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 		defer cancel()
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
 				s.log.Warn("plugins: could not persist activation failure",
 					zap.String("plugin_id", rec.ID), zap.Error(setErr))
@@ -177,6 +183,14 @@ func (s *Service) ensureOwnershipAvailable(candidate *manifest.Manifest) error {
 	for _, provider := range candidate.RepositoryProviders {
 		if owner, found := s.registry.activeRepositoryProviderOwner(provider, candidate.ID); found {
 			return fmt.Errorf("plugins: repository provider %q is already owned by active plugin %q", provider, owner)
+		}
+	}
+	for _, provider := range candidate.SourceIssueProviders {
+		if manifest.IsReservedSourceIssueProvider(provider) {
+			return fmt.Errorf("plugins: source issue provider %q is reserved for the native integration", provider)
+		}
+		if owner, found := s.registry.activeSourceIssueProviderOwner(provider, candidate.ID); found {
+			return fmt.Errorf("plugins: source issue provider %q is already owned by active plugin %q", provider, owner)
 		}
 	}
 	for _, source := range candidate.ReferenceSources {
@@ -233,23 +247,50 @@ func (s *Service) setStatus(id string, status Status) error {
 // reports (for example, a failed retry while the record is already in error);
 // public SetStatus keeps same-state transitions invalid.
 func (s *Service) setStatusAndDiagnostic(id string, status Status, failure error, allowSame bool) error {
+	grants := s.filePreviewGrantStore()
+	committed := false
+	defer func() {
+		if committed {
+			s.publishSidebarGroupingCatalog(id)
+		}
+	}()
+	completion := s.statusCompletionLocks.lockFor(id)
+	completion.Lock()
+	defer completion.Unlock()
+	updated, err := s.persistStatusAndDiagnostic(id, status, failure, allowSame)
+	if err != nil {
+		return err
+	}
+	committed = true
+	if status != StatusActive {
+		grants.revokeInstallation(updated.InstallationID)
+		s.closeProviderAdmission(id)
+		if err := s.cancelAutomationDeliveries(id); err != nil {
+			return err
+		}
+		s.revokeGitCredentialProviderLeases(updated.RepositoryProviders)
+	} else {
+		s.openProviderAdmission(id)
+	}
+	return nil
+}
+
+func (s *Service) persistStatusAndDiagnostic(id string, status Status, failure error, allowSame bool) (*store.Record, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.recordPersistMu.Lock()
 	defer s.recordPersistMu.Unlock()
 
 	rec, ok := s.registry.Get(id)
 	if !ok {
-		s.mu.Unlock()
-		return store.ErrNotFound
+		return nil, store.ErrNotFound
 	}
 	if rec.Status == status {
 		if !allowSame {
-			s.mu.Unlock()
-			return &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
+			return nil, &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
 		}
 	} else if !canTransition(rec.Status, status) {
-		s.mu.Unlock()
-		return &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
+		return nil, &ErrInvalidTransition{ID: id, From: rec.Status, To: status}
 	}
 
 	lastError := rec.LastError
@@ -264,28 +305,15 @@ func (s *Service) setStatusAndDiagnostic(id string, status Status, failure error
 		lastErrorAt = &now
 	}
 
-	updated, ok := s.registry.SetRuntimeState(id, status, lastError, lastErrorAt)
-	if !ok {
-		s.mu.Unlock()
-		return store.ErrNotFound
+	rec.Status = status
+	rec.LastError = lastError
+	rec.LastErrorAt = lastErrorAt
+	if err := s.store.Save(rec); err != nil {
+		return nil, err
 	}
-	if err := s.store.Save(updated); err != nil {
-		// Roll back the in-memory change so registry and disk stay in sync.
-		s.registry.Add(rec)
-		s.mu.Unlock()
-		return err
-	}
-	s.mu.Unlock()
-	if status != StatusActive {
-		s.closeProviderAdmission(id)
-		if err := s.cancelAutomationDeliveries(id); err != nil {
-			return err
-		}
-		s.revokeGitCredentialProviderLeases(updated.RepositoryProviders)
-	} else {
-		s.openProviderAdmission(id)
-	}
-	return nil
+	s.registry.Add(rec)
+	s.advanceSidebarGroupingCatalogLocked(id)
+	return rec, nil
 }
 
 // handleStatusChange is the runtime.Manager OnStatusChange callback (see
@@ -375,7 +403,7 @@ func (s *Service) StartActivePlugins(ctx context.Context) {
 			}
 			continue
 		}
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			s.log.Warn("plugins: failed to spawn active plugin at boot",
 				zap.String("plugin_id", rec.ID), zap.Error(err))
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {

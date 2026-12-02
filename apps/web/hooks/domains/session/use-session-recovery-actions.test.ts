@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => ({
   getWorkspaceRecoveryStatus: vi.fn(),
   setWorkspaceRecoveryProjection: vi.fn(),
   managedCloneRelocationRecoveryDetails: vi.fn().mockReturnValue(null),
+  guidanceOwner: {},
   appState: null as unknown as RecoveryEligibilityState,
 }));
 
@@ -79,6 +80,8 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
+  useAppStoreApi: () => mocks.guidanceOwner,
+  useOptionalAppStoreApi: () => mocks.guidanceOwner,
   useAppStore: (selector: (state: never) => unknown) => selector(mocks.appState as never),
 }));
 
@@ -90,8 +93,15 @@ const PROVIDER_UNAVAILABLE = "provider unavailable";
 const MANAGED_CLONE_RECOVERY_STAMP = "managed-stamp-2";
 const MANAGED_CLONE_RELOCATION_ERROR = "workspace needs relocation";
 
+function renderRecoveryActions(options?: Partial<Parameters<typeof useSessionRecoveryActions>[0]>) {
+  return renderHook(() =>
+    useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID, ...options }),
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.guidanceOwner = {};
   mocks.appState = emptyRecoveryEligibilityState();
 });
 
@@ -220,9 +230,7 @@ describe("useSessionRecoveryActions", () => {
         finishRequest = resolve;
       }),
     );
-    const { result, rerender } = renderHook(() =>
-      useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
-    );
+    const { result, rerender } = renderRecoveryActions();
     let pending!: Promise<boolean>;
     await act(async () => {
       pending = result.current.handleRecover("retry_connection");
@@ -270,9 +278,7 @@ describe("useSessionRecoveryActions", () => {
       reason: "missing_canonical_submission",
       recovery_revision: 0,
     });
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID, onDeliveryReconciled }),
-    );
+    const { result } = renderRecoveryActions({ onDeliveryReconciled });
 
     await act(async () => {
       await result.current.handleRecover("retry_connection");
@@ -286,9 +292,7 @@ describe("useSessionRecoveryActions", () => {
 
   it("clears busy and error state after a successful recovery", async () => {
     mocks.requestSessionRecover.mockResolvedValueOnce(undefined);
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
-    );
+    const { result } = renderRecoveryActions();
 
     let success: boolean | undefined;
     await act(async () => {
@@ -310,13 +314,9 @@ describe("useSessionRecoveryActions", () => {
     "binds %s to the displayed failure stamp",
     async (action) => {
       mocks.requestSessionRecover.mockResolvedValueOnce(undefined);
-      const { result } = renderHook(() =>
-        useSessionRecoveryActions({
-          taskId: TASK_ID,
-          sessionId: SESSION_ID,
-          errorStamp: "bootstrap-attempt-1",
-        }),
-      );
+      const { result } = renderRecoveryActions({
+        errorStamp: "bootstrap-attempt-1",
+      });
       await act(async () => {
         await result.current.handleRecover(action);
       });
@@ -334,9 +334,7 @@ describe("useSessionRecoveryActions", () => {
     mocks.requestSessionRecover
       .mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE))
       .mockResolvedValueOnce(undefined);
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
-    );
+    const { result } = renderRecoveryActions();
 
     await act(async () => {
       await result.current.handleRecover("resume");
@@ -367,14 +365,29 @@ describe("useSessionRecoveryActions", () => {
     expect(result.current.busyAction).toBeNull();
   });
 
+  it.each(["fresh_start", "runtime_retry"] as const)(
+    "records %s failure as a fresh-start operation",
+    async (action) => {
+      mocks.requestSessionRecover.mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE));
+      const { result } = renderRecoveryActions();
+
+      await act(async () => {
+        await result.current.handleRecover(action);
+      });
+
+      expect(result.current.manualRecoveryFailure).toMatchObject({
+        operation: "fresh_start",
+        sessionId: SESSION_ID,
+      });
+    },
+  );
+
   it("keeps restore failure state safe across repeated retries", async () => {
     const rawError = `backend secret ${"x".repeat(600)}`;
     mocks.restoreSessionWorkspace
       .mockRejectedValueOnce(new Error(rawError))
       .mockRejectedValueOnce(new Error(rawError));
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
-    );
+    const { result } = renderRecoveryActions();
 
     await act(async () => {
       await result.current.handleRestore();
@@ -455,13 +468,9 @@ describe("useSessionRecoveryActions", () => {
       error_stamp: MANAGED_CLONE_RECOVERY_STAMP,
       recovery_action: "relocate_and_resume",
     });
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({
-        taskId: TASK_ID,
-        sessionId: SESSION_ID,
-        errorStamp: LEGACY_ERROR_STAMP,
-      }),
-    );
+    const { result } = renderRecoveryActions({
+      errorStamp: LEGACY_ERROR_STAMP,
+    });
 
     await act(async () => {
       await result.current.handleRestore();
@@ -576,13 +585,9 @@ describe("useSessionRecoveryActions", () => {
       kind: "managed_clone_relocation_required",
       error_stamp: MANAGED_CLONE_RECOVERY_STAMP,
     });
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({
-        taskId: TASK_ID,
-        sessionId: SESSION_ID,
-        errorStamp: "old-stamp",
-      }),
-    );
+    const { result } = renderRecoveryActions({
+      errorStamp: "old-stamp",
+    });
 
     await act(async () => {
       await result.current.handleRecover("resume");
@@ -610,13 +615,9 @@ describe("useSessionRecoveryActions", () => {
         error_stamp: MANAGED_CLONE_RECOVERY_STAMP,
       })
       .mockReturnValueOnce({ kind: "managed_clone_relocation_stale" });
-    const { result } = renderHook(() =>
-      useSessionRecoveryActions({
-        taskId: TASK_ID,
-        sessionId: SESSION_ID,
-        errorStamp: "old-stamp",
-      }),
-    );
+    const { result } = renderRecoveryActions({
+      errorStamp: "old-stamp",
+    });
 
     await act(async () => {
       await result.current.handleRecover("resume");
@@ -634,12 +635,8 @@ describe("useSessionRecoveryActions", () => {
 it("admits one operation across repeated taps and mounted consumers", async () => {
   const pending = Promise.withResolvers<void>();
   mocks.requestSessionRecover.mockReturnValue(pending.promise);
-  const first = renderHook(() =>
-    useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
-  );
-  const second = renderHook(() =>
-    useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
-  );
+  const first = renderRecoveryActions();
+  const second = renderRecoveryActions();
   let requests: Promise<unknown>[] = [];
   act(() => {
     requests = [

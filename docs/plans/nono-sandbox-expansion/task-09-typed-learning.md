@@ -3,7 +3,7 @@ id: "09-typed-learning"
 title: "Extend explicit policy learning to supported exact operations"
 status: pending
 wave: 9
-depends_on: 
+depends_on:
   - "08-endpoint-approvals"
 plan: "plan.md"
 requirements:

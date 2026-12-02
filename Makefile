@@ -52,7 +52,7 @@ MAGENTA := \033[35m
 VERBOSE ?= 0
 NODE ?= $(shell command -v node $(NULL_REDIR) || echo node)
 RUNTIME_BUNDLE_DIR ?= $(CURDIR)/dist/kandev
-RUNTIME_VERSION ?= $(shell git describe --tags --always --dirty $(NULL_REDIR) || echo dev)
+RUNTIME_VERSION ?= $(shell git describe --tags --match "v[0-9]*" --exclude "*/*" --always --dirty $(NULL_REDIR) || echo dev)
 SERVICE_BUNDLE_DIR ?= $(CURDIR)/dist/kandev
 SERVICE_LAUNCHER = $(SERVICE_BUNDLE_DIR)/bin/kandev
 SERVICE_VERSION ?= $(RUNTIME_VERSION)
@@ -330,7 +330,7 @@ start-windows:
 	@echo Installing web dependencies...
 	@cd $(APPS_DIR) && $(PNPM) install
 	@echo Building web app...
-	@cd $(APPS_DIR) && set "VITE_KANDEV_API_PORT=" && set "VITE_KANDEV_DEBUG=" && $(PNPM) --filter @kandev/web build
+	@cd $(APPS_DIR) && set "VITE_KANDEV_API_PORT=" && set "VITE_KANDEV_DEBUG=" && set "NODE_ENV=production" && $(PNPM) --filter @kandev/web build
 	@$(MAKE) -s sync-embedded-web-windows
 	@echo Building backend...
 	@$(MAKE) -s -C $(BACKEND_DIR) build
@@ -373,6 +373,7 @@ runtime-bundle:
 		"$(BACKEND_DIR)/bin/agentctl-linux-arm64" \
 		"$(BACKEND_DIR)/bin/agentctl-darwin-arm64" \
 		"$(BACKEND_DIR)/bin/agentctl-darwin-amd64" \
+		"$(BACKEND_DIR)/bin/agentctl-windows-amd64.exe" \
 		"$$staging_bundle_dir/bin/"; \
 		scripts/release/package-bundle.sh --bundle-dir "$$staging_bundle_dir"; \
 		rm -rf "$$resolved_bundle_dir/bin"; \
@@ -463,9 +464,11 @@ build-e2e-plugin-package:
 	@$(MAKE) -C $(BACKEND_DIR) e2e-plugin-package
 
 .PHONY: build-web
+# Vite bundles the development React runtime whenever NODE_ENV is inherited as
+# development, so source builds pin production at the command boundary.
 build-web:
 	@printf "$(CYAN)Building web app...$(RESET)\n"
-	@cd $(APPS_DIR) && VITE_KANDEV_API_PORT= VITE_KANDEV_DEBUG= $(PNPM) --filter @kandev/web build
+	@cd $(APPS_DIR) && VITE_KANDEV_API_PORT= VITE_KANDEV_DEBUG= NODE_ENV=production $(PNPM) --filter @kandev/web build
 
 ## Web build for the E2E harness. Identical to build-web except that it keeps the
 ## pseudo QA catalog, which a production build drops (see
@@ -475,12 +478,12 @@ build-web:
 .PHONY: build-web-e2e
 build-web-e2e:
 	@printf "$(CYAN)Building web app (with the pseudo QA locale)...$(RESET)\n"
-	@cd $(APPS_DIR) && VITE_KANDEV_API_PORT= VITE_KANDEV_DEBUG= $(PNPM) --filter @kandev/web build:e2e
+	@cd $(APPS_DIR) && VITE_KANDEV_API_PORT= VITE_KANDEV_DEBUG= NODE_ENV=production $(PNPM) --filter @kandev/web build:e2e
 
 .PHONY: build-web-quiet
 build-web-quiet:
 	@printf "  $(DIM)Web app$(RESET)\n"
-	@cd $(APPS_DIR) && VITE_KANDEV_API_PORT= VITE_KANDEV_DEBUG= $(PNPM) --filter @kandev/web build 2>&1 | grep -v "Warning:" | grep -v "parseLineType" | grep -v "^$$" || true
+	@cd $(APPS_DIR) && VITE_KANDEV_API_PORT= VITE_KANDEV_DEBUG= NODE_ENV=production $(PNPM) --filter @kandev/web build 2>&1 | grep -v "Warning:" | grep -v "parseLineType" | grep -v "^$$" || true
 
 .PHONY: sync-embedded-web
 sync-embedded-web:
@@ -582,6 +585,7 @@ test-scripts:
 	@python3 .github/scripts/announce-discord-release_test.py
 	@python3 .github/scripts/announce-discord-release-workflow-contract_test.py
 	@node --test .github/scripts/pr-docs-git.test.cjs .github/scripts/pr-docs.test.cjs
+	@node --test scripts/update-agent-runtime-pins.test.mjs .github/scripts/record-agent-runtime-pin-refresh.test.mjs
 	@bash scripts/pr-state.test.sh
 	@bash scripts/pr-await.test.sh
 	@bash scripts/run-quiet.test.sh
@@ -599,7 +603,7 @@ test-scripts:
 	@bash scripts/release/signpath-signing-ready.test.sh
 	@node --test apps/desktop/e2e/desktop-launch-smoke.test.mjs
 	@python3 .github/scripts/release-workflow-contract_test.py
-	@node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs
+	@node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs scripts/release/existing-release.test.mjs
 	@node --test scripts/validate-public-docs.test.mjs scripts/generic-plugin-host-boundary.test.mjs
 
 .PHONY: test-e2e

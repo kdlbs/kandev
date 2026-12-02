@@ -63,6 +63,7 @@ export function BackgroundWorkPanel({ params }: BackgroundWorkPanelProps) {
         loadError={loadError}
         onRetry={fetchWorkloads}
         resetKey={sessionId}
+        showHeader={false}
         onOpenWorkload={(workload) => {
           useDockviewStore.getState().addBackgroundWorkPanel?.({
             sessionId: sessionId ?? undefined,

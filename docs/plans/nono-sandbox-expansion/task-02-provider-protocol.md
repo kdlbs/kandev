@@ -3,7 +3,7 @@ id: "02-provider-protocol"
 title: "Add compatible major 2 provider contracts"
 status: done
 wave: 2
-depends_on: 
+depends_on:
   - "01-sdk-runtime"
 plan: "plan.md"
 requirements:

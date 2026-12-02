@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/kandev/kandev/internal/common/opencode"
 	"net/http"
 
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -31,7 +32,7 @@ func (c *Client) requireSandbox(ctx context.Context, launch *sandbox.Launch) err
 
 // ConfigureAgentWithSandbox sends a captured sandbox and complete environment atomically.
 func (c *Client) ConfigureAgentWithSandbox(ctx context.Context, command string, args []string, env map[string]string, continueCommand string, continueArgs []string, launch *sandbox.Launch, wrapper launchwrapper.Spec) error {
-	return c.configureAgent(ctx, command, args, env, continueCommand, continueArgs, true, launch, wrapper)
+	return c.configureAgent(ctx, command, args, env, continueCommand, continueArgs, true, false, nil, nil, opencode.Runtime{}, launch, wrapper)
 }
 
 // SandboxOwner returns retained spawn identity from the authenticated execution host.

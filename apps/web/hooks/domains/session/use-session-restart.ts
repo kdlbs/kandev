@@ -11,6 +11,13 @@ import {
   getSessionRestartStore,
   isSessionRestartPending,
 } from "@/lib/session/session-restart-state";
+import {
+  beginSessionRecoveryGuidanceOperation,
+  clearSessionRecoveryGuidance,
+  publishSessionRecoveryGuidance,
+  sessionRecoveryGuidanceIdentityFromSession,
+} from "@/lib/session/session-recovery-guidance";
+import { lastAgentErrorStamp, readLastAgentError } from "@/lib/session-last-agent-error";
 import type { TaskSession } from "@/lib/types/http";
 import {
   requestSessionRestartReview,
@@ -117,6 +124,18 @@ async function dispatchRestart(
   );
 }
 
+function findRestartableSession(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string | null,
+  sessionId: string | null | undefined,
+): TaskSession | undefined {
+  if (!taskId || !sessionId) return undefined;
+  const session = owner
+    .getState()
+    .taskSessionsByTask.itemsByTaskId[taskId]?.find((s) => s.id === sessionId);
+  return session && isSessionStoppable(session.state) ? session : undefined;
+}
+
 /**
  * Stops and resumes the captured target under one store-owned pending entry.
  * The entry survives consumer unmounts and is released after either request fails
@@ -135,10 +154,8 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
 
   const restart = useCallback(async () => {
     if (isRestartPending()) return false;
-    const session = taskId
-      ? owner.getState().taskSessionsByTask.itemsByTaskId[taskId]?.find((s) => s.id === sessionId)
-      : undefined;
-    if (!sessionId || !taskId || !session || !isSessionStoppable(session.state)) {
+    const session = findRestartableSession(owner, taskId, sessionId);
+    if (!sessionId || !taskId || !session) {
       toast({
         title: t("task:sessionRestartFailed"),
         description: t("task:sessionRestartUnavailable"),
@@ -148,6 +165,16 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
     }
 
     const initial = owner.getState();
+    const guidanceSession = initial.taskSessions.items[sessionId] ?? session;
+    const initialError = readLastAgentError(guidanceSession.metadata);
+    const guidanceOperation = beginSessionRecoveryGuidanceOperation(
+      owner,
+      sessionRecoveryGuidanceIdentityFromSession(
+        taskId,
+        guidanceSession,
+        initialError ? lastAgentErrorStamp(initialError) : undefined,
+      ),
+    );
     const wasSelected =
       initial.tasks.activeTaskId === taskId && initial.tasks.activeSessionId === sessionId;
     const navigationRevision = initial.taskRemoval.navigationRevision;
@@ -161,9 +188,20 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
       if (!decision) return false;
       toastId = toast({ title: t("task:sessionActionRestart"), variant: "loading" });
       await dispatchRestart(taskId, session, decision, t);
+      clearSessionRecoveryGuidance(
+        owner,
+        guidanceOperation,
+        currentGuidanceIdentity(owner, taskId, sessionId, guidanceSession),
+      );
       updateToast(toastId, { title: t("task:sessionRestartRequested"), variant: "success" });
       return true;
     } catch (error) {
+      publishSessionRecoveryGuidance(
+        owner,
+        guidanceOperation,
+        error,
+        currentGuidanceIdentity(owner, taskId, sessionId, guidanceSession),
+      );
       const failure = {
         title: t("task:sessionRestartFailed"),
         description: restartFailureDescription(error, t),
@@ -182,4 +220,20 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
   }, [isRestartPending, owner, pending, sessionId, taskId, t, toast, updateToast]);
 
   return { restart, isRestarting, isRestartPending };
+}
+
+function currentGuidanceIdentity(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string,
+  sessionId: string,
+  fallback: TaskSession,
+) {
+  const state = owner.getState();
+  const session = state.taskSessions.items[sessionId] ?? fallback;
+  const error = readLastAgentError(session.metadata);
+  return sessionRecoveryGuidanceIdentityFromSession(
+    taskId,
+    session,
+    error ? lastAgentErrorStamp(error) : undefined,
+  );
 }

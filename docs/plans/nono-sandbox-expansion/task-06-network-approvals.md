@@ -3,7 +3,7 @@ id: "06-network-approvals"
 title: "Deliver exact connection approvals and policy envelopes"
 status: in_progress
 wave: 6
-depends_on: 
+depends_on:
   - "05-audit-verification"
 plan: "plan.md"
 requirements:

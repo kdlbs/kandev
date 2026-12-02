@@ -169,7 +169,8 @@ func FormatOfficeContext(taskID, sessionID string) string {
 
 const stepCompleteRecoveryInstruction = "If it reports that the workflow step changed, retries in this turn cannot recover. " +
 	"End the turn and have the user resume the session for the current step, then complete it in the new turn. " +
-	"already_signaled means the signal was accepted. " +
+	"already_signaled returns the retained outcome; pending means only that the signal was recorded, not that a transition committed or a reviewer received the handoff. " +
+	"A later turn in the same step can replace an unconsumed signal, so end the turn after an accepted signal. " +
 	"Do not move the task solely to bypass a stale-turn error.\n"
 
 const officeStepCompleteInstruction = "This workflow step requires an explicit completion signal. " +
@@ -182,7 +183,7 @@ const officeStepCompleteInstruction = "This workflow step requires an explicit c
 // workflow step. The imperative completion instruction is present only when
 // the step's auto-advance policy requires the signal.
 func FormatOfficeContextWithOptions(taskID, sessionID string, requiresSignal bool) string {
-	return FormatOfficeContextWithPackages(taskID, sessionID, requiresSignal, nil)
+	return FormatOfficeContextWithPackages(taskID, sessionID, OfficeContextOptions{RequiresCompletionSignal: requiresSignal})
 }
 
 // InjectOfficeContext ensures a first-turn prompt has the restricted Office context.
@@ -227,6 +228,14 @@ func KandevContext() string {
 const userQuestionSection = `- ask_user_question_kandev: Ask the user 1-4 related questions and wait for all answers. Keep shared context to 1-3 short sentences or brief bullets (about 100 words or fewer); put full reports, logs, and repeated conversation outside this call, before it. Keep each question and its options self-contained. Treat this as a hard user-input barrier: do no more work, make no tool calls, or send a final response until completed answers or structured rejection. On validation error before question creation, correct and retry. If an accepted call returns incomplete (including timeout, disconnect, or pending wait), end the turn without inferring an answer or continuing work.
 `
 
+// postMessageQuestionSection replaces userQuestionSection for sessions that
+// offer post_message_kandev, whose model API path can summarize prose written
+// just before a tool call. It must not be longer than userQuestionSection, so
+// the rendered prompt stays within its recorded budget.
+const postMessageQuestionSection = `- post_message_kandev(content): Post Markdown the user must read verbatim; prose just before a tool call may be summarized away. Not for routine progress.
+- ask_user_question_kandev: Ask 1-4 related questions; wait for all answers. Keep context to about 100 words; post anything longer first, wait for its result, then ask with no prose between. Keep each question and its options self-contained. Hard user-input barrier: no more work, tool calls or final response until answers or structured rejection. On validation error before question creation, fix and retry. If an accepted call returns incomplete (timeout, disconnect, pending), end the turn without guessing answers.
+`
+
 const parentQuestionSection = `- ask_parent_question_kandev: Ask the direct parent task one or more critical questions. Use this only when you cannot continue safely without a parent decision. The question is sent to the parent task, and this call MUST end your turn; do not use an operator-question tool.
 `
 
@@ -238,7 +247,19 @@ const canvasGuidanceSection = `CANVAS AUTHORING:
 Use these tools only when the user explicitly asks for a Kandev canvas: create_canvas_kandev, read_canvas_authoring_skill_kandev, and publish_canvas_kandev. Create it in Kandev before writing app files. Read the skill once, edit only in its returned source directory, then publish through MCP. Report publication status, including failures. Local files or a successful build do not publish a canvas.
 `
 
-const richOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Table compares; StatusList checks; Callout notes. Use version=2,catalog_version=1,spec; discover schema/examples. Workspace-relative paths. Kandev owns layout/styling. Label series with units. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables.
+// WithCanvasGuidance supplies the current attachment's instructions on its first prompt.
+func WithCanvasGuidance(prompt string) string {
+	if strings.Contains(prompt, canvasGuidanceSection) {
+		return prompt
+	}
+	return "<kandev-system>" + canvasGuidanceSection + "</kandev-system>\n\n" + prompt
+}
+
+const worktreeAdoptionSection = `WORKTREE ADOPTION:
+If you create a Git worktree, create it inside the task workspace, then call add_branch_to_task_kandev with worktree_path so Kandev tracks it. Or call add_branch_to_task_kandev without worktree_path and Kandev creates the worktree.
+`
+
+const richOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Table compares; StatusList checks; Callout notes. Use version=2,catalog_version=1,spec; discover schema. Workspace-relative paths. Kandev owns layout/styling. Label series with units. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables.
 `
 
 // stepCompleteSection is the description + instruction block for the
@@ -306,6 +327,14 @@ type KandevContextOptions struct {
 	Autopilot                      bool
 	IncludeUserQuestionTool        bool
 	IncludeParentQuestionTool      bool
+	// IncludePostMessageTool selects question guidance that routes
+	// pre-question context through post_message_kandev. Set it only from the
+	// resolved MCP profile's post-message capability.
+	IncludePostMessageTool bool
+	// IncludeWorktreeAdoption tells the agent to create any new Git worktree
+	// inside the task workspace and report it. Only host Worktree and Local
+	// executors set this.
+	IncludeWorktreeAdoption bool
 }
 
 // FormatKandevContext returns the Kandev context prompt with task and session IDs injected.
@@ -341,6 +370,9 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		questionTool = parentQuestionSection
 	case options.IncludeUserQuestionTool || !options.Autopilot:
 		questionTool = userQuestionSection
+		if options.IncludePostMessageTool {
+			questionTool = postMessageQuestionSection
+		}
 	}
 	autopilot := ""
 	if options.Autopilot {
@@ -350,6 +382,10 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 	if options.IncludeCanvasGuidance {
 		canvasGuidance = canvasGuidanceSection
 	}
+	worktreeAdoption := ""
+	if options.IncludeWorktreeAdoption {
+		worktreeAdoption = worktreeAdoptionSection
+	}
 	return resolveBuiltinPrompt("kandev-context", map[string]string{
 		"task_id":                          taskID,
 		"session_id":                       sessionID,
@@ -357,6 +393,7 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		"task_title_section":               taskTitle,
 		"coordinator_task_control_section": coordinatorControls,
 		"canvas_guidance_section":          canvasGuidance,
+		"worktree_adoption_section":        worktreeAdoption,
 		"rich_output_section":              richOutputSection,
 		"autopilot_section":                autopilot,
 		"question_tool_section":            questionTool,

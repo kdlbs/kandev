@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- HTTP DTO definitions intentionally co-locate protocol shapes. */
 
 import type { ExecutorProvider, ExecutorType } from "./executor";
+import type { AuthorExclusionWarning } from "./author-exclusion";
 import type { ActiveSubagentCountFields, ForegroundActivity } from "./activity";
 import type { UserSettings } from "./http-user-settings";
 import type {
@@ -325,6 +326,8 @@ export type Workspace = {
   acp_idle_suspension_enabled: boolean;
   acp_idle_timeout_minutes: number;
   office_workflow_id?: WorkflowId;
+  /** Office task identifier prefix (e.g. "KAN"). */
+  task_prefix?: string;
   created_at: string;
   updated_at: string;
 };
@@ -441,6 +444,7 @@ export function primaryTaskRepository(
 }
 
 export type Task = ActiveSubagentCountFields & {
+  flag_note?: string;
   id: TaskId;
   /** Caller-supplied create-idempotency identity, absent once released. */
   external_id?: string;
@@ -609,6 +613,8 @@ export type MoveTaskResponse = {
   task: Task;
   workflow_step: WorkflowStepDTO;
   workflow_entry_identity?: string;
+  /** This committed entry plans no session focus; omission leaves recipient resolution pending. */
+  workflow_focus_disposition?: "none";
   move_id?: string;
   entry_options?: {
     reset_context?: boolean;
@@ -651,9 +657,11 @@ export type TaskSessionWorktree = {
   worktree_id: string;
   repository_id?: RepositoryId;
   branch_slug?: string;
+  workspace_relative_path?: string;
   position: number;
   worktree_path?: string;
   worktree_branch?: string;
+  worktree_origin?: "kandev" | "adopted";
   created_at?: string;
 };
 
@@ -720,6 +728,12 @@ export type RuntimeStorageHealth = {
   observed_at?: string;
   /** Backend receipt age. Browser freshness adds local monotonic elapsed time. */
   age_seconds?: number;
+  /** Accepted delivery-health receipt time. Independent from capacity. */
+  pressure_observed_at?: string;
+  /** Backend receipt age for accepted delivery-health reports. Missing means unknown. */
+  pressure_age_seconds?: number;
+  /** Browser receipt time for this local cache entry. Never sent by the backend. */
+  client_received_at_ms?: number;
   write_pressure?: boolean;
   producer_paused?: boolean;
   delivery_state?: string;
@@ -742,6 +756,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   agent_profile_id?: AgentProfileId;
   /** Logical profile selected by the user; dynamic profiles resolve this to a concrete launch profile. */
   execution_profile_id?: AgentProfileId;
+  /** Runtime adapter that owns the session's native conversation, when known. */
+  runtime_adapter_version?: string;
   /** Monotonic dynamic-route generation used for stale action rejection. */
   route_generation?: number;
   /** Durable dynamic-route state, such as starting, waiting, or action_required. */
@@ -758,6 +774,11 @@ export type TaskSession = ActiveSubagentCountFields & {
   /** Downstream ACP session ID for the currently selected concrete candidate. */
   downstream_acp_session_id?: string;
   container_id?: string;
+  /**
+   * Observed runtime recorded for the same execution as `container_id`.
+   * `null` means unknown; never infer it from the selected executor.
+   */
+  execution_runtime?: string | null;
   executor_id?: string;
   environment_id?: string;
   /** Current backend agent process execution identity for this session. */
@@ -770,6 +791,12 @@ export type TaskSession = ActiveSubagentCountFields & {
   worktree_branch?: string;
   /** Effective task root containing every attached workspace source. */
   workspace_path?: string;
+  /**
+   * Confirmed native-session working directory used as the base for
+   * repository-relative chat links. Omitted means no update; null means the
+   * backend has no authoritative value.
+   */
+  agent_workspace_path?: string | null;
   worktrees?: TaskSessionWorktree[];
   task_environment_id?: string;
   /** Latest path-free managed workspace recovery operation for this environment. */
@@ -832,6 +859,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   // Slack-style read cursor: the id of the newest message the frontend has
   // marked as read. Used to position the unread ("New") divider.
   last_read_message_id?: string;
+  /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
+  copilot_managed_plugins_warning_at?: string;
 };
 
 export type {
@@ -892,6 +921,23 @@ export type CustomPrompt = {
   name: string;
   content: string;
   builtin: boolean;
+  /**
+   * "sync" when Prompt Sync owns the prompt (read-only); "override" when an
+   * operator replaced a synced prompt locally (editable, sync leaves it).
+   */
+  source?: "manual" | "sync" | "override";
+  /** Repository file a synced or overridden prompt comes from. */
+  source_path?: string;
+  /**
+   * True for an override adopted from a prompt whose name a repository file
+   * also uses, until the user chooses the local or repository version.
+   */
+  conflict?: boolean;
+  /**
+   * The version not in use: the kept local version of a synced prompt, or
+   * the repository version of an override.
+   */
+  alternate_content?: string;
   created_at: string;
   updated_at: string;
 };
@@ -903,6 +949,46 @@ export type PromptsResponse = {
 export type UserResponse = {
   user: User;
   settings: UserSettings;
+};
+
+/**
+ * Body of `POST /api/v1/tasks/:id/transfer`. `expected_task_updated_at` is the
+ * exact server string (nanosecond precision); never round-trip it through Date.
+ */
+export type TaskTransferRequest = {
+  expected_source_workspace_id: string;
+  expected_source_workflow_id: string;
+  expected_source_workflow_step_id: string;
+  expected_task_updated_at: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  idempotency_key: string;
+};
+
+/**
+ * Response of `GET /api/v1/tasks/:id/transfer-compatibility`: per destination
+ * workflow that has steps, the step IDs whose saved settings match the task's
+ * current step. Advisory; the transfer revalidates at commit.
+ */
+export type TaskTransferCompatibility = {
+  compatible_step_ids_by_workflow: Record<string, string[]>;
+};
+
+/** The committed operation result; not necessarily the task's latest placement. */
+export type TaskTransferReceipt = {
+  operation_id: string;
+  task_id: string;
+  source_workspace_id: string;
+  source_workflow_id: string;
+  source_workflow_step_id: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  destination_workflow_step_name: string;
+  idempotency_key: string;
+  preservation_policy: string;
+  transferred_at: string;
 };
 
 export type WorkflowSnapshot = {
@@ -952,10 +1038,13 @@ export type SidebarTaskQuery = {
   };
   group: string;
   collapsed_group_keys: string[];
+  disclosure_view_id?: string;
   collapsed_task_ids: string[];
   page: number;
   page_size: number;
   locale: string;
+  grouping_revision?: string;
+  grouping_generation?: string;
 };
 
 export type SidebarTaskPageEntry = {
@@ -964,6 +1053,7 @@ export type SidebarTaskPageEntry = {
   task?: Task;
   group_key?: string;
   group_label?: string;
+  group_color?: string;
   workflow_name?: string;
   workflow_id?: string;
   workflow_step_id?: string;
@@ -990,6 +1080,9 @@ export type SidebarTaskPageResponse = {
   total_visible_tasks: number;
   has_previous: boolean;
   has_next: boolean;
+  grouping_revision?: string;
+  grouping_generation?: string;
+  grouping_keys?: string[];
   entries: SidebarTaskPageEntry[];
 };
 
@@ -1238,6 +1331,7 @@ export type WorkflowExportData = {
 
 export type AgentProfilePortable = {
   agent_name: string;
+  profile_name?: string;
   model?: string;
   mode?: string;
   config_options?: Record<string, string>;
@@ -1273,7 +1367,11 @@ export type StepPortable = {
   pull_from_step_position?: number;
 };
 
-export type ImportWorkflowsResult = { created: string[]; skipped: string[] };
+export type ImportWorkflowsResult = {
+  created: string[];
+  skipped: string[];
+  warnings?: AuthorExclusionWarning[];
+};
 
 export type WorkflowImportProfileCandidate = {
   id: string;
@@ -1302,6 +1400,8 @@ export type WorkflowImportPreview = {
   skipped: string[];
   profiles: WorkflowImportProfileCandidate[];
   steps: WorkflowImportProfileStep[];
+  /** Non-blocking exclude_author_provider setup warnings for the imported steps. */
+  warnings?: AuthorExclusionWarning[];
 };
 
 export type WorkflowImportProfileBinding = {

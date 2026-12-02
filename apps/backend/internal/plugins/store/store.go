@@ -58,11 +58,16 @@ type Record struct {
 	// and false forces it off — either override wins over the global default.
 	// Persisted so the choice survives restart and, unlike Status, is carried
 	// over verbatim when a plugin is upgraded in place (see Service.Install).
-	AutoUpdate   *bool      `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
-	InstalledAt  time.Time  `yaml:"installed_at" json:"installed_at"`
-	RestartCount int        `yaml:"restart_count" json:"restart_count"`
-	LastError    string     `yaml:"last_error,omitempty" json:"last_error,omitempty"`
-	LastErrorAt  *time.Time `yaml:"last_error_at,omitempty" json:"last_error_at,omitempty"`
+	AutoUpdate *bool `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
+	// AllowInsecureHTTP is the instance administrator's per-plugin opt-in for
+	// plain-HTTP plugin repository clone URLs. It is host-managed policy, not
+	// manifest data: it survives in-place upgrades while the plugin still
+	// declares repository_providers and is removed with the installation.
+	AllowInsecureHTTP bool       `yaml:"allow_insecure_http,omitempty" json:"allow_insecure_http"`
+	InstalledAt       time.Time  `yaml:"installed_at" json:"installed_at"`
+	RestartCount      int        `yaml:"restart_count" json:"restart_count"`
+	LastError         string     `yaml:"last_error,omitempty" json:"last_error,omitempty"`
+	LastErrorAt       *time.Time `yaml:"last_error_at,omitempty" json:"last_error_at,omitempty"`
 }
 
 // Store is the persistence interface for plugin installations and their

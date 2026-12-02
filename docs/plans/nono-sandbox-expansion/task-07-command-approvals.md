@@ -3,7 +3,7 @@ id: "07-command-approvals"
 title: "Deliver confined command invocation approvals"
 status: pending
 wave: 7
-depends_on: 
+depends_on:
   - "06-network-approvals"
 plan: "plan.md"
 requirements:

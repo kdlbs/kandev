@@ -3,7 +3,7 @@ id: "10-managed-acceptance"
 title: "Prove the upgraded host and packaged plugin together"
 status: pending
 wave: 10
-depends_on: 
+depends_on:
   - "09-typed-learning"
 plan: "plan.md"
 requirements:

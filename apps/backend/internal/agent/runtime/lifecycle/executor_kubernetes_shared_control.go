@@ -28,7 +28,12 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	}
 	secretID := getMetadataString(req.Metadata, MetadataKeyAuthTokenSecret)
 	control.SetAuthToken(token)
-	response, created, err := getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID)
+	prepareNewInstance := func() error {
+		return r.prepareSharedKubernetesAgentConfig(
+			ctx, runtime, req, pod, getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer),
+		)
+	}
+	response, created, err := getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID, prepareNewInstance)
 	defer func() {
 		if returnedErr != nil && created {
 			rollbackCtx, cancel := kubernetesDurableContext(ctx)
@@ -42,7 +47,7 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 			err = r.persistSharedKubernetesControlToken(ctx, secretID, token)
 		}
 		if err == nil {
-			response, created, err = getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID)
+			response, created, err = getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID, prepareNewInstance)
 		}
 	}
 	if err != nil {
@@ -52,7 +57,7 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
-	client := newKubernetesAgentctlClient(r.logger, req, remoteID, token, instanceForward.LocalPort())
+	client := newKubernetesAgentctlClient(r.logger, req, response.ID, token, instanceForward.LocalPort(), response.ScopedMCPRoutes)
 	if err := client.Health(ctx); err != nil {
 		client.Close()
 		_ = instanceForward.Close()
@@ -61,22 +66,43 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	return client, instanceForward, token, response.Port, nil
 }
 
-func getOrCreateSharedKubernetesInstance(ctx context.Context, control kubernetesAgentctlInstanceControl, req *ExecutorCreateRequest, remoteID string) (*agentctl.CreateInstanceResponse, bool, error) {
+// getOrCreateSharedKubernetesInstance reattaches to an existing instance
+// without touching its remote files. prepareNewInstance runs only before a new
+// instance is created, so fresh processes receive current configuration while
+// retained instances keep their edits.
+func getOrCreateSharedKubernetesInstance(
+	ctx context.Context,
+	control kubernetesAgentctlInstanceControl,
+	req *ExecutorCreateRequest,
+	remoteID string,
+	prepareNewInstance func() error,
+) (*agentctl.CreateInstanceResponse, bool, error) {
 	request := buildReconnectCreateInstanceRequest(req, remoteID)
 	applyKubernetesDurableJournalPath(request, req)
 	info, err := control.GetInstance(ctx, remoteID)
 	if err == nil {
-		response := &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port}
+		response := &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 		if err := validateKubernetesAgentctlInstanceResponse(response, request); err != nil {
 			return nil, false, err
 		}
+		if info.TaskID != request.TaskID || info.SessionID != request.SessionID {
+			return nil, false, errors.New("kubernetes instance owner does not match request")
+		}
 		if info.WorkspacePath != request.WorkspacePath {
 			return nil, false, fmt.Errorf("kubernetes instance workspace mismatch")
+		}
+		if err := retainKubernetesBuiltinBinding(req); err != nil {
+			return nil, false, err
 		}
 		return response, false, nil
 	}
 	if !errors.Is(err, agentctl.ErrInstanceNotFound) {
 		return nil, false, err
+	}
+	if prepareNewInstance != nil {
+		if err := prepareNewInstance(); err != nil {
+			return nil, false, err
+		}
 	}
 	response, createErr := createOrReconcileKubernetesAgentctlInstance(ctx, control, request)
 	return response, true, createErr

@@ -30,6 +30,9 @@ type childLogRecordFields struct {
 	Runtime       json.RawMessage `json:"runtime,omitempty"`
 	PollMode      json.RawMessage `json:"poll_mode,omitempty"`
 	ExitCode      json.RawMessage `json:"exit_code,omitempty"`
+	ExitReason    json.RawMessage `json:"process_reason,omitempty"`
+	ExitState     json.RawMessage `json:"exit_disposition,omitempty"`
+	Generation    json.RawMessage `json:"process_generation,omitempty"`
 	RetainedBytes json.RawMessage `json:"retained_bytes,omitempty"`
 	LimitBytes    json.RawMessage `json:"limit_bytes,omitempty"`
 }
@@ -52,6 +55,9 @@ var childLogRecordFieldTargets = map[string]func(*childLogRecordFields) *json.Ra
 	"runtime":              func(f *childLogRecordFields) *json.RawMessage { return &f.Runtime },
 	"poll_mode":            func(f *childLogRecordFields) *json.RawMessage { return &f.PollMode },
 	"exit_code":            func(f *childLogRecordFields) *json.RawMessage { return &f.ExitCode },
+	"process_reason":       func(f *childLogRecordFields) *json.RawMessage { return &f.ExitReason },
+	"exit_disposition":     func(f *childLogRecordFields) *json.RawMessage { return &f.ExitState },
+	"process_generation":   func(f *childLogRecordFields) *json.RawMessage { return &f.Generation },
 	"retained_bytes":       func(f *childLogRecordFields) *json.RawMessage { return &f.RetainedBytes },
 	"limit_bytes":          func(f *childLogRecordFields) *json.RawMessage { return &f.LimitBytes },
 }
@@ -136,14 +142,35 @@ var childLogStates = stringSet(
 var childLogErrorClasses = stringSet(
 	"permission_denied", "not_found", "context_canceled", "deadline_exceeded",
 	"git_start_failed", "git_command_failed", "repository_context_unavailable",
-	"io_error", "unknown",
+	"io_error", "unknown", "agent_running", "managed_runtime_npm_resolution",
+	"managed_runtime_npm_policy", "unsupported_profile_context", "authentication_required",
+	"evidence_changed",
+	"disk_space_low", "filesystem_full", "disk_quota_exceeded", "journal_limit_reached",
+	"stream_limit_reached", "storage_write_failed", "storage_full", "storage_corrupt",
+	"storage_unavailable", "writer_failed",
 )
+
+var childLogReasons = func() map[string]struct{} {
+	reasons := make(map[string]struct{}, len(childLogErrorClasses)+1)
+	for reason := range childLogErrorClasses {
+		reasons[reason] = struct{}{}
+	}
+	reasons["event_too_large"] = struct{}{}
+	return reasons
+}()
 
 var childLogOperations = stringSet(
 	"read_directory", "read_file", "stat", "git_inspection", "submodule_discovery",
+	"agent_configure", "agent_probe",
 )
 
 var childLogTriggers = stringSet("manual_refresh", "user_select", "turn_complete", "startup_grace", "poll")
+
+var childLogProcessReasons = stringSet("mise_config_untrusted", "unclassified")
+
+var childLogExitDispositions = stringSet(
+	"ordinary_exit", "intentional_stop", "signal_exit", "unknown",
+)
 
 var childLogContextValidators = map[string]func(json.RawMessage) bool{
 	childLogComponentField: childLogAllowedString(childLogComponents, 64),
@@ -155,12 +182,15 @@ var childLogContextValidators = map[string]func(json.RawMessage) bool{
 	"request_id":           childLogUUID,
 	"state":                childLogAllowedString(childLogStates, 32),
 	"error_class":          childLogAllowedString(childLogErrorClasses, 40),
-	"reason":               childLogAllowedString(childLogErrorClasses, 40),
+	"reason":               childLogAllowedString(childLogReasons, 40),
 	"operation":            childLogAllowedString(childLogOperations, 32),
 	"trigger":              childLogAllowedString(childLogTriggers, 32),
 	"runtime":              childLogAllowedString(stringSet("desktop", "server"), 16),
 	"poll_mode":            childLogAllowedString(stringSet("fast", "slow", "paused"), 16),
 	"exit_code":            childLogInteger(-1, 4294967295),
+	"process_reason":       childLogAllowedString(childLogProcessReasons, 40),
+	"exit_disposition":     childLogAllowedString(childLogExitDispositions, 32),
+	"process_generation":   childLogInteger(1, math.MaxInt64),
 	"retained_bytes":       childLogInteger(0, math.MaxInt64),
 	"limit_bytes":          childLogInteger(0, math.MaxInt64),
 }

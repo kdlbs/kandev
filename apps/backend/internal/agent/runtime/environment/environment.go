@@ -8,9 +8,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kandev/kandev/internal/gitconfigenv"
 )
@@ -18,11 +20,13 @@ import (
 // Definition describes one environment value without including its plaintext
 // secret value in the definition itself.
 type Definition struct {
-	Key         string
-	Literal     string
-	SecretID    string
-	Origin      string
-	WorkspaceID string
+	Key              string
+	Literal          string
+	SecretID         string
+	Origin           string
+	WorkspaceID      string
+	RepositoryID     string
+	BindingUpdatedAt time.Time
 }
 
 // ConflictError identifies an ambiguous environment key without including
@@ -44,8 +48,19 @@ type SecretError struct {
 	err    error
 }
 
+// safeSecretReason is implemented by resolver errors whose reason is safe to
+// show. Arbitrary resolver errors stay hidden to avoid leaking identifiers.
+type safeSecretReason interface {
+	SafeSecretReason() string
+}
+
 func (e *SecretError) Error() string {
-	return fmt.Sprintf("environment key %q from %s references an unavailable secret. Re-select the secret in the %s environment settings", e.Key, e.Origin, e.Origin)
+	message := fmt.Sprintf("environment key %q from %s references an unavailable secret. Re-select the secret in the %s environment settings", e.Key, e.Origin, e.Origin)
+	var reason safeSecretReason
+	if errors.As(e.err, &reason) {
+		return message + ": " + reason.SafeSecretReason()
+	}
+	return message
 }
 
 func (e *SecretError) Unwrap() error { return e.err }

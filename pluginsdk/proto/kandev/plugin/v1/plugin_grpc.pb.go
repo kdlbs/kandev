@@ -19,29 +19,33 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Plugin_DeliverEvent_FullMethodName                 = "/kandev.plugin.v1.Plugin/DeliverEvent"
-	Plugin_HandleWebhook_FullMethodName                = "/kandev.plugin.v1.Plugin/HandleWebhook"
-	Plugin_DescribeAutomationCondition_FullMethodName  = "/kandev.plugin.v1.Plugin/DescribeAutomationCondition"
-	Plugin_VerifyAutomationWebhook_FullMethodName      = "/kandev.plugin.v1.Plugin/VerifyAutomationWebhook"
-	Plugin_HandleAction_FullMethodName                 = "/kandev.plugin.v1.Plugin/HandleAction"
-	Plugin_SearchEntityReferences_FullMethodName       = "/kandev.plugin.v1.Plugin/SearchEntityReferences"
-	Plugin_AuthorizeEntityReference_FullMethodName     = "/kandev.plugin.v1.Plugin/AuthorizeEntityReference"
-	Plugin_ResolveGitCredential_FullMethodName         = "/kandev.plugin.v1.Plugin/ResolveGitCredential"
-	Plugin_GetGitCredentialBinding_FullMethodName      = "/kandev.plugin.v1.Plugin/GetGitCredentialBinding"
-	Plugin_InvokeAgentTool_FullMethodName              = "/kandev.plugin.v1.Plugin/InvokeAgentTool"
-	Plugin_ValidateExecutorProfile_FullMethodName      = "/kandev.plugin.v1.Plugin/ValidateExecutorProfile"
-	Plugin_ProvisionExecutorEnvironment_FullMethodName = "/kandev.plugin.v1.Plugin/ProvisionExecutorEnvironment"
-	Plugin_RecoverExecutorOperation_FullMethodName     = "/kandev.plugin.v1.Plugin/RecoverExecutorOperation"
-	Plugin_AttachExecutorEnvironment_FullMethodName    = "/kandev.plugin.v1.Plugin/AttachExecutorEnvironment"
-	Plugin_InspectExecutorEnvironment_FullMethodName   = "/kandev.plugin.v1.Plugin/InspectExecutorEnvironment"
-	Plugin_ResolveExecutorConnection_FullMethodName    = "/kandev.plugin.v1.Plugin/ResolveExecutorConnection"
-	Plugin_DestroyExecutorEnvironment_FullMethodName   = "/kandev.plugin.v1.Plugin/DestroyExecutorEnvironment"
-	Plugin_DescribeSandboxProvider_FullMethodName      = "/kandev.plugin.v1.Plugin/DescribeSandboxProvider"
-	Plugin_CompileSandboxPolicy_FullMethodName         = "/kandev.plugin.v1.Plugin/CompileSandboxPolicy"
-	Plugin_NormalizeSandboxApproval_FullMethodName     = "/kandev.plugin.v1.Plugin/NormalizeSandboxApproval"
-	Plugin_NormalizeSandboxStatus_FullMethodName       = "/kandev.plugin.v1.Plugin/NormalizeSandboxStatus"
-	Plugin_ReadSandboxReport_FullMethodName            = "/kandev.plugin.v1.Plugin/ReadSandboxReport"
-	Plugin_ProposeSandboxRevision_FullMethodName       = "/kandev.plugin.v1.Plugin/ProposeSandboxRevision"
+	Plugin_FormatNotification_FullMethodName                 = "/kandev.plugin.v1.Plugin/FormatNotification"
+	Plugin_InspectNotificationConfiguration_FullMethodName   = "/kandev.plugin.v1.Plugin/InspectNotificationConfiguration"
+	Plugin_DeliverEvent_FullMethodName                       = "/kandev.plugin.v1.Plugin/DeliverEvent"
+	Plugin_HandleWebhook_FullMethodName                      = "/kandev.plugin.v1.Plugin/HandleWebhook"
+	Plugin_DescribeAutomationCondition_FullMethodName        = "/kandev.plugin.v1.Plugin/DescribeAutomationCondition"
+	Plugin_VerifyAutomationWebhook_FullMethodName            = "/kandev.plugin.v1.Plugin/VerifyAutomationWebhook"
+	Plugin_HandleAction_FullMethodName                       = "/kandev.plugin.v1.Plugin/HandleAction"
+	Plugin_SearchEntityReferences_FullMethodName             = "/kandev.plugin.v1.Plugin/SearchEntityReferences"
+	Plugin_AuthorizeEntityReference_FullMethodName           = "/kandev.plugin.v1.Plugin/AuthorizeEntityReference"
+	Plugin_ResolveGitCredential_FullMethodName               = "/kandev.plugin.v1.Plugin/ResolveGitCredential"
+	Plugin_GetGitCredentialBinding_FullMethodName            = "/kandev.plugin.v1.Plugin/GetGitCredentialBinding"
+	Plugin_InvokeAgentTool_FullMethodName                    = "/kandev.plugin.v1.Plugin/InvokeAgentTool"
+	Plugin_ValidateExecutorProfile_FullMethodName            = "/kandev.plugin.v1.Plugin/ValidateExecutorProfile"
+	Plugin_ProvisionExecutorEnvironment_FullMethodName       = "/kandev.plugin.v1.Plugin/ProvisionExecutorEnvironment"
+	Plugin_RecoverExecutorOperation_FullMethodName           = "/kandev.plugin.v1.Plugin/RecoverExecutorOperation"
+	Plugin_AttachExecutorEnvironment_FullMethodName          = "/kandev.plugin.v1.Plugin/AttachExecutorEnvironment"
+	Plugin_InspectExecutorEnvironment_FullMethodName         = "/kandev.plugin.v1.Plugin/InspectExecutorEnvironment"
+	Plugin_ResolveExecutorConnection_FullMethodName          = "/kandev.plugin.v1.Plugin/ResolveExecutorConnection"
+	Plugin_DestroyExecutorEnvironment_FullMethodName         = "/kandev.plugin.v1.Plugin/DestroyExecutorEnvironment"
+	Plugin_GetSourceIssueProviderCapabilities_FullMethodName = "/kandev.plugin.v1.Plugin/GetSourceIssueProviderCapabilities"
+	Plugin_ApplySourceIssueProviderWriteback_FullMethodName  = "/kandev.plugin.v1.Plugin/ApplySourceIssueProviderWriteback"
+	Plugin_DescribeSandboxProvider_FullMethodName            = "/kandev.plugin.v1.Plugin/DescribeSandboxProvider"
+	Plugin_CompileSandboxPolicy_FullMethodName               = "/kandev.plugin.v1.Plugin/CompileSandboxPolicy"
+	Plugin_NormalizeSandboxApproval_FullMethodName           = "/kandev.plugin.v1.Plugin/NormalizeSandboxApproval"
+	Plugin_NormalizeSandboxStatus_FullMethodName             = "/kandev.plugin.v1.Plugin/NormalizeSandboxStatus"
+	Plugin_ReadSandboxReport_FullMethodName                  = "/kandev.plugin.v1.Plugin/ReadSandboxReport"
+	Plugin_ProposeSandboxRevision_FullMethodName             = "/kandev.plugin.v1.Plugin/ProposeSandboxRevision"
 )
 
 // PluginClient is the client API for Plugin service.
@@ -50,6 +54,10 @@ const (
 //
 // Implemented by the PLUGIN. kandev is the client.
 type PluginClient interface {
+	// Optional, side-effect-free notification content extension. The host owns
+	// delivery admission, credentials, and transport; configuration is immutable.
+	FormatNotification(ctx context.Context, in *NotificationFormatRequest, opts ...grpc.CallOption) (*NotificationFormatResponse, error)
+	InspectNotificationConfiguration(ctx context.Context, in *NotificationConfigurationRequest, opts ...grpc.CallOption) (*NotificationConfigurationResponse, error)
 	DeliverEvent(ctx context.Context, in *Event, opts ...grpc.CallOption) (*EventAck, error)
 	HandleWebhook(ctx context.Context, in *WebhookRequest, opts ...grpc.CallOption) (*WebhookResponse, error)
 	// Optional automation adapter extension. Old plugins return Unimplemented.
@@ -81,6 +89,10 @@ type PluginClient interface {
 	InspectExecutorEnvironment(ctx context.Context, in *InspectExecutorEnvironmentRequest, opts ...grpc.CallOption) (*InspectExecutorEnvironmentResponse, error)
 	ResolveExecutorConnection(ctx context.Context, in *ResolveExecutorConnectionRequest, opts ...grpc.CallOption) (*ResolveExecutorConnectionResponse, error)
 	DestroyExecutorEnvironment(ctx context.Context, in *DestroyExecutorEnvironmentRequest, opts ...grpc.CallOption) (*DestroyExecutorEnvironmentResponse, error)
+	// Optional source-issue provider extension. A provider must implement both
+	// methods before the Host dispatches either one.
+	GetSourceIssueProviderCapabilities(ctx context.Context, in *SourceIssueProviderCapabilitiesRequest, opts ...grpc.CallOption) (*SourceIssueProviderCapabilitiesResponse, error)
+	ApplySourceIssueProviderWriteback(ctx context.Context, in *SourceIssueProviderWritebackRequest, opts ...grpc.CallOption) (*SourceIssueProviderWritebackResponse, error)
 	// Optional policy-only extension. Core owns processes, authorization, and persistence.
 	DescribeSandboxProvider(ctx context.Context, in *DescribeSandboxProviderRequest, opts ...grpc.CallOption) (*DescribeSandboxProviderResponse, error)
 	CompileSandboxPolicy(ctx context.Context, in *CompileSandboxPolicyRequest, opts ...grpc.CallOption) (*CompileSandboxPolicyResponse, error)
@@ -96,6 +108,26 @@ type pluginClient struct {
 
 func NewPluginClient(cc grpc.ClientConnInterface) PluginClient {
 	return &pluginClient{cc}
+}
+
+func (c *pluginClient) FormatNotification(ctx context.Context, in *NotificationFormatRequest, opts ...grpc.CallOption) (*NotificationFormatResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationFormatResponse)
+	err := c.cc.Invoke(ctx, Plugin_FormatNotification_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginClient) InspectNotificationConfiguration(ctx context.Context, in *NotificationConfigurationRequest, opts ...grpc.CallOption) (*NotificationConfigurationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NotificationConfigurationResponse)
+	err := c.cc.Invoke(ctx, Plugin_InspectNotificationConfiguration_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *pluginClient) DeliverEvent(ctx context.Context, in *Event, opts ...grpc.CallOption) (*EventAck, error) {
@@ -268,6 +300,26 @@ func (c *pluginClient) DestroyExecutorEnvironment(ctx context.Context, in *Destr
 	return out, nil
 }
 
+func (c *pluginClient) GetSourceIssueProviderCapabilities(ctx context.Context, in *SourceIssueProviderCapabilitiesRequest, opts ...grpc.CallOption) (*SourceIssueProviderCapabilitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SourceIssueProviderCapabilitiesResponse)
+	err := c.cc.Invoke(ctx, Plugin_GetSourceIssueProviderCapabilities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginClient) ApplySourceIssueProviderWriteback(ctx context.Context, in *SourceIssueProviderWritebackRequest, opts ...grpc.CallOption) (*SourceIssueProviderWritebackResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SourceIssueProviderWritebackResponse)
+	err := c.cc.Invoke(ctx, Plugin_ApplySourceIssueProviderWriteback_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *pluginClient) DescribeSandboxProvider(ctx context.Context, in *DescribeSandboxProviderRequest, opts ...grpc.CallOption) (*DescribeSandboxProviderResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DescribeSandboxProviderResponse)
@@ -334,6 +386,10 @@ func (c *pluginClient) ProposeSandboxRevision(ctx context.Context, in *ProposeSa
 //
 // Implemented by the PLUGIN. kandev is the client.
 type PluginServer interface {
+	// Optional, side-effect-free notification content extension. The host owns
+	// delivery admission, credentials, and transport; configuration is immutable.
+	FormatNotification(context.Context, *NotificationFormatRequest) (*NotificationFormatResponse, error)
+	InspectNotificationConfiguration(context.Context, *NotificationConfigurationRequest) (*NotificationConfigurationResponse, error)
 	DeliverEvent(context.Context, *Event) (*EventAck, error)
 	HandleWebhook(context.Context, *WebhookRequest) (*WebhookResponse, error)
 	// Optional automation adapter extension. Old plugins return Unimplemented.
@@ -365,6 +421,10 @@ type PluginServer interface {
 	InspectExecutorEnvironment(context.Context, *InspectExecutorEnvironmentRequest) (*InspectExecutorEnvironmentResponse, error)
 	ResolveExecutorConnection(context.Context, *ResolveExecutorConnectionRequest) (*ResolveExecutorConnectionResponse, error)
 	DestroyExecutorEnvironment(context.Context, *DestroyExecutorEnvironmentRequest) (*DestroyExecutorEnvironmentResponse, error)
+	// Optional source-issue provider extension. A provider must implement both
+	// methods before the Host dispatches either one.
+	GetSourceIssueProviderCapabilities(context.Context, *SourceIssueProviderCapabilitiesRequest) (*SourceIssueProviderCapabilitiesResponse, error)
+	ApplySourceIssueProviderWriteback(context.Context, *SourceIssueProviderWritebackRequest) (*SourceIssueProviderWritebackResponse, error)
 	// Optional policy-only extension. Core owns processes, authorization, and persistence.
 	DescribeSandboxProvider(context.Context, *DescribeSandboxProviderRequest) (*DescribeSandboxProviderResponse, error)
 	CompileSandboxPolicy(context.Context, *CompileSandboxPolicyRequest) (*CompileSandboxPolicyResponse, error)
@@ -382,6 +442,12 @@ type PluginServer interface {
 // pointer dereference when methods are called.
 type UnimplementedPluginServer struct{}
 
+func (UnimplementedPluginServer) FormatNotification(context.Context, *NotificationFormatRequest) (*NotificationFormatResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FormatNotification not implemented")
+}
+func (UnimplementedPluginServer) InspectNotificationConfiguration(context.Context, *NotificationConfigurationRequest) (*NotificationConfigurationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method InspectNotificationConfiguration not implemented")
+}
 func (UnimplementedPluginServer) DeliverEvent(context.Context, *Event) (*EventAck, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeliverEvent not implemented")
 }
@@ -433,6 +499,12 @@ func (UnimplementedPluginServer) ResolveExecutorConnection(context.Context, *Res
 func (UnimplementedPluginServer) DestroyExecutorEnvironment(context.Context, *DestroyExecutorEnvironmentRequest) (*DestroyExecutorEnvironmentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DestroyExecutorEnvironment not implemented")
 }
+func (UnimplementedPluginServer) GetSourceIssueProviderCapabilities(context.Context, *SourceIssueProviderCapabilitiesRequest) (*SourceIssueProviderCapabilitiesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSourceIssueProviderCapabilities not implemented")
+}
+func (UnimplementedPluginServer) ApplySourceIssueProviderWriteback(context.Context, *SourceIssueProviderWritebackRequest) (*SourceIssueProviderWritebackResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ApplySourceIssueProviderWriteback not implemented")
+}
 func (UnimplementedPluginServer) DescribeSandboxProvider(context.Context, *DescribeSandboxProviderRequest) (*DescribeSandboxProviderResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DescribeSandboxProvider not implemented")
 }
@@ -470,6 +542,42 @@ func RegisterPluginServer(s grpc.ServiceRegistrar, srv PluginServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&Plugin_ServiceDesc, srv)
+}
+
+func _Plugin_FormatNotification_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NotificationFormatRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).FormatNotification(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_FormatNotification_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).FormatNotification(ctx, req.(*NotificationFormatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Plugin_InspectNotificationConfiguration_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NotificationConfigurationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).InspectNotificationConfiguration(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_InspectNotificationConfiguration_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).InspectNotificationConfiguration(ctx, req.(*NotificationConfigurationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _Plugin_DeliverEvent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -778,6 +886,42 @@ func _Plugin_DestroyExecutorEnvironment_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Plugin_GetSourceIssueProviderCapabilities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SourceIssueProviderCapabilitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).GetSourceIssueProviderCapabilities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_GetSourceIssueProviderCapabilities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).GetSourceIssueProviderCapabilities(ctx, req.(*SourceIssueProviderCapabilitiesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Plugin_ApplySourceIssueProviderWriteback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SourceIssueProviderWritebackRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).ApplySourceIssueProviderWriteback(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_ApplySourceIssueProviderWriteback_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).ApplySourceIssueProviderWriteback(ctx, req.(*SourceIssueProviderWritebackRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Plugin_DescribeSandboxProvider_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DescribeSandboxProviderRequest)
 	if err := dec(in); err != nil {
@@ -894,6 +1038,14 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*PluginServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "FormatNotification",
+			Handler:    _Plugin_FormatNotification_Handler,
+		},
+		{
+			MethodName: "InspectNotificationConfiguration",
+			Handler:    _Plugin_InspectNotificationConfiguration_Handler,
+		},
+		{
 			MethodName: "DeliverEvent",
 			Handler:    _Plugin_DeliverEvent_Handler,
 		},
@@ -962,6 +1114,14 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Plugin_DestroyExecutorEnvironment_Handler,
 		},
 		{
+			MethodName: "GetSourceIssueProviderCapabilities",
+			Handler:    _Plugin_GetSourceIssueProviderCapabilities_Handler,
+		},
+		{
+			MethodName: "ApplySourceIssueProviderWriteback",
+			Handler:    _Plugin_ApplySourceIssueProviderWriteback_Handler,
+		},
+		{
 			MethodName: "DescribeSandboxProvider",
 			Handler:    _Plugin_DescribeSandboxProvider_Handler,
 		},
@@ -1009,9 +1169,11 @@ const (
 	Host_SetTaskCompletionCriteriaExact_FullMethodName             = "/kandev.plugin.v1.Host/SetTaskCompletionCriteriaExact"
 	Host_VerifyTaskCompletionCriterionExact_FullMethodName         = "/kandev.plugin.v1.Host/VerifyTaskCompletionCriterionExact"
 	Host_ApplyWorkspaceAdministrationExact_FullMethodName          = "/kandev.plugin.v1.Host/ApplyWorkspaceAdministrationExact"
+	Host_LinkTaskSourceIssueExact_FullMethodName                   = "/kandev.plugin.v1.Host/LinkTaskSourceIssueExact"
 	Host_GetSourceIssueCapabilitiesExact_FullMethodName            = "/kandev.plugin.v1.Host/GetSourceIssueCapabilitiesExact"
 	Host_CommentSourceIssueExact_FullMethodName                    = "/kandev.plugin.v1.Host/CommentSourceIssueExact"
 	Host_TransitionSourceIssueExact_FullMethodName                 = "/kandev.plugin.v1.Host/TransitionSourceIssueExact"
+	Host_LogSourceIssueWorkExact_FullMethodName                    = "/kandev.plugin.v1.Host/LogSourceIssueWorkExact"
 	Host_EnsureManagedAgentConversationExact_FullMethodName        = "/kandev.plugin.v1.Host/EnsureManagedAgentConversationExact"
 	Host_GetManagedAgentConversationStatusExact_FullMethodName     = "/kandev.plugin.v1.Host/GetManagedAgentConversationStatusExact"
 	Host_ListManagedAgentConversationsExact_FullMethodName         = "/kandev.plugin.v1.Host/ListManagedAgentConversationsExact"
@@ -1029,12 +1191,17 @@ const (
 	Host_DeleteManagedConversationScheduleExact_FullMethodName     = "/kandev.plugin.v1.Host/DeleteManagedConversationScheduleExact"
 	Host_EnsureTaskRunExact_FullMethodName                         = "/kandev.plugin.v1.Host/EnsureTaskRunExact"
 	Host_StopTaskRunExact_FullMethodName                           = "/kandev.plugin.v1.Host/StopTaskRunExact"
+	Host_CancelTurnExact_FullMethodName                            = "/kandev.plugin.v1.Host/CancelTurnExact"
 	Host_RecoverSessionExact_FullMethodName                        = "/kandev.plugin.v1.Host/RecoverSessionExact"
 	Host_CancelPendingTaskTransitionExact_FullMethodName           = "/kandev.plugin.v1.Host/CancelPendingTaskTransitionExact"
 	Host_GetSessionModeContextExact_FullMethodName                 = "/kandev.plugin.v1.Host/GetSessionModeContextExact"
 	Host_SetSessionModeExact_FullMethodName                        = "/kandev.plugin.v1.Host/SetSessionModeExact"
+	Host_GetStepApprovalExact_FullMethodName                       = "/kandev.plugin.v1.Host/GetStepApprovalExact"
+	Host_ApproveStepExact_FullMethodName                           = "/kandev.plugin.v1.Host/ApproveStepExact"
 	Host_RespondPermissionExact_FullMethodName                     = "/kandev.plugin.v1.Host/RespondPermissionExact"
 	Host_AnswerClarificationExact_FullMethodName                   = "/kandev.plugin.v1.Host/AnswerClarificationExact"
+	Host_LinkExternalIdentity_FullMethodName                       = "/kandev.plugin.v1.Host/LinkExternalIdentity"
+	Host_RequestHumanResponseReceipt_FullMethodName                = "/kandev.plugin.v1.Host/RequestHumanResponseReceipt"
 	Host_ListWorkspacesExact_FullMethodName                        = "/kandev.plugin.v1.Host/ListWorkspacesExact"
 	Host_ListWorkflowsExact_FullMethodName                         = "/kandev.plugin.v1.Host/ListWorkflowsExact"
 	Host_ListWorkflowStepsExact_FullMethodName                     = "/kandev.plugin.v1.Host/ListWorkflowStepsExact"
@@ -1055,6 +1222,7 @@ const (
 	Host_ListAutomationDefinitionsExact_FullMethodName             = "/kandev.plugin.v1.Host/ListAutomationDefinitionsExact"
 	Host_ListAutomationRunsExact_FullMethodName                    = "/kandev.plugin.v1.Host/ListAutomationRunsExact"
 	Host_GetAutomationRunExact_FullMethodName                      = "/kandev.plugin.v1.Host/GetAutomationRunExact"
+	Host_ListSessionTurnsExact_FullMethodName                      = "/kandev.plugin.v1.Host/ListSessionTurnsExact"
 	Host_GetState_FullMethodName                                   = "/kandev.plugin.v1.Host/GetState"
 	Host_SetState_FullMethodName                                   = "/kandev.plugin.v1.Host/SetState"
 	Host_DeleteState_FullMethodName                                = "/kandev.plugin.v1.Host/DeleteState"
@@ -1143,9 +1311,11 @@ type HostClient interface {
 	SetTaskCompletionCriteriaExact(ctx context.Context, in *SetTaskCompletionCriteriaExactRequest, opts ...grpc.CallOption) (*TaskCompletionGateExactResponse, error)
 	VerifyTaskCompletionCriterionExact(ctx context.Context, in *VerifyTaskCompletionCriterionExactRequest, opts ...grpc.CallOption) (*TaskCompletionGateExactResponse, error)
 	ApplyWorkspaceAdministrationExact(ctx context.Context, in *ApplyWorkspaceAdministrationExactRequest, opts ...grpc.CallOption) (*WorkspaceAdministrationExactResponse, error)
+	LinkTaskSourceIssueExact(ctx context.Context, in *LinkTaskSourceIssueExactRequest, opts ...grpc.CallOption) (*SourceIssueWritebackExactResponse, error)
 	GetSourceIssueCapabilitiesExact(ctx context.Context, in *GetSourceIssueCapabilitiesExactRequest, opts ...grpc.CallOption) (*GetSourceIssueCapabilitiesExactResponse, error)
 	CommentSourceIssueExact(ctx context.Context, in *CommentSourceIssueExactRequest, opts ...grpc.CallOption) (*SourceIssueWritebackExactResponse, error)
 	TransitionSourceIssueExact(ctx context.Context, in *TransitionSourceIssueExactRequest, opts ...grpc.CallOption) (*SourceIssueWritebackExactResponse, error)
+	LogSourceIssueWorkExact(ctx context.Context, in *LogSourceIssueWorkExactRequest, opts ...grpc.CallOption) (*SourceIssueWritebackExactResponse, error)
 	EnsureManagedAgentConversationExact(ctx context.Context, in *EnsureManagedAgentConversationExactRequest, opts ...grpc.CallOption) (*EnsureManagedAgentConversationExactResponse, error)
 	GetManagedAgentConversationStatusExact(ctx context.Context, in *GetManagedAgentConversationStatusExactRequest, opts ...grpc.CallOption) (*GetManagedAgentConversationStatusExactResponse, error)
 	ListManagedAgentConversationsExact(ctx context.Context, in *ListManagedAgentConversationsExactRequest, opts ...grpc.CallOption) (*ListManagedAgentConversationsExactResponse, error)
@@ -1169,15 +1339,30 @@ type HostClient interface {
 	// approval and resource-version/execution-generation fences.
 	EnsureTaskRunExact(ctx context.Context, in *EnsureTaskRunExactRequest, opts ...grpc.CallOption) (*EnsureTaskRunExactResponse, error)
 	StopTaskRunExact(ctx context.Context, in *StopTaskRunExactRequest, opts ...grpc.CallOption) (*StopTaskRunExactResponse, error)
+	// CancelTurnExact interrupts the observed execution's current turn without
+	// stopping the session; the session stays promptable.
+	CancelTurnExact(ctx context.Context, in *CancelTurnExactRequest, opts ...grpc.CallOption) (*CancelTurnExactResponse, error)
 	RecoverSessionExact(ctx context.Context, in *RecoverSessionExactRequest, opts ...grpc.CallOption) (*RecoverSessionExactResponse, error)
 	CancelPendingTaskTransitionExact(ctx context.Context, in *CancelPendingTaskTransitionExactRequest, opts ...grpc.CallOption) (*CancelPendingTaskTransitionExactResponse, error)
 	GetSessionModeContextExact(ctx context.Context, in *GetSessionModeContextExactRequest, opts ...grpc.CallOption) (*GetSessionModeContextExactResponse, error)
 	SetSessionModeExact(ctx context.Context, in *SetSessionModeExactRequest, opts ...grpc.CallOption) (*SetSessionModeExactResponse, error)
+	// GetStepApprovalExact reads whether a session's workflow step awaits the
+	// native Approve action (host.v2.read:sessions). ApproveStepExact approves
+	// it through the same path with a step_approval human response receipt
+	// (host.v2.write:execution). Office approval stages are Unimplemented.
+	GetStepApprovalExact(ctx context.Context, in *GetStepApprovalExactRequest, opts ...grpc.CallOption) (*GetStepApprovalExactResponse, error)
+	ApproveStepExact(ctx context.Context, in *ApproveStepExactRequest, opts ...grpc.CallOption) (*ApproveStepExactResponse, error)
 	// Human interaction responses require a Host-issued single-use receipt from
-	// the authenticated native UI, bound to the exact interaction revision and
-	// response payload.
+	// the authenticated native UI or minted for a linked Kandev user, bound to
+	// the exact interaction revision and response payload.
 	RespondPermissionExact(ctx context.Context, in *RespondPermissionExactRequest, opts ...grpc.CallOption) (*RespondPermissionExactResponse, error)
 	AnswerClarificationExact(ctx context.Context, in *AnswerClarificationExactRequest, opts ...grpc.CallOption) (*AnswerClarificationExactResponse, error)
+	// LinkExternalIdentity redeems a Kandev-issued link code for the calling
+	// installation (api_write: human_responses). RequestHumanResponseReceipt
+	// mints a receipt for the Kandev user linked to an external account
+	// (host.v2.write:human_responses).
+	LinkExternalIdentity(ctx context.Context, in *LinkExternalIdentityRequest, opts ...grpc.CallOption) (*LinkExternalIdentityResponse, error)
+	RequestHumanResponseReceipt(ctx context.Context, in *RequestHumanResponseReceiptRequest, opts ...grpc.CallOption) (*RequestHumanResponseReceiptResponse, error)
 	ListWorkspacesExact(ctx context.Context, in *ListWorkspacesExactRequest, opts ...grpc.CallOption) (*ListWorkspacesExactResponse, error)
 	ListWorkflowsExact(ctx context.Context, in *ListWorkflowsExactRequest, opts ...grpc.CallOption) (*ListWorkflowsExactResponse, error)
 	ListWorkflowStepsExact(ctx context.Context, in *ListWorkflowStepsExactRequest, opts ...grpc.CallOption) (*ListWorkflowStepsExactResponse, error)
@@ -1201,6 +1386,9 @@ type HostClient interface {
 	ListAutomationDefinitionsExact(ctx context.Context, in *ListAutomationDefinitionsExactRequest, opts ...grpc.CallOption) (*ListAutomationDefinitionsExactResponse, error)
 	ListAutomationRunsExact(ctx context.Context, in *ListAutomationRunsExactRequest, opts ...grpc.CallOption) (*ListAutomationRunsExactResponse, error)
 	GetAutomationRunExact(ctx context.Context, in *GetAutomationRunExactRequest, opts ...grpc.CallOption) (*GetAutomationRunExactResponse, error)
+	// Workspace-authorized retained agent turn timing. The request selects exactly
+	// one task or session and uses the shared bounded exact-read snapshot.
+	ListSessionTurnsExact(ctx context.Context, in *ListSessionTurnsExactRequest, opts ...grpc.CallOption) (*ListSessionTurnsExactResponse, error)
 	GetState(ctx context.Context, in *GetStateRequest, opts ...grpc.CallOption) (*GetStateResponse, error)
 	SetState(ctx context.Context, in *SetStateRequest, opts ...grpc.CallOption) (*SetStateResponse, error)
 	DeleteState(ctx context.Context, in *DeleteStateRequest, opts ...grpc.CallOption) (*DeleteStateResponse, error)
@@ -1497,6 +1685,16 @@ func (c *hostClient) ApplyWorkspaceAdministrationExact(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *hostClient) LinkTaskSourceIssueExact(ctx context.Context, in *LinkTaskSourceIssueExactRequest, opts ...grpc.CallOption) (*SourceIssueWritebackExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SourceIssueWritebackExactResponse)
+	err := c.cc.Invoke(ctx, Host_LinkTaskSourceIssueExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) GetSourceIssueCapabilitiesExact(ctx context.Context, in *GetSourceIssueCapabilitiesExactRequest, opts ...grpc.CallOption) (*GetSourceIssueCapabilitiesExactResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetSourceIssueCapabilitiesExactResponse)
@@ -1521,6 +1719,16 @@ func (c *hostClient) TransitionSourceIssueExact(ctx context.Context, in *Transit
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SourceIssueWritebackExactResponse)
 	err := c.cc.Invoke(ctx, Host_TransitionSourceIssueExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) LogSourceIssueWorkExact(ctx context.Context, in *LogSourceIssueWorkExactRequest, opts ...grpc.CallOption) (*SourceIssueWritebackExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SourceIssueWritebackExactResponse)
+	err := c.cc.Invoke(ctx, Host_LogSourceIssueWorkExact_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1697,6 +1905,16 @@ func (c *hostClient) StopTaskRunExact(ctx context.Context, in *StopTaskRunExactR
 	return out, nil
 }
 
+func (c *hostClient) CancelTurnExact(ctx context.Context, in *CancelTurnExactRequest, opts ...grpc.CallOption) (*CancelTurnExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelTurnExactResponse)
+	err := c.cc.Invoke(ctx, Host_CancelTurnExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) RecoverSessionExact(ctx context.Context, in *RecoverSessionExactRequest, opts ...grpc.CallOption) (*RecoverSessionExactResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecoverSessionExactResponse)
@@ -1737,6 +1955,26 @@ func (c *hostClient) SetSessionModeExact(ctx context.Context, in *SetSessionMode
 	return out, nil
 }
 
+func (c *hostClient) GetStepApprovalExact(ctx context.Context, in *GetStepApprovalExactRequest, opts ...grpc.CallOption) (*GetStepApprovalExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStepApprovalExactResponse)
+	err := c.cc.Invoke(ctx, Host_GetStepApprovalExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) ApproveStepExact(ctx context.Context, in *ApproveStepExactRequest, opts ...grpc.CallOption) (*ApproveStepExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApproveStepExactResponse)
+	err := c.cc.Invoke(ctx, Host_ApproveStepExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) RespondPermissionExact(ctx context.Context, in *RespondPermissionExactRequest, opts ...grpc.CallOption) (*RespondPermissionExactResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RespondPermissionExactResponse)
@@ -1751,6 +1989,26 @@ func (c *hostClient) AnswerClarificationExact(ctx context.Context, in *AnswerCla
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AnswerClarificationExactResponse)
 	err := c.cc.Invoke(ctx, Host_AnswerClarificationExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) LinkExternalIdentity(ctx context.Context, in *LinkExternalIdentityRequest, opts ...grpc.CallOption) (*LinkExternalIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinkExternalIdentityResponse)
+	err := c.cc.Invoke(ctx, Host_LinkExternalIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) RequestHumanResponseReceipt(ctx context.Context, in *RequestHumanResponseReceiptRequest, opts ...grpc.CallOption) (*RequestHumanResponseReceiptResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RequestHumanResponseReceiptResponse)
+	err := c.cc.Invoke(ctx, Host_RequestHumanResponseReceipt_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1951,6 +2209,16 @@ func (c *hostClient) GetAutomationRunExact(ctx context.Context, in *GetAutomatio
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetAutomationRunExactResponse)
 	err := c.cc.Invoke(ctx, Host_GetAutomationRunExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) ListSessionTurnsExact(ctx context.Context, in *ListSessionTurnsExactRequest, opts ...grpc.CallOption) (*ListSessionTurnsExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSessionTurnsExactResponse)
+	err := c.cc.Invoke(ctx, Host_ListSessionTurnsExact_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2430,9 +2698,11 @@ type HostServer interface {
 	SetTaskCompletionCriteriaExact(context.Context, *SetTaskCompletionCriteriaExactRequest) (*TaskCompletionGateExactResponse, error)
 	VerifyTaskCompletionCriterionExact(context.Context, *VerifyTaskCompletionCriterionExactRequest) (*TaskCompletionGateExactResponse, error)
 	ApplyWorkspaceAdministrationExact(context.Context, *ApplyWorkspaceAdministrationExactRequest) (*WorkspaceAdministrationExactResponse, error)
+	LinkTaskSourceIssueExact(context.Context, *LinkTaskSourceIssueExactRequest) (*SourceIssueWritebackExactResponse, error)
 	GetSourceIssueCapabilitiesExact(context.Context, *GetSourceIssueCapabilitiesExactRequest) (*GetSourceIssueCapabilitiesExactResponse, error)
 	CommentSourceIssueExact(context.Context, *CommentSourceIssueExactRequest) (*SourceIssueWritebackExactResponse, error)
 	TransitionSourceIssueExact(context.Context, *TransitionSourceIssueExactRequest) (*SourceIssueWritebackExactResponse, error)
+	LogSourceIssueWorkExact(context.Context, *LogSourceIssueWorkExactRequest) (*SourceIssueWritebackExactResponse, error)
 	EnsureManagedAgentConversationExact(context.Context, *EnsureManagedAgentConversationExactRequest) (*EnsureManagedAgentConversationExactResponse, error)
 	GetManagedAgentConversationStatusExact(context.Context, *GetManagedAgentConversationStatusExactRequest) (*GetManagedAgentConversationStatusExactResponse, error)
 	ListManagedAgentConversationsExact(context.Context, *ListManagedAgentConversationsExactRequest) (*ListManagedAgentConversationsExactResponse, error)
@@ -2456,15 +2726,30 @@ type HostServer interface {
 	// approval and resource-version/execution-generation fences.
 	EnsureTaskRunExact(context.Context, *EnsureTaskRunExactRequest) (*EnsureTaskRunExactResponse, error)
 	StopTaskRunExact(context.Context, *StopTaskRunExactRequest) (*StopTaskRunExactResponse, error)
+	// CancelTurnExact interrupts the observed execution's current turn without
+	// stopping the session; the session stays promptable.
+	CancelTurnExact(context.Context, *CancelTurnExactRequest) (*CancelTurnExactResponse, error)
 	RecoverSessionExact(context.Context, *RecoverSessionExactRequest) (*RecoverSessionExactResponse, error)
 	CancelPendingTaskTransitionExact(context.Context, *CancelPendingTaskTransitionExactRequest) (*CancelPendingTaskTransitionExactResponse, error)
 	GetSessionModeContextExact(context.Context, *GetSessionModeContextExactRequest) (*GetSessionModeContextExactResponse, error)
 	SetSessionModeExact(context.Context, *SetSessionModeExactRequest) (*SetSessionModeExactResponse, error)
+	// GetStepApprovalExact reads whether a session's workflow step awaits the
+	// native Approve action (host.v2.read:sessions). ApproveStepExact approves
+	// it through the same path with a step_approval human response receipt
+	// (host.v2.write:execution). Office approval stages are Unimplemented.
+	GetStepApprovalExact(context.Context, *GetStepApprovalExactRequest) (*GetStepApprovalExactResponse, error)
+	ApproveStepExact(context.Context, *ApproveStepExactRequest) (*ApproveStepExactResponse, error)
 	// Human interaction responses require a Host-issued single-use receipt from
-	// the authenticated native UI, bound to the exact interaction revision and
-	// response payload.
+	// the authenticated native UI or minted for a linked Kandev user, bound to
+	// the exact interaction revision and response payload.
 	RespondPermissionExact(context.Context, *RespondPermissionExactRequest) (*RespondPermissionExactResponse, error)
 	AnswerClarificationExact(context.Context, *AnswerClarificationExactRequest) (*AnswerClarificationExactResponse, error)
+	// LinkExternalIdentity redeems a Kandev-issued link code for the calling
+	// installation (api_write: human_responses). RequestHumanResponseReceipt
+	// mints a receipt for the Kandev user linked to an external account
+	// (host.v2.write:human_responses).
+	LinkExternalIdentity(context.Context, *LinkExternalIdentityRequest) (*LinkExternalIdentityResponse, error)
+	RequestHumanResponseReceipt(context.Context, *RequestHumanResponseReceiptRequest) (*RequestHumanResponseReceiptResponse, error)
 	ListWorkspacesExact(context.Context, *ListWorkspacesExactRequest) (*ListWorkspacesExactResponse, error)
 	ListWorkflowsExact(context.Context, *ListWorkflowsExactRequest) (*ListWorkflowsExactResponse, error)
 	ListWorkflowStepsExact(context.Context, *ListWorkflowStepsExactRequest) (*ListWorkflowStepsExactResponse, error)
@@ -2488,6 +2773,9 @@ type HostServer interface {
 	ListAutomationDefinitionsExact(context.Context, *ListAutomationDefinitionsExactRequest) (*ListAutomationDefinitionsExactResponse, error)
 	ListAutomationRunsExact(context.Context, *ListAutomationRunsExactRequest) (*ListAutomationRunsExactResponse, error)
 	GetAutomationRunExact(context.Context, *GetAutomationRunExactRequest) (*GetAutomationRunExactResponse, error)
+	// Workspace-authorized retained agent turn timing. The request selects exactly
+	// one task or session and uses the shared bounded exact-read snapshot.
+	ListSessionTurnsExact(context.Context, *ListSessionTurnsExactRequest) (*ListSessionTurnsExactResponse, error)
 	GetState(context.Context, *GetStateRequest) (*GetStateResponse, error)
 	SetState(context.Context, *SetStateRequest) (*SetStateResponse, error)
 	DeleteState(context.Context, *DeleteStateRequest) (*DeleteStateResponse, error)
@@ -2658,6 +2946,9 @@ func (UnimplementedHostServer) VerifyTaskCompletionCriterionExact(context.Contex
 func (UnimplementedHostServer) ApplyWorkspaceAdministrationExact(context.Context, *ApplyWorkspaceAdministrationExactRequest) (*WorkspaceAdministrationExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ApplyWorkspaceAdministrationExact not implemented")
 }
+func (UnimplementedHostServer) LinkTaskSourceIssueExact(context.Context, *LinkTaskSourceIssueExactRequest) (*SourceIssueWritebackExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LinkTaskSourceIssueExact not implemented")
+}
 func (UnimplementedHostServer) GetSourceIssueCapabilitiesExact(context.Context, *GetSourceIssueCapabilitiesExactRequest) (*GetSourceIssueCapabilitiesExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSourceIssueCapabilitiesExact not implemented")
 }
@@ -2666,6 +2957,9 @@ func (UnimplementedHostServer) CommentSourceIssueExact(context.Context, *Comment
 }
 func (UnimplementedHostServer) TransitionSourceIssueExact(context.Context, *TransitionSourceIssueExactRequest) (*SourceIssueWritebackExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TransitionSourceIssueExact not implemented")
+}
+func (UnimplementedHostServer) LogSourceIssueWorkExact(context.Context, *LogSourceIssueWorkExactRequest) (*SourceIssueWritebackExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LogSourceIssueWorkExact not implemented")
 }
 func (UnimplementedHostServer) EnsureManagedAgentConversationExact(context.Context, *EnsureManagedAgentConversationExactRequest) (*EnsureManagedAgentConversationExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EnsureManagedAgentConversationExact not implemented")
@@ -2718,6 +3012,9 @@ func (UnimplementedHostServer) EnsureTaskRunExact(context.Context, *EnsureTaskRu
 func (UnimplementedHostServer) StopTaskRunExact(context.Context, *StopTaskRunExactRequest) (*StopTaskRunExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StopTaskRunExact not implemented")
 }
+func (UnimplementedHostServer) CancelTurnExact(context.Context, *CancelTurnExactRequest) (*CancelTurnExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CancelTurnExact not implemented")
+}
 func (UnimplementedHostServer) RecoverSessionExact(context.Context, *RecoverSessionExactRequest) (*RecoverSessionExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RecoverSessionExact not implemented")
 }
@@ -2730,11 +3027,23 @@ func (UnimplementedHostServer) GetSessionModeContextExact(context.Context, *GetS
 func (UnimplementedHostServer) SetSessionModeExact(context.Context, *SetSessionModeExactRequest) (*SetSessionModeExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetSessionModeExact not implemented")
 }
+func (UnimplementedHostServer) GetStepApprovalExact(context.Context, *GetStepApprovalExactRequest) (*GetStepApprovalExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetStepApprovalExact not implemented")
+}
+func (UnimplementedHostServer) ApproveStepExact(context.Context, *ApproveStepExactRequest) (*ApproveStepExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ApproveStepExact not implemented")
+}
 func (UnimplementedHostServer) RespondPermissionExact(context.Context, *RespondPermissionExactRequest) (*RespondPermissionExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RespondPermissionExact not implemented")
 }
 func (UnimplementedHostServer) AnswerClarificationExact(context.Context, *AnswerClarificationExactRequest) (*AnswerClarificationExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AnswerClarificationExact not implemented")
+}
+func (UnimplementedHostServer) LinkExternalIdentity(context.Context, *LinkExternalIdentityRequest) (*LinkExternalIdentityResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LinkExternalIdentity not implemented")
+}
+func (UnimplementedHostServer) RequestHumanResponseReceipt(context.Context, *RequestHumanResponseReceiptRequest) (*RequestHumanResponseReceiptResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RequestHumanResponseReceipt not implemented")
 }
 func (UnimplementedHostServer) ListWorkspacesExact(context.Context, *ListWorkspacesExactRequest) (*ListWorkspacesExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListWorkspacesExact not implemented")
@@ -2795,6 +3104,9 @@ func (UnimplementedHostServer) ListAutomationRunsExact(context.Context, *ListAut
 }
 func (UnimplementedHostServer) GetAutomationRunExact(context.Context, *GetAutomationRunExactRequest) (*GetAutomationRunExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetAutomationRunExact not implemented")
+}
+func (UnimplementedHostServer) ListSessionTurnsExact(context.Context, *ListSessionTurnsExactRequest) (*ListSessionTurnsExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSessionTurnsExact not implemented")
 }
 func (UnimplementedHostServer) GetState(context.Context, *GetStateRequest) (*GetStateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetState not implemented")
@@ -3267,6 +3579,24 @@ func _Host_ApplyWorkspaceAdministrationExact_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_LinkTaskSourceIssueExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LinkTaskSourceIssueExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).LinkTaskSourceIssueExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_LinkTaskSourceIssueExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).LinkTaskSourceIssueExact(ctx, req.(*LinkTaskSourceIssueExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_GetSourceIssueCapabilitiesExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetSourceIssueCapabilitiesExactRequest)
 	if err := dec(in); err != nil {
@@ -3317,6 +3647,24 @@ func _Host_TransitionSourceIssueExact_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(HostServer).TransitionSourceIssueExact(ctx, req.(*TransitionSourceIssueExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_LogSourceIssueWorkExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LogSourceIssueWorkExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).LogSourceIssueWorkExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_LogSourceIssueWorkExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).LogSourceIssueWorkExact(ctx, req.(*LogSourceIssueWorkExactRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3627,6 +3975,24 @@ func _Host_StopTaskRunExact_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_CancelTurnExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelTurnExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).CancelTurnExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_CancelTurnExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).CancelTurnExact(ctx, req.(*CancelTurnExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_RecoverSessionExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecoverSessionExactRequest)
 	if err := dec(in); err != nil {
@@ -3699,6 +4065,42 @@ func _Host_SetSessionModeExact_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_GetStepApprovalExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStepApprovalExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).GetStepApprovalExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_GetStepApprovalExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).GetStepApprovalExact(ctx, req.(*GetStepApprovalExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_ApproveStepExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApproveStepExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ApproveStepExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ApproveStepExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ApproveStepExact(ctx, req.(*ApproveStepExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_RespondPermissionExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RespondPermissionExactRequest)
 	if err := dec(in); err != nil {
@@ -3731,6 +4133,42 @@ func _Host_AnswerClarificationExact_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(HostServer).AnswerClarificationExact(ctx, req.(*AnswerClarificationExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_LinkExternalIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LinkExternalIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).LinkExternalIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_LinkExternalIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).LinkExternalIdentity(ctx, req.(*LinkExternalIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_RequestHumanResponseReceipt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RequestHumanResponseReceiptRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).RequestHumanResponseReceipt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_RequestHumanResponseReceipt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).RequestHumanResponseReceipt(ctx, req.(*RequestHumanResponseReceiptRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4091,6 +4529,24 @@ func _Host_GetAutomationRunExact_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(HostServer).GetAutomationRunExact(ctx, req.(*GetAutomationRunExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_ListSessionTurnsExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSessionTurnsExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ListSessionTurnsExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ListSessionTurnsExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ListSessionTurnsExact(ctx, req.(*ListSessionTurnsExactRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4924,6 +5380,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Host_ApplyWorkspaceAdministrationExact_Handler,
 		},
 		{
+			MethodName: "LinkTaskSourceIssueExact",
+			Handler:    _Host_LinkTaskSourceIssueExact_Handler,
+		},
+		{
 			MethodName: "GetSourceIssueCapabilitiesExact",
 			Handler:    _Host_GetSourceIssueCapabilitiesExact_Handler,
 		},
@@ -4934,6 +5394,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TransitionSourceIssueExact",
 			Handler:    _Host_TransitionSourceIssueExact_Handler,
+		},
+		{
+			MethodName: "LogSourceIssueWorkExact",
+			Handler:    _Host_LogSourceIssueWorkExact_Handler,
 		},
 		{
 			MethodName: "EnsureManagedAgentConversationExact",
@@ -5004,6 +5468,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Host_StopTaskRunExact_Handler,
 		},
 		{
+			MethodName: "CancelTurnExact",
+			Handler:    _Host_CancelTurnExact_Handler,
+		},
+		{
 			MethodName: "RecoverSessionExact",
 			Handler:    _Host_RecoverSessionExact_Handler,
 		},
@@ -5020,12 +5488,28 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Host_SetSessionModeExact_Handler,
 		},
 		{
+			MethodName: "GetStepApprovalExact",
+			Handler:    _Host_GetStepApprovalExact_Handler,
+		},
+		{
+			MethodName: "ApproveStepExact",
+			Handler:    _Host_ApproveStepExact_Handler,
+		},
+		{
 			MethodName: "RespondPermissionExact",
 			Handler:    _Host_RespondPermissionExact_Handler,
 		},
 		{
 			MethodName: "AnswerClarificationExact",
 			Handler:    _Host_AnswerClarificationExact_Handler,
+		},
+		{
+			MethodName: "LinkExternalIdentity",
+			Handler:    _Host_LinkExternalIdentity_Handler,
+		},
+		{
+			MethodName: "RequestHumanResponseReceipt",
+			Handler:    _Host_RequestHumanResponseReceipt_Handler,
 		},
 		{
 			MethodName: "ListWorkspacesExact",
@@ -5106,6 +5590,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAutomationRunExact",
 			Handler:    _Host_GetAutomationRunExact_Handler,
+		},
+		{
+			MethodName: "ListSessionTurnsExact",
+			Handler:    _Host_ListSessionTurnsExact_Handler,
 		},
 		{
 			MethodName: "GetState",

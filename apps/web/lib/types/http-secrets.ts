@@ -1,15 +1,39 @@
 /** Scope of a secret: either global or bound to a workspace. */
 export type SecretScope = "global" | "workspace";
 
+/** Whether a secret belongs to an account or to a workspace. */
+export type SecretOwnerKind = "user" | "workspace";
+
+/** Runtime use policy for a workspace-owned Shared secret. */
+export type SharedSecretUsePolicy = "owner" | "collaborators";
+
 /** A secret as returned by the secrets API. */
 export interface SecretListItem {
   id: string;
   name: string;
   has_value: boolean;
   scope?: SecretScope;
+  owner_kind?: SecretOwnerKind;
+  use_policy?: SharedSecretUsePolicy;
+  can_manage?: boolean;
   workspace_id?: string;
   created_at: string;
   updated_at: string;
+}
+
+/** One release of a Shared secret value into a task environment. */
+export interface SecretUsage {
+  id: string;
+  secret_id: string;
+  workspace_id: string;
+  task_id?: string;
+  task_title?: string;
+  session_id?: string;
+  automation_run_id?: string;
+  actor_user_id?: string;
+  actor_name?: string;
+  env_key: string;
+  used_at: string;
 }
 
 /** A configuration resource that binds an environment key to a secret. */
@@ -30,6 +54,8 @@ export interface CreateSecretRequest {
   name: string;
   value: string;
   scope?: SecretScope;
+  owner_kind?: SecretOwnerKind;
+  use_policy?: SharedSecretUsePolicy;
   workspace_id?: string;
 }
 
@@ -37,6 +63,7 @@ export interface CreateSecretRequest {
 export interface UpdateSecretRequest {
   name?: string;
   value?: string;
+  use_policy?: SharedSecretUsePolicy;
 }
 
 /**

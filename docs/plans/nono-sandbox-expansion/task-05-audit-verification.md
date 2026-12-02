@@ -3,7 +3,7 @@ id: "05-audit-verification"
 title: "Verify finalized audit artifacts against explicit trust"
 status: done
 wave: 5
-depends_on: 
+depends_on:
   - "04-typed-reports"
 plan: "plan.md"
 requirements:

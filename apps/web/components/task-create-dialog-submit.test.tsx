@@ -940,6 +940,11 @@ describe("useTaskSubmitHandlers — repository selection edit failures", () => {
       description: "The selected repository could not be verified.",
     },
     {
+      code: "repository_selection_insecure_http",
+      description:
+        "This plugin repository requires HTTPS. Enable insecure HTTP for the plugin in Settings > Plugins to allow it.",
+    },
+    {
       code: "repository_selection_not_found",
       description: "The selected repository was not found.",
     },

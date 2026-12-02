@@ -10,8 +10,10 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agent/runtime/envmetrics"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -42,13 +44,26 @@ func (m *Manager) resolveStrictEnvironment(
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
 	appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
+	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
+	if credentialErr != nil {
+		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
+	}
+	definitions = credentialDefinitions
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{
 			Key: "GOCACHE", Literal: req.managedGoCachePath, Origin: runtimeenv.OriginManagedRuntime,
 		})
 	}
 
-	resolved, records, err := runtimeenv.Resolve(ctx, definitions, m.resolveEnvironmentDefinition)
+	use := secrets.WorkspaceSecretUse{
+		TaskID:          req.TaskID,
+		SessionID:       req.SessionID,
+		AutomationRunID: automationRunIDForLaunch(req),
+		ActorUserID:     launchActorUserID(ctx),
+	}
+	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
+	})
 	if err != nil {
 		var secretErr *runtimeenv.SecretError
 		if errors.As(err, &secretErr) && secretErr.Origin == runtimeenv.OriginAgentProfile && profileInfo != nil && profileInfo.ProfileName != "" {
@@ -57,7 +72,37 @@ func (m *Manager) resolveStrictEnvironment(
 		return nil, fmt.Errorf("resolve task environment: %w", err)
 	}
 	m.logEnvironmentOverrides(req, records)
+	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
 	return resolved, nil
+}
+
+// managedRuntimeInstallerEnvironmentDigest fingerprints only the authorized
+// installer environment. Generated Kandev runtime values (task, session,
+// instance, transport) never enter the identity, so compatible launches share
+// an installation without merging different profile or credential inputs.
+func managedRuntimeInstallerEnvironmentDigest(
+	definitions []runtimeenv.Definition,
+	resolved map[string]string,
+	requestEnv map[string]string,
+) string {
+	values := make(map[string]string)
+	for _, definition := range definitions {
+		if definition.Origin == runtimeenv.OriginManagedRuntime {
+			continue
+		}
+		if value, ok := resolved[definition.Key]; ok {
+			values[definition.Key] = value
+		}
+	}
+	for key, value := range requestEnv {
+		if managedruntime.InstallerEnvironmentKeyIsGenerated(key) {
+			continue
+		}
+		if _, exists := values[key]; !exists {
+			values[key] = value
+		}
+	}
+	return managedruntime.InstallerEnvironmentDigest(values)
 }
 
 // logEnvironmentOverrides emits the AC-23 structured log and the AC-24
@@ -213,8 +258,20 @@ func approvedSecretEnvironmentKeys(definitions []runtimeenv.Definition) []string
 }
 
 func (m *Manager) resolveEnvironmentDefinition(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	return m.resolveEnvironmentDefinitionForUse(ctx, definition, secrets.WorkspaceSecretUse{})
+}
+
+func (m *Manager) resolveEnvironmentDefinitionForUse(
+	ctx context.Context,
+	definition runtimeenv.Definition,
+	use secrets.WorkspaceSecretUse,
+) (string, error) {
 	if definition.SecretID == "" {
 		return definition.Literal, nil
+	}
+	if definition.WorkspaceID != "" && m.secretRuntimeResolver != nil {
+		use.EnvKey = definition.Key
+		return m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)
 	}
 	if m.secretStore == nil {
 		return "", errors.New("secret store unavailable")
@@ -227,6 +284,36 @@ func (m *Manager) resolveEnvironmentDefinition(ctx context.Context, definition r
 		return scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
 	}
 	return revealGlobalSecret(ctx, m.secretStore, definition.SecretID)
+}
+
+// launchActorUserID returns the authenticated account that initiated this
+// launch. A synthetic identity (authentication disabled) or a background
+// caller with no identity yields an empty value; Shared-secret eligibility is
+// then resolved by the secrets service without inventing an account.
+func launchActorUserID(ctx context.Context) string {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.Synthetic {
+		return ""
+	}
+	return identity.UserID
+}
+
+// automationRunIDForLaunch returns the automation run that caused this launch,
+// when the launch metadata identifies one.
+func automationRunIDForLaunch(req *LaunchRequest) string {
+	if req == nil {
+		return ""
+	}
+	if runID, ok := req.Metadata["automation_run_id"].(string); ok && runID != "" {
+		return runID
+	}
+	if req.CausingRunID != "" {
+		return req.CausingRunID
+	}
+	if req.Owner.Kind == ExecutionOwnerRun {
+		return req.Owner.RunID
+	}
+	return ""
 }
 
 func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, workspaceID string) ([]runtimeenv.Definition, error) {
@@ -263,6 +350,7 @@ func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, 
 			}
 			definitions = append(definitions, runtimeenv.Definition{
 				Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
+				RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
 			})
 		}
 	}

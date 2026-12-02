@@ -28,7 +28,7 @@ func TestSandboxUtilityWaitsForOwnershipBeforeACP(t *testing.T) {
 		t.Run(map[bool]string{false: "acknowledge", true: "cancel"}[cancelBeforeAck], func(t *testing.T) {
 			cfg, _ := genericWrapperFixture(t)
 			utilitySandboxFixture(t, cfg)
-			handler := NewHandler("", zap.NewNop())
+			handler := NewHandler("", nil, zap.NewNop())
 			handler.SetControlAuthorization(func(c *gin.Context) bool { return c.GetHeader("X-Test-Control") == "fixture" })
 			router := gin.New()
 			handler.RegisterRoutes(router.Group("/api/v1"))
@@ -119,7 +119,7 @@ func TestSandboxUtilityFailedSpawnReturnsExactNoProcessReceipt(t *testing.T) {
 	cfg, _ := genericWrapperFixture(t)
 	utilitySandboxFixture(t, cfg)
 	cfg.WorkDir = filepath.Join(t.TempDir(), "missing-workdir")
-	handler := NewHandler("", zap.NewNop())
+	handler := NewHandler("", nil, zap.NewNop())
 	handler.SetControlAuthorization(func(c *gin.Context) bool { return c.GetHeader("X-Test-Control") == "fixture" })
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/v1"))
@@ -170,7 +170,7 @@ func TestSandboxUtilityReceiptRetentionIsBoundedUntilArtifactsAreRemoved(t *test
 	cfg, _ := genericWrapperFixture(t)
 	utilitySandboxFixture(t, cfg)
 	cfg.WorkDir = filepath.Join(t.TempDir(), "missing-workdir")
-	handler := NewHandler("", zap.NewNop())
+	handler := NewHandler("", nil, zap.NewNop())
 	handler.SetControlAuthorization(func(*gin.Context) bool { return true })
 	historyRoot := t.TempDir()
 	handler.sandboxes = map[string]*utilitySandboxGate{}

@@ -45,6 +45,8 @@ import {
   buildDialogFormBodyProps,
 } from "@/components/task-create-dialog-prop-builders";
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
+import { ForkReviewStartWarning } from "@/components/task/fork-review-start-warning";
+import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useAppStore } from "@/components/state-provider";
 import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import {
@@ -217,6 +219,7 @@ function SessionModeBody(props: DialogFormBodyProps) {
 
 function DialogFormBody(props: DialogFormBodyProps) {
   const { isSessionMode, isCreateMode, isTaskStarted, workflows, snapshots } = props;
+  const submitting = props.isCreatingSession || props.isCreatingTask;
   return (
     <div className="flex-1 space-y-4 overflow-y-auto pr-1" data-testid="task-create-form-body">
       {isSessionMode ? <SessionModeBody {...props} /> : <CreateModeBody {...props} />}
@@ -232,25 +235,25 @@ function DialogFormBody(props: DialogFormBodyProps) {
         launchPreview={props.launchPreview}
         workflowLocked={props.workflowLocked}
       />
-      {isCreateMode && props.workspaceId && props.fs.setBuiltinMCPPreferences && (
-        <TaskCreateBuiltinPackages
-          workspaceId={props.workspaceId}
-          draft={props.fs.builtinMCPPreferences}
-          onChange={props.fs.setBuiltinMCPPreferences}
-        />
-      )}
       <TaskCreateAdvancedSettings
         isCreateMode={isCreateMode}
         isEditMode={props.isEditMode}
         isTaskStarted={isTaskStarted}
         blockedBy={props.fs.blockedBy}
         onBlockedByChange={props.fs.setBlockedBy}
+        parentTaskId={props.parentTaskId}
+        selectedParentTaskId={props.fs.selectedParentTaskId}
+        onSelectedParentTaskIdChange={props.fs.setSelectedParentTaskId}
+        relatedTaskIds={props.fs.relatedTaskIds ?? []}
+        onRelatedTaskIdsChange={props.fs.setRelatedTaskIds}
+        contextStepId={props.defaultStepId}
+        taskId={props.taskId}
         priority={props.fs.priority}
         onPriorityChange={props.fs.setPriority}
         initialWorkspaceLayout={props.fs.initialWorkspaceLayout ?? "repository"}
         onInitialWorkspaceLayoutChange={props.fs.setInitialWorkspaceLayout ?? (() => undefined)}
         initialWorkspaceLayoutMode={props.initialWorkspaceLayoutMode}
-        dependenciesDisabled={props.isCreatingSession || props.isCreatingTask}
+        dependenciesDisabled={submitting}
         workflowAgentOverrideRows={props.workflowAgentOverrideRows}
         workflowAgentOverrideOptions={props.workflowAgentOverrideOptions}
         workflowAgentOverridesLoading={props.workflowAgentOverridesLoading}
@@ -259,6 +262,16 @@ function DialogFormBody(props: DialogFormBodyProps) {
         onWorkflowAgentOverrideChange={props.onWorkflowAgentOverrideChange}
         onResetWorkflowAgentOverrides={props.onResetWorkflowAgentOverrides}
         onRetryWorkflowAgentOverrides={props.onRetryWorkflowAgentOverrides}
+        builtinPackages={
+          isCreateMode && props.workspaceId && props.fs.setBuiltinMCPPreferences ? (
+            <TaskCreateBuiltinPackages
+              key={props.workspaceId}
+              workspaceId={props.workspaceId}
+              draft={props.fs.builtinMCPPreferences}
+              onChange={props.fs.setBuiltinMCPPreferences}
+            />
+          ) : null
+        }
         mcpDefinitions={props.mcpDefinitions}
         mcpDefinitionsLoading={props.mcpDefinitionsLoading}
         mcpSelectionIds={props.fs.mcpServerIds}
@@ -274,14 +287,11 @@ function DialogFormBody(props: DialogFormBodyProps) {
           scope="task"
           model={props.editSandbox.model}
           inlineChoices
-          disabled={props.isCreatingSession || props.isCreatingTask}
+          disabled={submitting}
         />
       )}
       {props.isEditMode && (
-        <TaskEditDialogDependencies
-          state={props.editDependencies}
-          disabled={props.isCreatingSession || props.isCreatingTask}
-        />
+        <TaskEditDialogDependencies state={props.editDependencies} disabled={submitting} />
       )}
     </div>
   );
@@ -385,6 +395,7 @@ function TaskCreateFooterSlot({
   return (
     <>
       {recoveryActive ? <TaskCreateDialogRecoveryPanel recovery={setup.recovery} /> : null}
+      {props.editingTask?.manualStartRequired && <ForkReviewStartWarning />}
       <DialogFooter
         className="border-t border-border pt-3 flex-col gap-3 sm:flex-row sm:gap-2"
         data-testid="task-create-dialog-footer"
@@ -401,7 +412,49 @@ function TaskCreateFooterSlot({
   );
 }
 
-function TaskCreateDialogContent(props: TaskCreateDialogProps) {
+function resolveForkReviewRunner(
+  editingTask: NonNullable<TaskCreateDialogProps["editingTask"]>,
+  boardTask: ReturnType<typeof findTaskInSnapshots>,
+) {
+  return {
+    primaryExecutorProfileId:
+      editingTask.primaryExecutorProfileId ?? boardTask?.primaryExecutorProfileId ?? undefined,
+    runnerEditable: editingTask.runnerEditable ?? boardTask?.runnerEditable,
+    runnerIneligibleReason: editingTask.runnerIneligibleReason ?? boardTask?.runnerIneligibleReason,
+  };
+}
+
+function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDialogProps {
+  const { editingTask } = props;
+  const taskId = editingTask?.id;
+  const boardTask = useAppStore((state) =>
+    taskId
+      ? findTaskInSnapshots(taskId, state.kanbanMulti?.snapshots ?? {}, state.kanban?.tasks)
+      : null,
+  );
+  const hasSessions = useAppStore((state) =>
+    Boolean(taskId && state.taskSessionsByTask?.itemsByTaskId[taskId]?.length),
+  );
+  if (!editingTask) return props;
+  const manualStartRequired =
+    !hasSessions &&
+    !boardTask?.primarySessionId &&
+    !boardTask?.sessionCount &&
+    (editingTask.manualStartRequired === true ||
+      boardTask?.metadata?.fork_pr_requires_manual_start === true);
+  if (!manualStartRequired && !editingTask.manualStartRequired) return props;
+  return {
+    ...props,
+    editingTask: {
+      ...editingTask,
+      manualStartRequired,
+      ...resolveForkReviewRunner(editingTask, boardTask),
+    },
+  };
+}
+
+function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
+  const props = useEditPropsWithManualStart(inputProps);
   const { t } = useTranslation("chat");
   const syncedTaskCreateLastUsed = useAppStore((state) => state.userSettings.taskCreateLastUsed);
   const preserveQueuedLastUsedOnCloseRef = useRef<{

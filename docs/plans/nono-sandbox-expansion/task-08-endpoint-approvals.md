@@ -3,7 +3,7 @@ id: "08-endpoint-approvals"
 title: "Deliver exact HTTP endpoint approvals"
 status: pending
 wave: 8
-depends_on: 
+depends_on:
   - "07-command-approvals"
 plan: "plan.md"
 requirements:

@@ -113,7 +113,7 @@ func (r *Repository) UpdateRunRuntimeSnapshot(
 	return err
 }
 
-// SetRunSessionID persists the session id a launch produced. A no-op
+// SetRunSessionID persists the prepared task session for a claimed run. A no-op
 // when sessionID is empty — the caller counts that as a without-session
 // launch rather than clobbering whatever the column already held.
 // Guarded to status = 'claimed' so a launch that loses a race against a
@@ -602,6 +602,28 @@ func (r *Repository) GetClaimedRunByTaskAndAgent(
 	return &req, nil
 }
 
+// GetClaimedRunByTaskAndSession resolves a launch by the prepared task
+// session. The execution profile on a session can differ from the Office
+// agent profile, so session identity is the stable correlation for parks.
+func (r *Repository) GetClaimedRunByTaskAndSession(
+	ctx context.Context, taskID, sessionID string,
+) (*runmodels.Run, error) {
+	taskIDExpr := dialect.JSONExtract(r.ro.DriverName(), "payload", "task_id")
+	var req runmodels.Run
+	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(fmt.Sprintf(`
+		SELECT * FROM runs
+		WHERE status = 'claimed'
+		  AND %s = ?
+		  AND session_id = ?
+		ORDER BY claimed_at DESC
+		LIMIT 1
+	`, taskIDExpr)), taskID, sessionID).StructScan(&req)
+	if err != nil {
+		return nil, err
+	}
+	return &req, nil
+}
+
 // GetRunBySessionAt returns the run bound to sessionID whose claimed_at is
 // at or before at, most recently claimed first — this is how a step-entry
 // wake's causation carrier resolves the run that produced the ledger row's
@@ -847,24 +869,6 @@ func (r *Repository) CleanExpired(ctx context.Context, olderThan time.Time) (int
 		DELETE FROM runs
 		WHERE status IN ('finished', 'failed') AND finished_at < ?
 	`), olderThan)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
-}
-
-// RecoverStale resets claimed runs older than the given time back to
-// queued. Re-stamps priority_class to recovery unless it is already
-// human (AC-OFFICE-BACKPRESSURE-001.7), the same rule ScheduleRetry
-// applies, so a run stuck long enough to be swept is not also stuck at
-// its original, possibly lower, claim priority.
-func (r *Repository) RecoverStale(ctx context.Context, claimedOlderThan time.Time) (int64, error) {
-	res, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE runs
-		SET status = 'queued', claimed_at = NULL,
-		    priority_class = CASE WHEN priority_class = ? THEN priority_class ELSE ? END
-		WHERE status = 'claimed' AND claimed_at < ?
-	`), runmodels.PriorityClassHuman, runmodels.PriorityClassRecovery, claimedOlderThan)
 	if err != nil {
 		return 0, err
 	}

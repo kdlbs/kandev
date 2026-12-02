@@ -3,7 +3,7 @@ id: "03-runtime-facts"
 title: "Show separate process and launch evidence"
 status: done
 wave: 3
-depends_on: 
+depends_on:
   - "02-provider-protocol"
 plan: "plan.md"
 requirements:

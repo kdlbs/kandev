@@ -40,10 +40,12 @@ func canonicalKandevMCPURL(cfg *config.InstanceConfig, transport string) string 
 		return ""
 	}
 	if transport == managedMCPHTTPTransport {
-		return config.MCPServerURL(cfg.MCPHost, cfg.Port, "/mcp")
+		url, _ := config.MCPServerURLForInstance(cfg.MCPHost, cfg.Port, cfg.InstanceID, cfg.ScopedMCPRoutes, "/mcp")
+		return url
 	}
 	if transport == sandboxMCPSSETransport {
-		return config.MCPServerURL(cfg.MCPHost, cfg.Port, "/sse")
+		url, _ := config.MCPServerURLForInstance(cfg.MCPHost, cfg.Port, cfg.InstanceID, cfg.ScopedMCPRoutes, "/sse")
+		return url
 	}
 	return ""
 }

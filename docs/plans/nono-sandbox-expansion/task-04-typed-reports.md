@@ -3,7 +3,7 @@ id: "04-typed-reports"
 title: "Expose network and command audit reports"
 status: done
 wave: 4
-depends_on: 
+depends_on:
   - "03-runtime-facts"
 plan: "plan.md"
 requirements:

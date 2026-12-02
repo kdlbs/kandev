@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { PortForwardingManager } from "./port-forward-dialog";
 import { TaskTopBar } from "@/components/task/task-top-bar";
+import { ForkReviewTaskStart } from "@/components/task/fork-review-task-start";
 import { TaskLayout } from "@/components/task/task-layout";
 import { DebugOverlay } from "@/components/debug-overlay";
 import { type Repository, type RepositoryScript, type Task } from "@/lib/types/http";
@@ -143,12 +144,28 @@ function TaskPageRecoveryFeedback({
   );
 }
 
+function useWaitingChatLayout(
+  layoutProps: ReturnType<typeof buildTaskLayoutProps>,
+  task: Task | null,
+  status: UseEnsureTaskSessionResult["status"],
+  workflowSteps: TaskPageInnerProps["workflowSteps"],
+) {
+  const sessionlessChatContent = useMemo(
+    () =>
+      task && status === "manual_start_required" ? (
+        <ForkReviewTaskStart key={task.id} task={task} workflowSteps={workflowSteps} />
+      ) : null,
+    [task, status, workflowSteps],
+  );
+  return sessionlessChatContent ? { ...layoutProps, sessionlessChatContent } : layoutProps;
+}
+
 function TaskPageLayoutFeedback({
   layoutProps,
   isMobile,
   hasPageLevelMobileFeedback,
 }: {
-  layoutProps: ReturnType<typeof buildTaskLayoutProps>;
+  layoutProps: React.ComponentProps<typeof TaskLayout>;
   isMobile: boolean;
   hasPageLevelMobileFeedback: boolean;
 }) {
@@ -366,7 +383,7 @@ function useTaskPageDerivedProps(
     taskProps,
     debugEntries,
     topBarProps,
-    layoutProps,
+    layoutProps: useWaitingChatLayout(layoutProps, task, ensureSession.status, workflowSteps),
     bootstrapRecoveryError,
     automaticRecoveryOwnedByChat,
     hasPageLevelMobileFeedback,
@@ -441,9 +458,9 @@ export function TaskPageInner(props: TaskPageInnerProps) {
                 onMoveError={reportTaskMoveError}
               />
               <TaskPageEntryFeedback
+                workspaceId={task.workspace_id ?? null}
                 taskMoveError={taskMoveError}
                 ensureSession={ensureSession}
-                workspaceId={task.workspace_id ?? null}
               />
               <TaskNavigationReadFeedback recovery={props.taskReadRecovery} />
               <TaskArchivedProvider value={archivedValue}>

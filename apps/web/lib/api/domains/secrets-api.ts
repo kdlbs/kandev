@@ -8,6 +8,7 @@ import type {
   SecretScope,
   SecretReference,
   SecretReferencesResponse,
+  SecretUsage,
 } from "@/lib/types/http-secrets";
 
 /** Options for listing secrets: optional scope, workspace, and include-global filter. */
@@ -85,6 +86,14 @@ export async function listSecretReferences(
     options,
   );
   return response.references ?? [];
+}
+
+/** Lists the newest uses of a Shared secret for a workspace manager. */
+export async function listSecretUses(
+  id: string,
+  options?: SecretScopedOptions,
+): Promise<SecretUsage[]> {
+  return fetchJson<SecretUsage[]>(withSecretQuery(`/api/v1/secrets/${id}/uses`, options), options);
 }
 
 /** Reveals the value of the secret with the given id. */

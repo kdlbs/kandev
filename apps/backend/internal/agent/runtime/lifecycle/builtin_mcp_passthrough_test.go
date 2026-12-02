@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	p "github.com/kandev/kandev/internal/mcp/profile"
@@ -16,7 +17,8 @@ import (
 
 func TestBuiltinPassthroughUsesBoundPackagesAndRejectsCollisions(t *testing.T) {
 	mgr := newTestManager(t)
-	execution := &AgentExecution{ID: "execution", SessionID: "session", TaskID: "task-a", WorkspaceID: "workspace", standalonePort: 41234}
+	execution := &AgentExecution{ID: "execution", SessionID: "session", TaskID: "task-a", WorkspaceID: "workspace", standalonePort: 41234,
+		agentctl: agentctl.NewClient("127.0.0.1", 41234, newTestLogger(), agentctl.WithExecutionID("execution"), agentctl.WithBuiltinMCPScopedRoutes(false))}
 	profile := builtinDispatchProfile(p.PackageCore, p.PackageConfiguration)
 	encoded, err := p.MarshalBuiltinBinding(profile)
 	require.NoError(t, err)
@@ -47,6 +49,7 @@ func TestSandboxBuiltinPassthroughPreservesNamespacesAndDenial(t *testing.T) {
 			encoded, err := p.MarshalBuiltinBinding(profile)
 			require.NoError(t, err)
 			execution := &AgentExecution{ID: "execution", SessionID: "session", TaskID: "task-a", WorkspaceID: "workspace", standalonePort: 41234, SandboxSelection: &policy.SelectionContext{ExecutorID: "local"}}
+			execution.agentctl = agentctl.NewClient("127.0.0.1", 41234, newTestLogger(), agentctl.WithExecutionID(execution.ID), agentctl.WithBuiltinMCPScopedRoutes(true))
 			execution.setMetadataValue(p.BuiltinBindingMetadataKey, encoded)
 			launch := &contract.Launch{MCPURL: "http://127.0.0.1:45679/" + strings.Repeat("a", 64) + "/mcp", MCPPaths: []string{"/mcp", "/mcp/packages/configuration"}}
 			if mode == "denied" {
@@ -77,7 +80,7 @@ func TestSandboxBuiltinPassthroughPreservesNamespacesAndDenial(t *testing.T) {
 			require.Equal(t, "kandev-configuration", servers[1].Name)
 			require.Equal(t, launch.MCPURL+"/packages/configuration", servers[1].URL)
 			require.Equal(t, external, servers[2])
-			composed, _, err := composeEffectiveMCPServers(execution, nil, nil, nil, "localhost")
+			composed, _, err := composeEffectiveMCPServers(execution, execution.agentctl, nil, nil, nil, "localhost")
 			require.NoError(t, err)
 			require.Equal(t, map[string]any{"url": launch.MCPURL + "/packages/configuration"}, composed["kandev-configuration"])
 		})

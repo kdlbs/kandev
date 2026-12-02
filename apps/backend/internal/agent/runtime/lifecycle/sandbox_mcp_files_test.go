@@ -11,6 +11,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
 	"github.com/stretchr/testify/require"
@@ -23,6 +24,7 @@ func TestSandboxMCPPiUsesPrivateAgentConfigWithoutProjectTrust(t *testing.T) {
 			home, work, shared := t.TempDir(), t.TempDir(), t.TempDir()
 			attempt := &startSandboxFixture{launch: &contract.Launch{AttemptID: "attempt", ChildHome: home, MCPURL: "http://127.0.0.1:45679/" + strings.Repeat("a", 64) + "/mcp"}}
 			execution := &AgentExecution{ID: "execution", SessionID: "session", TaskID: "task", WorkspacePath: work, standalonePort: 45678, SandboxSelection: &policy.SelectionContext{ExecutorID: "local"}, sandboxAttempt: attempt}
+			execution.agentctl = agentctl.NewClient("127.0.0.1", 45678, newTestLogger(), agentctl.WithExecutionID(execution.ID), agentctl.WithBuiltinMCPScopedRoutes(true))
 			configDir := filepath.Join(home, ".pi", "agent")
 			switch mode {
 			case "private override":
@@ -76,7 +78,8 @@ func TestSandboxNativeMCPFilesUseGrantedChildState(t *testing.T) {
 	require.Equal(t, filepath.Join(home, ".config", "kandev-mcp-attempt-1.json"), paths.TempConfigPath)
 	require.Equal(t, work, paths.WorkspaceDir)
 	body := []byte(`{"mcpServers":{"kandev":{"url":"http://127.0.0.1:45678/mcp"}}}`)
-	require.NoError(t, manager.writePassthroughMCPFiles(t.Context(), execution, []mcpconfig.PassthroughConfigFile{{Path: paths.TempConfigPath, Content: body}}))
+	_, err := manager.writePassthroughMCPFiles(t.Context(), execution, []mcpconfig.PassthroughConfigFile{{Path: paths.TempConfigPath, Content: body}})
+	require.NoError(t, err)
 	content, err := os.ReadFile(paths.TempConfigPath)
 	require.NoError(t, err)
 	require.Equal(t, body, content)
@@ -110,7 +113,8 @@ func TestSandboxNativeMCPFilesRejectEscapedOrMalformedTargets(t *testing.T) {
 				file.MergeKey = "mcpServers"
 				require.NoError(t, os.WriteFile(file.Path, []byte("malformed"), 0600))
 			}
-			require.Error(t, manager.writePassthroughMCPFiles(t.Context(), execution, []mcpconfig.PassthroughConfigFile{file}))
+			_, err := manager.writePassthroughMCPFiles(t.Context(), execution, []mcpconfig.PassthroughConfigFile{file})
+			require.Error(t, err)
 			content, err := os.ReadFile(target)
 			require.NoError(t, err)
 			require.Equal(t, original, content)
@@ -138,7 +142,8 @@ func TestSandboxNativeMCPCleanupCannotFollowReplacementDirectory(t *testing.T) {
 	execution := &AgentExecution{ID: "execution", WorkspacePath: t.TempDir(), SandboxSelection: &policy.SelectionContext{ExecutorID: "local"}, sandboxAttempt: &startSandboxFixture{launch: &contract.Launch{AttemptID: "attempt", ChildHome: home}}}
 	path := manager.passthroughMCPPaths(execution).TempConfigPath
 	content := []byte(`{"mcpServers":{}}`)
-	require.NoError(t, manager.writePassthroughMCPFiles(t.Context(), execution, []mcpconfig.PassthroughConfigFile{{Path: path, Content: content}}))
+	_, err := manager.writePassthroughMCPFiles(t.Context(), execution, []mcpconfig.PassthroughConfigFile{{Path: path, Content: content}})
+	require.NoError(t, err)
 	require.NoError(t, os.Rename(filepath.Dir(path), filepath.Join(home, "retained")))
 	target := filepath.Join(private, filepath.Base(path))
 	require.NoError(t, os.WriteFile(target, content, 0600))

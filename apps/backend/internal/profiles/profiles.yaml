@@ -37,6 +37,10 @@
 # go here as `KANDEV_FEATURES_<NAME>` — the backend's config package
 # maps them to `features.<name>` Viper keys automatically.
 features:
+  KANDEV_FEATURES_PROVIDER_KEYWORD_CONTEXT:
+    prod: "false"
+    dev: "false"
+    e2e: "false"
   KANDEV_FEATURES_WORKSPACE_COLLABORATION:
     prod: "false"
     dev:  "false"
@@ -52,14 +56,6 @@ features:
     prod: "false"
     dev:  "false"
     e2e:  "false"
-
-  # Retains supported language-server leases across browser disconnects. The
-  # bounded task-host lifecycle is enabled by default; this restart-required
-  # flag remains the operator kill switch.
-  KANDEV_FEATURES_LSP_BROWSER_CONTINUITY:
-    prod: "true"
-    dev:  "true"
-    e2e:  "true"
 
   # Office (autonomous agent surface). Off in prod until the feature
   # is user-ready; on in dev/e2e so contributors and tests exercise it.
@@ -78,12 +74,12 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  # Agent-authored plugin web applications. Off in every shipped profile until
-  # the isolated runtime and lifecycle are ready for opt-in use.
+  # Agent-authored plugin web applications. The runtime toggle acts as the
+  # installation-wide off switch during rollout.
   KANDEV_FEATURES_CANVASES:
-    prod: "false"
-    dev:  "false"
-    e2e:  "false"
+    prod: "true"
+    dev:  "true"
+    e2e:  "true"
 
   # Organizations: a tenant boundary above users. Requires KANDEV_FEATURES_AUTH;
   # the backend refuses to start with this on and auth off. Off everywhere until
@@ -107,6 +103,11 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  KANDEV_FEATURES_ACP_V2:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # Normalized background work and subagent lifecycle management. Enabled by
   # default so inspection is standard behavior; the runtime flag remains an
   # operator off switch that gates the read/action endpoints as well.
@@ -118,6 +119,14 @@ features:
   # Kandev integration plugin for supported OpenCode v2 task launches. Off in
   # every shipped profile until packaged conformance and operator docs exist.
   KANDEV_FEATURES_OPENCODE_PLUGIN:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
+  # Office agent-error session verdict: defer an Office task run's terminal
+  # failure and its on_agent_error replacement until the failed session
+  # records its verdict. Off in every profile until it is user-ready.
+  KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT:
     prod: "false"
     dev:  "false"
     e2e:  "false"
@@ -243,10 +252,6 @@ mocks:
     dev:  ""
     e2e:  "true"
   KANDEV_MOCK_SENTRY:
-    prod: ""
-    dev:  ""
-    e2e:  "true"
-  KANDEV_MOCK_AZURE_DEVOPS:
     prod: ""
     dev:  ""
     e2e:  "true"

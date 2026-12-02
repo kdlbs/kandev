@@ -1,7 +1,9 @@
 package process
 
 import (
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/sandbox"
 )
 
@@ -15,6 +17,10 @@ type ExecutionConfiguration struct {
 	ContinueArgs        []string
 	ContinueArgsPresent bool
 	ReplaceEnvironment  bool
+	PreferACPV2         bool
+	ProjectMCPDelivery  *types.ProjectMCPDelivery
+	InstallContext      *types.ManagedRuntimeInstallContext
+	OpenCodeRuntime     opencode.Runtime
 	Wrapper             launchwrapper.Spec
 	Sandbox             *sandbox.Launch
 }
@@ -22,7 +28,7 @@ type ExecutionConfiguration struct {
 func (m *Manager) ConfigureExecution(request ExecutionConfiguration) error {
 	return m.configure(request.Command, request.Args, request.ArgsPresent, request.Environment,
 		request.ContinueCommand, request.ContinueArgs, request.ContinueArgsPresent, request.ReplaceEnvironment,
-		request.Sandbox, request.Wrapper)
+		request.PreferACPV2, request.ProjectMCPDelivery, request.InstallContext, request.OpenCodeRuntime, request.Sandbox, request.Wrapper)
 }
 
 func (m *Manager) validateSandboxConfiguration(launch *sandbox.Launch, argsPresent bool) error {

@@ -3,12 +3,14 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -106,11 +108,13 @@ const sessionContinuitySchema = `
 			created_at TIMESTAMP NOT NULL,
 			updated_at TIMESTAMP NOT NULL,
 			resolved_at TIMESTAMP,
-			UNIQUE (session_id, incarnation_id, expected_generation, reason),
 			FOREIGN KEY (session_id) REFERENCES task_sessions(id) ON DELETE CASCADE
 		);
 		CREATE INDEX IF NOT EXISTS idx_session_recovery_blocks_open
 			ON session_recovery_blocks(session_id, incarnation_id, state);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_session_recovery_blocks_open_reason
+			ON session_recovery_blocks(session_id, incarnation_id, expected_generation, reason)
+			WHERE state = 'open';
 	`
 
 func (r *Repository) initSessionContinuitySchema() error {
@@ -236,6 +240,9 @@ func (r *Repository) commitHarnessSessionGeneration(
 	if err := insertGenerationTx(ctx, tx, r.db.Rebind, generation); err != nil {
 		return false, err
 	}
+	if err := r.retireContextContinuationNoticeTx(ctx, tx, generation, expectedGeneration); err != nil {
+		return false, err
+	}
 	if err := r.moveOpenRecoveryBlocksWithGenerationTx(ctx, tx, generation, expectedGeneration); err != nil {
 		return false, err
 	}
@@ -329,6 +336,9 @@ func (r *Repository) CreateRestoreAttempt(ctx context.Context, attempt *models.R
 }
 
 func (r *Repository) CompleteRestoreAttempt(ctx context.Context, id, outcome string, completedAt time.Time) error {
+	if outcome == contextContinuationOutcome {
+		return r.completeContextContinuationAttempt(ctx, id, completedAt)
+	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE session_restore_attempts SET outcome = ?, completed_at = ? WHERE id = ?`), outcome, completedAt, id)
 	if err != nil {
@@ -438,32 +448,54 @@ func (r *Repository) upsertSessionRecoveryBlockTx(
 	if err := r.bindProjectedTerminalToRecoveryBlock(ctx, tx, block); err != nil {
 		return err
 	}
+	if block.State == models.RecoveryBlockOpen {
+		handled, err := r.upsertArchivedSessionRecoveryBlockTx(ctx, tx, block)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return nil
+		}
+	}
+	if block.State == models.RecoveryBlockResolved {
+		handled, err := r.upsertResolvedSessionRecoveryBlockTx(ctx, tx, block)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return nil
+		}
+	}
 	query := `
 		INSERT INTO session_recovery_blocks
 		(id, session_id, incarnation_id, expected_generation, reason, state,
 		 consumer_reference, delivery_submission_id, delivery_stream_id, delivery_sequence,
 		 delivery_turn_id, delivery_outcome, authorized_action, created_at, updated_at, resolved_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (session_id, incarnation_id, expected_generation, reason) DO UPDATE SET
+		ON CONFLICT (session_id, incarnation_id, expected_generation, reason) WHERE state = 'open' DO UPDATE SET
 		 state = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.state ELSE excluded.state END,
 		 consumer_reference = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.consumer_reference ELSE excluded.consumer_reference END,
 		 delivery_submission_id = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.delivery_submission_id ELSE excluded.delivery_submission_id END,
 		 delivery_stream_id = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.delivery_stream_id
            WHEN session_recovery_blocks.consumer_reference = 'agent_delivery'
            AND excluded.consumer_reference = 'agent_delivery'
@@ -472,29 +504,34 @@ func (r *Repository) upsertSessionRecoveryBlockTx(
            ELSE excluded.delivery_stream_id END,
 		 delivery_sequence = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.delivery_sequence ELSE excluded.delivery_sequence END,
 		 delivery_turn_id = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.delivery_turn_id ELSE excluded.delivery_turn_id END,
 		 delivery_outcome = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.delivery_outcome ELSE excluded.delivery_outcome END,
 		 authorized_action = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.authorized_action ELSE excluded.authorized_action END,
 		 updated_at = excluded.updated_at,
 		 resolved_at = CASE WHEN session_recovery_blocks.state = ?
 		   AND session_recovery_blocks.consumer_reference = 'agent_delivery'
-		   AND excluded.consumer_reference = 'agent_delivery'
-		   AND session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id
+		   AND session_recovery_blocks.delivery_submission_id != ''
+		   AND (excluded.consumer_reference != 'agent_delivery'
+		        OR session_recovery_blocks.delivery_submission_id != excluded.delivery_submission_id)
 		   THEN session_recovery_blocks.resolved_at ELSE excluded.resolved_at END
 		RETURNING id`
 	var canonicalID string
@@ -513,6 +550,57 @@ func (r *Repository) upsertSessionRecoveryBlockTx(
 		return err
 	}
 	return nil
+}
+
+func (r *Repository) upsertArchivedSessionRecoveryBlockTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	block *models.SessionRecoveryBlock,
+) (bool, error) {
+	stored, err := r.findRecoveryBlockBindingTx(ctx, tx, `session_id = ? AND incarnation_id = ?
+		AND expected_generation = ? AND reason = ? AND state = ? AND authorized_action = ?
+		ORDER BY created_at, id LIMIT 1`, block.SessionID, block.IncarnationID,
+		block.ExpectedGeneration, block.Reason, models.RecoveryBlockResolved,
+		models.RecoveryBlockActionTaskArchived)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	block.ID = stored.ID
+	submissionDiffers := stored.ConsumerReference == reconstructionDeliveryConsumer &&
+		block.ConsumerReference == reconstructionDeliveryConsumer &&
+		stored.DeliverySubmissionID != block.DeliverySubmissionID
+	if submissionDiffers {
+		_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE session_recovery_blocks SET updated_at = ? WHERE id = ?`),
+			block.UpdatedAt, stored.ID)
+		return true, err
+	}
+	streamID := block.DeliveryStreamID
+	if stored.ConsumerReference == reconstructionDeliveryConsumer &&
+		block.ConsumerReference == reconstructionDeliveryConsumer &&
+		stored.DeliverySubmissionID == block.DeliverySubmissionID && streamID == "" {
+		streamID = stored.DeliveryStreamID
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE session_recovery_blocks SET
+		consumer_reference = ?, delivery_submission_id = ?, delivery_stream_id = ?, delivery_sequence = ?,
+		delivery_turn_id = ?, delivery_outcome = ?, updated_at = ?
+		WHERE id = ? AND state = ? AND authorized_action = ?`),
+		block.ConsumerReference, block.DeliverySubmissionID, streamID, block.DeliverySequence,
+		block.DeliveryTurnID, block.DeliveryOutcome, block.UpdatedAt, stored.ID,
+		models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
+	if err != nil {
+		return false, err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if updated != 1 {
+		return false, fmt.Errorf("update archived session recovery block %q: affected %d rows", stored.ID, updated)
+	}
+	return true, nil
 }
 
 func prepareSessionRecoveryBlock(block *models.SessionRecoveryBlock) error {
@@ -581,6 +669,43 @@ func (r *Repository) ListOpenSessionRecoveryBlocks(
 	return blocks, rows.Err()
 }
 
+// ListOpenRecoveryBlocksForArchivedTasks returns open blocks whose owning task
+// is archived and whose session is terminal. Those owners cannot be resumed or
+// restored while archived, so the blocked causes are bookkeeping only.
+func (r *Repository) ListOpenRecoveryBlocksForArchivedTasks(
+	ctx context.Context,
+	limit int,
+) ([]string, error) {
+	if limit <= 0 {
+		return []string{}, nil
+	}
+	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
+		SELECT b.id
+		FROM session_recovery_blocks b
+		JOIN task_sessions ts ON ts.id = b.session_id
+		JOIN tasks t ON t.id = ts.task_id
+		WHERE b.state = ?
+		  AND t.archived_at IS NOT NULL
+		  AND ts.state IN (?, ?, ?)
+		ORDER BY b.created_at, b.id
+		LIMIT ?`), models.RecoveryBlockOpen,
+		models.TaskSessionStateCompleted, models.TaskSessionStateFailed, models.TaskSessionStateCancelled,
+		limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // GetSessionRecoveryBlock returns a block by stable identity, including
 // resolved blocks that autonomous consumers use to release their parked work.
 func (r *Repository) GetSessionRecoveryBlock(ctx context.Context, id string) (*models.SessionRecoveryBlock, error) {
@@ -601,13 +726,52 @@ func (r *Repository) GetSessionRecoveryBlock(ctx context.Context, id string) (*m
 }
 
 func (r *Repository) ResolveSessionRecoveryBlock(ctx context.Context, id, action string, resolvedAt time.Time) (bool, error) {
+	return r.resolveSessionRecoveryBlock(ctx, id, action, resolvedAt, false)
+}
+
+// ResolveSessionRecoveryBlockForArchivedTask resolves an open block only while
+// its owning task is still archived and its session is terminal. The task row
+// lock and the re-check inside the transaction prevent a sweep racing an
+// unarchive from closing a fence that has become live again.
+func (r *Repository) ResolveSessionRecoveryBlockForArchivedTask(
+	ctx context.Context,
+	id, action string,
+	resolvedAt time.Time,
+) (bool, error) {
+	return r.resolveSessionRecoveryBlock(ctx, id, action, resolvedAt, true)
+}
+
+func (r *Repository) resolveSessionRecoveryBlock(
+	ctx context.Context,
+	id, action string,
+	resolvedAt time.Time,
+	requireArchivedOwner bool,
+) (bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if requireArchivedOwner {
+		eligible, err := r.archivedTaskRecoveryBlockEligibleTx(ctx, tx, id)
+		if err != nil {
+			return false, err
+		}
+		if !eligible {
+			return false, tx.Commit()
+		}
+	}
+	return r.resolveSessionRecoveryBlockRecord(ctx, tx, id, action, resolvedAt)
+}
+
+func (r *Repository) resolveSessionRecoveryBlockRecord(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	id, action string,
+	resolvedAt time.Time,
+) (bool, error) {
 	var sessionID, streamID, consumerReference string
-	err = tx.QueryRowxContext(ctx, r.db.Rebind(`
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT session_id, delivery_stream_id, consumer_reference
 		FROM session_recovery_blocks WHERE id = ?`), id).Scan(&sessionID, &streamID, &consumerReference)
 	if err == sql.ErrNoRows {
@@ -643,6 +807,103 @@ func (r *Repository) ResolveSessionRecoveryBlock(ctx context.Context, id, action
 		return false, err
 	}
 	return true, tx.Commit()
+}
+
+func (r *Repository) archivedTaskRecoveryBlockEligibleTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	blockID string,
+) (bool, error) {
+	var taskID string
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT ts.task_id
+		FROM session_recovery_blocks b
+		JOIN task_sessions ts ON ts.id = b.session_id
+		WHERE b.id = ?`), blockID).Scan(&taskID)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if dialect.IsPostgres(r.db.DriverName()) {
+		var locked string
+		err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+			SELECT id FROM tasks WHERE id = ? FOR UPDATE`), taskID).Scan(&locked)
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	var eligible bool
+	err = tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT EXISTS(
+			SELECT 1
+			FROM session_recovery_blocks b
+			JOIN task_sessions ts ON ts.id = b.session_id
+			JOIN tasks t ON t.id = ts.task_id
+			WHERE b.id = ? AND b.state = ?
+			  AND t.archived_at IS NOT NULL
+			  AND ts.state IN (?, ?, ?)
+		)`), blockID, models.RecoveryBlockOpen,
+		models.TaskSessionStateCompleted, models.TaskSessionStateFailed, models.TaskSessionStateCancelled).Scan(&eligible)
+	return eligible, err
+}
+
+// reopenTaskArchivedRecoveryBlocksTx restores fences closed for an archived
+// owner. It runs in the unarchive transaction so recovery eligibility cannot
+// observe the task as active while its old fence is still closed.
+func (r *Repository) reopenTaskArchivedRecoveryBlocksTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	taskID string,
+) error {
+	now := time.Now().UTC()
+	rows, err := tx.QueryxContext(ctx, r.db.Rebind(`
+		SELECT DISTINCT b.session_id
+		FROM session_recovery_blocks b
+		JOIN task_sessions ts ON ts.id = b.session_id
+		WHERE ts.task_id = ? AND b.state = ? AND b.authorized_action = ?
+		ORDER BY b.session_id`),
+		taskID, models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
+	if err != nil {
+		return err
+	}
+	sessionIDs := make([]string, 0)
+	for rows.Next() {
+		var sessionID string
+		if err := rows.Scan(&sessionID); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		sessionIDs = append(sessionIDs, sessionID)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(sessionIDs) == 0 {
+		return nil
+	}
+	for _, sessionID := range sessionIDs {
+		if err := r.advanceRecoverySessionRevisionTx(ctx, tx, sessionID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE session_recovery_blocks
+		SET state = ?, authorized_action = '', resolved_at = NULL, updated_at = ?
+		WHERE state = ? AND authorized_action = ?
+		  AND session_id IN (SELECT id FROM task_sessions WHERE task_id = ?)`),
+		models.RecoveryBlockOpen, now, models.RecoveryBlockResolved,
+		models.RecoveryBlockActionTaskArchived, taskID); err != nil {
+		return err
+	}
+	return nil
 }
 
 func boolToInt(value bool) int {
