@@ -224,12 +224,15 @@ function KubernetesSessionDetails({ session }: { session: KubernetesSession }) {
         {session.container_state ? (
           <KubernetesFact label={t("task:container")} value={session.container_state} />
         ) : null}
-        <KubernetesFact
-          label={t("task:restarts")}
-          value={String(session.restarts)}
-          testId="kubernetes-restart-count"
-          tabular
-        />
+        {session.workload_type !== "sandbox" ||
+        (session.container_state && session.container_state !== "unknown") ? (
+          <KubernetesFact
+            label={t("task:restarts")}
+            value={String(session.restarts)}
+            testId="kubernetes-restart-count"
+            tabular
+          />
+        ) : null}
         {session.workspace_kind ? (
           <KubernetesFact
             label={t("task:workspaceMode")}

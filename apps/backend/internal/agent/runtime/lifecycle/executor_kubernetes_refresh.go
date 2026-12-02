@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -111,7 +110,7 @@ func (r *KubernetesExecutor) inspectKubernetesRefresh(
 	}
 	pod, err := currentKubernetesControlPod(ctx, freshRuntime, instance.Metadata, recorded, identity)
 	if err != nil {
-		if apierrors.IsNotFound(err) {
+		if errors.Is(err, errKubernetesControlPodMissing) {
 			return kubernetesRefreshInspection{recorded: recorded, identity: identity}, false, nil
 		}
 		return kubernetesRefreshInspection{}, false, fmt.Errorf(

@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/task/retention"
-	"k8s.io/apimachinery/pkg/util/wait"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +12,8 @@ import (
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/retention"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 // DestroyKubernetesEnvironment is called only by task resource teardown after
@@ -133,6 +134,7 @@ func (r *KubernetesExecutor) deleteTaskKubernetesResources(ctx context.Context, 
 		if err != nil {
 			return err
 		}
+		r.runLiveSandboxTerminalCleanupScript(ctx, instance, runtime, identity)
 		deleteCtx, cancel := kubernetesRequestContext(ctx, config.RequestTimeoutSeconds)
 		defer cancel()
 		return deleteTaskSandbox(deleteCtx, runtime, metadata, identity, func(ctx context.Context, recovered map[string]any) error {
@@ -151,6 +153,19 @@ func (r *KubernetesExecutor) deleteTaskKubernetesResources(ctx context.Context, 
 		return fmt.Errorf("delete task Kubernetes resources: %w", err)
 	}
 	return nil
+}
+
+func (r *KubernetesExecutor) runLiveSandboxTerminalCleanupScript(ctx context.Context, instance *ExecutorInstance, runtime *kubernetesRuntimeClient, identity kubeexecutor.ResourceIdentity) {
+	if strings.TrimSpace(getMetadataString(instance.Metadata, MetadataKeyCleanupScript)) == "" {
+		return
+	}
+	recorded := decodeKubernetesRecordedStateBase(instance.Metadata)
+	if !recorded.podAdmissionVerified() || recorded.podUID == "" {
+		return
+	}
+	if _, err := currentKubernetesControlPod(ctx, runtime, instance.Metadata, recorded, identity); err == nil {
+		r.runKubernetesTerminalCleanupScript(ctx, runtime.streams, instance, recorded)
+	}
 }
 
 func (r *KubernetesExecutor) checkpointSandboxCleanup(ctx context.Context, record *models.KubernetesEnvironment, metadata map[string]any) error {
@@ -196,7 +211,14 @@ func (m *Manager) ResetKubernetesSandbox(ctx context.Context, env *models.TaskEn
 		defer cancel()
 		result = errors.Join(result, r.environmentStore.SaveKubernetesEnvironment(saveCtx, record, true))
 	}()
-	instance, err := r.taskKubernetesStopInstance(ctx, &ExecutorInstance{TaskID: env.TaskID, Metadata: record.Metadata}, record)
+	if getMetadataString(record.Metadata, MetadataKeyKubernetesInventoryState) != KubernetesInventoryStateReady {
+		return fmt.Errorf("%w: Sandbox must finish initial startup before reset", models.ErrWorkspaceReuseUnsafe)
+	}
+	return r.resetRecordedSandbox(ctx, record)
+}
+
+func (r *KubernetesExecutor) resetRecordedSandbox(ctx context.Context, record *models.KubernetesEnvironment) error {
+	instance, err := r.taskKubernetesStopInstance(ctx, &ExecutorInstance{TaskID: record.TaskID, Metadata: record.Metadata}, record)
 	if err != nil {
 		return err
 	}
@@ -204,7 +226,7 @@ func (m *Manager) ResetKubernetesSandbox(ctx context.Context, env *models.TaskEn
 	if err != nil {
 		return err
 	}
-	identity, err := kubernetesRecordedResourceIdentity(&ExecutorCreateRequest{TaskID: env.TaskID, TaskEnvironmentID: env.ID, Metadata: record.Metadata}, false)
+	identity, err := kubernetesRecordedResourceIdentity(&ExecutorCreateRequest{TaskID: record.TaskID, TaskEnvironmentID: record.EnvironmentID, Metadata: record.Metadata}, false)
 	if err != nil {
 		return err
 	}

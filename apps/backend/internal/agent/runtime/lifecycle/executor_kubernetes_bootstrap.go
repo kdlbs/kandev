@@ -181,6 +181,8 @@ func kubernetesRuntimeEnvironment(req *ExecutorCreateRequest) map[string]string 
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		values[kubernetesEnvInstanceID] = req.TaskEnvironmentID
+		// The shared control file contains only the control nonce and HOME.
+		values[kubeexecutor.SharedControlEnvironmentKey] = "1"
 		delete(values, kubernetesEnvSessionID)
 		delete(values, kubernetesEnvAgentProfile)
 		delete(values, kubernetesEnvExecutionProfile)
@@ -212,6 +214,7 @@ func isKubernetesOwnedControlEnvironmentKey(key string) bool {
 	}
 	switch key {
 	case kubernetesEnvInstanceID,
+		kubeexecutor.SharedControlEnvironmentKey,
 		"KANDEV_EXECUTION_ID",
 		kubernetesEnvTaskID,
 		kubernetesEnvSessionID,

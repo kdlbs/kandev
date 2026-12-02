@@ -2,6 +2,8 @@ package kubernetes
 
 import "github.com/kandev/kandev/internal/gitcheckout"
 
+const SharedControlEnvironmentKey = "KANDEV_KUBERNETES_SHARED_CONTROL"
+
 // WorkerBootstrapCommand waits for Kandev to install and prepare the worker runtime.
 func WorkerBootstrapCommand() string {
 	return `set -eu
@@ -13,7 +15,7 @@ set +a
 [ -f /opt/kandev/prepared ] || { echo 'kubernetes preparation marker is missing' >&2; exit 70; }
 if [ "${` + gitcheckout.SelectedPullRequestMarker + `:-}" = "1" ]; then
   ` + gitcheckout.SelectedPullRequestCredentialScrubCommands + `
-  rm -f /run/kandev/auth.env 2>/dev/null || true
+  [ "${` + SharedControlEnvironmentKey + `:-}" = "1" ] || rm -f /run/kandev/auth.env 2>/dev/null || true
 fi
 exec /opt/kandev/agentctl`
 }

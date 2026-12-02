@@ -1,4 +1,5 @@
 import type { ApiClient } from "../../helpers/api-client";
+import type { Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import {
@@ -14,6 +15,7 @@ import {
   type KubernetesPrivateGit,
 } from "../../helpers/kubernetes-private-git";
 import { waitForLatestSessionDone, waitForSessionDone } from "../../helpers/session";
+import { SessionPage } from "../../pages/session-page";
 
 const test = sandboxTest.extend<{ privateGit: KubernetesPrivateGit }>({
   privateGit: [
@@ -75,7 +77,13 @@ async function installController(cluster: KubernetesCluster) {
 }
 
 type SandboxSpec = {
-  podTemplate: { metadata?: Record<string, unknown>; spec: { volumes?: { name: string }[] } };
+  podTemplate: {
+    metadata?: Record<string, unknown>;
+    spec: {
+      volumes?: { name: string }[];
+      containers: { volumeMounts?: { mountPath: string; subPath?: string }[] }[];
+    };
+  };
   volumeClaimTemplates: { metadata: { name: string }; spec: unknown }[];
 };
 
@@ -88,6 +96,14 @@ function configurePool(
   const pod = structuredClone(spec.podTemplate);
   pod.metadata = {};
   pod.spec.volumes = pod.spec.volumes?.filter((v) => v.name !== workspace.metadata.name);
+  for (const container of pod.spec.containers) {
+    container.volumeMounts = container.volumeMounts?.filter(
+      (mount) => mount.mountPath !== "/var/lib/kandev",
+    );
+    for (const mount of container.volumeMounts ?? []) {
+      if (mount.mountPath === "/workspace") delete mount.subPath;
+    }
+  }
   const apply = (kind: string, name: string, object: unknown) =>
     cluster.kubectl(["-n", cluster.namespace, "apply", "-f", "-"], {
       input: JSON.stringify({ apiVersion: extensions, kind, metadata: { name }, spec: object }),
@@ -255,6 +271,25 @@ async function checkSessionTools(api: ApiClient, taskID: string, sessionID: stri
   expect(editor.status).toBe("stopped");
 }
 
+async function expectSandboxTaskState(page: Page, taskID: string, state: "Paused" | "Running") {
+  await page.goto(`/t/${taskID}`);
+  const session = new SessionPage(page);
+  await session.waitForLoad(30_000);
+  await page.getByTestId("executor-settings-button").hover();
+  const badge = page.getByTestId("kubernetes-environment-summary").locator('[data-slot="badge"]');
+  await expect(badge).toHaveText(state);
+  return session;
+}
+
+async function checkResumedEditor(page: Page, session: SessionPage) {
+  await session.addPanelButton().click();
+  await page.getByRole("menuitem", { name: "VS Code" }).click();
+  await expect(session.vscodeIframe()).toBeVisible({ timeout: 120_000 });
+  await expect(session.vscodeIframe().contentFrame().locator(".monaco-workbench")).toBeVisible({
+    timeout: 120_000,
+  });
+}
+
 test.afterEach(async ({ cluster }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
     try {
@@ -295,6 +330,7 @@ test.afterEach(async ({ cluster }, testInfo) => {
 test("Sandbox profiles restore the workspace after suspension and release owned resources", async ({
   cluster,
   backend,
+  testPage,
   apiClient,
   seedData,
   privateGit,
@@ -457,6 +493,7 @@ test("Sandbox profiles restore the workspace after suspension and release owned 
     );
     expect(reset.ok).toBe(true);
     if (index === 0) {
+      await expectSandboxTaskState(testPage, task.id, "Paused");
       await openTerminalExplicitly(apiClient, task.id);
       await expect.poll(row, { timeout: 90000 }).toMatchObject({ sandbox_state: "running" });
       expect(getPod().metadata.uid).not.toBe(first.metadata.uid);
@@ -494,6 +531,11 @@ test("Sandbox profiles restore the workspace after suspension and release owned 
       ]).trim(),
     ).toBe("retained");
     await checkSessionTools(apiClient, task.id, sessionID);
+    if (index === 0) {
+      const session = await expectSandboxTaskState(testPage, task.id, "Running");
+      await checkResumedEditor(testPage, session);
+      await testPage.goto("/");
+    }
     if (index === 1) await apiClient.deleteTask(task.id, { discardWorktreeChanges: true });
     else await apiClient.archiveTask(task.id);
     await waitForKubernetesResourceAbsent(cluster, "pod", podName);

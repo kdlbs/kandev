@@ -238,7 +238,7 @@ func (h *Handler) inventorySessionRow(ctx context.Context, cache *sessionStatusC
 		row.FailureReason = inventoryFailure
 		return row
 	}
-	if cache.projectSandbox(ctx, run, &row) {
+	if cache.projectSandbox(ctx, run, &row, session.State) {
 		return row
 	}
 	namespace := metadataString(run.Metadata, metadataNamespace)
@@ -251,7 +251,7 @@ func (h *Handler) inventorySessionRow(ctx context.Context, cache *sessionStatusC
 		return row
 	}
 	if !matchesSessionIdentity(pod, run) {
-		row.FailureReason = "Pod identity does not match runtime inventory"
+		row.FailureReason = podIdentityMismatch
 		return row
 	}
 	populatePodStatus(&row, pod, metadataString(run.Metadata, metadataMainContainer), session.State)
@@ -287,6 +287,8 @@ func validateSessionInventory(
 	}
 	return ""
 }
+
+const podIdentityMismatch = "Pod identity does not match runtime inventory"
 
 func matchesSessionIdentity(pod *corev1.Pod, run *models.ExecutorRunning) bool {
 	if pod == nil || pod.Name != metadataString(run.Metadata, metadataPodName) ||

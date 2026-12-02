@@ -186,18 +186,22 @@ func waitForSandboxProbe(ctx context.Context, endpoint dynamic.ResourceInterface
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("the Sandbox controller health is unconfirmed after reconciliation timed out (last Ready condition %s)", lastCondition)
+			return nil, sandboxProbeTimeout(lastCondition)
 		case <-ticker.C:
 		}
 		var err error
 		current, err = endpoint.Get(ctx, root.GetName(), metav1.GetOptions{})
-		if err != nil && ctx.Err() == nil {
+		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+				return nil, sandboxProbeTimeout(lastCondition)
+			}
 			return nil, errors.New("the Sandbox controller health is unconfirmed because probe status could not be read")
 		}
-		if err != nil {
-			current = root
-		}
 	}
+}
+
+func sandboxProbeTimeout(lastCondition string) error {
+	return fmt.Errorf("the Sandbox controller health is unconfirmed after reconciliation timed out (last Ready condition %s)", lastCondition)
 }
 
 func sandboxProbeReady(object *unstructured.Unstructured) (bool, string) {
@@ -239,7 +243,7 @@ func sandboxProbeBinding(ctx context.Context, client dynamic.Interface, root *un
 	sandbox, err := client.Resource(agentkubernetes.SandboxResource).Namespace(root.GetNamespace()).Get(ctx, name, metav1.GetOptions{})
 	if err != nil || sandbox.GetName() != name || sandbox.GetNamespace() != root.GetNamespace() ||
 		sandbox.GetAPIVersion() != agentkubernetes.SandboxAPIVersion || sandbox.GetKind() != agentkubernetes.SandboxKind ||
-		sandbox.GetUID() == "" || sandbox.GetDeletionTimestamp() != nil || !ownedBySandboxProbe(sandbox, root) {
+		sandbox.GetUID() == "" || sandbox.GetDeletionTimestamp() != nil || !hasExactControllerOwner(sandbox, root) {
 		return nil, errors.New("could not verify the SandboxClaim probe binding")
 	}
 	if ready, _ := sandboxProbeReady(sandbox); !ready {
@@ -248,7 +252,7 @@ func sandboxProbeBinding(ctx context.Context, client dynamic.Interface, root *un
 	return sandbox, nil
 }
 
-func ownedBySandboxProbe(child metav1.Object, parent *unstructured.Unstructured) bool {
+func hasExactControllerOwner(child metav1.Object, parent *unstructured.Unstructured) bool {
 	refs := child.GetOwnerReferences()
 	owner := metav1.GetControllerOf(child)
 	return len(refs) == 1 && owner != nil && owner.UID == parent.GetUID() &&
@@ -287,7 +291,7 @@ func appendSandboxProbePVCVolume(pod *corev1.Pod, name string) {
 
 func verifySandboxProbePod(ctx context.Context, client *agentkubernetes.Client, sandbox *unstructured.Unstructured, expected *corev1.Pod, mainContainer string) (*corev1.Pod, error) {
 	pod, err := client.Clientset.CoreV1().Pods(sandbox.GetNamespace()).Get(ctx, sandbox.GetName(), metav1.GetOptions{})
-	if err != nil || pod.UID == "" || pod.DeletionTimestamp != nil || !ownedBySandboxProbe(pod, sandbox) {
+	if err != nil || pod.UID == "" || pod.DeletionTimestamp != nil || !hasExactControllerOwner(pod, sandbox) {
 		return nil, errors.New("probe Pod ownership could not be verified")
 	}
 	observed := pod.DeepCopy()

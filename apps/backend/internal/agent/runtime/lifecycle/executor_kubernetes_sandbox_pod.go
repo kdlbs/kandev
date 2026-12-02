@@ -82,7 +82,7 @@ func reconcileSandboxPodReady(ctx context.Context, resources kubernetesResourceC
 		return nil, reason, nil
 	}
 	ready, reason := kubernetesSandboxBindingReady(root, sandbox)
-	if !ready {
+	if root.GetKind() == kubernetesSandboxClaimKind && !ready {
 		return nil, reason, nil
 	}
 	pod, workspace, inventory, err := verifyKubernetesSandboxPod(ctx, resources, sandbox, snapshot, metadata)
@@ -146,8 +146,11 @@ func kubernetesSandboxReady(sandbox *unstructured.Unstructured) (bool, string) {
 }
 
 var (
-	errSandboxPodStarting = errors.New("kubernetes lifecycle: Sandbox Pod has not started")
-	errSandboxPodFailed   = errors.New("kubernetes lifecycle: Sandbox Pod startup failed")
+	errSandboxPodStarting          = errors.New("kubernetes lifecycle: Sandbox Pod has not started")
+	errSandboxPodFailed            = errors.New("kubernetes lifecycle: Sandbox Pod startup failed")
+	errSandboxPodTerminating       = errors.New("kubernetes lifecycle: Sandbox Pod is terminating")
+	errSandboxPodReplaced          = errors.New("kubernetes lifecycle: Sandbox Pod UID differs from recorded inventory")
+	errKubernetesControlPodMissing = errors.New("kubernetes lifecycle: control Pod is missing")
 )
 
 func isPendingSandboxPod(err error, metadata map[string]interface{}) bool {
@@ -168,16 +171,19 @@ func verifyKubernetesSandboxPod(ctx context.Context, resources kubernetesResourc
 	}
 	pod, err := resources.GetPod(ctx, sandbox.GetNamespace(), sandbox.GetName())
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("kubernetes lifecycle: read Sandbox Pod: %w", err)
+		return nil, nil, "", kubernetesControlPodLookupError(err)
 	}
-	if pod == nil || pod.Name != sandbox.GetName() || pod.DeletionTimestamp != nil {
-		return nil, nil, "", errors.New("kubernetes lifecycle: Sandbox Pod name or deletion state is unexpected")
+	if pod == nil || pod.Name != sandbox.GetName() {
+		return nil, nil, "", errors.New("kubernetes lifecycle: Sandbox Pod name is unexpected")
 	}
 	if err := verifyKubernetesSandboxController(pod, sandbox, sandbox.GroupVersionKind()); err != nil {
 		return nil, nil, "", err
 	}
 	if uid := getMetadataString(metadata, MetadataKeyKubernetesPodUID); uid != "" && string(pod.UID) != uid {
-		return nil, nil, "", errors.New("kubernetes lifecycle: Sandbox Pod UID differs from recorded inventory")
+		return nil, nil, "", errSandboxPodReplaced
+	}
+	if pod.DeletionTimestamp != nil {
+		return nil, nil, "", errSandboxPodTerminating
 	}
 	expected := sandboxExpectedPod(snapshot, sandbox)
 	main := getMetadataString(metadata, MetadataKeyKubernetesMainContainer)
@@ -256,7 +262,7 @@ func verifySandboxContainersAndVolumes(admitted, expected *corev1.Pod) error {
 	}
 	for _, volume := range expected.Spec.Volumes {
 		index := slices.IndexFunc(admitted.Spec.Volumes, func(actual corev1.Volume) bool { return actual.Name == volume.Name })
-		if index < 0 || !reflect.DeepEqual(admitted.Spec.Volumes[index], defaultSandboxVolumeMode(volume)) {
+		if index < 0 || !reflect.DeepEqual(admitted.Spec.Volumes[index], defaultSandboxVolume(volume)) {
 			return errors.New("kubernetes lifecycle: Sandbox Pod volume differs from snapshot")
 		}
 	}
@@ -338,7 +344,7 @@ func sameSandboxPodSecurityContext(actual, expected *corev1.PodSecurityContext) 
 	return reflect.DeepEqual(actual, expected)
 }
 
-func defaultSandboxVolumeMode(volume corev1.Volume) corev1.Volume {
+func defaultSandboxVolume(volume corev1.Volume) corev1.Volume {
 	normalized := volume.DeepCopy()
 	const defaultMode = 0o644
 	switch {
@@ -351,7 +357,25 @@ func defaultSandboxVolumeMode(volume corev1.Volume) corev1.Volume {
 	case normalized.DownwardAPI != nil && normalized.DownwardAPI.DefaultMode == nil:
 		normalized.DownwardAPI.DefaultMode = new(int32(defaultMode))
 	}
+	if normalized.DownwardAPI != nil {
+		defaultSandboxDownwardAPIVersions(normalized.DownwardAPI.Items)
+	}
+	if normalized.Projected != nil {
+		for _, source := range normalized.Projected.Sources {
+			if source.DownwardAPI != nil {
+				defaultSandboxDownwardAPIVersions(source.DownwardAPI.Items)
+			}
+		}
+	}
 	return *normalized
+}
+
+func defaultSandboxDownwardAPIVersions(items []corev1.DownwardAPIVolumeFile) {
+	for _, item := range items {
+		if item.FieldRef != nil && item.FieldRef.APIVersion == "" {
+			item.FieldRef.APIVersion = "v1"
+		}
+	}
 }
 
 func verifySandboxVolumeOwnership(pvc *corev1.PersistentVolumeClaim, sandbox *unstructured.Unstructured, claims []kubeexecutor.SandboxVolumeClaimTemplate, volumeName string, metadata map[string]interface{}) (bool, error) {

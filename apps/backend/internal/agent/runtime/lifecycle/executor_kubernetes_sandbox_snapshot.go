@@ -78,6 +78,7 @@ func (l *kubernetesFreshLaunch) buildSandboxBlueprint(source *kubeexecutor.Resol
 		Name: l.podName, Namespace: namespace, Identity: l.identity,
 		Command: []string{"sh", "-c"}, Args: []string{kubernetesBootstrapCommand()},
 		WorkingDir: kubernetesWorkspacePath, AgentctlPort: kubeexecutor.DefaultAgentctlPort, ManagedPVCName: l.pvcName,
+		StorageLayout: l.storageLayout,
 	})
 	if err != nil {
 		return nil, nil, err

@@ -67,7 +67,7 @@ export function DesktopSessionTable({ sessions }: { sessions: KubernetesSession[
             return (
               <Fragment key={`${session.task_id}:${session.session_id}`}>
                 <TableRow data-testid="kubernetes-session-row">
-                  <TableCell className="max-w-56 py-2 text-sm">
+                  <TableCell className="max-w-56 py-2 text-sm whitespace-normal">
                     <AppLink
                       href={taskHref(session.task_id)}
                       aria-label={translateTaskLink(session, t)}

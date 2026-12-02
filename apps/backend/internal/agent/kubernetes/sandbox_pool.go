@@ -77,7 +77,7 @@ func validateSandboxPoolPodSpec(spec *corev1.PodSpec, platform Platform, field s
 	if spec.OS != nil && spec.OS.Name != corev1.Linux {
 		return fieldError(field, "the pool worker must select Linux")
 	}
-	if spec.NodeSelector[corev1.LabelOSStable] != "linux" ||
+	if spec.NodeSelector[corev1.LabelOSStable] != string(corev1.Linux) ||
 		spec.NodeSelector[corev1.LabelArchStable] != strings.TrimPrefix(string(platform), "linux/") {
 		return fieldError(field, "the pool worker must select the configured Linux platform")
 	}

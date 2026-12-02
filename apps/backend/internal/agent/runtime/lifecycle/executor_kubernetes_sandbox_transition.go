@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/task/models"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -73,12 +75,16 @@ func (r *KubernetesExecutor) resumeSandboxPod(ctx context.Context, runtime *kube
 		if err != nil {
 			return false, err
 		}
-		if kubeexecutor.ObservedSandboxState(sandbox) != kubernetesStatusRunning {
+		if getMetadataString(req.Metadata, MetadataKeyKubernetesSandboxRootKind) == kubernetesSandboxClaimKind &&
+			kubeexecutor.ObservedSandboxState(sandbox) != kubernetesStatusRunning {
 			return false, nil
 		}
 		candidate := cloneKubernetesMetadata(req.Metadata)
 		delete(candidate, MetadataKeyKubernetesPodUID)
 		pod, err = resolveKubernetesSandboxPod(ctx, runtime, candidate, identity)
+		if errors.Is(err, errKubernetesControlPodMissing) || errors.Is(err, errSandboxPodStarting) || errors.Is(err, errSandboxPodTerminating) {
+			return false, nil
+		}
 		return err == nil, err
 	})
 	if err != nil {
@@ -115,7 +121,14 @@ func currentKubernetesControlPod(ctx context.Context, runtime *kubernetesRuntime
 	}
 	pod, err := runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
 	if err != nil {
-		return nil, err
+		return nil, kubernetesControlPodLookupError(err)
 	}
 	return pod, verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity)
+}
+
+func kubernetesControlPodLookupError(err error) error {
+	if apierrors.IsNotFound(err) {
+		return fmt.Errorf("%w: %w", errKubernetesControlPodMissing, err)
+	}
+	return err
 }

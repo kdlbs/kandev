@@ -21,13 +21,13 @@ func (r *KubernetesExecutor) stopSharedKubernetesInstance(ctx context.Context, i
 	defer unlock()
 	ctx, cancel := kubernetesDurableContext(ctx)
 	defer cancel()
-	session := r.closeSharedKubernetesSessions(instance)
 	if r.environmentStore == nil || r.secretStore == nil {
 		return errors.New("kubernetes task environment store is unavailable")
 	}
 	environmentID := getMetadataString(instance.Metadata, MetadataKeyKubernetesResourceEnvironmentID)
 	record, err := r.environmentStore.GetKubernetesEnvironment(ctx, environmentID)
 	if errors.Is(err, models.ErrKubernetesEnvironmentNotFound) {
+		r.closeSharedKubernetesSessions(instance)
 		return nil
 	}
 	if err != nil {
@@ -52,6 +52,7 @@ func (r *KubernetesExecutor) stopSharedKubernetesInstance(ctx context.Context, i
 			returnedErr = errors.Join(returnedErr, r.environmentStore.SaveKubernetesEnvironment(saveCtx, record, true))
 		}()
 	}
+	session := r.closeSharedKubernetesSessions(instance)
 	return r.stopRecordedKubernetesSession(ctx, instance, record, session)
 }
 
@@ -110,7 +111,7 @@ func (r *KubernetesExecutor) stopRecordedKubernetesSession(ctx context.Context, 
 		}
 	}
 	pod, err := currentKubernetesControlPod(ctx, runtime, instance.Metadata, recorded, identity)
-	if apierrors.IsNotFound(err) {
+	if errors.Is(err, errKubernetesControlPodMissing) || (suspend && sandboxPodUnavailableForControl(err)) {
 		if !suspend {
 			return nil
 		}
@@ -121,6 +122,11 @@ func (r *KubernetesExecutor) stopRecordedKubernetesSession(ctx context.Context, 
 	}
 
 	return r.stopRecordedKubernetesControl(ctx, runtime, pod, instance, record.ControlSecretID, identity, suspend)
+}
+
+func sandboxPodUnavailableForControl(err error) bool {
+	return errors.Is(err, errSandboxPodFailed) || errors.Is(err, errSandboxPodStarting) ||
+		errors.Is(err, errSandboxPodTerminating) || errors.Is(err, errSandboxPodReplaced)
 }
 
 func (r *KubernetesExecutor) stopRecordedKubernetesControl(

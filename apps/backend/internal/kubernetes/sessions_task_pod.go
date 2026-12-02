@@ -89,7 +89,7 @@ func retainedTaskPodRow(ctx context.Context, cache *sessionStatusCache, executor
 		row.FailureReason = failure
 		return row
 	}
-	if cache.projectSandbox(ctx, run, &row) {
+	if cache.projectSandbox(ctx, run, &row, models.TaskSessionStateIdle) {
 		return row
 	}
 	pod, err := cache.client.CoreV1().Pods(metadataString(record.Metadata, metadataNamespace)).Get(ctx, row.PodName, metav1.GetOptions{})
@@ -98,7 +98,7 @@ func retainedTaskPodRow(ctx context.Context, cache *sessionStatusCache, executor
 		return row
 	}
 	if !matchesSessionIdentity(pod, run) {
-		row.FailureReason = "Pod identity does not match runtime inventory"
+		row.FailureReason = podIdentityMismatch
 		return row
 	}
 	populatePodStatus(&row, pod, metadataString(record.Metadata, metadataMainContainer), models.TaskSessionStateIdle)

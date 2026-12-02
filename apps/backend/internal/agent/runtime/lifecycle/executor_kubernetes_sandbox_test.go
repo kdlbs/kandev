@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/task/models"
@@ -77,17 +78,41 @@ func TestKubernetesSandboxClaimControllerReferenceRejectsStaleOrAmbiguousOwners(
 	require.ErrorContains(t, err, "recorded UID")
 	child.SetOwnerReferences(append(child.GetOwnerReferences(), *metav1.NewControllerRef(parent, parent.GroupVersionKind())))
 	require.Error(t, verifyKubernetesSandboxController(child, parent, parent.GroupVersionKind()))
-	child.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: parent.GetAPIVersion(), Kind: parent.GetKind(), Name: parent.GetName(), UID: "old-uid", Controller: new(bool)}})
+	stale := metav1.NewControllerRef(parent, parent.GroupVersionKind())
+	stale.UID = "old-uid"
+	child.SetOwnerReferences([]metav1.OwnerReference{*stale})
 	require.Error(t, verifyKubernetesSandboxController(child, parent, parent.GroupVersionKind()))
 }
 
+func TestSandboxDownwardAPIVolumesAcceptDefaultedFieldRefVersion(t *testing.T) {
+	items := []corev1.DownwardAPIVolumeFile{{Path: "pod", FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}}}
+	for _, volume := range []corev1.Volume{
+		{VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{Items: items}}},
+		{VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{{DownwardAPI: &corev1.DownwardAPIProjection{Items: items}}}}}},
+	} {
+		expected := &corev1.Pod{Spec: corev1.PodSpec{Volumes: []corev1.Volume{volume}}}
+		actual := expected.DeepCopy()
+		admitted := &actual.Spec.Volumes[0]
+		if admitted.DownwardAPI != nil {
+			admitted.DownwardAPI.DefaultMode = new(int32(0o644))
+			admitted.DownwardAPI.Items[0].FieldRef.APIVersion = "v1"
+		} else {
+			admitted.Projected.DefaultMode = new(int32(0o644))
+			admitted.Projected.Sources[0].DownwardAPI.Items[0].FieldRef.APIVersion = "v1"
+		}
+		require.NoError(t, verifySandboxContainersAndVolumes(actual, expected))
+	}
+}
+
 func TestKubernetesSandboxProvisionRetriesAfterCreateCheckpointWasLost(t *testing.T) {
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	req := validKubernetesCreateRequest()
 	req.Metadata[metadataKubernetesTaskOwned] = true
 	req.Metadata[MetadataKeyKubernetesWorkloadType] = "sandbox"
 	req.Metadata[MetadataKeyKubernetesSandboxManifestYAML] = sandboxProvisionTestManifest
 	setManagedKubernetesWorkspace(req)
+	req.Metadata[MetadataKeyKubernetesStorageLayout] = string(kubeexecutor.StorageLayoutSplitV1)
 	profile, err := kubernetesProfileConfigFromMetadata(req.Metadata)
 	require.NoError(t, err)
 	config, err := kubernetesExecutorConfigFromMetadata(req.Metadata)
@@ -111,14 +136,17 @@ func TestKubernetesSandboxProvisionRetriesAfterCreateCheckpointWasLost(t *testin
 	root.SetGeneration(1)
 	require.NoError(t, unstructured.SetNestedField(root.Object, "Retain", "spec", "failedPodPolicy"))
 	require.NoError(t, unstructured.SetNestedField(root.Object, "Retain", "spec", "shutdownPolicy"))
-	ready := []interface{}{map[string]interface{}{"type": "Ready", "status": "True", "reason": "DependenciesReady", "observedGeneration": int64(1)}}
+	ready := []interface{}{map[string]interface{}{"type": "Ready", "status": "False", "reason": "PodNotReady", "observedGeneration": int64(1)}}
 	require.NoError(t, unstructured.SetNestedSlice(root.Object, ready, "status", "conditions"))
 	_, err = dynamicClient.Resource(kubeexecutor.SandboxResource).Namespace(config.Namespace).Create(ctx, root, metav1.CreateOptions{})
 	require.NoError(t, err)
 	resources.pod = sandboxExpectedPod(snapshot, root)
+	require.Contains(t, resources.pod.Spec.Containers[0].VolumeMounts, corev1.VolumeMount{
+		Name: kubeexecutor.WorkspaceVolumeName, MountPath: kubeexecutor.WorkspaceMountPath, SubPath: kubeexecutor.WorkspaceContentSubPath,
+	})
 	resources.pod.UID = "pod-uid"
 	resources.pod.Status.Phase = corev1.PodRunning
-	resources.pod.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: profile.MainContainer, Ready: true, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
+	resources.pod.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: profile.MainContainer, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
 	owner := *metav1.NewControllerRef(root, root.GroupVersionKind())
 	resources.pod.OwnerReferences = []metav1.OwnerReference{owner}
 	vct := snapshot.Claims[0]

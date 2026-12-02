@@ -101,6 +101,7 @@ export async function verifySandboxProfile(
     const taskLink = sessionList.getByRole("link", { name: new RegExp(sandboxTaskTitle) });
     await expect(taskLink).toHaveText(new RegExp(sandboxTaskTitle));
     await expect(taskLink).toHaveAttribute("href", "/t/task-paused");
+    await expect(taskLink).toHaveCSS("white-space", "normal");
     if (mobile) await assertNoDocumentHorizontalOverflow(page);
   } finally {
     await page.close();

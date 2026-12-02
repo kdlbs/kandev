@@ -354,6 +354,10 @@ func kubernetesTaskStorageLayout(
 	if len(record.Metadata) > 0 {
 		return kubeexecutor.StorageLayoutLegacy, nil
 	}
+	// An existing pool template owns its workspace mount geometry.
+	if getMetadataString(req.Metadata, MetadataKeyKubernetesSandboxWarmPoolName) != "" {
+		return kubeexecutor.StorageLayoutLegacy, nil
+	}
 	if getMetadataString(req.Metadata, MetadataKeyKubernetesWorkspaceMode) == string(kubeexecutor.WorkspaceModeManagedPVC) {
 		return kubeexecutor.StorageLayoutSplitV1, nil
 	}

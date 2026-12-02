@@ -2,12 +2,14 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -45,7 +47,8 @@ func TestKubernetesSandboxCleanupRejectsExternalVolumeOwnedByClaim(t *testing.T)
 	require.Error(t, checkSandboxVolumesForDeletion(t.Context(), resources, "work", "sandbox", "owner", "claim", refs))
 }
 
-func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
+func newSandboxTaskPodFixture(t *testing.T) (*taskPodFixture, *fake.FakeDynamicClient) {
+	t.Helper()
 	f := newTaskPodFixture(t)
 	cluster := fake.NewSimpleDynamicClient(runtime.NewScheme())
 	installSandboxLaunchController(t, f, cluster)
@@ -57,15 +60,27 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 		}
 		return client, err
 	}
-	start := func(n int) *ExecutorInstance {
-		req := taskPodRequest(n)
-		req.WorkspaceReuseRequired = false
-		req.Metadata[MetadataKeyKubernetesWorkloadType] = "sandbox"
-		req.Metadata[MetadataKeyKubernetesSandboxManifestYAML] = sandboxProvisionTestManifest
-		inst, err := f.runtime.CreateInstance(t.Context(), req)
-		require.NoError(t, err)
-		return inst
-	}
+	return f, cluster
+}
+
+func startSandboxTaskPod(t *testing.T, f *taskPodFixture, n int) *ExecutorInstance {
+	t.Helper()
+	inst, err := f.runtime.CreateInstance(t.Context(), sandboxTaskPodRequest(n))
+	require.NoError(t, err)
+	return inst
+}
+
+func sandboxTaskPodRequest(n int) *ExecutorCreateRequest {
+	req := taskPodRequest(n)
+	req.WorkspaceReuseRequired = false
+	req.Metadata[MetadataKeyKubernetesWorkloadType] = string(kubeexecutor.WorkloadTypeSandbox)
+	req.Metadata[MetadataKeyKubernetesSandboxManifestYAML] = sandboxProvisionTestManifest
+	return req
+}
+
+func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
+	f, cluster := newSandboxTaskPodFixture(t)
+	start := func(n int) *ExecutorInstance { return startSandboxTaskPod(t, f, n) }
 	first, second := start(1), start(2)
 	root := cluster.Resource(kubeexecutor.SandboxResource).Namespace(getMetadataString(first.Metadata, MetadataKeyKubernetesNamespace))
 	mode := func() string {
@@ -82,10 +97,16 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	require.Equal(t, "Running", mode(), "backend shutdown must preserve compute")
 
 	second = start(2)
+	retiredActive := *second
+	retiredActive.Metadata = cloneKubernetesMetadata(second.Metadata)
+	retiredActive.Metadata[MetadataKeyKubernetesPodUID] = "earlier-pod"
+	require.NoError(t, f.runtime.StopInstance(t.Context(), &retiredActive, true))
+	require.NotNil(t, f.runtime.currentKubernetesSession(second.InstanceID))
 	f.resources.mu.Lock()
 	f.resources.pod = nil
 	f.resources.mu.Unlock()
 	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))
+	require.Equal(t, "Suspended", mode())
 	require.Equal(t, "Suspended", mode(), "final Stop must suspend a Sandbox even when its Pod is gone")
 	passive := taskPodRequest(2)
 	passive.WorkspaceReuseRequired = false
@@ -109,4 +130,91 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	record, err := f.repo.GetKubernetesEnvironment(t.Context(), getMetadataString(second.Metadata, MetadataKeyKubernetesResourceEnvironmentID))
 	require.NoError(t, err)
 	require.Empty(t, record.OperationID, "the task destroyer can claim inventory after session stop")
+}
+
+func TestKubernetesSandboxUnavailableWorkerDoesNotBlockFinalStop(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		mutate func(*corev1.Pod)
+	}{
+		{name: "failed", mutate: func(pod *corev1.Pod) { pod.Status.Phase = corev1.PodFailed }},
+		{name: "terminating", mutate: func(pod *corev1.Pod) { pod.DeletionTimestamp = new(metav1.Now()) }},
+		{name: "replaced", mutate: func(pod *corev1.Pod) { pod.UID = "replacement" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f, cluster := newSandboxTaskPodFixture(t)
+			instance := startSandboxTaskPod(t, f, 1)
+			test.mutate(f.resources.pod)
+			require.NoError(t, f.runtime.StopInstance(t.Context(), instance, true))
+			ns := getMetadataString(instance.Metadata, MetadataKeyKubernetesNamespace)
+			name := getMetadataString(instance.Metadata, MetadataKeyKubernetesSandboxRootName)
+			root, err := cluster.Resource(kubeexecutor.SandboxResource).Namespace(ns).Get(t.Context(), name, metav1.GetOptions{})
+			require.NoError(t, err)
+			mode, _, err := unstructured.NestedString(root.Object, "spec", "operatingMode")
+			require.NoError(t, err)
+			require.Equal(t, sandboxModeSuspended, mode)
+			_, remote, _ := f.control.snapshot()
+			require.Contains(t, remote, instance.InstanceID, "unavailable workers must not receive control requests")
+		})
+	}
+}
+
+func TestKubernetesSandboxRefreshReportsMissingPVC(t *testing.T) {
+	f, _ := newSandboxTaskPodFixture(t)
+	instance := startSandboxTaskPod(t, f, 1)
+	current := f.runtime.currentKubernetesSession(instance.InstanceID)
+	f.resources.pvc = nil
+	_, _, err := f.runtime.inspectKubernetesRefresh(t.Context(), instance, current, current.runtime)
+	require.True(t, apierrors.IsNotFound(err))
+	require.ErrorContains(t, err, "workspace PVC")
+}
+
+func TestKubernetesSandboxRefreshRequiresRecordedWorker(t *testing.T) {
+	f, _ := newSandboxTaskPodFixture(t)
+	instance := startSandboxTaskPod(t, f, 1)
+	current := f.runtime.currentKubernetesSession(instance.InstanceID)
+	executor, err := f.repo.GetExecutor(t.Context(), getMetadataString(instance.Metadata, MetadataKeyKubernetesResourceExecutorID))
+	require.NoError(t, err)
+	config, err := kubeexecutor.ParseExecutorConfig(executor.Config)
+	require.NoError(t, err)
+	instance.Metadata = overlayCurrentKubernetesConnectionMetadata(instance.Metadata, executor.Config, config)
+	f.resources.pod.UID = "replacement"
+	refresh, err := f.runtime.RefreshRemoteInstance(t.Context(), instance)
+	require.ErrorIs(t, err, errSandboxPodReplaced)
+	require.Nil(t, refresh)
+	require.Same(t, current, f.runtime.currentKubernetesSession(instance.InstanceID))
+}
+
+func TestKubernetesSandboxResetRejectsIncompleteInitialLaunch(t *testing.T) {
+	f, cluster := newSandboxTaskPodFixture(t)
+	want := errors.New("worker binary unavailable")
+	f.runtime.resolveBinary = func(context.Context, *ExecutorCreateRequest, kubeexecutor.Platform) ([]byte, error) {
+		return nil, want
+	}
+	req := sandboxTaskPodRequest(1)
+	_, err := f.runtime.CreateInstance(t.Context(), req)
+	require.ErrorIs(t, err, want)
+	env, err := f.repo.GetTaskEnvironment(t.Context(), req.TaskEnvironmentID)
+	require.NoError(t, err)
+	require.ErrorContains(t, f.manager.ResetKubernetesSandbox(t.Context(), env), "Sandbox must finish initial startup before reset")
+	for _, action := range cluster.Actions() {
+		require.False(t, action.Matches("patch", "sandboxes"))
+	}
+}
+
+func TestKubernetesSandboxCleanupScriptRequiresLiveWorker(t *testing.T) {
+	f, _ := newSandboxTaskPodFixture(t)
+	instance := startSandboxTaskPod(t, f, 1)
+	current := f.runtime.currentKubernetesSession(instance.InstanceID)
+	_, identity, err := kubernetesCleanupInventory(instance)
+	require.NoError(t, err)
+	instance.Metadata[MetadataKeyCleanupScript] = "echo cleanup-marker"
+	instance.StopReason = StopReasonTaskDeleted
+	before := len(f.execs.requests)
+	f.runtime.runLiveSandboxTerminalCleanupScript(t.Context(), instance, current.runtime, identity)
+	require.Len(t, f.execs.requests, before+1)
+	require.Equal(t, []string{"sh", "-c", "echo cleanup-marker"}, f.execs.requests[before].request.Command)
+	require.NoError(t, setSandboxMode(t.Context(), current.runtime, instance.Metadata, identity, sandboxModeSuspended))
+	f.runtime.runLiveSandboxTerminalCleanupScript(t.Context(), instance, current.runtime, identity)
+	require.Len(t, f.execs.requests, before+1)
 }

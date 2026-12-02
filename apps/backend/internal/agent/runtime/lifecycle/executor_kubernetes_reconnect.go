@@ -434,8 +434,11 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 }
 
 func kubernetesUsesScopedInstanceAuth(metadata map[string]interface{}) bool {
-	return getMetadataString(metadata, MetadataKeyKubernetesWorkloadType) == string(kubeexecutor.WorkloadTypeSandbox) ||
-		getMetadataString(metadata, MetadataKeyKubernetesSandboxRootKind) != ""
+	if isSandboxEnvironment(metadata) {
+		return true
+	}
+	return getMetadataString(metadata, MetadataKeyKubernetesPodUID) == "" &&
+		getMetadataString(metadata, MetadataKeyKubernetesWorkloadType) == string(kubeexecutor.WorkloadTypeSandbox)
 }
 
 func newKubernetesAgentctlClient(
