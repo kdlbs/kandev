@@ -137,7 +137,7 @@ func (s *Service) tick(ctx context.Context) (id string, err error) {
 	}()
 	switch {
 	case r.Preparation.State == statePending:
-		err = s.stepPreparation(work)
+		err = s.stepPreparation(work, r.Policy.Revision)
 	case r.Preparation.State == stateRunning:
 		// Ticks are serialized, so a running preparation here has no backup worker.
 		err = s.recoverPreparation(work, r)

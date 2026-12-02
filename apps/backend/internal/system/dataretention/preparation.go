@@ -12,18 +12,23 @@ import (
 // stepPreparation carries out the administrator's recorded backup-or-skip
 // choice and only reaches stateReady, which approves the saved revision, once
 // the choice is satisfied. A pending choice arms no deletion.
-func (s *Service) stepPreparation(ctx context.Context) error {
+func (s *Service) stepPreparation(ctx context.Context, expectedRevision int64) error {
+	started := false
 	r, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
-		if r.Preparation.State != statePending {
+		if r.Policy.Revision != expectedRevision || r.Preparation.State != statePending {
 			return nil
 		}
 		r.Preparation.State = stateRunning
-		return s.startOperation(ctx, tx, r, choiceBackup, r.Policy, r.Policy.enabledTargets(), s.opts.Now())
+		if err := s.startOperation(ctx, tx, r, choiceBackup, r.Policy, r.Policy.enabledTargets(), s.opts.Now()); err != nil {
+			return err
+		}
+		started = true
+		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if r.Preparation.State != stateRunning {
+	if !started {
 		return nil
 	}
 	s.claimActive(r.Operation.ID, r.Policy.Revision)
@@ -34,7 +39,11 @@ func (s *Service) stepPreparation(ctx context.Context) error {
 	if r.Preparation.Choice == choiceBackup {
 		receipt, err = s.createBackup(ctx)
 	}
-	return s.finishPreparation(ctx, r, receipt, err)
+	terminal, finishErr := s.finishPreparation(ctx, r, receipt, err)
+	if terminal != nil && s.opts.Report != nil {
+		s.opts.Report(ctx, terminal)
+	}
+	return finishErr
 }
 
 // claimActive registers the just-committed backup identity with the worker. The
@@ -63,13 +72,14 @@ func (s *Service) createBackup(ctx context.Context) (string, error) {
 	return receipt, nil
 }
 
-func (s *Service) finishPreparation(ctx context.Context, prepared record, receipt string, backupErr error) error {
+func (s *Service) finishPreparation(ctx context.Context, prepared record, receipt string, backupErr error) (*Operation, error) {
 	code, detail := "", ""
 	if backupErr != nil {
 		code = "backup_failed"
 		detail = limitPreparationDetail(backupErr.Error())
 	}
 	failed := false
+	var terminal *Operation
 	_, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
 		if r.Policy.Revision != prepared.Policy.Revision || r.Preparation.State != stateRunning ||
 			currentID(r) != prepared.Operation.ID {
@@ -80,6 +90,8 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 			r.Preparation.Error = code
 			r.PreparationDetail = detail
 			finishOperation(r, stateFailed, code, s.opts.Now())
+			completed := *r.Operation
+			terminal = &completed
 			failed = true
 			return nil
 		}
@@ -88,10 +100,13 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 		r.PreparationDetail = ""
 		r.Receipt = receipt
 		r.ApprovedRevision = r.Policy.Revision
+		finishOperation(r, stateSucceeded, "", s.opts.Now())
+		completed := *r.Operation
+		terminal = &completed
 		return s.startCleanup(ctx, tx, r)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if backupErr != nil {
 		// Only a failure this call recorded is logged: a superseded or cancelled
@@ -99,9 +114,9 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 		if failed && !errors.Is(backupErr, context.Canceled) {
 			s.logFailure(ctx, "archived data retention preparation failed", backupErr)
 		}
-		return errors.New(code)
+		return terminal, errors.New(code)
 	}
-	return nil
+	return terminal, nil
 }
 
 // preparationDetailLimit bounds the stored failure cause so a long error

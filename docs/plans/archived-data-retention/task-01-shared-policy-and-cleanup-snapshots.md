@@ -53,9 +53,10 @@ The message metadata target, the web settings card, and public documentation.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -p 2 ./internal/system/dataretention/)
-(cd apps/backend && go test -p 2 ./internal/task/models/ -run CleanupSnapshot)
-(cd apps/backend && go test -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')
-(cd apps/backend && go test -p 2 ./internal/system/)
-python scripts/lint-spec-files.py --all
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/dataretention/)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/models/ -run CleanupSnapshot)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)
+(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')
+python3 scripts/lint-spec-files.py --all
 ```

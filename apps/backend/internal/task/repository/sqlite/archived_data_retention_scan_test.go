@@ -3,11 +3,14 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/db/dialect"
 )
 
 func cleanupJobScanFixture(t *testing.T) *sqlx.DB {
@@ -37,6 +40,7 @@ func TestSucceededCleanupJobEligibleKeepsProtectedTasks(t *testing.T) {
 		{"completed at cutoff", `UPDATE task_resource_cleanup_jobs SET completed_at='2026-01-01T00:00:00Z'`, true},
 		{"recent completion", `UPDATE task_resource_cleanup_jobs SET completed_at='2026-06-01'`, false},
 		{"unreadable completion", `UPDATE task_resource_cleanup_jobs SET completed_at='invalid'`, false},
+		{"impossible calendar date", `UPDATE task_resource_cleanup_jobs SET completed_at='2020-02-30T00:00:00Z'`, false},
 		{"not succeeded", `UPDATE task_resource_cleanup_jobs SET state='failed'`, false},
 		{"retained workspace", `UPDATE task_resource_cleanup_jobs SET workspace_protection='retain'`, false},
 		{"unknown protection", `UPDATE task_resource_cleanup_jobs SET workspace_protection='unknown'`, false},
@@ -58,6 +62,58 @@ func TestSucceededCleanupJobEligibleKeepsProtectedTasks(t *testing.T) {
 			require.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestTaskResourceCleanupStateIDIndexSupportsRetentionCursor(t *testing.T) {
+	for _, engine := range []string{"SQLite", "Postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			repo := newRetentionTestRepo(t, engine)
+			const indexName = "idx_task_resource_cleanup_jobs_state_id"
+			if _, err := repo.db.Exec(`DROP INDEX IF EXISTS ` + indexName); err != nil {
+				t.Fatalf("drop retention cursor index: %v", err)
+			}
+			if err := repo.initTaskResourceCleanupSchema(); err != nil {
+				t.Fatalf("replay cleanup schema: %v", err)
+			}
+			assertCleanupStateIDIndex(t, repo, indexName)
+			if err := repo.initTaskResourceCleanupSchema(); err != nil {
+				t.Fatalf("replay cleanup schema again: %v", err)
+			}
+			assertCleanupStateIDIndex(t, repo, indexName)
+
+			if engine == "SQLite" {
+				rows, err := repo.db.Queryx(`EXPLAIN QUERY PLAN SELECT id FROM task_resource_cleanup_jobs
+					WHERE state=? AND id>? AND id<=? AND completed_at IS NOT NULL
+					AND julianday(completed_at)<=julianday(?) ORDER BY id LIMIT 1`, "succeeded", "", "z", "2026-01-01")
+				require.NoError(t, err)
+				defer func() { require.NoError(t, rows.Close()) }()
+				var details []string
+				for rows.Next() {
+					var id, parent, notUsed int
+					var detail string
+					require.NoError(t, rows.Scan(&id, &parent, &notUsed, &detail))
+					details = append(details, detail)
+				}
+				require.NoError(t, rows.Err())
+				require.Contains(t, strings.Join(details, "\n"), indexName)
+			}
+		})
+	}
+}
+
+func assertCleanupStateIDIndex(t *testing.T, repo *Repository, indexName string) {
+	t.Helper()
+	var exists bool
+	var err error
+	if dialect.IsPostgres(repo.db.DriverName()) {
+		err = repo.db.Get(&exists, `SELECT EXISTS (SELECT 1 FROM pg_indexes
+			WHERE schemaname=current_schema() AND tablename='task_resource_cleanup_jobs' AND indexname=$1)`, indexName)
+	} else {
+		err = repo.db.Get(&exists, `SELECT EXISTS (SELECT 1 FROM sqlite_master
+			WHERE type='index' AND name=?)`, indexName)
+	}
+	require.NoError(t, err)
+	require.True(t, exists, "missing index %s", indexName)
 }
 
 func TestSucceededCleanupJobEligibleRejectsOtherDrivers(t *testing.T) {
@@ -102,7 +158,7 @@ func TestWriteReducedCleanupSnapshotIsCompareAndSwap(t *testing.T) {
 func TestNextSucceededCleanupJobIDHonorsWindowAndUpper(t *testing.T) {
 	ctx := context.Background()
 	d := cleanupJobScanFixture(t)
-	_, err := d.Exec(`INSERT INTO task_resource_cleanup_jobs VALUES('job2','task','succeeded','2026-06-01','{}','cleanup'),
+	_, err := d.Exec(`INSERT INTO task_resource_cleanup_jobs VALUES('job2','task','succeeded','2020-02-30T00:00:00Z','{}','cleanup'),
 	 ('job3','task','succeeded','2020-01-01','{}','cleanup')`)
 	require.NoError(t, err)
 	cutoff := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -111,7 +167,7 @@ func TestNextSucceededCleanupJobIDHonorsWindowAndUpper(t *testing.T) {
 	require.Equal(t, "job3", upper)
 	id, err := NextSucceededCleanupJobID(ctx, d, "job", upper, cutoff)
 	require.NoError(t, err)
-	require.Equal(t, "job3", id, "job2 is inside the window and is skipped by the cursor")
+	require.Equal(t, "job3", id, "job2 has an impossible completion date and is skipped")
 	_, err = NextSucceededCleanupJobID(ctx, d, "job", "job2", cutoff)
 	require.ErrorIs(t, err, sql.ErrNoRows)
 }

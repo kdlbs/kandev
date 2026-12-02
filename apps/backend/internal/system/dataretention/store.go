@@ -1,6 +1,7 @@
 package dataretention
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -25,8 +26,18 @@ func readRecord(ctx context.Context, q queryerContextWithRebind) (record, error)
 	if err != nil {
 		return record{}, err
 	}
+	var stored struct {
+		Policy json.RawMessage `json:"policy"`
+	}
+	if json.Unmarshal([]byte(raw), &stored) != nil || len(stored.Policy) == 0 {
+		return record{}, errors.New("invalid_stored_policy")
+	}
 	var r record
 	if json.Unmarshal([]byte(raw), &r) != nil || r.Version != recordVersion || r.Policy.Revision < 0 {
+		return record{}, errors.New("invalid_stored_policy")
+	}
+	r.Policy, err = decodeStoredPolicy(stored.Policy)
+	if err != nil || r.Policy.Revision < 0 {
 		return record{}, errors.New("invalid_stored_policy")
 	}
 	if r.Policy.validate() != nil {
@@ -38,6 +49,36 @@ func readRecord(ctx context.Context, q queryerContextWithRebind) (record, error)
 	r.Supported = true
 	r.Active = approved(&r)
 	return r, nil
+}
+
+func decodeStoredPolicy(raw json.RawMessage) (Policy, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return Policy{}, errors.New("invalid_stored_policy")
+	}
+	for _, target := range DefaultPolicy().targets() {
+		value, exists := fields[target.name]
+		if !exists {
+			defaultValue, err := json.Marshal(target.policy)
+			if err != nil {
+				return Policy{}, err
+			}
+			fields[target.name] = defaultValue
+			continue
+		}
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return Policy{}, errors.New("invalid_stored_policy")
+		}
+	}
+	defaulted, err := json.Marshal(fields)
+	if err != nil {
+		return Policy{}, err
+	}
+	var policy Policy
+	if json.Unmarshal(defaulted, &policy) != nil {
+		return Policy{}, errors.New("invalid_stored_policy")
+	}
+	return policy, nil
 }
 
 func validateRecord(r record) error {

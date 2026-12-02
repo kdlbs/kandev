@@ -10,11 +10,9 @@ import (
 
 const snapshotReducedKey = "snapshot_reduced"
 
-// The retained snapshot fields are exactly what Service.GetTaskSourceManifest
-// still reads from a succeeded job. It decodes the snapshot, skips generations
-// with no manifest, authorizes snapshot.WorkspaceID, and matches every manifest
-// against snapshot.Worktrees. Dropping either key would turn a readable manifest
-// into an error, including after the task row has been deleted.
+// Archive source fields remain readable through Service.GetTaskSourceManifest
+// after task deletion. Managed deletion fields remain readable through
+// InspectManagedDeletion so a committed operation can be replayed safely.
 const (
 	// CleanupSnapshotManifestKey carries the archive/delete evidence itself.
 	CleanupSnapshotManifestKey = "archive_source_manifest"
@@ -22,11 +20,12 @@ const (
 	cleanupSnapshotWorkspaceKey = "workspace_id"
 	// cleanupSnapshotWorktreesKey is the inventory the manifest is matched
 	// against, so a retained manifest stays self-consistent.
-	cleanupSnapshotWorktreesKey = "worktrees"
+	cleanupSnapshotWorktreesKey     = "worktrees"
+	cleanupSnapshotManagedDeleteKey = "managed_delete"
 )
 
 func cleanupSnapshotRetained(key string) bool {
-	return key == CleanupSnapshotManifestKey || key == cleanupSnapshotWorkspaceKey || key == cleanupSnapshotWorktreesKey
+	return key == CleanupSnapshotManifestKey || key == cleanupSnapshotWorkspaceKey || key == cleanupSnapshotWorktreesKey || key == cleanupSnapshotManagedDeleteKey
 }
 
 type SnapshotReduction struct {
@@ -35,11 +34,11 @@ type SnapshotReduction struct {
 	Reason       string
 }
 
-// ReduceCleanupSnapshot keeps only the archive source evidence of a succeeded
-// cleanup job and records what was removed. Everything else in the snapshot is
-// operational recovery material for a cleanup that already finished. An unknown
-// key is dropped deliberately, because the retained set is the evidence
-// contract rather than an inventory of known field names.
+// ReduceCleanupSnapshot keeps the source and committed deletion evidence of a
+// succeeded cleanup job and records what was removed. Everything else in the
+// snapshot is operational recovery material for a cleanup that already finished.
+// An unknown key is dropped deliberately, because the retained set is the
+// evidence contract rather than an inventory of known field names.
 func ReduceCleanupSnapshot(snapshot string, reducedAt time.Time) (SnapshotReduction, error) {
 	result := SnapshotReduction{Snapshot: snapshot}
 	var fields rawPayloadObject
@@ -74,28 +73,69 @@ func ReduceCleanupSnapshot(snapshot string, reducedAt time.Time) (SnapshotReduct
 	return encodeSnapshotReduction(fields, removed, snapshot, reducedAt)
 }
 
-// retainedFieldsWellTyped checks the retained keys against the shapes
-// GetTaskSourceManifest decodes: a string workspace identity and arrays of
-// objects for the manifest and the worktree inventory. A missing key or a JSON
-// null is accepted, as the reader accepts it.
+// cleanupSnapshotEvidence mirrors the typed fields read from durable cleanup
+// snapshots. Keep the JSON field types aligned with the task source manifest
+// reader so retention leaves snapshots unchanged when that reader would fail.
+type cleanupSnapshotEvidence struct {
+	ArchiveSourceManifest []cleanupSnapshotArchiveSourceManifest `json:"archive_source_manifest"`
+	WorkspaceID           *string                                `json:"workspace_id"`
+	Worktrees             []*cleanupSnapshotWorktree             `json:"worktrees"`
+}
+
+type cleanupSnapshotArchiveSourceManifest struct {
+	TaskID            string                                      `json:"task_id"`
+	CleanupJobID      string                                      `json:"cleanup_job_id"`
+	TaskEnvironmentID string                                      `json:"task_environment_id,omitempty"`
+	WorktreeID        string                                      `json:"worktree_id"`
+	RepositoryID      string                                      `json:"repository_id"`
+	HeadOID           string                                      `json:"head_oid"`
+	IndexStateSHA256  string                                      `json:"index_state_sha256"`
+	PathPresent       bool                                        `json:"path_present"`
+	Entries           []cleanupSnapshotArchiveSourceManifestEntry `json:"entries,omitempty"`
+}
+
+type cleanupSnapshotArchiveSourceManifestEntry struct {
+	Path            string `json:"path"`
+	Status          string `json:"status"`
+	ContentSHA256   string `json:"content_sha256,omitempty"`
+	ContentOmission string `json:"content_omission,omitempty"`
+}
+
+type cleanupSnapshotWorktree struct {
+	ID                        string                     `json:"id"`
+	SessionID                 string                     `json:"session_id,omitempty"`
+	TaskID                    string                     `json:"task_id"`
+	TaskEnvironmentID         string                     `json:"task_environment_id,omitempty"`
+	RepositoryID              string                     `json:"repository_id"`
+	BranchSlug                string                     `json:"branch_slug,omitempty"`
+	RepositoryPath            string                     `json:"repository_path"`
+	Path                      string                     `json:"path"`
+	Branch                    string                     `json:"branch"`
+	BaseBranch                string                     `json:"base_branch"`
+	Status                    string                     `json:"status"`
+	CreatedAt                 time.Time                  `json:"created_at"`
+	UpdatedAt                 time.Time                  `json:"updated_at"`
+	MergedAt                  *time.Time                 `json:"merged_at,omitempty"`
+	DeletedAt                 *time.Time                 `json:"deleted_at,omitempty"`
+	FetchWarning              string                     `json:"fetch_warning,omitempty"`
+	FetchWarningDetail        string                     `json:"fetch_warning_detail,omitempty"`
+	BaseBranchFallbackWarning string                     `json:"base_branch_fallback_warning,omitempty"`
+	BaseBranchFallbackDetail  string                     `json:"base_branch_fallback_detail,omitempty"`
+	SetupScriptWarning        string                     `json:"setup_script_warning,omitempty"`
+	SetupScriptWarningDetail  string                     `json:"setup_script_warning_detail,omitempty"`
+	CheckoutOptions           *RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
+}
+
+// retainedFieldsWellTyped checks the retained evidence against the types read
+// by GetTaskSourceManifest. Missing keys and JSON null retain the reader's
+// existing semantics.
 func retainedFieldsWellTyped(fields rawPayloadObject) bool {
-	if raw, ok := fields[cleanupSnapshotWorkspaceKey]; ok {
-		var workspaceID *string
-		if json.Unmarshal(raw, &workspaceID) != nil {
-			return false
-		}
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return false
 	}
-	for _, key := range []string{CleanupSnapshotManifestKey, cleanupSnapshotWorktreesKey} {
-		raw, ok := fields[key]
-		if !ok {
-			continue
-		}
-		var items []map[string]json.RawMessage
-		if json.Unmarshal(raw, &items) != nil {
-			return false
-		}
-	}
-	return true
+	var evidence cleanupSnapshotEvidence
+	return json.Unmarshal(raw, &evidence) == nil
 }
 
 func encodeSnapshotReduction(fields rawPayloadObject, removed []string, snapshot string, reducedAt time.Time) (SnapshotReduction, error) {

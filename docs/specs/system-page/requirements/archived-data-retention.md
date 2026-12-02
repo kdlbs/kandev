@@ -59,7 +59,8 @@ trust, each with its own window, so that I can adopt them one at a time.
   moves an enabled target's cutoff later, or changes a policy that is not armed
   shall require an explicit backup or skip choice and shall arm nothing until that
   preparation succeeds. A save that only disables a target or lengthens a window
-  of an armed policy shall stay armed without a new choice.
+  of an armed policy shall stay armed without a new choice only while at least one
+  target remains enabled. Disabling the last enabled target shall disarm the policy.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.4:** The backup choice shall use
   the same retention backup and receipt verification as tool payload retention.
   The receipt shall be verified once, before the first row is changed. A failed,

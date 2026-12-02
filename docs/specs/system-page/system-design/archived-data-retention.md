@@ -116,8 +116,8 @@ Routes under `/api/v1/system/database/archived-data-retention`:
 
 | Method | Path | Admission |
 | --- | --- | --- |
-| GET | `` | system settings reader |
-| PUT | `` | administrator |
+| GET | `/` | system settings reader |
+| PUT | `/` | administrator |
 | POST | `/analyze` | administrator |
 | POST | `/run` | administrator |
 | POST | `/cancel` | administrator |

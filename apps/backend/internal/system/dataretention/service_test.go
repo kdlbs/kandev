@@ -89,6 +89,94 @@ func TestDefaultPolicyIsDisabled(t *testing.T) {
 	require.False(t, status.Active)
 }
 
+func TestReadRecordDefaultsMissingCleanupSnapshotTarget(t *testing.T) {
+	s, d := testService(t, Options{})
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
+		`{"version":1,"policy":{"revision":0},"preparation":{"state":"none"}}`)
+	require.NoError(t, err)
+
+	status, err := s.Get(context.Background())
+	require.NoError(t, err)
+	require.False(t, status.Policy.CleanupSnapshots.Enabled)
+	require.Equal(t, defaultCleanupSnapshotDays, status.Policy.CleanupSnapshots.Age.Days)
+}
+
+func TestReadRecordRejectsNullCleanupSnapshotTarget(t *testing.T) {
+	s, d := testService(t, Options{})
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
+		`{"version":1,"policy":{"cleanup_snapshots":null,"revision":0},"preparation":{"state":"none"}}`)
+	require.NoError(t, err)
+
+	_, err = s.Get(context.Background())
+	require.EqualError(t, err, "invalid_stored_policy")
+}
+
+func TestReadRecordDoesNotDefaultFieldsInsideStoredTarget(t *testing.T) {
+	s, d := testService(t, Options{})
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
+		`{"version":1,"policy":{"cleanup_snapshots":{"enabled":false},"revision":0},"preparation":{"state":"none"}}`)
+	require.NoError(t, err)
+
+	_, err = s.Get(context.Background())
+	require.EqualError(t, err, "invalid_stored_policy")
+}
+
+func TestPreparationReportsTerminalBeforeCleanupOperation(t *testing.T) {
+	for _, choice := range []string{choiceSkip, choiceBackup} {
+		t.Run(choice, func(t *testing.T) {
+			var reports []Operation
+			backups := 0
+			s, _ := testService(t, Options{
+				CreateBackup: func(context.Context) (string, error) {
+					backups++
+					return "backup-receipt", nil
+				},
+				Report: func(_ context.Context, op *Operation) {
+					reports = append(reports, *op)
+				},
+			})
+			_, err := s.Save(context.Background(), enabledSnapshots(7, 0, choice))
+			require.NoError(t, err)
+			_, err = s.tick(context.Background())
+			require.NoError(t, err)
+
+			require.Len(t, reports, 3)
+			require.Equal(t, stateRunning, reports[0].State)
+			require.Equal(t, reports[0].ID, reports[1].ID)
+			require.Equal(t, stateSucceeded, reports[1].State)
+			require.NotEqual(t, reports[1].ID, reports[2].ID)
+			require.Equal(t, stateRunning, reports[2].State)
+			if choice == choiceBackup {
+				require.Equal(t, 1, backups)
+			} else {
+				require.Zero(t, backups)
+			}
+		})
+	}
+}
+
+func TestStalePreparationTickDoesNotStartNewerRevision(t *testing.T) {
+	s, _ := testService(t, Options{})
+	ctx := context.Background()
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceSkip))
+	require.NoError(t, err)
+	observed, err := readRecord(ctx, s.pool.Reader())
+	require.NoError(t, err)
+	require.EqualValues(t, 1, observed.Policy.Revision)
+
+	_, err = s.Save(ctx, enabledSnapshots(7, observed.Policy.Revision, choiceSkip))
+	require.NoError(t, err)
+
+	// This call represents the old tick after the newer pending revision commits.
+	err = s.stepPreparation(ctx, observed.Policy.Revision)
+	require.NoError(t, err)
+	current, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, current.Policy.Revision)
+	require.Equal(t, statePending, current.Preparation.State)
+	require.Nil(t, current.LastRun)
+}
+
 func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 	s, d := testService(t, Options{})
 	operational := strings.Repeat("x", 4096)

@@ -65,8 +65,7 @@ func SucceededCleanupJobEligible(ctx context.Context, q sqlx.QueryerContext, dri
 var succeededCleanupJobEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM task_resource_cleanup_jobs j
  WHERE j.id=? AND j.state=?
  AND j.completed_at IS NOT NULL
- AND julianday(j.completed_at) IS NOT NULL
- AND julianday(j.completed_at)>julianday('0001-01-01') AND julianday(j.completed_at)<=julianday(?)
+ AND ` + sqliteRetentionTimestampAtOrBeforeCutoff("j.completed_at", "julianday(?)") + `
  AND NOT EXISTS(SELECT 1 FROM task_resource_cleanup_jobs p WHERE p.task_id=j.task_id
   AND (p.workspace_protection IN ('retain','unknown','unclassified')
   OR (p.workspace_protection='cleanup' AND p.state NOT IN ('succeeded','cancelled')))))`
@@ -78,9 +77,10 @@ func NextSucceededCleanupJobID(ctx context.Context, q sqlx.QueryerContext, after
 	var id string
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &id, `SELECT id FROM task_resource_cleanup_jobs
-	 WHERE state=? AND id>? AND id<=? AND completed_at IS NOT NULL
-	 AND julianday(completed_at)<=julianday(?) ORDER BY id LIMIT 1`,
+	err := sqlx.GetContext(stmt, q, &id, `SELECT j.id FROM task_resource_cleanup_jobs j
+		 WHERE j.state=? AND j.id>? AND j.id<=? AND j.completed_at IS NOT NULL
+		 AND `+sqliteRetentionTimestampAtOrBeforeCutoff("j.completed_at", "julianday(?)")+`
+		 ORDER BY j.id LIMIT 1`,
 		models.TaskResourceCleanupStateSucceeded, after, upper, cutoff.UTC().Format(time.RFC3339Nano))
 	return id, err
 }

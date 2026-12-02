@@ -20,7 +20,9 @@ func TestReduceCleanupSnapshotKeepsUnreducibleSnapshots(t *testing.T) {
 		{"null", `null`, payloadMalformed},
 		{"numeric workspace", `{"workspace_id":7,"progress":"x"}`, payloadMalformed},
 		{"manifest object", `{"archive_source_manifest":{"manifest":1},"progress":"x"}`, payloadMalformed},
+		{"manifest field has wrong type", `{"archive_source_manifest":[{"task_id":7}],"progress":"x"}`, payloadMalformed},
 		{"worktrees string", `{"worktrees":"w1","progress":"x"}`, payloadMalformed},
+		{"worktree field has wrong type", `{"worktrees":[{"id":7}],"progress":"x"}`, payloadMalformed},
 		{"already reduced", `{"workspace_id":"ws","snapshot_reduced":{"version":1},"progress":"x"}`, "already_removed"},
 		{"only retained keys", `{"archive_source_manifest":[],"workspace_id":"ws","worktrees":[]}`, "no_payload"},
 	} {
@@ -37,7 +39,8 @@ func TestReduceCleanupSnapshotKeepsUnreducibleSnapshots(t *testing.T) {
 func TestReduceCleanupSnapshotKeepsEvidenceBytes(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	snapshot := `{"progress":"` + strings.Repeat("x", 512) + `","worktrees":[ {"id":"w1"} ],` +
-		`"workspace_id":"ws-1","archive_source_manifest":[{"task_id":"t", "cleanup_job_id":"j"}],"sessions":[{"id":"s"}]}`
+		`"workspace_id":"ws-1","archive_source_manifest":[{"task_id":"t", "cleanup_job_id":"j"}],` +
+		`"managed_delete":{"version":1,"operation_id":"delete-1"},"sessions":[{"id":"s"}]}`
 	got, err := ReduceCleanupSnapshot(snapshot, at)
 	require.NoError(t, err)
 	require.Empty(t, got.Reason)
@@ -49,6 +52,7 @@ func TestReduceCleanupSnapshotKeepsEvidenceBytes(t *testing.T) {
 	require.Equal(t, `[ {"id":"w1"} ]`, string(fields["worktrees"]))
 	require.Equal(t, `"ws-1"`, string(fields["workspace_id"]))
 	require.Equal(t, `[{"task_id":"t", "cleanup_job_id":"j"}]`, string(fields["archive_source_manifest"]))
+	require.Equal(t, `{"version":1,"operation_id":"delete-1"}`, string(fields["managed_delete"]))
 	require.NotContains(t, fields, "progress")
 	require.NotContains(t, fields, "sessions")
 	require.Contains(t, string(fields[snapshotReducedKey]), `"removed_fields":["progress","sessions"]`)

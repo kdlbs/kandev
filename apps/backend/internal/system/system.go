@@ -451,7 +451,7 @@ func reportDataRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 		return
 	}
 	state := jobs.State(op.State)
-	if op.State == "cancelled" {
+	if op.State == "cancelled" || op.State == "partial" {
 		state = jobs.StateFailed
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "archived-data-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
