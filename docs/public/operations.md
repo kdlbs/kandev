@@ -634,11 +634,14 @@ run history retention. It has one switch per target, and every target is off by 
    removes nothing.
 3. Turn on the targets you want.
 4. Choose **Create backup (recommended)** or **Continue without backup**. Turning a
-   target on, or shortening an enabled target's window, needs this choice; turning a
-   target off or lengthening a window does not.
+   target on, or shortening an enabled target's window, needs this choice. When the
+   policy is armed, turning a target off or lengthening its window does not need a
+   new choice. If the policy is inactive, every save that leaves a target enabled
+   needs a new choice.
 5. Select **Save changes**. A selected backup must finish verification before cleanup
-   starts. If preparation fails or is cancelled, the targets stay saved but inactive
-   until you save again with a backup choice.
+   starts. If preparation fails or is interrupted, enabled targets stay saved but
+   inactive. Select **Cancel preparation** to turn all targets off. To retry, save an
+   enabled policy with a backup choice.
 
 The first cleanup starts after preparation. Later checks run every 24 hours while the
 backend is running and cover only the enabled targets. **Run cleanup now** uses the

@@ -903,7 +903,8 @@
   "archivedData.conflict": "정책이 변경되었거나 다른 작업이 진행 중입니다. 상태를 새로 고치고 초안을 버려 최신 정책을 사용한 뒤 다시 시도하세요.",
   "archivedData.adminOnly": "이 정책을 변경하거나 분석과 정리를 실행할 수 있는 사람은 관리자뿐입니다.",
   "archivedData.unsupported": "이 데이터베이스 엔진은 기록 보존을 지원하지 않습니다.",
-  "archivedData.failed": "작업을 완료할 수 없습니다. 상태를 새로 고치고 다시 시도하세요.",
+  "archivedData.failed": "실패",
+  "archivedData.operationFailed": "작업을 완료할 수 없습니다. 상태를 새로 고치고 다시 시도하세요.",
   "archivedData.statusUnavailable": "현재 상태를 확인할 수 없습니다. 마지막으로 알려진 분석은 있는 경우 계속 표시됩니다.",
   "archivedData.analysis": "분석",
   "archivedData.cleanup": "정리",
@@ -919,6 +920,7 @@
   "archivedData.skipReason.unsupported": "지원되지 않거나 보호된 상세",
   "archivedData.skipReason.malformed": "인식할 수 없는 데이터",
   "archivedData.skipReason.invalid_message": "잘못된 메시지",
+  "archivedData.skipReason.changed": "스캔 중 변경된 데이터",
   "archivedData.skipReason.other": "기타 건너뛴 행",
   "archivedData.skipReason.eligibility_budget": "대상 확인 시간이 초과되어 행을 유지했습니다",
   "archivedData.schedule": "Kandev가 실행되는 동안 24시간마다 확인합니다.",
@@ -930,5 +932,6 @@
   "archivedData.targetCutoff": "기준 시각: {{cutoff}}.",
   "archivedData.targetOff": "이번 실행에 포함되지 않았습니다.",
   "archivedData.targetEmpty": "이 기간에 줄일 항목이 없습니다.",
+  "archivedData.targetIncomplete": "이 대상의 스캔이 완료되지 않았습니다.",
   "archivedData.targetSwitchHelp": "대상마다 스위치가 따로 있습니다. 대상을 켜거나 기간을 줄이면 백업 선택이 필요합니다."
 }

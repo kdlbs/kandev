@@ -12,6 +12,7 @@ export function retentionDate(value?: string) {
 }
 
 const skipReasons = new Set([
+  "changed",
   "eligibility_budget",
   "protected_tasks",
   "oversize",

@@ -72,7 +72,7 @@ function Preparation({ remote, model }: { remote: Remote; model: Model }) {
         className={actionClass}
         disabled={!model.canEdit || remote.pending}
         data-testid="archived-data-cancel-preparation"
-        onClick={() => act(remote.save(allTargetsOff(status.policy)))}
+        onClick={() => act(model.savePolicy(allTargetsOff(status.policy), { resetDraft: true }))}
       >
         {t("system:archivedData.cancelPreparation")}
       </Button>

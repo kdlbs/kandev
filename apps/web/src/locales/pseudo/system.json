@@ -903,7 +903,8 @@
   "archivedData.conflict": "Ţĥē ƥōĺĩćŷ ćĥàńĝēď ōŕ àńōţĥēŕ ōƥēŕàţĩōń ĩś àćţĩvē. Ŕēƒŕēśĥ śţàţũś àńď ďĩśćàŕď ţĥē ďŕàƒţ ţō ũśē ţĥē ĺàţēśţ ƥōĺĩćŷ ƀēƒōŕē ŕēţŕŷĩńĝ.",
   "archivedData.adminOnly": "Ōńĺŷ àďḿĩńĩśţŕàţōŕś ćàń ćĥàńĝē ţĥĩś ƥōĺĩćŷ ōŕ ŕũń àńàĺŷśĩś àńď ćĺēàńũƥ.",
   "archivedData.unsupported": "Ĥĩśţōŕŷ ŕēţēńţĩōń ĩś ńōţ śũƥƥōŕţēď ƀŷ ţĥĩś ďàţàƀàśē ēńĝĩńē.",
-  "archivedData.failed": "Ţĥē ōƥēŕàţĩōń ćōũĺď ńōţ ćōḿƥĺēţē. Ŕēƒŕēśĥ śţàţũś àńď ŕēţŕŷ.",
+  "archivedData.failed": "Ƒàĩĺēď",
+  "archivedData.operationFailed": "Ţĥē ōƥēŕàţĩōń ćōũĺď ńōţ ćōḿƥĺēţē. Ŕēƒŕēśĥ śţàţũś àńď ŕēţŕŷ.",
   "archivedData.statusUnavailable": "Ćũŕŕēńţ śţàţũś ĩś ũńàvàĩĺàƀĺē. Ţĥē ĺàśţ ķńōŵń àńàĺŷśĩś ŕēḿàĩńś vĩśĩƀĺē ŵĥēń àvàĩĺàƀĺē.",
   "archivedData.analysis": "Àńàĺŷśĩś",
   "archivedData.cleanup": "Ćĺēàńũƥ",
@@ -919,6 +920,7 @@
   "archivedData.skipReason.unsupported": "Ũńśũƥƥōŕţēď ōŕ ƥŕōţēćţēď ďēţàĩĺś",
   "archivedData.skipReason.malformed": "Ũńŕēćōĝńĩźēď ďàţà",
   "archivedData.skipReason.invalid_message": "Ĩńvàĺĩď ḿēśśàĝē",
+  "archivedData.skipReason.changed": "Ćĥàńĝēď ďũŕĩńĝ śćàń",
   "archivedData.skipReason.other": "Ōţĥēŕ śķĩƥƥēď ŕōŵś",
   "archivedData.skipReason.eligibility_budget": "Ēĺĩĝĩƀĩĺĩţŷ ćĥēćķ ţĩḿēď ōũţ; ŕōŵ ķēƥţ",
   "archivedData.schedule": "Ćĥēćķś ēvēŕŷ 24 ĥōũŕś ŵĥĩĺē Ķàńďēv ĩś ŕũńńĩńĝ.",
@@ -930,5 +932,6 @@
   "archivedData.targetCutoff": "Ćũţōƒƒ: {{cutoff}}.",
   "archivedData.targetOff": "Ńōţ ƥàŕţ ōƒ ţĥĩś ŕũń.",
   "archivedData.targetEmpty": "Ńōţĥĩńĝ ţō ŕēďũćē ƒōŕ ţĥĩś ŵĩńďōŵ.",
+  "archivedData.targetIncomplete": "Ţĥĩś ţàŕĝēţ śćàń ĩś ĩńćōḿƥĺēţē.",
   "archivedData.targetSwitchHelp": "Ēàćĥ ţàŕĝēţ ĥàś ĩţś ōŵń śŵĩţćĥ. Ţũŕńĩńĝ ōńē ōń, ōŕ śĥōŕţēńĩńĝ ĩţś ŵĩńďōŵ, ńēēďś à ƀàćķũƥ ćĥōĩćē."
 }

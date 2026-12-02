@@ -104,6 +104,20 @@ export function useArchivedDataRetentionDraft(
   const validation = validationKey(canEdit, invalid, needsChoice, choice);
   const invalidReason = validation ? t(validation) : undefined;
   const ready = validation === null;
+  const savePolicy = async (
+    submitted: ArchivedDataPolicy,
+    options?: { backupChoiceAttempt?: boolean; resetDraft?: boolean },
+  ) => {
+    const { backupChoiceAttempt, resetDraft } = options ?? {};
+    const writerScope = remote.captureScope();
+    const next = await remote.save(submitted, { backupChoiceAttempt });
+    if (!remote.isCurrentScope(writerScope)) return next;
+    setDraft((current) =>
+      resetDraft ? next.policy : acceptSavedDraft(current, submitted, next.policy),
+    );
+    setChoice("");
+    return next;
+  };
   useSettingsSaveContributor({
     id: "system:archived-data-retention",
     order: 27,
@@ -114,14 +128,10 @@ export function useArchivedDataRetentionDraft(
     save: async () => {
       if (!draft || !ready) return;
       const submitted = draft;
-      const writerScope = remote.captureScope();
-      const next = await remote.save(
+      await savePolicy(
         { ...submitted, ...(needsChoice && choice ? { backup_choice: choice } : {}) },
         { backupChoiceAttempt: needsChoice && choice === "backup" },
       );
-      if (!remote.isCurrentScope(writerScope)) return;
-      setDraft((current) => acceptSavedDraft(current, submitted, next.policy));
-      setChoice("");
     },
     discard: () => {
       if (saved) setDraft(saved);
@@ -144,5 +154,6 @@ export function useArchivedDataRetentionDraft(
     invalid,
     canEdit,
     invalidReason,
+    savePolicy,
   };
 }

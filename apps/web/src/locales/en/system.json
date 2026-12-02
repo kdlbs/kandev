@@ -903,7 +903,8 @@
   "archivedData.conflict": "The policy changed or another operation is active. Refresh status and discard the draft to use the latest policy before retrying.",
   "archivedData.adminOnly": "Only administrators can change this policy or run analysis and cleanup.",
   "archivedData.unsupported": "History retention is not supported by this database engine.",
-  "archivedData.failed": "The operation could not complete. Refresh status and retry.",
+  "archivedData.failed": "Failed",
+  "archivedData.operationFailed": "The operation could not complete. Refresh status and retry.",
   "archivedData.statusUnavailable": "Current status is unavailable. The last known analysis remains visible when available.",
   "archivedData.analysis": "Analysis",
   "archivedData.cleanup": "Cleanup",
@@ -919,6 +920,7 @@
   "archivedData.skipReason.unsupported": "Unsupported or protected details",
   "archivedData.skipReason.malformed": "Unrecognized data",
   "archivedData.skipReason.invalid_message": "Invalid message",
+  "archivedData.skipReason.changed": "Changed during scan",
   "archivedData.skipReason.other": "Other skipped rows",
   "archivedData.skipReason.eligibility_budget": "Eligibility check timed out; row kept",
   "archivedData.schedule": "Checks every 24 hours while Kandev is running.",
@@ -930,5 +932,6 @@
   "archivedData.targetCutoff": "Cutoff: {{cutoff}}.",
   "archivedData.targetOff": "Not part of this run.",
   "archivedData.targetEmpty": "Nothing to reduce for this window.",
+  "archivedData.targetIncomplete": "This target scan is incomplete.",
   "archivedData.targetSwitchHelp": "Each target has its own switch. Turning one on, or shortening its window, needs a backup choice."
 }

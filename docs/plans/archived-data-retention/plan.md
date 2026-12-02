@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: in_progress
+status: complete
 requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
@@ -21,23 +21,19 @@ cleanup jobs. It asked for independently disabled policies that reuse the tool
 payload retention preparation, and which target should come first.
 
 This plan delivers one policy service whose targets each have their own switch
-and window in two pull requests:
+and window in three pull requests:
 
 1. The shared policy (API, preparation, scheduling) and the cleanup-snapshot
    target. That target is the smallest and does not overlap the tool payload
    policy, so it comes first.
 2. The finished-task message metadata target, including incremental shell output.
-The settings card and operator documentation remain deferred future work. They
-need a separate reviewed work order before implementation.
+3. The settings card and operator documentation.
 
 ## Scope
 
-In scope for task 01: `internal/system/dataretention`, the cleanup-snapshot
-reducer and SQL in task persistence, wiring in `internal/system/system.go`, and
-the shared backup closures used by both retention services.
-
-Excluded from task 01: the message target. The web settings card and public
-documentation remain outside this plan and need a separate work order.
+Task 01 covers the shared policy and cleanup-snapshot target. Task 02 adds the
+finished-task message metadata target. Task 03 adds the settings card and
+operator documentation.
 
 ## Technical approach
 
@@ -65,7 +61,8 @@ message-target additions to the shared policy and lifecycle files.
 
 Task 02 owns `apps/backend/internal/system/dataretention/scan_messages*.go`,
 `apps/backend/internal/task/repository/sqlite/archived_message_retention_scan*.go`,
-and the message target entries in the policy, handler, wiring, and specs.
+and the message-target extensions to the shared policy, handler, wiring, tests, and
+specs. These extensions update shared files from Task 01.
 
 Task 03 owns the web card, hooks, types, API client, locale entries, the shared
 retention lifecycle hook, and the History retention section of

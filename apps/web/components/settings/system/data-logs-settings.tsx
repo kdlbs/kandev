@@ -54,14 +54,7 @@ function DatabasePanel() {
         <ToolPayloadRetentionCard />
       </SettingsGroup>
       <Separator />
-      <SettingsGroup
-        title={t("system:archivedData.title")}
-        description={t("system:archivedData.description")}
-        discoveryTargetId={SYSTEM_SETTINGS_TARGETS.archivedDataRetention}
-        contentClassName="divide-y-0"
-      >
-        <ArchivedDataRetentionCard />
-      </SettingsGroup>
+      <ArchivedDataRetentionCard />
       <Separator />
       <SettingsGroup
         title={t("system:navBackups")}

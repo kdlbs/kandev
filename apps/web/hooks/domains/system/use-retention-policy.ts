@@ -42,7 +42,11 @@ type Lifetime = {
   scope: BackupListScope;
   preparation: BackupPreparationCorrelation;
 };
-type AcceptedOperation = { id: string; kind: "analysis" | "cleanup" };
+type AcceptedOperation = {
+  id: string;
+  kind: "analysis" | "cleanup";
+  previousId: string | null;
+};
 type AcceptedOperationRef = { current: AcceptedOperation | null };
 type LifetimeRef = { current: Lifetime };
 type RetentionMutation = <T>(request: () => Promise<T>, accept: (value: T) => void) => Promise<T>;
@@ -63,9 +67,16 @@ type Updates = {
 
 function operationObserved(status: RetentionStatus, accepted: AcceptedOperation) {
   const latest = accepted.kind === "analysis" ? status.last_analysis : status.last_run;
-  if (latest != null) return true;
+  const latestId = operationID(latest);
+  if (latestId === accepted.id) return true;
   if (status.operation?.id === accepted.id) return status.operation.state !== "running";
-  return false;
+  return latestId !== null && latestId !== accepted.previousId;
+}
+
+function operationID(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const id = (value as { id?: unknown }).id;
+  return typeof id === "string" ? id : null;
 }
 
 function loadStatus<S>(
@@ -289,7 +300,12 @@ function useRetentionOperations<
   {
     api,
     backupScope,
-  }: { api: RetentionPolicyApi<S, U, A>; backupScope: ReturnType<typeof useBackupListScope> },
+    status,
+  }: {
+    api: RetentionPolicyApi<S, U, A>;
+    backupScope: ReturnType<typeof useBackupListScope>;
+    status: S | null;
+  },
   perform: RetentionMutation,
   acceptedOperation: AcceptedOperationRef,
   acceptStatus: (status: S, saveCandidateRevision?: number) => void,
@@ -297,10 +313,15 @@ function useRetentionOperations<
 ) {
   const acceptOperation = useCallback(
     (result: { operation_id: string }, kind: AcceptedOperation["kind"]) => {
-      acceptedOperation.current = { id: result.operation_id, kind };
+      const previous = kind === "analysis" ? status?.last_analysis : status?.last_run;
+      acceptedOperation.current = {
+        id: result.operation_id,
+        kind,
+        previousId: operationID(previous),
+      };
       setAcceptedId(result.operation_id);
     },
-    [acceptedOperation, setAcceptedId],
+    [acceptedOperation, setAcceptedId, status],
   );
   const save = useCallback(
     (policy: U, options?: { backupChoiceAttempt?: boolean }) => {
@@ -412,7 +433,7 @@ export function useRetentionPolicy<
   useStatusPolling(reload, active, preparing);
   const perform = useRetentionMutation(owner, setPending, setStatusError, setActionError);
   const operations = useRetentionOperations(
-    { api, backupScope },
+    { api, backupScope, status },
     perform,
     acceptedOperation,
     acceptStatus,

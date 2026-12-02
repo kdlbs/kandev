@@ -901,9 +901,10 @@
   "archivedData.cancel": "操作をキャンセル",
   "archivedData.refresh": "状態を更新",
   "archivedData.conflict": "ポリシーが変更されたか、別の操作が実行中です。状態を更新して下書きを破棄し、最新のポリシーを使用してから再試行してください。",
-  "archivedData.adminOnly": "このポリシーの変更や分析・クリーンアップの実行できるのは管理者のみです。",
+  "archivedData.adminOnly": "このポリシーを変更したり、分析やクリーンアップを実行したりできるのは管理者のみです。",
   "archivedData.unsupported": "このデータベースエンジンは履歴の保持に対応していません。",
-  "archivedData.failed": "操作を完了できませんでした。状態を更新して再試行してください。",
+  "archivedData.failed": "失敗",
+  "archivedData.operationFailed": "操作を完了できませんでした。状態を更新して再試行してください。",
   "archivedData.statusUnavailable": "現在の状態を取得できません。既知の最新の分析は、あれば引き続き表示されます。",
   "archivedData.analysis": "分析",
   "archivedData.cleanup": "クリーンアップ",
@@ -919,6 +920,7 @@
   "archivedData.skipReason.unsupported": "非対応または保護された詳細",
   "archivedData.skipReason.malformed": "認識できないデータ",
   "archivedData.skipReason.invalid_message": "無効なメッセージ",
+  "archivedData.skipReason.changed": "スキャン中に変更されたデータ",
   "archivedData.skipReason.other": "その他のスキップされた行",
   "archivedData.skipReason.eligibility_budget": "対象判定がタイムアウトしたため、行を保持しました",
   "archivedData.schedule": "Kandev の実行中は 24 時間ごとに確認します。",
@@ -930,5 +932,6 @@
   "archivedData.targetCutoff": "基準日時: {{cutoff}}。",
   "archivedData.targetOff": "この実行には含まれていません。",
   "archivedData.targetEmpty": "この期間で削減できるものはありません。",
+  "archivedData.targetIncomplete": "この対象のスキャンは完了していません。",
   "archivedData.targetSwitchHelp": "対象ごとに個別のスイッチがあります。対象を有効にするか期間を短くする場合は、バックアップの選択が必要です。"
 }

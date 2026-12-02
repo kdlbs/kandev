@@ -613,3 +613,59 @@ it("polls an accepted command and clears pending even when bounded history repla
     vi.useRealTimers();
   }
 });
+
+it("keeps a new command pending while status still shows its previous result", async () => {
+  vi.useFakeTimers();
+  try {
+    const previous: ToolPayloadOperation = {
+      id: "previous-analysis",
+      kind: "analysis",
+      state: "succeeded",
+      age: status.policy.age,
+      scanned: 1,
+      eligible_tasks: 0,
+      eligible_messages: 0,
+      removed_messages: 0,
+      payload_bytes: 0,
+      skipped: {},
+      cutoff: TEST_OPERATION_TIME,
+      started_at: TEST_OPERATION_TIME,
+      finished_at: "2026-01-01T00:01:00.000Z",
+    };
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValueOnce({
+      ...status,
+      last_analysis: previous,
+    });
+    const { result } = renderRetentionHook();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    vi.mocked(api.analyzeToolPayloadRetention).mockResolvedValue({ operation_id: "new-analysis" });
+    await act(async () => {
+      await result.current.analyze(status.policy.age);
+    });
+
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValueOnce({
+      ...status,
+      last_analysis: previous,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.acceptedId).toBe("new-analysis");
+    expect(result.current.active).toBe(true);
+
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValueOnce({
+      ...status,
+      last_analysis: { ...previous, id: "new-analysis" },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(result.current.acceptedId).toBeNull();
+    expect(result.current.active).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

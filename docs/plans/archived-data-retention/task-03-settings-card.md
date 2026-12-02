@@ -46,5 +46,5 @@ Backend changes.
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && npx vitest run hooks/domains/system components/settings/system/system-route-copy.test.ts components/settings/system/tool-payload-retention-card.test.tsx)
 (cd apps/web && node scripts/check-i18n-keys.mjs)
-python scripts/lint-spec-files.py --all
+python3 scripts/lint-spec-files.py --all
 ```

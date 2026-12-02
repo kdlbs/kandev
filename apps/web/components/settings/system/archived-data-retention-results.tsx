@@ -27,6 +27,7 @@ function TargetResult({
   const included = operation.targets?.includes(name);
   const estimate = operation.kind === "analysis";
   const skipped = skippedTotal(result?.skipped);
+  const complete = result?.complete ?? operation.state === "succeeded";
   return (
     <div className="space-y-0.5" data-testid={`archived-data-result-${name}`}>
       <p className="text-sm font-medium">{t(archivedTargetCopy[name].label)}</p>
@@ -34,7 +35,8 @@ function TargetResult({
         <p className="text-xs text-muted-foreground">{t("system:archivedData.targetOff")}</p>
       ) : (
         <>
-          {result.rows === 0 && operation.state === "succeeded" ? (
+          {!complete && <p className="text-sm">{t("system:archivedData.targetIncomplete")}</p>}
+          {result.rows === 0 && complete ? (
             <p className="text-sm">{t("system:archivedData.targetEmpty")}</p>
           ) : (
             <p className="text-sm">
@@ -110,7 +112,9 @@ function OperationResult({ operation }: { operation: ArchivedDataOperation }) {
         </p>
       </details>
       {operation.state === "partial" && <p>{t("system:archivedData.partialHelp")}</p>}
-      {operation.error && <p className="text-destructive">{t("system:archivedData.failed")}</p>}
+      {operation.error && (
+        <p className="text-destructive">{t("system:archivedData.operationFailed")}</p>
+      )}
     </div>
   );
 }
