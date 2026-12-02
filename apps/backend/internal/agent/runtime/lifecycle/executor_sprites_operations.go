@@ -378,7 +378,11 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 			injectGitHubTokenIntoCloneURL,
 		))
 
-	return resolver.Resolve(script), nil
+	resolved := resolver.Resolve(script)
+	if exports := spritesDurableStateEnv(req); exports != "" {
+		resolved = exports + "\n" + resolved
+	}
+	return resolved, nil
 }
 
 // collectAgentInstallScripts extracts agent IDs from the executor profile metadata

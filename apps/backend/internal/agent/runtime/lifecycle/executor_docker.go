@@ -218,13 +218,23 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 		return nil, fmt.Errorf("%w: existing Docker workspace could not be attached", models.ErrWorkspaceReuseUnsafe)
 	}
 
-	if err := r.seedSessionDir(baseCtx, req); err != nil {
-		return nil, fmt.Errorf("prepare agent session configuration: %w", err)
+	// A durable state launch keeps credentials off shared host auth files and
+	// uses only the private state plane.
+	if req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+		if err := r.seedSessionDir(baseCtx, req); err != nil {
+			return nil, fmt.Errorf("prepare agent session configuration: %w", err)
+		}
 	}
 
 	containerCfg, err := r.buildContainerLaunchConfig(req)
 	if err != nil {
 		return nil, fmt.Errorf("build container launch config: %w", err)
+	}
+	if containerCfg.StateVolume != "" {
+		if _, err := dockerClient.EnsureVolume(baseCtx, containerCfg.StateVolume, dockerStateVolumeLabels(req)); err != nil {
+			return nil, fmt.Errorf("prepare durable session state volume: %w", err)
+		}
+		req.Metadata[MetadataKeyDockerStateVolume] = containerCfg.StateVolume
 	}
 	result, err := containerMgr.LaunchContainer(ctx, containerCfg)
 	if err != nil {
@@ -293,6 +303,14 @@ func (r *DockerExecutor) tryReconnect(ctx context.Context, dockerClient *docker.
 	if errors.Is(reconnectErr, errReconnectOwnerBlocked) {
 		return nil, false, reconnectErr
 	}
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		if durableStateVolumeAvailable(ctx, dockerClient, req) {
+			r.logger.Info("retained Docker container is unavailable; launching a fresh container on the pinned state volume",
+				zap.String("previous_execution_id", req.PreviousExecutionID), zap.Error(reconnectErr))
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("pinned durable session state is unavailable on the retained Docker compute: %w", reconnectErr)
+	}
 	r.logger.Info("could not reconnect to existing container",
 		zap.String("previous_execution_id", req.PreviousExecutionID),
 		zap.Error(reconnectErr))
@@ -335,6 +353,15 @@ func (r *DockerExecutor) buildCreatedInstance(req *ExecutorCreateRequest, result
 	metadata := map[string]interface{}{
 		MetadataKeyIsRemote: true,
 	}
+	if volume := getMetadataString(req.Metadata, MetadataKeyDockerStateVolume); volume != "" {
+		metadata[MetadataKeyDockerStateVolume] = volume
+	}
+	if layout := getMetadataString(req.Metadata, MetadataKeyAgentStateLayout); layout != "" {
+		metadata[MetadataKeyAgentStateLayout] = layout
+	}
+	if dir := getMetadataString(req.Metadata, MetadataKeyAgentStateDir); dir != "" {
+		metadata[MetadataKeyAgentStateDir] = dir
+	}
 	if worktreeID := getMetadataString(req.Metadata, MetadataKeyWorktreeID); worktreeID != "" {
 		metadata["worktree_id"] = worktreeID
 		metadata["worktree_path"] = dockerWorkspacePath
@@ -364,6 +391,9 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 	}
 	info, containerIP, err := r.ensureContainerRunning(ctx, dockerClient, containerRef)
 	if err != nil {
+		return nil, err
+	}
+	if err := verifyReconnectedDurableState(ctx, dockerClient, info, req); err != nil {
 		return nil, err
 	}
 
@@ -832,6 +862,11 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 	}
 
 	if instance.ContainerID == "" {
+		if removesOwnedTaskState(instance.StopReason) {
+			if client, _, err := r.ensureClient(); err == nil {
+				return cleanupDurableStateVolume(ctx, client, instance, r.logger)
+			}
+		}
 		return nil // No container to stop
 	}
 
@@ -865,14 +900,14 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 		if removeErr := dockerClient.RemoveContainer(cleanupCtx, instance.ContainerID, true); removeErr != nil {
 			return fmt.Errorf("failed to remove container after kill: %w", removeErr)
 		}
-		return nil
+		return cleanupDurableStateVolume(cleanupCtx, dockerClient, instance, r.logger)
 	}
 
 	if shouldRunExecutorCleanup(instance.StopReason) {
 		if err := containerMgr.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout); err != nil {
 			return fmt.Errorf("failed to stop and remove container: %w", err)
 		}
-		return nil
+		return cleanupDurableStateVolume(cleanupCtx, dockerClient, instance, r.logger)
 	}
 
 	// Stale execution cleanup deliberately stops but preserves the container.

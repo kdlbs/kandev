@@ -6084,6 +6084,10 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 
 	taskID := session.TaskID
 	wasPrimary := session.IsPrimary
+	running, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
+		return fmt.Errorf("load runtime inventory for session deletion: %w", runningErr)
+	}
 
 	// A settled DB state can still own a workspace execution or detached
 	// background work. Quiesce that runtime boundary before removing the row.
@@ -6103,6 +6107,7 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	if err := s.deleteSessionAndPublishError(ctx, session); err != nil {
 		return fmt.Errorf("failed to delete session: %w", err)
 	}
+	s.removeDeletedSessionDurableState(ctx, session, running)
 	// Remove ephemeral state only when it is still bound to the deleted
 	// incarnation. This purge includes reserved rows and cannot erase a
 	// replacement session that reuses the textual session ID.
@@ -6148,6 +6153,53 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	}
 
 	return nil
+}
+
+// removeDeletedSessionDurableState removes one exact session hash only after
+// the database deletion committed. A replacement incarnation or a missing
+// reachable control path leaves removal to the next authenticated sweep.
+func (s *Service) removeDeletedSessionDurableState(
+	ctx context.Context,
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+) {
+	if session == nil || session.StateLayout != models.TaskSessionStateLayoutDurableStateV1 {
+		return
+	}
+	if _, err := s.repo.GetTaskSession(ctx, session.ID); err == nil {
+		return
+	} else if !errors.Is(err, models.ErrTaskSessionNotFound) {
+		s.logger.Warn("skipping durable state removal after an unreadable session fence",
+			zap.String("session_id", session.ID), zap.Error(err))
+		return
+	}
+	remover, ok := s.agentManager.(interface {
+		RemoveSessionDurableState(context.Context, *lifecycle.SessionDurableStateRemoval) error
+	})
+	if !ok || running == nil || running.Metadata == nil {
+		return
+	}
+	executorType := metadataStringValue(running.Metadata, lifecycle.MetadataKeyExecutorType)
+	if executorType == "" {
+		return
+	}
+	removalCtx := context.WithoutCancel(ctx)
+	if err := remover.RemoveSessionDurableState(removalCtx, &lifecycle.SessionDurableStateRemoval{
+		SessionID:         session.ID,
+		TaskID:            session.TaskID,
+		TaskEnvironmentID: session.TaskEnvironmentID,
+		ExecutorType:      executorType,
+		Layout:            session.StateLayout,
+		RuntimeMetadata:   running.Metadata,
+	}); err != nil && !errors.Is(err, lifecycle.ErrDurableStateRemovalUnsupported) {
+		s.logger.Warn("failed to remove durable session state after delete",
+			zap.String("session_id", session.ID), zap.Error(err))
+	}
+}
+
+func metadataStringValue(metadata map[string]interface{}, key string) string {
+	value, _ := metadata[key].(string)
+	return strings.TrimSpace(value)
 }
 
 func (s *Service) deleteSessionAndCleanAttachments(ctx context.Context, session *models.TaskSession) error {
@@ -6366,7 +6418,7 @@ func (s *Service) quiesceSessionExecutionBeforeDeletion(
 	if executionErr != nil || executionID == "" {
 		return nil
 	}
-	stopErr := s.executor.StopExecution(ctx, executionID, "session deleted", true)
+	stopErr := s.executor.StopExecution(ctx, executionID, lifecycle.StopReasonSessionRemoved, true)
 	if stopErr != nil && !errors.Is(stopErr, agentruntime.ErrNotFound) {
 		return fmt.Errorf("failed to stop session execution before deletion: %w", stopErr)
 	}

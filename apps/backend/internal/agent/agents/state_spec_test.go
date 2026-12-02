@@ -8,14 +8,64 @@ import (
 )
 
 func TestOnlyQualifiedAgentsDeclareDurableState(t *testing.T) {
-	if StateSpecFor(NewCodexACP()) == nil {
-		t.Fatal("codex-acp must declare an AgentStateSpec")
+	for name, agent := range map[string]Agent{
+		"codex-acp":        NewCodexACP(),
+		"claude-acp":       NewClaudeACP(),
+		"codex-app-server": NewCodexAppServer(true),
+		"copilot-acp":      NewCopilotACP(),
+		"cursor-acp":       NewCursorACP(),
+		"omp-acp":          NewOmpACP(),
+	} {
+		if StateSpecFor(agent) == nil {
+			t.Fatalf("%s must declare an AgentStateSpec", name)
+		}
 	}
-	if spec := StateSpecFor(NewClaudeACP()); spec != nil {
-		t.Fatalf("claude-acp unexpectedly declares durable state: %#v", spec)
+	for name, agent := range map[string]Agent{
+		"dynamic":      NewDynamicAgent(),
+		"opencode-acp": NewOpenCodeACP(),
+	} {
+		if spec := StateSpecFor(agent); spec != nil {
+			t.Fatalf("%s unexpectedly declares durable state: %#v", name, spec)
+		}
 	}
-	if spec := StateSpecFor(NewDynamicAgent()); spec != nil {
-		t.Fatalf("dynamic unexpectedly declares durable state: %#v", spec)
+}
+
+func TestAdditionalAgentStateSpecsQualifyOnlyDirectEnvDelivery(t *testing.T) {
+	cases := []struct {
+		name       string
+		agent      Agent
+		subdir     string
+		envVar     string
+		credential string
+		qualified  bool
+	}{
+		{"claude-acp", NewClaudeACP(), "claude", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", false},
+		{"codex-app-server", NewCodexAppServer(true), "codex", "CODEX_HOME", "OPENAI_API_KEY", false},
+		{"copilot-acp", NewCopilotACP(), "copilot", "COPILOT_HOME", "COPILOT_GITHUB_TOKEN", false},
+		{"cursor-acp", NewCursorACP(), "cursor", "CURSOR_CONFIG_DIR", "CURSOR_API_KEY", false},
+		{"omp-acp", NewOmpACP(), "omp", "PI_CODING_AGENT_DIR", "ANTHROPIC_API_KEY", false},
+	}
+	for _, tc := range cases {
+		spec := StateSpecFor(tc.agent)
+		if spec == nil {
+			t.Fatalf("%s has no state spec", tc.name)
+		}
+		if spec.StateSubdir != tc.subdir || spec.StateEnvVar != tc.envVar {
+			t.Fatalf("%s state location = %q/%q", tc.name, spec.StateSubdir, spec.StateEnvVar)
+		}
+		if spec.Qualified != tc.qualified {
+			t.Fatalf("%s Qualified = %v, want %v", tc.name, spec.Qualified, tc.qualified)
+		}
+		if !spec.DurableSafe(StateDeliveryAPIKey) {
+			t.Fatalf("%s API-key delivery is not durable-safe", tc.name)
+		}
+		if spec.DurableSafe(StateDeliveryGateway) && tc.name != "codex-app-server" {
+			t.Fatalf("%s unexpectedly qualifies gateway delivery", tc.name)
+		}
+		delivery, ok := spec.CredentialDelivery(map[string]string{tc.credential: "secret"}, false)
+		if !ok || delivery != StateDeliveryAPIKey {
+			t.Fatalf("%s credential delivery = %q, %v", tc.name, delivery, ok)
+		}
 	}
 }
 
@@ -26,6 +76,9 @@ func TestCodexStateSpecQualifiesOnlyKeyAndGatewayDeliveries(t *testing.T) {
 	}
 	if spec.StateSubdir != "codex" || spec.StateEnvVar != "CODEX_HOME" || spec.StateConfigRelPath != "config.toml" {
 		t.Fatalf("codex state spec = %#v", spec)
+	}
+	if !spec.Qualified {
+		t.Fatal("codex-acp Phase 1A declaration lost its recorded qualification")
 	}
 	if spec.RuntimePackage != "@agentclientprotocol/codex-acp" ||
 		spec.MinRuntimeVersion != "2.12.1" ||

@@ -452,6 +452,12 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 		if errors.Is(err, errContainerEndpointResolution) || errors.Is(err, errReconnectOwnerBlocked) {
 			return nil, err
 		}
+		if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+			if durableStateVolumeAvailable(ctx, session.dockerClient, req) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("remote docker: pinned durable session state is unavailable: %w", err)
+		}
 		r.logger.Info("remote docker: could not reconnect, launching fresh",
 			zap.String("instance_id", req.InstanceID), zap.Error(err))
 		return nil, nil

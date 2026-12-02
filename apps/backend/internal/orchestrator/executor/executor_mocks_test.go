@@ -695,6 +695,25 @@ func (m *mockRepository) UpdateTaskSession(ctx context.Context, session *models.
 	return nil
 }
 
+func (m *mockRepository) PinTaskSessionStateLayoutIfCurrentAttempt(
+	ctx context.Context,
+	pin models.TaskSessionStateLayoutPin,
+) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	session, ok := m.sessions[pin.SessionID]
+	if !ok {
+		return false, models.ErrTaskSessionNotFound
+	}
+	if session.StateLayoutKnown && session.StateLayout != "" &&
+		session.StateLayout != pin.Layout {
+		return false, models.ErrTaskSessionStateLayoutConflict
+	}
+	session.StateLayout = pin.Layout
+	session.StateLayoutKnown = true
+	return true, nil
+}
+
 func (m *mockRepository) UpdateTaskSessionIfCurrentState(
 	_ context.Context,
 	session *models.TaskSession,

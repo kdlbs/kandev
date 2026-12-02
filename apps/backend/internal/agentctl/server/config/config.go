@@ -159,6 +159,15 @@ type Config struct {
 	// distinct from AuthToken which answers "is the caller authorized".
 	ServerIdentity string
 
+	// DurableStateRoot is the private per-session native state root this
+	// process may reconcile. It is fixed at provisioning from trusted executor
+	// identity (AGENTCTL_DURABLE_STATE_ROOT). Empty disables reconciliation.
+	DurableStateRoot string
+
+	// DurableStateOwner is the physical storage owner (task environment or
+	// task) provisioned with the root. Reconciliation must name it.
+	DurableStateOwner string
+
 	// DiagnosticLogPath is the durable file agentctl's own diagnostic
 	// output is written to while it may be running detached from any
 	// backend (AC-EXECUTORS-SURVIVAL-001.3). Derived from HomeDir with a
@@ -614,6 +623,8 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		UnownedPeriod:              unownedPeriod,
 		DetachedEventLimit:         detachedEventLimit,
 		HomeDir:                    homeDir,
+		DurableStateRoot:           strings.TrimSpace(getEnv("AGENTCTL_DURABLE_STATE_ROOT", "")),
+		DurableStateOwner:          strings.TrimSpace(getEnv("AGENTCTL_DURABLE_STATE_OWNER", "")),
 		ServerIdentity:             generateSelfToken(),
 		DiagnosticLogPath:          resolveDiagnosticLogPath(homeDir),
 		AgentSurvivalEnabled:       agentSurvivalEnabled,

@@ -53,6 +53,7 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	instanceForward, err := startKubernetesForward(ctx, runtime.streams, pod, uint16(response.Port))
 	if err != nil {
 		return nil, nil, "", 0, err

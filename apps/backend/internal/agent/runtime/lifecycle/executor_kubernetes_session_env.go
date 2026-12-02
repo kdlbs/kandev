@@ -41,6 +41,12 @@ func kubernetesSessionEnvironment(req *ExecutorCreateRequest) map[string]string 
 	env["HOME"] = kubernetesSessionHome(req)
 	if plan, ok := kubernetesSessionAgentStatePlan(req); ok {
 		env[plan.Spec.StateEnvVar] = plan.Dir
+		env["AGENTCTL_DURABLE_STATE_ROOT"] = kubernetesDurableStateSessionsRoot
+		owner := req.TaskEnvironmentID
+		if owner == "" {
+			owner = req.TaskID
+		}
+		env["AGENTCTL_DURABLE_STATE_OWNER"] = owner
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		npmCachePath, hasProfileNPMCache := kubernetesSessionNPMCacheOverride(req.Env)

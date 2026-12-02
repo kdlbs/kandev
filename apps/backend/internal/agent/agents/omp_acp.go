@@ -24,6 +24,7 @@ var (
 	_ InferenceAgent         = (*OmpACP)(nil)
 	_ HarnessUpdateAgent     = (*OmpACP)(nil)
 	_ NativeUpdateCheckAgent = (*OmpACP)(nil)
+	_ StateSpecAgent         = (*OmpACP)(nil)
 )
 
 // OmpACP implements Agent for the Oh My Pi (omp) coding agent via its native
@@ -119,6 +120,27 @@ func (a *OmpACP) Runtime() *RuntimeConfig {
 }
 
 func (a *OmpACP) RemoteAuth() *RemoteAuth { return nil }
+
+// StateSpec qualifies the effective OMP agent directory for direct provider
+// API-key delivery. Stored /login OAuth never qualifies; the credential env
+// keys are the only delivery evidence this phase accepts.
+func (a *OmpACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir: "omp",
+		StateEnvVar: "PI_CODING_AGENT_DIR",
+		CredentialEnvVars: []string{
+			"ANTHROPIC_API_KEY",
+			"OPENAI_API_KEY",
+			"GEMINI_API_KEY",
+			"GOOGLE_API_KEY",
+			"OPENROUTER_API_KEY",
+			"XAI_API_KEY",
+			"META_API_KEY",
+			"GROQ_API_KEY",
+		},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey},
+	}
+}
 
 func (a *OmpACP) InstallScript() string {
 	return "bun install -g @oh-my-pi/pi-coding-agent"

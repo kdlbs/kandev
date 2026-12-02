@@ -69,16 +69,18 @@ header containment reuses
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Workspace** | Yes | Yes | PVC `subPath: workspace` -> `/workspace` | PVC root -> `/workspace` | Bind/volume -> `/workspace` | `/workspace` | `<workdir_root>/<task>` | `<workdir_root>/<task>` |
 | **Runtime / Cache** | No | No | `emptyDir` -> `/opt/kandev` | `/opt/kandev` | Container FS / cache vol | `/opt/kandev` | `~/.kandev/bin` | `~/.kandev/bin` |
-| **Durable State** | Yes | No | PVC `subPath: state` -> `/var/lib/kandev` | Unavailable | State volume/dir -> `/var/lib/kandev` | `/var/lib/kandev` | `~/.kandev/state/<task>/<hash>` | Remote `$HOME` (untouched) |
+| **Durable State** | Yes | No | PVC `subPath: state` -> `/var/lib/kandev` | Unavailable | Private state volume -> `/var/lib/kandev/sessions` | `/var/lib/kandev` | `~/.kandev/state/<task>/<hash>` | Remote `$HOME` (untouched) |
 | **Ephemeral Auth** | No | No | RAM `emptyDir` -> `/run/kandev` | `/run/kandev` | Tmpfs / RAM env | `/dev/shm/kandev` / RAM | RAM env / tmpfs | Remote `$HOME` (untouched) |
 
 - **Session hash:** `<hash> = hex(sha256(SessionID)[:16])`, stable across
   Stop/Resume, idle parking wakeup, and Pod/container replacement.
 - **Per-session pinning:** `state_layout` is recorded on the session row at
   first native creation (`legacy_home`, `legacy_docker_host_dir`,
-  `ephemeral_home_only`, or `durable_state_v1`). Existing sessions keep their
-  recorded layout until termination so native conversation IDs in remote
-  `$HOME` or `~/.kandev/agent-sessions/<instance_id>` are never stranded.
+  `ephemeral_home_only`, or `durable_state_v1`). Pre-existing sessions keep
+  their recorded paths through native resume. Docker keeps the existing host
+  bind or container session directory. SSH and Sprites keep their original
+  remote home. Existing Kubernetes sessions keep their tmpfs home or their
+  recorded Phase 1A durable home.
 
 ## Auth mode, binding scope, and migration
 
@@ -192,15 +194,13 @@ profile-level **Authentication mode** control above the credential accordion:
 
 ## Persistence and garbage collection
 
-- **Session deletion:** Delete `/var/lib/kandev/sessions/<hash>` immediately if
-  compute is reachable; otherwise `agentctl` sweeps any `<hash>` directory not
-  present in the backend's authoritative live session set on next compute
-  start/reconcile. The authoritative set is every session row that has not been
-  deleted, including resumable terminal states (`COMPLETED`, `FAILED`, and
-  `CANCELLED`) plus `CREATED`, `IDLE`, `STARTING`, `RUNNING`, and
-  `WAITING_FOR_INPUT`. A session leaves the set only through explicit session
-  deletion or terminal task cleanup; completion alone does not make its native
-  conversation state collectable.
+- **Session deletion:** After the backend commits deletion, remove the exact
+  `<hash>` directory if compute is reachable. On compute start or reconcile,
+  `agentctl` sweeps orphaned children of `/var/lib/kandev/sessions/` or the
+  managed SSH task state root. The backend supplies every non-deleted session
+  in that storage scope. The set includes `COMPLETED`, `FAILED`, `CANCELLED`,
+  `CREATED`, `IDLE`, `STARTING`, `RUNNING`, and `WAITING_FOR_INPUT`. The sweep
+  requires a complete, current set and verified ownership of the state root.
 - **Delivery journals:** `split-v1` journals live at
   `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt`, outside the
   per-session `<hash>` directories. `agentctl` owns journal creation and removes
@@ -208,11 +208,15 @@ profile-level **Authentication mode** control above the credential accordion:
   the authoritative set; ordinary Stop and idle parking retain it for replay.
   Task archive/delete removes the entire managed state plane. The per-session
   `<hash>` sweep does not cover journals.
-- **Idle runtime parking:** Preserves `/var/lib/kandev/sessions/<hash>` and
-  reattaches with a fresh local nonce on wakeup.
+- **Idle runtime parking:** Preserves the pinned `<hash>` directory across
+  process stop and wakeup. Mechanism A uses a fresh nonce per process as defined
+  in the [loopback proxy contract](#offline-capable-loopback-proxy-llm_proxyv1).
 - **Task archive/delete:** Terminal task cleanup deletes the managed PVC
   (Kubernetes), Docker state dir (preserving destructive-stop semantics while
   keeping ordinary Stop non-destructive), or Sprite/SSH task state directory.
+- **Docker accounting:** Include the private state mount in Docker storage
+  reporting. The [Docker storage bounds](docker-storage-bounds.md) for `/tmp`
+  and logs still apply independently.
 
 ## Security and data classification
 

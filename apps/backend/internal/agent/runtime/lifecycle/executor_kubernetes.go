@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -427,6 +428,7 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 	if err != nil {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: create agentctl instance: %w", err)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	if createResponse.Port < 1 || createResponse.Port > 65535 {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: invalid agentctl instance port %d", createResponse.Port)
 	}
@@ -448,6 +450,26 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 // applyKubernetesDurableJournalPath places delivery state on a volume that
 // survives Pod replacement. Split-v1 keeps Kandev-internal state out of
 // /workspace; legacy PVC layouts retain their recorded journal location.
+func (r *KubernetesExecutor) reconcileKubernetesDurableState(
+	ctx context.Context,
+	control *agentctl.ControlClient,
+	req *ExecutorCreateRequest,
+) {
+	if req == nil || control == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+		return
+	}
+	if _, err := control.ReconcileDurableState(ctx, func(keepCtx context.Context) ([]string, error) {
+		keep, complete := durableStateKeepSet(keepCtx, req.DurableStateKeepHashesFn, req.DurableStateKeepHashes)
+		if !complete {
+			return nil, fmt.Errorf("durable state keep set is incomplete")
+		}
+		return keep, nil
+	}); err != nil {
+		r.logger.Warn("failed to reconcile Kubernetes durable session state",
+			zap.String("session_id", req.SessionID), zap.Error(err))
+	}
+}
+
 func applyKubernetesDurableJournalPath(createRequest *agentctl.CreateInstanceRequest, req *ExecutorCreateRequest) {
 	if createRequest == nil || req == nil {
 		return
@@ -898,6 +920,9 @@ set +a
 if [ "${` + selectedCheckoutMarker + `:-}" = "1" ]; then
   ` + selectedCheckoutCredentialScrubCommands + `
   rm -f /run/kandev/auth.env 2>/dev/null || true
+fi
+if [ -n "${AGENTCTL_DURABLE_STATE_ROOT:-}" ]; then
+  umask 077
 fi
 exec /opt/kandev/agentctl`
 }

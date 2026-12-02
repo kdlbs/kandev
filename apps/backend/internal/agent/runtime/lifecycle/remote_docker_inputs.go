@@ -12,6 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // mockAgentExecutablePath is the E2E helper's in-container path, alongside the
@@ -152,6 +153,10 @@ func (r *remoteContainerInputs) mockAgentPath() (string, error) {
 // seeds it. Failures are recorded as warnings; the launch continues.
 func (r *remoteContainerInputs) addAgentSession(ctx context.Context, up *tarFileUploader, config ContainerConfig) {
 	if config.AgentConfig == nil || r.commandBuilder == nil {
+		return
+	}
+	if config.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		// Qualified env-only launches must not inherit host auth files.
 		return
 	}
 	target := r.commandBuilder.GetSessionDirTarget(config.AgentConfig)

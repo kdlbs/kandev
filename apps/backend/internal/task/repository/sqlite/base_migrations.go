@@ -54,6 +54,10 @@ func (r *Repository) migrateExecutorProfiles() error {
 // migrateTaskSessions adds new columns to task_sessions.
 func (r *Repository) migrateTaskSessions() error {
 	r.migrate.Apply("task_sessions.executor_profile_id", `ALTER TABLE task_sessions ADD COLUMN executor_profile_id TEXT DEFAULT ''`)
+	// NULL marks a historical row created before per-session state layout
+	// pinning existed. New unpinned rows store an explicit empty value, so the
+	// two states stay distinguishable across migration replay.
+	_ = r.migrate.Apply("task_sessions.state_layout", `ALTER TABLE task_sessions ADD COLUMN state_layout TEXT`)
 	return nil
 }
 
@@ -1593,6 +1597,7 @@ func (r *Repository) migrateSessionsRemoveAgentExecutionID() error {
 			tokens_cached_in BIGINT NOT NULL DEFAULT 0,
 			tokens_out INTEGER NOT NULL DEFAULT 0,
 			executor_actor_user_id TEXT NOT NULL DEFAULT '',
+			state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		`INSERT INTO task_sessions_new SELECT
@@ -1603,7 +1608,7 @@ func (r *Repository) migrateSessionsRemoveAgentExecutionID() error {
 			state, error_message, metadata, started_at, completed_at, updated_at,
 			is_primary, is_passthrough, review_status,
 			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''),
-			0, 0, 0, 0, executor_actor_user_id
+			0, 0, 0, 0, executor_actor_user_id, state_layout
 		FROM task_sessions`,
 		`DROP TABLE task_sessions`,
 		`ALTER TABLE task_sessions_new RENAME TO task_sessions`,
@@ -1857,6 +1862,7 @@ func (r *Repository) migrateSessionsRemoveWorkflowStepID() error {
 			base_commit_sha TEXT DEFAULT '',
 			task_environment_id TEXT DEFAULT '',
 			executor_actor_user_id TEXT NOT NULL DEFAULT '',
+			state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		`INSERT INTO task_sessions_new SELECT
@@ -1866,7 +1872,7 @@ func (r *Repository) migrateSessionsRemoveWorkflowStepID() error {
 			agent_profile_snapshot, executor_snapshot, environment_snapshot, repository_snapshot,
 			state, error_message, metadata, started_at, completed_at, updated_at,
 			is_primary, is_passthrough, review_status,
-			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''), executor_actor_user_id
+			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''), executor_actor_user_id, state_layout
 		FROM task_sessions`,
 		`DROP TABLE task_sessions`,
 		`ALTER TABLE task_sessions_new RENAME TO task_sessions`,

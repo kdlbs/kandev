@@ -357,3 +357,20 @@ func kubernetesRecordedUpload(t *testing.T, execs *recordingKubernetesExec, dest
 	t.Fatalf("upload for %s not found", destination)
 	return nil
 }
+
+func TestKubernetesControlEnvironmentKeepsDurableStateRootAndOwner(t *testing.T) {
+	env := kubernetesAuthEnvironment(map[string]string{
+		"AGENTCTL_DURABLE_STATE_ROOT":  kubernetesDurableStateSessionsRoot,
+		"AGENTCTL_DURABLE_STATE_OWNER": "environment-1",
+		"AGENTCTL_AUTH_TOKEN":          "must-not-leak",
+	}, "nonce")
+	if env["AGENTCTL_DURABLE_STATE_ROOT"] != kubernetesDurableStateSessionsRoot {
+		t.Fatalf("root = %q", env["AGENTCTL_DURABLE_STATE_ROOT"])
+	}
+	if env["AGENTCTL_DURABLE_STATE_OWNER"] != "environment-1" {
+		t.Fatalf("owner = %q", env["AGENTCTL_DURABLE_STATE_OWNER"])
+	}
+	if _, ok := env["AGENTCTL_AUTH_TOKEN"]; ok {
+		t.Fatal("control token leaked into the agent control environment")
+	}
+}

@@ -329,6 +329,9 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	if err != nil {
 		return nil, err
 	}
+	if err := r.prepareSSHStateLayout(launchCtx, client, req, platform, req.PreviousExecutionID != ""); err != nil {
+		return nil, err
+	}
 	if err := r.preflightAgentBinary(launchCtx, client, req, platform); err != nil {
 		return nil, err
 	}
@@ -632,6 +635,19 @@ func (r *SSHExecutor) startAndForwardAgentctl(
 		r.report(req.OnProgress, "Creating agent instance", PrepareStepFailed, ierr.Error())
 		return nil, ierr
 	}
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		if err := reconcileRemoteDurableState(ctx, client, controlPort, authToken,
+			func(keepCtx context.Context) ([]string, error) {
+				keep, complete := durableStateKeepSet(keepCtx, req.DurableStateKeepHashesFn, req.DurableStateKeepHashes)
+				if !complete {
+					return nil, fmt.Errorf("durable state keep set is incomplete")
+				}
+				return keep, nil
+			}); err != nil {
+			r.logger.Warn("failed to reconcile SSH durable session state",
+				zap.String("session_id", req.SessionID), zap.Error(err))
+		}
+	}
 	r.report(req.OnProgress, "Creating agent instance", PrepareStepCompleted,
 		fmt.Sprintf("instance_port=%d", createResponse.Port))
 
@@ -704,6 +720,17 @@ func (r *SSHExecutor) startAgentctlAndHandshake(
 		brokerEnv := managedGitCredentialBrokerEnv(sshRemoteContributionEnv(req, agentctlBin))
 		if selectedCheckoutIsPullRequest(req.Metadata) {
 			brokerEnv = nil
+		}
+		if root := getMetadataString(req.Metadata, MetadataKeySSHStateRoot); root != "" {
+			if brokerEnv == nil {
+				brokerEnv = map[string]string{}
+			}
+			owner := req.TaskEnvironmentID
+			if owner == "" {
+				owner = req.TaskID
+			}
+			brokerEnv["AGENTCTL_DURABLE_STATE_ROOT"] = root
+			brokerEnv["AGENTCTL_DURABLE_STATE_OWNER"] = owner
 		}
 		env := sshAgentctlLaunchEnv(brokerEnv, nonce, startup)
 		port, pid, err := startRemoteAgentctl(ctx, client, shell, agentctlBin, taskDir, sessionDir, env, r.logger)
@@ -972,6 +999,16 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 			return r.cleanupScript(ctx, state.client, state.remoteTaskDir, metadata, state.prepareEnv, state.platform, instance.InstanceID, instance.StopReason)
 		}); err != nil {
 			r.logger.Warn("failed to run SSH cleanup script", zap.String("instance_id", instance.InstanceID), zap.Error(err))
+		}
+	}
+	if classification == sshTransportAnswering && removesOwnedTaskState(instance.StopReason) && state.client != nil {
+		if root := getMetadataString(mergeSSHMetadata(state.metadata, instance.Metadata), MetadataKeySSHStateRoot); root != "" {
+			cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
+			if err := removeRemoteDir(cleanupCtx, state.client, root); err != nil {
+				r.logger.Warn("failed to remove SSH task durable state",
+					zap.String("instance_id", instance.InstanceID), zap.String("path", root), zap.Error(err))
+			}
+			cancel()
 		}
 	}
 	if !sshShouldStopRemoteAgentctl(instance, force) {

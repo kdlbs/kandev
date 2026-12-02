@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/scriptengine"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 var kubernetesEnvironmentKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -78,7 +79,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(nil, nonce))
+		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(kubernetesDurableStateControlEnv(req), nonce))
 		if err != nil {
 			return err
 		}
@@ -206,7 +207,24 @@ func kubernetesAuthEnvironment(input map[string]string, nonce string) map[string
 	return values
 }
 
+func kubernetesDurableStateControlEnv(req *ExecutorCreateRequest) map[string]string {
+	if req == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+		return nil
+	}
+	owner := req.TaskEnvironmentID
+	if owner == "" {
+		owner = req.TaskID
+	}
+	return map[string]string{
+		"AGENTCTL_DURABLE_STATE_ROOT":  kubernetesDurableStateSessionsRoot,
+		"AGENTCTL_DURABLE_STATE_OWNER": owner,
+	}
+}
+
 func isKubernetesOwnedControlEnvironmentKey(key string) bool {
+	if key == "AGENTCTL_DURABLE_STATE_ROOT" || key == "AGENTCTL_DURABLE_STATE_OWNER" {
+		return false
+	}
 	if key == "HOME" || key == githubauth.CredentialHelperPathEnv || strings.HasPrefix(key, "AGENTCTL_") {
 		return true
 	}

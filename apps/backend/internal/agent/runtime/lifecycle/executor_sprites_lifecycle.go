@@ -138,10 +138,13 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 // destructive recovery. Task-tree reasons are emitted by the archive/delete
 // handoff path before its durable cascade cleanup job runs.
 const (
-	StopReasonTaskArchived     = "task archived"
-	StopReasonTaskDeleted      = "task deleted"
-	StopReasonSessionArchived  = "session archived"
-	StopReasonSessionDeleted   = "session deleted"
+	StopReasonTaskArchived    = "task archived"
+	StopReasonTaskDeleted     = "task deleted"
+	StopReasonSessionArchived = "session archived"
+	StopReasonSessionDeleted  = "session deleted"
+	// StopReasonSessionRemoved is used while deleting one session. It retains
+	// shared compute and native state until the database delete commits.
+	StopReasonSessionRemoved   = "session removed"
 	StopReasonCascadeArchive   = "cascade archive"
 	StopReasonCascadeDelete    = "cascade delete"
 	StopReasonTaskTreeArchived = "task tree archived"
