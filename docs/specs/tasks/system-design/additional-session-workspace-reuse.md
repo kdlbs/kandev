@@ -232,18 +232,20 @@ empty-branch fallback stands in for a repository's branch slot only when that
 repository has no row carrying a non-empty branch slug; branch scoping does not
 depend on a worktree identifier, so a local-executor row with a branch and no
 worktree ID is already branch-scoped and suppresses the fallback for its own
-repository. A slot therefore never matches more than one row.
+repository. Admission requires exactly one matching row per slot.
 
-A non-worktree launch that carries no explicit branch identity, checkout
-branch, or base branch is branch-untracked: LOCAL and local_pc preparation keep
-the branch already on disk. Its slot matches by repository and placement alone,
-and still requires exactly one eligible row. The repository default branch never
-supplies a slot identity, because it does not describe the materialized
-checkout. Persistence keeps the saved slot branch-untracked, so a later resume
-retains the same canonical row. Worktree and clone-URL launches keep a derived
-branch identity.
+A single-repository Local or Local PC launch that requires workspace reuse
+can use the checkout already on disk. An empty explicit identity, checkout
+branch, and base branch make its branch identity untracked. The repository
+default remains metadata. Admission matches exactly one eligible row by
+repository and workspace-relative path. The incoming branch key stays empty
+on save, and the non-replacement transition selects the same eligible
+repository-and-placement slot while ignoring detached, failed, and deleted
+history. It retains the sole canonical row and its stored branch key.
+Worktree, clone-URL, and fresh materialization requests use the default branch
+key when no higher-priority branch identity is present.
 
-Delivery: [Local resume branch-untracked identity](../../../plans/local-resume-untracked-branch-identity/plan.md).
+Delivery is tracked in the [local resume fix plan](../../../plans/local-resume-untracked-branch-identity/plan.md).
 
 Validation is read-only and uses the existing bounded Git inspection path. It
 does not read file contents or alter the index, HEAD, branch, tracked files, or

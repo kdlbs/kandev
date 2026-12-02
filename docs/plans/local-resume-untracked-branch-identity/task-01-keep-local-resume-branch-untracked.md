@@ -1,7 +1,7 @@
 ---
 id: "01-keep-local-resume-branch-untracked"
 title: "Keep local resume branch-untracked"
-status: done
+status: complete
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -15,112 +15,147 @@ system_design:
   - ../../specs/tasks/system-design/additional-session-workspace-reuse.md
 ---
 
-# Task 01: Keep local resume branch-untracked
+# Task 01 — Keep local resume branch-untracked
 
-## Outcome
+## Summary
 
-A required-reuse LOCAL resume with no checkout or base branch matches its
-canonical inventory row by repository, whatever the repository default branch
-is.
+Restore required reuse of a Local or Local PC checkout when the saved branch
+differs from the repository default. Save the original canonical repository
+slot so the next resume can use it.
 
 ## Scope
 
-- Share a tracked-identity predicate that is true only when `req.UseWorktree`,
-  `req.CheckoutBranch`, or `req.BaseBranch` is set. Keep an explicit
-  `req.BranchIdentitySlug` unchanged.
-- In `topLevelLaunchRepoSpec`, derive `topLevelBranchIdentitySlug` only when
-  that predicate is true.
-- Apply the same predicate in `environmentReposForLaunch`, so a branch-untracked
-  resume persists an empty slot and the canonical store reuses its sole row
-  instead of inserting a default-branch duplicate.
-- Keep the comment to the invariant: the default branch never names a
-  branch-untracked non-worktree slot.
-- Add one admission regression and one saved-resume regression.
+- Put the default-branch condition in `topLevelBranchIdentitySlug` in
+  `executor_environment_reuse.go`. Use `models.IsLocalWorkspaceExecutorType`
+  for `local` and `local_pc`. For required reuse with `UseWorktree` false,
+  derive the Local branch only from the checkout or base branch fields.
+- Use the existing calls in `topLevelLaunchRepoSpec` and
+  `environmentReposForLaunch`. On merged main `551a220106ce`, remove the
+  `topLevelBranchIdentityTracked` helper and both call-site predicates so the
+  scoped fallback reaches admission and persistence. Honor the explicit
+  identity fields, including `BranchIdentitySlug` and the persistence
+  fallback to `BranchSlug`.
+- Use the current repository and placement matcher and the existing
+  non-replacement transition. Apply checkout, base, then the default when
+  deriving a key for Worktree, clone-URL, or fresh materialization requests.
+- In the SQLite transition, exclude detached history from the untracked
+  sole-slot index and key it by repository and `WorkspaceRelativePath`, so an
+  untracked save updates the slot that admission accepted instead of
+  inserting a duplicate active row.
 
-## Owned files
+## Regression sequence
+
+1. Extend
+   `TestPrepareResumeRepositorySettings_LocalExecutorResumeWithUntrackedBranchMatches`
+   for Local and Local PC. Set `DefaultBranch` to `master` and the task base
+   and canonical row to `release-v2.56`. On unmerged main `1b266bc58854` the
+   test fails with a missing `master` slot. The fix admits the ready
+   environment with `BaseBranch` and `CheckoutBranch` empty.
+2. Extend the merged PR's
+   `TestLocalExecutorResumePersistsBranchUntrackedIdentity` through
+   `prepareResumeRepositorySettings` and `persistTaskEnvironment`. Seed one
+   active `release-v2.56` row, one failed historical row, and one detached
+   same-repository sibling checkout. Verify the original active row ID, stored
+   key, placement, and path after saving. Verify the failed and detached rows
+   keep their original identities and stay ineligible. Run a second admission
+   from a fresh executor using the saved SQLite inventory. Without the
+   persistence fix the detached sibling makes the untracked save insert a
+   fourth row.
+3. Add
+   `TestPrepareResumeRepositorySettings_CloneURLDefaultBranchInventoryMatches`
+   to `executor_resume_checkout_identity_test.go`. Use a retained clone-URL
+   session with a repository ID and only `DefaultBranch: "master"`. Verify
+   that a matching row is admitted and projects `master` for persistence.
+   Verify that an unrelated branch row produces `ErrWorkspaceReuseUnsafe`. The
+   broad predicate at merged main `551a220106ce` fails these checks.
+4. Add
+   `TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement`
+   to the SQLite package. Seed two active placements for one repository and
+   verify an untracked save reuses the row with the incoming placement instead
+   of inserting a duplicate or overwriting the sibling.
+
+## Acceptance
+
+1. Local and Local PC resume the recorded checkout through exactly one
+   eligible row for the requested repository and placement.
+2. Saving and reloading the Local environment preserves the canonical row,
+   checkout, failed history, and detached sibling. A second resume succeeds.
+3. Worktree and clone-URL suites pass. A default-only clone-URL resume
+   retains its branch identity and refuses a mismatched row.
+4. An untracked SQLite save selects the eligible repository-and-placement
+   slot and never inserts a duplicate active row.
+
+## Verification
+
+Run from the repository root.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Resume|Reuse|Inventory|EnvironmentReposForLaunch|BranchIdentity|WorkspacePlacement' ./internal/orchestrator/executor/)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestLocalPreparer_ReuseRequired|TestPersistTaskEnvironmentTransitionUntrackedBranchResumeUpdatesSoleRowInPlace|TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement' ./internal/agent/runtime/lifecycle/ ./internal/task/repository/sqlite/)
+bash scripts/lint-go-changed \
+  apps/backend/internal/orchestrator/executor/executor_environment_reuse.go \
+  apps/backend/internal/orchestrator/executor/executor_execute.go \
+  apps/backend/internal/orchestrator/executor/executor_environment_reuse_inventory_test.go \
+  apps/backend/internal/orchestrator/executor/executor_resume_checkout_identity_test.go \
+  apps/backend/internal/task/repository/sqlite/task_environment.go \
+  apps/backend/internal/task/repository/sqlite/task_environment_untracked_placement_test.go
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
+```
+
+## Files and dependencies
 
 - `apps/backend/internal/orchestrator/executor/executor_environment_reuse.go`
 - `apps/backend/internal/orchestrator/executor/executor_execute.go`
 - `apps/backend/internal/orchestrator/executor/executor_environment_reuse_inventory_test.go`
-- This work order and its sibling plan.
+- `apps/backend/internal/orchestrator/executor/executor_resume_checkout_identity_test.go`
+- `apps/backend/internal/task/repository/sqlite/task_environment.go`
+- `apps/backend/internal/task/repository/sqlite/task_environment_untracked_placement_test.go`
 
-## Regression test (RED first)
+This is the only work order. The plan names the existing PR and the owning
+system design. [Fix plan](plan.md)
 
-`TestPrepareResumeRepositorySettings_LocalExecutorResumeIgnoresDefaultBranchIdentity`
-in `executor_environment_reuse_inventory_test.go`, modelled on
-`TestPrepareResumeRepositorySettings_LocalExecutorResumeWithUntrackedBranchMatches`:
+## Risk
 
-- Repository `repo-1` with `DefaultBranch: "main"` and a local path.
-- Task repository attachment with base `main` and checkout `docs/agents-md`.
-- One active canonical row on `env-1` (executor `local`) with
-  `BranchSlug: "docs-agents-md"`.
-- Request: `ExecutorType: "local"`, `WorkspaceReuseRequired: true`.
-
-Before the fix it fails with `... repository "repo-1" branch "main"`. After the
-fix `prepareResumeRepositorySettings` returns nil, and `req.CheckoutBranch` and
-`req.BaseBranch` remain empty (the on-disk branch is not changed).
-
-`TestLocalExecutorResumePersistsBranchUntrackedIdentity` extends the same
-fixture through the SQL store: `environmentReposForLaunch` must return a row
-with an empty branch slug, persisting it must retain the original
-`docs-agents-md` row, and a second admission must succeed. Before the fix the
-saved inventory carries `main` and the canonical row is duplicated.
-
-## Acceptance
-
-1. Both regressions fail for the expected reason before the change and pass
-   after it.
-2. A saved branch-untracked resume keeps one canonical row, and a second
-   admission succeeds.
-3. Existing local, worktree, clone-URL, legacy empty-branch, and placement
-   inventory tests still pass unchanged.
-
-## Verification
-
-From `apps/backend`:
-
-```bash
-go test -trimpath -tags fts5 -run 'Resume|Reuse|Inventory' ./internal/orchestrator/executor/ -count=1
-go test -trimpath -race -tags fts5 -run 'LocalExecutorResume' ./internal/orchestrator/executor/ -count=1
-go test -trimpath -tags fts5 ./internal/orchestrator/executor/ -count=1
-```
-
-From the repository root:
-
-```bash
-bash scripts/lint-go-changed apps/backend/internal/orchestrator/executor/executor_environment_reuse.go apps/backend/internal/orchestrator/executor/executor_environment_reuse_inventory_test.go
-python3 scripts/list-docs.py validate
-python3 scripts/lint-spec-files.py --all
-```
-
-## Dependencies and exclusions
-
-No dependency. No change to `applyResumeRepoConfig`, `LocalPreparer`,
-persistence, worktree or clone-URL identity, APIs, or UI.
-
-## Risks
-
-The untracked match must still require exactly one eligible row. Do not widen
-it for worktree launches or for requests that carry a base or checkout branch.
-Persistence must stay branch-untracked too: a non-empty incoming slug inserts a
-duplicate row and makes the next resume ambiguous.
+An untracked slot can match more than one eligible row. Retain the exact-one
+guard. Keep both top-level callers on the shared fallback so that a successful
+admission does not create an ambiguous inventory for the next resume.
 
 ## Results
 
-- RED: `TestPrepareResumeRepositorySettings_LocalExecutorResumeIgnoresDefaultBranchIdentity`
-  failed with `canonical workspace repository inventory has no matching entry
-  for repository "repo-1" branch "main"`.
-- RED: `TestLocalExecutorResumePersistsBranchUntrackedIdentity` failed with a
-  saved inventory row that carried `main` instead of an untracked slot.
-- GREEN: both regressions pass, `req.CheckoutBranch` and `req.BaseBranch` stay
-  empty, the persisted canonical row keeps `docs-agents-md`, and a second
-  admission succeeds.
-- `go test -trimpath -tags fts5 -run 'Resume|Reuse|Inventory' ./internal/orchestrator/executor/ -count=1`
-  passed.
-- `go test -trimpath -race -tags fts5 -run 'LocalExecutorResume' ./internal/orchestrator/executor/ -count=1`
-  passed.
-- `go test -trimpath -tags fts5 ./internal/orchestrator/executor/ -count=1` passed.
-- `go build -trimpath -tags fts5 ./...` passed.
-- `bash scripts/lint-go-changed` reported 0 issues.
-- `python3 scripts/list-docs.py validate` and
-  `python3 scripts/lint-spec-files.py --all` passed.
+- Reconciled the task workspace onto merged main `551a220106ce`. Removed
+  `topLevelBranchIdentityTracked` and both caller gates. The scoped
+  `topLevelBranchIdentitySlug` fallback now reaches admission and persistence,
+  so a default-only clone-URL resume keeps its branch key while required Local
+  and Local PC reuse stays branch-untracked.
+- The SQLite transition excludes detached history from the untracked sole-slot
+  index, keys that index by repository and `WorkspaceRelativePath`, and selects
+  an untracked incoming slot before branch-key matching. The row admitted by
+  the inventory guard is updated in place instead of inserting a duplicate.
+- The Local admission regression covers both Local and Local PC with a
+  `master` default and a `release-v2.56` canonical row.
+- `TestLocalExecutorResumePersistsBranchUntrackedIdentity` saves through
+  `persistTaskEnvironment` with one active row, one failed historical row, and
+  one detached same-repository sibling. It verifies all three original rows
+  keep their identities, then admits a second resume from reloaded SQLite
+  inventory.
+- `TestPrepareResumeRepositorySettings_CloneURLDefaultBranchInventoryMatches`
+  keeps the default-only clone-URL compatibility path admitted with a matching
+  row and refused with an unrelated row. The fixture was run against merged main
+  `551a220106ce` and failed both subcases there, confirming it covers the
+  follow-up diff.
+- `TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement`
+  proves two eligible placements for one repository stay separate under
+  repeated untracked saves.
+- Verification from the repository root:
+  - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Resume|Reuse|Inventory|EnvironmentReposForLaunch|BranchIdentity|WorkspacePlacement' ./internal/orchestrator/executor/)` — passed.
+  - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestLocalPreparer_ReuseRequired|TestPersistTaskEnvironmentTransitionUntrackedBranchResumeUpdatesSoleRowInPlace|TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement' ./internal/agent/runtime/lifecycle/ ./internal/task/repository/sqlite/)` — passed.
+  - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -timeout 20m ./internal/orchestrator/executor/)` — passed.
+  - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -timeout 20m ./internal/task/repository/sqlite/)` — passed. The first run in a parallel batch hit Go's default 10-minute timeout; the isolated run passed in 658.7s.
+  - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle/)` — passed.
+  - `(cd apps/backend && go build -trimpath ./...)` — passed.
+  - `bash scripts/lint-go-changed` over the six changed Go files — 0 issues.
+  - `python3 scripts/list-docs.py validate` — 476 decisions and 2181 specifications validated.
+  - `python3 scripts/lint-spec-files.py --all` — all specification files passed.
+  - `git diff --check` — clean.
