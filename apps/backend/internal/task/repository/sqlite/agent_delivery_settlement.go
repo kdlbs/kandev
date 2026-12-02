@@ -147,6 +147,9 @@ func (r *Repository) settleAgentDeliveryTerminalTx(
 	if err := r.resolveBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt); err != nil {
 		return false, err
 	}
+	if err := r.resolveArchivedBoundDeliveryBlocksTx(ctx, tx, state.effect, settledAt); err != nil {
+		return false, err
+	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_effects SET state = ?, completed_at = NULL
 		WHERE effect_key = ? AND state != ?`),
@@ -287,11 +290,9 @@ func (r *Repository) resolveBoundDeliveryBlocksTx(
 		SELECT id, reason FROM session_recovery_blocks
 		WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ?
 		  AND consumer_reference = 'agent_delivery' AND delivery_submission_id = ?
-		  AND (delivery_stream_id = '' OR delivery_stream_id = ?)
-		  AND (state = ? OR (state = ? AND authorized_action = ?))`),
+		  AND (delivery_stream_id = '' OR delivery_stream_id = ?) AND state = ?`),
 		effect.SessionID, effect.IncarnationID, effect.HarnessGeneration,
-		effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen,
-		models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
+		effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen)
 	if err != nil {
 		return err
 	}
@@ -325,12 +326,11 @@ func (r *Repository) resolveBoundDeliveryBlocksTx(
 			WHERE id = ? AND reason = ? AND session_id = ? AND incarnation_id = ?
 			  AND expected_generation = ? AND consumer_reference = 'agent_delivery'
 			  AND delivery_submission_id = ? AND (delivery_stream_id = '' OR delivery_stream_id = ?)
-			  AND (state = ? OR (state = ? AND authorized_action = ?))`),
+			  AND state = ?`),
 			models.RecoveryBlockResolved, effect.StreamID, effect.Sequence, effect.TurnID,
 			effect.Outcome, "durable_delivery_"+effect.Outcome, settledAt, settledAt,
 			block.id, block.reason, effect.SessionID, effect.IncarnationID,
-			effect.HarnessGeneration, effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen,
-			models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
+			effect.HarnessGeneration, effect.SubmissionID, effect.StreamID, models.RecoveryBlockOpen)
 		if err != nil {
 			return err
 		}
