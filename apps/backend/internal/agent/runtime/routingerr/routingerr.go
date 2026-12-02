@@ -226,6 +226,9 @@ func inferTextResetHint(in Input, e *Error, observedAt time.Time) {
 		return
 	}
 	hint := parseResetHintAt(text, observedAt)
+	if hint == nil && e.ClassifierRule == RuleRelativeQuotaNotice {
+		hint = parseRelativeQuotaResetAt(text, observedAt)
+	}
 	if hint == nil && (e.ClassifierRule == ruleClaudeSessionLimit ||
 		e.ClassifierRule == ruleClaudeFiveHourLimit) {
 		hint = parseResetClockHintAt(text, observedAt)

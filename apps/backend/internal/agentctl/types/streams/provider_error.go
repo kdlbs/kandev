@@ -97,6 +97,9 @@ const (
 	// ProviderErrorSourceAntigravityNative marks a failure established by a
 	// new native Antigravity error record for the current turn.
 	ProviderErrorSourceAntigravityNative = "antigravity_native"
+	// ProviderErrorSourceAgentMessage marks a provider quota notice that opens
+	// the current turn's assistant output.
+	ProviderErrorSourceAgentMessage = "agent_message"
 )
 
 // ProviderError is the bounded, sanitized provider diagnostic that may cross
