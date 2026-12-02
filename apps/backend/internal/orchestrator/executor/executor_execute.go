@@ -165,6 +165,33 @@ func (e *Executor) resolveTaskSessionMCPMode(ctx context.Context, taskID string,
 	return "", nil
 }
 
+// resolveSessionMCPProfile adds agent-specific capabilities to the task
+// session profile. Every profile sent to a session or used for its prompt
+// comes from here.
+func (e *Executor) resolveSessionMCPProfile(ctx context.Context, taskID string, session *models.TaskSession, allowTitleTool bool) (mcpprofile.Context, error) {
+	profile, err := e.resolveTaskSessionMCPProfile(ctx, taskID, session, allowTitleTool)
+	if err != nil {
+		return profile, err
+	}
+	return reconcilePostMessageCapability(profile, session), nil
+}
+
+// claudeACPAgentID is the agent type whose model API path summarizes prose
+// written between tool calls.
+const claudeACPAgentID = "claude-acp"
+
+// reconcilePostMessageCapability offers post_message_kandev exactly when the
+// session's current agent is Claude ACP and the profile can ask operator
+// questions. A profile prepared for a different agent is corrected here.
+func reconcilePostMessageCapability(profile mcpprofile.Context, session *models.TaskSession) mcpprofile.Context {
+	eligible := session != nil && profile.HasCapability(mcpprofile.CapabilityUserQuestion) &&
+		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) == claudeACPAgentID
+	if eligible {
+		return profile.WithCapability(mcpprofile.CapabilityPostMessage)
+	}
+	return profile.WithoutCapability(mcpprofile.CapabilityPostMessage)
+}
+
 func (e *Executor) resolveTaskSessionMCPProfile(ctx context.Context, taskID string, session *models.TaskSession, allowTitleTool bool) (mcpprofile.Context, error) {
 	task, err := e.repo.GetTask(ctx, taskID)
 	notFound := errors.Is(err, repoerrors.ErrTaskNotFound)
@@ -251,7 +278,7 @@ func (e *Executor) ResolveTaskSessionMCPProfile(
 	session *models.TaskSession,
 	allowTitleTool bool,
 ) (mcpprofile.Context, error) {
-	return e.resolveTaskSessionMCPProfile(ctx, taskID, session, allowTitleTool)
+	return e.resolveSessionMCPProfile(ctx, taskID, session, allowTitleTool)
 }
 
 func (e *Executor) withTaskCapabilities(profile mcpprofile.Context) mcpprofile.Context {
@@ -2216,6 +2243,8 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			}
 			opts.McpProfile = &profileContext
 		}
+		reconciledProfile := reconcilePostMessageCapability(*opts.McpProfile, session)
+		opts.McpProfile = &reconciledProfile
 
 		if running != nil && running.ExecutionProfileID != "" &&
 			running.ExecutionProfileID != agentProfileID {
