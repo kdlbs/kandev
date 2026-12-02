@@ -18,6 +18,7 @@ import type { AgentProfile, DashboardData, InboxItem, OfficeTask, Project } from
 const EMPTY_AGENT_PROFILES: AgentProfile[] = [];
 const EMPTY_PROJECTS: Project[] = [];
 const EMPTY_INBOX_ITEMS: InboxItem[] = [];
+const EMPTY_TASK_SESSIONS: AppState["taskSessionsByTask"]["itemsByTaskId"][string] = [];
 
 export function selectOfficeAgentProfiles(state: AppState): AgentProfile[] {
   const workspaceId = state.workspaces.activeId;
@@ -73,12 +74,11 @@ export function selectOfficeTaskIsRunning(
 ): boolean {
   const summary = selectTaskStatusSummary(task.statusSummary, [
     state.taskOverview.byId[task.id]?.statusSummary,
+    state.taskOverview.statusSummariesById[task.id],
     state.sidebarStatusSummaryByWorkspaceId[task.workspaceId]?.[task.id],
   ]);
+  const taskSessions = state.taskSessionsByTask.itemsByTaskId[task.id] ?? EMPTY_TASK_SESSIONS;
   return (
-    summary?.has_running_session ??
-    Object.values(state.taskSessions.items).some(
-      (session) => session.task_id === task.id && session.state === "RUNNING",
-    )
+    summary?.has_running_session ?? taskSessions.some((session) => session.state === "RUNNING")
   );
 }

@@ -39,15 +39,49 @@ Review task with a running session                 Live
 
 The Office dashboard handler batches the existing summaries for list and search.
 The shared execution badge uses the same task activity as the row spinner.
+Task details do not receive this summary from `getTask`; they use the task
+overview and exact-task session state already available in the client store.
+Run the following block from the repository root. The workspace install prepares
+frontend dependencies in a fresh worktree.
 
 ```sh
-# apps/backend
-go test -tags fts5 ./internal/office/dashboard ./internal/task/statussummary
-
-# apps/web, with the E2E harness built
-pnpm exec vitest run app/office/components/execution-indicator.test.tsx "app/office/tasks/[id]/task-advanced-mode.test.tsx"
-pnpm exec playwright test task-activity-badges.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=chromium --project=mobile-chrome
+(
+  cd apps && pnpm install --frozen-lockfile
+)
+(
+  cd apps/backend &&
+    go test -trimpath -tags fts5 ./internal/office/dashboard ./internal/task/statussummary
+)
+(
+  cd apps/web &&
+    pnpm exec vitest run \
+      lib/state/slices/office/selectors.test.ts \
+      components/task/simple/OfficeSimplePane.test.tsx \
+      app/office/components/execution-indicator.test.tsx \
+      'app/office/tasks/[id]/task-advanced-mode.test.tsx'
+)
+(
+  cd apps/web &&
+    pnpm exec playwright test \
+      e2e/tests/office/task-activity-badges.spec.ts \
+      e2e/tests/office/mobile-task-activity-badges.spec.ts \
+      --config=e2e/playwright.config.ts \
+      --workers=1 --project=chromium --project=mobile-chrome
+)
 ```
 
-Go tests, five Vitest cases, and two browser cases passed on Windows. The
-full make test-e2e suite was not run.
+## Maintainer fixup verification record (2026-12-02)
+
+- Backend handler and status-summary tests passed:
+  `go test -trimpath -tags fts5 ./internal/office/dashboard ./internal/task/statussummary`.
+- Focused frontend tests passed: 4 files, 19 tests. The command covered the Office
+  selector, simple header, execution indicator, and advanced task mode tests.
+- `pnpm --filter @kandev/web typecheck` passed.
+- `pnpm run i18n:check` passed. It reported 634 existing orphan catalog entries;
+  locale keys were complete and the pseudo locale was in sync.
+- `python3 scripts/list-docs.py validate` and
+  `python3 scripts/lint-spec-files.py --all` passed.
+- `git diff --check` passed.
+- Playwright was not rerun. This fix changes task-summary state and data wiring;
+  it does not change layout, touch behavior, or responsive composition. The
+  existing phone task-list test checks the status badge on the Office list.
