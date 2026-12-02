@@ -486,6 +486,15 @@ async function startBridge() {
       });
       return;
     }
+    if (request.method === "POST" && url.pathname === "/v1/activate") {
+      sendJSON(response, {
+        protocolVersion: 1,
+        leaseId,
+        ready: true,
+        behaviors: [{ id: "shell-outcomes", version: 1 }],
+      });
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/v1/config") {
       const requested = Number(url.searchParams.get("revision") ?? "0");
       while (state.revision <= requested) {

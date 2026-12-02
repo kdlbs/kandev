@@ -32,8 +32,9 @@ export type Cleanup = () => Promise<void>;
 
 /**
  * Installs the private bridge, waits for a real native subscription barrier,
- * then negotiates behavior versions and applies revisioned behavior config. Failures
- * before readiness leave the ordinary ACP conversation untouched.
+ * negotiates behavior versions, starts the supported behaviors, and activates
+ * the host before applying revisioned behavior config. Failures before
+ * activation leave the ordinary ACP conversation untouched.
  */
 export async function startCore(
   context: OpenCodePluginContext,
@@ -87,39 +88,46 @@ export async function startCore(
     outbox.enqueue(observation);
   };
 
-  const started = deferred<void>();
-  const subscription = runSubscription(context, behaviors, controller.signal, log, () =>
-    started.resolve(),
-  );
+  const subscription = runSubscription(context, behaviors, controller.signal, log);
   subscription.finished.catch(() => undefined);
-  await started.promise;
-
-  let hello: HelloResponse;
+  subscription.failed.catch(() => {
+    if (!controller.signal.aborted) controller.abort();
+  });
+  let negotiated: Behavior[] = [];
   try {
-    hello = await client.hello(
-      behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+    await subscription.started;
+    const hello = await withSubscription(
+      client.hello(
+        behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+        controller.signal,
+      ),
+      subscription.failed,
     );
+    if (!hello.ready) throw new Error("host_not_ready");
+    negotiated = negotiate(behaviors, hello, log);
+    if (negotiated.length === 0) throw new Error("no_negotiated_behaviors");
+    for (const behavior of negotiated) {
+      await withSubscription(
+        Promise.resolve(
+          behavior.start({
+            signal: controller.signal,
+            emit: (payload, sessionID, generation) =>
+              emit(behavior, payload, sessionID, generation),
+            log,
+          }),
+        ),
+        subscription.failed,
+      );
+    }
+    if (subscription.isTerminated()) {
+      throw new Error("native subscription closed during startup");
+    }
+    await withSubscription(client.activate(controller.signal), subscription.failed);
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => undefined);
     await outbox.close();
     throw error;
-  }
-  if (!hello.ready) {
-    controller.abort();
-    await subscription.finished.catch(() => undefined);
-    await outbox.close();
-    log("host_not_ready");
-    return async () => undefined;
-  }
-
-  const negotiated = negotiate(behaviors, hello, log);
-  for (const behavior of negotiated) {
-    await behavior.start({
-      signal: controller.signal,
-      emit: (payload, sessionID, generation) => emit(behavior, payload, sessionID, generation),
-      log,
-    });
   }
 
   const configLoop = runConfigLoop(client, negotiated, controller.signal, log);
@@ -149,16 +157,28 @@ function negotiate(
   return result;
 }
 
-interface SubscriptionRun {
-  readonly finished: Promise<void>;
+async function withSubscription<T>(work: Promise<T>, failed: Promise<never>): Promise<T> {
+  return Promise.race([work, failed]);
 }
+
+interface SubscriptionRun {
+  readonly started: Promise<void>;
+  readonly finished: Promise<void>;
+  readonly failed: Promise<never>;
+  isTerminated(): boolean;
+}
+
+type SubscriptionStart =
+  | { readonly kind: "pending" }
+  | { readonly kind: "event"; readonly result: IteratorResult<OpenCodePluginEvent> }
+  | { readonly kind: "closed" }
+  | { readonly kind: "failed"; readonly error: unknown };
 
 function runSubscription(
   context: OpenCodePluginContext,
   behaviors: readonly Behavior[],
   signal: AbortSignal,
   log: (event: string, fields?: Record<string, unknown>) => void,
-  onStarted: () => void,
 ): SubscriptionRun {
   const types = [...new Set(behaviors.flatMap((behavior) => [...behavior.eventTypes]))];
   const handlers = new Map<string, Behavior[]>();
@@ -169,17 +189,27 @@ function runSubscription(
       handlers.set(type, list);
     }
   }
+  const started = deferred<void>();
+  const failed = deferred<never>();
+  let terminated = false;
   const finished = (async () => {
     try {
       const stream = context.event.subscribe({ types, signal });
       const iterator = stream[Symbol.asyncIterator]();
-      // Starting next() installs the native subscription before readiness is
-      // reported. This is the barrier, not a fixed sleep.
-      let next = iterator.next();
-      onStarted();
+      // Calling next() installs the native subscription. Readiness waits for
+      // the first read to stay pending, deliver an event, or fail closed.
+      const firstRead = Promise.resolve(iterator.next());
+      const start = await awaitSubscriptionStart(firstRead);
+      if (start.kind === "failed") throw start.error;
+      if (start.kind === "closed") throw new Error("native subscription closed during startup");
+      started.resolve();
+      let next = start.kind === "event" ? Promise.resolve(start.result) : firstRead;
       for (;;) {
         const result = await next;
-        if (result.done) return;
+        if (result.done) {
+          if (signal.aborted) return;
+          throw new Error("native subscription closed");
+        }
         const event = result.value;
         for (const behavior of handlers.get(event.type) ?? []) {
           try {
@@ -190,12 +220,39 @@ function runSubscription(
         }
         next = iterator.next();
       }
-    } catch {
-      if (!signal.aborted) log("subscription_failed");
-      onStarted();
+    } catch (error) {
+      terminated = true;
+      started.reject(error);
+      if (!signal.aborted) {
+        log("subscription_failed");
+        failed.reject(error);
+      }
     }
   })();
-  return { finished };
+  return {
+    started: started.promise,
+    finished,
+    failed: failed.promise,
+    isTerminated: () => terminated,
+  };
+}
+
+async function awaitSubscriptionStart(
+  firstRead: Promise<IteratorResult<OpenCodePluginEvent>>,
+): Promise<SubscriptionStart> {
+  const first = firstRead.then(
+    (result): SubscriptionStart => (result.done ? { kind: "closed" } : { kind: "event", result }),
+    (error): SubscriptionStart => ({ kind: "failed", error }),
+  );
+  // A pending first read means the native subscription is installed. Give
+  // immediate rejections and closures one turn to settle first.
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ kind: "pending" }), 0);
+    first.then((start) => {
+      clearTimeout(timer);
+      resolve(start);
+    });
+  });
 }
 
 async function runConfigLoop(

@@ -15,6 +15,7 @@ export async function startFakeBridge(options = {}) {
   const behaviorConfigs = options.behaviorConfigs ?? { "shell-outcomes": { claims } };
   const state = {
     hellos: [],
+    activations: 0,
     configPolls: [],
     events: [],
     revision: options.revision ?? 1,
@@ -30,6 +31,17 @@ export async function startFakeBridge(options = {}) {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method === "POST" && url.pathname === "/v1/hello") {
       state.hellos.push(await readJSON(request));
+      if (options.holdHello) await options.holdHello;
+      sendJSON(response, 200, {
+        protocolVersion: PROTOCOL_VERSION,
+        leaseId: options.leaseId ?? "lease-test",
+        ready: true,
+        behaviors: Object.entries(behaviorVersions).map(([id, version]) => ({ id, version })),
+      });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/activate") {
+      state.activations += 1;
       sendJSON(response, 200, {
         protocolVersion: PROTOCOL_VERSION,
         leaseId: options.leaseId ?? "lease-test",
@@ -146,6 +158,40 @@ export function makeEventSource() {
               return new Promise((resolve) => {
                 resolveNext = resolve;
               });
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+export function makeDeferredEventSource() {
+  let resolveFirst;
+  let rejectFirst;
+  const first = new Promise((resolve, reject) => {
+    resolveFirst = resolve;
+    rejectFirst = reject;
+  });
+  let calls = 0;
+  return {
+    push(event) {
+      resolveFirst({ value: event, done: false });
+    },
+    close() {
+      resolveFirst({ value: undefined, done: true });
+    },
+    reject(error) {
+      rejectFirst(error);
+    },
+    stream() {
+      return {
+        [Symbol.asyncIterator]() {
+          return {
+            next() {
+              calls += 1;
+              if (calls === 1) return first;
+              return new Promise(() => {});
             },
           };
         },

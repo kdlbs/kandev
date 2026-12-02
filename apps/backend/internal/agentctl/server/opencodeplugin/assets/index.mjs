@@ -242,7 +242,7 @@ var BridgeClient = class {
     this.runtimeVersion = options.runtimeVersion;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 1e4;
   }
-  async hello(behaviors) {
+  async hello(behaviors, signal) {
     const body = {
       protocolVersion: PROTOCOL_VERSION,
       leaseId: this.leaseId,
@@ -252,9 +252,22 @@ var BridgeClient = class {
     };
     const value = await this.request("/v1/hello", {
       method: "POST",
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal
     });
     return decodeHelloResponse(value, this.leaseId);
+  }
+  async activate(signal) {
+    const query = new URLSearchParams({ lease: this.leaseId });
+    const value = await this.request(`/v1/activate?${query.toString()}`, {
+      method: "POST",
+      signal
+    });
+    const response = decodeHelloResponse(value, this.leaseId);
+    if (!response.ready) {
+      throw new ProtocolError("host_not_ready", "host did not activate the launch");
+    }
+    return response;
   }
   async config(revision, signal) {
     const query = new URLSearchParams({ lease: this.leaseId, revision: String(revision) });
@@ -553,41 +566,45 @@ async function startCore(context, behaviors) {
     };
     outbox.enqueue(observation);
   };
-  const started = deferred();
-  const subscription = runSubscription(
-    context,
-    behaviors,
-    controller.signal,
-    log,
-    () => started.resolve()
-  );
+  const subscription = runSubscription(context, behaviors, controller.signal, log);
   subscription.finished.catch(() => void 0);
-  await started.promise;
-  let hello;
+  subscription.failed.catch(() => {
+    if (!controller.signal.aborted) controller.abort();
+  });
+  let negotiated = [];
   try {
-    hello = await client.hello(
-      behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version }))
+    await subscription.started;
+    const hello = await withSubscription(
+      client.hello(
+        behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+        controller.signal
+      ),
+      subscription.failed
     );
+    if (!hello.ready) throw new Error("host_not_ready");
+    negotiated = negotiate(behaviors, hello, log);
+    if (negotiated.length === 0) throw new Error("no_negotiated_behaviors");
+    for (const behavior of negotiated) {
+      await withSubscription(
+        Promise.resolve(
+          behavior.start({
+            signal: controller.signal,
+            emit: (payload, sessionID, generation) => emit(behavior, payload, sessionID, generation),
+            log
+          })
+        ),
+        subscription.failed
+      );
+    }
+    if (subscription.isTerminated()) {
+      throw new Error("native subscription closed during startup");
+    }
+    await withSubscription(client.activate(controller.signal), subscription.failed);
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => void 0);
     await outbox.close();
     throw error;
-  }
-  if (!hello.ready) {
-    controller.abort();
-    await subscription.finished.catch(() => void 0);
-    await outbox.close();
-    log("host_not_ready");
-    return async () => void 0;
-  }
-  const negotiated = negotiate(behaviors, hello, log);
-  for (const behavior of negotiated) {
-    await behavior.start({
-      signal: controller.signal,
-      emit: (payload, sessionID, generation) => emit(behavior, payload, sessionID, generation),
-      log
-    });
   }
   const configLoop = runConfigLoop(client, negotiated, controller.signal, log);
   return async () => {
@@ -609,7 +626,10 @@ function negotiate(behaviors, hello, log) {
   }
   return result;
 }
-function runSubscription(context, behaviors, signal, log, onStarted) {
+async function withSubscription(work, failed) {
+  return Promise.race([work, failed]);
+}
+function runSubscription(context, behaviors, signal, log) {
   const types = [...new Set(behaviors.flatMap((behavior) => [...behavior.eventTypes]))];
   const handlers = /* @__PURE__ */ new Map();
   for (const behavior of behaviors) {
@@ -619,15 +639,25 @@ function runSubscription(context, behaviors, signal, log, onStarted) {
       handlers.set(type, list);
     }
   }
+  const started = deferred();
+  const failed = deferred();
+  let terminated = false;
   const finished = (async () => {
     try {
       const stream = context.event.subscribe({ types, signal });
       const iterator = stream[Symbol.asyncIterator]();
-      let next = iterator.next();
-      onStarted();
+      const firstRead = Promise.resolve(iterator.next());
+      const start = await awaitSubscriptionStart(firstRead);
+      if (start.kind === "failed") throw start.error;
+      if (start.kind === "closed") throw new Error("native subscription closed during startup");
+      started.resolve();
+      let next = start.kind === "event" ? Promise.resolve(start.result) : firstRead;
       for (; ; ) {
         const result = await next;
-        if (result.done) return;
+        if (result.done) {
+          if (signal.aborted) return;
+          throw new Error("native subscription closed");
+        }
         const event = result.value;
         for (const behavior of handlers.get(event.type) ?? []) {
           try {
@@ -638,12 +668,34 @@ function runSubscription(context, behaviors, signal, log, onStarted) {
         }
         next = iterator.next();
       }
-    } catch {
-      if (!signal.aborted) log("subscription_failed");
-      onStarted();
+    } catch (error) {
+      terminated = true;
+      started.reject(error);
+      if (!signal.aborted) {
+        log("subscription_failed");
+        failed.reject(error);
+      }
     }
   })();
-  return { finished };
+  return {
+    started: started.promise,
+    finished,
+    failed: failed.promise,
+    isTerminated: () => terminated
+  };
+}
+async function awaitSubscriptionStart(firstRead) {
+  const first = firstRead.then(
+    (result) => result.done ? { kind: "closed" } : { kind: "event", result },
+    (error) => ({ kind: "failed", error })
+  );
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ kind: "pending" }), 0);
+    first.then((start) => {
+      clearTimeout(timer);
+      resolve(start);
+    });
+  });
 }
 async function runConfigLoop(client, behaviors, signal, log) {
   let revision = 0;

@@ -1243,6 +1243,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err != nil {
 		return nil, err
 	}
+	openCodePluginRuntime, pluginSkipReason := openCodePluginRuntimeFor(
+		agentConfig, managedRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+	)
+	logOpenCodePluginEligibility(m.logger, pluginSkipReason, managedRuntimeOptions)
 
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
@@ -1286,7 +1290,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			ManagedRuntimeFamily:             managedRuntimeOptions.ManagedRuntimeFamily,
 			ManagedRuntimeSource:             managedRuntimeOptions.ManagedRuntimeSource,
 			NativeRuntimeVersion:             managedRuntimeOptions.NativeRuntimeVersion,
-			OpenCodePluginRuntime:            openCodePluginRuntimeFor(agentConfig, managedRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled),
+			OpenCodePluginRuntime:            openCodePluginRuntime,
 			ComparisonTargets:                workspace.ComparisonTargets,
 			RetainedBuiltinBinding:           workspace.RetainedBuiltinBinding,
 			RetainedResourceCircuitIdentity:  workspace.RetainedResourceCircuitIdentity,
