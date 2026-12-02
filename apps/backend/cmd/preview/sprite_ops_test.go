@@ -4,12 +4,40 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 )
+
+func TestPreviewUploadReplacesArchiveOnlyAfterFullStream(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires Linux shell semantics")
+	}
+	archive := filepath.Join(t.TempDir(), "bundle.tar.gz")
+	require.NoError(t, os.WriteFile(archive, []byte("previous archive"), 0o600))
+	bundle := "\x00preview data\x00"
+	stream := func(data string) error {
+		cmd := exec.CommandContext(t.Context(), "sh", "-c", spriteBundleUploadScript, "upload", strconv.Itoa(len(bundle)), archive)
+		cmd.Stdin = strings.NewReader(data)
+		return cmd.Run()
+	}
+	require.Error(t, stream(bundle[:3]))
+	previous, err := os.ReadFile(archive)
+	require.NoError(t, err)
+	require.Equal(t, "previous archive", string(previous))
+	require.NoError(t, stream(bundle))
+	current, err := os.ReadFile(archive)
+	require.NoError(t, err)
+	require.Equal(t, bundle, string(current))
+}
 
 type testNetworkError struct {
 	temporary bool

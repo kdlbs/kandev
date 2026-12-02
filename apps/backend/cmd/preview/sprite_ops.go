@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,7 +21,18 @@ const (
 	spriteUploadRetries  = 3
 	spriteBackoffInit    = 700 * time.Millisecond
 	spriteRetryMaxDelay  = 30 * time.Second
+	spriteBundlePath     = "/tmp/kandev-preview.tar.gz"
 )
+
+const spriteBundleUploadScript = `set -eu
+destination=$2
+upload=$(mktemp "${destination}.XXXXXXXX")
+trap 'rm -f -- "$upload"' EXIT
+cat > "$upload"
+received=$(wc -c < "$upload")
+test "$received" -eq "$1"
+chmod 644 "$upload"
+mv -f -- "$upload" "$destination"`
 
 func newSpriteClient(token string) *sprites.Client {
 	return sprites.New(token)
@@ -136,12 +148,16 @@ func retrySpriteControl(ctx context.Context, operation string, action func(conte
 	}
 }
 
-// uploadBundle uploads the bundle tarball to the sprite via the Filesystem API.
-// Retries up to spriteUploadRetries times on transient errors with context-aware backoff.
+// uploadBundle streams the archive over exec to avoid the Filesystem API request size limit.
 func uploadBundle(ctx context.Context, sprite *sprites.Sprite, tarPath string) error {
-	data, err := os.ReadFile(tarPath)
+	bundle, err := os.Open(tarPath)
 	if err != nil {
-		return fmt.Errorf("read bundle: %w", err)
+		return fmt.Errorf("open bundle: %w", err)
+	}
+	defer func() { _ = bundle.Close() }()
+	info, err := bundle.Stat()
+	if err != nil {
+		return fmt.Errorf("stat bundle: %w", err)
 	}
 
 	uploadCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
@@ -150,7 +166,7 @@ func uploadBundle(ctx context.Context, sprite *sprites.Sprite, tarPath string) e
 	backoff := spriteBackoffInit
 	var lastErr error
 	for attempt := 1; attempt <= spriteUploadRetries; attempt++ {
-		err := sprite.Filesystem().WriteFileContext(uploadCtx, "/tmp/kandev-preview.tar.gz", data, 0o644)
+		err := streamPreviewBundle(uploadCtx, sprite, io.NewSectionReader(bundle, 0, info.Size()), info.Size())
 		if err == nil {
 			return nil
 		}
@@ -167,6 +183,15 @@ func uploadBundle(ctx context.Context, sprite *sprites.Sprite, tarPath string) e
 		backoff *= 2
 	}
 	return fmt.Errorf("upload bundle after %d attempts: %w", spriteUploadRetries, lastErr)
+}
+
+func streamPreviewBundle(ctx context.Context, sprite *sprites.Sprite, bundle io.Reader, size int64) error {
+	cmd := sprite.CommandContext(ctx, "sh", "-c", spriteBundleUploadScript, "upload", strconv.FormatInt(size, 10), spriteBundlePath)
+	cmd.Stdin = bundle
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("stream preview bundle: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	return nil
 }
 
 // extractBundle extracts the bundle tarball and writes the startup script.
