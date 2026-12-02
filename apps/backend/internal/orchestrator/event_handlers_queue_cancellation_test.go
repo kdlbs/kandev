@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
@@ -189,7 +190,12 @@ func TestCancelAgentPausesAutoRunBeforeUnacceptedDispatchIsRestored(t *testing.T
 	repo := setupTestRepo(t)
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateRunning)
-	queue := newAuthoritativeMemoryQueue(repo, testLogger())
+	db := sqlx.NewDb(repo.DB(), "sqlite3")
+	queueRepo, err := messagequeue.NewSQLiteRepository(db, db)
+	if err != nil {
+		t.Fatalf("new persistent queue repository: %v", err)
+	}
+	queue := messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
 	svc.messageQueue = queue
 
 	identity, err := queue.ResolveSessionIdentity(ctx, "task-1", "session-1")
