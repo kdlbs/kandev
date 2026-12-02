@@ -20,6 +20,9 @@ import (
 const (
 	openCodeConfigContentEnv = "OPENCODE_CONFIG_CONTENT"
 	openCodePluginRootName   = "opencode-plugin"
+
+	openCodePluginSkipBackgroundWork = "background_work_disabled"
+	openCodePluginSkipLaunchContext  = "launch_context_ineligible"
 )
 
 var (
@@ -31,8 +34,14 @@ var (
 // configuration layer before the OpenCode process is created. Every failure is
 // bounded and leaves the ordinary ACP launch usable.
 func (m *Manager) prepareOpenCodePlugin() {
-	runtime, ok := m.openCodePluginRuntime()
-	if !ok || m.openCodePlugin() != nil {
+	runtime, skipReason := m.openCodePluginRuntime()
+	if runtime == nil {
+		if skipReason != "" {
+			m.logOpenCodePluginIneligible(skipReason)
+		}
+		return
+	}
+	if m.openCodePlugin() != nil {
 		return
 	}
 	artifactDir, artifactHash, ok := m.stageOpenCodePluginArtifact()
@@ -52,24 +61,36 @@ func (m *Manager) prepareOpenCodePlugin() {
 	m.logger.Info("opencode integration plugin prepared")
 }
 
-func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime, bool) {
-	runtime := m.cfg.OpenCodePluginRuntime
-	if !m.cfg.OpenCodePluginEnabled || runtime == nil || !m.cfg.AgentBackgroundWorkEnabled {
-		return nil, false
-	}
-	if runtime.Family != "v2" || runtime.Version != commonopencodeplugin.SupportedRuntimeVersion {
-		return nil, false
+func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime, string) {
+	if !m.cfg.OpenCodePluginEnabled {
+		return nil, ""
 	}
 	if m.cfg.AgentType != agents.OpenCodeACPAgentID {
-		return nil, false
+		return nil, ""
+	}
+	runtime := m.cfg.OpenCodePluginRuntime
+	if runtime == nil {
+		return nil, ""
+	}
+	if runtime.Family != "v2" {
+		return nil, commonopencodeplugin.ReasonRuntimeFamilyIneligible
+	}
+	if runtime.Version == "" {
+		return nil, commonopencodeplugin.ReasonRuntimeVersionMissing
+	}
+	if !commonopencodeplugin.SupportsRuntimeVersion(runtime.Version) {
+		return nil, commonopencodeplugin.ReasonRuntimeVersionIneligible
+	}
+	if !m.cfg.AgentBackgroundWorkEnabled {
+		return nil, openCodePluginSkipBackgroundWork
 	}
 	if string(m.cfg.Protocol) != "acp" || m.cfg.TaskID == "" || m.cfg.SessionID == "" {
-		return nil, false
+		return nil, openCodePluginSkipLaunchContext
 	}
 	if envKeyStripped(m.cfg.StripEnv, openCodeConfigContentEnv) || m.cfg.HomeDir == "" {
-		return nil, false
+		return nil, openCodePluginSkipLaunchContext
 	}
-	return runtime, true
+	return runtime, ""
 }
 
 func (m *Manager) stageOpenCodePluginArtifact() (string, string, bool) {
@@ -183,6 +204,34 @@ func (m *Manager) detachOpenCodePluginHost(expected *opencodeplugin.Host) *openc
 
 func (m *Manager) logOpenCodePluginUnavailable(reason string) {
 	m.logger.Warn("opencode integration plugin unavailable", zap.String("reason", reason))
+}
+
+// logOpenCodePluginIneligible reports why an enabled launch skipped plugin
+// preparation. It exposes a version only after stable parsing.
+func (m *Manager) logOpenCodePluginIneligible(reason string) {
+	fields := openCodePluginIneligibleFields(reason, m.cfg.OpenCodePluginRuntime)
+	switch reason {
+	case openCodePluginSkipBackgroundWork,
+		openCodePluginSkipLaunchContext,
+		commonopencodeplugin.ReasonRuntimeFamilyIneligible,
+		commonopencodeplugin.ReasonRuntimeSourceIneligible:
+		m.logger.Info("opencode integration plugin unavailable", fields...)
+	default:
+		m.logger.Warn("opencode integration plugin unavailable", fields...)
+	}
+}
+
+func openCodePluginIneligibleFields(
+	reason string,
+	runtime *agentctltypes.OpenCodePluginRuntime,
+) []zap.Field {
+	fields := []zap.Field{zap.String("reason", reason)}
+	if runtime != nil && runtime.Version != "" {
+		if _, err := commonopencodeplugin.ParseRuntimeVersion(runtime.Version); err == nil {
+			fields = append(fields, zap.String("version", runtime.Version))
+		}
+	}
+	return fields
 }
 
 func composeOpenCodePluginConfig(existing, artifactDir, bootstrapPath string) (string, error) {
