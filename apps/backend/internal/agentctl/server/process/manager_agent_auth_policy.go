@@ -44,7 +44,27 @@ func configuredAgentAuthBase(cfg *config.InstanceConfig, previousMode string) []
 			delete(base, key)
 		}
 	}
+	if cfg.AgentAuthMode == agentAuthModeExecutor {
+		restoreDestinationProviderValues(base, destination, cfg)
+	}
 	return sortedEnvironmentSlice(base)
+}
+
+// restoreDestinationProviderValues re-adds destination provider keys that
+// managed collection removed because it used a different key name.
+func restoreDestinationProviderValues(base, destination map[string]string, cfg *config.InstanceConfig) {
+	for key, value := range destination {
+		if !configuredAgentAuthMatchesProvider(cfg, key) {
+			continue
+		}
+		if _, exists := base[key]; exists {
+			continue
+		}
+		if controllerValue, known := cfg.ControllerEnv[key]; known && controllerValue == value {
+			continue
+		}
+		base[key] = value
+	}
 }
 
 func applyExecutorBaseProviderValue(

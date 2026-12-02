@@ -109,14 +109,15 @@ func validateRemoteAgentCredentials(
 		return fmt.Errorf("invalid agent authentication mode: %w", err)
 	}
 	return remoteauth.ValidateCredentialAdmission(ctx, remoteauth.AdmissionInput{
-		AgentID:         agent.ID(),
-		ProfileEnvVars:  profile.EnvVars,
-		ExecutorEnvVars: executorProfile.EnvVars,
-		ExecutorConfig:  executorProfile.Config,
-		AuthMode:        mode,
-		WorkspaceID:     models.ExecutorWorkspaceFromContext(ctx),
-		ProviderEnvKeys: remoteauth.ProviderEnvKeys(agent),
-		Catalog:         remoteauth.BuildCatalog([]agents.Agent{agent}),
-		SecretStore:     store,
+		AgentID:                agent.ID(),
+		ProfileEnvVars:         profile.EnvVars,
+		ExecutorEnvVars:        executorProfile.EnvVars,
+		ExecutorConfig:         executorProfile.Config,
+		AuthMode:               mode,
+		WorkspaceID:            models.ExecutorWorkspaceFromContext(ctx),
+		ProviderEnvKeys:        remoteauth.ProviderEnvKeys(agent),
+		ProviderEnvKeyPrefixes: remoteauth.ProviderEnvKeyPrefixes(agent),
+		Catalog:                remoteauth.BuildCatalog([]agents.Agent{agent}),
+		SecretStore:            store,
 	})
 }

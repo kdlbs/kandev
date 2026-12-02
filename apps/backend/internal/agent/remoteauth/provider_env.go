@@ -8,6 +8,8 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+const antigravityAgentID = "antigravity-acp"
+
 // providerEnvAliases adds provider authentication keys that an agent consumes
 // without declaring them as a RemoteAuth method. Endpoint selectors and
 // provider tokens belong to the same managed-intent question because an
@@ -108,7 +110,7 @@ func DeclaresProviderEnv(agent agents.Agent, entries []models.ProfileEnvVar) boo
 		if _, ok := declared[key]; ok {
 			return true
 		}
-		if agent.ID() == "antigravity-acp" && strings.HasPrefix(key, "GOOGLE_CLOUD_") {
+		if agent.ID() == antigravityAgentID && strings.HasPrefix(key, "GOOGLE_CLOUD_") {
 			return true
 		}
 	}
@@ -143,6 +145,14 @@ func DefaultProviderEnvKeys() []string {
 	return out
 }
 
+// ProviderEnvKeyPrefixes returns provider key prefixes declared by the agent.
+func ProviderEnvKeyPrefixes(agent agents.Agent) []string {
+	if agent != nil && agent.ID() == antigravityAgentID {
+		return []string{"GOOGLE_CLOUD_"}
+	}
+	return nil
+}
+
 // IsProviderEnvKey reports whether one environment key belongs to the selected
 // agent's provider authentication surface.
 func IsProviderEnvKey(agent agents.Agent, key string) bool {
@@ -158,5 +168,5 @@ func IsProviderEnvKey(agent agents.Agent, key string) bool {
 			return true
 		}
 	}
-	return agent.ID() == "antigravity-acp" && strings.HasPrefix(key, "GOOGLE_CLOUD_")
+	return agent.ID() == antigravityAgentID && strings.HasPrefix(key, "GOOGLE_CLOUD_")
 }

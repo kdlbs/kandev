@@ -151,7 +151,7 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 	}
 	var authSecrets map[string]string
 	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
-		return fmt.Errorf("selected authentication bindings are invalid")
+		return fmt.Errorf("%w: selected authentication bindings are invalid", ErrSelectedAuthUnavailable)
 	}
 	for methodID, secretID := range authSecrets {
 		if secretID == "" {

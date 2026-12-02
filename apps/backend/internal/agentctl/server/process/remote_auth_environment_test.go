@@ -37,7 +37,7 @@ func TestRemoteAuthModeConfigureRecomposesBothTransitions(t *testing.T) {
 
 	cfg := &config.InstanceConfig{
 		AgentAuthMode:        "executor",
-		AgentProviderEnvKeys: []string{"ANTHROPIC_API_KEY"},
+		AgentProviderEnvKeys: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"},
 		ControllerEnvKeys:    []string{"ANTHROPIC_API_KEY"},
 		AgentEnv: []string{
 			"ANTHROPIC_API_KEY=controller-managed",
@@ -45,11 +45,13 @@ func TestRemoteAuthModeConfigureRecomposesBothTransitions(t *testing.T) {
 		},
 		DestinationEnv: []string{
 			"ANTHROPIC_API_KEY=destination-login",
+			"ANTHROPIC_AUTH_TOKEN=destination-alt-login",
 		},
 	}
 
 	executorBase := environmentMapFromSlice(configuredAgentAuthBase(cfg, "executor"))
 	require.Equal(t, "destination-login", executorBase["ANTHROPIC_API_KEY"])
+	require.Equal(t, "destination-alt-login", executorBase["ANTHROPIC_AUTH_TOKEN"])
 	require.Equal(t, "http://proxy", executorBase["HTTP_PROXY"])
 
 	cfg.AgentAuthMode = "managed"

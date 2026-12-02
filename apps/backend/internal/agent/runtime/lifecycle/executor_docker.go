@@ -234,8 +234,10 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 		return nil, fmt.Errorf("failed to launch container: %w", err)
 	}
 	if err := r.deliverExecutorModeBundles(ctx, dockerClient, result.ContainerID, req); err != nil {
-		_ = dockerClient.StopContainer(ctx, result.ContainerID, 10*time.Second)
-		_ = dockerClient.RemoveContainer(ctx, result.ContainerID, true)
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		_ = dockerClient.StopContainer(cleanupCtx, result.ContainerID, 10*time.Second)
+		_ = dockerClient.RemoveContainer(cleanupCtx, result.ContainerID, true)
+		cancel()
 		return nil, err
 	}
 

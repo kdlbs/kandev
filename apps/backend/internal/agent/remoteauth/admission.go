@@ -41,8 +41,10 @@ type AdmissionInput struct {
 	// ProviderEnvKeys are the selected agent's declared provider
 	// authentication keys, used for managed-source precedence.
 	ProviderEnvKeys []string
-	Catalog         Catalog
-	SecretStore     secrets.SecretStore
+	// ProviderEnvKeyPrefixes are provider key prefixes declared by the agent.
+	ProviderEnvKeyPrefixes []string
+	Catalog                Catalog
+	SecretStore            secrets.SecretStore
 }
 
 // ValidateCredentialAdmission checks the selected agent profile and executor
@@ -77,7 +79,8 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	}
 
 	definitions := admissionDefinitions(profileEnvVars, executorEnvVars)
-	definitions = runtimeenv.PreferAgentProviderLiterals(definitions, providerEnvKeySet(input.ProviderEnvKeys))
+	definitions = runtimeenv.PreferAgentProviderLiterals(definitions,
+		admissionProviderKeys(input.ProviderEnvKeys, input.ProviderEnvKeyPrefixes, definitions))
 	if err := runtimeenv.Validate(definitions); err != nil {
 		return refuse("invalid effective environment: " + err.Error())
 	}
@@ -241,6 +244,21 @@ func admissionEnvVars(entries []models.ProfileEnvVar) []models.ProfileEnvVar {
 		filtered = append(filtered, entry)
 	}
 	return filtered
+}
+
+func admissionProviderKeys(exact, prefixes []string, definitions []runtimeenv.Definition) map[string]struct{} {
+	set := providerEnvKeySet(exact)
+	for _, definition := range definitions {
+		for _, prefix := range prefixes {
+			if prefix != "" && strings.HasPrefix(definition.Key, prefix) {
+				if set == nil {
+					set = make(map[string]struct{})
+				}
+				set[definition.Key] = struct{}{}
+			}
+		}
+	}
+	return set
 }
 
 func providerEnvKeySet(keys []string) map[string]struct{} {

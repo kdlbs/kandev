@@ -346,15 +346,16 @@ func (m *Manager) validateAutomationRemoteCredentials(
 		return &AutomationCredentialEnvironmentError{Field: "remote authentication", Source: "Executor profile", err: ErrAutomationCredentialUnavailable}
 	}
 	if err := remoteauth.ValidateCredentialAdmission(ctx, remoteauth.AdmissionInput{
-		AgentID:         agentConfig.ID(),
-		ProfileEnvVars:  profileEnvVars,
-		ExecutorEnvVars: executorEnvVars,
-		ExecutorConfig:  executorProfile.Config,
-		AuthMode:        mode,
-		WorkspaceID:     workspaceID,
-		ProviderEnvKeys: remoteauth.ProviderEnvKeys(agentConfig),
-		Catalog:         remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
-		SecretStore:     secretStore,
+		AgentID:                agentConfig.ID(),
+		ProfileEnvVars:         profileEnvVars,
+		ExecutorEnvVars:        executorEnvVars,
+		ExecutorConfig:         executorProfile.Config,
+		AuthMode:               mode,
+		WorkspaceID:            workspaceID,
+		ProviderEnvKeys:        remoteauth.ProviderEnvKeys(agentConfig),
+		ProviderEnvKeyPrefixes: remoteauth.ProviderEnvKeyPrefixes(agentConfig),
+		Catalog:                remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
+		SecretStore:            secretStore,
 	}); err != nil {
 		if isCredentialCancellation(err) {
 			return err
