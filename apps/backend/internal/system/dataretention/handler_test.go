@@ -160,6 +160,40 @@ func TestHandlerRejectsInvalidBodies(t *testing.T) {
 	}
 }
 
+func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
+	for _, target := range []string{"cleanup_snapshots", "message_metadata"} {
+		for _, field := range []string{"enabled", "age"} {
+			t.Run(target+" missing "+field, func(t *testing.T) {
+				var missingTarget string
+				if field == "enabled" {
+					missingTarget = `{"age":{"days":14}}`
+				} else {
+					missingTarget = `{"enabled":false}`
+				}
+				cleanupSnapshots := `{"enabled":false,"age":{"days":7}}`
+				messages := `{"enabled":false,"age":{"days":14}}`
+				if target == "cleanup_snapshots" {
+					cleanupSnapshots = missingTarget
+				} else {
+					messages = missingTarget
+				}
+				body := `{"cleanup_snapshots":` + cleanupSnapshots + `,"message_metadata":` + messages + `,"revision":0}`
+				for _, endpoint := range []struct{ method, path string }{
+					{http.MethodPut, ""},
+					{http.MethodPost, "/analyze"},
+				} {
+					service := &dataRetentionHandlerFake{}
+					router := dataRetentionRouter(service, authn.RoleAdmin)
+					response := dataRetentionRequest(router, endpoint.method, endpoint.path, body)
+
+					require.Equal(t, http.StatusBadRequest, response.Code)
+					require.JSONEq(t, `{"code":"invalid_request"}`, response.Body.String())
+					require.Empty(t, service.calls)
+				}
+			})
+		}
+	}
+}
 func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body, call string

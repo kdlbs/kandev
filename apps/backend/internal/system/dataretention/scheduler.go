@@ -226,11 +226,7 @@ func (s *Service) failActive(ctx context.Context, id string, cause error) {
 		scheduleNextPass(r, s.opts.Now())
 		return nil
 	})
-	if err != nil {
-		s.logFailure(ctx, "archived data retention terminal state write failed", err)
-		return
-	}
-	if terminal != nil && s.opts.Report != nil {
+	if err == nil && terminal != nil && s.opts.Report != nil {
 		s.opts.Report(ctx, terminal)
 	}
 	if err != nil {

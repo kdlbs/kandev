@@ -120,14 +120,8 @@ func TestCleanupRechecksArchivedTaskActivityInsideWriterTransaction(t *testing.T
 	s, d := messageService(t, Options{})
 	reducible := reducibleMetadata()
 	seedMessageTasks(t, d, reducible)
-	_, err := d.Exec(`INSERT INTO tasks(id,workspace_id,title,state,created_at,updated_at,archived_at)
-	 VALUES('archived-live','','r','IN_PROGRESS','2020-01-01','2020-01-01','2025-06-01T00:00:00Z');
-	 INSERT INTO task_sessions(id,task_id,state,started_at,completed_at,updated_at)
-	 VALUES('s-archived-live','archived-live','COMPLETED','2020-01-01','2020-01-01','2020-01-01');
-	 INSERT INTO task_session_turns(id,task_id,task_session_id,started_at,completed_at,created_at,updated_at)
-	 VALUES('t-archived-live','archived-live','s-archived-live','2020-01-01','2020-01-01','2020-01-01','2020-01-01');
-	 INSERT INTO task_session_messages(id,task_session_id,task_id,turn_id,author_type,content,type,metadata,created_at,updated_at)
-	 VALUES('m-archived-live','s-archived-live','archived-live','t-archived-live','agent','hello','tool_execute',?,'2020-01-01','2020-01-01')`, reducible)
+	_, err := d.Exec(`UPDATE task_sessions SET state='COMPLETED',completed_at='2020-01-01'
+	 WHERE id='s-archived-live'`)
 	require.NoError(t, err)
 
 	update := enabledSnapshots(7, 0, choiceSkip)

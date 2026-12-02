@@ -514,8 +514,9 @@ func TestFailActiveLogsTerminalWriteErrors(t *testing.T) {
 
 	s.failActive(ctx, "cleanup", errors.New("scan failed"))
 
-	require.Equal(t, "archived data retention terminal state write failed", logMessage)
+	require.Equal(t, "archived data retention failure could not be recorded", logMessage)
 	require.ErrorContains(t, logged, "settings write failed")
+	require.ErrorContains(t, logged, "scan failed")
 	status, err := s.Get(ctx)
 	require.NoError(t, err)
 	require.Equal(t, stateRunning, status.Operation.State)
