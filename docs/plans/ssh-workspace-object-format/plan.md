@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: done
+status: in_progress
 requirements:
   - REQ-EXECUTORS-SSH-EXECUTOR-001
   - REQ-EXECUTORS-SSH-WINDOWS-001
@@ -108,6 +108,9 @@ from Task 01.
 - The full lifecycle package test selection passed on Linux. The native Windows
   execution tests compile here and run in the Windows backend job.
 - The `containers` SSH launch E2E case passed against the packaged runtime.
+- Native Windows execution is a closure gate: the Backend Tests Windows jobs on
+  this PR run the PowerShell cases, and this plan stays in progress until that
+  result is recorded. The SSH system design remains draft.
 - The specification catalog, specification lint, and public documentation
   checks passed after the implementation.
 

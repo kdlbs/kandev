@@ -104,5 +104,7 @@ The source fetch and exact head check must still succeed before branch selection
   existing checkout that must stay intact.
 - The contribution fixture supports explicit target and source formats and
   seeds the `.kandev` session directory.
+- Materialized contribution failures report the redacted managed diagnostic
+  through prepare progress while returning the generic checkout error.
 - POSIX contribution tests passed on Linux. The Windows execution cases are
   skipped here and run in the Windows backend job.

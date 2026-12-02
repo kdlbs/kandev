@@ -120,6 +120,39 @@ func TestSSHRemoteContributionObjectFormat(t *testing.T) {
 	})
 }
 
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.27
+func TestSSHRemoteContributionMaterializeReportsManagedFailure(t *testing.T) {
+	fixture := newSSHContributionFixture(t)
+	server := newFakeSSHServer(t, func(string, string) sshExecResult {
+		return sshExecResult{
+			Stdout:   "using ghp-materialize-secret",
+			Stderr:   "kandev: contribution source branch requires a compatible object format",
+			ExitCode: 1,
+		}
+	})
+	var failedOutput string
+	req := &ExecutorCreateRequest{
+		Metadata: map[string]interface{}{"repository_clone_url": fixture.targetURL},
+		Env:      map[string]string{envKeyGitHubToken: "ghp-materialize-secret"},
+		OnProgress: func(step PrepareStep, _, _ int) {
+			if step.Status == PrepareStepFailed {
+				failedOutput = step.Output
+			}
+		},
+	}
+	err := (&SSHExecutor{logger: newTestLogger()}).materializeSSHRemoteContribution(
+		context.Background(), server.dial(t), "", fixture.workspace, req, SSHRemotePlatform{}, fixture.binding)
+	if err == nil || err.Error() != "ssh: remote contribution checkout failed" {
+		t.Fatalf("materialize error = %v, want the generic contribution failure", err)
+	}
+	if !strings.Contains(failedOutput, "kandev: contribution source branch requires a compatible object format") {
+		t.Fatalf("failed progress = %q, want the managed diagnostic", failedOutput)
+	}
+	if strings.Contains(failedOutput, "ghp-materialize-secret") || !strings.Contains(failedOutput, "<redacted>") {
+		t.Fatalf("failed progress leaked a credential: %q", failedOutput)
+	}
+}
+
 // @covers AC-TASKS-REMOTE-CONTRIBUTION-TASKS-001.2
 // @covers AC-EXECUTORS-SSH-WINDOWS-001.8
 func TestSSHWindowsExecRemoteContributionObjectFormat(t *testing.T) {

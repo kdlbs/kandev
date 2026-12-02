@@ -48,11 +48,13 @@ func (r *SSHExecutor) materializeSSHRemoteContribution(
 	if err != nil {
 		return fmt.Errorf("ssh: prepare remote contribution environment: %w", err)
 	}
-	_, _, runErr := runSSHCommandStdin(ctx, client, command, strings.NewReader(envPayload))
+	stdout, stderr, runErr := runSSHCommandStdin(ctx, client, command, strings.NewReader(envPayload))
 	if runErr != nil {
-		// Git may include a credentialed helper URL in stderr. Keep the error
-		// deliberately generic; provider and credential data never leave the
-		// remote preparation boundary in an error response.
+		// Git may include a credentialed helper URL in stderr. Keep the returned
+		// error deliberately generic, but surface the managed messages through
+		// the existing prepare progress boundary after redaction.
+		r.report(req.OnProgress, "Preparing contribution checkout", PrepareStepFailed,
+			redactSSHScriptOutput(stdout+"\n"+stderr, env))
 		return errors.New("ssh: remote contribution checkout failed")
 	}
 	r.report(req.OnProgress, "Preparing contribution checkout", PrepareStepCompleted, "")

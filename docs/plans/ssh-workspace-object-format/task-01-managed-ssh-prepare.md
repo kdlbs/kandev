@@ -92,7 +92,7 @@ selection on native Windows or in the Windows backend job for the
 `TestSSHWindowsExec` cases.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^Test(SSHDefaultPrepareScript|DefaultPrepareScript_SSH|SSHPrepareScript|RepairLegacyFetchRefspec|SSHResolvePrepareScript|SSHExecutorRunPrepareScript|SSHWindowsExecDefaultPrepare|SSHWindowsExecPrepareObjectFormatFailures|SSHWindowsExecPreparesSelectedPullRequest|ReuseRequiredRemoteTaskDir|EnsureReuseRequiredRemoteTaskDirExists)' -count=1 -v)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^Test(SSHDefaultPrepareScript|DefaultPrepareScript_SSH|SSHPrepareScript|RepairLegacyFetchRefspec|SSHResolvePrepareScript|SSHExecutorRunPrepareScript|SSHWindowsExec|ReuseRequiredRemoteTaskDir|EnsureReuseRequiredRemoteTaskDirExists)' -count=1 -v)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && KANDEV_E2E_CONTAINERS=1 pnpm e2e:run --host --project containers tests/ssh/launch-task.spec.ts -- --grep 'launches a session and records ssh runtime')
 node --test scripts/validate-public-docs.test.mjs
@@ -136,9 +136,12 @@ or PowerShell pipeline changes the status.
 - Added `TestSSHDefaultPrepareScriptMatchesRemoteObjectFormat`,
   `TestSSHDefaultPrepareScriptReportsGitFailure`, and
   `TestSSHPrepareScriptUpgradesPriorBuiltin`; extended the Windows default
-  prepare case and added `TestSSHWindowsExecPrepareObjectFormatFailures`.
+  prepare case and added `TestSSHWindowsExecPrepareObjectFormatFailures`,
+  `TestSSHWindowsExecObjectFormatRefMatching`, and
+  `TestSSHWindowsExecLocalObjectFormatValidation`.
 - POSIX tests and the full lifecycle package passed on Linux. The native
-  Windows execution tests are skipped here and run in the Windows backend job.
+  Windows execution tests are skipped here and run in the Windows backend job,
+  which remains the plan's closure gate.
 - The `containers` SSH launch E2E case passed against the packaged runtime.
 - Updated `docs/public/executors.md`; the public documentation and specification
   checks passed.
