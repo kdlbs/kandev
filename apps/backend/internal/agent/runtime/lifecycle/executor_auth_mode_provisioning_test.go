@@ -146,4 +146,35 @@ func TestExecutorModeRemoteProvisioning(t *testing.T) {
 		require.Equal(t, string(authmode.Managed), create.AgentAuthMode)
 		require.True(t, create.AgentAuthModeExplicit)
 	})
+
+	t.Run("container launch restores explicit recovery evidence", func(t *testing.T) {
+		request := &ExecutorCreateRequest{
+			ExecutorType: "local_docker",
+			Metadata: map[string]interface{}{
+				MetadataKeyAgentAuthMode:         "managed",
+				MetadataKeyAgentAuthModeExplicit: true,
+			},
+		}
+		config, err := buildDockerContainerConfig(request, "local_docker")
+		require.NoError(t, err)
+
+		create := buildContainerCreateInstanceRequest(config, "", false, false, false, false, nil)
+
+		require.Equal(t, string(authmode.Managed), create.AgentAuthMode)
+		require.True(t, create.AgentAuthModeExplicit)
+	})
+
+	t.Run("standalone launch restores explicit recovery evidence", func(t *testing.T) {
+		request := &ExecutorCreateRequest{
+			Metadata: map[string]interface{}{
+				MetadataKeyAgentAuthMode:         "managed",
+				MetadataKeyAgentAuthModeExplicit: true,
+			},
+		}
+
+		create := buildStandaloneCreateInstanceRequest(request, nil, "claude-acp", false, false, false, false, nil)
+
+		require.Equal(t, string(authmode.Managed), create.AgentAuthMode)
+		require.True(t, create.AgentAuthModeExplicit)
+	})
 }

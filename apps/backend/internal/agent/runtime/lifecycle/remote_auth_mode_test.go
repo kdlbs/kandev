@@ -239,6 +239,7 @@ func TestResolveAgentAuthModeReportsExplicitSelection(t *testing.T) {
 	require.NoError(t, m.resolveAgentAuthMode(implicit, agent, &AgentProfileInfo{ProfileID: "profile-1"}))
 	require.Equal(t, authmode.Managed, implicit.AgentAuthMode)
 	require.False(t, implicit.AgentAuthModeExplicit)
+	require.NotContains(t, implicit.Metadata, MetadataKeyAgentAuthModeExplicit)
 
 	explicit := &LaunchRequest{
 		ExecutorType:            string(models.ExecutorTypeSprites),
@@ -246,6 +247,34 @@ func TestResolveAgentAuthModeReportsExplicitSelection(t *testing.T) {
 		ExecutorProfileConfig:   map[string]string{"auth_mode": "managed"},
 	}
 	require.NoError(t, m.resolveAgentAuthMode(explicit, agent, &AgentProfileInfo{ProfileID: "profile-1"}))
+	require.Equal(t, authmode.Managed, explicit.AgentAuthMode)
+	require.True(t, explicit.AgentAuthModeExplicit)
+	require.Equal(t, true, explicit.Metadata[MetadataKeyAgentAuthModeExplicit])
+}
+
+func TestResolveAgentAuthModeKeepsLegacyRecoveryImplicit(t *testing.T) {
+	t.Parallel()
+
+	m := newTestManager(t)
+	agent := agents.NewClaudeACP()
+
+	legacy := &LaunchRequest{
+		ExecutorType: string(models.ExecutorTypeSprites),
+		Metadata:     map[string]interface{}{MetadataKeyAgentAuthMode: "managed"},
+	}
+	require.NoError(t, m.resolveAgentAuthMode(legacy, agent, nil))
+	require.Equal(t, authmode.Managed, legacy.AgentAuthMode)
+	require.False(t, legacy.AgentAuthModeExplicit)
+	require.NotContains(t, legacy.Metadata, MetadataKeyAgentAuthModeExplicit)
+
+	explicit := &LaunchRequest{
+		ExecutorType: string(models.ExecutorTypeSprites),
+		Metadata: map[string]interface{}{
+			MetadataKeyAgentAuthMode:         "managed",
+			MetadataKeyAgentAuthModeExplicit: true,
+		},
+	}
+	require.NoError(t, m.resolveAgentAuthMode(explicit, agent, nil))
 	require.Equal(t, authmode.Managed, explicit.AgentAuthMode)
 	require.True(t, explicit.AgentAuthModeExplicit)
 }

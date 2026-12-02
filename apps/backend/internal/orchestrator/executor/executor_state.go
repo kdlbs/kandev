@@ -169,6 +169,7 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 	clearAuthoritativeMetadataKeys(metadata)
 	// Agent auth mode is server-owned. A task or session cannot select it.
 	delete(metadata, lifecycle.MetadataKeyAgentAuthMode)
+	delete(metadata, lifecycle.MetadataKeyAgentAuthModeExplicit)
 
 	resolved := executorID
 	profileFound := false

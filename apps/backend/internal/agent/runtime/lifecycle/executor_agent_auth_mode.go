@@ -33,6 +33,19 @@ func executorAgentAuthMode(req *ExecutorCreateRequest) authmode.Mode {
 	return mode
 }
 
+// executorAgentAuthModeExplicit returns whether the resolved mode came from an
+// explicit profile selection, falling back to persisted recovery evidence.
+func executorAgentAuthModeExplicit(req *ExecutorCreateRequest) bool {
+	if req == nil {
+		return false
+	}
+	if req.AgentAuthModeExplicit {
+		return true
+	}
+	explicit, _ := req.Metadata[MetadataKeyAgentAuthModeExplicit].(bool)
+	return explicit
+}
+
 // executorOwnsAgentAuth reports whether the destination owns provider
 // authentication for this request.
 func executorOwnsAgentAuth(req *ExecutorCreateRequest) bool {
@@ -85,7 +98,7 @@ func applyAgentAuthPolicyToCreateRequest(target *agentctl.CreateInstanceRequest,
 		return
 	}
 	target.AgentAuthMode = string(executorAgentAuthMode(source))
-	target.AgentAuthModeExplicit = source.AgentAuthModeExplicit
+	target.AgentAuthModeExplicit = executorAgentAuthModeExplicit(source)
 	target.AgentProviderEnvKeys = agentProviderEnvKeysForChild(source)
 	target.AgentProviderEnvKeyPrefixes = agentProviderEnvKeyPrefixesForChild(source)
 }

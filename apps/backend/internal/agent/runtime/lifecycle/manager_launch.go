@@ -2275,6 +2275,11 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, req.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig))
 		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode)
 		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(req.AgentAuthMode))
+		if req.AgentAuthModeExplicit {
+			execution.setMetadataValue(MetadataKeyAgentAuthModeExplicit, true)
+		} else {
+			execution.deleteMetadataValues(MetadataKeyAgentAuthModeExplicit)
+		}
 		execution.LocalRuntimeSelection = req.LocalRuntimeSelection
 		execution.LocalRuntimeEnv = cloneStringMap(req.LocalRuntimeEnv)
 		execution.McpProfile = nil

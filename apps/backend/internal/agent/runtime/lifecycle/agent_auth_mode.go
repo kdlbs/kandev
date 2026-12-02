@@ -15,8 +15,9 @@ func hydrateExecutionAgentAuthPolicy(execution *AgentExecution) error {
 	if execution == nil {
 		return nil
 	}
+	metadata := execution.MetadataSnapshot()
 	if execution.AgentAuthMode == "" {
-		raw, _ := execution.MetadataSnapshot()[MetadataKeyAgentAuthMode].(string)
+		raw, _ := metadata[MetadataKeyAgentAuthMode].(string)
 		if raw == "" {
 			return nil
 		}
@@ -25,6 +26,9 @@ func hydrateExecutionAgentAuthPolicy(execution *AgentExecution) error {
 			return fmt.Errorf("%w: recorded agent authentication mode is invalid", ErrExecutorRuntimeMismatch)
 		}
 		execution.AgentAuthMode = mode
+	}
+	if explicit, ok := metadata[MetadataKeyAgentAuthModeExplicit].(bool); ok {
+		execution.AgentAuthModeExplicit = explicit
 	}
 	if execution.AgentAuthMode == authmode.Executor && len(execution.AgentProviderEnvKeys) == 0 {
 		execution.AgentProviderEnvKeys = remoteauth.DefaultProviderEnvKeys()
@@ -72,8 +76,10 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 	}
 	if !models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
 		req.AgentAuthMode = ""
+		req.AgentAuthModeExplicit = false
 		if req.Metadata != nil {
 			delete(req.Metadata, MetadataKeyAgentAuthMode)
+			delete(req.Metadata, MetadataKeyAgentAuthModeExplicit)
 		}
 		return nil
 	}
@@ -87,6 +93,7 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 	if !input.AgentDeclaresProviderEnv {
 		input.AgentDeclaresProviderEnv = remoteauth.DeclaresProviderEnv(agentConfig, req.ExecutorProfileEnvVars)
 	}
+	recovered := false
 	if !req.ExecutorProfileResolved {
 		// Recovery evidence is authoritative only when no authorized profile
 		// supplied inputs. A resolved profile with an empty config must still
@@ -97,11 +104,18 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 		}
 		if len(config) > 0 {
 			input.Config = config
+			recovered = true
 		}
 	}
 	mode, explicit, err := authmode.ResolveDetails(input)
 	if err != nil {
 		return fmt.Errorf("resolve agent authentication mode: %w", err)
+	}
+	if recovered {
+		// Recorded evidence cannot distinguish an explicit profile selection
+		// from the legacy implicit default; only the explicit marker can.
+		recordedExplicit, _ := req.Metadata[MetadataKeyAgentAuthModeExplicit].(bool)
+		explicit = recordedExplicit
 	}
 	req.AgentAuthMode = mode
 	req.AgentAuthModeExplicit = explicit
@@ -109,5 +123,10 @@ func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Ag
 		req.Metadata = make(map[string]interface{})
 	}
 	req.Metadata[MetadataKeyAgentAuthMode] = string(mode)
+	if explicit {
+		req.Metadata[MetadataKeyAgentAuthModeExplicit] = true
+	} else {
+		delete(req.Metadata, MetadataKeyAgentAuthModeExplicit)
+	}
 	return nil
 }

@@ -1323,10 +1323,13 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if workspace.Metadata == nil {
 		workspace.Metadata = make(map[string]interface{})
 	}
-	if envPreparation.agentAuthMode == "" {
-		delete(workspace.Metadata, MetadataKeyAgentAuthMode)
-	} else {
+	delete(workspace.Metadata, MetadataKeyAgentAuthMode)
+	delete(workspace.Metadata, MetadataKeyAgentAuthModeExplicit)
+	if envPreparation.agentAuthMode != "" {
 		workspace.Metadata[MetadataKeyAgentAuthMode] = string(envPreparation.agentAuthMode)
+		if envPreparation.agentAuthModeExplicit {
+			workspace.Metadata[MetadataKeyAgentAuthModeExplicit] = true
+		}
 	}
 
 	preparation := &executionCreatePreparation{

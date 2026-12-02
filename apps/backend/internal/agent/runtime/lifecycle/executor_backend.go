@@ -374,6 +374,10 @@ const (
 	// independently of the parent Kubernetes executor's "auth_mode" cluster
 	// connection setting. It is server-owned recovery evidence only.
 	MetadataKeyAgentAuthMode = "agent_auth_mode"
+	// MetadataKeyAgentAuthModeExplicit carries whether the resolved mode came
+	// from an explicit profile selection. It is server-owned recovery evidence
+	// only; absent means the legacy implicit default.
+	MetadataKeyAgentAuthModeExplicit = "agent_auth_mode_explicit"
 )
 
 // persistentMetadataKeys lists metadata keys carried forward from a previous
@@ -417,6 +421,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyOfflineBudgetMinutes:    true,
 	MetadataKeySSHLaunchReceipt:        true,
 	MetadataKeyAgentAuthMode:           true,
+	MetadataKeyAgentAuthModeExplicit:   true,
 	metadataKubernetesAgentAuthMode:    true,
 
 	// Remote Docker adopted agentctl identity.
@@ -1054,12 +1059,18 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 	}
 	historyEnabled = historyEnabled || req.ForceContextContinuation
 	authMode := req.AgentAuthMode
+	authModeExplicit := req.AgentAuthModeExplicit
 	if authMode == "" {
 		authMode = ri.AgentAuthMode
 	}
 	if authMode == "" {
 		if raw, ok := metadata[MetadataKeyAgentAuthMode].(string); ok && raw != "" {
 			authMode, _ = authmode.Parse(raw)
+		}
+	}
+	if !authModeExplicit {
+		if raw, ok := metadata[MetadataKeyAgentAuthModeExplicit].(bool); ok {
+			authModeExplicit = raw
 		}
 	}
 	providerEnvKeys := append([]string(nil), req.AgentProviderEnvKeys...)
@@ -1078,7 +1089,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		TerminalCausingRunID:             terminalCausingRunID,
 		ExecutorType:                     executorType,
 		AgentAuthMode:                    authMode,
-		AgentAuthModeExplicit:            req.AgentAuthModeExplicit,
+		AgentAuthModeExplicit:            authModeExplicit,
 		AgentProviderEnvKeys:             providerEnvKeys,
 		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixes,
 		RunID:                            req.Env["KANDEV_RUN_ID"],
