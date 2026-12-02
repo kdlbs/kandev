@@ -22,29 +22,29 @@ func captureJobUpper(ctx context.Context, q sqlx.QueryerContext, p *progress) er
 
 // scanJobBatch reduces succeeded cleanup-job snapshots until the batch is full
 // or no job remains below the captured upper cursor.
-func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (done, complete bool, err error) {
 	p := &r.Progress
 	cutoff := r.Operation.Cutoffs[TargetCleanupSnapshots]
 	for !b.full() {
 		if p.Job == "" {
 			id, err := tasksqlite.NextSucceededCleanupJobID(ctx, q, p.JobAfter, p.UpperJob, cutoff, r.Operation.StartedAt)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return false, err
+				return false, false, err
 			}
 			if err != nil || id == "" {
-				return true, nil
+				return true, true, nil
 			}
 			p.Job = id
 		}
 		deferred, err := s.reduceCleanupJob(ctx, q, r, b)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if deferred {
-			return false, nil
+			return false, false, nil
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 // reduceCleanupJob keeps only the archive source evidence of the current job

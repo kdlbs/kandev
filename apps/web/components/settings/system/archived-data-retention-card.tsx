@@ -10,10 +10,7 @@ import { useArchivedDataRetention } from "@/hooks/domains/system/use-archived-da
 import { useArchivedDataRetentionDraft } from "@/hooks/domains/system/use-archived-data-retention-draft";
 import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
 import { ApiError } from "@/lib/api/client";
-import {
-  ARCHIVED_DATA_TARGETS,
-  type ArchivedDataPolicy,
-} from "@/lib/types/archived-data-retention";
+import { ARCHIVED_DATA_TARGETS } from "@/lib/types/archived-data-retention";
 import {
   ArchivedDataBackupReview,
   ArchivedDataRetentionFields,
@@ -46,12 +43,6 @@ function act(action: Promise<unknown>) {
   void action.catch(() => undefined);
 }
 
-function allTargetsOff(policy: ArchivedDataPolicy): ArchivedDataPolicy {
-  const next = { ...policy };
-  for (const name of ARCHIVED_DATA_TARGETS) next[name] = { ...policy[name], enabled: false };
-  return next;
-}
-
 // Preparation explains why enabled targets are not running yet: a backup is
 // being prepared, it failed, or it was cancelled.
 function Preparation({ remote, model }: { remote: Remote; model: Model }) {
@@ -64,18 +55,27 @@ function Preparation({ remote, model }: { remote: Remote; model: Model }) {
   let message = "system:archivedData.notArmed";
   if (state === "pending" || state === "running") message = "system:archivedData.preparing";
   if (state === "failed") message = "system:archivedData.preparationFailed";
+  const preparing = state === "pending" || state === "running";
   return (
     <div className="space-y-2 border-t pt-3" data-testid="archived-data-preparation">
       <p className="text-sm">{t(message)}</p>
-      <Button
-        variant="outline"
-        className={actionClass}
-        disabled={!model.canEdit || remote.pending}
-        data-testid="archived-data-cancel-preparation"
-        onClick={() => act(model.savePolicy(allTargetsOff(status.policy), { resetDraft: true }))}
-      >
-        {t("system:archivedData.cancelPreparation")}
-      </Button>
+      {preparing && (
+        <Button
+          variant="outline"
+          className={actionClass}
+          disabled={!model.canEdit || remote.pending}
+          data-testid="archived-data-cancel-preparation"
+          onClick={() =>
+            act(
+              remote
+                .cancelPreparation(status.policy.revision)
+                .then((next) => model.resetDraft(next.policy)),
+            )
+          }
+        >
+          {t("system:archivedData.cancelPreparation")}
+        </Button>
+      )}
     </div>
   );
 }

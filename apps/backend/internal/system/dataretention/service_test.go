@@ -85,7 +85,7 @@ func runTicks(t *testing.T, s *Service, done func(Status) bool) Status {
 
 func lastRunEnded(s Status) bool { return s.LastRun != nil && s.LastRun.State != stateRunning }
 
-const evidence = `"archive_source_manifest":[{"manifest":1}],"workspace_id":"ws-1","worktrees":[{"id":"w1"}]`
+const evidence = `"archive_source_manifest":[{"task_id":"task-a","cleanup_job_id":"job-a","worktree_id":"w1","repository_id":"repo-1"}],"workspace_id":"ws-1","worktrees":[{"id":"w1","task_id":"task-a","repository_id":"repo-1"}]`
 
 func TestDefaultPolicyIsDisabled(t *testing.T) {
 	s, _ := testService(t, Options{})
@@ -187,13 +187,35 @@ func TestStalePreparationTickDoesNotStartNewerRevision(t *testing.T) {
 	require.NoError(t, err)
 
 	// This call represents the old tick after the newer pending revision commits.
-	err = s.stepPreparation(ctx, observed.Policy.Revision)
+	err = s.stepPreparation(ctx, ctx, observed.Policy.Revision)
 	require.NoError(t, err)
 	current, err := s.Get(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, current.Policy.Revision)
 	require.Equal(t, statePending, current.Preparation.State)
 	require.Nil(t, current.LastRun)
+}
+
+func TestSuccessfulBackupPersistsWhenWorkerStops(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	s, _ := testService(t, Options{CreateBackup: func(context.Context) (string, error) {
+		stop()
+		return "backup-receipt", nil
+	}})
+	_, err := s.Save(context.Background(), enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+
+	_, err = s.tick(ctx)
+
+	require.NoError(t, err)
+	status, err := s.Get(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, stateReady, status.Preparation.State)
+	require.True(t, status.Active)
+	stored, err := readRecord(context.Background(), s.pool.Reader())
+	require.NoError(t, err)
+	require.Equal(t, "backup-receipt", stored.Receipt)
 }
 
 func TestRunAndCancelOperationLifecycle(t *testing.T) {
@@ -260,9 +282,9 @@ func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(snapshotOf(t, d, "job-a")), &fields))
-	require.Equal(t, `[{"manifest":1}]`, string(fields["archive_source_manifest"]))
+	require.Equal(t, `[{"task_id":"task-a","cleanup_job_id":"job-a","worktree_id":"w1","repository_id":"repo-1"}]`, string(fields["archive_source_manifest"]))
 	require.Equal(t, `"ws-1"`, string(fields["workspace_id"]))
-	require.Equal(t, `[{"id":"w1"}]`, string(fields["worktrees"]))
+	require.Equal(t, `[{"id":"w1","task_id":"task-a","repository_id":"repo-1"}]`, string(fields["worktrees"]))
 	require.NotContains(t, fields, "progress")
 	var marker struct {
 		RemovedFields []string `json:"removed_fields"`
@@ -400,6 +422,15 @@ func TestBackupReceiptIsVerifiedBeforeFirstMutation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, stateFailed, status.LastRun.State)
 	require.Equal(t, "backup_verification_failed", status.LastRun.Error)
+	require.Equal(t, stateFailed, status.Preparation.State)
+	require.Equal(t, "backup_verification_failed", status.Preparation.Error)
+	require.False(t, status.Active)
+	stored, err := readRecord(ctx, s.pool.Reader())
+	require.NoError(t, err)
+	require.Zero(t, stored.ApprovedRevision)
+	require.Empty(t, stored.Receipt)
+	_, err = s.Save(ctx, enabledSnapshots(7, status.Policy.Revision, ""))
+	require.EqualError(t, err, "backup_choice_required")
 }
 
 func TestBackupReceiptUsesCurrentBatchEligibility(t *testing.T) {
@@ -453,6 +484,45 @@ func TestCancelDuringPendingBackupClearsPreparation(t *testing.T) {
 	require.False(t, status.Active)
 	_, err = s.Analyze(ctx, DefaultPolicy())
 	require.NoError(t, err, "a cancelled backup frees the operation slot")
+}
+
+func TestCancelPreparationPreservesSavedPolicy(t *testing.T) {
+	s, _ := testService(t, Options{})
+	ctx := context.Background()
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+
+	status, err := s.CancelPreparation(ctx, 1)
+
+	require.NoError(t, err)
+	require.True(t, status.Policy.CleanupSnapshots.Enabled)
+	require.Equal(t, stateNone, status.Preparation.State)
+	require.False(t, status.Active)
+	_, err = s.Run(ctx, status.Policy.Revision)
+	require.EqualError(t, err, "preparation_required")
+}
+
+func TestCancelRunningPreparationPreservesSavedPolicy(t *testing.T) {
+	s, _ := testService(t, Options{})
+	ctx := context.Background()
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		r.Preparation.State = stateRunning
+		return s.startOperation(ctx, tx, r, choiceBackup, r.Policy, r.Policy.enabledTargets(), s.opts.Now())
+	})
+	require.NoError(t, err)
+	before, err := s.Get(ctx)
+	require.NoError(t, err)
+
+	status, err := s.CancelPreparation(ctx, before.Policy.Revision)
+
+	require.NoError(t, err)
+	require.True(t, status.Policy.CleanupSnapshots.Enabled)
+	require.Equal(t, stateNone, status.Preparation.State)
+	require.Equal(t, before.Operation.ID, status.Operation.ID)
+	require.Equal(t, stateCancelled, status.Operation.State)
+	require.False(t, status.Active)
 }
 
 func TestAnalyzeRefusedWhilePreparationPending(t *testing.T) {
@@ -520,6 +590,54 @@ func TestFailActiveLogsTerminalWriteErrors(t *testing.T) {
 	status, err := s.Get(ctx)
 	require.NoError(t, err)
 	require.Equal(t, stateRunning, status.Operation.State)
+}
+
+func TestTickLogsStateReadErrorsWithoutAnOperationIdentity(t *testing.T) {
+	var logMessage string
+	var logged error
+	s, d := testService(t, Options{Log: func(_ context.Context, message string, err error) {
+		logMessage, logged = message, err
+	}})
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, `not-json`)
+	require.NoError(t, err)
+
+	_, err = s.tick(context.Background())
+
+	require.Error(t, err)
+	require.Equal(t, "archived data retention state could not be read", logMessage)
+	require.Error(t, logged)
+}
+
+func TestLoopLogsStartupReconciliationFailures(t *testing.T) {
+	messages := make(chan string, 1)
+	s, d := testService(t, Options{Log: func(_ context.Context, message string, _ error) {
+		messages <- message
+	}})
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, `not-json`)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.wg.Add(1)
+	go func() {
+		s.loop(ctx)
+		close(done)
+	}()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Error("scheduler loop did not stop")
+		}
+	}()
+	s.notify()
+
+	select {
+	case message := <-messages:
+		require.Equal(t, "archived data retention startup reconciliation failed", message)
+	case <-time.After(3 * time.Second):
+		t.Fatal("startup reconciliation error was not logged")
+	}
 }
 
 func TestNotifyChangedUsesContextThatSurvivesWorkerCancellation(t *testing.T) {

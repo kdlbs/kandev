@@ -76,6 +76,20 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log *logg
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
 		respond(c, log, http.StatusOK, status, err)
 	})
+	admin.POST(base+"/cancel-preparation", func(c *gin.Context) {
+		var req struct {
+			Revision *int64 `json:"revision"`
+		}
+		if !decodeBody(c, &req) {
+			return
+		}
+		if req.Revision == nil || *req.Revision < 0 {
+			badRequest(c)
+			return
+		}
+		status, err := service.CancelPreparation(c.Request.Context(), *req.Revision)
+		respond(c, log, http.StatusOK, status, err)
+	})
 }
 
 // policyRequest requires every target to be present, so a client that does not

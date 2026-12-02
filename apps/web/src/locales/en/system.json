@@ -896,7 +896,7 @@
   "archivedData.pending": "Waiting for the operation to start.",
   "archivedData.preparing": "Preparing cleanup. Cleanup is not enabled yet.",
   "archivedData.preparationFailed": "Preparation failed. Cleanup remains blocked. Retry or cancel preparation.",
-  "archivedData.cancelPreparation": "Cancel preparation and disable cleanup",
+  "archivedData.cancelPreparation": "Cancel preparation",
   "archivedData.run": "Run cleanup now",
   "archivedData.cancel": "Cancel operation",
   "archivedData.refresh": "Refresh status",

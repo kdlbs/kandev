@@ -626,8 +626,9 @@ run history retention. It has one switch per target, and every target is off by 
   job of its task still protects workspace files.
 - **Finished or archived conversations** (14 days by default): tool progress detail is
   removed from message metadata of tasks that are archived, or finished and inactive.
-  Messages, their content, ordering, and timestamps stay, and the conversation shows
-  when details were removed.
+  Incremental shell-output chunks for reduced messages are also removed. Messages,
+  their content, ordering, and timestamps stay, and the conversation shows when
+  details were removed.
 
 1. Set the window of each target in whole days (1 to 3650).
 2. Select **Analyze savings** to estimate every target, enabled or not. Analysis
@@ -640,8 +641,8 @@ run history retention. It has one switch per target, and every target is off by 
    needs a new choice.
 5. Select **Save changes**. A selected backup must finish verification before cleanup
    starts. If preparation fails or is interrupted, enabled targets stay saved but
-   inactive. Select **Cancel preparation** to turn all targets off. To retry, save an
-   enabled policy with a backup choice.
+   inactive. Select **Cancel preparation** to keep the saved target switches and
+   leave the policy unarmed. To retry, save an enabled policy with a backup choice.
 
 The first cleanup starts after preparation. Later checks run every 24 hours while the
 backend is running and cover only the enabled targets. **Run cleanup now** uses the

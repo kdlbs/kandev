@@ -57,9 +57,10 @@ this as `active`.
 `validatePolicyUpdate` requires a backup choice when the draft enables any target
 and either the stored policy is not armed, or `widens(stored, draft)` is true (a
 target newly enabled or an enabled target's cutoff moved later). This is the
-tool payload rule applied per target. Because "not armed" always requires a
-choice, a failed or cancelled preparation cannot be re-armed by saving the same
-draft again.
+tool payload rule applied per target. A failed or cancelled preparation leaves
+the saved switches unchanged and the policy unarmed. Saving the same draft
+without a new choice cannot arm it; saving it with a new backup or skip choice
+can retry preparation.
 
 ## Operations
 
@@ -139,6 +140,11 @@ Routes under `/api/v1/system/database/archived-data-retention`:
 | POST | `/analyze` | administrator |
 | POST | `/run` | administrator |
 | POST | `/cancel` | administrator |
+| POST | `/cancel-preparation` | administrator |
+
+`/cancel-preparation` requires the current policy revision. It cancels a pending
+or running backup preparation, keeps the saved target switches, and leaves the
+policy unarmed.
 
 Bodies are decoded strictly (unknown fields rejected, one JSON value, 1 MiB).
 Errors map to `invalid_age`, `invalid_backup_choice`, `backup_choice_required`

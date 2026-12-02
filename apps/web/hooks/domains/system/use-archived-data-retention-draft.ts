@@ -118,6 +118,11 @@ export function useArchivedDataRetentionDraft(
     setChoice("");
     return next;
   };
+  const resetDraft = (policy: ArchivedDataPolicy) => {
+    baseline.current = policy;
+    setDraft(policy);
+    setChoice("");
+  };
   useSettingsSaveContributor({
     id: "system:archived-data-retention",
     order: 27,
@@ -155,5 +160,6 @@ export function useArchivedDataRetentionDraft(
     canEdit,
     invalidReason,
     savePolicy,
+    resetDraft,
   };
 }

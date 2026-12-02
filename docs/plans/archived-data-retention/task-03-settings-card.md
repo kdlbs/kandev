@@ -34,11 +34,13 @@ compaction.
   `use-tool-payload-retention.ts` (now a wrapper), `use-archived-data-retention*.ts`,
   and `backup-preparation-correlation.ts` (accepts any retention status).
 - Types, API client, settings discovery entry, locale entries in every catalog.
+- The revision-fenced endpoint that cancels backup preparation while preserving
+  saved target switches.
 - `docs/public/operations.md` History retention section.
 
 ## Out of scope
 
-Backend changes.
+Retention scanning, reduction, and storage behavior.
 
 ## Verification
 

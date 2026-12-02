@@ -8,6 +8,7 @@ import {
   type ArchivedDataTargetResult,
 } from "@/lib/types/archived-data-retention";
 import { formatBytes } from "@/lib/utils/format-bytes";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import { RetentionSkippedItems, retentionDate, skippedTotal } from "./retention-shared";
 import { archivedTargetCopy } from "./archived-data-retention-fields";
 
@@ -15,6 +16,67 @@ const dayMilliseconds = 24 * 60 * 60 * 1000;
 
 // Every target is reported on its own, so one target's effect is never read as
 // another's. An analysis reduces nothing: its bytes are an estimate.
+function IncludedTargetResult({
+  name,
+  operation,
+  result,
+  estimate,
+}: {
+  name: ArchivedDataTargetName;
+  operation: ArchivedDataOperation;
+  result: ArchivedDataTargetResult;
+  estimate: boolean;
+}) {
+  const { t } = useTranslation();
+  const skipped = skippedTotal(result.skipped);
+  const complete = result.complete ?? operation.state === "succeeded";
+  const summary = estimate
+    ? t("system:archivedData.targetEstimated", {
+        count: result.eligible,
+        size: formatBytes(result.bytes),
+      })
+    : t("system:archivedData.targetRemoved", {
+        count: result.reduced,
+        size: formatBytes(result.bytes),
+      });
+  return (
+    <div className="space-y-0.5">
+      {!complete && <p className="text-sm">{t("system:archivedData.targetIncomplete")}</p>}
+      {result.rows === 0 && complete ? (
+        <p className="text-sm">{t("system:archivedData.targetEmpty")}</p>
+      ) : (
+        <p className="text-sm">{summary}</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {t("system:archivedData.targetScanned", {
+          rows: result.rows,
+          eligible: result.eligible,
+          before: formatBytes(result.total_bytes),
+        })}{" "}
+        {t("system:archivedData.targetCutoff", {
+          cutoff: retentionDate(operation.cutoffs?.[name]),
+        })}
+      </p>
+      {result.oversized > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t("system:archivedData.targetOversized", { count: result.oversized })}
+        </p>
+      )}
+      {skipped > 0 && (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {t("system:archivedData.skipped", { count: skipped })}
+          </p>
+          <RetentionSkippedItems
+            skipped={result.skipped}
+            labelKey="system:archivedData.skipReason"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 function TargetResult({
   name,
   operation,
@@ -23,61 +85,20 @@ function TargetResult({
   operation: ArchivedDataOperation;
 }) {
   const { t } = useTranslation();
-  const result: ArchivedDataTargetResult | undefined = operation.results?.[name];
+  const result = operation.results?.[name];
   const included = operation.targets?.includes(name);
-  const estimate = operation.kind === "analysis";
-  const skipped = skippedTotal(result?.skipped);
-  const complete = result?.complete ?? operation.state === "succeeded";
   return (
     <div className="space-y-0.5" data-testid={`archived-data-result-${name}`}>
       <p className="text-sm font-medium">{t(archivedTargetCopy[name].label)}</p>
       {!included || !result ? (
         <p className="text-xs text-muted-foreground">{t("system:archivedData.targetOff")}</p>
       ) : (
-        <>
-          {!complete && <p className="text-sm">{t("system:archivedData.targetIncomplete")}</p>}
-          {result.rows === 0 && complete ? (
-            <p className="text-sm">{t("system:archivedData.targetEmpty")}</p>
-          ) : (
-            <p className="text-sm">
-              {estimate
-                ? t("system:archivedData.targetEstimated", {
-                    count: result.eligible,
-                    size: formatBytes(result.bytes),
-                  })
-                : t("system:archivedData.targetRemoved", {
-                    count: result.reduced,
-                    size: formatBytes(result.bytes),
-                  })}
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {t("system:archivedData.targetScanned", {
-              rows: result.rows,
-              eligible: result.eligible,
-              before: formatBytes(result.total_bytes),
-            })}{" "}
-            {t("system:archivedData.targetCutoff", {
-              cutoff: retentionDate(operation.cutoffs?.[name]),
-            })}
-          </p>
-          {result.oversized > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("system:archivedData.targetOversized", { count: result.oversized })}
-            </p>
-          )}
-          {skipped > 0 && (
-            <>
-              <p className="text-xs text-muted-foreground">
-                {t("system:archivedData.skipped", { count: skipped })}
-              </p>
-              <RetentionSkippedItems
-                skipped={result.skipped}
-                labelKey="system:archivedData.skipReason"
-              />
-            </>
-          )}
-        </>
+        <IncludedTargetResult
+          name={name}
+          operation={operation}
+          result={result}
+          estimate={operation.kind === "analysis"}
+        />
       )}
     </div>
   );
@@ -128,14 +149,20 @@ function analysisIsStale(
 ) {
   if (!operation) return false;
   if (operation.policy_revision !== status.policy.revision) return true;
-  const finished = operation.finished_at ? Date.parse(operation.finished_at) : NaN;
-  if (Number.isNaN(finished) || Date.now() - finished > dayMilliseconds) return true;
+  const finished = parseTurnTimestamp(operation.finished_at);
+  const nanosecondsPerMillisecond = BigInt(1_000_000);
+  const dayNanoseconds = BigInt(dayMilliseconds) * nanosecondsPerMillisecond;
+  if (
+    finished === null ||
+    BigInt(Date.now()) * nanosecondsPerMillisecond - finished > dayNanoseconds
+  )
+    return true;
   if (!draft) return true;
-  const started = Date.parse(operation.started_at);
+  const started = parseTurnTimestamp(operation.started_at);
   return ARCHIVED_DATA_TARGETS.some((name) => {
-    const cutoff = Date.parse(operation.cutoffs?.[name] ?? "");
-    if (Number.isNaN(cutoff) || Number.isNaN(started)) return true;
-    const days = Math.round((started - cutoff) / dayMilliseconds);
+    const cutoff = parseTurnTimestamp(operation.cutoffs?.[name]);
+    if (cutoff === null || started === null) return true;
+    const days = Math.round(Number(started - cutoff) / Number(dayNanoseconds));
     return days !== draft[name].age.days;
   });
 }

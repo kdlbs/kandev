@@ -896,7 +896,7 @@
   "archivedData.pending": "작업이 시작되기를 기다리는 중입니다.",
   "archivedData.preparing": "정리를 준비하는 중입니다. 아직 정리가 활성화되지 않았습니다.",
   "archivedData.preparationFailed": "준비에 실패했습니다. 정리는 계속 차단됩니다. 다시 시도하거나 준비를 취소하세요.",
-  "archivedData.cancelPreparation": "준비를 취소하고 정리 비활성화",
+  "archivedData.cancelPreparation": "준비 취소",
   "archivedData.run": "지금 정리 실행",
   "archivedData.cancel": "작업 취소",
   "archivedData.refresh": "상태 새로 고침",

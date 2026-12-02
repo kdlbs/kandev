@@ -49,6 +49,11 @@ func (s *dataRetentionHandlerFake) Cancel(context.Context, string) (Status, erro
 	return defaultRecord().Status, s.err
 }
 
+func (s *dataRetentionHandlerFake) CancelPreparation(context.Context, int64) (Status, error) {
+	s.calls = append(s.calls, "cancel_preparation")
+	return defaultRecord().Status, s.err
+}
+
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
 	return dataRetentionRouterWithLogger(service, role, nil)
 }
@@ -104,11 +109,21 @@ func TestHandlerMembersCanOnlyReadStatus(t *testing.T) {
 		{http.MethodPost, "/analyze"},
 		{http.MethodPost, "/run"},
 		{http.MethodPost, "/cancel"},
+		{http.MethodPost, "/cancel-preparation"},
 	} {
 		require.Equal(t, http.StatusForbidden,
 			dataRetentionRequest(router, request.method, request.path, `{}`).Code)
 	}
 	require.Equal(t, []string{"get"}, service.calls)
+}
+
+func TestHandlerCancelsPreparationByPolicyRevision(t *testing.T) {
+	service := &dataRetentionHandlerFake{}
+	router := dataRetentionRouter(service, authn.RoleAdmin)
+	response := dataRetentionRequest(router, http.MethodPost, "/cancel-preparation", `{"revision":3}`)
+
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Equal(t, []string{"cancel_preparation"}, service.calls)
 }
 
 func TestHandlerMapsOperationErrors(t *testing.T) {

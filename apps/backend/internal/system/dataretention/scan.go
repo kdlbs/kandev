@@ -156,14 +156,14 @@ func (s *Service) scanBatch(ctx context.Context, q sqlx.QueryerContext, r *recor
 	}
 	b := &batch{mutate: mutate, started: time.Now()}
 	for r.Progress.Phase != "" && !b.full() {
-		done, err := s.scanTarget(ctx, q, r, b)
+		done, complete, err := s.scanTarget(ctx, q, r, b)
 		if err != nil {
 			return nil, err
 		}
 		if !done {
 			break
 		}
-		r.Operation.result(r.Progress.Phase).Complete = true
+		r.Operation.result(r.Progress.Phase).Complete = complete
 		r.Progress.Phase = nextPhase(r.Operation.Targets, r.Progress.Phase)
 	}
 	if r.Progress.Phase == "" {
@@ -174,14 +174,14 @@ func (s *Service) scanBatch(ctx context.Context, q sqlx.QueryerContext, r *recor
 
 // scanTarget advances the current target and reports whether it reached its
 // upper cursor.
-func (s *Service) scanTarget(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) scanTarget(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (done, complete bool, err error) {
 	switch r.Progress.Phase {
 	case TargetCleanupSnapshots:
 		return s.scanJobBatch(ctx, q, r, b)
 	case TargetMessages:
 		return s.scanMessageBatch(ctx, q, r, b)
 	}
-	return true, nil
+	return true, true, nil
 }
 
 // checkScanSchema ends the pass when the schema changed under it: the captured

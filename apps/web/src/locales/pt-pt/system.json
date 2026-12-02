@@ -896,7 +896,7 @@
   "archivedData.pending": "A aguardar o início da operação.",
   "archivedData.preparing": "A preparar a limpeza. A limpeza ainda não está ativada.",
   "archivedData.preparationFailed": "A preparação falhou. A limpeza continua bloqueada. Tente novamente ou cancele a preparação.",
-  "archivedData.cancelPreparation": "Cancelar a preparação e desativar a limpeza",
+  "archivedData.cancelPreparation": "Cancelar preparação",
   "archivedData.run": "Executar a limpeza agora",
   "archivedData.cancel": "Cancelar a operação",
   "archivedData.refresh": "Atualizar o estado",

@@ -26,3 +26,7 @@ export const cancelArchivedDataRetention = (operation_id: string) =>
   fetchJson<ArchivedDataRetentionStatus>(`${BASE}/cancel`, {
     init: { method: "POST", body: JSON.stringify({ operation_id }) },
   });
+export const cancelArchivedDataRetentionPreparation = (revision: number) =>
+  fetchJson<ArchivedDataRetentionStatus>(`${BASE}/cancel-preparation`, {
+    init: { method: "POST", body: JSON.stringify({ revision }) },
+  });

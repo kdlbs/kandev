@@ -103,31 +103,43 @@ it("mounts the card and distinguishes an empty target from an unfinished scan", 
   expect(unfinished.textContent).not.toContain("Nothing to reduce for this window.");
 });
 
-it("cancels preparation through the draft save lifecycle", async () => {
+it("marks analysis stale when a cutoff timestamp is invalid", async () => {
+  vi.mocked(api.fetchArchivedDataRetention).mockResolvedValue({
+    ...status,
+    last_analysis: {
+      ...status.last_analysis!,
+      started_at: "2026-04-01T00:00:00.000Z",
+      finished_at: new Date().toISOString(),
+      cutoffs: {
+        cleanup_snapshots: "2026-02-30T00:00:00.000Z",
+        message_metadata: "2026-01-31T00:00:00.000Z",
+      },
+    },
+  });
+  renderCard();
+
+  expect(await screen.findByText(/This estimate is stale/)).not.toBeNull();
+});
+
+it("cancels preparation and preserves the saved target switches", async () => {
+  vi.mocked(api.fetchArchivedDataRetention).mockResolvedValue({
+    ...status,
+    preparation: { state: "pending", choice: "backup" },
+  });
   renderCard();
   await screen.findByTestId("archived-data-cancel-preparation");
   const ageInput = screen.getByTestId("archived-data-cleanup_snapshots-age");
   fireEvent.change(ageInput, { target: { value: "31" } });
   await waitFor(() => expect(contributor?.isDirty).toBe(true));
-  vi.mocked(api.saveArchivedDataRetention).mockResolvedValue({
+  vi.mocked(api.cancelArchivedDataRetentionPreparation).mockResolvedValue({
     ...status,
     active: false,
-    policy: {
-      ...status.policy,
-      cleanup_snapshots: { ...status.policy.cleanup_snapshots, enabled: false },
-      revision: 2,
-    },
+    policy: { ...status.policy, revision: 1 },
     preparation: { state: "none", choice: "" },
   });
 
   fireEvent.click(screen.getByTestId("archived-data-cancel-preparation"));
-  await waitFor(() =>
-    expect(api.saveArchivedDataRetention).toHaveBeenCalledWith({
-      ...status.policy,
-      cleanup_snapshots: { ...status.policy.cleanup_snapshots, enabled: false },
-      message_metadata: { ...status.policy.message_metadata, enabled: false },
-    }),
-  );
+  await waitFor(() => expect(api.cancelArchivedDataRetentionPreparation).toHaveBeenCalledWith(1));
   await act(async () => {
     await Promise.resolve();
   });

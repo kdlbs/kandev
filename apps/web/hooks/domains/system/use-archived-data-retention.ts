@@ -16,6 +16,7 @@ const archivedDataApi: RetentionPolicyApi<
   analyze: (policy) => api.analyzeArchivedDataRetention(policy),
   run: (revision) => api.runArchivedDataRetention(revision),
   cancel: (id) => api.cancelArchivedDataRetention(id),
+  cancelPreparation: (revision) => api.cancelArchivedDataRetentionPreparation(revision),
 };
 
 // The archived data retention policy shares the tool payload retention

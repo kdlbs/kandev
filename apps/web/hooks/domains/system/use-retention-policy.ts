@@ -31,6 +31,7 @@ export type RetentionPolicyApi<
   analyze: (draft: A) => Promise<OperationAccepted>;
   run: (revision: number) => Promise<OperationAccepted>;
   cancel: (operationId: string) => Promise<S>;
+  cancelPreparation?: (revision: number) => Promise<S>;
 };
 
 type Lifetime = {
@@ -292,6 +293,73 @@ function useRetentionStatus<S extends RetentionStatus>({
   return { acceptStatus, reload, refresh };
 }
 
+function useRetentionPreparationCancellation<
+  S extends RetentionStatus,
+  U extends { revision: number; backup_choice?: string },
+  A,
+>(
+  {
+    api,
+    backupScope,
+    acceptedOperation,
+    acceptStatus,
+    setAcceptedId,
+  }: {
+    api: RetentionPolicyApi<S, U, A>;
+    backupScope: ReturnType<typeof useBackupListScope>;
+    acceptedOperation: AcceptedOperationRef;
+    acceptStatus: (status: S) => void;
+    setAcceptedId: (value: string | null) => void;
+  },
+  perform: RetentionMutation,
+) {
+  return useCallback(
+    (revision: number) => {
+      if (!api.cancelPreparation) {
+        return Promise.reject(new ApiError("unsupported", 501, { code: "unsupported" }));
+      }
+      const writerScope = backupScope.captureScope();
+      return perform(
+        () => api.cancelPreparation!(revision),
+        (next) => {
+          if (!backupScope.isCurrentScope(writerScope)) return;
+          acceptedOperation.current = null;
+          setAcceptedId(null);
+          acceptStatus(next);
+        },
+      );
+    },
+    [
+      acceptStatus,
+      acceptedOperation,
+      api,
+      backupScope.captureScope,
+      backupScope.isCurrentScope,
+      perform,
+      setAcceptedId,
+    ],
+  );
+}
+
+function useAcceptedOperation(
+  status: RetentionStatus | null,
+  acceptedOperation: AcceptedOperationRef,
+  setAcceptedId: (value: string | null) => void,
+) {
+  return useCallback(
+    (result: { operation_id: string }, kind: AcceptedOperation["kind"]) => {
+      const previous = kind === "analysis" ? status?.last_analysis : status?.last_run;
+      acceptedOperation.current = {
+        id: result.operation_id,
+        kind,
+        previousId: operationID(previous),
+      };
+      setAcceptedId(result.operation_id);
+    },
+    [acceptedOperation, setAcceptedId, status],
+  );
+}
+
 function useRetentionOperations<
   S extends RetentionStatus,
   U extends { revision: number; backup_choice?: string },
@@ -311,18 +379,7 @@ function useRetentionOperations<
   acceptStatus: (status: S, saveCandidateRevision?: number) => void,
   setAcceptedId: (value: string | null) => void,
 ) {
-  const acceptOperation = useCallback(
-    (result: { operation_id: string }, kind: AcceptedOperation["kind"]) => {
-      const previous = kind === "analysis" ? status?.last_analysis : status?.last_run;
-      acceptedOperation.current = {
-        id: result.operation_id,
-        kind,
-        previousId: operationID(previous),
-      };
-      setAcceptedId(result.operation_id);
-    },
-    [acceptedOperation, setAcceptedId, status],
-  );
+  const acceptOperation = useAcceptedOperation(status, acceptedOperation, setAcceptedId);
   const save = useCallback(
     (policy: U, options?: { backupChoiceAttempt?: boolean }) => {
       const writerScope = backupScope.captureScope();
@@ -389,7 +446,11 @@ function useRetentionOperations<
       setAcceptedId,
     ],
   );
-  return { save, analyze, run, cancel };
+  const cancelPreparation = useRetentionPreparationCancellation(
+    { api, backupScope, acceptedOperation, acceptStatus, setAcceptedId },
+    perform,
+  );
+  return { save, analyze, run, cancel, cancelPreparation };
 }
 
 // useRetentionPolicy drives one retention policy's status and operations. The

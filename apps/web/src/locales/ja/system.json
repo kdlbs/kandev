@@ -896,7 +896,7 @@
   "archivedData.pending": "操作の開始を待っています。",
   "archivedData.preparing": "クリーンアップを準備しています。クリーンアップはまだ有効になっていません。",
   "archivedData.preparationFailed": "準備に失敗しました。クリーンアップはブロックされたままです。再試行するか準備をキャンセルしてください。",
-  "archivedData.cancelPreparation": "準備をキャンセルしてクリーンアップを無効にする",
+  "archivedData.cancelPreparation": "準備をキャンセル",
   "archivedData.run": "今すぐクリーンアップを実行",
   "archivedData.cancel": "操作をキャンセル",
   "archivedData.refresh": "状態を更新",

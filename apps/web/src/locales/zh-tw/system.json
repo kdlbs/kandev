@@ -896,7 +896,7 @@
   "archivedData.pending": "等待操作開始。",
   "archivedData.preparing": "正在準備清理。清理尚未啟用。",
   "archivedData.preparationFailed": "準備失敗。清理仍被阻止。請重試或取消準備。",
-  "archivedData.cancelPreparation": "取消準備並停用清理",
+  "archivedData.cancelPreparation": "取消準備",
   "archivedData.run": "立即執行清理",
   "archivedData.cancel": "取消操作",
   "archivedData.refresh": "重新整理狀態",
