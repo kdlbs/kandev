@@ -929,6 +929,15 @@ context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for
 you as before.
 
+A workspace manager can also turn on automatic retry of a failed route and set
+its limit (1 to 3, default 1). When a rate limit, exhausted quota or unavailable
+provider leaves a task route waiting for a recovery action, Kandev presses
+**Retry** for you once the candidate's limit has passed, no sooner than one
+minute later. It stops after the limit until a turn succeeds, or when the same
+candidate fails the same way again. If mid-turn failover is also on, it acts
+first. A manual **Retry** on a route that is waiting with no eligible candidate
+now picks again in candidate order.
+
 #### Release a provider account hold
 
 An account restriction has a different recovery path from a timed backoff.

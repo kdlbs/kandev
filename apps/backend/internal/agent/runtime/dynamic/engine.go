@@ -21,6 +21,7 @@ const (
 	routeStatusActive         = "active"
 	routeStatusActionRequired = "action_required"
 	routeStatusRetrying       = "retrying"
+	routeStatusWaiting        = "waiting"
 )
 
 func WithClock(now func() time.Time) EngineOption {
@@ -205,6 +206,7 @@ func (e *Engine) selectContext(
 			state.ProfileVersion == profile.Version {
 			nextState.PolicyStateJSON = carryUnclassifiedStreak(state.PolicyStateJSON, profile.ID, candidate.ID, profile.Version, candidate.Policies.Unclassified)
 		}
+		nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 		if err := e.claimAndPersist(ctx, expectedGeneration, decision, nextState); err != nil {
 			delete(e.states, sessionID)
 			return RouteDecision{}, err
@@ -217,7 +219,8 @@ func (e *Engine) selectContext(
 		LogicalProfileID: profile.ID,
 		Generation:       generation,
 		ProfileVersion:   profile.Version,
-		Status:           "waiting",
+		Status:           routeStatusWaiting,
+		PolicyStateJSON:  carryFailedRouteRetry(state.PolicyStateJSON, ""),
 		UpdatedAt:        now,
 	}
 	if err := e.persistNoEligible(ctx, expectedGeneration, nextState); err != nil {
@@ -620,6 +623,7 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 		return e.persistUnclassifiedManual(ctx, state, state.PolicyStateJSON, policyState, failure, "unclassified_candidates_exhausted")
 	}
 	decision, nextState := unclassifiedSuccessorRoute(state, profile, successor, expectedGeneration, failure, e.now())
+	nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 	if persistedDecision, err := e.recordUnclassifiedSuccessor(
 		ctx, expectedGeneration, decision, nextState, evidence, &policyState, state, failure,
 	); err != nil {
