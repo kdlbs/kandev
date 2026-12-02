@@ -5,6 +5,7 @@ requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004
 system_design:
   - ../../specs/system-page/system-design/archived-data-retention.md
 legacy_specs: []
@@ -49,6 +50,7 @@ and results.
 
 - [x] [Task 01: Shared policy and cleanup-snapshot target](task-01-shared-policy-and-cleanup-snapshots.md)
 - [x] [Task 02: Finished-task message metadata target](task-02-message-metadata-target.md)
+- [x] [Task 03: Settings card](task-03-settings-card.md)
 
 ## Changed-path coverage
 
@@ -64,3 +66,7 @@ message-target additions to the shared policy and lifecycle files.
 Task 02 owns `apps/backend/internal/system/dataretention/scan_messages*.go`,
 `apps/backend/internal/task/repository/sqlite/archived_message_retention_scan*.go`,
 and the message target entries in the policy, handler, wiring, and specs.
+
+Task 03 owns the web card, hooks, types, API client, locale entries, the shared
+retention lifecycle hook, and the History retention section of
+`docs/public/operations.md`.

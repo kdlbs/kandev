@@ -5,6 +5,7 @@ requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004
 ---
 
 # Archived Data Retention System Design
@@ -166,3 +167,23 @@ wired to the same `ToolPayloadChanged` notification as tool payload retention.
 
 Steps that skip a task or open a session charge no row, so the message loop is
 also bounded by 100 steps and the batch time budget.
+
+## Settings card
+
+`ArchivedDataRetentionCard` sits in Data & Logs > Database after the history
+compaction card (discovery target `setting-system-archived-data-retention`).
+
+The status and mutation lifecycle lives in `hooks/domains/system/use-retention-policy.ts`
+and is shared with history compaction: `useToolPayloadRetention` and
+`useArchivedDataRetention` each pass a stable endpoint object to
+`useRetentionPolicy`. Backup correlation (`observeBackupPreparation`) reads only
+the preparation and revision, so both policies refresh the backup list once a
+prepared backup settles. Skip-reason rendering and dates come from
+`retention-shared.tsx`.
+
+`useArchivedDataRetentionDraft` holds a draft of every target.
+`needsArchivedBackupReview` mirrors the server review rule using the status
+`active` flag. A draft whose targets are enabled but not armed can be saved
+unchanged with a new choice. Results render one block per target in
+`ARCHIVED_DATA_TARGETS` order; a target absent from `operation.targets` is shown
+as not part of that run.
