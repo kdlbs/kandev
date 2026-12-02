@@ -149,12 +149,12 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 	if authSecretsJSON == "" {
 		return nil
 	}
-	var authSecrets map[string]string
+	var authSecrets map[string]*string
 	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
 		return fmt.Errorf("%w: selected authentication bindings are invalid", ErrSelectedAuthUnavailable)
 	}
 	for methodID, secretID := range authSecrets {
-		if secretID == "" {
+		if secretID == nil || *secretID == "" {
 			continue
 		}
 		method, ok := catalog.FindMethod(methodID)
@@ -164,7 +164,7 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 		if req.Env[method.EnvVar] != "" {
 			continue
 		}
-		value, err := revealSelectedAuthSecret(ctx, r.secretStore, secretID, req.WorkspaceID)
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID)
 		if err != nil {
 			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
 		}

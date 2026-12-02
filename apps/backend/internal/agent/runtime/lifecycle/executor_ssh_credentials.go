@@ -177,12 +177,12 @@ func (r *SSHExecutor) resolveAuthSecrets(
 	if authSecretsJSON == "" {
 		return nil
 	}
-	var authSecrets map[string]string
+	var authSecrets map[string]*string
 	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
 		return fmt.Errorf("parse remote_auth_secrets: %w", err)
 	}
 	for methodID, secretID := range authSecrets {
-		if secretID == "" {
+		if secretID == nil || *secretID == "" {
 			continue
 		}
 		method, ok := catalog.FindMethod(methodID)
@@ -192,7 +192,7 @@ func (r *SSHExecutor) resolveAuthSecrets(
 		if req.Env[method.EnvVar] != "" {
 			continue
 		}
-		value, err := revealSelectedAuthSecret(ctx, r.secretStore, secretID, req.WorkspaceID)
+		value, err := revealSelectedAuthSecret(ctx, r.secretStore, *secretID, req.WorkspaceID)
 		if err != nil {
 			if methodID == gitHubCLIEnvMethodID {
 				return fmt.Errorf("resolve selected GitHub CLI secret: %w", err)

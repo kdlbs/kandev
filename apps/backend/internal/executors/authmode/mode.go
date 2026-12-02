@@ -172,7 +172,7 @@ func parseAuthSecrets(raw string) (bool, error) {
 	if len(raw) > maxSelectionBytes {
 		return false, fmt.Errorf("%w: remote_auth_secrets is too large", ErrInvalidMode)
 	}
-	var values map[string]string
+	var values map[string]*string
 	if err := json.Unmarshal([]byte(raw), &values); err != nil {
 		return false, fmt.Errorf("%w: remote_auth_secrets is malformed", ErrInvalidMode)
 	}
@@ -180,10 +180,13 @@ func parseAuthSecrets(raw string) (bool, error) {
 		return false, fmt.Errorf("%w: remote_auth_secrets has too many entries", ErrInvalidMode)
 	}
 	for key, value := range values {
-		if len(key) > maxSelectionValueLength || len(value) > maxSelectionValueLength {
+		if value == nil {
+			continue
+		}
+		if len(key) > maxSelectionValueLength || len(*value) > maxSelectionValueLength {
 			return false, fmt.Errorf("%w: remote_auth_secrets entry is too large", ErrInvalidMode)
 		}
-		if strings.HasPrefix(strings.TrimSpace(key), "agent:") && strings.TrimSpace(value) != "" {
+		if strings.HasPrefix(strings.TrimSpace(key), "agent:") && strings.TrimSpace(*value) != "" {
 			return true, nil
 		}
 	}

@@ -365,10 +365,10 @@ func (r *DockerExecutor) buildCreatedInstance(req *ExecutorCreateRequest, result
 	}
 }
 
-// deliverExecutorModeBundles keeps explicitly selected non-auth portable
-// bundles in executor mode without restoring the managed auth session mount.
 const defaultAgentHomePath = "/root"
 
+// deliverExecutorModeBundles keeps explicitly selected non-auth portable
+// bundles in executor mode without restoring the managed auth session mount.
 func (r *DockerExecutor) deliverExecutorModeBundles(
 	ctx context.Context,
 	dockerClient *docker.Client,

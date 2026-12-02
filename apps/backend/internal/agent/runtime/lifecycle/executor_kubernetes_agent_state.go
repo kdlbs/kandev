@@ -106,11 +106,11 @@ func kubernetesAgentStateEnvOverridden(
 	return configured
 }
 
+const metadataKubernetesAgentAuthMode = "kubernetes_agent_auth_mode"
+
 // kubernetesResolveSessionAgentState pins the first launch's state location.
 // Credential or runtime changes must fail explicitly instead of silently
 // moving a session into a different CLI home and stranding native state.
-const metadataKubernetesAgentAuthMode = "kubernetes_agent_auth_mode"
-
 func kubernetesResolveSessionAgentState(
 	req *ExecutorCreateRequest,
 ) (kubernetesAgentStatePlan, bool, error) {

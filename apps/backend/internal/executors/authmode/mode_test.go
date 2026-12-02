@@ -141,6 +141,14 @@ func TestResolveExecutorProfileAuthMode(t *testing.T) {
 			want: Executor,
 		},
 		{
+			name: "null secret binding stays absent on ssh",
+			input: Input{
+				ExecutorType: string(models.ExecutorTypeSSH),
+				Config:       map[string]string{"remote_auth_secrets": `{"agent:claude-code:env:ANTHROPIC_API_KEY":null}`},
+			},
+			want: Executor,
+		},
+		{
 			name: "malformed credential files fail before the ssh default",
 			input: Input{
 				ExecutorType: string(models.ExecutorTypeSSH),
