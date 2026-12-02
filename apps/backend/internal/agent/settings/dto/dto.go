@@ -77,6 +77,17 @@ type AgentProfileDTO struct {
 type DynamicAgentProfileDTO struct {
 	Version    int64                      `json:"version"`
 	Candidates []DynamicAgentCandidateDTO `json:"candidates"`
+	// MidTurnFailoverEnabled is the profile's opt-in automatic Try next after a
+	// mid-turn provider-capacity failure. Responses always carry it; an update
+	// that omits it keeps the stored value, and a create that omits it is off.
+	MidTurnFailoverEnabled *bool `json:"midturn_failover_enabled,omitempty"`
+	// FailedRouteAutoRetryEnabled and FailedRouteAutoRetryMax are the
+	// profile's opt-in automatic Retry of a route a provider-capacity failure
+	// left in recovery, and its limit (1-3) between successful turns. They
+	// follow the same omit-keeps rule as MidTurnFailoverEnabled; a create that
+	// omits them is off with limit 1.
+	FailedRouteAutoRetryEnabled *bool `json:"failed_route_auto_retry_enabled,omitempty"`
+	FailedRouteAutoRetryMax     *int  `json:"failed_route_auto_retry_max,omitempty"`
 }
 
 // DynamicAgentPolicyDTO is the canonical, versioned policy document persisted

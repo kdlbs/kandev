@@ -56,3 +56,43 @@ func TestResolveRouteActionAutoTryNextIsGenerationFenced(t *testing.T) {
 		t.Fatalf("ResolveRouteAction error = %v, want stale generation", err)
 	}
 }
+
+func TestMidTurnFailoverEnabledReadsTheDrivingProfile(t *testing.T) {
+	resolver, _ := newAutoTryNextResolver(t)
+	ctx := context.Background()
+	if resolver.MidTurnFailoverEnabled(ctx, "dynamic-profile") {
+		t.Fatal("MidTurnFailoverEnabled = true for a profile without the setting, want false")
+	}
+	resolver.dynamic.(*dynamicResolverTestProfiles).dynamic.MidTurnFailoverEnabled = true
+	if !resolver.MidTurnFailoverEnabled(ctx, "dynamic-profile") {
+		t.Fatal("MidTurnFailoverEnabled = false for an opted-in profile, want true")
+	}
+	if resolver.MidTurnFailoverEnabled(ctx, "") {
+		t.Fatal("MidTurnFailoverEnabled = true without a profile, want false")
+	}
+	resolver.SetEnabled(false)
+	if resolver.MidTurnFailoverEnabled(ctx, "dynamic-profile") {
+		t.Fatal("MidTurnFailoverEnabled = true while dynamic routing is off, want false")
+	}
+}
+
+func TestFailedRouteAutoRetryLimitReadsTheDrivingProfile(t *testing.T) {
+	resolver, _ := newAutoTryNextResolver(t)
+	ctx := context.Background()
+	config := resolver.dynamic.(*dynamicResolverTestProfiles).dynamic
+	if got := resolver.FailedRouteAutoRetryLimit(ctx, "dynamic-profile"); got != 0 {
+		t.Fatalf("FailedRouteAutoRetryLimit = %d for a profile without the setting, want 0", got)
+	}
+	config.FailedRouteAutoRetryEnabled, config.FailedRouteAutoRetryMax = true, 3
+	if got := resolver.FailedRouteAutoRetryLimit(ctx, "dynamic-profile"); got != 3 {
+		t.Fatalf("FailedRouteAutoRetryLimit = %d, want 3", got)
+	}
+	config.FailedRouteAutoRetryMax = 9
+	if got := resolver.FailedRouteAutoRetryLimit(ctx, "dynamic-profile"); got != 1 {
+		t.Fatalf("FailedRouteAutoRetryLimit = %d for an out-of-range stored limit, want the default 1", got)
+	}
+	resolver.SetEnabled(false)
+	if got := resolver.FailedRouteAutoRetryLimit(ctx, "dynamic-profile"); got != 0 {
+		t.Fatalf("FailedRouteAutoRetryLimit = %d while dynamic routing is off, want 0", got)
+	}
+}

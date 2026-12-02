@@ -670,5 +670,11 @@
   "antigravityRuntimeCLI": "Antigravity コマンドライン",
   "antigravityRuntimeStandalone": "スタンドアロン ACP サーバー",
   "antigravityStandaloneSignInHint": "Kandev ホスト上でスタンドアロン ACP サーバーにサインインしてください。ログイン情報は Antigravity CLI とは別です。",
-  "signIn": "サインイン"
+  "signIn": "サインイン",
+  "dynamicMidTurnFailoverEnabled": "プロバイダーの上限に達したら次の候補を試す",
+  "dynamicMidTurnFailoverDescription": "すでに出力があったターンがレート制限、クォータ切れ、プロバイダーの過負荷で停止した場合、次の候補に一度だけ切り替え、保存されたタスクのコンテキストから続行します。失敗したリクエストは再送信しません。既定ではオフで、オフの場合、セッションはユーザーの操作を待ちます。",
+  "dynamicFailedRouteAutoRetryEnabled": "失敗したルートを自動で再試行",
+  "dynamicFailedRouteAutoRetryDescription": "レート制限、クォータ切れ、プロバイダーの過負荷でルートがユーザーの操作待ちになった場合、プロバイダーの制限が解除された後（1 分以上経過後）に自動で再試行します。再試行は保存されたタスクのコンテキストから続行し、失敗したリクエストは再送信しません。同じプロバイダーが同じ理由で再び失敗した場合や回数の上限に達した場合、セッションはユーザーの操作を待ちます。オフの場合、セッションはユーザーの操作を待ちます。",
+  "dynamicFailedRouteAutoRetryMax": "ターンが成功するまでの自動再試行回数",
+  "dynamicFailedRouteAutoRetryMaxRange": "1 から 3 までの整数を入力してください。"
 }

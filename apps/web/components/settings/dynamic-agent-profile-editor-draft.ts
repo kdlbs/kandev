@@ -14,6 +14,12 @@ import {
   reconcileAgentProfileSnapshot,
   sameEditableProfile,
 } from "@/components/settings/agent-profile-reconciliation";
+import {
+  applyRoutingSettingsPatch,
+  routingSettingsDocument,
+  routingSettingsFromProfile,
+  type DynamicRoutingSettingsDraft,
+} from "@/components/settings/dynamic-agent-profile-routing-settings";
 
 type DynamicAgentProfileEditorDraftProps = {
   profile: AgentProfile;
@@ -24,12 +30,14 @@ export type DynamicAgentProfileEditorDraft = {
   name: string;
   candidates: DynamicAgentCandidate[];
   profileEnabled: boolean;
+  routingSettings: DynamicRoutingSettingsDraft;
   dynamicVersion: number;
   currentProfile: AgentProfile;
   savedProfile: AgentProfile;
   hasExternalConflict: boolean;
   updateName: (name: string) => void;
   updateProfileEnabled: (enabled: boolean) => void;
+  updateRoutingSettings: (patch: Partial<DynamicRoutingSettingsDraft>) => void;
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
@@ -62,8 +70,9 @@ export function dynamicDraftRevision(
   name: string,
   candidates: DynamicAgentCandidate[],
   enabled: boolean,
+  routingSettings?: DynamicRoutingSettingsDraft,
 ): string {
-  return JSON.stringify({ name, candidates, enabled });
+  return JSON.stringify({ name, candidates, enabled, routingSettings });
 }
 
 // eslint-disable-next-line max-lines-per-function -- coordinates one draft and its candidate mutations.
@@ -76,6 +85,7 @@ export function useDynamicAgentProfileEditorDraft({
     profile.dynamic?.candidates ?? [],
   );
   const [profileEnabled, setProfileEnabled] = useState(profile.enabled !== false);
+  const [routingSettings, setRoutingSettings] = useState(() => routingSettingsFromProfile(profile));
   const [dynamicVersion, setDynamicVersion] = useState(profile.dynamic?.version ?? 1);
   const [savedProfile, setSavedProfile] = useState(profile);
   const [hasExternalConflict, setHasExternalConflict] = useState(false);
@@ -88,7 +98,7 @@ export function useDynamicAgentProfileEditorDraft({
     ...profile,
     name,
     enabled: profileEnabled,
-    dynamic: { version: dynamicVersion, candidates },
+    dynamic: { version: dynamicVersion, candidates, ...routingSettingsDocument(routingSettings) },
   };
   savedProfileRef.current = savedProfile;
   currentProfileRef.current = currentProfile;
@@ -97,11 +107,16 @@ export function useDynamicAgentProfileEditorDraft({
     nextName: string,
     nextCandidates: DynamicAgentCandidate[],
     nextEnabled = profileEnabled,
+    nextRoutingSettings = routingSettings,
   ) => {
     onDraftChange?.({
       name: nextName,
       enabled: nextEnabled,
-      dynamic: { version: dynamicVersion, candidates: nextCandidates },
+      dynamic: {
+        version: dynamicVersion,
+        candidates: nextCandidates,
+        ...routingSettingsDocument(nextRoutingSettings),
+      },
     });
   };
 
@@ -113,6 +128,16 @@ export function useDynamicAgentProfileEditorDraft({
   const updateProfileEnabled = (enabled: boolean) => {
     setProfileEnabled(enabled);
     notifyDraft(name, candidates, enabled);
+  };
+
+  const updateRoutingSettings = (patch: Partial<DynamicRoutingSettingsDraft>) => {
+    const next = applyRoutingSettingsPatch(
+      routingSettings,
+      patch,
+      routingSettingsFromProfile(savedProfileRef.current),
+    );
+    setRoutingSettings(next);
+    notifyDraft(name, candidates, profileEnabled, next);
   };
 
   const addCandidate = (executionProfileId: string) => {
@@ -190,6 +215,7 @@ export function useDynamicAgentProfileEditorDraft({
     setName(nextProfile.name);
     setProfileEnabled(nextProfile.enabled !== false);
     setCandidates(nextProfile.dynamic?.candidates ?? []);
+    setRoutingSettings(routingSettingsFromProfile(nextProfile));
     setDynamicVersion(nextProfile.dynamic?.version ?? 1);
     setHasExternalConflict(false);
     submittedProfileRef.current = null;
@@ -199,6 +225,7 @@ export function useDynamicAgentProfileEditorDraft({
     setName(nextProfile.name);
     setProfileEnabled(nextProfile.enabled !== false);
     setCandidates(nextProfile.dynamic?.candidates ?? []);
+    setRoutingSettings(routingSettingsFromProfile(nextProfile));
     setDynamicVersion(nextProfile.dynamic?.version ?? 1);
   }, []);
 
@@ -250,12 +277,14 @@ export function useDynamicAgentProfileEditorDraft({
     name,
     candidates,
     profileEnabled,
+    routingSettings,
     dynamicVersion,
     currentProfile,
     savedProfile,
     hasExternalConflict,
     updateName,
     updateProfileEnabled,
+    updateRoutingSettings,
     addCandidate,
     moveCandidate,
     removeCandidate,

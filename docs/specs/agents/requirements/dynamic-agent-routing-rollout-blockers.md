@@ -39,9 +39,10 @@ repair.
 - A provider replacement is allowed only when the failed attempt has explicit
   pre-result evidence. Any assistant output, thinking output, tool call, tool
   effect, missing evidence, or evidence-read failure fails closed. This default
-  is unchanged for every workspace that has not opted in.
-- The only exception is the per-workspace mid-turn provider failover setting,
-  which is off by default. When a workspace enables it, a current task attempt
+  is unchanged for every dynamic profile that has not opted in.
+- The only exception is the per-profile mid-turn provider failover setting,
+  which is off by default. When the dynamic profile that drives the route
+  enables it, a current task attempt
   with known output or effects that fails with a classified provider-capacity
   code (`rate_limited`, `quota_limited`, `provider_unavailable`,
   `provider_overloaded`, or `model_capacity`, with fallback allowed) performs
@@ -49,17 +50,17 @@ repair.
   the bounded continuation package, never the failed prompt or replayed tools.
   Missing or stale evidence, every other code, and a repeated same-code failure
   on a candidate already tried in that chain still fail closed into manual
-  recovery. See `AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.1`.
-- A second, independent per-workspace setting, also off by default, retries a
+  recovery. See `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.1`.
+- A second, independent per-profile setting, also off by default, retries a
   route that such a provider-capacity failure left in `action_required` or in
   `waiting` with no eligible candidate. It submits the same Retry route action
   a person would, no earlier than one minute and no earlier than the earliest
-  candidate circuit expiry, at most the workspace limit (1 to 3) of times
+  candidate circuit expiry, at most the profile limit (1 to 3) of times
   between successful turns, and never after the same candidate fails with the
   same code again. It never replaces a provider after output or effects by
   itself: it only resumes or reselects a route that is already in recovery, and
   the successor receives the bounded continuation package. Every declined case
-  keeps the recovery controls. See `AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.3`.
+  keeps the recovery controls. See `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3`.
 - Before a cross-provider launch, the conductor builds and persists a bounded
   continuation package. The downstream adapter delivers that package in the
   replacement prompt and never reuses the predecessor ACP identity.

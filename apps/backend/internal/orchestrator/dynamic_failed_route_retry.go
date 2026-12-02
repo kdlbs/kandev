@@ -11,7 +11,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// Automatic failed-route retry is the workspace opt-in that replaces the
+// Automatic failed-route retry is the dynamic profile opt-in that replaces the
 // person who would otherwise press Retry on a dynamic task route that a
 // classified provider-capacity failure left in manual recovery:
 //
@@ -19,14 +19,14 @@ import (
 //   - waiting (no_eligible_candidate): every candidate was tried or its
 //     circuit was open.
 //
-// With DynamicFailedRouteAutoRetryEnabled on, such a failure durably
+// With FailedRouteAutoRetryEnabled on, such a failure durably
 // schedules one automatic Retry in the route's policy state, due no earlier
 // than one minute and no earlier than the earliest expiry of the open circuit
 // of a candidate the retry could use. The shared dynamic recovery timer then
 // submits the Retry through the same route-action lock, settled-turn check,
 // and backend route-action transaction as a manual Retry, so the successor
 // receives the same continuation package and the failed prompt and its tools
-// are not replayed. The chain is capped by DynamicFailedRouteAutoRetryMax
+// are not replayed. The chain is capped by FailedRouteAutoRetryMax
 // until a turn completes successfully, and stops when the same candidate fails
 // with the same code again. Every declined or stopped case keeps today's
 // recovery surface. The schedule, the attempt count, and the failures survive
@@ -57,10 +57,14 @@ func failedRouteAutoRetryStatus(status string) bool {
 	return status == dynamicRouteStatusActionRequired || status == dynamicRouteStatusWaiting
 }
 
-// workspaceFailedRouteAutoRetryLimit returns the automatic retry limit of the
-// task's workspace, or zero when the opt-in is off or cannot be read.
-func (s *Service) workspaceFailedRouteAutoRetryLimit(ctx context.Context, taskID string) int {
-	return s.taskWorkspace(ctx, taskID).FailedRouteAutoRetryLimit()
+// profileFailedRouteAutoRetryLimit returns the automatic retry limit of the
+// dynamic profile that drives the session's route, or zero when the opt-in is
+// off or cannot be read.
+func (s *Service) profileFailedRouteAutoRetryLimit(ctx context.Context, session *models.TaskSession) int {
+	if session == nil || session.AgentProfileID == "" || s.profileExecutionResolver == nil {
+		return 0
+	}
+	return s.profileExecutionResolver.FailedRouteAutoRetryLimit(ctx, session.AgentProfileID)
 }
 
 // scheduleFailedRouteAutoRetryAfterFailure runs when a classified failure has
@@ -81,7 +85,7 @@ func (s *Service) scheduleFailedRouteAutoRetryAfterFailure(
 }
 
 // scheduleFailedRouteAutoRetry records and arms one automatic Retry when the
-// session's durable route is in manual recovery and its workspace opted in.
+// session's durable route is in manual recovery and its dynamic profile opted in.
 // It reports whether a new schedule was recorded; a schedule already recorded
 // for the same generation is only re-armed.
 func (s *Service) scheduleFailedRouteAutoRetry(
@@ -96,7 +100,7 @@ func (s *Service) scheduleFailedRouteAutoRetry(
 	if !ok {
 		return false
 	}
-	limit := s.workspaceFailedRouteAutoRetryLimit(ctx, session.TaskID)
+	limit := s.profileFailedRouteAutoRetryLimit(ctx, session)
 	if limit == 0 {
 		return false
 	}
@@ -148,7 +152,7 @@ func (s *Service) armFailedRouteAutoRetry(sessionID string, pending dynamicrunti
 
 // restoreFailedRouteAutoRetries re-arms the automatic retries recorded before
 // a restart. An overdue schedule fires at once; its run re-validates the
-// route, the session, and the workspace setting.
+// route, the session, and the profile setting.
 func (s *Service) restoreFailedRouteAutoRetries(ctx context.Context) {
 	lister, ok := s.repo.(dynamicRecoveryRouteLister)
 	if !ok {
@@ -170,7 +174,7 @@ func (s *Service) restoreFailedRouteAutoRetries(ctx context.Context) {
 // consumed under the route-action lock just before the backend transaction
 // runs, so a timer that fires twice, a replaced timer, or a restart between
 // the two never submits a second Retry. A route that moved, a session that
-// is busy or settled differently, or a workspace that turned the setting off
+// is busy or settled differently, or a profile that turned the setting off
 // leaves the recovery surface as it is.
 func (s *Service) runFailedRouteAutoRetry(ctx context.Context, sessionID string, generation int64) {
 	s.removeDynamicPolicyRecoveryTimer(sessionID, generation)
@@ -178,7 +182,7 @@ func (s *Service) runFailedRouteAutoRetry(ctx context.Context, sessionID string,
 		return
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil || s.workspaceFailedRouteAutoRetryLimit(ctx, session.TaskID) == 0 {
+	if err != nil || session == nil || s.profileFailedRouteAutoRetryLimit(ctx, session) == 0 {
 		return
 	}
 	request := RouteActionRequest{

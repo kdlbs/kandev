@@ -920,19 +920,20 @@ current turn settles, use **Retry current agent** or **Try next agent** in the
 session recovery surface. These actions use the current route generation, so a
 stale browser action does not replace a newer route decision.
 
-A workspace manager can turn on **Try the next candidate after a provider
-limit** in the workspace settings (off by default; shown while dynamic routing
-is enabled). Then a rate limit, exhausted quota or overloaded provider that
+Each dynamic profile has a **Try the next candidate after a provider limit**
+toggle in its profile editor, below the candidate list (off by default; shown
+while dynamic routing is enabled). When it is on for the profile that drives a
+task, a rate limit, exhausted quota or overloaded provider that
 stops a turn which already produced output performs **Try next agent** once for
 you after the turn settles. The next candidate continues from the saved task
 context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for
 you as before.
 
-A workspace manager can also turn on automatic retry of a failed route and set
-its limit (1 to 3, default 1). When a rate limit, exhausted quota or unavailable
-provider leaves a task route waiting for a recovery action, Kandev presses
-**Retry** for you once the candidate's limit has passed, no sooner than one
+The same dynamic profile editor can also turn on **Retry a failed route
+automatically** and set its limit (1 to 3, default 1). When a rate limit,
+exhausted quota or unavailable provider leaves a task route waiting for a
+recovery action, Kandev presses **Retry** for you once the candidate's limit has passed, no sooner than one
 minute later. It stops after the limit until a turn succeeds, or when the same
 candidate fails the same way again. If mid-turn failover is also on, it acts
 first. A manual **Retry** on a route that is waiting with no eligible candidate

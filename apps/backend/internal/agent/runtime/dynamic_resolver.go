@@ -374,6 +374,42 @@ func (r *ProfileExecutionResolver) UnclassifiedPolicyEnabled(
 	return dynamic.CandidateUnclassifiedEnabled(profile, candidateID)
 }
 
+// MidTurnFailoverEnabled reports whether the dynamic profile that drives a
+// route opted into automatic Try next after a mid-turn provider-capacity
+// failure. The setting is read from the profile's source document, so a
+// materialized Office route follows the profile it executes. Disabled
+// routing, a concrete or missing profile, and any load failure report false.
+func (r *ProfileExecutionResolver) MidTurnFailoverEnabled(ctx context.Context, profileID string) bool {
+	if r == nil || profileID == "" || !r.enabled.Load() || r.dynamic == nil {
+		return false
+	}
+	sourceProfileID, err := r.dynamicSourceProfileID(ctx, profileID)
+	if err != nil {
+		return false
+	}
+	config, _, err := r.dynamic.GetDynamicAgentProfile(ctx, sourceProfileID)
+	return err == nil && config != nil && config.MidTurnFailoverEnabled
+}
+
+// FailedRouteAutoRetryLimit returns the automatic failed-route retry limit of
+// the dynamic profile that drives a route, or zero when its opt-in is off. It
+// reads the same source document as MidTurnFailoverEnabled, and every load
+// failure, a concrete or missing profile, or disabled routing reports zero.
+func (r *ProfileExecutionResolver) FailedRouteAutoRetryLimit(ctx context.Context, profileID string) int {
+	if r == nil || profileID == "" || !r.enabled.Load() || r.dynamic == nil {
+		return 0
+	}
+	sourceProfileID, err := r.dynamicSourceProfileID(ctx, profileID)
+	if err != nil {
+		return 0
+	}
+	config, _, err := r.dynamic.GetDynamicAgentProfile(ctx, sourceProfileID)
+	if err != nil {
+		return 0
+	}
+	return config.FailedRouteAutoRetryLimit()
+}
+
 // ClearUnclassifiedStreak removes the session-owned count after a current
 // successful output/effect/turn event has been validated by the orchestrator.
 func (r *ProfileExecutionResolver) ClearUnclassifiedStreak(

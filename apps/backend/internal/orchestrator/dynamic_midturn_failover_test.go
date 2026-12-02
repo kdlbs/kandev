@@ -7,9 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -24,6 +27,66 @@ var midTurnProfile = dynamicruntime.Profile{
 		{ID: "candidate-1", Enabled: true},
 		{ID: "candidate-2", Enabled: true},
 	},
+}
+
+// midTurnProfileStore serves the dynamic profile document that drives the
+// fixture's route, including its mid-turn failover opt-in.
+type midTurnProfileStore struct {
+	settingsstore.Repository
+	settingsstore.DynamicProfileRepository
+	mu      sync.Mutex
+	enabled bool
+	deleted bool
+}
+
+func (s *midTurnProfileStore) setEnabled(enabled bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enabled = enabled
+}
+
+func (s *midTurnProfileStore) setDeleted(deleted bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deleted = deleted
+}
+
+func (s *midTurnProfileStore) GetAgentProfile(_ context.Context, id string) (*settingsmodels.AgentProfile, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	agentID := "midturn-concrete-agent"
+	if id == midTurnProfile.ID {
+		agentID = "midturn-dynamic-agent"
+		if s.deleted {
+			return nil, settingsstore.ErrAgentProfileDeleted
+		}
+	}
+	return &settingsmodels.AgentProfile{ID: id, AgentID: agentID, Enabled: true}, nil
+}
+
+func (s *midTurnProfileStore) GetAgent(_ context.Context, id string) (*settingsmodels.Agent, error) {
+	name := "claude-acp"
+	if id == "midturn-dynamic-agent" {
+		name = agents.DynamicAgentID
+	}
+	return &settingsmodels.Agent{ID: id, Name: name}, nil
+}
+
+func (s *midTurnProfileStore) GetDynamicAgentProfile(
+	_ context.Context,
+	profileID string,
+) (*settingsmodels.DynamicAgentProfile, []settingsmodels.DynamicAgentRoute, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	routes := make([]settingsmodels.DynamicAgentRoute, 0, len(midTurnProfile.Candidates))
+	for position, candidate := range midTurnProfile.Candidates {
+		routes = append(routes, settingsmodels.DynamicAgentRoute{
+			DynamicProfileID: profileID, Position: position, ExecutionProfileID: candidate.ID, Enabled: candidate.Enabled,
+		})
+	}
+	return &settingsmodels.DynamicAgentProfile{
+		ProfileID: profileID, Version: midTurnProfile.Version, MidTurnFailoverEnabled: s.enabled,
+	}, routes, nil
 }
 
 // recordingContinuations keeps every continuation the conductor persisted;
@@ -47,6 +110,7 @@ type midTurnFixture struct {
 	ctx     context.Context
 	repo    *sqliterepo.Repository
 	saved   *recordingContinuations
+	profile *midTurnProfileStore
 	svc     *Service
 	engine  *dynamicruntime.Engine
 	taskID  string
@@ -69,7 +133,7 @@ func newMidTurnFixture(t *testing.T, name string, enabled bool) *midTurnFixture 
 	now := time.Now().UTC()
 	workspaceID, workflowID := "ws-"+name, "wf-"+name
 	if err := repo.CreateWorkspace(ctx, &models.Workspace{
-		ID: workspaceID, Name: name, DynamicMidTurnFailoverEnabled: enabled, CreatedAt: now, UpdatedAt: now,
+		ID: workspaceID, Name: name, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
@@ -78,14 +142,17 @@ func newMidTurnFixture(t *testing.T, name string, enabled bool) *midTurnFixture 
 	}); err != nil {
 		t.Fatalf("CreateWorkflow: %v", err)
 	}
-	f := &midTurnFixture{t: t, ctx: ctx, repo: repo, taskID: "task-" + name, session: "session-" + name}
+	f := &midTurnFixture{
+		t: t, ctx: ctx, repo: repo, taskID: "task-" + name, session: "session-" + name,
+		profile: &midTurnProfileStore{enabled: enabled},
+	}
 	seedTaskAndSessionInWorkspace(t, repo, workspaceID, workflowID, f.taskID, f.session, "")
 	taskRepo := newMockTaskRepo()
 	taskRepo.tasks[f.taskID] = &v1.Task{ID: f.taskID, State: v1.TaskStateInProgress, Description: midTurnTaskDescription}
 	f.svc = createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
 	f.saved = &recordingContinuations{Repository: repo}
 	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(f.saved))
-	f.svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, f.engine, true))
+	f.svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(f.profile, f.engine, true))
 	f.svc.SetRouteActionHandler(f.handleRouteAction)
 	f.claimActiveGeneration("", 0, "execution-"+name+"-1")
 	return f
@@ -199,15 +266,34 @@ func rateLimited() *routingerr.Error {
 	}
 }
 
-func TestMidTurnFailover_DisabledWorkspaceKeepsManualRecovery(t *testing.T) {
+func TestMidTurnFailover_DisabledProfileKeepsManualRecovery(t *testing.T) {
 	f := newMidTurnFixture(t, "midturn-off", false)
 	f.fail(rateLimited())
 	if got := f.requestCount(); got != 0 {
-		t.Fatalf("route actions = %d, want 0 while the workspace setting is off", got)
+		t.Fatalf("route actions = %d, want 0 while the profile setting is off", got)
 	}
 	state := f.routeState()
 	if state.Generation != 1 || state.ExecutionProfileID != "candidate-1" {
 		t.Fatalf("route = gen %d %s, want unchanged gen 1 candidate-1", state.Generation, state.ExecutionProfileID)
+	}
+}
+
+// The opt-in is read from the profile when the failure arrives, so turning it
+// off, or deleting the profile while its route is active, keeps the default.
+func TestMidTurnFailover_ProfileTurnedOffOrDeletedKeepsManualRecovery(t *testing.T) {
+	cases := map[string]func(*midTurnProfileStore){
+		"off":     func(store *midTurnProfileStore) { store.setEnabled(false) },
+		"deleted": func(store *midTurnProfileStore) { store.setDeleted(true) },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newMidTurnFixture(t, "midturn-profile-"+name, true)
+			mutate(f.profile)
+			f.fail(rateLimited())
+			if got := f.requestCount(); got != 0 {
+				t.Fatalf("route actions = %d, want 0 once the profile no longer opts in", got)
+			}
+		})
 	}
 }
 

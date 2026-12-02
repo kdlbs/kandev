@@ -13,11 +13,12 @@ import (
 	"go.uber.org/zap"
 )
 
-// Mid-turn provider failover is the workspace opt-in exception to the
-// pre-result safety contract of dynamic routing. By default a classified provider failure that arrives after the attempt
-// produced output or effects never replaces the provider; the session keeps
-// its ordinary recovery surface. When the task's workspace enables
-// DynamicMidTurnFailoverEnabled, a provider-capacity failure instead performs
+// Mid-turn provider failover is the dynamic agent profile opt-in exception to
+// the pre-result safety contract of dynamic routing. By default a classified
+// provider failure that arrives after the attempt produced output or effects
+// never replaces the provider; the session keeps its ordinary recovery
+// surface. When the dynamic profile that drives the route enables
+// MidTurnFailoverEnabled, a provider-capacity failure instead performs
 // the same atomic Try next route action a person would submit, once per
 // route generation. The failed prompt and its tools are never replayed: the
 // successor receives only the bounded continuation package built from durable
@@ -182,28 +183,13 @@ func (s *Service) resetMidTurnFailoverChain(sessionID string) {
 	s.midTurnFailovers.reset(sessionID)
 }
 
-// workspaceAllowsMidTurnFailover reads the per-workspace opt-in. Any lookup
-// failure keeps the default (off).
-func (s *Service) workspaceAllowsMidTurnFailover(ctx context.Context, taskID string) bool {
-	workspace := s.taskWorkspace(ctx, taskID)
-	return workspace != nil && workspace.DynamicMidTurnFailoverEnabled
-}
-
-// taskWorkspace returns the workspace of a task, or nil when any lookup
-// fails, so per-workspace dynamic routing opt-ins keep their default (off).
-func (s *Service) taskWorkspace(ctx context.Context, taskID string) *models.Workspace {
-	if taskID == "" || s.repo == nil {
-		return nil
+// profileAllowsMidTurnFailover reads the opt-in of the dynamic profile that
+// drives the session's route. Any lookup failure keeps the default (off).
+func (s *Service) profileAllowsMidTurnFailover(ctx context.Context, session *models.TaskSession) bool {
+	if session == nil || session.AgentProfileID == "" || s.profileExecutionResolver == nil {
+		return false
 	}
-	task, err := s.repo.GetTask(ctx, taskID)
-	if err != nil || task == nil || task.WorkspaceID == "" {
-		return nil
-	}
-	workspace, err := s.repo.GetWorkspace(ctx, task.WorkspaceID)
-	if err != nil {
-		return nil
-	}
-	return workspace
+	return s.profileExecutionResolver.MidTurnFailoverEnabled(ctx, session.AgentProfileID)
 }
 
 // scheduleMidTurnProviderFailover runs after the ordinary failure route
@@ -218,7 +204,7 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	classified *routingerr.Error,
 ) bool {
 	if session == nil || !midTurnProviderCapacityFailure(classified) || !s.midTurnCurrentAttempt(data, session) ||
-		s.isOfficeSession(ctx, session.ID) || !s.workspaceAllowsMidTurnFailover(ctx, session.TaskID) {
+		s.isOfficeSession(ctx, session.ID) || !s.profileAllowsMidTurnFailover(ctx, session) {
 		return false
 	}
 	generation := session.RouteGeneration

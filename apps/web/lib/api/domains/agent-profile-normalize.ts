@@ -231,8 +231,15 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const document = value as Record<string, unknown>;
   const version = typeof document.version === "number" ? document.version : 0;
   const candidates = Array.isArray(document.candidates) ? document.candidates : [];
+  const midTurnFailover = document.midTurnFailoverEnabled ?? document.midturn_failover_enabled;
+  const autoRetry =
+    document.failedRouteAutoRetryEnabled ?? document.failed_route_auto_retry_enabled;
+  const autoRetryMax = document.failedRouteAutoRetryMax ?? document.failed_route_auto_retry_max;
   return {
     version,
+    midTurnFailoverEnabled: midTurnFailover === true,
+    failedRouteAutoRetryEnabled: autoRetry === true,
+    failedRouteAutoRetryMax: typeof autoRetryMax === "number" ? autoRetryMax : 1,
     candidates: candidates.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
       const item = candidate as Record<string, unknown>;
@@ -395,6 +402,15 @@ export function toAgentProfilePayload(
   if (profile.dynamic) {
     payload.dynamic = {
       version: profile.dynamic.version,
+      ...(profile.dynamic.midTurnFailoverEnabled === undefined
+        ? {}
+        : { midturn_failover_enabled: profile.dynamic.midTurnFailoverEnabled }),
+      ...(profile.dynamic.failedRouteAutoRetryEnabled === undefined
+        ? {}
+        : { failed_route_auto_retry_enabled: profile.dynamic.failedRouteAutoRetryEnabled }),
+      ...(profile.dynamic.failedRouteAutoRetryMax === undefined
+        ? {}
+        : { failed_route_auto_retry_max: profile.dynamic.failedRouteAutoRetryMax }),
       candidates: profile.dynamic.candidates.map((candidate) => {
         const policy = candidate.policies ?? legacyRulesToPolicy(candidate.rules ?? {});
         return {

@@ -10,6 +10,7 @@ import (
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	agentsettingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -31,6 +32,8 @@ type failedRouteFixture struct {
 	repo      *sqliterepo.Repository
 	svc       *Service
 	resolver  *agentruntime.ProfileExecutionResolver
+	profiles  agentsettingsstore.Repository
+	settings  failedRouteSettings
 	circuits  *dynamicruntime.CircuitRegistry
 	clockMu   sync.Mutex
 	now       time.Time
@@ -51,13 +54,11 @@ func newFailedRouteFixture(t *testing.T, name string, settings failedRouteSettin
 	t.Helper()
 	f := &failedRouteFixture{
 		t: t, ctx: context.Background(), repo: setupTestRepo(t), now: time.Now().UTC(),
-		workspace: "ws-" + name, taskID: "task-" + name, session: "session-" + name,
+		workspace: "ws-" + name, taskID: "task-" + name, session: "session-" + name, settings: settings,
 	}
 	now := f.now
 	if err := f.repo.CreateWorkspace(f.ctx, &models.Workspace{
 		ID: f.workspace, Name: name, CreatedAt: now, UpdatedAt: now,
-		DynamicFailedRouteAutoRetryEnabled: settings.autoRetry, DynamicFailedRouteAutoRetryMax: settings.max,
-		DynamicMidTurnFailoverEnabled: settings.midTurn,
 	}); err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
@@ -84,7 +85,7 @@ func (f *failedRouteFixture) newService() *Service {
 	}
 	rules := `{"rate_limited":"try_next"}`
 	f.circuits = dynamicruntime.NewCircuitRegistry()
-	f.resolver = newWorkflowDynamicProfileResolverWithCandidates(f.t, failedRouteProfile,
+	f.resolver, f.profiles = newWorkflowDynamicProfileResolverAndStore(f.t, failedRouteProfile,
 		[]workflowDynamicCandidate{
 			{executionProfileID: failedRouteA, enabled: true, rulesJSON: rules},
 			{executionProfileID: failedRouteB, enabled: true, rulesJSON: rules},
@@ -94,6 +95,7 @@ func (f *failedRouteFixture) newService() *Service {
 		dynamicruntime.WithPersistence(f.repo),
 		dynamicruntime.WithStateLoader(f.repo),
 	)
+	f.applyProfileSettings(f.settings)
 	taskRepo := newMockTaskRepo()
 	taskRepo.tasks[f.taskID] = &v1.Task{ID: f.taskID, State: v1.TaskStateInProgress, Description: "failed route task"}
 	svc := createTestServiceWithScheduler(f.repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
@@ -102,6 +104,25 @@ func (f *failedRouteFixture) newService() *Service {
 	svc.startDynamicPolicyRecovery(f.ctx)
 	f.t.Cleanup(svc.stopDynamicPolicyRecovery)
 	return svc
+}
+
+// applyProfileSettings writes the routing settings onto the dynamic profile
+// document that drives the fixture's route, as the profile editor would.
+func (f *failedRouteFixture) applyProfileSettings(settings failedRouteSettings) {
+	f.t.Helper()
+	repo := f.profiles.(agentsettingsstore.DynamicProfileRepository)
+	profile, routes, err := repo.GetDynamicAgentProfile(f.ctx, failedRouteProfile)
+	if err != nil {
+		f.t.Fatalf("GetDynamicAgentProfile: %v", err)
+	}
+	expected := profile.Version
+	profile.MidTurnFailoverEnabled = settings.midTurn
+	profile.FailedRouteAutoRetryEnabled = settings.autoRetry
+	profile.FailedRouteAutoRetryMax = settings.max
+	if err := repo.UpdateDynamicAgentProfile(f.ctx, profile, expected, routes); err != nil {
+		f.t.Fatalf("UpdateDynamicAgentProfile: %v", err)
+	}
+	f.settings = settings
 }
 
 func (f *failedRouteFixture) claimInitialRoute() {

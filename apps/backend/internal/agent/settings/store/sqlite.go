@@ -252,6 +252,9 @@ func (r *sqliteRepository) initSchema() error {
 	CREATE TABLE IF NOT EXISTS dynamic_agent_profiles (
 		profile_id TEXT PRIMARY KEY,
 		version INTEGER NOT NULL DEFAULT 1,
+		midturn_failover_enabled INTEGER NOT NULL DEFAULT 0,
+		failed_route_auto_retry_enabled INTEGER NOT NULL DEFAULT 0,
+		failed_route_auto_retry_max INTEGER NOT NULL DEFAULT 1,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
 		FOREIGN KEY (profile_id) REFERENCES agent_profiles(id) ON DELETE CASCADE
@@ -297,6 +300,15 @@ func (r *sqliteRepository) initSchema() error {
 
 	r.migrate.Apply("agents.tui_config", `ALTER TABLE agents ADD COLUMN tui_config TEXT DEFAULT NULL`)
 	if err := r.migrate.Apply("mcp_task_session_apply_state.accepted_setup_json", `ALTER TABLE mcp_task_session_apply_state ADD COLUMN accepted_setup_json TEXT DEFAULT NULL`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.midturn_failover_enabled", `ALTER TABLE dynamic_agent_profiles ADD COLUMN midturn_failover_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.failed_route_auto_retry_enabled", `ALTER TABLE dynamic_agent_profiles ADD COLUMN failed_route_auto_retry_enabled INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("dynamic_agent_profiles.failed_route_auto_retry_max", `ALTER TABLE dynamic_agent_profiles ADD COLUMN failed_route_auto_retry_max INTEGER NOT NULL DEFAULT 1`); err != nil {
 		return err
 	}
 	r.migrate.Apply("agent_profiles.mode", `ALTER TABLE agent_profiles ADD COLUMN mode TEXT DEFAULT NULL`)
@@ -936,15 +948,29 @@ func (r *sqliteRepository) CreateDynamicAgentProfile(
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
-		INSERT INTO dynamic_agent_profiles (profile_id, version, created_at, updated_at)
-		VALUES (?, ?, ?, ?)
-	`), profile.ProfileID, profile.Version, profile.CreatedAt, profile.UpdatedAt); err != nil {
+		INSERT INTO dynamic_agent_profiles (
+			profile_id, version, midturn_failover_enabled,
+			failed_route_auto_retry_enabled, failed_route_auto_retry_max, created_at, updated_at
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`), profile.ProfileID, profile.Version, dialect.BoolToInt(profile.MidTurnFailoverEnabled),
+		dialect.BoolToInt(profile.FailedRouteAutoRetryEnabled), failedRouteAutoRetryMaxOrDefault(profile.FailedRouteAutoRetryMax),
+		profile.CreatedAt, profile.UpdatedAt); err != nil {
 		return err
 	}
 	if err := insertDynamicRoutes(ctx, tx, profile.ProfileID, routes); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// failedRouteAutoRetryMaxOrDefault keeps an unset limit at the column
+// default, so a caller that never set it stores the documented default.
+func failedRouteAutoRetryMaxOrDefault(limit int) int {
+	if limit <= 0 {
+		return models.DefaultFailedRouteAutoRetryMax
+	}
+	return limit
 }
 
 func insertDynamicRoutes(ctx context.Context, execer profileExecer, profileID string, routes []models.DynamicAgentRoute) error {
@@ -966,12 +992,19 @@ func (r *sqliteRepository) GetDynamicAgentProfile(
 	profileID string,
 ) (*models.DynamicAgentProfile, []models.DynamicAgentRoute, error) {
 	profile := &models.DynamicAgentProfile{}
+	var midTurnFailover, failedRouteAutoRetry int
 	if err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
-		SELECT profile_id, version, created_at, updated_at
+		SELECT profile_id, version, midturn_failover_enabled,
+			failed_route_auto_retry_enabled, failed_route_auto_retry_max, created_at, updated_at
 		FROM dynamic_agent_profiles WHERE profile_id = ?
-	`), profileID).Scan(&profile.ProfileID, &profile.Version, &profile.CreatedAt, &profile.UpdatedAt); err != nil {
+	`), profileID).Scan(
+		&profile.ProfileID, &profile.Version, &midTurnFailover,
+		&failedRouteAutoRetry, &profile.FailedRouteAutoRetryMax, &profile.CreatedAt, &profile.UpdatedAt,
+	); err != nil {
 		return nil, nil, err
 	}
+	profile.MidTurnFailoverEnabled = midTurnFailover != 0
+	profile.FailedRouteAutoRetryEnabled = failedRouteAutoRetry != 0
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT dynamic_profile_id, position, execution_profile_id, enabled, rules_json
 		FROM dynamic_agent_routes WHERE dynamic_profile_id = ? ORDER BY position ASC
@@ -1029,9 +1062,12 @@ func (r *sqliteRepository) updateDynamicAgentProfileTx(
 	now := time.Now().UTC()
 	result, err := execer.ExecContext(ctx, execer.Rebind(`
 		UPDATE dynamic_agent_profiles
-		SET version = version + 1, updated_at = ?
+		SET version = version + 1, midturn_failover_enabled = ?,
+			failed_route_auto_retry_enabled = ?, failed_route_auto_retry_max = ?, updated_at = ?
 		WHERE profile_id = ? AND version = ?
-	`), now, profile.ProfileID, expectedVersion)
+	`), dialect.BoolToInt(profile.MidTurnFailoverEnabled),
+		dialect.BoolToInt(profile.FailedRouteAutoRetryEnabled), failedRouteAutoRetryMaxOrDefault(profile.FailedRouteAutoRetryMax),
+		now, profile.ProfileID, expectedVersion)
 	if err != nil {
 		return err
 	}

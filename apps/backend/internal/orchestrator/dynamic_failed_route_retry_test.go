@@ -26,7 +26,7 @@ func (f *failedRouteFixture) exhaustWithRateLimit() int64 {
 	return state.Generation
 }
 
-func TestFailedRouteAutoRetry_DisabledWorkspaceKeepsManualRecovery(t *testing.T) {
+func TestFailedRouteAutoRetry_DisabledProfileKeepsManualRecovery(t *testing.T) {
 	f := newFailedRouteFixture(t, "fr-off", failedRouteSettings{max: 1})
 	generation := f.exhaustWithRateLimit()
 	if _, scheduled := f.pending(); scheduled || f.armed() {
@@ -206,18 +206,27 @@ func TestFailedRouteAutoRetry_SettingTurnedOffBeforeDueDoesNothing(t *testing.T)
 	f := newFailedRouteFixture(t, "fr-turned-off", failedRouteSettings{autoRetry: true, max: 1})
 	generation := f.exhaustWithRateLimit()
 	pending, _ := f.pending()
-	workspace, err := f.repo.GetWorkspace(f.ctx, f.workspace)
-	if err != nil {
-		t.Fatalf("GetWorkspace: %v", err)
+	settings := f.settings
+	settings.autoRetry = false
+	f.applyProfileSettings(settings)
+	f.advance(pending.Due)
+	f.fire(generation)
+	if got := f.requestCount(); got != 0 {
+		t.Fatalf("route actions = %d, want 0 once the profile turned the setting off", got)
 	}
-	workspace.DynamicFailedRouteAutoRetryEnabled = false
-	if err := f.repo.UpdateWorkspace(f.ctx, workspace); err != nil {
-		t.Fatalf("UpdateWorkspace: %v", err)
+}
+
+func TestFailedRouteAutoRetry_ProfileDeletedBeforeDueDoesNothing(t *testing.T) {
+	f := newFailedRouteFixture(t, "fr-deleted", failedRouteSettings{autoRetry: true, max: 1})
+	generation := f.exhaustWithRateLimit()
+	pending, _ := f.pending()
+	if err := f.profiles.DeleteAgentProfile(f.ctx, failedRouteProfile); err != nil {
+		t.Fatalf("DeleteAgentProfile: %v", err)
 	}
 	f.advance(pending.Due)
 	f.fire(generation)
 	if got := f.requestCount(); got != 0 {
-		t.Fatalf("route actions = %d, want 0 once the workspace turned the setting off", got)
+		t.Fatalf("route actions = %d, want 0 once the driving profile is deleted", got)
 	}
 }
 

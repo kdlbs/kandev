@@ -1,34 +1,35 @@
 ---
-id: "01-workspace-failed-route-auto-retry"
-title: "Workspace opt-in automatic failed-route retry"
+id: "01-profile-failed-route-auto-retry"
+title: "Dynamic profile opt-in automatic failed-route retry"
 status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
 requirements:
-  - REQ-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001
+  - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
 acceptance_criteria:
-  - AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.3
-  - AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.4
+  - AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3
+  - AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.4
 system_design:
-  - ../../specs/agents/system-design/dynamic-workspace-route-recovery.md
+  - ../../specs/agents/system-design/dynamic-profile-route-recovery.md
 ---
 
-# Task 01: Workspace opt-in automatic failed-route retry
+# Task 01: Dynamic profile opt-in automatic failed-route retry
 
 ## Summary
 
-Add `dynamic_failed_route_auto_retry_enabled` (default off) and
-`dynamic_failed_route_auto_retry_max` (1 to 3, default 1) to workspaces. When
-the setting is on, a provider-capacity failure that leaves a dynamic task route
+Add `failed_route_auto_retry_enabled` (default off) and
+`failed_route_auto_retry_max` (1 to 3, default 1) to the dynamic agent profile
+document. When the setting is on for the profile that drives a task route, a provider-capacity failure that leaves a dynamic task route
 in `action_required` or `waiting` without an eligible candidate schedules one
 automatic Retry through the existing route-action transaction.
 
 ## In scope
 
-- Workspace model, SQLite columns and migrations, validation, partial and
-  full-row updates, HTTP and WebSocket update requests, DTO, workspace events,
-  and boot state.
+- `DynamicAgentProfile` model, `dynamic_agent_profiles` SQLite columns and
+  migrations, validation, the versioned create/update/read and profile DTO (an
+  omitted update keeps the stored values), and
+  `ProfileExecutionResolver.FailedRouteAutoRetryLimit`.
 - `dynamic/failed_route_retry.go`: the durable chain in the route policy state,
   due-time rule, per-generation schedule, consumption, carry to new
   generations, and reset.
@@ -37,8 +38,8 @@ automatic Retry through the existing route-action transaction.
   turn.
 - The resolver's `auto_retry` action with the `auto_failed_route_retry` reason,
   and Retry reselection for a waiting route.
-- Workspace settings toggle and limit, shown while dynamic agent routing is
-  enabled, with locale copy for every shipped locale.
+- Dynamic profile editor toggle and limit, shown while dynamic agent routing
+  is enabled, with `agents` locale copy for every shipped locale.
 
 ## Out of scope
 
@@ -48,7 +49,8 @@ and a pending-retry indicator on the recovery banner.
 
 ## Acceptance
 
-1. With the setting off, an exhausted route keeps manual recovery.
+1. With the setting off, or the profile deleted, an exhausted route keeps
+   manual recovery.
 2. With the setting on, the failure schedules one retry due at the later of one
    minute and the earliest usable circuit expiry, and exactly one automatic
    `retry` runs at that time.
@@ -58,19 +60,19 @@ and a pending-retry indicator on the recovery banner.
 4. A pending retry is re-armed after restart; a consumed one is not.
 5. With mid-turn failover also on, its Try next runs first and the retry
    applies only after the route is waiting.
-6. The settings default to off and 1, round-trip through storage and the API,
-   keep omitted values, and reject a limit outside 1 to 3.
+6. The settings default to off and 1, round-trip through storage and the
+   profile API, keep omitted values, reject a stale version, and reject a limit
+   outside 1 to 3.
 
 ## Verification
 
 - `go test ./internal/orchestrator/ -run FailedRouteAutoRetry`
 - `go test ./internal/agent/runtime/dynamic/ -run FailedRouteRetry`
-- `go test ./internal/agent/runtime/ -run "AutoRetry|ScheduleFailedRouteRetry|AutoTryNext"`
+- `go test ./internal/agent/runtime/ -run "AutoRetry|ScheduleFailedRouteRetry|AutoTryNext|FailedRouteAutoRetryLimit"`
 - `go test ./internal/backendapp/ -run ResolverRouteAction`
-- `go test ./internal/task/repository/sqlite/ -run WorkspaceFailedRouteAutoRetry`
-- `vitest` for `workspace-dynamic-routing-auto-retry.test.tsx` and
-  `workspace-edit-save-auto-retry.test.ts`
-- Playwright `e2e/tests/settings/workspace-failed-route-auto-retry.spec.ts`
+- `go test ./internal/agent/settings/controller/ -run DynamicProfileFailedRouteAutoRetry`
+- `vitest` for `dynamic-agent-profile-editor-state.test.ts`
+- Playwright `e2e/tests/settings/dynamic-profile-failed-route-auto-retry.spec.ts`
 - `validateCoverage` returns `covered` for the changed paths and this package.
 
 ## Files likely touched
@@ -82,21 +84,21 @@ and a pending-retry indicator on the recovery banner.
 - `apps/backend/internal/orchestrator/dynamic_failed_route_retry.go` (new)
 - `apps/backend/internal/orchestrator/dynamic_policy_recovery.go`,
   `dynamic_midturn_failover.go`, `dynamic_launch.go`, `event_handlers_agent.go`
-- `apps/backend/internal/backendapp/dynamic_routing.go`, `boot_state_routes.go`
-- `apps/backend/internal/task/` workspace model, DTO, handlers, service, and
-  SQLite repository files
-- `apps/web/app/settings/workspace/` edit form, save handler, draft, and save
-  contributor
-- `apps/web/components/settings/workspaces/workspace-dynamic-routing-card.tsx`
-- `apps/web/src/locales/*/workspaces.json`
+- `apps/backend/internal/backendapp/dynamic_routing.go`
+- `apps/backend/internal/task/repository/sqlite/dynamic_route.go`
+- `apps/backend/internal/agent/settings/` dynamic profile model, store, DTO, and
+  controller
+- `apps/web/components/settings/dynamic-agent-profile-editor*.ts(x)`
+- `apps/web/lib/api/domains/agent-profile-normalize.ts`
+- `apps/web/src/locales/*/agents.json`
 - `docs/specs/agents/requirements/dynamic-agent-routing.md`
 - `docs/specs/agents/requirements/dynamic-agent-routing-rollout-blockers.md`
 - `docs/specs/agents/system-design/dynamic-agent-routing-02.md`
 
 ## Dependencies
 
-The mid-turn provider failover work (automatic route actions and the workspace
-dynamic routing card) and the existing manual Retry transaction.
+The mid-turn provider failover work (automatic route actions and the dynamic
+profile setting) and the existing manual Retry transaction.
 
 ## Inputs
 

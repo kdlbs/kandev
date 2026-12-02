@@ -26,7 +26,6 @@ import type { AgentProfileOption, WorkspaceState } from "@/lib/state/slices";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
 import { buildWorkspaceSaveHandler, type SavedState } from "./workspace-edit-save";
 import { useWorkspaceIdlePolicyDraft } from "./workspace-edit-idle-policy-draft";
-import { useWorkspaceFormSaveContributor } from "./workspace-edit-save-contributor";
 
 type Workspace = WorkspaceState["items"][number];
 import { useRequest } from "@/lib/http/use-request";
@@ -34,18 +33,13 @@ import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SettingsGroup } from "@/components/settings/settings-group";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
 import { WorkspaceAccessSettings } from "./workspace-access-settings";
 import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { WorkspaceIdlePolicyFormSection } from "./workspace-idle-policy-form-section";
-import {
-  failedRouteAutoRetryControls,
-  savedFailedRouteAutoRetryState,
-  useWorkspaceFailedRouteAutoRetryDraft,
-} from "./workspace-edit-auto-retry-draft";
-import { WorkspaceDynamicRoutingSection } from "@/components/settings/workspaces/workspace-dynamic-routing-card";
 
 type WorkspaceEditClientProps = {
   workspaceId: string;
@@ -364,23 +358,6 @@ function useWorkspaceDeleteDraft(
   };
 }
 
-function workspaceFieldsDirty(
-  draft: {
-    workspaceNameDraft: string;
-    defaultExecutorId: string;
-    defaultAgentProfileId: string;
-    midTurnFailoverEnabled: boolean;
-  },
-  saved: SavedState,
-) {
-  return (
-    draft.workspaceNameDraft.trim() !== saved.name ||
-    draft.defaultExecutorId !== saved.executorId ||
-    draft.defaultAgentProfileId !== saved.agentProfileId ||
-    draft.midTurnFailoverEnabled !== saved.midTurnFailoverEnabled
-  );
-}
-
 function useWorkspaceEditForm(workspace: Workspace) {
   const storeApi = useAppStoreApi();
   const { toast } = useToast();
@@ -397,12 +374,7 @@ function useWorkspaceEditForm(workspace: Workspace) {
     agentProfileId: workspace.default_agent_profile_id ?? "",
     idleSuspensionEnabled: workspace.acp_idle_suspension_enabled ?? false,
     idleTimeoutMinutes: workspace.acp_idle_timeout_minutes ?? 120,
-    midTurnFailoverEnabled: workspace.dynamic_midturn_failover_enabled ?? false,
-    ...savedFailedRouteAutoRetryState(workspace),
   });
-  const [midTurnFailoverEnabled, setMidTurnFailoverEnabled] = useState(
-    workspace.dynamic_midturn_failover_enabled ?? false,
-  );
   const {
     enabled: idleSuspensionEnabled,
     setEnabled: setIdleSuspensionEnabled,
@@ -411,7 +383,6 @@ function useWorkspaceEditForm(workspace: Workspace) {
     timeoutValid: idleTimeoutValid,
     isDirty: idlePolicyIsDirty,
   } = useWorkspaceIdlePolicyDraft(workspace, savedState);
-  const autoRetry = useWorkspaceFailedRouteAutoRetryDraft(workspace, savedState);
   const executors = useAppStore((state) => state.executors.items);
   const agentProfiles = useAppStore((state) => state.agentProfiles.items);
   const deleteDraft = useWorkspaceDeleteDraft(currentWorkspace, storeApi);
@@ -419,11 +390,11 @@ function useWorkspaceEditForm(workspace: Workspace) {
   const saveWorkspaceRequest = useRequest(updateWorkspaceAction);
 
   const activeExecutors = executors.filter((executor: Executor) => executor.status === "active");
-  const isDirty = workspaceFieldsDirty(
-    { workspaceNameDraft, defaultExecutorId, defaultAgentProfileId, midTurnFailoverEnabled },
-    savedState,
-  );
-  const isWorkspaceDirty = isDirty || idlePolicyIsDirty || autoRetry.isDirty;
+  const isDirty =
+    workspaceNameDraft.trim() !== savedState.name ||
+    defaultExecutorId !== savedState.executorId ||
+    defaultAgentProfileId !== savedState.agentProfileId;
+  const isWorkspaceDirty = isDirty || idlePolicyIsDirty;
 
   const handleSave = buildWorkspaceSaveHandler({
     currentWorkspace,
@@ -433,9 +404,6 @@ function useWorkspaceEditForm(workspace: Workspace) {
       defaultAgentProfileId,
       idleSuspensionEnabled,
       idleTimeoutMinutes,
-      midTurnFailoverEnabled,
-      failedRouteAutoRetryEnabled: autoRetry.enabled,
-      failedRouteAutoRetryMax: autoRetry.max,
     },
     savedState,
     isDirty: isWorkspaceDirty,
@@ -453,8 +421,6 @@ function useWorkspaceEditForm(workspace: Workspace) {
     setDefaultAgentProfileId(savedState.agentProfileId);
     setIdleSuspensionEnabled(savedState.idleSuspensionEnabled);
     setIdleTimeoutMinutes(String(savedState.idleTimeoutMinutes));
-    setMidTurnFailoverEnabled(savedState.midTurnFailoverEnabled);
-    autoRetry.reset();
   };
 
   return {
@@ -469,9 +435,6 @@ function useWorkspaceEditForm(workspace: Workspace) {
     setIdleSuspensionEnabled,
     idleTimeoutMinutes,
     setIdleTimeoutMinutes,
-    midTurnFailoverEnabled,
-    setMidTurnFailoverEnabled,
-    autoRetry,
     activeExecutors,
     executors,
     agentProfiles,
@@ -485,26 +448,48 @@ function useWorkspaceEditForm(workspace: Workspace) {
   };
 }
 
-// The form registers its own draft with the settings save bar.
-function useSavedWorkspaceEditForm(workspace: Workspace) {
-  const form = useWorkspaceEditForm(workspace);
-  useWorkspaceFormSaveContributor({
-    workspaceId: form.currentWorkspace.id,
-    workspaceNameDraft: form.workspaceNameDraft,
-    defaultExecutorId: form.defaultExecutorId,
-    defaultAgentProfileId: form.defaultAgentProfileId,
-    idleSuspensionEnabled: form.idleSuspensionEnabled,
-    idleTimeoutMinutes: form.idleTimeoutMinutes,
-    midTurnFailoverEnabled: form.midTurnFailoverEnabled,
-    failedRouteAutoRetryEnabled: form.autoRetry.enabled,
-    failedRouteAutoRetryMax: form.autoRetry.max,
-    idleTimeoutValid: form.idleTimeoutValid,
-    autoRetryMaxValid: form.autoRetry.maxValid,
-    isDirty: form.isDirty,
-    save: form.handleSave,
-    discard: form.handleDiscard,
+type WorkspaceFormSaveOptions = {
+  workspaceId: string;
+  workspaceNameDraft: string;
+  defaultExecutorId: string;
+  defaultAgentProfileId: string;
+  idleSuspensionEnabled: boolean;
+  idleTimeoutMinutes: string;
+  idleTimeoutValid: boolean;
+  isDirty: boolean;
+  save: () => Promise<void>;
+  discard: () => void;
+};
+
+function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
+  const { t } = useTranslation();
+  const hasWorkspaceName = Boolean(options.workspaceNameDraft.trim());
+  const invalidReason = workspaceDraftInvalidReason(hasWorkspaceName, options.idleTimeoutValid, t);
+  useSettingsSaveContributor({
+    id: `workspace:${options.workspaceId}`,
+    revision: JSON.stringify({
+      workspaceNameDraft: options.workspaceNameDraft,
+      defaultExecutorId: options.defaultExecutorId,
+      defaultAgentProfileId: options.defaultAgentProfileId,
+      idleSuspensionEnabled: options.idleSuspensionEnabled,
+      idleTimeoutMinutes: options.idleTimeoutMinutes,
+    }),
+    isDirty: options.isDirty,
+    canSave: hasWorkspaceName && options.idleTimeoutValid,
+    invalidReason,
+    save: options.save,
+    discard: options.discard,
   });
-  return form;
+}
+
+function workspaceDraftInvalidReason(
+  hasWorkspaceName: boolean,
+  timeoutValid: boolean,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (!hasWorkspaceName) return t("workspaces:workspaceNameIsRequired");
+  if (!timeoutValid) return t("workspaces:idleTimeoutMustBePositive");
+  return undefined;
 }
 
 function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
@@ -520,9 +505,6 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
     setIdleSuspensionEnabled,
     idleTimeoutMinutes,
     setIdleTimeoutMinutes,
-    midTurnFailoverEnabled,
-    setMidTurnFailoverEnabled,
-    autoRetry,
     deleteDialogOpen,
     setDeleteDialogOpen,
     deleteConfirmText,
@@ -531,14 +513,30 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
     executors,
     agentProfiles,
     savedState,
+    isDirty,
     idleTimeoutValid,
     idlePolicyIsDirty,
+    handleSave,
+    handleDiscard,
     handleDeleteWorkspace,
-  } = useSavedWorkspaceEditForm(workspace);
+  } = useWorkspaceEditForm(workspace);
   // Owner-only controls are gated on the server-issued scope, never on an
   // owner-id comparison, so the UI and the API agree on one answer.
   const canManage = hasScope(workspace.scopes, SCOPE.workspaceManage);
   const { t } = useTranslation();
+
+  useWorkspaceFormSaveContributor({
+    workspaceId: currentWorkspace.id,
+    workspaceNameDraft,
+    defaultExecutorId,
+    defaultAgentProfileId,
+    idleSuspensionEnabled,
+    idleTimeoutMinutes,
+    idleTimeoutValid,
+    isDirty,
+    save: handleSave,
+    discard: handleDiscard,
+  });
 
   return (
     <div className="space-y-8">
@@ -570,13 +568,6 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
         timeoutIsDirty={idlePolicyIsDirty}
         onEnabledChange={setIdleSuspensionEnabled}
         onTimeoutChange={setIdleTimeoutMinutes}
-      />
-      <WorkspaceDynamicRoutingSection
-        canManage={canManage}
-        enabled={midTurnFailoverEnabled}
-        savedEnabled={savedState.midTurnFailoverEnabled}
-        onEnabledChange={setMidTurnFailoverEnabled}
-        autoRetry={failedRouteAutoRetryControls(autoRetry, savedState)}
       />
       <WorkspaceAccessSettings workspace={workspace} />
       <DeleteWorkspaceCard

@@ -9,6 +9,7 @@ import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { AgentLogo } from "@/components/agent-logo";
 import { DynamicAgentCandidateList } from "@/components/settings/dynamic-agent-candidate-list";
+import { DynamicRoutingSettingsFields } from "@/components/settings/dynamic-agent-routing-settings-fields";
 import { ProfileEnabledHelp } from "@/components/settings/profile-enabled-help";
 import { ProfileNameField } from "@/components/settings/profile-form-fields";
 import { useDynamicAgentProfileEditorState } from "@/components/settings/dynamic-agent-profile-editor-state";
@@ -123,6 +124,11 @@ export function DynamicAgentProfileEditor({
         removeCandidate={state.removeCandidate}
         updateCandidate={state.updateCandidate}
         updateCandidatePolicy={state.updateCandidatePolicy}
+      />
+      <DynamicRoutingSettingsFields
+        settings={state.routingSettings}
+        maxValid={state.failedRouteAutoRetryMaxValid}
+        onChange={state.updateRoutingSettings}
       />
     </>
   );
