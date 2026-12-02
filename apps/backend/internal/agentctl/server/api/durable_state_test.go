@@ -217,3 +217,17 @@ func TestDurableStateReconcileRejectsSymlinkedChildren(t *testing.T) {
 		t.Fatalf("symlink was removed: %v", err)
 	}
 }
+
+func TestUnescapeMountInfo(t *testing.T) {
+	cases := map[string]string{
+		`/var/lib/kandev/sessions`:   `/var/lib/kandev/sessions`,
+		`/tmp/with\040space`:         `/tmp/with space`,
+		`/tmp/tab\011and\012newline`: "/tmp/tab\tand\nnewline",
+		`/tmp/back\134slash`:         `/tmp/back\slash`,
+	}
+	for input, want := range cases {
+		if got := unescapeMountInfo(input); got != want {
+			t.Fatalf("unescapeMountInfo(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

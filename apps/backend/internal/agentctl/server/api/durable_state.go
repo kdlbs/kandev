@@ -195,7 +195,7 @@ func removeDurableStateCandidate(root string, rootFS *os.Root, hash string) erro
 	if !same {
 		return errors.New("session state crosses a mount boundary")
 	}
-	nested, err := durableStateHasNestedMount(root, filepath.Join(root, hash))
+	nested, err := durableStateHasNestedMount(filepath.Join(root, hash))
 	if err != nil {
 		return fmt.Errorf("inspect nested mounts: %w", err)
 	}
