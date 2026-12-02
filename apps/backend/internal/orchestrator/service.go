@@ -499,6 +499,10 @@ type sessionExecutorStore interface {
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	SetSessionPrimary(ctx context.Context, sessionID string) error
 	SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error)
+	SetSessionPrimaryIfAutomaticCandidate(
+		ctx context.Context, taskID, sessionID string,
+		activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
+	) (bool, error)
 	RenameTaskSession(ctx context.Context, id, name string) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
