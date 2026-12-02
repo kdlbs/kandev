@@ -809,6 +809,32 @@ selected for new work, when dynamic routing is disabled. A new profile starts
 with its name and candidates; enable or disable it later from the profile
 editor.
 
+**Candidate tiers.**
+
+Enable **Dynamic profile tiers** in **Settings > System > Feature Toggles** and
+restart Kandev, with dynamic routing enabled. The independent toggle is off by
+default. In the dynamic profile editor, select **=** between adjacent candidates
+to join or split their tier. Move and remove controls retain candidate identity
+and saved selection metadata.
+
+Each tier head offers saved order, round-robin or pace, plus same-tier-next or
+next-tier failure direction. Tier order always takes precedence. Existing
+failure policies still decide retries, waits and whether to continue; fallback
+does not return to an earlier tier or an already tried candidate in the same
+failure chain. A verified successful turn ends that chain. Turning tiers off
+restores flat routing while retaining the saved groups.
+
+Round-robin rotates committed choices within a tier after the last choice. Task
+sessions, utility calls and taskless Office runs share that history; review
+calls do not advance it.
+
+Pace prefers the candidate with the most subscription allowance left relative
+to how fast it is being used before its reset. It reads the same subscription
+usage that Kandev shows for Claude and Codex subscription logins, refreshed in
+the background for pace tiers only; selection never waits for a usage request.
+A candidate without a reading keeps its saved position after the measured ones,
+and a candidate whose allowance is used up is skipped.
+
 Each candidate has a policy for two shared provider-error classes:
 
 - **Transient errors** include capacity, overload, network, timeout, rate, and

@@ -1618,9 +1618,20 @@ func startGatewayAndServe(
 	// Wire subscription usage provider into the office agents service so the
 	// /agents/:id/utilization endpoint can fetch live utilization data.
 	// Skipped when the Office feature flag is off (services.OfficeSvcs is nil).
+	var usageAdapter *usageProviderAdapter
 	if services.OfficeSvcs != nil && services.OfficeSvcs.Agents != nil {
-		usageAdapter := newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
 		services.OfficeSvcs.Agents.SetUsageProvider(usageAdapter)
+	}
+	// Pace-ranked dynamic tiers read the same subscription usage cache. The
+	// refresher polls only profiles a pace tier asked for.
+	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+		if usageAdapter == nil {
+			usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		}
+		tierUsage := newTierUsageSnapshot(usageAdapter)
+		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
+		go tierUsage.Run(ctx, log.Zap())
 	}
 
 	startTaskBackgroundWorkers(ctx, services.Task, cfg.Tasks.StallDetectionThreshold)

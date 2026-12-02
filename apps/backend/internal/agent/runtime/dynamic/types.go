@@ -5,6 +5,7 @@ package dynamic
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -49,6 +50,8 @@ type Candidate struct {
 	BindingKey            string
 	Rules                 map[string]Action
 	Policies              routingpolicy.Document
+	SelectionJSON         json.RawMessage
+	Usage                 CandidateUsage `json:"-"`
 }
 
 type Profile struct {
@@ -83,6 +86,7 @@ type PolicyState struct {
 	Deadline         *time.Time                `json:"deadline,omitempty"`
 	PendingOutcome   routingpolicy.Outcome     `json:"pending_outcome"`
 	Unclassified     *UnclassifiedStreak       `json:"unclassified_streak,omitempty"`
+	SelectionChain   *SelectionChain           `json:"selection_chain,omitempty"`
 }
 
 // UnclassifiedStreak is the bounded durable identity for one sequence of
@@ -134,6 +138,13 @@ type RouteAttempt struct {
 	ProfileVersion     int64
 	Reason             string
 	CreatedAt          time.Time
+	SelectionOrdinal   *int64
+}
+
+// RouteSelectionHistoryReader returns committed positive ordinals by concrete
+// candidate. Legacy attempts without a causal ordinal do not initialize RR.
+type RouteSelectionHistoryReader interface {
+	LastRouteSelectionOrdinals(context.Context, string) (map[string]int64, error)
 }
 
 // UnclassifiedFailureOrigin names one trusted producer boundary that can

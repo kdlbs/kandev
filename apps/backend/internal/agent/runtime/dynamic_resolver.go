@@ -50,6 +50,11 @@ type ProfileExecutionResolver struct {
 	keywordBindingResolver func(context.Context, string, *agentsettingsmodels.AgentProfile, string) dynamic.CredentialBindingDescriptor
 	enabled                atomic.Bool
 	keywordContextEnabled  atomic.Bool
+	// candidateUsage reads the last observed provider usage for one concrete
+	// profile. It never fetches; an absent observation leaves the candidate
+	// unknown, which the engine ranks below measured capacity but above a
+	// measured exhausted allowance.
+	candidateUsage func(string) dynamic.CandidateUsage
 }
 
 func NewProfileExecutionResolver(profiles store.Repository, engine *dynamic.Engine, enabled bool) *ProfileExecutionResolver {
@@ -68,11 +73,24 @@ func (r *ProfileExecutionResolver) SetKeywordContextEnabled(enabled bool) {
 	r.keywordContextEnabled.Store(enabled)
 }
 
+// SetCandidateUsageLookup supplies the last observed provider usage per
+// concrete profile. The resolver only reads it while composing candidates, so
+// the lookup must not perform provider I/O.
+func (r *ProfileExecutionResolver) SetCandidateUsageLookup(lookup func(string) dynamic.CandidateUsage) {
+	r.candidateUsage = lookup
+}
+
 // Enabled reports the effective dynamic-agent-routing flag value this
 // resolver was constructed or last set with. Callers outside this package
 // use it to gate durable recovery and manual route-action launch paths that
 // do not otherwise pass through a selection method.
 func (r *ProfileExecutionResolver) Enabled() bool { return r.enabled.Load() }
+
+// NativeRouteOwnersEnabled gates durable non-task routes with the same ordered
+// tier flag as the shared selection engine.
+func (r *ProfileExecutionResolver) NativeRouteOwnersEnabled() bool {
+	return r != nil && r.enabled.Load() && r.engine.OrderedTiersEnabled()
+}
 
 // SetCredentialBindingResolver supplies the installation-scoped fingerprint
 // used to share provider health between concrete profiles that prove the same
@@ -188,6 +206,9 @@ func (r *ProfileExecutionResolver) ResolveExecutionDetails(ctx context.Context, 
 	// context belongs to an already-routed task session. Reusing that session
 	// would consume or fence the task's durable generation.
 	routeSessionID := "utility:" + uuid.NewString()
+	if r.NativeRouteOwnersEnabled() && strings.HasPrefix(sessionID, "native:") {
+		routeSessionID = sessionID
+	}
 	decision, err := r.Resolve(ctx, routeSessionID, profileID, 0, "")
 	if err != nil {
 		return ProfileExecution{}, err
@@ -882,6 +903,13 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 			BindingKey: dynamic.ResourceKey(dynamic.ScopeProfile, route.ExecutionProfileID),
 		}
 		if route.RulesJSON != "" {
+			var selection struct {
+				Selection json.RawMessage `json:"selection"`
+			}
+			if err := json.Unmarshal([]byte(route.RulesJSON), &selection); err != nil {
+				return dynamic.Profile{}, err
+			}
+			candidate.SelectionJSON = selection.Selection
 			policy, legacyRules, policyErr := decodeDynamicRoutePolicy(route.RulesJSON)
 			if policyErr != nil {
 				return dynamic.Profile{}, fmt.Errorf("decode dynamic route %s: %w", route.ExecutionProfileID, policyErr)
@@ -908,6 +936,13 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		}
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
 		profile.Candidates = append(profile.Candidates, candidate)
+	}
+	// Only a pace-ranked profile reads usage, so order and round-robin
+	// profiles never make the usage refresher poll their candidates.
+	if r.candidateUsage != nil && r.engine.OrderedTiersEnabled() && dynamic.RanksByUsage(profile.Candidates) {
+		for index := range profile.Candidates {
+			profile.Candidates[index].Usage = r.candidateUsage(profile.Candidates[index].ID)
+		}
 	}
 	return profile, nil
 }

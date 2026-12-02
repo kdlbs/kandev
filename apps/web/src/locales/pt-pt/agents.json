@@ -1,4 +1,6 @@
 {
+  "orderedTierNumber": "Nível {{tier}}",
+  "orderedTierJoin": "Juntar ao nível anterior",
   "actionCannotBeUndone": "Esta ação não pode ser anulada.",
   "add": "Adicionar",
   "addProfile": "Adicionar perfil",
@@ -670,5 +672,16 @@
   "antigravityRuntimeCLI": "CLI Antigravity",
   "antigravityRuntimeStandalone": "Servidor ACP autónomo",
   "antigravityStandaloneSignInHint": "Inicie sessão no servidor ACP autónomo no anfitrião Kandev. As credenciais são diferentes das do CLI Antigravity.",
-  "signIn": "Iniciar sessão"
+  "signIn": "Iniciar sessão",
+  "tierSelectionMode": "Seleção no grupo",
+  "tierModeOrder": "Ordem guardada",
+  "tierFailureDirection": "Após falha do candidato",
+  "tierSameTierNext": "Próximo elegível neste grupo",
+  "tierNextTier": "Grupo seguinte",
+  "tierStoredUnsupported": "Valor guardado não suportado: {{value}}",
+  "dynamicTierCandidatesDescription": "Os grupos seguem a ordem guardada. Em cada grupo, os candidatos usam o modo de seleção configurado. A mudança de candidato continua a seguir a ação de erro configurada.",
+  "tierModeRoundRobin": "Rotação sequencial",
+  "tierModePace": "Ritmo ate a reposicao",
+  "tierUsageUnknownHint": "Ordena apenas com a utilizacao observada do fornecedor. Ate ser observado um instantaneo, a capacidade e desconhecida.",
+  "tierRoundRobinDescription": "As seleções de tarefas e sessões, utilitárias e do Office sem tarefa rodam neste grupo após a última escolha confirmada. As revisões não avançam este histórico."
 }
