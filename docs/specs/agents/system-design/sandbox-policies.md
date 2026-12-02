@@ -336,7 +336,8 @@ Do not aggregate one session's shield into a task-wide protection claim or add b
 
 Phone settings retain the same group order in one column with the page as scroll owner.
 Use `MobilePickerSheet` for policy and executor choices. Return to the same draft after selection or Back.
-Add a labelled Execution status control for the selected session in `session-mobile-top-bar.tsx` and the session picker actions.
+Keep the status icon in the existing phone header row. Label it with the session and status.
+Keep the **Execution details** text action in the session picker menu.
 Open a full-height detail surface with fixed title/Back, one scrolling body, and safe-area-aware actions.
 Approval and learning open a next view within that surface, not a stack of drawers.
 Reuse `session-task-switcher-sheet.tsx` for fixed-header and safe-area behavior.

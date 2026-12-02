@@ -1188,7 +1188,9 @@ Policy schema 2 separates access granted at launch from access eligible for a la
 
 An unavailable provider or incompatible stored policy remains selected until an operator repairs it. Kandev does not silently remove the policy to start an unconfined agent. The same configuration actions are available on phones.
 
-Open **Execution details** from the session tab or its action menu. On a phone, use the labelled **Execution** control. The view separates the captured launch from current defaults for the next launch. Command previews omit private arguments and environment values. An active shield requires fresh evidence for that exact attempt. A wrapper name, installed provider, or old observation cannot establish active protection.
+On desktop, open **Execution details** from the session tab or its action menu. On a phone, tap the execution status icon in the task bar, or choose **Execution details** from the session's actions in the session picker.
+
+The view separates the captured launch from current defaults for the next launch. Command previews omit private arguments and environment values. An active shield requires fresh evidence for that exact attempt. A wrapper name, installed provider, or old observation cannot establish active protection.
 
 Execution details shows four independent facts:
 
