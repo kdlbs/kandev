@@ -289,7 +289,7 @@ func dockerStatePrepareScript(req *ExecutorCreateRequest) string {
 		dir = containerAgentStateDir(req.SessionID, spec)
 	}
 	script := "\numask 077\n"
-	if req.PreviousExecutionID != "" {
+	if dockerHasPreviousLaunch(req) {
 		script += "if [ ! -d " + shellQuote(dir) + " ]; then echo 'pinned durable state directory is missing' >&2; exit 1; fi\n"
 	}
 	script += "mkdir -p " + shellQuote(dir) + "\nchmod 700 " + shellQuote(dir) + "\n"
@@ -466,6 +466,11 @@ func verifyDockerStateMount(info *docker.ContainerInfo, volumeName string) error
 	}
 	return fmt.Errorf("durable session state volume %s is not mounted at %s by the retained container",
 		volumeName, agentStateSessionsRoot)
+}
+
+func dockerHasPreviousLaunch(req *ExecutorCreateRequest) bool {
+	return req != nil && (req.PreviousExecutionID != "" ||
+		strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyContainerID)) != "")
 }
 
 func containerAgentStateDir(sessionID string, spec *agents.AgentStateSpec) string {

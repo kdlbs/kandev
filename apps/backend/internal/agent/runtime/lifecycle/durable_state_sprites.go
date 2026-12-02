@@ -1,11 +1,11 @@
 package lifecycle
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	sprites "github.com/superfly/sprites-go"
 	"go.uber.org/zap"
@@ -75,8 +75,7 @@ func spritesDurableStateEnv(req *ExecutorCreateRequest) string {
 		owner = req.TaskID
 	}
 	return "umask 077\nexport AGENTCTL_DURABLE_STATE_ROOT=" + shellQuote(agentStateSessionsRoot) + "\n" +
-		"export AGENTCTL_DURABLE_STATE_OWNER=" + shellQuote(owner) + "\n" +
-		"export AGENTCTL_AUTH_TOKEN=" + shellQuote(getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
+		"export AGENTCTL_DURABLE_STATE_OWNER=" + shellQuote(owner)
 }
 
 // reconcileSpritesDurableState uses the same inventory-first ordering as the
@@ -90,10 +89,10 @@ func (r *SpritesExecutor) reconcileSpritesDurableState(
 		return
 	}
 	token := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)
-	out, err := sprite.CommandContext(ctx, "sh", "-c", fmt.Sprintf(
-		"curl -sf -H %s http://localhost:%d/api/v1/durable-state/candidates",
-		shellQuote("Authorization: Bearer "+token), r.agentctlPort,
-	)).Output()
+	getCmd := sprite.CommandContext(ctx, "sh", "-c", "curl -sf --config -")
+	getCmd.Stdin = strings.NewReader(spriteCurlConfig(token, "GET",
+		fmt.Sprintf("http://localhost:%d/api/v1/durable-state/candidates", r.agentctlPort), nil))
+	out, err := getCmd.Output()
 	if err != nil {
 		r.logger.Debug("sprites durable state candidates unavailable", zap.Error(err))
 		return
@@ -118,15 +117,28 @@ func (r *SpritesExecutor) reconcileSpritesDurableState(
 	if err != nil {
 		return
 	}
-	cmd := sprite.CommandContext(ctx, "sh", "-c", fmt.Sprintf(
-		"curl -sf -X POST -H 'Content-Type: application/json' -H %s -d @- http://localhost:%d/api/v1/durable-state/reconcile",
-		shellQuote("Authorization: Bearer "+token), r.agentctlPort,
-	))
-	cmd.Stdin = bytes.NewReader(body)
+	cmd := sprite.CommandContext(ctx, "sh", "-c", "curl -sf -X POST --config -")
+	cmd.Stdin = strings.NewReader(spriteCurlConfig(token, "POST",
+		fmt.Sprintf("http://localhost:%d/api/v1/durable-state/reconcile", r.agentctlPort), body))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		r.logger.Warn("sprites durable state reconcile failed",
 			zap.String("session_id", req.SessionID), zap.String("output", string(out)), zap.Error(err))
 	}
+}
+
+func spriteCurlConfig(token, method, url string, body []byte) string {
+	quote := func(value string) string {
+		return "\"" + strings.ReplaceAll(strings.ReplaceAll(value, "\\", "\\\\"), "\"", "\\\"") + "\""
+	}
+	var builder strings.Builder
+	builder.WriteString("header = " + quote("Authorization: Bearer "+token) + "\n")
+	builder.WriteString("request = " + quote(method) + "\n")
+	builder.WriteString("url = " + quote(url) + "\n")
+	if body != nil {
+		builder.WriteString("header = " + quote("Content-Type: application/json") + "\n")
+		builder.WriteString("data = " + quote(string(body)) + "\n")
+	}
+	return builder.String()
 }
 
 func requireSpriteStateDirectory(ctx context.Context, sprite *sprites.Sprite, dir string) error {

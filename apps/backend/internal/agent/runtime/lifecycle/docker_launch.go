@@ -175,7 +175,7 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		CopilotNativeSessionEvents:     req.CopilotNativeSessionEvents,
 		PrepareScript:                  prepareScript,
 		StatePrepareScript:             statePrepareScript,
-		StateRequireExisting:           req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && req.PreviousExecutionID != "",
+		StateRequireExisting:           req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && dockerHasPreviousLaunch(req),
 		ImageTagOverride:               getMetadataString(req.Metadata, MetadataKeyImageTagOverride),
 		AllowUserNamespaces:            getMetadataString(req.Metadata, MetadataKeyAllowUserNamespaces) == boolStringTrue,
 		LocalClonePath:                 localCloneMountPathFor(req.Metadata, executorType),

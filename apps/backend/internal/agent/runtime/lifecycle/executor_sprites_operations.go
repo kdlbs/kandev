@@ -269,6 +269,9 @@ func (r *SpritesExecutor) runPrepareScript(
 	r.logger.Debug("running prepare script")
 	cmd := sprite.CommandContext(stepCtx, "bash", "-c", script)
 	cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		cmd.Env = append(cmd.Env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
