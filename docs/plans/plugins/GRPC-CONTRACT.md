@@ -58,6 +58,9 @@ service Plugin {
   rpc InspectExecutorEnvironment(InspectExecutorEnvironmentRequest) returns (InspectExecutorEnvironmentResponse);
   rpc ResolveExecutorConnection(ResolveExecutorConnectionRequest) returns (ResolveExecutorConnectionResponse);
   rpc DestroyExecutorEnvironment(DestroyExecutorEnvironmentRequest) returns (DestroyExecutorEnvironmentResponse);
+  // Optional, all-or-nothing source-issue provider extension.
+  rpc GetSourceIssueProviderCapabilities(SourceIssueProviderCapabilitiesRequest) returns (SourceIssueProviderCapabilitiesResponse);
+  rpc ApplySourceIssueProviderWriteback(SourceIssueProviderWritebackRequest) returns (SourceIssueProviderWritebackResponse);
 }
 
 // Implemented by KANDEV (served back over the go-plugin broker).
@@ -124,9 +127,11 @@ service Host {
   // current compatibility behavior, including denied unsafe writes, is documented below.
   rpc GetCapabilityContext(GetCapabilityContextRequest) returns (GetCapabilityContextResponse);
   rpc ApplyWorkspaceAdministrationExact(ApplyWorkspaceAdministrationExactRequest) returns (WorkspaceAdministrationExactResponse);
+  rpc LinkTaskSourceIssueExact(LinkTaskSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc GetSourceIssueCapabilitiesExact(GetSourceIssueCapabilitiesExactRequest) returns (GetSourceIssueCapabilitiesExactResponse);
   rpc CommentSourceIssueExact(CommentSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc TransitionSourceIssueExact(TransitionSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
+  rpc LogSourceIssueWorkExact(LogSourceIssueWorkExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc UpdateTaskExact(UpdateTaskExactRequest) returns (UpdateTaskExactResponse);
   rpc AcquireTaskManagementClaimExact(AcquireTaskManagementClaimExactRequest) returns (TaskManagementClaimExactResponse);
   rpc ReleaseTaskManagementClaimExact(ReleaseTaskManagementClaimExactRequest) returns (TaskManagementClaimExactResponse);
@@ -373,6 +378,44 @@ _ = result.Status // inspect APPLIED, RATE_LIMITED, CONFLICT, or UNCERTAIN
 _ = receipt       // retain the source identity and operation result for reconciliation
 ```
 
+**Plugin-owned providers.** `LinkTaskSourceIssueExact` creates the first
+source-issue association for a task. The command carries a request ID,
+idempotency key, expected task version, provider ID, opaque issue ID, issue
+URL, approval revision, and manifest digest. The authenticated Host call
+supplies the owning installation, and the active manifest must declare the
+provider. `jira` and `linear` are reserved. The Host stores the link in
+`plugin_task_source_issue_links` keyed by workspace and task. A repeated
+identical link returns the stored association; a different association or an
+existing native link is `CONFLICT`. `LinkTaskSourceIssueExact` remains a
+separate optional SDK manager (`pluginsdk.HostSourceIssueLink`) so existing
+consumers keep their interface.
+
+The plugin-side `SourceIssueProviderPlugin` extension is all-or-nothing: an
+older plugin that implements neither RPC remains compatible, and a partial
+implementation is treated as unsupported. The Host supplies
+`SourceIssueProviderContext` with verified workspace, task, plugin,
+installation, and provider identity. Capability responses carry the source ID,
+identifier, URL, title, status, bounded transitions, sorted operations
+(`comment`, `transition`, and optionally `worklog`), and an opaque tracker
+revision. Writeback requests repeat the link identity and add the Host
+operation ID, operation, expected revision, and one typed payload. A
+non-empty revision is required for a write; an omitted or oversized token is
+a stale observation. `FailedPrecondition` from the provider is the documented
+stale-revision outcome and maps to `CONFLICT`. Provider calls use the task's
+workspace and the installation recorded on the link, take a 15-second deadline,
+and hold the active dispatch lease for the whole call.
+
+`LogSourceIssueWorkExact` and the optional `pluginsdk.HostSourceIssueWorklog`
+extension book session work. The command adds a session ID, positive duration
+in seconds, RFC 3339 start time, and optional comment to the existing scoped
+write fields. The Host requires `api_write: source_issue_worklogs`, verifies
+the session belongs to the task, normalizes the start time to UTC for the
+payload digest, and scopes the ledger key to the calling installation,
+workspace, task, and session. Jira advertises worklogs and uses
+`timeSpentSeconds`, `started`, and an optional Cloud ADF or Server plain-text
+comment with `adjustEstimate=leave`; Linear and opted-out providers return
+`UNSUPPORTED` before a send.
+
 **Writes.** `CreateTask`, `UpdateTask`, and `SendMessage` are implemented.
 `CreateTask`/`UpdateTask` are gated by `api_write:tasks` and route through
 `internal/task/service` (never a repository), so `task.*` events fire and
@@ -545,6 +588,10 @@ type GitCredentialResolver interface {
 }
 type GitCredentialBinder interface {
     GetGitCredentialBinding(context.Context, *GitCredentialBindingRequest) (*GitCredentialBindingResponse, error)
+}
+type SourceIssueProviderPlugin interface {
+    GetSourceIssueProviderCapabilities(context.Context, *SourceIssueProviderCapabilitiesRequest) (*SourceIssueProviderCapabilitiesResponse, error)
+    ApplySourceIssueProviderWriteback(context.Context, *SourceIssueProviderWritebackRequest) (*SourceIssueProviderWritebackResponse, error)
 }
 ```
 

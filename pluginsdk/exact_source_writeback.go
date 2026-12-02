@@ -23,9 +23,18 @@ type SourceIssueCapabilities struct {
 	StatusID            string
 	StatusName          string
 	Transitions         []SourceIssueTransition
-	ResourceVersion     string
-	ObservedAt          string
-	Receipt             HostReadReceipt
+	Operations          []string
+	// Revision is the provider's opaque tracker revision token. The Host
+	// passes it back to the provider before a conditional write.
+	Revision string
+	// Generation and InstallationID are Host-internal dispatch identity. They
+	// are set only for plugin-owned providers and are not part of the Host RPC
+	// item.
+	Generation      string
+	InstallationID  string
+	ResourceVersion string
+	ObservedAt      string
+	Receipt         HostReadReceipt
 }
 
 type SourceIssueCapabilitiesQuery struct {
@@ -45,6 +54,11 @@ type SourceIssueWritebackCommand struct {
 	ManifestDigest                string
 	Body                          string
 	TargetID                      string
+	// Worklog fields are populated only by LogSourceIssueWorkExact.
+	SessionID       string
+	DurationSeconds int32
+	StartedAt       string
+	Comment         string
 }
 
 type SourceIssueWritebackReceipt struct {
@@ -81,6 +95,106 @@ func HostSourceIssueWriteback(host Host) (ExactSourceIssueWritebackManager, bool
 		return nil, false
 	}
 	return extended.SourceIssueWriteback(), true
+}
+
+// SourceIssueLinkCommand establishes the first source-issue association for a
+// task. External identity is Host-derived; the caller supplies only the
+// provider and its opaque issue identity.
+type SourceIssueLinkCommand struct {
+	RequestID                   string
+	WorkspaceID                 string
+	TaskID                      string
+	IdempotencyKey              string
+	ExpectedTaskResourceVersion string
+	Provider                    string
+	SourceID                    string
+	SourceURL                   string
+	ApprovalRevision            uint64
+	ManifestDigest              string
+}
+
+// ExactSourceIssueLinkManager is the optional link extension. Existing SDK
+// consumers are unaffected because it is discovered separately.
+type ExactSourceIssueLinkManager interface {
+	Link(ctx context.Context, command SourceIssueLinkCommand) (*CommandResult, *SourceIssueWritebackReceipt, error)
+}
+
+type ExactSourceIssueLinkHost interface {
+	SourceIssueLinks() ExactSourceIssueLinkManager
+}
+
+func HostSourceIssueLink(host Host) (ExactSourceIssueLinkManager, bool) {
+	extended, ok := host.(ExactSourceIssueLinkHost)
+	if !ok || extended.SourceIssueLinks() == nil {
+		return nil, false
+	}
+	return extended.SourceIssueLinks(), true
+}
+
+// SourceIssueWorklogCommand books a session's work against the linked issue.
+// StartedAt is RFC 3339; the Host normalizes it to UTC for the payload digest.
+type SourceIssueWorklogCommand struct {
+	RequestID                     string
+	WorkspaceID                   string
+	TaskID                        string
+	SessionID                     string
+	IdempotencyKey                string
+	ExpectedTaskResourceVersion   string
+	ExpectedSourceResourceVersion string
+	DurationSeconds               int32
+	StartedAt                     string
+	Comment                       string
+	ApprovalRevision              uint64
+	ManifestDigest                string
+}
+
+// ExactSourceIssueWorklogManager is the optional worklog extension.
+type ExactSourceIssueWorklogManager interface {
+	Log(ctx context.Context, command SourceIssueWorklogCommand) (*CommandResult, *SourceIssueWritebackReceipt, error)
+}
+
+type ExactSourceIssueWorklogHost interface {
+	SourceIssueWorklog() ExactSourceIssueWorklogManager
+}
+
+func HostSourceIssueWorklog(host Host) (ExactSourceIssueWorklogManager, bool) {
+	extended, ok := host.(ExactSourceIssueWorklogHost)
+	if !ok || extended.SourceIssueWorklog() == nil {
+		return nil, false
+	}
+	return extended.SourceIssueWorklog(), true
+}
+
+type grpcExactSourceIssueLinkManager struct{ client pluginv1.HostClient }
+
+func (m grpcExactSourceIssueLinkManager) Link(ctx context.Context, command SourceIssueLinkCommand) (*CommandResult, *SourceIssueWritebackReceipt, error) {
+	response, err := m.client.LinkTaskSourceIssueExact(ctx, &pluginv1.LinkTaskSourceIssueExactRequest{
+		RequestId: command.RequestID, WorkspaceId: command.WorkspaceID, TaskId: command.TaskID,
+		IdempotencyKey: command.IdempotencyKey, ExpectedTaskResourceVersion: command.ExpectedTaskResourceVersion,
+		Provider: command.Provider, SourceId: command.SourceID, SourceUrl: command.SourceURL,
+		ApprovalRevision: command.ApprovalRevision, ManifestDigest: command.ManifestDigest,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return commandResultFromProto(response.GetResult()), sourceIssueWritebackReceiptFromProto(response.GetReceipt()), nil
+}
+
+type grpcExactSourceIssueWorklogManager struct{ client pluginv1.HostClient }
+
+func (m grpcExactSourceIssueWorklogManager) Log(ctx context.Context, command SourceIssueWorklogCommand) (*CommandResult, *SourceIssueWritebackReceipt, error) {
+	response, err := m.client.LogSourceIssueWorkExact(ctx, &pluginv1.LogSourceIssueWorkExactRequest{
+		RequestId: command.RequestID, WorkspaceId: command.WorkspaceID, TaskId: command.TaskID,
+		SessionId: command.SessionID, IdempotencyKey: command.IdempotencyKey,
+		ExpectedTaskResourceVersion:   command.ExpectedTaskResourceVersion,
+		ExpectedSourceResourceVersion: command.ExpectedSourceResourceVersion,
+		DurationSeconds:               command.DurationSeconds, StartedAt: command.StartedAt,
+		Comment: command.Comment, ApprovalRevision: command.ApprovalRevision, ManifestDigest: command.ManifestDigest,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return commandResultFromProto(response.GetResult()), sourceIssueWritebackReceiptFromProto(response.GetReceipt()), nil
 }
 
 type grpcExactSourceIssueWritebackManager struct{ client pluginv1.HostClient }
@@ -130,6 +244,7 @@ func sourceIssueCapabilitiesFromProto(value *pluginv1.ExactSourceIssueCapabiliti
 		WorkspaceID: value.GetWorkspaceId(), TaskID: value.GetTaskId(), TaskResourceVersion: value.GetTaskResourceVersion(),
 		Provider: value.GetProvider(), SourceID: value.GetSourceId(), Identifier: value.GetIdentifier(),
 		URL: value.GetUrl(), Title: value.GetTitle(), StatusID: value.GetStatusId(), StatusName: value.GetStatusName(),
+		Operations: append([]string(nil), value.GetOperations()...), Revision: value.GetRevision(),
 		ResourceVersion: value.GetResourceVersion(), ObservedAt: value.GetObservedAt(),
 	}
 	for _, transition := range value.GetTransitions() {
@@ -146,6 +261,7 @@ func sourceIssueCapabilitiesToProto(value *SourceIssueCapabilities) *pluginv1.Ex
 		WorkspaceId: value.WorkspaceID, TaskId: value.TaskID, TaskResourceVersion: value.TaskResourceVersion,
 		Provider: value.Provider, SourceId: value.SourceID, Identifier: value.Identifier,
 		Url: value.URL, Title: value.Title, StatusId: value.StatusID, StatusName: value.StatusName,
+		Operations: append([]string(nil), value.Operations...), Revision: value.Revision,
 		ResourceVersion: value.ResourceVersion, ObservedAt: value.ObservedAt,
 	}
 	for _, transition := range value.Transitions {

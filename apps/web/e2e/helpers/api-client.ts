@@ -2976,6 +2976,7 @@ export class ApiClient {
       exit_code?: number | null;
       source_call_id?: string;
       origin_turn_id?: string;
+      finished_at?: string | null;
       revision?: number;
     }>;
   }> {

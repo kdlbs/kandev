@@ -29,7 +29,6 @@ func seam2StartCreatedPayload(
 		"prompt_reference_context":       promptReferenceContext,
 		"skip_message_record":            skipMessageRecord,
 		"auto_start":                     autoStart,
-		"origin":                         string(options.origin),
 		"skip_task_description_fallback": options.skipTaskDescriptionFallback,
 		"prompt_already_composed":        options.promptAlreadyComposed,
 		"retry_prompt":                   options.retryPrompt,
@@ -37,6 +36,12 @@ func seam2StartCreatedPayload(
 		"include_canvas_guidance":        options.includeCanvasGuidance,
 		"prompt_references_prepared":     options.promptReferencesPrepared,
 		"preserve_direct_prompt":         options.preserveDirectPrompt,
+	}
+	if options.origin != "" {
+		payload["origin"] = string(options.origin)
+	}
+	if options.initialCreatePrompt {
+		payload["initial_create_prompt"] = true
 	}
 	if options.ceilingEntryBinding != nil {
 		payload[models.CeilingLaunchEntryBindingKey] = map[string]interface{}{

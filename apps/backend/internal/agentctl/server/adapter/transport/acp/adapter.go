@@ -516,6 +516,7 @@ type promptTurnState struct {
 	capacityPermissions          int
 	allowHandoff                 bool
 	handedOff                    bool
+	transferred                  bool
 	gateOwned                    bool
 	finishing                    bool
 	// suggestion is guarded by the adapter's promptTurnMu.

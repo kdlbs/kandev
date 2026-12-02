@@ -811,6 +811,11 @@ func (s *Service) launchInitialCreatePrompt(
 		)
 		s.clearWorkflowParkingForSession(ctx, admission.SessionID, parkingStamp)
 	}
+	if execution == nil {
+		if response := s.deferredLaunchResponseIfPresent(ctx, req, admission.SessionID); response != nil {
+			return response, nil
+		}
+	}
 	return executionToLaunchResponse(req.TaskID, execution), nil
 }
 
