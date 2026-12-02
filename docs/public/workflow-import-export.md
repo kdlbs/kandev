@@ -21,7 +21,7 @@ Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md
 Open **Settings → Workspaces → select a workspace → Workflows**.
 
 - **Export All** opens a YAML dialog for the saved Kanban workflows visible on that settings page. Unsaved drafts and Office-style workflows are excluded. Choose **Copy** to put the text on the clipboard or **Download** to save `workflows.yaml`.
-- A workflow card's **Export** button exports only that workflow.
+- A workflow's **Export** button exports only that workflow. In the **Compact** view, select the workflow's row first to open its editor.
 - **Import** accepts a `.yml` or `.yaml` file, or pasted YAML. It previews the workflows that will be created and skipped. Exact direct step-profile matches are selected automatically; each unmatched direct step has a profile picker.
 - The browser import does not create workflows until every affected step has a valid profile selection. If no eligible profile exists, use **Retry** after creating or enabling a profile in **Settings > Agents**. Canceling the picker leaves the workspace unchanged.
 - The result reports created and skipped workflow names.
@@ -215,8 +215,10 @@ An event contains an ordered list of actions. Each action has a `type` and an op
 | `on_turn_start` | A user sends a message. | `move_to_next`, `move_to_previous`, `move_to_step` |
 | `on_turn_complete` | An agent turn completes. | `move_to_next`, `move_to_previous`, `move_to_step`, `disable_plan_mode` |
 | `on_exit` | A task leaves the step. | `disable_plan_mode` |
-| `on_comment`, `on_blocker_resolved`, `on_children_completed`, `on_approval_resolved`, `on_heartbeat`, `on_budget_alert`, `on_agent_error` | Office/Phase-2 lifecycle events: a comment is added, a blocker is resolved, all child tasks complete, an approval is decided, a periodic heartbeat ticks, a budget threshold is crossed, or the agent errors. | `move_to_next`, `move_to_previous`, `move_to_step`, `auto_start_agent`, `queue_run`, `clear_decisions`, `queue_run_for_each_participant` |
+| `on_comment`, `on_blocker_resolved`, `on_children_completed`, `on_approval_resolved`, `on_heartbeat`, `on_budget_alert`, `on_agent_error` | Office/Phase-2 lifecycle events: a comment is added, a blocker is resolved, every counted direct child is completed successfully, an approval is decided, a periodic heartbeat ticks, a budget threshold is crossed, or the agent errors. | `move_to_next`, `move_to_previous`, `move_to_step`, `auto_start_agent`, `queue_run`, `clear_decisions`, `queue_run_for_each_participant` |
 | `on_pr_merged`, `on_pr_closed` | PR lifecycle events: every GitHub pull request linked to the task is merged, or a linked pull request is closed without merging. They run without an agent turn. | Same as the Office/Phase-2 events. |
+
+`on_children_completed` runs only when a parent has at least one counted direct child and every counted child is `COMPLETED`. A `FAILED` or `CANCELLED` child blocks the event. Archived and ephemeral children, and grandchildren, are not counted. This rule applies to existing and imported workflows; workflows that previously advanced after failure or cancellation now wait for successful completion. No additional portable field is required.
 
 `set_session_mode` requires `config.mode` to be a non-empty string. `move_to_step` requires `config.step_position` pointing to a position in the same workflow:
 
@@ -252,23 +254,35 @@ Profile IDs are installation-specific, so the portable descriptor stores values:
 ```yaml
 agent_profile:
   agent_name: Claude Code
+  profile_name: Optional Profile Name
   model: optional-model-id
   mode: optional-mode-id
   config_options:
     reasoning_effort: low
 ```
 
-`agent_name` is the agent display name, not an internal ID. Kandev searches for
-a profile whose display name, model, mode, and, in version 3, configuration
-options all match exactly. Empty optional values participate in the match.
-Use `config_options: {}` for a profile with no configured options. Versions 1
-and 2 do not constrain options, so several local profiles may match.
-Option values are included in the exported file; review them before sharing it.
+`agent_name` is the agent display name, not an internal ID. `profile_name` is
+the local profile name; it is optional and, when present, must match exactly
+and case-sensitively. Kandev searches for a profile whose display name, profile
+name when specified, model, mode, and, in version 3, configuration options all
+match exactly. Empty optional values participate in the match. Use
+`config_options: {}` for a profile with no configured options. Versions 1 and 2
+do not constrain options, so several local profiles may match.
+
+`profile_name` distinguishes profiles that share the same agent, model, mode,
+and options, such as multiple Dynamic agent profiles. Export includes it
+whenever the source profile has a name. Omit it to keep a file name-agnostic;
+files without `profile_name`, including versions 1 and 2, keep the older
+behavior and match on the remaining fields. A whitespace-only `profile_name` is
+invalid. Option values and profile names are included in the exported file;
+review them before sharing it.
 
 In the browser import flow, the preview lists enabled global profiles from the
 destination workspace. An exact direct step-profile match is selected
 automatically. Each unmatched direct step must be assigned an eligible profile
-before the import can continue. The final request includes the selected profile
+before the import can continue. When a descriptor specifies `profile_name`, the
+review row shows it alongside the requested agent, model, and mode. The final
+request includes the selected profile
 ID and its preview revision, so Kandev detects a profile that was removed,
 disabled, or changed while the picker was open. A conflict returns `409` with
 `code: workflow_import_profiles_required`; choose a replacement and submit
@@ -284,7 +298,10 @@ ambiguous profile and leaves the affected workflow unchanged; see
 
 For raw imports, no exact match leaves the workflow or step profile unset.
 Before moving a file between installs, compare the destination's agent display
-names, model and mode identifiers, and options.
+names, profile names, model and mode identifiers, and options. To import a file
+whose `profile_name` does not exist locally, rename or create the local profile,
+edit the descriptor's `profile_name`, or remove `profile_name` to match on the
+remaining fields.
 
 ## Import reconciliation and failure behavior
 

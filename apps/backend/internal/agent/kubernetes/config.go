@@ -32,12 +32,37 @@ const (
 	AuthModeInCluster  AuthMode = "in_cluster"
 )
 
+// StreamTransport selects how the backend carries loopback connections to
+// agentctl inside a session Pod. Both transports keep agentctl bound to Pod
+// loopback and present a process-local 127.0.0.1 listener to the backend.
+type StreamTransport string
+
+const (
+	// StreamTransportPortForward uses pods/portforward (the default).
+	StreamTransportPortForward StreamTransport = "port_forward"
+	// StreamTransportExec carries each connection over its own pods/exec
+	// stream into `agentctl tcp-stdio`. It serves runtimes whose PortForward
+	// cannot reach Pod loopback ports, such as some Kata Containers and gVisor
+	// configurations.
+	StreamTransportExec StreamTransport = "exec"
+)
+
 type ExecutorConfig struct {
-	AuthMode              AuthMode `json:"auth_mode"`
-	KubeconfigPath        string   `json:"kubeconfig_path,omitempty"`
-	KubeContext           string   `json:"kube_context,omitempty"`
-	Namespace             string   `json:"namespace"`
-	RequestTimeoutSeconds int      `json:"request_timeout_seconds"`
+	AuthMode              AuthMode        `json:"auth_mode"`
+	KubeconfigPath        string          `json:"kubeconfig_path,omitempty"`
+	KubeContext           string          `json:"kube_context,omitempty"`
+	Namespace             string          `json:"namespace"`
+	RequestTimeoutSeconds int             `json:"request_timeout_seconds"`
+	Transport             StreamTransport `json:"transport,omitempty"`
+}
+
+// EffectiveTransport returns the configured stream transport, treating an
+// unset value as port-forward so existing executors keep their behavior.
+func (c ExecutorConfig) EffectiveTransport() StreamTransport {
+	if c.Transport == "" {
+		return StreamTransportPortForward
+	}
+	return c.Transport
 }
 
 func (c ExecutorConfig) Validate() error {
@@ -62,6 +87,11 @@ func (c ExecutorConfig) Validate() error {
 	if c.RequestTimeoutSeconds < 1 || c.RequestTimeoutSeconds > MaxRequestTimeoutSeconds {
 		return fieldError("config.request_timeout_seconds", "must be between 1 and 300")
 	}
+	switch c.EffectiveTransport() {
+	case StreamTransportPortForward, StreamTransportExec:
+	default:
+		return fieldError("config.transport", "must be port_forward or exec")
+	}
 	return nil
 }
 
@@ -76,6 +106,7 @@ func ParseExecutorConfig(values map[string]string) (ExecutorConfig, error) {
 		KubeContext:           strings.TrimSpace(values["kube_context"]),
 		Namespace:             strings.TrimSpace(values["namespace"]),
 		RequestTimeoutSeconds: timeout,
+		Transport:             StreamTransport(strings.TrimSpace(values["transport"])),
 	}
 	if err := cfg.Validate(); err != nil {
 		return ExecutorConfig{}, err
@@ -97,6 +128,27 @@ const (
 	WorkspaceModeEmptyDir      WorkspaceMode = "empty_dir"
 	WorkspaceModeExistingClaim WorkspaceMode = "existing_claim"
 )
+
+// StorageLayout identifies the durable storage geometry of a managed claim.
+// The zero value is the legacy layout where the claim root mounts at
+// /workspace. split-v1 mounts an isolated workspace subdirectory and a private
+// state subdirectory from the same claim.
+type StorageLayout string
+
+const (
+	StorageLayoutLegacy  StorageLayout = ""
+	StorageLayoutSplitV1 StorageLayout = "split-v1"
+)
+
+func ParseStorageLayout(value string) (StorageLayout, error) {
+	layout := StorageLayout(strings.TrimSpace(value))
+	switch layout {
+	case StorageLayoutLegacy, StorageLayoutSplitV1:
+		return layout, nil
+	default:
+		return StorageLayoutLegacy, fieldError("kubernetes_storage_layout", "must be empty or split-v1")
+	}
+}
 
 type WorkspaceConfig struct {
 	Mode         WorkspaceMode `json:"mode"`

@@ -29,7 +29,7 @@ the agentctl protocol, or the executor enum.
 | `AC-…-001.6` | [Image build](#image-build) |
 | `AC-…-001.7`, `AC-…-001.8`, `AC-…-001.9` | [Removing host coupling](#removing-host-coupling) |
 | `AC-…-001.10`, `AC-…-001.11` | [Endpoint reachability](#endpoint-reachability) |
-| `AC-…-001.12`, `AC-…-001.13` | [Lifecycle, resume, and liveness](#lifecycle-resume-and-liveness) |
+| `AC-…-001.12`, `AC-…-001.13`, `AC-…-001.18` | [Lifecycle, resume, and liveness](#lifecycle-resume-and-liveness) |
 | `AC-…-001.14` | [Failure taxonomy](#failure-taxonomy) |
 | `AC-…-001.15` | [Source rules](#source-rules) |
 
@@ -206,9 +206,13 @@ not distinguish reused compute from a new allocation. Conversation-resume
 state must not supply destructive cleanup authority.
 `StopReasonRecoverableAgentFailure` preserves an established remote container.
 `StopReasonAgentBootstrapFailed` preserves a container reused by that attempt.
-Registered-launch rollback preserves the same retained runtime and inventory.
-An explicit reset, archive, delete, or fresh-allocation rollback retains its
-existing destructive authority and ownership checks.
+Registered-launch rollback and ordinary startup cleanup preserve the retained
+runtime and inventory. For `AC-EXECUTORS-REMOTE-DOCKER-001.18`, check for
+recorded or unresolved remote ownership before the generic startup stop and
+prune path. Keep the container ID, environment binding, and SSH target even
+when the session is failed, completed, cancelled, or missing. Explicit reset,
+archive, delete, and fresh-allocation rollback use their existing ownership
+checks.
 
 Stop the exact failed agent instance with a bounded cleanup context before
 releasing its execution slot. A failed or unconfirmed agent stop must retain
@@ -234,6 +238,32 @@ surfaces as a failure rather than a hung session, satisfying `AC-…-001.13`.
 
 The [recoverable resume package](../../../plans/remote-docker-recoverable-resume/plan.md)
 records implementation and regression evidence for these failure paths.
+The [stopped-agent disposition](../../platform/system-design/durable-restart-reconciliation.md#stopped-agent-in-a-retained-remote-environment)
+allows normal resume when an authenticated agentctl confirms agent termination.
+
+### Retained multi-repository verification
+
+The resume guarantee in `AC-EXECUTORS-REMOTE-DOCKER-001.12` includes unpublished
+commits already in the retained checkout. For remote-Docker instances carrying
+`ExecutorInstance.ReusedWorkspace`, launch verifies every projected repository
+instead of materializing it. Require a valid HEAD, the expected origin and the
+expected checkout branch (or base branch when no checkout branch is supplied).
+Do not require equality with a remote-tracking commit or clone, fetch, checkout,
+reset or remove an existing repository. A missing or mismatched repository
+aborts launch while preserving existing files and runtime.
+
+Only executor-recorded attachment provenance selects verification. Fresh
+instances and other providers retain their existing materialization behavior;
+ordinary materialization's exact-commit collision checks are unchanged.
+The lifecycle manager uses the retained authenticated agentctl client and a
+bounded read-only command with existing shell quoting. It reads an explicit
+unique completion marker before stopping only its owned probe process, so
+immediate helper process expiry cannot hide the result. Cancellation and
+unobservable results fail closed without fallback materialization. Existing
+rollback and exact-cleanup ownership remain unchanged.
+
+No database schema, public API, profile setting or UI changes. See the
+[verification package](../../../plans/retained-repository-verification/plan.md).
 
 ## Failure taxonomy
 

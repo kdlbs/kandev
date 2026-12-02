@@ -96,7 +96,8 @@ func (s *Service) retryInterruptedContinuation(ctx context.Context, taskID, sess
 			entry.restoredExecution = attempt.execution()
 			entry.mu.Unlock()
 			_, err := s.promptTask(promptCtx, taskID, sessionID, continuationInstruction, "", false, nil, true, launchOriginAutomatic, promptTaskOptions{
-				resumeAttempt: attempt, internalContinuation: true, preservePromptContext: true, disableDispatchRetry: true, requireNonterminalSession: true, reserveTurnUntilDispatch: true,
+				capacityIntent: turnCapacityOverride,
+				resumeAttempt:  attempt, internalContinuation: true, preservePromptContext: true, disableDispatchRetry: true, requireNonterminalSession: true, reserveTurnUntilDispatch: true,
 				deliverySubmissionID: "continuation:" + uuid.NewString(),
 				beforeDispatch: func() error {
 					if err := s.validateContinuationOwner(promptCtx, taskID, sessionID, entry); err != nil {
@@ -204,6 +205,7 @@ func (s *Service) retryRetainedRuntimeContinuation(
 	}
 	_, err := s.promptTask(ctx, taskID, sessionID, instruction, "", false, nil, true,
 		launchOriginAutomatic, promptTaskOptions{
+			capacityIntent:            turnCapacityOverride,
 			internalContinuation:      true,
 			preservePromptContext:     true,
 			disableDispatchRetry:      true,
@@ -429,6 +431,19 @@ func (s *Service) finishContinuationManual(ctx context.Context, taskID, sessionI
 	guard.Lock()
 	defer guard.Unlock()
 	defer release()
+	s.settleContinuationManualLocked(ctx, taskID, sessionID, executionID, entry, cancelConfirmed, disposition...)
+}
+
+// settleContinuationManualLocked persists a terminal continuation outcome. The
+// caller must hold the session cancel guard so a successor turn cannot be
+// admitted between the cancellation and this settlement.
+func (s *Service) settleContinuationManualLocked(
+	ctx context.Context,
+	taskID, sessionID, executionID string,
+	entry *transientRetryEntry,
+	cancelConfirmed bool,
+	disposition ...string,
+) {
 	current, ok := s.transientRetries.Load(sessionID)
 	expectedCancel, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry)
 	retiredByAcceptedCancel := !ok && expectedCancel == entry && len(disposition) > 0 && disposition[0] == stopReasonCancelled

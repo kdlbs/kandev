@@ -16,7 +16,7 @@ The whole model is one idea: **workspaces live in a tree, and so do people.**
 - Being a member of a unit reaches **every workspace beneath it**, including ones created later.
 - Work that is nobody else's business lives in your **personal unit**, which takes no members.
 
-There is no per-workspace visibility switch. Where a workspace sits *is* who reaches it.
+Workspace access comes from organization units and roles assigned directly on the workspace.
 
 > Team access requires authentication. On a single-user install with authentication off, none of this appears and nothing changes.
 
@@ -51,15 +51,15 @@ Everyone in a unit reaches every workspace under it, at the role you give them. 
 
 ## Moving a workspace
 
-A workspace sits in exactly one unit, and `Settings > Workspaces > (workspace)` is where you change it. Moving it is how you hand a board to another team, or take it back.
+A workspace belongs to one organization unit. To move it, open **Settings > Workspaces > your workspace > Overview**. Under **Authentication & users**, choose the destination in **Organization unit**.
 
-![The workspace settings page showing a Placement card set to Runtime, above the Team access card.](../screenshots/team-access-workspace-placement.png)
+For example, if **Runtime** is under **Platform**, members of both units can open a workspace in Runtime. Moving a workspace can change which unit members have access. People with roles assigned under **Team access** keep those roles.
 
 ## Narrowing access
 
-There is no way to subtract a role, and that is deliberate. Roles combine by taking the strongest: what you inherit from a unit plus anything granted directly on one workspace. A grant can raise your access; nothing lowers it.
+The highest role applies when a person has roles through unit memberships or directly on the workspace.
 
-To give fewer people access to something, **move it to a unit with fewer members**. That keeps "why can this person write here" answerable by reading the tree, instead of by working out which of two mechanisms won.
+To change who inherits access to one workspace, move it to a unit with the membership you want. To change a person's direct role on that workspace, use **Team access**. A higher role from a unit still applies.
 
 ## What a colleague sees
 
@@ -147,6 +147,25 @@ These are shared credentials and destructive actions, so they do not follow memb
 - Adding and removing **repositories**
 - Renaming, changing defaults, moving it between units, and **deleting** the workspace
 - Adding, re-roling and removing **members**
+
+Personal Workspace secrets remain owner-managed. A workspace owner can approve a personal Workspace secret that they own for one existing repository binding on a saved automation. The grant lets that automation's fixed creator use the secret. Each automation needs its own grant. The owner can revoke it at the same binding. Revocation blocks future starts, retries, prompts, and runtime attachments. A running process keeps its injected value until it stops. The grant does not transfer secret ownership. Only the automation creator can open or reply to a protected run's transcript; other workspace members see safe status, and the owner can still stop the run.
+
+### Shared secrets
+
+A workspace owner can also create a **Shared** secret. It belongs to the workspace, not to one person. The current workspace owner manages it, and ownership transfer moves that management to the new owner.
+
+Each Shared secret has a use policy:
+
+- **Workspace owner only** is the default. Only the current owner can use it at runtime, and a manager can still approve it for one automation.
+- **Owner and collaborators** lets the owner and every collaborator use it in their own tasks and automations. Viewers are never eligible.
+
+Use implies read access. A person who can use a Shared secret can obtain its value through an agent, a setup script, or a shell in a task that received it. The editor states this before the owner confirms collaborator sharing.
+
+Kandev checks the current policy and the account's current workspace role at every start, resume, retry, and prompt or shell admission. Removing a member or narrowing a policy blocks the next resolution and the next prompt or shell request. A process that already received the value keeps it until it stops. Reading the task or its transcript still follows `workspace.read`.
+
+A Shared secret cannot be copied, moved, or converted from a personal secret. It binds through repositories only.
+
+A manager can select **View usage** from the Shared secret's actions menu. The list shows the latest 50 uses with the account, task, and time.
 
 A member acts under their **own** GitHub connection wherever per-user identity is supported, so "Approve as ..." on a pull request is that person, not the workspace owner.
 

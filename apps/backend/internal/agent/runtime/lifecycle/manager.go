@@ -29,31 +29,39 @@ import (
 	"github.com/kandev/kandev/internal/worktree"
 )
 
-// ExecutorFallbackPolicy controls behavior when a requested runtime is unavailable.
+// ExecutorFallbackPolicy is retained for internal source compatibility only.
+// A concrete executor selection is always required: an unavailable mapped
+// backend is refused instead of replaced, regardless of this value. The
+// constants remain so existing wiring and tests can migrate independently of
+// the required-runtime correction.
 type ExecutorFallbackPolicy string
 
 const (
-	// ExecutorFallbackAllow silently falls back to the default runtime (current behavior).
+	// ExecutorFallbackAllow is retained for compatibility; it no longer
+	// authorizes replacing a concrete selection with the default runtime.
 	ExecutorFallbackAllow ExecutorFallbackPolicy = "allow"
-	// ExecutorFallbackWarn falls back but logs a warning (current behavior, explicit).
+	// ExecutorFallbackWarn is retained for compatibility; it no longer
+	// authorizes replacing a concrete selection with the default runtime.
 	ExecutorFallbackWarn ExecutorFallbackPolicy = "warn"
-	// ExecutorFallbackDeny returns an error if the requested runtime is unavailable.
+	// ExecutorFallbackDeny expresses the required-runtime intent. Production
+	// wiring uses it, although selection admission no longer depends on it.
 	ExecutorFallbackDeny ExecutorFallbackPolicy = "deny"
 )
 
 // Manager manages agent instance lifecycles
 type Manager struct {
-	registry              *registry.Registry
-	eventBus              bus.EventBus
-	credsMgr              CredentialsManager
-	profileResolver       ProfileResolver
-	ownerAdmission        OwnerAdmission
-	worktreeMgr           *worktree.Manager
-	mcpProvider           McpConfigProvider
-	mcpResolver           MCPResolutionProvider
-	mcpStateRepo          mcpconfig.SessionMCPSelectionStateRepository
-	cursorInventoryLoader func(context.Context) (mcpconfig.CursorNativeInventory, error)
-	cursorNativeMCPRunner mcpconfig.NativeMCPCommandRunner
+	openCodeCredentialSource openCodeCredentialSource
+	registry                 *registry.Registry
+	eventBus                 bus.EventBus
+	credsMgr                 CredentialsManager
+	profileResolver          ProfileResolver
+	ownerAdmission           OwnerAdmission
+	worktreeMgr              *worktree.Manager
+	mcpProvider              McpConfigProvider
+	mcpResolver              MCPResolutionProvider
+	mcpStateRepo             mcpconfig.SessionMCPSelectionStateRepository
+	cursorInventoryLoader    func(context.Context) (mcpconfig.CursorNativeInventory, error)
+	cursorNativeMCPRunner    mcpconfig.NativeMCPCommandRunner
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
@@ -109,6 +117,10 @@ type Manager struct {
 	// startupRecoveryDelay overrides the managed-runtime retry delay in tests.
 	startupRecoveryDelay func() time.Duration
 
+	// managedRuntimeSingleUserOwner supplies the disabled-authentication
+	// single-user repair owner. Backend composition owns the live auth mode.
+	managedRuntimeSingleUserOwner func() (string, bool)
+
 	// preparerRegistry maps executor types to environment preparers.
 	preparerRegistry *PreparerRegistry
 
@@ -133,6 +145,9 @@ type Manager struct {
 	// runtimeStorage holds the latest owner-verified advisory capacity per
 	// session. It is runtime-only and never persisted.
 	runtimeStorage *runtimeStorageProbeState
+	// runtimeStorageClock is a test seam for independent capacity and pressure
+	// receipt ages.
+	runtimeStorageClock func() time.Time
 
 	// retrackedSessionsMu guards retrackedSessions.
 	retrackedSessionsMu sync.RWMutex
@@ -278,6 +293,9 @@ type Manager struct {
 	// secretStore encrypts/decrypts runtime auth tokens (e.g., agentctl handshake tokens).
 	// Used to persist tokens across backend restarts for remote executor recovery.
 	secretStore secrets.SecretStore
+	// secretRuntimeResolver resolves workspace secret values with role and use
+	// policy enforcement. Nil preserves the store-level reveal behavior.
+	secretRuntimeResolver secrets.RuntimeResolver
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -299,7 +317,8 @@ type Manager struct {
 	// agentProfileReader resolves the full agent_profiles row (including the
 	// office-enrichment fields added in ADR 0005 Wave A) for the launch-prep
 	// SkillDeployer hook. Nil → skill deploy is skipped.
-	agentProfileReader AgentProfileReader
+	agentProfileReader                AgentProfileReader
+	automationCredentialBindingReader AutomationCredentialBindingReader
 
 	// reachabilityReader resolves an ssh executor's stored reachability
 	// record for the launch-time session.launch.warning producer. Nil →
@@ -379,6 +398,13 @@ type ManagedGoCacheEnvironmentProvider interface {
 // SetManagedGoCacheEnvironmentProvider wires install-wide managed cache settings.
 func (m *Manager) SetManagedGoCacheEnvironmentProvider(provider ManagedGoCacheEnvironmentProvider) {
 	m.managedGoCache = provider
+}
+
+// SetManagedRuntimeSingleUserOwner wires the live authentication mode and the
+// established single-user identity. The callback must return allowed=false for
+// setup, enabled, unknown, or unavailable authentication.
+func (m *Manager) SetManagedRuntimeSingleUserOwner(owner func() (string, bool)) {
+	m.managedRuntimeSingleUserOwner = owner
 }
 
 // SetManagedRuntimeSelectionStore wires the install-wide exact-version
@@ -522,6 +548,7 @@ func NewManager(
 	}
 
 	mgr := &Manager{
+		openCodeCredentialSource:       captureOpenCodeCredentialSource(),
 		registry:                       reg,
 		eventBus:                       eventBus,
 		executorRegistry:               executorRegistry,
@@ -564,6 +591,7 @@ func NewManager(
 		OnGitReset:                       mgr.handleGitResetDetected,
 		OnBranchSwitch:                   mgr.handleBranchSwitch,
 		OnFileChange:                     mgr.handleFileChangeNotification,
+		OnWorktreeInventory:              mgr.handleWorktreeInventory,
 		OnShellOutput:                    mgr.handleShellOutput,
 		OnShellExit:                      mgr.handleShellExit,
 		OnProcessOutput:                  mgr.handleProcessOutput,
@@ -1007,11 +1035,21 @@ func (m *Manager) SetSecretStore(store secrets.SecretStore) {
 	m.wireKubernetesEnvironmentStore()
 }
 
+// SetSecretRuntimeResolver wires role-aware workspace secret resolution for
+// task environments. A nil resolver keeps the store-level reveal behavior.
+func (m *Manager) SetSecretRuntimeResolver(resolver secrets.RuntimeResolver) {
+	m.secretRuntimeResolver = resolver
+}
+
 // SetAgentProfileReader wires the reader the launch-prep SkillDeployer uses
 // to resolve full agent_profiles rows by id. Without it, the skill deploy
 // step is silently skipped.
 func (m *Manager) SetAgentProfileReader(reader AgentProfileReader) {
 	m.agentProfileReader = reader
+}
+
+func (m *Manager) SetAutomationCredentialBindingReader(reader AutomationCredentialBindingReader) {
+	m.automationCredentialBindingReader = reader
 }
 
 // SetSkillDeployer plugs in a concrete deployer that materialises per-profile

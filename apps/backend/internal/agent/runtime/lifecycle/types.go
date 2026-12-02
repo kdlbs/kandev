@@ -10,13 +10,17 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/common/ctxmutex"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/ports"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
@@ -31,11 +35,23 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
+	builtinMCPMu sync.Mutex
+	// registrationSettled closes after this newly created execution is either
+	// persisted as the session's current runtime or rolled back.
+	registrationSettled     chan struct{}
+	registrationSettledOnce sync.Once
+	// projectMCP carries execution-bound evidence that the host materialized
+	// the selected built-in packages into a project configuration file. It is
+	// produced only after a successful write and never persisted.
+	projectMCP                   projectMCPDeliveryState
+	builtinDispatch              *builtinDispatchState
 	RequiredNativeConversationID string
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
 	successorGenerationOwner     atomic.Pointer[successorGenerationOwner]
+	streamProgress               atomic.Pointer[streamProjectionProgress]
+	streamProjection             atomic.Pointer[streamProjectionTracker]
 
 	ID string
 	// CausingRunID is the trusted Office run that initiated this task-owned
@@ -91,8 +107,25 @@ type AgentExecution struct {
 	ExecutionProfileID string
 	// OfficeAgentProfileID is the stable Office identity. Empty for non-Office
 	// launches, where AgentProfileID owns both identity and execution config.
-	OfficeAgentProfileID      string
-	AgentID                   string // Agent type ID (e.g., "claude-acp", "codex") — used for fallback auth methods
+	OfficeAgentProfileID string
+	AgentID              string // Agent type ID (e.g., "claude-acp", "codex") — used for fallback auth methods
+	// LocalRuntimeSelection pins host-local command provenance across later promotion.
+	LocalRuntimeSelection *agents.LocalRuntimeSelection
+	LocalRuntimeEnv       map[string]string
+	// McpProfile preserves the launch permission surface when a context reset
+	// rebuilds the provider command without a new LaunchRequest.
+	McpProfile *mcpprofile.Context
+	// CopilotNativeSessionEvents reports whether this launch requested the
+	// Copilot native event stream from a capable agentctl peer.
+	CopilotNativeSessionEvents bool
+	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
+	// environment for reusable managed npm repairs. It is runtime-only and is
+	// never persisted with the execution.
+	ManagedRuntimeInstallerEnvDigest string
+	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
+	// launch. It scopes reusable repairs without entering child environment.
+	ManagedRuntimeOwnerUserID string
+	AuthPolicy                *acpcompat.AuthPolicy
 	ContainerID               string
 	ContainerIP               string   // IP address of the container for agentctl communication
 	WorkspacePath             string   // Path to the workspace (worktree or repository path)
@@ -103,7 +136,7 @@ type AgentExecution struct {
 	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
 	deliveryBootstrap          atomic.Bool
-	deliveryNegotiation        atomic.Pointer[deliveryNegotiationGate]
+	deliveryStartup            atomic.Pointer[deliveryStartupAttempt]
 	deliveryStreamConnectError atomic.Pointer[deliveryStreamFailure]
 	// DeliveryMode records the recovery protocol selected for this execution.
 	// It is set before an adopted execution is published so admission and stream
@@ -117,9 +150,11 @@ type AgentExecution struct {
 	// adoption. It is used to reconcile the descriptor's bounded high-water
 	// mark before a live stream is attached.
 	DeliveryReplayCursor uint64
-	AgentCommand         string               // Command to start the agent subprocess
-	ContinueCommand      string               // Command for follow-up prompts (one-shot agents)
-	LaunchWrapper        launchwrapper.Spec   `json:"-"`
+	AgentCommand         string             // Command to start the agent subprocess
+	ContinueCommand      string             // Command for follow-up prompts (one-shot agents)
+	LaunchWrapper        launchwrapper.Spec `json:"-"`
+	OpenCodeRuntime      opencode.Runtime
+	preferACPV2          bool
 	AgentArgs            []string             // Structured argv for AgentCommand
 	ContinueArgs         []string             // Structured argv for ContinueCommand
 	RuntimeName          agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
@@ -186,7 +221,7 @@ type AgentExecution struct {
 	// completion's attribution while its stream frame is in flight.
 	promptTurnID      string
 	promptTurnIDs     map[uint64]string
-	promptLifecycleMu sync.Mutex
+	promptLifecycleMu ctxmutex.Mutex
 	// cancelEscalatedPromptGeneration identifies a prompt whose cancellation
 	// released the execution locally before the agentctl stream closed. The
 	// resulting disconnect is expected teardown and must not replace the
@@ -238,12 +273,12 @@ type AgentExecution struct {
 	agentctlURLFallback       atomic.Pointer[string]
 	agentctlLifecycleMu       sync.RWMutex
 	agentctlSourceMu          sync.RWMutex
-	remoteInstanceLifecycleMu sync.Mutex
+	remoteInstanceLifecycleMu ctxmutex.Mutex
 	// contextResetMu owns the reset attempt boundary. While a session reset is
-	// in flight, fresh-session setup events are retained until the lifecycle
-	// manager has committed the new ACP session. A timed-out attempt discards
-	// those events and fences all later provider use until an explicit restart
-	// succeeds.
+	// in flight, bounded setup events and all retired-watch projections are
+	// retained until the lifecycle manager commits the new ACP session. A
+	// timed-out attempt discards those events and fences later provider use until
+	// an explicit restart succeeds.
 	// contextResetAdmissionMu is the shared operation lease: ordinary provider
 	// operations hold a read lease, while a reset holds the write lease through
 	// session replacement, configuration restoration, and ready publication.
@@ -254,6 +289,7 @@ type AgentExecution struct {
 	contextResetFenceReason      string
 	contextResetRecoveryInFlight bool
 	contextResetEvents           []agentctl.AgentEvent
+	contextResetSetupEventCount  int
 	// agentctlReady records the successful health check independently of the
 	// agent process and workspace stream lifecycles. Prepared sessions have a
 	// healthy agentctl before either of those is started or attached.
@@ -372,6 +408,7 @@ type AgentExecution struct {
 	providerDefaultModelState    *CachedModelState
 	authoritativeConfigResponses map[string]*CachedModelState
 	pendingConfigSettlement      *configSettlement
+	sessionConfigurationMu       sync.Mutex
 	modelStateMu                 sync.RWMutex
 
 	// Cached auth methods from agent_capabilities (for error recovery metadata)
@@ -470,6 +507,27 @@ type AgentExecution struct {
 	// callback cannot validate one generation and mutate another after the
 	// validation lock is released.
 	startupCallbackMu sync.RWMutex
+}
+
+func (e *AgentExecution) settleRegistration() {
+	if e == nil || e.registrationSettled == nil {
+		return
+	}
+	e.registrationSettledOnce.Do(func() {
+		close(e.registrationSettled)
+	})
+}
+
+func (e *AgentExecution) waitRegistrationSettled(ctx context.Context) error {
+	if e == nil || e.registrationSettled == nil {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-e.registrationSettled:
+		return nil
+	}
 }
 
 // SessionSettingsPolicy controls whether startup restores the saved mode/model
@@ -1369,11 +1427,15 @@ type CachedModeState struct {
 
 // CachedModelState holds the last-known session model state for re-sending on subscribe.
 type CachedModelState struct {
-	CurrentModelID string
-	Models         []streams.SessionModelInfo
-	ConfigOptions  []streams.ConfigOption
-	ConfigSource   string
-	ConfigID       string
+	CurrentModelID            string
+	Models                    []streams.SessionModelInfo
+	ConfigOptions             []streams.ConfigOption
+	ConfigSource              string
+	ConfigID                  string
+	SessionSettingsGeneration uint64
+	ConfigOptionsComplete     bool
+	ConfigOptionsDisplayOnly  bool
+	VerifiedConfigOptionIDs   []string
 	// ConfigOptionsSettled is true after startup config application has a
 	// complete provider snapshot, including snapshots with no options.
 	ConfigOptionsSettled bool
@@ -1512,21 +1574,30 @@ func cloneCachedModelState(state *CachedModelState) *CachedModelState {
 	if state == nil {
 		return nil
 	}
-	cloned := &CachedModelState{
-		CurrentModelID:       state.CurrentModelID,
-		Models:               append([]streams.SessionModelInfo(nil), state.Models...),
-		ConfigOptions:        append([]streams.ConfigOption(nil), state.ConfigOptions...),
-		ConfigSource:         state.ConfigSource,
-		ConfigID:             state.ConfigID,
-		ConfigOptionsSettled: state.ConfigOptionsSettled,
-	}
+	cloned := *state
+	cloned.Models = append([]streams.SessionModelInfo(nil), state.Models...)
+	cloned.ConfigOptions = append([]streams.ConfigOption(nil), state.ConfigOptions...)
+	cloned.VerifiedConfigOptionIDs = append([]string(nil), state.VerifiedConfigOptionIDs...)
 	for i := range cloned.ConfigOptions {
 		cloned.ConfigOptions[i].Options = append(
 			[]streams.ConfigOptionValue(nil),
 			state.ConfigOptions[i].Options...,
 		)
 	}
-	return cloned
+	return &cloned
+}
+
+func cachedModelStateFromStream(state *streams.SessionModelState) *CachedModelState {
+	return &CachedModelState{
+		CurrentModelID:            state.CurrentModelID,
+		Models:                    state.Models,
+		ConfigOptions:             state.ConfigOptions,
+		SessionSettingsGeneration: state.SessionSettingsGeneration,
+		ConfigOptionsComplete:     state.ConfigOptionsComplete,
+		ConfigOptionsDisplayOnly:  state.ConfigOptionsDisplayOnly,
+		VerifiedConfigOptionIDs:   state.VerifiedConfigOptionIDs,
+		ConfigOptionsSettled:      state.ConfigOptionsSettled,
+	}
 }
 
 // GetModelState returns the cached session model state.
@@ -1584,20 +1655,21 @@ func (ae *AgentExecution) EndSessionSpan() {
 // the top level. When LaunchRequest.Repositories is set, each entry produces
 // one prepared worktree under the shared TaskDirName.
 type RepoLaunchSpec struct {
-	TaskRepositoryID   string
-	RepositoryID       string
-	RepositoryPath     string
-	RepositoryURL      string // Clone URL for remote executors that need to clone
-	RepoName           string // Repository name used as subdirectory inside TaskDirName
-	BaseBranch         string
-	IntegrationRef     string
-	DefaultBranch      string // Repository's default_branch, used as fallback when BaseBranch is missing
-	CheckoutBranch     string
-	PRNumber           int // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
-	QualifiedPRBase    *models.PRBase
-	RemoteContribution *models.RemoteContribution
-	CheckoutOptions    *models.RepositoryCheckoutOptions
-	WorktreeID         string // Existing worktree ID to reuse (skip creation if set)
+	TaskRepositoryID         string
+	RepositoryID             string
+	RepositoryPath           string
+	RepositoryURL            string // Clone URL for remote executors that need to clone
+	RepoName                 string // Repository name used as subdirectory inside TaskDirName
+	BaseBranch               string
+	BaseBranchFallbackPolicy models.BaseBranchFallbackPolicy
+	IntegrationRef           string
+	DefaultBranch            string // Repository's default_branch, used as fallback when BaseBranch is missing
+	CheckoutBranch           string
+	PRNumber                 int // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
+	QualifiedPRBase          *models.PRBase
+	RemoteContribution       *models.RemoteContribution
+	CheckoutOptions          *models.RepositoryCheckoutOptions
+	WorktreeID               string // Existing worktree ID to reuse (skip creation if set)
 	// AllowBranchReplacement permits the explicit new-branch recovery action for
 	// this repository while retaining its environment record.
 	AllowBranchReplacement bool
@@ -1638,33 +1710,34 @@ type WorkspaceFolderSpec struct {
 // WorkspaceRepositorySpec is the durable host-side source needed to recreate
 // a task's owned repository entry after a restart.
 type WorkspaceRepositorySpec struct {
-	RepositoryID            string
-	TaskRepositoryID        string
-	TaskEnvironmentRepoID   string
-	RepositorySubpath       string
-	RepositorySubpathKnown  bool
-	RepositoryPath          string
-	WorktreePath            string
-	WorktreeBranch          string
-	CloneRelocation         *worktree.ManagedCloneRelocationProof
-	WorktreeSourceClonePath string
-	WorktreeSourceCommonDir string
-	RepoName                string
-	IntegrationRef          string
-	BaseBranch              string
-	DefaultBranch           string
-	CheckoutBranch          string
-	PRNumber                int
-	QualifiedPRBase         *models.PRBase
-	ComparisonTarget        *models.ComparisonTarget
-	WorktreeID              string
-	WorktreeBranchPrefix    string
-	WorktreeBranchTemplate  string
-	PullBeforeWorktree      bool
-	RemoteSyncHandled       bool
-	BranchSlug              string
-	BranchIdentitySlug      string
-	WorkspaceRelativePath   string
+	RepositoryID             string
+	TaskRepositoryID         string
+	TaskEnvironmentRepoID    string
+	RepositorySubpath        string
+	RepositorySubpathKnown   bool
+	RepositoryPath           string
+	WorktreePath             string
+	WorktreeBranch           string
+	CloneRelocation          *worktree.ManagedCloneRelocationProof
+	WorktreeSourceClonePath  string
+	WorktreeSourceCommonDir  string
+	RepoName                 string
+	IntegrationRef           string
+	BaseBranch               string
+	BaseBranchFallbackPolicy models.BaseBranchFallbackPolicy
+	DefaultBranch            string
+	CheckoutBranch           string
+	PRNumber                 int
+	QualifiedPRBase          *models.PRBase
+	ComparisonTarget         *models.ComparisonTarget
+	WorktreeID               string
+	WorktreeBranchPrefix     string
+	WorktreeBranchTemplate   string
+	PullBeforeWorktree       bool
+	RemoteSyncHandled        bool
+	BranchSlug               string
+	BranchIdentitySlug       string
+	WorkspaceRelativePath    string
 }
 
 // RouteOverride carries a fully resolved provider profile for one
@@ -1736,7 +1809,18 @@ type LaunchRequest struct {
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
 	Env                       map[string]string   // Additional env vars
-	WorkspaceLayout           string
+	// AuthPolicy is the internal child-process authentication contract for
+	// eligible host-local providers. Nil preserves existing behavior.
+	AuthPolicy *acpcompat.AuthPolicy
+	// RuntimeAdapterVersion pins a resumed native conversation to its recorded
+	// local provider runtime. Empty legacy Antigravity values select standalone.
+	RuntimeAdapterVersion string
+	// LocalRuntimeSelection pins one qualified host-local command across command
+	// construction, instance creation, and promotion for this launch.
+	LocalRuntimeSelection *agents.LocalRuntimeSelection `json:"-"`
+	// LocalRuntimeEnv pins a validated host-local helper after environment merge.
+	LocalRuntimeEnv map[string]string
+	WorkspaceLayout string
 	// AdditionalSkillSlugs are materialized for this launch in addition to the
 	// durable profile selection.
 	AdditionalSkillSlugs []string
@@ -1747,6 +1831,13 @@ type LaunchRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
+	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
+	// environment for reusable managed npm repairs. It is runtime-only and is
+	// never persisted with the execution.
+	ManagedRuntimeInstallerEnvDigest string
+	// ManagedRuntimeOwnerUserID is the authenticated application owner of this
+	// launch. It scopes reusable repairs without entering child environment.
+	ManagedRuntimeOwnerUserID string
 	// EnvironmentFinalized marks the immutable effective snapshot passed to the
 	// runtime. Later lifecycle steps must not merge profile or credential values
 	// over this snapshot.
@@ -1796,25 +1887,26 @@ type LaunchRequest struct {
 	CopyFiles string
 
 	// Worktree configuration
-	UseWorktree            bool   // Whether to use a Git worktree for isolation
-	WorktreeID             string // Existing worktree ID to reuse (skip creation if set)
-	RepositoryID           string // Repository ID for worktree tracking
-	TaskRepositoryID       string // Exact task_repositories row for worktree recovery
-	RepositoryPath         string // Path to the main repository (for worktree creation)
-	BaseBranch             string // Base branch for the worktree (e.g., "main")
-	IntegrationRef         string // Verified terminal integration target for managed branch compaction
-	DefaultBranch          string // Repository's default_branch, used as fallback when BaseBranch is missing
-	CheckoutBranch         string // Branch to fetch and checkout after worktree creation (e.g., PR head branch)
-	PRNumber               int    // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
-	QualifiedPRBase        *models.PRBase
-	RemoteContribution     *models.RemoteContribution
-	CheckoutOptions        *models.RepositoryCheckoutOptions
-	ComparisonTarget       *models.ComparisonTarget
-	WorktreeBranchPrefix   string // Branch prefix for worktree branches
-	WorktreeBranchTemplate string // Branch name template for worktree branches
-	WorktreeBranchTicket   string // External ticket value for branch templates
-	PullBeforeWorktree     bool   // Whether to pull from remote before creating the worktree
-	RemoteSyncHandled      bool   // Authenticated provider refresh already completed
+	UseWorktree              bool   // Whether to use a Git worktree for isolation
+	WorktreeID               string // Existing worktree ID to reuse (skip creation if set)
+	RepositoryID             string // Repository ID for worktree tracking
+	TaskRepositoryID         string // Exact task_repositories row for worktree recovery
+	RepositoryPath           string // Path to the main repository (for worktree creation)
+	BaseBranch               string // Base branch for the worktree (e.g., "main")
+	BaseBranchFallbackPolicy models.BaseBranchFallbackPolicy
+	IntegrationRef           string // Verified terminal integration target for managed branch compaction
+	DefaultBranch            string // Repository's default_branch, used as fallback when BaseBranch is missing
+	CheckoutBranch           string // Branch to fetch and checkout after worktree creation (e.g., PR head branch)
+	PRNumber                 int    // GitHub PR number when CheckoutBranch is a PR head; enables refs/pull/<N>/head fetch for fork PRs.
+	QualifiedPRBase          *models.PRBase
+	RemoteContribution       *models.RemoteContribution
+	CheckoutOptions          *models.RepositoryCheckoutOptions
+	ComparisonTarget         *models.ComparisonTarget
+	WorktreeBranchPrefix     string // Branch prefix for worktree branches
+	WorktreeBranchTemplate   string // Branch name template for worktree branches
+	WorktreeBranchTicket     string // External ticket value for branch templates
+	PullBeforeWorktree       bool   // Whether to pull from remote before creating the worktree
+	RemoteSyncHandled        bool   // Authenticated provider refresh already completed
 	// RefreshRepository is an optional provider-authenticated refresh deferred
 	// until worktree materialization. A valid reusable worktree bypasses it.
 	RefreshRepository          func(context.Context) error
@@ -1835,8 +1927,9 @@ type LaunchRequest struct {
 	// When non-empty it is the source of truth; the legacy single-repo top-level
 	// fields above are populated from Repositories[0] for callers that have not
 	// yet been updated.
-	Repositories     []RepoLaunchSpec
-	WorkspaceFolders []WorkspaceFolderSpec
+	Repositories           []RepoLaunchSpec
+	WorkspaceFolders       []WorkspaceFolderSpec
+	DetachedWorkspaceRoots []string
 
 	// managedGoCachePath is resolved once before local preparation so setup
 	// scripts and the runtime instance cannot observe different settings.
@@ -1860,6 +1953,7 @@ func (r *LaunchRequest) RepoSpecs() []RepoLaunchSpec {
 		RepositoryPath:             r.RepositoryPath,
 		RepoName:                   r.RepoName,
 		BaseBranch:                 r.BaseBranch,
+		BaseBranchFallbackPolicy:   r.BaseBranchFallbackPolicy,
 		IntegrationRef:             r.IntegrationRef,
 		DefaultBranch:              r.DefaultBranch,
 		CheckoutBranch:             r.CheckoutBranch,
@@ -1888,6 +1982,7 @@ func (r *LaunchRequest) RepoSpecs() []RepoLaunchSpec {
 
 // MessageAttachment represents an image or file attachment for agent prompts.
 type MessageAttachment struct {
+	CommentID    string
 	AttachmentID string // file-backed descriptor ID; Data is empty for staged files
 	Type         string // "image", "audio", or "resource"
 	Data         string // base64-encoded data
@@ -1911,7 +2006,7 @@ type CredentialsManager interface {
 
 // AgentProfileInfo contains resolved profile information
 type AgentProfileInfo struct {
-	ResourceCircuitKey string
+	ExecutionGrade     string
 	ProfileID          string
 	ProfileName        string
 	AgentID            string
@@ -1919,6 +2014,7 @@ type AgentProfileInfo struct {
 	Model              string // applied through ACP model selection at session start
 	Mode               string // applied via ACP session/set_mode at session start (empty = use agent default)
 	ConfigOptions      map[string]string
+	ResourceCircuitKey string
 	// FallbackModel is the optional single ACP model ID to switch to when
 	// Model is unavailable. Ignored when AutoFallback is enabled.
 	FallbackModel string
@@ -1997,8 +2093,11 @@ type WorkspaceInfo struct {
 	DeliveryHarnessGeneration uint64
 	DeliveryStreamID          string
 	TaskID                    string
-	SessionID                 string // Task session ID (from task_sessions table)
-	TaskEnvironmentID         string // Env this session belongs to (shared across sessions in same task)
+	// OwnerUserID is the authenticated application owner used for reusable
+	// repair identity. Empty disables reuse rather than sharing implicitly.
+	OwnerUserID       string
+	SessionID         string // Task session ID (from task_sessions table)
+	TaskEnvironmentID string // Env this session belongs to (shared across sessions in same task)
 	// RecoveryErrorObservation captures session and owner identity before
 	// selected-workspace inspection so a refusal can be conditionally recorded.
 	RecoveryErrorObservation *models.WorkspaceRecoveryErrorObservation
@@ -2026,16 +2125,17 @@ type WorkspaceInfo struct {
 	WorkspacePath          string // Path to the effective workspace root or repository
 	// WorkspaceLayout classifies WorkspacePath so repository-relative source
 	// destinations can be resolved after a restart. Empty is legacy data.
-	WorkspaceLayout       string
-	WorkspaceFolders      []WorkspaceFolderSpec
-	WorkspaceRepositories []WorkspaceRepositorySpec
-	TaskDirName           string
-	WorkspaceID           string
-	AgentProfileID        string // Stable Office agent identity (or the execution profile for legacy sessions)
-	ExecutionProfileID    string // Concrete CLI profile selected for this execution
-	ExecutorProfileID     string // Concrete executor profile selected for this execution
-	AgentID               string // Agent type ID (e.g., "auggie", "codex") - required for runtime creation
-	ACPSessionID          string // Agent's session ID for conversation resumption (from session metadata)
+	WorkspaceLayout        string
+	WorkspaceFolders       []WorkspaceFolderSpec
+	WorkspaceRepositories  []WorkspaceRepositorySpec
+	DetachedWorkspaceRoots []string
+	TaskDirName            string
+	WorkspaceID            string
+	AgentProfileID         string // Stable Office agent identity (or the execution profile for legacy sessions)
+	ExecutionProfileID     string // Concrete CLI profile selected for this execution
+	ExecutorProfileID      string // Concrete executor profile selected for this execution
+	AgentID                string // Agent type ID (e.g., "auggie", "codex") - required for runtime creation
+	ACPSessionID           string // Agent's session ID for conversation resumption (from session metadata)
 	// SessionMode is the persisted session permission mode (e.g. "acceptEdits")
 	// from session metadata, declared via the set_session_mode workflow action or
 	// a user toggle. Applied as a mode override at ACP session init so a fresh

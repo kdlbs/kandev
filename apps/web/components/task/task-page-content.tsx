@@ -22,6 +22,7 @@ import {
   readTaskNavigationIdentity,
   useTaskNavigationReadState,
 } from "@/lib/state/task-navigation-reads";
+import { isRequestedSessionUnavailable } from "@/lib/state/task-navigation-selection";
 import { useWorkflowStepsById } from "@/hooks/domains/kanban/use-workflow-steps-by-id";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -40,6 +41,10 @@ import {
   syncActiveTaskSession,
 } from "@/components/task/task-page-content-helpers";
 import { TaskPageInner } from "@/components/task/task-page-inner";
+import {
+  hasOwnedTaskPageSelection,
+  useRenderedTaskSession,
+} from "@/components/task/task-page-session-ownership";
 import { TaskLoadProgressState } from "@/components/task/task-load-progress-state";
 import { TaskRemovalBoundary } from "@/components/task/task-removal-boundary";
 import { GridSpinner } from "@/components/grid-spinner";
@@ -368,6 +373,20 @@ export function useTaskDetails(activeTaskId: string | null, initialTask: Task | 
   };
 }
 
+function useTaskPageRepositories(task: Task | null, initialRepositories: Repository[]) {
+  const workspaceId = task?.workspace_id ?? null;
+  const { repositories } = useRepositories(workspaceId, Boolean(workspaceId));
+  const effectiveRepositories = repositories.length ? repositories : initialRepositories;
+  const repository = useMemo(
+    () =>
+      effectiveRepositories.find(
+        (item: Repository) => item.id === task?.repositories?.[0]?.repository_id,
+      ) ?? null,
+    [effectiveRepositories, task?.repositories],
+  );
+  return { repositories: effectiveRepositories, repository };
+}
+
 function useTaskPageData(
   initialTask: Task | null,
   fallbackTaskId: string | null | undefined,
@@ -375,6 +394,7 @@ function useTaskPageData(
   initialRepositories: Repository[],
 ) {
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
+  const store = useAppStoreApi();
   const setActiveSessionAuto = useAppStore((state) => state.setActiveSessionAuto);
   const setActiveTask = useAppStore((state) => state.setActiveTask);
   const previousRouteTaskId = useRef<string | null | undefined>(undefined);
@@ -383,15 +403,6 @@ function useTaskPageData(
   // retrigger it and overwrite the session chosen by task selection.
   const activeTaskIdForSyncRef = useRef(activeTaskId);
   activeTaskIdForSyncRef.current = activeTaskId;
-
-  // Validate that activeSessionId belongs to activeTaskId to prevent showing
-  // messages from an unrelated session when navigating to a task without sessions.
-  const validatedActiveSessionId = useAppStore((state) => {
-    const sid = state.tasks.activeSessionId;
-    if (!sid || !activeTaskId) return null;
-    const session = state.taskSessions.items[sid];
-    return session?.task_id === activeTaskId ? sid : null;
-  });
 
   const {
     task,
@@ -405,6 +416,7 @@ function useTaskPageData(
   } = useTaskDetails(fallbackTaskId ?? activeTaskId, initialTask);
 
   const agent = useSessionAgent(task);
+  const renderedSession = useRenderedTaskSession(task?.id ?? null, sessionId, agent.taskSessionId);
   const searchParams = useSearchParams();
   const creationPending = isCreationPendingSearch(searchParams);
   const ensureSession = useEnsureTaskSession(
@@ -415,12 +427,21 @@ function useTaskPageData(
       workflowStepId: task?.workflow_step_id,
       workflowId: task?.workflow_id,
     },
-    { enabled: !creationPending },
+    {
+      enabled:
+        !creationPending && !renderedSession.routeSessionUnresolved && !renderedSession.sessionId,
+    },
   );
   const initialSessionId = sessionId ?? agent.taskSessionId ?? null;
-  const effectiveSessionId = validatedActiveSessionId ?? initialSessionId;
+  const effectiveSessionId = renderedSession.sessionId;
 
   useEffect(() => {
+    const routeTaskId = initialTask?.id ?? fallbackTaskId;
+    if (initialSessionId && isRequestedSessionUnavailable(store, initialSessionId)) return;
+    if (routeTaskId && hasOwnedTaskPageSelection(store, routeTaskId)) {
+      previousRouteTaskId.current = routeTaskId;
+      return;
+    }
     const applied = syncActiveTaskSession({
       initialTaskId: initialTask?.id,
       fallbackTaskId,
@@ -431,16 +452,18 @@ function useTaskPageData(
       setActiveTask,
     });
     if (applied) previousRouteTaskId.current = initialTask?.id ?? fallbackTaskId;
-  }, [initialTask?.id, fallbackTaskId, initialSessionId, setActiveSessionAuto, setActiveTask]);
+  }, [
+    initialTask?.id,
+    fallbackTaskId,
+    initialSessionId,
+    setActiveSessionAuto,
+    setActiveTask,
+    store,
+  ]);
 
-  const { repositories } = useRepositories(task?.workspace_id ?? null, Boolean(task?.workspace_id));
-  const effectiveRepositories = repositories.length ? repositories : initialRepositories;
-  const repository = useMemo(
-    () =>
-      effectiveRepositories.find(
-        (item: Repository) => item.id === task?.repositories?.[0]?.repository_id,
-      ) ?? null,
-    [effectiveRepositories, task?.repositories],
+  const { repositories: effectiveRepositories, repository } = useTaskPageRepositories(
+    task,
+    initialRepositories,
   );
 
   return {

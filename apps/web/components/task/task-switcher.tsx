@@ -96,6 +96,9 @@ function buildTaskRowProps(
     selectedTaskId: props.selectedTaskId,
     showActivityTime: props.showActivityTime,
     taskRowPresentation: props.taskRowPresentation,
+    unreadMessagesEnabled: props.unreadMessagesEnabled,
+    unreadDotHideDelayMs: props.unreadDotHideDelayMs,
+    displayedSessionId: props.displayedSessionId,
     showRepository: shouldShowRowRepository(props.grouped),
     onSelectTask: handlers.onSelectTask,
     onEditTask: optionalHandler(props, handlers, "onEditTask"),
@@ -163,7 +166,7 @@ function buildGroupSectionProps(
   return {
     group,
     grouping: grouped.groupKey,
-    subTasksByParentId: grouped.subTasksByParentId,
+    subTasksByParentId: group.subTasksByParentId ?? grouped.subTasksByParentId,
     getNestHierarchyTasks,
     rowProps,
     pinnedSet,
