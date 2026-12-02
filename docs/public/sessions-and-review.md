@@ -15,9 +15,13 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 
 ## Find pull requests that need attention
 
+The deployment must enable the `features.needsYouInbox` runtime feature flag, which is disabled by default (`KANDEV_FEATURES_NEEDS_YOU_INBOX=true`).
+
 Open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace. Pull requests are grouped by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
 
-An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
+An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
+
+If a new commit cannot yet be checked, earlier actionable context stays visible as stale with its commit ID and a current-status-unknown label. It does not mean the new commit is ready.
 
 The Inbox badge combines question bundles and tasks with actionable PRs. Multiple PRs on one task count once. A task with both a question and actionable PR work contributes to both sections.
 

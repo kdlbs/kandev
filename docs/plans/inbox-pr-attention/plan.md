@@ -130,7 +130,7 @@ Pull requests [! Status unavailable]             [Details]
   Last known status: 14:25.       [Retry (disabled)] [Hide]
 ```
 
-The compact marker remains when the explanation is hidden. Config/auth state substitutes a context-sensitive Settings action for Retry. Applicable same-head cached provider positives may still be listed as last known; local PR-list failure clears PR rows/count under this error. Time expiry enables retry but does not declare recovery.
+The compact marker remains when the explanation is hidden. Config/auth state substitutes a context-sensitive Settings action for Retry. Applicable same-head positives and explicitly qualified earlier-head context may still be listed as last known; local PR-list failure clears PR rows/count under this error. Time expiry enables retry but does not declare recovery.
 
 UI-03: Phone Needs you; same actions reflow. Maps to criteria 1, 7-8, 10-13, and 16.
 
@@ -169,16 +169,16 @@ Task 04 extends those same E2E files for configuration/auth failures, broken PR-
 
 ## Work orders
 
-- [ ] [Task 01: Preserve head-scoped PR evidence](task-01-head-scoped-evidence.md)
-- [ ] [Task 02: Derive a bounded authorized attention projection](task-02-attention-projection.md)
-- [ ] [Task 03: Surface PR work in Needs you and its count](task-03-needs-you-integration.md)
-- [ ] [Task 04: Add quiet connection and recovery disclosure](task-04-status-disclosure.md)
+- [x] [Task 01: Preserve head-scoped PR evidence](task-01-head-scoped-evidence.md)
+- [x] [Task 02: Derive a bounded authorized attention projection](task-02-attention-projection.md)
+- [x] [Task 03: Surface PR work in Needs you and its count](task-03-needs-you-integration.md)
+- [x] [Task 04: Add quiet connection and recovery disclosure](task-04-status-disclosure.md)
 
 Execute sequentially in this order. Each work order owns exact checks and results. Implementation delegation is not implied by this sequence or the user's request for a plan reviewer.
 
 ## Verification results
 
-The original package passed specification catalog validation, all-file specification lint, 36 unchanged linter self-tests, linked work-order coverage preflight, and tracked/new-file whitespace checks. Both independent reviewers agreed with that package; see [review record](review.md) for findings, revisions, and final scores. The subsequent `$plan` pass made responsibilities, simpler alternatives, and implementation decision boundaries explicit without changing the accepted behavior or work-order sequence. Documentation checks were repeated for that revision; this wording pass did not run another subagent review. Product tests: not run; implementation has not started. Planned commands in work orders are obligations, not passing results. PostgreSQL-backed schema tests require a real isolated DSN and cannot be counted as passing if skipped. No live GitHub credentials/settings or shared-dev tasks are touched by fixtures.
+The original package passed specification catalog validation, all-file specification lint, 36 unchanged linter self-tests, linked work-order coverage preflight, and tracked/new-file whitespace checks. Both independent reviewers agreed with that package; see [review record](review.md) for findings, revisions, and final scores. The subsequent `$plan` pass made responsibilities, simpler alternatives, and implementation decision boundaries explicit without changing the accepted behavior or work-order sequence. Documentation checks were repeated for that revision; this wording pass did not run another subagent review. That was the pre-implementation checkpoint. Completed implementation and local test results are recorded in [execution evidence](review.md#implementation-review-and-verification); task 05 covers subsequent PR review fixes. Planned commands are not passing results. PostgreSQL-backed schema tests require a real isolated DSN and cannot be counted as passing if skipped. No live GitHub credentials/settings or shared-dev tasks are touched by fixtures.
 
 ## Risks
 
@@ -198,3 +198,7 @@ The original package passed specification catalog validation, all-file specifica
 ## Execution outcome
 
 Implemented and locally verified on the isolated branch. All four work orders are done. Independent correctness/integration, conformance/evidence and simplicity reviews were completed and their findings repaired; targeted reassessments reported no remaining findings. See [review and verification](review.md#implementation-review-and-verification) for actual checks, contract refinements and external-validation limits. The user subsequently authorized commit and non-draft pull-request publication. Hosted checks remain separate from local validation; deployment and production configuration changes are not part of this result.
+
+## Automated review follow-up
+
+- [x] [Task 05](task-05-review-fixes.md) records the completed implementation/local verification for PR review repairs and the separate hosted/broad-suite verification gaps.

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRAttentionStatusNotice } from "./pr-attention-status-notice";
 import { emptyPRAttentionWorkspace } from "@/lib/state/slices/pr-attention/pr-attention-slice";
@@ -6,6 +6,7 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 const entry = {
   ...emptyPRAttentionWorkspace(),
@@ -25,6 +26,30 @@ function notice(workspaceId = "w1") {
   );
 }
 describe("PR status disclosure", () => {
+  it("enables Retry at its deadline without interaction and keeps the failure visible", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-02T10:00:00Z"));
+    render(
+      <PRAttentionStatusNotice
+        entry={{ ...entry, retryAt: "2026-12-02T10:00:05Z" }}
+        identity="user1"
+        workspaceId="w1"
+        canManage
+        onRetry={vi.fn()}
+      />,
+    );
+    expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(screen.getByText("Status incomplete")).not.toBeNull();
+    expect(screen.queryByText(/Retry after/)).toBeNull();
+  });
   it("hides only explanation, returns focus, survives remount and isolates workspace", () => {
     const view = render(notice());
     fireEvent.click(screen.getByRole("button", { name: "Hide" }));

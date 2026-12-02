@@ -18,6 +18,7 @@ import (
 // InboxEvidence records facts, never Inbox membership. Missing groups are unknown.
 // Review policy and mergeability depend on the base as well as the PR head.
 type InboxEvidence struct {
+	PreviousHead       *InboxPreviousHead  `json:"previous_head,omitempty"`
 	IdentityObservedAt time.Time           `json:"identity_observed_at"`
 	BaseSHA            string              `json:"base_sha"`
 	Reviews            *InboxEvidenceGroup `json:"reviews,omitempty"`
@@ -99,6 +100,7 @@ func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatu
 	}
 	scope := inboxEvidenceScope(ctx)
 	fingerprint := inboxEvidenceFingerprint(ctx)
+	retainPreviousInboxHead(ctx, tp, next, head)
 	invalidateInboxEvidence(next, head, pr.BaseBranch, scope)
 	if status.InboxEvidence != nil {
 		return next
@@ -150,8 +152,8 @@ func populateInboxPRFacts(e *InboxEvidence, pr *PR, scope, fingerprint string) {
 
 func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerprint string) {
 	pr := status.PR
-	if status.ReviewCountsPopulated {
-		if g := inboxGroup(pr, scope, fingerprint, status.ObservedAt, false); g != nil {
+	if status.ReviewCountsPopulated && pr.RequestedReviewCount != nil {
+		if g := inboxGroup(pr, scope, fingerprint, pr.ObservedAt, false); g != nil {
 			g.RequestedReviewCount = pr.RequestedReviewCount
 			replaceInboxGroup(&e.Reviews, g)
 		}
@@ -247,6 +249,9 @@ func (raw *batchedPRResult) UnmarshalJSON(data []byte) error {
 type inboxEvidenceFingerprintKey struct{}
 
 func withInboxEvidenceFingerprint(ctx context.Context) context.Context {
+	if _, captured := ctx.Value(inboxEvidenceFingerprintKey{}).(string); captured {
+		return ctx
+	}
 	fence, ok := ctx.Value(githubOperationFenceKey{}).(githubOperationFence)
 	if !ok || fence.service == nil {
 		return ctx
@@ -268,7 +273,7 @@ func inboxEvidenceFingerprint(ctx context.Context) string {
 // MarkTaskPRInboxEvidenceStale qualifies only facts preceding the failed
 // attempt start. Capture attemptedAt before provider I/O so a delayed failure
 // cannot stale a newer successful observation. Concurrent commits use a CAS.
-func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, id, expectedHead, scope string, attemptedAt time.Time) (*TaskPR, bool, error) {
+func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, id, expectedHead, scope, fingerprint string, attemptedAt time.Time) (*TaskPR, bool, error) {
 	if expectedHead == "" || attemptedAt.IsZero() {
 		return nil, false, nil
 	}
@@ -288,7 +293,7 @@ func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, id, expectedHe
 		return nil, false, err
 	}
 	next := cloneInboxEvidence(row.InboxEvidence)
-	markInboxGroupsStale(next, expectedHead, scope, attemptedAt)
+	markInboxGroupsStale(next, expectedHead, scope, fingerprint, attemptedAt)
 	if inboxEvidenceSemanticEqual(row.InboxEvidence, next) {
 		return nil, false, nil
 	}
@@ -315,7 +320,7 @@ func inboxEvidenceRejectsStatus(tp *TaskPR, status *PRStatus) bool {
 		return false
 	}
 	pr := status.PR
-	return pr.ObservedAt.Before(tp.InboxEvidence.IdentityObservedAt) && (pr.HeadSHA != tp.HeadSHA || pr.BaseBranch != tp.BaseBranch || pr.BaseSHA != tp.InboxEvidence.BaseSHA)
+	return pr.ObservedAt.Before(tp.InboxEvidence.IdentityObservedAt) && (pr.HeadSHA != tp.HeadSHA || pr.BaseBranch != tp.BaseBranch || pr.BaseSHA != tp.InboxEvidence.BaseSHA || pr.State != tp.State)
 }
 
 func fenceInboxEvidenceUpdate(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
@@ -332,10 +337,7 @@ func fenceInboxEvidenceUpdate(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) erro
 	if err = hydrateTaskPRMetadata(&outgoing); err != nil {
 		return err
 	}
-	if outgoing.InboxEvidence != nil && tp.InboxEvidence != nil && tp.InboxEvidence.IdentityObservedAt.Before(outgoing.InboxEvidence.IdentityObservedAt) {
-		*tp = outgoing
-	}
-	preserveNewerInboxWorkflow(&outgoing, tp)
+	mergeLockedInboxEvidence(ctx, &outgoing, tp)
 	return nil
 }
 
@@ -393,9 +395,9 @@ func invalidateInboxEvidence(next *InboxEvidence, head, baseBranch, scope string
 	}
 }
 
-func markInboxGroupsStale(next *InboxEvidence, expectedHead, scope string, failedAt time.Time) {
+func markInboxGroupsStale(next *InboxEvidence, expectedHead, scope, fingerprint string, failedAt time.Time) {
 	for _, g := range []*InboxEvidenceGroup{next.Reviews, next.ReviewPolicy, next.Checks, next.Threads, next.Mergeability, next.Queue, next.AutoMerge, next.Workflow} {
-		if g != nil && g.HeadSHA == expectedHead && !g.ObservedAt.After(failedAt) && (scope == "" || g.Scope == scope) {
+		if g != nil && g.HeadSHA == expectedHead && !g.ObservedAt.After(failedAt) && (scope == "" || g.Scope == scope) && (fingerprint == "" || g.ConnectionFingerprint == fingerprint) {
 			g.Stale = true
 		}
 	}
@@ -514,15 +516,61 @@ func inboxWorkflowObservationChanged(previous *TaskPR, resolved *WorkflowAttenti
 	return !workflowAttentionSemanticEqual(previous.WorkflowAttention, resolved) || !inboxEvidenceSemanticEqual(previous.InboxEvidence, next) || inboxWorkflowFreshnessChanged(previous.InboxEvidence, next)
 }
 
-func preserveNewerInboxWorkflow(previous, next *TaskPR) {
-	if previous.HeadSHA != next.HeadSHA || previous.InboxEvidence == nil || previous.InboxEvidence.Workflow == nil {
+// mergeLockedInboxEvidence preserves independently observed groups while the row is locked.
+func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
+	if current.InboxEvidence == nil {
 		return
 	}
-	current := previous.InboxEvidence.Workflow
-	if next.InboxEvidence != nil && next.InboxEvidence.Workflow != nil && !current.ObservedAt.After(next.InboxEvidence.Workflow.ObservedAt) {
+	if next.InboxEvidence == nil {
+		*next = *current
 		return
 	}
-	next.InboxEvidence = cloneInboxEvidence(next.InboxEvidence)
-	next.InboxEvidence.Workflow = cloneInboxEvidence(previous.InboxEvidence).Workflow
-	next.WorkflowAttention = cloneWorkflowAttention(previous.WorkflowAttention)
+	incoming := cloneInboxEvidence(next.InboxEvidence)
+	incomingWorkflow := cloneWorkflowAttention(next.WorkflowAttention)
+	if incoming.IdentityObservedAt.Before(current.InboxEvidence.IdentityObservedAt) {
+		*next = *current
+		next.InboxEvidence = cloneInboxEvidence(current.InboxEvidence)
+	}
+	if current.HeadSHA != next.HeadSHA {
+		return
+	}
+	prior := current.InboxEvidence
+	groups := []struct {
+		previous *InboxEvidenceGroup
+		target   **InboxEvidenceGroup
+	}{
+		{prior.Reviews, &next.InboxEvidence.Reviews}, {prior.ReviewPolicy, &next.InboxEvidence.ReviewPolicy},
+		{prior.Checks, &next.InboxEvidence.Checks}, {prior.Threads, &next.InboxEvidence.Threads},
+		{prior.Mergeability, &next.InboxEvidence.Mergeability}, {prior.Queue, &next.InboxEvidence.Queue},
+		{prior.AutoMerge, &next.InboxEvidence.AutoMerge}, {prior.Workflow, &next.InboxEvidence.Workflow},
+	}
+	candidates := []*InboxEvidenceGroup{incoming.Reviews, incoming.ReviewPolicy, incoming.Checks, incoming.Threads, incoming.Mergeability, incoming.Queue, incoming.AutoMerge, incoming.Workflow}
+	for i, pair := range groups {
+		mergeLockedInboxGroup(ctx, next, pair.previous, pair.target, candidates[i], incoming.IdentityObservedAt)
+	}
+	switch next.InboxEvidence.Workflow {
+	case prior.Workflow:
+		next.WorkflowAttention = cloneWorkflowAttention(current.WorkflowAttention)
+	case incoming.Workflow:
+		next.WorkflowAttention = incomingWorkflow
+	}
+}
+
+func mergeLockedInboxGroup(ctx context.Context, row *TaskPR, previous *InboxEvidenceGroup, target **InboxEvidenceGroup, candidate *InboxEvidenceGroup, identityAt time.Time) {
+	valid := func(group *InboxEvidenceGroup) bool {
+		return group.Applicable(row, inboxEvidenceScope(ctx)) && (inboxEvidenceFingerprint(ctx) == "" || group.ConnectionFingerprint == inboxEvidenceFingerprint(ctx))
+	}
+	if valid(candidate) && (*target == nil || candidate.ObservedAt.After((*target).ObservedAt)) {
+		*target = candidate
+	}
+	if !valid(previous) {
+		return
+	}
+	boundary := identityAt
+	if *target != nil {
+		boundary = (*target).ObservedAt
+	}
+	if previous.ObservedAt.After(boundary) {
+		*target = previous
+	}
 }

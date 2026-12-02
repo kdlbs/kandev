@@ -3131,7 +3131,7 @@ func getTaskPRByRepoAndNumberTx(
 	var tp TaskPR
 	err := tx.GetContext(ctx, &tp, tx.Rebind(
 		`SELECT `+taskPRColumns+` FROM github_task_prs
-		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? LIMIT 1`),
+		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? LIMIT 1`+taskPRRowLockClause(tx)),
 		taskID, repositoryID, prNumber)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -3328,6 +3328,15 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 	}
 
 	if inboxEvidenceRejectsStatus(&outgoing, status) {
+		restoredAt := time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET detached_at = NULL, updated_at = ? WHERE id = ?`), restoredAt, outgoing.ID); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		outgoing.DetachedAt = nil
+		outgoing.UpdatedAt = restoredAt
 		return &outgoing, nil
 	}
 	isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt :=
@@ -3640,6 +3649,9 @@ func (s *Store) UpdateTaskPRWorkflowAttention(
 	outgoing, err := getTaskPRWorkflowObservationTx(ctx, tx, taskID, repositoryID, prNumber, expectedHeadSHA)
 	if err != nil || outgoing == nil {
 		return nil, false, err
+	}
+	if outgoing.WorkflowAttention != nil && attention != nil && attention.ObservedAt.Before(outgoing.WorkflowAttention.ObservedAt) {
+		return nil, false, nil
 	}
 	status := &PRStatus{
 		PR:                         &PR{HeadSHA: outgoing.HeadSHA},

@@ -618,18 +618,17 @@ func (m *MockClient) GetPRFeedback(ctx context.Context, owner, repo string, numb
 }
 
 func (m *MockClient) GetPRStatus(ctx context.Context, owner, repo string, number int) (*PRStatus, error) {
+	observedAt := time.Now().UTC()
 	status, err := getPRStatus(ctx, m, owner, repo, number)
 	if err != nil || status == nil || status.PR == nil {
 		return status, err
 	}
 	observed := *status.PR
-	observed.ObservedAt = time.Now().UTC()
-	observed.AutoMergeObserved = true
-	observed.ReviewDecisionObserved = true
+	observed.ObservedAt = observedAt
 	requested := len(observed.RequestedReviewers)
 	observed.RequestedReviewCount = &requested
 	status.PR = &observed
-	status.ObservedAt = observed.ObservedAt
+	status.ObservedAt = observedAt
 	return status, nil
 }
 

@@ -1800,6 +1800,9 @@ func (s *Service) SyncTaskPR(ctx context.Context, taskID string, status *PRStatu
 	if err != nil || prepared == nil {
 		return err
 	}
+	if inboxEvidenceRejectsStatus(prepared.tp, status) {
+		return nil
+	}
 	return s.persistAndPublishTaskPRSync(
 		ctx, taskID, status.PR, prepared.tp, prepared.changed, status.OutcomeFieldsPopulated,
 		prepared.baseBranchChanged,

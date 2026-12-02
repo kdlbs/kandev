@@ -146,8 +146,6 @@ export async function verifyInboxPRConnectionRecovery(
   await rateLimited;
   await expect(notice.getByRole("button", { name: "Retry", exact: true })).toBeDisabled();
   await page.clock.fastForward(60_001);
-  await notice.getByRole("button", { name: "Details", exact: true }).click();
-  await notice.getByRole("button", { name: "Details", exact: true }).click();
   await expect(notice).toContainText("GitHub authorization needs attention");
   await expect(notice.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
   await api.mockGitHubSetUser("reviewer");

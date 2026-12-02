@@ -7,7 +7,7 @@ export function listPRAttention(workspaceId: string, cursor?: string, options?: 
   return fetchJson<PRAttentionPage>(`${BASE}?${query}`, options);
 }
 export function refreshPRAttention(workspaceId: string, signal: AbortSignal) {
-  return fetchJson<{ retry_at?: string }>(
+  return fetchJson<Record<string, never>>(
     `${BASE}/refresh?workspace_id=${encodeURIComponent(workspaceId)}`,
     {
       init: { method: "POST", signal },

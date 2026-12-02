@@ -162,13 +162,17 @@ func newPRStatusWithCheckState(
 ) *PRStatus {
 	reviewState, pendingReviewCount := deriveReviewSyncState(pr, reviews)
 	total, passing := countCheckResults(checks)
-	observedNone := total == 0 && (checksState == nil || *checksState == "")
 	derivedChecksState := computeOverallCheckStatus(checks)
 	if checksState != nil {
 		derivedChecksState = *checksState
 	}
+	observedNone := total == 0 && derivedChecksState == ""
+	observedAt := pr.ObservedAt
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
 	return &PRStatus{
-		ObservedAt:                            time.Now().UTC(),
+		ObservedAt:                            observedAt,
 		ChecksObservedNone:                    &observedNone,
 		PR:                                    pr,
 		WorkflowAttention:                     workflowAttention,

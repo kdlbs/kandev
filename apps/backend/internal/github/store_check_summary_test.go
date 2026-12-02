@@ -253,7 +253,7 @@ func TestStoreCheckSummaryLegacyTableRebuildPreservesValue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTaskPRByID: %v", err)
 	}
-	if got.InboxEvidence == nil || got.InboxEvidence.Reviews == nil || got.InboxEvidence.Reviews.ObservedAt.Format(time.RFC3339) != "2026-12-02T10:00:00Z" {
+	if got.InboxEvidence == nil || got.InboxEvidence.Reviews == nil || got.InboxEvidence.BaseSHA != "base-a" || got.InboxEvidence.Reviews.HeadSHA != "head-a" || got.InboxEvidence.Reviews.ObservedAt.Format(time.RFC3339) != "2026-12-02T10:00:00Z" {
 		t.Fatalf("rebuild lost evidence/time: %#v", got.InboxEvidence)
 	}
 	if got.CheckSummary == nil || got.CheckSummary.Skipped != 2 {

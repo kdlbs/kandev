@@ -24,6 +24,7 @@ let needsYouState: {
   lastAppliedOk?: boolean;
 };
 let workspacesActiveId: string | null;
+let prIncomplete: boolean;
 
 let failedState: {
   rows: FailedInboxRowData[];
@@ -52,7 +53,7 @@ vi.mock("@/components/state-provider", () => ({
           w1: {
             tasks: [],
             count: 0,
-            complete: true,
+            complete: !prIncomplete,
             hasMore: false,
             status: "ready",
             health: { state: "ready" },
@@ -184,6 +185,7 @@ beforeEach(() => {
   failedState = { rows: [], count: 0, truncated: false, status: "idle" };
   historyState = { status: "idle", bundles: [], total: 0, hasMore: false };
   workspacesActiveId = "w1";
+  prIncomplete = false;
   setLocation("/needs-you-inbox");
 });
 
@@ -193,6 +195,12 @@ afterEach(() => {
 });
 
 describe("NeedsYouInboxPageClient", () => {
+  it("keeps hidden Questions restore available while PR status is incomplete", () => {
+    prIncomplete = true;
+    needsYouState = { status: "ready", bundles: [], hiddenCount: 2, hasMore: false };
+    render(<NeedsYouInboxPageClient />);
+    expect(screen.getByTestId("stub-hidden-panel").textContent).toBe("2");
+  });
   it("titles the route Inbox, which the app top bar owns (design-03#D4)", () => {
     render(<NeedsYouInboxPageClient />);
 

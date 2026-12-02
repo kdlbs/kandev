@@ -11,9 +11,7 @@ export async function requestPRAttentionRefresh(
   const retryAt = store.getState().prAttention.byWorkspaceId[workspaceId]?.retryAt;
   if (retryAt && Date.parse(retryAt) > Date.now()) return;
   try {
-    const result = await refreshPRAttention(workspaceId, signal);
-    if (!signal.aborted && result.retry_at)
-      store.getState().setPRAttentionRetryAt(workspaceId, result.retry_at);
+    await refreshPRAttention(workspaceId, signal);
   } catch (error) {
     if (signal.aborted) return;
     if (error instanceof ApiError && error.retryAfterSeconds) {

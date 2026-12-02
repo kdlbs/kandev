@@ -9,7 +9,8 @@ import {
   refreshAndWaitForInboxPRAttention,
 } from "../../helpers/inbox-pr-attention";
 let previousAutoStartPreference: boolean | undefined;
-test.beforeEach(async ({ apiClient }) => {
+test.beforeEach(async ({ apiClient, testPage }) => {
+  await testPage.waitForLoadState("domcontentloaded");
   previousAutoStartPreference = undefined;
   const { settings } = await apiClient.getUserSettings();
   previousAutoStartPreference = settings.prevent_auto_start_agent_on_open === true;
@@ -38,7 +39,9 @@ test("keeps grouped PR work current across heads, restart and sibling closure", 
   const row = testPage.getByTestId("pr-attention-row").filter({ hasText: task.title });
   const firstPR = row.getByRole("link", { name: /#21$/ });
   await expect(row).toHaveCount(1);
-  const capture = new PrAssetCapture(testPage, `${__dirname}/inbox-pr-attention.spec.ts`);
+  const capture = new PrAssetCapture(testPage, `${__dirname}/inbox-pr-attention.spec.ts`, {
+    captureKey: "scenario-1",
+  });
   await captureInboxThemes(testPage, capture, "desktop-pr-rows");
   await expect(row.getByRole("link", { name: /testorg\/inbox-.*#2[12]/ })).toHaveCount(2);
   await row.getByRole("link", { name: "Open task" }).click();
@@ -164,7 +167,9 @@ test("keeps question answering available through PR read failure and session hid
   const notice = testPage.getByTestId("pr-attention-status");
   await expect(notice).toHaveAttribute("data-read-status", "error");
   await expect(notice).toBeVisible();
-  const capture = new PrAssetCapture(testPage, `${__dirname}/inbox-pr-attention.spec.ts`);
+  const capture = new PrAssetCapture(testPage, `${__dirname}/inbox-pr-attention.spec.ts`, {
+    captureKey: "scenario-2",
+  });
   await captureInboxThemes(testPage, capture, "desktop-pr-status-unavailable");
   await notice.getByRole("button", { name: "Hide" }).click();
   await expect(notice.getByRole("button", { name: "Retry" })).toHaveCount(0);

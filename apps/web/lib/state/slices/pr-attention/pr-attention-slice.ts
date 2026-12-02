@@ -58,6 +58,7 @@ export const createPRAttentionSlice: SliceCreator<PRAttentionSlice> = (set) => (
       entry.generation += 1;
       generation = entry.generation;
       entry.status = "loading";
+      entry.loadMoreError = false;
       entry.loadingMore = false;
       state.prAttention.byWorkspaceId[workspaceId] = entry;
     });

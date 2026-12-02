@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -272,6 +273,13 @@ func (s *Service) inboxRelevantHealthTargets(ctx context.Context, workspace stri
 	if err != nil {
 		return relevant, false
 	}
+	if !complete {
+		rows, err = s.completeInboxHealthTargets(ctx, workspace, rows, failures, prefix)
+		if err != nil {
+			return relevant, false
+		}
+		complete = true
+	}
 	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows))
 	if err != nil {
 		return relevant, false
@@ -296,7 +304,8 @@ func (s *Service) filterInboxHealthTargets(ctx context.Context, workspace string
 			continue
 		}
 		task, found := tasks[row.TaskID]
-		if !found || !inboxTaskEligible(task, row, workspace, settings) {
+		task.Running = false // Activity hides rows, but does not cancel provider admission.
+		if !found || row.State != prStateOpen || row.DetachedAt != nil || !inboxTaskEligible(task, row, workspace, settings) {
 			continue
 		}
 		retired, err := s.store.HasRetiredPRWatchByTaskRepoBranch(ctx, row.TaskID, row.RepositoryID, row.HeadBranch)
@@ -440,6 +449,9 @@ func (s *Service) InboxAttentionRetryAt(ctx context.Context, workspace string) (
 
 func (s *Service) recordInboxWatchOutcome(ctx context.Context, workspace string, watches []*PRWatch, outcome prWatchSyncOutcome) {
 	for _, result := range outcome.Results {
+		if result.Watch != nil && result.SyncFailed {
+			s.recordInboxSyncOutcome(withInboxSyncTargets(ctx, inboxWatchHealthTargets([]*PRWatch{result.Watch})), workspace, errors.New("PR status persistence failed"))
+		}
 		if result.Watch != nil && result.Status != nil && result.Status.PR != nil && result.Applied && !result.SyncFailed {
 			s.recordInboxSyncOutcome(withInboxSyncTargets(ctx, inboxWatchHealthTargets([]*PRWatch{result.Watch})), workspace, nil)
 		}
@@ -455,4 +467,34 @@ func (s *Service) recordInboxWatchOutcome(ctx context.Context, workspace string,
 	if len(targets) > 0 {
 		s.recordInboxSyncOutcome(withInboxSyncTargets(ctx, targets), workspace, outcome.Err)
 	}
+}
+
+// Probe only known health targets absent from the bounded projection scan.
+func (s *Service) completeInboxHealthTargets(ctx context.Context, workspace string, rows []*TaskPR, records map[string]InboxAttentionHealth, prefix string) ([]*TaskPR, error) {
+	seen := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		seen[inboxMonitorTarget(workspace, row.GitHubHost, row.Owner, row.Repo, row.PRNumber)] = true
+	}
+	for key := range records {
+		target := strings.TrimPrefix(key, prefix)
+		if target == "*" || seen[target] {
+			continue
+		}
+		parts := strings.Split(target, "\x00")
+		if len(parts) != 3 || parts[0] != workspace {
+			return nil, errors.New("invalid PR health identity")
+		}
+		repository, rawNumber, ok := strings.Cut(parts[2], "#")
+		owner, repo, valid := strings.Cut(repository, "/")
+		number, err := strconv.Atoi(rawNumber)
+		if !ok || !valid || err != nil {
+			return nil, errors.New("invalid PR health target")
+		}
+		associations, err := s.store.ListTaskPRsByPRNumberForHost(ctx, workspace, parts[1], owner, repo, number)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, associations...)
+	}
+	return rows, nil
 }

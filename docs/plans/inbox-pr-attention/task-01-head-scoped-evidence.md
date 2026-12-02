@@ -79,7 +79,7 @@ Populated flags differ between transports; historical ReviewState/PendingReviewC
 
 ## Lifecycle evidence
 
-All rows are planned under criteria 9, 14, 15; results remain pending.
+The rows cover criteria 9, 14, 15. Completed implementation and verification are recorded in Results and the integrated review record.
 
 | Scenario | Owning regression and invariant |
 | --- | --- |

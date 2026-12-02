@@ -8,14 +8,17 @@ import (
 )
 
 const (
-	inboxHealthReady        = "ready"
-	inboxHealthAuthRequired = "auth_required"
-	inboxReasonChecksFailed = "checks_failed"
-	inboxReasonConflict     = "conflict"
-	inboxReviewRequired     = "REVIEW_REQUIRED"
-	inboxMergeClean         = "clean"
-	inboxMergeDirty         = "dirty"
-	inboxQueueTimedOut      = "checks_timed_out"
+	inboxReasonManualMerge      = "awaiting_manual_merge"
+	inboxReasonReviewRequested  = "review_requested"
+	inboxReasonChangesRequested = "changes_requested"
+	inboxHealthReady            = "ready"
+	inboxHealthAuthRequired     = "auth_required"
+	inboxReasonChecksFailed     = "checks_failed"
+	inboxReasonConflict         = "conflict"
+	inboxReviewRequired         = "REVIEW_REQUIRED"
+	inboxMergeClean             = "clean"
+	inboxMergeDirty             = "dirty"
+	inboxQueueTimedOut          = "checks_timed_out"
 
 	inboxAttentionDefaultLimit = 50
 	inboxAttentionMaxLimit     = 200
@@ -28,9 +31,10 @@ type InboxTaskReader interface {
 }
 
 type InboxAttentionReason struct {
-	Kind       string     `json:"kind"`
-	Stale      bool       `json:"stale"`
-	ObservedAt *time.Time `json:"observed_at,omitempty"`
+	PreviousHeadSHA string     `json:"previous_head_sha,omitempty"`
+	Kind            string     `json:"kind"`
+	Stale           bool       `json:"stale"`
+	ObservedAt      *time.Time `json:"observed_at,omitempty"`
 }
 
 type InboxAttentionPR struct {

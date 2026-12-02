@@ -75,7 +75,7 @@ python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
-Capture the required desktop/phone/light/dark states once during these runs. Public-doc validation may require its documented environment; record a failure or missing prerequisite, never silently skip. Run documentation-coverage preflight against the complete changed work-order/spec set using the exported local validator API before publication; no live workflow/status write is part of this task.
+Capture the required desktop/phone/light/dark states once during these runs. Public-doc validation may require its documented environment; record a failure or missing prerequisite, never silently skip. Run documentation-coverage preflight against the complete changed work-order/spec set using `.github/scripts/pr-docs.cjs` → `validateCoverage({ changedFiles, fileContents })`; include every referenced plan, work order, requirement and design in `fileContents` before publication; no live workflow/status write is part of this task.
 
 ## Files likely touched
 

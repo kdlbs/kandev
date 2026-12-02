@@ -26,8 +26,7 @@ dismiss and snooze sidecar. It consumes, and does not own:
 - Clarification resolution semantics: first-write-wins, idempotent replay, and
   task resume.
 
-The single most important boundary: the row set is defined by the bundle read
-path alone, never derived from session state.
+The Questions row set is defined by the bundle read path alone, never derived from session state. Pull request attention is an independent contribution described in the integration design.
 
 ## Requirement mapping
 

@@ -57,7 +57,7 @@ export function PRAttentionSection() {
           {t("needsYouInbox:pr.loadMoreError")}
         </p>
       )}
-      {entry.hasMore && (
+      {entry.hasMore && entry.nextCursor && (
         <Button
           variant="outline"
           className={controlSizingClassName("standard", "cursor-pointer")}

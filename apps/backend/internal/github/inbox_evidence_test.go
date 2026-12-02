@@ -81,7 +81,7 @@ func TestInboxEvidenceFailureAndRecovery(t *testing.T) {
 	row := &TaskPR{HeadSHA: "h", BaseBranch: "main"}
 	row.InboxEvidence = resolveTaskPRInboxEvidence(context.Background(), row, status, "h")
 	stale := cloneInboxEvidence(row.InboxEvidence)
-	markInboxGroupsStale(stale, "h", "", at.Add(time.Minute))
+	markInboxGroupsStale(stale, "h", "", "", at.Add(time.Minute))
 	if !stale.Reviews.Stale || !stale.Reviews.ObservedAt.Equal(at) {
 		t.Fatalf("stale facts lost source time: %#v", stale)
 	}
@@ -152,7 +152,7 @@ func TestInboxEvidenceHeadFence(t *testing.T) {
 	if got.HeadSHA != "new" || got.InboxEvidence.Reviews != nil {
 		t.Fatalf("delayed writer restored old head evidence: %#v", got)
 	}
-	if changed, ok, err := store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, "h", "", at.Add(time.Hour)); err != nil || changed != nil || ok {
+	if changed, ok, err := store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, "h", "", "", at.Add(time.Hour)); err != nil || changed != nil || ok {
 		t.Fatalf("old head failure write: %#v %v %v", changed, ok, err)
 	}
 }

@@ -38,7 +38,7 @@ func TestInboxAttentionHealthRetainsOtherFailedTargetAndDeadline(t *testing.T) {
 }
 
 func TestInboxAttentionHealthIgnoresFailedTargetsAfterIrrelevance(t *testing.T) {
-	for _, change := range []string{"unlink", "terminal", "retirement", "running", "archive"} {
+	for _, change := range []string{"unlink", "terminal", "retirement", "archive"} {
 		t.Run(change, func(t *testing.T) {
 			s, tasks := newInboxTestService(t)
 			row := seedInboxRefreshPR(t, s, tasks, "a", 1)
@@ -137,6 +137,9 @@ func TestInboxAttentionHealthPrefetchedCandidatesBoundAndAbsence(t *testing.T) {
 	require.NoError(t, err)
 	partial := withInboxHealthCandidates(t.Context(), nil, false)
 	require.Equal(t, "degraded", s.inboxHealthSnapshotContext(partial, "workspace", fp).State, "a continuation cannot prove absence")
+	a.State = prStateClosed
+	require.NoError(t, s.store.UpdateTaskPR(t.Context(), a))
+	require.Equal(t, "ready", s.inboxHealthSnapshotContext(partial, "workspace", fp).State, "exact target lookup removes a terminal failure beyond the bounded scan")
 	complete := withInboxHealthCandidates(t.Context(), nil, true)
 	require.Equal(t, "ready", s.inboxHealthSnapshotContext(complete, "workspace", fp).State, "complete prefetched absence proves irrelevance")
 	rows := make([]*TaskPR, inboxAttentionScanLimit+1)
@@ -161,4 +164,24 @@ func TestInboxAttentionHealthPrunesReadyWithoutOtherFailures(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "ready", s.inboxHealthSnapshot("workspace", fp).State)
 	require.Empty(t, s.inboxHealth)
+}
+
+func TestInboxAttentionHealthRunningRetainsDeadline(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	row := seedInboxRefreshPR(t, s, tasks, "active", 1)
+	deadline := s.now().Add(time.Hour)
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, row), "workspace", &GitHubAPIError{StatusCode: 429, RetryAt: deadline})
+	task := tasks[row.TaskID]
+	task.Running = true
+	tasks[row.TaskID] = task
+	retry, err := s.InboxAttentionRetryAt(t.Context(), "workspace")
+	require.NoError(t, err)
+	require.NotNil(t, retry)
+	require.Equal(t, deadline, *retry)
+	task.Running = false
+	tasks[row.TaskID] = task
+	retry, err = s.InboxAttentionRetryAt(t.Context(), "workspace")
+	require.NoError(t, err)
+	require.NotNil(t, retry)
+	require.Equal(t, deadline, *retry)
 }

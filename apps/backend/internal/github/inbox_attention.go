@@ -10,7 +10,7 @@ type inboxPRClassification struct {
 	complete bool
 }
 
-func classifyInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now time.Time) inboxPRClassification {
+func classifyCurrentInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now time.Time) inboxPRClassification {
 	out := inboxPRClassification{complete: true}
 	if pr == nil || pr.DetachedAt != nil || pr.State != prStateOpen {
 		return out
@@ -28,7 +28,7 @@ func classifyInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now time.Ti
 		return out
 	}
 	known := func(g *InboxEvidenceGroup) bool {
-		return g.Applicable(pr, "") && g.ConnectionFingerprint == fingerprint && !g.ObservedAt.After(now.Add(time.Minute))
+		return inboxGroupApplicable(g, pr, fingerprint) && !g.ObservedAt.After(now.Add(time.Minute))
 	}
 	add := func(kind string, g *InboxEvidenceGroup) {
 		at := g.ObservedAt
@@ -39,6 +39,9 @@ func classifyInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now time.Ti
 		if !known(group) {
 			out.complete = false
 		}
+	}
+	if inboxMergeFactsUnknown(e, known) {
+		out.complete = false
 	}
 	collectInboxReviewReasons(&out, e, known, add)
 	collectInboxThreadReasons(&out, e, known, add)
@@ -54,22 +57,18 @@ func classifyInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now time.Ti
 
 func collectInboxQueueReasons(out *inboxPRClassification, pr *TaskPR, known func(*InboxEvidenceGroup) bool, add func(string, *InboxEvidenceGroup)) {
 	e := pr.InboxEvidence
-	if known(e.Queue) && e.Queue.MergeQueueLastRemovalBeforeSHA == pr.HeadSHA {
-		cause := QueueRemovalCause(e.Queue.MergeQueueLastRemovalReason, nil)
-		kind := inboxReasonChecksFailed
-		if cause == inboxReasonConflict {
-			kind = "merge_conflict"
-		}
-		if QueueRemovalCauseActionable(cause) && !out.hasReason(kind) {
-			add(kind, e.Queue)
-		}
+	if !known(e.Queue) || inboxQueueActive(e.Queue.MergeQueueState) || e.Queue.MergeQueueLastRemovalBeforeSHA != pr.HeadSHA {
+		return
+	}
+	if QueueRemovalCauseActionable(QueueRemovalCause(e.Queue.MergeQueueLastRemovalReason, nil)) {
+		add("merge_queue_action", e.Queue)
 	}
 
 }
 
 func finishInboxClassification(out *inboxPRClassification, pr *TaskPR, autoMerge bool, groups []*InboxEvidenceGroup, add func(string, *InboxEvidenceGroup), now time.Time) {
 	if len(out.reasons) == 0 && out.complete && inboxManualMergeReady(pr, autoMerge) {
-		add("awaiting_manual_merge", oldestInboxGroup(groups))
+		add(inboxReasonManualMerge, oldestInboxGroup(groups))
 		for _, group := range groups {
 			if group.Stale {
 				out.reasons[0].Stale = true
@@ -79,7 +78,7 @@ func finishInboxClassification(out *inboxPRClassification, pr *TaskPR, autoMerge
 	if inboxWorkflowStale(pr, now) {
 		out.complete = false
 		for i := range out.reasons {
-			if out.reasons[i].Kind == "awaiting_manual_merge" {
+			if out.reasons[i].Kind == inboxReasonManualMerge {
 				out.reasons[i].Stale = true
 			}
 		}
@@ -104,14 +103,14 @@ func inboxWorkflowStale(pr *TaskPR, now time.Time) bool {
 
 func collectInboxReviewReasons(out *inboxPRClassification, e *InboxEvidence, known func(*InboxEvidenceGroup) bool, add func(string, *InboxEvidenceGroup)) {
 	if known(e.Reviews) && e.Reviews.RequestedReviewCount != nil && *e.Reviews.RequestedReviewCount > 0 {
-		add("review_requested", e.Reviews)
+		add(inboxReasonReviewRequested, e.Reviews)
 	}
 	if known(e.ReviewPolicy) && e.ReviewPolicy.ReviewDecision != nil {
 		switch strings.ToUpper(*e.ReviewPolicy.ReviewDecision) {
 		case inboxReviewRequired:
 			add("review_required", e.ReviewPolicy)
 		case reviewStateChangesRequested:
-			add("changes_requested", e.ReviewPolicy)
+			add(inboxReasonChangesRequested, e.ReviewPolicy)
 		case reviewStateApproved:
 		default:
 			out.complete = false
@@ -154,15 +153,6 @@ func collectInboxCheckReasons(out *inboxPRClassification, e *InboxEvidence, know
 	if known(e.Mergeability) && strings.EqualFold(e.Mergeability.MergeableState, string(WorkflowAttentionUnknown)) {
 		out.complete = false
 	}
-}
-
-func (c *inboxPRClassification) hasReason(kind string) bool {
-	for _, reason := range c.reasons {
-		if reason.Kind == kind {
-			return true
-		}
-	}
-	return false
 }
 
 func (c *inboxPRClassification) addWorkflowReason(pr *TaskPR, known func(*InboxEvidenceGroup) bool, add func(string, *InboxEvidenceGroup)) {
@@ -208,4 +198,23 @@ func oldestInboxGroup(groups []*InboxEvidenceGroup) *InboxEvidenceGroup {
 		}
 	}
 	return oldest
+}
+
+func inboxQueueActive(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "", "NONE", "REMOVED", "UNKNOWN":
+		return false
+	default:
+		return true
+	}
+}
+
+func inboxMergeFactsUnknown(e *InboxEvidence, known func(*InboxEvidenceGroup) bool) bool {
+	return (known(e.Mergeability) && e.Mergeability.HasMergeConflicts == nil) ||
+		(known(e.AutoMerge) && e.AutoMerge.AutoMergeEnabled == nil) ||
+		(known(e.Queue) && strings.EqualFold(e.Queue.MergeQueueState, inboxQueueUnknown))
+}
+
+func inboxGroupApplicable(group *InboxEvidenceGroup, pr *TaskPR, fingerprint string) bool {
+	return group.Applicable(pr, "") && group.ConnectionFingerprint == fingerprint
 }

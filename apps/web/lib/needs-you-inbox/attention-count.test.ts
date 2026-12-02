@@ -10,6 +10,16 @@ it("counts questions and PR task groups while excluding Failed/History and marki
   const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
   expect(selectAttentionIncomplete(store.getState())).toBe(true);
   const s = store.getState();
+  s.setFailedInboxPage("w1", s.beginFailedInboxRead("w1"), {
+    rows: [],
+    count: 7,
+    truncated: false,
+  });
+  s.setInboxHistoryPage("w1", s.beginInboxHistoryRead("w1"), {
+    bundles: [],
+    total: 9,
+    hasMore: false,
+  });
   const q = s.beginNeedsYouInboxRead("w1");
   s.setNeedsYouInboxPage("w1", q, {
     bundles: [],

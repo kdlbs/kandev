@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -47,7 +47,8 @@ function ScopedStatusNotice({
   storageKey: string;
   noticeClass: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const coolingDown = useRetryDeadline(entry.retryAt);
   const [expanded, setExpanded] = useState(() => !isPRAttentionNoticeHidden(storageKey));
   const trigger = useRef<HTMLButtonElement>(null);
   const config = noticeClass === "not_configured" || noticeClass === "auth_required";
@@ -56,8 +57,7 @@ function ScopedStatusNotice({
   let message: string = category;
   if (entry.status === "ready" && entry.health.state === "ready") message = "incomplete";
   if (config) message = noticeClass;
-  const disabled =
-    entry.status === "loading" || Boolean(entry.retryAt && Date.parse(entry.retryAt) > Date.now());
+  const disabled = entry.status === "loading" || coolingDown;
   const toggle = (show: boolean) => {
     setPRAttentionNoticeHidden(storageKey, !show);
     setExpanded(show);
@@ -85,17 +85,17 @@ function ScopedStatusNotice({
       {expanded && (
         <div className="space-y-2">
           <p>{t(`needsYouInbox:pr.health.${message}`)}</p>
-          {entry.retryAt && (
+          {entry.retryAt && coolingDown && (
             <p>
               {t("needsYouInbox:pr.retryAfter", {
-                time: new Date(entry.retryAt).toLocaleTimeString(),
+                time: new Date(entry.retryAt).toLocaleTimeString(i18n.language),
               })}
             </p>
           )}
           {entry.health.observed_at && (
             <p>
               {t("needsYouInbox:pr.lastObserved", {
-                time: new Date(entry.health.observed_at).toLocaleString(),
+                time: new Date(entry.health.observed_at).toLocaleString(i18n.language),
               })}
             </p>
           )}
@@ -120,4 +120,16 @@ function ScopedStatusNotice({
       )}
     </div>
   );
+}
+
+function useRetryDeadline(retryAt?: string) {
+  const [now, setNow] = useState(Date.now);
+  const deadline = retryAt ? Date.parse(retryAt) : 0;
+  useEffect(() => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [deadline, now]);
+  return deadline > Math.max(now, Date.now());
 }

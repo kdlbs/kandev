@@ -68,7 +68,10 @@ describe("PR attention publication", () => {
       complete: true,
       hasMore: true,
     });
-    s.setPRAttentionPage("w1", g, attentionPage(), true);
+    s.beginPRAttentionRead("w1");
+    expect(store.getState().prAttention.byWorkspaceId.w1.loadMoreError).toBe(false);
+    const fresh = store.getState().prAttention.byWorkspaceId.w1.generation;
+    s.setPRAttentionPage("w1", fresh, attentionPage(), true);
     expect(store.getState().prAttention.byWorkspaceId.w1).toMatchObject({
       complete: true,
       hasMore: false,

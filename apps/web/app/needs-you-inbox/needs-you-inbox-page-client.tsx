@@ -183,7 +183,12 @@ function NeedsYouInboxTabContent({
         />
       )}
       {viewMode === "empty" && !allEmpty && (
-        <p className="text-xs text-muted-foreground">{t("needsYouInbox:pr.noQuestions")}</p>
+        <>
+          <p className="text-xs text-muted-foreground">{t("needsYouInbox:pr.noQuestions")}</p>
+          {hiddenCount > 0 && (
+            <NeedsYouInboxHiddenPanel hiddenCount={hiddenCount} listRevision={listRevision} />
+          )}
+        </>
       )}
       {viewMode === "list" && (
         <NeedsYouInboxList

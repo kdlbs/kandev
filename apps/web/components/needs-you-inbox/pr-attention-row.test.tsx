@@ -6,6 +6,7 @@ afterEach(cleanup);
 it("groups sibling PR reasons under one task link and discloses incomplete status", () => {
   const task = attentionTask();
   task.prs[0].reasons[0].stale = true;
+  task.prs[0].reasons[0].previous_head_sha = "abcdef123456";
   task.prs_incomplete = true;
   render(<PRAttentionRow task={task} />);
   expect(screen.getByRole("link", { name: "Open task" }).getAttribute("href")).toBe("/t/t1");
@@ -14,6 +15,7 @@ it("groups sibling PR reasons under one task link and discloses incomplete statu
   );
   expect(screen.getByText("Awaiting manual merge")).not.toBeNull();
   expect(screen.getByText("(last known)")).not.toBeNull();
+  expect(screen.getByText("Commit abcdef1; current status unknown")).not.toBeNull();
   expect(screen.getByText("More pull request status is unavailable.")).not.toBeNull();
 });
 

@@ -34,7 +34,8 @@ func TestInboxEvidenceRoundTripPostgres(t *testing.T) {
 	if got.InboxEvidence == nil || got.InboxEvidence.Reviews == nil || !got.InboxEvidence.Reviews.ObservedAt.Equal(at) {
 		t.Fatalf("roundtrip: %#v", got.InboxEvidence)
 	}
-	stale, changed, err := store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, "h", "", at.Add(time.Minute))
+	assertInboxPostgresGroupMerge(t, store, row.ID, at)
+	stale, changed, err := store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, "h", "", "", at.Add(time.Minute))
 	if err != nil || !changed || stale == nil || !stale.InboxEvidence.Reviews.Stale {
 		t.Fatalf("stale transition: %#v %v %v", stale, changed, err)
 	}
@@ -120,4 +121,20 @@ func TestInboxEvidenceConcurrentHeadFencePostgres(t *testing.T) {
 	if got.HeadSHA != "new" {
 		t.Fatalf("concurrent old-head writer overwrote successor: %s", got.HeadSHA)
 	}
+}
+
+func assertInboxPostgresGroupMerge(t *testing.T, store *Store, id string, at time.Time) {
+	t.Helper()
+	current, err := store.GetTaskPRByID(t.Context(), id)
+	require.NoError(t, err)
+	partial, err := store.GetTaskPRByID(t.Context(), id)
+	require.NoError(t, err)
+	current.InboxEvidence.Checks = &InboxEvidenceGroup{HeadSHA: "h", ObservedAt: at.Add(time.Second), ChecksState: checkStatusSuccess}
+	require.NoError(t, store.UpdateTaskPR(t.Context(), current))
+	partial.InboxEvidence.Threads = &InboxEvidenceGroup{HeadSHA: "h", ObservedAt: at.Add(2 * time.Second), UnresolvedReviewThreads: intPtr(1)}
+	require.NoError(t, store.UpdateTaskPR(t.Context(), partial))
+	got, err := store.GetTaskPRByID(t.Context(), id)
+	require.NoError(t, err)
+	require.Equal(t, checkStatusSuccess, got.InboxEvidence.Checks.ChecksState)
+	require.Equal(t, 1, *got.InboxEvidence.Threads.UnresolvedReviewThreads)
 }

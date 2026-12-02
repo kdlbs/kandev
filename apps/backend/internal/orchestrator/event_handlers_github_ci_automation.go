@@ -1150,10 +1150,6 @@ func ciAutomationQueueRemovalCause(reason string, pr *github.TaskPR) string {
 	return github.QueueRemovalCause(reason, pr)
 }
 
-func normalizeCIAutomationQueueRemovalReason(reason string) string {
-	return github.NormalizeQueueRemovalReason(reason)
-}
-
 func ciAutomationQueueRemovalConflictEvidence(pr *github.TaskPR) bool {
 	return github.QueueRemovalConflictEvidence(pr)
 }

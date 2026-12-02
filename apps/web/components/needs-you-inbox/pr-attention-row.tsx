@@ -5,7 +5,7 @@ import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import type { PRAttentionTask } from "@/lib/types/pr-attention";
 import { InboxOpenTaskLink } from "./inbox-open-task-link";
 export function PRAttentionRow({ task }: { task: PRAttentionTask }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <article className="min-w-0 space-y-2 p-4" data-testid="pr-attention-row">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -40,12 +40,20 @@ export function PRAttentionRow({ task }: { task: PRAttentionTask }) {
             <Badge
               key={reason.kind}
               variant="secondary"
+              className="h-auto min-h-5 max-w-full flex-wrap whitespace-normal text-left"
               title={t("needsYouInbox:pr.lastObserved", {
-                time: new Date(reason.observed_at).toLocaleString(),
+                time: new Date(reason.observed_at).toLocaleString(i18n.language),
               })}
             >
               {t(`needsYouInbox:pr.reasons.${reason.kind}`)}
               {reason.stale && <span className="ml-1">{t("needsYouInbox:pr.stale")}</span>}
+              {reason.previous_head_sha && (
+                <span className="ml-1">
+                  {t("needsYouInbox:pr.previousHead", {
+                    sha: reason.previous_head_sha.slice(0, 7),
+                  })}
+                </span>
+              )}
             </Badge>
           ))}
         </div>

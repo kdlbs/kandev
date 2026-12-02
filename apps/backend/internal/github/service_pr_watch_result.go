@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,6 +15,8 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 )
+
+var errInboxObservationSuperseded = errors.New("PR observation superseded")
 
 func (s *Service) applyPRWatchStatusResult(
 	ctx context.Context, watch *PRWatch, status *PRStatus, checkedAt time.Time, publishFeedback bool,
@@ -57,6 +60,9 @@ func (s *Service) applyPRWatchStatusResult(
 			checkedAt, terminal, holdTerminal, publishFeedback, application,
 		)
 	})
+	if errors.Is(applyErr, errInboxObservationSuperseded) {
+		return false, false, nil
+	}
 	if applyErr != nil {
 		return false, false, applyErr
 	}
@@ -64,6 +70,9 @@ func (s *Service) applyPRWatchStatusResult(
 		return false, false, nil
 	}
 	s.publishPRWatchResultEvents(ctx, application.events)
+	if err := s.syncInboxWatchConsumers(ctx, watch, effectiveTaskID, &preparedStatus); err != nil {
+		return true, application.changed, err
+	}
 	if application.taskPR != nil {
 		s.propagateTaskRepositoryBaseBranch(ctx, application.taskPR, application.baseBranchChanged)
 		s.reconcileComparisonTargetFromSync(ctx, effectiveTaskID, status.PR)
@@ -96,14 +105,21 @@ func (s *Service) applyPRWatchStatusResultTx(
 	if err != nil || retiredBranch {
 		return err
 	}
+	if err := s.reconcilePRWatchResultTaskOwnershipTx(ctx, tx, current, effectiveTaskID, current.PRNumber); err != nil {
+		return err
+	}
+	existing, err := getTaskPRByRepoAndNumberTx(ctx, tx, effectiveTaskID, current.RepositoryID, current.PRNumber)
+	if err != nil {
+		return err
+	}
+	if inboxEvidenceRejectsStatus(existing, status) {
+		return errInboxObservationSuperseded
+	}
 	feedbackChanged := prWatchFeedbackUpdatedSinceWatch(current, status)
 	if err := updatePRWatchTimestampsTx(
 		ctx, tx, current.ID, checkedAt, prWatchFeedbackWatermark(current, status),
 		status.ChecksState, status.ReviewState,
 	); err != nil {
-		return err
-	}
-	if err := s.reconcilePRWatchResultTaskOwnershipTx(ctx, tx, current, effectiveTaskID, current.PRNumber); err != nil {
 		return err
 	}
 	row, created, err := s.ensureTaskPRForWatchResultTx(

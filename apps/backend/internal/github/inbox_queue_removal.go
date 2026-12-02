@@ -2,6 +2,8 @@ package github
 
 import "strings"
 
+const inboxQueueUnknown = "unknown"
+
 // QueueRemovalCause normalizes the provider reason shared by automation and Inbox.
 func QueueRemovalCause(reason string, pr *TaskPR) string {
 	switch NormalizeQueueRemovalReason(reason) {
@@ -19,7 +21,7 @@ func QueueRemovalCause(reason string, pr *TaskPR) string {
 	if QueueRemovalConflictEvidence(pr) {
 		return inboxReasonConflict
 	}
-	return string(WorkflowAttentionUnknown)
+	return inboxQueueUnknown
 }
 
 func NormalizeQueueRemovalReason(reason string) string {

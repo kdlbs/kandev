@@ -74,9 +74,14 @@ func (s *Service) refreshInboxAssociations(ctx context.Context, workspace string
 		ctx = s.withInboxSyncScope(ctx, workspace)
 	}
 	ctx = withInboxSyncTargets(ctx, inboxRowHealthTargets(rows))
+	applying := false
 	defer func() {
-		if resultErr != nil {
+		if resultErr != nil && !applying && !inboxOutcomeIgnored(resultErr) {
 			s.recordInboxSyncOutcome(ctx, workspace, resultErr)
+			scope, _ := ctx.Value(inboxSyncScopeKey{}).(inboxSyncScope)
+			if !errors.Is(resultErr, ErrBackgroundAdmissionDeferred) {
+				s.markInboxAssociationsStale(ctx, rows, scope.attemptedAt)
+			}
 		}
 	}()
 
@@ -99,33 +104,61 @@ func (s *Service) refreshInboxAssociations(ctx context.Context, workspace string
 	if len(refs) == 0 {
 		return errInboxNoObservation
 	}
-	attemptedAt := s.now()
-	live, err := s.fetchInboxStatuses(ctx, resolved, refs)
-	if err != nil {
-		s.markInboxAssociationsStale(ctx, eligible, attemptedAt)
-		return err
-	}
+	applying = true
+	live := s.fetchInboxStatuses(ctx, resolved, refs)
 	return s.applyInboxRefreshStatuses(ctx, workspace, eligible, live)
 }
 
-func (s *Service) applyInboxRefreshStatuses(ctx context.Context, workspace string, eligible []*TaskPR, live map[string]*PRStatus) error {
+type inboxRefreshResult struct {
+	status *PRStatus
+	err    error
+}
+
+func (s *Service) applyInboxRefreshStatuses(ctx context.Context, workspace string, eligible []*TaskPR, live map[string]inboxRefreshResult) error {
 	observed := false
+	failures := make(map[string]error)
+	targets := make(map[string][]*TaskPR)
 	for _, pr := range eligible {
-		status := live[prStatusCacheKey(pr.Owner, pr.Repo, pr.PRNumber)]
-		if status == nil || status.PR == nil {
+		key := prStatusCacheKey(pr.Owner, pr.Repo, pr.PRNumber)
+		result := live[key]
+		err := s.CheckPRWatchTargetAdmissionForWorkspace(ctx, workspace, "", pr.TaskID, pr.RepositoryID, pr.HeadBranch)
+		if errors.Is(err, ErrPRWatchRetired) {
 			continue
 		}
-		if err := s.CheckPRWatchTargetAdmissionForWorkspace(ctx, workspace, "", pr.TaskID, pr.RepositoryID, pr.HeadBranch); err != nil {
-			if errors.Is(err, ErrPRWatchRetired) {
-				continue
+		targets[key] = append(targets[key], pr)
+		if err == nil {
+			err = result.err
+		}
+		if err == nil && (result.status == nil || result.status.PR == nil) {
+			err = errInboxNoObservation
+		}
+		if err == nil {
+			err = s.SyncTaskPR(ctx, pr.TaskID, result.status)
+		}
+		if err != nil {
+			failures[key] = errors.Join(failures[key], err)
+		} else {
+			observed = true
+		}
+	}
+	var all []error
+	for key, rows := range targets {
+		err := failures[key]
+		targetCtx := withInboxSyncTargets(ctx, inboxRowHealthTargets(rows))
+		if err != nil {
+			scope, _ := ctx.Value(inboxSyncScopeKey{}).(inboxSyncScope)
+			if !errors.Is(err, ErrBackgroundAdmissionDeferred) {
+				s.markInboxAssociationsStale(targetCtx, rows, scope.attemptedAt)
 			}
-			return err
+			if errors.Is(err, errInboxNoObservation) {
+				err = errors.New("PR refresh returned an incomplete result")
+			}
+			all = append(all, err)
 		}
-		if err := s.SyncTaskPR(ctx, pr.TaskID, status); err != nil {
-			return err
-		}
-		s.recordInboxSyncOutcome(withInboxSyncTargets(ctx, inboxRowHealthTargets([]*TaskPR{pr})), workspace, nil)
-		observed = true
+		s.recordInboxSyncOutcome(targetCtx, workspace, err)
+	}
+	if len(all) > 0 {
+		return errors.Join(all...)
 	}
 	if !observed {
 		return errInboxNoObservation
@@ -158,27 +191,41 @@ func (s *Service) inboxRefreshTargets(ctx context.Context, workspace string, row
 	return eligible, refs, nil
 }
 
-func (s *Service) fetchInboxStatuses(ctx context.Context, resolved *resolvedServiceClient, refs []graphQLPRRef) (map[string]*PRStatus, error) {
+func (s *Service) fetchInboxStatuses(ctx context.Context, resolved *resolvedServiceClient, refs []graphQLPRRef) map[string]inboxRefreshResult {
+	results := make(map[string]inboxRefreshResult, len(refs))
 	if exec, err := graphQLExecutorFor(resolved.Client); err == nil {
-		return s.batchedUnwatchedFetch(ctx, exec, resolved.Client, resolved.CacheScope, refs, true)
+		live, fetchErr := s.batchedUnwatchedFetch(ctx, exec, resolved.Client, resolved.CacheScope, refs, true)
+		for _, ref := range refs {
+			key := prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)
+			result := inboxRefreshResult{status: live[key]}
+			if result.status == nil {
+				result.err = fetchErr
+			}
+			results[key] = result
+		}
+		return results
 	}
 	ctx = withWorkflowAttentionCollector(ctx, func(collectorCtx context.Context, client Client, owner, repo string, pr *PR) (*workflowObservation, error) {
 		return s.collectWorkflowObservation(collectorCtx, client, resolved.CacheScope, owner, repo, pr)
 	})
-	live := make(map[string]*PRStatus, len(refs))
 	for _, ref := range refs {
 		status, err := resolved.Client.GetPRStatus(ctx, ref.Owner, ref.Repo, ref.Number)
-		if err != nil {
-			return nil, err
-		}
-		live[prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)] = status
+		results[prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)] = inboxRefreshResult{status: status, err: err}
 	}
-	return live, nil
+	return results
 }
 
 func (s *Service) markInboxAssociationsStale(ctx context.Context, rows []*TaskPR, attemptedAt time.Time) {
+	if len(rows) == 0 {
+		return
+	}
+	fingerprint, err := s.WorkspaceConnectionFingerprint(ctx, rows[0].WorkspaceID)
+	scope, scoped := ctx.Value(inboxSyncScopeKey{}).(inboxSyncScope)
+	if err != nil || fingerprint == "" || (scoped && scope.fingerprint != fingerprint) || requireGitHubOperationCurrent(ctx) != nil {
+		return
+	}
 	for _, row := range rows {
-		stored, changed, err := s.store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, row.HeadSHA, inboxEvidenceScope(ctx), attemptedAt)
+		stored, changed, err := s.store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, row.HeadSHA, inboxEvidenceScope(ctx), fingerprint, attemptedAt)
 		if err == nil && changed && stored != nil {
 			if s.eventBus != nil {
 				_ = s.eventBus.Publish(ctx, events.GitHubTaskPRUpdated, bus.NewEvent(events.GitHubTaskPRUpdated, "github", stored))

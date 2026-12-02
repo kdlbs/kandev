@@ -11,7 +11,9 @@ test("opens grouped PR task on phone without horizontal overflow", async ({
   await testPage.goto("/needs-you-inbox");
   const row = testPage.getByTestId("pr-attention-row").filter({ hasText: task.title });
   await expect(row).toBeVisible();
-  const capture = new PrAssetCapture(testPage, `${__dirname}/mobile-inbox-pr-attention.spec.ts`);
+  const capture = new PrAssetCapture(testPage, `${__dirname}/mobile-inbox-pr-attention.spec.ts`, {
+    captureKey: "scenario-1",
+  });
   await captureInboxThemes(testPage, capture, "mobile-pr-rows");
   const open = row.getByRole("link", { name: "Open task" });
   const box = await open.boundingBox();
@@ -36,7 +38,9 @@ test("keeps recovery controls reachable when PR reads fail on phone", async ({ t
   await testPage.goto("/needs-you-inbox");
   const notice = testPage.getByTestId("pr-attention-status");
   await expect(notice).toHaveAttribute("data-read-status", "error");
-  const capture = new PrAssetCapture(testPage, `${__dirname}/mobile-inbox-pr-attention.spec.ts`);
+  const capture = new PrAssetCapture(testPage, `${__dirname}/mobile-inbox-pr-attention.spec.ts`, {
+    captureKey: "scenario-2",
+  });
   await captureInboxThemes(testPage, capture, "mobile-pr-status-unavailable");
   await notice.getByRole("button", { name: "Hide" }).tap();
   const details = notice.getByRole("button", { name: "Details" });
@@ -50,4 +54,47 @@ test("keeps recovery controls reachable when PR reads fail on phone", async ({ t
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
+});
+
+// UI response fixture; canonical earlier-head persistence is covered by the backend regression.
+test("wraps qualified earlier-head context on phone", async ({ testPage, apiClient, seedData }) => {
+  await seedInboxPRAttention(apiClient, seedData);
+  await testPage.route("**/api/v1/github/inbox-attention?*", async (route) => {
+    const response = await route.fetch();
+    const body =
+      (await response.json()) as import("../../../lib/types/pr-attention").PRAttentionPage;
+    body.complete = false;
+    for (const task of body.tasks)
+      for (const pr of task.prs)
+        for (const reason of pr.reasons) {
+          reason.stale = true;
+          reason.previous_head_sha = "123456789abcdef";
+        }
+    await route.fulfill({ response, json: body });
+  });
+  await testPage.goto("/needs-you-inbox");
+  const qualification = testPage.getByText("Commit 1234567; current status unknown").first();
+  await expect(qualification).toBeVisible();
+  expect(
+    await qualification.evaluate((label) => {
+      const badge = label.closest('[data-slot="badge"]')!;
+      const content = label.getBoundingClientRect();
+      const bounds = badge.getBoundingClientRect();
+      return (
+        content.top >= bounds.top &&
+        content.bottom <= bounds.bottom &&
+        content.left >= bounds.left &&
+        content.right <= bounds.right
+      );
+    }),
+  ).toBe(true);
+  expect(
+    await testPage.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  const capture = new PrAssetCapture(testPage, `${__dirname}/mobile-inbox-pr-attention.spec.ts`, {
+    captureKey: "previous-head",
+  });
+  await captureInboxThemes(testPage, capture, "mobile-pr-previous-head");
 });

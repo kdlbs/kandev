@@ -4,6 +4,7 @@ export type PRAttentionReasonKind =
   | "changes_requested"
   | "unresolved_threads"
   | "checks_failed"
+  | "merge_queue_action"
   | "merge_conflict"
   | "workflow_approval"
   | "workflow_action"
@@ -22,7 +23,12 @@ export type PRAttentionPR = {
   number: number;
   url: string;
   head_sha: string;
-  reasons: { kind: PRAttentionReasonKind; stale: boolean; observed_at: string }[];
+  reasons: {
+    kind: PRAttentionReasonKind;
+    stale: boolean;
+    observed_at: string;
+    previous_head_sha?: string;
+  }[];
 };
 export type PRAttentionTask = {
   task_id: string;

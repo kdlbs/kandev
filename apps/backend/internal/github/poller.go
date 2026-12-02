@@ -695,6 +695,8 @@ func (p *Poller) checkPRWatchGroupWithError(ctx context.Context, watches []*PRWa
 		return nil
 	}
 
+	ctx = p.service.withInboxSyncScope(ctx, representative.WorkspaceID)
+	ctx = withInboxSyncTargets(ctx, inboxWatchHealthTargets(watches))
 	status, _, err := p.service.CheckPRWatchForWorkspace(ctx, representative)
 	p.circuits.recordError(representative.WorkspaceID, err, time.Now().UTC())
 	if err != nil {
@@ -703,13 +705,16 @@ func (p *Poller) checkPRWatchGroupWithError(ctx context.Context, watches []*PRWa
 		return err
 	}
 	if status == nil {
+		p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, errors.New("PR status unavailable"))
 		return nil
 	}
 	for _, watch := range watches {
 		if err := p.applyPRStatusForWatch(ctx, watch, status); err != nil {
+			p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, err)
 			return err
 		}
 	}
+	p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, nil)
 	return nil
 }
 

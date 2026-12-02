@@ -41,6 +41,15 @@ func TestInboxAttentionDecisionTable(t *testing.T) {
 			p.InboxEvidence.Checks.ChecksState = "failure"
 		}, false, []string{"changes_requested", "checks_failed"}, true},
 		{"pending only", func(p *TaskPR) { p.InboxEvidence.Checks.ChecksState = "pending" }, false, nil, true},
+		{"removed after checks recover", func(p *TaskPR) {
+			p.InboxEvidence.Queue.MergeQueueLastRemovalBeforeSHA = "head"
+			p.InboxEvidence.Queue.MergeQueueLastRemovalReason = "checks_failed"
+		}, false, []string{"merge_queue_action"}, true},
+		{"reentered queue supersedes removal", func(p *TaskPR) {
+			p.InboxEvidence.Queue.MergeQueueLastRemovalBeforeSHA = "head"
+			p.InboxEvidence.Queue.MergeQueueLastRemovalReason = "checks_failed"
+			p.InboxEvidence.Queue.MergeQueueState = "QUEUED"
+		}, false, nil, true},
 		{"queue only", func(p *TaskPR) { p.InboxEvidence.Queue.MergeQueueState = "QUEUED" }, false, nil, true},
 		{"queue with required review", func(p *TaskPR) {
 			p.InboxEvidence.Queue.MergeQueueState = "QUEUED"

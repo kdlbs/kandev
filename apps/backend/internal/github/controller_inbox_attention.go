@@ -49,7 +49,7 @@ func (c *Controller) httpRefreshInboxAttention(ctx *gin.Context) {
 		writeInboxAttentionError(ctx, err)
 		return
 	}
-	if retry != nil && retry.After(time.Now()) {
+	if retry != nil {
 		ctx.Header("Retry-After", strconv.Itoa(max(1, int(time.Until(*retry).Seconds())+1)))
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"code": "rate_limited", "error": "PR status refresh is temporarily deferred", "retry_at": retry})
 		return

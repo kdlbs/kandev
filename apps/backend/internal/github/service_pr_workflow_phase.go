@@ -43,8 +43,7 @@ func newWorkflowPhaseProgress() *workflowPhaseProgress {
 type workflowPhaseRow struct {
 	TaskID       string
 	RepositoryID string
-	// Previous is the observation read with the row, used only to suppress an
-	// event for a first unavailable/empty observation that no surface renders.
+	// Previous is the observation read with the row for workflow publication.
 	Previous *WorkflowAttention
 }
 
@@ -372,7 +371,7 @@ func (s *Service) storeWorkflowPhaseAttention(
 			s.logWorkflowPhaseFailure("failed to store workflow attention", err)
 			continue
 		}
-		if changed && stored != nil && (workflowAttentionPublicationNeeded(row.Previous, attention) || stored.InboxEvidence != nil && stored.InboxEvidence.Workflow != nil) && s.eventBus != nil {
+		if changed && stored != nil && workflowAttentionPublicationNeeded(row.Previous, attention, stored) && s.eventBus != nil {
 			if err := s.eventBus.Publish(ctx, events.GitHubTaskPRUpdated, newTaskPRUpdatedEvent(stored)); err != nil {
 				s.logWorkflowPhaseFailure("failed to publish workflow attention update", err)
 			}
@@ -380,12 +379,10 @@ func (s *Service) storeWorkflowPhaseAttention(
 	}
 }
 
-// workflowAttentionPublicationNeeded suppresses an event for a first
-// unavailable or empty observation. Neither state changes a rendered badge, so
-// no summary projection needs to re-run; a positive observation always
-// publishes, as does any change from a prior observation.
-func workflowAttentionPublicationNeeded(previous, next *WorkflowAttention) bool {
-	if previous != nil {
+// workflowAttentionPublicationNeeded publishes prior-observation changes, actionable
+// workflow state, and newly known Inbox coverage, including explicit empty state.
+func workflowAttentionPublicationNeeded(previous, next *WorkflowAttention, stored *TaskPR) bool {
+	if previous != nil || (stored != nil && stored.InboxEvidence != nil && stored.InboxEvidence.Workflow != nil) {
 		return true
 	}
 	if next == nil {
