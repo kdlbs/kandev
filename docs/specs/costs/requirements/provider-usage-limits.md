@@ -73,7 +73,7 @@ Subscription and free provider accounts (Claude and Codex subscriptions, OpenCod
 
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-005.1:** With the feature on, **Settings > Agents** shows a provider limits card, and a profile page shows the card for the provider of its model. With the feature off the card is not rendered and no request is made.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-005.2:** Each provider shows its profile count, whether limits apply per model, the next monthly reset and its source (provider usage or this setting), and a provider-reported exhausted window.
-- **AC-COSTS-PROVIDER-USAGE-LIMITS-005.3:** Each account shows its profiles with their billing tier and, for each tier in use, the effective concurrent turns, requests per minute and per day, model and group scopes, and the counted usage, read-only.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-005.3:** Each account shows its profiles with their billing tier and, for each tier in use, the effective concurrent turns, requests per minute and per day, model and group scopes, and the counted usage, read-only. Profiles without a known provider account are shown last as **Other profiles**, without monthly reset or block fields, because those never apply to them.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-005.4:** The monthly reset and block-until fields join the settings page's shared save: editing marks the page dirty, Save sends one `PUT /api/v1/provider-limits/:provider` with the browser time zone, Reset restores the saved values, and a failed save stays dirty.
 
 ## Exclusions

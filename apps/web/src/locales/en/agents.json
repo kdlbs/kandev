@@ -694,5 +694,7 @@
   "providerTierDaily": "Account-wide requests per day",
   "providerTierUnknown": "Unknown",
   "providerTierEffective": "Effective",
-  "providerTierCurrent": "Active turns: {{turns}}. Requests: {{minute}}/min, {{day}}/day."
+  "providerTierCurrent": "Active turns: {{turns}}. Requests: {{minute}}/min, {{day}}/day.",
+  "providerLimitsOtherProfiles": "Other profiles",
+  "providerLimitsOtherProfilesHint": "These profiles have no known provider account. A provider reset or block does not apply to them."
 }

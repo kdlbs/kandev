@@ -694,5 +694,7 @@
   "providerTierDaily": "整個帳戶每日請求",
   "providerTierUnknown": "未知",
   "providerTierEffective": "生效值",
-  "providerTierCurrent": "活躍輪次: {{turns}}。請求: 每分鐘 {{minute}}，每日 {{day}}。"
+  "providerTierCurrent": "活躍輪次: {{turns}}。請求: 每分鐘 {{minute}}，每日 {{day}}。",
+  "providerLimitsOtherProfiles": "其他設定",
+  "providerLimitsOtherProfilesHint": "這些設定沒有已知的供應商帳戶。供應商重設與封鎖不適用於它們。"
 }

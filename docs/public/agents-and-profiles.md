@@ -829,6 +829,8 @@ lists its profiles and billing tier, the effective limits and the usage counted
 against them. Set a monthly reset or **Block all models until** there; both are
 saved with the page's **Save changes** button. Edit per-tier account limits
 through the API.
+Profiles whose agent has no known provider account appear last as **Other
+profiles**, without reset or block fields.
 
 ### Use an OpenAI-compatible provider
 

@@ -694,5 +694,7 @@
   "providerTierDaily": "Pedidos por dia de toda a conta",
   "providerTierUnknown": "Desconhecido",
   "providerTierEffective": "Efetivo",
-  "providerTierCurrent": "Turnos ativos: {{turns}}. Pedidos: {{minute}}/min, {{day}}/dia."
+  "providerTierCurrent": "Turnos ativos: {{turns}}. Pedidos: {{minute}}/min, {{day}}/dia.",
+  "providerLimitsOtherProfiles": "Outros perfis",
+  "providerLimitsOtherProfilesHint": "Estes perfis não têm uma conta de fornecedor conhecida. A reposição ou o bloqueio do fornecedor não se aplica a eles."
 }

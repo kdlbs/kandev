@@ -146,3 +146,41 @@ describe("provider limits card", () => {
     expectDirty(true);
   });
 });
+
+describe("provider limits card other profiles", () => {
+  it("labels the profile bucket and shows no reset or block fields for it", async () => {
+    api.listProviderLimits.mockResolvedValue({
+      providers: [
+        {
+          provider: "profile",
+          profile_count: 1,
+          model_scoped: false,
+          accounts: [
+            {
+              account_id: "profile:auto",
+              account_kind: "profile",
+              profiles: [{ id: "auto", name: "Auto", tier: "paid" }],
+              overrides: { tiers: {} },
+              tiers: {},
+            },
+          ],
+        },
+        providerLimit(),
+      ],
+    });
+    render(
+      <SettingsSaveProvider>
+        <ProviderLimitsCard />
+      </SettingsSaveProvider>,
+    );
+    const row = await screen.findByTestId("provider-limit-profile");
+    expect(row.textContent).toContain("Other profiles");
+    expect(document.getElementById("provider-limit-block-profile")).toBeNull();
+    expect(document.getElementById("provider-limit-monthly-profile")).toBeNull();
+    const rows = screen.getAllByTestId(/^provider-limit-(opencode|profile)$/);
+    expect(rows.map((element) => element.dataset.testid)).toEqual([
+      "provider-limit-opencode",
+      "provider-limit-profile",
+    ]);
+  });
+});

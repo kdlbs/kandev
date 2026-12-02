@@ -694,5 +694,7 @@
   "providerTierDaily": "アカウント全体の1日のリクエスト",
   "providerTierUnknown": "不明",
   "providerTierEffective": "実効値",
-  "providerTierCurrent": "実行中のターン: {{turns}}。リクエスト: 毎分 {{minute}}、1日 {{day}}。"
+  "providerTierCurrent": "実行中のターン: {{turns}}。リクエスト: 毎分 {{minute}}、1日 {{day}}。",
+  "providerLimitsOtherProfiles": "その他のプロファイル",
+  "providerLimitsOtherProfilesHint": "これらのプロファイルには既知のプロバイダーアカウントがありません。プロバイダーのリセットとブロックは適用されません。"
 }

@@ -20,6 +20,9 @@ import { useSettingsSaveContributor } from "./settings-save-provider";
 import { serializeSettingsRevision } from "./settings-save-revision";
 import { ProviderAccountSummary } from "./provider-account-summary";
 
+/** The API groups profiles without a known provider account under this key. */
+const OTHER_PROFILES_PROVIDER = "profile";
+
 type ProviderLimitsCardProps = {
   /** Show only this provider, for a profile whose model belongs to it. */
   provider?: string;
@@ -41,7 +44,13 @@ function ProviderLimitsCardBody({ provider }: ProviderLimitsCardProps) {
   const { state, save } = useProviderLimits();
   const providers =
     state.status === "ready"
-      ? state.providers.filter((entry) => !provider || entry.provider === provider)
+      ? state.providers
+          .filter((entry) => !provider || entry.provider === provider)
+          .sort(
+            (a, b) =>
+              Number(a.provider === OTHER_PROFILES_PROVIDER) -
+              Number(b.provider === OTHER_PROFILES_PROVIDER),
+          )
       : [];
   if (provider && state.status === "ready" && providers.length === 0) return null;
 
@@ -66,9 +75,13 @@ function ProviderLimitsCardBody({ provider }: ProviderLimitsCardProps) {
         {state.status === "ready" && providers.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("agents:providerLimitsEmpty")}</p>
         ) : null}
-        {providers.map((entry) => (
-          <ProviderLimitRow key={entry.provider} limit={entry} onSave={save} />
-        ))}
+        {providers.map((entry) =>
+          entry.provider === OTHER_PROFILES_PROVIDER ? (
+            <OtherProfilesRow key={entry.provider} limit={entry} />
+          ) : (
+            <ProviderLimitRow key={entry.provider} limit={entry} onSave={save} />
+          ),
+        )}
       </CardContent>
     </Card>
   );
@@ -158,6 +171,36 @@ function ProviderLimitRow({ limit, onSave }: { limit: ProviderLimit; onSave: Sav
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Profiles without a known provider account. They keep their own account
+ * limits, but a provider monthly reset or block never applies to them, so the
+ * row has no reset or block fields.
+ */
+function OtherProfilesRow({ limit }: { limit: ProviderLimit }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="grid gap-2 rounded-md border p-3"
+      data-testid={`provider-limit-${limit.provider}`}
+    >
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{t("agents:providerLimitsOtherProfiles")}</span>
+          <Badge variant="outline">
+            {t("agents:providerLimitsProfileCount", { count: limit.profile_count })}
+          </Badge>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {t("agents:providerLimitsOtherProfilesHint")}
+        </span>
+      </div>
+      {limit.accounts?.map((account) => (
+        <ProviderAccountSummary key={account.account_id} account={account} />
+      ))}
     </div>
   );
 }
