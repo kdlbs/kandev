@@ -1155,7 +1155,7 @@ func (m *Manager) confirmStandaloneInstanceUnavailable(ctx context.Context, exec
 		return false, err
 	}
 	defer lease.Close()
-	info, err := control.GetInstance(lease.Context(), execution.standaloneInstanceID)
+	info, err := control.GetInstanceExact(lease.Context(), execution.standaloneInstanceID)
 	if errors.Is(err, agentctl.ErrInstanceNotFound) {
 		return lease.CheckCurrent() == nil, nil
 	}

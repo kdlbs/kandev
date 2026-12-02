@@ -842,7 +842,7 @@ func TestGetInstance_FailureModes(t *testing.T) {
 		wantErr string
 	}{
 		{"not found", http.StatusNotFound, `{"error":"instance not found"}`, `instance not found: "inst-3"`},
-		{"unrecognized 404", http.StatusNotFound, `404 page not found`, "unsupported or unrecognized 404 response"},
+		{"unrecognized 404", http.StatusNotFound, `404 page not found`, `instance not found: "inst-3"`},
 		{"other status", http.StatusInternalServerError, `{}`, "failed to get instance: status 500"},
 		{"malformed body", http.StatusOK, `{"id":`, "failed to decode response"},
 	}
@@ -855,11 +855,40 @@ func TestGetInstance_FailureModes(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
-			if errors.Is(err, ErrInstanceNotFound) != (tc.name == "not found") {
+			if errors.Is(err, ErrInstanceNotFound) != (tc.status == http.StatusNotFound) {
 				t.Errorf("not-found classification for status %d: %v", tc.status, err)
 			}
 			if info != nil {
 				t.Errorf("info = %+v, want nil on failure", info)
+			}
+		})
+	}
+}
+
+func TestGetInstanceExact_RequiresExplicitNotFoundResponse(t *testing.T) {
+	tests := []struct {
+		name         string
+		body         string
+		wantNotFound bool
+	}{
+		{"explicit absence", `{"error":"instance not found"}`, true},
+		{"generic 404", `404 page not found`, false},
+		{"unrecognized error", `{"error":"route not found"}`, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(jsonResponder(http.StatusNotFound, tc.body))
+			t.Cleanup(srv.Close)
+
+			info, err := newTestControlClient(t, srv).GetInstanceExact(context.Background(), "inst-3")
+			if err == nil {
+				t.Fatal("GetInstanceExact returned no error for a 404 response")
+			}
+			if errors.Is(err, ErrInstanceNotFound) != tc.wantNotFound {
+				t.Fatalf("not-found classification = %t, want %t (error: %v)", errors.Is(err, ErrInstanceNotFound), tc.wantNotFound, err)
+			}
+			if info != nil {
+				t.Fatalf("info = %+v, want nil on failure", info)
 			}
 		})
 	}

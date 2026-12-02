@@ -46,12 +46,6 @@ func (c *builtinMCPInstanceRecoveryControl) ServeHTTP(w http.ResponseWriter, r *
 			return
 		}
 		if c.getStatusCode != 0 {
-			if c.getStatusCode == http.StatusNotFound {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(c.getStatusCode)
-				_ = json.NewEncoder(w).Encode(map[string]string{"error": "instance not found"})
-				return
-			}
 			http.Error(w, "instance info unavailable", c.getStatusCode)
 			return
 		}

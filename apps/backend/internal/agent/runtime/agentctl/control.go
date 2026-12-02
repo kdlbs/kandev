@@ -421,7 +421,7 @@ func (c *ControlClient) ReclaimIdleInstanceForOwner(ctx context.Context, instanc
 }
 
 func (c *ControlClient) confirmIdleReclaimOwner(ctx context.Context, instanceID, sessionID, taskID string) (bool, error) {
-	info, err := c.GetInstance(ctx, instanceID)
+	info, err := c.GetInstanceExact(ctx, instanceID)
 	if errors.Is(err, ErrInstanceNotFound) {
 		return false, nil
 	}
@@ -455,7 +455,7 @@ func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idl
 	}()
 	if resp.StatusCode == http.StatusNotFound && idleOnly {
 		_ = resp.Body.Close()
-		if _, checkErr := c.GetInstance(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
+		if _, checkErr := c.GetInstanceExact(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
 			return nil
 		} else if checkErr != nil {
 			return fmt.Errorf("confirm instance after unsupported idle reclaim: %w", checkErr)
@@ -486,6 +486,17 @@ var ErrInstanceNotFound = errors.New("instance not found")
 
 // GetInstance gets information about a specific instance.
 func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, false)
+}
+
+// GetInstanceExact requires the control endpoint to identify an absent instance
+// explicitly. Reclaim decisions use it to distinguish absence from an
+// unsupported control route.
+func (c *ControlClient) GetInstanceExact(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) getInstance(ctx context.Context, instanceID string, exactNotFound bool) (*InstanceInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api/v1/instances/"+instanceID, nil)
 	if err != nil {
 		return nil, err
@@ -498,6 +509,9 @@ func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*In
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
+		if !exactNotFound {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
 		var errResp struct {
 			Error string `json:"error"`
 		}
