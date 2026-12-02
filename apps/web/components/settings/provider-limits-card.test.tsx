@@ -175,6 +175,8 @@ describe("provider limits card other profiles", () => {
     );
     const row = await screen.findByTestId("provider-limit-profile");
     expect(row.textContent).toContain("Other profiles");
+    expect(row.textContent).not.toContain("profile:auto");
+    expect(screen.getByTestId("provider-account-profile:auto").textContent).toContain("Auto");
     expect(document.getElementById("provider-limit-block-profile")).toBeNull();
     expect(document.getElementById("provider-limit-monthly-profile")).toBeNull();
     const rows = screen.getAllByTestId(/^provider-limit-(opencode|profile)$/);
@@ -182,5 +184,36 @@ describe("provider limits card other profiles", () => {
       "provider-limit-opencode",
       "provider-limit-profile",
     ]);
+  });
+});
+
+describe("provider limits card unnamed profile", () => {
+  it("titles a profile account without a name by a translated label", async () => {
+    api.listProviderLimits.mockResolvedValue({
+      providers: [
+        {
+          provider: "profile",
+          profile_count: 1,
+          model_scoped: false,
+          accounts: [
+            {
+              account_id: "profile:7478bafe",
+              account_kind: "profile",
+              profiles: [{ id: "7478bafe", name: "", tier: "subscription" }],
+              overrides: { tiers: {} },
+              tiers: {},
+            },
+          ],
+        },
+      ],
+    });
+    render(
+      <SettingsSaveProvider>
+        <ProviderLimitsCard />
+      </SettingsSaveProvider>,
+    );
+    const account = await screen.findByTestId("provider-account-profile:7478bafe");
+    expect(account.textContent).toContain("Unnamed profile");
+    expect(account.textContent).not.toContain("profile:7478bafe");
   });
 });

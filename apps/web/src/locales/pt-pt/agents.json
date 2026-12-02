@@ -696,5 +696,6 @@
   "providerTierEffective": "Efetivo",
   "providerTierCurrent": "Turnos ativos: {{turns}}. Pedidos: {{minute}}/min, {{day}}/dia.",
   "providerLimitsOtherProfiles": "Outros perfis",
-  "providerLimitsOtherProfilesHint": "Estes perfis não têm uma conta de fornecedor conhecida. A reposição ou o bloqueio do fornecedor não se aplica a eles."
+  "providerLimitsOtherProfilesHint": "Estes perfis não têm uma conta de fornecedor conhecida. A reposição ou o bloqueio do fornecedor não se aplica a eles.",
+  "providerLimitsUnnamedProfile": "Perfil sem nome"
 }

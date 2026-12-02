@@ -28,10 +28,11 @@ export function ProviderAccountSummary({ account }: { account: ProviderAccountLi
       data-testid={`provider-account-${account.account_id}`}
     >
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">{account.account_id}</span>
+        <span className="font-medium">{accountTitle(account, t)}</span>
         {account.profiles.map((profile) => (
           <Badge key={profile.id} variant="outline">
-            {profile.name || profile.id} · {t(TIER_LABELS[profile.tier])}
+            {profile.name || t("agents:providerLimitsUnnamedProfile")} ·{" "}
+            {t(TIER_LABELS[profile.tier])}
           </Badge>
         ))}
       </div>
@@ -40,6 +41,16 @@ export function ProviderAccountSummary({ account }: { account: ProviderAccountLi
       ))}
     </div>
   );
+}
+
+/**
+ * A profile-scoped account has no provider account; its key holds an internal
+ * profile id, so it is titled by the profile's name instead.
+ */
+function accountTitle(account: ProviderAccountLimit, t: (key: string) => string): string {
+  if (account.account_kind !== "profile") return account.account_id;
+  const name = account.profiles.find((profile) => profile.name.trim() !== "")?.name;
+  return name ?? t("agents:providerLimitsUnnamedProfile");
 }
 
 function usedTiers(account: ProviderAccountLimit): BillingTier[] {

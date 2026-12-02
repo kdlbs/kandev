@@ -696,5 +696,6 @@
   "providerTierEffective": "Ēƒƒēćţĩvē",
   "providerTierCurrent": "Àćţĩvē ţũŕńś: {{turns}}. Ŕēqũēśţś: {{minute}}/ḿĩń, {{day}}/ďàŷ.",
   "providerLimitsOtherProfiles": "Ōţĥēŕ ƥŕōƒĩĺēś",
-  "providerLimitsOtherProfilesHint": "Ţĥēśē ƥŕōƒĩĺēś ĥàvē ńō ķńōŵń ƥŕōvĩďēŕ àççōũńţ. À ƥŕōvĩďēŕ ŕēśēţ ōŕ ƀĺōçķ ďōēś ńōţ àƥƥĺŷ ţō ţĥēḿ."
+  "providerLimitsOtherProfilesHint": "Ţĥēśē ƥŕōƒĩĺēś ĥàvē ńō ķńōŵń ƥŕōvĩďēŕ àççōũńţ. À ƥŕōvĩďēŕ ŕēśēţ ōŕ ƀĺōçķ ďōēś ńōţ àƥƥĺŷ ţō ţĥēḿ.",
+  "providerLimitsUnnamedProfile": "Ůńńàḿēď ƥŕōƒĩĺē"
 }

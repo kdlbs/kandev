@@ -696,5 +696,6 @@
   "providerTierEffective": "生效值",
   "providerTierCurrent": "活跃轮次: {{turns}}。请求: 每分钟 {{minute}}，每日 {{day}}。",
   "providerLimitsOtherProfiles": "其他配置",
-  "providerLimitsOtherProfilesHint": "这些配置没有已知的提供商账户。提供商重置和封锁不适用于它们。"
+  "providerLimitsOtherProfilesHint": "这些配置没有已知的提供商账户。提供商重置和封锁不适用于它们。",
+  "providerLimitsUnnamedProfile": "未命名配置"
 }
