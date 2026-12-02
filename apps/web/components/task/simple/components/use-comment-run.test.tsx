@@ -12,6 +12,23 @@ const state = vi.hoisted(() => ({
 const api = vi.hoisted(() => ({ getRunDetail: vi.fn() }));
 const clients = vi.hoisted(() => ({ active: { subscribeRun: vi.fn() } }));
 
+function makeRunDetail(): RunDetail {
+  return {
+    id: "run-1",
+    id_short: "run-1",
+    agent_id: "agent-1",
+    reason: "",
+    status: "claimed",
+    requested_at: "2026-12-02T10:42:00Z",
+    costs: { input_tokens: 0, output_tokens: 0, cached_tokens: 0, cost_subcents: 0 },
+    session: {},
+    invocation: {},
+    runtime: { capabilities: {}, input_snapshot: {}, skills: [] },
+    tasks_touched: [],
+    events: [],
+  };
+}
+
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (value: { connection: { status: string } }) => unknown) =>
     selector({ connection: { status: state.connectionStatus } }),
@@ -77,7 +94,7 @@ describe("useCommentRun", () => {
     expect(result.current.status).toBe("claimed");
 
     await act(async () => {
-      snapshot.resolve({ id: "run-1", status: "claimed", events: [] } as RunDetail);
+      snapshot.resolve(makeRunDetail());
       await snapshot.promise;
     });
     expect(result.current.events.map((event) => event.event_type)).toEqual([
@@ -87,7 +104,7 @@ describe("useCommentRun", () => {
   });
 
   it("requests a fresh snapshot after each reconnect acknowledgement", async () => {
-    api.getRunDetail.mockResolvedValue({ id: "run-1", status: "claimed", events: [] });
+    api.getRunDetail.mockResolvedValue(makeRunDetail());
     const { rerender } = renderHook(() => useCommentRun("agent-1", "run-1", "claimed"));
 
     expect(api.getRunDetail).not.toHaveBeenCalled();
