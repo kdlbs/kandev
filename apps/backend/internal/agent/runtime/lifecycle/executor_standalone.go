@@ -305,6 +305,7 @@ func buildStandaloneCreateInstanceRequest(
 		OfflineBudgetMinutes:        offlineBudgetFromMetadata(req.Metadata),
 		StripEnv:                    stripEnv,
 		AgentAuthMode:               string(executorAgentAuthMode(req)),
+		AgentAuthModeExplicit:       req.AgentAuthModeExplicit,
 		AgentProviderEnvKeys:        agentProviderEnvKeysForChild(req),
 		AgentProviderEnvKeyPrefixes: agentProviderEnvKeyPrefixesForChild(req),
 		ProviderGatewayAuth:         req.ProviderGatewayAuth,

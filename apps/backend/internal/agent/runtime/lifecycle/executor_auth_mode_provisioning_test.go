@@ -105,4 +105,45 @@ func TestExecutorModeRemoteProvisioning(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, authmode.Executor, config.AgentAuthMode)
 	})
+
+	t.Run("container launch carries an implicit managed mode", func(t *testing.T) {
+		request := &ExecutorCreateRequest{
+			ExecutorType:  "local_docker",
+			AgentAuthMode: authmode.Managed,
+		}
+		config, err := buildDockerContainerConfig(request, "local_docker")
+		require.NoError(t, err)
+
+		create := buildContainerCreateInstanceRequest(config, "", false, false, false, false, nil)
+
+		require.Equal(t, string(authmode.Managed), create.AgentAuthMode)
+		require.False(t, create.AgentAuthModeExplicit)
+	})
+
+	t.Run("container launch carries an explicit managed mode", func(t *testing.T) {
+		request := &ExecutorCreateRequest{
+			ExecutorType:          "local_docker",
+			AgentAuthMode:         authmode.Managed,
+			AgentAuthModeExplicit: true,
+		}
+		config, err := buildDockerContainerConfig(request, "local_docker")
+		require.NoError(t, err)
+
+		create := buildContainerCreateInstanceRequest(config, "", false, false, false, false, nil)
+
+		require.Equal(t, string(authmode.Managed), create.AgentAuthMode)
+		require.True(t, create.AgentAuthModeExplicit)
+	})
+
+	t.Run("standalone launch carries the explicit flag", func(t *testing.T) {
+		request := &ExecutorCreateRequest{
+			AgentAuthMode:         authmode.Managed,
+			AgentAuthModeExplicit: true,
+		}
+
+		create := buildStandaloneCreateInstanceRequest(request, nil, "claude-acp", false, false, false, false, nil)
+
+		require.Equal(t, string(authmode.Managed), create.AgentAuthMode)
+		require.True(t, create.AgentAuthModeExplicit)
+	})
 }
