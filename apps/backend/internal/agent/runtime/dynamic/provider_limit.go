@@ -3,6 +3,8 @@ package dynamic
 import (
 	"strings"
 	"time"
+
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 )
 
 const providerOpenCodeGo = "opencode-go"
@@ -88,4 +90,31 @@ func ModelScoped(modelID string) bool {
 	default:
 		return false
 	}
+}
+
+// FailureCause is the provider-side reason a limit failure names.
+type FailureCause string
+
+const (
+	CauseAccountMinuteLimit    FailureCause = "account_minute_limit"
+	CauseFreeDailyLimit        FailureCause = "free_daily_limit"
+	CauseFreeAccountDailyLimit FailureCause = "free_account_daily_limit"
+)
+
+// FailureCauseFor refines a classified limit failure from the provider wording.
+// An unrecognized cause stays empty and the caller falls back to observations.
+func FailureCauseFor(failure *routingerr.Error) FailureCause {
+	if failure == nil {
+		return ""
+	}
+	text := strings.ToLower(failure.RawExcerpt)
+	switch {
+	case strings.Contains(text, "per minute"), strings.Contains(text, "requests per minute"), strings.Contains(text, "rpm"):
+		return CauseAccountMinuteLimit
+	case strings.Contains(text, "free-models-per-day"), strings.Contains(text, "free model") && strings.Contains(text, "day"):
+		return CauseFreeAccountDailyLimit
+	case strings.Contains(text, "daily"), strings.Contains(text, "per day"):
+		return CauseFreeDailyLimit
+	}
+	return ""
 }

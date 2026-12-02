@@ -40,7 +40,9 @@ func (e *Engine) RecordFailureCircuit(
 	if err := e.requireCurrentFailureRoute(ctx, sessionID, expectedGeneration, candidateID); err != nil {
 		return false, err
 	}
-	e.openCircuitForFailure(profile, candidateID, failure)
+	failure, scope := e.resolveLimitFailure(ctx, candidate, failure)
+	e.openLimitScopedCircuit(profile, candidateID, failure, scope)
+	e.observeLimitFailure(ctx, profile, candidateID, failure)
 	e.releaseProbeForFailure(sessionID, expectedGeneration, candidateID)
 	return true, nil
 }

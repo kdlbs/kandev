@@ -321,3 +321,20 @@ func (s *providerLimitService) updateAccountLimits(ctx context.Context, provider
 	}
 	return nil, controller.ErrInvalidProviderLimit
 }
+
+// providerLimit returns one provider's saved settings.
+func (s *providerLimitService) providerLimit(ctx context.Context, provider string) (dynamicruntime.ProviderLimit, bool) {
+	if provider == "" {
+		return dynamicruntime.ProviderLimit{}, false
+	}
+	limits, err := s.store.ListProviderLimits(ctx)
+	if err != nil {
+		return dynamicruntime.ProviderLimit{}, false
+	}
+	for _, limit := range limits {
+		if dynamicruntime.NormalizeProvider(limit.Provider) == provider {
+			return limit, true
+		}
+	}
+	return dynamicruntime.ProviderLimit{}, false
+}

@@ -47,10 +47,13 @@ type Candidate struct {
 	ID                    string
 	Enabled               bool
 	BindingKey            string
-	// SuspendedUntil is an operator-entered provider block.
+	// SuspendedUntil is an operator-entered provider block or the reset of an
+	// exhausted configured allowance.
 	SuspendedUntil time.Time
-	Rules          map[string]Action
-	Policies       routingpolicy.Document
+	// CatalogFree records that the limit catalog lists the model as free.
+	CatalogFree bool
+	Rules       map[string]Action
+	Policies    routingpolicy.Document
 }
 
 type Profile struct {

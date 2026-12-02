@@ -493,6 +493,7 @@
       "turn_change_sets",
       "turn_file_changes",
       "turn_repository_changes",
+      "usage_limit_observations",
       "workspace_collaboration_grants"
     ],
     "secrets": ["shared_secret_uses"]

@@ -77,6 +77,8 @@ type ProviderTierLimitDTO struct {
 	Learned   agentusage.TierLimits `json:"learned"`
 	Override  agentusage.TierLimits `json:"override"`
 	Effective agentusage.TierLimits `json:"effective"`
+	// Usage is the recorded usage counted against the effective limits.
+	Usage agentusage.LimitUsage `json:"usage"`
 }
 
 // ProviderLimitService owns provider limit settings. The runtime composition

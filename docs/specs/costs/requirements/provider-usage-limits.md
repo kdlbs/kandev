@@ -52,6 +52,19 @@ Subscription and free provider accounts (Claude and Codex subscriptions, OpenCod
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-003.5:** Dynamic routing does not select a candidate whose provider has a manual block in the future; an expired block has no effect and a failed settings read blocks nothing.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-003.6:** With the feature off, the routes are not wired, routing ignores saved settings and no provider usage is read for limits.
 
+### REQ-COSTS-PROVIDER-USAGE-LIMITS-004: Allowance admission and learning
+
+**Intent:** A candidate whose configured or learned allowance is spent is skipped before its prompt fails, and an allowance a provider never publishes is learned from its own refusals.
+
+#### Acceptance criteria
+
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-004.1:** With the feature on, at a new turn dynamic routing skips a candidate whose account tier has an exhausted effective limit (concurrent turns excluding the session itself, requests per minute, short window, requests per day, a budget window, or a covering model or group scope) until that limit's reset. Candidate order, running turns and model choice are unchanged.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-004.2:** Usage is counted from the task usage ledger attributed to the turn's concrete execution profile, across all profiles of the same account and tier, and from response boundaries seen on the agent stream. Model scopes count each request under its recorded model. Percent budgets use the provider-reported windows that apply to the model.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-004.3:** An unknown limit, an unreadable usage, or a model whose usage cannot be attributed never blocks a candidate; only account-wide evidence that was read can still block.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-004.4:** A classified rate or quota refusal records an observation of the account's usage at that moment. A dimension the provider names (minute, account day, model day) or an exhausted provider window learns only an unknown allowance; owner values and catalog values are never replaced. A model daily refusal learns the covering model or group scope, or a provisional group when ungrouped models of one account are refused within the same minute.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-004.5:** An OpenRouter rate refusal on a free model re-reads the key counter: remaining requests mean a one-minute provider-scoped block (or the reported rate-limit reset), none remaining means a block of that model until 00:00 UTC. A quota refusal on a paid model without a reported reset waits for the provider's monthly window, a configured monthly budget, or the owner's monthly reset, scoped to that provider.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-004.6:** A provider- or model-scoped suspension opens only that provider or model on the credential binding; other providers and models on the binding stay selectable, and every other failure keeps the existing binding-wide circuit.
+
 ## Exclusions
 
-Allowance admission in dynamic routing, learning from refusals and the settings screen are delivered by later requirements in this file.
+The settings screen and execution-account binding of routing usage are delivered by later requirements in this file.

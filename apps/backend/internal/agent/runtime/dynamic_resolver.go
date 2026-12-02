@@ -51,6 +51,7 @@ type ProfileExecutionResolver struct {
 	// providerLimits is installed before service start; nil keeps candidate
 	// resolution unchanged.
 	providerLimits        ProviderLimitReader
+	limitChecker          dynamic.LimitChecker
 	enabled               atomic.Bool
 	keywordContextEnabled atomic.Bool
 }
@@ -909,13 +910,13 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 				r.bindingResolver.Resolve(binding, route.ExecutionProfileID),
 			)
 		}
-		if r.providerLimits != nil && candidate.Enabled && concrete != nil {
+		if (r.providerLimits != nil || r.limitChecker != nil) && candidate.Enabled && concrete != nil {
 			candidate.ModelID = concrete.Model
 		}
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
 		profile.Candidates = append(profile.Candidates, candidate)
 	}
-	r.applyResourceLimits(ctx, profile.Candidates)
+	r.applyResourceLimits(ctx, sessionID, profile.Candidates)
 	return profile, nil
 }
 

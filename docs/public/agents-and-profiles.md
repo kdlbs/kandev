@@ -806,6 +806,21 @@ provider's monthly reset (any one past or future reset and a time zone) and a
 manual block. While a block is in the future, dynamic routing does not pick a
 model of that provider. An empty value removes a setting.
 
+Dynamic routing also checks the effective limits at each new turn. A candidate
+whose account has used up a limit (for example the daily requests of a free
+model group, or a 100% provider window) is skipped until that limit resets;
+the order of candidates does not change and running turns are not interrupted.
+Usage is counted from Kandev's own usage records and the provider's reported
+windows, so it is a lower bound. An unknown limit or unreadable usage never
+blocks a candidate.
+
+When a provider refuses a request for a rate or quota limit, Kandev records the
+usage at that moment. If the provider does not publish that limit, the recorded
+count becomes a learned value for the next window. Your own values and the
+built-in defaults are never replaced by learning. A limit on one model or one
+provider pauses only that model or provider; other models on the same login
+stay available.
+
 ### Use an OpenAI-compatible provider
 
 Open the **Provider** section in a profile that supports this feature. Select

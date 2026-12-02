@@ -12,6 +12,9 @@ func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, g
 	if candidate.KeywordContextEnabled && candidate.KeywordAccountID != "" {
 		keys = append(keys, keywordAccountCircuitKey(candidate.KeywordAccountID))
 	}
+	if e.limitFailure != nil {
+		keys = append(keys, limitSuspensionKeys(candidate)...)
+	}
 	var leases []ProbeLease
 	for _, key := range keys {
 		if key == "" || !e.circuits.IsOpen(key, now) {

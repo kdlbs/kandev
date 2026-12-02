@@ -131,6 +131,12 @@ func blockingUsageReset(fetchedAt time.Time, window UtilizationWindow, now time.
 	return !fetchedAt.Before(window.ResetAt), nil
 }
 
+// ExecutionUsageWindowApplies reports whether a provider window applies to a
+// model; windows of an unknown model scope stay conservative and apply.
+func ExecutionUsageWindowApplies(window UtilizationWindow, model string) bool {
+	return usageWindowMayApply(window, model)
+}
+
 func usageWindowMayApply(window UtilizationWindow, model string) bool {
 	scope := strings.ToLower(strings.TrimSpace(window.Model))
 	if scope != "opus" && scope != "sonnet" && scope != "haiku" {

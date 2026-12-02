@@ -1427,7 +1427,12 @@ func startGatewayAndServe(
 	}
 
 	if cfg.Features.ProviderUsageLimits {
-		wireProviderLimits(repos.AgentSettings, agentRegistry, repos.Task, agentSettingsController, services.DynamicProfileResolver)
+		subscription, err := wireProviderLimits(repos.AgentSettings, agentRegistry, repos.Task, agentSettingsController, services.DynamicProfileResolver, eventBus)
+		if err != nil {
+			log.Warn("provider limit request observation unavailable", zap.Error(err))
+		} else if subscription != nil {
+			addCleanup(func() error { return subscription.Unsubscribe() })
+		}
 	}
 
 	if err := repos.RequiredStores.ValidateComplete(); err != nil {

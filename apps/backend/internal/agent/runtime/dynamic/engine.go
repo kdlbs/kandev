@@ -67,6 +67,10 @@ type Engine struct {
 	loader      StateLoader
 	probes      map[string][]ProbeLease
 	logger      *zap.Logger
+	// limitObserver and limitFailure are installed before service start while
+	// provider usage limits are enabled; nil keeps the existing failure path.
+	limitObserver LimitObserver
+	limitFailure  LimitFailureResolver
 	// retryClaims identifies retry launches owned by this process. A durable
 	// "retrying" state can survive a restart without its in-memory owner, so
 	// manual recovery may reclaim it only when this map does not contain the
@@ -430,7 +434,12 @@ func (e *Engine) ApplyFailureContext(
 	if err := e.requireCurrentFailureRoute(ctx, sessionID, expectedGeneration, currentCandidateID); err != nil {
 		return RouteDecision{}, err
 	}
-	e.openCircuitForFailure(profile, currentCandidateID, failure)
+	scope := SuspensionBinding
+	if candidate, ok := candidateByID(profile, currentCandidateID); ok {
+		failure, scope = e.resolveLimitFailure(ctx, candidate, failure)
+	}
+	e.openLimitScopedCircuit(profile, currentCandidateID, failure, scope)
+	e.observeLimitFailure(ctx, profile, currentCandidateID, failure)
 	e.releaseProbeForFailure(sessionID, expectedGeneration, currentCandidateID)
 	if candidate, ok := candidateByID(profile, currentCandidateID); ok && candidate.Policies.Version != 0 {
 		return e.applyPolicyFailure(ctx, sessionID, profile, expectedGeneration, currentCandidateID, candidate, failure)

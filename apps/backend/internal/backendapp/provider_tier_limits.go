@@ -2,13 +2,17 @@ package backendapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/settings/controller"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
 // tierResetProvider marks a budget whose reset follows the provider's own
@@ -19,14 +23,24 @@ const tierResetProvider = "provider"
 type tierLimitStore interface {
 	LoadAccountTierConfig(context.Context, string) (agentusage.AccountTierConfig, agentusage.AccountTierConfig, error)
 	SaveAccountTierOverrides(context.Context, string, agentusage.AccountTierConfig) error
+	SaveAccountTierLearned(context.Context, string, agentusage.AccountTierConfig) error
+	CountLimitActiveTurns(context.Context, []string, string) (int64, error)
+	GetManualWindowUsageForProfiles(context.Context, []string, time.Time, time.Time) (sqliterepo.ManualWindowUsage, error)
+	InsertUsageLimitObservation(context.Context, sqliterepo.UsageLimitObservation) error
+	ListUsageLimitObservationsSince(context.Context, time.Time) ([]sqliterepo.UsageLimitObservation, error)
 }
+
+// subcentsPerDollar converts recorded cost subcents into dollars.
+const subcentsPerDollar = 10000.0
 
 // providerTierLimitService resolves each concrete profile to its provider
 // account and billing tier and merges catalog defaults, learned values and
 // owner overrides for that account.
 type providerTierLimitService struct {
-	store tierLimitStore
-	usage *usageProviderAdapter
+	store      tierLimitStore
+	usage      *usageProviderAdapter
+	learningMu sync.Mutex
+	requests   requestLimitObservations
 }
 
 // tierLimitContext is one profile's account, tier and effective limits.
@@ -40,6 +54,9 @@ type tierLimitContext struct {
 	observed            *agentusage.ProviderUsage
 	modelClass          agentusage.ModelClass
 	defaults, effective agentusage.TierLimits
+	// ids are the profiles of the same account and tier, which share its
+	// allowance.
+	ids []string
 }
 
 var billingTiers = []agentusage.BillingTier{agentusage.TierFree, agentusage.TierSubscription, agentusage.TierPaid}
@@ -75,7 +92,92 @@ func (s *providerTierLimitService) contextFor(ctx context.Context, id string) (t
 	c.tier = s.effectiveBillingTier(profile, agentType, c.modelClass, bound, c.owner)
 	c.defaults = defaultTierLimits(c)
 	c.effective = agentusage.MergeTierLimits(agentusage.MergeTierLimits(c.defaults, c.learned.Tiers[c.tier]), c.owner.Tiers[c.tier])
+	c.ids = s.accountTierProfiles(ctx, c)
 	return c, nil
+}
+
+// accountTierProfiles lists the profiles bound to the same account and tier.
+func (s *providerTierLimitService) accountTierProfiles(ctx context.Context, c tierLimitContext) []string {
+	profiles, err := s.usage.boundProfiles(ctx)
+	if err != nil {
+		return []string{c.profile.ID}
+	}
+	var result []string
+	for _, bound := range profiles {
+		if bound.binding.accountKey != c.key {
+			continue
+		}
+		if bound.profile.ID == c.profile.ID {
+			result = append(result, bound.profile.ID)
+			continue
+		}
+		observed, _ := s.usage.GetUsage(ctx, bound.profile.ID)
+		class := modelClassFor(bound.profile.Model, observed)
+		if s.effectiveBillingTier(bound.profile, bound.agentType, class, bound.binding, c.owner) == c.tier {
+			result = append(result, bound.profile.ID)
+		}
+	}
+	if len(result) == 0 {
+		return []string{c.profile.ID}
+	}
+	return result
+}
+
+// Check reports the first exhausted configured allowance of one profile's
+// account and tier, excluding the session that is starting its next turn.
+// An error means the allowance is unknown.
+func (s *providerTierLimitService) Check(ctx context.Context, id, exclude string, now time.Time) (agentusage.LimitAdmission, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, err := s.contextFor(ctx, id)
+	if err != nil {
+		return agentusage.LimitAdmission{}, err
+	}
+	used, err := s.readUsage(ctx, c, exclude, now)
+	if err != nil {
+		if errors.Is(err, errModelAttributionUnavailable) {
+			if admission := provenAccountLimit(c.effective, used, now); admission.Reason != "" {
+				return admission, nil
+			}
+		}
+		return agentusage.LimitAdmission{}, err
+	}
+	effective := c.effective
+	effective.Windows = applicableBudgets(c.effective.Windows, c.profile.Model, c.tier, c.modelClass)
+	if admission := agentusage.EvaluateTierLimits(effective, used, now); admission.Reason != "" {
+		return admission, nil
+	}
+	return agentusage.EvaluateScopeLimits(c.effective.Scopes, c.profile.Model, used, now), nil
+}
+
+// applicableBudgets keeps account-wide budgets and the model-class windows that
+// cover this profile's model, so one class window cannot block another.
+func applicableBudgets(budgets []agentusage.LimitBudget, model string, tier agentusage.BillingTier, modelClass agentusage.ModelClass) []agentusage.LimitBudget {
+	if len(budgets) == 0 {
+		return budgets
+	}
+	free := tier == agentusage.TierFree || dynamicruntime.IsFreeModel(model) || modelClass == agentusage.ModelClassFree
+	premium := modelClass == agentusage.ModelClassPremium
+	applicable := make([]agentusage.LimitBudget, 0, len(budgets))
+	for _, budget := range budgets {
+		switch budget.Scope {
+		case string(agentusage.WindowScopeFreeModels):
+			if free {
+				applicable = append(applicable, budget)
+			}
+		case string(agentusage.WindowScopePremiumModels):
+			if premium {
+				applicable = append(applicable, budget)
+			}
+		case string(agentusage.WindowScopePaidModels):
+			if !free && !premium {
+				applicable = append(applicable, budget)
+			}
+		default:
+			applicable = append(applicable, budget)
+		}
+	}
+	return applicable
 }
 
 // modelClassFor classifies a model from the catalog, its name and the plan
@@ -234,7 +336,8 @@ func (s *providerTierLimitService) ListAccounts(ctx context.Context) (map[string
 			order = append(order, c.key)
 		}
 		account.Profiles = append(account.Profiles, controller.ProviderTierProfileDTO{ID: c.profile.ID, Name: c.profile.Name, Tier: c.tier, Model: agentusage.ScopeModelID(c.profile.Model)})
-		account.Tiers[c.tier] = controller.ProviderTierLimitDTO{Defaults: c.defaults, Learned: c.learned.Tiers[c.tier], Override: c.owner.Tiers[c.tier], Effective: c.effective}
+		used, _ := s.readUsage(ctx, c, "", time.Now())
+		account.Tiers[c.tier] = controller.ProviderTierLimitDTO{Defaults: c.defaults, Learned: c.learned.Tiers[c.tier], Override: c.owner.Tiers[c.tier], Effective: c.effective, Usage: used}
 		for _, tier := range billingTiers {
 			if _, ok := account.Tiers[tier]; ok {
 				continue

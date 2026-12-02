@@ -5,6 +5,7 @@ requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-001
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-004
 system_design:
   - ../../specs/costs/system-design/provider-usage-limits.md
 legacy_specs: []
@@ -24,10 +25,11 @@ them.
 In scope: the `features.providerUsageLimits` flag (default off), usage observed
 from the running execution's own account, a measured-limit refusal mapped to the
 existing quota routing error, the profile usage read API, the limit computation
-library, and the provider limits API with the operator provider block.
+library, the provider limits API with the operator provider block, and
+allowance admission and learning in dynamic routing.
 
-Excluded from the first three work orders: allowance admission in dynamic
-routing, learning from refusals and the settings screen.
+Excluded from the first four work orders: the settings screen and binding
+routing usage to the execution account.
 
 ## Technical approach
 
@@ -41,6 +43,7 @@ admits.
 - [x] [Task 01: Observe usage from the running execution](task-01-execution-usage-observation.md)
 - [x] [Task 02: Limit computation library and provider counters](task-02-limit-library.md)
 - [x] [Task 03: Provider limits API and operator block](task-03-provider-limits-api.md)
+- [x] [Task 04: Allowance admission and learning](task-04-allowance-admission.md)
 
 ## Changed-path coverage
 
@@ -63,3 +66,11 @@ Task 03 owns `internal/backendapp/provider_limits*.go`, `provider_tier_limits.go
 `dynamic_resource_limits.go`, `Candidate.SuspendedUntil`, the provider limit
 tables in `internal/task/repository/sqlite/provider_limits.go`, and the
 required-store catalog and upgrade manifest entries.
+
+Task 04 owns `internal/backendapp/provider_tier_limit_*.go`,
+`dynamic_tier_admission.go`, the admission parts of `provider_tier_limits.go`,
+`internal/agent/runtime/dynamic/admission.go`, the scoped circuit hooks in
+`engine.go`, `failure_circuit.go` and `keyword_context.go`, the allowance check
+in `dynamic_resource_limits.go`, and the usage and observation queries in
+`internal/task/repository/sqlite/provider_limit_*.go` and
+`usage_limit_observations.go`.

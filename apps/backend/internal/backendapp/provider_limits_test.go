@@ -13,6 +13,7 @@ import (
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	agentusage "github.com/kandev/kandev/internal/agent/usage"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
 // limitSettings serves one OpenCode agent and its profiles.
@@ -64,6 +65,26 @@ func (s *limitStore) SaveAccountTierOverrides(_ context.Context, key string, con
 	s.owner[key] = config
 	s.saveKeys = append(s.saveKeys, key)
 	return nil
+}
+
+func (s *limitStore) SaveAccountTierLearned(_ context.Context, key string, config agentusage.AccountTierConfig) error {
+	if s.learned == nil {
+		s.learned = map[string]agentusage.AccountTierConfig{}
+	}
+	s.learned[key] = config
+	return nil
+}
+func (s *limitStore) CountLimitActiveTurns(context.Context, []string, string) (int64, error) {
+	return 0, nil
+}
+func (s *limitStore) GetManualWindowUsageForProfiles(context.Context, []string, time.Time, time.Time) (sqliterepo.ManualWindowUsage, error) {
+	return sqliterepo.ManualWindowUsage{}, nil
+}
+func (s *limitStore) InsertUsageLimitObservation(context.Context, sqliterepo.UsageLimitObservation) error {
+	return nil
+}
+func (s *limitStore) ListUsageLimitObservationsSince(context.Context, time.Time) ([]sqliterepo.UsageLimitObservation, error) {
+	return nil, nil
 }
 
 func newLimitTestService(t *testing.T, store *limitStore, profiles ...*settingsmodels.AgentProfile) *providerLimitService {

@@ -5,6 +5,7 @@ requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-001
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-004
 ---
 
 # Provider usage limits design
@@ -16,6 +17,7 @@ requirements:
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-001  | Execution usage observation    |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-002  | Limit computation              |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-003  | Provider limits API            |
+| REQ-COSTS-PROVIDER-USAGE-LIMITS-004  | Allowance admission            |
 
 ## Execution usage observation
 
@@ -52,3 +54,13 @@ Storage is two task-repository tables. `dynamic_provider_limits` holds a provide
 `providerTierLimitService.contextFor` resolves a profile's account, tier (owner profile override, model class from the catalog and plan, then agent type) and `MergeTierLimits(MergeTierLimits(defaults, learned), owner)`. Subscription defaults add a 100% budget for each window the provider reports. `ListAccounts` groups bound profiles by account; `UpdateAccount` strips learned markers and provenance, validates, and checks profile tier overrides belong to the account.
 
 `ProfileExecutionResolver.applyResourceLimits` sets `Candidate.SuspendedUntil` from a future manual block of the candidate's provider, and `Engine.candidateSelectable` skips it. A settings read failure returns no limits, so it never makes a candidate unselectable.
+
+## Allowance admission
+
+`wireProviderLimits` also installs `tierLimitAdapter` on the dynamic resolver and subscribes `providerTierLimitService` to the agent stream.
+
+Admission runs while the dynamic profile loads, before the engine takes its selection lock. `ProfileExecutionResolver.applyResourceLimits` calls `LimitChecker.CheckLimit` for each enabled candidate and moves `Candidate.SuspendedUntil` to the retry time of an exhausted limit; the engine already skips a suspended candidate. A check error admits.
+
+`providerTierLimitService.Check` resolves the account context (including `ids`, the profiles of the same account and tier) and `readUsage`: active turns from `task_sessions` and starting dynamic routes (`CountLimitActiveTurns`, excluding the session), request counts as the larger of the usage ledger (`GetManualWindowUsageForProfiles`, attributed through `task_session_turns.execution_profile_id`) and response boundaries recorded from the agent stream, per-model counts from `GetManualModelWindowUsageForProfiles`, budget amounts by unit, and percent budgets from the provider windows that apply to the model. A model attribution failure is returned after account-wide usage is read; `provenAccountLimit` then applies only account-wide evidence.
+
+Failures reach the engine as before. `Engine.ApplyFailureContext` and `RecordFailureCircuit` ask `LimitFailureResolver` for a refined failure and its `LimitSuspension` scope, open a provider- or model-scoped circuit key for a scoped reset (probed together with the binding key), otherwise the existing binding circuit, and notify `LimitObserver`. The adapter's observer records a `usage_limit_observations` row and learns off the routing path with its own timeout; learning runs under one lock per service so same-minute model refusals see each other.
