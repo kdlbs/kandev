@@ -77,13 +77,21 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	}
 	require.NoError(t, f.runtime.StopInstance(t.Context(), first, true))
 	require.Equal(t, "Running", mode())
+	second.StopReason = StopReasonBackendShutdown
 	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))
-	require.Equal(t, "Suspended", mode())
+	require.Equal(t, "Running", mode(), "backend shutdown must preserve compute")
+
+	second = start(2)
+	f.resources.mu.Lock()
+	f.resources.pod = nil
+	f.resources.mu.Unlock()
+	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))
+	require.Equal(t, "Suspended", mode(), "final Stop must suspend a Sandbox even when its Pod is gone")
 	passive := taskPodRequest(2)
 	passive.WorkspaceReuseRequired = false
 	attachCtx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	_, err := f.runtime.CreateInstance(withPassiveTerminalAttach(attachCtx), passive)
+	_, err := f.runtime.CreateInstance(PassiveTerminalAttachment(attachCtx), passive)
 	require.ErrorIs(t, err, ErrSandboxTerminalPaused)
 	require.Equal(t, "Suspended", mode())
 	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))

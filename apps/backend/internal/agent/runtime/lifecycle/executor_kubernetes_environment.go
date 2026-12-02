@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/executor"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	p "github.com/kandev/kandev/internal/mcp/profile"
@@ -81,6 +82,17 @@ func (r *KubernetesExecutor) createTaskInstance(ctx context.Context, original *E
 		}
 	}()
 	instance.Metadata[metadataKubernetesTaskOwned] = true
+	if record.StorageLayout != "" {
+		instance.Metadata[MetadataKeyKubernetesStorageLayout] = record.StorageLayout
+	}
+	for _, key := range []string{
+		MetadataKeyKubernetesAgentStatePolicy,
+		MetadataKeyKubernetesAgentStateHome,
+	} {
+		if value, ok := req.Metadata[key]; ok {
+			instance.Metadata[key] = value
+		}
+	}
 	instance.Metadata[MetadataKeyCleanupScript] = getMetadataString(req.Metadata, MetadataKeyCleanupScript)
 	if err := r.persistTaskKubernetesAttachment(ctx, record, instance); err != nil {
 		return nil, err
@@ -127,6 +139,10 @@ func (r *KubernetesExecutor) adoptKubernetesEnvironment(ctx context.Context, req
 func kubernetesEnvironmentInventoryMetadata(metadata map[string]interface{}) map[string]interface{} {
 	inventory := cloneKubernetesMetadata(metadata)
 	delete(inventory, p.BuiltinBindingMetadataKey)
+	// Agent state location is session-scoped. The environment record is shared
+	// by every attached session and must not replay one session's home.
+	delete(inventory, MetadataKeyKubernetesAgentStatePolicy)
+	delete(inventory, MetadataKeyKubernetesAgentStateHome)
 	return inventory
 }
 
@@ -231,6 +247,7 @@ func kubernetesLegacyInventoriesAgree(first, second map[string]interface{}) bool
 		MetadataKeyKubernetesResourceProfileID, MetadataKeyKubernetesResourceInstanceID,
 		MetadataKeyKubernetesResourceTaskID, MetadataKeyKubernetesResourceSessionID,
 		MetadataKeyKubernetesResourceEnvironmentID, MetadataKeyKubernetesProfileSnapshot,
+		MetadataKeyKubernetesStorageLayout,
 		MetadataKeyKubernetesInventoryState, MetadataKeyAuthTokenSecret, MetadataKeyBootstrapNonceSecret,
 	}
 	for _, key := range keys {
@@ -268,7 +285,6 @@ func (r *KubernetesExecutor) claimTaskKubernetesEnvironment(ctx context.Context,
 func (r *KubernetesExecutor) taskKubernetesCreateRequest(ctx context.Context, original *ExecutorCreateRequest, record *models.KubernetesEnvironment) (*ExecutorCreateRequest, error) {
 	req := cloneKubernetesCreateRequest(original)
 	req.Metadata[metadataKubernetesTaskOwned] = true
-	req.Env = kubernetesSessionEnvironment(req)
 	if len(record.Metadata) == 0 {
 		if err := r.adoptKubernetesEnvironment(ctx, req, record); err != nil {
 			return nil, err
@@ -286,10 +302,30 @@ func (r *KubernetesExecutor) taskKubernetesCreateRequest(ctx context.Context, or
 	case req.WorkspaceReuseRequired || isSandboxEnvironment(req.Metadata):
 		return nil, fmt.Errorf("%w: retained Kubernetes runtime inventory is missing", models.ErrWorkspaceReuseUnsafe)
 	}
+	layout, err := kubernetesTaskStorageLayout(req, record)
+	if err != nil {
+		return nil, err
+	}
+	record.StorageLayout = string(layout)
+	req.Metadata[MetadataKeyKubernetesStorageLayout] = string(layout)
+	statePlan, durableState, err := kubernetesResolveSessionAgentState(req)
+	if err != nil {
+		return nil, err
+	}
+	statePolicy := agents.StatePolicyEphemeralHomeOnly
+	stateHome := ""
+	if durableState {
+		statePolicy = agents.StatePolicyDurableStateRoot
+		stateHome = statePlan.Dir
+	}
+	req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(statePolicy)
+	req.Metadata[MetadataKeyKubernetesAgentStateHome] = stateHome
+	req.Env = kubernetesSessionEnvironment(req)
 	previousCheckpoint := req.CheckpointRuntimeInventory
 	req.CheckpointRuntimeInventory = func(checkpointCtx context.Context, metadata map[string]interface{}) error {
 		metadata[metadataKubernetesTaskOwned] = true
 		metadata[MetadataKeyCleanupScript] = getMetadataString(req.Metadata, MetadataKeyCleanupScript)
+		metadata[MetadataKeyKubernetesStorageLayout] = record.StorageLayout
 		record.Metadata = kubernetesEnvironmentInventoryMetadata(metadata)
 		if err := r.environmentStore.SaveKubernetesEnvironment(checkpointCtx, record, false); err != nil {
 			return err
@@ -300,6 +336,28 @@ func (r *KubernetesExecutor) taskKubernetesCreateRequest(ctx context.Context, or
 		return nil
 	}
 	return req, nil
+}
+
+// kubernetesTaskStorageLayout pins the layout for the task environment. New
+// managed claims use split-v1; retained records, adopted legacy runtime rows,
+// existing claims, and emptyDir environments keep the legacy geometry.
+func kubernetesTaskStorageLayout(
+	req *ExecutorCreateRequest,
+	record *models.KubernetesEnvironment,
+) (kubeexecutor.StorageLayout, error) {
+	if record.StorageLayout != "" {
+		return kubeexecutor.ParseStorageLayout(record.StorageLayout)
+	}
+	if layout := getMetadataString(record.Metadata, MetadataKeyKubernetesStorageLayout); layout != "" {
+		return kubeexecutor.ParseStorageLayout(layout)
+	}
+	if len(record.Metadata) > 0 {
+		return kubeexecutor.StorageLayoutLegacy, nil
+	}
+	if getMetadataString(req.Metadata, MetadataKeyKubernetesWorkspaceMode) == string(kubeexecutor.WorkspaceModeManagedPVC) {
+		return kubeexecutor.StorageLayoutSplitV1, nil
+	}
+	return kubeexecutor.StorageLayoutLegacy, nil
 }
 
 func (r *KubernetesExecutor) isUnadoptedKubernetesResume(ctx context.Context, req *ExecutorCreateRequest) (bool, error) {

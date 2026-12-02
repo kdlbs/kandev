@@ -499,6 +499,10 @@ type sessionExecutorStore interface {
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	SetSessionPrimary(ctx context.Context, sessionID string) error
 	SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error)
+	SetSessionPrimaryIfAutomaticCandidate(
+		ctx context.Context, taskID, sessionID string,
+		activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
+	) (bool, error)
 	RenameTaskSession(ctx context.Context, id, name string) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
@@ -523,6 +527,7 @@ type sessionExecutorStore interface {
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	SetSessionMetadataKeyIfAbsent(ctx context.Context, sessionID, key string, value interface{}) (bool, error)
 	UpdateSessionContextWindow(ctx context.Context, sessionID string, contextWindow map[string]interface{}) (int64, error)
+	RecordTaskSessionCopilotManagedPluginsWarning(ctx context.Context, sessionID string, at time.Time) (time.Time, bool, error)
 	SetSessionACPSessionID(ctx context.Context, sessionID, acpSessionID string) (bool, error)
 	// Executor running state
 	ListExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error)
@@ -1298,6 +1303,7 @@ type Service struct {
 	// Nil-safe like idleReaper: callers that don't need it leave it nil and
 	// startCeilingSweeper / stopCeilingSweeper no-op. See ceiling_sweep.go.
 	ceilingSweeper *ceilingSweeper
+	idleQueueDrain idleQueueDrainBackoff
 
 	// launchCredentialReminter re-mints short-lived Office runtime
 	// credentials immediately before a launch that carries Office run
@@ -1796,6 +1802,9 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 	if err := s.rejectRouteActionDuringActiveTurn(ctx, request.SessionID); err != nil {
 		return nil, err
 	}
+	if err := s.prepareFailedDynamicRouteRetry(ctx, request); err != nil {
+		return nil, err
+	}
 	return s.routeActionHandler(ctx, request)
 }
 
@@ -2067,13 +2076,15 @@ func NewService(
 
 	// Create the watcher with event handlers that wire everything together
 	handlers := watcher.EventHandlers{
-		OnTaskDeleted:          s.handleTaskDeleted,
-		OnTaskStateChanged:     s.handleTaskStateChanged,
-		OnAgentRunning:         s.handleAgentRunning,
-		OnAgentBootReady:       s.handleAgentBootReady,
-		OnAgentReady:           s.handleAgentReady,
-		OnAgentCompleted:       s.handleAgentCompleted,
-		OnAgentFailed:          s.handleAgentFailed,
+		OnTaskDeleted:      s.handleTaskDeleted,
+		OnTaskStateChanged: s.handleTaskStateChanged,
+		OnAgentRunning:     s.handleAgentRunning,
+		OnAgentBootReady:   s.handleAgentBootReady,
+		OnAgentReady:       s.handleAgentReady,
+		OnAgentCompleted:   s.handleAgentCompleted,
+		OnAgentFailed: func(ctx context.Context, data watcher.AgentEventData) {
+			s.handleAgentFailed(ctx, data)
+		},
 		OnAgentTurnFailed:      s.handleAgentTurnFailed,
 		OnAgentStalled:         s.handleAgentStalled,
 		OnAgentStopped:         s.handleAgentStopped,
@@ -2330,6 +2341,12 @@ func (s *Service) SetAgentctlBinaryPath(path string) {
 // SetTaskGitCredentialPolicyResolver configures non-secret workspace policy lookup.
 func (s *Service) SetTaskGitCredentialPolicyResolver(resolver executor.TaskGitCredentialPolicyResolver) {
 	s.executor.SetTaskGitCredentialPolicyResolver(resolver)
+}
+
+// SetPluginInsecureHTTPPolicy forwards the live plugin transport policy to the
+// executor so helper injection and identity resolution observe one authority.
+func (s *Service) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	s.executor.SetPluginInsecureHTTPPolicy(policy)
 }
 
 // SetTurnService sets the turn service for tracking conversation turns.

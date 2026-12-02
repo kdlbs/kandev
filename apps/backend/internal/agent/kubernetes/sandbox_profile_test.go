@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -30,6 +31,7 @@ func TestParseSandboxProfileSources(t *testing.T) {
 		{"inline SandboxTemplate", "sandbox_manifest_yaml", `apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxTemplate
 spec:
+  networkPolicyManagement: Unmanaged
   podTemplate:
     spec:
       containers:
@@ -52,6 +54,7 @@ spec:
 func TestParseSandboxProfileRejectsInvalidSource(t *testing.T) {
 	tests := map[string]map[string]string{
 		"missing":                    {},
+		"implicit managed template":  {"sandbox_manifest_yaml": strings.ReplaceAll(strings.ReplaceAll(sandboxProfileManifest, SandboxAPIVersion, SandboxExtensionsAPIVersion), "kind: Sandbox", "kind: SandboxTemplate")},
 		"ambiguous":                  {"sandbox_template_name": "template", "sandbox_warm_pool_name": "pool"},
 		"other namespace":            {"sandbox_template_name": "other/template"},
 		"operating mode":             {"sandbox_manifest_yaml": sandboxProfileManifest + "  operatingMode: Running\n"},

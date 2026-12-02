@@ -16,12 +16,17 @@ import (
 )
 
 type fakePluginCredentialService struct {
-	found  bool
-	remote pluginCredentialRemote
+	found             bool
+	remote            pluginCredentialRemote
+	allowInsecureHTTP bool
 }
 
 func (s fakePluginCredentialService) Provider(string) (string, string, pluginCredentialRemote, bool) {
 	return "kandev-plugin-bitbucket", "1.2.3", s.remote, s.found
+}
+
+func (s fakePluginCredentialService) AllowsInsecureHTTPForProvider(string) bool {
+	return s.allowInsecureHTTP
 }
 
 type recordingPluginCredentialRemote struct {
@@ -529,5 +534,81 @@ func TestPluginRuntimeAPIURLRequiresAPublicBaseURL(t *testing.T) {
 	}
 	if got := pluginRuntimeAPIURL(&config.Config{Server: config.ServerConfig{Port: 49123}}); got != "" {
 		t.Fatalf("plugin runtime API URL without a public base URL = %q, want empty", got)
+	}
+}
+
+func TestRepositoryCloneCredentialProviderCanonicalizesHTTPOrigin(t *testing.T) {
+	remote := &recordingPluginCredentialRemote{binding: "connection:7"}
+	provider := repositoryCloneCredentialProvider{
+		plugins: fakePluginCredentialService{found: true, remote: remote, allowInsecureHTTP: true},
+	}
+	_, _, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "forgejo", ProviderHost: "http://Forge.Internal:80",
+		CloneURL: "http://Forge.Internal:80/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err != nil {
+		t.Fatalf("ResolveGitCredential() error = %v", err)
+	}
+	if remote.request == nil || remote.request.Host != "forge.internal" ||
+		remote.request.Path != "/team/widgets.git" {
+		t.Fatalf("plugin credential request = %#v, want canonical forge.internal host", remote.request)
+	}
+}
+
+func TestRepositoryCloneCredentialProviderRejectsHTTPWithoutOptIn(t *testing.T) {
+	remote := &recordingPluginCredentialRemote{binding: "connection:7"}
+	provider := repositoryCloneCredentialProvider{
+		plugins: fakePluginCredentialService{found: true, remote: remote},
+	}
+	_, _, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "forgejo", ProviderHost: "http://forge.internal:3000",
+		CloneURL: "http://forge.internal:3000/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err == nil {
+		t.Fatal("ResolveGitCredential() accepted HTTP without opt-in")
+	}
+	if remote.request != nil {
+		t.Fatal("plugin credential RPC was called after policy rejection")
+	}
+}
+
+type fakeGitHubCloneCredentialService struct{ calls int }
+
+func (s *fakeGitHubCloneCredentialService) ResolveGitCredentialForHost(
+	context.Context, string, string, string, string, string,
+) (string, string, error) {
+	s.calls++
+	return "x-access-token", "token", nil
+}
+
+func TestRepositoryCloneCredentialProviderRejectsGitHubHTTP(t *testing.T) {
+	github := &fakeGitHubCloneCredentialService{}
+	provider := repositoryCloneCredentialProvider{
+		github:  github,
+		plugins: fakePluginCredentialService{found: true, remote: &recordingPluginCredentialRemote{}, allowInsecureHTTP: true},
+	}
+	username, password, err := provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "github", ProviderHost: "https://github.com",
+		CloneURL: "https://github.com/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err != nil || username != "x-access-token" || password != "token" {
+		t.Fatalf("HTTPS control ResolveGitCredential() = (%q, %q, %v)", username, password, err)
+	}
+	if github.calls != 1 {
+		t.Fatalf("GitHub credential calls = %d, want 1", github.calls)
+	}
+	_, _, err = provider.ResolveGitCredential(context.Background(), repoclone.GitCredentialRequest{
+		WorkspaceID: "workspace-1", RepositoryID: "repository-1",
+		Provider: "github", ProviderHost: "http://github.com",
+		CloneURL: "http://github.com/team/widgets.git", Owner: "team", Name: "widgets",
+	})
+	if err == nil {
+		t.Fatal("ResolveGitCredential() accepted HTTP for GitHub")
+	}
+	if github.calls != 1 {
+		t.Fatalf("GitHub credential calls after HTTP rejection = %d, want 1", github.calls)
 	}
 }

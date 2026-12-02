@@ -23,7 +23,7 @@ For a pool, create a task-owned SandboxClaim with `spec.warmPoolRef.name`. Read 
 
 Extend canonical KubernetesEnvironment metadata with source type, admitted snapshot, namespace, root kind/name/UID, bound Sandbox UID, verified Pod UID and PVC inventory. Missing discriminator means legacy Pod. Persist the creation nonce and operation before creating the root. On create timeout or AlreadyExists, use the existing ownership checks to recover the same operation. For claims, verify the controller ownership chain from claim to Sandbox to Pod. Resolve readiness against live resources. A status name or label selector alone cannot authorize exec, port-forward, or deletion.
 
-Use the existing bootstrap, prepare, workspace and authenticated per-session agentctl paths after Pod verification. Revalidate on Pod replacement before refreshing connections. Keep secrets in existing encrypted references. Reuse cluster transport for terminal, Git and VS Code. Surface incompatible port-forward runtimes during diagnostics.
+Use the existing bootstrap, prepare, workspace and authenticated per-session agentctl paths after Pod verification. Revalidate on Pod replacement before refreshing connections. Keep secrets in existing encrypted references. Reuse cluster transport for terminal, Git and VS Code. Check transport permissions during Sandbox diagnostics and report live transport as unconfirmed when the API cannot require a verified Pod UID.
 
 ## Transitions and cleanup
 

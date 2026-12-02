@@ -46,6 +46,9 @@ func deleteTaskSandbox(ctx context.Context, runtime *kubernetesRuntimeClient, me
 	if err != nil {
 		return err
 	}
+	if len(volumes) == 0 {
+		return models.ErrWorkspaceReuseUnsafe
+	}
 	if getMetadataString(metadata, kubeexecutor.MetadataKeySandboxUID) != "" {
 		_, err = kubeexecutor.ReadBoundSandbox(ctx, runtime.sandboxes, root, metadata)
 		if err != nil && !apierrors.IsNotFound(err) {

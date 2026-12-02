@@ -187,7 +187,7 @@ func reconcileUnrecordedKubernetesSandboxRoot(ctx context.Context, runtime *kube
 	}
 	root, err := runtime.sandboxes.Resource(resource).Namespace(snapshot.Root.GetNamespace()).Get(ctx, snapshot.Root.GetName(), metav1.GetOptions{})
 	if err != nil {
-		return err
+		return kubeexecutor.SandboxRootLookupError(err, snapshot.Root.GetName())
 	}
 	if err := verifyKubernetesSandboxRootIdentity(root, snapshot.Root, "", identity); err != nil {
 		return err
@@ -230,7 +230,7 @@ func (l *kubernetesFreshLaunch) recoverSandboxBootstrap(ctx context.Context, met
 }
 
 func (l *kubernetesFreshLaunch) checkpointSandboxRecycle(ctx context.Context, metadata map[string]interface{}) error {
-	if _, err := resolveKubernetesSandboxPod(ctx, l.runtime, metadata, l.identity); err != nil && !apierrors.IsNotFound(err) {
+	if _, err := resolveKubernetesSandboxPod(ctx, l.runtime, metadata, l.identity); err != nil && !apierrors.IsNotFound(err) && !errors.Is(err, errSandboxPodStarting) && !errors.Is(err, errSandboxPodFailed) {
 		return err
 	}
 	metadata[MetadataKeyKubernetesInventoryState] = kubernetesInventoryStateSandboxRecycling

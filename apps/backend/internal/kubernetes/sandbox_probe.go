@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
 
 	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
@@ -57,36 +58,53 @@ func (h *Handler) runSandboxControllerProbe(
 	if err != nil {
 		return err
 	}
-	probe, _ := h.streamingProbeFor(config.EffectiveTransport())
-	return runVerifiedSandboxTransportProbe(ctx, client, pod, profile.MainContainer, probe)
+	return confirmSandboxProbePod(ctx, client, pod)
 }
 
-func runVerifiedSandboxTransportProbe(ctx context.Context, client *agentkubernetes.Client, pod *corev1.Pod, mainContainer string, probe StreamingProbe) error {
+func confirmSandboxProbePod(ctx context.Context, client *agentkubernetes.Client, pod *corev1.Pod) error {
 	current, err := client.Clientset.CoreV1().Pods(pod.Namespace).Get(ctx, pod.Name, metav1.GetOptions{})
 	if err != nil || current == nil || current.Namespace != pod.Namespace ||
 		current.Name != pod.Name || current.UID != pod.UID || current.DeletionTimestamp != nil {
-		return errors.New("probe Pod changed before the transport check")
-	}
-	if err := probe(ctx, client, pod.Namespace, pod.Name, mainContainer); err != nil {
-		return errors.New("selected Kubernetes transport is unsupported by the Sandbox worker")
+		return errors.New("probe Pod changed before verification")
 	}
 	return nil
 }
 
 func createSandboxProbe(ctx context.Context, endpoint dynamic.ResourceInterface, desired *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	root, err := endpoint.Create(ctx, desired, metav1.CreateOptions{})
-	if err != nil && (agentkubernetes.IsAmbiguousCreateError(err) || apierrors.IsAlreadyExists(err)) {
-		reconcile, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		root, err = endpoint.Get(reconcile, desired.GetName(), metav1.GetOptions{})
-	}
 	switch {
 	case apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err):
 		return nil, errors.New("permission to create the Sandbox probe is denied")
+	case agentkubernetes.IsAmbiguousCreateError(err) || apierrors.IsAlreadyExists(err):
+		return reconcileSandboxProbe(ctx, endpoint, desired)
 	case err != nil:
 		return nil, errors.New("could not create Sandbox probe")
 	case !sameSandboxProbe(root, desired):
 		return nil, errors.New("could not verify Sandbox probe ownership")
+	}
+	return root, nil
+}
+
+func reconcileSandboxProbe(ctx context.Context, endpoint dynamic.ResourceInterface, desired *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	reconcile, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
+	defer cancel()
+	var root *unstructured.Unstructured
+	err := wait.PollUntilContextCancel(reconcile, 250*time.Millisecond, true, func(ctx context.Context) (bool, error) {
+		current, err := endpoint.Get(ctx, desired.GetName(), metav1.GetOptions{})
+		if err != nil {
+			if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+				return false, err
+			}
+			return false, nil
+		}
+		if !sameSandboxProbe(current, desired) {
+			return false, errors.New("could not verify Sandbox probe ownership")
+		}
+		root = current
+		return true, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("could not reconcile Sandbox probe %q: %w", desired.GetName(), err)
 	}
 	return root, nil
 }

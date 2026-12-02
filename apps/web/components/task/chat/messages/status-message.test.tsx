@@ -416,6 +416,29 @@ function providerRestoredSuccessMessage(selectorMetadata: Record<string, unknown
   };
 }
 
+describe("StatusMessage Copilot managed plugin warnings", () => {
+  it("renders one muted warning row from the session kind", () => {
+    const comment: Message = {
+      id: "session-1:copilot-managed-plugins-warning",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: { kind: "copilot_managed_plugins_warning" },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    const status = screen.getByTestId("copilot-managed-plugins-warning");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.textContent).toContain(
+      "Copilot could not refresh your organization's plugins. It will continue with the current setup.",
+    );
+  });
+});
+
 describe("StatusMessage detached turn notices", () => {
   it.each([
     ["turn_ended_detached", "The turn ended while Kandev was unreachable."],

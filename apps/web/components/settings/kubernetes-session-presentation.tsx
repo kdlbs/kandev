@@ -126,7 +126,9 @@ export function SessionRuntimeDetails({ session }: { session: KubernetesSession 
           })}
         </p>
       )}
-      <p>{t("executors:kubernetesRestarts", { count: session.restarts })}</p>
+      {(!isSandbox || session.container_state) && (
+        <p>{t("executors:kubernetesRestarts", { count: session.restarts })}</p>
+      )}
       <p>
         {t("executors:kubernetesWorkspaceValue", {
           value: workspaceLabel(session.workspace_kind, t),
@@ -148,6 +150,9 @@ export function RequestSummary({
 }) {
   const { t } = useTranslation();
   const requests = session.main_container_requests;
+  if (session.workload_type === "sandbox" && !requests) {
+    return showLabel ? null : <span aria-hidden="true">–</span>;
+  }
   const values = [
     requests?.cpu ? t("executors:kubernetesRequestCpu", { value: requests.cpu }) : null,
     requests?.memory ? t("executors:kubernetesRequestMemory", { value: requests.memory }) : null,

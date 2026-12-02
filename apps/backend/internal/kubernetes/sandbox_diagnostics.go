@@ -75,10 +75,13 @@ func (h *Handler) runSandboxAdmission(
 		}
 	}
 	if err := h.runSandboxControllerProbe(ctx, client, dynamicClient, config, profile, source); err != nil {
-		result.addFailedStep(sandboxControllerStep, started, "Sandbox reconciliation or transport check failed", err)
+		result.addFailedStep(sandboxControllerStep, started, "Sandbox reconciliation or worker verification failed", err)
 		return
 	}
-	result.Steps = append(result.Steps, passedSandboxStep(sandboxControllerStep, started, "Sandbox controller and selected Pod transport responded"))
+	result.Steps = append(result.Steps, passedSandboxStep(sandboxControllerStep, started, "Sandbox controller reconciled a verified worker"))
+	result.Warnings = append(result.Warnings, agentkubernetes.Warning{
+		Path: "config.transport", Message: "Sandbox transport is unconfirmed because Kubernetes streaming requests cannot require the verified Pod UID",
+	})
 }
 
 func sandboxDiagnosticResources(profile agentkubernetes.ProfileConfig) []schema.GroupVersionResource {

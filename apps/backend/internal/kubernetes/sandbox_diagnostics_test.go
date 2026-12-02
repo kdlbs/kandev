@@ -107,7 +107,7 @@ func TestSandboxConnectionStreamsOnlyToVerifiedProbePod(t *testing.T) {
 		{name: "port forward", transport: string(agentkubernetes.StreamTransportPortForward)},
 		{name: "exec", transport: string(agentkubernetes.StreamTransportExec)},
 		{name: "foreign owner", foreign: true, expectedError: "Pod ownership could not be verified"},
-		{name: "replaced Pod", transport: string(agentkubernetes.StreamTransportExec), replaced: true, expectedError: "Pod changed before the transport check"},
+		{name: "replaced Pod", transport: string(agentkubernetes.StreamTransportExec), replaced: true, expectedError: "Pod changed before verification"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			verifySandboxDiagnosticTransport(t, test.transport, test.expectedError, test.foreign, test.replaced)
@@ -160,7 +160,8 @@ func verifySandboxDiagnosticTransport(t *testing.T, transport, expectedError str
 		require.Empty(t, probedTransport)
 		require.Contains(t, result.Error, expectedError)
 	} else {
-		require.Equal(t, transport, probedTransport)
+		require.Empty(t, probedTransport)
+		require.Contains(t, result.Warnings[len(result.Warnings)-1].Message, "transport is unconfirmed")
 	}
 	permissions := accessReviewPermissions(client.Actions())
 	require.Contains(t, permissions, "create pods/exec")

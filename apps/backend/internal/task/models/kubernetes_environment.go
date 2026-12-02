@@ -19,6 +19,7 @@ type KubernetesEnvironment struct {
 	OwnershipGeneration int64
 	Revision            int64
 	OperationID         string
+	StorageLayout       string
 	Metadata            map[string]interface{}
 	ControlSecretID     string
 	BootstrapSecretID   string

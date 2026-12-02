@@ -153,6 +153,9 @@ func parseInlineSandbox(profile ProfileConfig) (*ResolvedSandboxSource, error) {
 			return nil, fieldError(sandboxManifestField, "Sandbox extension policies require a SandboxTemplate")
 		}
 	case manifest.APIVersion == SandboxExtensionsAPIVersion && manifest.Kind == SandboxTemplateKind:
+		if manifest.Spec.NetworkPolicyManagement != "Unmanaged" {
+			return nil, fieldError(sandboxManifestField, "inline SandboxTemplate requires explicit Unmanaged network policy management")
+		}
 	default:
 		return nil, fieldError(sandboxManifestField, "must be a Sandbox or SandboxTemplate using the v1beta1 API")
 	}

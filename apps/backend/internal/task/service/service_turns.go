@@ -493,6 +493,21 @@ func (s *Service) ListTurnsBySession(ctx context.Context, sessionID string) ([]*
 	return s.turns.ListTurnsBySession(ctx, sessionID)
 }
 
+// ListSessionTurnTimings returns retained agent turn timing for one explicit
+// workspace and one task or session selector.
+func (s *Service) ListSessionTurnTimings(
+	ctx context.Context,
+	filter models.SessionTurnTimingFilter,
+) (models.SessionTurnTimingResult, error) {
+	if filter.WorkspaceID == "" {
+		return models.SessionTurnTimingResult{}, taskrepo.ErrWorkspaceNotFound
+	}
+	if err := s.authorizeWorkspaceID(ctx, filter.WorkspaceID); err != nil {
+		return models.SessionTurnTimingResult{}, err
+	}
+	return s.turns.ListSessionTurnTimings(ctx, filter)
+}
+
 // CompleteTurn marks a turn as completed and publishes the turn.completed event.
 func (s *Service) CompleteTurn(ctx context.Context, turnID string) error {
 	return s.completeTurn(ctx, turnID, nil)
@@ -1153,6 +1168,14 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 		return nil, err
 	}
 	info.McpMode = mcpMode
+	if running == nil {
+		if err := s.projectDetachedLocalTaskWorkspace(ctx, session, taskEnv, info); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.projectInheritedLocalTaskWorkspace(ctx, session, taskEnv, info); err != nil {
+		return nil, err
+	}
 
 	return info, nil
 }

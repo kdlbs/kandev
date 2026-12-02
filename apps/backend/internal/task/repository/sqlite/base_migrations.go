@@ -493,6 +493,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// frontend snapshots the prior value before the advance to position the
 	// "New" divider (see models.TaskSession.LastReadMessageID).
 	r.migrate.Apply("task_sessions.last_read_message_id", `ALTER TABLE task_sessions ADD COLUMN last_read_message_id TEXT DEFAULT ''`)
+	_ = r.migrate.Apply("task_sessions.copilot_managed_plugins_warning_at", `ALTER TABLE task_sessions ADD COLUMN copilot_managed_plugins_warning_at TIMESTAMP`)
 	_ = r.migrate.Apply("task_sessions.queue_incarnation_id", `ALTER TABLE task_sessions ADD COLUMN queue_incarnation_id TEXT NOT NULL DEFAULT ''`)
 	if err := r.backfillTaskSessionQueueIncarnations(); err != nil {
 		return err
@@ -807,6 +808,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 
 	if _, err := r.db.ExecContext(ctx, kubernetesEnvironmentSchemaDDL); err != nil {
 		return fmt.Errorf("create Kubernetes environment inventory: %w", err)
+	}
+	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
+		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
 	}
 
 	return nil

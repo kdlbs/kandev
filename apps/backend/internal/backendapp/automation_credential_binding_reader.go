@@ -42,6 +42,12 @@ func (r lifecycleAutomationCredentialBindingReader) ResolveAutomationCredentialB
 			SourceUpdatedAt: choice.SourceUpdatedAt, State: string(choice.State),
 		}
 		if choice.Kind == automation.CredentialChoiceWorkspace {
+			// A non-granted workspace choice is resolved by the runtime policy
+			// path, which also handles a Shared secret that became available
+			// after the saved grant went stale or was revoked.
+			if choice.State != automation.CredentialChoiceGranted {
+				continue
+			}
 			value, err := r.service.ResolveAutomationCredentialBindingValue(
 				ctx, taskID, automationID, runID, choice.RepositoryID, choice.Key,
 			)

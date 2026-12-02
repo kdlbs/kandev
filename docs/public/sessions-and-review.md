@@ -132,6 +132,13 @@ Right-click an agent tab on desktop to manage it. On phones, open **Sessions**, 
 
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
 
+Copilot can fail to refresh plugins that your organization requires. When that
+non-blocking refresh fails, the session shows one muted status row that says
+Copilot continues with its current plugin setup. Copilot can retry the refresh,
+but the row appears only once and stays in the same place after reconnect or
+reload. The warning does not create a turn, an unread marker, or a notification.
+Normal replies and later prompts continue in the same conversation.
+
 If Restart's Resume returns a history-continuation action, the selected
 session's recovery card keeps that action available after the menu closes.
 Select **Continue from saved history** to start a new native conversation
@@ -204,13 +211,16 @@ previous results. It does not resend the original request or create a replacemen
 conversation automatically.
 
 Recovery shares the existing five-attempt budget and paced backoff. One notice
-shows waiting, reconnecting, or continuing. Once actual output or attributable
-foreground tool activity confirms that the agent resumed, the notice changes to
-neutral **Agent resumed** feedback. **Cancel** stays available while the
-continued turn runs, and the change does not extend or reset the attempt budget.
-Cancellation returns control to Chat when the ACP runtime is still usable; normal
-recovery actions remain available if it is not. An exhaustion message reports
-attempts that actually started; a refused recovery does not claim retries ran.
+shows waiting, reconnecting, or continuing, with a **Cancel** action. Once actual
+output or attributable foreground tool activity confirms that the agent resumed,
+the notice and its Cancel action are dismissed. The normal running indicator and
+the composer's **Cancel agent** control then cover the continued turn. Desktop and
+phone Chat apply the same rule after reload and in another viewer. Dismissal does
+not extend or reset the attempt budget. Cancelling the continued turn returns
+control to Chat without advancing the workflow when the ACP runtime is still
+usable; normal recovery actions remain available if it is not. If a later
+interruption enters recovery, its own warning appears. An exhaustion message reports attempts that actually started; a
+refused recovery does not claim retries ran.
 Pending, unknown, failed, cancelled, malformed, or conflicting tool outcomes
 prevent automatic continuation. So do subagents, background work, unresolved,
 denied or cancelled permissions, and overlapping work after a turn handoff. If the

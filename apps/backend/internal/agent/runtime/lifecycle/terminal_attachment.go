@@ -12,19 +12,14 @@ var ErrSandboxTerminalPaused = errors.New("terminal workspace Sandbox is paused"
 
 type passiveTerminalAttachKey struct{}
 
-func withPassiveTerminalAttach(ctx context.Context) context.Context {
-	return context.WithValue(ctx, passiveTerminalAttachKey{}, true)
-}
-
 func isPassiveTerminalAttach(ctx context.Context) bool {
 	passive, _ := ctx.Value(passiveTerminalAttachKey{}).(bool)
 	return passive
 }
 
-// AttachTerminalWorkspace permits an existing terminal to reconnect without
-// changing the operating mode of a retained Sandbox.
-func (m *Manager) AttachTerminalWorkspace(ctx context.Context, environmentID string) (*AgentExecution, error) {
-	return m.GetOrEnsureExecutionForEnvironment(withPassiveTerminalAttach(ctx), environmentID)
+// PassiveTerminalAttachment marks terminal attachment as unable to wake a suspended Sandbox.
+func PassiveTerminalAttachment(ctx context.Context) context.Context {
+	return context.WithValue(ctx, passiveTerminalAttachKey{}, true)
 }
 
 // ActivateSandboxTerminalWorkspace handles an explicit request to open a terminal.

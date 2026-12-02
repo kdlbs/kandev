@@ -365,3 +365,15 @@ func (r *startingSandboxPod) GetPod(ctx context.Context, namespace, name string)
 	}
 	return r.kubernetesResourceClient.GetPod(ctx, namespace, name)
 }
+
+func TestSandboxContainerAcceptsDefaultedFieldRefVersion(t *testing.T) {
+	expected := corev1.Container{Env: []corev1.EnvVar{{
+		Name: "MY_POD", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}},
+	}}}
+	actual := expected.DeepCopy()
+	actual.Env[0].ValueFrom.FieldRef.APIVersion = "v1"
+	require.True(t, sameSandboxContainer(*actual, expected))
+	actual.Env[0].ValueFrom.FieldRef.FieldPath = "metadata.namespace"
+	require.False(t, sameSandboxContainer(*actual, expected))
+	require.Empty(t, expected.Env[0].ValueFrom.FieldRef.APIVersion)
+}

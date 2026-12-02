@@ -118,11 +118,15 @@ func (r *KubernetesExecutor) materializeKubernetesRemoteFiles(
 	if err := r.materializeKubernetesCredentials(ctx, uploader, runtimeClient, req, pod, container); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize agent configuration: %w", err)
 	}
+	home := kubernetesSessionHome(req)
 	if req.AgentConfig != nil {
 		warnings := UploadPortableConfigBundles(
-			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), kubernetesSessionHome(req), r.logger,
+			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,
 		)
 		reportPortableConfigWarnings(req.OnProgress, warnings)
+	}
+	if err := r.materializeKubernetesAgentStateConfig(ctx, uploader, req, home); err != nil {
+		return err
 	}
 	if err := materializeKubernetesSkillManifest(ctx, uploader, req.Metadata); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize skill manifest: %w", err)

@@ -87,14 +87,9 @@ func (r *KubernetesExecutor) destroyTaskEnvironment(ctx context.Context, env *mo
 }
 
 func (r *KubernetesExecutor) ensureKubernetesEnvironmentStopped(ctx context.Context, env *models.TaskEnvironment) error {
-	r.mu.Lock()
-	for _, session := range r.sessions {
-		if session.request != nil && session.request.TaskEnvironmentID == env.ID {
-			r.mu.Unlock()
-			return models.ErrWorkspaceReuseUnsafe
-		}
+	if r.hasAttachedSandboxSession(env.ID) {
+		return models.ErrWorkspaceReuseUnsafe
 	}
-	r.mu.Unlock()
 	rows, err := r.environmentStore.ListExecutorsRunningByTaskID(ctx, env.TaskID)
 	if err != nil {
 		return err

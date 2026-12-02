@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/task/models"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -98,21 +99,40 @@ func (r *KubernetesExecutor) stopRecordedKubernetesSession(ctx context.Context, 
 	if err != nil {
 		return err
 	}
+	suspend := isSandboxEnvironment(record.Metadata) && instance.StopReason != StopReasonBackendShutdown
 	if isSandboxEnvironment(record.Metadata) {
 		suspended, err := sandboxSuspensionRequested(ctx, runtime, record.Metadata, identity)
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
 		if err != nil || suspended {
 			return err
 		}
 	}
 	pod, err := currentKubernetesControlPod(ctx, runtime, instance.Metadata, recorded, identity)
 	if apierrors.IsNotFound(err) {
-		return nil
+		if !suspend {
+			return nil
+		}
+		return r.suspendSandboxWithoutControlPod(ctx, runtime, instance, identity)
 	}
 	if err != nil {
 		return err
 	}
 
-	token, err := r.secretStore.Reveal(ctx, record.ControlSecretID)
+	return r.stopRecordedKubernetesControl(ctx, runtime, pod, instance, record.ControlSecretID, identity, suspend)
+}
+
+func (r *KubernetesExecutor) stopRecordedKubernetesControl(
+	ctx context.Context,
+	runtime *kubernetesRuntimeClient,
+	pod *corev1.Pod,
+	instance *ExecutorInstance,
+	secretID string,
+	identity kubeexecutor.ResourceIdentity,
+	suspend bool,
+) error {
+	token, err := r.secretStore.Reveal(ctx, secretID)
 	if err != nil {
 		return err
 	}
@@ -125,14 +145,54 @@ func (r *KubernetesExecutor) stopRecordedKubernetesSession(ctx context.Context, 
 	if err := control.DeleteInstance(ctx, getMetadataString(instance.Metadata, MetadataKeyKubernetesAgentctlInstanceID)); err != nil {
 		return err
 	}
-	if !isSandboxEnvironment(instance.Metadata) {
+	if !suspend {
 		return nil
 	}
 	remaining, err := control.ListInstances(ctx)
 	if err != nil || len(remaining) > 0 {
 		return err
 	}
-	return setSandboxMode(ctx, runtime, instance.Metadata, identity, sandboxModeSuspended)
+	return suspendRecordedSandbox(ctx, runtime, instance.Metadata, identity)
+}
+
+func (r *KubernetesExecutor) suspendSandboxWithoutControlPod(ctx context.Context, runtime *kubernetesRuntimeClient, instance *ExecutorInstance, identity kubeexecutor.ResourceIdentity) error {
+	if r.hasAttachedSandboxSession(identity.EnvironmentID) {
+		return nil
+	}
+	rows, err := r.environmentStore.ListExecutorsRunningByTaskID(ctx, instance.TaskID)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row == nil || row.SessionID == instance.SessionID || getMetadataString(row.Metadata, MetadataKeyKubernetesResourceEnvironmentID) != identity.EnvironmentID {
+			continue
+		}
+		switch row.Status {
+		case models.ExecutorRunningStatusStopped, models.ExecutorRunningStatusFailed, models.ExecutorRunningStatusComplete:
+		default:
+			return nil
+		}
+	}
+	return suspendRecordedSandbox(ctx, runtime, instance.Metadata, identity)
+}
+
+func (r *KubernetesExecutor) hasAttachedSandboxSession(environmentID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, session := range r.sessions {
+		if session.request != nil && session.request.TaskEnvironmentID == environmentID {
+			return true
+		}
+	}
+	return false
+}
+
+func suspendRecordedSandbox(ctx context.Context, runtime *kubernetesRuntimeClient, metadata map[string]any, identity kubeexecutor.ResourceIdentity) error {
+	err := setSandboxMode(ctx, runtime, metadata, identity, sandboxModeSuspended)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func sandboxSuspensionRequested(ctx context.Context, runtime *kubernetesRuntimeClient, metadata map[string]any, identity kubeexecutor.ResourceIdentity) (bool, error) {

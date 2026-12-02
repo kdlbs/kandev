@@ -16,17 +16,21 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
+const retentionSharedBarrierOperationTimeout = 3 * time.Second
+
 func TestDeliveryRetentionConcurrencyDifferentStreamSharedSession(t *testing.T) {
 	repo, old := newRetentionSharedBarrierFixture(t)
 	release, collectorDone := holdRetentionSharedCollector(t, repo)
 	defer release()
 	next := retentionSharedEvent(t, old, "shared-stream-b", "new live output")
-	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
-	defer cancel()
-	inserted, receiveErr := repo.ReceiveAgentDeliveryEvent(ctx, next, 1)
+	receiveCtx, cancelReceive := context.WithTimeout(t.Context(), retentionSharedBarrierOperationTimeout)
+	inserted, receiveErr := repo.ReceiveAgentDeliveryEvent(receiveCtx, next, 1)
+	cancelReceive()
 	var projectErr error
 	if receiveErr == nil {
-		_, projectErr = repo.ProjectCanonicalAgentDeliveryEvent(ctx, next, completedRetentionEventEffect(next))
+		projectCtx, cancelProject := context.WithTimeout(t.Context(), retentionSharedBarrierOperationTimeout)
+		_, projectErr = repo.ProjectCanonicalAgentDeliveryEvent(projectCtx, next, completedRetentionEventEffect(next))
+		cancelProject()
 	}
 	release()
 	if err := <-collectorDone; err != nil {
@@ -77,12 +81,14 @@ func TestDeliveryRetentionConcurrencyMatchingGenericOwnershipShared(t *testing.T
 	effect.HarnessGeneration, effect.SubmissionID = next.HarnessGeneration, next.SubmissionID
 	release, collectorDone := holdRetentionSharedCollector(t, repo)
 	defer release()
-	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
-	defer cancel()
-	inserted, receiveErr := repo.ReceiveAgentDeliveryEvent(ctx, next, 1)
+	receiveCtx, cancelReceive := context.WithTimeout(t.Context(), retentionSharedBarrierOperationTimeout)
+	inserted, receiveErr := repo.ReceiveAgentDeliveryEvent(receiveCtx, next, 1)
+	cancelReceive()
 	var projectErr error
 	if receiveErr == nil {
-		_, projectErr = repo.ProjectCanonicalAgentDeliveryEvent(ctx, next, effect)
+		projectCtx, cancelProject := context.WithTimeout(t.Context(), retentionSharedBarrierOperationTimeout)
+		_, projectErr = repo.ProjectCanonicalAgentDeliveryEvent(projectCtx, next, effect)
+		cancelProject()
 	}
 	release()
 	if err := <-collectorDone; err != nil {

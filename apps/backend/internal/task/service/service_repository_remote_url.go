@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/gitlocator"
+	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -412,8 +413,23 @@ func (s *Service) validatePluginRepositoryRemoteURL(
 	ctx context.Context, repository *models.Repository, candidate repositoryRepairCandidate,
 ) (repositoryRemoteURLValidation, error) {
 	provider := strings.TrimSpace(repository.Provider)
-	if !completePluginRepairIdentity(repository) || candidate.isSCP || candidate.scheme != protocolHTTPS {
+	if !completePluginRepairIdentity(repository) || candidate.isSCP ||
+		(candidate.scheme != protocolHTTPS && candidate.scheme != protocolHTTP) {
 		return repositoryRemoteURLValidation{}, invalidRemoteURLSetting()
+	}
+	allowInsecureHTTP := s.allowsInsecureHTTPForProvider(provider)
+	if candidate.scheme == protocolHTTP {
+		// Repair never downgrades a saved origin: an HTTP replacement is only
+		// admissible when the persisted provider host already uses that exact
+		// canonical HTTP origin. Validate that before policy so an HTTPS-to-HTTP
+		// downgrade or host mismatch stays a generic invalid descriptor rather
+		// than instructing the operator to enable insecure HTTP.
+		if err := repoclone.ValidateCloneOrigin(candidate.raw, repository.ProviderHost, true); err != nil {
+			return repositoryRemoteURLValidation{}, invalidRemoteURLSetting()
+		}
+		if !allowInsecureHTTP {
+			return repositoryRemoteURLValidation{}, NewRepositorySelectionError(RepositorySelectionErrorInsecureHTTP, nil)
+		}
 	}
 	input := TaskRepositoryInput{
 		RemoteURL: candidate.raw, Provider: provider, ProviderHost: repository.ProviderHost,
@@ -428,7 +444,7 @@ func (s *Service) validatePluginRepositoryRemoteURL(
 		return repositoryRemoteURLValidation{}, invalidRemoteURLSetting()
 	}
 	effective, err := parseRepositoryRepairCandidate(resolved.RemoteURL)
-	if err != nil || effective.isSCP || effective.scheme != protocolHTTPS {
+	if err != nil || effective.isSCP || effective.scheme != candidate.scheme {
 		return repositoryRemoteURLValidation{}, invalidRemoteURLSetting()
 	}
 	return repositoryRemoteURLValidation{

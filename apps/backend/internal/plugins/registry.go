@@ -136,6 +136,21 @@ func (r *Registry) SetAutoUpdate(id string, v *bool) (*store.Record, bool) {
 	return cloneRecord(rec), true
 }
 
+// SetAllowInsecureHTTP updates the in-memory per-plugin transport policy for
+// id and returns a copy of the updated record. ok is false if id is not
+// registered. Called by Service.SetPluginAllowInsecureHTTP, which persists the
+// copy to the store.
+func (r *Registry) SetAllowInsecureHTTP(id string, allow bool) (*store.Record, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.byID[id]
+	if !ok {
+		return nil, false
+	}
+	rec.AllowInsecureHTTP = allow
+	return cloneRecord(rec), true
+}
+
 // SetRestartCount updates the in-memory restart count for id and returns a
 // copy of the updated record. ok is false if id is not registered. Called
 // by Service after a runtime.Manager-driven restart, to persist
@@ -192,6 +207,28 @@ func (r *Registry) activeExecutorProviderOwner(identity, excludeID string) (stri
 		}
 		for _, declared := range rec.ExecutorProviders {
 			if ExecutorProviderIdentity(id, declared.Key) == identity {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}
+
+// activeSourceIssueProviderOwner returns the active plugin that owns provider,
+// excluding excludeID (used while validating an in-place upgrade). A nil
+// registry or a provider no active plugin declares returns false.
+func (r *Registry) activeSourceIssueProviderOwner(provider, excludeID string) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for id, rec := range r.byID {
+		if id == excludeID || rec.Status != StatusActive {
+			continue
+		}
+		for _, declared := range rec.SourceIssueProviders {
+			if strings.EqualFold(strings.TrimSpace(declared), strings.TrimSpace(provider)) {
 				return id, true
 			}
 		}

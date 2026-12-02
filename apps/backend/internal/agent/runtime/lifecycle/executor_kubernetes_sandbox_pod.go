@@ -145,7 +145,10 @@ func kubernetesSandboxReady(sandbox *unstructured.Unstructured) (bool, string) {
 	return false, ""
 }
 
-var errSandboxPodStarting = errors.New("kubernetes lifecycle: Sandbox Pod has not started")
+var (
+	errSandboxPodStarting = errors.New("kubernetes lifecycle: Sandbox Pod has not started")
+	errSandboxPodFailed   = errors.New("kubernetes lifecycle: Sandbox Pod startup failed")
+)
 
 func isPendingSandboxPod(err error, metadata map[string]interface{}) bool {
 	return getMetadataString(metadata, MetadataKeyKubernetesPodUID) == "" &&
@@ -182,7 +185,7 @@ func verifyKubernetesSandboxPod(ctx context.Context, resources kubernetesResourc
 		return nil, nil, "", err
 	}
 	if ready, err := kubernetesPodReady(pod, main); err != nil {
-		return nil, nil, "", fmt.Errorf("kubernetes lifecycle: Sandbox Pod startup failed: %w", err)
+		return nil, nil, "", fmt.Errorf("%w: %w", errSandboxPodFailed, err)
 	} else if !ready {
 		return nil, nil, "", errSandboxPodStarting
 	}
@@ -265,8 +268,18 @@ func sameSandboxContainer(actual, expected corev1.Container) bool {
 	return actual.Name == expected.Name && actual.Image == expected.Image &&
 		reflect.DeepEqual(actual.SecurityContext, expected.SecurityContext) &&
 		reflect.DeepEqual(actual.Command, expected.Command) && reflect.DeepEqual(actual.Args, expected.Args) &&
-		reflect.DeepEqual(actual.Env, expected.Env) && reflect.DeepEqual(actual.VolumeMounts, expected.VolumeMounts) &&
+		slices.EqualFunc(actual.Env, expected.Env, sameSandboxEnvVar) && reflect.DeepEqual(actual.VolumeMounts, expected.VolumeMounts) &&
 		reflect.DeepEqual(actual.VolumeDevices, expected.VolumeDevices)
+}
+
+func sameSandboxEnvVar(actual, expected corev1.EnvVar) bool {
+	field := expected.ValueFrom
+	if field != nil && field.FieldRef != nil && field.FieldRef.APIVersion == "" &&
+		actual.ValueFrom != nil && actual.ValueFrom.FieldRef != nil && actual.ValueFrom.FieldRef.APIVersion == "v1" {
+		expected = *expected.DeepCopy()
+		expected.ValueFrom.FieldRef.APIVersion = "v1"
+	}
+	return reflect.DeepEqual(actual, expected)
 }
 
 type kubernetesSandboxPVCRef struct {

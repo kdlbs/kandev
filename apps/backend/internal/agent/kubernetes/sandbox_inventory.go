@@ -41,7 +41,7 @@ func ReadSandboxRoot(ctx context.Context, client dynamic.Interface, metadata map
 	endpoint := client.Resource(resource).Namespace(ref.Namespace)
 	obj, err := endpoint.Get(ctx, ref.Name, metav1.GetOptions{})
 	if err != nil {
-		return nil, nil, sandboxRootLookupError(err, ref.Name)
+		return nil, nil, SandboxRootLookupError(err, ref.Name)
 	}
 	labels, err := OwnershipLabels(identity)
 	if err != nil {
@@ -54,7 +54,8 @@ func ReadSandboxRoot(ctx context.Context, client dynamic.Interface, metadata map
 	return endpoint, obj, nil
 }
 
-func sandboxRootLookupError(err error, name string) error {
+// SandboxRootLookupError distinguishes an absent object from an unavailable API.
+func SandboxRootLookupError(err error, name string) error {
 	if apierrors.IsNotFound(err) {
 		var status apierrors.APIStatus
 		if !errors.As(err, &status) || status.Status().Details == nil || status.Status().Details.Name != name {

@@ -105,7 +105,7 @@ export type AutomationCredentialChoice = {
   profile_id?: string;
   repository_id?: string;
   key: string;
-  state: "selected" | "approval_needed" | "granted" | "revoked" | "stale";
+  state: "selected" | "approval_needed" | "granted" | "revoked" | "stale" | "shared_available";
   secret_id?: string;
   secret_name?: string;
   revision?: number;

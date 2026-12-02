@@ -236,6 +236,7 @@ func (a *mockAgent) NewSession(ctx context.Context, req acp.NewSessionRequest) (
 	// here, which lets clients populate slash menus before the first prompt.
 	if a.conn != nil {
 		go a.emitAvailableCommandsAfterDelay(sid)
+		go a.emitCopilotManagedPluginsWarningsAfterDelay(sid)
 	}
 
 	return acp.NewSessionResponse{
@@ -545,6 +546,9 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	}()
 
 	if resp, err, handled := a.handleCopilotNativeFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
+	if resp, err, handled := a.handleCopilotManagedPluginsFixture(promptCtx, req.SessionId, prompt); handled {
 		return resp, err
 	}
 	if resp, err, handled := a.handleCopilotInterruptionFixture(promptCtx, req.SessionId, prompt); handled {
