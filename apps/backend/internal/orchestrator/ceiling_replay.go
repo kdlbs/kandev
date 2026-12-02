@@ -692,6 +692,9 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		preserveDirectPrompt:        boolField(payload, "preserve_direct_prompt"),
 		ceilingEntryBinding:         entryBinding,
 	}
+	if requiredState := models.TaskSessionState(stringField(payload, "required_session_state")); requiredState != "" {
+		options.requiredSessionState = &requiredState
+	}
 
 	execution, err := s.startCreatedSession(
 		ctx, task.ID,

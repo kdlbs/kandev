@@ -6246,6 +6246,7 @@ type autoStartStepPromptState struct {
 	sessionID                      string
 	step                           *wfmodels.WorkflowStep
 	stepName                       string
+	cancellationFence              *promptCancellationFence
 	prompt                         string
 	agentPrompt                    string
 	effectiveAgentPrompt           string
@@ -6295,7 +6296,8 @@ func (s *Service) prepareAutoStartStepPrompt(
 	state := &autoStartStepPromptState{
 		ctx: ctx, taskID: taskID, session: session, sessionID: session.ID, step: step, prompt: prompt,
 		planMode: planMode, shouldQueueIfBusy: shouldQueueIfBusy, promptReferenceContext: promptReferenceContext,
-		origin: workflowOriginFromStep(step),
+		cancellationFence: s.captureAutoStartCancellationFence(ctx, taskID, session.ID),
+		origin:            workflowOriginFromStep(step),
 	}
 	state.stepName = state.origin.StepName
 	state.takenMsg, state.prompt, state.attachments, state.references, state.queuedHandoff =
@@ -6490,9 +6492,12 @@ func (s *Service) launchCreatedAutoStartStepPrompt(state *autoStartStepPromptSta
 		state.dispatchInputPresent, queueIdentity, workflowEntry, workflowEntryRequired,
 	)
 	workflowAttempt.workflowEntryRequired = workflowEntryRequired
+	workflowAttempt.cancellationFence = state.cancellationFence
 	state.createdAdmission = workflowAttempt
 	workflowAttempt.configMode, _ = fresh.Metadata["config_mode"].(bool)
-	launchCtx := withWorkflowStartPromptAttempt(state.ctx, workflowAttempt)
+	launchCtx := withWorkflowStartPromptAttempt(
+		withWorkflowRequiredSessionState(state.ctx, models.TaskSessionStateCreated), workflowAttempt,
+	)
 	execution, err := s.startCreatedSessionWithComposedPrompt(
 		launchCtx, state.taskID, state.sessionID, state.session.AgentProfileID,
 		state.recordedPrompt, state.agentPrompt, state.promptReferenceContext,
@@ -6513,6 +6518,10 @@ func (s *Service) launchCreatedAutoStartStepPrompt(state *autoStartStepPromptSta
 	}
 	if err != nil {
 		workflowAttempt.retire()
+		if s.autoStartCancellationFenceChanged(state) {
+			s.requeueAutoStartStepMessage(state)
+			return nil
+		}
 		s.handleCreatedAutoStartLaunchFailure(
 			state.ctx, state.taskID, state.sessionID, state.stepName, state.prompt, err,
 			state.planMode, state.shouldQueueIfBusy, state.userMessageRecorded,
@@ -6566,6 +6575,10 @@ func (s *Service) handleAutoStartPromptAttemptError(
 	if err == nil {
 		return true, nil
 	}
+	if s.autoStartCancellationFenceChanged(state) {
+		s.requeueAutoStartStepMessage(state)
+		return true, nil
+	}
 	if isCreatedAutoStartContinuationSuperseded(state.ctx, err) {
 		s.requeueAutoStartStepMessage(state)
 		return true, nil
@@ -6585,11 +6598,16 @@ func (s *Service) handleAutoStartPromptAttemptError(
 			zap.String("task_id", state.taskID),
 			zap.String("session_id", state.sessionID),
 			zap.String("step_name", state.stepName))
-		return true, s.fallbackFreshLaunchOnMissingExecution(
+		fallbackErr := s.fallbackFreshLaunchOnMissingExecution(
 			state.ctx, state.taskID, state.sessionID, state.recordedPrompt, true,
 			state.dispatchPrompt, state.planMode, state.promptReferenceContext,
 			state.initialCreatePromptPassthrough, state.takenMsg, state.attachments, state.references, false,
 		)
+		if s.autoStartCancellationFenceChanged(state) {
+			s.requeueAutoStartStepMessage(state)
+			return true, nil
+		}
+		return true, fallbackErr
 	}
 	if isAgentAlreadyRunningError(err) && state.shouldQueueIfBusy {
 		return true, s.queueOrRestoreAutoStartPrompt(state)
@@ -6701,16 +6719,17 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 	}
 
 	var launchErr error
+	launchCtx := withWorkflowRequiredSessionState(ctx, models.TaskSessionStateCreated)
 	if promptAlreadyComposed {
 		_, launchErr = s.startCreatedSessionWithComposedPromptAndLifecycleOwnership(
-			ctx, taskID, sessionID, fresh.AgentProfileID,
+			launchCtx, taskID, sessionID, fresh.AgentProfileID,
 			prompt, retryPrompt, promptReferenceContext,
 			true, planMode, true, initialCreatePromptPassthrough, attachments, references,
 			promptReferencesPrepared, lifecycleLockHeld,
 		)
 	} else {
 		_, launchErr = s.startCreatedSessionWithLifecycleOwnership(
-			ctx, taskID, sessionID, fresh.AgentProfileID,
+			launchCtx, taskID, sessionID, fresh.AgentProfileID,
 			prompt, true, planMode, true, attachments, references, promptReferenceContext, lifecycleLockHeld,
 		)
 	}
@@ -7037,6 +7056,9 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	}
 	if configMode != nil {
 		meta[metaKeyWorkflowConfigMode] = *configMode
+	}
+	if entry != nil {
+		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
 	}
 	var queued *messagequeue.QueuedMessage
 	var err error

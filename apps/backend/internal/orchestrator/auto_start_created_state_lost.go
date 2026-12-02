@@ -110,7 +110,7 @@ func (s *Service) prepareCreatedAutoStartContinuation(state *autoStartStepPrompt
 
 func (s *Service) validateCreatedAutoStartContinuation(ctx context.Context, state *autoStartStepPromptState) error {
 	if err := s.validatePromptCancellationFence(state.sessionID, createdAutoStartCancellationFence(state)); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrCeilingLaunchSuperseded, err)
 	}
 	onStep, err := s.taskStillOnAutoStartStepContext(ctx, state)
 	if err != nil {
@@ -228,13 +228,25 @@ func createdAutoStartSessionIdentity(state *autoStartStepPromptState) *messagequ
 }
 
 func createdAutoStartCancellationFence(state *autoStartStepPromptState) *promptCancellationFence {
-	if state.createdAdmission == nil {
+	if state == nil {
 		return nil
+	}
+	if state.cancellationFence != nil {
+		return state.cancellationFence
 	}
 	if admission := workflowAutoStartAdmissionFromContext(state.ctx, state.taskID, state.sessionID); admission != nil {
 		return &admission.cancellationFence
 	}
 	return nil
+}
+
+func (s *Service) autoStartCancellationFenceChanged(state *autoStartStepPromptState) bool {
+	fence := createdAutoStartCancellationFence(state)
+	if fence == nil || state == nil {
+		return false
+	}
+	_, revision := s.CancellationPendingSnapshot(state.sessionID)
+	return revision != fence.revision
 }
 
 func isCreatedAutoStartContinuationSuperseded(ctx context.Context, err error) bool {
@@ -253,10 +265,16 @@ func (s *Service) queueCreatedAutoStartContinuation(state *autoStartStepPromptSt
 	}
 	attempt := state.createdAdmission
 	if attempt == nil || !attempt.workflowEntryCaptured {
-		return s.queueAutoStartPrompt(
+		queued, err := s.persistAutoStartPrompt(
 			state.queueCtx, state.taskID, state.sessionID, state.prompt, state.planMode,
 			state.attachments, state.origin, state.userMessageRecorded, state.references, state.handoffForQueue,
 		)
+		if err != nil {
+			return err
+		}
+		s.drainQueuedMessageForPromptableSession(state.queueCtx, state.sessionID)
+		s.scheduleAutoResumeForWorkflowQueue(state.queueCtx, state.sessionID, queued.ID)
+		return nil
 	}
 	queued, err := s.persistAutoStartPromptAtWorkflowEntry(
 		state.queueCtx, state.taskID, state.sessionID, state.prompt, state.planMode,
@@ -266,6 +284,7 @@ func (s *Service) queueCreatedAutoStartContinuation(state *autoStartStepPromptSt
 	if err != nil {
 		return err
 	}
+	s.drainQueuedMessageForPromptableSession(state.queueCtx, state.sessionID)
 	s.scheduleAutoResumeForWorkflowQueue(state.queueCtx, state.sessionID, queued.ID)
 	return nil
 }

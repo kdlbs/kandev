@@ -3845,7 +3845,7 @@ func TestPersistLaunchState_PrepareOnlyCannotOverwriteCoordinatorCancellation(t 
 	repo.sessions[stale.ID] = &cancelled
 
 	err := executor.persistLaunchState(
-		context.Background(), stale.TaskID, stale.ID, stale, &LaunchAgentResponse{}, false, now,
+		context.Background(), stale.TaskID, stale.ID, stale, &LaunchAgentResponse{}, false, stale.State, now,
 	)
 	if !errors.Is(err, ErrSessionStateSuperseded) {
 		t.Fatalf("persistLaunchState error = %v, want ErrSessionStateSuperseded", err)

@@ -226,6 +226,111 @@ func TestStaleCreatedAutoStart_LostRaceOnSameStepDeliversPromptOnce(t *testing.T
 	}
 }
 
+type advanceBeforeExecutorSessionReadRepository struct {
+	*sqliterepo.Repository
+	advance  func(context.Context)
+	advanced atomic.Bool
+}
+
+func (r *advanceBeforeExecutorSessionReadRepository) GetTaskSession(
+	ctx context.Context,
+	sessionID string,
+) (*models.TaskSession, error) {
+	if r.advance != nil && r.advanced.CompareAndSwap(false, true) {
+		r.advance(ctx)
+	}
+	return r.Repository.GetTaskSession(ctx, sessionID)
+}
+
+// TestStaleCreatedAutoStart_RechecksCreatedAfterOrchestratorRead pins the
+// dispatch requirement across the executor's session reload. A transition
+// after the orchestrator read must continue through the waiting-session path.
+func TestStaleCreatedAutoStart_RechecksCreatedAfterOrchestratorRead(t *testing.T) {
+	ctx := context.Background()
+	f := newStaleCreatedAutoStartFixture(t, nil)
+	var liveAgent atomic.Bool
+	f.agentMgr.isAgentRunningFn = func(context.Context, string) bool { return liveAgent.Load() }
+	f.svc.executor = executor.NewExecutor(f.agentMgr, &advanceBeforeExecutorSessionReadRepository{
+		Repository: f.repo,
+		advance: func(advanceCtx context.Context) {
+			f.setSessionWaiting(t, advanceCtx)
+			liveAgent.Store(true)
+		},
+	}, f.svc.logger, executor.ExecutorConfig{})
+
+	err := f.svc.autoStartStepPrompt(
+		ctx, staleCreatedTaskID, f.stale, f.step, staleCreatedPrompt, false, true, nil,
+	)
+	if err != nil {
+		t.Fatalf("autoStartStepPrompt returned %v, want the waiting-session continuation", err)
+	}
+	if f.launches.Load() != 0 {
+		t.Fatalf("workspace launches = %d, want no new process after the session left CREATED", f.launches.Load())
+	}
+	f.agentMgr.mu.Lock()
+	prompts := append([]string(nil), f.agentMgr.capturedPrompts...)
+	starts := len(f.agentMgr.startAgentProcessCalls)
+	f.agentMgr.mu.Unlock()
+	if starts != 0 {
+		t.Fatalf("agent starts = %d, want no new start after the session left CREATED", starts)
+	}
+	if len(prompts) != 1 || !strings.Contains(prompts[0], staleCreatedPrompt) {
+		session, getErr := f.repo.GetTaskSession(ctx, staleCreatedSessionID)
+		if getErr != nil {
+			t.Fatalf("prompts delivered = %q, want the original step prompt delivered once; reload session: %v", prompts, getErr)
+		}
+		t.Fatalf("prompts delivered = %q, want the original step prompt delivered once; state=%s error=%q launches=%d starts=%d",
+			prompts, session.State, session.ErrorMessage, f.launches.Load(), starts)
+	}
+}
+
+// TestStaleCreatedAutoStart_CancellationFenceSurvivesFreshLaunch carries the
+// workflow-entry admission through fallback reset and acknowledges cancellation
+// before the fresh launch admits its provider prompt.
+func TestStaleCreatedAutoStart_CancellationFenceSurvivesFreshLaunch(t *testing.T) {
+	ctx := context.Background()
+	f := newStaleCreatedAutoStartFixture(t, nil)
+	workflowCtx, err := f.svc.withWorkflowAutoStartAdmission(ctx, staleCreatedTaskID, staleCreatedSessionID)
+	if err != nil {
+		t.Fatalf("capture workflow-entry admission: %v", err)
+	}
+	var cancelErr error
+	f.agentMgr.getExecutionIDForSessionFunc = func(context.Context, string) (string, error) {
+		return "", executor.ErrExecutionNotFound
+	}
+	f.agentMgr.launchAgentFunc = func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		f.launches.Add(1)
+		cancelErr = f.svc.CancelAgent(context.Background(), req.SessionID)
+		return &executor.LaunchAgentResponse{AgentExecutionID: "cancel-fenced-launch"}, nil
+	}
+	f.svc.executor = executor.NewExecutor(f.agentMgr, &advanceBeforeExecutorSessionReadRepository{
+		Repository: f.repo,
+		advance: func(advanceCtx context.Context) {
+			f.setSessionWaiting(t, advanceCtx)
+		},
+	}, f.svc.logger, executor.ExecutorConfig{})
+
+	err = f.svc.autoStartStepPrompt(
+		workflowCtx, staleCreatedTaskID, f.stale, f.step, staleCreatedPrompt, false, true, nil,
+	)
+	if err != nil {
+		t.Fatalf("autoStartStepPrompt returned %v, want acknowledged cancellation to supersede the launch", err)
+	}
+	if cancelErr != nil {
+		t.Fatalf("CancelAgent returned %v, want an acknowledged cancellation", cancelErr)
+	}
+	f.agentMgr.mu.Lock()
+	prompts := append([]string(nil), f.agentMgr.capturedPrompts...)
+	starts := len(f.agentMgr.startAgentProcessCalls)
+	f.agentMgr.mu.Unlock()
+	if starts != 0 || len(prompts) != 0 {
+		t.Fatalf("fresh launch started %d agents and delivered %q after cancellation, want no provider dispatch", starts, prompts)
+	}
+	if got := f.agentMgr.cancelAgentCalls.Load(); got != 1 {
+		t.Fatalf("acknowledged cancellation calls = %d, want 1", got)
+	}
+}
+
 // A replay whose CREATED snapshot is already stale when the launch reloads the
 // session does not launch once the task has left the auto-start step.
 func TestStaleCreatedAutoStart_ReplayAfterSessionWaitingDoesNotLaunch(t *testing.T) {

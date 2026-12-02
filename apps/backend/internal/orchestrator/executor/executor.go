@@ -774,6 +774,9 @@ type LaunchOptions struct {
 	OfficeAgentProfileID string
 	CausingRunID         string
 	ExecutorID           string
+	// RequiredSessionState fences a first agent start to the state observed by
+	// its workflow dispatcher. Nil keeps the caller's existing start policy.
+	RequiredSessionState *models.TaskSessionState
 	TurnID               string
 	// DeliverySubmissionID binds a persisted direct first message to the
 	// initial agentctl prompt.

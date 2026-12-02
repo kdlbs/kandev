@@ -37,6 +37,9 @@ func seam2StartCreatedPayload(
 		"prompt_references_prepared":     options.promptReferencesPrepared,
 		"preserve_direct_prompt":         options.preserveDirectPrompt,
 	}
+	if options.requiredSessionState != nil {
+		payload["required_session_state"] = string(*options.requiredSessionState)
+	}
 	if options.ceilingEntryBinding != nil {
 		payload[models.CeilingLaunchEntryBindingKey] = map[string]interface{}{
 			"workflow_id":            options.ceilingEntryBinding.WorkflowID,
