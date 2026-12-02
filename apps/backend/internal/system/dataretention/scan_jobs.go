@@ -27,7 +27,7 @@ func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *re
 	cutoff := r.Operation.Cutoffs[TargetCleanupSnapshots]
 	for !b.full() {
 		if p.Job == "" {
-			id, err := tasksqlite.NextSucceededCleanupJobID(ctx, q, p.JobAfter, p.UpperJob, cutoff)
+			id, err := tasksqlite.NextSucceededCleanupJobID(ctx, q, p.JobAfter, p.UpperJob, cutoff, r.Operation.StartedAt)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return false, err
 			}
@@ -158,12 +158,4 @@ func (s *Service) cleanupJobEligible(ctx context.Context, q sqlx.QueryerContext,
 func finishCleanupJob(p *progress) {
 	p.JobAfter = p.Job
 	p.Job = ""
-}
-
-func skipChangedCleanupJob(r *record, b *batch) {
-	b.rows++
-	result := r.Operation.result(TargetCleanupSnapshots)
-	result.Rows++
-	result.Skipped[skipChanged]++
-	finishCleanupJob(&r.Progress)
 }
