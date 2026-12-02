@@ -216,6 +216,34 @@ test("a first-read closure during hello cancels activation and config startup", 
   }
 });
 
+test("activation failure disposes behaviors that already started", async () => {
+  const bridge = await startFakeBridge({ failActivate: true });
+  const events = makeEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  let disposed = false;
+  const behavior = {
+    id: "shell-outcomes",
+    version: 1,
+    eventTypes: ["shell.exited"],
+    start() {},
+    configure() {},
+    observationKey() {
+      return "test:key";
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+  try {
+    await assert.rejects(() => startCore(context, [behavior]), /host returned HTTP 503/);
+    assert.equal(bridge.state.activations, 1);
+    assert.equal(bridge.state.configPolls.length, 0);
+    assert.equal(disposed, true);
+  } finally {
+    await bridge.close();
+  }
+});
+
 test("hello reports the selected launch version", async () => {
   const bridge = await startFakeBridge({ claims: [claim()] });
   const events = makeEventSource();

@@ -164,6 +164,7 @@ export default {
     assert.equal(hello.artifactHash, manifest.sha256);
     assert.equal(hello.runtime.version, CLI_VERSION);
     assert.deepEqual(hello.behaviors, [{ id: "shell-outcomes", version: 1 }]);
+    await waitUntil(() => bridge.state.activations === 1, "plugin activation");
     assert.equal(bridge.state.claims.length, 0, "a foreground shell is never claimed");
     await waitUntil(() => bridge.state.claims.length === 1, "ACP launch claim");
     const claim = bridge.state.claims[0];
@@ -465,7 +466,13 @@ function writeStreamChunk(response, model, delta, finish = null) {
 async function startBridge() {
   const credential = "conformance-credential-0001";
   const leaseId = "conformance-lease";
-  const state = { hellos: [], claims: [], events: [], revision: 0 };
+  const state = { hellos: [], activations: 0, claims: [], events: [], revision: 0 };
+  const readyResponse = () => ({
+    protocolVersion: 1,
+    leaseId,
+    ready: true,
+    behaviors: [{ id: "shell-outcomes", version: 1 }],
+  });
   const waiters = new Set();
   const notify = () => {
     for (const waiter of [...waiters]) waiter();
@@ -478,21 +485,12 @@ async function startBridge() {
     const url = new URL(request.url, "http://127.0.0.1");
     if (request.method === "POST" && url.pathname === "/v1/hello") {
       state.hellos.push(await readJSON(request));
-      sendJSON(response, {
-        protocolVersion: 1,
-        leaseId,
-        ready: true,
-        behaviors: [{ id: "shell-outcomes", version: 1 }],
-      });
+      sendJSON(response, readyResponse());
       return;
     }
     if (request.method === "POST" && url.pathname === "/v1/activate") {
-      sendJSON(response, {
-        protocolVersion: 1,
-        leaseId,
-        ready: true,
-        behaviors: [{ id: "shell-outcomes", version: 1 }],
-      });
+      state.activations += 1;
+      sendJSON(response, readyResponse());
       return;
     }
     if (request.method === "GET" && url.pathname === "/v1/config") {

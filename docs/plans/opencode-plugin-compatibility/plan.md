@@ -133,11 +133,12 @@ public docs validation, and the documentation diff check passed.
 
 Implementation verification on 2026-12-02:
 
-- `@kandev/opencode-plugin` tests (25), typecheck, build, artifact check, and
+- `@kandev/opencode-plugin` tests (26), typecheck, build, artifact check, and
   real OpenCode 2.2.0 conformance pass.
 - Targeted Go tests for the shared version predicate, native probe fallback,
   lifecycle, process, host, runtime flags, profiles, and common configuration
-  pass with `-run 'Test.*OpenCodePlugin|TestSupportsRuntimeVersion|TestFallbackOpenCode'`.
+  pass with `-tags fts5` and
+  `-run 'Test.*OpenCodePlugin|TestSupportsRuntimeVersion|TestFallbackOpenCode'`.
 - `TestOpenCodePluginPackagedShellOutcome` passed through the real CLI at 2.2.0
   and 2.4.2. Each case committed one failed workload with exit code 3.
 - Desktop and phone Feature Toggles Playwright checks passed against the real

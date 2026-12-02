@@ -42,6 +42,10 @@ export async function startFakeBridge(options = {}) {
     }
     if (request.method === "POST" && url.pathname === "/v1/activate") {
       state.activations += 1;
+      if (options.failActivate) {
+        sendJSON(response, 503, { error: "activation_failed" });
+        return;
+      }
       sendJSON(response, 200, {
         protocolVersion: PROTOCOL_VERSION,
         leaseId: options.leaseId ?? "lease-test",

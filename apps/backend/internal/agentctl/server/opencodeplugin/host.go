@@ -396,6 +396,12 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	h.mu.Lock()
+	if h.ready {
+		h.mu.Unlock()
+		h.logger.Warn("opencode plugin hello rejected", zap.String("reason", "already_active"))
+		writeError(writer, http.StatusConflict, "already_active")
+		return
+	}
 	h.helloAccepted = true
 	h.negotiated = make(map[string]int, len(negotiated))
 	for _, ref := range negotiated {
@@ -629,6 +635,10 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 	if h.isClosed() {
 		h.fence.Unlock()
 		return "lease_closed", false
+	}
+	if !h.behaviorNegotiated(event.BehaviorID, event.BehaviorVersion) {
+		h.fence.Unlock()
+		return "unknown_behavior", false
 	}
 	if prior, ok := h.receipts[event.EventID]; ok {
 		h.fence.Unlock()

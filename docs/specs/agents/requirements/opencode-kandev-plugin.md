@@ -10,7 +10,7 @@ owners:
 
 ## Overview
 
-Kandev supplies one integration plugin when it launches a supported OpenCode v2
+Kandev supplies one integration plugin when it launches an eligible OpenCode v2
 runtime. Users do not install or start this plugin separately. The first behavior
 reports native shell outcomes that OpenCode does not publish through ACP.
 
@@ -40,13 +40,13 @@ through explicit modules with their own contracts.
 
 **Intent:** Supply the integration with the runtime that owns the conversation.
 
-- **AC-AGENTS-OPENCODE-PLUGIN-001.1:** When the integration is enabled, Kandev shall supply and load it for supported OpenCode v2 task sessions over ACP.
+- **AC-AGENTS-OPENCODE-PLUGIN-001.1:** When the integration is enabled, Kandev shall supply and load it for eligible OpenCode v2 task sessions over ACP.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.2:** When Kandev supplies the integration, users shall not need a separate plugin installation, npm command, or start action.
-- **AC-AGENTS-OPENCODE-PLUGIN-001.3:** When a supported session starts on another executor, that executor shall supply the same reviewed integration artifact and launch contract.
+- **AC-AGENTS-OPENCODE-PLUGIN-001.3:** When an eligible session starts on another executor, that executor shall supply the same reviewed integration artifact and launch contract.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.4:** When Kandev supplies the integration, existing user plugins, configuration precedence, credentials, and MCP configuration shall retain their meanings.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.5:** When a session starts again, Kandev shall supply one integration instance for its new process. Repeated preparation shall not duplicate plugin entries.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.6:** When Kandev adopts a retained process, it shall retain that process's integration ownership. It shall not install another plugin into the live process.
-- **AC-AGENTS-OPENCODE-PLUGIN-001.7:** When v1, unsupported runtimes, probes, utilities, or CLI passthrough start, Kandev shall preserve their current launch without this integration.
+- **AC-AGENTS-OPENCODE-PLUGIN-001.7:** When v1, an ineligible runtime, a probe, a utility, or CLI passthrough starts, Kandev shall preserve its current launch without this integration.
 
 ### REQ-AGENTS-OPENCODE-PLUGIN-002: Explicit behavior modules
 

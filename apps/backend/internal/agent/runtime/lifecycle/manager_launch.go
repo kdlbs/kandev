@@ -873,6 +873,7 @@ func (m *Manager) resolveOpenCodeCommandOptions(
 		!selected.Spec.NativeBinaryOnPath() {
 		return options, nil
 	}
+	options.PreferNativeBinary = true
 	native, found, err := agents.DetectOpenCodeNativeRuntime(ctx)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return agents.CommandOptions{}, fmt.Errorf("detect native OpenCode runtime: %w", errors.Join(ctxErr, err))
@@ -1614,13 +1615,17 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 
 	pluginRuntimeOptions, pluginRuntimeErr := m.resolveManagedRuntimeCommandOptions(ctx, rt.Name(), agentConfig)
+	var openCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
 	if pluginRuntimeErr != nil {
+		m.logger.Warn("opencode plugin runtime resolution failed", zap.Error(pluginRuntimeErr))
 		pluginRuntimeOptions = agents.CommandOptions{}
+	} else {
+		var pluginSkipReason string
+		openCodePluginRuntime, pluginSkipReason = openCodePluginRuntimeFor(
+			agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+		)
+		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
-	openCodePluginRuntime, pluginSkipReason := openCodePluginRuntimeFor(
-		agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
-	)
-	logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {
 		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())

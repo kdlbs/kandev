@@ -42,11 +42,12 @@ func openCodePluginRuntimeFor(
 	}, ""
 }
 
-// openCodePluginRuntimeVersion returns the exact version that will own the
-// process. Native launches require observed binary evidence and never use the
-// command fallback or the managed selection.
+// openCodePluginRuntimeVersion returns the version of the command that will own
+// the process. A native command requires observed binary evidence. Managed
+// commands, including a native selection that runs the managed package on a
+// remote executor, use the selected managed version.
 func openCodePluginRuntimeVersion(options agents.CommandOptions) string {
-	if options.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative {
+	if options.ManagedRuntimeSource == managedruntime.OpenCodeSourceNative && options.PreferNativeBinary {
 		return options.NativeRuntimeVersionEvidence
 	}
 	return options.ManagedRuntimeVersion
@@ -67,6 +68,11 @@ func logOpenCodePluginEligibility(
 		if _, err := commonopencodeplugin.ParseRuntimeVersion(version); err == nil {
 			fields = append(fields, zap.String("version", version))
 		}
+	}
+	if reason == commonopencodeplugin.ReasonRuntimeFamilyIneligible ||
+		reason == commonopencodeplugin.ReasonRuntimeSourceIneligible {
+		log.Info("opencode integration plugin unavailable", fields...)
+		return
 	}
 	log.Warn("opencode integration plugin unavailable", fields...)
 }

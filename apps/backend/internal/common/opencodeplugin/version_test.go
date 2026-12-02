@@ -11,7 +11,7 @@ func TestSupportsRuntimeVersion(t *testing.T) {
 		{version: "2.2.1", want: true},
 		{version: "2.4.2", want: true},
 		{version: "2.10.0", want: true},
-		{version: "3.0.0", want: true},
+		{version: "3.0.0", want: false},
 		{version: "2.2.0+build.7", want: true},
 		{version: "2.1.9", want: false},
 		{version: "1.19.6", want: false},

@@ -70,7 +70,7 @@ func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime,
 	}
 	runtime := m.cfg.OpenCodePluginRuntime
 	if runtime == nil {
-		return nil, commonopencodeplugin.ReasonRuntimeEvidenceMissing
+		return nil, ""
 	}
 	if runtime.Family != "v2" {
 		return nil, commonopencodeplugin.ReasonRuntimeFamilyIneligible
@@ -209,8 +209,16 @@ func (m *Manager) logOpenCodePluginUnavailable(reason string) {
 // logOpenCodePluginIneligible reports why an enabled launch skipped plugin
 // preparation. It exposes a version only after stable parsing.
 func (m *Manager) logOpenCodePluginIneligible(reason string) {
-	m.logger.Warn("opencode integration plugin unavailable",
-		openCodePluginIneligibleFields(reason, m.cfg.OpenCodePluginRuntime)...)
+	fields := openCodePluginIneligibleFields(reason, m.cfg.OpenCodePluginRuntime)
+	switch reason {
+	case openCodePluginSkipBackgroundWork,
+		openCodePluginSkipLaunchContext,
+		commonopencodeplugin.ReasonRuntimeFamilyIneligible,
+		commonopencodeplugin.ReasonRuntimeSourceIneligible:
+		m.logger.Info("opencode integration plugin unavailable", fields...)
+	default:
+		m.logger.Warn("opencode integration plugin unavailable", fields...)
+	}
 }
 
 func openCodePluginIneligibleFields(

@@ -218,6 +218,10 @@ func TestOpenCodePluginLease(t *testing.T) {
 		t.Fatal("host became ready before activation")
 	}
 	activateHost(t, host, bootstrap)
+	status, response := doJSON(t, host, bootstrap, http.MethodPost, "/v1/hello", helloBody(bootstrap), "")
+	if status != http.StatusConflict {
+		t.Fatalf("hello after activation status = %d, want 409 (%#v)", status, response)
+	}
 	if got := host.BootstrapPath(); !strings.HasSuffix(got, "bootstrap.json") {
 		t.Fatalf("bootstrap path = %q", got)
 	}
@@ -255,7 +259,9 @@ func TestOpenCodePluginBehaviorVersionMismatchActivatesNothing(t *testing.T) {
 	activateHost(t, host, bootstrap)
 
 	claim := testClaim()
-	setShellClaims(host, []Claim{claim})
+	if !setShellClaims(host, []Claim{claim}) {
+		t.Fatal("shell claim was not stored")
+	}
 	status, config := doJSON(t, host, bootstrap, http.MethodGet, "/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil, "")
 	if status != http.StatusOK {
 		t.Fatalf("config status = %d", status)

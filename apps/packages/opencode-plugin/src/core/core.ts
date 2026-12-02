@@ -93,6 +93,7 @@ export async function startCore(
   subscription.failed.catch(() => {
     if (!controller.signal.aborted) controller.abort();
   });
+  const startedBehaviors: Behavior[] = [];
   let negotiated: Behavior[] = [];
   try {
     await subscription.started;
@@ -103,10 +104,17 @@ export async function startCore(
       ),
       subscription.failed,
     );
-    if (!hello.ready) throw new Error("host_not_ready");
+    if (!hello.ready) {
+      log("host_not_ready");
+      throw new Error("host_not_ready");
+    }
     negotiated = negotiate(behaviors, hello, log);
-    if (negotiated.length === 0) throw new Error("no_negotiated_behaviors");
+    if (negotiated.length === 0) {
+      log("no_negotiated_behaviors");
+      throw new Error("no_negotiated_behaviors");
+    }
     for (const behavior of negotiated) {
+      startedBehaviors.push(behavior);
       await withSubscription(
         Promise.resolve(
           behavior.start({
@@ -126,6 +134,7 @@ export async function startCore(
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => undefined);
+    for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
     throw error;
   }
@@ -135,7 +144,7 @@ export async function startCore(
   return async () => {
     controller.abort();
     await Promise.allSettled([subscription.finished, configLoop]);
-    for (const behavior of negotiated) behavior.dispose?.();
+    for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
   };
 }
@@ -244,8 +253,10 @@ async function awaitSubscriptionStart(
     (result): SubscriptionStart => (result.done ? { kind: "closed" } : { kind: "event", result }),
     (error): SubscriptionStart => ({ kind: "failed", error }),
   );
-  // A pending first read means the native subscription is installed. Give
-  // immediate rejections and closures one turn to settle first.
+  // OpenCode's in-process subscription has no connection event. Calling next()
+  // attaches the native listener synchronously; a read still pending after one
+  // event-loop turn is the available installation signal. The turn exists only
+  // to let an immediate rejection or closure settle before readiness.
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve({ kind: "pending" }), 0);
     first.then((start) => {

@@ -571,6 +571,7 @@ async function startCore(context, behaviors) {
   subscription.failed.catch(() => {
     if (!controller.signal.aborted) controller.abort();
   });
+  const startedBehaviors = [];
   let negotiated = [];
   try {
     await subscription.started;
@@ -581,10 +582,17 @@ async function startCore(context, behaviors) {
       ),
       subscription.failed
     );
-    if (!hello.ready) throw new Error("host_not_ready");
+    if (!hello.ready) {
+      log("host_not_ready");
+      throw new Error("host_not_ready");
+    }
     negotiated = negotiate(behaviors, hello, log);
-    if (negotiated.length === 0) throw new Error("no_negotiated_behaviors");
+    if (negotiated.length === 0) {
+      log("no_negotiated_behaviors");
+      throw new Error("no_negotiated_behaviors");
+    }
     for (const behavior of negotiated) {
+      startedBehaviors.push(behavior);
       await withSubscription(
         Promise.resolve(
           behavior.start({
@@ -603,6 +611,7 @@ async function startCore(context, behaviors) {
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => void 0);
+    for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
     throw error;
   }
@@ -610,7 +619,7 @@ async function startCore(context, behaviors) {
   return async () => {
     controller.abort();
     await Promise.allSettled([subscription.finished, configLoop]);
-    for (const behavior of negotiated) behavior.dispose?.();
+    for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
   };
 }

@@ -57,6 +57,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 			name:  "native uses the detected version",
 			agent: openCode, enabled: true,
 			options: agents.CommandOptions{
+				PreferNativeBinary:           true,
 				ManagedRuntimeFamily:         managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:         managedruntime.OpenCodeSourceNative,
 				ManagedRuntimeVersion:        "2.1.0",
@@ -66,9 +67,20 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 			want: true, wantSource: "native", wantVersion: "2.4.2",
 		},
 		{
+			name:  "native selection uses the managed command remotely",
+			agent: openCode, enabled: true,
+			options: agents.CommandOptions{
+				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
+				ManagedRuntimeSource:  managedruntime.OpenCodeSourceNative,
+				ManagedRuntimeVersion: "2.4.2",
+			},
+			want: true, wantSource: "native", wantVersion: "2.4.2",
+		},
+		{
 			name:  "native command fallback is not observed evidence",
 			agent: openCode, enabled: true,
 			options: agents.CommandOptions{
+				PreferNativeBinary:    true,
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceNative,
 				ManagedRuntimeVersion: "2.4.2",
@@ -80,6 +92,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 			name:  "native missing detected version does not use the managed pin",
 			agent: openCode, enabled: true,
 			options: agents.CommandOptions{
+				PreferNativeBinary:    true,
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceNative,
 				ManagedRuntimeVersion: "2.4.2",

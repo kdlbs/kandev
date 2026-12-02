@@ -37,7 +37,7 @@ func ParseRuntimeVersion(value string) (*semver.Version, error) {
 // minimum. Runtime selection still owns family and source eligibility.
 func SupportsRuntimeVersion(value string) bool {
 	parsed, err := ParseRuntimeVersion(value)
-	if err != nil {
+	if err != nil || parsed.Major() != 2 {
 		return false
 	}
 	return !parsed.LessThan(minimumRuntimeVersion)

@@ -89,8 +89,8 @@ Run the packaged agentctl test again whenever the managed OpenCode default chang
 (cd apps && pnpm --filter @kandev/opencode-plugin test)
 (cd apps && pnpm --filter @kandev/opencode-plugin run build)
 (cd apps && pnpm --filter @kandev/opencode-plugin run check:artifact)
-(cd apps/backend && go test -trimpath ./internal/common/opencodeplugin ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/agentctl/server/opencodeplugin ./internal/profiles ./internal/common/config -run 'Test.*OpenCodePlugin|TestSupportsRuntimeVersion|TestFallbackOpenCode' -count=1)
-(cd apps/backend && go test -trimpath ./internal/runtimeflags -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/common/opencodeplugin ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/agentctl/server/opencodeplugin ./internal/profiles ./internal/common/config -run 'Test.*OpenCodePlugin|TestSupportsRuntimeVersion|TestFallbackOpenCode' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/runtimeflags -count=1)
 (cd apps/backend && KANDEV_OPENCODE_REAL_E2E=1 go test -trimpath -tags=e2e ./internal/agentctl/server/adapter/e2e -run '^TestOpenCodePluginPackagedShellOutcome$' -count=1 -v)
 (cd apps/web && pnpm e2e:run --host --project chromium tests/settings/feature-toggles-restart.spec.ts --grep 'describes OpenCode plugin compatibility')
 (cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/settings/mobile-feature-toggles-restart.spec.ts --grep 'describes OpenCode plugin compatibility')
@@ -144,9 +144,10 @@ Completed on 2026-12-02.
 - Added `MinimumRuntimeVersion` and one strict stable SemVer predicate in
   `internal/common/opencodeplugin`. Eligibility accepts versions at or above
   2.2.0. Prereleases, invalid values, and missing evidence are rejected.
-- Both launch checks use the predicate. Native launches use only observed binary
+- Both launch checks use the predicate. Native commands use only observed binary
   version evidence. A tolerated probe fallback can still build the native ACP
-  command, but it never enables the plugin.
+  command, but it never enables the plugin. A native selection that runs the
+  managed package on a remote executor uses the selected managed version.
 - Lifecycle and agentctl log fixed skip reasons. A version is included only
   after it parses as stable SemVer. Non-OpenCode launches do not emit OpenCode
   plugin warnings. The settings risk note no longer asks operators to restrict
@@ -154,11 +155,12 @@ Completed on 2026-12-02.
 - Plugin startup now requires the first native subscription read to remain
   pending or deliver an event. Immediate setup errors, failed reads, and early
   closure reject startup before `hello`. A deferred read failure or closure
-  during a held `hello` cancels activation and configuration startup.
+  during a held `hello` cancels activation and configuration startup. Failure
+  after a behavior starts disposes that behavior.
 - The host becomes ready only after a later `activate` operation. It retains the
   lease's negotiated behavior set, omits unnegotiated behaviors from
-  configuration, and rejects their observations. Empty negotiation is
-  unavailable.
+  configuration, and rejects their observations atomically with the durable
+  commit. Empty or repeated post-activation negotiation is unavailable.
 - Added floor, later-release, invalid-evidence, probe-fallback, version-mismatch,
   behavior mismatch, empty-negotiation, activation, and startup-failure tests.
 - Extended `TestOpenCodePluginPackagedShellOutcome` to install the minimum and
@@ -170,4 +172,5 @@ Completed on 2026-12-02.
   `-run 'Test.*OpenCodePlugin|TestSupportsRuntimeVersion|TestFallbackOpenCode'`
   so the shared predicate and probe-fallback checks ran with the plugin suites.
 - Updated the three public help pages and the desktop and phone Feature Toggles
-  specs for the version range and startup fallback.
+  specs for the stable version range and startup fallback. The work-order
+  backend commands use `-tags fts5`.
