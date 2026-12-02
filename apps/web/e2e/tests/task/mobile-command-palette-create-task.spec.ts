@@ -34,6 +34,9 @@ test("opens independent task creation from the phone palette", async ({
   await expect(palette).toBeHidden();
   const form = testPage.getByTestId("create-task-dialog");
   await expect(form).toBeVisible();
+  await expect
+    .poll(() => form.evaluate((node) => node.contains(document.activeElement)))
+    .toBe(true);
   await assertNoDocumentHorizontalOverflow(testPage);
   await form.getByRole("button", { name: "Cancel", exact: true }).tap();
   await expect(form).toBeHidden();

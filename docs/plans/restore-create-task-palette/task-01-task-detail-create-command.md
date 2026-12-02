@@ -44,7 +44,8 @@ shortcut dispatch, and task creation semantics keep their existing paths.
    creation request.
 3. On phone, open **Search tasks** from the navigation menu, select **Commands**,
    and tap the creation row. The row meets the 44px touch minimum. The palette
-   closes and the existing phone creation form opens without horizontal overflow.
+   closes and the existing phone creation form opens with focus and without
+   horizontal overflow.
 
 ## ASCII UI preview
 
@@ -113,7 +114,7 @@ None.
 Both cases reproduced the missing row before the fix. Chromium and mobile
 Chromium each passed with the rebuilt app. The desktop case confirmed focus
 transfer, a single dialog, and cancellation without task creation. The phone
-case confirmed tap activation, touch sizing, and viewport fit.
+case confirmed tap activation, focus transfer, touch sizing, and viewport fit.
 
 The local run used the same Playwright projects and test fixtures with a
 temporary config that omitted the global artifact preflight. The unrelated
