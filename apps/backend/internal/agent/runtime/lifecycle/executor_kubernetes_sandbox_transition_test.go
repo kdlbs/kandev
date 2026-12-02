@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"testing"
+	"time"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/stretchr/testify/require"
@@ -77,6 +78,13 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	require.NoError(t, f.runtime.StopInstance(t.Context(), first, true))
 	require.Equal(t, "Running", mode())
 	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))
+	require.Equal(t, "Suspended", mode())
+	passive := taskPodRequest(2)
+	passive.WorkspaceReuseRequired = false
+	attachCtx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	_, err := f.runtime.CreateInstance(withPassiveTerminalAttach(attachCtx), passive)
+	require.ErrorIs(t, err, ErrSandboxTerminalPaused)
 	require.Equal(t, "Suspended", mode())
 	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))
 	retired := *first

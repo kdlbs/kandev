@@ -145,10 +145,14 @@ func (h *TerminalHandler) handleAgentTerminalRoute(c *gin.Context, sessionID str
 }
 
 func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environmentID, terminalID string) {
-	execution, err := h.lifecycleMgr.GetOrEnsureExecutionForEnvironment(c.Request.Context(), environmentID)
+	execution, err := h.lifecycleMgr.AttachTerminalWorkspace(c.Request.Context(), environmentID)
 	if err != nil {
 		if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
 			h.closeMissingEnvironmentTerminal(c)
+			return
+		}
+		if errors.Is(err, lifecycle.ErrSandboxTerminalPaused) {
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
 		h.logger.Warn("environment terminal execution not ready",

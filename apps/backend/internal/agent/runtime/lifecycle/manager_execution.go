@@ -261,6 +261,10 @@ func (m *Manager) doCoalescedExecution(
 ) (interface{}, error) {
 	for {
 		value, err := m.submitExecutionOperation(ctx, key, operation)
+		// An explicit launch may have joined a passive terminal attempt.
+		if errors.Is(err, ErrSandboxTerminalPaused) && !isPassiveTerminalAttach(ctx) && ctx.Err() == nil {
+			value, err = m.submitExecutionOperation(ctx, key, operation)
+		}
 		if _, serialized := value.(*serializedExecutionResult); !serialized || err != nil {
 			return value, err
 		}

@@ -169,6 +169,73 @@ async function readyPoolWorker(cluster: KubernetesCluster) {
   };
 }
 
+async function stopWithTerminalReconnect(
+  api: ApiClient,
+  backendURL: string,
+  taskID: string,
+  sessionID: string,
+) {
+  const env = await api.getTaskEnvironment(taskID);
+  expect(env?.id).toBeTruthy();
+  const scope = { task_id: taskID, task_environment_id: env!.id };
+  const { terminal_id: terminalID } = await api.wsRequest<{ terminal_id: string }>(
+    "user_shell.create",
+    scope,
+  );
+  const url = new URL(`/terminal/environment/${encodeURIComponent(env!.id)}`, backendURL);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("terminalId", terminalID);
+  const terminal = new WebSocket(url);
+  try {
+    expect(await terminalOpenResult(terminal)).toBe("open");
+    await api.stopSession({ session_id: sessionID });
+    const retry = new WebSocket(url);
+    try {
+      expect(await terminalOpenResult(retry)).toBe("rejected");
+    } finally {
+      retry.close();
+    }
+  } finally {
+    terminal.close();
+    await api.wsRequest("user_shell.destroy", { ...scope, terminal_id: terminalID });
+  }
+}
+
+async function openTerminalExplicitly(api: ApiClient, taskID: string) {
+  const env = await api.getTaskEnvironment(taskID);
+  expect(env?.id).toBeTruthy();
+  const scope = { task_id: taskID, task_environment_id: env!.id };
+  const shell = await api.wsRequest<{ terminal_id: string }>(
+    "user_shell.create",
+    { ...scope, activate_workspace: true },
+    120_000,
+  );
+  expect(shell.terminal_id).toBeTruthy();
+  await api.wsRequest("user_shell.destroy", { ...scope, terminal_id: shell.terminal_id });
+}
+
+function terminalOpenResult(socket: WebSocket): Promise<"open" | "rejected"> {
+  return new Promise<"open" | "rejected">((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Terminal attach timed out")), 30_000);
+    socket.addEventListener(
+      "open",
+      () => {
+        clearTimeout(timeout);
+        resolve("open");
+      },
+      { once: true },
+    );
+    socket.addEventListener(
+      "error",
+      () => {
+        clearTimeout(timeout);
+        resolve("rejected");
+      },
+      { once: true },
+    );
+  });
+}
+
 async function checkSessionTools(api: ApiClient, taskID: string, sessionID: string) {
   const env = await api.getTaskEnvironment(taskID);
   expect(env?.id).toBeTruthy();
@@ -375,7 +442,11 @@ test("Sandbox profiles restore the workspace after suspension and release owned 
       expect((await row())?.sandbox_state).toBe("running");
       expect(getPod().metadata.uid).toBe(first.metadata.uid);
     }
-    await apiClient.stopSession({ session_id: sessionID, force: true });
+    if (index === 0) {
+      await stopWithTerminalReconnect(apiClient, backend.baseUrl, task.id, sessionID);
+    } else {
+      await apiClient.stopSession({ session_id: sessionID, force: true });
+    }
     await expect.poll(row, { timeout: 90000 }).toMatchObject({ sandbox_state: "paused" });
     await waitForKubernetesResourceAbsent(cluster, "pod", podName);
     expect(pvcUID()).toBe(initialUID);
@@ -385,6 +456,12 @@ test("Sandbox profiles restore the workspace after suspension and release owned 
       {},
     );
     expect(reset.ok).toBe(true);
+    if (index === 0) {
+      await openTerminalExplicitly(apiClient, task.id);
+      await expect.poll(row, { timeout: 90000 }).toMatchObject({ sandbox_state: "running" });
+      expect(getPod().metadata.uid).not.toBe(first.metadata.uid);
+      expect(pvcUID()).toBe(initialUID);
+    }
     await apiClient.launchSession(
       { task_id: task.id, intent: "resume", session_id: sessionID },
       120000,

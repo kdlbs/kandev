@@ -157,7 +157,7 @@ func verifyKubernetesSandboxPod(ctx context.Context, resources kubernetesResourc
 		return nil, nil, "", errors.New("kubernetes lifecycle: Sandbox is being deleted")
 	}
 	mode, _, _ := unstructured.NestedString(sandbox.Object, "spec", "operatingMode")
-	if mode != "Running" && mode != "" {
+	if mode != sandboxModeRunning && mode != "" {
 		return nil, nil, "", errors.New("kubernetes lifecycle: Sandbox is not running")
 	}
 	if _, exists, _ := unstructured.NestedFieldNoCopy(sandbox.Object, "spec", "shutdownTime"); exists {

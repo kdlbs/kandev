@@ -3,6 +3,8 @@ import type { BackendContext } from "../../fixtures/backend";
 import { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 
+const sandboxTaskTitle = "Review the inline Sandbox workspace after stopping the final session";
+
 const POD_TEMPLATE = `apiVersion: v1
 kind: PodTemplate
 template:
@@ -76,6 +78,7 @@ export async function verifySandboxProfile(
         json: ["paused", "missing"].map((state) => ({
           session_id: `session-${state}`,
           task_id: `task-${state}`,
+          task_title: state === "paused" ? sandboxTaskTitle : "Missing Sandbox task",
           workload_type: "sandbox",
           sandbox_state: state,
           session_state: "CANCELLED",
@@ -95,6 +98,9 @@ export async function verifySandboxProfile(
       mobile ? "kubernetes-mobile-session-list" : "kubernetes-sessions-table",
     );
     await expect(sessionList.getByText("Session state: Cancelled", { exact: true })).toHaveCount(2);
+    const taskLink = sessionList.getByRole("link", { name: new RegExp(sandboxTaskTitle) });
+    await expect(taskLink).toHaveText(new RegExp(sandboxTaskTitle));
+    await expect(taskLink).toHaveAttribute("href", "/t/task-paused");
     if (mobile) await assertNoDocumentHorizontalOverflow(page);
   } finally {
     await page.close();

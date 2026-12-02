@@ -222,7 +222,7 @@ func (l *kubernetesFreshLaunch) recoverSandboxBootstrap(ctx context.Context, met
 	if err := l.waitForSandboxBootstrapStop(ctx, metadata); err != nil {
 		return err
 	}
-	if err := setSandboxMode(ctx, l.runtime, metadata, l.identity, "Running"); err != nil {
+	if err := setSandboxMode(ctx, l.runtime, metadata, l.identity, sandboxModeRunning); err != nil {
 		return err
 	}
 	delete(metadata, MetadataKeyKubernetesPodUID)

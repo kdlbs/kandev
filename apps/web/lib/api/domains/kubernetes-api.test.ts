@@ -135,6 +135,7 @@ describe("Kubernetes session API", () => {
         {
           session_id: "session-1",
           task_id: "task-1",
+          task_title: "Review retained Sandbox",
           session_state: "CANCELLED",
           retention_state: "retained",
           workload_type: "sandbox",
@@ -146,6 +147,7 @@ describe("Kubernetes session API", () => {
       {
         session_id: "session-1",
         task_id: "task-1",
+        task_title: "Review retained Sandbox",
         restarts: 0,
         session_state: "CANCELLED",
         retention_state: "retained",

@@ -21,6 +21,7 @@ type SessionRow struct {
 	SandboxState          string                 `json:"sandbox_state,omitempty"`
 	SessionID             string                 `json:"session_id"`
 	TaskID                string                 `json:"task_id"`
+	TaskTitle             string                 `json:"task_title,omitempty"`
 	PodName               string                 `json:"pod_name,omitempty"`
 	PodPhase              string                 `json:"pod_phase,omitempty"`
 	ContainerState        string                 `json:"container_state,omitempty"`
@@ -116,7 +117,32 @@ func (h *Handler) listSessions(
 			rows = append(rows, row)
 		}
 	}
-	return h.appendRetainedTaskPods(ctx, cache, executorID, filter, rows)
+	rows, err = h.appendRetainedTaskPods(ctx, cache, executorID, filter, rows)
+	if err != nil {
+		return nil, err
+	}
+	return rows, h.populateSessionTaskTitles(ctx, rows)
+}
+
+// Rows have already passed task authorization, including retained environments.
+func (h *Handler) populateSessionTaskTitles(ctx context.Context, rows []SessionRow) error {
+	titles := make(map[string]string)
+	for i := range rows {
+		id := rows[i].TaskID
+		title, ok := titles[id]
+		if !ok {
+			task, err := h.repo.GetTask(ctx, id)
+			if err != nil && !errors.Is(err, repoerrors.ErrTaskNotFound) {
+				return err
+			}
+			if task != nil {
+				title = task.Title
+			}
+			titles[id] = title
+		}
+		rows[i].TaskTitle = title
+	}
+	return nil
 }
 
 func (f SessionFilter) matches(run *models.ExecutorRunning) bool {

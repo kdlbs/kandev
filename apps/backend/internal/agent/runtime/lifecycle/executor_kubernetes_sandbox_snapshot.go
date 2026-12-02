@@ -88,7 +88,7 @@ func (l *kubernetesFreshLaunch) buildSandboxBlueprint(source *kubeexecutor.Resol
 		return nil, nil, err
 	}
 	delete(embedded["metadata"].(map[string]interface{}), "creationTimestamp")
-	spec := map[string]interface{}{"operatingMode": "Running", "podTemplate": embedded}
+	spec := map[string]interface{}{"operatingMode": sandboxModeRunning, "podTemplate": embedded}
 	if source.FailedPodPolicy != "" {
 		spec["failedPodPolicy"] = source.FailedPodPolicy
 	}

@@ -19,8 +19,10 @@ export function SessionIdentity({ session }: { session: KubernetesSession }) {
   const { t } = useTranslation();
   return (
     <div className="min-w-0 space-y-1.5">
-      <p className="break-all font-mono text-sm">{session.pod_name || "-"}</p>
-      <SessionIdentityValue label={t("executors:task")} value={session.task_id} />
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">
+        {session.task_title?.trim() || session.task_id}
+      </p>
+      {session.pod_name && <p className="break-all font-mono text-xs">{session.pod_name}</p>}
       <SessionIdentityValue label={t("executors:session")} value={session.session_id} />
     </div>
   );

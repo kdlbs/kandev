@@ -15,7 +15,10 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 )
 
-const sandboxModeSuspended = "Suspended"
+const (
+	sandboxModeRunning   = "Running"
+	sandboxModeSuspended = "Suspended"
+)
 
 func readRecordedSandbox(ctx context.Context, runtime *kubernetesRuntimeClient, metadata map[string]any, identity kubeexecutor.ResourceIdentity) (*unstructured.Unstructured, error) {
 	_, root, err := kubeexecutor.ReadSandboxRoot(ctx, runtime.sandboxes, metadata, identity)
@@ -45,8 +48,12 @@ func setSandboxMode(ctx context.Context, runtime *kubernetesRuntimeClient, metad
 	if err != nil {
 		return err
 	}
-	if current == mode || mode == "Running" && current == "" {
+	if current == mode || mode == sandboxModeRunning && current == "" {
 		return nil
+	}
+	// The environment lock orders this check with final Stop.
+	if mode == sandboxModeRunning && isPassiveTerminalAttach(ctx) {
+		return ErrSandboxTerminalPaused
 	}
 	patch, err := sandboxModePatch(sandbox, mode)
 	if err != nil {
@@ -57,7 +64,7 @@ func setSandboxMode(ctx context.Context, runtime *kubernetesRuntimeClient, metad
 }
 
 func (r *KubernetesExecutor) resumeSandboxPod(ctx context.Context, runtime *kubernetesRuntimeClient, req *ExecutorCreateRequest, recorded kubernetesRecordedState, identity kubeexecutor.ResourceIdentity) (*corev1.Pod, error) {
-	if err := setSandboxMode(ctx, runtime, req.Metadata, identity, "Running"); err != nil {
+	if err := setSandboxMode(ctx, runtime, req.Metadata, identity, sandboxModeRunning); err != nil {
 		return nil, err
 	}
 	var pod *corev1.Pod

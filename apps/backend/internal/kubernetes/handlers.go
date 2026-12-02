@@ -55,6 +55,7 @@ const (
 )
 
 type ResourceRepository interface {
+	GetTask(ctx context.Context, id string) (*models.Task, error)
 	ListExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error)
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
 	GetExecutor(ctx context.Context, id string) (*models.Executor, error)

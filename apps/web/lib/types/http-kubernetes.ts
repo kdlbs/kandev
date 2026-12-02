@@ -28,6 +28,7 @@ export type KubernetesTestResult = {
 export type KubernetesSession = {
   session_id: string;
   task_id: string;
+  task_title?: string;
   pod_name?: string;
   pod_phase?: string;
   container_state?: string;
