@@ -38,6 +38,7 @@ Reviewers can inspect a diff in GitHub, but a large pull request still takes tim
 - **AC-UI-PR-WALKTHROUGH-001.16:** Each generation discovers the current free models from the `opencode` provider and tries eligible models when an earlier model is unavailable, rate-limited, or its usage limit is reached.
 - **AC-UI-PR-WALKTHROUGH-001.17:** If no eligible free model exists or every eligible free model fails with a recoverable provider error, generation shall try OpenCode Go Muse Spark 1.3 Contributor, subject to the shared deadline and available credentials.
 - **AC-UI-PR-WALKTHROUGH-001.18:** Generation shall report the model and outcome of each attempt without exposing credentials. The selected models may retain submitted PR context or use it for training.
+- **AC-UI-PR-WALKTHROUGH-001.19:** When a free model times out, generation shall stop that attempt. When the attempt stops and time remains, generation shall try the next eligible free model.
 
 ## Migrated source detail
 
@@ -59,7 +60,8 @@ the dedicated Cloudflare R2 walkthrough bucket. Lifecycle controls retention.
 **Implementation plans:**
 [PR walkthrough description integrity fix](../../../plans/pr-walkthrough-description-integrity-fix/plan.md),
 [PR walkthrough generation completion](../../../plans/pr-walkthrough-generation-completion/plan.md),
-[PR walkthrough model fallback](../../../plans/pr-walkthrough-model-fallback/plan.md)
+[PR walkthrough model fallback](../../../plans/pr-walkthrough-model-fallback/plan.md),
+[PR walkthrough model timeouts](../../../plans/pr-walkthrough-model-timeouts/plan.md)
 
 ## Generation contract
 
@@ -73,11 +75,9 @@ includes the pull request number, title, URL, repository slug, base branch,
 head branch, and diff statistics when they are available. The managed runner
 binds identity and links to trusted event metadata before rendering.
 
-The managed adapter accepts a renderer-completed output pair after independent
-verification. A process that remains live after rendering does not delay this
-completion. Recoverable model availability and quota failures can advance to
-the next candidate. An incomplete zero-exit attempt can retry once within the
-remaining total time limit.
+The managed adapter verifies the output pair as soon as the renderer reports
+completion. A zero exit without completed output can retry once within the
+model and total time limits.
 
 The generation job is advisory. An attempt that does not return a verified
 output pair reports a warning and keeps the pull request check successful.

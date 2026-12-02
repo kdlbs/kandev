@@ -16,7 +16,8 @@ import threading
 import time
 
 
-TOTAL_DEADLINE_SECONDS = 600
+TOTAL_DEADLINE_SECONDS = 1320
+MODEL_DEADLINE_SECONDS = 600
 POLL_INTERVAL_SECONDS = 0.25
 TERM_GRACE_SECONDS = 5
 CLEANUP_TIMEOUT_SECONDS = 10
@@ -80,6 +81,7 @@ PROVIDER_ERROR_MARKERS = ("AI_APICallError", "AI_RetryError", "ProviderModelNotF
 @dataclass(frozen=True)
 class RunConfig:
     deadline_seconds: float = TOTAL_DEADLINE_SECONDS
+    model_deadline_seconds: float = MODEL_DEADLINE_SECONDS
     poll_interval_seconds: float = POLL_INTERVAL_SECONDS
     term_grace_seconds: float = TERM_GRACE_SECONDS
     cleanup_timeout_seconds: float = CLEANUP_TIMEOUT_SECONDS
@@ -670,7 +672,8 @@ def supervise_process(
     *,
     candidate: Candidate,
     cwd: Path,
-    deadline: float,
+    model_deadline: float,
+    total_deadline: float,
     cancel_event: threading.Event,
     config: RunConfig,
     stderr_path: Path,
@@ -683,7 +686,7 @@ def supervise_process(
         if cancel_event.is_set():
             stop_reason = "cancellation"
             break
-        if time.monotonic() >= deadline:
+        if time.monotonic() >= total_deadline:
             stop_reason = "deadline"
             break
 
@@ -711,8 +714,15 @@ def supervise_process(
             stop_reason = failure
             provider_error = failure
             break
+        if time.monotonic() >= model_deadline:
+            stop_reason = "model_timeout"
+            break
         cancel_event.wait(
-            min(config.poll_interval_seconds, max(0, deadline - time.monotonic()))
+            min(
+                config.poll_interval_seconds,
+                max(0, model_deadline - time.monotonic()),
+                max(0, total_deadline - time.monotonic()),
+            )
         )
 
     if cancel_event.is_set() and stop_reason != "render_complete":
@@ -723,6 +733,23 @@ def supervise_process(
     if process.poll() is not None:
         raw_exit_status = process.returncode
     return stop_reason, raw_exit_status, provider_error, not cleanup_ok
+
+
+def rotate_after_model_timeout(candidate: Candidate) -> bool:
+    """Report a model timeout and return whether another free model may start."""
+    if candidate.source != "free":
+        print(
+            f"walkthrough model {candidate.model_id} reached its model time limit; "
+            "the Go fallback is not retried after a timeout",
+            file=sys.stderr,
+        )
+        return False
+    print(
+        f"walkthrough model {candidate.model_id} reached its time limit; "
+        "trying the next model",
+        file=sys.stderr,
+    )
+    return True
 
 
 def run_agent(
@@ -800,7 +827,20 @@ def run_agent(
 
     attempt_number = 0
     incomplete_retries = 0
+    pending_retry = False
+    free_timeout_seen = False
     for candidate in candidates:
+        if candidate.source == "go" and free_timeout_seen:
+            print(
+                "walkthrough free model timeout prevents the Go fallback; "
+                "the Go attempt requires a recognized provider error from every free model",
+                file=sys.stderr,
+            )
+            return 1
+        model_deadline = min(
+            deadline,
+            time.monotonic() + config.model_deadline_seconds,
+        )
         while True:
             if cancel_event.is_set():
                 print("walkthrough generation cancelled before an attempt", file=sys.stderr)
@@ -808,6 +848,15 @@ def run_agent(
             if time.monotonic() >= deadline:
                 print("walkthrough generation deadline reached before an attempt", file=sys.stderr)
                 return 1
+            if time.monotonic() >= model_deadline:
+                pending_retry = False
+                if not rotate_after_model_timeout(candidate):
+                    return 1
+                free_timeout_seen = True
+                break
+            if pending_retry:
+                incomplete_retries += 1
+                pending_retry = False
 
             attempt_number += 1
             attempt_dir = cwd / WORK_DIR / f"attempt-{attempt_number}"
@@ -856,7 +905,8 @@ def run_agent(
                             process,
                             candidate=candidate,
                             cwd=cwd,
-                            deadline=deadline,
+                            model_deadline=model_deadline,
+                            total_deadline=deadline,
                             cancel_event=cancel_event,
                             config=config,
                             stderr_path=stderr_path,
@@ -869,6 +919,7 @@ def run_agent(
                         if stop_reason in {
                             "render_complete",
                             "incomplete_zero_exit",
+                            "model_timeout",
                             "model_quota",
                             "model_rate_limit",
                             "model_unavailable",
@@ -915,6 +966,11 @@ def run_agent(
                     file=sys.stderr,
                 )
                 return 1
+            if stop_reason == "model_timeout":
+                if not rotate_after_model_timeout(candidate):
+                    return 1
+                free_timeout_seen = True
+                break
             if stop_reason in {"model_quota", "model_rate_limit", "model_unavailable"}:
                 print(
                     f"walkthrough model {candidate.model_id} failed with {stop_reason}; "
@@ -937,7 +993,7 @@ def run_agent(
                     file=sys.stderr,
                 )
                 return 1
-            incomplete_retries += 1
+            pending_retry = True
 
     print("walkthrough generation exhausted every eligible model", file=sys.stderr)
     return 1
@@ -1004,8 +1060,9 @@ def write_step_summary(cwd: Path, env: dict[str, str], result: int) -> None:
         stop_reason = outcome.get("stop_reason")
         if stop_reason not in {
             "render_complete", "incomplete_zero_exit", "unexpected_exit",
-            "deadline", "cancellation", "launch_failure", "cleanup_failure",
-            "model_quota", "model_rate_limit", "model_unavailable",
+            "deadline", "model_timeout", "cancellation", "launch_failure",
+            "cleanup_failure", "model_quota", "model_rate_limit",
+            "model_unavailable",
         }:
             stop_reason = "unknown"
         model = outcome.get("model")

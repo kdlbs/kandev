@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for bounded PR walkthrough process supervision."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -469,6 +471,169 @@ raise SystemExit(0)
         self.assertAlmostEqual(elapsed, 0.5)
         self.assertAlmostEqual(self.outcome(1)["elapsed_seconds"], 0.28)
         self.assertAlmostEqual(self.outcome(2)["elapsed_seconds"], 0.22)
+
+    def test_free_model_timeout_tries_next_model(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        source = self.model_source() + f"""
+from pathlib import Path
+import sys, time
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    Path('.pr-walkthrough/draft.json').write_text('{{"title": "incomplete"}}', encoding='utf-8')
+    while True:
+        print('timestamp=2026-10-28T00:00:00.000Z level=INFO message="working" providerID=opencode modelID=deepseek-v4.1-flash-free', file=sys.stderr, flush=True)
+        time.sleep(0.02)
+{self.render_source()}"""
+        command = self.write_agent(source)
+        config = runner.RunConfig(**(
+            self.config.__dict__
+            | {"deadline_seconds": 8.0, "model_deadline_seconds": 2.0}
+        ))
+
+        result = self.run_agent(command, discovery=discovery, config=config)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED, second])
+        self.assertEqual(len(self.attempt_dirs()), 2)
+        first = self.outcome(1)
+        self.assertEqual(first["model"], PREFERRED)
+        self.assertEqual(first["stop_reason"], "model_timeout")
+        self.assertEqual(first["verification_result"], "not_run")
+        self.assertEqual(self.outcome(2)["model"], second)
+        self.assertEqual(self.outcome(2)["verification_result"], "passed")
+
+    def test_model_deadline_bounds_rotation_within_the_shared_deadline(self) -> None:
+        elapsed = 0.0
+
+        def advance_clock(timeout: float) -> bool:
+            nonlocal elapsed
+            elapsed = round(elapsed + timeout, 6)
+            return False
+
+        cancellation = mock.Mock()
+        cancellation.is_set.return_value = False
+        cancellation.wait.side_effect = advance_clock
+        first_process = mock.Mock(returncode=None)
+        first_process.poll.return_value = None
+        second_process = mock.Mock(returncode=None)
+        second_process.poll.return_value = None
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        config = runner.RunConfig(
+            deadline_seconds=1.5,
+            model_deadline_seconds=1.0,
+            poll_interval_seconds=0.01,
+            term_grace_seconds=0.08,
+            cleanup_timeout_seconds=0.25,
+            verifier_timeout_seconds=0.5,
+            discovery_timeout_seconds=0.25,
+            max_incomplete_retries=1,
+        )
+
+        with (
+            mock.patch.object(runner.time, "monotonic", side_effect=lambda: elapsed),
+            mock.patch.object(
+                runner.subprocess, "Popen", side_effect=[first_process, second_process]
+            ) as launch,
+            mock.patch.object(runner, "stop_process_group", return_value=True),
+        ):
+            result = runner.run_agent(
+                ["fake-agent", "--model", runner.MODEL_PLACEHOLDER],
+                cwd=self.worktree,
+                env=self.env,
+                config=config,
+                cancellation=cancellation,
+                discovery=discovery,
+            )
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(launch.call_count, 2)
+        self.assertEqual(self.outcome(1)["stop_reason"], "model_timeout")
+        self.assertEqual(self.outcome(2)["stop_reason"], "deadline")
+        self.assertAlmostEqual(elapsed, 1.5)
+        self.assertAlmostEqual(self.outcome(1)["elapsed_seconds"], 1.0)
+        self.assertAlmostEqual(self.outcome(2)["elapsed_seconds"], 0.5)
+
+    def test_model_deadline_expiry_during_cleanup_rotates_before_relaunch(self) -> None:
+        elapsed = 0.0
+
+        def advance_clock(timeout: float) -> bool:
+            nonlocal elapsed
+            elapsed = round(elapsed + timeout, 6)
+            return False
+
+        cancellation = mock.Mock()
+        cancellation.is_set.return_value = False
+        cancellation.wait.side_effect = advance_clock
+        first_process = mock.Mock(returncode=0)
+        first_process.poll.side_effect = lambda: 0 if elapsed >= 0.9 else None
+        second_process = mock.Mock(returncode=7)
+        second_process.poll.return_value = 7
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        config = runner.RunConfig(
+            deadline_seconds=5.0,
+            model_deadline_seconds=1.0,
+            poll_interval_seconds=0.01,
+            term_grace_seconds=0.08,
+            cleanup_timeout_seconds=0.25,
+            verifier_timeout_seconds=0.5,
+            discovery_timeout_seconds=0.25,
+            max_incomplete_retries=1,
+        )
+
+        def advance_during_cleanup(process, run_config):
+            nonlocal elapsed
+            if process is first_process:
+                elapsed = max(elapsed, 1.2)
+            return True
+
+        with (
+            mock.patch.object(runner.time, "monotonic", side_effect=lambda: elapsed),
+            mock.patch.object(
+                runner.subprocess, "Popen", side_effect=[first_process, second_process]
+            ) as launch,
+            mock.patch.object(
+                runner, "stop_process_group", side_effect=advance_during_cleanup
+            ),
+        ):
+            result = runner.run_agent(
+                ["fake-agent", "--model", runner.MODEL_PLACEHOLDER],
+                cwd=self.worktree,
+                env=self.env,
+                config=config,
+                cancellation=cancellation,
+                discovery=discovery,
+            )
+
+        commands = [call.args[0] for call in launch.call_args_list]
+        self.assertNotEqual(result, 0)
+        self.assertEqual(len(commands), 2)
+        self.assertIn(PREFERRED, commands[0])
+        self.assertNotIn(second, commands[0])
+        self.assertIn(second, commands[1])
+        self.assertNotIn(PREFERRED, commands[1])
+        self.assertEqual(self.outcome(1)["stop_reason"], "incomplete_zero_exit")
+        self.assertEqual(self.outcome(2)["model"], second)
 
     def test_external_cancellation_fails_even_with_output_files_present(self) -> None:
         source = """from pathlib import Path
@@ -971,6 +1136,39 @@ if model == {PREFERRED!r}:
         self.assertEqual(self.outcome()["stop_reason"], "cleanup_failure")
         self.assertEqual(self.outcome()["verification_result"], "cleanup failed")
 
+    def test_cleanup_failure_after_model_timeout_is_terminal(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        source = self.model_source() + """
+import time
+while True: time.sleep(0.01)
+"""
+        command = self.write_agent(source)
+        config = runner.RunConfig(**(
+            self.config.__dict__
+            | {"deadline_seconds": 2.0, "model_deadline_seconds": 0.3}
+        ))
+        real_stop = runner.stop_process_group
+
+        def fail_cleanup(process, run_config):
+            real_stop(process, run_config)
+            return False
+
+        with mock.patch.object(runner, "stop_process_group", side_effect=fail_cleanup):
+            result = self.run_agent(command, discovery=discovery, config=config)
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["stop_reason"], "cleanup_failure")
+        self.assertEqual(self.outcome()["verification_result"], "cleanup failed")
+
     def test_unrecognized_candidate_error_does_not_rotate(self) -> None:
         second = "opencode/next-free"
         discovery = runner.ModelDiscovery(
@@ -1171,6 +1369,61 @@ if model == {PREFERRED!r}:
             1,
         )
         self.assertIn("Go fallback: skipped", summary_path.read_text(encoding="utf-8"))
+
+    def test_free_model_timeout_prevents_the_go_fallback(self) -> None:
+        second = "opencode/next-free"
+        discovery = runner.ModelDiscovery(
+            "succeeded",
+            models=(
+                runner.ModelMetadata(PREFERRED, frozenset({"high"}), True),
+                runner.ModelMetadata(second, frozenset(), True),
+            ),
+        )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        source = self.model_source() + f"""
+from pathlib import Path
+import sys, time
+model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
+if model == {PREFERRED!r}:
+    while True:
+        print('timestamp=2026-10-28T00:00:00.000Z level=INFO message="working" providerID=opencode modelID=deepseek-v4.1-flash-free', file=sys.stderr, flush=True)
+        time.sleep(0.02)
+print('timestamp=2026-10-28T00:00:00.000Z level=ERROR message="stream error" providerID=opencode modelID=next-free small=false agent=build mode=primary error.error="AI_APICallError: Free usage limit reached"', file=sys.stderr, flush=True)
+while True: time.sleep(0.01)
+"""
+        command = self.write_agent(source)
+        config = runner.RunConfig(**(
+            self.config.__dict__
+            | {"deadline_seconds": 5.0, "model_deadline_seconds": 1.0}
+        ))
+        stderr = io.StringIO()
+
+        with contextlib.redirect_stderr(stderr):
+            result = self.run_agent(command, discovery=discovery, env=env, config=config)
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [PREFERRED, second])
+        self.assertEqual(len(self.attempt_dirs()), 2)
+        self.assertEqual(self.outcome(1)["stop_reason"], "model_timeout")
+        self.assertEqual(self.outcome(2)["stop_reason"], "model_quota")
+        self.assertIn("Go fallback", stderr.getvalue())
+
+    def test_go_fallback_model_timeout_is_terminal(self) -> None:
+        discovery = runner.ModelDiscovery("succeeded", models=())
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
+        command = self.write_agent(self.model_source() + "import time\nwhile True: time.sleep(0.01)\n")
+        config = runner.RunConfig(**(
+            self.config.__dict__
+            | {"deadline_seconds": 2.0, "model_deadline_seconds": 0.3}
+        ))
+
+        result = self.run_agent(command, discovery=discovery, env=env, config=config)
+
+        self.assertNotEqual(result, 0)
+        self.assertEqual(self.models_used(), [GO_FALLBACK])
+        self.assertEqual(len(self.attempt_dirs()), 1)
+        self.assertEqual(self.outcome()["stop_reason"], "model_timeout")
+        self.assertEqual(self.outcome()["verification_result"], "not_run")
 
     def test_failed_discovery_does_not_use_the_go_fallback(self) -> None:
         env = {**self.env, "OPENCODE_API_KEY": "test-key"}
@@ -1395,6 +1648,38 @@ if model == {PREFERRED!r}:
         self.assertIn(f"Attempt 1: {PREFERRED}, cleanup_failure", summary)
         self.assertIn("verification cleanup failed", summary)
         self.assertNotIn("verification not run", summary)
+
+    def test_workflow_summary_reports_model_timeout_and_total_deadline(self) -> None:
+        for number, stop_reason, elapsed in (
+            (1, "model_timeout", 600.0),
+            (2, "deadline", 12.5),
+        ):
+            attempt_dir = self.worktree / ".pr-walkthrough" / f"attempt-{number}"
+            attempt_dir.mkdir(parents=True)
+            (attempt_dir / "outcome.json").write_text(
+                json.dumps(
+                    {
+                        "model": PREFERRED,
+                        "elapsed_seconds": elapsed,
+                        "raw_exit_status": None,
+                        "stop_reason": stop_reason,
+                        "verification_result": "not_run",
+                        "provider_error": None,
+                    }
+                ),
+                encoding="utf-8",
+            )
+        summary_path = self.worktree / "step-summary.md"
+
+        runner.write_step_summary(
+            self.worktree,
+            {**self.env, "GITHUB_STEP_SUMMARY": str(summary_path)},
+            1,
+        )
+
+        summary = summary_path.read_text(encoding="utf-8")
+        self.assertIn(f"Attempt 1: {PREFERRED}, model_timeout", summary)
+        self.assertIn(f"Attempt 2: {PREFERRED}, deadline", summary)
 
     def test_workflow_summary_orders_double_digit_attempts_numerically(self) -> None:
         for number, model, stop_reason in (
