@@ -27,17 +27,13 @@ func (m *Manager) ReconcileAttempt(ctx context.Context, orgID, attemptID string)
 	if attempt.State == policy.AttemptStopped || attempt.State == policy.AttemptFailed {
 		return attempt, m.finishRecoveredArtifacts(ctx, attempt, false)
 	}
-	neverDispatched := attempt.State == policy.AttemptPrepared
 	if attempt.State != policy.AttemptRecoveryRequired {
 		attempt, err = m.policies.TransitionAttempt(ctx, orgID, attempt.ID, attempt.Version, policy.AttemptRecoveryRequired, nil)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if !neverDispatched && !recoveredSessionTerminated(attempt.Owner) {
-		return attempt, policy.ErrConflict
-	}
-	if err = releaseRecoveredContainment(ctx, attempt.Snapshot.Launch); err != nil {
+	if err = retireRecoveredContainment(ctx, attempt); err != nil {
 		return attempt, err
 	}
 	if err = m.releaseRecoveredState(attempt); err != nil {
@@ -113,6 +109,27 @@ func (m *Manager) validateRecoveredRoot(launch *contract.Launch) (os.FileInfo, e
 		return nil, policy.ErrConflict
 	}
 	return before, nil
+}
+
+func retireRecoveredContainment(ctx context.Context, attempt *policy.Attempt) error {
+	launch := attempt.Snapshot.Launch
+	if attempt.Owner != nil {
+		if !recoveredSessionTerminated(attempt.Owner) {
+			return policy.ErrConflict
+		}
+		return releaseRecoveredContainment(ctx, launch)
+	}
+	if launch == nil || launch.Containment == nil {
+		return policy.ErrConflict
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Removing the captured empty leaf also revokes open start leases.
+	if err := launch.Containment.Remove(); err != nil {
+		return policy.ErrConflict
+	}
+	return nil
 }
 
 func releaseRecoveredContainment(ctx context.Context, launch *contract.Launch) error {

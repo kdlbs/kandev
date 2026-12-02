@@ -64,3 +64,9 @@ export function parseStrictRfc3339Timestamp(value: string | undefined): bigint |
   const fractionNs = BigInt((match[7] ?? "").padEnd(9, "0"));
   return wholeSeconds * BigInt(1_000_000_000) + fractionNs;
 }
+
+/** Parses an RFC3339 wire timestamp for use with browser clocks and timers. */
+export function parseStrictRfc3339Millis(value: string | undefined): number | null {
+  const timestamp = parseStrictRfc3339Timestamp(value);
+  return timestamp === null ? null : Number(timestamp / BigInt(1_000_000));
+}

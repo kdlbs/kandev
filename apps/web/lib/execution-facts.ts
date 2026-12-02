@@ -1,5 +1,4 @@
 import { isExecutionObservationBound } from "./execution-status";
-import { parseTurnTimestamp } from "./state/slices/session/turn-actions";
 import type { ConnectionStatus } from "./types/connection";
 import type {
   ExecutionFacts,
@@ -8,6 +7,7 @@ import type {
   LaunchCheckReceipt,
 } from "./types/execution";
 import type { TaskSession } from "./types/http";
+import { parseStrictRfc3339Millis } from "./utils/strict-timestamp";
 
 type ExecutionSession = Pick<
   TaskSession,
@@ -66,7 +66,7 @@ function getCurrentAuditFacts(
   now: number,
 ): ExecutionFacts["audit"] {
   const audit = { ...captured };
-  const checked = timestampMillis(observation.checked_at);
+  const checked = parseStrictRfc3339Millis(observation.checked_at);
   if (
     audit.signer === "trusted" &&
     (connection !== "connected" || checked === null || checked > now)
@@ -81,7 +81,7 @@ function validLaunchReceipt(
   now: number,
 ): boolean {
   if (!receipt || !snapshot.sandbox) return false;
-  const checked = timestampMillis(receipt.checked_at);
+  const checked = parseStrictRfc3339Millis(receipt.checked_at);
   return (
     checked !== null &&
     checked <= now &&
@@ -100,24 +100,19 @@ export function executionObservationDeadline(
   const value = session?.execution_observation;
   if (!value) return null;
   const candidates: number[] = [];
-  const checked = timestampMillis(value.checked_at);
+  const checked = parseStrictRfc3339Millis(value.checked_at);
   if (["active", "starting", "configured"].includes(value.status) && checked !== null)
     candidates.push(checked + 30_000);
   if (value.status === "active") {
-    const until = timestampMillis(value.valid_until);
+    const until = parseStrictRfc3339Millis(value.valid_until);
     if (until !== null) candidates.push(until);
   }
   if (value.facts?.process.state === "running") {
-    const until = timestampMillis(value.facts.process.valid_until);
+    const until = parseStrictRfc3339Millis(value.facts.process.valid_until);
     if (until !== null) candidates.push(until);
   }
   const future = candidates.filter((deadline) => deadline > now);
   return future.length ? Math.min(...future) : null;
-}
-
-function timestampMillis(value: string | undefined): number | null {
-  const timestamp = parseTurnTimestamp(value);
-  return timestamp === null ? null : Number(timestamp / BigInt(1_000_000));
 }
 
 function processIsFresh(
@@ -127,9 +122,9 @@ function processIsFresh(
   now: number,
 ): boolean {
   if (connection !== "connected" || observation.status === "stopped") return false;
-  const checked = timestampMillis(process.checked_at);
-  const until = timestampMillis(process.valid_until);
-  const enclosing = timestampMillis(observation.checked_at);
+  const checked = parseStrictRfc3339Millis(process.checked_at);
+  const until = parseStrictRfc3339Millis(process.valid_until);
+  const enclosing = parseStrictRfc3339Millis(observation.checked_at);
   return (
     checked !== null &&
     until !== null &&
