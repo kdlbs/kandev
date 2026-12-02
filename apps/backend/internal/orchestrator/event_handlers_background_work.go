@@ -107,6 +107,9 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 	if title == "" && bw.Kind == streams.BackgroundWorkKindMonitor {
 		title = monitorObservationTitle(payload.Data.Normalized)
 	}
+	if title == "" && bw.Kind == streams.BackgroundWorkKindSubagent {
+		title = subagentObservationTitle(payload.Data.Normalized)
+	}
 	workID := bw.WorkID
 	if workID == "" {
 		workID = payload.Data.ToolCallID
@@ -128,7 +131,24 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 	if bw.Capabilities != nil {
 		obs.Capabilities = *bw.Capabilities
 	}
+	if state.IsTerminal() {
+		finishedAt := time.Now().UTC()
+		obs.FinishedAt = &finishedAt
+	}
 	return obs
+}
+
+func subagentObservationTitle(payload *streams.NormalizedPayload) string {
+	if payload == nil || payload.SubagentTask() == nil {
+		return ""
+	}
+	subagent := payload.SubagentTask()
+	for _, title := range []string{subagent.Description, subagent.Name, subagent.SubagentType} {
+		if title = strings.TrimSpace(title); title != "" {
+			return title
+		}
+	}
+	return ""
 }
 
 func monitorObservationTitle(payload *streams.NormalizedPayload) string {

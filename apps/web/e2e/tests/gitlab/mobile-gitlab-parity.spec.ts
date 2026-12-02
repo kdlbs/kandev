@@ -265,10 +265,14 @@ test.describe("Mobile GitLab parity", () => {
       caption: "Mobile GitLab merge request review with touch-sized task controls",
     });
     await panel.getByRole("button", { name: "Approve", exact: true }).tap();
-    await expect(testPage.getByText("Merge request approved", { exact: true })).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("Merge request approved", { exact: true }),
+    ).toBeVisible();
     await panel.getByRole("button", { name: "Subscribe to GitLab notifications" }).tap();
     await expect(
-      testPage.getByText("Subscribed to GitLab notifications", { exact: true }),
+      testPage
+        .getByTestId("toast-message")
+        .getByText("Subscribed to GitLab notifications", { exact: true }),
     ).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "GitLab mobile review");
 
