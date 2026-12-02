@@ -11,7 +11,7 @@ import (
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
-func captureJobUpper(ctx context.Context, q sqlx.QueryerContext, p *progress) error {
+func captureJobUpper(ctx context.Context, q queryerContextWithRebind, p *progress) error {
 	upper, err := tasksqlite.SucceededCleanupUpperJobID(ctx, q)
 	if err != nil {
 		return err
@@ -22,7 +22,7 @@ func captureJobUpper(ctx context.Context, q sqlx.QueryerContext, p *progress) er
 
 // scanJobBatch reduces succeeded cleanup-job snapshots until the batch is full
 // or no job remains below the captured upper cursor.
-func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (done, complete bool, err error) {
+func (s *Service) scanJobBatch(ctx context.Context, q queryerContextWithRebind, r *record, b *batch) (done, complete bool, err error) {
 	p := &r.Progress
 	cutoff := r.Operation.Cutoffs[TargetCleanupSnapshots]
 	for !b.full() {
@@ -49,7 +49,7 @@ func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *re
 
 // reduceCleanupJob keeps only the archive source evidence of the current job
 // and reports whether the job was deferred to the next batch by the byte budget.
-func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) reduceCleanupJob(ctx context.Context, q queryerContextWithRebind, r *record, b *batch) (bool, error) {
 	jobID := r.Progress.Job
 	result := r.Operation.result(TargetCleanupSnapshots)
 	size, err := tasksqlite.CleanupJobSnapshotBytes(ctx, q, jobID)
@@ -93,7 +93,7 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 
 func (s *Service) reduceCleanupJobSnapshot(
 	ctx context.Context,
-	q sqlx.QueryerContext,
+	q queryerContextWithRebind,
 	r *record,
 	b *batch,
 	jobID, snapshot string,
@@ -139,7 +139,7 @@ func skipChangedCleanupJob(r *record, b *batch) {
 
 // cleanupJobEligible decides whether a job may be reduced and records why it is
 // kept. A budget timeout is a skip, not a failed batch.
-func (s *Service) cleanupJobEligible(ctx context.Context, q sqlx.QueryerContext, r *record, jobID string) (bool, error) {
+func (s *Service) cleanupJobEligible(ctx context.Context, q queryerContextWithRebind, r *record, jobID string) (bool, error) {
 	result := r.Operation.result(TargetCleanupSnapshots)
 	eligible, err := tasksqlite.SucceededCleanupJobEligible(ctx, q, s.driverName(), jobID, r.Operation.Cutoffs[TargetCleanupSnapshots])
 	if errors.Is(err, tasksqlite.ErrCleanupSnapshotEligibilityBudget) {

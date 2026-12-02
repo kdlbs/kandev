@@ -67,7 +67,11 @@ func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *lo
 	})
 	read := router.Group("/api/v1/system")
 	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
-	RegisterRoutes(read, admin, service, log)
+	RegisterRoutes(read, admin, service, func(ctx context.Context, message string, err error) {
+		if log != nil {
+			log.WithContext(ctx).WithError(err).Error(message)
+		}
+	})
 	return router
 }
 

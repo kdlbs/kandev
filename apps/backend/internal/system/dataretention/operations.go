@@ -161,14 +161,14 @@ func validateCancellation(r *record, id string) error {
 	return nil
 }
 
-func (s *Service) startCleanup(ctx context.Context, q sqlx.QueryerContext, r *record) error {
+func (s *Service) startCleanup(ctx context.Context, q queryerContextWithRebind, r *record) error {
 	return s.startOperation(ctx, q, r, kindCleanup, r.Policy, r.Policy.enabledTargets(), s.opts.Now())
 }
 
 // startOperation captures the schema version and every target's upper cursor
 // before any row is touched, so a migration or a concurrent insert mid-pass ends
 // the pass instead of widening or skipping its window.
-func (s *Service) startOperation(ctx context.Context, q sqlx.QueryerContext, r *record, kind string, policy Policy, targets []string, now time.Time) error {
+func (s *Service) startOperation(ctx context.Context, q queryerContextWithRebind, r *record, kind string, policy Policy, targets []string, now time.Time) error {
 	var schemaVersion int
 	if err := scanGet(ctx, q, &schemaVersion, `PRAGMA schema_version`); err != nil {
 		return err

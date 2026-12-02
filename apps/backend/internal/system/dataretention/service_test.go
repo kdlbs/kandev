@@ -240,6 +240,7 @@ func TestRunAndCancelOperationLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, id, status.Operation.ID)
 	require.Equal(t, stateCancelled, status.Operation.State)
+	require.Empty(t, status.Operation.Error)
 	_, err = s.Cancel(ctx, id)
 	require.EqualError(t, err, "conflict")
 }
@@ -254,8 +255,10 @@ func TestCancelDuringRunningAnalysis(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, id, status.Operation.ID)
 	require.Equal(t, stateCancelled, status.Operation.State)
+	require.Empty(t, status.Operation.Error)
 	require.NotNil(t, status.LastAnalysis)
 	require.Equal(t, stateCancelled, status.LastAnalysis.State)
+	require.Empty(t, status.LastAnalysis.Error)
 }
 
 func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {

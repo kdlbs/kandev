@@ -22,6 +22,11 @@ const archivedRetentionBudget = 200 * time.Millisecond
 // archivedRetentionDriver is the only engine archived data retention measures.
 const archivedRetentionDriver = "sqlite3"
 
+type archivedRetentionQueryer interface {
+	sqlx.QueryerContext
+	Rebind(string) string
+}
+
 func archivedRetentionStatement(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, archivedRetentionBudget)
 }
@@ -39,14 +44,14 @@ func requireArchivedRetentionSQLite(driverName string) error {
 // SucceededCleanupJobEligible reports whether a cleanup job may have its
 // snapshot reduced. Only a terminal success with a readable completion time at
 // or before the cutoff qualifies.
-func SucceededCleanupJobEligible(ctx context.Context, q sqlx.QueryerContext, driverName, id string, cutoff time.Time) (bool, error) {
+func SucceededCleanupJobEligible(ctx context.Context, q archivedRetentionQueryer, driverName, id string, cutoff time.Time) (bool, error) {
 	if err := requireArchivedRetentionSQLite(driverName); err != nil {
 		return false, err
 	}
 	var eligible bool
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &eligible, succeededCleanupJobEligibilitySQL, id, models.TaskResourceCleanupStateSucceeded, cutoff.UTC().Format(time.RFC3339Nano))
+	err := sqlx.GetContext(stmt, q, &eligible, q.Rebind(succeededCleanupJobEligibilitySQL), id, models.TaskResourceCleanupStateSucceeded, cutoff.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return false, fmt.Errorf("%w: %w", ErrCleanupSnapshotEligibilityBudget, err)
@@ -72,49 +77,49 @@ var succeededCleanupJobEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM task_resour
 
 // NextSucceededCleanupJobID returns a pre-existing succeeded job completed at
 // or before the cutoff. The creation fence keeps later inserts outside the pass.
-func NextSucceededCleanupJobID(ctx context.Context, q sqlx.QueryerContext, after, upper string, cutoff, startedAt time.Time) (string, error) {
+func NextSucceededCleanupJobID(ctx context.Context, q archivedRetentionQueryer, after, upper string, cutoff, startedAt time.Time) (string, error) {
 	var id string
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &id, `SELECT j.id FROM task_resource_cleanup_jobs j
+	err := sqlx.GetContext(stmt, q, &id, q.Rebind(`SELECT j.id FROM task_resource_cleanup_jobs j
 		 WHERE j.state=? AND j.id>? AND j.id<=? AND j.completed_at IS NOT NULL
 		 AND `+sqliteRetentionTimestampAtOrBeforeCutoff("j.completed_at", "julianday(?)")+`
 		 AND `+sqliteRetentionTimestampBeforeCutoff("j.created_at", "julianday(?)")+`
-		 ORDER BY j.id LIMIT 1`,
+		 ORDER BY j.id LIMIT 1`),
 		models.TaskResourceCleanupStateSucceeded, after, upper, cutoff.UTC().Format(time.RFC3339Nano), startedAt.UTC().Format(time.RFC3339Nano))
 	return id, err
 }
 
 // SucceededCleanupUpperJobID captures the highest succeeded job id for a pass.
-func SucceededCleanupUpperJobID(ctx context.Context, q sqlx.QueryerContext) (string, error) {
+func SucceededCleanupUpperJobID(ctx context.Context, q archivedRetentionQueryer) (string, error) {
 	var id string
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &id, `SELECT COALESCE(MAX(id),'') FROM task_resource_cleanup_jobs WHERE state=?`,
+	err := sqlx.GetContext(stmt, q, &id, q.Rebind(`SELECT COALESCE(MAX(id),'') FROM task_resource_cleanup_jobs WHERE state=?`),
 		models.TaskResourceCleanupStateSucceeded)
 	return id, err
 }
 
 // CleanupJobSnapshotBytes reads only the stored snapshot length, so a caller can
 // apply the oversize and byte-budget bounds before loading the body.
-func CleanupJobSnapshotBytes(ctx context.Context, q sqlx.QueryerContext, id string) (int64, error) {
+func CleanupJobSnapshotBytes(ctx context.Context, q archivedRetentionQueryer, id string) (int64, error) {
 	var size int64
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &size, `SELECT COALESCE(LENGTH(CAST(resource_snapshot AS BLOB)),0)
-	 FROM task_resource_cleanup_jobs WHERE id=?`, id)
+	err := sqlx.GetContext(stmt, q, &size, q.Rebind(`SELECT COALESCE(LENGTH(CAST(resource_snapshot AS BLOB)),0)
+	 FROM task_resource_cleanup_jobs WHERE id=?`), id)
 	return size, err
 }
 
 // CleanupJobSnapshotBody reads the snapshot of a job already sized and admitted
 // by the batch budget. A snapshot whose size changed since it was measured is
 // not loaded and reports sql.ErrNoRows.
-func CleanupJobSnapshotBody(ctx context.Context, q sqlx.QueryerContext, id string, size int64) (string, error) {
+func CleanupJobSnapshotBody(ctx context.Context, q archivedRetentionQueryer, id string, size int64) (string, error) {
 	var snapshot string
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &snapshot, `SELECT resource_snapshot FROM task_resource_cleanup_jobs
-	 WHERE id=? AND COALESCE(LENGTH(CAST(resource_snapshot AS BLOB)),0)=?`, id, size)
+	err := sqlx.GetContext(stmt, q, &snapshot, q.Rebind(`SELECT resource_snapshot FROM task_resource_cleanup_jobs
+	 WHERE id=? AND COALESCE(LENGTH(CAST(resource_snapshot AS BLOB)),0)=?`), id, size)
 	return snapshot, err
 }
 
