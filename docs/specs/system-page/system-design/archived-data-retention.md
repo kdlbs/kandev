@@ -1,0 +1,128 @@
+---
+status: current
+system: system-page
+requirements:
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
+---
+
+# Archived Data Retention System Design
+
+## Purpose and boundaries
+
+`internal/system/dataretention` owns an opt-in policy that reduces data of
+finished work, one target at a time. The [requirements](../requirements/archived-data-retention.md)
+define the outcomes. Task persistence owns the per-target SQL and reducers
+(`internal/task/repository/sqlite/archived_data_retention_scan.go`,
+`internal/task/models/cleanup_snapshot_retention.go`).
+
+The policy does not replace [tool payload retention](tool-payload-retention.md).
+It is a second policy with its own settings row (`archived_data_retention`), and
+it reuses that policy's building blocks instead of copying their contracts:
+
+| Shared piece | Where it lives | How this policy uses it |
+| --- | --- | --- |
+| Pre-mutation backup and receipt verification | `backups.Service.CreateForRetention`, `VerifyRetentionBackupWithSources` | The same closures (`retentionBackupCreator`, `retentionBackupVerifier` in `system.go`) are passed to both services. |
+| Maintenance admission | `maintenance.ForPool` | Every mutating batch takes the same lease, so the two retention passes never write at the same time. |
+| Quiesce | `retentionQuiesce` | Restore and database reset stop both workers. |
+| Progress reporting | `events.SystemJobUpdate` | Operations publish as `archived-data-retention-<kind>` jobs. |
+| Lifecycle vocabulary | states, kinds, backup/skip choice | Same values, so one settings surface can read both. |
+
+The lifecycle code (revision fencing, preparation handoff, interrupt on save,
+retry exhaustion) follows the tool payload worker. It is kept as its own small
+state machine because the record shapes differ; extracting a shared engine is a
+possible follow-up once both policies are stable.
+
+## Policy shape
+
+```json
+{
+  "cleanup_snapshots": { "enabled": false, "age": { "days": 7 } },
+  "revision": 0
+}
+```
+
+Each target is a `TargetPolicy` (`enabled`, `age.days`). `Policy.targets()`
+lists the targets in pass order; adding a target is one entry there plus its
+scanner. There is no global switch: the policy is **armed** when some target is
+enabled and `approved()` holds (preparation `ready`, `approved_revision` equal to
+the saved revision, and a receipt unless the choice was skip). Status reports
+this as `active`.
+
+### Review rule
+
+`validatePolicyUpdate` requires a backup choice when the draft enables any target
+and either the stored policy is not armed, or `widens(stored, draft)` is true (a
+target newly enabled or an enabled target's cutoff moved later). This is the
+tool payload rule applied per target. Because "not armed" always requires a
+choice, a failed or cancelled preparation cannot be re-armed by saving the same
+draft again.
+
+## Operations
+
+| Kind | Targets | Writes |
+| --- | --- | --- |
+| `analysis` | every target, draft windows | none |
+| `backup` | enabled targets | backup only |
+| `cleanup` | enabled targets, saved windows | reduced rows |
+
+`startOperation` captures `PRAGMA schema_version`, each target's cutoff, and each
+target's upper cursor (`SucceededCleanupUpperJobID`). `Operation.Results` holds a
+`TargetResult` per target. A schema change ends the pass as `partial` with
+`database_changed`.
+
+## Batches
+
+`scanBatch` walks `Progress.Phase` through the operation's targets in order. One
+`batch` value carries the shared budget: 100 rows, 8 MiB of admitted bytes, and
+200 ms once a row was handled. A row larger than the remaining byte budget waits
+for the next batch unless it is the first row. Each SQL statement has a 200 ms
+budget; an eligibility timeout is recorded as `eligibility_budget` and makes the
+pass partial.
+
+A cleanup batch runs inside one writer transaction opened by `change()`, which
+first locks the settings row. Rows are re-checked for eligibility inside that
+transaction and written with a compare-and-swap on the stored value.
+
+Before the first mutation of a backup-prepared revision, `prepareFirstBatch`
+runs the batch as a dry run on the reader. If nothing is eligible the cursor
+advances without touching the backup; otherwise the receipt is verified once.
+
+## Cleanup-snapshot target
+
+`NextSucceededCleanupJobID` walks succeeded jobs in id order with the window in
+the cursor, so out-of-window jobs cost nothing. For each job the scanner reads
+the length, applies the oversize and byte bounds, loads the body only at the
+measured size, re-checks `SucceededCleanupJobEligible` (state, completion time,
+and the task's workspace protection rows), and writes `ReduceCleanupSnapshot`'s
+output with `WriteReducedCleanupSnapshot`.
+
+`ReduceCleanupSnapshot` rebuilds the object from the original bytes of the
+evidence fields and appends a deterministic `snapshot_reduced` marker. The marker
+makes a second pass a no-op (`already_removed`).
+
+## Scheduling and recovery
+
+The worker ticks every minute, continues a running pass in 100 ms steps for up to
+30 seconds, and starts a pass when `next_due_at` has passed. Saving a policy
+cancels a running operation of the older revision. A preparation still marked
+running when a tick observes it has lost its worker and is failed as
+`backup_interrupted`. Five consecutive failures of one operation end it as failed,
+or partial when it already reduced rows; maintenance deferrals do not count.
+
+## API
+
+Routes under `/api/v1/system/database/archived-data-retention`:
+
+| Method | Path | Admission |
+| --- | --- | --- |
+| GET | `` | system settings reader |
+| PUT | `` | administrator |
+| POST | `/analyze` | administrator |
+| POST | `/run` | administrator |
+| POST | `/cancel` | administrator |
+
+Bodies are decoded strictly (unknown fields rejected, one JSON value, 1 MiB).
+Errors map to `invalid_age`, `invalid_backup_choice`, `backup_choice_required`
+(400), `conflict`, `busy`, `preparation_required`, `not_found` (409), and
+`unsupported` (501).

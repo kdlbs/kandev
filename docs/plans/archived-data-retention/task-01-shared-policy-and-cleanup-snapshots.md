@@ -1,0 +1,61 @@
+---
+id: "01-shared-policy-and-cleanup-snapshots"
+title: "Shared policy and cleanup-snapshot target"
+status: done
+wave: 1
+depends_on: []
+plan: "plan.md"
+requirements:
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.1
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.2
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.3
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.4
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.5
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.6
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.7
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.8
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.9
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.1
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.2
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.3
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4
+  - AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.5
+system_design:
+  - ../../specs/system-page/system-design/archived-data-retention.md
+---
+
+# Task 01: Shared policy and cleanup-snapshot target
+
+## Summary
+
+Add the archived data retention service with per-target switches and windows,
+the backup-or-skip preparation shared with tool payload retention, and the first
+target: succeeded cleanup-job snapshots reduced to their archive source evidence.
+
+## In scope
+
+- `internal/system/dataretention`: policy, record store, preparation, scheduler,
+  bounded batches, per-target results, and HTTP routes.
+- `internal/task/models/cleanup_snapshot_retention.go`: the snapshot reducer.
+- `internal/task/repository/sqlite/archived_data_retention_scan.go`: cursor,
+  eligibility, measured-size body read, and compare-and-swap write.
+- `internal/system/system.go`: service wiring; the backup closures move to
+  `retentionBackupCreator` and `retentionBackupVerifier`, shared by both
+  retention services; restore and reset quiesce stop both workers.
+
+## Out of scope
+
+The message metadata target, the web settings card, and public documentation.
+
+## Verification
+
+```sh
+(cd apps/backend && go test -p 2 ./internal/system/dataretention/)
+(cd apps/backend && go test -p 2 ./internal/task/models/ -run CleanupSnapshot)
+(cd apps/backend && go test -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')
+(cd apps/backend && go test -p 2 ./internal/system/)
+python scripts/lint-spec-files.py --all
+```

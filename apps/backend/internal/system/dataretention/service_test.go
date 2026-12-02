@@ -1,0 +1,341 @@
+package dataretention
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jmoiron/sqlx"
+	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
+
+	"github.com/kandev/kandev/internal/db"
+)
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
+
+const oldTime = "2000-01-01T00:00:00Z"
+
+func testService(t *testing.T, opts Options) (*Service, *sqlx.DB) {
+	t.Helper()
+	d, err := sqlx.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	d.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, d.Close()) })
+	for _, ddl := range []string{
+		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE task_resource_cleanup_jobs (id TEXT PRIMARY KEY, task_id TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '',
+		 completed_at TEXT, resource_snapshot TEXT, workspace_protection TEXT NOT NULL DEFAULT 'unclassified')`,
+	} {
+		_, err = d.Exec(ddl)
+		require.NoError(t, err)
+	}
+	return New(db.NewPool(d, d), opts), d
+}
+
+func insertJob(t *testing.T, d *sqlx.DB, id, task, state, completed, snapshot, protection string) {
+	t.Helper()
+	_, err := d.Exec(`INSERT INTO task_resource_cleanup_jobs(id,task_id,state,completed_at,resource_snapshot,workspace_protection) VALUES(?,?,?,?,?,?)`,
+		id, task, state, completed, snapshot, protection)
+	require.NoError(t, err)
+}
+
+func snapshotOf(t *testing.T, d *sqlx.DB, id string) string {
+	t.Helper()
+	var snapshot string
+	require.NoError(t, d.Get(&snapshot, `SELECT resource_snapshot FROM task_resource_cleanup_jobs WHERE id=?`, id))
+	return snapshot
+}
+
+func enabledSnapshots(days int, revision int64, choice string) Update {
+	return Update{Policy: Policy{CleanupSnapshots: TargetPolicy{Enabled: true, Age: Age{Days: days}}, Revision: revision}, BackupChoice: choice}
+}
+
+// runTicks drives the worker synchronously until the condition holds.
+func runTicks(t *testing.T, s *Service, done func(Status) bool) Status {
+	t.Helper()
+	ctx := context.Background()
+	for i := 0; i < 50; i++ {
+		status, err := s.Get(ctx)
+		require.NoError(t, err)
+		if done(status) {
+			return status
+		}
+		_, err = s.tick(ctx)
+		require.NoError(t, err)
+	}
+	t.Fatal("worker did not settle")
+	return Status{}
+}
+
+func lastRunEnded(s Status) bool { return s.LastRun != nil && s.LastRun.State != stateRunning }
+
+const evidence = `"archive_source_manifest":[{"manifest":1}],"workspace_id":"ws-1","worktrees":[{"id":"w1"}]`
+
+func TestDefaultPolicyIsDisabled(t *testing.T) {
+	s, _ := testService(t, Options{})
+	status, err := s.Get(context.Background())
+	require.NoError(t, err)
+	require.False(t, status.Policy.CleanupSnapshots.Enabled)
+	require.Equal(t, 7, status.Policy.CleanupSnapshots.Age.Days)
+	require.False(t, status.Active)
+}
+
+func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
+	s, d := testService(t, Options{})
+	operational := strings.Repeat("x", 4096)
+	eligible := `{` + evidence + `,"progress":"` + operational + `"}`
+	protected := `{` + evidence + `,"progress":"kept"}`
+	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, eligible, "cleanup")
+	insertJob(t, d, "job-b", "task-b", "succeeded", oldTime, protected, "retain")
+	insertJob(t, d, "job-c", "task-c", "running", oldTime, protected, "cleanup")
+	insertJob(t, d, "job-d", "task-d", "succeeded", time.Now().UTC().Format(time.RFC3339), protected, "cleanup")
+
+	_, err := s.Save(context.Background(), enabledSnapshots(7, 0, choiceSkip))
+	require.NoError(t, err)
+	status := runTicks(t, s, lastRunEnded)
+	require.True(t, status.Active)
+	require.Equal(t, stateSucceeded, status.LastRun.State)
+	require.Equal(t, []string{TargetCleanupSnapshots}, status.LastRun.Targets)
+	result := status.LastRun.Results[TargetCleanupSnapshots]
+	require.EqualValues(t, 1, result.Reduced)
+	require.EqualValues(t, 1, result.Skipped[skipProtected])
+	require.True(t, result.Complete)
+	require.Positive(t, result.Bytes)
+
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(snapshotOf(t, d, "job-a")), &fields))
+	require.Equal(t, `[{"manifest":1}]`, string(fields["archive_source_manifest"]))
+	require.Equal(t, `"ws-1"`, string(fields["workspace_id"]))
+	require.Equal(t, `[{"id":"w1"}]`, string(fields["worktrees"]))
+	require.NotContains(t, fields, "progress")
+	require.Contains(t, string(fields["snapshot_reduced"]), `"removed_fields":["progress"]`)
+	for _, id := range []string{"job-b", "job-c", "job-d"} {
+		require.Equal(t, protected, snapshotOf(t, d, id), id)
+	}
+	require.NotNil(t, status.NextDueAt)
+}
+
+func TestAnalysisMeasuresDisabledTargetWithoutWriting(t *testing.T) {
+	s, d := testService(t, Options{})
+	original := `{` + evidence + `,"progress":"` + strings.Repeat("x", 2048) + `"}`
+	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, original, "cleanup")
+
+	draft := DefaultPolicy()
+	_, err := s.Analyze(context.Background(), draft)
+	require.NoError(t, err)
+	status := runTicks(t, s, func(s Status) bool { return s.LastAnalysis != nil })
+	require.Equal(t, stateSucceeded, status.LastAnalysis.State)
+	result := status.LastAnalysis.Results[TargetCleanupSnapshots]
+	require.EqualValues(t, 1, result.Eligible)
+	require.Zero(t, result.Reduced)
+	require.Positive(t, result.Bytes)
+	require.Equal(t, original, snapshotOf(t, d, "job-a"))
+	require.False(t, status.Policy.CleanupSnapshots.Enabled)
+}
+
+func TestPolicyChangesNeedChoiceOnlyWhenTheyRemoveDataSooner(t *testing.T) {
+	s, _ := testService(t, Options{})
+	ctx := context.Background()
+
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, ""))
+	require.EqualError(t, err, "backup_choice_required")
+	_, err = s.Save(ctx, enabledSnapshots(7, 0, choiceSkip))
+	require.NoError(t, err)
+	status := runTicks(t, s, lastRunEnded)
+	require.True(t, status.Active)
+
+	// A longer window removes nothing sooner and stays armed without a choice.
+	status, err = s.Save(ctx, enabledSnapshots(30, status.Policy.Revision, ""))
+	require.NoError(t, err)
+	require.True(t, status.Active)
+	require.Equal(t, stateReady, status.Preparation.State)
+
+	// A shorter window needs a fresh choice and disarms until it is satisfied.
+	_, err = s.Save(ctx, enabledSnapshots(3, status.Policy.Revision, ""))
+	require.EqualError(t, err, "backup_choice_required")
+	status, err = s.Save(ctx, enabledSnapshots(3, status.Policy.Revision, choiceSkip))
+	require.NoError(t, err)
+	require.False(t, status.Active)
+	require.Equal(t, statePending, status.Preparation.State)
+
+	// Turning the target off disarms and clears the preparation.
+	off := enabledSnapshots(3, status.Policy.Revision, "")
+	off.CleanupSnapshots.Enabled = false
+	status, err = s.Save(ctx, off)
+	require.NoError(t, err)
+	require.False(t, status.Active)
+	require.Equal(t, stateNone, status.Preparation.State)
+	require.Nil(t, status.NextDueAt)
+
+	_, err = s.Save(ctx, enabledSnapshots(3, 0, choiceSkip))
+	require.EqualError(t, err, "conflict")
+}
+
+func TestFailedBackupLeavesSwitchUnarmed(t *testing.T) {
+	s, d := testService(t, Options{
+		CreateBackup: func(context.Context) (string, error) { return "", errors.New("disk full") },
+	})
+	ctx := context.Background()
+	original := `{` + evidence + `,"progress":"` + strings.Repeat("x", 512) + `"}`
+	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, original, "cleanup")
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+	_, err = s.tick(ctx)
+	require.EqualError(t, err, "backup_failed")
+
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, stateFailed, status.Preparation.State)
+	require.True(t, status.Policy.CleanupSnapshots.Enabled, "the saved switch keeps the administrator's choice")
+	require.False(t, status.Active)
+	_, err = s.Run(ctx, status.Policy.Revision)
+	require.EqualError(t, err, "preparation_required")
+	// Saving the same draft again cannot arm it without a new choice.
+	_, err = s.Save(ctx, enabledSnapshots(7, status.Policy.Revision, ""))
+	require.EqualError(t, err, "backup_choice_required")
+	require.Equal(t, original, snapshotOf(t, d, "job-a"))
+}
+
+func TestBackupReceiptIsVerifiedBeforeFirstMutation(t *testing.T) {
+	verified := 0
+	s, d := testService(t, Options{
+		CreateBackup: func(context.Context) (string, error) { return "receipt", nil },
+		VerifyBackup: func(_ context.Context, receipt string) error {
+			verified++
+			if receipt != "receipt" {
+				return errors.New("wrong receipt")
+			}
+			return errors.New("backup missing")
+		},
+	})
+	ctx := context.Background()
+	original := `{` + evidence + `,"progress":"` + strings.Repeat("x", 512) + `"}`
+	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, original, "cleanup")
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+	_, err = s.tick(ctx) // preparation
+	require.NoError(t, err)
+	_, verifyErr := s.tick(ctx) // first batch
+	require.ErrorIs(t, verifyErr, errBackupVerificationFailed)
+	require.Equal(t, 1, verified)
+	require.Equal(t, original, snapshotOf(t, d, "job-a"))
+
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	s.failActive(ctx, status.Operation.ID, verifyErr)
+	status, err = s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, stateFailed, status.LastRun.State)
+	require.Equal(t, "backup_verification_failed", status.LastRun.Error)
+}
+
+func TestCancelDuringPendingBackupClearsPreparation(t *testing.T) {
+	s, _ := testService(t, Options{CreateBackup: func(context.Context) (string, error) { return "receipt", nil }})
+	ctx := context.Background()
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+	// Commit a running backup operation without its worker, as a cancel races it.
+	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		r.Preparation.State = stateRunning
+		return s.startOperation(ctx, tx, r, choiceBackup, r.Policy, r.Policy.enabledTargets(), s.opts.Now())
+	})
+	require.NoError(t, err)
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	id := status.Operation.ID
+
+	status, err = s.Cancel(ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, stateNone, status.Preparation.State)
+	require.Equal(t, id, status.Operation.ID)
+	require.Equal(t, stateCancelled, status.Operation.State)
+	require.False(t, status.Active)
+	_, err = s.Analyze(ctx, DefaultPolicy())
+	require.NoError(t, err, "a cancelled backup frees the operation slot")
+}
+
+func TestAnalyzeRefusedWhilePreparationPending(t *testing.T) {
+	s, _ := testService(t, Options{})
+	ctx := context.Background()
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceBackup))
+	require.NoError(t, err)
+	_, err = s.Analyze(ctx, DefaultPolicy())
+	require.EqualError(t, err, "busy")
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, statePending, status.Preparation.State)
+	require.Nil(t, status.Operation)
+}
+
+func TestFailActiveFinishesOnlyTheFailedOperation(t *testing.T) {
+	s, _ := testService(t, Options{})
+	ctx := context.Background()
+	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+		r.Operation = &Operation{ID: "new", Kind: kindAnalysis, State: stateRunning, StartedAt: time.Now()}
+		r.Progress.Started = true
+		return nil
+	})
+	require.NoError(t, err)
+	s.failActive(ctx, "old", errors.New("boom"))
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, stateRunning, status.Operation.State)
+	s.failActive(ctx, "new", errors.New("boom"))
+	status, err = s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, stateFailed, status.Operation.State)
+	require.Equal(t, "scan_failed", status.Operation.Error)
+}
+
+func TestWorkerStopsAndRestarts(t *testing.T) {
+	s, _ := testService(t, Options{})
+	for i := 0; i < 2; i++ {
+		s.Start(context.Background())
+		s.Start(context.Background())
+		s.Stop()
+		s.Stop()
+	}
+}
+
+func TestLimitPreparationDetailStaysValidUTF8(t *testing.T) {
+	long := strings.Repeat("a", preparationDetailLimit-1) + "éé"
+	got := limitPreparationDetail(long)
+	require.LessOrEqual(t, len(got), preparationDetailLimit)
+	require.True(t, utf8.ValidString(got))
+	require.Equal(t, "bad � byte", limitPreparationDetail("bad \xff byte"))
+}
+
+func TestSaveRequestRequiresEveryTarget(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s, _ := testService(t, Options{})
+	router := gin.New()
+	RegisterRoutes(router.Group(""), router.Group(""), s)
+	for _, body := range []string{
+		`{"revision":0}`,
+		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}}}`,
+		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"revision":0,"enabled":true}`,
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention", strings.NewReader(body)))
+		require.Equal(t, http.StatusBadRequest, w.Code, body)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention",
+		strings.NewReader(`{"cleanup_snapshots":{"enabled":false,"age":{"days":0}},"revision":0}`)))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Contains(t, w.Body.String(), "invalid_age")
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention",
+		strings.NewReader(`{"cleanup_snapshots":{"enabled":true,"age":{"days":7}},"revision":0}`)))
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Contains(t, w.Body.String(), "backup_choice_required")
+}
