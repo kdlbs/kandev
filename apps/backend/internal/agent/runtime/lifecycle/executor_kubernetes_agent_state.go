@@ -119,6 +119,13 @@ func kubernetesResolveSessionAgentState(
 		if err := kubernetesRecordedAuthModeCompatible(req, policy); err != nil {
 			return kubernetesAgentStatePlan{}, false, err
 		}
+	} else if req.PreviousExecutionID != "" {
+		// A retained session without a recorded policy used the managed session
+		// home under the legacy layout. Treat it as ephemeral managed state so an
+		// executor-mode switch fails before the pod home is used.
+		if err := kubernetesRecordedAuthModeCompatible(req, string(agents.StatePolicyEphemeralHomeOnly)); err != nil {
+			return kubernetesAgentStatePlan{}, false, err
+		}
 	}
 	if req.Metadata != nil {
 		if mode := string(executorAgentAuthMode(req)); mode != "" {

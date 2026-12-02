@@ -61,6 +61,16 @@ func TestExecutorModeRemoteProvisioning(t *testing.T) {
 		require.ErrorIs(t, err, models.ErrWorkspaceReuseUnsafe)
 	})
 
+	t.Run("kubernetes refuses an executor switch on a legacy retained session", func(t *testing.T) {
+		request := validKubernetesCreateRequest()
+		request.AgentAuthMode = authmode.Executor
+		request.PreviousExecutionID = "previous-execution"
+
+		_, _, err := kubernetesResolveSessionAgentState(request)
+
+		require.ErrorIs(t, err, models.ErrWorkspaceReuseUnsafe)
+	})
+
 	t.Run("docker refuses a retained container with the other mode", func(t *testing.T) {
 		exec := &DockerExecutor{kandevHomeDir: t.TempDir()}
 		request := &ExecutorCreateRequest{AgentAuthMode: authmode.Executor}
