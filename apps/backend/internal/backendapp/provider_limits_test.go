@@ -214,3 +214,74 @@ func TestOpenCodeUsageBindingKeepsGoAndZenAccountsSeparate(t *testing.T) {
 		t.Fatalf("openrouter = %+v", router)
 	}
 }
+
+// namedAgentSettings serves profiles of one named agent type.
+type namedAgentSettings struct {
+	limitSettings
+	agentName string
+}
+
+func (s *namedAgentSettings) GetAgent(context.Context, string) (*settingsmodels.Agent, error) {
+	return &settingsmodels.Agent{ID: "agent-1", Name: s.agentName}, nil
+}
+func (s *namedAgentSettings) ListAgents(context.Context) ([]*settingsmodels.Agent, error) {
+	return []*settingsmodels.Agent{{ID: "agent-1", Name: s.agentName}}, nil
+}
+
+func newNamedAgentLimitService(t *testing.T, store *limitStore, agentName string, profiles ...*settingsmodels.AgentProfile) *providerLimitService {
+	t.Helper()
+	for _, key := range []string{"CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL"} {
+		t.Setenv(key, "")
+	}
+	settings := &namedAgentSettings{limitSettings: limitSettings{profiles: profiles}, agentName: agentName}
+	usage := newUsageProviderAdapter(settings, agentregistry.NewRegistry(newTestLogger()))
+	tiers := newProviderTierLimitService(usage, store)
+	usage.tierLimits = tiers
+	return newProviderLimitService(store, settings, usage, tiers)
+}
+
+func TestProviderLimitCountsProfilesShownUnderTheProviderAccounts(t *testing.T) {
+	// A Codex subscription profile's model has no provider prefix, but its
+	// account groups it under "openai"; the row count must include it.
+	svc := newNamedAgentLimitService(t, &limitStore{}, codexACPAgentID,
+		&settingsmodels.AgentProfile{ID: "codex", AgentID: "agent-1", Name: "Codex", Model: "gpt-5", Enabled: true},
+	)
+	providers, err := svc.ListProviderLimits(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(providers) != 1 || providers[0].Provider != accountPrefixOpenAI {
+		t.Fatalf("providers = %+v", providers)
+	}
+	if providers[0].ProfileCount != 1 || len(providers[0].Accounts) != 1 || len(providers[0].Accounts[0].Profiles) != 1 {
+		t.Fatalf("profile count %d does not match the profiles shown: %+v", providers[0].ProfileCount, providers[0].Accounts)
+	}
+}
+
+func TestProviderLimitCountsAProfileOnceAcrossModelAndAccount(t *testing.T) {
+	svc := newLimitTestService(t, &limitStore{},
+		&settingsmodels.AgentProfile{ID: "zen", AgentID: "agent-1", Model: "opencode/big-pickle", Enabled: true},
+	)
+	providers, err := svc.ListProviderLimits(context.Background())
+	if err != nil || len(providers) != 1 || providers[0].ProfileCount != 1 {
+		t.Fatalf("providers = %+v, err %v", providers, err)
+	}
+}
+
+func TestProfileBucketRejectsProviderResetAndBlock(t *testing.T) {
+	store := &limitStore{}
+	svc := newNamedAgentLimitService(t, store, "custom-agent",
+		&settingsmodels.AgentProfile{ID: "auto", AgentID: "agent-1", Name: "Auto", Model: "auto", Enabled: true},
+	)
+	providers, err := svc.ListProviderLimits(context.Background())
+	if err != nil || len(providers) != 1 || providers[0].Provider != accountPrefixProfile || providers[0].ProfileCount != 1 {
+		t.Fatalf("providers = %+v, err %v", providers, err)
+	}
+	block := time.Now().Add(time.Hour)
+	if _, err := svc.UpdateProviderLimit(context.Background(), accountPrefixProfile, controller.UpdateProviderLimitRequest{BlockUntil: &block}); !errors.Is(err, controller.ErrInvalidProviderLimit) {
+		t.Fatalf("profile bucket block error = %v", err)
+	}
+	if len(store.limits) != 0 {
+		t.Fatalf("rejected block was stored: %+v", store.limits)
+	}
+}
