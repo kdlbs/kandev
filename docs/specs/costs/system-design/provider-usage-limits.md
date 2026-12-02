@@ -6,6 +6,7 @@ requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-004
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-005
 ---
 
 # Provider usage limits design
@@ -18,6 +19,7 @@ requirements:
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-002  | Limit computation              |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-003  | Provider limits API            |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-004  | Allowance admission            |
+| REQ-COSTS-PROVIDER-USAGE-LIMITS-005  | Settings card                  |
 
 ## Execution usage observation
 
@@ -64,3 +66,7 @@ Admission runs while the dynamic profile loads, before the engine takes its sele
 `providerTierLimitService.Check` resolves the account context (including `ids`, the profiles of the same account and tier) and `readUsage`: active turns from `task_sessions` and starting dynamic routes (`CountLimitActiveTurns`, excluding the session), request counts as the larger of the usage ledger (`GetManualWindowUsageForProfiles`, attributed through `task_session_turns.execution_profile_id`) and response boundaries recorded from the agent stream, per-model counts from `GetManualModelWindowUsageForProfiles`, budget amounts by unit, and percent budgets from the provider windows that apply to the model. A model attribution failure is returned after account-wide usage is read; `provenAccountLimit` then applies only account-wide evidence.
 
 Failures reach the engine as before. `Engine.ApplyFailureContext` and `RecordFailureCircuit` ask `LimitFailureResolver` for a refined failure and its `LimitSuspension` scope, open a provider- or model-scoped circuit key for a scoped reset (probed together with the binding key), otherwise the existing binding circuit, and notify `LimitObserver`. The adapter's observer records a `usage_limit_observations` row and learns off the routing path with its own timeout; learning runs under one lock per service so same-minute model refusals see each other.
+
+## Settings card
+
+`ProviderLimitsCard` (`apps/web/components/settings/provider-limits-card.tsx`) renders only when `useFeature("providerUsageLimits")` is true. `useProviderLimits` loads `GET /api/v1/provider-limits` and saves one provider through `updateProviderLimit`. Each provider row registers a contributor with the page's `SettingsSaveProvider`, so the shared Save, Reset and navigation warning own its monthly reset and block drafts; `datetime-local` values convert to UTC instants with the browser's IANA zone. `ProviderAccountSummary` shows each account's tiers, effective limits, scopes and counted usage without edit controls. The agents page shows every provider; the profile page passes the provider of the profile's model.

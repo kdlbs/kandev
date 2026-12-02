@@ -821,6 +821,13 @@ built-in defaults are never replaced by learning. A limit on one model or one
 provider pauses only that model or provider; other models on the same login
 stay available.
 
+**Settings > Agents** shows a **Provider limits** card while the toggle is on,
+and a profile page shows the card for the provider of its model. Each account
+lists its profiles and billing tier, the effective limits and the usage counted
+against them. Set a monthly reset or **Block all models until** there; both are
+saved with the page's **Save changes** button. Edit per-tier account limits
+through the API.
+
 ### Use an OpenAI-compatible provider
 
 Open the **Provider** section in a profile that supports this feature. Select

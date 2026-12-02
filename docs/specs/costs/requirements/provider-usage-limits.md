@@ -65,6 +65,17 @@ Subscription and free provider accounts (Claude and Codex subscriptions, OpenCod
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-004.5:** An OpenRouter rate refusal on a free model re-reads the key counter: remaining requests mean a one-minute provider-scoped block (or the reported rate-limit reset), none remaining means a block of that model until 00:00 UTC. A quota refusal on a paid model without a reported reset waits for the provider's monthly window, a configured monthly budget, or the owner's monthly reset, scoped to that provider.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-004.6:** A provider- or model-scoped suspension opens only that provider or model on the credential binding; other providers and models on the binding stay selectable, and every other failure keeps the existing binding-wide circuit.
 
+### REQ-COSTS-PROVIDER-USAGE-LIMITS-005: Provider limits settings card
+
+**Intent:** Owners see each provider's limits and usage and set a monthly reset or manual block without calling the API.
+
+#### Acceptance criteria
+
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-005.1:** With the feature on, **Settings > Agents** shows a provider limits card, and a profile page shows the card for the provider of its model. With the feature off the card is not rendered and no request is made.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-005.2:** Each provider shows its profile count, whether limits apply per model, the next monthly reset and its source (provider usage or this setting), and a provider-reported exhausted window.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-005.3:** Each account shows its profiles with their billing tier and, for each tier in use, the effective concurrent turns, requests per minute and per day, model and group scopes, and the counted usage, read-only.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-005.4:** The monthly reset and block-until fields join the settings page's shared save: editing marks the page dirty, Save sends one `PUT /api/v1/provider-limits/:provider` with the browser time zone, Reset restores the saved values, and a failed save stays dirty.
+
 ## Exclusions
 
-The settings screen and execution-account binding of routing usage are delivered by later requirements in this file.
+Editing per-tier account limits in the web UI is out of scope (use the API). Binding routing usage to the execution account is delivered by a later requirement in this file.

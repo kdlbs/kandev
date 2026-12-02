@@ -6,6 +6,7 @@ requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-003
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-004
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-005
 system_design:
   - ../../specs/costs/system-design/provider-usage-limits.md
 legacy_specs: []
@@ -26,10 +27,11 @@ In scope: the `features.providerUsageLimits` flag (default off), usage observed
 from the running execution's own account, a measured-limit refusal mapped to the
 existing quota routing error, the profile usage read API, the limit computation
 library, the provider limits API with the operator provider block, and
-allowance admission and learning in dynamic routing.
+allowance admission and learning in dynamic routing, and the provider limits
+settings card.
 
-Excluded from the first four work orders: the settings screen and binding
-routing usage to the execution account.
+Excluded: editing per-tier account limits in the web UI (the API covers it)
+and binding routing usage to the execution account.
 
 ## Technical approach
 
@@ -44,6 +46,7 @@ admits.
 - [x] [Task 02: Limit computation library and provider counters](task-02-limit-library.md)
 - [x] [Task 03: Provider limits API and operator block](task-03-provider-limits-api.md)
 - [x] [Task 04: Allowance admission and learning](task-04-allowance-admission.md)
+- [x] [Task 05: Provider limits settings card](task-05-provider-limits-card.md)
 
 ## Changed-path coverage
 
@@ -74,3 +77,9 @@ Task 04 owns `internal/backendapp/provider_tier_limit_*.go`,
 in `dynamic_resource_limits.go`, and the usage and observation queries in
 `internal/task/repository/sqlite/provider_limit_*.go` and
 `usage_limit_observations.go`.
+
+Task 05 owns `apps/web/components/settings/provider-limits-card.tsx`,
+`provider-account-summary.tsx`, `apps/web/hooks/domains/settings/use-provider-limits.ts`,
+`apps/web/lib/api/domains/provider-limits-api.ts`,
+`apps/web/lib/settings/provider-limits.ts`, the card on the agents and profile
+pages, and the `agents` locale keys.
