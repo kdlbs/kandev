@@ -118,6 +118,7 @@ func composeKubernetesLifecyclePod(
 	profile kubeexecutor.ProfileConfig,
 	identity kubeexecutor.ResourceIdentity,
 	name, namespace, claimName string,
+	storageLayout kubeexecutor.StorageLayout,
 ) (*corev1.Pod, error) {
 	template, err := kubeexecutor.ParsePodTemplate(profile.PodTemplateYAML)
 	if err != nil {
@@ -127,7 +128,7 @@ func composeKubernetesLifecyclePod(
 		Name: name, Namespace: namespace, Identity: identity,
 		Command: []string{"sh", "-c"}, Args: []string{kubernetesBootstrapCommand()},
 		WorkingDir: kubernetesWorkspacePath, AgentctlPort: kubeexecutor.DefaultAgentctlPort,
-		ManagedPVCName: claimName,
+		ManagedPVCName: claimName, StorageLayout: storageLayout,
 	})
 	return pod, err
 }

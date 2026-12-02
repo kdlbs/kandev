@@ -13,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // RecordEarlyLaunchFailure preserves typed recovery details for a prepared
@@ -20,6 +21,123 @@ import (
 // transition is conditional, so an already settled session keeps its history.
 func (e *Executor) RecordEarlyLaunchFailure(ctx context.Context, taskID, sessionID string, launchErr error) error {
 	return e.handleEarlyLaunchFailure(ctx, taskID, sessionID, "", launchErr)
+}
+
+type quickChatStartFailureCommitter interface {
+	CommitQuickChatStartFailureIfCurrentAttempt(
+		context.Context,
+		string,
+		string,
+		string,
+		string,
+		models.TaskSessionState,
+		models.LastAgentError,
+	) (bool, time.Time, error)
+}
+
+type workflowLaunchFailureOwnershipKey struct{}
+
+// WithWorkflowLaunchFailureOwnership carries the launch's session snapshot
+// into failure bookkeeping so the orchestrator can serialize it with a profile
+// switch before it marks the session failed.
+func WithWorkflowLaunchFailureOwnership(ctx context.Context, session *models.TaskSession) context.Context {
+	if session == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, workflowLaunchFailureOwnershipKey{}, session)
+}
+
+// WorkflowLaunchFailureOwnershipFromContext returns the session snapshot set
+// by WithWorkflowLaunchFailureOwnership.
+func WorkflowLaunchFailureOwnershipFromContext(ctx context.Context) (*models.TaskSession, bool) {
+	session, ok := ctx.Value(workflowLaunchFailureOwnershipKey{}).(*models.TaskSession)
+	return session, ok && session != nil
+}
+
+func (e *Executor) RecordEarlyQuickChatStartFailure(
+	ctx context.Context,
+	taskID, sessionID, quickChatAttemptID, agentAttemptID string,
+	launchErr error,
+) (bool, models.TaskSessionState, time.Time, error) {
+	safeErr := routingerr.SanitizeError(launchErr)
+	if safeErr == nil || taskID == "" || sessionID == "" || quickChatAttemptID == "" ||
+		errors.Is(launchErr, ErrExecutionAlreadyRunning) {
+		return false, "", time.Time{}, safeErr
+	}
+	committer, ok := e.repo.(quickChatStartFailureCommitter)
+	if !ok {
+		return false, "", time.Time{}, safeErr
+	}
+	failCtx := context.WithoutCancel(ctx)
+	session, owned := e.loadQuickChatFailureOwner(
+		failCtx, taskID, sessionID, quickChatAttemptID, agentAttemptID,
+	)
+	if !owned {
+		if session == nil {
+			return false, "", time.Time{}, safeErr
+		}
+		return false, session.State, time.Time{}, safeErr
+	}
+	errorValue := e.buildLastAgentError(failCtx, taskID, "", launchErr)
+	changed, updatedAt, err := committer.CommitQuickChatStartFailureIfCurrentAttempt(
+		failCtx,
+		taskID,
+		sessionID,
+		quickChatAttemptID,
+		agentAttemptID,
+		session.State,
+		errorValue,
+	)
+	if err != nil {
+		e.logger.Warn("failed to commit Quick Chat launch failure for its owning attempt",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		return false, session.State, time.Time{}, safeErr
+	}
+	if !changed {
+		return false, session.State, time.Time{}, safeErr
+	}
+	e.notifyQuickChatStartFailure(failCtx, taskID, sessionID, safeErr)
+	return true, session.State, updatedAt, safeErr
+}
+
+func (e *Executor) loadQuickChatFailureOwner(
+	ctx context.Context,
+	taskID, sessionID, quickChatAttemptID, agentAttemptID string,
+) (*models.TaskSession, bool) {
+	session, err := e.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil || session.TaskID != taskID {
+		if err != nil {
+			e.logger.Warn("failed to load session before recording Quick Chat launch failure",
+				zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		}
+		return nil, false
+	}
+	if models.StringFromAny(session.Metadata[models.SessionMetaKeyQuickChatStartAttemptID]) != quickChatAttemptID ||
+		models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]) != agentAttemptID {
+		return session, false
+	}
+	return session, isQuickChatStartFailureState(session.State)
+}
+
+func isQuickChatStartFailureState(state models.TaskSessionState) bool {
+	switch state {
+	case models.TaskSessionStateCreated, models.TaskSessionStateStarting, models.TaskSessionStateWaitingForInput:
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Executor) notifyQuickChatStartFailure(ctx context.Context, taskID, sessionID string, safeErr error) {
+	if e.onEarlyLaunchTaskStateReconcile != nil {
+		if err := e.onEarlyLaunchTaskStateReconcile(ctx, taskID, sessionID, v1.TaskStateFailed); err != nil {
+			e.logger.Warn("failed to reconcile task after Quick Chat launch failure",
+				zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		}
+	}
+	if e.onLaunchFailed != nil {
+		e.onLaunchFailed(ctx, taskID, sessionID, "", safeErr)
+	}
 }
 
 type launchFailureClassification struct {
@@ -46,6 +164,26 @@ func classifyLaunchFailure(err error) launchFailureClassification {
 		}
 	}
 	switch {
+	case isExecutorRuntimeUnavailable(err):
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The selected executor runtime is unavailable. Choose an available runtime or ask an operator to enable it.",
+		}
+	case isExecutorEnvironmentMismatch(err):
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The retained execution belongs to a different task environment. Start a new session for the selected workspace.",
+		}
+	case isExecutorRuntimeMismatch(err), isExecutorIdentityUnverified(err):
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The retained execution does not satisfy the selected executor runtime. Stop it or start a new session on the selected runtime.",
+		}
+	case errors.Is(err, ErrExecutorRuntimeSelectionUnresolved):
+		return launchFailureClassification{
+			code:    models.LaunchErrorCategoryGenericLaunchFailure,
+			message: "The selected executor could not be resolved. Choose an available executor.",
+		}
 	case errors.Is(err, worktree.ErrWorkspaceCheckoutFailed):
 		return launchFailureClassification{
 			code:    models.LaunchErrorCategoryWorkspaceCheckoutFailed,
@@ -137,8 +275,9 @@ func (e *Executor) buildLastAgentError(
 }
 
 // buildBootstrapLastAgentError creates the durable projection for an
-// asynchronous process-start failure. The wrapped error is useful for logs and
-// errors.Is callers, but it is deliberately absent from every persisted field.
+// asynchronous process-start failure. The wrapped error stays out of the
+// persisted fields; an unknown cause is recorded as a bounded class plus the
+// sanitized cause detail so the session explains the failure without the log.
 func (e *Executor) buildBootstrapLastAgentError(
 	ctx context.Context,
 	taskID, sessionID, agentExecutionID string,
@@ -222,16 +361,22 @@ func bootstrapFailureCause(launchErr error, fromResume bool) ([]models.AgentErro
 		if !ok {
 			return nil, ""
 		}
-		return models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause}), cause.Code
+		reason := cause.Code
+		if class := failure.SafeClass(); class != "" {
+			reason = class
+		}
+		return models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause}), reason
 	}
-	if !fromResume {
-		return nil, ""
+	operation := models.AgentErrorCauseOperationStart
+	if fromResume {
+		operation = models.AgentErrorCauseOperationResume
 	}
-	code := models.AgentErrorCauseCodeUnknown
+	class := agentruntime.ClassifyUnknownBootstrapError(launchErr)
 	return []models.AgentErrorCause{{
-		Operation: models.AgentErrorCauseOperationResume,
-		Code:      code,
-	}}, code
+		Operation: operation,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Reason:    class,
+	}}, class
 }
 
 func (e *Executor) persistLastAgentError(

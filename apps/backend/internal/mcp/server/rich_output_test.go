@@ -33,6 +33,18 @@ func TestRichOutputToolRegistration(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-AGENT-RICH-OUTPUT-003.14
+func TestRichOutputToolRegistrationAdvertisesStatusListValues(t *testing.T) {
+	for _, mode := range []string{ModeTask, ModeOffice} {
+		t.Run(mode, func(t *testing.T) {
+			s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, mode)
+			tool := s.mcpServer.ListTools()[richOutputToolName]
+
+			assert.Contains(t, tool.Tool.Description, "status:passed|failed|running|pending|skipped")
+		})
+	}
+}
+
 func TestRichOutputToolAcceptsValidPayload(t *testing.T) {
 	s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
 
@@ -162,10 +174,12 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 		assert.Contains(t, tool.Description, phrase)
 	}
 	for _, phrase := range []string{
-		"chart, graph, plot, preview, KPI, or metrics request with data, call directly",
-		"No ASCII, SVG, HTML, or separate app",
-		"Kandev owns axes, legends, tooltips, layout, and styling",
-		"workspace-relative",
+		"structured comparisons",
+		"recorded checks",
+		"with data: call directly",
+		"No ASCII/SVG/HTML/separate app",
+		"Kandev owns axes/legends/tooltips/layout/style",
+		"CSV: workspace-relative",
 		"Markdown for small text tables",
 		"Label series with units",
 	} {
@@ -188,11 +202,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	for _, phrase := range []string{"workspace-relative CSV", "x-axis", "numeric column"} {
 		assert.Contains(t, string(encoded), phrase)
 	}
-	assert.Contains(t, string(encoded), `"examples"`)
-	assert.Contains(t, string(encoded), `"chart_type":"bar"`)
-	assert.Contains(t, string(encoded), `"chart_type":"line"`)
-	assert.Contains(t, string(encoded), `"labels":["A","B"]`)
-	assert.Contains(t, string(encoded), `"series":[{"label":"Count","values":[42,27]}]`)
+	assert.NotContains(t, string(encoded), `"examples"`)
 	require.NotNil(t, tool.Annotations.ReadOnlyHint)
 	assert.True(t, *tool.Annotations.ReadOnlyHint)
 	require.NotNil(t, tool.Annotations.DestructiveHint)

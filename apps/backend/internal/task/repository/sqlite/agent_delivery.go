@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -49,6 +50,7 @@ func (r *Repository) initAgentDeliverySchema() error {
 			terminal INTEGER NOT NULL DEFAULT 0,
 			received_at TIMESTAMP NOT NULL,
 			projected_at TIMESTAMP,
+			canonical_message_id TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY (stream_id, sequence)
 		);
 		CREATE INDEX IF NOT EXISTS idx_agent_delivery_inbox_unprojected
@@ -61,6 +63,7 @@ func (r *Repository) initAgentDeliverySchema() error {
 			harness_generation BIGINT NOT NULL,
 			received_sequence BIGINT NOT NULL DEFAULT 0,
 			projected_sequence BIGINT NOT NULL DEFAULT 0,
+			message_segment_boundary_sequence BIGINT CHECK (message_segment_boundary_sequence IS NULL OR message_segment_boundary_sequence >= 0),
 			remote_high_water BIGINT NOT NULL DEFAULT 0,
 			updated_at TIMESTAMP NOT NULL
 		);
@@ -224,17 +227,10 @@ func (r *Repository) TransitionAgentDeliverySubmission(ctx context.Context, id s
 }
 
 func (r *Repository) ReceiveAgentDeliveryEvent(ctx context.Context, event *models.AgentDeliveryEvent, remoteHighWater int64) (bool, error) {
-	if event == nil || event.StreamID == "" || event.Sequence <= 0 || event.EventType == "" ||
-		event.SessionID == "" || event.IncarnationID == "" || event.HarnessGeneration <= 0 {
-		return false, fmt.Errorf("stream, positive sequence, event type, and owner identity are required")
+	contentHash, err := r.prepareAgentDeliveryEventReceipt(event)
+	if err != nil {
+		return false, err
 	}
-	if event.ReceivedAt.IsZero() {
-		event.ReceivedAt = r.nowUTC()
-	}
-	contentHash := agentDeliveryEventHash(event)
-	event.ContentHash = contentHash
-	event.HashVersion = agentDeliveryPayloadHashVersion
-	event.PayloadBytes = int64(len(event.Payload))
 	if err := r.prepareAgentDeliveryOwnerStatement(ctx, event); err != nil {
 		return false, err
 	}
@@ -258,6 +254,24 @@ func (r *Repository) ReceiveAgentDeliveryEvent(ctx context.Context, event *model
 	}
 	r.refreshAgentDeliveryLag(ctx)
 	return inserted == 1, nil
+}
+
+// prepareAgentDeliveryEventReceipt validates the transport identity and stamps
+// the content hash and byte budget that the inbox stores. Preparation happens
+// before writer entry so the writer only holds admission and the insert.
+func (r *Repository) prepareAgentDeliveryEventReceipt(event *models.AgentDeliveryEvent) (string, error) {
+	if event == nil || event.StreamID == "" || event.Sequence <= 0 || event.EventType == "" ||
+		event.SessionID == "" || event.IncarnationID == "" || event.HarnessGeneration <= 0 {
+		return "", fmt.Errorf("stream, positive sequence, event type, and owner identity are required")
+	}
+	if event.ReceivedAt.IsZero() {
+		event.ReceivedAt = r.nowUTC()
+	}
+	contentHash := agentDeliveryEventHash(event)
+	event.ContentHash = contentHash
+	event.HashVersion = agentDeliveryPayloadHashVersion
+	event.PayloadBytes = int64(len(event.Payload))
+	return contentHash, nil
 }
 
 func (r *Repository) receiveAgentDeliveryEventTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, remoteHighWater int64, contentHash string) (int64, error) {
@@ -291,8 +305,8 @@ func (r *Repository) receiveAgentDeliveryEventTx(ctx context.Context, tx *sqlx.T
 		}
 		if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 			INSERT INTO agent_delivery_cursors
-			(stream_id, session_id, incarnation_id, harness_generation, updated_at)
-			VALUES (?, ?, ?, ?, ?)`), event.StreamID, event.SessionID, event.IncarnationID,
+			(stream_id, session_id, incarnation_id, harness_generation, message_segment_boundary_sequence, updated_at)
+			VALUES (?, ?, ?, ?, 0, ?)`), event.StreamID, event.SessionID, event.IncarnationID,
 			event.HarnessGeneration, event.ReceivedAt); err != nil {
 			return 0, err
 		}
@@ -426,21 +440,29 @@ func (r *Repository) insertAgentDeliveryEventTx(ctx context.Context, tx *sqlx.Tx
 
 func (r *Repository) loadAgentDeliveryCursorTx(ctx context.Context, tx *sqlx.Tx, streamID string) (models.AgentDeliveryCursor, bool, error) {
 	var cursor models.AgentDeliveryCursor
+	var boundary sql.NullInt64
 	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT session_id, incarnation_id, harness_generation, received_sequence,
-		       projected_sequence, remote_high_water, retired_sequence, updated_at
+		       projected_sequence, message_segment_boundary_sequence, remote_high_water, retired_sequence, updated_at
 		FROM agent_delivery_cursors WHERE stream_id = ?`), streamID).Scan(
 		&cursor.SessionID, &cursor.IncarnationID, &cursor.HarnessGeneration,
-		&cursor.ReceivedSequence, &cursor.ProjectedSequence, &cursor.RemoteHighWater,
+		&cursor.ReceivedSequence, &cursor.ProjectedSequence, &boundary, &cursor.RemoteHighWater,
 		&cursor.RetiredSequence, &cursor.UpdatedAt)
 	if err == nil {
 		cursor.StreamID = streamID
+		if boundary.Valid {
+			cursor.MessageSegmentBoundarySequence = int64Pointer(boundary.Int64)
+		}
 		return cursor, true, nil
 	}
 	if err != sql.ErrNoRows {
 		return models.AgentDeliveryCursor{}, false, err
 	}
 	return models.AgentDeliveryCursor{}, false, nil
+}
+
+func int64Pointer(value int64) *int64 {
+	return &value
 }
 
 func (r *Repository) agentDeliveryStreamHasRowsTx(ctx context.Context, tx *sqlx.Tx, streamID string) (bool, error) {
@@ -467,13 +489,18 @@ func advanceReceivedCursorTx(ctx context.Context, tx *sqlx.Tx, rebind func(strin
 func (r *Repository) GetAgentDeliveryCursor(ctx context.Context, streamID string) (*models.AgentDeliveryCursor, error) {
 	row := r.ro.QueryRowxContext(ctx, r.ro.Rebind(`
 		SELECT stream_id, session_id, incarnation_id, harness_generation,
-		       received_sequence, projected_sequence, remote_high_water, retired_sequence, updated_at
+		       received_sequence, projected_sequence, message_segment_boundary_sequence,
+		       remote_high_water, retired_sequence, updated_at
 		FROM agent_delivery_cursors WHERE stream_id = ?`), streamID)
 	var cursor models.AgentDeliveryCursor
+	var boundary sql.NullInt64
 	if err := row.Scan(&cursor.StreamID, &cursor.SessionID, &cursor.IncarnationID,
 		&cursor.HarnessGeneration, &cursor.ReceivedSequence, &cursor.ProjectedSequence,
-		&cursor.RemoteHighWater, &cursor.RetiredSequence, &cursor.UpdatedAt); err != nil {
+		&boundary, &cursor.RemoteHighWater, &cursor.RetiredSequence, &cursor.UpdatedAt); err != nil {
 		return nil, err
+	}
+	if boundary.Valid {
+		cursor.MessageSegmentBoundarySequence = int64Pointer(boundary.Int64)
 	}
 	return &cursor, nil
 }
@@ -485,7 +512,7 @@ func (r *Repository) ListUnprojectedAgentDeliveryEvents(ctx context.Context, str
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT stream_id, sequence, session_id, incarnation_id, harness_generation,
 		       submission_id, event_type, payload, terminal, received_at, projected_at,
-		       content_hash, hash_version, payload_pruned_at, payload_bytes
+		       content_hash, hash_version, payload_pruned_at, payload_bytes, canonical_message_id
 		FROM agent_delivery_inbox
 		WHERE stream_id = ? AND projected_at IS NULL
 		ORDER BY sequence LIMIT ?`), streamID, limit)
@@ -497,63 +524,171 @@ func (r *Repository) ListUnprojectedAgentDeliveryEvents(ctx context.Context, str
 }
 
 func (r *Repository) ProjectAgentDeliveryEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (bool, error) {
+	projected, _, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projected, err
+}
+
+// ProjectCopilotManagedPluginsWarningEvent projects one warning and reports
+// whether this transaction committed the session's first warning timestamp.
+func (r *Repository) ProjectCopilotManagedPluginsWarningEvent(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projection, err
+}
+
+func (r *Repository) projectAgentDeliveryEvent(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+) (bool, models.CopilotManagedPluginsWarningProjection, error) {
+	var warningProjection models.CopilotManagedPluginsWarningProjection
 	if event == nil {
-		return false, fmt.Errorf("event is required")
+		return false, warningProjection, fmt.Errorf("event is required")
 	}
 	if err := r.prepareAgentDeliveryReceiptStatement(ctx); err != nil {
-		return false, err
+		return false, warningProjection, err
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, warningProjection, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	stored, projectedAt, terminalEffect, err := r.lockAndLoadAgentDeliveryEventTx(ctx, tx, event)
+	if err != nil {
+		return false, warningProjection, err
+	}
+	if projectedAt.Valid {
+		return false, warningProjection, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
+	}
+	var projectedSequence int64
+	var boundary sql.NullInt64
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
+		SELECT projected_sequence, message_segment_boundary_sequence
+		FROM agent_delivery_cursors WHERE stream_id = ?`), event.StreamID).Scan(&projectedSequence, &boundary); err != nil {
+		return false, warningProjection, err
+	}
+	boundarySequence := projectedSequence
+	if boundary.Valid {
+		boundarySequence = boundary.Int64
+	}
+	boundarySequence, err = r.projectionBoundarySequence(ctx, tx, stored, projectedSequence, boundarySequence)
+	if err != nil {
+		return false, warningProjection, err
+	}
+	if err := insertProjectionEffects(ctx, tx, r.db.Rebind, effect, terminalEffect); err != nil {
+		return false, warningProjection, err
+	}
+	warningProjection, err = r.copilotManagedPluginsWarningProjectionTx(ctx, tx, stored)
+	if err != nil {
+		return false, warningProjection, err
+	}
+	now := r.nowUTC()
+	if err := r.markAgentDeliveryProjectedTx(ctx, tx, event, boundarySequence, now); err != nil {
+		return false, warningProjection, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, warningProjection, err
+	}
+	r.refreshAgentDeliveryLag(ctx)
+	return true, warningProjection, nil
+}
+
+func (r *Repository) lockAndLoadAgentDeliveryEventTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+) (models.AgentDeliveryEvent, sql.NullTime, *models.AgentDeliveryEffect, error) {
 	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), event.SessionID); err != nil {
-		return false, err
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
 	}
 	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{event.SessionID}, []string{event.StreamID}); err != nil {
-		return false, err
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
 	}
 	stored, projectedAt, err := r.loadAgentDeliveryEventTx(ctx, tx, event.StreamID, event.Sequence)
 	if err != nil {
-		return false, err
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
 	}
 	matches, err := sameAgentDeliveryEvent(&stored, event)
 	if err != nil {
-		return false, err
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
 	}
 	if !matches {
-		return false, repoerrors.ErrAgentDeliveryEventConflict
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, repoerrors.ErrAgentDeliveryEventConflict
 	}
 	terminalEffect, err := deliveryTerminalSettlementEffect(&stored)
 	if err != nil {
-		return false, err
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
 	}
-	if projectedAt.Valid {
-		return false, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
+	return stored, projectedAt, terminalEffect, nil
+}
+
+func (r *Repository) projectionBoundarySequence(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	stored models.AgentDeliveryEvent,
+	projectedSequence, boundarySequence int64,
+) (int64, error) {
+	if stored.EventType != streams.EventTypeToolCall {
+		return boundarySequence, nil
 	}
-	if err := insertProjectionEffects(ctx, tx, r.db.Rebind, effect, terminalEffect); err != nil {
-		return false, err
+	var agentEvent streams.AgentEvent
+	if err := json.Unmarshal(stored.Payload, &agentEvent); err != nil {
+		return 0, fmt.Errorf("decode agent tool boundary event: %w", err)
 	}
-	now := r.nowUTC()
+	if agentEvent.Type != streams.EventTypeToolCall || agentEvent.ParentToolCallID != "" {
+		return boundarySequence, nil
+	}
+	if stored.Sequence != projectedSequence+1 {
+		return 0, fmt.Errorf("top-level tool boundary sequence gap: expected %d, got %d", projectedSequence+1, stored.Sequence)
+	}
+	return stored.Sequence, nil
+}
+
+func (r *Repository) copilotManagedPluginsWarningProjectionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	stored models.AgentDeliveryEvent,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	var projection models.CopilotManagedPluginsWarningProjection
+	if stored.EventType != streams.EventTypeCopilotManagedPluginsWarning {
+		return projection, nil
+	}
+	first, err := recordTaskSessionCopilotManagedPluginsWarningTx(
+		ctx, tx, r.db.Rebind, stored.SessionID, stored.ReceivedAt,
+	)
+	if err != nil {
+		return projection, err
+	}
+	if first {
+		projection.FirstRecorded = true
+		projection.CommittedAt = stored.ReceivedAt.UTC()
+	}
+	return projection, nil
+}
+
+func (r *Repository) markAgentDeliveryProjectedTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	boundarySequence int64,
+	now time.Time,
+) error {
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_inbox SET projected_at = ? WHERE stream_id = ? AND sequence = ?`),
 		now, event.StreamID, event.Sequence); err != nil {
-		return false, err
+		return err
 	}
 	if err := advanceProjectedCursorTx(ctx, tx, r.db.Rebind, event.StreamID, now); err != nil {
-		return false, err
+		return err
 	}
-	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
-		UPDATE agent_delivery_cursors SET updated_at = ? WHERE stream_id = ?`),
-		now, event.StreamID); err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	r.refreshAgentDeliveryLag(ctx)
-	return true, nil
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE agent_delivery_cursors
+		SET message_segment_boundary_sequence = ?, updated_at = ?
+		WHERE stream_id = ?`), boundarySequence, now, event.StreamID)
+	return err
 }
 
 func commitProjectedTerminalEffect(
@@ -600,8 +735,9 @@ func (r *Repository) findAgentDeliveryEventTx(ctx context.Context, tx *sqlx.Tx, 
 	}
 	err = row.Scan(
 		&stored.SessionID, &stored.IncarnationID, &stored.HarnessGeneration,
-		&stored.SubmissionID, &stored.EventType, &stored.Payload, &terminal, &projectedAt,
-		&stored.ContentHash, &stored.HashVersion, &payloadPrunedAt, &stored.PayloadBytes)
+		&stored.SubmissionID, &stored.EventType, &stored.Payload, &terminal, &stored.ReceivedAt, &projectedAt,
+		&stored.ContentHash, &stored.HashVersion, &payloadPrunedAt, &stored.PayloadBytes,
+		&stored.CanonicalMessageID)
 	if err == sql.ErrNoRows {
 		return models.AgentDeliveryEvent{}, sql.NullTime{}, false, nil
 	}
@@ -725,6 +861,49 @@ func (r *Repository) GetAgentDeliveryEffect(ctx context.Context, effectKey strin
 	return &effect, nil
 }
 
+func (r *Repository) GetAgentDeliveryTerminalEffectBySubmission(
+	ctx context.Context,
+	submissionID string,
+) (*models.AgentDeliveryEffect, error) {
+	if submissionID == "" {
+		return nil, fmt.Errorf("submission ID is required")
+	}
+	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
+		SELECT effect_key, stream_id, sequence, effect_type, state, created_at, completed_at,
+		       session_id, incarnation_id, harness_generation, submission_id, turn_id, outcome
+		FROM agent_delivery_effects WHERE submission_id = ? AND effect_type = ?
+		ORDER BY sequence`), submissionID, models.DeliveryTerminalEffectType)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var effect *models.AgentDeliveryEffect
+	for rows.Next() {
+		if effect != nil {
+			return nil, repoerrors.ErrAgentDeliveryEffectConflict
+		}
+		var candidate models.AgentDeliveryEffect
+		var completedAt sql.NullTime
+		if err := rows.Scan(&candidate.EffectKey, &candidate.StreamID, &candidate.Sequence, &candidate.EffectType,
+			&candidate.State, &candidate.CreatedAt, &completedAt, &candidate.SessionID, &candidate.IncarnationID,
+			&candidate.HarnessGeneration, &candidate.SubmissionID, &candidate.TurnID, &candidate.Outcome); err != nil {
+			return nil, err
+		}
+		if completedAt.Valid {
+			completed := completedAt.Time
+			candidate.CompletedAt = &completed
+		}
+		effect = &candidate
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if effect == nil {
+		return nil, repoerrors.ErrAgentDeliveryEffectNotFound
+	}
+	return effect, nil
+}
+
 type deliveryEffectTx interface {
 	ExecContext(ctx context.Context, query string, args ...interface{}) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row
@@ -813,20 +992,26 @@ func sameAgentDeliveryEventIdentity(stored, incoming *models.AgentDeliveryEvent)
 }
 
 func sameAgentDeliveryEventPayload(stored, incoming *models.AgentDeliveryEvent) (bool, error) {
+	matchesIncoming := func(hash string) bool {
+		return hash == agentDeliveryEventHash(incoming) ||
+			hash == agentDeliveryEventHashWithoutToolOutputBytes(incoming)
+	}
 	if stored.PayloadPrunedAt != nil {
 		if stored.HashVersion != agentDeliveryPayloadHashVersion || stored.ContentHash == "" {
 			return false, repoerrors.ErrAgentDeliveryReceiptCorrupt
 		}
-		return stored.ContentHash == agentDeliveryEventHash(incoming), nil
+		return matchesIncoming(stored.ContentHash), nil
 	}
 	if stored.HashVersion == agentDeliveryPayloadHashVersion {
-		if stored.ContentHash == "" || stored.ContentHash != agentDeliveryEventHash(stored) {
+		storedHashMatches := stored.ContentHash == agentDeliveryEventHash(stored) ||
+			stored.ContentHash == agentDeliveryEventHashWithoutToolOutputBytes(stored)
+		if stored.ContentHash == "" || !storedHashMatches {
 			return false, repoerrors.ErrAgentDeliveryReceiptCorrupt
 		}
 		if bytes.Equal(stored.Payload, incoming.Payload) {
 			return true, nil
 		}
-		return stored.ContentHash == agentDeliveryEventHash(incoming), nil
+		return matchesIncoming(stored.ContentHash), nil
 	}
 	return sameAgentDeliveryPayload(stored.Payload, incoming.Payload), nil
 }
@@ -852,6 +1037,7 @@ func stripLifecycleDeliveryFields(event *streams.AgentEvent) {
 	event.ControlTurnID = 0
 	event.TurnID = ""
 	event.CanonicalMessageID = ""
+	event.CanonicalMessageBaseID = ""
 	event.CanonicalProjection = false
 	event.CanonicalMessageAppend = false
 }
@@ -872,7 +1058,8 @@ func scanAgentDeliveryEvents(rows deliveryEventRows) ([]*models.AgentDeliveryEve
 		if err := rows.Scan(&event.StreamID, &event.Sequence, &event.SessionID,
 			&event.IncarnationID, &event.HarnessGeneration, &event.SubmissionID,
 			&event.EventType, &event.Payload, &terminal, &event.ReceivedAt, &projected,
-			&event.ContentHash, &event.HashVersion, &payloadPrunedAt, &event.PayloadBytes); err != nil {
+			&event.ContentHash, &event.HashVersion, &payloadPrunedAt, &event.PayloadBytes,
+			&event.CanonicalMessageID); err != nil {
 			return nil, err
 		}
 		event.Terminal = terminal != 0

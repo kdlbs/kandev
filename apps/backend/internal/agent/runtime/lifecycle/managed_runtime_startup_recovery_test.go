@@ -54,13 +54,13 @@ func TestOnlineManagedRuntimeArgsPreserveTrustedLaunchIdentity(t *testing.T) {
 		Package: "@scope/managed-acp",
 		ACPArgs: []string{"--acp", "--model", "fast"},
 	}
-	initial := []string{"greywall", "--", "npx", "--yes", managedRuntimePreferOfflineArg, "--prefix", "~/.kandev/managed-npm-runtime", "@scope/managed-acp@1.2.3", "--acp", "--model", "fast"}
+	initial := []string{"npx", "--yes", managedRuntimePreferOfflineArg, "--prefix", "~/.kandev/managed-npm-runtime", "@scope/managed-acp@1.2.3", "--acp", "--model", "fast", "--profile-flag", "ordered-value"}
 
 	got, packageSpec, ok := onlineManagedRuntimeArgs(initial, spec)
 	if !ok {
 		t.Fatal("expected managed runtime recovery command")
 	}
-	want := []string{"greywall", "--", "npx", "--yes", "--prefer-online", "--prefix", "~/.kandev/managed-npm-runtime", "@scope/managed-acp@1.2.3", "--acp", "--model", "fast"}
+	want := []string{"npx", "--yes", "--prefer-online", "--prefix", "~/.kandev/managed-npm-runtime", "@scope/managed-acp@1.2.3", "--acp", "--model", "fast", "--profile-flag", "ordered-value"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("online args = %#v, want %#v", got, want)
 	}
@@ -73,6 +73,7 @@ func TestOnlineManagedRuntimeArgsRejectsNonManagedCommands(t *testing.T) {
 	spec := agents.ManagedNPMRuntimeSpec{Package: "managed-acp"}
 	for _, args := range [][]string{
 		{"native-agent", "--acp"},
+		{"greywall", "--", "npx", "--yes", managedRuntimePreferOfflineArg, "--prefix", "~/.kandev/managed-npm-runtime", "managed-acp@1.2.3", "--acp"},
 		{"npx", "--yes", managedRuntimePreferOfflineArg, "--prefix", "~/.kandev/managed-npm-runtime", "other-agent@1.2.3"},
 		{"npx", "--yes", managedRuntimePreferOfflineArg, "managed-acp@1.2.3"},
 	} {
@@ -237,15 +238,37 @@ func TestManagedRuntimeStartupFailureMetadataIsPublished(t *testing.T) {
 
 func TestManagedStartupRecoveryParentDeadlinePreventsReplacement(t *testing.T) {
 	mgr, execution, mock, agentConfig := newManagedRuntimeRetryFixture(t, false)
-	mgr.startupRecoveryDelay = func() time.Duration { return managedRuntimeStartupBackoff }
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
-	defer cancel()
-
-	attempted, err := mgr.retryManagedRuntimeStartup(
-		ctx, execution, managedACPInitializeFailure("ACP initialize failed"), agentConfig, "", nil, nil,
-	)
-	if attempted || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("recovery result = (%v, %v), want no replacement before parent deadline", attempted, err)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(context.Canceled)
+	delaySelected := make(chan struct{})
+	mgr.startupRecoveryDelay = func() time.Duration {
+		close(delaySelected)
+		return time.Hour
+	}
+	type result struct {
+		attempted bool
+		err       error
+	}
+	done := make(chan result, 1)
+	go func() {
+		attempted, err := mgr.retryManagedRuntimeStartup(
+			ctx, execution, managedACPInitializeFailure("ACP initialize failed"), agentConfig, "", nil, nil,
+		)
+		done <- result{attempted: attempted, err: err}
+	}()
+	select {
+	case <-delaySelected:
+	case <-time.After(time.Second):
+		t.Fatal("recovery did not reach its backoff")
+	}
+	cancel(context.DeadlineExceeded)
+	select {
+	case got := <-done:
+		if got.attempted || !errors.Is(got.err, context.DeadlineExceeded) {
+			t.Fatalf("recovery result = (%v, %v), want no replacement after parent deadline", got.attempted, got.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("recovery did not stop after parent deadline")
 	}
 	if got := mock.getHTTPActions(); !slices.Equal(got, []string{"stop"}) {
 		t.Fatalf("HTTP actions = %#v, want confirmed stop only", got)

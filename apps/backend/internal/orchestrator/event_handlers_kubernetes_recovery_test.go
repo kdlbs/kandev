@@ -20,7 +20,7 @@ import (
 // Tests of workflow outcomes can run the deferred failure work synchronously
 // when they do not hold the session guard or publish from a lifecycle callback.
 func (s *Service) handleRecoverableFailureLocked(ctx context.Context, data watcher.AgentEventData) {
-	if dispatch := s.handleRecoverableFailureLockedState(ctx, data, lifecycle.StopReasonRecoverableAgentFailure); dispatch != nil {
+	if dispatch, _ := s.handleRecoverableFailureLockedState(ctx, data, lifecycle.StopReasonRecoverableAgentFailure); dispatch != nil {
 		dispatch(ctx)
 	}
 }

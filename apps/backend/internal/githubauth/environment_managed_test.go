@@ -24,6 +24,23 @@ func TestManagedGitConfigOwnership(t *testing.T) {
 		{"standalone reset", []gitconfigenv.Entry{reset}, []gitconfigenv.Entry{reset}},
 		{"different subsection", []gitconfigenv.Entry{{Key: "credential.https://github.com/Owner/Repo.helper"}, {Key: "credential.https://github.com/owner/repo.helper", Value: ManagedGitCredentialHelper}}, []gitconfigenv.Entry{{Key: "credential.https://github.com/Owner/Repo.helper"}}},
 		{"case insensitive variable", []gitconfigenv.Entry{{Key: "Credential.https://github.com.Helper"}, managed}, nil},
+		{
+			"managed HTTP helper",
+			[]gitconfigenv.Entry{
+				{Key: "credential.http://forge.internal:3000.helper"},
+				{Key: "credential.http://forge.internal:3000.helper", Value: ManagedGitCredentialHelper},
+			},
+			nil,
+		},
+		{
+			"GitLab HTTP helper is user-owned",
+			[]gitconfigenv.Entry{
+				{Key: "credential.http://gitlab.example.helper", Value: `!f() { echo "password=$GITLAB_TOKEN"; }; f`},
+			},
+			[]gitconfigenv.Entry{
+				{Key: "credential.http://gitlab.example.helper", Value: `!f() { echo "password=$GITLAB_TOKEN"; }; f`},
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{"GIT_CONFIG_COUNT": strconv.Itoa(len(tc.entries))}
@@ -65,7 +82,7 @@ func TestLegacyGitConfigOwnership(t *testing.T) {
 }
 
 func TestRemoveManagedCredentialsPreservesUserEnvironment(t *testing.T) {
-	env := map[string]string{"HOME": "/user", "USER_TOKEN": "user-secret", CredentialBrokerURLEnv: "old-broker", CredentialLeaseEnv: "old-lease", CredentialParentBashEnv: "old-parent", CredentialReissueCapabilityEnv: "old-capability", CredentialScopesEnv: "old-scopes"}
+	env := map[string]string{"HOME": "/user", "USER_TOKEN": "user-secret", CredentialBrokerURLEnv: "old-broker", CredentialLeaseEnv: "old-lease", CredentialParentBashEnv: "old-parent", CredentialReissueCapabilityEnv: "old-capability", CredentialProtocolEnv: "http", CredentialScopesEnv: "old-scopes"}
 	RemoveManagedCredentialEnvironment(env)
 	want := map[string]string{"HOME": "/user", "USER_TOKEN": "user-secret"}
 	if !reflect.DeepEqual(env, want) {

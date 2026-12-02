@@ -6,10 +6,12 @@ import (
 	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"go.uber.org/zap"
 )
 
 const turnChangeTerminalCaptureTimeout = 20 * time.Second
+const turnChangeSummaryTimeout = 90 * time.Second
 const turnChangeTerminalCompletionBudget = time.Second
 const turnChangeCancelRequestTimeout = 2 * time.Second
 const turnChangeRetryInitialDelay = 250 * time.Millisecond
@@ -69,7 +71,11 @@ func (m *Manager) populateLaunchTurnChangeCheckouts(ctx context.Context, executi
 			zap.String("task_environment_id", execution.TaskEnvironmentID))
 		return
 	}
-	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories)
+	executorType := info.ExecutorType
+	if executorType == "" {
+		executorType = execution.ExecutorType
+	}
+	execution.TurnChangeCheckouts = turnChangeCheckoutsFromWorkspaceRepositories(info.WorkspaceRepositories, executorType)
 }
 
 func (m *Manager) failTurnChangeDispatch(ctx context.Context, execution *AgentExecution, generation uint64, dispatchErr error) {
@@ -97,7 +103,7 @@ func (m *Manager) failTurnChangeDispatch(ctx context.Context, execution *AgentEx
 			zap.String("execution_id", execution.ID), zap.Uint64("prompt_generation", generation), zap.Error(err))
 		return
 	}
-	m.scheduleTurnChangeSummary(execution, terminal)
+	m.scheduleTurnChangeSummary(execution, terminal, 0)
 }
 
 func (m *Manager) finishTurnChangeCapture(execution *AgentExecution, event *agentctl.AgentEvent, isError bool, stopReason string) {
@@ -121,6 +127,11 @@ func (m *Manager) finishTurnChangeCapture(execution *AgentExecution, event *agen
 	}
 	release()
 	cancel()
+	if finishErr != nil && permanentTurnChangeError(finishErr) {
+		m.startTurnChangeRetry(func() {
+			m.completeRetriedTurnChangeCapture(execution, terminal, finishErr)
+		})
+	}
 	execution.promptLifecycleMu.Lock()
 	if finishErr == nil {
 		clearTurnChangeCaptureAnchor(execution, event.PromptGeneration)
@@ -128,7 +139,7 @@ func (m *Manager) finishTurnChangeCapture(execution *AgentExecution, event *agen
 		execution.promptLifecycleMu.Unlock()
 		m.processTurnChangeSummaryBeforeTeardown(execution, terminal)
 		execution.promptLifecycleMu.Lock()
-	} else {
+	} else if !permanentTurnChangeError(finishErr) {
 		m.retryTurnChangeCapture(execution, terminal)
 	}
 }
@@ -138,16 +149,29 @@ func (m *Manager) processTurnChangeSummaryBeforeTeardown(execution *AgentExecuti
 	if !ok {
 		return
 	}
+	_, canSettle := m.turnChangeCaptureHandler.(turnChangeAbandoner)
 	client, release := execution.AcquireAgentCtlClient()
-	defer release()
-	ctx, cancel := m.turnChangeAttemptContext(turnChangeTerminalCaptureTimeout)
-	defer cancel()
-	if err := processor.ProcessTurnChanges(ctx, terminal, client); err != nil {
+	ctx, cancel := m.turnChangeAttemptContext(turnChangeSummaryTimeout)
+	err := processor.ProcessTurnChanges(ctx, terminal, client)
+	cancel()
+	release()
+	if err != nil {
+		if reason := turnChangeSummaryStopReason(err); reason != "" && (!canSettle || permanentTurnChangeError(err)) {
+			m.logTurnChangeSummaryStopped(execution, terminal, err, reason, 1)
+			if canSettle {
+				m.abandonTurnChangeSummary(execution, terminal, err)
+			}
+			return
+		}
 		m.logger.Warn("failed to process turn-change summary before executor teardown",
 			zap.String("execution_id", execution.ID),
 			zap.Uint64("prompt_generation", terminal.PromptGeneration),
 			zap.Error(err))
-		m.scheduleTurnChangeSummary(execution, terminal)
+		if permanentTurnChangeError(err) {
+			m.abandonTurnChangeSummary(execution, terminal, err)
+			return
+		}
+		m.scheduleTurnChangeSummary(execution, terminal, 1)
 	}
 }
 
@@ -185,114 +209,102 @@ func (m *Manager) retryTurnChangeCapture(execution *AgentExecution, terminal Tur
 }
 
 func (m *Manager) scheduleTurnChangeCapture(execution *AgentExecution, terminal TurnChangeTerminal, firstDelay, firstTimeout time.Duration) {
-	if m == nil || m.stopCh == nil || m.shuttingDown.Load() {
-		return
+	completed := 0
+	if firstDelay > 0 {
+		completed = 1
 	}
-	m.turnChangeRetryMu.Lock()
-	select {
-	case <-m.stopCh:
-		m.turnChangeRetryMu.Unlock()
-		return
-	default:
-	}
-	m.wg.Add(1)
-	m.turnChangeRetryMu.Unlock()
-
-	go func() {
-		defer m.wg.Done()
-		delay := firstDelay
-		timeout := firstTimeout
-		for {
-			if delay > 0 {
-				timer := time.NewTimer(delay)
-				select {
-				case <-m.stopCh:
-					timer.Stop()
-					return
-				case <-timer.C:
-				}
-			}
-
-			client, release := execution.AcquireAgentCtlClient()
-			ctx, cancel := m.turnChangeAttemptContext(timeout)
-			err := m.turnChangeCaptureHandler.FinishTurnChanges(ctx, terminal, client)
-			cancel()
-			release()
-			if err == nil {
-				execution.promptLifecycleMu.Lock()
-				clearTurnChangeCaptureAnchor(execution, terminal.PromptGeneration)
-				finishTurnChangeCaptureLocked(execution, terminal.PromptGeneration)
-				execution.promptLifecycleMu.Unlock()
-				m.scheduleTurnChangeSummary(execution, terminal)
-				return
-			}
-			m.logger.Warn("retrying failed terminal turn-change capture",
-				zap.String("execution_id", execution.ID),
-				zap.Uint64("prompt_generation", terminal.PromptGeneration),
-				zap.Error(err))
-			if delay == 0 {
-				delay = turnChangeRetryInitialDelay
-			} else {
-				delay *= 2
-			}
-			if delay > turnChangeRetryMaximumDelay {
-				delay = turnChangeRetryMaximumDelay
-			}
-			timeout = turnChangeTerminalCaptureTimeout
-		}
-	}()
+	m.startTurnChangeRetry(func() {
+		err := m.retryTurnChangeOperation(execution, terminal, completed, firstTimeout, m.turnChangeCaptureHandler.FinishTurnChanges)
+		m.completeRetriedTurnChangeCapture(execution, terminal, err)
+	})
 }
 
-func (m *Manager) scheduleTurnChangeSummary(execution *AgentExecution, terminal TurnChangeTerminal) {
-	processor, ok := m.turnChangeCaptureHandler.(TurnChangeSummaryProcessor)
-	if !ok || m.stopCh == nil || m.shuttingDown.Load() {
+func (m *Manager) completeRetriedTurnChangeCapture(execution *AgentExecution, terminal TurnChangeTerminal, captureErr error) {
+	if captureErr != nil && !m.settleTurnChangeCapture(execution, terminal, captureErr) {
 		return
 	}
-	m.turnChangeRetryMu.Lock()
-	select {
-	case <-m.stopCh:
-		m.turnChangeRetryMu.Unlock()
-		return
-	default:
-	}
-	m.wg.Add(1)
-	m.turnChangeRetryMu.Unlock()
+	finishRetriedTurnChangeCapture(execution, terminal)
+	// A durably abandoned interval needs the same stored-summary notification
+	// as a successful capture. Publication failures do not retain its fence.
+	m.scheduleTurnChangeSummary(execution, terminal, 0)
+}
 
-	go func() {
-		defer m.wg.Done()
-		delay := time.Duration(0)
-		for {
-			if delay > 0 {
-				timer := time.NewTimer(delay)
-				select {
-				case <-m.stopCh:
-					timer.Stop()
-					return
-				case <-timer.C:
-				}
+func (m *Manager) scheduleTurnChangeSummary(execution *AgentExecution, terminal TurnChangeTerminal, completedAttempts int) {
+	processor, ok := m.turnChangeCaptureHandler.(TurnChangeSummaryProcessor)
+	if !ok {
+		return
+	}
+	completed := completedAttempts
+	_, canSettle := m.turnChangeCaptureHandler.(turnChangeAbandoner)
+	m.startTurnChangeRetry(func() {
+		delay := turnChangeSummaryRetryDelay(completed)
+		for attempts := completed + 1; ; attempts++ {
+			if !m.waitTurnChangeDelay(delay) {
+				return
 			}
 			client, release := execution.AcquireAgentCtlClient()
-			ctx, cancel := m.turnChangeAttemptContext(turnChangeTerminalCaptureTimeout)
+			ctx, cancel := m.turnChangeAttemptContext(turnChangeSummaryTimeout)
 			err := processor.ProcessTurnChanges(ctx, terminal, client)
 			cancel()
 			release()
+			select {
+			case <-m.stopCh:
+				return
+			default:
+			}
 			if err == nil {
+				return
+			}
+			if reason := turnChangeSummaryStopReason(err); reason != "" && (!canSettle || permanentTurnChangeError(err)) {
+				m.logTurnChangeSummaryStopped(execution, terminal, err, reason, attempts)
+				if canSettle {
+					m.settleTurnChangeSummary(execution, terminal, err)
+				}
+				return
+			}
+			if canSettle && attempts >= turnChangeMaximumAttempts {
+				m.settleTurnChangeSummary(execution, terminal, err)
 				return
 			}
 			m.logger.Warn("retrying turn-change summary processing",
 				zap.String("execution_id", execution.ID),
-				zap.Uint64("prompt_generation", terminal.PromptGeneration),
-				zap.Error(err))
+				zap.Uint64("prompt_generation", terminal.PromptGeneration), zap.Error(err))
 			if delay == 0 {
 				delay = turnChangeRetryInitialDelay
 			} else {
-				delay *= 2
-			}
-			if delay > turnChangeRetryMaximumDelay {
-				delay = turnChangeRetryMaximumDelay
+				delay = min(delay*2, turnChangeRetryMaximumDelay)
 			}
 		}
-	}()
+	})
+}
+
+func turnChangeSummaryRetryDelay(completedAttempts int) time.Duration {
+	if completedAttempts <= 0 {
+		return 0
+	}
+	delay := turnChangeRetryInitialDelay
+	for attempts := 1; attempts < completedAttempts; attempts++ {
+		delay = min(delay*2, turnChangeRetryMaximumDelay)
+	}
+	return delay
+}
+
+func turnChangeSummaryStopReason(err error) string {
+	switch {
+	case errors.Is(err, repoerrors.ErrTurnChangeSetNotFound):
+		return "change_set_missing"
+	case errors.Is(err, repoerrors.ErrTurnChangeRelationship):
+		return "ownership_invalid"
+	default:
+		return ""
+	}
+}
+
+func (m *Manager) logTurnChangeSummaryStopped(execution *AgentExecution, terminal TurnChangeTerminal, err error, reason string, attempts int) {
+	m.logger.Warn("stopped turn-change summary processing",
+		zap.String("execution_id", execution.ID),
+		zap.Uint64("prompt_generation", terminal.PromptGeneration),
+		zap.String("reason", reason), zap.Int("attempts", attempts), zap.Error(err))
 }
 
 func (m *Manager) turnChangeAttemptContext(timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -342,41 +354,69 @@ func finishTurnChangeCaptureLocked(execution *AgentExecution, generation uint64)
 // preserveTurnChangesBeforeStop records the terminal interval before runtime
 // cleanup. Explicit stops cancel the prompt; backend shutdown has already
 // stopped its process. An existing completion capture is joined.
-func (m *Manager) preserveTurnChangesBeforeStop(ctx context.Context, execution *AgentExecution, reason string) {
+func (m *Manager) preserveTurnChangesBeforeStop(ctx context.Context, execution *AgentExecution, reason string) error {
 	if m == nil || m.turnChangeCaptureHandler == nil || !eligibleTurnChangeExecution(execution) {
-		return
+		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, turnChangeTerminalCaptureTimeout)
+	defer cancel()
 	if reason != StopReasonBackendShutdown {
 		m.cancelTurnChangePromptBeforeStop(ctx, execution)
 	}
 
-	execution.promptLifecycleMu.Lock()
+	if err := execution.promptLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
 	generation := execution.promptGeneration
 	turnID := execution.promptTurnIDs[generation]
 	if generation == 0 || turnID == "" {
 		execution.promptLifecycleMu.Unlock()
-		return
+		return nil
 	}
 	if execution.turnChangeCaptureGeneration == generation {
 		done := execution.turnChangeCaptureDone
 		execution.promptLifecycleMu.Unlock()
-		m.waitForTurnChangeCaptureBeforeStop(ctx, execution, generation, done)
-		return
+		return m.waitForTurnChangeCaptureBeforeStop(ctx, execution, generation, done)
 	}
 	if execution.promptCompletionGeneration == generation {
 		execution.promptLifecycleMu.Unlock()
-		return
+		return nil
 	}
 	beginTurnChangeCaptureLocked(execution, generation)
 	event := &agentctl.AgentEvent{PromptGeneration: generation, TurnID: turnID}
-	m.finishTurnChangeCapture(execution, event, false, "stopped")
-	if execution.turnChangeCaptureGeneration == generation {
-		done := execution.turnChangeCaptureDone
-		execution.promptLifecycleMu.Unlock()
-		m.waitForTurnChangeCaptureBeforeStop(ctx, execution, generation, done)
-		return
-	}
+	terminal := turnChangeTerminalForEvent(execution, event, false, "stopped")
+	done := execution.turnChangeCaptureDone
 	execution.promptLifecycleMu.Unlock()
+	return m.captureTurnChangesBeforeStop(ctx, execution, terminal, done)
+}
+
+func (m *Manager) captureTurnChangesBeforeStop(ctx context.Context, execution *AgentExecution, terminal TurnChangeTerminal, done <-chan struct{}) error {
+	client, release := execution.AcquireAgentCtlClient()
+	captureCtx, cancel := context.WithTimeout(ctx, turnChangeTerminalCompletionBudget)
+	err := m.turnChangeCaptureHandler.FinishTurnChanges(captureCtx, terminal, client)
+	cancel()
+	release()
+	if err != nil {
+		m.retryTurnChangeCapture(execution, terminal)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if m.shuttingDown.Load() {
+			return err
+		}
+		return m.waitForTurnChangeCaptureBeforeStop(ctx, execution, terminal.PromptGeneration, done)
+	}
+	if err := execution.promptLifecycleMu.LockContext(ctx); err != nil {
+		m.retryTurnChangeCapture(execution, terminal)
+		return err
+	}
+	clearTurnChangeCaptureAnchor(execution, terminal.PromptGeneration)
+	finishTurnChangeCaptureLocked(execution, terminal.PromptGeneration)
+	execution.promptLifecycleMu.Unlock()
+	// The accepted checkpoint is the stop-safety boundary. Summary generation
+	// is derived work and continues through the retry worker after teardown.
+	m.scheduleTurnChangeSummary(execution, terminal, 0)
+	return nil
 }
 
 func (m *Manager) cancelTurnChangePromptBeforeStop(ctx context.Context, execution *AgentExecution) {
@@ -395,17 +435,19 @@ func (m *Manager) cancelTurnChangePromptBeforeStop(ctx context.Context, executio
 	}
 }
 
-func (m *Manager) waitForTurnChangeCaptureBeforeStop(ctx context.Context, execution *AgentExecution, generation uint64, done <-chan struct{}) {
+func (m *Manager) waitForTurnChangeCaptureBeforeStop(ctx context.Context, execution *AgentExecution, generation uint64, done <-chan struct{}) error {
 	if done == nil {
-		return
+		return nil
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, turnChangeTerminalCaptureTimeout)
 	defer cancel()
 	select {
 	case <-done:
+		return nil
 	case <-waitCtx.Done():
 		m.logger.Warn("timed out waiting for in-flight turn-change capture before executor stop",
 			zap.String("execution_id", execution.ID), zap.Uint64("prompt_generation", generation), zap.Error(waitCtx.Err()))
+		return waitCtx.Err()
 	}
 }
 

@@ -604,11 +604,10 @@ func (h *Handlers) httpDeleteInboxSidecar(c *gin.Context) {
 }
 
 // encodeInboxCursor/decodeInboxCursor implement the opaque (created_at,
-// pending_id) cursor, mirroring the MCP list_pending_questions_kandev cursor
-// codec (internal/mcp/handlers/question_handlers.go) so the two independent
-// callers of the same bundle query encode pages identically.
-func encodeInboxCursor(createdAt time.Time, pendingID string) string {
-	raw := createdAt.UTC().Format(time.RFC3339Nano) + "|" + pendingID
+// row_id) cursor shared by Inbox list endpoints and the MCP pending-question
+// list, so each caller can use the same stable keyset format.
+func encodeInboxCursor(createdAt time.Time, rowID string) string {
+	raw := createdAt.UTC().Format(time.RFC3339Nano) + "|" + rowID
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 
