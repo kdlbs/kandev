@@ -3105,11 +3105,74 @@ func configuredAgentArgs(command string, agentArgs []string, present bool) ([]st
 	return args, nil
 }
 
+type agentAuthPolicySnapshot struct {
+	mode     string
+	keys     []string
+	prefixes []string
+	copilot  bool
+}
+
+func snapshotAgentAuthPolicy(cfg *config.InstanceConfig) agentAuthPolicySnapshot {
+	return agentAuthPolicySnapshot{
+		mode:     cfg.AgentAuthMode,
+		keys:     append([]string(nil), cfg.AgentProviderEnvKeys...),
+		prefixes: append([]string(nil), cfg.AgentProviderEnvKeyPrefixes...),
+		copilot:  cfg.CopilotGitIsolated,
+	}
+}
+
+func restoreAgentAuthPolicy(cfg *config.InstanceConfig, policy agentAuthPolicySnapshot) {
+	cfg.AgentAuthMode = policy.mode
+	cfg.AgentProviderEnvKeys = policy.keys
+	cfg.AgentProviderEnvKeyPrefixes = policy.prefixes
+	cfg.CopilotGitIsolated = policy.copilot
+}
+
+type configuredAgentState struct {
+	command             string
+	args                []string
+	openCodeRuntime     opencode.Runtime
+	preferACPV2         bool
+	spec                launchwrapper.Spec
+	acceptedDelivery    *types.ProjectMCPDelivery
+	continueCommand     string
+	continueArgs        []string
+	continueArgsPresent bool
+	mergedEnv           []string
+	installContext      *types.ManagedRuntimeInstallContext
+}
+
+func (m *Manager) commitConfiguredAgentState(state configuredAgentState) {
+	if !sameManagedCommand(m.cfg.AgentArgs, state.args) || !sameManagedCommand(m.cfg.LaunchWrapper.Argv, state.spec.Argv) {
+		m.invalidateManagedStartupEvidence()
+		m.managedRuntimeCommand = nil
+	}
+	m.cfg.AgentCommand = state.command
+	m.cfg.AgentCommandConfigured = true
+	m.cfg.AgentArgs = state.args
+	m.cfg.OpenCodeRuntime = state.openCodeRuntime
+	m.cfg.PreferACPV2 = state.preferACPV2
+	m.cfg.LaunchWrapper = launchwrapper.Profile(state.spec.Argv)
+	m.cfg.LaunchWrapperRequired = !state.spec.IsZero()
+	m.cfg.ProjectMCPDelivery = state.acceptedDelivery
+	if state.continueArgsPresent || state.continueCommand != "" {
+		m.cfg.ContinueCommand = state.continueCommand
+		m.cfg.ContinueArgs = state.continueArgs
+	}
+	m.cfg.AgentEnv = state.mergedEnv
+	m.cfg.ManagedRuntimeInstallContext = state.installContext.Clone()
+	if m.adapterCfg != nil && m.adapterCfg.OneShotConfig != nil {
+		m.adapterCfg.OneShotConfig.Env = append([]string(nil), m.cfg.AgentEnv...)
+	}
+	m.setTrackerGitEnvironment(m.cfg.AgentEnv)
+}
+
 func (m *Manager) applyAgentAuthPolicy(authMode string, providerEnvKeys, providerEnvKeyPrefixes []string) {
 	if authMode == "" {
 		return
 	}
 	m.cfg.AgentAuthMode = authMode
+	m.cfg.CopilotGitIsolated = authMode == agentAuthModeExecutor && m.cfg.AgentType == "copilot-acp"
 	m.cfg.AgentProviderEnvKeys = append([]string(nil), providerEnvKeys...)
 	if len(providerEnvKeyPrefixes) == 0 && m.cfg.AgentType == "antigravity-acp" {
 		providerEnvKeyPrefixes = []string{"GOOGLE_CLOUD_"}
@@ -3135,7 +3198,16 @@ func (m *Manager) configureWithAuthPolicy(
 ) error {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
-	previousAuthMode := m.cfg.AgentAuthMode
+	previousPolicy := snapshotAgentAuthPolicy(m.cfg)
+	policyCommitted := false
+	defer func() {
+		if !policyCommitted {
+			restoreAgentAuthPolicy(m.cfg, previousPolicy)
+		}
+	}()
+	if authMode != "" && authMode != agentAuthModeManaged && authMode != agentAuthModeExecutor {
+		return errors.New("invalid agent auth mode")
+	}
 	m.applyAgentAuthPolicy(authMode, providerEnvKeys, providerEnvKeyPrefixes)
 	if m.credentialImport {
 		return errors.New("OpenCode credential import is in progress")
@@ -3161,7 +3233,7 @@ func (m *Manager) configureWithAuthPolicy(
 	// Compose the environment before changing any other configuration so a
 	// malformed indexed Git block leaves the instance fully unchanged.
 	env = filterConfiguredAgentAuthOverlay(env, m.cfg)
-	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(configuredAgentAuthBase(m.cfg, previousAuthMode), env, replaceEnv, m.managedGitTools)
+	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(configuredAgentAuthBase(m.cfg, previousPolicy.mode), env, replaceEnv, m.managedGitTools)
 	if err != nil {
 		return fmt.Errorf("compose configured agent environment: %w", err)
 	}
@@ -3173,35 +3245,24 @@ func (m *Manager) configureWithAuthPolicy(
 		return err
 	}
 
-	if !sameManagedCommand(m.cfg.AgentArgs, args) || !sameManagedCommand(m.cfg.LaunchWrapper.Argv, spec.Argv) {
-		m.invalidateManagedStartupEvidence()
-		m.managedRuntimeCommand = nil
-	}
-	m.cfg.AgentCommand = command
-	m.cfg.AgentCommandConfigured = true
-	m.cfg.AgentArgs = args
-	m.cfg.OpenCodeRuntime = runtime
-	m.cfg.PreferACPV2 = preferACPV2
-	m.cfg.LaunchWrapper = launchwrapper.Profile(spec.Argv)
-	m.cfg.LaunchWrapperRequired = !spec.IsZero()
-	m.cfg.ProjectMCPDelivery = acceptedDelivery
-
-	// Store continue command for one-shot adapters
-	if continueArgsPresent || continueCommand != "" {
-		m.cfg.ContinueCommand = continueCommand
-		m.cfg.ContinueArgs = continueArgs
-	}
-
-	m.cfg.AgentEnv = mergedEnv
-	m.cfg.ManagedRuntimeInstallContext = installContext.Clone()
-	if m.adapterCfg != nil && m.adapterCfg.OneShotConfig != nil {
-		m.adapterCfg.OneShotConfig.Env = append([]string(nil), m.cfg.AgentEnv...)
-	}
-	m.setTrackerGitEnvironment(m.cfg.AgentEnv)
+	m.commitConfiguredAgentState(configuredAgentState{
+		command:             command,
+		args:                args,
+		openCodeRuntime:     runtime,
+		preferACPV2:         preferACPV2,
+		spec:                spec,
+		acceptedDelivery:    acceptedDelivery,
+		continueCommand:     continueCommand,
+		continueArgs:        continueArgs,
+		continueArgsPresent: continueArgsPresent,
+		mergedEnv:           mergedEnv,
+		installContext:      installContext,
+	})
 
 	m.configRevision++
 	m.logger.Info("agent configured", zap.Int("env_count", len(env)), zap.Bool("wrapped", !spec.IsZero()))
 
+	policyCommitted = true
 	return nil
 }
 

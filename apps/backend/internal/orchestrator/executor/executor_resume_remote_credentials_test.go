@@ -58,6 +58,8 @@ func TestKubernetesResumeResolvesSelectedRemoteCredentials(t *testing.T) {
 			require.Equal(t, "selected-github-token", req.Env[envGitHubToken])
 			require.Equal(t, "selected-github-token", req.Env[envGHToken])
 			require.NotContains(t, req.Env, "CUSTOM_KEY", "provider methods resolve at lifecycle from the authorized profile")
+			require.True(t, req.ExecutorProfileResolved)
+			require.Contains(t, req.ExecutorProfileConfig[profileKeyRemoteAuthSecrets], "agent:test:env:CUSTOM_KEY")
 			require.Empty(t, req.Env[githubauth.CredentialLeaseEnv])
 			require.Zero(t, issuer.calls)
 			require.Equal(t, string(models.ExecutorTypeKubernetes), req.ExecutorType)
@@ -134,6 +136,7 @@ func TestKubernetesResumeUsesCurrentProfileRemoteCredentials(t *testing.T) {
 			require.Equal(t, tc.wantGitHubToken, req.Env[envGitHubToken])
 			require.Equal(t, tc.wantGitHubToken, req.Env[envGHToken])
 			require.NotContains(t, req.Env, "CUSTOM_KEY")
+			require.Equal(t, tc.wantSelection, req.ExecutorProfileConfig[profileKeyRemoteAuthSecrets])
 			require.Equal(t, tc.wantSelection, req.Metadata[profileKeyRemoteAuthSecrets])
 			require.Equal(t, tc.wantLease, req.Env[githubauth.CredentialLeaseEnv])
 			require.Equal(t, tc.wantLeaseIssueCount, issuer.calls)
@@ -186,10 +189,11 @@ func TestResumeRemoteCredentialsRespectSecretVisibility(t *testing.T) {
 		ctx      context.Context
 		secretID string
 		want     string
+		wantErr  bool
 	}{
 		{name: "owner", ctx: owner, secretID: selected.ID, want: "owner-token"},
-		{name: "another user", ctx: other, secretID: selected.ID},
-		{name: "missing secret", ctx: owner, secretID: "missing"},
+		{name: "another user", ctx: other, secretID: selected.ID, wantErr: true},
+		{name: "missing secret", ctx: owner, secretID: "missing", wantErr: true},
 		{name: "workspace secret", ctx: owner, secretID: workspaceSecret.ID, want: "workspace-only-token"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,7 +206,13 @@ func TestResumeRemoteCredentialsRespectSecretVisibility(t *testing.T) {
 			exec := newTestExecutor(t, &mockAgentManager{}, repo)
 			exec.secretStore = store
 
-			req := buildRemoteCredentialResumeRequest(t, tc.ctx, exec, session)
+			req, _, _, _, _, err := exec.buildResumeRequest(tc.ctx,
+				&v1.Task{ID: session.TaskID, WorkspaceID: "workspace-1"}, session, true)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
 			require.Equal(t, tc.want, req.Env[envGitHubToken])
 			require.Equal(t, tc.want, req.Env[envGHToken])
 		})

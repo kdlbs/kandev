@@ -256,6 +256,7 @@ func (m *Manager) admitCreate(ctx context.Context, req *CreateRequest) (*createA
 		ProviderEnvKeys:        req.AgentProviderEnvKeys,
 		ProviderEnvKeyPrefixes: req.AgentProviderEnvKeyPrefixes,
 		ControllerEnvKeys:      mapKeys(req.Env),
+		ControllerEnv:          req.Env,
 		CopilotGitIsolated:     req.AgentAuthMode == "executor" && req.AgentType == "copilot-acp",
 	})
 	if err != nil {

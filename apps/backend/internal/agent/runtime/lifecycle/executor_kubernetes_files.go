@@ -118,7 +118,10 @@ func (r *KubernetesExecutor) materializeKubernetesRemoteFiles(
 	if err := r.materializeKubernetesCredentials(ctx, uploader, runtimeClient, req, pod, container); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize agent configuration: %w", err)
 	}
-	home := r.kubernetesEffectiveBundleHome(ctx, runtimeClient, req, pod, container)
+	home, err := r.kubernetesEffectiveBundleHome(ctx, runtimeClient, req, pod, container)
+	if err != nil {
+		return err
+	}
 	if req.AgentConfig != nil {
 		warnings := UploadPortableConfigBundles(
 			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,
@@ -143,21 +146,23 @@ func (r *KubernetesExecutor) kubernetesEffectiveBundleHome(
 	req *ExecutorCreateRequest,
 	pod *corev1.Pod,
 	container string,
-) string {
+) (string, error) {
 	if !executorOwnsAgentAuth(req) {
-		return kubernetesSessionHome(req)
+		return kubernetesSessionHome(req), nil
 	}
 	var output strings.Builder
 	if err := runtimeClient.streams.Exec(ctx, kubeexecutor.ExecRequest{
 		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
 		Command: []string{"sh", "-c", `printf %s "$HOME"`},
 		Stdout:  &output, Stderr: io.Discard,
-	}); err == nil {
-		if home := strings.TrimSpace(output.String()); home != "" {
-			return home
-		}
+	}); err != nil {
+		return "", fmt.Errorf("resolve destination home for portable bundles: %w", err)
 	}
-	return "/root"
+	home := strings.TrimSpace(output.String())
+	if home == "" {
+		return "", errors.New("destination home for portable bundles is empty")
+	}
+	return home, nil
 }
 
 func (r *KubernetesExecutor) materializeKubernetesCredentials(

@@ -18,10 +18,11 @@ func TestManagedRemoteCredentialProfilePrecedence(t *testing.T) {
 	m := newTestManager(t)
 	agent := agents.NewClaudeACP()
 	req := &LaunchRequest{
-		TaskID:        "task-1",
-		SessionID:     "session-1",
-		ExecutorType:  string(models.ExecutorTypeSSH),
-		AgentAuthMode: authmode.Managed,
+		TaskID:                        "task-1",
+		SessionID:                     "session-1",
+		ExecutorType:                  string(models.ExecutorTypeSSH),
+		AgentAuthMode:                 authmode.Managed,
+		EnvironmentResolutionRequired: true,
 		EnvironmentDefinitions: []runtimeenv.Definition{
 			{Key: "ANTHROPIC_API_KEY", Literal: "executor-value", Origin: runtimeenv.OriginExecutorProfile},
 		},

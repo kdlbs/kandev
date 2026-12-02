@@ -3114,7 +3114,9 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 	// configured profile/secret store rather than from a blanket forward of the
 	// control-plane process env — the SSH executor only forwards req.Env keys.
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
-		e.applyContainerCredentials(ctx, req, metadata)
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, execConfig, err
+		}
 	}
 	e.injectGitLabWorkspaceCredentials(ctx, req)
 	req.WorktreeBranchTicket = worktree.TicketForBranchName(task.Identifier, metadata)
@@ -3211,8 +3213,8 @@ func mergeEnv(req *LaunchAgentRequest, env map[string]string) {
 }
 
 // applyContainerCredentials resolves explicit profile credentials for remote executors.
-func (e *Executor) applyContainerCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
-	e.resolveRemoteCredentials(ctx, req, metadata)
+func (e *Executor) applyContainerCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) error {
+	return e.resolveRemoteCredentials(ctx, req, metadata)
 }
 
 // buildRepoSpecs converts resolved repoInfos into per-repo launch specs for

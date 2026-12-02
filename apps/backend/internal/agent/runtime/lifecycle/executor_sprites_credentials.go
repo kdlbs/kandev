@@ -166,11 +166,10 @@ func (r *SpritesExecutor) resolveAuthSecrets(
 		}
 		value, err := revealSelectedAuthSecret(ctx, r.secretStore, secretID, req.WorkspaceID)
 		if err != nil {
-			if methodID == "gh_cli_env" {
-				r.logger.Warn("failed to resolve the selected GitHub CLI secret", zap.Error(err))
-				continue
-			}
 			return fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
+		}
+		if strings.TrimSpace(value) == "" || strings.Contains(value, "\x00") {
+			return fmt.Errorf("%w: secret for %s is empty or invalid", ErrSelectedAuthUnavailable, method.EnvVar)
 		}
 		if req.Env == nil {
 			req.Env = make(map[string]string)

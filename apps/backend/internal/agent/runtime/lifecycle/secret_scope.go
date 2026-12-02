@@ -2,38 +2,37 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 
 	"github.com/kandev/kandev/internal/secrets"
 )
 
 func revealGlobalSecret(ctx context.Context, store secrets.SecretStore, id string) (string, error) {
+	if store == nil {
+		return "", errors.New("secret store unavailable")
+	}
 	if scoped, ok := store.(secrets.ScopedSecretStore); ok {
 		return scoped.RevealGlobal(ctx, id)
+	}
+	secret, err := store.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if secret == nil {
+		return "", errors.New("secret is unavailable")
+	}
+	if secret.Scope != "" && secret.Scope != secrets.ScopeGlobal {
+		return "", errors.New("secret reference must use the global scope")
 	}
 	return store.Reveal(ctx, id)
 }
 
 // revealSelectedAuthSecret resolves a selected authentication method secret
-// using its stored scope. A Workspace binding requires the task's authorized
-// workspace; every other binding stays on the global path.
+// using its stored scope.
 func revealSelectedAuthSecret(
 	ctx context.Context,
 	store secrets.SecretStore,
 	id, workspaceID string,
 ) (string, error) {
-	scoped, ok := store.(secrets.ScopedSecretStore)
-	if !ok {
-		return revealGlobalSecret(ctx, store, id)
-	}
-	if workspaceID == "" {
-		return scoped.RevealGlobal(ctx, id)
-	}
-	secret, err := scoped.GetForWorkspace(ctx, id, workspaceID)
-	if err != nil {
-		return "", err
-	}
-	if secret.Scope == secrets.ScopeWorkspace {
-		return scoped.RevealForWorkspace(ctx, id, workspaceID)
-	}
-	return scoped.RevealGlobal(ctx, id)
+	return secrets.RevealSelected(ctx, store, id, workspaceID)
 }

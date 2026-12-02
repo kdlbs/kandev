@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/executors/authmode"
 )
@@ -45,8 +46,18 @@ func agentProviderEnvKeysForChild(req *ExecutorCreateRequest) []string {
 	if req == nil {
 		return nil
 	}
-	keys := append([]string(nil), req.AgentProviderEnvKeys...)
-	if executorOwnsAgentAuth(req) && req.AgentConfig != nil && req.AgentConfig.ID() == copilotAgentID {
+	return agentProviderEnvKeysForAgent(req.AgentConfig, executorAgentAuthMode(req), req.AgentProviderEnvKeys)
+}
+
+func agentProviderEnvKeysForAgent(agentConfig agents.Agent, mode authmode.Mode, base []string) []string {
+	keys := append([]string(nil), base...)
+	if mode != authmode.Executor || agentConfig == nil {
+		return keys
+	}
+	if len(keys) == 0 {
+		keys = remoteauth.ProviderEnvKeys(agentConfig)
+	}
+	if agentConfig.ID() == copilotAgentID {
 		keys = append(keys, ghTokenKey, gitHubTokenKey)
 	}
 	return keys

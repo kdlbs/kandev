@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -92,7 +93,7 @@ func (m *Manager) ValidateAutomationCredentialEnvironment(ctx context.Context, r
 		ctx, profileInfo, agentConfig,
 		automationCredentialProfileEnvVars(definitions, runtimeenv.OriginAgentProfile),
 		automationCredentialProfileEnvVars(definitions, runtimeenv.OriginExecutorProfile),
-		executorProfile, visibleSecrets,
+		executorProfile, req.WorkspaceID, visibleSecrets,
 	)
 }
 
@@ -313,6 +314,7 @@ func (m *Manager) validateAutomationRemoteCredentials(
 	profileEnvVars []models.ProfileEnvVar,
 	executorEnvVars []models.ProfileEnvVar,
 	executorProfile *models.ExecutorProfile,
+	workspaceID string,
 	secretStore secrets.SecretStore,
 ) error {
 	if profile == nil || executorProfile == nil || agentConfig == nil || executorProfile.ExecutorID == "" {
@@ -335,11 +337,22 @@ func (m *Manager) validateAutomationRemoteCredentials(
 	if !models.IsRemoteExecutorType(executor.Type) {
 		return nil
 	}
+	mode, err := authmode.Resolve(authmode.Input{
+		ExecutorType:             string(executor.Type),
+		Config:                   executorProfile.Config,
+		AgentDeclaresProviderEnv: remoteauth.DeclaresProviderEnv(agentConfig, profileEnvVars) || remoteauth.DeclaresProviderEnv(agentConfig, executorEnvVars),
+	})
+	if err != nil {
+		return &AutomationCredentialEnvironmentError{Field: "remote authentication", Source: "Executor profile", err: ErrAutomationCredentialUnavailable}
+	}
 	if err := remoteauth.ValidateCredentialAdmission(ctx, remoteauth.AdmissionInput{
 		AgentID:         agentConfig.ID(),
 		ProfileEnvVars:  profileEnvVars,
 		ExecutorEnvVars: executorEnvVars,
 		ExecutorConfig:  executorProfile.Config,
+		AuthMode:        mode,
+		WorkspaceID:     workspaceID,
+		ProviderEnvKeys: remoteauth.ProviderEnvKeys(agentConfig),
 		Catalog:         remoteauth.BuildCatalog([]agents.Agent{agentConfig}),
 		SecretStore:     secretStore,
 	}); err != nil {

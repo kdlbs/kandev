@@ -9,6 +9,29 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+// hydrateExecutionAgentAuthPolicy restores the server-owned policy on a
+// recovered execution before configure or passthrough composition.
+func hydrateExecutionAgentAuthPolicy(execution *AgentExecution) error {
+	if execution == nil {
+		return nil
+	}
+	if execution.AgentAuthMode == "" {
+		raw, _ := execution.MetadataSnapshot()[MetadataKeyAgentAuthMode].(string)
+		if raw == "" {
+			return nil
+		}
+		mode, err := authmode.Parse(raw)
+		if err != nil {
+			return fmt.Errorf("%w: recorded agent authentication mode is invalid", ErrExecutorRuntimeMismatch)
+		}
+		execution.AgentAuthMode = mode
+	}
+	if execution.AgentAuthMode == authmode.Executor && len(execution.AgentProviderEnvKeys) == 0 {
+		execution.AgentProviderEnvKeys = remoteauth.DefaultProviderEnvKeys()
+	}
+	return nil
+}
+
 func recoveryAuthConfig(metadata map[string]interface{}) (map[string]string, error) {
 	recorded, _ := metadata[MetadataKeyAgentAuthMode].(string)
 	if recorded != "" {

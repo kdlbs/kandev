@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
@@ -624,7 +625,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		}
 	}
 	if req.AgentAuthMode == authmode.Executor {
-		filterExecutorModeProviderMap(env, agentConfig)
+		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig), providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode))
 	}
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath

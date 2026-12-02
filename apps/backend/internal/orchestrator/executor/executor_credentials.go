@@ -1067,14 +1067,14 @@ func cloneStringMap(values map[string]string) map[string]string {
 // resolveRemoteCredentials resolves only the legacy gh_cli_env Git selection.
 // Provider method secrets are resolved by lifecycle from the authorized
 // profile with scope-aware reads and managed-credential origin.
-func (e *Executor) resolveRemoteCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
+func (e *Executor) resolveRemoteCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) error {
 	if req.Env == nil {
 		req.Env = make(map[string]string)
 	}
-	e.resolveGitHubCLIEnv(ctx, req, metadata)
+	return e.resolveGitHubCLIEnv(ctx, req, metadata)
 }
 
-func (e *Executor) resolveGitHubCLIEnv(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
+func (e *Executor) resolveGitHubCLIEnv(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) error {
 	raw := ""
 	if req.ExecutorProfileResolved {
 		raw = req.ExecutorProfileConfig[profileKeyRemoteAuthSecrets]
@@ -1082,27 +1082,27 @@ func (e *Executor) resolveGitHubCLIEnv(ctx context.Context, req *LaunchAgentRequ
 		raw, _ = metadata[profileKeyRemoteAuthSecrets].(string)
 	}
 	if raw == "" {
-		return
+		return nil
 	}
 	var authSecrets map[string]string
 	if err := json.Unmarshal([]byte(raw), &authSecrets); err != nil {
 		e.logger.Debug("failed to parse remote_auth_secrets", zap.Error(err))
-		return
+		return nil
 	}
 	secretID := strings.TrimSpace(authSecrets["gh_cli_env"])
 	if secretID == "" || req.Env[envGitHubToken] != "" {
-		return
+		return nil
 	}
 	if e.secretStore == nil {
-		return
+		return nil
 	}
 	value, err := e.revealRemoteAuthSecret(ctx, secretID, req.WorkspaceID)
 	if err != nil {
-		e.logger.Debug("failed to resolve the selected GitHub CLI secret", zap.Error(err))
-		return
+		return fmt.Errorf("resolve selected GitHub CLI secret: %w", err)
 	}
 	req.Env[envGitHubToken] = value
 	req.Env[envGHToken] = value
+	return nil
 }
 
 // methodIDToEnvVar maps remote auth method IDs to environment variable names.

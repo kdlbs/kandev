@@ -2159,7 +2159,9 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 		return nil, "", execConfig, existingEnv, existingRunning, err
 	}
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
-		e.applyContainerCredentials(ctx, req, metadata)
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, "", execConfig, nil, existingRunning, err
+		}
 	}
 	profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(
 		ctx, req.AgentProfileID, execConfig.ProfileEnvVars,

@@ -8,11 +8,19 @@ import (
 	"github.com/kandev/kandev/internal/githubauth"
 )
 
+const (
+	agentAuthModeExecutor = "executor"
+	agentAuthModeManaged  = "managed"
+)
+
 // configuredAgentAuthBase recomposes the base environment under the current
 // policy. It restores destination provider values and removes controller
 // values, so switching modes on a reused worker cannot retain an old overlay.
 func configuredAgentAuthBase(cfg *config.InstanceConfig, previousMode string) []string {
-	if cfg == nil || cfg.AgentAuthMode == "" {
+	if cfg == nil {
+		return nil
+	}
+	if cfg.AgentAuthMode == "" {
 		return cfg.AgentEnv
 	}
 	base := environmentMapFromSlice(cfg.AgentEnv)
@@ -25,14 +33,14 @@ func configuredAgentAuthBase(cfg *config.InstanceConfig, previousMode string) []
 		if !configuredAgentAuthMatchesProvider(cfg, key) {
 			continue
 		}
-		if cfg.AgentAuthMode == "executor" {
+		if cfg.AgentAuthMode == agentAuthModeExecutor {
 			applyExecutorBaseProviderValue(base, destination, controllerKeys, cfg, key)
 			continue
 		}
 		// Switching from executor mode to managed replaces destination values
 		// with the configure overlay. A same-mode managed configure keeps its
 		// existing managed values and overlays only changed ones.
-		if previousMode != "managed" {
+		if previousMode != agentAuthModeManaged {
 			delete(base, key)
 		}
 	}
@@ -90,11 +98,13 @@ func sortedEnvironmentSlice(values map[string]string) []string {
 // environment was already composed under the same policy at instance creation;
 // this pass covers the configure overlay.
 func filterConfiguredAgentAuthOverlay(env map[string]string, cfg *config.InstanceConfig) map[string]string {
-	if env == nil || cfg == nil || cfg.AgentAuthMode != "executor" {
+	if env == nil || cfg == nil || cfg.AgentAuthMode != agentAuthModeExecutor {
 		return env
 	}
-	for _, key := range cfg.AgentProviderEnvKeys {
-		delete(env, key)
+	for key := range env {
+		if configuredAgentAuthMatchesProvider(cfg, key) {
+			delete(env, key)
+		}
 	}
 	return env
 }

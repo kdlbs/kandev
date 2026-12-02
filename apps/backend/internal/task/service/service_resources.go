@@ -2395,6 +2395,7 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	intent.ExpectedParentOwnerUserID = &executor.OwnerUserID
 	profile.OwnershipIntent = intent
 	if executorProfileOwnershipOnly(req) {
+		profile.ConfigOmitted = true
 		return s.saveExecutorProfileOwnership(ctx, profile, req)
 	}
 	if req.Config != nil {

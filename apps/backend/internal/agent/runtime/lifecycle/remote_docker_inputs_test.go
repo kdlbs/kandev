@@ -319,6 +319,7 @@ func TestExecutorModeRemoteInputsDeliverBundlesWithoutAuth(t *testing.T) {
 	t.Setenv("HOME", home)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte("model = 'test'\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(`{"token":"managed"}`), 0o600))
 	agent := agents.NewCodexACP()
 	writer := &recordingArchiveWriter{}
 	inputs := newRemoteInputsForTest(t, writer)

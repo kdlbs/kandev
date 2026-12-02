@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -77,6 +78,9 @@ func TestRemoteAuthModeConfigureIsolatesCopilotChildGit(t *testing.T) {
 }
 
 func TestExecutorModeCopilotChildUsesRemoteGh(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake gh fixture uses a POSIX shell")
+	}
 	destinationBin := t.TempDir()
 	shimDir := t.TempDir()
 	writeFakeGH := func(dir, body string) {

@@ -229,6 +229,9 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	requiredEnv []string,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return nil, err
+	}
 	env := execution.RuntimeEnvironment()
 	hasRuntimeSnapshot := env != nil
 	if env == nil {
@@ -286,7 +289,11 @@ func (m *Manager) buildPassthroughEnvForProfile(
 		env[key] = value
 	}
 	if execution.AgentAuthMode == authmode.Executor {
-		filterProviderEnvByKeys(env, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes)
+		keys := append([]string(nil), execution.AgentProviderEnvKeys...)
+		if execution.AgentID == copilotAgentID {
+			keys = append(keys, ghTokenKey, gitHubTokenKey)
+		}
+		filterProviderEnvByKeys(env, keys, execution.AgentProviderEnvKeyPrefixes)
 		if execution.AgentID == copilotAgentID {
 			agentctlconfig.DeactivateManagedGitTools(
 				env,

@@ -49,7 +49,13 @@ func (m *Manager) provisionOpenCodeCredentials(ctx context.Context, execution *A
 	if execution.AgentID != openCodeCredentialAgentID || execution.RuntimeName == agentruntime.RuntimeStandalone {
 		return nil
 	}
-	if execution.AgentAuthMode == authmode.Executor {
+	mode := execution.AgentAuthMode
+	if mode == "" {
+		if raw, _ := execution.MetadataSnapshot()[MetadataKeyAgentAuthMode].(string); raw != "" {
+			mode, _ = authmode.Parse(raw)
+		}
+	}
+	if mode == authmode.Executor {
 		return nil
 	}
 	if execution.OpenCodeRuntime.Family != managedruntime.OpenCodeFamilyV2 {

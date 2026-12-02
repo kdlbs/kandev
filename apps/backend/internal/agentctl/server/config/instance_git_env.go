@@ -31,12 +31,27 @@ type InstanceAgentEnvPolicy struct {
 // provider keys before applying resolved values; executor mode preserves the
 // destination's provider environment and drops controller-supplied values.
 func CollectInstanceAgentEnvWithPolicy(additional map[string]string, policy InstanceAgentEnvPolicy) ([]string, error) {
+	if err := validateInstanceAgentAuthMode(policy.AuthMode); err != nil {
+		return nil, err
+	}
 	return collectAgentEnvWithPolicy(additional, true, policy)
 }
 
 // CollectAgentEnvWithPolicy applies the same policy to a non-instance child.
 func CollectAgentEnvWithPolicy(additional map[string]string, policy InstanceAgentEnvPolicy) ([]string, error) {
+	if err := validateInstanceAgentAuthMode(policy.AuthMode); err != nil {
+		return nil, err
+	}
 	return collectAgentEnvWithPolicy(additional, false, policy)
+}
+
+func validateInstanceAgentAuthMode(mode string) error {
+	switch mode {
+	case "", "managed", "executor":
+		return nil
+	default:
+		return errors.New("invalid agent auth mode")
+	}
 }
 
 // InstalledGitCredentialHelperPath captures runtime-installed tooling separately

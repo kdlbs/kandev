@@ -1214,7 +1214,7 @@ func TestResolveAuthSecrets(t *testing.T) {
 				req.Env = make(map[string]string)
 			}
 
-			executor.resolveRemoteCredentials(context.Background(), req, tt.metadata)
+			_ = executor.resolveRemoteCredentials(context.Background(), req, tt.metadata)
 
 			for key, wantVal := range tt.wantEnv {
 				if gotVal := req.Env[key]; gotVal != wantVal {
@@ -1288,6 +1288,9 @@ func (m *mockSecretStore) Create(_ context.Context, secret *secrets.SecretWithVa
 func (m *mockSecretStore) Get(_ context.Context, id string) (*secrets.Secret, error) {
 	if name, ok := m.names[id]; ok {
 		return &secrets.Secret{ID: id, Name: name}, nil
+	}
+	if _, ok := m.secrets[id]; ok {
+		return &secrets.Secret{ID: id, Scope: secrets.ScopeGlobal}, nil
 	}
 	return nil, fmt.Errorf("secret not found")
 }

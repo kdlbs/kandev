@@ -41,11 +41,13 @@ func (m *Manager) resolveStrictEnvironment(
 	}
 	appendMapDefinitions(&definitions, requestEnv, runtimeenv.OriginManagedRuntime)
 	appendAgentProfileDefinitions(&definitions, profileInfo)
-	selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
-	if err != nil {
-		return nil, err
+	if models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
+		if err != nil {
+			return nil, err
+		}
+		definitions = append(definitions, selectedDefinitions...)
 	}
-	definitions = append(definitions, selectedDefinitions...)
 
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
@@ -282,21 +284,38 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 	if definition.SecretID == "" {
 		return definition.Literal, nil
 	}
-	if definition.WorkspaceID != "" && m.secretRuntimeResolver != nil {
+	var (
+		value string
+		err   error
+	)
+	switch {
+	case definition.WorkspaceID != "" && m.secretRuntimeResolver != nil:
 		use.EnvKey = definition.Key
-		return m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)
-	}
-	if m.secretStore == nil {
+		value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)
+	case m.secretStore == nil:
 		return "", errors.New("secret store unavailable")
-	}
-	if definition.WorkspaceID != "" {
+	case definition.WorkspaceID != "":
 		scoped, ok := m.secretStore.(secrets.ScopedSecretStore)
 		if !ok {
 			return "", errors.New("workspace-scoped secret storage is unavailable")
 		}
-		return scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+		value, err = scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+	default:
+		value, err = revealGlobalSecret(ctx, m.secretStore, definition.SecretID)
 	}
-	return revealGlobalSecret(ctx, m.secretStore, definition.SecretID)
+	if err != nil {
+		if definition.Origin == runtimeenv.OriginManagedCredentials {
+			return "", fmt.Errorf("%w: %w", ErrSelectedAuthUnavailable, err)
+		}
+		return "", err
+	}
+	if strings.TrimSpace(value) == "" || strings.Contains(value, "\x00") {
+		if definition.Origin == runtimeenv.OriginManagedCredentials {
+			return "", fmt.Errorf("%w: secret value is empty or invalid", ErrSelectedAuthUnavailable)
+		}
+		return "", errors.New("secret value is empty or invalid")
+	}
+	return value, nil
 }
 
 // launchActorUserID returns the authenticated account that initiated this

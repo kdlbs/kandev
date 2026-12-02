@@ -74,7 +74,10 @@ func ResolveExecutorProfileAuthMode(
 	agentDeclaresProviderEnv bool,
 ) (authmode.Mode, error) {
 	if profile == nil {
-		return authmode.Resolve(authmode.Input{ExecutorType: string(executorType)})
+		return authmode.Resolve(authmode.Input{
+			ExecutorType:             string(executorType),
+			AgentDeclaresProviderEnv: agentDeclaresProviderEnv,
+		})
 	}
 	return authmode.Resolve(authmode.Input{
 		ExecutorType:             string(executorType),

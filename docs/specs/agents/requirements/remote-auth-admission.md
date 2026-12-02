@@ -31,10 +31,10 @@ It does not replace the existing secret-scope or workflow requirements.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.1:** An authorized Claude API-key profile shall pass remote authentication compatibility on SSH without separate executor authentication declarations.
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.1:** In managed mode, an authorized Claude API-key profile shall pass remote authentication compatibility on SSH without separate executor authentication declarations.
   Its `ANTHROPIC_API_KEY` secret binding must be usable by the current actor.
 - **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.2:** In managed mode, admission shall require at least one supported configured authentication route.
-  Every required environment binding and every configured authentication binding for the selected agent shall pass validation.
+  In managed mode, every required environment binding and every configured authentication binding for the selected agent shall pass validation.
   A valid key shall not hide an invalid required binding, conflicting binding, or malformed authentication configuration.
   Missing, inaccessible, wrong-scope, deleted, and locally revoked bindings shall fail closed.
 - **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.3:** Task, profile, and executor authorization shall precede credential resolution.

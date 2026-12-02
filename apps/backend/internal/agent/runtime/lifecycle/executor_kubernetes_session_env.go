@@ -111,7 +111,10 @@ func (r *KubernetesExecutor) prepareSharedKubernetesAgentConfig(
 	container string,
 ) error {
 	uploader := kubernetesPodFileUploader{streams: runtime.streams, pod: pod, container: container}
-	home := r.kubernetesEffectiveBundleHome(ctx, runtime, req, pod, container)
+	home, err := r.kubernetesEffectiveBundleHome(ctx, runtime, req, pod, container)
+	if err != nil {
+		return err
+	}
 	if req.AgentConfig != nil {
 		warnings := UploadPortableConfigBundles(
 			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,

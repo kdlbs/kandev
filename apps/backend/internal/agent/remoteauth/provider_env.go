@@ -41,6 +41,15 @@ var providerEnvAliases = map[string][]string{
 		"GEMINI_API_KEY",
 		"OPENROUTER_API_KEY",
 	},
+	"omp-acp": {
+		"ANTHROPIC_API_KEY",
+		"OPENAI_API_KEY",
+		"GEMINI_API_KEY",
+		"GOOGLE_API_KEY",
+		"OPENROUTER_API_KEY",
+		"XAI_API_KEY",
+		"GROQ_API_KEY",
+	},
 }
 
 // ProviderEnvKeys returns the sorted provider authentication environment keys
@@ -104,6 +113,34 @@ func DeclaresProviderEnv(agent agents.Agent, entries []models.ProfileEnvVar) boo
 		}
 	}
 	return false
+}
+
+// DefaultProviderEnvKeys returns a conservative union of provider
+// authentication keys for recovery paths where the concrete agent is not
+// available. Filtering these keys fails closed rather than leaking a
+// controller value into a destination-owned child.
+func DefaultProviderEnvKeys() []string {
+	keys := make(map[string]struct{})
+	for _, aliases := range providerEnvAliases {
+		for _, key := range aliases {
+			keys[key] = struct{}{}
+		}
+	}
+	for _, key := range []string{
+		"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+		"OPENAI_API_KEY", "OPENAI_BASE_URL", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+		"GOOGLE_APPLICATION_CREDENTIALS", "OPENROUTER_API_KEY", "XAI_API_KEY",
+		"GROQ_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN",
+		"AUGMENT_SESSION_AUTH", "CURSOR_API_KEY", "WINDSURF_API_KEY", "META_API_KEY",
+	} {
+		keys[key] = struct{}{}
+	}
+	out := make([]string, 0, len(keys))
+	for key := range keys {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // IsProviderEnvKey reports whether one environment key belongs to the selected

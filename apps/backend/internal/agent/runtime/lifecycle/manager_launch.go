@@ -1633,7 +1633,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AgentAuthMode:                    reqWithWorktree.AgentAuthMode,
 		ExecutorProfileConfig:            reqWithWorktree.ExecutorProfileConfig,
 		ExecutorProfileResolved:          reqWithWorktree.ExecutorProfileResolved,
-		AgentProviderEnvKeys:             remoteauth.ProviderEnvKeys(agentConfig),
+		AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, reqWithWorktree.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
 		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForAgent(agentConfig, reqWithWorktree.AgentAuthMode),
 		TaskID:                           reqWithWorktree.TaskID,
 		TaskTitle:                        reqWithWorktree.TaskTitle,
@@ -2242,6 +2242,9 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if !agentConfig.Enabled() {
 			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
 		}
+		if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
+			return nil, err
+		}
 		if req.LocalRuntimeSelection == nil {
 			req.LocalRuntimeSelection = execution.LocalRuntimeSelection
 		}
@@ -2267,7 +2270,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.preferACPV2 = preferACPV2
 		execution.AuthPolicy = req.AuthPolicy
 		execution.AgentAuthMode = req.AgentAuthMode
-		execution.AgentProviderEnvKeys = remoteauth.ProviderEnvKeys(agentConfig)
+		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, req.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig))
 		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode)
 		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(req.AgentAuthMode))
 		execution.LocalRuntimeSelection = req.LocalRuntimeSelection
@@ -3508,6 +3511,9 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 	preparedArgs []string,
 	preparation *agentctltypes.ManagedRuntimePreparationDirective,
 ) (string, error) {
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return "", err
+	}
 	env, err := m.environmentForPreparedLaunch(ctx, execution)
 	if err != nil {
 		return "", err
@@ -3676,9 +3682,7 @@ func (m *Manager) environmentForPreparedLaunch(ctx context.Context, execution *A
 		}
 	}
 	if execution.AgentAuthMode == authmode.Executor {
-		for _, key := range execution.AgentProviderEnvKeys {
-			delete(env, key)
-		}
+		filterProviderEnvByKeys(env, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes)
 	}
 
 	return env, nil

@@ -44,14 +44,6 @@ func filterExecutorModeProviderDefinitions(definitions []runtimeenv.Definition, 
 	return filtered
 }
 
-// filterExecutorModeProviderMap removes provider keys from an inherited
-// environment map. It never removes Kandev runtime or task variables.
-func filterExecutorModeProviderMap(env map[string]string, agentConfig agents.Agent) {
-	for key := range providerKeySet(remoteauth.ProviderEnvKeys(agentConfig)) {
-		delete(env, key)
-	}
-}
-
 // executorModeProfileInfo returns a copy whose provider declarations are
 // removed before a legacy merge can reveal them.
 func executorModeProfileInfo(profileInfo *AgentProfileInfo, agentConfig agents.Agent) *AgentProfileInfo {

@@ -58,9 +58,10 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	}
 	// The destination owns provider authentication in executor mode. This
 	// branch must precede catalog lookup so agent families without a remote
-	// auth spec, such as Copilot, can still launch.
+	// auth spec, such as Copilot, can still launch. Ordinary executor
+	// environment bindings are still validated.
 	if input.AuthMode == authmode.Executor {
-		return admissionCanceled(ctx)
+		return validateExecutorModeEnvironment(ctx, input)
 	}
 	spec, ok := specForAgent(input.Catalog, input.AgentID)
 	if !ok {
@@ -107,6 +108,28 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	}
 	if !hasAdmissionRoute(spec, configuredFiles, configuredSecrets, resolved) {
 		return refuse("no usable authentication route is configured for the selected agent")
+	}
+	return admissionCanceled(ctx)
+}
+
+func validateExecutorModeEnvironment(ctx context.Context, input AdmissionInput) error {
+	profileEnvVars := admissionEnvVars(input.ProfileEnvVars)
+	executorEnvVars := admissionEnvVars(input.ExecutorEnvVars)
+	if err := profileenv.Validate(profileEnvVars); err != nil {
+		return refuse("invalid agent profile environment: " + err.Error())
+	}
+	if err := profileenv.Validate(executorEnvVars); err != nil {
+		return refuse("invalid executor profile environment: " + err.Error())
+	}
+	definitions := admissionDefinitions(profileEnvVars, executorEnvVars)
+	if err := runtimeenv.Validate(definitions); err != nil {
+		return refuse("invalid effective environment: " + err.Error())
+	}
+	if err := ensureCredentialReader(ctx, definitions, nil, input.SecretStore); err != nil {
+		return err
+	}
+	if _, err := resolveAdmissionEnvironment(ctx, definitions, input.SecretStore); err != nil {
+		return err
 	}
 	return admissionCanceled(ctx)
 }
@@ -350,32 +373,13 @@ func validateAuthenticationBindings(
 }
 
 // revealSelectedBinding resolves one selected method secret using its stored
-// scope. A Workspace selection requires the task's authorized workspace; a
-// Global selection uses the user-visible global path. Internal IDs and
-// unreadable values stay sanitized by the store error.
+// scope. A Workspace selection requires the task's authorized workspace.
 func revealSelectedBinding(
 	ctx context.Context,
 	store secrets.SecretStore,
 	secretID, workspaceID string,
 ) (string, error) {
-	scoped, ok := store.(secrets.ScopedSecretStore)
-	if !ok {
-		if err := secrets.ValidateGlobalReference(ctx, store, secretID); err != nil {
-			return "", err
-		}
-		return store.Reveal(ctx, secretID)
-	}
-	if strings.TrimSpace(workspaceID) == "" {
-		return scoped.RevealGlobal(ctx, secretID)
-	}
-	secret, err := scoped.GetForWorkspace(ctx, secretID, workspaceID)
-	if err != nil {
-		return "", err
-	}
-	if secret.Scope == secrets.ScopeWorkspace {
-		return scoped.RevealForWorkspace(ctx, secretID, workspaceID)
-	}
-	return scoped.RevealGlobal(ctx, secretID)
+	return secrets.RevealSelected(ctx, store, secretID, workspaceID)
 }
 
 func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.Definition, store secrets.SecretStore) (map[string]string, error) {

@@ -1051,6 +1051,23 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		}
 	}
 	historyEnabled = historyEnabled || req.ForceContextContinuation
+	authMode := req.AgentAuthMode
+	if authMode == "" {
+		authMode = ri.AgentAuthMode
+	}
+	if authMode == "" {
+		if raw, ok := metadata[MetadataKeyAgentAuthMode].(string); ok && raw != "" {
+			authMode, _ = authmode.Parse(raw)
+		}
+	}
+	providerEnvKeys := append([]string(nil), req.AgentProviderEnvKeys...)
+	if len(providerEnvKeys) == 0 {
+		providerEnvKeys = agentProviderEnvKeysForAgent(req.AgentConfig, authMode, nil)
+	}
+	providerEnvKeyPrefixes := append([]string(nil), req.AgentProviderEnvKeyPrefixes...)
+	if len(providerEnvKeyPrefixes) == 0 {
+		providerEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(req.AgentConfig, authMode)
+	}
 
 	execution := &AgentExecution{
 		startupDisposition:               startupDispositionFromMetadata(metadata),
@@ -1058,9 +1075,9 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		CausingRunID:                     causingRunID,
 		TerminalCausingRunID:             terminalCausingRunID,
 		ExecutorType:                     executorType,
-		AgentAuthMode:                    req.AgentAuthMode,
-		AgentProviderEnvKeys:             append([]string(nil), req.AgentProviderEnvKeys...),
-		AgentProviderEnvKeyPrefixes:      append([]string(nil), req.AgentProviderEnvKeyPrefixes...),
+		AgentAuthMode:                    authMode,
+		AgentProviderEnvKeys:             providerEnvKeys,
+		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixes,
 		RunID:                            req.Env["KANDEV_RUN_ID"],
 		TaskID:                           req.TaskID,
 		SessionID:                        req.SessionID,

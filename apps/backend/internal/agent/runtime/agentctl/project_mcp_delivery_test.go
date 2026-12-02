@@ -97,11 +97,16 @@ func TestRemoteAuthModeConfigureCapability(t *testing.T) {
 		{name: "supported helper", capabilities: []string{types.AgentAuthPolicyCapability}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			var sent struct {
+				AgentAuthMode        string   `json:"agent_auth_mode"`
+				AgentProviderEnvKeys []string `json:"agent_provider_env_keys"`
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/identity":
 					_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": tc.capabilities})
 				case "/api/v1/agent/configure":
+					require.NoError(t, json.NewDecoder(r.Body).Decode(&sent))
 					_, _ = w.Write([]byte(`{"success":true}`))
 				default:
 					w.WriteHeader(http.StatusNotFound)
@@ -118,6 +123,8 @@ func TestRemoteAuthModeConfigureCapability(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			require.Equal(t, "executor", sent.AgentAuthMode)
+			require.Equal(t, []string{"GH_TOKEN"}, sent.AgentProviderEnvKeys)
 		})
 	}
 }

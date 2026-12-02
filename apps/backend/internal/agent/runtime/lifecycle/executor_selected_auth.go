@@ -71,25 +71,24 @@ func (m *Manager) selectedProviderDefinition(
 		}
 		return runtimeenv.Definition{}, false, nil
 	}
-	value, revealErr := m.revealSelectedProviderSecret(ctx, req, method.EnvVar, secretID)
-	if revealErr != nil {
-		if ctx.Err() != nil {
-			return runtimeenv.Definition{}, false, fmt.Errorf("selected authentication secret for %s: %w", method.EnvVar, ctx.Err())
-		}
-		return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
-	}
-	if strings.TrimSpace(value) == "" || strings.Contains(value, "\x00") {
-		return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret for %s is empty or unreadable", ErrSelectedAuthUnavailable, method.EnvVar)
-	}
 	definition := runtimeenv.Definition{
 		Key:      method.EnvVar,
 		SecretID: secretID,
 		Origin:   runtimeenv.OriginManagedCredentials,
 	}
+	if m.secretStore == nil {
+		return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret store is unavailable", ErrSelectedAuthUnavailable)
+	}
 	if scoped, ok := m.secretStore.(secrets.ScopedSecretStore); ok && req.WorkspaceID != "" {
-		if secret, err := scoped.GetForWorkspace(ctx, secretID, req.WorkspaceID); err == nil && secret.Scope == secrets.ScopeWorkspace {
+		secret, err := scoped.GetForWorkspace(ctx, secretID, req.WorkspaceID)
+		if err != nil {
+			return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
+		}
+		if secret.Scope == secrets.ScopeWorkspace {
 			definition.WorkspaceID = req.WorkspaceID
 		}
+	} else if err := secrets.ValidateGlobalReference(ctx, m.secretStore, secretID); err != nil {
+		return runtimeenv.Definition{}, false, fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, method.EnvVar)
 	}
 	return definition, true, nil
 }
@@ -112,36 +111,6 @@ func selectedCredentialFiles(req *ExecutorCreateRequest) ([]string, error) {
 		return nil, fmt.Errorf("failed to parse remote_credentials: %w", err)
 	}
 	return ids, nil
-}
-
-func (m *Manager) revealSelectedProviderSecret(
-	ctx context.Context,
-	req *LaunchRequest,
-	envKey, secretID string,
-) (string, error) {
-	if req.WorkspaceID == "" {
-		return revealGlobalSecret(ctx, m.secretStore, secretID)
-	}
-	scoped, ok := m.secretStore.(secrets.ScopedSecretStore)
-	if !ok {
-		return "", errors.New("workspace-scoped secret storage is unavailable")
-	}
-	secret, err := scoped.GetForWorkspace(ctx, secretID, req.WorkspaceID)
-	if err != nil {
-		return "", err
-	}
-	if secret.Scope == secrets.ScopeWorkspace && m.secretRuntimeResolver != nil {
-		return m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, secrets.WorkspaceSecretUse{
-			TaskID:      req.TaskID,
-			SessionID:   req.SessionID,
-			EnvKey:      envKey,
-			ActorUserID: launchActorUserID(ctx),
-		}, secretID, req.WorkspaceID)
-	}
-	if secret.Scope == secrets.ScopeWorkspace {
-		return scoped.RevealForWorkspace(ctx, secretID, req.WorkspaceID)
-	}
-	return scoped.RevealGlobal(ctx, secretID)
 }
 
 func selectedAuthSecrets(req *LaunchRequest) (map[string]string, error) {

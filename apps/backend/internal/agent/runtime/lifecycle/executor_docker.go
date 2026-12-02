@@ -234,6 +234,8 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 		return nil, fmt.Errorf("failed to launch container: %w", err)
 	}
 	if err := r.deliverExecutorModeBundles(ctx, dockerClient, result.ContainerID, req); err != nil {
+		_ = dockerClient.StopContainer(ctx, result.ContainerID, 10*time.Second)
+		_ = dockerClient.RemoveContainer(ctx, result.ContainerID, true)
 		return nil, err
 	}
 
@@ -425,7 +427,8 @@ func (r *DockerExecutor) hasManagedSessionMount(info *docker.ContainerInfo) bool
 		return false
 	}
 	for _, source := range info.Mounts {
-		if strings.Contains(filepath.Clean(source), filepath.Clean(root)) {
+		rel, err := filepath.Rel(root, filepath.Clean(source))
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return true
 		}
 	}

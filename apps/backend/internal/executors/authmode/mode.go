@@ -30,6 +30,12 @@ const (
 // of the supported values. It never contains the rejected value.
 var ErrInvalidMode = errors.New("invalid agent auth mode")
 
+const (
+	maxSelectionBytes       = 4096
+	maxSelectionEntries     = 64
+	maxSelectionValueLength = 512
+)
+
 // Valid reports whether the mode is a supported value.
 func (m Mode) Valid() bool {
 	return m == Managed || m == Executor
@@ -129,11 +135,20 @@ func parseCredentialFiles(raw string) (bool, error) {
 	if strings.TrimSpace(raw) == "" {
 		return false, nil
 	}
+	if len(raw) > maxSelectionBytes {
+		return false, fmt.Errorf("%w: remote_credentials is too large", ErrInvalidMode)
+	}
 	var values []string
 	if err := json.Unmarshal([]byte(raw), &values); err != nil {
 		return false, fmt.Errorf("%w: remote_credentials is malformed", ErrInvalidMode)
 	}
+	if len(values) > maxSelectionEntries {
+		return false, fmt.Errorf("%w: remote_credentials has too many entries", ErrInvalidMode)
+	}
 	for _, value := range values {
+		if len(value) > maxSelectionValueLength {
+			return false, fmt.Errorf("%w: remote_credentials entry is too large", ErrInvalidMode)
+		}
 		if strings.TrimSpace(value) != "" {
 			return true, nil
 		}
@@ -145,11 +160,20 @@ func parseAuthSecrets(raw string) (bool, error) {
 	if strings.TrimSpace(raw) == "" {
 		return false, nil
 	}
+	if len(raw) > maxSelectionBytes {
+		return false, fmt.Errorf("%w: remote_auth_secrets is too large", ErrInvalidMode)
+	}
 	var values map[string]string
 	if err := json.Unmarshal([]byte(raw), &values); err != nil {
 		return false, fmt.Errorf("%w: remote_auth_secrets is malformed", ErrInvalidMode)
 	}
-	for _, value := range values {
+	if len(values) > maxSelectionEntries {
+		return false, fmt.Errorf("%w: remote_auth_secrets has too many entries", ErrInvalidMode)
+	}
+	for key, value := range values {
+		if len(key) > maxSelectionValueLength || len(value) > maxSelectionValueLength {
+			return false, fmt.Errorf("%w: remote_auth_secrets entry is too large", ErrInvalidMode)
+		}
 		if strings.TrimSpace(value) != "" {
 			return true, nil
 		}

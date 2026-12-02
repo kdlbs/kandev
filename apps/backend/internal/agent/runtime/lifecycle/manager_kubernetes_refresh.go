@@ -228,6 +228,9 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 			return "", err
 		}
 	}
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return "", err
+	}
 	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
 		ctx, execution.AgentCommand, execution.AgentArgs, env,
 		execution.ContinueCommand, execution.ContinueArgs, delivery, nil,
