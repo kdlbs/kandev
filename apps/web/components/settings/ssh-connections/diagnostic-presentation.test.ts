@@ -3,8 +3,8 @@ import { diagnosticIssue } from "./diagnostic-presentation";
 it.each([
   ["ssh_target_required", "edit"],
   ["ssh_identity_required", "edit"],
-  ["ssh_trust_required", "access"],
-  ["ssh_host_key_changed", "access"],
+  ["ssh_trust_required", "trust"],
+  ["ssh_host_key_changed", "trust"],
   ["ssh_bastion_not_ready", "access"],
   ["ssh_authentication_rejected", "access"],
   ["ssh_agent_empty", "identity"],

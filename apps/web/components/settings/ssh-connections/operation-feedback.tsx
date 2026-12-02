@@ -2,7 +2,7 @@
 import { useTranslation } from "react-i18next";
 import type { SSHManager, SSHOperation } from "@/hooks/domains/settings/use-ssh-connections";
 import type { SSHRoute } from "@/lib/types/http-ssh-connections";
-import { AccessStatus } from "./access-primitives";
+import { AccessStatus, SSH_REVEAL_CLASS } from "./access-primitives";
 
 export function currentOperation(manager: SSHManager, route: SSHRoute): SSHOperation | null {
   const operation = manager.operation;
@@ -31,7 +31,13 @@ export function OperationFeedback({
 }) {
   const operation = currentOperation(manager, route);
   if (!operation || (kind && operation.kind !== kind)) return null;
-  return <OperationResult operation={operation} changedHost={changedHost} />;
+  const result = <OperationResult operation={operation} changedHost={changedHost} />;
+  if (operation.kind !== "test") return result;
+  return (
+    <div key={operation.status} className={SSH_REVEAL_CLASS}>
+      {result}
+    </div>
+  );
 }
 
 export function OperationResult({

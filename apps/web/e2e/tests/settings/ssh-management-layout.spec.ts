@@ -4,10 +4,10 @@ import {
   exerciseSSHLayout,
   exerciseSSHCollection,
   exerciseSSHIdentityRemoval,
-  exerciseSSHOverviewBreakpoint,
+  exerciseSSHDetailNarrowPane,
 } from "../../helpers/ssh-management-layout";
 for (const width of [767, 768, 1280, 1440, 1920]) {
-  test(`focused SSH overview and edit at ${width}px`, async ({ backend, testPage }) => {
+  test(`focused SSH detail and edit at ${width}px`, async ({ backend, testPage }) => {
     const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
     try {
       await testPage.setViewportSize({ width, height: 900 });
@@ -19,20 +19,20 @@ for (const width of [767, 768, 1280, 1440, 1920]) {
   });
 }
 
-test("SSH overview follows the available pane width with either sidebar state", async ({
+test("SSH detail uses the settings scroller in a narrow desktop pane", async ({
   backend,
   testPage,
 }) => {
   const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
   try {
-    await exerciseSSHOverviewBreakpoint(testPage, backend.baseUrl);
+    await exerciseSSHDetailNarrowPane(testPage, backend.baseUrl);
   } finally {
     await testPage.close();
     await release();
   }
 });
 
-test("coarse tablet SSH overview and edit", async ({ backend, testPage, tabletTestPage }) => {
+test("coarse tablet SSH detail and edit", async ({ backend, testPage, tabletTestPage }) => {
   const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
   try {
     await tabletTestPage.setViewportSize({ width: 820, height: 1000 });

@@ -1,11 +1,12 @@
 "use client";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import type { SSHRoute, SSHIdentity } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
+import { cn } from "@/lib/utils";
 import { settingsActionClassName } from "../settings-control";
-import { AccessHeading, AccessStatus } from "./access-primitives";
+import { AccessStatus, SSH_REVEAL_CLASS } from "./access-primitives";
 import { EnrollmentMethods } from "./enrollment-methods";
 import { EnrollmentReview } from "./enrollment-review";
 import { EnrollmentStatus } from "./enrollment-status";
@@ -15,7 +16,6 @@ type EnrollmentProps = {
   route: SSHRoute;
   manager: SSHManager;
   onTestAccess?: () => void;
-  onClose?: () => void;
 };
 export function EnrollmentPanel(props: EnrollmentProps) {
   const identity = props.manager.identities.find(
@@ -35,39 +35,21 @@ function EnrollmentForm({
   manager,
   identity,
   onTestAccess,
-  onClose,
 }: EnrollmentProps & { identity: SSHIdentity }) {
   const { t } = useTranslation();
   const flow = useEnrollmentFlow(route, identity, manager);
   const content = useRef<HTMLElement>(null);
-  const previousStep = useRef(flow.step);
   useLayoutEffect(() => {
-    const returning = previousStep.current !== "choose" && flow.step === "choose";
-    previousStep.current = flow.step;
     if (flow.step === "pending" || flow.step === "result") return;
-    const section = content.current;
-    const heading = section?.querySelector<HTMLElement>("[data-ssh-step-heading]");
-    const initiator = returning
-      ? (section?.querySelector<HTMLElement>('button[type="submit"]:enabled') ??
-        section?.querySelector<HTMLElement>("#ssh-enrollment-password"))
-      : undefined;
-    (initiator ?? heading)?.focus();
-  }, [flow.step]);
+    const selector =
+      flow.step === "review" ? "[data-ssh-step-heading]" : enrollmentChoiceFocus(flow.method);
+    content.current?.querySelector<HTMLElement>(selector)?.focus();
+  }, [flow.method, flow.step]);
   if (flow.boundary.changed) return null;
-  const close = onClose && (
-    <Button
-      type="button"
-      variant="ghost"
-      className={settingsActionClassName("md:order-first")}
-      onClick={onClose}
-    >
-      {t("settings:sshManager.ui.cancelInstall")}
-    </Button>
-  );
   return (
     <section
       ref={content}
-      className="space-y-6"
+      className={cn("space-y-6", SSH_REVEAL_CLASS)}
       onKeyDown={(event) => {
         if (event.key === "Escape" && flow.step === "review") {
           event.preventDefault();
@@ -76,9 +58,7 @@ function EnrollmentForm({
       }}
     >
       {flow.step === "choose" && (
-        <EnrollmentChoice flow={flow} route={route} manager={manager} identity={identity}>
-          {close}
-        </EnrollmentChoice>
+        <EnrollmentChoice flow={flow} route={route} manager={manager} identity={identity} />
       )}
       {flow.step !== "choose" && (
         <EnrollmentReview
@@ -90,7 +70,6 @@ function EnrollmentForm({
           onInstall={() => void flow.install()}
           busy={manager.busy || flow.step !== "review"}
           step={flow.step}
-          actions={flow.step !== "review" && close}
         >
           {flow.step === "pending" && (
             <AccessStatus pending title={t("settings:sshManager.experience.pending.enroll")}>
@@ -102,6 +81,13 @@ function EnrollmentForm({
       )}
     </section>
   );
+}
+
+function enrollmentChoiceFocus(method: ReturnType<typeof useEnrollmentFlow>["method"]) {
+  if (method === "password") return "#ssh-enrollment-password";
+  if (method === "identity") return "#ssh-enrollment-identity";
+  if (method === "manual") return "[data-ssh-method-back]";
+  return "button";
 }
 
 function EnrollmentResult({
@@ -148,13 +134,11 @@ function EnrollmentChoice({
   route,
   manager,
   identity,
-  children,
 }: {
   flow: ReturnType<typeof useEnrollmentFlow>;
   route: SSHRoute;
   manager: SSHManager;
   identity: SSHIdentity;
-  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -165,10 +149,6 @@ function EnrollmentChoice({
         flow.review();
       }}
     >
-      <AccessHeading
-        title={t("settings:sshManager.ui.installKey")}
-        description={t("settings:sshManager.experience.chooseMethod")}
-      />
       {flow.started ? (
         <EnrollmentStatus latest={route.latest_enrollment} />
       ) : (
@@ -190,26 +170,28 @@ function EnrollmentChoice({
           )}
         </fieldset>
       )}
-      <EnrollmentFooter>
-        {!flow.started && flow.method !== "manual" && (
+      {flow.method && (
+        <div className="flex flex-col gap-2 border-t pt-4 md:flex-row md:flex-wrap md:justify-end">
           <Button
-            type="submit"
-            disabled={!flow.valid || manager.busy}
-            className={settingsActionClassName()}
+            data-ssh-method-back
+            type="button"
+            variant="ghost"
+            className={settingsActionClassName("md:order-first")}
+            onClick={() => flow.chooseMethod("")}
           >
-            {t("settings:sshManager.experience.reviewInstallation")}
+            {t("common:back")}
           </Button>
-        )}
-        {children}
-      </EnrollmentFooter>
+          {!flow.started && flow.method && flow.method !== "manual" && (
+            <Button
+              type="submit"
+              disabled={!flow.valid || manager.busy}
+              className={settingsActionClassName()}
+            >
+              {t("settings:sshManager.experience.reviewInstallation")}
+            </Button>
+          )}
+        </div>
+      )}
     </form>
-  );
-}
-
-function EnrollmentFooter({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 border-t pt-4 md:flex-row md:flex-wrap md:justify-end">
-      {children}
-    </div>
   );
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import type { SSHRoute, SSHObservation } from "@/lib/types/http-ssh-connections";
@@ -11,13 +11,14 @@ import {
   connectionEndpoint,
   connectionState,
 } from "./connection-presentation";
+import { ConnectionAccessLayout } from "./connection-access-layout";
 import { ConnectionTrust } from "./connection-trust";
 import { EnrollmentPanel } from "./enrollment-panel";
+import { InstallationSurface } from "./installation-surface";
 
 type AccessProps = {
   route: SSHRoute;
   manager: SSHManager;
-  onEdit: () => void;
   onBastion?: () => void;
   onNewConnection?: () => void;
   onSetupChecks?: () => void;
@@ -27,65 +28,59 @@ type AccessProps = {
 export function ConnectionAccess({
   route,
   manager,
-  onEdit,
   onBastion,
   onNewConnection,
   onSetupChecks,
   setupChecks,
 }: AccessProps) {
   const [observation, setObservation] = useState<SSHObservation | null>(null);
-  const [enrolling, setEnrolling] = useState(false);
+  const [installationStamp, setInstallationStamp] = useState<string | null>(null);
   const identity = manager.identities.find((item) => item.id === route.destination.identity_id);
   const latest =
     route.latest_enrollment?.stamp === route.stamp ? route.latest_enrollment : undefined;
   const canInstall = Boolean(identity?.public_key && route.destination.fingerprint);
-  const state = connectionState(
-    route,
-    manager.identities,
-    manager.failedTests?.[route.destination.id],
-  );
-  const focusReturn = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (!enrolling && focusReturn.current) {
-      document.getElementById(focusReturn.current)?.focus();
-      focusReturn.current = null;
-    }
-  }, [enrolling]);
-
+  const installControl = `ssh-install-${route.destination.id}`;
+  const focusReturn = useRef(installControl);
+  const access = useRef<HTMLDivElement>(null);
   const close = (focusId: string) => {
     focusReturn.current = focusId;
-    setEnrolling(false);
+    setInstallationStamp(null);
   };
   const id = route.destination.id;
   const repairReason = route.destination.repair_reason;
-  const missingDetails = state === "incomplete" || state === "unavailable" || Boolean(repairReason);
-  const missingBastion = needsBastionSetup(route, manager);
-  const enrollment = enrolling && canInstall && (
-    <EnrollmentPanel
-      route={route}
-      manager={manager}
-      onTestAccess={() => {
-        if (manager.busy) return;
-        close(`ssh-test-${id}`);
-        void manager.test(route).catch(() => undefined);
+  const missingDetails = needsConnectionDetails(route, manager);
+  const setupRequired = missingDetails || needsBastionSetup(route, manager);
+  const enrollment = installationStamp === route.stamp && canInstall && !setupRequired && (
+    <InstallationSurface
+      account={connectionEndpoint(route.destination)}
+      onClose={() => close(installControl)}
+      onRestoreFocus={() => {
+        if (access.current) document.getElementById(focusReturn.current)?.focus();
       }}
-      onClose={() => close(`ssh-install-${id}`)}
-    />
+    >
+      <EnrollmentPanel
+        route={route}
+        manager={manager}
+        onTestAccess={() => {
+          if (manager.busy) return;
+          close(`ssh-test-${id}`);
+          void manager.test(route).catch(() => undefined);
+        }}
+      />
+    </InstallationSurface>
   );
   return (
-    <div className="space-y-6">
-      {missingDetails || missingBastion ? (
-        <>
+    <div ref={access} className="space-y-6">
+      {setupRequired ? (
+        <ConnectionAccessLayout checks={setupChecks}>
           <AccessPrerequisite
             missingDetails={missingDetails}
-            onEdit={onEdit}
             onBastion={onBastion}
             bastion={route.bastion}
             repairReason={repairReason}
             imported={canVerifyOnFirstUse(route)}
           />
-          {setupChecks}
-        </>
+        </ConnectionAccessLayout>
       ) : (
         <ConnectionTrust
           route={route}
@@ -93,25 +88,24 @@ export function ConnectionAccess({
           observation={observation}
           setObservation={setObservation}
           latest={identity?.public_key ? latest : undefined}
-          enrollment={enrollment}
           setupChecks={setupChecks}
-          onInstall={canInstall ? () => setEnrolling(true) : undefined}
+          onInstall={canInstall ? () => setInstallationStamp(route.stamp) : undefined}
           onNewConnection={onNewConnection}
           onSetupChecks={onSetupChecks}
         />
       )}
+      {enrollment}
     </div>
   );
 }
 
 function AccessPrerequisite({
   missingDetails,
-  onEdit,
   onBastion,
   bastion,
   repairReason,
   imported,
-}: Pick<AccessProps, "onEdit" | "onBastion"> & {
+}: Pick<AccessProps, "onBastion"> & {
   missingDetails: boolean;
   bastion?: SSHRoute["bastion"];
   repairReason?: string;
@@ -140,16 +134,29 @@ function AccessPrerequisite({
           </span>
         }
         control={
-          <Button
-            variant="outline"
-            className={settingsActionClassName("max-md:w-full")}
-            onClick={missingDetails ? onEdit : onBastion}
-          >
-            {t(missingDetails ? "common:edit" : "settings:sshManager.binding.reviewBastion")}
-          </Button>
+          !missingDetails && (
+            <Button
+              variant="outline"
+              className={settingsActionClassName("max-md:w-full")}
+              onClick={onBastion}
+            >
+              {t("settings:sshManager.binding.reviewBastion")}
+            </Button>
+          )
         }
       />
     </SettingsGroup>
+  );
+}
+
+function needsConnectionDetails(route: SSHRoute, manager: SSHManager) {
+  const state = connectionState(
+    route,
+    manager.identities,
+    manager.failedTests?.[route.destination.id],
+  );
+  return (
+    state === "incomplete" || state === "unavailable" || Boolean(route.destination.repair_reason)
   );
 }
 

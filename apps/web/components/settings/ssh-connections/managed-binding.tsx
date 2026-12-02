@@ -412,7 +412,7 @@ function useManageConnections(
     });
     let navigated = false;
     const href = connectionId
-      ? sshConnectionSettingsPath(undefined, { id: connectionId, section: "access" })
+      ? sshConnectionSettingsPath(undefined, { id: connectionId })
       : sshConnectionSettingsPath();
     router.push(href, {
       onNavigated: () => {

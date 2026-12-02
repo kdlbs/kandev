@@ -1,4 +1,5 @@
 "use client";
+import { IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -119,8 +120,12 @@ function BastionField({
 }: Pick<Parameters<typeof ConnectionFields>[0], "form" | "manager" | "update" | "createBastion">) {
   const { t } = useTranslation();
   return (
-    <details open={form.bastion_id ? true : undefined} className="min-w-0">
-      <summary className="inline-flex items-center cursor-pointer text-sm text-muted-foreground min-h-7 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11">
+    <details open={form.bastion_id ? true : undefined} className="group/bastion min-w-0">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground min-h-7 [&::-webkit-details-marker]:hidden max-md:min-h-11 [@media(pointer:coarse)]:min-h-11">
+        <IconChevronRight
+          aria-hidden
+          className="size-4 shrink-0 rtl:rotate-180 group-open/bastion:rotate-90 motion-safe:transition-transform"
+        />
         {t("settings:sshManager.ui.bastionOption")}
       </summary>
       <div className="pt-3">

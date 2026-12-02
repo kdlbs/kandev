@@ -13,7 +13,7 @@ export function useReturnedIdentity(identities: SSHIdentity[], update: (id: stri
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     if (!candidate || consumed.current === candidate) return;
-    router.replace(sshConnectionSettingsPath(search, { select_identity: null }), {
+    router.replace(sshConnectionSettingsPath(search, { select_identity: null, mode: "edit" }), {
       scroll: false,
       onNavigated: () => {
         consumed.current = candidate;

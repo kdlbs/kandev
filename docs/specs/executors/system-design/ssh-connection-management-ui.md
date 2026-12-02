@@ -13,43 +13,21 @@ requirements:
 
 ## Scope and evidence
 
-Executors owns reusable SSH access. This interaction design complements the
-[service design](ssh-connection-manager.md) and preserves its
-[credential custody decision](../../../decisions/2026-09-19-managed-ssh-credential-custody.md).
-The implemented [navigation](../../../plans/ssh-connections-executor-navigation/plan.md),
-[UX](../../../plans/ssh-connections-ux/plan.md), and
-[discovery/status](../../../plans/ssh-discovery-status/plan.md) packages record
-prior decisions and validation. See the [desktop layout](../../../plans/ssh-desktop-layout/plan.md) and [state and recovery revision](../../../plans/ssh-settings-state-revision/plan.md).
+Executors owns reusable SSH access. See the [service design](ssh-connection-manager.md) and [credential custody decision](../../../decisions/2026-09-19-managed-ssh-credential-custody.md). The [UX plan](../../../plans/ssh-connections-ux/plan.md) and [state and recovery revision](../../../plans/ssh-settings-state-revision/plan.md) record prior validation.
 
 ## Requirement mapping
 
 | Requirement | Design sections |
 | --- | --- |
 | REQ-EXECUTORS-SSH-CONNECTIONS-001 | Identity collection; Commands and security |
-| REQ-EXECUTORS-SSH-CONNECTIONS-002 | Saved overview; Setup and access states |
+| REQ-EXECUTORS-SSH-CONNECTIONS-002 | Saved connection; Setup and access states |
 | REQ-EXECUTORS-SSH-CONNECTIONS-003 | Explicit enrollment; Commands and security |
-| REQ-EXECUTORS-SSH-CONNECTIONS-004 | Collections; Saved overview; Setup; Continuity; Mobile |
+| REQ-EXECUTORS-SSH-CONNECTIONS-004 | Collections; Saved connection; Setup; Continuity; Mobile |
 | REQ-EXECUTORS-SSH-CONNECTIONS-005 | Navigation compatibility; Failure behavior |
 
 ## Components and composition
 
-Keep `useSSHConnections` as the data/mutation owner. Presentation consumes its
-records and commands. Do not add component fetches, another data cache, new
-management APIs, or speculative global form infrastructure.
-
-Compose `SettingsPageHeader` from `settings-typography.tsx`, `SettingsTabs`,
-`SettingsGroup`/`SettingsRow`, `SettingsInfo`, and shared settings control helpers.
-Use `SettingsPageTemplate` with `contentFrame="none"` for metadata editors so
-the existing save coordinator can own drafts without adding a giant outer card.
-The nearest visual precedents are the expanded groups in `editors-settings.tsx`,
-the header actions in `workspace-canvases-page.tsx`, and executor profile rows.
-Reuse their anatomy, not the profile row's non-semantic clickable div.
-
-Split domain presentation into collection, overview, metadata form, access,
-diagnostics, and identity detail components. These are local domain components,
-not shared APIs. Keep components below 200 lines. A small
-pure view model derives displayed states from current records; it must not
-invent persisted statuses or trigger commands.
+Use `useSSHConnections` for data and mutations. Use shared Settings headers, tabs, groups, rows and control helpers. Use `SettingsPageTemplate` with `contentFrame="none"` so the save coordinator owns metadata drafts. Follow Editors settings, workspace canvas actions and executor profile rows for composition. Keep collection, saved header, editor, access, checks and identity details in focused domain components. Derive displayed states from records.
 
 ## Navigation compatibility
 
@@ -82,14 +60,7 @@ No SSH records are fetched just to render navigation. See
 [Task 04](../../../plans/ssh-access-experience/task-04-sidebar-entry.md).
 
 Keep existing `tab=connections|identities`, `id`, `new`, bastion-return,
-and identity-return parameters. Extend the central
-`sshConnectionSettingsPath` helper with validated public view parameters:
-`section=overview|access|diagnostics` and `mode=edit`. The central route helper
-validates these values.
-Absent or invalid values resolve to overview; `new=1` opens the metadata form.
-Old selected-record bookmarks now open its overview. A newly saved draft may
-navigate to Access, but that navigation cannot start a probe or trust operation.
-Clear entity-specific mode/section when switching records or collection tabs.
+and identity-return parameters. Generate selected-record links with the connection ID and retain mode=edit for metadata editing. Accept historical section values as aliases of the same page. Opening a link, saving a draft or restoring browser history performs no remote action.
 
 Use real links for collection destinations. Preserve browser Back/Forward,
 list scroll and row focus on return. Keep one explicitly labelled Back to
@@ -104,9 +75,8 @@ action follows the tabs with a bounded gap, not `justify-between`, auto margins,
 or a far-right rail. On phone put the tabs first and the create action on a
 separate full-width row. Keep the same order at the 767/768px boundary; a coarse
 tablet uses touch-sized controls while retaining an appropriate wrapped toolbar.
-On saved connection details the section tabs also sit below the title, aligned
-to the content. Existing Edit/menu and Cancel actions keep their established
-role; creation/edit states still suppress irrelevant tabs.
+On saved connection details, put Edit and confirmed Delete in the header. Keep the collection switcher on the collection.
+
 
 Retain shared `SettingsTabs` state, ARIA/manual keyboard activation, validated
 route helpers and save guards. Keep header controls outside the conditional
@@ -142,17 +112,10 @@ uses shared skeleton/status treatment in the content region. Failed reads show
 Retry rather than a misleading empty collection. Disabled/denied views mount
 no management hook.
 
-## Saved overview and metadata editing
+## Saved connection and metadata editing
 
 The detail header shows the resource name, endpoint description, text status,
-and Edit and Delete actions. Header tabs are Overview and Access.
-Overview is a readable summary, with Connection and Identity/Route groups.
-Each group stays expanded; do not convert every section into an accordion.
-
-A ready overview has one emphasized `Test SSH access` command and a secondary
-Edit action. Verification means the current route stamp passed authentication,
-not current reachability or executor readiness. A new failed test takes visual
-priority over historical success. Use the existing domain distinction in copy.
+and Edit and Delete actions. Show the endpoint once in the header. Follow it with a compact identity and optional bastion summary. Mount the existing access workflow once. Use its state to choose the primary action. Keep setup checks available inline. Expand a failed check beside its trigger and retain manual disclosure for other results. A fresh failure takes precedence over saved verification.
 
 Edit opens the dedicated metadata form in the same focused detail composition.
 Keep Name, Host/Port, SSH user, and Identity in logical groups. Direct access is
@@ -163,10 +126,9 @@ Explain that creation preserves the connection draft. Avoid implementation
 phrases such as 'save draft and create identity' as the dominant button label.
 
 The shared floating Save/Reset surface owns metadata persistence. Edit, Cancel,
-collection navigation, and header-tab changes participate in the coordinator's
+and collection navigation participate in the coordinator's
 existing unsaved-change guard. No second local metadata Save button is added.
-After a successful metadata save, return to overview for a ready route or Access
-for incomplete setup. Never silently run an authentication check.
+After a successful metadata save, return to the unified connection page. Never silently run an authentication check.
 
 Delete opens its existing confirmation directly from the header. Explain
 reference conflicts and route to current dependents. Do not render a red button
@@ -184,14 +146,15 @@ diagnostic forms at once. The steps are not a persisted wizard.
 | Unsaved metadata | Shared Save changes | Reset or cancel editing |
 | Incomplete target/identity | Edit details | Contextual identity/bastion creation |
 | No trusted host key | Inspect host key | Independent verification guidance |
-| Fresh observation | Trust this host key in the inline review | Cancel observation |
+| Observation matching the saved pin | Report the match under the saved fingerprint | Keep login available |
+| First or changed key | Review and explicitly trust the observed host key | Cancel observation |
 | Trusted, not checked | Test SSH access | Install public key using existing access; diagnostics |
 | Authentication rejected | Retry after correction | Check setup or explicitly open Install public key |
-| Current stamp verified | Test SSH access | Host details, copy public key, explicit Install public key |
+| Current stamp verified | Test SSH access | Inspect host key, copy public key, explicit Install public key |
 | Changed key or stale stamp | Blocking explanation and fresh inspection | Edit/reload, no credential fallback |
 
 All steps use current route-stamp eligibility. Inspecting an already verified
-host is available in Access, without giving it equal weight on the overview.
+host is available as a secondary action.
 Full fingerprints remain available in labelled details and always appear in
 trust/change confirmations. A changed-key warning shows old and new values and
 never collapses behind optional help.
@@ -209,12 +172,7 @@ region. Key bytes are never truncated in clipboard output. Identities have
 their own overview, custody explanation, public-key controls, rename editor,
 and linked dependencies using the same page anatomy.
 
-`Install public key` opens a focused inline enrollment step within Access. This is a
-substantial form, so use direct page content on phone as well as desktop.
-Show the required existing-access explanation before its method selector.
-Only the chosen password or bootstrap-identity fields mount. Show the existing
-destination/user, trusted-host fingerprint and public-key fingerprint in the
-inline review. `ManagerConfirmation` remains for unrelated destructive actions.
+The Install public key command opens the installation surface described below. Only the selected method mounts its input. Review identifies the account, server and public key before submission.
 
 Verified enrollment closes the credential form and shows its sanitized result
 and Test SSH access. Opening it again requires an explicit action. For
@@ -229,15 +187,22 @@ rely on tab invisibility as cleanup: conditionally mount secret-bearing forms
 only while active, and guard late responses after departure. Non-secret
 metadata drafts stay with their existing save owner.
 
+## Identity detail and removal
+
+Keep the identity name and its source in the header. Use one compact Settings group for fingerprint, available reference, and public key actions. The name field appears in Edit. Put the public key behind a disclosure beside Copy public key. Keep its exact bytes available for manual copying. Keep key custody information next to the source.
+
+Show who uses the identity in a grouped dependency section near the deletion explanation. Resolve connection, profile and session labels from their owning records when the operator can see them. Preserve a short fallback when an owner cannot be resolved and only offer valid links. A disabled deletion control has a visible reason. After the last dependency is removed, enable Delete on refresh. A reference added during confirmation produces the current dependency list and keeps focus on a usable control. Preserve the server’s transactional guard for direct connections, bastion routes, executor profiles, and live or recoverable sessions.
+
 ## Setup continuity
 
-Keep the reviewed identity and bastion return behavior. Contextual creation
-first saves non-secret connection metadata through the coordinator, then opens
-the focused related form. Failed save stays in place. Success selects the new
-identity as an unsaved connection draft; Cancel preserves the old selection.
-Preserve outer bastion context and consume return selections once.
-Read-only identity remedies carry allowlisted `return_section` context to return
-to Access without opening the connection editor.
+Contextual identity creation saves non-secret connection metadata through the coordinator. Failed save stays in place. Success selects the new identity as an unsaved connection draft. Cancel preserves the old selection.
+
+Contextual bastion creation follows the same save boundary with a distinct New bastion heading and a short destination label. The form creates a direct connection. Suppress nested bastion selection and creation in this context. While setting up the new bastion, keep one contextual return near the heading. Before verification, Back to destination restores the original edit without changing the bastion. After verification, Use bastion returns with the bastion selected in the editor, awaiting Save changes. A saved bastion may also be configured independently in the Connections collection. Declining the selection leaves the old destination binding intact.
+
+A detour to repair an already selected bastion uses Back to destination without any selection or save. Keep the destination label visible so the operator knows where Back goes. Resolve both records and check eligibility when consuming a continuation. If the target is stale or removed, open the safe saved route with an actionable explanation. Retain compatibility for old return links. Preserve executor context across the detour and consume each selection once.
+Read-only identity remedies return to the originating saved connection.
+Cancelling contextual identity creation returns to the editor with the saved
+selection.
 
 `SSHSetupContinuationProvider` remains in the persistent settings shell outside
 the pathname-keyed save provider. Its typed in-memory executor continuation
@@ -253,29 +218,7 @@ binding still requires a new executor check and shared Save.
 
 ## Mobile, geometry, and visual treatment
 
-Use `useResponsiveBreakpoint` at the canonical 768px phone boundary. Desktop
-uses full-width rows and a focused detail page. Phone uses one row list, direct
-detail navigation, and a vertically grouped form. Its primary action follows
-the compact summary; the settings Save surface keeps its established safe-area
-behavior. Coarse tablets retain suitable wider composition with touch sizing.
-
-Reuse `ConnectionPicker` drawers for short identity/bastion choices. Do not
-import task-owned mobile components or nest creation forms in picker drawers.
-Existing responsive confirmation/menu primitives own their phone presentation.
-
-The settings shell is the only vertical page scroller. Inline steps do not add
-nested scroll panes. Any overlay uses its primitive's bounded `100dvh` layout,
-safe-area padding and `overscroll-contain`. Header tabs may scroll within their
-own bounded region; they cannot expand document width. Restore focus to the
-trigger/row and announce commands through localized `role=status` feedback.
-
-Use existing semantic tokens, `SETTINGS_TYPOGRAPHY`, and 28px fine-pointer
-controls. Phone and coarse-pointer targets are at least 44px. Use normal shared
-section spacing (`space-y-8`), group spacing (`space-y-3`) and row padding, not
-larger controls or a new font scale to compensate for poor grouping. Keep one
-bordered surface per group. Match existing muted status/badge treatments and
-Tabler outline icons. No new shadows, staggered entrances, animated stepper,
-or global component/CSS changes. Existing transitions honor reduced motion.
+Use the canonical 768px phone breakpoint. Phone uses one list, direct detail navigation and a vertically grouped form. Coarse tablets retain touch sizing. Reuse `ConnectionPicker` for short choices and shared confirmation primitives. The Settings shell owns page scrolling. Overlays use a bounded viewport and safe-area padding. Keep tabs within their available width. Use shared typography, semantics, spacing and tokenized colors. Restore trigger focus and announce command results.
 
 ## Commands, failures, and security
 
@@ -310,21 +253,11 @@ Host trust, credential custody and enrollment keep their existing service owners
 
 ### Visual direction
 
-Use the existing `SettingsGroup`/`SettingsRow` anatomy from
-`editors-settings.tsx`: one heading, a quiet surface, and row separators.
-`kubernetes-diagnostics-card.tsx` supplies the icon/title/detail vocabulary for
-results, but its individual bordered rows and reported step timings are not
-copied. SSH does not return that evidence. `kanban-with-preview.tsx` supplies
-phone direct navigation; `mobile-menu-sheet.tsx` supplies bounded temporary
-picker geometry.
-Use the same left and right Settings gutters for the collection and saved
-connection details, from Back through the active panel.
-Measure the frame with a named inline-size container. At 54rem of available
-content, place overview endpoint and identity groups side by side. Access keeps setup checks
-with the login controls. On phone, stack them in source order.
-Use peer Settings groups for both checks. Keep each action and its result together.
-Keep forms and paragraphs at a readable measure within the shared frame. Keep one bordered main surface with
-16px content padding, 24px between semantic sections, and subtle row dividers.
+Use the Editors Settings grouping and the existing diagnostics icon, title and detail cues. Align the collection and details to the same gutters.
+Use one Settings column on desktop and phone. Keep Test SSH access beside its explanation. Place local configuration checks immediately underneath in a disclosure. A legacy diagnostics link or an explicit troubleshooting shortcut opens that disclosure without running a check. Preserve independent results for the local check and remote login. Represent server trust with a compact row containing a shield-check icon, Trusted text, and fingerprint details. Reserve the icon for saved host trust. Expose warnings and first-time decisions inline.
+
+Use one spacing owner per boundary: 24px in the detail frame, 12px between compact access sections, and shared Settings row padding within groups. Avoid adding margin and padding to the same divider or spacing an empty result region. Keep 44px phone hit areas. In the editor, use a visible chevron in the native Use a bastion summary. Rotate it with the open state, including when a saved bastion starts expanded. Toggling the disclosure only changes visibility.
+
 Do not nest result cards inside status cards. Use shared heading/body/meta type
 styles, Tabler outline icons, and existing radius/color tokens. Use normal
 foreground for titles, muted text for explanation, purple only for the current
@@ -334,21 +267,18 @@ Keep existing tokens and control sizes. Do not change global primitives.
 
 ### Access composition and trust review
 
-Retain Overview and Access navigation. Access has three compact
-milestones: Connection details, Server trust, SSH access. They describe evidence,
-not required enrollment steps. Installation is optional under SSH access.
+Use one saved connection page. Show the active trust or login decision immediately below the header on a phone. Installation is optional under SSH access.
 Use standard Settings rows. Keep completed facts compact. Expand the current row
-for inspection, review and feedback. On phone, lead with the active task and fold
-completed facts into Host details.
+for inspection, review and feedback. Keep the saved fingerprint visible on desktop and phone. Show a matching fingerprint as a result below the saved value. Keep the inspect action in place.
 
 Incomplete metadata offers Edit connection. Missing identity offers identity
 selection through the connection editor. Missing or unready bastion links to
 that bastion's Access view, preserving existing return context. A trusted but
 unchecked route offers Test SSH access with the eligible Install public key
-button directly beside it, before host details. After an authentication
+button beside it. After an authentication
 rejection, group the installation and diagnostics remedies with the error.
-Trust and rejection alone cannot establish the remote authorization state. A ready route shows one green result and Test SSH access, with
-Host details and Install public key as secondary actions. Do not demand
+Trust and rejection alone cannot establish the remote authorization state. On a ready route the header badge carries the saved result. Show completed installation failures under Last installation attempt. Keep unresolved installation outcomes visible. A deliberate test announces its fresh result once. Offer Test SSH access, with
+Inspect host key and Install public key as secondary actions. Do not demand
 installation from a user who already has working access.
 
 Inspect host key shows a local pending indicator, then replaces its task body
@@ -357,7 +287,7 @@ and independent comparison guidance. Changed keys additionally show the saved
 fingerprint, observed fingerprint, and an always-visible warning. A trust conflict (`ssh_resource_in_use`) keeps both values visible. Explain that the
 saved key is in use. Offer New connection for the replacement host. Open the existing
 create flow with a fresh draft, without a pin or copied observation. The operator
-inspects and confirms the new host independently. Trust this server is the explicit commit action; Back discards the observation. Do not add
+inspects and confirms the new host independently. An observation matching an already trusted key for the same hop and current route is read-only. Preserve the verification stamp. Preserve first-use key materialization for migrated pins. A first or changed key requires explicit confirmation; Back discards the observation. Do not add
 another popover after this already complete review. No credentials reach the
 untrusted hop. Preserve the receipt, actor, expiry, and route-stamp checks in
 `manager.trust`. An expired receipt offers Inspect again, not blind retry.
@@ -368,25 +298,14 @@ invalidates the prepared decision. Back and Escape leave review and restore
 focus to its initiating control. Resizing an active decision across the phone
 boundary invalidates it using the same safety policy as the existing responsive
 confirmation adapter. Required public values never depend on hover disclosure.
-`ManagerConfirmation` remains for unrelated deletion; access and enrollment
-use the new inline review instead of its anchored popover.
+`ManagerConfirmation` remains for unrelated deletion; host trust uses inline review and installation uses the review step in its own surface.
 
 ### Optional installation flow
 
-Install public key replaces the ordinary access body, retaining the connection
-header and tabs. The focused flow has three views: Choose access, Review, Result.
-It shows its own concise progress label only while active, replacing the Access
-milestones. Back to access is visible. Do not mount an ordinary Access test
-button and a competing enrollment form together.
+Open the shared desktop dialog or phone bottom sheet, following the Settings agent runtime update surface. Keep the connection page mounted behind it and restore scroll, focus and the existing check report on close. A changed route invalidates its stale evidence. The surface owns a single scroll region within the available viewport; phone actions clear the keyboard and safe area.
 
-Choose access presents one native radio group. At 54rem of available content
-show three equal columns with wrapping labels and descriptions. Below that
-width show full-width rows. Use one set of controls across sizes to preserve
-the selection, focused field and typed credential across resize. Keep the
-selected field below the choices, followed by Close setup and Review installation
-in the same footer. In review, keep Back adjacent to Install public key.
-The options are Password, Existing identity, Install manually. The method is not
-preselected. Selection expands only that method's fields in the same surface.
+Use one title, Install public key, and the destination account directly below. Present three selectable rows with action labels: Use SSH password, Use an existing identity, Copy public key. Selecting a row opens that method and does no remote work. The first screen needs no disabled Review button. Offer Back within the same surface. Each assisted method shows its required input and Review installation. Manual installation goes directly to public key copying. Use one close affordance with an accessible name. On desktop bound the reading width to the shared dialog measure; on phone use full-width touch rows. Use the shared opening motion and reduced-motion behavior.
+
 The two assisted choices explain that existing access to the destination account
 is required. Password means the destination account's SSH password used once,
 not a generated one-time-password or an OTP protocol. It is never forwarded to
@@ -399,7 +318,7 @@ instructions for the named remote account. It does not execute a command or
 claim installation occurred. Test SSH access is the explicit next action. No
 new copyable shell script, remote console, or configuration overwrite is added.
 
-Review installation is a full inline review, never a small anchored popup:
+Review installation stays in the same surface and presents:
 labelled Account (`user@host:port`), Via bastion when present, Server fingerprint,
 Key to install (identity label and public fingerprint), and Access method.
 Explain that Kandev appends this key, preserves existing entries/restrictions,
@@ -444,8 +363,7 @@ readiness. It does not perform a fresh network login or test executor tools.
 `SSHPreflight.checks` contains failures only. No per-check durations or successful
 steps exist. Preserve the API and do not manufacture a checklist of green rows.
 
-The setup group in Access has a heading, a one-sentence scope description, Check
-setup, and one result region. Before running, state Not checked in this view.
+The local checks disclosure explains its scope and contains Check setup and one result region. Before running, state Not checked in this view.
 Pending replaces the previous current report with Checking setup; optionally
 retain it only under an explicitly Previous result disclosure. A request error
 shows Could not complete setup checks with Retry. A successful response with
@@ -503,7 +421,7 @@ content, one focused step and vertically stacked labelled values. The settings
 shell remains the sole page scroller. Main actions follow the current task,
 full-width on phone, with safe-area clearance and no fixed bar that covers the
 keyboard. Short identity choices reuse `ConnectionPicker`'s inset drawer.
-Dense review stays on the page. No stacked overlays or phone sidebars.
+Keep host trust review on the page. The enrollment sheet owns its review and identity selection. Avoid stacked overlays.
 
 Use `useResponsiveBreakpoint`, shared control helpers, 28px desktop controls and
 at least 44px phone/coarse hit targets. Preserve 16px touch input behavior.

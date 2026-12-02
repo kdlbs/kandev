@@ -53,8 +53,10 @@ export async function exerciseSSHEnrollmentConfirmation(page: Page, identity: SS
     "/settings/ssh-connections?tab=connections&id=confirmation-fixture&section=access",
   );
   await page.getByRole("button", { name: "Install public key", exact: true }).click();
-  await page.getByRole("radio", { name: "Password", exact: true }).click();
-  const password = page.getByLabel("SSH password", { exact: true });
+  await page.getByRole("button", { name: "Use SSH password", exact: true }).click();
+  const surface = page.getByRole("dialog", { name: "Install public key", exact: true });
+  await expect(surface).toBeVisible();
+  const password = surface.getByLabel("SSH password", { exact: true });
   const install = page.getByRole("button", { name: "Review installation", exact: true });
   await password.fill("disposable-browser-password");
   await password.press("Enter");
@@ -72,18 +74,19 @@ export async function exerciseSSHEnrollmentConfirmation(page: Page, identity: SS
   await confirmation.getByRole("button", { name: "Install public key", exact: true }).click();
   await expect(password).toHaveCount(0);
   await expect(
-    page.getByText(
+    surface.getByText(
       "Destination: The remote account rejected this identity. Authorize its public key or choose another identity.",
       { exact: true },
     ),
   ).toBeVisible();
   await expect(
-    page.getByRole("status").filter({ hasText: "The key may be installed" }),
+    surface.getByRole("status").filter({ hasText: "The key may be installed" }),
   ).toBeVisible();
   expect(submissions).toBe(1);
   await expect(confirmation).toBeVisible();
   await page.getByRole("button", { name: "Close setup", exact: true }).click();
-  await expect(confirmation).toHaveCount(0);
+  await expect(surface).toHaveCount(0);
+  await expect(page.getByText("The key may be installed", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();
   await assertNoDocumentHorizontalOverflow(page);
 }

@@ -64,14 +64,29 @@ func identityDependenciesIn(ctx context.Context, tx *sqlx.Tx, id string) ([]Iden
 			continue
 		}
 		dep := IdentityDependency{Kind: ref.Kind, ID: ref.ID, ConnectionID: ref.ConnectionID}
-		if ref.Kind == "runtime" || ref.Kind == "runtime_pending" {
-			dep.Kind = "runtime"
-			err := tx.GetContext(ctx, &dep.TaskID, tx.Rebind(`SELECT task_id FROM task_sessions WHERE id=?`), ref.ID)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return nil, err
-			}
+		if err := dep.resolveOwner(ctx, tx); err != nil {
+			return nil, err
 		}
 		deps = append(deps, dep)
 	}
 	return deps, nil
+}
+
+func (dep *IdentityDependency) resolveOwner(ctx context.Context, tx *sqlx.Tx) error {
+	var err error
+	if dep.Kind == "executor" {
+		err = tx.GetContext(ctx, &dep.Label, tx.Rebind(`SELECT name FROM executors WHERE id=? AND deleted_at IS NULL`), dep.ID)
+	} else {
+		dep.Kind = "runtime"
+		var task struct {
+			ID    string
+			Title string
+		}
+		err = tx.GetContext(ctx, &task, tx.Rebind(`SELECT t.id, t.title FROM task_sessions s JOIN tasks t ON t.id=s.task_id WHERE s.id=?`), dep.ID)
+		dep.TaskID, dep.Label = task.ID, task.Title
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
 }

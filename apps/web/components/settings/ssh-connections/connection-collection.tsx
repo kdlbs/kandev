@@ -76,7 +76,6 @@ export function ConnectionCollection({
                 id: item.id,
                 new: null,
                 mode: null,
-                section: null,
                 select_identity: null,
               })}
               className="flex min-w-0 items-center gap-4 px-4 py-4 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer transition-colors duration-150 motion-reduce:transition-none"

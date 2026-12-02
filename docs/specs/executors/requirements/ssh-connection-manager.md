@@ -225,11 +225,7 @@ enrollment for installation-wide connections in [issue #3735](https://github.com
 
 Implemented by the [experience package](../../../plans/ssh-access-experience/plan.md).
 
-- **AC-EXECUTORS-SSH-CONNECTIONS-004.15:** Access setup shall show one current
-  task, completed prerequisites, and one primary action. Optional installation
-  shall not be a mandatory step for an identity that already authenticates.
-  Opening installation shall replace competing setup controls with its focused
-  method, credential, review, and result views.
+- **AC-EXECUTORS-SSH-CONNECTIONS-004.15:** Access setup shall show one current task and its prerequisites. Optional key installation shall open one focused surface with method, credential, review and result views. Closing it shall restore the initiating control and the saved connection’s setup report.
 - **AC-EXECUTORS-SSH-CONNECTIONS-004.16:** Trust and installation reviews shall
   label the remote account, server fingerprint, and key fingerprint separately.
   Required values shall be readable without a tooltip or narrow popover. A
@@ -252,11 +248,14 @@ Implemented by the [experience package](../../../plans/ssh-access-experience/pla
   changes without being moved by background results. Loading, failure, long
   translations, and reduced motion shall preserve the same hierarchy.
 
-- **AC-EXECUTORS-SSH-CONNECTIONS-004.20:** Wide panes shall align detail headers,
-  tabs and body to the list gutters. Access shall own setup checks and login, each
-  with its own result. Narrow panes shall support one column.
+- **AC-EXECUTORS-SSH-CONNECTIONS-004.20:** Show login and on-demand local checks in one column. Mark trusted keys with an icon and text. Matching a saved pin shall preserve verification. Bastion controls shall indicate expansion.
 - **AC-EXECUTORS-SSH-CONNECTIONS-004.21:** After trust, group testing and eligible
   installation together. Show available recovery actions beside a rejected login.
+
+- **AC-EXECUTORS-SSH-CONNECTIONS-004.22:** Preserve historical detail links.
+- **AC-EXECUTORS-SSH-CONNECTIONS-004.23:** Show check failures and remedies by their controls.
+- **AC-EXECUTORS-SSH-CONNECTIONS-004.24:** Identify both hosts and resume the task.
+- **AC-EXECUTORS-SSH-CONNECTIONS-004.25:** Explain deletion blockers and link accessible owners.
 
 ### REQ-EXECUTORS-SSH-CONNECTIONS-005: Compatibility and rollout
 

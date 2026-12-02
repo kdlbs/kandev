@@ -488,6 +488,7 @@
       "stability": "stable",
       "docs": [
         "executors",
+        "ssh-connection-manager",
         "automation-and-mcp",
         "coordination",
         "remote-cloud-environment",
@@ -726,6 +727,7 @@
         "mobile-remote-access",
         "configuration",
         "executors",
+        "ssh-connection-manager",
         "automation-and-mcp",
         "operations"
       ],

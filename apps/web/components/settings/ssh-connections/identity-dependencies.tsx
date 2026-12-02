@@ -1,59 +1,71 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { Button } from "@kandev/ui/button";
+import { IconChevronRight, IconCpu, IconServer, IconTerminal2 } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
 import { useSearchParams } from "@/lib/routing/client-router";
 import { linkToTask } from "@/lib/links";
 import { sshConnectionSettingsPath } from "@/lib/settings/ssh-connection-settings-routes";
 import type { SSHIdentityDependency } from "@/lib/types/http-ssh-connections";
-import { settingsActionClassName } from "../settings-control";
+import { SettingsGroup } from "../settings-group";
+
+const icons = { connection: IconServer, executor: IconCpu, runtime: IconTerminal2 };
+
+function dependencyLink(dependency: SSHIdentityDependency, query: URLSearchParams) {
+  if (dependency.kind === "connection")
+    return sshConnectionSettingsPath(query, { tab: "connections", id: dependency.id, new: null });
+  if (dependency.kind === "executor" && dependency.label)
+    return `/settings/executors/ssh/${encodeURIComponent(dependency.id)}`;
+  if (dependency.kind === "runtime" && dependency.task_id)
+    return linkToTask(dependency.task_id, { sessionId: dependency.id });
+  return null;
+}
 
 export function IdentityDependencies({ dependencies }: { dependencies: SSHIdentityDependency[] }) {
   const { t } = useTranslation();
   const query = useSearchParams();
   if (!dependencies.length) return null;
   return (
-    <section className="space-y-2 min-w-0" aria-label={t("settings:sshManager.dependencies.title")}>
-      <p className="text-sm text-muted-foreground">{t("settings:sshManager.dependencies.help")}</p>
-      <ul className="space-y-1 min-w-0">
+    <SettingsGroup
+      title={t("settings:sshManager.dependencies.title")}
+      description={t("settings:sshManager.dependencies.help")}
+      aria-label={t("settings:sshManager.dependencies.title")}
+    >
+      <ul className="divide-y divide-border/70">
         {dependencies.map((dependency) => {
           const label = t(`settings:sshManager.dependencies.${dependency.kind}`, {
-            name: dependency.label || dependency.id,
+            name: dependency.label || t("settings:sshManager.recordUnavailable"),
           });
-          let href: string | null = null;
-          if (dependency.kind === "connection") {
-            href = sshConnectionSettingsPath(new URLSearchParams(query.toString()), {
-              tab: "connections",
-              id: dependency.id,
-              new: null,
-            });
-          } else if (dependency.kind === "executor") {
-            href = `/settings/executors/ssh/${encodeURIComponent(dependency.id)}`;
-          } else if (dependency.task_id) {
-            href = linkToTask(dependency.task_id, { sessionId: dependency.id });
-          }
+          const href = dependencyLink(dependency, new URLSearchParams(query.toString()));
+          const Icon = icons[dependency.kind];
+          const content = (
+            <>
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
+            </>
+          );
           return (
-            <li key={`${dependency.kind}:${dependency.id}`} className="min-w-0">
+            <li key={`${dependency.kind}:${dependency.id}`}>
               {href ? (
-                <Button
-                  asChild
-                  variant="link"
-                  className={settingsActionClassName(
-                    "h-auto max-w-full justify-start whitespace-normal text-left px-0",
-                  )}
+                <Link
+                  href={href}
+                  className="-mx-2 flex min-h-11 items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <Link href={href} className="cursor-pointer break-all">
-                    {label}
-                  </Link>
-                </Button>
+                  {content}
+                  <IconChevronRight
+                    className="size-4 shrink-0 text-muted-foreground rtl:rotate-180"
+                    aria-hidden
+                  />
+                </Link>
               ) : (
-                <p className="text-sm break-all">{label}</p>
+                <div className="flex min-h-11 items-center gap-3 py-2 text-sm text-muted-foreground">
+                  {content}
+                </div>
               )}
             </li>
           );
         })}
       </ul>
-    </section>
+    </SettingsGroup>
   );
 }

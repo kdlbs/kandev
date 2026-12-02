@@ -138,12 +138,7 @@ it("groups recovery actions with a rejected login and retains the live test cont
     },
   } as unknown as SSHManager;
   const renderAccess = () => (
-    <ConnectionAccess
-      route={route}
-      manager={manager}
-      onEdit={vi.fn()}
-      onSetupChecks={onSetupChecks}
-    />
+    <ConnectionAccess route={route} manager={manager} onSetupChecks={onSetupChecks} />
   );
   const { rerender } = render(renderAccess());
   const button = screen.getByRole<HTMLButtonElement>("button", {
@@ -160,7 +155,22 @@ it("groups recovery actions with a rejected login and retains the live test cont
   expect(screen.getByRole("alert").textContent).toContain("ssh_authentication_rejected");
   expect(screen.getByRole("button", { name: "settings:sshManager.test" })).toBe(button);
   expect(screen.getByRole("button", { name: "settings:sshManager.ui.installKey" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "settings:sshManager.experience.setup" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "settings:sshManager.experience.reviewChecks" }),
+  );
   expect(onSetupChecks).toHaveBeenCalledTimes(1);
   expect(manager.test).not.toHaveBeenCalled();
+});
+
+it("shows an inspected match without offering another trust write", () => {
+  render(
+    <ConnectionTrust
+      route={route}
+      manager={{ identities: [] } as unknown as SSHManager}
+      observation={{ ...observation, fingerprint: route.destination.fingerprint! }}
+      setObservation={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("settings:sshManager.experience.hostKeyMatches")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
 });

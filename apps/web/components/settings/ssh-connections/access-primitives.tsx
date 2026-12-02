@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { settingsActionClassName } from "../settings-control";
 
+export const SSH_REVEAL_CLASS =
+  "motion-safe:animate-in motion-safe:fade-in-0 duration-150 ease-out";
+
 export function AccessHeading({ title, description }: { title: string; description?: ReactNode }) {
   return (
     <div className="space-y-2">

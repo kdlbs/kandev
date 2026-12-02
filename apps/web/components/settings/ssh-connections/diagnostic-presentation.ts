@@ -1,10 +1,10 @@
-export type SSHRemedy = "edit" | "access" | "identity";
+export type SSHRemedy = "edit" | "access" | "identity" | "trust";
 export type SSHHop = "bastion" | "destination";
 const remedies: Record<string, SSHRemedy> = {
   ssh_target_required: "edit",
   ssh_identity_required: "edit",
-  ssh_trust_required: "access",
-  ssh_host_key_changed: "access",
+  ssh_trust_required: "trust",
+  ssh_host_key_changed: "trust",
   ssh_bastion_not_ready: "access",
   ssh_authentication_rejected: "access",
   ssh_agent_unavailable: "identity",

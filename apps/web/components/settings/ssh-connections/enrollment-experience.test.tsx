@@ -49,7 +49,7 @@ function setup() {
 }
 function choosePassword() {
   fireEvent.click(
-    screen.getByRole("radio", { name: "settings:sshManager.experience.methodPassword" }),
+    screen.getByRole("button", { name: "settings:sshManager.experience.usePassword" }),
   );
 }
 function reviewPassword() {
@@ -110,9 +110,7 @@ it("admits only one install and clears credential controls while it is pending",
 });
 it("manual installation never invokes enrollment or claims success", () => {
   const { enroll } = setup();
-  fireEvent.click(
-    screen.getByRole("radio", { name: "settings:sshManager.experience.methodManual" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "settings:sshManager.experience.copyKey" }));
   expect(screen.getByRole("button", { name: "settings:sshManager.copyPublicKey" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: finalLabel })).toBeNull();
   expect(enroll).not.toHaveBeenCalled();
@@ -121,8 +119,9 @@ it("clears the password on method change and sends only the chosen identity", as
   const { enroll } = setup();
   choosePassword();
   fireEvent.change(screen.getByLabelText(passwordLabel), { target: { value: "discarded" } });
+  fireEvent.click(screen.getByRole("button", { name: "common:back" }));
   fireEvent.click(
-    screen.getByRole("radio", { name: "settings:sshManager.experience.methodIdentity" }),
+    screen.getByRole("button", { name: "settings:sshManager.experience.useIdentity" }),
   );
   fireEvent.change(screen.getByLabelText("settings:sshManager.enrollment.existingIdentity"), {
     target: { value: "key" },

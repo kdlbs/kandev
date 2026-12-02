@@ -37,7 +37,7 @@ it("clears the bootstrap password after failure and submits the exact route and 
   } as unknown as SSHManager;
   render(<EnrollmentPanel route={route} manager={manager} />);
   fireEvent.click(
-    screen.getByRole("radio", { name: "settings:sshManager.experience.methodPassword" }),
+    screen.getByRole("button", { name: "settings:sshManager.experience.usePassword" }),
   );
   fireEvent.change(screen.getByLabelText(passwordLabel), {
     target: { value: "one-time-secret" },
@@ -103,7 +103,7 @@ it("clears credentials and obsolete outcomes when the approved route changes", (
   const { rerender } = render(<EnrollmentPanel route={route} manager={manager} />);
   expect(screen.queryByText("settings:sshManager.enrollment.states.verified")).toBeNull();
   fireEvent.click(
-    screen.getByRole("radio", { name: "settings:sshManager.experience.methodPassword" }),
+    screen.getByRole("button", { name: "settings:sshManager.experience.usePassword" }),
   );
   fireEvent.change(screen.getByLabelText(passwordLabel), {
     target: { value: "old-route-password" },

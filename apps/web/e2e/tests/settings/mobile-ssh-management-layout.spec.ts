@@ -5,7 +5,7 @@ import {
   exerciseSSHCollection,
   exerciseSSHIdentityRemoval,
 } from "../../helpers/ssh-management-layout";
-test("phone SSH overview and edit", async ({ backend, testPage }) => {
+test("phone SSH detail and edit", async ({ backend, testPage }) => {
   const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
   try {
     await exerciseSSHLayout(testPage, backend.baseUrl, true);

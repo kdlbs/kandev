@@ -37,7 +37,7 @@ function setup() {
   } as unknown as SSHManager;
   render(<EnrollmentPanel route={route} manager={manager} />);
   fireEvent.click(
-    screen.getByRole("radio", { name: "settings:sshManager.experience.methodPassword" }),
+    screen.getByRole("button", { name: "settings:sshManager.experience.usePassword" }),
   );
   const password = screen.getByLabelText("settings:sshManager.enrollment.password");
   fireEvent.change(password, { target: { value: "one-time-fixture-password" } });

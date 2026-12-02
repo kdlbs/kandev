@@ -40,10 +40,12 @@ describe("SSH setup links", () => {
   });
 });
 
-// @covers AC-EXECUTORS-SSH-CONNECTIONS-004.9, 004.11
-it("retains only supported detail sections and explicit edit mode", () => {
-  const valid = sshConnectionSettingsPath(new URLSearchParams("id=a&section=access&mode=edit"));
-  expect(valid).toBe("/settings/executors/ssh-connections?id=a&section=access&mode=edit");
+// @covers AC-EXECUTORS-SSH-CONNECTIONS-004.9, 004.11, 004.22
+it("drops legacy detail sections and retains explicit edit mode", () => {
+  const valid = sshConnectionSettingsPath(
+    new URLSearchParams("id=a&section=access&return_section=diagnostics&mode=edit"),
+  );
+  expect(valid).toBe("/settings/executors/ssh-connections?id=a&mode=edit");
   expect(sshConnectionSettingsPath(new URLSearchParams("id=a&section=password&mode=trust"))).toBe(
     "/settings/executors/ssh-connections?id=a",
   );

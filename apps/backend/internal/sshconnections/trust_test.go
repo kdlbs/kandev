@@ -3,9 +3,10 @@ package sshconnections
 import (
 	"context"
 	"errors"
-	"github.com/jmoiron/sqlx"
 	"testing"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 func TestTrustReceiptsAreBoundToActorAndRoute(t *testing.T) {
@@ -30,6 +31,20 @@ func TestTrustReceiptsAreBoundToActorAndRoute(t *testing.T) {
 	if trusted.Destination.Fingerprint != "SHA256:test" || trusted.Stamp == route.Stamp {
 		t.Fatal("trust must change route revision")
 	}
+	trusted, err = s.recordProbe(ctx, "admin", trusted, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.receipts["matching"] = receipt{
+		actor: "admin", connection: c.ID,
+		observation: Observation{Stamp: trusted.Stamp, Fingerprint: "SHA256:test", PublicKey: "observed-key"},
+		expires:     time.Now().Add(time.Minute),
+	}
+	matching, err := s.Trust(ctx, c.ID, trusted.Stamp, "matching", "SHA256:test")
+	if err != nil || matching.Stamp != trusted.Stamp || matching.Destination.VerifiedRoute != trusted.Stamp {
+		t.Fatalf("identical trust rewrote the saved route: %v", err)
+	}
+
 	if _, err = s.Trust(ctx, c.ID, trusted.Stamp, "token", "SHA256:test"); !errors.Is(err, ErrTrust) {
 		t.Fatal("receipt replay accepted")
 	}

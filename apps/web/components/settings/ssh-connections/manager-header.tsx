@@ -1,6 +1,6 @@
 "use client";
 import { useTranslation } from "react-i18next";
-import { IconPlus, IconPencil } from "@tabler/icons-react";
+import { IconPlus, IconPencil, IconKey, IconRoute } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { ConnectionStatusBadge } from "./status-badge";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
@@ -9,7 +9,7 @@ import { SettingsPageHeader } from "../settings-typography";
 import { SettingsTabsList } from "../settings-tabs";
 import { settingsActionClassName } from "../settings-control";
 import { ResourceActions } from "./resource-actions";
-import { connectionState } from "./connection-presentation";
+import { connectionEndpoint, connectionState } from "./connection-presentation";
 
 export function ManagerHeader({
   manager,
@@ -21,7 +21,7 @@ export function ManagerHeader({
   const { t } = useTranslation();
   const details = n.creating || Boolean(n.selected);
   const { name, description } = useManagerTitle(manager, n);
-  const showTabs = !n.creating && !n.editing && (!details || !n.identities);
+
   return (
     <div className="space-y-4 min-w-0">
       <SettingsPageHeader
@@ -29,7 +29,10 @@ export function ManagerHeader({
         description={
           <span className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
             <ManagerStatus manager={manager} navigation={n} />
-            <span>{description}</span>
+            <span className="min-w-0">{description}</span>
+            {details && !n.identities && !n.creating && !n.editing && (
+              <ConnectionMetadata manager={manager} id={n.selected} />
+            )}
           </span>
         }
         actions={
@@ -38,13 +41,13 @@ export function ManagerHeader({
           ) : undefined
         }
       />
-      {showTabs && (
+      {!details && (
         <div className="flex min-w-0 flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
           <SettingsTabsList
             ariaLabel={t("settings:sshManager.title")}
             className="w-full max-md:grid max-md:grid-cols-2 md:w-fit"
           />
-          {!details && <ManagerActions manager={manager} navigation={n} details={false} />}
+          <ManagerActions manager={manager} navigation={n} details={false} />
         </div>
       )}
     </div>
@@ -62,7 +65,8 @@ function useManagerTitle(manager: SSHManager, n: ManagerNavigation) {
     name =
       (n.identities ? identity?.label : route?.destination.name) ??
       t("settings:sshManager.recordUnavailable");
-    description = n.identities ? identity?.fingerprint : route?.destination.host;
+    description = identity?.fingerprint;
+    if (!n.identities && route) description = connectionEndpoint(route.destination);
   }
   if (n.creating) {
     description = undefined;
@@ -72,6 +76,29 @@ function useManagerTitle(manager: SSHManager, n: ManagerNavigation) {
   }
   return { name, description };
 }
+function ConnectionMetadata({ manager, id }: { manager: SSHManager; id: string | null }) {
+  const { t } = useTranslation();
+  const route = manager.routes.find((item) => item.destination.id === id);
+  if (!route) return null;
+  const identity = manager.identities.find((item) => item.id === route.destination.identity_id);
+  return (
+    <>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <IconKey className="size-3.5 shrink-0" aria-hidden />
+        <span className="sr-only">{t("settings:sshManager.identity")} </span>
+        <span>{identity?.label ?? t("settings:sshManager.ui.states.unavailable")}</span>
+      </span>
+      {route.bastion && (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <IconRoute className="size-3.5 shrink-0" aria-hidden />
+          <span className="sr-only">{t("settings:sshManager.bastion")} </span>
+          <span>{route.bastion.name}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
 function ManagerStatus({
   manager,
   navigation: n,
@@ -133,6 +160,7 @@ export function ManagerActions({
       <Button
         variant="outline"
         className={settingsActionClassName()}
+        id="ssh-edit-resource"
         onClick={n.edit}
         disabled={manager.busy}
       >

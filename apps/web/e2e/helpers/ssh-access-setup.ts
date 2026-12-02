@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { seedSSHLayout } from "./ssh-management-layout";
-import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { assertNoDocumentHorizontalOverflow, requireBox } from "./layout-assertions";
 import pseudoSettings from "../../src/locales/pseudo/settings.json";
 import { dwell } from "./causal-waits";
 
@@ -23,6 +23,9 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   });
   await page.route("**/api/v1/ssh/managed/connections", (request) =>
     request.fulfill({ json: [route] }),
+  );
+  await page.route(`**/connections/${route.destination.id}/preflight`, (request) =>
+    request.fulfill({ json: { stamp: route.stamp, checks: [], ready: true } }),
   );
   let installs = 0;
   let releaseInstall!: () => void;
@@ -56,25 +59,34 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   );
   await page.goto(`/settings/executors/ssh-connections?id=${route.destination.id}`);
   await expect(page.getByRole("heading", { name: "Layout connection", exact: true })).toBeVisible();
-  await activate(page.getByRole("tab", { name: "Access", exact: true }));
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeVisible();
   await expect(page.getByLabel("SSH password", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Diagnostics", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Check setup", exact: true })).toBeVisible();
-  await activate(page.getByRole("tab", { name: "Overview", exact: true }));
-  await activate(page.getByRole("tab", { name: "Access", exact: true }));
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  const check = page.getByRole("button", { name: "Check setup", exact: true });
+  await expect(check).toBeHidden();
   await dwell(
     page,
     250,
     "negative-assertion",
-    "opening or revisiting Access must not invoke any SSH operation",
+    "opening a saved connection must not invoke any SSH operation",
   );
   expect(operations).toEqual([]);
+  await expect(page.getByText("SSH access verified", { exact: true })).toHaveCount(0);
+  await activate(page.getByText("Local configuration checks", { exact: true }));
+  await activate(check);
+  const result = page.getByText("No setup issues found", { exact: true });
+  await expect(result).toBeVisible();
+  const access = page.getByRole("heading", { name: "SSH access", exact: true });
+  const setup = page.getByText("Local configuration checks", { exact: true });
+  const initialOffset = await setupOffset(access, setup);
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
-  await activate(page.getByRole("radio", { name: "Install manually", exact: true }));
-  await expect(page.getByRole("button", { name: "Copy public key", exact: true })).toBeVisible();
-  expect(installs).toBe(0);
-  await activate(page.getByRole("radio", { name: "Password", exact: true }));
+  const surface = page.getByRole("dialog", { name: "Install public key", exact: true });
+  await expect(surface).toBeVisible();
+  await expect(surface.getByText("deploy@layout.invalid:22", { exact: true })).toBeVisible();
+  await expect(
+    surface.getByRole("button", { name: "Review installation", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check setup", exact: true })).toHaveCount(0);
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator("html")).toHaveClass(new RegExp(theme));
@@ -83,16 +95,35 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
       .scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath(`ssh-install-choice-${theme}.png`) });
   }
+  await activate(surface.getByRole("button", { name: "Copy public key", exact: true }));
+  await expect(surface.getByRole("button", { name: "Copy public key", exact: true })).toBeVisible();
+  expect(installs).toBe(0);
+  await activate(surface.getByRole("button", { name: "Back", exact: true }));
+  await activate(surface.getByRole("button", { name: "Use SSH password", exact: true }));
   const password = page.getByLabel("SSH password", { exact: true });
-  await assertEnrollmentLayout(page, password, touch);
-  expect(operations).toEqual([]);
+  await expect(password).toBeFocused();
+  const passwordLayout = await enrollmentFieldLayout(surface, password);
+  expect(operations).toHaveLength(1);
   await password.fill("discarded-ui-password");
-  await activate(page.getByRole("tab", { name: "Overview", exact: true }));
+  await activate(page.getByRole("button", { name: "Close setup", exact: true }));
+  await expect(result).toBeVisible();
+  expect(await setupOffset(access, setup)).toEqual(initialOffset);
+  await activate(page.getByRole("button", { name: "Install public key", exact: true }));
+  await activate(page.getByRole("button", { name: "Use SSH password", exact: true }));
+  await expect(password).toHaveValue("");
+  await password.fill("discarded-ui-password");
+  if (touch) await activate(surface.getByRole("button", { name: "Close setup", exact: true }));
+  else await page.keyboard.press("Escape");
+  await expect(surface).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();
+  await activate(page.getByRole("button", { name: "Back to connections", exact: true }));
   await expect(password).toHaveCount(0);
-  await activate(page.getByRole("tab", { name: "Access", exact: true }));
+  const row = page.locator(`a[id="ssh-row-${route.destination.id}"]`);
+  await expect(row).toBeFocused();
+  await activate(row);
   await expect(password).toHaveCount(0);
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
-  await activate(page.getByRole("radio", { name: "Password", exact: true }));
+  await activate(page.getByRole("button", { name: "Use SSH password", exact: true }));
   await expect(password).toHaveValue("");
   await password.fill("disposable-ui-password");
   await activate(page.getByRole("button", { name: "Review installation", exact: true }));
@@ -141,22 +172,22 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
     fullPage: true,
   });
   await activate(page.getByRole("button", { name: "Close setup", exact: true }));
+  await expect(
+    page.getByText("Key installed and remote access verified.", { exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
-  await activate(page.getByRole("radio", { name: "Password", exact: true }));
+  await activate(page.getByRole("button", { name: "Use SSH password", exact: true }));
   await expect(password).toHaveValue("");
   await activate(page.getByRole("button", { name: "Close setup", exact: true }));
   await expect(password).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
-  await activate(page.getByRole("radio", { name: "Existing identity", exact: true }));
+  await activate(page.getByRole("button", { name: "Use an existing identity", exact: true }));
   const picker = page.locator("#ssh-enrollment-identity");
-  if (await picker.evaluate((element) => element.tagName === "SELECT"))
-    await picker.selectOption(identity.id);
-  else {
-    await activate(picker);
-    await activate(page.getByRole("option", { name: identity.label, exact: true }));
-  }
+  await expect(picker).toBeFocused();
+  expect(await enrollmentFieldLayout(surface, picker)).toEqual(passwordLayout);
+  await picker.selectOption(identity.id);
   await activate(page.getByRole("button", { name: "Review installation", exact: true }));
   await expect(confirmation).toContainText(identity.label);
   await activate(confirmation.getByRole("button", { name: "Install public key", exact: true }));
@@ -170,6 +201,7 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   }
 
   expect(installs).toBe(2);
+  await activate(surface.getByRole("button", { name: "Close setup", exact: true }));
   await exerciseRejectedLogin(page, route.destination.id, activate, operations);
   await page.evaluate(() => {
     document.cookie = "kandev_locale=pseudo; path=/; max-age=31536000; SameSite=Lax";
@@ -180,8 +212,8 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
     .getByRole("button", { name: pseudoSettings["sshManager.ui.installKey"], exact: true })
     .click();
   await expect(
-    page.getByRole("radio", {
-      name: pseudoSettings["sshManager.experience.methodIdentity"],
+    page.getByRole("button", {
+      name: pseudoSettings["sshManager.experience.useIdentity"],
       exact: true,
     }),
   ).toBeVisible();
@@ -189,54 +221,14 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   await page.screenshot({ path: test.info().outputPath("ssh-install-pseudo.png") });
 }
 
-async function assertEnrollmentLayout(page: Page, password: Locator, touch: boolean) {
-  const methods = page.getByRole("radiogroup", { name: "Identity source", exact: true });
-  const choices = methods.getByRole("radio");
-  const rows = async () =>
-    choices.evaluateAll((radios) =>
-      radios.map((radio) => radio.closest("label")!.getBoundingClientRect().top),
-    );
-  if (touch) {
-    const positions = await rows();
-    expect(new Set(positions).size).toBe(3);
-    const review = page.getByRole("button", { name: "Review installation", exact: true });
-    const close = page.getByRole("button", { name: "Close setup", exact: true });
-    expect((await close.boundingBox())!.y).toBeGreaterThan((await review.boundingBox())!.y);
-    expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    return;
-  }
-  await expect.poll(async () => new Set(await rows()).size).toBe(1);
-  // Change the available pane independently of the viewport and pointer.
-  const frame = page.getByTestId("ssh-connection-detail");
-  const rootFont = await page.evaluate(() =>
-    parseFloat(getComputedStyle(document.documentElement).fontSize),
-  );
-  async function resizeFrame(rem: number) {
-    const paneWidth = await frame.evaluate((element, width) => {
-      (element as HTMLElement).style.width = `${width}px`;
-      return parseFloat(getComputedStyle(element).width);
-    }, rem * rootFont);
-    expect(paneWidth).toBe(rem * rootFont);
-  }
-  await password.fill("disposable-layout-password");
-  await password.focus();
-  try {
-    await resizeFrame(53.9375);
-    await expect.poll(async () => new Set(await rows()).size).toBe(3);
-    await resizeFrame(54);
-    await expect.poll(async () => new Set(await rows()).size).toBe(1);
-    await expect(password).toHaveCount(1);
-    await expect(password).toHaveValue("disposable-layout-password");
-    await expect(password).toBeFocused();
-    await expect(methods.getByRole("radio", { checked: true })).toHaveAttribute(
-      "value",
-      "password",
-    );
-    await expect(page.locator("#ssh-enrollment-identity")).toHaveCount(0);
-  } finally {
-    await frame.evaluate((element) => (element as HTMLElement).style.removeProperty("width"));
-    await password.fill("");
-  }
+async function enrollmentFieldLayout(surface: Locator, field: Locator) {
+  const id = await field.getAttribute("id");
+  const input = await requireBox(field, "enrollment input");
+  const label = await requireBox(surface.locator(`label[for="${id}"]`), "enrollment label");
+  return {
+    height: Math.round(input.height),
+    labelGap: Math.round(input.y - label.y - label.height),
+  };
 }
 
 async function exerciseRejectedLogin(
@@ -254,20 +246,27 @@ async function exerciseRejectedLogin(
   const testAccess = page.getByRole("button", { name: "Test SSH access", exact: true });
   await activate(testAccess);
   await expect(testAccess).toBeFocused();
-  const failure = page.getByRole("alert").filter({ hasText: "SSH access could not be verified" });
+  const failure = page.getByRole("alert");
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toContainText("SSH access could not be verified");
   await expect(failure).toContainText("rejected this identity");
   const install = page.getByRole("button", { name: "Install public key", exact: true });
-  const setup = page.getByRole("button", { name: "SSH setup", exact: true });
+  const setup = page.getByRole("button", { name: "Review setup checks", exact: true });
   await expect(install).toBeEnabled();
   await expect(setup).toBeEnabled();
   await activate(setup);
-  await expect(
-    page.getByRole("heading", { name: "SSH setup", exact: true }).locator("span"),
-  ).toBeFocused();
+  await expect(page.getByText("Local configuration checks", { exact: true })).toBeFocused();
   await expect(failure).toBeVisible();
   expect(operations.map((url) => new URL(url).pathname.split("/").at(-1))).toEqual([
+    "preflight",
     "enroll",
     "enroll",
     "test",
   ]);
+}
+
+async function setupOffset(access: Locator, setup: Locator) {
+  const origin = await requireBox(access, "SSH access");
+  const position = await requireBox(setup, "SSH setup");
+  return { x: Math.round(position.x - origin.x), y: Math.round(position.y - origin.y) };
 }

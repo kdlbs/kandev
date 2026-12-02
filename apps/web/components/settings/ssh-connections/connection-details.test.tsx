@@ -101,7 +101,11 @@ it("consumes a returned identity once without saving or overriding later edits",
   );
   const field = screen.getByLabelText("settings:sshManager.identity") as HTMLSelectElement;
   await waitFor(() => expect(field.value).toBe("key"));
-  expect(window.location.search).not.toContain("select_identity");
+  expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+    tab: "connections",
+    id: "target",
+    mode: "edit",
+  });
   expect(document.activeElement).toBe(field);
   expect(saveConnection).not.toHaveBeenCalled();
   fireEvent.change(field, { target: { value: "" } });

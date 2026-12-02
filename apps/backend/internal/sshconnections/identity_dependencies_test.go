@@ -36,6 +36,10 @@ func testIdentityDependencies(t *testing.T, s *Service, ctx context.Context) {
 	}
 	for _, query := range []string{
 		`CREATE TABLE task_sessions(id TEXT PRIMARY KEY, task_id TEXT)`,
+		`CREATE TABLE executors(id TEXT PRIMARY KEY, name TEXT, deleted_at TIMESTAMP)`,
+		`CREATE TABLE tasks(id TEXT PRIMARY KEY, title TEXT)`,
+		`INSERT INTO tasks VALUES ('owned-task','Nightly build')`,
+		`INSERT INTO executors VALUES ('saved-executor','Deployment executor',NULL)`,
 		`INSERT INTO task_sessions VALUES ('retained-session','owned-task')`,
 		`INSERT INTO ssh_connection_refs VALUES ('runtime','retained-session','destination','stamp')`,
 		`INSERT INTO ssh_connection_refs VALUES ('executor','saved-executor','destination','stamp')`,
@@ -67,6 +71,12 @@ func testIdentityDependencies(t *testing.T, s *Service, ctx context.Context) {
 		got := map[string]bool{}
 		for _, dep := range body.Dependencies {
 			got[dep.Kind+":"+dep.ID] = true
+			if dep.Kind == "executor" && dep.Label != "Deployment executor" {
+				t.Errorf("%s executor name=%q", method, dep.Label)
+			}
+			if dep.Kind == "runtime" && (dep.Label != "Nightly build" || dep.TaskID != "owned-task") {
+				t.Errorf("%s session label=%q task=%q", method, dep.Label, dep.TaskID)
+			}
 		}
 		for _, want := range []string{"connection:bastion", "connection:destination", "executor:saved-executor", "runtime:retained-session"} {
 			if !got[want] {

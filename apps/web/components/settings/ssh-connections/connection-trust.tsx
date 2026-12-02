@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { IconShieldCheck } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import type { SSHEnrollment, SSHRoute, SSHObservation } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
 import { settingsActionClassName } from "../settings-control";
-import { SettingsGroup, SettingsRow } from "../settings-group";
-import { connectionState } from "./connection-presentation";
+import { SettingsDetails, SettingsGroup } from "../settings-group";
 import { AccessStatus, EvidenceRow } from "./access-primitives";
+import { ConnectionAccessLayout } from "./connection-access-layout";
 import { HostTrustReview } from "./host-trust-review";
 import { OperationFeedback, currentOperation } from "./operation-feedback";
 import { EnrollmentStatus } from "./enrollment-status";
@@ -18,7 +19,6 @@ type TrustProps = {
   observation: SSHObservation | null;
   setObservation: (value: SSHObservation | null) => void;
   latest?: SSHEnrollment;
-  enrollment?: ReactNode;
   setupChecks?: ReactNode;
   onInstall?: () => void;
   onNewConnection?: () => void;
@@ -31,7 +31,6 @@ export function ConnectionTrust({
   observation,
   setObservation,
   latest,
-  enrollment,
   setupChecks,
   onInstall,
   onNewConnection,
@@ -41,7 +40,6 @@ export function ConnectionTrust({
   const active = useRef(true);
   const currentStamp = useRef(route.stamp);
   currentStamp.current = route.stamp;
-  const [details, setDetails] = useState(false);
   useEffect(() => {
     active.current = true;
     return () => {
@@ -54,63 +52,32 @@ export function ConnectionTrust({
     setObservation(null);
     requestAnimationFrame(() => document.getElementById(observeId)?.focus());
   };
+  const operation = currentOperation(manager, route);
+  const mismatch = operation?.kind === "test" && operation.error === "ssh_host_key_changed";
+  const [inspectedMismatch, setInspectedMismatch] = useState<string | null>(null);
+  const hostChanged = mismatch || inspectedMismatch === route.stamp;
   const inspect = () => {
     if (manager.busy) return;
+    if (mismatch) setInspectedMismatch(route.stamp);
+    setObservation(null);
     void manager
       .observe(route)
       .then((value) => {
         if (active.current && currentStamp.current === value.stamp) {
-          setDetails(true);
           setObservation(value);
         }
       })
       .catch(() => undefined);
   };
   const trusted = Boolean(route.destination.fingerprint);
-  const operation = currentOperation(manager, route);
-  const hostChanged = operation?.kind === "test" && operation.error === "ssh_host_key_changed";
-  const inspecting = operation?.kind === "observe";
-  const trust = (
-    <SettingsGroup title={t("settings:sshManager.experience.serverTrust")} frame="none">
-      {observation ? (
-        <HostTrustReview
-          route={route}
-          manager={manager}
-          observation={observation}
-          onClose={close}
-          onInspect={inspect}
-          onNewConnection={onNewConnection}
-        />
-      ) : (
-        <TrustRow
-          route={route}
-          manager={manager}
-          details={details}
-          activeInspection={!trusted || hostChanged || inspecting}
-          onToggleDetails={() => setDetails(!details)}
-          onInspect={inspect}
-          observeId={observeId}
-        />
-      )}
-    </SettingsGroup>
-  );
-  if (observation) return trust;
-  if (enrollment) {
-    return (
-      <SettingsGroup title={t("settings:sshManager.experience.sshAccess")} frame="none">
-        {enrollment}
-      </SettingsGroup>
-    );
-  }
+  const loginAvailable = trusted && !hostChanged;
+  const currentObservation = observation?.stamp === route.stamp ? observation : null;
+  const matches = savedKeyMatches(route, currentObservation);
+  const review = matches ? null : currentObservation;
   return (
-    <div className="flex flex-col gap-6">
-      <div
-        className={trusted && !hostChanged && !inspecting ? "order-last md:order-none" : undefined}
-      >
-        {trust}
-      </div>
-      <div className="grid items-start gap-6 @min-[54rem]/ssh-detail:grid-cols-2">
-        {trusted && (
+    <ConnectionAccessLayout checks={setupChecks} reviewing={Boolean(review)}>
+      {loginAvailable && (
+        <fieldset disabled={Boolean(review)} className="min-w-0">
           <LoginRow
             route={route}
             manager={manager}
@@ -118,75 +85,100 @@ export function ConnectionTrust({
             onInstall={onInstall}
             onSetupChecks={onSetupChecks}
           />
+        </fieldset>
+      )}
+      <SettingsGroup
+        title={t("settings:sshManager.experience.serverTrust")}
+        action={
+          <ObserveButton
+            id={observeId}
+            busy={manager.busy || Boolean(review)}
+            onClick={inspect}
+            secondary={trusted}
+          />
+        }
+      >
+        <SavedHostKey
+          route={route}
+          trusted={loginAvailable}
+          matches={matches}
+          reviewing={Boolean(review)}
+        />
+        {mismatch && <OperationFeedback manager={manager} route={route} kind="test" />}
+        <OperationFeedback manager={manager} route={route} kind="observe" />
+        {review && (
+          <HostTrustReview
+            route={route}
+            manager={manager}
+            observation={review}
+            onClose={close}
+            onInspect={inspect}
+            onNewConnection={onNewConnection}
+          />
         )}
-        {setupChecks}
-      </div>
-    </div>
+      </SettingsGroup>
+    </ConnectionAccessLayout>
   );
 }
 
-function TrustRow({
+function trustLabel(route: SSHRoute, trusted: boolean) {
+  if (trusted) return "settings:sshManager.experience.trustedServer";
+  if (route.destination.fingerprint) return "settings:sshManager.experience.changedServer";
+  return "settings:sshManager.trustDescription";
+}
+
+function savedKeyMatches(route: SSHRoute, observation: SSHObservation | null): boolean {
+  const saved = route.destination;
+  return Boolean(
+    observation &&
+    saved.fingerprint === observation.fingerprint &&
+    saved.public_key &&
+    !saved.known_hosts_pending,
+  );
+}
+
+function SavedHostKey({
   route,
-  manager,
-  details,
-  activeInspection,
-  onToggleDetails,
-  onInspect,
-  observeId,
-}: Pick<TrustProps, "route" | "manager"> & {
-  details: boolean;
-  activeInspection: boolean;
-  onToggleDetails: () => void;
-  onInspect: () => void;
-  observeId: string;
+  trusted,
+  matches,
+  reviewing,
+}: {
+  route: SSHRoute;
+  trusted: boolean;
+  matches: boolean;
+  reviewing: boolean;
 }) {
   const { t } = useTranslation();
-  const trusted = Boolean(route.destination.fingerprint);
+  const reviewingSavedKey = reviewing && Boolean(route.destination.fingerprint);
   return (
-    <>
-      <SettingsRow
-        label={t(
-          trusted
-            ? "settings:sshManager.experience.trustedServer"
-            : "settings:sshManager.ui.states.untrusted",
+    <div className="min-w-0 py-2">
+      <p className="flex items-center gap-2 text-sm font-medium">
+        {trusted && !reviewingSavedKey && (
+          <IconShieldCheck aria-hidden className="size-4 shrink-0 text-success" />
         )}
-        control={
-          <div className="flex flex-wrap gap-2 max-md:w-full">
-            {trusted && (
-              <Button
-                type="button"
-                variant="outline"
-                className={settingsActionClassName("max-md:w-full")}
-                aria-expanded={details}
-                onClick={onToggleDetails}
-              >
-                {t("settings:sshManager.experience.hostDetails")}
-              </Button>
+        {t(
+          reviewingSavedKey
+            ? "settings:sshManager.ui.states.attention"
+            : trustLabel(route, trusted),
+        )}
+      </p>
+      {route.destination.fingerprint && (
+        <dl>
+          <EvidenceRow
+            label={t(
+              reviewingSavedKey
+                ? "settings:sshManager.oldFingerprint"
+                : "settings:sshManager.experience.serverFingerprint",
             )}
-            {(activeInspection || details) && (
-              <ObserveButton
-                id={observeId}
-                busy={manager.busy}
-                onClick={onInspect}
-                secondary={trusted}
-              />
-            )}
-          </div>
-        }
-      />
-      {trusted && details && (
-        <div className="space-y-3 border-t border-border/70 py-3">
-          <dl>
-            <EvidenceRow
-              label={t("settings:sshManager.experience.serverFingerprint")}
-              value={route.destination.fingerprint}
-              copy
-            />
-          </dl>
-        </div>
+            value={route.destination.fingerprint}
+            copy
+          />
+        </dl>
       )}
-      <OperationFeedback manager={manager} route={route} kind="observe" />
-    </>
+      {matches && (
+        <AccessStatus tone="success" title={t("settings:sshManager.experience.hostKeyMatches")} />
+      )}
+    </div>
   );
 }
 
@@ -208,7 +200,9 @@ function ObserveButton({
       variant={secondary ? "outline" : "default"}
       className={settingsActionClassName("max-md:w-full aria-disabled:opacity-50")}
       aria-disabled={busy}
-      onClick={onClick}
+      onClick={() => {
+        if (!busy) onClick();
+      }}
     >
       {t("settings:sshManager.observe")}
     </Button>
@@ -223,23 +217,13 @@ function LoginRow({
   onSetupChecks,
 }: Pick<TrustProps, "route" | "manager" | "latest" | "onInstall" | "onSetupChecks">) {
   const { t } = useTranslation();
-  const state = connectionState(
-    route,
-    manager.identities,
-    manager.failedTests?.[route.destination.id],
-  );
   const operation = currentOperation(manager, route);
   const test = operation?.kind === "test" ? operation : null;
   const rejected = test?.status === "failed" && test.error === "ssh_authentication_rejected";
-  const ready = state === "ready" && !test;
   return (
     <SettingsGroup
       title={t("settings:sshManager.experience.sshAccess")}
-      description={
-        test || ready
-          ? t("settings:sshManager.experience.liveTestHelp")
-          : t(`settings:sshManager.ui.states.${state}`)
-      }
+      description={t("settings:sshManager.experience.liveTestHelp")}
       frame="none"
       contentClassName="space-y-3"
       action={
@@ -256,7 +240,7 @@ function LoginRow({
       }
     >
       <OperationFeedback manager={manager} route={route} kind="test" />
-      <SavedAccessStatus latest={latest} ready={ready} />
+      <SavedAccessStatus latest={latest} />
       <LoginRemedies
         id={route.destination.id}
         installDisabled={manager.busy || latest?.state === "started"}
@@ -267,20 +251,17 @@ function LoginRow({
   );
 }
 
-function SavedAccessStatus({ latest, ready }: { latest?: SSHEnrollment; ready: boolean }) {
+function SavedAccessStatus({ latest }: { latest?: SSHEnrollment }) {
   const { t } = useTranslation();
-  if (latest?.state === "verified" && !ready) return null;
-  if (ready && latest?.state !== "verified") {
+  if (!latest || latest.state === "verified") return null;
+  const outcome = <EnrollmentStatus latest={latest} staticMessage />;
+  if (latest.state === "failed")
     return (
-      <>
-        <AccessStatus tone="success" title={t("settings:sshManager.ready")} staticMessage>
-          {t("settings:sshManager.experience.verifiedHelp")}
-        </AccessStatus>
-        <EnrollmentStatus latest={latest} staticMessage />
-      </>
+      <SettingsDetails label={t("settings:sshManager.experience.lastInstallation")}>
+        {outcome}
+      </SettingsDetails>
     );
-  }
-  return <EnrollmentStatus latest={latest} staticMessage />;
+  return outcome;
 }
 
 function LoginRemedies({
@@ -306,7 +287,7 @@ function LoginRemedies({
       )}
       {onSetupChecks && (
         <Button variant="outline" className={settingsActionClassName()} onClick={onSetupChecks}>
-          {t("settings:sshManager.experience.setup")}
+          {t("settings:sshManager.experience.reviewChecks")}
         </Button>
       )}
     </div>

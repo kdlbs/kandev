@@ -5,8 +5,9 @@ import { Button } from "@kandev/ui/button";
 import type { SSHRoute, SSHObservation } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
 import { useConfirmationBoundary } from "@/components/confirmation/mobile-action-confirmation";
+import { cn } from "@/lib/utils";
 import { settingsActionClassName } from "../settings-control";
-import { AccessHeading, AccessStatus, EvidenceRow } from "./access-primitives";
+import { AccessHeading, AccessStatus, EvidenceRow, SSH_REVEAL_CLASS } from "./access-primitives";
 import { OperationFeedback, currentOperation, isTrustInUse } from "./operation-feedback";
 
 export function HostTrustReview({
@@ -51,7 +52,7 @@ export function HostTrustReview({
   return (
     <div
       ref={content}
-      className="space-y-4 py-3"
+      className={cn("space-y-4 py-3", SSH_REVEAL_CLASS)}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -59,20 +60,14 @@ export function HostTrustReview({
         }
       }}
     >
-      <AccessHeading
-        title={t("settings:sshManager.experience.reviewServer")}
-        description={t("settings:sshManager.trustDescription")}
-      />
-      {changed && !inUse && (
-        <AccessStatus
-          tone="warning"
-          title={t("settings:sshManager.experience.changedServer")}
-          staticMessage
-        >
-          {t("settings:sshManager.errors.ssh_host_key_changed")}
-        </AccessStatus>
-      )}
-      <TrustEvidence route={route} observation={observation} changed={changed} />
+      <TrustReviewHeading showChanged={changed && !inUse} />
+      <dl>
+        <EvidenceRow
+          label={t("settings:sshManager.newFingerprint")}
+          value={observation.fingerprint}
+          copy
+        />
+      </dl>
       <OperationFeedback manager={manager} route={route} kind="trust" changedHost={changed} />
       <div className="flex flex-col-reverse gap-2 border-t pt-4 md:flex-row md:justify-end">
         <Button variant="ghost" className={settingsActionClassName()} onClick={onClose}>
@@ -103,43 +98,24 @@ export function HostTrustReview({
   );
 }
 
-function TrustEvidence({
-  route,
-  observation,
-  changed,
-}: {
-  route: SSHRoute;
-  observation: SSHObservation;
-  changed: boolean;
-}) {
+function TrustReviewHeading({ showChanged }: { showChanged: boolean }) {
   const { t } = useTranslation();
   return (
-    <dl className="divide-y divide-border/60">
-      <EvidenceRow
-        label={t("settings:sshManager.experience.account")}
-        value={`${route.destination.user}@${route.destination.host}:${route.destination.port}`}
+    <>
+      <AccessHeading
+        title={t("settings:sshManager.experience.reviewServer")}
+        description={t("settings:sshManager.trustDescription")}
       />
-      <EvidenceRow
-        label={t("settings:sshManager.target")}
-        value={t("settings:sshManager.destination")}
-      />
-      {changed && (
-        <EvidenceRow
-          label={t("settings:sshManager.oldFingerprint")}
-          value={route.destination.fingerprint}
-          copy
-        />
+      {showChanged && (
+        <AccessStatus
+          tone="warning"
+          title={t("settings:sshManager.experience.changedServer")}
+          staticMessage
+        >
+          {t("settings:sshManager.errors.ssh_host_key_changed")}
+        </AccessStatus>
       )}
-      <EvidenceRow
-        label={t(
-          changed
-            ? "settings:sshManager.newFingerprint"
-            : "settings:sshManager.experience.serverFingerprint",
-        )}
-        value={observation.fingerprint}
-        copy
-      />
-    </dl>
+    </>
   );
 }
 

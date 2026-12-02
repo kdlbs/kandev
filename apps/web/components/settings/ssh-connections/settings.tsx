@@ -26,65 +26,57 @@ function SSHConnectionsContent() {
   const n = useManagerNavigation();
   const { t } = useTranslation();
   const details = n.creating || Boolean(n.selected);
-  const detailTabs = details && !n.identities;
-  const tabs = detailTabs
-    ? ["overview", "access"].map((id) => ({
-        id,
-        label: t(`settings:sshManager.ui.${id}`),
-      }))
-    : [
-        { id: "connections", label: t("settings:sshManager.connections") },
-        { id: "identities", label: t("settings:sshManager.identities") },
-      ];
-  let value = n.identities ? "identities" : "connections";
-  if (detailTabs) value = n.section;
+  const value = n.identities ? "identities" : "connections";
+  const frame = (
+    <div {...managerFrameProps(n)}>
+      {details && (
+        <Button
+          variant="ghost"
+          className={settingsActionClassName("-ml-2 text-muted-foreground")}
+          onClick={n.back}
+        >
+          <IconArrowLeft className="size-3.5 mr-1.5" aria-hidden />
+          {t(
+            n.identities
+              ? "settings:sshManager.ui.backIdentities"
+              : "settings:sshManager.ui.backConnections",
+          )}
+        </Button>
+      )}
+      <ManagerHeader manager={manager} navigation={n} />
+      <ManagerContext manager={manager} navigation={n} />
+      <ManagerError manager={manager} />
+      {manager.busy && !manager.checkingSetup && !manager.operation && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("settings:sshManager.ui.working")}
+        </p>
+      )}
+      {!manager.loaded && !manager.error && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("settings:sshManager.loading")}
+        </p>
+      )}
+      {manager.loaded &&
+        (details ? (
+          <ManagerDetail manager={manager} navigation={n} />
+        ) : (
+          <SettingsTabsPanel key={value} value={value}>
+            <ConnectionCollection manager={manager} navigation={n} />
+          </SettingsTabsPanel>
+        ))}
+    </div>
+  );
+  if (details) return frame;
   return (
     <SettingsTabs
-      tabs={tabs}
+      tabs={[
+        { id: "connections", label: t("settings:sshManager.connections") },
+        { id: "identities", label: t("settings:sshManager.identities") },
+      ]}
       value={value}
-      onValueChange={(next) => {
-        if (details && !n.identities) n.setSection(next);
-        else if (next === "identities") n.showIdentities();
-        else n.showConnections();
-      }}
+      onValueChange={(next) => (next === "identities" ? n.showIdentities() : n.showConnections())}
     >
-      <div {...managerFrameProps(n)}>
-        {details && (
-          <Button
-            variant="ghost"
-            className={settingsActionClassName("-ml-2 text-muted-foreground")}
-            onClick={n.back}
-          >
-            <IconArrowLeft className="size-3.5 mr-1.5" aria-hidden />
-            {t(
-              n.identities
-                ? "settings:sshManager.ui.backIdentities"
-                : "settings:sshManager.ui.backConnections",
-            )}
-          </Button>
-        )}
-        <ManagerHeader manager={manager} navigation={n} />
-        <ManagerContext manager={manager} navigation={n} />
-        <ManagerError manager={manager} />
-        {manager.busy && !manager.checkingSetup && !manager.operation && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("settings:sshManager.ui.working")}
-          </p>
-        )}
-        {!manager.loaded && !manager.error && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("settings:sshManager.loading")}
-          </p>
-        )}
-        <SettingsTabsPanel key={value} value={value}>
-          {manager.loaded &&
-            (details ? (
-              <ManagerDetail manager={manager} navigation={n} />
-            ) : (
-              <ConnectionCollection manager={manager} navigation={n} />
-            ))}
-        </SettingsTabsPanel>
-      </div>
+      {frame}
     </SettingsTabs>
   );
 }
@@ -93,7 +85,8 @@ function managerFrameProps(n: ManagerNavigation) {
   const savedConnection = Boolean(n.selected && !n.creating && !n.identities);
   return {
     className: cn(
-      "space-y-8 min-w-0 pb-[max(2rem,env(safe-area-inset-bottom))]",
+      "min-w-0 pb-[max(2rem,env(safe-area-inset-bottom))]",
+      savedConnection ? "space-y-6" : "space-y-8",
       savedConnection && "@container/ssh-detail w-full",
     ),
     "data-testid": savedConnection ? "ssh-connection-detail" : undefined,

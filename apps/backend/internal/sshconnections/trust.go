@@ -42,6 +42,10 @@ func (s *Service) Trust(ctx context.Context, id, stamp, token, fingerprint strin
 		if route.Stamp != stamp {
 			return ErrConflict
 		}
+		if hasSavedHostKey(route.Destination, fingerprint) {
+			out = route
+			return nil
+		}
 		if err = routeInUse(ctx, tx, id, true); err != nil {
 			return err
 		}
@@ -65,4 +69,8 @@ func (s *Service) Trust(ctx context.Context, id, stamp, token, fingerprint strin
 		delete(s.receipts, token)
 	}
 	return out, err
+}
+
+func hasSavedHostKey(c Connection, fingerprint string) bool {
+	return c.Fingerprint == fingerprint && c.PublicKey != "" && !c.KnownHostsPending
 }

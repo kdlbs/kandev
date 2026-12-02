@@ -222,7 +222,7 @@ it("reports the failed platform check, then shows a successful retry with unconf
   expect(save.hasAttribute("disabled")).toBe(false);
 });
 
-it("opens Access for the existing imported binding without changing its selection", () => {
+it("opens the saved connection for the existing imported binding without changing its selection", () => {
   const route = routes[0];
   const original = route.destination.verified_route;
   route.destination.verified_route = undefined;
@@ -230,8 +230,7 @@ it("opens Access for the existing imported binding without changing its selectio
     setup(true);
     click("settings:sshManager.binding.review");
     const query = new URLSearchParams(window.location.search);
-    expect(query.get("id")).toBe("first");
-    expect(query.get("section")).toBe("access");
+    expect(Object.fromEntries(query)).toEqual({ id: "first" });
     expect(fixture.save).not.toHaveBeenCalled();
   } finally {
     route.destination.verified_route = original;

@@ -5,7 +5,6 @@ import type { ManagerNavigation } from "./use-manager-navigation";
 import { IdentityForm } from "./identity-form";
 import { IdentityDetails } from "./identity-details";
 import { ConnectionDetails } from "./connection-details";
-import { ConnectionOverview } from "./connection-overview";
 import { ConnectionAccess } from "./connection-access";
 import type { RemedyAction } from "./diagnostic-issues";
 import { focusSetupChecks, PrerequisitePanel } from "./prerequisite-panel";
@@ -47,9 +46,7 @@ export function ManagerDetail({
           key={route?.destination.id ?? "new"}
           route={n.creating ? undefined : route}
           manager={manager}
-          onSaved={(saved) =>
-            n.saved(saved.destination.id, saved.destination.verified_route === saved.stamp)
-          }
+          onSaved={(saved) => n.saved(saved.destination.id)}
           onDeleted={n.back}
           onCreateBastion={(saved) => n.createBastion(saved.destination.id)}
           onCreateIdentity={(saved) => n.createIdentity(saved.destination.id)}
@@ -65,32 +62,23 @@ export function ManagerDetail({
           target.id === route.destination.id ? undefined : route.destination.id,
         );
       };
-      if (n.section === "access")
-        return (
-          <ConnectionAccess
-            key={route.destination.id}
-            route={route}
-            manager={manager}
-            onEdit={n.edit}
-            onBastion={() => remedy("access", "bastion")}
-            onNewConnection={n.create}
-            onSetupChecks={focusSetupChecks}
-            setupChecks={
-              <PrerequisitePanel
-                key={route.stamp}
-                route={route}
-                manager={manager}
-                onRemedy={remedy}
-                focusOnOpen={n.focusSetupChecks}
-              />
-            }
-          />
-        );
       return (
-        <ConnectionOverview
+        <ConnectionAccess
+          key={route.destination.id}
           route={route}
           manager={manager}
-          onAccess={() => n.setSection("access")}
+          onBastion={() => remedy("access", "bastion")}
+          onNewConnection={n.create}
+          onSetupChecks={focusSetupChecks}
+          setupChecks={
+            <PrerequisitePanel
+              key={route.stamp}
+              route={route}
+              manager={manager}
+              onRemedy={remedy}
+              focusOnOpen={n.focusSetupChecks}
+            />
+          }
         />
       );
     }

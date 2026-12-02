@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { seedSSHLayout } from "./ssh-management-layout";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
 
@@ -9,6 +9,9 @@ export async function exerciseSSHTrustReview(page: Page, baseUrl: string, touch:
   const newPin = "SHA256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
   route.destination.fingerprint = oldPin;
   await page.route("**/api/v1/ssh/managed/connections", (r) => r.fulfill({ json: [route] }));
+  await page.route(`**/connections/${route.destination.id}/preflight`, (r) =>
+    r.fulfill({ json: { stamp: route.stamp, checks: [], ready: false } }),
+  );
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -33,29 +36,56 @@ export async function exerciseSSHTrustReview(page: Page, baseUrl: string, touch:
       fingerprint: newPin,
     });
     route.destination.fingerprint = newPin;
+    route.destination.public_key = "public";
     route.stamp = `${route.stamp}-trusted`;
     await r.fulfill({ json: route });
   });
   await page.goto(`/settings/executors/ssh-connections?id=${route.destination.id}&section=access`);
   const inspect = page.getByRole("button", { name: "Inspect host key", exact: true });
-  const details = page.getByRole("button", { name: "Host details", exact: true });
-  if (touch) {
-    await details.tap();
-    await inspect.tap();
-  } else {
-    await details.click();
-    await inspect.click();
-  }
+  const savedFingerprint = page.getByText(oldPin, { exact: true });
+  await expect(savedFingerprint).toBeVisible();
+  const activate = (locator: Locator) => (touch ? locator.tap() : locator.click());
+  const accessHeading = page.getByRole("heading", { name: "SSH access", exact: true });
+  const setupHeading = page.getByText("Local configuration checks", { exact: true });
+  const check = page.getByRole("button", { name: "Check setup", exact: true });
+  await activate(page.getByText("Local configuration checks", { exact: true }));
+  await activate(check);
+  const result = page.getByText("No setup issues found", { exact: true });
+  await expect(result).toBeVisible();
+  await activate(inspect);
   try {
-    await expect(page.getByRole("status")).toContainText("Reading the server fingerprint");
+    await expect(
+      page.getByRole("status").filter({ hasText: "Reading the server fingerprint" }),
+    ).toBeVisible();
+    await expect(result).toBeVisible();
   } finally {
     release();
   }
   const heading = page.getByRole("heading", { name: "Verify this server", exact: true });
   await expect(heading).toBeFocused();
+  await expect(accessHeading).toBeVisible();
+  await expect(setupHeading).toBeVisible();
+  await expect(check).toBeVisible();
+  await expect(result).toBeVisible();
+  await activate(page.getByRole("button", { name: "Back", exact: true }));
+  await expect(inspect).toBeFocused();
+  await expect(result).toBeVisible();
+  await activate(inspect);
+  await expect(heading).toBeFocused();
+  await expect(result).toBeVisible();
   await expect(page.getByText("The server identity has changed", { exact: true })).toBeVisible();
-  await expect(page.getByText(oldPin, { exact: true })).toBeVisible();
-  await expect(page.getByText(newPin, { exact: true })).toBeVisible();
+  for (const pin of [oldPin, newPin]) {
+    const evidence = page.getByText(pin, { exact: true });
+    await expect(evidence).toBeVisible();
+    if (touch) {
+      await expect(evidence).toHaveCSS("word-break", "break-all");
+      const { scrollWidth, clientWidth } = await evidence.evaluate((node) => ({
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    }
+  }
   const confirm = page.getByRole("button", { name: "Trust this host key", exact: true });
   const box = await confirm.boundingBox();
   expect(box).not.toBeNull();
@@ -77,4 +107,14 @@ export async function exerciseSSHTrustReview(page: Page, baseUrl: string, touch:
   await expect(inspect).toBeFocused();
   expect(trusts).toBe(1);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await activate(inspect);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Host key matches the trusted key" }),
+  ).toBeVisible();
+  await expect(page.getByText(newPin, { exact: true })).toHaveCount(1);
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toHaveCount(0);
+  if (!touch) await expect(inspect).toBeFocused();
+  await expect(page.getByRole("button", { name: "Test SSH access", exact: true })).toBeEnabled();
+  expect(trusts).toBe(1);
 }

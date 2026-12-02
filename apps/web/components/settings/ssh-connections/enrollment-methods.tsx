@@ -1,12 +1,11 @@
 "use client";
 import { useTranslation } from "react-i18next";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
-import { IconKey, IconLock, IconTerminal2 } from "@tabler/icons-react";
+import { IconChevronRight, IconKey, IconLock, IconTerminal2 } from "@tabler/icons-react";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
-import { cn } from "@/lib/utils";
+import { SettingsField } from "../settings-typography";
 import { settingsControlClassName } from "../settings-control";
-import { ConnectionPicker } from "./picker";
+import { Button } from "@kandev/ui/button";
 import { PublicKeyDetails } from "./public-key-details";
 export type EnrollmentMethod = "" | "password" | "identity" | "manual";
 export function EnrollmentMethods({
@@ -29,14 +28,15 @@ export function EnrollmentMethods({
   publicKey: string;
 }) {
   const { t } = useTranslation();
+  if (!method) return <MethodChoices onMethod={onMethod} />;
   return (
-    <div className="space-y-5">
-      <MethodChoices method={method} onMethod={onMethod} />
+    <div className="space-y-4">
       {method === "password" && (
-        <div className="max-w-xl space-y-2">
-          <Label htmlFor="ssh-enrollment-password">
-            {t("settings:sshManager.enrollment.password")}
-          </Label>
+        <SettingsField
+          label={t("settings:sshManager.enrollment.password")}
+          labelProps={{ htmlFor: "ssh-enrollment-password" }}
+          helper={t("settings:sshManager.enrollment.passwordHelp")}
+        >
           <Input
             id="ssh-enrollment-password"
             className={settingsControlClassName()}
@@ -45,25 +45,30 @@ export function EnrollmentMethods({
             value={password}
             onChange={(event) => onPassword(event.target.value)}
           />
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t("settings:sshManager.enrollment.passwordHelp")}
-          </p>
-        </div>
+        </SettingsField>
       )}
       {method === "identity" && (
-        <div className="max-w-xl">
-          <ConnectionPicker
+        <SettingsField
+          label={t("settings:sshManager.enrollment.existingIdentity")}
+          labelProps={{ htmlFor: "ssh-enrollment-identity" }}
+        >
+          <select
             id="ssh-enrollment-identity"
-            label={t("settings:sshManager.enrollment.existingIdentity")}
             value={bootstrap}
-            onChange={onBootstrap}
+            onChange={(event) => onBootstrap(event.target.value)}
             disabled={manager.busy}
-            options={[
-              { value: "", label: t("settings:sshManager.selectIdentity") },
-              ...manager.identities.map((item) => ({ value: item.id, label: item.label })),
-            ]}
-          />
-        </div>
+            className={settingsControlClassName(
+              "w-full rounded-md border border-input bg-background px-2",
+            )}
+          >
+            <option value="">{t("settings:sshManager.selectIdentity")}</option>
+            {manager.identities.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </SettingsField>
       )}
       {method === "manual" && (
         <div className="space-y-3">
@@ -77,53 +82,30 @@ export function EnrollmentMethods({
   );
 }
 
-function MethodChoices({
-  method,
-  onMethod,
-}: {
-  method: EnrollmentMethod;
-  onMethod: (value: EnrollmentMethod) => void;
-}) {
+function MethodChoices({ onMethod }: { onMethod: (value: EnrollmentMethod) => void }) {
   const { t } = useTranslation();
+  const choices = [
+    { value: "password", key: "usePassword", Icon: IconLock },
+    { value: "identity", key: "useIdentity", Icon: IconKey },
+    { value: "manual", key: "copyKey", Icon: IconTerminal2 },
+  ] as const;
   return (
-    <div
-      role="radiogroup"
-      aria-label={t("settings:sshManager.method")}
-      className="grid gap-2 @min-[54rem]/ssh-detail:grid-cols-3"
-    >
-      {(
-        [
-          { value: "password", key: "methodPassword", help: "passwordHelp", Icon: IconLock },
-          { value: "identity", key: "methodIdentity", help: "identityHelp", Icon: IconKey },
-          { value: "manual", key: "methodManual", help: "manualHelp", Icon: IconTerminal2 },
-        ] as const
-      ).map(({ value, key, help, Icon }) => (
-        <label
+    <div className="space-y-1">
+      {choices.map(({ value, key, Icon }) => (
+        <Button
           key={value}
-          className={cn(
-            "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring motion-reduce:transition-none",
-            method === value && "border-primary/50 bg-primary/5",
-          )}
+          variant="ghost"
+          type="button"
+          onClick={() => onMethod(value)}
+          className="min-h-11 w-full justify-start gap-3 whitespace-normal px-3 text-start"
         >
-          <input
-            type="radio"
-            name="ssh-install-method"
-            value={value}
-            checked={method === value}
-            onChange={() => onMethod(value)}
-            aria-label={t(`settings:sshManager.experience.${key}`)}
-            className="mt-1 size-4 accent-primary"
+          <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">{t(`settings:sshManager.experience.${key}`)}</span>
+          <IconChevronRight
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground rtl:rotate-180"
           />
-          <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span className="space-y-1">
-            <span className="block text-sm font-medium">
-              {t(`settings:sshManager.experience.${key}`)}
-            </span>
-            <span className="block text-xs leading-relaxed text-muted-foreground">
-              {t(`settings:sshManager.experience.${help}`)}
-            </span>
-          </span>
-        </label>
+        </Button>
       ))}
     </div>
   );
