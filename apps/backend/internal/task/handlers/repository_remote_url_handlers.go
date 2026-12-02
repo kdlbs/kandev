@@ -84,7 +84,7 @@ func (h *RepositoryHandlers) writeRepositoryMutationError(c *gin.Context, err er
 
 func (h *RepositoryHandlers) repositoryMutationWSError(msg *ws.Message, err error) (*ws.Message, error) {
 	if code, ok := repositorySelectionWSCode(err); ok {
-		return ws.NewError(msg.ID, msg.Action, code, "Repository could not be verified", nil)
+		return ws.NewError(msg.ID, msg.Action, code, err.Error(), taskErrorDetails(err))
 	}
 	switch {
 	case errors.Is(err, service.ErrRepositoryReadOnly):

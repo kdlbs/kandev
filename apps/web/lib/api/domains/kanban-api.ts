@@ -1,3 +1,4 @@
+import { usesSavedSidebarDisclosure } from "@/lib/sidebar/sidebar-disclosure-query";
 import type { BuiltinMCPInitialPreferences } from "@/lib/types/builtin-mcp";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
 import { fetchJson, type ApiRequestOptions } from "../client";
@@ -18,6 +19,9 @@ import type {
   MoveTaskResponse,
   ReorderBand,
   ReorderStepTasksResponse,
+  TaskTransferCompatibility,
+  TaskTransferReceipt,
+  TaskTransferRequest,
 } from "@/lib/types/http";
 
 // Workflow operations
@@ -156,6 +160,7 @@ export async function createTask(
 export async function updateTask(
   taskId: string,
   payload: {
+    flag_note?: string;
     title?: string;
     description?: string;
     position?: number;
@@ -490,6 +495,36 @@ export async function moveTask(
   });
 }
 
+/**
+ * Moves one task to another workspace through the audited transfer command.
+ * Resending the identical body (same idempotency key) checks the result of
+ * that one operation; it never creates a second transfer.
+ */
+export async function transferTask(
+  taskId: string,
+  body: TaskTransferRequest,
+  options?: ApiRequestOptions,
+): Promise<{ receipt: TaskTransferReceipt }> {
+  return fetchJson<{ receipt: TaskTransferReceipt }>(`/api/v1/tasks/${taskId}/transfer`, {
+    ...options,
+    cache: "no-store",
+    init: { method: "POST", body: JSON.stringify(body), ...(options?.init ?? {}) },
+  });
+}
+
+/** Destination steps whose saved settings match the task's current step; advisory. */
+export async function fetchTaskTransferCompatibility(
+  taskId: string,
+  workspaceId: string,
+  options?: ApiRequestOptions,
+): Promise<TaskTransferCompatibility> {
+  const query = new URLSearchParams({ workspace_id: workspaceId });
+  return fetchJson<TaskTransferCompatibility>(
+    `/api/v1/tasks/${taskId}/transfer-compatibility?${query.toString()}`,
+    { ...options, cache: "no-store" },
+  );
+}
+
 export async function previewWorkflowMove(
   taskId: string,
   payload: MoveTaskPayload,
@@ -633,7 +668,11 @@ export async function querySidebarTasks(
     ...options,
     init: {
       method: "POST",
-      body: JSON.stringify(query),
+      body: JSON.stringify(
+        usesSavedSidebarDisclosure(query)
+          ? { ...query, collapsed_group_keys: [] }
+          : { ...query, disclosure_view_id: undefined },
+      ),
       ...(options?.init ?? {}),
     },
   });

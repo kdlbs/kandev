@@ -2158,6 +2158,9 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	if err := e.applyResumeWorkspaceFolders(ctx, task.ID, req); err != nil {
 		return nil, "", execConfig, existingEnv, existingRunning, err
 	}
+	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
+		e.applyContainerCredentials(ctx, req, metadata)
+	}
 	profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(
 		ctx, req.AgentProfileID, execConfig.ProfileEnvVars,
 	)
@@ -2360,15 +2363,26 @@ func (e *Executor) prepareResumeRepositorySettings(
 		e.taskIsRepoBacked(ctx, task.ID),
 	)
 
-	allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, session.ID)
+	var repositoryID string
+	var allRepos []*repoInfo
+	inheritedLocalWorkspace, err := e.inheritedLocalResumeUsesTaskWorkspace(ctx, task, session, req, existingEnv)
 	if err != nil {
 		return "", nil, nil, err
 	}
+	if inheritedLocalWorkspace {
+		req.WorkspacePath = existingEnv.WorkspacePath
+	} else {
+		allRepos, err = e.resolveAllRepoInfoForSession(ctx, task.ID, session.ID)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		repositoryID, err = e.applyResumeRepoConfig(ctx, task, session, req, existingEnv, allRepos)
+		if err != nil {
+			return "", nil, nil, err
+		}
+	}
+	// An inherited historical source must not enter provider or inventory derivation.
 	req.McpProviders = deriveMCPProviders(allRepos)
-	repositoryID, err := e.applyResumeRepoConfig(ctx, task, session, req, existingEnv, allRepos)
-	if err != nil {
-		return "", nil, nil, err
-	}
 	applyResumeRepositoryFlags(req, allRepos)
 	pinDirtyCloneRelocationToSelectedWorktrees(ctx, req, session, existingEnv)
 	if err := e.admitResumeWorkspaceInventory(ctx, task, session, req, existingEnv, allRepos, options); err != nil {
@@ -2802,6 +2816,12 @@ func (e *Executor) applyResumeRepoConfig(
 				zap.String("repository_id", repositoryID),
 				zap.Error(err))
 			return "", err
+		}
+		if detachedLocalResumeUsesTaskWorkspace(task, session, req, existingEnv, allRepos, repository) {
+			req.RepositoryID = ""
+			req.Branch = ""
+			req.WorkspacePath = existingEnv.WorkspacePath
+			return "", nil
 		}
 		// A persisted session repository may legitimately be absent from the
 		// current task attachment set. Resolve that one exceptional repository,

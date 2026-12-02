@@ -50,6 +50,10 @@ type userStateCleanupStore interface {
 //     (e.g. proxies checking a plugin's manifest/capabilities without
 //     going through Service's error-wrapping Get).
 type Service struct {
+	filePreviewWorkspaceAuthorizer        func(context.Context, string) error
+	filePreviewPolicies                   *filePreviewPolicies
+	filePreviewBackend                    func(context.Context, string, string, string) (*FilePreviewSource, error)
+	filePreviewGrants                     *filePreviewGrants
 	notificationProviders                 NotificationProviderAccess
 	hostCallContextEnabled                bool
 	hostCallContextValidator              func(context.Context, bool) error
@@ -85,11 +89,27 @@ type Service struct {
 	// holding a lifecycleLocks entry while calling into PluginRuntime
 	// cannot deadlock against it.
 	lifecycleLocks *keyedMutex
+	// Status cleanup stays ordered per plugin without retaining global commit guards.
+	statusCompletionLocks *keyedMutex
 	// dispatchLocks keep lifecycle replacement/disable boundaries from racing
 	// authenticated actions and reference RPCs. Dispatch holds a read lease for
 	// the full RPC; lifecycle mutation holds the write side.
 	dispatchLocks           *keyedContextRWMutex
 	formatterLifecycleLocks keyedContextRWMutex
+
+	// sourceWritebackSends serializes one in-flight provider send per Host
+	// operation id. A concurrent duplicate waits for the winner and then reads
+	// the durable receipt instead of marking a live send uncertain.
+	sourceWritebackSendsMu sync.Mutex
+	sourceWritebackSends   map[string]chan struct{}
+	// processTokens identify the current Host process for each plugin. A new
+	// Host is created on every spawn, including config restarts and crash
+	// recovery, so an observation cannot survive a process replacement.
+	processTokensMu sync.Mutex
+	processTokens   map[string]string
+	// Test hooks observe the follower before it blocks. Production leaves them nil.
+	sourceWritebackWaitHook func()
+	sourceIssueLinkLockHook func(requestID string)
 
 	// agentToolInstallMu makes exposed-name collision validation and registry
 	// insertion one atomic catalog mutation across different plugin IDs.
@@ -107,28 +127,29 @@ type Service struct {
 	// directory belongs to an install still waiting for it.
 	extractingPaths map[string]int
 
-	pluginsDir                 string
-	store                      store.Store
-	approvals                  *approvalLedger
-	registry                   *Registry
-	state                      *state.Store
-	exactCommandStore          *state.CommandStore
-	userState                  *state.UserStore
-	instances                  *instances.Store
-	instanceState              *state.InstanceStore
-	webArtifacts               *webapp.ArtifactStore
-	webRuntime                 *webapp.Runtime
-	eventHub                   *webapp.EventHub
-	eventSubscription          bus.Subscription
-	userStateCleanup           userStateCleanupStore
-	agentConvs                 AgentConversationService
-	managedConvs               ManagedAgentConversationService
-	managedAutomationSchedules ManagedConversationScheduleService
-	automationHistoryData      AutomationHistoryDataSource
-	eventBus                   bus.EventBus
-	conversationTokens         *conversationTokenManager
-	conversationEpoch          string
-	log                        *logger.Logger
+	pluginsDir                        string
+	store                             store.Store
+	approvals                         *approvalLedger
+	registry                          *Registry
+	state                             *state.Store
+	exactCommandStore                 *state.CommandStore
+	userState                         *state.UserStore
+	instances                         *instances.Store
+	instanceState                     *state.InstanceStore
+	webArtifacts                      *webapp.ArtifactStore
+	webRuntime                        *webapp.Runtime
+	eventHub                          *webapp.EventHub
+	eventSubscription                 bus.Subscription
+	userStateCleanup                  userStateCleanupStore
+	agentConvs                        AgentConversationService
+	managedConvs                      ManagedAgentConversationService
+	managedAutomationSchedules        ManagedConversationScheduleService
+	automationHistoryData             AutomationHistoryDataSource
+	eventBus                          bus.EventBus
+	sidebarGroupingCatalogGenerations map[string]uint64
+	conversationTokens                *conversationTokenManager
+	conversationEpoch                 string
+	log                               *logger.Logger
 
 	deliverer                       Deliverer
 	agentToolCatalogListener        AgentToolCatalogListener
@@ -150,6 +171,11 @@ type Service struct {
 	// when its owning plugin is no longer active. It is wired by backendapp to
 	// the provider-neutral broker after both subsystems are constructed.
 	revokeGitCredentialProvider func(string)
+	// revokeGitCredentialProviderScheme invalidates only leases bound to one
+	// transport scheme for a repository provider. It is wired to
+	// Broker.RevokeProviderScheme so disabling insecure HTTP revokes HTTP
+	// leases while active HTTPS leases for the same provider stay valid.
+	revokeGitCredentialProviderScheme func(string, string)
 
 	// Host data API (ADR 0043) service-layer dependencies, wired via
 	// SetDataSources and handed to every pluginHost hostForPlugin builds.
@@ -191,6 +217,10 @@ type Service struct {
 	interactionResponder     interactionResponder
 	exactExecutionController exactExecutionController
 	humanInteractionReceipts *humanInteractionResponseReceiptStore
+	// identityLinkCodes holds single-use codes that link an external account
+	// to a Kandev user; linkedUserResolver resolves the linked user.
+	identityLinkCodes  *identityLinkCodeStore
+	linkedUserResolver func(context.Context, string) (LinkedHuman, bool)
 
 	// authLogin establishes an authenticated browser session for an external
 	// identity an auth-capable plugin asserts via its webhook response
@@ -240,12 +270,14 @@ func NewService(pluginStore store.Store, registry *Registry, eventBus bus.EventB
 		log:                             log,
 		httpClient:                      &http.Client{},
 		lifecycleLocks:                  newKeyedMutex(),
+		statusCompletionLocks:           newKeyedMutex(),
 		dispatchLocks:                   newKeyedContextRWMutex(),
 		agentToolGeneration:             uuid.NewString(),
 		eventHub:                        webapp.NewEventHub(),
 		conversationTokens:              newConversationTokenManager(),
 		conversationEpoch:               uuid.NewString(),
 		humanInteractionReceipts:        newHumanInteractionResponseReceiptStore(),
+		identityLinkCodes:               newIdentityLinkCodeStore(),
 		executorProviderOps:             make(map[string]*activeExecutorProviderOperation),
 		executorProviderDispatches:      make(map[string]map[uint64]context.CancelFunc),
 		executorProviderAdmissionClosed: make(map[string]bool),
@@ -267,6 +299,14 @@ func (s *Service) SetGitCredentialLeaseRevoker(revoker func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.revokeGitCredentialProvider = revoker
+}
+
+// SetGitCredentialLeaseSchemeRevoker wires scheme-filtered provider-lease
+// revocation for the insecure-HTTP policy. nil disables the hook.
+func (s *Service) SetGitCredentialLeaseSchemeRevoker(revoker func(string, string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revokeGitCredentialProviderScheme = revoker
 }
 
 // SetReservedReferenceIdentities installs the host-owned mention vocabulary.
@@ -569,7 +609,8 @@ func (s *Service) SetWorkspaceAdminWriter(writer WorkspaceAdminWriter) {
 	s.workspaceAdminWriter = writer
 }
 
-// SetSourceIssueController wires native linked Jira and Linear operations.
+// SetSourceIssueController wires linked-issue observations and writes for
+// native Jira and Linear links and plugin-owned provider links.
 func (s *Service) SetSourceIssueController(controller SourceIssueController) {
 	s.sourceIssueController = controller
 }
@@ -799,6 +840,7 @@ func (s *Service) Runtime() PluginRuntime {
 // backendapp's startPluginsSubsystems) register this with addCleanup for
 // graceful backend shutdown.
 func (s *Service) Shutdown() {
+	s.filePreviewGrantStore().close()
 	if s.runtime != nil {
 		s.runtime.StopAll()
 	}
@@ -892,6 +934,26 @@ func (s *Service) EventBus() bus.EventBus {
 // PluginRuntime.Start as the hostFactory; the runtime manager calls it
 // again on every restart, so a config/capability change takes effect on
 // the plugin's next spawn.
+// hostForPluginForProcess is the runtime.Start factory. Every spawn gets a new
+// process token so observations cannot survive a process replacement.
+func (s *Service) hostForPluginForProcess(pluginID string) pluginsdk.Host {
+	s.processTokensMu.Lock()
+	if s.processTokens == nil {
+		s.processTokens = make(map[string]string)
+	}
+	s.processTokens[pluginID] = uuid.NewString()
+	s.processTokensMu.Unlock()
+	return s.hostForPlugin(pluginID)
+}
+
+func (s *Service) clearProcessToken(pluginID string) {
+	s.processTokensMu.Lock()
+	delete(s.processTokens, pluginID)
+	s.processTokensMu.Unlock()
+}
+
+// hostForPlugin builds a Host for the current plugin process. It does not
+// rotate the process token; call hostForPluginForProcess from runtime.Start.
 func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
 	rec, err := s.Get(pluginID)
 	if err != nil {
@@ -903,6 +965,7 @@ func (s *Service) hostForPlugin(pluginID string) pluginsdk.Host {
 		installationID:             rec.InstallationID,
 		commandStore:               s.exactCommandStoreDep(),
 		capabilities:               rec.Capabilities,
+		hasSidebarGroupings:        len(rec.SidebarGroupings) > 0,
 		repositoryProviders:        rec.RepositoryProviders,
 		configSchema:               rec.ConfigSchema,
 		state:                      s.state,
@@ -957,6 +1020,7 @@ func (s *Service) notifyDeliverer() {
 	if d != nil {
 		d.Refresh()
 	}
+	s.notifySidebarGroupingCatalog("")
 }
 
 // List returns every installed plugin, sorted by id.

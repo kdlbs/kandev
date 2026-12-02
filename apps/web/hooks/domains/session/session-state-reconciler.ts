@@ -2,6 +2,7 @@ import type { StoreApi } from "zustand";
 import { fetchTaskSessionConditional } from "@/lib/api";
 import { buildSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 import type { AppState } from "@/lib/state/store";
+import type { TaskSession } from "@/lib/types/http";
 import { captureTaskSessionHydrationEpoch } from "@/lib/state/slices/session/hydration-epochs";
 import { isStaleSessionStateEvent } from "@/lib/session-state";
 
@@ -139,20 +140,61 @@ async function readAndReconcile(
   const session = result.data.session;
   if (!session) return;
 
-  const current = store.getState().taskSessions.items[sessionId];
-  if (isStaleSessionStateEvent(current, session.updated_at)) {
+  if (result.etag && result.etag === reconciliation.etag) return;
+  if (!applySessionSnapshot(store, sessionId, session, hydrationEpochAtRequestStart)) {
     if (result.etag !== reconciliation.etag) reconciliation.etag = null;
     return;
   }
+  reconciliation.etag = result.etag;
+}
 
-  if (result.etag && result.etag === reconciliation.etag) return;
-
+function applySessionSnapshot(
+  store: StoreApi<AppState>,
+  sessionId: string,
+  session: TaskSession,
+  hydrationEpochAtRequestStart: ReturnType<typeof captureTaskSessionHydrationEpoch>,
+): boolean {
+  const current = store.getState().taskSessions.items[sessionId];
+  if (isStaleSessionStateEvent(current, session.updated_at)) {
+    if (
+      current &&
+      !current.copilot_managed_plugins_warning_at &&
+      session.copilot_managed_plugins_warning_at
+    ) {
+      store.getState().setTaskSession(
+        {
+          ...current,
+          copilot_managed_plugins_warning_at: session.copilot_managed_plugins_warning_at,
+        },
+        hydrationEpochAtRequestStart,
+      );
+    }
+    return false;
+  }
   store.getState().setTaskSession(session, hydrationEpochAtRequestStart);
   const modelState = buildSessionModelsState(session);
   if (modelState.sessionModels && !store.getState().sessionModels.bySessionId[sessionId]) {
     store.getState().hydrate(modelState);
   }
-  reconciliation.etag = result.etag;
+  return true;
+}
+
+/**
+ * Reconciles one warning-bearing session snapshot after the WebSocket
+ * subscription becomes ready. This closes the gap between the initial detail
+ * read and server-side subscription registration without publishing again.
+ */
+export async function reconcileSessionStateNow(
+  store: StoreApi<AppState>,
+  sessionId: string,
+): Promise<void> {
+  const hydrationEpochAtRequestStart = captureTaskSessionHydrationEpoch(
+    store.getState(),
+    sessionId,
+  );
+  const result = await fetchTaskSessionConditional(sessionId);
+  if (result.status !== "ok" || !result.data.session) return;
+  applySessionSnapshot(store, sessionId, result.data.session, hydrationEpochAtRequestStart);
 }
 
 function releaseReconciliation(

@@ -19,9 +19,9 @@ for.
 
 Platform owns this contract because the helpers belong to several systems
 (managed Git, agentctl process management, agent launch, and ACP utilities)
-and share one Windows console behavior. Managed console helpers keep their
-console attachment while Windows hides newly created console windows, so
-console descendants inherit the hidden console.
+and share one Windows console behavior. HideWindow-only helpers retain console
+attachment. The four conditional CREATE_NO_WINDOW paths suppress helper windows
+without promising a console handle or console inheritance to descendants.
 
 ## Terminology
 
@@ -35,10 +35,12 @@ console descendants inherit the hidden console.
 
 ## Requirements
 
-### REQ-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001: Start managed helper processes without console windows
+### REQ-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001: Control managed helper console windows
 
-**Intent:** Background work must not open console windows on the user's
-desktop, regardless of how the Kandev process that starts it was started.
+**Intent:** Background work must not open unrequested console windows over the
+user's work. Some helpers keep a console for their descendants. Criterion
+AC-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001.5 defines which paths suppress
+Windows Terminal windows when `HideWindow` does not hide them.
 
 **User story:** As a Windows user, I want Kandev's background Git, agent, and
 helper processes to stay off the screen, so that running tasks does not open
@@ -47,8 +49,10 @@ console windows over my work.
 #### Acceptance criteria
 
 - **AC-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001.1:** When Kandev starts a
-  managed helper process on Windows, the system shall start it without a
-  console window, even when the Kandev process that starts it has no console.
+  managed helper under a Windows console host, the system shall hide a new
+  console window. This criterion does not cover a separate Windows Terminal
+  window. Criterion AC-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001.5 defines which
+  helper paths suppress those Windows Terminal windows.
 - **AC-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001.2:** When a caller requests a
   new console for a managed Git command or a Cursor native MCP command, the
   system shall reject the command before it starts.
@@ -56,8 +60,15 @@ console windows over my work.
   process runs without a console window, the system shall still pass its input,
   capture its output, and stop it together with its owner.
 - **AC-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001.4:** When a managed console
-  helper runs without a visible console window, it shall keep a console handle
-  so that default console descendants inherit the hidden console.
+  helper uses HideWindow without CREATE_NO_WINDOW, it shall keep its console
+  attachment so that default console descendants inherit that console. This
+  does not promise a console handle for CREATE_NO_WINDOW helpers.
+- **AC-PLATFORM-WINDOWS-BACKGROUND-CONSOLE-001.5:** When the process that starts
+  agentctl, an agentctl-managed process, an ACP utility command, or a Cursor
+  native MCP command has no console window to share and Windows Terminal is the
+  default terminal application, the system shall still start the helper without
+  a visible terminal window. When a console window exists, the helper shall keep
+  attaching to it as before.
 
 ## Out of scope
 

@@ -78,7 +78,7 @@ func (r *Repository) insertTemplateSteps(ctx context.Context, tx *sqlx.Tx, workf
 		if err != nil {
 			return fmt.Errorf("marshal Kanban step %q: %w", stepDef.Name, err)
 		}
-		sessionTarget, err := json.Marshal(wfmodels.RemapWorkflowSessionTarget(stepDef.SessionTarget, idMap))
+		sessionTarget, err := templateSessionTargetValue(wfmodels.RemapWorkflowSessionTarget(stepDef.SessionTarget, idMap))
 		if err != nil {
 			return fmt.Errorf("marshal Kanban session target %q: %w", stepDef.Name, err)
 		}
@@ -92,12 +92,25 @@ func (r *Repository) insertTemplateSteps(ctx context.Context, tx *sqlx.Tx, workf
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`), idMap[stepDef.ID], workflowID, stepDef.Name, stepDef.Position, stepDef.Color, stepDef.Prompt, string(events),
 			dialect.BoolToInt(stepDef.AllowManualMove), dialect.BoolToInt(stepDef.IsStartStep), dialect.BoolToInt(stepDef.ShowInCommandPanel),
-			stepDef.AutoArchiveAfterHours, stepDef.AgentProfileID, models.NormalizeWorkflowProfileSessionStartPolicy(string(stepDef.ProfileSessionStartPolicy)), models.NormalizeWorkflowProfileSessionEndPolicy(string(stepDef.ProfileSessionEndPolicy)), dialect.BoolToInt(stepDef.DisableUnclassifiedFallback), normalizeBootstrapStageType(stepDef.StageType), string(sessionTarget),
+			stepDef.AutoArchiveAfterHours, stepDef.AgentProfileID, models.NormalizeWorkflowProfileSessionStartPolicy(string(stepDef.ProfileSessionStartPolicy)), models.NormalizeWorkflowProfileSessionEndPolicy(string(stepDef.ProfileSessionEndPolicy)), dialect.BoolToInt(stepDef.DisableUnclassifiedFallback), normalizeBootstrapStageType(stepDef.StageType), sessionTarget,
 			dialect.BoolToInt(stepDef.AutoAdvanceRequiresSignal), dialect.BoolToInt(stepDef.CancelTriggersTurnComplete), stepDef.WIPLimit, wfmodels.RemapStepID(stepDef.PullFromStepID, idMap), dialect.BoolToInt(stepDef.CompleteTaskOnEnter), now, now); err != nil {
 			return fmt.Errorf("create Kanban step %q: %w", stepDef.Name, err)
 		}
 	}
 	return nil
+}
+
+// templateSessionTargetValue stores an unset session target as SQL NULL, the
+// same encoding the workflow repository writes.
+func templateSessionTargetValue(target *wfmodels.WorkflowSessionTarget) (any, error) {
+	if target == nil {
+		return nil, nil
+	}
+	data, err := json.Marshal(target)
+	if err != nil {
+		return nil, err
+	}
+	return string(data), nil
 }
 
 func normalizeBootstrapStageType(stageType wfmodels.StageType) string {

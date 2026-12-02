@@ -167,7 +167,7 @@ afterEach(() => {
 describe("AddRemoteRepositoryDialog resolution", () => {
   it("uses the inspected default when branches arrive before plugin inspection", async () => {
     mocks.deferInspection = true;
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { rerender } = renderDialog();
     pastePluginURL();
     expect(confirmButton().hasAttribute("disabled")).toBe(true);
@@ -198,7 +198,7 @@ describe("AddRemoteRepositoryDialog resolution", () => {
   ])("saves picked %s when optional branch lookup fails", async (fullName, providerTab) => {
     mocks.branchError = new Error("branch service unavailable");
     mocks.inspectionError = new Error("optional inspection unavailable");
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { onRegistered } = renderDialog();
     pickOption(fullName, providerTab);
     await waitFor(() => expect(confirmButton().hasAttribute("disabled")).toBe(false));
@@ -216,7 +216,7 @@ describe("AddRemoteRepositoryDialog resolution", () => {
   });
 
   it("preserves a chosen branch after inspected metadata refresh", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { rerender } = renderDialog();
     pickOption(PLUGIN_FULL_NAME, "Forgejo");
     fireEvent.click(screen.getByTestId("remote-branch-chip-trigger"));
@@ -248,7 +248,7 @@ describe("AddRemoteRepositoryDialog", () => {
   });
 
   it("registers the picked GitHub repository and reports it back to the page", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     const { onOpenChange, onRegistered } = renderDialog();
     expect(confirmButton().hasAttribute("disabled")).toBe(true);
 
@@ -265,7 +265,7 @@ describe("AddRemoteRepositoryDialog", () => {
   });
 
   it("sends the provider descriptor for a picked plugin repository", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     renderDialog();
 
     pickOption(PLUGIN_FULL_NAME, "Forgejo");
@@ -288,7 +288,7 @@ describe("AddRemoteRepositoryDialog", () => {
   });
 
   it("waits for inspection of a pasted plugin URL and submits its verified descriptor", async () => {
-    mocks.registerRemoteRepositoryAction.mockResolvedValue(registered);
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({ ok: true, repository: registered });
     mocks.inspections.set(PLUGIN_URL, {
       providerId: "forgejo",
       providerHost: PLUGIN_HOST,
@@ -350,5 +350,27 @@ describe("AddRemoteRepositoryDialog", () => {
     expect(cancel.hasAttribute("disabled")).toBe(true);
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("AddRemoteRepositoryDialog repository selection errors", () => {
+  it("shows the localized insecure HTTP guidance for a policy rejection", async () => {
+    mocks.registerRemoteRepositoryAction.mockResolvedValue({
+      ok: false,
+      errorCode: "repository_selection_insecure_http",
+      message: "The selected repository could not be verified.",
+    });
+    const { onRegistered } = renderDialog();
+
+    pickOption("acme/site");
+    await waitFor(() => expect(confirmButton().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(confirmButton());
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain(
+        "This plugin repository requires HTTPS.",
+      ),
+    );
+    expect(onRegistered).not.toHaveBeenCalled();
   });
 });

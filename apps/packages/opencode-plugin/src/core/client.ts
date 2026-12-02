@@ -44,7 +44,10 @@ export class BridgeClient {
     this.requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
   }
 
-  async hello(behaviors: readonly { id: string; version: number }[]): Promise<HelloResponse> {
+  async hello(
+    behaviors: readonly { id: string; version: number }[],
+    signal?: AbortSignal,
+  ): Promise<HelloResponse> {
     const body: HelloRequest = {
       protocolVersion: PROTOCOL_VERSION,
       leaseId: this.leaseId,
@@ -55,8 +58,22 @@ export class BridgeClient {
     const value = await this.request("/v1/hello", {
       method: "POST",
       body: JSON.stringify(body),
+      signal,
     });
     return decodeHelloResponse(value, this.leaseId);
+  }
+
+  async activate(signal: AbortSignal): Promise<HelloResponse> {
+    const query = new URLSearchParams({ lease: this.leaseId });
+    const value = await this.request(`/v1/activate?${query.toString()}`, {
+      method: "POST",
+      signal,
+    });
+    const response = decodeHelloResponse(value, this.leaseId);
+    if (!response.ready) {
+      throw new ProtocolError("host_not_ready", "host did not activate the launch");
+    }
+    return response;
   }
 
   async config(revision: number, signal: AbortSignal): Promise<ConfigResponse> {
