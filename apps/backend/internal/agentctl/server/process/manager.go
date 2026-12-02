@@ -2997,7 +2997,7 @@ func (m *Manager) closeStderrPipe() error {
 // startAgentShell auto-creates a shell session when ShellEnabled is configured.
 // Failure is non-fatal: the agent can still work without a shell session.
 func (m *Manager) startAgentShell() {
-	if !m.cfg.ShellEnabled || m.shell != nil {
+	if !m.cfg.ShellEnabled || m.shell.Load() != nil {
 		return
 	}
 	// Start calls this while holding startMu. Copy AgentEnv directly instead of

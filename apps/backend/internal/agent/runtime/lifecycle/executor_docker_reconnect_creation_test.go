@@ -89,8 +89,10 @@ func newJournalFailureControl(t *testing.T) (*httptest.Server, *remoteDockerReco
 			http.NotFound(w, request)
 		}
 	})
-	mux.HandleFunc("/api/v1/instances/", func(w http.ResponseWriter, request *http.Request) {
-		http.NotFound(w, request)
+	mux.HandleFunc("/api/v1/instances/", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "instance not found"})
 	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
