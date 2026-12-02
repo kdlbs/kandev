@@ -89,6 +89,15 @@ complete only after `publish-release`, `publish-npm`, `update-homebrew-tap`, and
 `update-scoop-bucket` each succeed and their artifacts are verified—an aggregate
 green run can hide skipped publication jobs.
 
+For an SDK upload-history read that fails with HTTP 4xx, fix the GitHub
+evidence read helper or permission on `main`, then dispatch a backfill for the
+same tag. Do not rerun the failed SDK job because it reuses the failed workflow
+revision. The backfill can authorize one upload only when the retained result
+proves `never_started`, as it did for `v0.106.0`; otherwise, it resumes
+observation of the accepted or uncertain attempt. For HTTP 5xx, timeout, or
+transport failures, wait for GitHub artifact storage to recover, then rerun the
+failed SDK job in the same workflow run so it observes the retained attempt.
+
 Required web, runtime, and desktop artifact uploads attempt up to three times,
 with waits of 30 seconds and 60 seconds between attempts. They fail explicitly
 when an expected file is missing. Desktop matrix targets use `fail-fast: false`

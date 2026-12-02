@@ -25,6 +25,10 @@ export const FAILURE_GUIDANCE = {
     "Restore readable public registry access, then retry the same release.",
   upload_history:
     "Verify the exact SDK version and retained upload evidence before authorizing another write.",
+  upload_history_unreadable:
+    "Fix the GitHub evidence read helper or permission on main, then dispatch a backfill for the same tag. A rerun reuses the failed workflow revision. The backfill uploads only when retained evidence proves never_started; otherwise it resumes observation.",
+  upload_history_read_transient:
+    "Treat this as a transient GitHub read failure. Wait for artifact storage to recover, then rerun the failed SDK job in the same workflow run so it observes the retained attempt.",
   identity_conflict:
     "Stop recovery and investigate the existing immutable tag, receipt, and archive evidence.",
   consumer_verification:
@@ -132,10 +136,19 @@ function failureResult(category, error, secrets = []) {
     error?.message ?? "unknown SDK publication failure",
     { secrets },
   );
+  const unreadableRead =
+    category === "upload_history" && error?.reason === "unreadable";
+  const permanentReadFailure = /^HTTP 4\d\d$/.test(error?.readStatus ?? "");
   return {
     category,
     message: message.text,
-    recovery_action: FAILURE_GUIDANCE[category],
+    recovery_action: unreadableRead
+      ? FAILURE_GUIDANCE[
+          permanentReadFailure
+            ? "upload_history_unreadable"
+            : "upload_history_read_transient"
+        ]
+      : FAILURE_GUIDANCE[category],
   };
 }
 

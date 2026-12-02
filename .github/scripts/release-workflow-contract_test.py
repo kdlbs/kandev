@@ -2388,6 +2388,14 @@ class PluginSDKReleaseTests(unittest.TestCase):
 
 
 class NpmAuthPreflightWorkflowTests(unittest.TestCase):
+    def test_prepare_requires_evidence_probe_for_normal_stable_release(self):
+        prepare = job_block("prepare")
+        self.assertIn("needs: [npm-auth-preflight, sdk-evidence-preflight]", prepare)
+        self.assertIn(
+            "needs.sdk-evidence-preflight.result == 'success'",
+            job_condition("prepare"),
+        )
+
     def evaluate_condition(
         self,
         job_name: str,
@@ -2399,11 +2407,13 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         desktop_validation_only: bool = False,
         backfill_tag: str = "",
         preflight: str = "success",
+        evidence_preflight: str = "success",
     ) -> bool:
         condition = job_condition(job_name)
         expression = condition.split("${{", 1)[1].rsplit("}}", 1)[0]
         replacements = {
             "needs.npm-auth-preflight.result": repr(preflight),
+            "needs.sdk-evidence-preflight.result": repr(evidence_preflight),
             "github.event_name": repr(event),
             "inputs.channel": repr(channel),
             "inputs.dry_run": repr(dry_run),
@@ -2463,6 +2473,74 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, job)
 
+    def test_evidence_preflight_is_read_only_and_uses_the_trusted_revision(self):
+        job = job_block("sdk-evidence-preflight")
+        identity = job_step_block(
+            "sdk-evidence-preflight", "Write fixed SDK evidence probe identity"
+        )
+        upload = job_step_block(
+            "sdk-evidence-preflight", "Upload fixed SDK evidence probe"
+        )
+        probe = job_step_block(
+            "sdk-evidence-preflight", "Verify SDK evidence probe download"
+        )
+        self.assertIn("runs-on: ubuntu-latest", job)
+        self.assertIn("      contents: read\n      actions: read", job)
+        self.assertNotIn("\n    environment:", job)
+        self.assertRegex(job, r"uses: actions/checkout@[0-9a-f]{40} # v\d+")
+        self.assertRegex(job, r"uses: actions/setup-node@[0-9a-f]{40} # v\d+")
+        self.assertIn("ref: ${{ github.workflow_sha }}", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn('node-version: "24"', job)
+        self.assertIn("GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}", job)
+        self.assertIn(
+            "{\"run_id\":\"%s\",\"run_attempt\":\"%s\",\"workflow_sha\":\"%s\"}",
+            identity,
+        )
+        self.assertIn(
+            "uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1",
+            upload,
+        )
+        self.assertIn(
+            "name: sdk-evidence-probe-${{ github.run_id }}-${{ github.run_attempt }}",
+            upload,
+        )
+        self.assertIn("retention-days: 1", upload)
+        self.assertIn("if-no-files-found: error", upload)
+        self.assertIn("outputs.artifact-id", probe)
+        self.assertIn("outputs.artifact-digest", probe)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", probe)
+        self.assertIn("node scripts/release/sdk-evidence-probe.mjs", probe)
+        for forbidden in (
+            "secrets.",
+            "contents: write",
+            "actions: write",
+            "id-token: write",
+            "pull-requests: write",
+            "persist-credentials: true",
+        ):
+            self.assertNotIn(forbidden, job)
+        self.assertEqual(
+            job_condition("sdk-evidence-preflight"),
+            job_condition("npm-auth-preflight"),
+        )
+
+    def test_evidence_preflight_runs_only_for_normal_stable_releases(self):
+        cases = (
+            ("normal", dict(), True),
+            ("dry run", dict(dry_run=True), False),
+            ("desktop validation", dict(desktop_validation_only=True), False),
+            ("backfill", dict(backfill_tag="v1.2.3"), False),
+            ("nightly", dict(channel="nightly"), False),
+            ("scheduled", dict(event="schedule"), False),
+        )
+        for label, overrides, expected in cases:
+            with self.subTest(mode=label):
+                self.assertEqual(
+                    self.evaluate_condition("sdk-evidence-preflight", **overrides),
+                    expected,
+                )
+
     def test_preflight_runs_only_for_normal_stable_releases(self):
         cases = (
             ("normal", dict(), True),
@@ -2484,18 +2562,61 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
             ("normal success", dict(preflight="success"), True),
             ("normal rejected", dict(preflight="failure"), False),
             ("normal unexpected skip", dict(preflight="skipped"), False),
+            ("evidence rejected", dict(evidence_preflight="failure"), False),
+            (
+                "evidence skipped on normal release",
+                dict(evidence_preflight="skipped"),
+                False,
+            ),
+            (
+                "one gate failed",
+                dict(preflight="success", evidence_preflight="failure"),
+                False,
+            ),
             ("dry run", dict(dry_run=True, preflight="skipped"), True),
             (
                 "desktop validation",
-                dict(desktop_validation_only=True, preflight="skipped"),
+                dict(
+                    desktop_validation_only=True,
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
                 True,
             ),
-            ("backfill", dict(backfill_tag="v1.2.3", preflight="skipped"), True),
-            ("nightly", dict(channel="nightly", preflight="skipped"), False),
-            ("scheduled", dict(event="schedule", preflight="skipped"), False),
+            (
+                "backfill",
+                dict(
+                    backfill_tag="v1.2.3",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                True,
+            ),
+            (
+                "nightly",
+                dict(
+                    channel="nightly",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                False,
+            ),
+            (
+                "scheduled",
+                dict(
+                    event="schedule",
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
+                False,
+            ),
             (
                 "cancelled",
-                dict(cancelled=True, preflight="skipped"),
+                dict(
+                    cancelled=True,
+                    preflight="skipped",
+                    evidence_preflight="skipped",
+                ),
                 False,
             ),
         )
@@ -2505,7 +2626,9 @@ class NpmAuthPreflightWorkflowTests(unittest.TestCase):
                     self.evaluate_condition("prepare", **overrides), expected
                 )
         prepare = job_block("prepare")
-        self.assertIn("needs: [npm-auth-preflight]", prepare)
+        self.assertIn(
+            "needs: [npm-auth-preflight, sdk-evidence-preflight]", prepare
+        )
         self.assertIn("!cancelled()", job_condition("prepare"))
 
     def test_prepare_dependency_reaches_every_build_and_publication_job(self):

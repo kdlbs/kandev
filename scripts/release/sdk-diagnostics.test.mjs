@@ -197,6 +197,60 @@ test("classifies authentication, registry, visibility, identity, and consumer fa
     assert.equal(classifyFailure(error).category, category);
 });
 
+test("unreadable upload history keeps its category and gives helper recovery guidance", () => {
+  const failure = Object.assign(
+    new Error(
+      "SDK upload history for 0.6.0 is unreadable: artifact_download failed with HTTP 415",
+    ),
+    {
+      code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+      category: "upload_history",
+      reason: "unreadable",
+      readStatus: "HTTP 415",
+    },
+  );
+  const diagnostics = new SdkDiagnostics({ hostTag: "v1.2.3", log: null });
+  diagnostics.fail(failure);
+  const summary = diagnostics.summary({ status: "failed", failure });
+
+  assert.equal(summary.failure_category, "upload_history");
+  assert.match(
+    summary.failure_message,
+    /artifact_download failed with HTTP 415/,
+  );
+  assert.match(summary.recovery_action, /fix.*main/i);
+  assert.match(summary.recovery_action, /backfill/i);
+  assert.match(summary.recovery_action, /rerun.*workflow revision/i);
+});
+
+test("transient upload-history reads recommend rerunning the failed job", () => {
+  for (const readStatus of ["HTTP 503", "timeout", "transport"]) {
+    const failure = Object.assign(
+      new Error(
+        `SDK upload history for 0.6.0 is unreadable: artifact_list failed with ${readStatus}`,
+      ),
+      {
+        code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+        category: "upload_history",
+        reason: "unreadable",
+        readName: "artifact_list",
+        readStatus,
+      },
+    );
+    const diagnostics = new SdkDiagnostics({ hostTag: "v1.2.3", log: null });
+    diagnostics.fail(failure);
+    const summary = diagnostics.summary({ status: "failed", failure });
+
+    assert.equal(summary.failure_category, "upload_history", readStatus);
+    assert.match(summary.recovery_action, /transient/i, readStatus);
+    assert.match(
+      summary.recovery_action,
+      /rerun.*same workflow run/i,
+      readStatus,
+    );
+  }
+});
+
 test("accepted upload visibility timeout reports upload success and pending registry state", () => {
   const diagnostics = new SdkDiagnostics({
     hostTag: "v1.2.3",

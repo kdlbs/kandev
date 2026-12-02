@@ -6,6 +6,7 @@ requirements:
   - REQ-RELEASE-NPM-PUBLICATION-002
   - REQ-RELEASE-NPM-PUBLICATION-003
   - REQ-RELEASE-NPM-PUBLICATION-004
+  - REQ-RELEASE-NPM-PUBLICATION-005
 ---
 
 # npm Publication Reliability System Design
@@ -28,6 +29,7 @@ Signing, retained receipts, public consumers, and first-package bootstrap keep t
 | `REQ-RELEASE-NPM-PUBLICATION-002` | Diagnostics and summaries; Credential handling |
 | `REQ-RELEASE-NPM-PUBLICATION-003` | Early authentication gate; Workflow modes; Credential handling |
 | `REQ-RELEASE-NPM-PUBLICATION-004` | Recovery and verification |
+| `REQ-RELEASE-NPM-PUBLICATION-005` | Early attempt-evidence gate; Workflow modes |
 
 ## Existing components
 
@@ -116,6 +118,10 @@ The publisher job name includes the exact host tag so a recovery run can disting
 Require the canonical API workflow path `.github/workflows/release.yml`, the expected repository, `workflow_dispatch` event, `main` branch, and matching workflow SHA.
 Use a small read-only helper within `scripts/release` to resolve records.
 Validate the artifact ID and digest, bounded JSON payload, and its producer metadata.
+Download an archive through `GET /repos/{owner}/{repo}/actions/artifacts/{id}/zip` with the default `gh api` JSON media type.
+That endpoint redirects to the archive bytes and rejects `Accept: application/octet-stream` with HTTP 415.
+Release-asset downloads are different: they require `Accept: application/octet-stream`.
+Keep one archive download method; history resolution and the early probe both call it.
 Only accept records that bind to the expected repository and protected `main` release workflow.
 Resolve the producer run and exact attempt and reconcile the artifact identity against the finalized SDK receipt.
 Ignore artifacts whose metadata proves that they belong to other workflows or branches.
@@ -166,6 +172,13 @@ Write it before temporary-directory cleanup.
 Preserve the original nonzero result if summary writing also fails.
 Both errors must remain identifiable through safe fixed messages.
 
+GitHub evidence reads keep `gh` stderr in memory.
+Errors report the fixed read name, such as `artifact_download` or `artifact_list`, and the parsed `HTTP <status>`.
+Without a status, report `transport` or `timeout`.
+Pass any retained message through `sanitizeOutput` and cap it at 512 bytes.
+Never include response bodies, redirect locations, or tokens.
+A read failure is a separate reason within the upload-history category.
+
 Use these failure categories:
 
 | Category | Maintainer action |
@@ -174,6 +187,8 @@ Use these failure categories:
 | Accepted or uncertain upload awaiting visibility | Rerun the failed job to observe the same version |
 | Upload rejected | Repair the SDK publisher and backfill the same signed release |
 | Upload history unresolved | Verify the exact version and examine the recorded attempt before authorizing an upload |
+| Upload history unreadable after HTTP 4xx | Repair the helper or permission on `main`, then dispatch a backfill for the same tag; a rerun reuses the failed workflow revision. The backfill uploads only when retained evidence proves `never_started`; otherwise it resumes observation |
+| Upload history unreadable after HTTP 5xx, timeout, or transport failure | Wait for GitHub artifact storage to recover, then rerun the failed SDK job in the same workflow run so it observes the retained attempt |
 | Registry read error | Restore readable public registry access, then retry the same release |
 | Identity or provenance conflict | Stop recovery and investigate the existing immutable evidence |
 | Consumer verification | Inspect the named consumer check and rerun verification after correction |
@@ -264,17 +279,34 @@ Token-only responses and responses with missing or unexpected metadata remain ac
 GitHub identity-token expiry tests remain separate from ignored exchange-response metadata.
 The observed `invalid_created` and `invalid_expires` failures exposed the extra metadata assumptions.
 
+## Early attempt-evidence gate
+
+Add `sdk-evidence-preflight` before `prepare` with the same condition as `npm-auth-preflight`.
+Grant only `contents: read` and `actions: read`.
+Use no environment and no secrets.
+Check out and run helpers from the trusted workflow revision.
+
+1. Write `probe.json` with the run ID, run attempt, and workflow SHA.
+2. Retain it as `sdk-evidence-probe-<run_id>-<run_attempt>` with the pinned upload action and one-day retention.
+3. Run `scripts/release/sdk-evidence-probe.mjs` with the artifact ID and digest from the upload step.
+4. The script lists artifacts by exact name, requires the returned ID and digest, and calls the shared archive download method.
+5. It requires the GitHub size and digest, one `probe.json` entry, and matching run identity.
+
+The probe skips trusted-run, retention, and SDK identity checks; those apply only to attempt records.
+The `sdk-evidence-probe-` prefix never matches the `sdk-npm-upload-` names, so history resolution never reads a probe.
+
 ## Workflow modes
 
-`prepare` gains the new dependency and an explicit status-function condition.
-Require preflight success for a normal Stable bump.
+`prepare` depends on both early gates with an explicit status-function condition.
+Require success from both gates for a normal Stable bump.
 Permit its intentional skip only for the existing validation and backfill modes.
 Trace this dependency through every build and publication job.
 
-| Mode | New authentication job | Required result |
+| Mode | Early authentication and evidence jobs | Required result |
 | --- | --- | --- |
-| Normal Stable | Runs | All required exchanges pass before `prepare` |
-| Normal Stable, one rejected package | Fails | No release PR, tag, build, or publication |
+| Normal Stable | Both run | All required exchanges and the evidence probe pass before `prepare` |
+| Normal Stable, one rejected package | Authentication fails | No release PR, tag, build, or publication |
+| Normal Stable, evidence probe fails | Evidence gate fails | No release PR, tag, build, or publication |
 | Normal Stable, SDK absent | Checks application/runtime packages and reports SDK deferral | Existing bootstrap flow later decides completion |
 | Stable dry run | Skips | Existing read-only metadata validation |
 | Desktop validation | Skips | Existing desktop validation path |
@@ -320,3 +352,4 @@ Prove the upload count stays at one after an accepted result, an uncertain resul
 - [Preflight response diagnostics repair](../../../plans/npm-preflight-response-diagnostics/plan.md).
 - [Creation metadata compatibility repair](../../../plans/npm-preflight-created-metadata/plan.md).
 - [Exchange response contract repair](../../../plans/npm-preflight-exchange-contract/plan.md).
+- [SDK attempt-evidence download repair](../../../plans/sdk-evidence-download-repair/plan.md).

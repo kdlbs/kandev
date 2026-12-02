@@ -69,6 +69,9 @@ This document adds delivery requirements without changing that contract.
   For a registry delay, direct the maintainer to retry the same release.
   For a rejected upload, identify the publisher configuration and how to retry the signed release after correction.
   Give a separate recovery reason when the attempt history cannot be established.
+- **AC-RELEASE-NPM-PUBLICATION-002.6:** When the release cannot read GitHub attempt evidence, the error shall name the failed read and its HTTP status or transport failure.
+  It shall distinguish this read failure from missing, expired, or conflicting evidence.
+  The error shall exclude response bodies, credentials, and signed download URLs.
 
 ### REQ-RELEASE-NPM-PUBLICATION-003: Early Stable authentication checks
 
@@ -115,6 +118,20 @@ This document adds delivery requirements without changing that contract.
   For an absent version, missing, expired, conflicting, or unreadable history shall leave upload authorization unresolved.
   Published versions from before attempt recording shall qualify for recovery when they match the signed archive and pass public verification.
 
+### REQ-RELEASE-NPM-PUBLICATION-005: Early attempt-evidence round trip
+
+**Intent:** A broken attempt-evidence read shall stop a normal Stable release before the host tag and channel publication.
+
+#### Acceptance criteria
+
+- **AC-RELEASE-NPM-PUBLICATION-005.1:** Before normal Stable preparation, the release shall retain a probe artifact and read it back through the SDK publisher's artifact lookup and download path.
+  The check shall verify the artifact ID, size, digest, and single archive entry.
+- **AC-RELEASE-NPM-PUBLICATION-005.2:** A failed probe shall block release branch creation, PR creation, host tagging, builds, and publication.
+  Its error shall satisfy `AC-RELEASE-NPM-PUBLICATION-002.6`.
+- **AC-RELEASE-NPM-PUBLICATION-005.3:** The probe shall use the same mode rules as `AC-RELEASE-NPM-PUBLICATION-003.3`.
+- **AC-RELEASE-NPM-PUBLICATION-005.4:** The probe shall contain only fixed public run identity.
+  Its name shall never match SDK attempt evidence, so it cannot affect upload authorization.
+
 ## Out of scope
 
 - Changes to SDK versions, contracts, package bytes, provenance policy, or retained evidence.
@@ -131,3 +148,4 @@ This document adds delivery requirements without changing that contract.
 - [Preflight response diagnostics repair](../../../plans/npm-preflight-response-diagnostics/plan.md).
 - [Creation metadata compatibility repair](../../../plans/npm-preflight-created-metadata/plan.md).
 - [Exchange response contract repair](../../../plans/npm-preflight-exchange-contract/plan.md).
+- [SDK attempt-evidence download repair](../../../plans/sdk-evidence-download-repair/plan.md).
