@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,26 +19,44 @@ import (
 	sprites "github.com/superfly/sprites-go"
 )
 
-func TestPreviewUploadReplacesArchiveOnlyAfterFullStream(t *testing.T) {
+func TestPreviewUploadReplacesArchiveOnlyAfterAllPartsArrive(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires Linux shell semantics")
 	}
-	archive := filepath.Join(t.TempDir(), "bundle.tar.gz")
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "bundle.tar.gz")
+	upload := filepath.Join(dir, "upload")
+	require.NoError(t, os.Mkdir(upload, 0o700))
 	require.NoError(t, os.WriteFile(archive, []byte("previous archive"), 0o600))
 	bundle := "\x00preview data\x00"
-	stream := func(data string) error {
-		cmd := exec.CommandContext(t.Context(), "sh", "-c", spriteBundleUploadScript, "upload", strconv.Itoa(len(bundle)), archive)
-		cmd.Stdin = strings.NewReader(data)
+	assemble := func() error {
+		cmd := exec.CommandContext(t.Context(), "sh", "-c", spriteBundleAssembleScript, "assemble", upload, strconv.Itoa(len(bundle)), archive)
 		return cmd.Run()
 	}
-	require.Error(t, stream(bundle[:3]))
+	require.NoError(t, os.WriteFile(filepath.Join(upload, "part-00000000"), []byte(bundle[:3]), 0o600))
+	require.Error(t, assemble())
 	previous, err := os.ReadFile(archive)
 	require.NoError(t, err)
 	require.Equal(t, "previous archive", string(previous))
-	require.NoError(t, stream(bundle))
+	require.NoError(t, os.WriteFile(filepath.Join(upload, "part-00000001"), []byte(bundle[3:]), 0o600))
+	require.NoError(t, assemble())
 	current, err := os.ReadFile(archive)
 	require.NoError(t, err)
 	require.Equal(t, bundle, string(current))
+}
+
+func TestPreviewUploadUsesBoundedParts(t *testing.T) {
+	bundle := strings.Repeat("a", spriteBundlePartSize) + "remainder"
+	var names []string
+	var sizes []int
+	err := uploadSpriteBundleParts(t.Context(), strings.NewReader(bundle), "/tmp/bundle", func(_ context.Context, name string, payload []byte, _ fs.FileMode) error {
+		names = append(names, name)
+		sizes = append(sizes, len(payload))
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"/tmp/bundle/part-00000000", "/tmp/bundle/part-00000001"}, names)
+	require.Equal(t, []int{spriteBundlePartSize, len("remainder")}, sizes)
 }
 
 type testNetworkError struct {
