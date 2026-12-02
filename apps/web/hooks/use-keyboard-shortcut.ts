@@ -2,9 +2,10 @@
  * React hook for handling keyboard shortcuts
  */
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect, useCallback, useRef } from "react";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
-import { matchesShortcut } from "@/lib/keyboard/utils";
+import { isCompositionEvent, matchesShortcut } from "@/lib/keyboard/utils";
 
 export type KeyboardShortcutOptions = {
   /** Whether the shortcut is enabled (default: true) */
@@ -16,13 +17,8 @@ export type KeyboardShortcutOptions = {
   /** Whether to listen during capture phase (default: false) */
   capture?: boolean;
   /** Target element (default: window) */
-  target?: HTMLElement | Window | null;
+  target?: Document | HTMLElement | Window | null;
 };
-
-function isCompositionEvent(event: KeyboardEvent | React.KeyboardEvent): boolean {
-  const nativeEvent = "nativeEvent" in event ? event.nativeEvent : event;
-  return nativeEvent.isComposing || nativeEvent.keyCode === 229;
-}
 
 /**
  * Hook for handling global keyboard shortcuts
@@ -42,8 +38,10 @@ export function useKeyboardShortcut(
     preventDefault = true,
     stopPropagation = false,
     capture = false,
-    target = typeof window !== "undefined" ? window : null,
+    target,
   } = options;
+
+  const targets = useShortcutTargets();
 
   // Use ref to avoid recreating the handler on every render
   const callbackRef = useRef(callback);
@@ -74,14 +72,15 @@ export function useKeyboardShortcut(
   );
 
   useEffect(() => {
-    if (!enabled || !target) return;
+    if (!enabled || target === null) return;
+    if (target === undefined) return targets.listen("keydown", handleKeyDown, capture);
 
     target.addEventListener("keydown", handleKeyDown as EventListener, { capture });
 
     return () => {
       target.removeEventListener("keydown", handleKeyDown as EventListener, { capture });
     };
-  }, [enabled, target, handleKeyDown, capture]);
+  }, [enabled, target, handleKeyDown, capture, targets]);
 }
 
 /**

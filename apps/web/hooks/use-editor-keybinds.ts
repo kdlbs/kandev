@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect, useRef } from "react";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -116,15 +117,16 @@ function handleBottomTerminal(
 
     if (!isOpen) {
       // Opening: save the currently focused element to restore later
-      previousFocusRef.current = document.activeElement;
+      const target = e.target as Node | null;
+      previousFocusRef.current = (target?.ownerDocument ?? document).activeElement;
     }
 
     appStore.getState().toggleBottomTerminal();
 
     if (isOpen) {
       // Closing: restore focus to the previously focused element
-      const prev = previousFocusRef.current;
-      if (prev instanceof HTMLElement && prev.isConnected) {
+      const prev = previousFocusRef.current as HTMLElement | null;
+      if (prev?.isConnected && typeof prev.focus === "function") {
         prev.focus({ preventScroll: true });
       } else {
         // Fallback: focus the chat panel
@@ -151,6 +153,7 @@ function handleBottomTerminal(
  * (mounted near the root), not here, so it works on every route.
  */
 export function useEditorKeybinds() {
+  const shortcutTargets = useShortcutTargets();
   const previousPanelIdRef = useRef<string | null>(null);
   const previousFocusRef = useRef<Element | null>(null);
   const appStore = useAppStoreApi();
@@ -189,7 +192,6 @@ export function useEditorKeybinds() {
     };
 
     // Use capture phase so we receive events before xterm.js
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, [appStore]);
+    return shortcutTargets.listen("keydown", handler, true);
+  }, [appStore, shortcutTargets]);
 }

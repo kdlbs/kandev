@@ -2,6 +2,7 @@
 status: draft
 system: canvases
 requirements:
+  - REQ-CANVASES-KEYBOARD-001
   - REQ-CANVASES-AGENT-WEB-APPS-006
   - REQ-CANVASES-AGENT-WEB-APPS-007
 ---
@@ -86,3 +87,11 @@ No backend, persistence, permission, or observability changes are introduced.
 Startup-failure cause propagation is verified by component tests in
 `web-app-frame.test.tsx`, `canvas-host-route.test.tsx`, and
 `canvas-host-components.test.tsx`. No backend change is introduced.
+
+## Keyboard focus inside the canvas
+
+The host exposes the current canvas document on load and detach. The
+[canvas keyboard design](canvas-keyboard.md) defines shortcut routing for
+AC-CANVASES-KEYBOARD-001.1 and REQ-CANVASES-KEYBOARD-002. The Command Panel
+owns search input and dismissal. When opened from a frame, the phone drawer
+focuses its search field during the opening focus event.
