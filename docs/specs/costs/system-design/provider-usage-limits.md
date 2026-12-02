@@ -3,6 +3,7 @@ status: draft
 system: costs
 requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-001
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
 ---
 
 # Provider usage limits design
@@ -12,6 +13,7 @@ requirements:
 | Requirement                          | Design                         |
 | ------------------------------------ | ------------------------------ |
 | REQ-COSTS-PROVIDER-USAGE-LIMITS-001  | Execution usage observation    |
+| REQ-COSTS-PROVIDER-USAGE-LIMITS-002  | Limit computation              |
 
 ## Execution usage observation
 
@@ -24,3 +26,15 @@ agentctl owns the binding. `process.Manager.bindExecutionUsage` runs after the f
 `SessionManager.checkExecutionUsage` reads the report before a prompt or steer. `agentctl.ExecutionUsageAdmissionError` maps `limited` to `routingerr.CodeQuotaLimited` so the existing dynamic routing fallback and failure circuit handle it. Every other outcome, including read failures and `binding_changed`, admits the prompt. The utility executor applies the same check to its one-shot child environment.
 
 The settings handler exposes `GET /api/v1/agent-profiles/:id/usage` over `lifecycle.Manager.ReadProfileExecutionUsage`, which lists tracked executions and never starts one. When Office is enabled, its utilization endpoint reads the same execution reports instead of the host default login.
+
+## Limit computation
+
+`agent/usage` holds limits as data and evaluates them with pure functions, so admission, learning and the settings API share one definition.
+
+`AccountTierConfig` stores per-account `free`, `subscription` and `paid` `TierLimits`, an optional subscription plan, purchased-credit flag and per-profile tier override. `TierLimits` has request rates, a daily allowance with a `HH:MM zone` reset, a short request window, `LimitBudget` windows (`5h`, `day`, `week`, `month`; unit `usd`, `tokens`, `percent`, `requests`, `turns`; reset `rolling`, `utc`, `provider`, `anchor`) and `RequestScope`s. Nil inherits and never limits; zero disables.
+
+`MergeTierLimits(MergeTierLimits(defaults, learned), owner)` gives the effective limits; per-field learned markers keep a 5% admission reserve only on learned values. `EvaluateTierLimits` and `EvaluateScopeLimits` return the first exhausted dimension with its retry time. `LearnTierLimits` and `LearnScope` fill only unknown values from naturally observed refusals; `ProvisionalGroupFor` proposes a group when several ungrouped models of one account fail in the same minute.
+
+`limit_catalog.json` is embedded data with provenance labels (`published`, `measured`, `approximate`). It is validated on load and only supplies defaults below learned and owner values.
+
+`OpenCodeGoUsageClient` reads the Go subscription windows and `OpenRouterUsageClient` the key endpoint's free-model daily counter, each from the local credential file, without following redirects and with bounded `UsageReadError` reasons. `UsageService.RefreshUsage` re-reads one registered account after a classified limit.

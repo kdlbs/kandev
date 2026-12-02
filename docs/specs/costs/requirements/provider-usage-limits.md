@@ -26,6 +26,19 @@ Subscription and free provider accounts (Claude and Codex subscriptions, OpenCod
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-001.4:** Unknown usage admits the prompt: an unknown source, a missing credential, a failed read, a helper without the usage endpoint, or a login that changed after the process started.
 - **AC-COSTS-PROVIDER-USAGE-LIMITS-001.5:** `GET /api/v1/agent-profiles/:id/usage` returns the reports of that profile's running executions with provider, account reference, plan and per-window utilization and reset provenance. It never starts an execution and never returns a token, credential path or environment value. It returns 404 while the feature is off.
 
+### REQ-COSTS-PROVIDER-USAGE-LIMITS-002: Limit computation and provider counters
+
+**Intent:** Limits are data evaluated by pure functions, so admission, learning and the settings API share one definition of an exhausted allowance and its reset.
+
+#### Acceptance criteria
+
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-002.1:** A provider account has separate `free`, `subscription` and `paid` tier limits: concurrent turns, requests per minute, requests per day with a daily reset (default `00:00 UTC`), a short request window, and budgets in USD, tokens, percent, requests or turns per five-hour, day, week or month window with a rolling, UTC, provider or anchored reset and an optional time zone. Nil is unknown and never limits; an explicit zero disables that allowance.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-002.2:** Evaluation reports the first exhausted dimension and its retry time: one second for concurrency, one minute for the minute rate, the window length for the short window, the next daily reset for the daily allowance, and the provider or computed window reset for a budget.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-002.3:** A free tier supports model scopes and shared group scopes with their own daily allowance. Every scope that covers a model is checked; a model ID with a provider prefix matches its unprefixed scope entry.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-002.4:** Values merge as owner value, then learned value, then catalog default. A learned allowance is admitted with a 5% reserve. Learning never replaces an owner value, and a provisional group learned from same-minute model failures is marked provisional.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-002.5:** The embedded catalog holds installation defaults with provenance (`published`, `measured`, `approximate`) as data. Invalid catalog or owner values (negative numbers, unknown windows, units or resets, malformed anchors) are rejected.
+- **AC-COSTS-PROVIDER-USAGE-LIMITS-002.6:** The OpenRouter client reads the key endpoint's free-model daily request counter for the free-model scope; the OpenCode Go client reads the Go subscription windows. Both read the local credential file, never follow redirects, and report failures as bounded reasons without a provider body or key.
+
 ## Exclusions
 
-Configured per-provider limits, learned allowances, candidate admission in dynamic routing and the settings screen are delivered by later requirements in this file.
+Storage and the provider limits API, candidate admission in dynamic routing, learning from refusals and the settings screen are delivered by later requirements in this file.

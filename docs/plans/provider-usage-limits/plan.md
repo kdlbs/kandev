@@ -3,6 +3,7 @@ created: 2026-12-02
 status: in-progress
 requirements:
   - REQ-COSTS-PROVIDER-USAGE-LIMITS-001
+  - REQ-COSTS-PROVIDER-USAGE-LIMITS-002
 system_design:
   - ../../specs/costs/system-design/provider-usage-limits.md
 legacy_specs: []
@@ -23,7 +24,7 @@ In scope: the `features.providerUsageLimits` flag (default off), usage observed
 from the running execution's own account, a measured-limit refusal mapped to the
 existing quota routing error, and the profile usage read API.
 
-Excluded from this plan's first work order: configured per-provider limits,
+Excluded from the first two work orders: configured per-provider limits,
 learned allowances, dynamic routing candidate admission and the settings screen.
 
 ## Technical approach
@@ -36,6 +37,7 @@ admits.
 ## Work orders
 
 - [x] [Task 01: Observe usage from the running execution](task-01-execution-usage-observation.md)
+- [x] [Task 02: Limit computation library and provider counters](task-02-limit-library.md)
 
 ## Changed-path coverage
 
@@ -45,3 +47,8 @@ and TeamClaude window provenance, the agentctl configure, usage endpoint and
 utility executor changes, the lifecycle and host utility policy wiring, the
 settings usage endpoint, the Office usage adapter, the feature flag, and the
 documents in this plan package.
+
+Task 02 owns `internal/agent/usage/tier_limits.go`, `tier_scopes.go`,
+`tier_groups.go`, `windows.go`, `limit_catalog.go`, `limit_catalog.json`,
+`client_opencode_go.go`, `client_openrouter.go`, the window scope, model class
+and free-model counter types, and the cache refresh.
