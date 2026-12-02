@@ -1,0 +1,89 @@
+package lifecycle
+
+import (
+	"fmt"
+
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+func recoveryAuthConfig(metadata map[string]interface{}) (map[string]string, error) {
+	recorded, _ := metadata[MetadataKeyAgentAuthMode].(string)
+	if recorded != "" {
+		mode, err := authmode.Parse(recorded)
+		if err != nil {
+			return nil, fmt.Errorf("recorded agent authentication mode is invalid: %w", err)
+		}
+		return map[string]string{authmode.ConfigKey: string(mode)}, nil
+	}
+	config := make(map[string]string, 2)
+	for _, key := range []string{"remote_credentials", "remote_auth_secrets"} {
+		if raw, ok := metadata[key].(string); ok && raw != "" {
+			config[key] = raw
+		}
+	}
+	return config, nil
+}
+
+// cloneLaunchMetadata copies the top-level metadata map so launch-time
+// governance keys never mutate the persisted source map.
+func cloneLaunchMetadata(metadata map[string]interface{}) map[string]interface{} {
+	if metadata == nil {
+		return nil
+	}
+	cloned := make(map[string]interface{}, len(metadata))
+	for key, value := range metadata {
+		cloned[key] = value
+	}
+	return cloned
+}
+
+// resolveAgentAuthMode resolves the final mode from the authorized executor
+// profile plus the selected agent's provider declarations. It writes the
+// result to both the typed launch request and the server-owned metadata key.
+func (m *Manager) resolveAgentAuthMode(req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) error {
+	if req == nil {
+		return nil
+	}
+	if !models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		req.AgentAuthMode = ""
+		if req.Metadata != nil {
+			delete(req.Metadata, MetadataKeyAgentAuthMode)
+		}
+		return nil
+	}
+	input := authmode.Input{
+		ExecutorType: req.ExecutorType,
+		Config:       req.ExecutorProfileConfig,
+	}
+	if profileInfo != nil {
+		input.AgentDeclaresProviderEnv = remoteauth.DeclaresProviderEnv(agentConfig, profileInfo.EnvVars)
+	}
+	if !input.AgentDeclaresProviderEnv {
+		input.AgentDeclaresProviderEnv = remoteauth.DeclaresProviderEnv(agentConfig, req.ExecutorProfileEnvVars)
+	}
+	if !req.ExecutorProfileResolved {
+		// Recovery evidence is authoritative only when no authorized profile
+		// supplied inputs. A resolved profile with an empty config must still
+		// resolve from the final agent's declarations.
+		config, err := recoveryAuthConfig(req.Metadata)
+		if err != nil {
+			return err
+		}
+		if len(config) > 0 {
+			input.Config = config
+		}
+	}
+	mode, err := authmode.Resolve(input)
+	if err != nil {
+		return fmt.Errorf("resolve agent authentication mode: %w", err)
+	}
+	req.AgentAuthMode = mode
+	if req.Metadata == nil {
+		req.Metadata = make(map[string]interface{})
+	}
+	req.Metadata[MetadataKeyAgentAuthMode] = string(mode)
+	return nil
+}

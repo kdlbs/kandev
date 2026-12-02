@@ -216,7 +216,7 @@ func (r *PluginRemoteExecutor) uploadPluginExecutorAgentCredentials(ctx context.
 	}
 	uploader := agentctlFileUploader{client: client, sessionID: req.SessionID}
 	catalog := remoteauth.BuildCatalogForHost([]agents.Agent{req.AgentConfig}, runtime.GOOS, mustUserHome())
-	methods, err := kubernetesSelectedCredentialMethods(req.Metadata, catalog)
+	methods, err := kubernetesSelectedCredentialMethods(req, catalog)
 	bundleIDs := selectedPortableConfigBundleIDs(req.Metadata)
 	setupMethods := selectedSetupScriptMethods(catalog, req.Env)
 	if err != nil || (len(methods) == 0 && len(bundleIDs) == 0 && len(setupMethods) == 0) {

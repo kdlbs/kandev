@@ -144,3 +144,23 @@ func (e *Executor) revealGlobalSecret(ctx context.Context, secretID string) (str
 	}
 	return e.secretStore.Reveal(ctx, secretID)
 }
+
+// revealRemoteAuthSecret resolves a selected method binding using its stored
+// scope. Workspace bindings require the task's authorized workspace.
+func (e *Executor) revealRemoteAuthSecret(ctx context.Context, secretID, workspaceID string) (string, error) {
+	scoped, ok := e.secretStore.(secrets.ScopedSecretStore)
+	if !ok {
+		return e.revealGlobalSecret(ctx, secretID)
+	}
+	if workspaceID == "" {
+		return scoped.RevealGlobal(ctx, secretID)
+	}
+	secret, err := scoped.GetForWorkspace(ctx, secretID, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	if secret.Scope == secrets.ScopeWorkspace {
+		return scoped.RevealForWorkspace(ctx, secretID, workspaceID)
+	}
+	return scoped.RevealGlobal(ctx, secretID)
+}

@@ -228,10 +228,15 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 			return "", err
 		}
 	}
-	if err := client.ConfigureAgentRuntimeWithProjectDelivery(
+	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
 		ctx, execution.AgentCommand, execution.AgentArgs, env,
-		execution.ContinueCommand, execution.ContinueArgs, delivery, execution.OpenCodeRuntime, execution.LaunchWrapper,
+		execution.ContinueCommand, execution.ContinueArgs, delivery, nil,
+		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
+		string(execution.AgentAuthMode), execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
 	); err != nil {
+		if execution.AgentAuthMode != "" {
+			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)
+		}
 		return "", fmt.Errorf("configure agent after Kubernetes restart: %w", err)
 	}
 	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {

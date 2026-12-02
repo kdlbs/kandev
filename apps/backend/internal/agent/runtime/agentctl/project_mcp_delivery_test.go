@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/opencode"
 )
 
 func projectDeliveryClientRecord(instanceID string) *types.ProjectMCPDelivery {
@@ -83,4 +85,39 @@ func TestProjectMCPDeliveryCloneIsolation(t *testing.T) {
 	clone.Packages[0] = "diagnostics"
 	require.Equal(t, []string{"core"}, delivery.Packages)
 	require.Nil(t, (*types.ProjectMCPDelivery)(nil).Clone())
+}
+
+func TestRemoteAuthModeConfigureCapability(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		capabilities []string
+		wantErr      bool
+	}{
+		{name: "old helper", capabilities: []string{"agent-survival.v1"}, wantErr: true},
+		{name: "supported helper", capabilities: []string{types.AgentAuthPolicyCapability}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/identity":
+					_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": tc.capabilities})
+				case "/api/v1/agent/configure":
+					_, _ = w.Write([]byte(`{"success":true}`))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(server.Close)
+			err := newHTTPOnlyClient(server.URL).ConfigureAgentRuntimeWithAuthPolicy(
+				context.Background(), "copilot", nil, nil, "", nil, nil, nil,
+				opencode.Runtime{}, launchwrapper.Spec{}, false,
+				"executor", []string{"GH_TOKEN"}, nil,
+			)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "agent-auth-policy-v1")
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
 }

@@ -441,6 +441,9 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		step.Output = output
 		report(spriteStepUploadCredentials, step)
 	}); err != nil {
+		if errors.Is(err, ErrSelectedAuthUnavailable) {
+			return err
+		}
 		r.logger.Warn("failed to upload credentials (non-fatal)", zap.Error(err))
 		completeStepSkipped(&step)
 	} else {

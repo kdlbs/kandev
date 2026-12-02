@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
@@ -648,10 +649,21 @@ type LaunchAgentRequest struct {
 	// BeforeAgentStart runs inside the executor before it starts the harness.
 	// It receives the final prompt after handover context is composed.
 	// The callback is never forwarded into the runtime request.
-	BeforeAgentStart      func(context.Context, string, string) error
-	ModelOverride         string              // If set, use this model instead of the profile's model
-	ExecutorType          string              // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
-	ExecutorConfig        map[string]string   // Executor config (docker_host, git_token, etc.)
+	BeforeAgentStart func(context.Context, string, string) error
+	ModelOverride    string            // If set, use this model instead of the profile's model
+	ExecutorType     string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
+	ExecutorConfig   map[string]string // Executor config (docker_host, git_token, etc.)
+	// ExecutorProfileConfig is the authorized executor profile config.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that the config came from an authorized
+	// profile. An empty config is then authoritative.
+	ExecutorProfileResolved bool
+	// ExecutorProfileEnvVars are the authorized executor profile environment
+	// declarations used for managed-intent detection.
+	ExecutorProfileEnvVars []models.ProfileEnvVar
+	// AgentAuthMode is the provisional authentication mode resolved from the
+	// executor type and stored profile config.
+	AgentAuthMode         authmode.Mode
 	PreviousExecutionID   string              // Previous execution ID for runtime reconnect
 	McpMode               string              // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	McpProviders          []string            // Normalized provider capabilities attached to the task

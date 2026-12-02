@@ -14,6 +14,7 @@ import (
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agent/runtime/envmetrics"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -40,10 +41,22 @@ func (m *Manager) resolveStrictEnvironment(
 	}
 	appendMapDefinitions(&definitions, requestEnv, runtimeenv.OriginManagedRuntime)
 	appendAgentProfileDefinitions(&definitions, profileInfo)
+	selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
+	if err != nil {
+		return nil, err
+	}
+	definitions = append(definitions, selectedDefinitions...)
 
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
-	appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
+	if req.AgentAuthMode != authmode.Executor {
+		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
+	}
+	if req.AgentAuthMode == authmode.Executor {
+		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
+	} else if req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
+	}
 	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
 	if credentialErr != nil {
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
@@ -365,8 +378,12 @@ func (m *Manager) executorProfileEnvironmentDefinitions(ctx context.Context, pro
 	if err != nil {
 		return nil, fmt.Errorf("load executor profile: %w", err)
 	}
+	return executorProfileEnvironmentDefinitionsFromProfile(profile), nil
+}
+
+func executorProfileEnvironmentDefinitionsFromProfile(profile *models.ExecutorProfile) []runtimeenv.Definition {
 	if profile == nil {
-		return nil, nil
+		return nil
 	}
 	definitions := make([]runtimeenv.Definition, 0, len(profile.EnvVars))
 	for _, value := range profile.EnvVars {
@@ -380,5 +397,5 @@ func (m *Manager) executorProfileEnvironmentDefinitions(ctx context.Context, pro
 			Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: runtimeenv.OriginExecutorProfile,
 		})
 	}
-	return definitions, nil
+	return definitions
 }

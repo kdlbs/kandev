@@ -14,6 +14,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
 const openCodeCredentialMethodID = "agent:opencode-acp:files:0"
@@ -46,6 +47,9 @@ func (s openCodeCredentialSource) export(parent context.Context, runtime managed
 
 func (m *Manager) provisionOpenCodeCredentials(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
 	if execution.AgentID != openCodeCredentialAgentID || execution.RuntimeName == agentruntime.RuntimeStandalone {
+		return nil
+	}
+	if execution.AgentAuthMode == authmode.Executor {
 		return nil
 	}
 	if execution.OpenCodeRuntime.Family != managedruntime.OpenCodeFamilyV2 {

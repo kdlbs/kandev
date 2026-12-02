@@ -1,0 +1,108 @@
+package lifecycle
+
+import (
+	"strings"
+
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
+	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+func providerKeySet(keys []string) map[string]struct{} {
+	if len(keys) == 0 {
+		return nil
+	}
+	set := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
+		if key != "" {
+			set[key] = struct{}{}
+		}
+	}
+	return set
+}
+
+// applyManagedProviderPrecedence gives agent-profile provider literals
+// precedence over executor-profile literals while preserving the secret veto.
+func applyManagedProviderPrecedence(definitions []runtimeenv.Definition, agentConfig agents.Agent) []runtimeenv.Definition {
+	return runtimeenv.PreferAgentProviderLiterals(definitions, providerKeySet(remoteauth.ProviderEnvKeys(agentConfig)))
+}
+
+// filterExecutorModeProviderDefinitions removes controller-supplied provider
+// bindings before resolution. Repository environment definitions keep their
+// existing authority because repository preparation may depend on the same
+// name. The destination owns provider authentication in executor mode.
+func filterExecutorModeProviderDefinitions(definitions []runtimeenv.Definition, agentConfig agents.Agent) []runtimeenv.Definition {
+	filtered := make([]runtimeenv.Definition, 0, len(definitions))
+	for _, definition := range definitions {
+		if remoteauth.IsProviderEnvKey(agentConfig, definition.Key) && !runtimeenv.IsRepositoryOrigin(definition.Origin) {
+			continue
+		}
+		filtered = append(filtered, definition)
+	}
+	return filtered
+}
+
+// filterExecutorModeProviderMap removes provider keys from an inherited
+// environment map. It never removes Kandev runtime or task variables.
+func filterExecutorModeProviderMap(env map[string]string, agentConfig agents.Agent) {
+	for key := range providerKeySet(remoteauth.ProviderEnvKeys(agentConfig)) {
+		delete(env, key)
+	}
+}
+
+// executorModeProfileInfo returns a copy whose provider declarations are
+// removed before a legacy merge can reveal them.
+func executorModeProfileInfo(profileInfo *AgentProfileInfo, agentConfig agents.Agent) *AgentProfileInfo {
+	if profileInfo == nil {
+		return nil
+	}
+	providerKeys := providerKeySet(remoteauth.ProviderEnvKeys(agentConfig))
+	prefixes := providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor)
+	return executorModeProfileInfoByKeys(profileInfo, providerKeys, prefixes)
+}
+
+func executorModeProfileInfoByKeys(
+	profileInfo *AgentProfileInfo,
+	providerKeys map[string]struct{},
+	prefixes []string,
+) *AgentProfileInfo {
+	if profileInfo == nil || (len(providerKeys) == 0 && len(prefixes) == 0) {
+		return profileInfo
+	}
+	filtered := *profileInfo
+	filtered.EnvVars = make([]models.ProfileEnvVar, 0, len(profileInfo.EnvVars))
+	for _, entry := range profileInfo.EnvVars {
+		if _, isProvider := providerKeys[entry.Key]; isProvider {
+			continue
+		}
+		if matchesPrefix(entry.Key, prefixes) {
+			continue
+		}
+		filtered.EnvVars = append(filtered.EnvVars, entry)
+	}
+	return &filtered
+}
+
+func filterProviderEnvByKeys(env map[string]string, keys, prefixes []string) {
+	providerKeys := providerKeySet(keys)
+	for key := range env {
+		if _, isProvider := providerKeys[key]; isProvider {
+			delete(env, key)
+			continue
+		}
+		if matchesPrefix(key, prefixes) {
+			delete(env, key)
+		}
+	}
+}
+
+func matchesPrefix(key string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if prefix != "" && strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
+}

@@ -21,16 +21,19 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agent/settings/cliflags"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/mcpmode"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -1501,6 +1504,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("no runtime configured: %w", err)
 	}
+	if err := m.resolveAgentAuthMode(reqWithWorktree, agentConfig, profileInfo); err != nil {
+		return nil, nil, nil, err
+	}
 
 	env, err := m.buildEnvForExecution(ctx, executionID, reqWithWorktree, agentConfig, profileInfo)
 	if err != nil {
@@ -1590,10 +1596,13 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		autoApproveOverride = boolPtr(false)
 	}
 
-	providerGatewayAuth, providerKeyEnvVar, providerKey, err := m.resolveProviderGatewayAuth(
-		ctx, profileInfo, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType).Runtime())
-	if err != nil {
-		return nil, nil, nil, err
+	providerGatewayAuth, providerKeyEnvVar, providerKey := (*acpprovider.GatewayAuth)(nil), "", ""
+	if reqWithWorktree.AgentAuthMode != authmode.Executor {
+		providerGatewayAuth, providerKeyEnvVar, providerKey, err = m.resolveProviderGatewayAuth(
+			ctx, profileInfo, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType).Runtime())
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	if providerKey != "" && providerKeyEnvVar != "" {
 		if env == nil {
@@ -1621,6 +1630,11 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		IsPassthrough:                    reqWithWorktree.IsPassthrough,
 		CausingRunID:                     reqWithWorktree.CausingRunID,
 		ExecutorType:                     reqWithWorktree.ExecutorType,
+		AgentAuthMode:                    reqWithWorktree.AgentAuthMode,
+		ExecutorProfileConfig:            reqWithWorktree.ExecutorProfileConfig,
+		ExecutorProfileResolved:          reqWithWorktree.ExecutorProfileResolved,
+		AgentProviderEnvKeys:             remoteauth.ProviderEnvKeys(agentConfig),
+		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForAgent(agentConfig, reqWithWorktree.AgentAuthMode),
 		TaskID:                           reqWithWorktree.TaskID,
 		TaskTitle:                        reqWithWorktree.TaskTitle,
 		SessionID:                        launchInventorySessionID(reqWithWorktree),
@@ -2252,6 +2266,10 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.OpenCodeRuntime = cmds.openCodeRuntime
 		execution.preferACPV2 = preferACPV2
 		execution.AuthPolicy = req.AuthPolicy
+		execution.AgentAuthMode = req.AgentAuthMode
+		execution.AgentProviderEnvKeys = remoteauth.ProviderEnvKeys(agentConfig)
+		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode)
+		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(req.AgentAuthMode))
 		execution.LocalRuntimeSelection = req.LocalRuntimeSelection
 		execution.LocalRuntimeEnv = cloneStringMap(req.LocalRuntimeEnv)
 		execution.McpProfile = nil
@@ -2328,12 +2346,14 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		}
 		if promotedEnv != nil {
 			// The admitted launch owns the credentials for the new subprocess.
-			// Consume the overlay so startup cannot select a previous lease.
 			execution.setRuntimeEnvironment(promotedEnv)
-			execution.deleteMetadataValues(runtimeEnvOverlayMetadataKey)
 			// The workspace installer digest predates the promoted environment.
 			execution.ManagedRuntimeInstallerEnvDigest = ""
 		}
+		// A promotion adopts the admitted launch's auth policy and current
+		// environment. The overlay carries the newly resolved managed values
+		// (or destination-owned values filtered by the policy at start).
+		execution.setMetadataValue(runtimeEnvOverlayMetadataKey, cloneStringMap(req.Env))
 		// Workspace-only executions can be created from a session row that stores
 		// the task assignee. The launch request carries the acting Office identity,
 		// so persist it only after the final agent-launch admission succeeds.
@@ -2407,6 +2427,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
 	}
 	if err := validateManagedToolPolicyProvider(req.McpProfile, agentTypeName, agentConfig.Runtime()); err != nil {
+		return nil, err
+	}
+	if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
 		return nil, err
 	}
 
@@ -3543,7 +3566,15 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		// provenance, so keep the private/ordinary path.
 		installContext = nil
 	}
-	if err := client.ConfigureAgentRuntimeWithProjectDeliveryAndInstallContext(ctx, execution.AgentCommand, agentArgs, configureEnv, execution.ContinueCommand, execution.ContinueArgs, delivery, installContext, execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2); err != nil {
+	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
+		ctx, execution.AgentCommand, agentArgs, configureEnv,
+		execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
+		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
+		string(execution.AgentAuthMode), execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
+	); err != nil {
+		if execution.AgentAuthMode != "" {
+			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)
+		}
 		return "", fmt.Errorf("failed to configure agent: %w", err)
 	}
 
@@ -3642,6 +3673,11 @@ func (m *Manager) environmentForPreparedLaunch(ctx context.Context, execution *A
 		if err != nil {
 			m.updateExecutionError(execution.ID, "failed to compose agent env: "+err.Error())
 			return nil, fmt.Errorf("compose agent environment: %w", err)
+		}
+	}
+	if execution.AgentAuthMode == authmode.Executor {
+		for _, key := range execution.AgentProviderEnvKeys {
+			delete(env, key)
 		}
 	}
 

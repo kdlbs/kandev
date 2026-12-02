@@ -1178,13 +1178,11 @@ func TestResolveAuthSecrets(t *testing.T) {
 			wantGHTokenSet: true,
 		},
 		{
-			name: "agent env var resolved",
+			name: "provider method is not resolved from generic metadata",
 			metadata: map[string]interface{}{
 				"remote_auth_secrets": `{"agent:test:env:CUSTOM_KEY": "secret-ai"}`,
 			},
-			wantEnv: map[string]string{
-				"CUSTOM_KEY": "sk-test456",
-			},
+			wantEnv: map[string]string{},
 		},
 		{
 			name: "skip if already set",
@@ -1216,7 +1214,7 @@ func TestResolveAuthSecrets(t *testing.T) {
 				req.Env = make(map[string]string)
 			}
 
-			executor.resolveAuthSecrets(context.Background(), req, tt.metadata)
+			executor.resolveRemoteCredentials(context.Background(), req, tt.metadata)
 
 			for key, wantVal := range tt.wantEnv {
 				if gotVal := req.Env[key]; gotVal != wantVal {

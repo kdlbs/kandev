@@ -3084,6 +3084,10 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		return nil, executorConfig{}, err
 	}
 	req.ExecutorType = execConfig.ExecutorType
+	req.ExecutorProfileConfig = execConfig.ProfileConfig
+	req.ExecutorProfileResolved = execConfig.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
+	req.AgentAuthMode = execConfig.AgentAuthMode
 	if execConfig.ExecutorID != "" {
 		metadata = execConfig.Metadata
 		req.ExecutorConfig = execConfig.ExecutorCfg

@@ -38,9 +38,11 @@ func kubernetesSessionEnvironment(req *ExecutorCreateRequest) map[string]string 
 			env[key] = value
 		}
 	}
-	env["HOME"] = kubernetesSessionHome(req)
-	if plan, ok := kubernetesSessionAgentStatePlan(req); ok {
-		env[plan.Spec.StateEnvVar] = plan.Dir
+	if !executorOwnsAgentAuth(req) {
+		env["HOME"] = kubernetesSessionHome(req)
+		if plan, ok := kubernetesSessionAgentStatePlan(req); ok {
+			env[plan.Spec.StateEnvVar] = plan.Dir
+		}
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		npmCachePath, hasProfileNPMCache := kubernetesSessionNPMCacheOverride(req.Env)
@@ -109,7 +111,7 @@ func (r *KubernetesExecutor) prepareSharedKubernetesAgentConfig(
 	container string,
 ) error {
 	uploader := kubernetesPodFileUploader{streams: runtime.streams, pod: pod, container: container}
-	home := kubernetesSessionHome(req)
+	home := r.kubernetesEffectiveBundleHome(ctx, runtime, req, pod, container)
 	if req.AgentConfig != nil {
 		warnings := UploadPortableConfigBundles(
 			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,

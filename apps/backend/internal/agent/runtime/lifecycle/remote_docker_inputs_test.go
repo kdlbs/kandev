@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
 // recordingArchiveWriter captures what the runtime hands the daemon, so the
@@ -311,4 +312,33 @@ func TestRemoteReconnectDelegateRedeliversTheHelper(t *testing.T) {
 // daemon calls it already made: its helper is a bind mount, already current.
 func TestLocalReconnectDelegateHasNoRedelivery(t *testing.T) {
 	require.Nil(t, (&DockerExecutor{logger: newTestLogger()}).beforeContainerStart)
+}
+
+func TestExecutorModeRemoteInputsDeliverBundlesWithoutAuth(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte("model = 'test'\n"), 0o600))
+	agent := agents.NewCodexACP()
+	writer := &recordingArchiveWriter{}
+	inputs := newRemoteInputsForTest(t, writer)
+
+	require.NoError(t, inputs.DeliverLaunchInputs(context.Background(), "cid-1", ContainerConfig{
+		AgentConfig:   agent,
+		AgentAuthMode: authmode.Executor,
+		InstanceID:    "0123456789abcdef",
+		Metadata: map[string]interface{}{
+			"agent_config_bundles": `["codex.config"]`,
+			"remote_credentials":   `["agent:codex-acp:files:0"]`,
+		},
+	}))
+
+	entries := writer.entries(t)
+	_, ok := entryByName(entries, "usr/local/bin/agentctl")
+	require.True(t, ok, "helper must still be delivered")
+	bundle, ok := entryByName(entries, "root/.codex/config.toml")
+	require.True(t, ok, "selected non-auth bundle missing: %v", entries)
+	require.Contains(t, bundle.body, "model")
+	_, ok = entryByName(entries, "root/.codex/auth.json")
+	require.False(t, ok, "executor mode must not deliver auth files")
 }

@@ -1,0 +1,125 @@
+package process
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kandev/kandev/internal/githubauth"
+)
+
+// configuredAgentAuthBase recomposes the base environment under the current
+// policy. It restores destination provider values and removes controller
+// values, so switching modes on a reused worker cannot retain an old overlay.
+func configuredAgentAuthBase(cfg *config.InstanceConfig, previousMode string) []string {
+	if cfg == nil || cfg.AgentAuthMode == "" {
+		return cfg.AgentEnv
+	}
+	base := environmentMapFromSlice(cfg.AgentEnv)
+	destination := environmentMapFromSlice(cfg.DestinationEnv)
+	controllerKeys := make(map[string]struct{}, len(cfg.ControllerEnvKeys))
+	for _, key := range cfg.ControllerEnvKeys {
+		controllerKeys[key] = struct{}{}
+	}
+	for key := range base {
+		if !configuredAgentAuthMatchesProvider(cfg, key) {
+			continue
+		}
+		if cfg.AgentAuthMode == "executor" {
+			applyExecutorBaseProviderValue(base, destination, controllerKeys, cfg, key)
+			continue
+		}
+		// Switching from executor mode to managed replaces destination values
+		// with the configure overlay. A same-mode managed configure keeps its
+		// existing managed values and overlays only changed ones.
+		if previousMode != "managed" {
+			delete(base, key)
+		}
+	}
+	return sortedEnvironmentSlice(base)
+}
+
+func applyExecutorBaseProviderValue(
+	base, destination map[string]string,
+	controllerKeys map[string]struct{},
+	cfg *config.InstanceConfig,
+	key string,
+) {
+	if _, controller := controllerKeys[key]; !controller {
+		return
+	}
+	delete(base, key)
+	value, ok := destination[key]
+	if !ok {
+		return
+	}
+	if controllerValue, known := cfg.ControllerEnv[key]; !known || controllerValue != value {
+		base[key] = value
+	}
+}
+
+func configuredAgentAuthMatchesProvider(cfg *config.InstanceConfig, key string) bool {
+	for _, providerKey := range cfg.AgentProviderEnvKeys {
+		if providerKey == key {
+			return true
+		}
+	}
+	for _, prefix := range cfg.AgentProviderEnvKeyPrefixes {
+		if prefix != "" && strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedEnvironmentSlice(values map[string]string) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	result := make([]string, 0, len(keys))
+	for _, key := range keys {
+		result = append(result, key+"="+values[key])
+	}
+	return result
+}
+
+// filterConfiguredAgentAuthOverlay keeps a reconfigure from reintroducing a
+// controller-managed provider value into an executor-mode child. The base
+// environment was already composed under the same policy at instance creation;
+// this pass covers the configure overlay.
+func filterConfiguredAgentAuthOverlay(env map[string]string, cfg *config.InstanceConfig) map[string]string {
+	if env == nil || cfg == nil || cfg.AgentAuthMode != "executor" {
+		return env
+	}
+	for _, key := range cfg.AgentProviderEnvKeys {
+		delete(env, key)
+	}
+	return env
+}
+
+// isolateConfiguredAgentGitPolicy removes the managed gh shim from a Copilot
+// child in executor mode while leaving the broker credential helper for task
+// Git operations intact.
+func isolateConfiguredAgentGitPolicy(env []string, cfg *config.InstanceConfig) []string {
+	if cfg == nil || !cfg.CopilotGitIsolated || len(env) == 0 {
+		return env
+	}
+	values := environmentMapFromSlice(env)
+	config.DeactivateManagedGitTools(
+		values,
+		values[githubauth.CredentialCLIShimDirEnv],
+		values[githubauth.CredentialCLIBashEnvEnv],
+	)
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	result := make([]string, 0, len(keys))
+	for _, key := range keys {
+		result = append(result, key+"="+values[key])
+	}
+	return result
+}

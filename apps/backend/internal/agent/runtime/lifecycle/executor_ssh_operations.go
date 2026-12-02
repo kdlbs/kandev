@@ -968,6 +968,7 @@ func buildSSHCreateInstanceRequest(
 			workspacePath, ".kandev", "agentctl-journals", req.DurableJournalOwnerID, "delivery.bbolt",
 		)
 	}
+	applyAgentAuthPolicyToCreateRequest(&createRequest, req)
 	return createRequest
 }
 
@@ -1338,6 +1339,11 @@ func sshRemoteAgentEnv(req *ExecutorCreateRequest) map[string]string {
 		}
 		if value := req.Env[key]; value != "" {
 			env[key] = value
+		}
+	}
+	if executorOwnsAgentAuth(req) {
+		for _, key := range req.AgentProviderEnvKeys {
+			delete(env, key)
 		}
 	}
 	if len(env) == 0 {

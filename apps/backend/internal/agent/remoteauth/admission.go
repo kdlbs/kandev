@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/profileenv"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -31,6 +32,15 @@ type AdmissionInput struct {
 	ProfileEnvVars  []models.ProfileEnvVar
 	ExecutorEnvVars []models.ProfileEnvVar
 	ExecutorConfig  map[string]string
+	// AuthMode is the effective agent authentication mode. Empty keeps the
+	// managed contract for existing callers.
+	AuthMode authmode.Mode
+	// WorkspaceID is the task's authorized workspace, used to resolve a
+	// workspace-scoped selected method secret.
+	WorkspaceID string
+	// ProviderEnvKeys are the selected agent's declared provider
+	// authentication keys, used for managed-source precedence.
+	ProviderEnvKeys []string
 	Catalog         Catalog
 	SecretStore     secrets.SecretStore
 }
@@ -46,6 +56,12 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	if err := admissionCanceled(ctx); err != nil {
 		return err
 	}
+	// The destination owns provider authentication in executor mode. This
+	// branch must precede catalog lookup so agent families without a remote
+	// auth spec, such as Copilot, can still launch.
+	if input.AuthMode == authmode.Executor {
+		return admissionCanceled(ctx)
+	}
 	spec, ok := specForAgent(input.Catalog, input.AgentID)
 	if !ok {
 		return refuse("agent family has no remote credential specification")
@@ -60,6 +76,7 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	}
 
 	definitions := admissionDefinitions(profileEnvVars, executorEnvVars)
+	definitions = runtimeenv.PreferAgentProviderLiterals(definitions, providerEnvKeySet(input.ProviderEnvKeys))
 	if err := runtimeenv.Validate(definitions); err != nil {
 		return refuse("invalid effective environment: " + err.Error())
 	}
@@ -80,7 +97,7 @@ func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) erro
 	if err := ensureCredentialReader(ctx, definitions, configuredSecrets, input.SecretStore); err != nil {
 		return err
 	}
-	if err := validateAuthenticationBindings(ctx, spec, configuredSecrets, input.SecretStore); err != nil {
+	if err := validateAuthenticationBindings(ctx, spec, configuredSecrets, input.WorkspaceID, input.SecretStore); err != nil {
 		return err
 	}
 
@@ -203,6 +220,19 @@ func admissionEnvVars(entries []models.ProfileEnvVar) []models.ProfileEnvVar {
 	return filtered
 }
 
+func providerEnvKeySet(keys []string) map[string]struct{} {
+	if len(keys) == 0 {
+		return nil
+	}
+	set := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
+		if strings.TrimSpace(key) != "" {
+			set[key] = struct{}{}
+		}
+	}
+	return set
+}
+
 func admissionDefinitions(profileEnvVars, executorEnvVars []models.ProfileEnvVar) []runtimeenv.Definition {
 	definitions := make([]runtimeenv.Definition, 0, len(profileEnvVars)+len(executorEnvVars))
 	definitions = appendProfileDefinitions(definitions, profileEnvVars, runtimeenv.OriginAgentProfile)
@@ -277,7 +307,13 @@ func validateAuthenticationBindingConflicts(
 	return nil
 }
 
-func validateAuthenticationBindings(ctx context.Context, spec *Spec, configuredSecrets map[string]string, store secrets.SecretStore) error {
+func validateAuthenticationBindings(
+	ctx context.Context,
+	spec *Spec,
+	configuredSecrets map[string]string,
+	workspaceID string,
+	store secrets.SecretStore,
+) error {
 	if len(configuredSecrets) == 0 {
 		return nil
 	}
@@ -299,13 +335,7 @@ func validateAuthenticationBindings(ctx context.Context, spec *Spec, configuredS
 		if store == nil {
 			return refuse("secret store is unavailable")
 		}
-		if err := secrets.ValidateGlobalReference(ctx, store, secretID); err != nil {
-			if isCancellation(err) {
-				return fmt.Errorf("%w: authentication binding check canceled: %w", ErrAdmissionRefused, err)
-			}
-			return refuse("configured authentication binding is not usable")
-		}
-		value, err := revealGlobalSecret(ctx, store, secretID)
+		value, err := revealSelectedBinding(ctx, store, secretID, workspaceID)
 		if err != nil {
 			if isCancellation(err) {
 				return fmt.Errorf("%w: authentication binding check canceled: %w", ErrAdmissionRefused, err)
@@ -317,6 +347,35 @@ func validateAuthenticationBindings(ctx context.Context, spec *Spec, configuredS
 		}
 	}
 	return nil
+}
+
+// revealSelectedBinding resolves one selected method secret using its stored
+// scope. A Workspace selection requires the task's authorized workspace; a
+// Global selection uses the user-visible global path. Internal IDs and
+// unreadable values stay sanitized by the store error.
+func revealSelectedBinding(
+	ctx context.Context,
+	store secrets.SecretStore,
+	secretID, workspaceID string,
+) (string, error) {
+	scoped, ok := store.(secrets.ScopedSecretStore)
+	if !ok {
+		if err := secrets.ValidateGlobalReference(ctx, store, secretID); err != nil {
+			return "", err
+		}
+		return store.Reveal(ctx, secretID)
+	}
+	if strings.TrimSpace(workspaceID) == "" {
+		return scoped.RevealGlobal(ctx, secretID)
+	}
+	secret, err := scoped.GetForWorkspace(ctx, secretID, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	if secret.Scope == secrets.ScopeWorkspace {
+		return scoped.RevealForWorkspace(ctx, secretID, workspaceID)
+	}
+	return scoped.RevealGlobal(ctx, secretID)
 }
 
 func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.Definition, store secrets.SecretStore) (map[string]string, error) {

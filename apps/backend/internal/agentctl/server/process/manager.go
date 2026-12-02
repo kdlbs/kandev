@@ -3067,8 +3067,76 @@ func (m *Manager) ConfigureRuntime(command string, agentArgs []string, agentArgs
 }
 
 func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
+		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", nil, nil)
+}
+
+// ConfigureRuntimeWithAuthPolicy applies the resolved child authentication
+// policy atomically with the configuration change.
+func (m *Manager) ConfigureRuntimeWithAuthPolicy(
+	command string,
+	agentArgs []string,
+	agentArgsPresent bool,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	continueArgsPresent, replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper launchwrapper.Spec,
+	authMode string,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
+	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
+		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
+		authMode, providerEnvKeys, providerEnvKeyPrefixes)
+}
+
+func configuredAgentArgs(command string, agentArgs []string, present bool) ([]string, error) {
+	args := agentArgs
+	if !present {
+		args = config.ParseCommand(command)
+	}
+	if err := config.ValidateCommandArgs(args); err != nil {
+		return nil, err
+	}
+	return args, nil
+}
+
+func (m *Manager) applyAgentAuthPolicy(authMode string, providerEnvKeys, providerEnvKeyPrefixes []string) {
+	if authMode == "" {
+		return
+	}
+	m.cfg.AgentAuthMode = authMode
+	m.cfg.AgentProviderEnvKeys = append([]string(nil), providerEnvKeys...)
+	if len(providerEnvKeyPrefixes) == 0 && m.cfg.AgentType == "antigravity-acp" {
+		providerEnvKeyPrefixes = []string{"GOOGLE_CLOUD_"}
+	}
+	m.cfg.AgentProviderEnvKeyPrefixes = append([]string(nil), providerEnvKeyPrefixes...)
+}
+
+func (m *Manager) configureWithAuthPolicy(
+	command string,
+	agentArgs []string,
+	agentArgsPresent bool,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	continueArgsPresent, replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper []launchwrapper.Spec,
+	authMode string,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
+	previousAuthMode := m.cfg.AgentAuthMode
+	m.applyAgentAuthPolicy(authMode, providerEnvKeys, providerEnvKeyPrefixes)
 	if m.credentialImport {
 		return errors.New("OpenCode credential import is in progress")
 	}
@@ -3081,11 +3149,8 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 	if err != nil {
 		return err
 	}
-	args := agentArgs
-	if !agentArgsPresent {
-		args = config.ParseCommand(command)
-	}
-	if err := config.ValidateCommandArgs(args); err != nil {
+	args, err := configuredAgentArgs(command, agentArgs, agentArgsPresent)
+	if err != nil {
 		return err
 	}
 	continueArgs, err = configuredContinueArgs(continueArgs, continueArgsPresent, continueCommand)
@@ -3095,10 +3160,12 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 
 	// Compose the environment before changing any other configuration so a
 	// malformed indexed Git block leaves the instance fully unchanged.
-	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(m.cfg.AgentEnv, env, replaceEnv, m.managedGitTools)
+	env = filterConfiguredAgentAuthOverlay(env, m.cfg)
+	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(configuredAgentAuthBase(m.cfg, previousAuthMode), env, replaceEnv, m.managedGitTools)
 	if err != nil {
 		return fmt.Errorf("compose configured agent environment: %w", err)
 	}
+	mergedEnv = isolateConfiguredAgentGitPolicy(mergedEnv, m.cfg)
 	// Delivery evidence is validated before any accepted state changes. An
 	// invalid explicit record fails configuration instead of replacing it.
 	acceptedDelivery, err := m.acceptProjectMCPDelivery(delivery)

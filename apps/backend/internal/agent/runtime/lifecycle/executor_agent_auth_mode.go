@@ -1,0 +1,79 @@
+package lifecycle
+
+import (
+	"github.com/kandev/kandev/internal/agent/agents"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/executors/authmode"
+)
+
+const (
+	copilotAgentID = "copilot-acp"
+	gitHubTokenKey = "GITHUB_TOKEN"
+	ghTokenKey     = "GH_TOKEN"
+)
+
+// executorAgentAuthMode returns the resolved mode for a request, falling back
+// to persisted recovery evidence carried in metadata.
+func executorAgentAuthMode(req *ExecutorCreateRequest) authmode.Mode {
+	if req == nil {
+		return ""
+	}
+	if req.AgentAuthMode != "" {
+		return req.AgentAuthMode
+	}
+	raw, _ := req.Metadata[MetadataKeyAgentAuthMode].(string)
+	if raw == "" {
+		return ""
+	}
+	mode, err := authmode.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return mode
+}
+
+// executorOwnsAgentAuth reports whether the destination owns provider
+// authentication for this request.
+func executorOwnsAgentAuth(req *ExecutorCreateRequest) bool {
+	return executorAgentAuthMode(req) == authmode.Executor
+}
+
+// agentProviderEnvKeysForChild returns the provider env keys governed by the
+// child policy. Copilot also isolates Kandev-managed Git token aliases so its
+// native gh can use the destination login.
+func agentProviderEnvKeysForChild(req *ExecutorCreateRequest) []string {
+	if req == nil {
+		return nil
+	}
+	keys := append([]string(nil), req.AgentProviderEnvKeys...)
+	if executorOwnsAgentAuth(req) && req.AgentConfig != nil && req.AgentConfig.ID() == copilotAgentID {
+		keys = append(keys, ghTokenKey, gitHubTokenKey)
+	}
+	return keys
+}
+
+func agentProviderEnvKeyPrefixesForChild(req *ExecutorCreateRequest) []string {
+	if req == nil {
+		return nil
+	}
+	return providerEnvKeyPrefixesForAgent(req.AgentConfig, executorAgentAuthMode(req))
+}
+
+func providerEnvKeyPrefixesForAgent(agentConfig agents.Agent, mode authmode.Mode) []string {
+	if mode != authmode.Executor || agentConfig == nil {
+		return nil
+	}
+	if agentConfig.ID() == "antigravity-acp" {
+		return []string{"GOOGLE_CLOUD_"}
+	}
+	return nil
+}
+
+func applyAgentAuthPolicyToCreateRequest(target *agentctl.CreateInstanceRequest, source *ExecutorCreateRequest) {
+	if target == nil || source == nil {
+		return
+	}
+	target.AgentAuthMode = string(executorAgentAuthMode(source))
+	target.AgentProviderEnvKeys = agentProviderEnvKeysForChild(source)
+	target.AgentProviderEnvKeyPrefixes = agentProviderEnvKeyPrefixesForChild(source)
+}

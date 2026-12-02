@@ -1064,60 +1064,45 @@ func cloneStringMap(values map[string]string) map[string]string {
 	return cloned
 }
 
-// resolveRemoteCredentials handles explicit profile-level remote auth secrets.
+// resolveRemoteCredentials resolves only the legacy gh_cli_env Git selection.
+// Provider method secrets are resolved by lifecycle from the authorized
+// profile with scope-aware reads and managed-credential origin.
 func (e *Executor) resolveRemoteCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
 	if req.Env == nil {
 		req.Env = make(map[string]string)
 	}
-
-	e.resolveAuthSecrets(ctx, req, metadata)
+	e.resolveGitHubCLIEnv(ctx, req, metadata)
 }
 
-// resolveAuthSecrets reads remote_auth_secrets from metadata and resolves secret values
-// into environment variables (e.g., gh_cli_env -> GITHUB_TOKEN).
-func (e *Executor) resolveAuthSecrets(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
-	authSecretsJSON, _ := metadata[profileKeyRemoteAuthSecrets].(string)
-	if authSecretsJSON == "" {
+func (e *Executor) resolveGitHubCLIEnv(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
+	raw := ""
+	if req.ExecutorProfileResolved {
+		raw = req.ExecutorProfileConfig[profileKeyRemoteAuthSecrets]
+	} else {
+		raw, _ = metadata[profileKeyRemoteAuthSecrets].(string)
+	}
+	if raw == "" {
 		return
 	}
-
 	var authSecrets map[string]string
-	if err := json.Unmarshal([]byte(authSecretsJSON), &authSecrets); err != nil {
+	if err := json.Unmarshal([]byte(raw), &authSecrets); err != nil {
 		e.logger.Debug("failed to parse remote_auth_secrets", zap.Error(err))
 		return
 	}
-
-	for methodID, secretID := range authSecrets {
-		if secretID == "" {
-			continue
-		}
-		// Map method IDs to env var names
-		envVar := methodIDToEnvVar(methodID)
-		if envVar == "" {
-			continue
-		}
-		// Skip if already set
-		if req.Env[envVar] != "" {
-			continue
-		}
-		if e.secretStore == nil {
-			continue
-		}
-
-		value, err := e.revealGlobalSecret(ctx, secretID)
-		if err != nil {
-			e.logger.Debug("failed to resolve auth secret",
-				zap.String("method_id", methodID),
-				zap.Error(err))
-			continue
-		}
-		req.Env[envVar] = value
-		// Also set GH_TOKEN for gh CLI compatibility
-		if envVar == envGitHubToken {
-			req.Env[envGHToken] = value
-		}
-		e.logger.Debug("resolved remote auth secret", zap.String("env_var", envVar))
+	secretID := strings.TrimSpace(authSecrets["gh_cli_env"])
+	if secretID == "" || req.Env[envGitHubToken] != "" {
+		return
 	}
+	if e.secretStore == nil {
+		return
+	}
+	value, err := e.revealRemoteAuthSecret(ctx, secretID, req.WorkspaceID)
+	if err != nil {
+		e.logger.Debug("failed to resolve the selected GitHub CLI secret", zap.Error(err))
+		return
+	}
+	req.Env[envGitHubToken] = value
+	req.Env[envGHToken] = value
 }
 
 // methodIDToEnvVar maps remote auth method IDs to environment variable names.

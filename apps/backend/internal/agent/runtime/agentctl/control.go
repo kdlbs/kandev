@@ -96,6 +96,17 @@ type CreateInstanceRequest struct {
 	// RuntimeConfig.StripEnv by the lifecycle executors.
 	StripEnv []string `json:"strip_env,omitempty"`
 
+	// AgentAuthMode selects managed vs destination-owned provider auth for the
+	// child environment. Empty preserves the legacy managed behavior.
+	AgentAuthMode string `json:"agent_auth_mode,omitempty"`
+	// AgentProviderEnvKeys are the selected agent's provider authentication
+	// keys. Executor mode removes inherited values for these keys before
+	// applying the request environment.
+	AgentProviderEnvKeys []string `json:"agent_provider_env_keys,omitempty"`
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right
 	// after initialize. Resolved by the backend from the launching agent

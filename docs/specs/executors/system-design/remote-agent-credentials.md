@@ -82,11 +82,11 @@ header containment reuses
 
 ## Auth mode, binding scope, and migration
 
-- **Storage:** `auth_mode` (`managed` | `executor`) lives on the executor
-  profile config (`config.auth_mode`). Provider bindings remain on agent
-  profiles and executor profiles (`remote_credentials`, `remote_auth_secrets`),
-  keeping `OriginAgentProfile` > `OriginExecutorProfile` precedence from
-  [executor-profile-env-precedence-01.md](executor-profile-env-precedence-01.md).
+- **Storage.** The executor profile API and the stored profile use
+  `config.auth_mode`. A supplied value must be exactly `managed` or
+  `executor`. The parent Kubernetes executor's `config.auth_mode` selects
+  cluster access independently. The launch resolves agent auth from the
+  authorized profile and carries it separately from cluster access.
 - **Defaults & migration:**
   - Newly created `k8s`, `local_docker`, `remote_docker`, `sprites`: default
     `managed`.
@@ -94,16 +94,36 @@ header containment reuses
     user selects a managed method.
   - Existing profiles without `auth_mode`: resolve to `managed` whenever
     `remote_credentials`, `remote_auth_secrets`, or profile-scoped agent auth
-    env vars are present; otherwise `ssh` resolves to `executor` and other
-    remote executors resolve to `managed`.
+    env vars are present. Without a selection, use the same defaults as new
+    profiles of those executor types.
+- **Implicit mode.** A missing key stays implicit. The selected agent can
+  supply profile environment credentials that are unknown when the executor
+  profile is saved. An omitted mode on update preserves the saved choice.
+- **Provider environment.** In `managed` mode, clear inherited provider keys
+  declared by the selected agent before applying its resolved credentials.
+  For conflicting provider literals from the two profiles, the agent profile
+  takes precedence. Differing secret identities and mixed secret and literal
+  bindings still fail closed. All other environment precedence follows the
+  [general resolver](executor-profile-env-precedence-01.md).
 - **Scopes (`internal/secrets/models.go`):** `global` (`ScopeGlobal`, per-user)
-  and `workspace` (`ScopeWorkspace`, workspace-shared); `org` deferred until
+  and `workspace` (`ScopeWorkspace`, workspace-scoped); `org` deferred until
   multi-tenancy ships. Admin-only secret-use handles withhold raw reveal under
-  Mode A2. Only admins may register custom proxy gateway URLs.
+  Mode A2. Existing method-to-secret-ID selections use the stored secret's
+  scope. A Workspace selection requires access to the secret in the task's
+  authorized workspace. General profile environment references keep their
+  Global scope.
+- **Proxy routes.** `proxy_upstream_url` is reserved for validation at profile
+  save and launch. Only the server route registry can supply an upstream, and
+  administrators control that registry. Return forbidden at save for a
+  non-admin override and `PROVIDER_MISCONFIGURED` at launch. An admin-supplied
+  profile URL also fails validation while a server route is required.
+  The existing OpenAI-compatible agent profile endpoint is a separate contract.
 - **Subprocess isolation in `executor` mode:** Skip `UploadCredentialFiles`,
   skip auth `SetupScript`, skip `$HOME` relocation, omit provider auth env vars,
   strip managed Git `GH_TOKEN` from `copilot-acp`'s environment, and skip local
-  Antigravity `GEMINI_API_KEY`/`GOOGLE_CLOUD_*` stripping.
+  Antigravity credential stripping. Use the existing OpenCode v2
+  destination-owned behavior and skip controller export. Keep the existing
+  state-layout compatibility checks for sessions with native state.
 
 ## Remote Credentials settings UI
 

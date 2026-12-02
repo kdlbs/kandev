@@ -131,6 +131,9 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 	}
 	return ContainerConfig{
 		AgentConfig:                    req.AgentConfig,
+		AgentAuthMode:                  executorAgentAuthMode(req),
+		AgentProviderEnvKeys:           agentProviderEnvKeysForChild(req),
+		AgentProviderEnvKeyPrefixes:    agentProviderEnvKeyPrefixesForChild(req),
 		WorkspacePath:                  "", // Empty = no workspace mount; the clone happens inside the container.
 		TaskID:                         req.TaskID,
 		TaskTitle:                      req.TaskTitle,
