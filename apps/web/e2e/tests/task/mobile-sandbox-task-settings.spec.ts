@@ -1,1 +1,2 @@
-import "./sandbox-task-settings.spec";
+import { sandboxTaskSettingsScenario } from "../../helpers/sandbox-task-settings";
+sandboxTaskSettingsScenario();
