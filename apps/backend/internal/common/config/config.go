@@ -624,6 +624,11 @@ type FeaturesConfig struct {
 	// adapter and profile catalogue are composed at startup.
 	CodexAppServer bool `mapstructure:"codex_app_server" json:"codexAppServer"`
 
+	// ReplacedSessionReclaim stops the execution of a session the user replaced
+	// as primary, once it settles. Off in every shipped profile; replaced
+	// sessions otherwise keep running.
+	ReplacedSessionReclaim bool `mapstructure:"replaced_session_reclaim" json:"replacedSessionReclaim"`
+
 	// ACPV2 opts qualified local structured sessions into ACP v2.
 	ACPV2 bool `mapstructure:"acp_v2" json:"acpV2"`
 
