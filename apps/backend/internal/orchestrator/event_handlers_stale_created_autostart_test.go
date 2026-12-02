@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -295,7 +296,10 @@ func TestStaleCreatedAutoStart_CancellationFenceSurvivesFreshLaunch(t *testing.T
 		t.Fatalf("capture workflow-entry admission: %v", err)
 	}
 	var cancelErr error
+	var liveAgent atomic.Bool
+	f.agentMgr.isAgentRunningFn = func(context.Context, string) bool { return liveAgent.Load() }
 	f.agentMgr.getExecutionIDForSessionFunc = func(context.Context, string) (string, error) {
+		liveAgent.Store(false)
 		return "", executor.ErrExecutionNotFound
 	}
 	f.agentMgr.launchAgentFunc = func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
@@ -307,6 +311,7 @@ func TestStaleCreatedAutoStart_CancellationFenceSurvivesFreshLaunch(t *testing.T
 		Repository: f.repo,
 		advance: func(advanceCtx context.Context) {
 			f.setSessionWaiting(t, advanceCtx)
+			liveAgent.Store(true)
 		},
 	}, f.svc.logger, executor.ExecutorConfig{})
 
@@ -319,15 +324,24 @@ func TestStaleCreatedAutoStart_CancellationFenceSurvivesFreshLaunch(t *testing.T
 	if cancelErr != nil {
 		t.Fatalf("CancelAgent returned %v, want an acknowledged cancellation", cancelErr)
 	}
+	if got := f.launches.Load(); got != 1 {
+		t.Fatalf("fresh launches = %d, want 1", got)
+	}
 	f.agentMgr.mu.Lock()
 	prompts := append([]string(nil), f.agentMgr.capturedPrompts...)
-	starts := len(f.agentMgr.startAgentProcessCalls)
+	admitInitialPrompt := f.agentMgr.initialPromptAdmissionCallback
 	f.agentMgr.mu.Unlock()
-	if starts != 0 || len(prompts) != 0 {
-		t.Fatalf("fresh launch started %d agents and delivered %q after cancellation, want no provider dispatch", starts, prompts)
+	if len(prompts) != 0 {
+		t.Fatalf("stale execution received prompts %q, want no dispatch", prompts)
 	}
 	if got := f.agentMgr.cancelAgentCalls.Load(); got != 1 {
 		t.Fatalf("acknowledged cancellation calls = %d, want 1", got)
+	}
+	if admitInitialPrompt == nil {
+		t.Fatal("fresh launch did not register its provider admission callback")
+	}
+	if err := admitInitialPrompt(workflowCtx, staleCreatedPrompt, nil); !errors.Is(err, ErrCeilingLaunchSuperseded) {
+		t.Fatalf("provider admission returned %v, want the acknowledged cancellation to supersede the prompt", err)
 	}
 }
 
