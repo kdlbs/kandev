@@ -362,21 +362,51 @@ func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID stri
 	if s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID) {
 		return nil
 	}
+	session, running, found, err := s.loadIdleReclaimState(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+	agentRunning, runtimeAbsent, terminal, probeErr := s.inspectIdleReclaimRuntime(ctx, sessionID, session, running)
+	if probeErr != nil {
+		s.logger.Warn("idle reclaim skipped; agent liveness probe failed",
+			zap.String("session_id", sessionID),
+			zap.Error(probeErr))
+		return nil
+	}
+	return s.releaseReclaimableIdleSession(ctx, sessionID, session, running, agentRunning, runtimeAbsent, terminal)
+}
+
+func (s *Service) loadIdleReclaimState(
+	ctx context.Context,
+	sessionID string,
+) (*models.TaskSession, *models.ExecutorRunning, bool, error) {
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		if isTaskSessionNotFound(err) {
-			return nil
+			return nil, nil, false, nil
 		}
-		return fmt.Errorf("load session for idle reclaim: %w", err)
+		return nil, nil, false, fmt.Errorf("load session for idle reclaim: %w", err)
 	}
 	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
 	if err != nil {
 		// A missing executor row means there is nothing to release; skip.
 		if errors.Is(err, models.ErrExecutorRunningNotFound) {
-			return nil
+			return nil, nil, false, nil
 		}
-		return fmt.Errorf("load executor row for idle reclaim: %w", err)
+		return nil, nil, false, fmt.Errorf("load executor row for idle reclaim: %w", err)
 	}
+	return session, running, true, nil
+}
+
+func (s *Service) inspectIdleReclaimRuntime(
+	ctx context.Context,
+	sessionID string,
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+) (bool, bool, bool, error) {
 	runtimeAbsent := false
 	terminal := session.State == models.TaskSessionStateFailed || session.State == models.TaskSessionStateCancelled
 	if terminal && running.Runtime == runtimekind.RuntimeStandalone {
@@ -393,12 +423,18 @@ func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID stri
 		probeErr = nil
 		agentRunning = false
 	}
-	if probeErr != nil {
-		s.logger.Warn("idle reclaim skipped; agent liveness probe failed",
-			zap.String("session_id", sessionID),
-			zap.Error(probeErr))
-		return nil
-	}
+	return agentRunning, runtimeAbsent, terminal, probeErr
+}
+
+func (s *Service) releaseReclaimableIdleSession(
+	ctx context.Context,
+	sessionID string,
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+	agentRunning bool,
+	runtimeAbsent bool,
+	terminal bool,
+) error {
 	hasActiveTurn := s.sessionHasActiveTurn(ctx, sessionID)
 	decision := classifyIdleReclaim(session.State, agentRunning, hasActiveTurn, running.ResumeToken != "", running.Status)
 	if decision != idleReclaimDispositionReclaimed {

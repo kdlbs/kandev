@@ -689,48 +689,27 @@ func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst
 	inst.stopMu.Lock()
 	defer inst.stopMu.Unlock()
 
-	// A concurrent successful stop may have removed the instance while this
-	// caller waited for the per-instance teardown lock.
-	m.mu.RLock()
-	current, exists := m.instances[id]
-	alreadyStopped := inst.portReleased
-	m.mu.RUnlock()
-	if !exists {
-		if !alreadyStopped {
-			return fmt.Errorf("instance %s not found", id)
-		}
+	stopping, alreadyStopped, err := m.inspectStopTarget(id, inst)
+	if err != nil {
+		return err
+	}
+	if alreadyStopped {
 		m.logger.Debug("StopInstance already completed", zap.String("instance_id", id))
 		return nil
 	}
-	if current != inst {
-		return fmt.Errorf("instance %s not found", id)
-	}
-	inst.statusMu.RLock()
-	stopping := inst.Status == "stopping"
-	inst.statusMu.RUnlock()
 	if idleOnly && !stopping {
-		admission, ok := inst.manager.(interface{ CloseAdmissionIfIdle() bool })
-		if !ok || !admission.CloseAdmissionIfIdle() {
-			return ErrInstanceBusy
+		if err := closeIdleInstanceAdmission(inst); err != nil {
+			return err
 		}
 	}
-
-	// The per-instance stop lock keeps this entry stable while the idle check
-	// runs outside the registry lock. Revalidate before publishing the state
-	// transition so unrelated instance operations never wait for process-level
-	// idleness checks.
-	m.mu.Lock()
-	current, exists = m.instances[id]
-	if !exists || current != inst {
-		alreadyStopped = inst.portReleased
-		m.mu.Unlock()
-		if !exists && alreadyStopped {
-			return nil
-		}
-		return fmt.Errorf("instance %s not found", id)
+	alreadyStopped, err = m.publishInstanceStopping(id, inst)
+	if err != nil {
+		return err
 	}
-	inst.setStatus("stopping")
-	m.mu.Unlock()
+	if alreadyStopped {
+		m.logger.Debug("StopInstance already completed", zap.String("instance_id", id))
+		return nil
+	}
 
 	m.logger.Debug("stopping instance", zap.String("instance_id", id))
 	if inst.manager != nil {
@@ -758,6 +737,61 @@ func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst
 		return stopErr
 	}
 
+	m.releaseStoppedInstance(id, inst)
+	return nil
+}
+
+func (m *Manager) inspectStopTarget(id string, inst *Instance) (bool, bool, error) {
+	// A concurrent successful stop may have removed the instance while this
+	// caller waited for the per-instance teardown lock.
+	m.mu.RLock()
+	current, exists := m.instances[id]
+	alreadyStopped := inst.portReleased
+	m.mu.RUnlock()
+	if !exists {
+		if !alreadyStopped {
+			return false, false, fmt.Errorf("instance %s not found", id)
+		}
+		return false, true, nil
+	}
+	if current != inst {
+		return false, false, fmt.Errorf("instance %s not found", id)
+	}
+	inst.statusMu.RLock()
+	stopping := inst.Status == "stopping"
+	inst.statusMu.RUnlock()
+	return stopping, false, nil
+}
+
+func closeIdleInstanceAdmission(inst *Instance) error {
+	admission, ok := inst.manager.(interface{ CloseAdmissionIfIdle() bool })
+	if !ok || !admission.CloseAdmissionIfIdle() {
+		return ErrInstanceBusy
+	}
+	return nil
+}
+
+func (m *Manager) publishInstanceStopping(id string, inst *Instance) (bool, error) {
+	// The per-instance stop lock keeps this entry stable while the idle check
+	// runs outside the registry lock. Revalidate before publishing the state
+	// transition so unrelated instance operations never wait for process-level
+	// idleness checks.
+	m.mu.Lock()
+	current, exists := m.instances[id]
+	if !exists || current != inst {
+		alreadyStopped := inst.portReleased
+		m.mu.Unlock()
+		if !exists && alreadyStopped {
+			return true, nil
+		}
+		return false, fmt.Errorf("instance %s not found", id)
+	}
+	inst.setStatus("stopping")
+	m.mu.Unlock()
+	return false, nil
+}
+
+func (m *Manager) releaseStoppedInstance(id string, inst *Instance) {
 	m.logger.Debug("StopInstance: releasing port",
 		zap.String("instance_id", id),
 		zap.Int("port", inst.Port))
@@ -772,8 +806,6 @@ func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst
 	m.logger.Info("StopInstance completed",
 		zap.String("instance_id", id),
 		zap.Int("port", inst.Port))
-
-	return nil
 }
 
 type instanceHTTPServer interface {
