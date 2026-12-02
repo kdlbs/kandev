@@ -483,9 +483,12 @@ raise SystemExit(0)
         )
         source = self.model_source() + f"""
 from pathlib import Path
-import sys, time
+import subprocess, sys, time
 model = Path('models.txt').read_text(encoding='utf-8').splitlines()[-1]
 if model == {PREFERRED!r}:
+    child_code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"
+    child = subprocess.Popen([sys.executable, '-c', child_code])
+    Path('descendant.pid').write_text(str(child.pid), encoding='utf-8')
     Path('.pr-walkthrough/draft.json').write_text('{{"title": "incomplete"}}', encoding='utf-8')
     while True:
         print('timestamp=2026-10-28T00:00:00.000Z level=INFO message="working" providerID=opencode modelID=deepseek-v4.1-flash-free', file=sys.stderr, flush=True)
@@ -502,6 +505,8 @@ if model == {PREFERRED!r}:
         self.assertEqual(result, 0)
         self.assertEqual(self.models_used(), [PREFERRED, second])
         self.assertEqual(len(self.attempt_dirs()), 2)
+        descendant_pid = int((self.worktree / "descendant.pid").read_text(encoding="utf-8"))
+        self.assert_process_stopped(descendant_pid)
         first = self.outcome(1)
         self.assertEqual(first["model"], PREFERRED)
         self.assertEqual(first["stop_reason"], "model_timeout")
@@ -600,6 +605,7 @@ if model == {PREFERRED!r}:
             discovery_timeout_seconds=0.25,
             max_incomplete_retries=1,
         )
+        env = {**self.env, "OPENCODE_API_KEY": "test-key"}
 
         def advance_during_cleanup(process, run_config):
             nonlocal elapsed
@@ -619,7 +625,7 @@ if model == {PREFERRED!r}:
             result = runner.run_agent(
                 ["fake-agent", "--model", runner.MODEL_PLACEHOLDER],
                 cwd=self.worktree,
-                env=self.env,
+                env=env,
                 config=config,
                 cancellation=cancellation,
                 discovery=discovery,
@@ -633,7 +639,19 @@ if model == {PREFERRED!r}:
         self.assertIn(second, commands[1])
         self.assertNotIn(PREFERRED, commands[1])
         self.assertEqual(self.outcome(1)["stop_reason"], "incomplete_zero_exit")
+        self.assertEqual(self.outcome(1)["rotation_reason"], "model_timeout")
         self.assertEqual(self.outcome(2)["model"], second)
+
+        summary_path = self.worktree / "step-summary.md"
+        runner.write_step_summary(
+            self.worktree,
+            {**env, "GITHUB_STEP_SUMMARY": str(summary_path)},
+            result,
+        )
+        summary = summary_path.read_text(encoding="utf-8")
+        self.assertIn("incomplete_zero_exit", summary)
+        self.assertIn("(rotated after model timeout)", summary)
+        self.assertIn("Go fallback: blocked by a free-model timeout", summary)
 
     def test_external_cancellation_fails_even_with_output_files_present(self) -> None:
         source = """from pathlib import Path

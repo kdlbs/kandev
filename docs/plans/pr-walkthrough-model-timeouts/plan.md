@@ -102,7 +102,8 @@ An Actions rerun uses the original event SHA and ref.
 - `python3 .github/scripts/pr-walkthrough-runner_test.py`: 52 tests pass,
   including free-model timeout rotation, the per-model deadline inside the
   shared deadline, pre-launch rotation when cleanup crosses the model deadline,
-  Go eligibility after a timeout, timeout cleanup, and summary reporting.
+  timeout-rotation summary reporting and descendant cleanup, Go eligibility
+  after a timeout, timeout cleanup, and summary reporting.
 - `python3 .github/scripts/pr-walkthrough-workflow-contract_test.py`: 31 tests
   pass with the 23-minute step and 37-minute job budgets.
 - `python3 .github/scripts/lint-action-pinning_test.py`: 9 tests pass.

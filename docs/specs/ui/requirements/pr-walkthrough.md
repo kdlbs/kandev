@@ -38,7 +38,7 @@ Reviewers can inspect a diff in GitHub, but a large pull request still takes tim
 - **AC-UI-PR-WALKTHROUGH-001.16:** Each generation discovers the current free models from the `opencode` provider and tries eligible models when an earlier model is unavailable, rate-limited, or its usage limit is reached.
 - **AC-UI-PR-WALKTHROUGH-001.17:** If no eligible free model exists or every eligible free model fails with a recoverable provider error, generation shall try OpenCode Go Muse Spark 1.3 Contributor, subject to the shared deadline and available credentials.
 - **AC-UI-PR-WALKTHROUGH-001.18:** Generation shall report the model and outcome of each attempt without exposing credentials. The selected models may retain submitted PR context or use it for training.
-- **AC-UI-PR-WALKTHROUGH-001.19:** When a free model times out, generation shall stop that attempt. When the attempt stops and time remains, generation shall try the next eligible free model.
+- **AC-UI-PR-WALKTHROUGH-001.19:** When a free model times out, generation shall stop that attempt. When cleanup succeeds and time remains, generation shall try the next eligible free model.
 
 ## Migrated source detail
 

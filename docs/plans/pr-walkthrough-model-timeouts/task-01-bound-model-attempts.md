@@ -120,9 +120,15 @@ Review remediation: the model deadline is now checked before every launch, not
 only while a process is running. If cleanup after an incomplete zero exit
 crosses the model deadline, the runner does not relaunch the same model. It
 uses the timeout path to rotate to the next free candidate and leaves the run's
-single incomplete retry available. A deterministic clock test moves time past
-the model deadline during cleanup and asserts that the next launch uses the
-alternate model.
+single incomplete retry available. The existing outcome keeps its actual exit
+reason and records the timeout rotation separately so the workflow summary
+explains the rotation and the blocked Go fallback. A deterministic clock test
+moves time past the model deadline during cleanup and asserts that the next
+launch uses the alternate model. The timeout-rotation test also records a
+SIGTERM-ignoring descendant and asserts its process group is stopped.
+
+The requirement now qualifies timeout rotation with successful cleanup, matching
+the runner and system design.
 
 Verification: the new `test_free_model_timeout_tries_next_model` failed before
 the runner change because the second model never started, then passed after the

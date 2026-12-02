@@ -288,6 +288,25 @@ def write_outcome(
     write_json_atomic(attempt_dir / "outcome.json", outcome)
 
 
+def mark_model_timeout_rotation(attempt_dir: Path) -> None:
+    """Keep the attempt's exit reason and record why the next model started."""
+    path = attempt_dir / "outcome.json"
+    try:
+        outcome = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    if not isinstance(outcome, dict):
+        return
+    outcome["rotation_reason"] = "model_timeout"
+    try:
+        write_json_atomic(path, outcome)
+    except OSError as exc:
+        print(
+            f"could not record walkthrough model timeout rotation: {exc}",
+            file=sys.stderr,
+        )
+
+
 def write_discovery_record(
     cwd: Path,
     discovery: ModelDiscovery,
@@ -841,6 +860,7 @@ def run_agent(
             deadline,
             time.monotonic() + config.model_deadline_seconds,
         )
+        candidate_attempt_dir: Path | None = None
         while True:
             if cancel_event.is_set():
                 print("walkthrough generation cancelled before an attempt", file=sys.stderr)
@@ -850,6 +870,8 @@ def run_agent(
                 return 1
             if time.monotonic() >= model_deadline:
                 pending_retry = False
+                if candidate_attempt_dir is not None:
+                    mark_model_timeout_rotation(candidate_attempt_dir)
                 if not rotate_after_model_timeout(candidate):
                     return 1
                 free_timeout_seen = True
@@ -860,6 +882,7 @@ def run_agent(
 
             attempt_number += 1
             attempt_dir = cwd / WORK_DIR / f"attempt-{attempt_number}"
+            candidate_attempt_dir = attempt_dir
             if attempt_dir.exists():
                 shutil.rmtree(attempt_dir)
             attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -1082,10 +1105,26 @@ def write_step_summary(cwd: Path, env: dict[str, str], result: int) -> None:
             verification_text = "not run"
         attempt_elapsed = outcome.get("elapsed_seconds")
         duration = attempt_elapsed if isinstance(attempt_elapsed, (int, float)) else 0
+        rotation_note = ""
+        if outcome.get("rotation_reason") == "model_timeout":
+            rotation_note = " (rotated after model timeout)"
         lines.append(
             f"Attempt {index}: {model_text}, {stop_reason}, {duration:.2f}s, exit {exit_text}, "
-            f"verification {verification_text}"
+            f"verification {verification_text}{rotation_note}"
         )
+    free_model_timeout = any(
+        outcome.get("rotation_reason") == "model_timeout"
+        or (
+            outcome.get("stop_reason") == "model_timeout"
+            and outcome.get("model_source") == "free"
+        )
+        for outcome in outcomes
+    )
+    go_attempted = any(outcome.get("model_source") == "go" for outcome in outcomes)
+    if result != 0 and free_model_timeout and not go_attempted and isinstance(discovery, dict):
+        go_fallback = discovery.get("go_fallback")
+        if isinstance(go_fallback, dict) and go_fallback.get("credential_available") is True:
+            lines.append("Go fallback: blocked by a free-model timeout")
     if result == 0 and outcomes:
         selected = outcomes[-1].get("model")
         if isinstance(selected, str) and selected:
