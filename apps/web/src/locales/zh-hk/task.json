@@ -3469,6 +3469,7 @@
   "workspaceMoveStorageUnavailable": "此標籤頁無法儲存移動記錄，因此此處已停用移動。請允許網站數據或為此網站釋放存儲空間，然後重新載入頁面。",
   "repositorySelectionInsecureHTTP": "此外掛程式儲存庫需要 HTTPS。如要允許，請在設定 > 外掛程式中為此外掛程式啟用不安全 HTTP。",
   "commentRunAwaitingActivity": "正在等待代理活動",
+  "commentRunDetailsUnavailable": "無法載入執行詳情。",
   "commentRunDisconnected": "實時更新已斷開",
   "commentRunLastActivity": "最近活動 {{age}}",
   "commentRunNoEvents": "Kandev 尚未記錄此次執行的活動。",

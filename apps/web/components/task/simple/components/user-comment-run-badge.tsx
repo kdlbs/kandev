@@ -53,7 +53,7 @@ export function UserCommentRunBadge({ status, errorMessage }: UserCommentRunBadg
         data-testid="user-comment-run-badge"
         data-status={status}
       >
-        {t("task:commentRunAwaitingActivity")}
+        {t("task:commentRunClaimed")}
       </span>
     );
   }

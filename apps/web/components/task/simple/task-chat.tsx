@@ -115,7 +115,10 @@ function shouldShowCommentRunBadge(
   hasLaterAgentReply?: boolean,
 ): comment is TaskComment & { runStatus: NonNullable<TaskComment["runStatus"]> } {
   return Boolean(
-    !isAgent && comment.runStatus && comment.runStatus !== "finished" && !hasLaterAgentReply,
+    !isAgent &&
+    comment.runStatus &&
+    comment.runStatus !== "finished" &&
+    (comment.runStatus === "claimed" || !hasLaterAgentReply),
   );
 }
 
@@ -242,7 +245,6 @@ function CommentEntry({
             {observeRun && comment.runId && comment.runAgentId ? (
               <CommentRunActivityRow
                 key={comment.runId}
-                taskId={taskId}
                 agentId={comment.runAgentId}
                 runId={comment.runId}
               />
@@ -666,7 +668,8 @@ function ChatEntries({
       entry.kind === "comment" &&
       entry.data.authorType === "user" &&
       entry.data.runStatus === "claimed" &&
-      !entry.hasLaterAgentReply,
+      entry.data.runId &&
+      entry.data.runAgentId,
   );
   return (
     <>

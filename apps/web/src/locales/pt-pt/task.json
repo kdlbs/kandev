@@ -3469,6 +3469,7 @@
   "workspaceMoveStorageUnavailable": "Este separador não consegue guardar um registo de movimentação, por isso as movimentações estão desativadas aqui. Permita os dados do site ou liberte armazenamento para este site e, em seguida, recarregue a página.",
   "repositorySelectionInsecureHTTP": "Este repositório de plugin exige HTTPS. Ative o HTTP inseguro para o plugin em Definições > Plugins para o permitir.",
   "commentRunAwaitingActivity": "A aguardar atividade do agente",
+  "commentRunDetailsUnavailable": "Não foi possível carregar os detalhes da execução.",
   "commentRunDisconnected": "Atualizações em direto desligadas",
   "commentRunLastActivity": "Última atividade {{age}}",
   "commentRunNoEvents": "O Kandev ainda não registou atividade para esta execução.",

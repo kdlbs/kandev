@@ -17,7 +17,8 @@ queued, awaiting observable activity, running, or failed.
 
 - **AC-OFFICE-CHAT-ACTIVITY-001.1:** The row uses the run linked to the message.
   A scheduler claim alone shall not indicate that the agent is running.
-  Activity from another message, run, task, or session shall not update the row.
+  Only activity from the linked run shall update the row, including when that
+  run works on another task.
 - **AC-OFFICE-CHAT-ACTIVITY-001.2:** Observed activity shows its time. Details
   start closed and show a small set of recent, human-readable milestones. Quiet
   time shall not be presented as a failure. Loss of live updates is distinguishable
@@ -27,6 +28,6 @@ queued, awaiting observable activity, running, or failed.
   uses localized labels, and fits the phone chat width. It shall not display raw
   command arguments, provider payloads, or private reasoning.
 
-Automatic recovery, retries, and scheduling are separate from this change.
+Automatic recovery, execution retries, and scheduling are separate from this change.
 
 [System design](../system-design/chat-run-activity.md)

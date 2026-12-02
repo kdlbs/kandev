@@ -96,7 +96,7 @@ Removing a task association does not delete the workspace label.
 
 Comments are durable task discussion and can wake the relevant agent. In Work they target the primary agent; in Review or Approval the default workflow targets participants who have not yet decided. State what you want the recipient to do, such as “Address the two accessibility findings and request another review.”
 
-In **Simple** view, your latest unanswered comment shows the state of its linked run. **Waiting for agent activity** means Office has claimed the run and is waiting for recorded activity. Once activity is recorded, the row shows when it last occurred. Expand it to see recent run events or open **View run**. Use **Advanced** mode to inspect tool output and requests for input.
+In **Simple** view, your latest comment with an active run shows the state of that run. **Waiting for agent activity** means Office has claimed the run and is waiting for recorded activity. Once activity is recorded, the row shows when it last occurred. Expand it to see recent run events or open **View run**. Use **Advanced** mode to inspect tool output and requests for input.
 
 To give feedback on an exact passage in an agent comment, select the passage, enter a remark, and choose **Add**. The quote and remark stay in the composer until you send the task comment. On a phone, use **Add** in the selection drawer. Mentions in your remark can route the comment to agents. Mentions copied from the source passage stay quoted and do not start another agent run.
 

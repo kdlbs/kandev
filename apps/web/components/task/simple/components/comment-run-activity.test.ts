@@ -32,4 +32,14 @@ describe("Office comment activity evidence", () => {
     expect(result.milestones.map((row) => row.seq)).toEqual([6, 4, 3]);
     expect(JSON.stringify(result)).not.toContain("untrusted diagnostic text");
   });
+
+  it("omits malformed timestamps, including dates normalized by Date.parse", () => {
+    const result = summarizeCommentRunActivity([
+      event(1, "init"),
+      { ...event(2, "runtime.action"), created_at: "0" },
+      { ...event(3, "step"), created_at: "2026-02-30T12:00:00Z" },
+    ]);
+    expect(result.lastActivityAt).toBeUndefined();
+    expect(result.milestones.map((row) => row.seq)).toEqual([1]);
+  });
 });

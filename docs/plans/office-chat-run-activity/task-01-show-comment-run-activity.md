@@ -21,12 +21,12 @@ system_design:
   running event, connection loss, and failure produce distinct outcomes and
   that an unrelated session or previous run cannot advance the row.
 - Add a closed-by-default disclosure. Verify a recent activity timestamp,
-  quiet state, reply dismissal, and desktop keyboard and phone touch behavior.
+  quiet state, run completion, and desktop keyboard and phone touch behavior.
 - Keep scheduling, automatic recovery, and the advanced transcript out of scope.
 
 ## ASCII UI preview
 
-UI-01: [Office Chat under the latest unanswered owner comment](plan.md#ascii-ui-preview)
+UI-01: [Office Chat under the latest owner comment with an active run](plan.md#ascii-ui-preview)
 
 ```text
   Running   Last activity 8s ago   [v]
@@ -47,21 +47,25 @@ From `apps/web`, run the targeted component and browser tests:
 ```sh
 pnpm exec vitest run components/task/simple/components/user-comment-run-badge.test.tsx components/task/simple/components/comment-run-activity.test.ts
 pnpm exec playwright test tests/office/comment-run-status.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=chromium
+pnpm exec playwright test tests/office/mobile-comment-run-status.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=mobile-chrome
 ```
 
 If the run-owner projection changes, also run these from `apps/backend`:
 
 ```sh
-go test ./internal/office/dashboard ./internal/runs/repository/sqlite
+go test -trimpath -tags fts5 ./internal/office/dashboard ./internal/runs/repository/sqlite
 ```
 
 Run `make test-e2e` with the repository's supported E2E environment before the PR.
 
 ## Local validation
 
-The targeted Go and Vitest suites, TypeScript check, and locale parity passed.
-The run owner projection passed against SQLite and PostgreSQL 18.
-All five cases in the Office comment-run Playwright spec passed using the
-Windows E2E build. The new case verifies the waiting label, keyboard disclosure,
-live activity update, and link to the exact run. The full `make test-e2e`
-matrix is pending.
+The targeted Go suites passed, including the run owner projection against
+SQLite and PostgreSQL 18. Nine focused Vitest tests, TypeScript, scoped Oxlint,
+locale parity, and the documentation coverage check passed.
+
+All six desktop cases and the phone touch case passed on the Windows E2E build.
+The desktop cases cover a handoff, an intermediate reply, and live events
+during a detail request failure, followed by retry and completion. Two cases
+passed on a rerun after the test backend exceeded its startup timeout.
+The full `make test-e2e` matrix is pending.

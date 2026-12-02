@@ -22,37 +22,35 @@ function ActivityTime({ at }: { at: string }) {
   );
 }
 
-export function CommentRunActivityRow({
-  taskId,
-  agentId,
-  runId,
-}: {
-  taskId: string;
-  agentId: string;
-  runId: string;
-}) {
+export function CommentRunActivityRow({ agentId, runId }: { agentId: string; runId: string }) {
   const { t, i18n } = useTranslation();
-  const { detail, events, disconnected } = useCommentRun(taskId, agentId, runId);
+  const { detail, detailFailed, events, status, retryDetails, disconnected } = useCommentRun(
+    agentId,
+    runId,
+  );
   const { milestones, lastActivityAt } = useMemo(
     () => summarizeCommentRunActivity(events),
     [events],
   );
-  const status = detail?.status ?? "claimed";
   if (status !== "claimed") {
     return <UserCommentRunBadge status={status} errorMessage={detail?.error_message} />;
   }
   let label = t("task:commentRunAwaitingActivity");
   if (disconnected) label = t("task:commentRunDisconnected");
   else if (lastActivityAt) label = t("task:workflowStepProgressRunning");
+  else if (detailFailed) label = t("task:commentRunClaimed");
 
   return (
     <Collapsible>
+      <span className="sr-only" role="status">
+        {label}
+      </span>
       <CollapsibleTrigger
         data-testid="user-comment-run-badge"
         data-status={status}
         className="group flex min-h-7 max-w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-0 rounded px-1 text-left text-xs text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11 pointer-coarse:min-h-11"
       >
-        <span className="flex items-center gap-1.5 font-medium text-foreground" role="status">
+        <span className="flex items-center gap-1.5 font-medium text-foreground">
           <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
           {label}
         </span>
@@ -63,7 +61,7 @@ export function CommentRunActivityRow({
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-1 ml-1 border-l border-border pl-3 text-xs text-muted-foreground">
-        {milestones.length === 0 && <p>{t("task:commentRunNoEvents")}</p>}
+        {milestones.length === 0 && !detailFailed && <p>{t("task:commentRunNoEvents")}</p>}
         {milestones.length > 0 && (
           <ul className="space-y-1">
             {milestones.map(({ seq, at, label: eventLabel }) => (
@@ -75,6 +73,19 @@ export function CommentRunActivityRow({
               </li>
             ))}
           </ul>
+        )}
+        {detailFailed && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-2">
+            <p>{t("task:commentRunDetailsUnavailable")}</p>
+            <button
+              type="button"
+              onClick={retryDetails}
+              disabled={disconnected}
+              className="min-h-7 cursor-pointer text-foreground underline-offset-2 hover:underline disabled:opacity-50 max-md:min-h-11 pointer-coarse:min-h-11"
+            >
+              {t("task:retry")}
+            </button>
+          </div>
         )}
         {detail && (
           <Link

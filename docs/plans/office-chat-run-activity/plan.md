@@ -18,7 +18,7 @@ comment's own run projection.
 
 ## ASCII UI preview
 
-UI-01: Office Chat under the latest unanswered owner comment
+UI-01: Office Chat under the latest owner comment with an active run
 
 ```text
 You

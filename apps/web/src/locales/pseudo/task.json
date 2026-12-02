@@ -3469,6 +3469,7 @@
   "workspaceMoveStorageUnavailable": "Ţĥĩś ţàƀ ćàńńōţ śàvē à ḿōvē ŕēćōŕď, śō ḿōvēś àŕē ţũŕńēď ōƒƒ ĥēŕē. Àĺĺōŵ śĩţē ďàţà ōŕ ƒŕēē ũƥ śţōŕàĝē ƒōŕ ţĥĩś śĩţē, ţĥēń ŕēĺōàď ţĥē ƥàĝē.",
   "repositorySelectionInsecureHTTP": "Ţĥĩś ƥĺũĝĩń ŕēƥōśĩţōŕŷ ŕēqũĩŕēś ĤŢŢƤŚ. Ēńàƀĺē ĩńśēćũŕē ĤŢŢƤ ƒōŕ ţĥē ƥĺũĝĩń ĩń Śēţţĩńĝś > Ƥĺũĝĩńś ţō àĺĺōŵ ĩţ.",
   "commentRunAwaitingActivity": "Ŵàĩţĩńĝ ƒōŕ àĝēńţ àćţĩvĩţŷ",
+  "commentRunDetailsUnavailable": "Ćōūļđ ńōţ ļōàđ ŕūń đēţàĩļš.",
   "commentRunDisconnected": "Ĺĩvē ũƥďàţēś ďĩśćōńńēćţēď",
   "commentRunLastActivity": "Ĺàśţ àćţĩvĩţŷ {{age}}",
   "commentRunNoEvents": "Ķàńďēv ĥàś ńōţ ŕēćōŕďēď àćţĩvĩţŷ ƒōŕ ţĥĩś ŕũń ŷēţ.",

@@ -7,33 +7,45 @@ const EMPTY_EVENTS: RunEvent[] = [];
 
 // The caller keys this observer by run ID and mounts it only for the newest
 // unresolved claim. Reconnects recover activity that arrived while offline.
-export function useCommentRun(taskId: string, agentId: string, runId: string) {
+export function useCommentRun(agentId: string, runId: string) {
   const connection = useAppStore((state) => state.connection.status);
   const [detail, setDetail] = useState<RunDetail>();
+  const [detailFailed, setDetailFailed] = useState(false);
+  const [detailAttempt, setDetailAttempt] = useState(0);
 
   useEffect(() => {
     if (connection !== "connected") return;
     const controller = new AbortController();
     void getRunDetail(agentId, runId, { init: { signal: controller.signal } })
       .then((run) => {
-        if (!controller.signal.aborted && run.id === runId && run.task_id === taskId) {
-          setDetail(run);
+        if (controller.signal.aborted) return;
+        if (run.id !== runId) {
+          setDetailFailed(true);
+          return;
         }
+        setDetail(run);
+        setDetailFailed(false);
       })
       .catch(() => {
-        // The comment's lifecycle is still available when detail cannot be read.
+        if (!controller.signal.aborted) setDetailFailed(true);
       });
     return () => controller.abort();
-  }, [agentId, connection, runId, taskId]);
+  }, [agentId, connection, runId, detailAttempt]);
 
-  const { events } = useRunLiveSync(
+  const { events, status } = useRunLiveSync(
     runId,
     detail?.events ?? EMPTY_EVENTS,
     detail?.status ?? "claimed",
   );
   return {
     detail,
-    events: detail ? events : EMPTY_EVENTS,
+    detailFailed,
+    events,
+    status,
+    retryDetails: () => {
+      setDetailFailed(false);
+      setDetailAttempt((attempt) => attempt + 1);
+    },
     disconnected:
       connection === "disconnected" || connection === "error" || connection === "reconnecting",
   };

@@ -3469,6 +3469,7 @@
   "workspaceMoveStorageUnavailable": "This tab cannot save a move record, so moves are turned off here. Allow site data or free up storage for this site, then reload the page.",
   "repositorySelectionInsecureHTTP": "This plugin repository requires HTTPS. Enable insecure HTTP for the plugin in Settings > Plugins to allow it.",
   "commentRunAwaitingActivity": "Waiting for agent activity",
+  "commentRunDetailsUnavailable": "Could not load run details.",
   "commentRunDisconnected": "Live updates disconnected",
   "commentRunLastActivity": "Last activity {{age}}",
   "commentRunNoEvents": "Kandev has not recorded activity for this run yet.",

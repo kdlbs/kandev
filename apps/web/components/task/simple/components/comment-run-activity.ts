@@ -1,4 +1,5 @@
 import type { RunEvent } from "@/lib/api/domains/office-runs-api";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 const MILESTONE_LABELS = new Map([
   ["init", "task:commentRunClaimed"],
@@ -15,7 +16,7 @@ export function summarizeCommentRunActivity(events: RunEvent[]) {
   let lastActivityAt: string | undefined;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
-    if (Number.isNaN(Date.parse(event.created_at))) continue;
+    if (parseStrictRfc3339Timestamp(event.created_at) === null) continue;
     const label = MILESTONE_LABELS.get(event.event_type as MilestoneType);
     if (label && milestones.length < 3) {
       milestones.push({ seq: event.seq, at: event.created_at, label });

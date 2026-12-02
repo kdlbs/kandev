@@ -30,7 +30,7 @@ describe("UserCommentRunBadge", () => {
     const { container } = render(<UserCommentRunBadge status="claimed" />);
     const badge = screen.getByTestId(BADGE_TESTID);
     expect(badge.getAttribute(DATA_STATUS)).toBe("claimed");
-    expect(badge.textContent).toContain("Waiting for agent activity");
+    expect(badge.textContent).toContain("Run claimed");
     expect(container.querySelector(".animate-spin")).toBeNull();
   });
 

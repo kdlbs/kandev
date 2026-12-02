@@ -15,9 +15,11 @@ Use the existing batched comment lookup to include the linked run's owning
 agent ID if the existing detail lookup needs it. The current task assignee
 can change and is not the historical run owner.
 
-Resolve activity for the newest unresolved claimed comment displayed in simple
+Resolve activity for the latest comment with a linked claimed run in simple
 chat. Reuse the authorized run detail and `run.subscribe` paths for that run ID.
-Use run-scoped events. The same session can serve several runs, so session
+Office can claim work on a different task from the source comment. The
+subscription stays available if the detail request fails, and the disclosure
+offers a retry for the details. The same session can serve several runs, so session
 state and transcript activity alone cannot identify the comment's invocation.
 Clean up the subscription when that row settles, changes, or unmounts. Reuse
 the current reconnect and deduplication machinery where it already covers the
@@ -34,7 +36,7 @@ permissions remain in the session view. A quiet run keeps the last observed
 timestamp.
 For unconfirmed or disconnected updates, describe the last observation as
 historical. Terminal state from the run takes precedence over stale session
-data. When the comment gets its reply, hide the active indicator.
+data. The active indicator follows the run through intermediate replies.
 
 Use the existing comment-row position and disclosure primitive. Render at most
 three recent milestones using an allowlist of event types and localized labels.
