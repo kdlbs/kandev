@@ -15,6 +15,15 @@ import (
 
 const durableStateTestToken = "control-token"
 
+func durableStateTestRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
 func durableStateServer(t *testing.T, root, owner string) *ControlServer {
 	t.Helper()
 	return NewControlServer(&config.Config{
@@ -56,7 +65,7 @@ func durableStateInventory(t *testing.T, server *ControlServer) durableStateCand
 }
 
 func TestDurableStateReconcileRemovesOnlyFencedOrphans(t *testing.T) {
-	root := t.TempDir()
+	root := durableStateTestRoot(t)
 	keep := "00112233445566778899aabbccddeeff"
 	orphan := "ffeeddccbbaa99887766554433221100"
 	for _, name := range []string{keep, orphan, "unrelated", "not-a-hash"} {
@@ -108,7 +117,7 @@ func TestDurableStateReconcileRemovesOnlyFencedOrphans(t *testing.T) {
 }
 
 func TestDurableStateReconcileRequiresAuthOwnerAndCompleteSets(t *testing.T) {
-	root := t.TempDir()
+	root := durableStateTestRoot(t)
 	hash := "00112233445566778899aabbccddeeff"
 	if err := os.MkdirAll(filepath.Join(root, hash), 0o700); err != nil {
 		t.Fatal(err)
@@ -181,7 +190,7 @@ func TestDurableStateReconcileRequiresAuthOwnerAndCompleteSets(t *testing.T) {
 }
 
 func TestDurableStateReconcileRejectsSymlinkedChildren(t *testing.T) {
-	root := t.TempDir()
+	root := durableStateTestRoot(t)
 	orphan := "ffeeddccbbaa99887766554433221100"
 	target := t.TempDir()
 	if err := os.Symlink(target, filepath.Join(root, orphan)); err != nil {

@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"fmt"
 	"path"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -21,20 +22,11 @@ func (r *DockerExecutor) RemoveSessionDurableState(
 	if err != nil {
 		return err
 	}
-	if !client.LocalDaemon() {
-		return ErrDurableStateRemovalUnsupported
-	}
-	volume := getMetadataString(removal.RuntimeMetadata, MetadataKeyDockerStateVolume)
-	if volume == "" {
-		volume = dockerStateVolumeNameFor(removal.TaskEnvironmentID, removal.TaskID)
-	}
 	if containerID := getMetadataString(removal.RuntimeMetadata, MetadataKeyContainerID); containerID != "" {
 		return client.RemovePathInContainer(ctx, containerID,
 			path.Join(agentStateSessionsRoot, sessionStateHash(removal.SessionID)))
 	}
-	if !client.LocalDaemon() {
-		return ErrDurableStateRemovalUnsupported
-	}
-	return client.RemoveVolumeSubdir(ctx, volume, sessionStateHash(removal.SessionID),
-		dockerStateVolumeLabelsFor(removal.TaskEnvironmentID))
+	// Without a reachable container the volume mountpoint may not be a
+	// backend-host path. Leave removal to the next inventory-fenced sweep.
+	return fmt.Errorf("%w: no reachable container for session %s", ErrDurableStateRemovalUnsupported, removal.SessionID)
 }

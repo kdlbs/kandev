@@ -37,6 +37,17 @@ func TestAgentStateQualification(t *testing.T) {
 			if spec == nil {
 				t.Fatalf("%s has no durable state declaration", test.name)
 			}
+			credentialPresent := false
+			for _, key := range spec.CredentialEnvVars {
+				if strings.TrimSpace(os.Getenv(key)) != "" {
+					credentialPresent = true
+					break
+				}
+			}
+			if !credentialPresent {
+				t.Fatalf("%s: none of %v is set; the qualification matrix requires a disposable credential",
+					test.name, spec.CredentialEnvVars)
+			}
 			if _, err := exec.LookPath(test.command); err != nil {
 				t.Fatalf("%s: %s is not installed: %v", test.name, test.command, err)
 			}
