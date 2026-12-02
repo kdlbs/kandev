@@ -399,7 +399,40 @@ func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) e
 
 // ReclaimIdleInstance requires the peer to refuse when instance work is active.
 func (c *ControlClient) ReclaimIdleInstance(ctx context.Context, instanceID string) error {
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, "", "")
+	if err != nil || !exists {
+		return err
+	}
 	return c.stopInstance(ctx, instanceID, true)
+}
+
+// ReclaimIdleInstanceForOwner binds idle reclaim to the expected task session.
+// Missing or mismatched ownership data fails closed.
+func (c *ControlClient) ReclaimIdleInstanceForOwner(ctx context.Context, instanceID, sessionID, taskID string) error {
+	if instanceID == "" || sessionID == "" || taskID == "" {
+		return errors.New("idle instance reclaim requires an instance, session, and task identity")
+	}
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, sessionID, taskID)
+	if err != nil || !exists {
+		return err
+	}
+	return c.stopInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) confirmIdleReclaimOwner(ctx context.Context, instanceID, sessionID, taskID string) (bool, error) {
+	info, err := c.GetInstance(ctx, instanceID)
+	if errors.Is(err, ErrInstanceNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("confirm instance before idle reclaim: %w", err)
+	}
+	if info == nil || info.ID != instanceID ||
+		(sessionID != "" && info.SessionID != sessionID) ||
+		(taskID != "" && info.TaskID != taskID) {
+		return false, fmt.Errorf("instance %q does not match the expected idle reclaim owner", instanceID)
+	}
+	return true, nil
 }
 
 func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idleOnly bool) error {
@@ -419,12 +452,21 @@ func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idl
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+	if resp.StatusCode == http.StatusNotFound && idleOnly {
+		_ = resp.Body.Close()
+		if _, checkErr := c.GetInstance(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
+			return nil
+		} else if checkErr != nil {
+			return fmt.Errorf("confirm instance after unsupported idle reclaim: %w", checkErr)
+		}
+		return fmt.Errorf("agentctl control endpoint does not support idle instance reclaim")
+	}
 
 	// A retry may observe 404 after agentctl completed the first delete but its
 	// response was lost. The desired postcondition is already satisfied.
 	if resp.StatusCode != http.StatusOK &&
 		resp.StatusCode != http.StatusNoContent &&
-		(resp.StatusCode != http.StatusNotFound || idleOnly) {
+		resp.StatusCode != http.StatusNotFound {
 		var errResp struct {
 			Error string `json:"error"`
 		}
@@ -455,7 +497,13 @@ func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*In
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		if decodeErr := json.NewDecoder(resp.Body).Decode(&errResp); decodeErr == nil && errResp.Error == "instance not found" {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		return nil, fmt.Errorf("failed to get instance %q: unsupported or unrecognized 404 response", instanceID)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to get instance: status %d", resp.StatusCode)

@@ -485,7 +485,12 @@ func (r *StandaloneExecutor) StopInstance(ctx context.Context, instance *Executo
 		return errors.Join(agentctl.ErrRuntimeStopUnconfirmed, agentctl.ErrRuntimeLeaseRetired)
 	}
 	if instance.StopReason == stopReasonTerminalRuntimeReclaim {
-		return control.ReclaimIdleInstance(controlCtx, instance.StandaloneInstanceID)
+		return control.ReclaimIdleInstanceForOwner(
+			controlCtx,
+			instance.StandaloneInstanceID,
+			instance.SessionID,
+			instance.TaskID,
+		)
 	}
 	if err := control.DeleteInstance(controlCtx, instance.StandaloneInstanceID); err != nil {
 		return fmt.Errorf("failed to stop standalone instance: %w", err)

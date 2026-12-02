@@ -589,10 +589,10 @@ func buildWorkspaceIdleCandidate(
 }
 
 func (s *Service) sessionHasKnownIdleWork(ctx context.Context, sessionID string) bool {
-	return s == nil || s.sessionHasActiveTurn(ctx, sessionID) || s.sessionHasKnownIdleWorkBeyondTurn(ctx, sessionID)
+	return s == nil || s.sessionHasActiveTurn(ctx, sessionID) || s.sessionHasKnownIdleWorkBeyondTurn(ctx, sessionID, false)
 }
 
-func (s *Service) sessionHasKnownIdleWorkBeyondTurn(ctx context.Context, sessionID string) bool {
+func (s *Service) sessionHasKnownIdleWorkBeyondTurn(ctx context.Context, sessionID string, runtimeAbsent bool) bool {
 	if s == nil || s.agentManager == nil || sessionID == "" ||
 		(s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID)) || s.hasKnownBackgroundWork(sessionID) {
 		return true
@@ -601,9 +601,11 @@ func (s *Service) sessionHasKnownIdleWorkBeyondTurn(ctx context.Context, session
 	if err != nil || len(clarifications) > 0 {
 		return true
 	}
-	permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
-	if err != nil || len(permissions) > 0 {
-		return true
+	if !runtimeAbsent {
+		permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
+		if err != nil || len(permissions) > 0 {
+			return true
+		}
 	}
 	hasPending, err := s.messageQueue.HasPendingForSession(ctx, sessionID)
 	return err != nil || hasPending

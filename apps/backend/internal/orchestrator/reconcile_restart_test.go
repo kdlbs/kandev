@@ -9,6 +9,7 @@ import (
 	"time"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
@@ -676,6 +677,55 @@ func TestReconcileSessionsOnStartup_TerminalDeadRowWithTokenRepaired(t *testing.
 	}
 	if row.Status != models.ExecutorRunningStatusStopped || row.LocalPID != 0 {
 		t.Errorf("dead terminal row must be repaired to stopped with cleared local_pid; got status=%q local_pid=%d", row.Status, row.LocalPID)
+	}
+}
+
+func TestReconcileSessionsOnStartup_TerminalAbsentRuntimeClosesOrphanTurn(t *testing.T) {
+	repo := setupTestRepo(t)
+	ctx := context.Background()
+	seedTaskAndSession(t, repo, "task-absent-terminal", "session-absent-terminal", models.TaskSessionStateFailed)
+	now := time.Now().UTC()
+	row := &models.ExecutorRunning{
+		ID: "session-absent-terminal", SessionID: "session-absent-terminal", TaskID: "task-absent-terminal",
+		Runtime: agentruntime.RuntimeStandalone, Status: models.ExecutorRunningStatusRunning,
+		AgentExecutionID: "execution-absent-terminal", ResumeToken: "resume-absent-terminal",
+		Resumable: true, LocalPID: 8282, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.UpsertExecutorRunning(ctx, row); err != nil {
+		t.Fatalf("upsert terminal executor row: %v", err)
+	}
+	if err := repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-absent-terminal", TaskSessionID: row.SessionID, TaskID: row.TaskID,
+		StartedAt: now, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("create orphan turn: %v", err)
+	}
+
+	manager := &mockAgentManager{
+		rowLivenessFn: func(*models.ExecutorRunning) models.ProcessLiveness {
+			return models.ProcessLivenessDead
+		},
+		listPermissionsFunc: func(context.Context, string) ([]streams.PendingAgentPermission, error) {
+			return nil, fmt.Errorf("permission lookup: %w", runtimeapi.ErrNoExecutionForSession)
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.turnService = &repoTurnService{repo: repo}
+	svc.messageQueue = newSQLiteQueueForTaskRepo(t, repo)
+	svc.reconcileSessionsOnStartup(ctx)
+
+	got, err := repo.GetExecutorRunningBySessionID(ctx, row.SessionID)
+	if err != nil {
+		t.Fatalf("load repaired terminal row: %v", err)
+	}
+	if got.Status != models.ExecutorRunningStatusStopped || got.LocalPID != 0 {
+		t.Errorf("row = status %q pid %d, want stopped with no local pid", got.Status, got.LocalPID)
+	}
+	if got.ResumeToken != row.ResumeToken {
+		t.Errorf("resume token = %q, want it preserved", got.ResumeToken)
+	}
+	if open := openTurnCount(t, repo, row.SessionID); open != 0 {
+		t.Errorf("open turns = %d, want orphan turn closed", open)
 	}
 }
 

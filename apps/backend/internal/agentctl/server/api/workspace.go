@@ -285,7 +285,13 @@ func (s *Server) handleFileUpdate(c *gin.Context) {
 	}
 
 	// Apply the diff
-	newHash, resolution, err := s.procMgr.GetWorkspaceTracker().ApplyFileDiff(c.Request.Context(), scopedPath, req.Path, req.Diff, req.OriginalHash, req.DesiredContent)
+	ownedCtx, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileUpdateResponse{Path: req.Path, Error: err.Error()})
+		return
+	}
+	defer release()
+	newHash, resolution, err := s.procMgr.GetWorkspaceTracker().ApplyFileDiff(ownedCtx, scopedPath, req.Path, req.Diff, req.OriginalHash, req.DesiredContent)
 	if err != nil {
 		c.JSON(400, streams.FileUpdateResponse{
 			Path:    req.Path,
@@ -377,7 +383,13 @@ func (s *Server) handleFileCreate(c *gin.Context) {
 
 	s.logger.Info("handleFileCreate: creating file", zap.String("path", req.Path), zap.String("repo", req.Repo))
 
-	err := s.procMgr.GetWorkspaceTracker().CreateFile(scopedPath)
+	_, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileCreateResponse{Path: req.Path, Error: err.Error()})
+		return
+	}
+	defer release()
+	err = s.procMgr.GetWorkspaceTracker().CreateFile(scopedPath)
 	if err != nil {
 		c.JSON(400, streams.FileCreateResponse{
 			Path:    req.Path,
@@ -411,7 +423,13 @@ func (s *Server) handleFileDelete(c *gin.Context) {
 		return
 	}
 
-	err := s.procMgr.GetWorkspaceTracker().DeleteFile(scopedPath)
+	_, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileDeleteResponse{Path: path, Error: err.Error()})
+		return
+	}
+	defer release()
+	err = s.procMgr.GetWorkspaceTracker().DeleteFile(scopedPath)
 	if err != nil {
 		c.JSON(400, streams.FileDeleteResponse{
 			Path:    path,
@@ -458,7 +476,17 @@ func (s *Server) handleFileRename(c *gin.Context) {
 		return
 	}
 
-	err := s.procMgr.GetWorkspaceTracker().RenameFile(scopedOld, scopedNew)
+	_, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, streams.FileRenameResponse{
+			OldPath: req.OldPath,
+			NewPath: req.NewPath,
+			Error:   err.Error(),
+		})
+		return
+	}
+	defer release()
+	err = s.procMgr.GetWorkspaceTracker().RenameFile(scopedOld, scopedNew)
 	if err != nil {
 		c.JSON(400, streams.FileRenameResponse{
 			OldPath: req.OldPath,

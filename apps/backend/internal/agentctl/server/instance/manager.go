@@ -691,11 +691,11 @@ func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst
 
 	// A concurrent successful stop may have removed the instance while this
 	// caller waited for the per-instance teardown lock.
-	m.mu.Lock()
+	m.mu.RLock()
 	current, exists := m.instances[id]
+	alreadyStopped := inst.portReleased
+	m.mu.RUnlock()
 	if !exists {
-		alreadyStopped := inst.portReleased
-		m.mu.Unlock()
 		if !alreadyStopped {
 			return fmt.Errorf("instance %s not found", id)
 		}
@@ -703,7 +703,6 @@ func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst
 		return nil
 	}
 	if current != inst {
-		m.mu.Unlock()
 		return fmt.Errorf("instance %s not found", id)
 	}
 	inst.statusMu.RLock()
@@ -712,9 +711,23 @@ func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst
 	if idleOnly && !stopping {
 		admission, ok := inst.manager.(interface{ CloseAdmissionIfIdle() bool })
 		if !ok || !admission.CloseAdmissionIfIdle() {
-			m.mu.Unlock()
 			return ErrInstanceBusy
 		}
+	}
+
+	// The per-instance stop lock keeps this entry stable while the idle check
+	// runs outside the registry lock. Revalidate before publishing the state
+	// transition so unrelated instance operations never wait for process-level
+	// idleness checks.
+	m.mu.Lock()
+	current, exists = m.instances[id]
+	if !exists || current != inst {
+		alreadyStopped = inst.portReleased
+		m.mu.Unlock()
+		if !exists && alreadyStopped {
+			return nil
+		}
+		return fmt.Errorf("instance %s not found", id)
 	}
 	inst.setStatus("stopping")
 	m.mu.Unlock()

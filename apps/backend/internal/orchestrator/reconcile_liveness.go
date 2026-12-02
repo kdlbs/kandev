@@ -49,6 +49,10 @@ type agentRunningProber interface {
 	ProbeAgentRunningForSession(ctx context.Context, sessionID string) (bool, error)
 }
 
+type terminalRuntimeUnavailableConfirmer interface {
+	ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool
+}
+
 type startupCleanupDisposition string
 
 const (
@@ -350,7 +354,10 @@ func (s *Service) reclaimIdleSession(ctx context.Context, sessionID string) erro
 }
 
 func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID string) error {
-	releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
+	releaseLifecycleLock, acquired := s.tryAcquireSessionLifecycleLock(sessionID)
+	if !acquired {
+		return nil
+	}
 	defer releaseLifecycleLock()
 	if s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID) {
 		return nil
@@ -370,7 +377,18 @@ func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID stri
 		}
 		return fmt.Errorf("load executor row for idle reclaim: %w", err)
 	}
-	agentRunning, probeErr := s.probeAgentRunning(ctx, sessionID)
+	runtimeAbsent := false
+	terminal := session.State == models.TaskSessionStateFailed || session.State == models.TaskSessionStateCancelled
+	if terminal && running.Runtime == runtimekind.RuntimeStandalone {
+		if confirmer, ok := s.agentManager.(terminalRuntimeUnavailableConfirmer); ok && confirmer != nil {
+			runtimeAbsent = confirmer.ConfirmTerminalRuntimeUnavailable(ctx, running)
+		}
+	}
+	agentRunning := false
+	var probeErr error
+	if !runtimeAbsent {
+		agentRunning, probeErr = s.probeAgentRunning(ctx, sessionID)
+	}
 	if errors.Is(probeErr, runtimeapi.ErrRuntimeLeaseRetired) && s.rowLiveness(running) == models.ProcessLivenessDead {
 		probeErr = nil
 		agentRunning = false
@@ -386,14 +404,14 @@ func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID stri
 	if decision != idleReclaimDispositionReclaimed {
 		return nil
 	}
-	if session.State == models.TaskSessionStateFailed || session.State == models.TaskSessionStateCancelled {
-		return s.releaseSettledTerminalRuntime(ctx, running)
+	if terminal {
+		return s.releaseSettledTerminalRuntime(ctx, running, runtimeAbsent)
 	}
 	return s.releaseIdleRuntime(ctx, running)
 }
 
-func (s *Service) releaseSettledTerminalRuntime(ctx context.Context, running *models.ExecutorRunning) error {
-	if s.sessionHasActiveTurn(ctx, running.SessionID) || !s.terminalReclaimHasNoOtherWork(ctx, running) {
+func (s *Service) releaseSettledTerminalRuntime(ctx context.Context, running *models.ExecutorRunning, runtimeAbsent bool) error {
+	if s.sessionHasActiveTurn(ctx, running.SessionID) || !s.terminalReclaimHasNoOtherWork(ctx, running, runtimeAbsent) {
 		return nil
 	}
 	if running.Runtime == runtimekind.RuntimeStandalone {
@@ -469,7 +487,7 @@ func (s *Service) releaseTerminalStandalone(ctx context.Context, running *models
 	return nil
 }
 
-func (s *Service) terminalReclaimHasNoOtherWork(ctx context.Context, running *models.ExecutorRunning) bool {
+func (s *Service) terminalReclaimHasNoOtherWork(ctx context.Context, running *models.ExecutorRunning, runtimeAbsent bool) bool {
 	if running.AgentExecutionID == "" || running.UpdatedAt.IsZero() || s.messageQueue == nil {
 		return false
 	}
@@ -478,7 +496,7 @@ func (s *Service) terminalReclaimHasNoOtherWork(ctx context.Context, running *mo
 	}
 	sessionID := running.SessionID
 	block, err := s.GetOpenSessionRecoveryBlock(ctx, sessionID)
-	if err != nil || block != nil || s.sessionHasKnownIdleWorkBeyondTurn(ctx, sessionID) || s.sessionHasCancellableWorkBeyondTurn(ctx, sessionID) {
+	if err != nil || block != nil || s.sessionHasKnownIdleWorkBeyondTurn(ctx, sessionID, runtimeAbsent) || s.sessionHasCancellableWorkBeyondTurn(ctx, sessionID) {
 		return false
 	}
 	pending, err := s.messageQueue.HasPendingDispatchForSession(ctx, sessionID)
@@ -490,7 +508,10 @@ func (s *Service) reconcileAbsentTerminalRuntime(ctx context.Context, running *m
 		return
 	}
 	err := s.messageQueue.WithSessionAdmission(ctx, running.SessionID, func(admittedCtx context.Context) error {
-		release := s.acquireSessionLifecycleLock(running.SessionID)
+		release, acquired := s.tryAcquireSessionLifecycleLock(running.SessionID)
+		if !acquired {
+			return nil
+		}
 		defer release()
 		current, err := s.repo.GetExecutorRunningBySessionID(admittedCtx, running.SessionID)
 		if err != nil {
@@ -499,7 +520,7 @@ func (s *Service) reconcileAbsentTerminalRuntime(ctx context.Context, running *m
 		if current == nil || current.AgentExecutionID != running.AgentExecutionID || !current.UpdatedAt.Equal(running.UpdatedAt) {
 			return nil
 		}
-		if !s.terminalReclaimHasNoOtherWork(admittedCtx, current) || s.turnService == nil {
+		if !s.terminalReclaimHasNoOtherWork(admittedCtx, current, true) || s.turnService == nil {
 			return nil
 		}
 		// The runtime is proved absent and no dispatch or recovery owns the

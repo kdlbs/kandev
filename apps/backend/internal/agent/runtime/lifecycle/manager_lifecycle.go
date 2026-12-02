@@ -13,6 +13,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/startup"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -1109,6 +1110,74 @@ func (m *Manager) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, 
 	return ok && confirmed, nil
 }
 
+// ConfirmTerminalRuntimeUnavailable uses the authenticated control plane to
+// confirm that this exact standalone owner is stopping, stopped, or absent.
+// Callers use it only for terminal sessions when the per-instance data plane
+// is no longer available.
+func (m *Manager) ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool {
+	if ctx.Err() != nil || expected == nil || expected.SessionID == "" || expected.TaskID == "" || expected.AgentExecutionID == "" ||
+		expected.UpdatedAt.IsZero() || expected.Runtime != agentruntime.RuntimeStandalone {
+		return false
+	}
+	reader, ok := m.runningWriter.(executorRunningReader)
+	if !ok {
+		return false
+	}
+	current, err := reader.GetExecutorRunningBySessionID(ctx, expected.SessionID)
+	if err != nil || current == nil || current.AgentExecutionID != expected.AgentExecutionID ||
+		!current.UpdatedAt.Equal(expected.UpdatedAt) || current.Runtime != agentruntime.RuntimeStandalone {
+		return false
+	}
+	execution, exists := m.executionStore.GetBySessionID(expected.SessionID)
+	if !exists || !m.canReclaimLiveExecution(execution, expected.AgentExecutionID) ||
+		execution.TaskID != expected.TaskID || execution.SessionID != expected.SessionID ||
+		(m.recoveryGuard != nil && m.recoveryGuard.CheckLaunchAllowed(expected.SessionID) != nil) {
+		return false
+	}
+	unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+	return err == nil && unavailable && ctx.Err() == nil
+}
+
+func (m *Manager) confirmStandaloneInstanceUnavailable(ctx context.Context, execution *AgentExecution) (bool, error) {
+	if ctx.Err() != nil || execution == nil || execution.SessionID == "" || execution.TaskID == "" ||
+		execution.runtimeEpoch == 0 || execution.standaloneInstanceID == "" {
+		return false, nil
+	}
+	m.runtimeAvailabilityMu.Lock()
+	owner := m.runtimeOwner
+	m.runtimeAvailabilityMu.Unlock()
+	if owner == nil {
+		return false, nil
+	}
+	lease, err := owner.Acquire(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer lease.Close()
+	if lease.Epoch() != execution.runtimeEpoch {
+		return false, nil
+	}
+	control := lease.NewControlClient(m.logger)
+	if control == nil {
+		return false, nil
+	}
+	info, err := control.GetInstance(lease.Context(), execution.standaloneInstanceID)
+	confirmed := errors.Is(err, agentctl.ErrInstanceNotFound)
+	if err == nil {
+		if info == nil || info.ID != execution.standaloneInstanceID ||
+			info.SessionID != execution.SessionID || info.TaskID != execution.TaskID {
+			return false, nil
+		}
+		confirmed = info.Status == "stopping" || info.Status == "stopped"
+	} else if !confirmed {
+		return false, err
+	}
+	if lease.CheckCurrent() != nil {
+		return false, nil
+	}
+	return confirmed, nil
+}
+
 func (m *Manager) cleanupLiveExecutionLocked(ctx context.Context, reader executorRunningReader, writer executorRunningCASWriter, sessionID, executionID string, updatedAt time.Time) (bool, error) {
 	execution, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists || !m.canReclaimLiveExecution(execution, executionID) {
@@ -1150,14 +1219,19 @@ func (m *Manager) liveExecutionHasWorkspaceProcesses(ctx context.Context, execut
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return true
+		unavailable, err := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+		return err != nil || !unavailable
 	}
 	processes, err := client.ListProcesses(ctx, "")
 	if err != nil {
+		unavailable, controlErr := m.confirmStandaloneInstanceUnavailable(ctx, execution)
+		if controlErr == nil && unavailable {
+			return false
+		}
 		m.logger.Debug("cannot read workspace processes; keeping live terminal runtime",
 			zap.String("session_id", execution.SessionID),
 			zap.String("execution_id", execution.ID),
-			zap.Error(err))
+			zap.Error(errors.Join(err, controlErr)))
 		return true
 	}
 	for i := range processes {
