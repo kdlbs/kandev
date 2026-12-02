@@ -8,6 +8,7 @@ import (
 	"time"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -54,8 +55,8 @@ func setSandboxMode(ctx context.Context, runtime *kubernetesRuntimeClient, metad
 		return nil
 	}
 	// The environment lock orders this check with final Stop.
-	if mode == sandboxModeRunning && isPassiveTerminalAttach(ctx) {
-		return ErrSandboxTerminalPaused
+	if mode == sandboxModeRunning && agentruntime.IsPassiveSandboxAccess(ctx) {
+		return ErrSandboxPaused
 	}
 	patch, err := sandboxModePatch(sandbox, mode)
 	if err != nil {

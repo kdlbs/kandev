@@ -7,6 +7,7 @@ import (
 	"time"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -112,8 +113,8 @@ func TestKubernetesFinalStopSuspendsSandboxAndCanBeRetried(t *testing.T) {
 	passive.WorkspaceReuseRequired = false
 	attachCtx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	_, err := f.runtime.CreateInstance(PassiveTerminalAttachment(attachCtx), passive)
-	require.ErrorIs(t, err, ErrSandboxTerminalPaused)
+	_, err := f.runtime.CreateInstance(agentruntime.WithPassiveSandboxAccess(attachCtx), passive)
+	require.ErrorIs(t, err, ErrSandboxPaused)
 	require.Equal(t, "Suspended", mode())
 	require.NoError(t, f.runtime.StopInstance(t.Context(), second, true))
 	retired := *first

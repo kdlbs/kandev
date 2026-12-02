@@ -271,19 +271,26 @@ async function checkSessionTools(api: ApiClient, taskID: string, sessionID: stri
   expect(editor.status).toBe("stopped");
 }
 
-async function expectSandboxTaskState(page: Page, taskID: string, state: "Paused" | "Running") {
-  await page.goto(`/t/${taskID}`);
+async function expectSandboxTaskState(
+  page: Page,
+  taskID: string,
+  sessionID: string,
+  state: "Paused" | "Running",
+) {
+  await page.goto(`/t/${taskID}?sessionId=${sessionID}`);
   const session = new SessionPage(page);
   await session.waitForLoad(30_000);
   await page.getByTestId("executor-settings-button").hover();
-  const badge = page.getByTestId("kubernetes-environment-summary").locator('[data-slot="badge"]');
-  await expect(badge).toHaveText(state);
+  const summary = page.getByTestId("kubernetes-environment-summary");
+  await expect(summary.locator('[data-slot="badge"]')).toHaveText(state);
+  await page.mouse.move(0, 0);
+  await expect(summary).toBeHidden();
   return session;
 }
 
 async function checkResumedEditor(page: Page, session: SessionPage) {
-  await session.addPanelButton().click();
-  await page.getByRole("menuitem", { name: "VS Code" }).click();
+  await session.addPanelButton().click({ timeout: 10_000 });
+  await page.getByRole("menuitem", { name: "VS Code" }).click({ timeout: 10_000 });
   await expect(session.vscodeIframe()).toBeVisible({ timeout: 120_000 });
   await expect(session.vscodeIframe().contentFrame().locator(".monaco-workbench")).toBeVisible({
     timeout: 120_000,
@@ -496,7 +503,9 @@ test("Sandbox profiles restore the workspace after suspension and release owned 
     );
     expect(reset.ok).toBe(true);
     if (index === 0) {
-      await expectSandboxTaskState(testPage, task.id, "Paused");
+      await expect.poll(row, { timeout: 90000 }).toMatchObject({ sandbox_state: "paused" });
+      await expectSandboxTaskState(testPage, task.id, sessionID, "Paused");
+      expect(await row()).toMatchObject({ sandbox_state: "paused" });
       await openTerminalExplicitly(apiClient, task.id);
       await expect.poll(row, { timeout: 90000 }).toMatchObject({ sandbox_state: "running" });
       expect(getPod().metadata.uid).not.toBe(first.metadata.uid);
@@ -535,7 +544,7 @@ test("Sandbox profiles restore the workspace after suspension and release owned 
     ).toBe("retained");
     await checkSessionTools(apiClient, task.id, sessionID);
     if (index === 0) {
-      const session = await expectSandboxTaskState(testPage, task.id, "Running");
+      const session = await expectSandboxTaskState(testPage, task.id, sessionID, "Running");
       await checkResumedEditor(testPage, session);
       await testPage.goto("/");
     }
