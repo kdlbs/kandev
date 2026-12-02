@@ -291,7 +291,7 @@ func registeredSettingsContract(t *testing.T, transport string) {
 		require.Nil(t, before.DefaultConfigAgentProfileID)
 		require.False(t, before.ACPIdleSuspensionEnabled)
 		require.Equal(t, 19, before.ACPIdleTimeoutMinutes)
-		for _, payload := range []string{`{`, `{"name":42}`, `{"acp_idle_suspension_enabled":"false"}`, `{"acp_idle_timeout_minutes":0}`, `{"acp_idle_timeout_minutes":-7}`, `{"clarification_unanswered_retention_days":0}`, `{"clarification_unanswered_retention_days":91}`} {
+		for _, payload := range []string{`{`, `{"name":42}`, `{"acp_idle_suspension_enabled":"false"}`, `{"acp_idle_timeout_minutes":0}`, `{"acp_idle_timeout_minutes":-7}`} {
 			result := f.update(t.Context(), transport, payload)
 			require.NoError(t, result.err)
 			if transport == "HTTP" {
@@ -356,21 +356,6 @@ func registeredSettingsContract(t *testing.T, transport string) {
 		require.NoError(t, err)
 		require.Equal(t, want, stored.UnitID)
 		requireSettingsObservation(t, f, result.row)
-	})
-	t.Run("unanswered_retention_survives_partial_update", func(t *testing.T) {
-		pair := registeredSettingsPair(t)
-		f := pair[0]
-		saved := f.update(t.Context(), transport, `{"clarification_unanswered_retention_days":21}`)
-		requireSettingsSuccess(t, transport, saved)
-		require.Equal(t, 21, saved.row.ClarificationUnansweredRetentionDays)
-		requireSettingsObservation(t, f, saved.row)
-		partial := f.update(t.Context(), transport, `{"name":"Partial update"}`)
-		requireSettingsSuccess(t, transport, partial)
-		require.Equal(t, 21, partial.row.ClarificationUnansweredRetentionDays)
-		stored, err := pair[1].repo.GetWorkspace(t.Context(), "registered-settings")
-		require.NoError(t, err)
-		require.Equal(t, 21, stored.ClarificationUnansweredRetentionDays)
-		requireSettingsObservation(t, f, partial.row)
 	})
 }
 

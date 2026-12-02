@@ -203,8 +203,7 @@ type Handlers struct {
 	// never read them.
 	inboxTasks   inboxTaskService
 	inboxBundles inboxBundleStore
-	// unanswered backs the Needs-you Inbox's unanswered section. Nil when
-	// inboxBundles does not implement it; the section then reads as disabled.
+	// unanswered backs the Needs-you Inbox's unanswered section.
 	unanswered unansweredInboxStore
 	// now always returns a UTC instant. The sidecar's snooze_until is
 	// persisted and compared as SQLite TEXT (mattn/go-sqlite3 formats a

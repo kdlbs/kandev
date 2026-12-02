@@ -16,7 +16,7 @@ func newLateReceiptFixture(t *testing.T) (*Repository, time.Time) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
 	if err := repo.CreateWorkspace(ctx, &models.Workspace{
-		ID: "receipt-ws", Name: "receipt-ws", ClarificationUnansweredInboxEnabled: true,
+		ID: "receipt-ws", Name: "receipt-ws",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -32,15 +32,17 @@ func newLateReceiptFixture(t *testing.T) (*Repository, time.Time) {
 
 func TestLateAnswerReceiptRequiresQuestionBindingAndTimelyAdmission(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		id   string
-		at   time.Duration
-		want bool
+		name          string
+		id            string
+		at            time.Duration
+		outsideWindow bool
+		want          bool
 	}{
-		{"older message", "late:pending-1:" + lateReceiptUUID, -time.Minute, false},
-		{"valid answer", "late:pending-1:" + lateReceiptUUID, time.Minute, true},
-		{"unbound legacy ID", lateReceiptUUID, time.Minute, false},
-		{"different question", "late:pending-2:" + lateReceiptUUID, time.Minute, false},
+		{name: "older message", id: "late:pending-1:" + lateReceiptUUID, at: -time.Minute},
+		{name: "valid answer", id: "late:pending-1:" + lateReceiptUUID, at: time.Minute, want: true},
+		{name: "unbound legacy ID", id: lateReceiptUUID, at: time.Minute},
+		{name: "different question", id: "late:pending-2:" + lateReceiptUUID, at: time.Minute},
+		{name: "outside visibility window", id: "late:pending-1:" + lateReceiptUUID, at: time.Minute, outsideWindow: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, base := newLateReceiptFixture(t)
@@ -56,7 +58,16 @@ func TestLateAnswerReceiptRequiresQuestionBindingAndTimelyAdmission(t *testing.T
 				Reason: models.ClarificationClosedAnsweredLate, At: base.Add(3 * time.Minute),
 				SessionID: "receipt-session", SourceSessionID: "receipt-session", MessageID: tc.id,
 			}
+			if tc.outsideWindow {
+				request.At = base.AddDate(0, 0, 15)
+			}
 			rows, err := repo.CloseUnansweredClarificationBundle(context.Background(), "pending-1", request)
+			if tc.outsideWindow {
+				if err != nil || len(rows) != 0 {
+					t.Fatalf("late answer outside visibility window: rows=%d err=%v", len(rows), err)
+				}
+				return
+			}
 			if tc.want {
 				if err != nil || len(rows) != 1 {
 					t.Fatalf("valid late answer: rows=%d err=%v", len(rows), err)

@@ -135,11 +135,11 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:      "KANDEV_FEATURES_NEEDS_YOU_INBOX",
 			Kind:        KindFeature,
 			Label:       "Inbox",
-			Description: "Enables a workspace-scoped sidebar destination listing exactly the answerable clarification bundles for the active workspace, independent of Office mode.",
+			Description: "Enables the workspace Inbox for clarification questions and failed tasks, independent of Office mode.",
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskLow,
-			RiskDescription: "The Inbox is a new read surface plus a per-user dismiss/snooze sidecar; it never mutates " +
-				"the underlying clarification record. Still evolving and should be reviewed before relying on it.",
+			RiskDescription: "Closing or merging an unanswered question updates the question's inbox metadata. " +
+				"Unanswered questions remain in turn history.",
 			RestartRequired: true,
 			Mutable:         true,
 		},

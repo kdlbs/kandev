@@ -44,20 +44,12 @@ func actionTasks() *fakeUnansweredActionTasks {
 // shared inbox bundle double.
 type fakeUnansweredInboxStore struct {
 	fakeInboxBundleStore
-	workspace   *taskmodels.Workspace
 	unanswered  *taskmodels.ClarificationBundlePage
 	listOpts    []taskmodels.ListUnansweredClarificationsOptions
 	closeCalls  []taskmodels.CloseUnansweredClarification
 	closedIDs   []string
 	closeResult []*taskmodels.Message
 	closeErr    error
-}
-
-func (f *fakeUnansweredInboxStore) GetWorkspace(_ context.Context, id string) (*taskmodels.Workspace, error) {
-	if f.workspace == nil || f.workspace.ID != id {
-		return nil, errors.New("workspace not found")
-	}
-	return f.workspace, nil
 }
 
 func (f *fakeUnansweredInboxStore) ListUnansweredClarificationBundles(
@@ -146,26 +138,8 @@ func runUnansweredWrite(pendingID, action, body string, handler gin.HandlerFunc)
 	return rec
 }
 
-func TestHttpListInboxUnansweredSettingOffReturnsDisabled(t *testing.T) {
-	store := &fakeUnansweredInboxStore{workspace: &taskmodels.Workspace{ID: "w1", ClarificationUnansweredRetentionDays: 14}}
-	h := newUnansweredTestHandler(t, alwaysAllowAuthorizer{}, &fakeInboxTasks{}, store, nil)
-	rec := runInboxGet(h, "/api/v1/clarification-inbox/unanswered?workspace_id=w1", h.httpListInboxUnanswered)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
-	}
-	var resp inboxUnansweredListResponse
-	decodeInboxBody(t, rec, &resp)
-	if resp.Enabled || resp.Count != 0 || len(resp.Bundles) != 0 || resp.RetentionDays != 14 {
-		t.Fatalf("response = %+v, want disabled and empty", resp)
-	}
-	if len(store.listOpts) != 0 {
-		t.Fatalf("setting off listed unanswered bundles %d times", len(store.listOpts))
-	}
-}
-
 func TestHttpListInboxUnansweredListsWorkspaceBundlesWithSendToTask(t *testing.T) {
 	store := &fakeUnansweredInboxStore{
-		workspace: &taskmodels.Workspace{ID: "w1", ClarificationUnansweredInboxEnabled: true, ClarificationUnansweredRetentionDays: 30},
 		unanswered: &taskmodels.ClarificationBundlePage{Bundles: []taskmodels.ClarificationBundleSummary{{
 			PendingID: "p1", TaskID: "t1", SessionID: "s-old", CreatedAt: testInboxNow.Add(-time.Hour),
 		}}},
@@ -184,7 +158,7 @@ func TestHttpListInboxUnansweredListsWorkspaceBundlesWithSendToTask(t *testing.T
 	}
 	var resp inboxUnansweredListResponse
 	decodeInboxBody(t, rec, &resp)
-	if !resp.Enabled || resp.Count != 1 || resp.RetentionDays != 30 {
+	if resp.Count != 1 || len(resp.Bundles) != 1 {
 		t.Fatalf("response = %+v", resp)
 	}
 	row := resp.Bundles[0]
@@ -201,7 +175,6 @@ func TestHttpListInboxUnansweredListsWorkspaceBundlesWithSendToTask(t *testing.T
 
 func TestHttpListInboxUnansweredLiveOriginalOffersNoSendToTask(t *testing.T) {
 	store := &fakeUnansweredInboxStore{
-		workspace: &taskmodels.Workspace{ID: "w1", ClarificationUnansweredInboxEnabled: true},
 		unanswered: &taskmodels.ClarificationBundlePage{Bundles: []taskmodels.ClarificationBundleSummary{{
 			PendingID: "p1", TaskID: "t1", SessionID: "s-old", CreatedAt: testInboxNow.Add(-time.Hour),
 		}}},
@@ -220,7 +193,7 @@ func TestHttpListInboxUnansweredLiveOriginalOffersNoSendToTask(t *testing.T) {
 }
 
 func TestHttpListInboxUnansweredWorkspaceAuthorization(t *testing.T) {
-	store := &fakeUnansweredInboxStore{workspace: &taskmodels.Workspace{ID: "w1", ClarificationUnansweredInboxEnabled: true}}
+	store := &fakeUnansweredInboxStore{}
 	tasks := &fakeInboxTasks{authzErr: repoerrors.ErrWorkspaceNotFound}
 	h := newUnansweredTestHandler(t, alwaysAllowAuthorizer{}, tasks, store, nil)
 	rec := runInboxGet(h, "/api/v1/clarification-inbox/unanswered?workspace_id=w1", h.httpListInboxUnanswered)
@@ -347,13 +320,11 @@ func TestHttpLateAnswerInboxUnansweredSendToTaskTargets(t *testing.T) {
 	}
 }
 
-func TestUnansweredSectionDisabledWithoutStoreSupport(t *testing.T) {
+func TestUnansweredSectionRequiresStoreSupport(t *testing.T) {
 	h := newUnansweredTestHandler(t, alwaysAllowAuthorizer{}, &fakeInboxTasks{}, &fakeInboxBundleStore{}, nil)
 	rec := runInboxGet(h, "/api/v1/clarification-inbox/unanswered?workspace_id=w1", h.httpListInboxUnanswered)
-	var resp inboxUnansweredListResponse
-	decodeInboxBody(t, rec, &resp)
-	if rec.Code != http.StatusOK || resp.Enabled {
-		t.Fatalf("status %d response %+v, want disabled", rec.Code, resp)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d response %s, want 503", rec.Code, rec.Body.String())
 	}
 	if write := runUnansweredWrite("p1", "close", "", h.httpCloseInboxUnanswered); write.Code != http.StatusConflict {
 		t.Fatalf("close status = %d, want 409", write.Code)

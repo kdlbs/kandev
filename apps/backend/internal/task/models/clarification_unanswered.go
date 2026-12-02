@@ -11,13 +11,6 @@ import (
 // late-answer message was admitted for the requested task and session.
 var ErrUnansweredAdmissionUnknown = errors.New("late answer admission could not be confirmed")
 
-// Workspace defaults and bounds for the unanswered-clarification inbox.
-const (
-	DefaultClarificationUnansweredRetentionDays = 14
-	MinClarificationUnansweredRetentionDays     = 1
-	MaxClarificationUnansweredRetentionDays     = 90
-)
-
 // Clarification message metadata keys that close or hide an unanswered
 // (superseded, still-pending) clarification bundle. They never change the
 // bundle's status, so the active-clarification rules that read status and
@@ -41,15 +34,12 @@ const (
 	// ClarificationClosedByUser records a user closing the question without
 	// sending an answer.
 	ClarificationClosedByUser ClarificationClosedReason = "closed_by_user"
-	// ClarificationClosedExpiredUnanswered records retention expiry.
-	ClarificationClosedExpiredUnanswered ClarificationClosedReason = "expired_unanswered"
 )
 
 // ListUnansweredClarificationsOptions filters and paginates
-// ListUnansweredClarificationBundles. Only workspaces whose
-// clarification_unanswered_inbox_enabled setting is on can contribute rows.
+// ListUnansweredClarificationBundles.
 type ListUnansweredClarificationsOptions struct {
-	// AnyWorkspace admits every enabled workspace. When false, WorkspaceIDs
+	// AnyWorkspace admits every workspace. When false, WorkspaceIDs
 	// is the closed set of candidate workspaces; an empty set lists nothing.
 	AnyWorkspace bool
 	WorkspaceIDs []string
@@ -65,7 +55,7 @@ type ListUnansweredClarificationsOptions struct {
 	Limit int
 	// Sidecar optionally applies one operator's dismiss/snooze rows.
 	Sidecar *ClarificationSidecarFilter
-	// Now is the instant retention is evaluated against. Zero means the
+	// Now is the instant the visibility window is evaluated against. Zero means the
 	// repository clock.
 	Now time.Time
 }
@@ -74,7 +64,8 @@ type ListUnansweredClarificationsOptions struct {
 // unanswered bundle.
 type CloseUnansweredClarification struct {
 	Reason ClarificationClosedReason
-	At     time.Time
+	// At is the close time and determines the visibility cutoff. Zero uses the repository clock.
+	At time.Time
 	// MessageID and SessionID identify the accepted late-answer message.
 	// Both are required for ClarificationClosedAnsweredLate and ignored
 	// otherwise.
@@ -110,19 +101,4 @@ func SameClarificationQuestion(a, b ClarificationQuestionIdentity) bool {
 	}
 	na, nb := NormalizeClarificationQuestionText(a.Prompt), NormalizeClarificationQuestionText(b.Prompt)
 	return na != "" && na == nb
-}
-
-// ClampClarificationUnansweredRetentionDays maps a stored value onto the
-// supported range so a legacy or hand-edited row cannot disable retention.
-func ClampClarificationUnansweredRetentionDays(days int) int {
-	switch {
-	case days <= 0:
-		return DefaultClarificationUnansweredRetentionDays
-	case days < MinClarificationUnansweredRetentionDays:
-		return MinClarificationUnansweredRetentionDays
-	case days > MaxClarificationUnansweredRetentionDays:
-		return MaxClarificationUnansweredRetentionDays
-	default:
-		return days
-	}
 }

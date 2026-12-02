@@ -50,7 +50,7 @@ type listPendingQuestionsRequest struct {
 	Cursor       string `json:"cursor"`
 	Limit        int    `json:"limit"`
 	// IncludeUnanswered also lists questions a newer turn superseded while
-	// they were pending, in workspaces that enable the unanswered inbox.
+	// they were pending, when the Inbox is enabled.
 	IncludeUnanswered bool `json:"include_unanswered"`
 }
 
@@ -120,7 +120,8 @@ func (h *Handlers) handleListPendingQuestions(ctx context.Context, msg *ws.Messa
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to list pending questions", nil)
 	}
 	var unansweredIDs map[string]struct{}
-	if req.IncludeUnanswered {
+	includeUnanswered := req.IncludeUnanswered && h.unansweredClarificationBundles != nil
+	if includeUnanswered {
 		page, unansweredIDs, err = h.mergeUnansweredQuestionBundles(ctx, opts, page)
 		if err != nil {
 			h.logger.Error("failed to list unanswered clarification bundles", zap.Error(err))
@@ -132,7 +133,7 @@ func (h *Handlers) handleListPendingQuestions(ctx context.Context, msg *ws.Messa
 		h.logger.Error("failed to build list_pending_questions_kandev response", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to list pending questions", nil)
 	}
-	if req.IncludeUnanswered {
+	if includeUnanswered {
 		labelPendingQuestionStates(resp.Bundles, unansweredIDs)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, resp)

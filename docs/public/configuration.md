@@ -693,6 +693,10 @@ development and E2E profiles. Restart Kandev after changing it because the
 backend registers the Inbox routes at startup. With the flag off, the Inbox
 routes, boot count, sidebar entry, and page are unavailable.
 
+The same flag enables the unanswered clarification API. It lists eligible pending
+questions from superseded turns for 14 days after the agent asked them. MCP callers can request
+these questions with `include_unanswered` on `list_pending_questions_kandev`.
+
 `features.workspaceCollaboration` is off in the `prod`, `dev`, and `e2e`
 profiles and requires a restart. When enabled, conversation callers are limited
 to their own workspace plus explicit grants that a native workspace manager sets

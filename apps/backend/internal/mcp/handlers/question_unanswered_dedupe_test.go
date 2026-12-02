@@ -19,6 +19,7 @@ func TestHandleListPendingQuestionsIncludeUnansweredListsSupersededOnce(t *testi
 		PendingID: "unanswered-1", TaskID: "task-b", SessionID: "session-b", CreatedAt: unansweredListBase,
 	})
 	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+	h.SetUnansweredClarificationBundleLister(lister)
 
 	resp, err := h.handleListPendingQuestions(context.Background(), makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{
 		"include_unanswered": true,
