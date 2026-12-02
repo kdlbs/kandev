@@ -24,8 +24,15 @@ func TestHistoryTaskEligibleRequiresArchivedOrFinished(t *testing.T) {
 		{"recently touched", `UPDATE tasks SET updated_at='2026-02-01'`, false},
 		{"archived by cutoff", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-06-01T00:00:00Z'`, true},
 		{"archived at cutoff", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2026-01-01T00:00:00Z'`, true},
+		{"archived at cutoff with offset", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-12-31T20:00:00-04:00'`, true},
 		{"archived after cutoff", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2026-02-01T00:00:00Z'`, false},
 		{"unreadable archive time", `UPDATE tasks SET state='IN_PROGRESS',archived_at='invalid'`, false},
+		{"numeric Julian archive time", `UPDATE tasks SET state='IN_PROGRESS',archived_at=2461041.5`, false},
+		{"normalized invalid archive date", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-02-31T00:00:00Z'`, false},
+		{"archived live session", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-06-01'; UPDATE task_sessions SET state='RUNNING'`, false},
+		{"archived queued message", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-06-01'; INSERT INTO queued_messages VALUES('task','session')`, false},
+		{"archived pending move", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-06-01'; INSERT INTO pending_moves VALUES('task','session')`, false},
+		{"archived unfinished run", `UPDATE tasks SET state='IN_PROGRESS',archived_at='2025-06-01'; INSERT INTO runs(status,payload,session_id) VALUES('queued','{"task_id":"task"}','')`, false},
 		{"missing task", `DELETE FROM tasks`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,7 +65,7 @@ func TestArchivedMessageMetadataRequiresMeasuredSize(t *testing.T) {
 	 task_id TEXT DEFAULT 'task',author_type TEXT DEFAULT 'agent',type TEXT DEFAULT 'tool_execute');
 	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('m','s','{"a":1}')`)
 	require.NoError(t, err)
-	upper, err := HistoryUpperMessageRowID(ctx, d)
+	upper, _, err := HistoryUpperMessageBoundary(ctx, d)
 	require.NoError(t, err)
 	rows, err := NextArchivedMessageRows(ctx, d, "s", 0, upper, 10)
 	require.NoError(t, err)
@@ -77,4 +84,48 @@ func TestArchivedMessageMetadataRequiresMeasuredSize(t *testing.T) {
 	rows, err = NextArchivedMessageRows(ctx, d, "s", 0, 0, 10)
 	require.NoError(t, err)
 	require.Empty(t, rows, "rows above the captured upper cursor are not walked")
+}
+
+func TestHistoryMessageBoundaryExcludesRowsAppendedAfterCapture(t *testing.T) {
+	ctx := context.Background()
+	d := cleanupJobScanFixture(t)
+	_, err := d.Exec(`CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,author_type TEXT,type TEXT NOT NULL DEFAULT 'tool_execute',metadata TEXT);
+	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('before','s','{}')`)
+	require.NoError(t, err)
+
+	upper, boundaryID, err := HistoryUpperMessageBoundary(ctx, d)
+	require.NoError(t, err)
+	require.Equal(t, "before", boundaryID)
+	_, err = d.Exec(`INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('after','s','{}')`)
+	require.NoError(t, err)
+
+	rows, err := NextArchivedMessageRows(ctx, d, "s", 0, upper, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, []string{"before"}, []string{rows[0].ID})
+}
+
+func TestHistoryMessageBoundaryDetectsDeletedAndReusedHighestRowID(t *testing.T) {
+	ctx := context.Background()
+	d := cleanupJobScanFixture(t)
+	_, err := d.Exec(`CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,author_type TEXT,type TEXT NOT NULL DEFAULT 'tool_execute',metadata TEXT);
+	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('before','s','{}')`)
+	require.NoError(t, err)
+
+	upper, boundaryID, err := HistoryUpperMessageBoundary(ctx, d)
+	require.NoError(t, err)
+	_, err = d.Exec(`DELETE FROM task_session_messages WHERE id='before';
+	 INSERT INTO task_session_messages(id,task_session_id,metadata) VALUES('after','s','{}')`)
+	require.NoError(t, err)
+	var reusedRowID int64
+	require.NoError(t, d.Get(&reusedRowID, `SELECT rowid FROM task_session_messages WHERE id='after'`))
+	require.Equal(t, upper, reusedRowID, "SQLite reuses the deleted highest rowid")
+
+	matches, err := HistoryMessageBoundaryMatches(ctx, d, upper, boundaryID)
+	require.NoError(t, err)
+	require.False(t, matches)
+	rows, err := NextArchivedMessageRows(ctx, d, "s", 0, upper, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, []string{"after"}, []string{rows[0].ID}, "the stale upper rowid would otherwise admit the new message")
 }

@@ -11,7 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 const archivedRetentionPath = "/api/v1/system/database/archived-data-retention"
@@ -47,6 +50,10 @@ func (s *dataRetentionHandlerFake) Cancel(context.Context, string) (Status, erro
 }
 
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
+	return dataRetentionRouterWithLogger(service, role, nil)
+}
+
+func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *logger.Logger) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -55,8 +62,28 @@ func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
 	})
 	read := router.Group("/api/v1/system")
 	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
-	RegisterRoutes(read, admin, service)
+	RegisterRoutes(read, admin, service, log)
 	return router
+}
+
+func TestHandlerLogsUnexpectedErrorsWithRequestContext(t *testing.T) {
+	core, observed := observer.New(zap.ErrorLevel)
+	log, err := logger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	router := dataRetentionRouterWithLogger(
+		&dataRetentionHandlerFake{err: errors.New("database secret /private/path")}, authn.RoleAdmin, log)
+	request := httptest.NewRequest(http.MethodPost, archivedRetentionPath+"/run", strings.NewReader(`{"revision":0}`))
+	request = request.WithContext(context.WithValue(request.Context(), logger.RequestIDKey, "request-1"))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+	require.JSONEq(t, `{"code":"internal_error"}`, response.Body.String())
+	require.NotContains(t, response.Body.String(), "database secret")
+	entries := observed.FilterMessage("archived data retention request failed").All()
+	require.Len(t, entries, 1)
+	require.Equal(t, "request-1", entries[0].ContextMap()["request_id"])
+	require.Contains(t, entries[0].ContextMap()["error"], "database secret")
 }
 
 func dataRetentionRequest(router *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
@@ -95,7 +122,7 @@ func TestHandlerMapsOperationErrors(t *testing.T) {
 		{code: "conflict", status: http.StatusConflict},
 		{code: "busy", status: http.StatusConflict},
 		{code: "preparation_required", status: http.StatusConflict},
-		{code: "not_found", status: http.StatusConflict},
+		{code: "not_found", status: http.StatusNotFound},
 		{code: "unsupported", status: http.StatusNotImplemented},
 		{code: "database secret /private/path", status: http.StatusInternalServerError},
 	} {
@@ -138,8 +165,8 @@ func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 		method, path, body, call string
 		status                   int
 	}{
-		{http.MethodPut, "", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"revision":0}`, "save", http.StatusOK},
-		{http.MethodPost, "/analyze", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}}}`, "analyze", http.StatusAccepted},
+		{http.MethodPut, "", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0}`, "save", http.StatusOK},
+		{http.MethodPost, "/analyze", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}}}`, "analyze", http.StatusAccepted},
 		{http.MethodPost, "/run", `{"revision":0}`, "run", http.StatusAccepted},
 		{http.MethodPost, "/cancel", `{"operation_id":"operation"}`, "cancel", http.StatusOK},
 	} {

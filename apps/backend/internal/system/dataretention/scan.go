@@ -20,9 +20,10 @@ const (
 const (
 	// skipProtected shares the tool payload retention reason for rows whose task
 	// is still protected.
-	skipProtected         = "protected_tasks"
-	skipEligibilityBudget = "eligibility_budget"
-	skipOversize          = "oversize"
+	skipProtected              = "protected_tasks"
+	skipEligibilityBudget      = "eligibility_budget"
+	skipMessageBoundaryChanged = "message_boundary_changed"
+	skipOversize               = "oversize"
 	// skipChanged is a row whose stored size moved between the length read and
 	// the body read; it is left for a later pass instead of being loaded.
 	skipChanged = "changed"
@@ -215,6 +216,9 @@ func completeOperation(r *record, now time.Time) {
 	for _, result := range r.Operation.Results {
 		if result.Skipped[skipEligibilityBudget] > 0 {
 			state, code = statePartial, skipEligibilityBudget
+		}
+		if result.Skipped[skipMessageBoundaryChanged] > 0 {
+			state, code = statePartial, skipMessageBoundaryChanged
 		}
 	}
 	finishOperation(r, state, code, now)

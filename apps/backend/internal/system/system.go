@@ -291,7 +291,7 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 		toolretention.RegisterRoutes(g, admin, s.ToolRetention)
 	}
 	if s.DataRetention != nil {
-		dataretention.RegisterRoutes(g, admin, s.DataRetention)
+		dataretention.RegisterRoutes(g, admin, s.DataRetention, log)
 	}
 
 	if s.FrontendErrors != nil {

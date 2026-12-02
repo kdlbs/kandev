@@ -119,13 +119,11 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 	return terminal, nil
 }
 
-// preparationDetailLimit bounds the stored failure cause so a long error
-// message cannot bloat the settings row.
+// preparationDetailLimit bounds the raw failure text before JSON encoding.
 const preparationDetailLimit = 1024
 
-// limitPreparationDetail normalizes invalid UTF-8 before bounding the persisted
-// message and cuts on a rune boundary, so JSON encoding cannot expand the stored
-// detail beyond the limit.
+// limitPreparationDetail normalizes invalid UTF-8 and cuts on a rune boundary.
+// JSON escaping can make the stored representation longer than the raw limit.
 func limitPreparationDetail(message string) string {
 	message = strings.ToValidUTF8(message, "�")
 	if len(message) <= preparationDetailLimit {

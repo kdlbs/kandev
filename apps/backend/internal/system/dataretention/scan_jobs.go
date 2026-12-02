@@ -53,6 +53,10 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 	jobID := r.Progress.Job
 	result := r.Operation.result(TargetCleanupSnapshots)
 	size, err := tasksqlite.CleanupJobSnapshotBytes(ctx, q, jobID)
+	if errors.Is(err, sql.ErrNoRows) {
+		skipChangedCleanupJob(r, b)
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
@@ -84,6 +88,17 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 	if err != nil {
 		return false, err
 	}
+	return s.reduceCleanupJobSnapshot(ctx, q, r, b, jobID, snapshot, result)
+}
+
+func (s *Service) reduceCleanupJobSnapshot(
+	ctx context.Context,
+	q sqlx.QueryerContext,
+	r *record,
+	b *batch,
+	jobID, snapshot string,
+	result *TargetResult,
+) (bool, error) {
 	eligible, err := s.cleanupJobEligible(ctx, q, r, jobID)
 	if err != nil || !eligible {
 		return false, err
@@ -112,6 +127,14 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 	result.Reduced++
 	r.FirstMutation = true
 	return false, nil
+}
+
+func skipChangedCleanupJob(r *record, b *batch) {
+	b.rows++
+	result := r.Operation.result(TargetCleanupSnapshots)
+	result.Rows++
+	result.Skipped[skipChanged]++
+	finishCleanupJob(&r.Progress)
 }
 
 // cleanupJobEligible decides whether a job may be reduced and records why it is

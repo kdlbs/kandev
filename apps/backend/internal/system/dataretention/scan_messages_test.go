@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
@@ -46,20 +47,24 @@ func seedMessageTasks(t *testing.T, d *sqlx.DB, reducible string) {
 	t.Helper()
 	_, err := d.Exec(`INSERT INTO tasks(id,workspace_id,title,state,created_at,updated_at) VALUES
 	 ('done','','r','COMPLETED','2020-01-01','2020-01-01'),('live','','r','COMPLETED','2020-01-01','2020-01-01'),
-	 ('active','','r','IN_PROGRESS','2020-01-01','2020-01-01');
+	 ('active','','r','IN_PROGRESS','2020-01-01','2020-01-01'),('archived-live','','r','IN_PROGRESS','2020-01-01','2020-01-01');
 	 INSERT INTO task_sessions(id,task_id,state,started_at,completed_at,updated_at) VALUES
 	 ('s-done','done','COMPLETED','2020-01-01','2020-01-01','2020-01-01'),('s-live','live','RUNNING','2020-01-01',NULL,'2020-01-01'),
-	 ('s-active','active','COMPLETED','2020-01-01','2020-01-01','2020-01-01');
+	 ('s-active','active','COMPLETED','2020-01-01','2020-01-01','2020-01-01'),('s-archived-live','archived-live','RUNNING','2020-01-01',NULL,'2020-01-01');
 	 INSERT INTO task_session_turns(id,task_id,task_session_id,started_at,completed_at,created_at,updated_at) VALUES
 	 ('t-done','done','s-done','2020-01-01','2020-01-01','2020-01-01','2020-01-01'),
 	 ('t-live','live','s-live','2020-01-01','2020-01-01','2020-01-01','2020-01-01'),
-	 ('t-active','active','s-active','2020-01-01','2020-01-01','2020-01-01','2020-01-01');`)
+	 ('t-active','active','s-active','2020-01-01','2020-01-01','2020-01-01','2020-01-01'),
+	 ('t-archived-live','archived-live','s-archived-live','2020-01-01','2020-01-01','2020-01-01','2020-01-01');`)
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE tasks SET archived_at='2020-01-01' WHERE id='archived-live'`)
 	require.NoError(t, err)
 	for _, m := range []struct{ id, session, task, turn, made string }{
 		{"m-done-1", "s-done", "done", "t-done", "2020-01-01"},
 		{"m-done-2", "s-done", "done", "t-done", "2020-01-02"},
 		{"m-live", "s-live", "live", "t-live", "2020-01-01"},
 		{"m-active", "s-active", "active", "t-active", "2020-01-01"},
+		{"m-archived-live", "s-archived-live", "archived-live", "t-archived-live", "2020-01-01"},
 	} {
 		_, err := d.Exec(`INSERT INTO task_session_messages(id,task_session_id,task_id,turn_id,author_type,content,type,metadata,created_at,updated_at)
 		 VALUES(?,?,?,?,'agent','hello','tool_execute',?,?,?)`, m.id, m.session, m.task, m.turn, reducible, m.made, m.made)
@@ -97,7 +102,7 @@ func TestMessageTargetReducesFinishedTasksOnly(t *testing.T) {
 	require.Equal(t, []string{TargetMessages}, status.LastRun.Targets)
 	result := status.LastRun.Results[TargetMessages]
 	require.EqualValues(t, 2, result.Reduced)
-	require.EqualValues(t, 1, result.Skipped[skipProtected], "the live task is kept; the active task is not a candidate")
+	require.EqualValues(t, 2, result.Skipped[skipProtected], "live terminal and archived tasks are kept; the active task is not a candidate")
 	require.ElementsMatch(t, []string{"m-done-1", "m-done-2"}, changed)
 	require.Equal(t, before, order(), "only metadata may change")
 
@@ -108,6 +113,7 @@ func TestMessageTargetReducesFinishedTasksOnly(t *testing.T) {
 	require.NotContains(t, reduced, strings.Repeat("secret", 400))
 	require.Equal(t, reducible, messageMetadata(t, d, "m-live"))
 	require.Equal(t, reducible, messageMetadata(t, d, "m-active"))
+	require.Equal(t, reducible, messageMetadata(t, d, "m-archived-live"))
 }
 
 func TestMessageTargetSwitchIsIndependent(t *testing.T) {
@@ -162,4 +168,31 @@ func TestAnalysisReportsEveryTargetSeparately(t *testing.T) {
 	require.EqualValues(t, 2, status.LastAnalysis.Results[TargetMessages].Eligible)
 	require.Zero(t, status.LastAnalysis.Results[TargetMessages].Reduced)
 	require.Zero(t, status.LastAnalysis.Results[TargetCleanupSnapshots].Rows)
+}
+
+func TestMessageTargetEndsPartialWhenCapturedBoundaryChanges(t *testing.T) {
+	s, d := messageService(t, Options{})
+	seedMessageTasks(t, d, reducibleMetadata())
+	rowID, boundaryID, err := tasksqlite.HistoryUpperMessageBoundary(context.Background(), d)
+	require.NoError(t, err)
+	var schemaVersion int
+	require.NoError(t, d.Get(&schemaVersion, `PRAGMA schema_version`))
+	r := record{
+		Status: Status{Operation: &Operation{
+			ID: "operation", Kind: kindAnalysis, State: stateRunning,
+			Targets: []string{TargetMessages}, Cutoffs: map[string]time.Time{TargetMessages: time.Now()},
+			Results: map[string]*TargetResult{TargetMessages: {}},
+		}},
+		Progress: progress{
+			SchemaVersion: schemaVersion, Phase: TargetMessages,
+			UpperMessageRow: rowID, UpperMessageID: boundaryID + "-replaced",
+		},
+	}
+
+	_, err = s.scanBatch(context.Background(), d, &r, false)
+
+	require.NoError(t, err)
+	require.Equal(t, statePartial, r.Operation.State)
+	require.Equal(t, skipMessageBoundaryChanged, r.Operation.Error)
+	require.EqualValues(t, 1, r.Operation.Results[TargetMessages].Skipped[skipMessageBoundaryChanged])
 }

@@ -124,10 +124,11 @@ type progress struct {
 	Message       int64  `json:"message"`
 	UpperMessage  int64  `json:"upper_message"`
 	// UpperMessageRow is the highest message rowid when the pass started; every
-	// session's UpperMessage is clamped to it.
-	UpperMessageRow int64 `json:"upper_message_row"`
-	Revision        int64 `json:"revision"`
-	Started         bool  `json:"started"`
+	// session's UpperMessage is clamped to it. UpperMessageID identifies that row.
+	UpperMessageRow int64  `json:"upper_message_row"`
+	UpperMessageID  string `json:"upper_message_id,omitempty"`
+	Revision        int64  `json:"revision"`
+	Started         bool   `json:"started"`
 }
 
 type record struct {

@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -19,8 +20,11 @@ var ErrArchivedTaskEligibilityBudget = errors.New("archived task eligibility bud
 // contract at the cutoff.
 func HistoryTaskEligible(ctx context.Context, q sqlx.QueryerContext, driverName, taskID string, cutoff time.Time) (bool, error) {
 	archived, err := ArchivedTaskEligible(ctx, q, driverName, taskID, cutoff)
-	if err != nil || archived {
-		return archived, err
+	if err != nil {
+		return false, err
+	}
+	if archived {
+		return ArchivedTaskHasNoLiveWork(ctx, q, driverName, taskID)
 	}
 	terminal, err := terminalTaskState(ctx, q, taskID)
 	if err != nil || !terminal {
@@ -36,6 +40,15 @@ func ArchivedTaskEligible(ctx context.Context, q sqlx.QueryerContext, driverName
 		return false, err
 	}
 	return budgetedEligibility(ctx, q, archivedTaskEligibilitySQL, taskID, cutoff.UTC().Format(time.RFC3339Nano))
+}
+
+// ArchivedTaskHasNoLiveWork keeps an archived task while a session, queued
+// message, pending move, or unfinished run can still change its conversation.
+func ArchivedTaskHasNoLiveWork(ctx context.Context, q sqlx.QueryerContext, driverName, taskID string) (bool, error) {
+	if err := requireArchivedRetentionSQLite(driverName); err != nil {
+		return false, err
+	}
+	return budgetedEligibility(ctx, q, archivedTaskNoLiveWorkSQL, taskID)
 }
 
 func terminalTaskState(ctx context.Context, q sqlx.QueryerContext, taskID string) (bool, error) {
@@ -58,13 +71,29 @@ func budgetedEligibility(ctx context.Context, q sqlx.QueryerContext, query strin
 const terminalTaskStateSQL = `SELECT EXISTS(SELECT 1 FROM tasks
  WHERE id=? AND state IN ('COMPLETED','FAILED','CANCELLED'))`
 
-// archivedTaskEligibilitySQL requires the task to still carry an archived_at at
-// or before the cutoff. Timestamps are compared through SQLite date functions
-// because legacy rows can carry textual UTC offsets that break lexical ordering.
-const archivedTaskEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM tasks t
+// archivedTaskEligibilitySQL requires the task to still carry a recognized text
+// archive timestamp at or before the cutoff.
+var archivedTaskEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM tasks t
  WHERE t.id=? AND t.archived_at IS NOT NULL
- AND julianday(t.archived_at) IS NOT NULL
- AND julianday(t.archived_at)>julianday('0001-01-01') AND julianday(t.archived_at)<=julianday(?))`
+ AND ` + sqliteRetentionTimestampAtOrBeforeCutoff("t.archived_at", "julianday(?)") + `)`
+
+// archivedTaskNoLiveWorkSQL mirrors the activity guards shared by tool payload
+// retention. Archive age does not replace these live-work protections.
+const archivedTaskNoLiveWorkSQL = `SELECT EXISTS(SELECT 1 FROM tasks t
+ WHERE t.id=? AND COALESCE(t.queued_for_step_id,'')='' AND t.queued_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id
+   AND (s.state NOT IN ('COMPLETED','FAILED','CANCELLED') OR s.state IS NULL))
+ AND NOT EXISTS(SELECT 1 FROM queued_messages q WHERE q.task_id=t.id OR q.session_id IN
+   (SELECT id FROM task_sessions WHERE task_id=t.id))
+ AND NOT EXISTS(SELECT 1 FROM pending_moves p WHERE p.task_id=t.id OR p.session_id IN
+   (SELECT id FROM task_sessions WHERE task_id=t.id))
+ AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.rowid IN (
+   SELECT rowid FROM runs INDEXED BY idx_run_status_requested WHERE status NOT IN ('finished','failed','cancelled') OR status IS NULL)
+   AND (CASE WHEN json_valid(r.payload) AND json_type(r.payload)='object' THEN
+     COALESCE(json_extract(r.payload,'$.task_id')=t.id,0)
+     OR (COALESCE(json_type(r.payload,'$.task_id')='text' AND json_extract(r.payload,'$.task_id')!='',0)=0 AND COALESCE(r.session_id,'')='')
+     ELSE 1 END
+     OR r.session_id IN (SELECT id FROM task_sessions WHERE task_id=t.id))))`
 
 // ArchivedMessageRow is one candidate message with its stored metadata length,
 // so a batch can be bounded before any body is fetched.
@@ -108,15 +137,34 @@ func NextSessionID(ctx context.Context, q sqlx.QueryerContext, taskID, after str
 	return id, err
 }
 
-// HistoryUpperMessageRowID captures the highest message rowid when a pass
-// starts. Every session's upper cursor is clamped to it, so a message appended
-// after the pass started stays outside the pass.
-func HistoryUpperMessageRowID(ctx context.Context, q sqlx.QueryerContext) (int64, error) {
-	var rowID int64
+// HistoryUpperMessageBoundary captures the highest message rowid and its stable
+// id when a pass starts. The id detects SQLite reusing that rowid after deletion.
+func HistoryUpperMessageBoundary(ctx context.Context, q sqlx.QueryerContext) (int64, string, error) {
+	var boundary struct {
+		RowID int64  `db:"row_id"`
+		ID    string `db:"id"`
+	}
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	err := sqlx.GetContext(stmt, q, &rowID, `SELECT COALESCE(MAX(rowid),0) FROM task_session_messages`)
-	return rowID, err
+	err := sqlx.GetContext(stmt, q, &boundary, `SELECT rowid AS row_id, COALESCE(id,'') AS id
+	 FROM task_session_messages ORDER BY rowid DESC LIMIT 1`)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", nil
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	return boundary.RowID, boundary.ID, nil
+}
+
+// HistoryMessageBoundaryMatches reports whether the captured upper message is
+// still the same row. This check runs in every batch before its cursor is used.
+func HistoryMessageBoundaryMatches(ctx context.Context, q sqlx.QueryerContext, rowID int64, id string) (bool, error) {
+	var matches bool
+	stmt, cancel := archivedRetentionStatement(ctx)
+	defer cancel()
+	err := sqlx.GetContext(stmt, q, &matches, `SELECT EXISTS(SELECT 1 FROM task_session_messages WHERE rowid=? AND COALESCE(id,'')=?)`, rowID, id)
+	return matches, err
 }
 
 // SessionUpperMessageRowID captures a session's highest message rowid.

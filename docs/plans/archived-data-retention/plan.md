@@ -19,14 +19,15 @@ finished work: old message payload metadata and the snapshots of succeeded
 cleanup jobs. It asked for independently disabled policies that reuse the tool
 payload retention preparation, and which target should come first.
 
-This plan answers with one policy service whose targets each have their own
-switch and window, delivered in three pull requests:
+This plan delivers one policy service whose targets each have their own switch
+and window in two pull requests:
 
 1. The shared policy (API, preparation, scheduling) and the cleanup-snapshot
    target. That target is the smallest and does not overlap the tool payload
    policy, so it comes first.
 2. The finished-task message metadata target, including incremental shell output.
-3. The settings card on Data & Logs.
+The settings card and operator documentation remain deferred future work. They
+need a separate reviewed work order before implementation.
 
 ## Scope
 
@@ -34,8 +35,8 @@ In scope for task 01: `internal/system/dataretention`, the cleanup-snapshot
 reducer and SQL in task persistence, wiring in `internal/system/system.go`, and
 the shared backup closures used by both retention services.
 
-Excluded from task 01: the message target, the web settings card, and public
-documentation, which belong to the following work orders.
+Excluded from task 01: the message target. The web settings card and public
+documentation remain outside this plan and need a separate work order.
 
 ## Technical approach
 
@@ -51,12 +52,14 @@ and results.
 
 ## Changed-path coverage
 
-Task 01 owns `apps/backend/internal/system/dataretention/**`,
+Task 01 owns the shared policy, preparation, scheduling, and batch components in
+`apps/backend/internal/system/dataretention`,
 `apps/backend/internal/system/system.go`,
 `apps/backend/internal/task/models/cleanup_snapshot_retention*.go`,
 `apps/backend/internal/task/repository/sqlite/archived_data_retention_scan*.go`,
 `apps/backend/internal/db/sqlguard/exemptions.json`, and the archived data
-retention specs and plan package.
+retention specs and plan package. Task 02 owns the message scanner and its
+message-target additions to the shared policy and lifecycle files.
 
 Task 02 owns `apps/backend/internal/system/dataretention/scan_messages*.go`,
 `apps/backend/internal/task/repository/sqlite/archived_message_retention_scan*.go`,

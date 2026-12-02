@@ -57,8 +57,8 @@ func (s *Service) stepCleanup(ctx context.Context, id string) error {
 		}
 		return nil
 	})
-	if err == nil && len(changed) > 0 && s.opts.Changed != nil {
-		s.opts.Changed(ctx, changed)
+	if err == nil && len(changed) > 0 {
+		s.notifyChanged(ctx, changed)
 	}
 	return err
 }
@@ -72,10 +72,12 @@ func (s *Service) prepareFirstBatch(ctx context.Context, r record) (bool, error)
 		return false, nil
 	}
 	r.Operation = r.Operation.clone()
+	_, eligibleBefore := r.Operation.totals()
 	if _, err := s.scanBatch(ctx, s.pool.Reader(), &r, false); err != nil {
 		return false, err
 	}
-	if _, eligible := r.Operation.totals(); eligible == 0 {
+	_, eligibleAfter := r.Operation.totals()
+	if eligibleAfter == eligibleBefore {
 		return true, s.storeScanProgress(ctx, r)
 	}
 	return false, s.checkReceipt(ctx, r)

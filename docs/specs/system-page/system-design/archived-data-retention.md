@@ -39,6 +39,7 @@ possible follow-up once both policies are stable.
 ```json
 {
   "cleanup_snapshots": { "enabled": false, "age": { "days": 7 } },
+  "message_metadata": { "enabled": false, "age": { "days": 14 } },
   "revision": 0
 }
 ```
@@ -140,7 +141,7 @@ Routes under `/api/v1/system/database/archived-data-retention`:
 
 Bodies are decoded strictly (unknown fields rejected, one JSON value, 1 MiB).
 Errors map to `invalid_age`, `invalid_backup_choice`, `backup_choice_required`
-(400), `conflict`, `busy`, `preparation_required`, `not_found` (409), and
+(400), `conflict`, `busy`, `preparation_required` (409), `not_found` (404), and
 `unsupported` (501).
 
 ## Message metadata target

@@ -40,6 +40,8 @@ type Service struct {
 	wg             sync.WaitGroup
 }
 
+const changedNotificationTimeout = 30 * time.Second
+
 func New(pool *db.Pool, options ...Options) *Service {
 	o := Options{Now: time.Now}
 	if len(options) > 0 {
@@ -164,6 +166,17 @@ func (s *Service) logFailure(ctx context.Context, message string, err error) {
 	if s.opts.Log != nil {
 		s.opts.Log(ctx, message, err)
 	}
+}
+
+// notifyChanged publishes committed reductions even if cancellation arrives
+// after the database transaction commits. The timeout bounds detached work.
+func (s *Service) notifyChanged(ctx context.Context, ids []string) {
+	if s.opts.Changed == nil || len(ids) == 0 {
+		return
+	}
+	changedCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), changedNotificationTimeout)
+	defer cancel()
+	s.opts.Changed(changedCtx, ids)
 }
 
 func (s *Service) cancelOlder(revision int64) {

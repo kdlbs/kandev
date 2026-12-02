@@ -22,12 +22,13 @@ func captureMessageUpper(ctx context.Context, q sqlx.QueryerContext, p *progress
 	if err != nil {
 		return err
 	}
-	upperRow, err := tasksqlite.HistoryUpperMessageRowID(ctx, q)
+	upperRow, upperID, err := tasksqlite.HistoryUpperMessageBoundary(ctx, q)
 	if err != nil {
 		return err
 	}
 	p.UpperTask = upperTask
 	p.UpperMessageRow = upperRow
+	p.UpperMessageID = upperID
 	return nil
 }
 
@@ -38,6 +39,22 @@ func captureMessageUpper(ctx context.Context, q sqlx.QueryerContext, p *progress
 func (s *Service) scanMessageBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
 	// Re-validate the open task at the start of every batch: a task can become
 	// ineligible between batches and must not keep being credited.
+	p := &r.Progress
+	if p.UpperMessageID != "" {
+		matches, err := tasksqlite.HistoryMessageBoundaryMatches(ctx, q, p.UpperMessageRow, p.UpperMessageID)
+		if err != nil {
+			return false, err
+		}
+		if !matches {
+			markMessageBoundaryChanged(r)
+			return true, nil
+		}
+	} else if p.UpperMessageRow != 0 {
+		// An older in-progress record has no captured row identity. End it
+		// without scanning because a deleted upper row could have been reused.
+		markMessageBoundaryChanged(r)
+		return true, nil
+	}
 	validated := ""
 	for step := 0; step < batchRows && !b.full(); step++ {
 		if step > 0 && time.Since(b.started) >= statementBudget {
@@ -56,6 +73,10 @@ func (s *Service) scanMessageBatch(ctx context.Context, q sqlx.QueryerContext, r
 		}
 	}
 	return false, nil
+}
+
+func markMessageBoundaryChanged(r *record) {
+	r.Operation.result(TargetMessages).Skipped[skipMessageBoundaryChanged]++
 }
 
 // advanceMessageCursor resolves the next task and session to read. It reports
@@ -179,8 +200,7 @@ func (s *Service) consumeMessagePage(ctx context.Context, q sqlx.QueryerContext,
 
 // reduceMessage shares the tool payload reducer with the tool payload policy, so
 // both write the same removal marker and the second is a no-op on a row the
-// first already handled. Eligibility is re-read inside the writer transaction
-// so a task that becomes active mid-pass keeps its payload.
+// first already handled. The task gate runs once per task in the writer batch.
 func (s *Service) reduceMessage(ctx context.Context, q sqlx.QueryerContext, r *record, row tasksqlite.ArchivedMessageRow, b *batch) error {
 	result := r.Operation.result(TargetMessages)
 	raw, err := tasksqlite.ArchivedMessageMetadata(ctx, q, row.RowID, row.ID, row.Bytes)
@@ -207,19 +227,6 @@ func (s *Service) reduceMessage(ctx context.Context, q sqlx.QueryerContext, r *r
 	tx, ok := q.(*sqlx.Tx)
 	if !ok {
 		return errWriterRequired
-	}
-	eligible, err := tasksqlite.HistoryTaskEligible(ctx, tx, s.driverName(), r.Progress.Task, r.Operation.Cutoffs[TargetMessages])
-	if isEligibilityBudget(err) {
-		// The row stays and the pass ends partial.
-		result.Skipped[skipEligibilityBudget]++
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !eligible {
-		result.Skipped[skipProtected]++
-		return nil
 	}
 	if err := tasksqlite.WriteReducedMessageMetadata(ctx, tx, row.ID, raw, string(reduced.Metadata)); err != nil {
 		return err

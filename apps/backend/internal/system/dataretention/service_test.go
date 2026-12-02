@@ -18,6 +18,7 @@ import (
 	"go.uber.org/goleak"
 
 	"github.com/kandev/kandev/internal/db"
+	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
 func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
@@ -104,6 +105,18 @@ func TestReadRecordDefaultsMissingCleanupSnapshotTarget(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, status.Policy.CleanupSnapshots.Enabled)
 	require.Equal(t, defaultCleanupSnapshotDays, status.Policy.CleanupSnapshots.Age.Days)
+}
+
+func TestReadRecordDefaultsMessageMetadataForLegacyPolicy(t *testing.T) {
+	s, d := testService(t, Options{})
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
+		`{"version":1,"policy":{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"revision":0},"preparation":{"state":"none"}}`)
+	require.NoError(t, err)
+
+	status, err := s.Get(context.Background())
+	require.NoError(t, err)
+	require.False(t, status.Policy.Messages.Enabled)
+	require.Equal(t, defaultMessageDays, status.Policy.Messages.Age.Days)
 }
 
 func TestReadRecordRejectsNullCleanupSnapshotTarget(t *testing.T) {
@@ -250,7 +263,11 @@ func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 	require.Equal(t, `"ws-1"`, string(fields["workspace_id"]))
 	require.Equal(t, `[{"id":"w1"}]`, string(fields["worktrees"]))
 	require.NotContains(t, fields, "progress")
-	require.Contains(t, string(fields["snapshot_reduced"]), `"removed_fields":["progress"]`)
+	var marker struct {
+		RemovedFields []string `json:"removed_fields"`
+	}
+	require.NoError(t, json.Unmarshal(fields["snapshot_reduced"], &marker))
+	require.Equal(t, []string{"progress"}, marker.RemovedFields)
 	for _, id := range []string{"job-b", "job-c", "job-d"} {
 		require.Equal(t, protected, snapshotOf(t, d, id), id)
 	}
@@ -384,6 +401,34 @@ func TestBackupReceiptIsVerifiedBeforeFirstMutation(t *testing.T) {
 	require.Equal(t, "backup_verification_failed", status.LastRun.Error)
 }
 
+func TestBackupReceiptUsesCurrentBatchEligibility(t *testing.T) {
+	verified := 0
+	s, d := testService(t, Options{VerifyBackup: func(context.Context, string) error {
+		verified++
+		return nil
+	}})
+	var schemaVersion int
+	require.NoError(t, d.Get(&schemaVersion, `PRAGMA schema_version`))
+	r := record{
+		Status: Status{
+			Operation: &Operation{
+				ID: "cleanup", Kind: kindCleanup, State: stateRunning,
+				Targets: []string{TargetCleanupSnapshots}, Cutoffs: map[string]time.Time{TargetCleanupSnapshots: time.Now()},
+				Results: map[string]*TargetResult{TargetCleanupSnapshots: {Eligible: 1}},
+			},
+			Preparation: Preparation{Choice: choiceBackup},
+		},
+		Receipt:  "receipt",
+		Progress: progress{SchemaVersion: schemaVersion, Phase: TargetCleanupSnapshots},
+	}
+
+	handled, err := s.prepareFirstBatch(context.Background(), r)
+
+	require.NoError(t, err)
+	require.True(t, handled)
+	require.Zero(t, verified, "prior eligible rows do not make an empty batch verify the backup again")
+}
+
 func TestCancelDuringPendingBackupClearsPreparation(t *testing.T) {
 	s, _ := testService(t, Options{CreateBackup: func(context.Context) (string, error) { return "receipt", nil }})
 	ctx := context.Background()
@@ -449,6 +494,76 @@ func TestFailActiveFinishesOnlyTheFailedOperation(t *testing.T) {
 	require.Equal(t, "scan_failed", status.Operation.Error)
 }
 
+func TestFailActiveLogsTerminalWriteErrors(t *testing.T) {
+	var logMessage string
+	var logged error
+	s, d := testService(t, Options{Log: func(_ context.Context, message string, err error) {
+		logMessage, logged = message, err
+	}})
+	ctx := context.Background()
+	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+		r.Operation = &Operation{ID: "cleanup", Kind: kindCleanup, State: stateRunning, StartedAt: time.Now()}
+		r.Progress.Started = true
+		return nil
+	})
+	require.NoError(t, err)
+	_, err = d.Exec(`CREATE TRIGGER reject_settings_update BEFORE UPDATE ON settings
+		BEGIN SELECT RAISE(FAIL,'settings write failed'); END`)
+	require.NoError(t, err)
+
+	s.failActive(ctx, "cleanup", errors.New("scan failed"))
+
+	require.Equal(t, "archived data retention terminal state write failed", logMessage)
+	require.ErrorContains(t, logged, "settings write failed")
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, stateRunning, status.Operation.State)
+}
+
+func TestNotifyChangedUsesContextThatSurvivesWorkerCancellation(t *testing.T) {
+	type contextKey string
+	var receivedErr error
+	var receivedValue any
+	s, _ := testService(t, Options{Changed: func(ctx context.Context, ids []string) {
+		require.Equal(t, []string{"message"}, ids)
+		receivedErr = ctx.Err()
+		receivedValue = ctx.Value(contextKey("request"))
+	}})
+	parent, cancel := context.WithCancel(context.WithValue(context.Background(), contextKey("request"), "request-1"))
+	cancel()
+
+	s.notifyChanged(parent, []string{"message"})
+
+	require.ErrorIs(t, parent.Err(), context.Canceled)
+	require.NoError(t, receivedErr)
+	require.Equal(t, "request-1", receivedValue)
+}
+
+func TestCleanupScanSkipsJobDeletedAfterCursorRead(t *testing.T) {
+	s, d := testService(t, Options{})
+	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, `{"progress":"old"}`, "cleanup")
+	cutoff := time.Now()
+	upper, err := tasksqlite.SucceededCleanupUpperJobID(context.Background(), d)
+	require.NoError(t, err)
+	jobID, err := tasksqlite.NextSucceededCleanupJobID(context.Background(), d, "", upper, cutoff)
+	require.NoError(t, err)
+	_, err = d.Exec(`DELETE FROM task_resource_cleanup_jobs WHERE id=?`, jobID)
+	require.NoError(t, err)
+	r := record{
+		Status:   Status{Operation: &Operation{Results: map[string]*TargetResult{TargetCleanupSnapshots: {}}, Cutoffs: map[string]time.Time{TargetCleanupSnapshots: time.Now()}}},
+		Progress: progress{Job: jobID},
+	}
+	b := &batch{started: time.Now()}
+
+	deferred, err := s.reduceCleanupJob(context.Background(), d, &r, b)
+
+	require.NoError(t, err)
+	require.False(t, deferred)
+	require.Equal(t, int64(1), r.Operation.Results[TargetCleanupSnapshots].Skipped[skipChanged])
+	require.Equal(t, int64(1), r.Operation.Results[TargetCleanupSnapshots].Rows)
+	require.Empty(t, r.Progress.Job)
+}
+
 func TestFailActiveReportsCommittedTerminalCleanupState(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -512,7 +627,7 @@ func TestSaveRequestRequiresEveryTarget(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s, _ := testService(t, Options{})
 	router := gin.New()
-	RegisterRoutes(router.Group(""), router.Group(""), s)
+	RegisterRoutes(router.Group(""), router.Group(""), s, nil)
 	for _, body := range []string{
 		`{"revision":0}`,
 		`{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}}}`,
@@ -527,10 +642,19 @@ func TestSaveRequestRequiresEveryTarget(t *testing.T) {
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention",
 		strings.NewReader(`{"cleanup_snapshots":{"enabled":false,"age":{"days":0}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0}`)))
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Contains(t, w.Body.String(), "invalid_age")
+	require.Equal(t, "invalid_age", handlerErrorCode(t, w))
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/database/archived-data-retention",
 		strings.NewReader(`{"cleanup_snapshots":{"enabled":true,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}},"revision":0}`)))
 	require.Equal(t, http.StatusBadRequest, w.Code)
-	require.Contains(t, w.Body.String(), "backup_choice_required")
+	require.Equal(t, "backup_choice_required", handlerErrorCode(t, w))
+}
+
+func handlerErrorCode(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+	return body.Code
 }

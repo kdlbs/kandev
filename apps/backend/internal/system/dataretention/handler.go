@@ -6,14 +6,16 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/kandev/kandev/internal/common/logger"
 )
 
 // RegisterRoutes keeps status readable while all work requires admin admission.
-func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
+func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log *logger.Logger) {
 	const base = "/database/archived-data-retention"
 	read.GET(base, func(c *gin.Context) {
 		status, err := service.Get(c.Request.Context())
-		respond(c, http.StatusOK, status, err)
+		respond(c, log, http.StatusOK, status, err)
 	})
 	admin.PUT(base, func(c *gin.Context) {
 		var req policyRequest
@@ -26,7 +28,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		status, err := service.Save(c.Request.Context(), Update{Policy: policy, BackupChoice: req.BackupChoice})
-		respond(c, http.StatusOK, status, err)
+		respond(c, log, http.StatusOK, status, err)
 	})
 	admin.POST(base+"/analyze", func(c *gin.Context) {
 		var req policyRequest
@@ -44,7 +46,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		id, err := service.Analyze(c.Request.Context(), policy)
-		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err)
+		respond(c, log, http.StatusAccepted, gin.H{"operation_id": id}, err)
 	})
 	admin.POST(base+"/run", func(c *gin.Context) {
 		var req struct {
@@ -58,7 +60,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		id, err := service.Run(c.Request.Context(), *req.Revision)
-		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err)
+		respond(c, log, http.StatusAccepted, gin.H{"operation_id": id}, err)
 	})
 	admin.POST(base+"/cancel", func(c *gin.Context) {
 		var req struct {
@@ -72,7 +74,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 			return
 		}
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
-		respond(c, http.StatusOK, status, err)
+		respond(c, log, http.StatusOK, status, err)
 	})
 }
 
@@ -116,7 +118,7 @@ func decodeBody(c *gin.Context, target any) bool {
 
 func badRequest(c *gin.Context) { c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_request"}) }
 
-func respond(c *gin.Context, status int, result any, err error) {
+func respond(c *gin.Context, log *logger.Logger, status int, result any, err error) {
 	if err == nil {
 		c.JSON(status, result)
 		return
@@ -125,13 +127,18 @@ func respond(c *gin.Context, status int, result any, err error) {
 	switch code {
 	case "invalid_age", "invalid_backup_choice", "backup_choice_required":
 		status = http.StatusBadRequest
-	case "conflict", "busy", "preparation_required", "not_found":
+	case "not_found":
+		status = http.StatusNotFound
+	case "conflict", "busy", "preparation_required":
 		status = http.StatusConflict
 	case "unsupported":
 		status = http.StatusNotImplemented
 	default:
 		status = http.StatusInternalServerError
 		code = "internal_error"
+		if log != nil {
+			log.WithContext(c.Request.Context()).WithError(err).Error("archived data retention request failed")
+		}
 	}
 	c.JSON(status, gin.H{"code": code})
 }

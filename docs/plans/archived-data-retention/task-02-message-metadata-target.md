@@ -43,8 +43,19 @@ The web settings card and public documentation.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -p 2 ./internal/system/dataretention/)
-(cd apps/backend && go test -p 2 ./internal/task/repository/sqlite/ -run 'HistoryTask|ArchivedMessage|CleanupJob|SucceededCleanup')
-(cd apps/backend && go test -p 2 ./internal/system/)
-python scripts/lint-spec-files.py --all
+(cd apps/backend && go test -tags fts5 -p 2 ./internal/system/dataretention/)
+(cd apps/backend && go test -tags fts5 -p 2 ./internal/task/repository/sqlite/ -run 'HistoryTask|ArchivedMessage|CleanupJob|SucceededCleanup')
+(cd apps/backend && go test -tags fts5 -p 2 ./internal/system/)
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
+
+## Results
+
+- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/system/dataretention)` — passed.
+- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/task/repository/sqlite -run 'TestHistory|TestArchivedMessage')` — passed.
+- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/system)` — passed.
+- `python3 scripts/list-docs.py validate` — passed.
+- `python3 scripts/lint-spec-files.py --all` — passed.
+- `git diff --check` — passed.
