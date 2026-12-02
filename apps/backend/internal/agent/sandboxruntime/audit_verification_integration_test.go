@@ -34,7 +34,7 @@ func assertRuntimeAuditVerification(t *testing.T, ctx context.Context, prepared 
 	require.Equal(t, "valid", result.ChainState)
 	require.Equal(t, "final", result.Finalization)
 	require.Equal(t, "valid", result.LedgerState)
-	require.Contains(t, result.VerifierVersion, "nono-0.81.0")
+	require.Contains(t, result.VerifierVersion, "nono-"+prepared.description.RuntimeVersion)
 	require.Equal(t, report.Data.FinalAudit.ArtifactSetDigest, result.ArtifactSetDigest)
 	require.False(t, view.SignerTrustedNow)
 	completed := view.Verification

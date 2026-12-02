@@ -3,7 +3,7 @@
 
 Conformance does not read credentials or Kandev state. Managed acceptance requires
 an explicitly selected disposable fixture and test credential file. Both modes
-require the published 0.81.0 Linux x86_64 musl artifact.
+require the published 0.82.0 Linux x86_64 musl artifact.
 """
 import argparse
 import ctypes
@@ -15,10 +15,10 @@ from pathlib import Path
 import platform
 import subprocess
 
-VERSION = '0.81.0'
-SOURCE = 'b2d859deeb7a65f9ca5b334eb8726637ba76c866'
-ARCHIVE_SHA256 = 'd395bc5fd320e3c6be5fc30aafc61c9fee11fed0a087a2175204ce845eadcdd5'
-BINARY_SHA256 = '2d3c29641c87921f7cd469387e4838b1676d54edb7291aebda7a780787d7c1b2'
+VERSION = '0.82.0'
+SOURCE = 'f1e0a7ac2cf44709a2982c07b5ca1273e0d5a9ba'
+ARCHIVE_SHA256 = '2d81384d9025c7ff9c9e29b8f5e83d39cc6739ba37ba8a0c50fe50ceea4653de'
+BINARY_SHA256 = '60f5c8240da81b5b8b5cc440d8f010f8a7e862265a3251bbe65edc9297474909'
 
 
 def prerequisites(env):
