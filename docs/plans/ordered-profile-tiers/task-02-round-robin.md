@@ -25,8 +25,9 @@ by their real owner so they advance the same history.
 
 ## In scope
 
-- Nullable `selection_ordinal` on `dynamic_route_attempts` with a profile/ordinal
-  index; MAX+1 allocation after a successful CAS (PostgreSQL advisory lock).
+- Nullable `selection_ordinal` and `history_profile_id` on
+  `dynamic_route_attempts`. Allocate MAX+1 per history profile after a successful
+  CAS and use a PostgreSQL advisory lock. Keep the attempt's logical profile ID.
 - Lazy history read only for a reached round-robin tier with an eligible row.
 - Nullable `route_id` on route states and attempts, `COALESCE(route_id,
   session_id)` as the logical key, owner verification inside the transaction,
@@ -36,12 +37,28 @@ by their real owner so they advance the same history.
 
 Review-run ownership, cross-backend unique choice and keep-model behavior.
 
+## Acceptance
+
+- Committed task, utility and taskless Office selections share history for the
+  configured profile and preserve their own logical IDs.
+- Each failed cutover step rolls back schema and rows. Retry preserves legacy
+  history and accepts native writes on SQLite and PostgreSQL.
+- Cancellation during utility preparation leaves a settled cancelled call.
+
 ## Verification
 
-```text
-cd apps/backend && go test -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/task/repository/sqlite ./internal/utility/... ./internal/backendapp -run 'Tier|Usage|Pace|Dynamic|Route|Ordinal|Native|Office.*Dynamic'
+With `KANDEV_TEST_POSTGRES_DSN` set to a test database, run from the repository root.
+
+```bash
+(cd apps/backend && go test -trimpath -race -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/task/repository/sqlite ./internal/utility/... ./internal/backendapp ./internal/orchestrator -run 'Tier|Usage|Pace|Dynamic|Route|Ordinal|Native|Profile|Feature|Cancellation|Unclassified')
+(cd apps/backend && go run ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -trimpath -race -p 2 -tags fts5 ./internal/persistence/storeconformance -count=1)
 ```
 
 ## Results
 
-- Passed with `-race` and `-tags fts5` across `agent/runtime/dynamic`, `task/repository/sqlite`, `utility/...`, and `backendapp`.
+- The targeted Go race tests passed. The rollback matrix verified ten SQLite
+  and nine PostgreSQL failure points and a successful retry after each.
+- Concurrent PostgreSQL Office decisions with distinct logical profiles shared
+  one ordinal sequence. Cancelling native utility preparation settled its call.
+- SQL dialect validation and both previous-stable database upgrades passed.

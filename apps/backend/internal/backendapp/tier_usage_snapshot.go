@@ -124,7 +124,7 @@ func candidateUsageFromProvider(profileID string, usage *agentusage.ProviderUsag
 	if usage == nil || usage.Stale || usage.FetchedAt.IsZero() || usage.Provider == "" || profileID == "" {
 		return dynamic.CandidateUsage{}, false
 	}
-	window, ok := constrainingWindow(usage.Windows)
+	window, ok := constrainingWindow(usage.Windows, usage.FetchedAt)
 	if !ok {
 		return dynamic.CandidateUsage{}, false
 	}
@@ -144,17 +144,18 @@ func candidateUsageFromProvider(profileID string, usage *agentusage.ProviderUsag
 		RemainingPct: remaining,
 		Limited:      remaining <= 0,
 	}
-	if !window.ResetAtSynthetic && !window.ResetAt.IsZero() && window.ResetAt.After(usage.FetchedAt) {
+	if !window.ResetAtSynthetic && !window.ResetAt.IsZero() {
 		result.ResetAt = window.ResetAt
 		result.ResetAtKnown = true
 	}
 	return result, true
 }
 
-func constrainingWindow(windows []agentusage.UtilizationWindow) (agentusage.UtilizationWindow, bool) {
+func constrainingWindow(windows []agentusage.UtilizationWindow, fetchedAt time.Time) (agentusage.UtilizationWindow, bool) {
 	best := -1
 	for index, window := range windows {
-		if window.Label == "" {
+		ended := !window.ResetAtSynthetic && !window.ResetAt.IsZero() && !window.ResetAt.After(fetchedAt)
+		if window.Label == "" || ended {
 			continue
 		}
 		if best < 0 || window.UtilizationPct > windows[best].UtilizationPct ||

@@ -117,6 +117,30 @@ func TestPaceMixedRatedAndUnratedCandidatesCompareInSameUnits(t *testing.T) {
 	}
 }
 
+func TestPaceIgnoresUnratedCandidatesIneligibleForFallback(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	unrated := usageCandidateAt(now, "tried", CandidateUsage{Known: true, RemainingPct: 90})
+	fast := usageCandidateAt(now, "fast", CandidateUsage{
+		Known: true, RemainingPct: 80, ConsumptionRateKnown: true, ConsumptionPctPerHour: 100,
+		ResetAtKnown: true, ResetAt: now.Add(time.Hour),
+	})
+	slow := usageCandidateAt(now, "slow", CandidateUsage{
+		Known: true, RemainingPct: 20, ConsumptionRateKnown: true, ConsumptionPctPerHour: 1,
+		ResetAtKnown: true, ResetAt: now.Add(time.Hour),
+	})
+	tier := orderedTier{mode: tierModePace, rows: []Candidate{fast, unrated, slow}}
+	rows := rankTierRows(tier, 1, map[string]bool{"tried": true}, "", nil, nil, now)
+	for _, row := range rows {
+		if row.entry.Eligible {
+			if row.candidate.ID != "slow" {
+				t.Errorf("eligible order = %v, want slow before fast", usageIDs(rows))
+			}
+			return
+		}
+	}
+	t.Fatal("no eligible candidates")
+}
+
 func TestPaceEqualScoresPreserveSavedOrder(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
 	first := usageCandidateAt(now, "first", CandidateUsage{

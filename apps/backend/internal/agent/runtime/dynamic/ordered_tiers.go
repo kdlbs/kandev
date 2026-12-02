@@ -227,7 +227,7 @@ func retainedSelectionChain(state RouteState, profileID string, generation int64
 // startsFreshManualWaitingRetry reports a person's Retry of a route that is
 // waiting without a candidate, so an exhausted traversal can start over.
 func startsFreshManualWaitingRetry(state RouteState, excluded, preferred, reason string) bool {
-	return reason == ReasonManualRetry && state.Status == "waiting" &&
+	return reason == ReasonManualRetry && state.Status == routeStatusWaiting &&
 		state.ExecutionProfileID == "" && excluded == "" && preferred == ""
 }
 
@@ -274,30 +274,18 @@ func locateTier(tiers []orderedTier, id string) (int, string, bool) {
 }
 
 func orderedStartIndex(tiers []orderedTier, current string, skipping bool, tried []string) int {
-	if index, direction, ok := locateTier(tiers, current); ok {
-		if skipping && direction == orderedNextTier {
-			return index + 1
-		}
-		return index
-	}
-	// The selected candidate may have been deleted from the saved order. Resume
-	// at the furthest tier that still holds a tried candidate so the durable
-	// chain cannot reopen an earlier tier.
-	best, bestDirection := -1, ""
-	for _, id := range tried {
-		if index, direction, ok := locateTier(tiers, id); ok && index > best {
-			best, bestDirection = index, direction
-		}
-	}
-	if best < 0 {
-		// When no tried candidate remains in the saved order, restart at tier 0;
-		// the tried set still prevents revisits.
+	if current == "" && len(tried) == 0 {
 		return 0
 	}
-	if skipping && bestDirection == orderedNextTier {
-		return best + 1
+	index, direction, ok := locateTier(tiers, current)
+	if !ok {
+		// Earlier tried candidates cannot recover the selected tier's boundary.
+		return len(tiers)
 	}
-	return best
+	if skipping && direction == orderedNextTier {
+		return index + 1
+	}
+	return index
 }
 
 func (c SelectionChain) withCandidate(id string) SelectionChain {

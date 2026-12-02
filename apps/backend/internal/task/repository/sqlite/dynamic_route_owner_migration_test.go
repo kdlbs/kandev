@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/stretchr/testify/require"
 
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	dbutil "github.com/kandev/kandev/internal/db"
@@ -44,6 +45,22 @@ const preNativeRouteAttemptsDDL = `
 
 func TestNativeRouteOwnerMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	ctx := context.Background()
+	db := openNativeRouteSQLite(t)
+	ts := seedPreNativeRouteOwners(t, db)
+
+	if _, err := NewWithDB(db, db, nil); err != nil {
+		t.Fatalf("first reopen migration: %v", err)
+	}
+	// Replay must be idempotent.
+	repo, err := NewWithDB(db, db, nil)
+	if err != nil {
+		t.Fatalf("second reopen migration: %v", err)
+	}
+	assertNativeRouteHistory(t, ctx, repo, ts)
+}
+
+func openNativeRouteSQLite(t *testing.T) *sqlx.DB {
+	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "native-route-owner-migration.db")
 	dbConn, err := dbutil.OpenSQLite(dbPath)
 	if err != nil {
@@ -51,7 +68,11 @@ func TestNativeRouteOwnerMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	}
 	db := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
 
+func seedPreNativeRouteOwners(t *testing.T, db *sqlx.DB) time.Time {
+	t.Helper()
 	if _, err := NewWithDB(db, db, nil); err != nil {
 		t.Fatalf("seed baseline schema: %v", err)
 	}
@@ -84,16 +105,11 @@ func TestNativeRouteOwnerMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 		"sess-mig-1", ts); err != nil {
 		t.Fatalf("seed route attempt: %v", err)
 	}
+	return ts
+}
 
-	if _, err := NewWithDB(db, db, nil); err != nil {
-		t.Fatalf("first reopen migration: %v", err)
-	}
-	// Replay must be idempotent.
-	repo, err := NewWithDB(db, db, nil)
-	if err != nil {
-		t.Fatalf("second reopen migration: %v", err)
-	}
-
+func assertNativeRouteHistory(t *testing.T, ctx context.Context, repo *Repository, ts time.Time) {
+	t.Helper()
 	state, err := repo.LoadRouteState(ctx, "sess-mig-1")
 	if err != nil || state == nil {
 		t.Fatalf("LoadRouteState = %#v err=%v, want non-nil", state, err)
@@ -114,10 +130,10 @@ func TestNativeRouteOwnerMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	}
 
 	// Native route owner (non-task-session) must now persist alongside task sessions.
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS office_run_sessions (id TEXT PRIMARY KEY)`); err != nil {
+	if _, err := repo.db.Exec(`CREATE TABLE IF NOT EXISTS office_run_sessions (id TEXT PRIMARY KEY)`); err != nil {
 		t.Fatalf("create office_run_sessions: %v", err)
 	}
-	if _, err := db.Exec(`INSERT INTO office_run_sessions (id) VALUES ('run-1')`); err != nil {
+	if _, err := repo.db.Exec(`INSERT INTO office_run_sessions (id) VALUES ('run-1')`); err != nil {
 		t.Fatalf("seed office_run_sessions: %v", err)
 	}
 	nativeDecision := dynamicruntime.RouteDecision{
@@ -142,6 +158,12 @@ func TestNativeRouteOwnerMigrationPreservesRowsAndIsIdempotent(t *testing.T) {
 	if err := repo.RecordRouteDecision(ctx, nativeDecision, nativeState); err != nil {
 		t.Fatalf("RecordRouteDecision(native): %v", err)
 	}
+	attempts, err := repo.ListRouteAttempts(ctx, nativeDecision.SessionID)
+	if err != nil || len(attempts) != 1 || attempts[0].LogicalProfileID != nativeDecision.LogicalProfileID {
+		t.Fatalf("ListRouteAttempts(native) = %#v, %v, want one attempt with logical profile %q", attempts, err, nativeDecision.LogicalProfileID)
+	}
+	require.Equal(t, nativeDecision.HistoryProfileID, attempts[0].HistoryProfileID)
+	require.Equal(t, ts.Add(time.Minute), attempts[0].CreatedAt.UTC())
 	ordinals, err = repo.LastRouteSelectionOrdinals(ctx, "prof-dyn")
 	if err != nil {
 		t.Fatalf("LastRouteSelectionOrdinals after native decision: %v", err)

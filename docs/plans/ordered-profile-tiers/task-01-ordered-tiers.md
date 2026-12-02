@@ -36,14 +36,34 @@ adjacent join/move/delete and tier head controls.
 
 UI-01 from [the plan](plan.md#ascii-ui-preview).
 
+## Acceptance
+
+- The editor joins adjacent candidates and saves mode and failure direction on
+  desktop and phone. Reload restores the grouping and policy. A matching
+  WebSocket update and PATCH response settle the save in either delivery order.
+- Flat saves preserve a saved group while tiers are off and reject edits that
+  split it.
+- Automatic fallback waits if the last selected candidate cannot locate the
+  tier. Manual Retry starts a fresh traversal.
+
 ## Verification
 
-```text
-cd apps/backend && go test -p 2 -tags fts5 ./internal/runtimeflags ./internal/profiles
-cd apps/backend && go test -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/agent/runtime ./internal/agent/settings/controller
-pnpm --dir apps/web exec vitest run components/settings/ordered-dynamic-tiers.test.ts
+```bash
+(cd apps/backend && go test -trimpath -race -p 2 -tags fts5 ./internal/runtimeflags ./internal/profiles ./internal/common/config ./internal/agent/runtime/dynamic ./internal/agent/runtime ./internal/agent/settings/controller -run 'Tier|Usage|Pace|Dynamic|Route|Ordinal|Native|Profile|Feature|Cancellation|Unclassified')
+(cd apps && pnpm --filter @kandev/web exec vitest run components/settings/ordered-dynamic-tiers.test.ts components/settings/dynamic-tier-selection-controls.test.tsx components/settings/dynamic-agent-profile-editor-save-concurrency.test.tsx components/settings/agent-profile-reconciliation.test.ts lib/state/slices/features/features-contract.test.ts)
+(cd apps && pnpm --filter @kandev/web run typecheck)
+(cd apps/web && pnpm e2e:run --host tests/settings/dynamic-agent-profile-card.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/settings/mobile-ordered-dynamic-tier-editor.spec.ts -- --retries=0)
 ```
 
 ## Results
 
-- Passed with `-race` and `-tags fts5` across `runtimeflags`, `profiles`, `agent/runtime/dynamic`, `agent/runtime`, `agent/settings/controller`, and `ordered-dynamic-tiers.test.ts`.
+- The targeted Go race tests passed for runtime flags, runtime profiles, config,
+  agent routing and settings. The traversal regression also passed with an
+  earlier tried candidate still present in the profile.
+- The five focused Vitest files passed all 47 cases. Typecheck passed.
+- Chromium passed all three settings-card tests with retries disabled. The
+  save/reload case also verified that a rejected flat edit preserves the stored
+  profile revision and tier data.
+- The mobile-chrome editor spec passed with retries disabled. It used the
+  touch join control, saved the policy and verified it after reload.

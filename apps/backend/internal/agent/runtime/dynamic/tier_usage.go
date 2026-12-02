@@ -151,7 +151,7 @@ func usageScore(entry tierRankEntry, now time.Time) float64 {
 func tierHasComparablePace(rows []rankedTierRow, now time.Time) bool {
 	available := 0
 	for _, row := range rows {
-		if usageGroupOf(row.entry) != usageGroupAvailable {
+		if !row.entry.Eligible || usageGroupOf(row.entry) != usageGroupAvailable {
 			continue
 		}
 		available++
@@ -163,6 +163,12 @@ func tierHasComparablePace(rows []rankedTierRow, now time.Time) bool {
 }
 
 func usageRowLess(left, right tierRankEntry, usePace bool, now time.Time) bool {
+	if left.Eligible != right.Eligible {
+		return left.Eligible
+	}
+	if !left.Eligible {
+		return false
+	}
 	leftGroup, rightGroup := usageGroupOf(left), usageGroupOf(right)
 	if leftGroup != rightGroup {
 		return leftGroup < rightGroup

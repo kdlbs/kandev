@@ -21,6 +21,7 @@ const (
 	routeStatusActive         = "active"
 	routeStatusActionRequired = "action_required"
 	routeStatusRetrying       = "retrying"
+	routeStatusWaiting        = "waiting"
 )
 
 func WithClock(now func() time.Time) EngineOption {
@@ -228,7 +229,7 @@ func (e *Engine) selectContext(
 		LogicalProfileID: profile.ID,
 		Generation:       generation,
 		ProfileVersion:   profile.Version,
-		Status:           "waiting",
+		Status:           routeStatusWaiting,
 		PolicyStateJSON:  e.orderedPolicyState("", plan.chain),
 		UpdatedAt:        now,
 	}

@@ -96,7 +96,7 @@ export function DynamicAgentCandidateList({
         <ol className="grid gap-4">
           {candidates.map((candidate, index) => (
             <li
-              key={candidate.executionProfileId}
+              key={`${candidate.executionProfileId}:${candidate.position}`}
               className="min-w-0 space-y-4 rounded-md border p-3"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-3">

@@ -122,11 +122,11 @@ func TestOrderedStartIndexDoesNotReopenAnEarlierTier(t *testing.T) {
 		{head: "c", mode: orderedTierMode, direction: orderedSameTier, rows: []Candidate{{ID: "c"}}},
 	}
 	tiers[1].rows = []Candidate{{ID: "x"}}
-	if got := orderedStartIndex(tiers, "b", true, []string{"b"}); got != 0 {
-		t.Fatalf("deleted current start = %d, want a restart at 0", got)
+	if got := orderedStartIndex(tiers, "b", true, []string{"b"}); got != len(tiers) {
+		t.Fatalf("deleted current start = %d, want no reachable tier", got)
 	}
-	if got := orderedStartIndex(tiers, "b", true, []string{"a"}); got != 0 {
-		t.Fatalf("existing tried start = %d, want 0", got)
+	if got := orderedStartIndex(tiers, "b", true, []string{"a", "b"}); got != len(tiers) {
+		t.Fatalf("deleted current with an earlier tried tier start = %d, want no reachable tier", got)
 	}
 	tiers[0].direction = orderedNextTier
 	if got := orderedStartIndex(tiers, "a", true, nil); got != 1 {

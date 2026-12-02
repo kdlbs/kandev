@@ -35,12 +35,21 @@ candidates of pace tiers.
 Provider-reported usage for agents without a subscription usage client, account
 grouping across profiles, and configured provider limits.
 
+## Acceptance
+
+- Known, unknown and exhausted readings keep their defined priority. Eligible
+  candidates with remaining allowance use one scoring unit per tier.
+- The background snapshot selects a current window and derives a rate only
+  from readings with the same proved reset.
+
 ## Verification
 
-```text
-cd apps/backend && go test -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/agent/usage ./internal/backendapp -run 'Tier|Usage|Pace'
+```bash
+(cd apps/backend && go test -trimpath -race -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/agent/usage ./internal/backendapp -run 'Tier|Usage|Pace|Dynamic|Route|Ordinal|Native|Profile|Feature|Cancellation|Unclassified')
 ```
 
 ## Results
 
-- Passed with `-race` and `-tags fts5` across `agent/runtime/dynamic`, `agent/usage`, and `backendapp`.
+- The targeted Go race tests passed for tier ranking, usage reads and backend
+  snapshots. The regressions cover comparable rates after a candidate becomes
+  ineligible and selection of the current window after a provider reset.

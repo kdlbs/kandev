@@ -39,6 +39,21 @@ func TestTierUsageSnapshotUsesTheConstrainingWindow(t *testing.T) {
 	}
 }
 
+func TestTierUsageSnapshotUsesOnlyCurrentWindows(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	reading := tierUsageTestReading(now, 100, now)
+	snapshot := newTierUsageSnapshot(nil)
+	snapshot.Observe("profile-1", reading)
+	if got := snapshot.Lookup("profile-1"); !got.Known || got.Limited || got.RemainingPct != 90 || got.Bucket.Window != "5-hour" {
+		t.Fatalf("snapshot = %#v, want the current 5-hour window", got)
+	}
+	reading.Windows = reading.Windows[1:]
+	snapshot.Observe("profile-1", reading)
+	if got := snapshot.Lookup("profile-1"); got.Known || got.Limited {
+		t.Fatalf("snapshot = %#v, want unknown when every window ended", got)
+	}
+}
+
 func TestTierUsageSnapshotRequiresTwoProvedResetsForRate(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
 	reset := now.Add(time.Hour)

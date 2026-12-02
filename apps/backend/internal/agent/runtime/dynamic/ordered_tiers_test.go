@@ -144,6 +144,33 @@ func TestOrderedTiersManualRetryStartsFreshChain(t *testing.T) {
 	}
 }
 
+func TestOrderedTiersWaitWhenTheTraversalBoundaryWasDeleted(t *testing.T) {
+	engine := NewEngine(WithOrderedTiers(true))
+	ctx := context.Background()
+	profile := Profile{ID: "tiers", Version: 1, Candidates: []Candidate{
+		{ID: "a"}, {ID: "b", Enabled: true}, {ID: "c", Enabled: true},
+	}}
+	first, err := engine.Select("s", profile, 0, "")
+	if err != nil || first.ExecutionProfileID != "b" {
+		t.Fatalf("initial route = %#v, %v, want b", first, err)
+	}
+	profile.Version++
+	profile.Candidates = []Candidate{{ID: "a", Enabled: true}, {ID: "c", Enabled: true}}
+	decision, err := engine.SelectContextWithReason(ctx, "s", profile, first.Generation, "b", "try_next")
+	var noCandidate *NoEligibleCandidateError
+	if !errors.As(err, &noCandidate) {
+		t.Fatalf("automatic fallback = %#v, %v, want a waiting route", decision, err)
+	}
+	state, _, err := engine.LoadState(ctx, "s")
+	if err != nil || state.Status != "waiting" {
+		t.Fatalf("state = %#v, %v, want waiting", state, err)
+	}
+	decision, err = engine.SelectContextWithReason(ctx, "s", profile, state.Generation, "", ReasonManualRetry)
+	if err != nil || decision.ExecutionProfileID != "a" {
+		t.Fatalf("manual retry = %#v, %v, want a", decision, err)
+	}
+}
+
 func TestNonPaceTierIsNotUsageExcluded(t *testing.T) {
 	engine := NewEngine(WithOrderedTiers(true))
 	profile := Profile{ID: "mixed", Version: 1, Candidates: []Candidate{

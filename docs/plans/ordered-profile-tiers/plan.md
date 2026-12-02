@@ -1,5 +1,5 @@
 ---
-status: done
+status: implemented
 created: 2026-10-15
 requirements:
   - REQ-AGENTS-ORDERED-TIERS-001
@@ -49,6 +49,13 @@ Off keeps flat row numbers and hides the join and tier controls.
 
 ## Verification
 
-Targeted Go tests in the dynamic engine, runtime resolver, settings controller,
-SQLite repository, utility handlers and backendapp packages, plus the web tier
-control test and typecheck.
+Run the targeted checks in the linked work orders. The `chromium` ordered
+tier editor case verifies save and reload for AC-AGENTS-ORDERED-TIERS-001.1
+and protects saved groups when the feature is off for
+AC-AGENTS-ORDERED-TIERS-001.4. The `mobile-chrome` case verifies the same
+join and policy save using touch controls for AC-AGENTS-ORDERED-TIERS-001.1.
+
+Both projects passed the editor save and reload checks with retries disabled.
+The Chromium settings-card suite passed three tests. The phone spec passed
+one test. The original failing E2E shard passed all 168 tests after the two
+settings test corrections.

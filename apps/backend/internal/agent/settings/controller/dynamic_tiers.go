@@ -19,7 +19,7 @@ const jsonNull = "null"
 
 type storedTierRow struct {
 	raw  map[string]json.RawMessage
-	head string
+	head int
 	tier json.RawMessage
 }
 
@@ -40,9 +40,9 @@ func joinedTier(object map[string]json.RawMessage) bool {
 	return joined
 }
 
-func storedTierRows(routes []models.DynamicAgentRoute) (map[string]storedTierRow, error) {
-	rows := make(map[string]storedTierRow, len(routes))
-	head := ""
+func storedTierRows(routes []models.DynamicAgentRoute) (map[string][]storedTierRow, error) {
+	rows := make(map[string][]storedTierRow, len(routes))
+	head := 0
 	var tier json.RawMessage
 	for _, route := range routes {
 		policy, err := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
@@ -54,9 +54,9 @@ func storedTierRows(routes []models.DynamicAgentRoute) (map[string]storedTierRow
 			return nil, err
 		}
 		if object == nil || !joinedTier(object) {
-			head, tier = route.ExecutionProfileID, object["tier"]
+			head, tier = route.Position+1, object["tier"]
 		}
-		rows[route.ExecutionProfileID] = storedTierRow{raw: object, head: head, tier: tier}
+		rows[route.ExecutionProfileID] = append(rows[route.ExecutionProfileID], storedTierRow{raw: object, head: head, tier: tier})
 	}
 	return rows, nil
 }
@@ -97,39 +97,43 @@ func (c *Controller) prepareTierSelections(routes []models.DynamicAgentRoute, re
 	if err != nil {
 		return err
 	}
-	previousHead := ""
+	previousHead := 0
 	for index := range request.Candidates {
 		candidate := &request.Candidates[index]
 		if err := normalizeDynamicCandidatePolicy(candidate); err != nil {
 			return err
 		}
-		row := stored[strings.TrimSpace(candidate.ExecutionProfileID)]
+		id := strings.TrimSpace(candidate.ExecutionProfileID)
+		var row storedTierRow
+		if matches := stored[id]; len(matches) > 0 {
+			row, stored[id] = matches[0], matches[1:]
+		}
 		patch, err := tierObject(candidate.Policies.Selection)
 		if err != nil {
 			return err
 		}
-		if !hasOwnedTierFields(row.raw) && !hasOwnedTierFields(patch) {
-			candidate.Policies.Selection = mergeOpaqueTierMetadata(row.raw, patch)
-			previousHead = row.head
-			continue
-		}
-		if !c.dynamicProfileTiersEnabled && ownedTierFieldsChanged(row.raw, patch) {
-			return fmt.Errorf("%w: dynamic profile tiers are disabled", ErrDynamicProfileRule)
-		}
-		var joinOverride *bool
-		if patch == nil || !c.dynamicProfileTiersEnabled {
-			if row.raw == nil {
-				candidate.Policies.Selection = nil
-				previousHead = row.head
-				continue
+		if !c.dynamicProfileTiersEnabled {
+			if ownedTierFieldsChanged(row.raw, patch) || (joinedTier(row.raw) && row.head != previousHead) {
+				return fmt.Errorf("%w: dynamic profile tiers are disabled", ErrDynamicProfileRule)
 			}
-			joined := index > 0 && row.head != "" && row.head == previousHead
-			joinOverride = &joined
+			candidate.Policies.Selection = mergeOpaqueTierMetadata(row.raw, patch)
+		} else {
+			candidate.Policies.Selection = reconcileTierRow(row, patch, previousHead)
 		}
 		previousHead = row.head
-		candidate.Policies.Selection = mergeTierRow(row, patch, joinOverride)
 	}
 	return nil
+}
+
+func reconcileTierRow(row storedTierRow, patch map[string]json.RawMessage, previousHead int) json.RawMessage {
+	if !hasOwnedTierFields(row.raw) && !hasOwnedTierFields(patch) {
+		return mergeOpaqueTierMetadata(row.raw, patch)
+	}
+	if patch == nil {
+		joined := row.head != 0 && row.head == previousHead
+		return mergeTierRow(row, patch, &joined)
+	}
+	return mergeTierRow(row, patch, nil)
 }
 
 func mergeTierRow(row storedTierRow, patch map[string]json.RawMessage, joinOverride *bool) json.RawMessage {

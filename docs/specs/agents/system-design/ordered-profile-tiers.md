@@ -12,8 +12,10 @@ requirements:
 `features.dynamicProfileTiers` / `KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS` is a
 restart-required native flag, off in every shipped profile. It is independent of
 the dynamic-routing flag. The engine receives its effective value and uses the
-existing flat path when off. Settings retain stored selection on both paths;
-changes to tier-owned fields (`join_previous`, `tier`) are rejected while off.
+existing flat path when off. Settings retain stored selection on both paths.
+While tiers are off, a save may reorder intact tiers and edit ordinary fields.
+It rejects changes to tier-owned fields (`join_previous`, `tier`) and row
+changes that leave a retained joined candidate outside its saved tier.
 
 Candidate selection is an additive raw JSON subdocument of `Policies` in the
 existing `DynamicAgentRoute.RulesJSON`. The controller merges fields by presence
@@ -33,19 +35,21 @@ final candidate check owns probe acquisition and generation commit.
 `PolicyStateJSON.selection_chain` holds the logical profile, initial generation,
 tried concrete IDs and last selected candidate. Same-candidate retries preserve
 the chain. Permitted cross-candidate fallback starts at the failed candidate's
-tier (or the next tier for `next_tier`) and excludes tried IDs. When the failed
-candidate is gone from saved order, traversal resumes at the furthest tier that
-holds a tried candidate, or at the first tier when none does. A manual Retry of
-a waiting route without a current candidate starts a fresh chain. Verified
+tier (or the next tier for `next_tier`) and excludes tried IDs. When the last
+selected candidate is gone from saved order, the route waits. Earlier tried
+candidates may belong to tiers the chain already left. A manual Retry of a
+waiting route without a current candidate starts a fresh chain. Verified
 current output/effects end a chain through a separate generation-fenced method,
 never the failure-counter helper. The narrow unclassified successor path uses the
 same ordered search.
 
 ## Round-robin
 
-Round-robin reads committed positive `selection_ordinal` values per logical
-profile. A nullable BIGINT column on `dynamic_route_attempts` and a
-profile/ordinal index are added idempotently. The decision transaction allocates
+Round-robin reads committed positive `selection_ordinal` values per history
+profile. The attempt preserves its `logical_profile_id`. A nullable
+`history_profile_id` lets an Office route share the source profile's history.
+The history index and queries use `COALESCE(history_profile_id, logical_profile_id)`.
+The decision transaction allocates
 profile-local MAX+1 after a successful CAS (PostgreSQL takes a transaction
 advisory lock first); failed transactions and stale CAS consume nothing. All
 new committed choices get an ordinal, whatever their mode. The history is read
@@ -77,12 +81,15 @@ whose cache bounds provider calls to one per credential per five minutes.
 Profiles not looked up for 30 minutes are dropped. Profiles without a usage API
 (no subscription client) stay unknown, so their tier keeps saved order.
 
-A reading keeps the most constraining window, its utilization, proved reset and
-fetch time; the bucket is the concrete profile because the cache does not expose
-a credential identity. Readings older than ten minutes are unknown. A rate needs
-two different readings of the same window with an unchanged proved reset. The
-pace score is remaining / (rate x hours to reset); without a rate or reset it is
-the remaining percentage. Groups rank available, then unknown, then exhausted.
+A reading keeps the most constraining current window, its utilization, proved
+reset and fetch time. A window whose proved reset passed by fetch time is
+ignored. A reading becomes unknown when its proved reset passes or after ten
+minutes. The bucket is the concrete profile because the cache lacks credential
+identity. A rate needs two different readings of the same window with an
+unchanged proved reset. The pace score is remaining / (rate x hours to reset).
+If any eligible candidate with measured remaining capacity lacks a comparable
+score, rank all eligible candidates with measured remaining capacity by
+percentage. Groups rank available, then unknown, then exhausted.
 A pace decision logs one `dynamic tier selection` line with candidate, tier,
 mode, remaining, rate, reset and pace score.
 
@@ -94,6 +101,10 @@ tier head shows mode and failure-direction selects. A stored unsupported value i
 shown as such rather than silently replaced. Shared draft mutations preserve
 source blocks on move/delete. Off keeps the flat controls; stored metadata
 survives save/reload.
+
+If the WebSocket delivers the saved revision before the PATCH response, the
+matching response settles the draft. Edits made while the save is pending
+remain local.
 
 ## Requirement mapping
 

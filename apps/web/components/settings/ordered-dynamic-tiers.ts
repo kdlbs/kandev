@@ -1,32 +1,29 @@
 import type { DynamicAgentCandidate, DynamicAgentSelection } from "@/lib/types/agent-profile";
 
 type TierPolicy = NonNullable<DynamicAgentSelection["tier"]>;
-type Block = { head: string; policy: TierPolicy; index: number };
+type Tier = { number: number; policy: TierPolicy };
+type TierRow = { candidate: DynamicAgentCandidate; tier: Tier };
 const defaultTier = (): TierPolicy => ({ mode: "order", on_failure: "same_tier_next" });
 
 export function joinsPrevious(row: DynamicAgentCandidate): boolean {
   return row.policies.selection?.join_previous === true;
 }
 
-function blocks(rows: DynamicAgentCandidate[]): Map<string, Block> {
-  const result = new Map<string, Block>();
-  let current: Block = { head: "", policy: defaultTier(), index: 0 };
-  rows.forEach((row, index) => {
-    if (index === 0 || !joinsPrevious(row)) {
-      current = {
-        head: row.executionProfileId,
-        policy: row.policies.selection?.tier ?? defaultTier(),
-        index: current.index + 1,
+function groupTierRows(rows: DynamicAgentCandidate[]): TierRow[] {
+  let tier: Tier = { number: 0, policy: defaultTier() };
+  return rows.map((candidate, index) => {
+    if (index === 0 || !joinsPrevious(candidate)) {
+      tier = {
+        number: tier.number + 1,
+        policy: candidate.policies.selection?.tier ?? defaultTier(),
       };
     }
-    result.set(row.executionProfileId, current);
+    return { candidate, tier };
   });
-  return result;
 }
 
 export function tierNumbers(rows: DynamicAgentCandidate[]): number[] {
-  const grouped = blocks(rows);
-  return rows.map((row) => grouped.get(row.executionProfileId)!.index);
+  return groupTierRows(rows).map(({ tier }) => tier.number);
 }
 
 function withOwnership(
@@ -41,15 +38,10 @@ function withOwnership(
   return { ...row, position, policies: { ...row.policies, selection } };
 }
 
-function rebuild(
-  rows: DynamicAgentCandidate[],
-  previous: Map<string, Block>,
-): DynamicAgentCandidate[] {
-  return rows.map((row, index) => {
-    const block = previous.get(row.executionProfileId)!;
-    const above = index > 0 ? previous.get(rows[index - 1].executionProfileId) : undefined;
-    return withOwnership(row, index, above?.head === block.head, block.policy);
-  });
+function rebuild(rows: TierRow[]): DynamicAgentCandidate[] {
+  return rows.map(({ candidate, tier }, index) =>
+    withOwnership(candidate, index, rows[index - 1]?.tier === tier, tier.policy),
+  );
 }
 
 export function moveTierCandidate(
@@ -58,20 +50,17 @@ export function moveTierCandidate(
   direction: -1 | 1,
 ): DynamicAgentCandidate[] {
   const target = index + direction;
-  if (index < 0 || target < 0 || target >= rows.length) return rows;
-  const moved = [...rows];
+  if (index < 0 || index >= rows.length || target < 0 || target >= rows.length) return rows;
+  const moved = groupTierRows(rows);
   [moved[index], moved[target]] = [moved[target], moved[index]];
-  return rebuild(moved, blocks(rows));
+  return rebuild(moved);
 }
 
 export function removeTierCandidate(
   rows: DynamicAgentCandidate[],
   index: number,
 ): DynamicAgentCandidate[] {
-  return rebuild(
-    rows.filter((_, position) => position !== index),
-    blocks(rows),
-  );
+  return rebuild(groupTierRows(rows).filter((_, position) => position !== index));
 }
 
 export function toggleTierJoin(
@@ -79,17 +68,16 @@ export function toggleTierJoin(
   position: number,
 ): DynamicAgentCandidate[] {
   if (position <= 0 || position >= rows.length) return rows;
-  const original = blocks(rows);
+  const original = groupTierRows(rows);
   const joining = !joinsPrevious(rows[position]);
-  const upper = original.get(rows[position - 1].executionProfileId)!;
-  const block = original.get(rows[position].executionProfileId)!;
-  return rows.map((row, index) => {
-    const own = original.get(row.executionProfileId)!;
-    const policy = joining && own.head === block.head ? upper.policy : own.policy;
+  const upper = original[position - 1].tier;
+  const changed = original[position].tier;
+  return original.map(({ candidate, tier }, index) => {
+    const policy = joining && tier === changed ? upper.policy : tier.policy;
     return withOwnership(
-      row,
+      candidate,
       index,
-      index === position ? joining : index > 0 && joinsPrevious(row),
+      index === position ? joining : index > 0 && joinsPrevious(candidate),
       policy,
     );
   });

@@ -231,7 +231,11 @@ export function useDynamicAgentProfileEditorDraft({
 
   const acceptProfileSaveResponse = useCallback(
     (nextProfile: AgentProfile, submitted: AgentProfile) => {
-      if (!isProfileRevisionNewer(nextProfile, savedProfileRef.current)) {
+      const saved = savedProfileRef.current;
+      // The WebSocket can deliver this exact revision before the PATCH response.
+      const alreadyObserved =
+        nextProfile.updatedAt === saved.updatedAt && sameEditableProfile(nextProfile, saved);
+      if (!alreadyObserved && !isProfileRevisionNewer(nextProfile, saved)) {
         submittedProfileRef.current = null;
         return;
       }

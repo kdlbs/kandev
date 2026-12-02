@@ -40,6 +40,10 @@ func (s *Service) prepareProfilePrompt(ctx context.Context, utilityID, prompt st
 		if err != nil && call != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
+			if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
+				err = errors.Join(err, s.CancelCall(cleanupCtx, call.ID, 0))
+				return
+			}
 			err = errors.Join(err, s.FailCall(cleanupCtx, call.ID, err.Error(), 0))
 		}
 	}()

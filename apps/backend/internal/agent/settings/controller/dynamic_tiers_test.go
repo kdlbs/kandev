@@ -68,3 +68,39 @@ func TestPrepareTierSelectionsTrimsExecutionProfileID(t *testing.T) {
 		t.Fatal("stored selection metadata was dropped for whitespace-padded execution profile ID")
 	}
 }
+
+func TestPrepareTierSelectionsWhileDisabledPreservesSavedGroup(t *testing.T) {
+	c := &Controller{}
+	const policy = `{"version":1,"transient":{"on_exhausted":"skip"},"hard":{"on_exhausted":"skip"}`
+	routes := []models.DynamicAgentRoute{
+		{Position: 0, ExecutionProfileID: "a", RulesJSON: policy + `,"selection":{"tier":{"mode":"pace"}}}`},
+		{Position: 1, ExecutionProfileID: "b", RulesJSON: policy + `,"selection":{"join_previous":true,"model":{"note":"kept"}}}`},
+		{Position: 2, ExecutionProfileID: "c", RulesJSON: policy + `}`},
+	}
+	for _, tt := range []struct {
+		name string
+		ids  []string
+		want error
+	}{
+		{name: "inserting a row inside a tier", ids: []string{"a", "c", "b"}, want: ErrDynamicProfileRule},
+		{name: "removing the tier head", ids: []string{"b", "c"}, want: ErrDynamicProfileRule},
+		{name: "moving the intact tier", ids: []string{"c", "a", "b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := &dto.DynamicAgentProfileDTO{}
+			for i, id := range tt.ids {
+				req.Candidates = append(req.Candidates, dto.DynamicAgentCandidateDTO{Position: i, ExecutionProfileID: id})
+			}
+			if err := c.prepareTierSelections(routes, req); !errors.Is(err, tt.want) {
+				t.Fatalf("prepareTierSelections error = %v, want %v", err, tt.want)
+			}
+			if tt.want == nil {
+				for i, want := range []string{"", `{"tier":{"mode":"pace"}}`, `{"join_previous":true,"model":{"note":"kept"}}`} {
+					if got := string(req.Candidates[i].Policies.Selection); got != want {
+						t.Errorf("selection at position %d = %s, want %s", i, got, want)
+					}
+				}
+			}
+		})
+	}
+}

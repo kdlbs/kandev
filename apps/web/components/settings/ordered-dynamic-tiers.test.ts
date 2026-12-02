@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type {
-  AgentProfileId,
-  DynamicAgentCandidate,
-  DynamicAgentSelection,
-} from "@/lib/types/agent-profile";
+import type { DynamicAgentCandidate, DynamicAgentSelection } from "@/lib/types/agent-profile";
+import { agentProfileId } from "@/lib/types/ids";
 import {
   moveTierCandidate,
   removeTierCandidate,
@@ -18,7 +15,7 @@ function makeCandidate(
 ): DynamicAgentCandidate {
   return {
     position,
-    executionProfileId: id as AgentProfileId,
+    executionProfileId: agentProfileId(id),
     enabled: true,
     policies: {
       version: 1,
@@ -48,6 +45,23 @@ describe("ordered-dynamic-tiers", () => {
     ];
 
     expect(tierNumbers(rows)).toEqual([1, 1, 2, 2]);
+  });
+
+  it("keeps distinct rows and tier policies when a profile ID occurs more than once", () => {
+    const rows = [
+      makeCandidate("a", 0, { tier: { mode: "pace", on_failure: "next_tier" } }),
+      makeCandidate("b", 1, { tier: { mode: "round_robin", on_failure: "same_tier_next" } }),
+      makeCandidate("a", 2, { join_previous: true }),
+    ];
+
+    expect(tierNumbers(rows)).toEqual([1, 2, 2]);
+    const moved = moveTierCandidate(rows, 2, -1);
+    expect(tierNumbers(moved)).toEqual([1, 2, 2]);
+    expect(moved.map((row) => row.policies.selection?.tier?.mode)).toEqual([
+      "pace",
+      "round_robin",
+      undefined,
+    ]);
   });
 
   it("joins and splits tiers while preserving opaque metadata and tier ownership", () => {

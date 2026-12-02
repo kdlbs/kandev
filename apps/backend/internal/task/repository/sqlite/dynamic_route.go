@@ -648,7 +648,8 @@ func (r *Repository) ListRouteAttempts(ctx context.Context, sessionID string) ([
 		return []dynamicruntime.RouteAttempt{}, nil
 	}
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT COALESCE(route_id, session_id), logical_profile_id, execution_profile_id,
+		SELECT COALESCE(route_id, session_id), logical_profile_id,
+			COALESCE(history_profile_id, logical_profile_id), execution_profile_id,
 			route_generation, profile_version, reason, created_at, selection_ordinal
 		FROM dynamic_route_attempts
 		WHERE COALESCE(route_id, session_id) = ? ORDER BY route_generation ASC
@@ -660,7 +661,7 @@ func (r *Repository) ListRouteAttempts(ctx context.Context, sessionID string) ([
 	attempts := make([]dynamicruntime.RouteAttempt, 0)
 	for rows.Next() {
 		var attempt dynamicruntime.RouteAttempt
-		if err := rows.Scan(&attempt.SessionID, &attempt.LogicalProfileID,
+		if err := rows.Scan(&attempt.SessionID, &attempt.LogicalProfileID, &attempt.HistoryProfileID,
 			&attempt.ExecutionProfileID, &attempt.Generation, &attempt.ProfileVersion,
 			&attempt.Reason, &attempt.CreatedAt, &attempt.SelectionOrdinal); err != nil {
 			return nil, err
