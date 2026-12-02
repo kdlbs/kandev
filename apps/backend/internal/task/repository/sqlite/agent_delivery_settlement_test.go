@@ -90,6 +90,65 @@ func TestDeliveryTerminalBeforeRecoveryBlockResolvesExactSubmission(t *testing.T
 	}
 }
 
+func TestDeliveryTerminalSettlementResolvesArchivedBlock(t *testing.T) {
+	for _, engine := range []string{"SQLite", "Postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			repo := newRetentionTestRepo(t, engine)
+			ctx := context.Background()
+			suffix := "archived-settlement-" + engine
+			submissionID := "submission-" + suffix
+			seedDeliverySettlement(t, repo, ctx, suffix, submissionID)
+			sessionID := "session-delivery-" + suffix
+			taskID := "task-delivery-" + suffix
+			blockID := "block-delivery-" + suffix
+			if err := repo.UpdateTaskSessionState(ctx, sessionID, models.TaskSessionStateCancelled, ""); err != nil {
+				t.Fatalf("mark session terminal: %v", err)
+			}
+			if err := repo.ArchiveTask(ctx, taskID); err != nil {
+				t.Fatalf("archive task: %v", err)
+			}
+			closed, err := repo.ResolveSessionRecoveryBlockForArchivedTask(
+				ctx, blockID, models.RecoveryBlockActionTaskArchived, time.Now().UTC(),
+			)
+			if err != nil || !closed {
+				t.Fatalf("close archived block = %v, %v; want true", closed, err)
+			}
+
+			event := terminalDeliveryEvent(suffix, submissionID, "stream-"+suffix, 1, "complete")
+			projectDeliveryEvent(t, repo, ctx, event)
+			settled, err := repo.SettleAgentDeliveryTerminal(
+				ctx, event.StreamID, event.Sequence, models.DeliverySubmissionCompleted, time.Now().UTC(),
+			)
+			if err != nil || !settled {
+				t.Fatalf("settle archived terminal = %v, %v; want true", settled, err)
+			}
+			block, err := repo.GetSessionRecoveryBlock(ctx, blockID)
+			if err != nil {
+				t.Fatalf("load settled archived block: %v", err)
+			}
+			if block.State != models.RecoveryBlockResolved || block.AuthorizedAction != "durable_delivery_completed" ||
+				block.DeliverySubmissionID != submissionID || block.DeliveryStreamID != event.StreamID ||
+				block.DeliverySequence != event.Sequence || block.DeliveryTurnID != "turn-"+suffix ||
+				block.DeliveryOutcome != string(models.DeliverySubmissionCompleted) {
+				t.Fatalf("settled archived block = %+v, want exact terminal evidence", block)
+			}
+
+			restored, err := repo.UnarchiveTask(ctx, taskID)
+			if err != nil || !restored {
+				t.Fatalf("unarchive settled task = %v, %v; want true", restored, err)
+			}
+			block, err = repo.GetSessionRecoveryBlock(ctx, blockID)
+			if err != nil {
+				t.Fatalf("load settled block after unarchive: %v", err)
+			}
+			if block.State != models.RecoveryBlockResolved || block.AuthorizedAction != "durable_delivery_completed" ||
+				block.DeliveryStreamID != event.StreamID || block.DeliverySequence != event.Sequence {
+				t.Fatalf("unarchive reopened an already-settled block: %+v", block)
+			}
+		})
+	}
+}
+
 func TestUpsertProjectedTerminalResolvesExistingOpenBlock(t *testing.T) {
 	testUpsertProjectedTerminalResolvesExistingOpenBlock(t, newRepoForSessionTests(t))
 }

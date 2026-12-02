@@ -40,7 +40,6 @@
   "agentCreated": "エージェントを作成した",
   "agentCreatedSkillsMustBeApproved": "エージェントが作成したスキルは、有効化前に承認が必要",
   "agentError": "エージェントエラー",
-  "agentFinishedWorkspaceReadyForReview": "エージェント完了。ワークスペースはレビュー待ち。",
   "agentIsActivelyWorkingOnThis": "エージェントがこの作業を進行中。",
   "agentIsWorkingMessageWillBe": "エージェント作業中。メッセージはキューに入る。",
   "agentName": "エージェント名",

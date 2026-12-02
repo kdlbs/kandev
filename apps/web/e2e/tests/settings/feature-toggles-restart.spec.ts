@@ -39,6 +39,20 @@ test.describe("Feature Toggles restart action", () => {
     }
   });
 
+  test("describes OpenCode plugin compatibility", async ({ testPage }) => {
+    const settings = await gotoFeatureToggles(testPage);
+    const card = settings.getByTestId("feature-toggle-features.opencodePlugin");
+
+    await expect(card).toBeVisible();
+    await expect(
+      card.getByText(/observes native shell terminal facts through a private loopback callback/),
+    ).toBeVisible();
+    await expect(
+      card.getByText(/Ineligible versions and failed startups keep ordinary ACP/),
+    ).toBeVisible();
+    await expect(card.getByText(/Enable it only for OpenCode v2 2\.2\.0/)).toHaveCount(0);
+  });
+
   test("offers an in-app restart when the backend reports a supervisor", async ({ testPage }) => {
     await stubFeatureToggles(testPage, {
       supported: true,

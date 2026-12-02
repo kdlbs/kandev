@@ -101,7 +101,7 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. With the optional integration plugin enabled on a supported OpenCode v2 2.2.0 runtime, Kandev can settle that job when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can settle that job when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -109,7 +109,7 @@ A bounded probe or reconnect can also leave a job unknown. Unknown activity is n
 
 #### OpenCode terminal outcomes
 
-Kandev can supply a small integration plugin to supported OpenCode v2 task
+Kandev can supply a small integration plugin to eligible OpenCode v2 task
 launches. The plugin observes native shell terminal events through a private
 loopback callback, so an owned job can move from unknown to completed, failed,
 or interrupted after the foreground prompt ends.
@@ -121,8 +121,13 @@ wins over a stored toggle. The integration is off in every shipped profile.
 
 Requirements and behavior:
 
-- The runtime must be OpenCode v2 2.2.0. Other versions and OpenCode v1 keep the
-  existing ACP behavior and the unknown-job fallback.
+- The runtime must be a stable OpenCode v2 release at or above 2.2.0. Older
+  versions, prereleases, and OpenCode v1 keep the existing ACP behavior and the
+  unknown-job fallback.
+- Kandev checks the selected version before launch. It activates shell outcomes
+  only after the plugin starts its event subscription and confirms the behavior
+  contract. A startup error, a missing behavior, or a version mismatch keeps
+  ordinary ACP behavior for that launch.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
