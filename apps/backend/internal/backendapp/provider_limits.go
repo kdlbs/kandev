@@ -96,6 +96,7 @@ func (s *providerLimitService) ListProviderLimits(ctx context.Context) ([]contro
 		}
 		entry := s.describe(ctx, limit, hasLimit, profiles[provider], now)
 		entry.Accounts = accounts[provider]
+		entry.ProfileCount = distinctProfileCount(profiles[provider], entry.Accounts)
 		result = append(result, entry)
 	}
 	return result, nil
@@ -120,17 +121,46 @@ func (s *providerLimitService) UpdateProviderLimit(
 	if err != nil {
 		return nil, err
 	}
+	if provider == accountPrefixProfile {
+		// The "profile" bucket holds profiles without a known provider
+		// account; a provider monthly reset or block can never apply to it.
+		return nil, fmt.Errorf("%w: profiles without a provider account have no provider reset or block", controller.ErrInvalidProviderLimit)
+	}
 	if err := s.store.SaveProviderLimit(ctx, limit); err != nil {
 		return nil, err
 	}
-	profiles, err := s.providerProfiles(ctx)
+	return s.providerEntry(ctx, provider)
+}
+
+// providerEntry returns one provider exactly as the list shows it, so an
+// update response carries the same accounts and profile count.
+func (s *providerLimitService) providerEntry(ctx context.Context, provider string) (*controller.ProviderLimitDTO, error) {
+	all, err := s.ListProviderLimits(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := s.now()
-	limit.UpdatedAt = now
-	described := s.describe(ctx, limit, true, profiles[provider], now)
-	return &described, nil
+	for _, entry := range all {
+		if entry.Provider == provider {
+			return &entry, nil
+		}
+	}
+	return nil, controller.ErrInvalidProviderLimit
+}
+
+// distinctProfileCount counts the profiles a provider row shows: enabled
+// profiles whose model names the provider and the profiles of its accounts,
+// such as a Codex subscription profile whose model has no provider prefix.
+func distinctProfileCount(profiles []providerProfile, accounts []controller.ProviderAccountLimitDTO) int {
+	ids := make(map[string]struct{}, len(profiles))
+	for _, profile := range profiles {
+		ids[profile.profileID] = struct{}{}
+	}
+	for _, account := range accounts {
+		for _, profile := range account.Profiles {
+			ids[profile.ID] = struct{}{}
+		}
+	}
+	return len(ids)
 }
 
 func providerLimitFromRequest(provider string, request controller.UpdateProviderLimitRequest) (dynamicruntime.ProviderLimit, error) {
@@ -310,14 +340,5 @@ func (s *providerLimitService) updateAccountLimits(ctx context.Context, provider
 	if err := s.tiers.UpdateAccount(ctx, provider, request.AccountID, *request.AccountLimits); err != nil {
 		return nil, err
 	}
-	all, err := s.ListProviderLimits(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, entry := range all {
-		if entry.Provider == provider {
-			return &entry, nil
-		}
-	}
-	return nil, controller.ErrInvalidProviderLimit
+	return s.providerEntry(ctx, provider)
 }
