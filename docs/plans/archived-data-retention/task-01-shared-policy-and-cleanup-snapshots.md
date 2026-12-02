@@ -58,6 +58,7 @@ The message metadata target, the web settings card, and public documentation.
 (cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')
 (cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)
 (cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')
+(cd apps/backend && go run ./cmd/sqlguard ./internal)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -72,4 +73,5 @@ git diff --check
 - `(cd apps/backend && go test -tags fts5 -p 2 ./internal/task/service -run '^TestManagedDeletionAdmissionOwnershipRecovery$')` — passed.
 - `python3 scripts/list-docs.py validate` — passed.
 - `python3 scripts/lint-spec-files.py --all` — passed.
+- `(cd apps/backend && go run ./cmd/sqlguard ./internal)` — passed.
 - `git diff --check` — passed.
