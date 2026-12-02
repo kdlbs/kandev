@@ -69,6 +69,7 @@ type ContainerConfig struct {
 	McpProfile                     *mcpprofile.Context
 	PrepareScript                  string // Script to run inside container before agent starts (e.g., clone repo)
 	StatePrepareScript             string // Mandatory durable-state preparation, run as a separate checked stage.
+	StateRequireExisting           bool   // Replacement must reopen an existing pinned session directory.
 	ImageTagOverride               string // If set, replaces the agent runtime's default image (e.g. profile.config.image_tag)
 	AllowUserNamespaces            bool   // If true, the container is launched with a relaxed seccomp profile and apparmor=unconfined.
 	LocalClonePath                 string // Host path for file:// repository clone URLs; mounted read-only at the same path.
@@ -643,6 +644,9 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	}
 	if config.StatePrepareScript != "" {
 		env = append(env, "KANDEV_DURABLE_STATE_SCRIPT="+config.StatePrepareScript)
+	}
+	if config.StateRequireExisting {
+		env = append(env, "KANDEV_DURABLE_STATE_REQUIRE_EXISTING=1")
 	}
 	if selectedCheckoutIsPullRequest(config.Metadata) {
 		env = append(env, selectedCheckoutMarker+"=1")

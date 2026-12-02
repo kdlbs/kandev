@@ -454,8 +454,8 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 		}
 		if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
 			if durableStateVolumeAvailable(ctx, session.dockerClient, req) {
-				if containerID := getMetadataString(req.Metadata, MetadataKeyContainerID); containerID != "" {
-					if stopErr := session.dockerClient.StopContainer(ctx, containerID, dockerStopContainerTimeout); stopErr != nil {
+				if containerRef, refErr := resolveReconnectContainerRef(req); refErr == nil && containerRef != "" {
+					if stopErr := session.dockerClient.StopContainer(ctx, containerRef, dockerStopContainerTimeout); stopErr != nil {
 						return nil, fmt.Errorf("remote docker: stop retained container before pinned-state replacement: %w", stopErr)
 					}
 				}

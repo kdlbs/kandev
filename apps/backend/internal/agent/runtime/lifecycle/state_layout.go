@@ -289,7 +289,11 @@ func dockerStatePrepareScript(req *ExecutorCreateRequest) string {
 	if dir == "" {
 		dir = containerAgentStateDir(req.SessionID, spec)
 	}
-	script := "\numask 077\nmkdir -p " + shellQuote(dir) + "\nchmod 700 " + shellQuote(dir) + "\n"
+	script := "\numask 077\n"
+	if req.PreviousExecutionID != "" {
+		script += "if [ ! -d " + shellQuote(dir) + " ]; then echo 'pinned durable state directory is missing' >&2; exit 1; fi\n"
+	}
+	script += "mkdir -p " + shellQuote(dir) + "\nchmod 700 " + shellQuote(dir) + "\n"
 	if spec.StateConfigRelPath != "" && spec.EphemeralStoreConfig != nil {
 		merged, err := spec.EphemeralStoreConfig(nil)
 		if err != nil {
@@ -445,19 +449,7 @@ func durableStateVolumeAvailable(
 	if verifyDockerStateVolumeOwner(volume, req) != nil {
 		return false
 	}
-	if !client.LocalDaemon() {
-		// A remote daemon's mountpoint is not a backend-host path. Without a
-		// verified peer read, fail closed and leave replacement to the sweep.
-		return false
-	}
-	if req.PreviousExecutionID == "" {
-		// A fresh sibling cannot have created its own directory yet; the
-		// retained volume is still the correct shared state plane.
-		return true
-	}
-	sessionDir := path.Join(volume.Mountpoint, sessionStateHash(req.SessionID))
-	stat, err := os.Stat(sessionDir)
-	return err == nil && stat.IsDir()
+	return true
 }
 
 func verifyDockerStateVolumeOwner(volume docker.VolumeInfo, req *ExecutorCreateRequest) error {

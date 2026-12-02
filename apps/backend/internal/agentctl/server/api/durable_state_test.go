@@ -194,8 +194,15 @@ func TestDurableStateReconcileRejectsSymlinkedChildren(t *testing.T) {
 			"owner": "env-owner", "generation": inventory.Generation,
 			"candidates": inventory.Candidates, "keep_hashes": []string{},
 		})
-	if recorder.Code != http.StatusConflict {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusConflict)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var result durableStateReconcileResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Errors) == 0 {
+		t.Fatal("symlinked candidate did not report an error")
 	}
 	if _, err := os.Lstat(filepath.Join(root, orphan)); err != nil {
 		t.Fatalf("symlink was removed: %v", err)

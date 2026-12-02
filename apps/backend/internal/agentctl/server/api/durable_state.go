@@ -37,6 +37,7 @@ type durableStateReconcileResponse struct {
 	Root    string   `json:"root"`
 	Kept    int      `json:"kept"`
 	Removed []string `json:"removed"`
+	Errors  []string `json:"errors,omitempty"`
 }
 
 func (m *ControlServer) durableStateScope() (root, owner string, err error) {
@@ -103,11 +104,7 @@ func (m *ControlServer) handleDurableStateReconcile(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
-	response, err := removeDurableStateCandidates(root, current, keep)
-	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-		return
-	}
+	response := removeDurableStateCandidates(root, current, keep)
 	c.JSON(http.StatusOK, response)
 }
 
@@ -159,26 +156,28 @@ func removeDurableStateCandidates(
 	root string,
 	candidates []string,
 	keep map[string]struct{},
-) (durableStateReconcileResponse, error) {
+) durableStateReconcileResponse {
+	response := durableStateReconcileResponse{Root: root, Removed: []string{}}
 	rootFS, err := os.OpenRoot(root)
 	if err != nil {
-		return durableStateReconcileResponse{}, fmt.Errorf("open durable state root: %w", err)
+		response.Errors = append(response.Errors, fmt.Sprintf("open durable state root: %v", err))
+		return response
 	}
 	defer func() { _ = rootFS.Close() }()
 
-	response := durableStateReconcileResponse{Root: root, Removed: []string{}}
 	for _, hash := range candidates {
 		if _, ok := keep[hash]; ok {
 			response.Kept++
 			continue
 		}
 		if err := removeDurableStateCandidate(root, rootFS, hash); err != nil {
-			return durableStateReconcileResponse{}, err
+			response.Errors = append(response.Errors, fmt.Sprintf("%s: %v", hash, err))
+			continue
 		}
 		response.Removed = append(response.Removed, hash)
 	}
 	sort.Strings(response.Removed)
-	return response, nil
+	return response
 }
 
 func removeDurableStateCandidate(root string, rootFS *os.Root, hash string) error {
