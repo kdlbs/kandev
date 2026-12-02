@@ -40,7 +40,6 @@
   "agentCreated": "Agent created",
   "agentCreatedSkillsMustBeApproved": "Agent-created skills must be approved before activation",
   "agentError": "Agent Error",
-  "agentFinishedWorkspaceReadyForReview": "Agent finished; workspace ready for review",
   "agentIsActivelyWorkingOnThis": "Agent is actively working on this task",
   "agentIsWorkingMessageWillBe": "Agent is working... message will be queued",
   "agentName": "Agent name",
