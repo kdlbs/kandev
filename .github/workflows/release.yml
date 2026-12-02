@@ -543,22 +543,120 @@ jobs:
       - name: Merge release PR with administrator token
         if: ${{ !inputs.dry_run && !inputs.desktop_validation_only && inputs.backfill_tag == '' }}
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PR_BYPASS_TOKEN }}
+          MERGE_TOKEN: ${{ secrets.RELEASE_PR_BYPASS_TOKEN }}
+          READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ steps.release_pr.outputs.url }}
           EXPECTED_HEAD: ${{ steps.release_pr.outputs.head }}
           MSG: "release: publish ${{ steps.compute.outputs.version }}"
         run: |
           set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
+          if [ -z "$MERGE_TOKEN" ]; then
             echo "RELEASE_PR_BYPASS_TOKEN is required in the release environment." >&2
             exit 1
           fi
-          gh pr merge "$PR_URL" \
-            --admin \
-            --squash \
-            --match-head-commit "$EXPECTED_HEAD" \
-            --subject "$MSG" \
-            --body ""
+          if [ -z "$READ_TOKEN" ]; then
+            echo "GITHUB_TOKEN is required to read the release pull request state." >&2
+            exit 1
+          fi
+
+          # Keep both tokens out of the environment inherited by helpers. The
+          # merge subprocess gets GH_TOKEN from the administrator token only;
+          # PR reads get the ordinary GITHUB_TOKEN value.
+          MERGE_TOKEN_VALUE="$MERGE_TOKEN"
+          READ_TOKEN_VALUE="$READ_TOKEN"
+          unset MERGE_TOKEN READ_TOKEN
+
+          transient_merge_status() {
+            local line
+            while IFS= read -r line; do
+              line="${line#failed to merge pull request: }"
+              if [[ "$line" =~ ^HTTP[[:space:]](502|503|504)([[:space:]]|:|$) ]]; then
+                printf '%s\n' "${BASH_REMATCH[1]}"
+                return 0
+              fi
+              if [[ "$line" =~ ^non-200[[:space:]]OK[[:space:]]status[[:space:]]code:[[:space:]](502|503|504)([[:space:]]|$) ]]; then
+                printf '%s\n' "${BASH_REMATCH[1]}"
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          MAX_ATTEMPTS=3
+          attempt=1
+          while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+            echo "Merging release pull request $PR_URL at $EXPECTED_HEAD (attempt $attempt of $MAX_ATTEMPTS)."
+            set +e
+            MERGE_OUTPUT="$(GH_TOKEN="$MERGE_TOKEN_VALUE" gh pr merge "$PR_URL" \
+              --admin \
+              --squash \
+              --match-head-commit "$EXPECTED_HEAD" \
+              --subject "$MSG" \
+              --body "" 2>&1)"
+            MERGE_STATUS=$?
+            set -e
+            if [ "$MERGE_STATUS" -eq 0 ]; then
+              echo "GitHub accepted the merge of release pull request $PR_URL."
+              exit 0
+            fi
+
+            # GitHub can complete a merge before the client receives a gateway
+            # error. Read the same PR before another attempt so a completed
+            # merge is not reported as a failure. Only a leading diagnostic
+            # determines whether the error is transient.
+            if ! HTTP_STATUS="$(transient_merge_status <<<"$MERGE_OUTPUT")"; then
+              echo "The merge of release pull request $PR_URL failed with a non-transient error:" >&2
+              printf '%s\n' "$MERGE_OUTPUT" >&2
+              exit 1
+            fi
+            echo "GitHub returned HTTP $HTTP_STATUS while merging release pull request $PR_URL (attempt $attempt of $MAX_ATTEMPTS)." >&2
+
+            if [ "$attempt" -eq 1 ]; then
+              RETRY_DELAY=15
+            else
+              RETRY_DELAY=30
+            fi
+            echo "Waiting ${RETRY_DELAY}s before reading the state of release pull request $PR_URL." >&2
+            sleep "$RETRY_DELAY"
+
+            if ! PR_JSON="$(GH_TOKEN="$READ_TOKEN_VALUE" gh pr view "$PR_URL" --json state,headRefOid,baseRefName)"; then
+              echo "Could not read the state of release pull request $PR_URL after HTTP $HTTP_STATUS." >&2
+              exit 1
+            fi
+            if ! PR_FIELDS="$(jq -r '[.state // "", .headRefOid // "", .baseRefName // ""] | @tsv' <<<"$PR_JSON" 2>/dev/null)"; then
+              echo "Could not read the state of release pull request $PR_URL after HTTP $HTTP_STATUS." >&2
+              exit 1
+            fi
+            IFS=$'\t' read -r PR_STATE PR_HEAD PR_BASE <<<"$PR_FIELDS"
+
+            if [ "$PR_HEAD" != "$EXPECTED_HEAD" ]; then
+              echo "The release pull request $PR_URL head changed from $EXPECTED_HEAD to ${PR_HEAD:-an unreadable value}." >&2
+              exit 1
+            fi
+            if [ "$PR_BASE" != "main" ]; then
+              echo "The release pull request $PR_URL targets ${PR_BASE:-an unreadable base} instead of main." >&2
+              exit 1
+            fi
+
+            case "$PR_STATE" in
+              MERGED)
+                echo "GitHub reports that release pull request $PR_URL merged $EXPECTED_HEAD into main."
+                exit 0
+                ;;
+              OPEN)
+                if [ "$attempt" -eq "$MAX_ATTEMPTS" ]; then
+                  echo "The release pull request $PR_URL remained open after $MAX_ATTEMPTS merge attempts." >&2
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "The release pull request $PR_URL is in state ${PR_STATE:-unknown} after HTTP $HTTP_STATUS." >&2
+                exit 1
+                ;;
+            esac
+
+            attempt=$((attempt + 1))
+          done
 
       - name: Select merged release commit
         if: ${{ !inputs.dry_run && !inputs.desktop_validation_only && inputs.backfill_tag == '' }}

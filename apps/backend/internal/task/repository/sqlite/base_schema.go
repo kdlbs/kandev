@@ -1455,6 +1455,7 @@ const sessionWorktreeSchemaDDL = `
 		is_primary INTEGER DEFAULT 0,
 		is_passthrough INTEGER DEFAULT 0,
 		review_status TEXT DEFAULT '',
+		copilot_managed_plugins_warning_at TIMESTAMP,
 		base_commit_sha TEXT DEFAULT '',
 		task_environment_id TEXT DEFAULT '',
 		cost_subcents INTEGER NOT NULL DEFAULT 0,

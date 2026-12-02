@@ -2,9 +2,9 @@
 created: 2026-10-20
 status: done
 requirements:
-  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+  - REQ-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001
 system_design:
-  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
+  - ../../specs/agents/system-design/dynamic-workspace-route-recovery.md
 legacy_specs: []
 ---
 

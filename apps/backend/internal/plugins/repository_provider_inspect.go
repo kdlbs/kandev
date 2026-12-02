@@ -55,9 +55,10 @@ type RepositoryProviderInspection struct {
 type RepositoryProviderErrorCode string
 
 const (
-	RepositoryProviderErrorInvalid     RepositoryProviderErrorCode = "invalid"
-	RepositoryProviderErrorNotFound    RepositoryProviderErrorCode = "not_found"
-	RepositoryProviderErrorUnavailable RepositoryProviderErrorCode = "unavailable"
+	RepositoryProviderErrorInvalid      RepositoryProviderErrorCode = "invalid"
+	RepositoryProviderErrorNotFound     RepositoryProviderErrorCode = "not_found"
+	RepositoryProviderErrorInsecureHTTP RepositoryProviderErrorCode = "insecure_http"
+	RepositoryProviderErrorUnavailable  RepositoryProviderErrorCode = "unavailable"
 )
 
 // RepositoryProviderError is a safe, typed failure from repository-provider
@@ -74,6 +75,8 @@ func (e *RepositoryProviderError) Error() string {
 		return "repository provider returned an invalid repository descriptor"
 	case RepositoryProviderErrorNotFound:
 		return "repository was not found by the repository provider"
+	case RepositoryProviderErrorInsecureHTTP:
+		return "repository provider requires HTTPS unless insecure HTTP is enabled for the plugin"
 	case RepositoryProviderErrorUnavailable:
 		return "repository provider is unavailable"
 	default:
@@ -156,7 +159,7 @@ func (s *Service) runRepositoryProviderInspection(
 		outcome.err = newRepositoryProviderError(RepositoryProviderErrorUnavailable, err)
 		return outcome
 	}
-	inspection, matched, parseErr := parseRepositoryProviderActionOutcome(response, request)
+	inspection, matched, parseErr := parseRepositoryProviderActionOutcome(response, request, record.AllowInsecureHTTP)
 	outcome.inspection, outcome.matched, outcome.err = inspection, matched, parseErr
 	return outcome
 }
@@ -186,9 +189,9 @@ func (s *Service) logRepositoryInspection(
 }
 
 func parseRepositoryProviderActionResponse(
-	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest,
+	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest, allowInsecureHTTP bool,
 ) (*RepositoryProviderInspection, error) {
-	inspection, matched, err := parseRepositoryProviderActionOutcome(response, request)
+	inspection, matched, err := parseRepositoryProviderActionOutcome(response, request, allowInsecureHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -199,12 +202,12 @@ func parseRepositoryProviderActionResponse(
 }
 
 func parseRepositoryProviderActionOutcome(
-	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest,
+	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest, allowInsecureHTTP bool,
 ) (*RepositoryProviderInspection, bool, error) {
 	if response != nil && response.Status != 0 && (response.Status < 200 || response.Status >= 300) {
 		return nil, false, repositoryProviderStatusError(response.Status)
 	}
-	return parseRepositoryProviderInspectionOutcome(response, request)
+	return parseRepositoryProviderInspectionOutcome(response, request, allowInsecureHTTP)
 }
 
 func repositoryProviderInspectionFailureCategory(err error) string {
@@ -248,9 +251,9 @@ func repositoryProviderInspectionResponseShape(response *pluginsdk.PluginActionR
 }
 
 func parseRepositoryProviderInspection(
-	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest,
+	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest, allowInsecureHTTP bool,
 ) (*RepositoryProviderInspection, error) {
-	inspection, matched, err := parseRepositoryProviderInspectionOutcome(response, request)
+	inspection, matched, err := parseRepositoryProviderInspectionOutcome(response, request, allowInsecureHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +267,7 @@ func parseRepositoryProviderInspection(
 // from a provider 404 or a malformed descriptor. matched is false with a nil
 // error only for the explicit `{"matched":false}` envelope.
 func parseRepositoryProviderInspectionOutcome(
-	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest,
+	response *pluginsdk.PluginActionResponse, request RepositoryProviderInspectionRequest, allowInsecureHTTP bool,
 ) (*RepositoryProviderInspection, bool, error) {
 	if response == nil || len(response.Body) == 0 || len(response.Body) > maxRepositoryInspectResponseSize {
 		return nil, false, newRepositoryProviderError(RepositoryProviderErrorInvalid, nil)
@@ -290,7 +293,7 @@ func parseRepositoryProviderInspectionOutcome(
 	if err != nil {
 		return nil, false, newRepositoryProviderError(RepositoryProviderErrorInvalid, err)
 	}
-	inspection, err := validateRepositoryProviderInspection(candidate, request)
+	inspection, err := validateRepositoryProviderInspection(candidate, request, allowInsecureHTTP)
 	if err != nil {
 		return nil, false, err
 	}
@@ -320,14 +323,33 @@ func inspectionCandidate(raw map[string]json.RawMessage) (*RepositoryProviderIns
 }
 
 func validateRepositoryProviderInspection(
-	candidate *RepositoryProviderInspection, request RepositoryProviderInspectionRequest,
+	candidate *RepositoryProviderInspection, request RepositoryProviderInspectionRequest, allowInsecureHTTP bool,
+) (*RepositoryProviderInspection, error) {
+	inspection, err := validateRepositoryProviderInspectionShape(candidate, request, allowInsecureHTTP)
+	if err == nil {
+		return inspection, nil
+	}
+	if !allowInsecureHTTP {
+		if _, alternateErr := validateRepositoryProviderInspectionShape(candidate, request, true); alternateErr == nil {
+			return nil, newRepositoryProviderError(RepositoryProviderErrorInsecureHTTP, err)
+		}
+	}
+	return nil, newRepositoryProviderError(RepositoryProviderErrorInvalid, err)
+}
+
+// validateRepositoryProviderInspectionShape validates one descriptor under an
+// explicit policy. Its error is the raw origin error, so the wrapper can tell
+// a clean HTTP descriptor rejected only by policy apart from a malformed or
+// origin-mismatched one.
+func validateRepositoryProviderInspectionShape(
+	candidate *RepositoryProviderInspection, request RepositoryProviderInspectionRequest, allowInsecureHTTP bool,
 ) (*RepositoryProviderInspection, error) {
 	if candidate == nil || !strings.EqualFold(strings.TrimSpace(candidate.ProviderID), request.Provider) {
-		return nil, newRepositoryProviderError(RepositoryProviderErrorInvalid, nil)
+		return nil, errors.New("repository provider descriptor is incomplete")
 	}
-	host, err := repoclone.HTTPSProviderOrigin(candidate.ProviderHost)
+	host, err := repoclone.ProviderOrigin(candidate.ProviderHost, allowInsecureHTTP)
 	if err != nil {
-		return nil, newRepositoryProviderError(RepositoryProviderErrorInvalid, err)
+		return nil, err
 	}
 	scope, err := normalizeRepositoryProviderScope(candidate.ProviderScope)
 	if err != nil {
@@ -342,8 +364,8 @@ func validateRepositoryProviderInspection(
 		strings.ContainsAny(repositoryID+owner+name+defaultBranch, "\x00") {
 		return nil, newRepositoryProviderError(RepositoryProviderErrorInvalid, nil)
 	}
-	if err := repoclone.ValidateHTTPSCloneOrigin(cloneURL, host); err != nil {
-		return nil, newRepositoryProviderError(RepositoryProviderErrorInvalid, err)
+	if err := repoclone.ValidateCloneOrigin(cloneURL, host, allowInsecureHTTP); err != nil {
+		return nil, err
 	}
 	if err := validateRepositoryProviderHint(request.ProviderScope, scope); err != nil {
 		return nil, newRepositoryProviderError(RepositoryProviderErrorInvalid, err)

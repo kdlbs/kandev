@@ -311,5 +311,6 @@
   "failedRouteAutoRetryEnabled": "Repetir automaticamente uma rota falhada",
   "failedRouteAutoRetryDescription": "Quando um limite de pedidos, uma quota esgotada ou um fornecedor sobrecarregado deixa a rota à sua espera, repete-a quando o limite do fornecedor tiver passado, e nunca antes de um minuto. A repetição continua a partir do contexto guardado da tarefa; o pedido falhado não é reenviado. Se o mesmo fornecedor falhar novamente da mesma forma, ou o limite for atingido, a sessão aguarda por si. Quando desativada, a sessão aguarda por si.",
   "failedRouteAutoRetryMax": "Repetições automáticas antes de um turno ter êxito",
-  "failedRouteAutoRetryMaxRange": "Introduza um número inteiro de 1 a 3."
+  "failedRouteAutoRetryMaxRange": "Introduza um número inteiro de 1 a 3.",
+  "sharedSecretScope": "Partilhado"
 }

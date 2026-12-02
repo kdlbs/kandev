@@ -101,7 +101,7 @@ func rewriteSSHManagedGitCredentialHelpers(env map[string]string, count int, man
 	for index := 0; index < count; index++ {
 		keySuffix := strconv.Itoa(index)
 		key := strings.ToLower(strings.TrimSpace(env["GIT_CONFIG_KEY_"+keySuffix]))
-		if !strings.HasPrefix(key, "credential.https://") || !strings.HasSuffix(key, ".helper") {
+		if !isCredentialHelperConfigKey(key) {
 			continue
 		}
 		valueKey := "GIT_CONFIG_VALUE_" + keySuffix
@@ -112,6 +112,12 @@ func rewriteSSHManagedGitCredentialHelpers(env map[string]string, count int, man
 		env[valueKey] = gitCredentialHelperCommand(agentctlBin)
 	}
 	return found
+}
+
+func isCredentialHelperConfigKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	return (strings.HasPrefix(normalized, "credential.https://") ||
+		strings.HasPrefix(normalized, "credential.http://")) && strings.HasSuffix(normalized, ".helper")
 }
 
 func isManagedSSHGitCredentialHelper(value string) bool {

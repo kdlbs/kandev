@@ -74,9 +74,9 @@ func (c *InferenceClosureCheckpoint) PublicStatus() *InferenceClosureStatus {
 		CandidateExecutionID: c.CandidateExecutionID, Stage: c.Stage, ClaimsSettled: c.ClaimsSettled}
 }
 
-// PublicSessionMetadata preserves ordinary metadata while limiting the
+// publicInferenceClosureMetadata preserves ordinary metadata while limiting the
 // inference-closure checkpoint to its public status projection.
-func PublicSessionMetadata(metadata map[string]interface{}) map[string]interface{} {
+func publicInferenceClosureMetadata(metadata map[string]interface{}) map[string]interface{} {
 	value, present := metadata[InferenceClosureMetadataKey]
 	if !present {
 		return metadata

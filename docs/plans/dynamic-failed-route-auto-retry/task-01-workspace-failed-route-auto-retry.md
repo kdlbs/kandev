@@ -6,12 +6,12 @@ wave: 1
 depends_on: []
 plan: "plan.md"
 requirements:
-  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+  - REQ-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001
 acceptance_criteria:
-  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.27
-  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.28
+  - AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.3
+  - AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.4
 system_design:
-  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
+  - ../../specs/agents/system-design/dynamic-workspace-route-recovery.md
 ---
 
 # Task 01: Workspace opt-in automatic failed-route retry

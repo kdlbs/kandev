@@ -496,6 +496,7 @@
       "turn_file_changes",
       "turn_repository_changes",
       "workspace_collaboration_grants"
-    ]
+    ],
+    "secrets": ["shared_secret_uses"]
   }
 }

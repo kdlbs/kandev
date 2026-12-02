@@ -202,11 +202,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	for _, phrase := range []string{"workspace-relative CSV", "x-axis", "numeric column"} {
 		assert.Contains(t, string(encoded), phrase)
 	}
-	assert.Contains(t, string(encoded), `"examples"`)
-	assert.Contains(t, string(encoded), `"chart_type":"bar"`)
-	assert.Contains(t, string(encoded), `"chart_type":"line"`)
-	assert.Contains(t, string(encoded), `"labels":["A","B"]`)
-	assert.Contains(t, string(encoded), `"series":[{"label":"Count","values":[42,27]}]`)
+	assert.NotContains(t, string(encoded), `"examples"`)
 	require.NotNil(t, tool.Annotations.ReadOnlyHint)
 	assert.True(t, *tool.Annotations.ReadOnlyHint)
 	require.NotNil(t, tool.Annotations.DestructiveHint)

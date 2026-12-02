@@ -17,16 +17,16 @@ type dynamicCandidateSnapshotUpdater interface {
 	UpdateTaskSessionIfCurrentSnapshot(context.Context, *models.TaskSession, models.TaskSessionState, time.Time, map[string]interface{}) (bool, error)
 }
 
+// candidateAgentResolver reports the agent a concrete candidate profile runs.
+type candidateAgentResolver interface {
+	ProfileAgentID(ctx context.Context, profileID string) (string, error)
+}
+
 // DynamicCandidateRuntimeResetRequired reports whether a route projection moves
 // a session from one concrete candidate profile to a different one. The first
 // selection and a same-candidate retry keep their runtime settings.
 func DynamicCandidateRuntimeResetRequired(previousProfileID, nextProfileID string) bool {
 	return previousProfileID != "" && nextProfileID != "" && previousProfileID != nextProfileID
-}
-
-// candidateAgentResolver reports the agent a concrete candidate profile runs.
-type candidateAgentResolver interface {
-	ProfileAgentID(ctx context.Context, profileID string) (string, error)
 }
 
 // rejectedRuntimeSettingsExecution records the execution whose late mode and

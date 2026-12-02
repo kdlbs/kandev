@@ -1485,7 +1485,9 @@ func (s *Service) scheduleTaskForSession(ctx context.Context, taskID, sessionID 
 		return nil
 	}
 	switch task.State {
-	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview:
+	// A failed attempt does not cancel a newly admitted CREATED/WFI session.
+	// Session terminal checks above and the task-state CAS still fence a stop.
+	case "", v1.TaskStateTODO, v1.TaskStateCreated, v1.TaskStateReview, v1.TaskStateFailed:
 	default:
 		return fmt.Errorf("task %s is %s; cannot schedule session %s", taskID, task.State, sessionID)
 	}
@@ -1617,6 +1619,9 @@ type startTaskOptions struct {
 	// CausingRunID is the trusted Office run that initiated this task-owned
 	// execution. It is kept separate from runtime ownership's RunID.
 	CausingRunID string
+	// SessionPrepared binds the Office run to the prepared session before the
+	// first prompt is dispatched.
+	SessionPrepared func(context.Context, string) error
 	// SpawnOrigin is set when another agent session spawned this launch; it
 	// produces the spawner-attribution system block on the first turn.
 	SpawnOrigin *SpawnOrigin
@@ -1678,6 +1683,7 @@ func (s *Service) startOfficeTaskWithLaunchContext(
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
 		CausingRunID:         launch.CausingRunID,
+		SessionPrepared:      launch.SessionPrepared,
 		Route:                route,
 		// Office selected this execution. Keep it automatic for admission
 		// policy even though the outer start path uses autoStart=false.
@@ -2213,6 +2219,13 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			includeParentQuestionTool: task.Autopilot && task.ParentID != "",
 			spawnOrigin:               opts.SpawnOrigin,
 		})
+	}
+	if opts.SessionPrepared != nil {
+		if err := opts.SessionPrepared(ctx, sessionID); err != nil {
+			return nil, failPreparedLaunch(fmt.Errorf("bind Office run to prepared session: %w", err))
+		}
+	} else if err := s.bindCeilingDeferredLaunchSession(ctx, taskID, opts.CausingRunID, sessionID); err != nil {
+		return nil, failPreparedLaunch(fmt.Errorf("bind ceiling-deferred Office run to prepared session: %w", err))
 	}
 
 	// Office tasks restrict the MCP toolset: kanban tools (move/update/list
@@ -11740,6 +11753,17 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		return err
 	}
 
+	// A plain composer cancel targets the confirmed continuation that still
+	// owns the running turn. Attach its owner before the idle/identity checks
+	// so this operation reuses the recovery cancellation and settlement.
+	continuation, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry)
+	if continuation == nil {
+		if entry, _, ok := s.ownedConfirmedContinuationCancelTarget(ctx, sessionID); ok {
+			continuation = entry
+			ctx = context.WithValue(ctx, continuationCancelContextKey{}, entry)
+		}
+	}
+
 	// Cancellation can arrive just after the backend settled the turn, while
 	// the control is still visible. A fully idle target has nothing to
 	// interrupt, so succeed without creating a turn or a status message.
@@ -11782,6 +11806,13 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	}
 	if err := s.finishCancelledAgentTurnWithFreshContext(ctx, sessionID, prepared); err != nil {
 		return err
+	}
+	if continuation != nil {
+		taskID := ""
+		if prepared.session != nil {
+			taskID = prepared.session.TaskID
+		}
+		s.settleCancelledContinuationLocked(ctx, taskID, sessionID, continuation, prepared.identity)
 	}
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	// Settlement can wait for ordered stream consumers that need this guard.

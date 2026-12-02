@@ -6,12 +6,12 @@ wave: 1
 depends_on: []
 plan: "plan.md"
 requirements:
-  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+  - REQ-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001
 acceptance_criteria:
-  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.17
-  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.22
+  - AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.1
+  - AC-AGENTS-DYNAMIC-WORKSPACE-RECOVERY-001.2
 system_design:
-  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
+  - ../../specs/agents/system-design/dynamic-workspace-route-recovery.md
 ---
 
 # Task 01: Workspace opt-in mid-turn provider failover

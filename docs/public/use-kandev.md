@@ -107,6 +107,8 @@ Kandev creates these records when no prior workspace or executor configuration e
 
 When its browser-local completion marker is unset, the first-run dialog opens on Home at 768 CSS pixels or wider. **Show in graph** opens the focused task graph immediately. Phone visits and focused graph visits leave the marker untouched, so the tour can appear on a later ordinary Home visit at 768 CSS pixels or wider. The dialog scans supported agent CLIs, lets you choose a starting model, its supported options inside the shared picker, and optional CLI passthrough for detected profiles, and introduces executors, workflows, and the command panel. If no agent is detected, administrators can select **Install agents** to open the install catalog. Its Executors step presents informational cards for Local, Worktree, Local Docker, Sprites.dev, SSH, and Kubernetes. It recommends Worktree for existing Git repositories and summarizes each option's setup needs. Configure full profiles in **Settings > Agents** and **Settings > Executors**, then choose one when starting a task. See [Executors](executors.md) for setup and trust-boundary details. **Skip** stores only a browser-local onboarding marker. Advancing/completing saves only edited model, model-option, and passthrough choices made in the dialog. Neither path creates another workspace. The dialog warns that default agent profiles can have **Auto Approve** enabled. Inspect every profile before assigning trusted code or credentials.
 
+If the Agents step shows a **No auth** lock, hover over the row or move keyboard focus to it for details. On a touch screen, tap the row to read the message in the expanded settings.
+
 </details>
 
 If model discovery requires authentication, the tour's **Settings** link opens the

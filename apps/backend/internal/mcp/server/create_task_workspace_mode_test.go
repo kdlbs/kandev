@@ -39,7 +39,7 @@ func TestCreateTaskWorkspaceModeSchema(t *testing.T) {
 					for _, phrase := range []string{
 						"omitting this field creates a separate workspace",
 						"inherit_parent requires parent_id",
-						"share the parent's exact existing checkout(s) and files",
+						"share the parent's exact existing checkouts and files",
 						"Omit the field instead of sending blank input",
 					} {
 						assert.Contains(t, description, phrase)

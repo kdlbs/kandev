@@ -59,6 +59,10 @@ Task creation depends on the caller surface and the destination workspace:
 
 Office sessions do not receive an MCP task-creation tool. A direct backend call from an Office session is also denied. External MCP uses the same `create_task_kandev` contract for both workspace modes, subject to the client's authorization. The `workspace_mode` argument controls materialized workspace behavior, not Kanban or Office mode. `agent_profile_id` selects a launch profile and is not an Office assignee.
 
+Set an Office assignee in the Office task panel or send
+`PATCH /api/v1/office/tasks/{task_id}` with `assignee_agent_profile_id`.
+Agent callers need the `can_assign_tasks` permission.
+
 The optional `workspace_mode` field advertises exactly two values: `inherit_parent` reuses the parent's exact materialized checkouts and files and requires `parent_id`; `new_workspace` requests a separate workspace/worktree. Omitting the field for a subtask selects `new_workspace`, including when the parent has a saved child-workspace preference. Omission on a top-level task keeps its existing behavior.
 
 If a new launch for an inherited child selects a different non-Kubernetes executor from the parent's materialized environment, Kandev creates a separate workspace owned by the child. Uncommitted parent changes are not copied into that workspace. A session that is still bound to the inherited environment must resume with its original executor. Kubernetes environments remain task-owned and cannot be shared across tasks.
@@ -131,7 +135,9 @@ Credential choices apply to automation-history runs that create a new task, use 
 
 For a supported secret-backed environment field on a shared agent or executor profile, the automation creator can choose one of their own Global secrets beside that field. This binding applies only to that automation and does not edit the shared profile. The resolved value is available to the agent and commands in the run environment. Portable exports omit personal bindings and import as disabled automations for review.
 
-A Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
+A personal Workspace secret already bound to a selected repository needs owner approval before an automation creator can use it. The current workspace owner can grant that exact secret at that repository field on one saved automation, if the owner also owns the secret. The approval applies to that automation's fixed creator; another automation needs its own grant. Revoking approval blocks future starts, retries, prompts, and runtime attachments. A process that already received the value keeps it until it stops. Portable exports omit grants. See [Team Access](team-access.md#what-stays-with-the-owner) and [Executor profiles](executors.md#automation-credential-bindings).
+
+A **Shared** secret needs no per-automation approval when the creator is eligible under its use policy. The editor shows that the field is available through the policy. Under **Workspace owner only**, a manager can grant it to one automation like a personal Workspace secret. When the creator is not eligible, the editor names the affected repository and key as unavailable, and a launch records one failed run. Use implies read access; see [Shared secrets](team-access.md#shared-secrets).
 
 ### What a firing produces
 
@@ -683,13 +689,14 @@ their data without naming a tool or component.
 New calls use `version: 2` and `catalog_version: 1`. A presentation has a title,
 an optional description, and a `spec` containing a `root` element ID and an
 `elements` map. Each element has a catalog `type`, literal `props`, and ordered
-`children` IDs. Discover the tool schema for exact properties and examples.
+`children` IDs. Discover the tool schema for exact properties. Use the
+authoring examples below as starting points.
 
 Malformed calls fail before workspace reads. Validation feedback identifies the
 field and expected shape for the selected component and source form. Ambiguous
-forms report separate alternatives. Agents can correct a rejected call using
-that feedback and discovered examples; rejected values and file contents are
-not included in the diagnostic.
+forms report separate alternatives. Agents can use that feedback and the
+authoring examples to correct a rejected call. Diagnostics omit rejected
+values and file contents.
 If a rich-output call fails, select its error icon to read the diagnostic
 before you correct the call.
 
@@ -757,8 +764,8 @@ Callout uses `kind` (`info`, `success`, `warning` or `error`), optional `title`
 and icon. Notes stay static on replay and are not live alert announcements.
 Table and StatusList also accept an optional title of up to 120 code points.
 
-This report selects service fields from CSV, records a check and highlights a
-finding:
+This report selects service fields from CSV, records checks, and highlights a
+finding.
 
 ```json
 {
@@ -770,7 +777,7 @@ finding:
     "elements": {
       "report": { "type": "Stack", "props": { "direction": "vertical" }, "children": ["services", "checks", "finding"] },
       "services": { "type": "Table", "props": { "columns": [{ "key": "service", "label": "Service" }, { "key": "monthly_cost_usd", "label": "Monthly cost (USD)" }], "csv": { "path": "services.csv" } }, "children": [] },
-      "checks": { "type": "StatusList", "props": { "items": [{ "label": "Load budget", "status": "failed", "detail": "Payments p95 exceeds the target." }] }, "children": [] },
+      "checks": { "type": "StatusList", "props": { "items": [{ "label": "Unit tests", "status": "passed" }, { "label": "Load budget", "status": "failed", "detail": "Payments p95 exceeds the target." }] }, "children": [] },
       "finding": { "type": "Callout", "props": { "kind": "warning", "title": "Investigate Payments", "text": "Highest cost and latency in this sample." }, "children": [] }
     }
   }
@@ -782,7 +789,10 @@ For inline tables, replace `csv` with `rows`, for example
 
 Charts accept inline `labels` and one to four `series`, each with a label and
 one finite numeric or `null` value per x label. Up to 100 labels are accepted.
-Alternatively, reference a workspace CSV and map its exact headers:
+For example, use `"labels": ["API", "Payments"]` with
+`"series": [{"label": "Failures", "values": [42, 27]}]` in `props`.
+
+To chart a workspace CSV, map its exact headers.
 
 ```json
 {
@@ -1178,19 +1188,21 @@ The task server runs inside agentctl's local runtime boundary. Its MCP routes do
 
 `transfer_task_kandev` moves one existing task identity across workspaces without stopping its running session or recreating its task data. It is available to configuration and external human clients, plus a server-attested Office CEO session. Regular Kanban agents and automation coordinators do not receive it.
 
-The request must bind the exact source workspace, workflow, lane, and current `updated_at` generation. It also supplies the destination workspace and workflow, either a stable destination lane ID or one unique exact lane name, a unique `idempotency_key`, and `preservation_policy: "preserve-task-identity-v1"`. Source and destination workspaces must have the same owner. The destination lane must have the same name, inherited workflow prompt, effective agent, events, participant slate, completion behavior, and capacity policy as the source lane.
+The request must bind the exact source workspace, workflow, lane, and current `updated_at` generation. It also supplies the destination workspace and workflow, either a stable destination lane ID or one unique exact lane name, a unique `idempotency_key`, and `preservation_policy: "preserve-task-identity-v1"`. Source and destination workspaces must have the same owner. The destination lane must have the same inherited workflow prompt, effective agent, events, participant slate, completion behavior, and capacity policy as the source lane; its name may differ, in the same or another workflow.
 
 Kandev transfers the task UUID atomically and preserves its sessions and active turn, task environments and worktrees, repositories and branches, plans and messages, parent/dependency relations, pull-request associations, status summaries, pending move state, and history. Workspace-owned projections are rebound in the same transaction. For an authorized Office transfer, the CEO runner seat maps to the destination workspace's unique active CEO while any live session continues unchanged; a coordinator may map only its own runner seat. Other workspace-scoped participant profiles, incompatible labels, workspace groups, Office projects or tree holds without a destination mapping, active cleanup, ambiguous lane mapping, a full destination lane, stale placement, or stale generation fail closed without moving the task.
 
 Every attempt writes a redacted audit row. A successful receipt includes the operation ID, source and destination placement, committed task generation, step-transition ID, session census, preservation counts and digest, idempotency key, and policy. It never contains prompts, message bodies, secrets, or repository credentials. An exact retry by the bound actor and session returns the stored receipt after current task and destination-workspace access is confirmed; it does not depend on mutable workflow or lane configuration. Reusing the key for a changed request or actor returns a conflict. Destination-bound Office authorization is replay-only and cannot create a fresh transfer.
 
-Configuration access is derived from the calling session's stored purpose. Office CEO authority requires an enabled, active profile. Lane equivalence also checks session start/end policy, session target, completion on entry, and the unclassified fallback veto. An unmapped workspace-owned record blocks its task's transfer; empty tables and records for other tasks do not. After a denied or failed attempt, that caller must supply a fresh idempotency key.
+Configuration access is derived from the calling session's stored purpose. Office CEO authority requires an enabled, active profile. Lane equivalence also checks session start/end policy, session target, completion on entry, and the unclassified fallback veto. Step references inside step actions and session targets compare by the referenced step's name, so copies of the same workflow template match. An unmapped workspace-owned record blocks its task's transfer; empty tables and records for other tasks do not. After a denied or failed attempt, that caller must supply a fresh idempotency key.
 
 A busy PostgreSQL transfer reservation returns a conflict and leaves the task
 unchanged. This can happen while another task's related rows are being written.
 After that operation finishes, manually retry the same unchanged request and
 idempotency key. Kandev does not automatically retry this conflict. Denied or
 failed attempts still require a fresh key as described above.
+
+Every caller also needs permission to edit tasks in the task's current workspace and in the destination workspace, including for a replay. People can make the same audited move from the Web UI with **Move to** > **Different workspace...**; see [Move a task to another workspace](tasks-and-workflows.md#move-a-task-to-another-workspace). MCP errors stay generic and do not reveal whether a task exists.
 
 The database migration is additive. Rolling back the application binary leaves transfer receipts and audit rows intact for a later upgrade; do not drop the transfer ledger tables during an application rollback.
 

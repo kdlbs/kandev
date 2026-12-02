@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import type { RenderItem } from "@/hooks/use-processed-messages";
+import { copilotManagedPluginsWarningMessageId } from "@/lib/copilot-managed-plugins-warning";
 import {
   dividerCursorForRenderedItems,
   findUnreadDividerItemId,
@@ -77,6 +78,12 @@ describe("findUnreadDividerItemId", () => {
       prepareProgress("prepare-1"),
       messageItem(makeMessage("m2")),
     ];
+    expect(findUnreadDividerItemId(items, "m1")).toBe("m2");
+  });
+
+  it("ignores the local Copilot managed-plugin warning row and still marks the next reply", () => {
+    const warning = messageItem(makeMessage(copilotManagedPluginsWarningMessageId("s1")));
+    const items = [messageItem(makeMessage("m1")), warning, messageItem(makeMessage("m2"))];
     expect(findUnreadDividerItemId(items, "m1")).toBe("m2");
   });
 

@@ -78,6 +78,7 @@ type kubernetesRecordedState struct {
 	mainContainer             string
 	mainContainerRestartCount int32
 	workspaceMode             kubeexecutor.WorkspaceMode
+	storageLayout             kubeexecutor.StorageLayout
 	pvcName                   string
 	pvcUID                    types.UID
 	pvcCreated                bool
@@ -136,6 +137,7 @@ func decodeKubernetesRecordedStateBase(metadata map[string]interface{}) kubernet
 		podUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPodUID)),
 		mainContainer:      getMetadataString(metadata, MetadataKeyKubernetesMainContainer),
 		workspaceMode:      kubeexecutor.WorkspaceMode(getMetadataString(metadata, MetadataKeyKubernetesRuntimeWorkspaceMode)),
+		storageLayout:      kubeexecutor.StorageLayout(getMetadataString(metadata, MetadataKeyKubernetesStorageLayout)),
 		pvcName:            getMetadataString(metadata, MetadataKeyKubernetesPVCName),
 		pvcUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPVCUID)),
 		pvcCreated:         getMetadataBool(metadata, MetadataKeyKubernetesPVCCreated),
@@ -221,6 +223,15 @@ func validateKubernetesRecordedPod(
 }
 
 func validateKubernetesRecordedWorkspace(recorded kubernetesRecordedState) error {
+	switch recorded.storageLayout {
+	case kubeexecutor.StorageLayoutLegacy:
+	case kubeexecutor.StorageLayoutSplitV1:
+		if recorded.workspaceMode != kubeexecutor.WorkspaceModeManagedPVC {
+			return errors.New("kubernetes lifecycle: split-v1 storage requires a managed PVC")
+		}
+	default:
+		return errors.New("kubernetes lifecycle: recorded storage layout is invalid")
+	}
 	switch recorded.workspaceMode {
 	case kubeexecutor.WorkspaceModeEmptyDir:
 		if recorded.pvcName != "" || recorded.pvcUID != "" || recorded.pvcCreated {
@@ -460,6 +471,7 @@ func (r *KubernetesExecutor) recreateMissingKubernetesPod(
 	}
 	desired, err := composeKubernetesLifecyclePod(
 		profile, identity, recorded.podName, recorded.namespace, recorded.pvcName,
+		recorded.storageLayout,
 	)
 	if err != nil {
 		return nil, err

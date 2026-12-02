@@ -150,12 +150,13 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.3 // indirect
 )
 
-replace github.com/coder/acp-go-sdk => github.com/kdlbs/acp-go-sdk v0.13.6-0.20261127160411-e577f3eb8764
+replace github.com/coder/acp-go-sdk => github.com/kdlbs/acp-go-sdk v0.13.6-0.20261201143133-f922c82f5a27
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/docker/go-units v0.5.0
 	github.com/kdlbs/kandev/pluginsdk v0.1.0
+	github.com/pelletier/go-toml/v2 v2.0.8
 )
 
 replace github.com/kdlbs/kandev/pluginsdk => ../../pluginsdk

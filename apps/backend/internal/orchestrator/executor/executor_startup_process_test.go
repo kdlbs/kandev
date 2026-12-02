@@ -1,11 +1,57 @@
 package executor
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.1, AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+func TestBuildBootstrapLastAgentErrorClassifiesUnwrappedFreshStart(t *testing.T) {
+	errorValue := (&Executor{}).buildBootstrapLastAgentError(
+		context.Background(), "task-1", "session-1", "execution-1", errors.New("admission failed"), false,
+	)
+	if len(errorValue.Causes) != 1 {
+		t.Fatalf("causes = %#v, want one fresh-start cause", errorValue.Causes)
+	}
+	cause := errorValue.Causes[0]
+	if cause.Operation != models.AgentErrorCauseOperationStart ||
+		cause.Code != models.AgentErrorCauseCodeUnknown ||
+		cause.Reason != "unclassified" {
+		t.Fatalf("cause = %#v, want an unclassified start cause", cause)
+	}
+	if !strings.Contains(errorValue.Details, "cause=unclassified") {
+		t.Fatalf("details = %q, want the fresh-start class", errorValue.Details)
+	}
+	loaded, found := models.LoadLastAgentError(map[string]interface{}{
+		models.SessionMetaKeyLastAgentError: errorValue,
+	})
+	if !found || len(loaded.Causes) != 1 || loaded.Causes[0].Reason != "unclassified" {
+		t.Fatalf("loaded error = %#v, found=%v, want persisted class reason", loaded, found)
+	}
+}
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+func TestBuildBootstrapLastAgentErrorKeepsTypedClassReason(t *testing.T) {
+	errorValue := (&Executor{}).buildBootstrapLastAgentError(
+		context.Background(), "task-1", "session-1", "execution-1",
+		&agentruntime.BootstrapFailure{
+			Operation: models.AgentErrorCauseOperationResume,
+			Code:      models.AgentErrorCauseCodeUnknown,
+			Class:     "agentctl_unreachable",
+		}, true,
+	)
+	if len(errorValue.Causes) != 1 || errorValue.Causes[0].Reason != "agentctl_unreachable" {
+		t.Fatalf("causes = %#v, want the bounded class in reason", errorValue.Causes)
+	}
+	if !strings.Contains(errorValue.Details, "cause=agentctl_unreachable") {
+		t.Fatalf("details = %q, want the bounded class", errorValue.Details)
+	}
+}
 
 func TestBootstrapFailureCauseProcessExitStatus(t *testing.T) {
 	exitCode := 1
