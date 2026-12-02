@@ -116,6 +116,11 @@ function fillerRuns(count) {
   );
 }
 
+function searchBounds(created) {
+  const [start, end] = created.startsWith('>=') ? [created.slice(2)] : created.split('..');
+  return [Date.parse(start), end === undefined ? Infinity : Date.parse(end)];
+}
+
 function deferred() {
   let resolve;
   const promise = new Promise((settle) => {
@@ -143,11 +148,12 @@ function fakeGithub({ pull = pullRequest(), runs = [], jobs = {} } = {}) {
         listWorkflowRuns: async (args) => {
           calls.runs.push(args);
           if (runs instanceof Error) throw runs;
+          const matching = typeof runs === 'function' ? runs(args) : runs;
           const start = (args.page - 1) * args.per_page;
           return {
             data: {
-              total_count: runs.length,
-              workflow_runs: runs.slice(start, start + args.per_page),
+              total_count: matching.length,
+              workflow_runs: matching.slice(start, start + args.per_page),
             },
           };
         },
@@ -200,8 +206,8 @@ test('admits an opening review with no retained history', async () => {
   const [request] = github.calls.runs;
   assert.equal(request.workflow_id, WORKFLOW_FILE);
   assert.equal(request.event, 'pull_request');
-  assert.equal(request.created, '>=2026-11-08');
-  assert.equal(request.exclude_pull_requests, false);
+  assert.equal(request.created, '>=2026-11-08T00:00:00Z');
+  assert.equal(request.exclude_pull_requests, undefined);
   assert.equal(request.per_page, 100);
   assert.equal(request.page, 1);
   assert.equal(request.branch, undefined, 'history must not filter by branch');
@@ -432,11 +438,89 @@ test('reads every page of job history with filter all', async () => {
   }
 });
 
-test('fails closed when run history exceeds the API result limit', async () => {
-  const github = fakeGithub({ runs: fillerRuns(1001) });
+// @covers AC-CI-CLAUDE-INITIAL-REVIEW-001.3
+test('finds an older review attempt when the full history exceeds the API result limit', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-12T00:00:00Z') });
+  const retained = [
+    ...fillerRuns(1100).map((run, index) => ({
+      ...run,
+      created_at: index < 600 ? '2026-11-10T00:00:01Z' : '2026-11-11T00:00:01Z',
+    })),
+    associatedRun(207, {
+      head_sha: OLD_HEAD,
+      head_branch: 'earlier-review-branch',
+      created_at: '2026-11-10T00:00:00Z',
+    }),
+  ];
+  const github = fakeGithub({
+    runs: ({ created, exclude_pull_requests }) => {
+      const [start, end] = searchBounds(created);
+      const matching = retained.filter(({ created_at }) => {
+        const time = Date.parse(created_at);
+        return time >= start && time <= end;
+      });
+      // GitHub omits associations when the query includes the exclusion flag.
+      return exclude_pull_requests === undefined ? matching : matching.map((run) => ({
+        ...run,
+        pull_requests: [],
+      }));
+    },
+    jobs: { 207: [startedReviewJob()] },
+  });
+
+  const result = await decide(github);
+
+  assert.deepEqual(result, {
+    shouldReview: false,
+    reason: REASON.PRIOR_ATTEMPT_STARTED,
+    runIds: [207],
+  });
+  assert.deepEqual(
+    github.calls.runs.filter(({ page }) => page === 1).map(({ created }) => created),
+    [
+      '>=2026-11-08T00:00:00Z',
+      '>=2026-11-10T00:00:01Z',
+      '>=2026-11-11T00:00:01Z',
+      '2026-11-10T00:00:01Z..2026-11-11T00:00:00Z',
+      '2026-11-08T00:00:00Z..2026-11-10T00:00:00Z',
+    ],
+  );
+  assert.ok(github.calls.runs.every(({ branch, head_sha }) =>
+    branch === undefined && head_sha === undefined,
+  ));
+  assert.deepEqual(github.calls.jobs.map(({ run_id }) => run_id), [207]);
+});
+
+// @covers AC-CI-CLAUDE-INITIAL-REVIEW-001.5
+test('fails closed when a single second exceeds the API result limit', async (t) => {
+  const createdAt = '2026-11-08T00:00:00Z';
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(createdAt) });
+  const github = fakeGithub({
+    pull: pullRequest({ created_at: createdAt }),
+    runs: fillerRuns(1001),
+  });
 
   await expectAdmissionError(decide(github), REASON.HISTORY_INCOMPLETE);
   assert.equal(github.calls.runs.length, 1);
+  assert.equal(github.calls.jobs.length, 0);
+});
+
+// @covers AC-CI-CLAUDE-INITIAL-REVIEW-001.5
+test('fails closed when the history needs more than 32 searches', async (t) => {
+  const now = new Date('2026-12-08T00:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const github = fakeGithub({
+    runs: ({ created }) => {
+      const [start, end] = searchBounds(created);
+      const minutes = Math.floor((Math.min(end, now.getTime()) - start) / 60_000);
+      return fillerRuns(Math.min(minutes, 1001));
+    },
+  });
+
+  await expectAdmissionError(decide(github), REASON.HISTORY_INCOMPLETE);
+  assert.equal(github.calls.runs.filter(({ page }) => page === 1).length, 32);
+  assert.equal(github.calls.pullRequest.length, 1);
+  assert.equal(github.calls.jobs.length, 0);
 });
 
 test('fails closed when the run page bound is reached without a total', async () => {

@@ -16,10 +16,10 @@ const REVIEW_JOB_NAME = 'claude-review-same-repo';
 const REVIEW_STEP_NAME = 'Run Claude Code Review (App token, inline comments)';
 const HISTORY_PAGE_SIZE = 100;
 const MAX_HISTORY_PAGES = 20;
-// The workflow-runs endpoint exposes at most 1,000 results per query. A larger
-// declared total cannot prove which runs were omitted, so admission fails.
+// The workflow-runs endpoint exposes at most 1,000 results per query.
 const MAX_WORKFLOW_RUN_RESULTS = 1000;
 const MAX_WORKFLOW_RUN_PAGES = MAX_WORKFLOW_RUN_RESULTS / HISTORY_PAGE_SIZE;
+const MAX_WORKFLOW_RUN_SEARCHES = 32;
 const MAX_REPORTED_RUN_IDS = 5;
 
 // Concurrency admits one run at a time per pull request. A newer push can
@@ -53,6 +53,12 @@ class AdmissionError extends Error {
     super(`initial review admission failed: ${reason}${suffix}`);
     this.name = 'AdmissionError';
     this.reason = reason;
+  }
+}
+
+class WorkflowRunLimitError extends AdmissionError {
+  constructor(label, maxResults) {
+    super(REASON.HISTORY_INCOMPLETE, `${label} exceeds the ${maxResults}-result API limit`);
   }
 }
 
@@ -134,10 +140,7 @@ async function collectHistoryPages({
       maxResults !== null &&
       total > maxResults
     ) {
-      throw new AdmissionError(
-        REASON.HISTORY_INCOMPLETE,
-        `${label} exceeds the ${maxResults}-result API limit`,
-      );
+      throw new WorkflowRunLimitError(label, maxResults);
     }
 
     items.push(...pageItems);
@@ -210,11 +213,10 @@ function isAssociatedWithPullRequest(run, pullNumber) {
   );
 }
 
-/** Read associated workflow runs for a pull request, bounded by the API limit. */
-async function listAssociatedRuns({ github, owner, repo, pullNumber, createdAt }) {
-  const created = `>=${createdAt.slice(0, 10)}`;
-  const runs = await collectHistoryPages({
+function listWorkflowRuns({ github, owner, repo, created }) {
+  return collectHistoryPages({
     label: 'workflow runs',
+    // GitHub includes PR associations when the exclusion parameter is absent.
     fetchPage: (page) =>
       github.rest.actions.listWorkflowRuns({
         owner,
@@ -224,18 +226,52 @@ async function listAssociatedRuns({ github, owner, repo, pullNumber, createdAt }
         created,
         per_page: HISTORY_PAGE_SIZE,
         page,
-        // Associations are the supported way to bind a run to a PR number.
-        exclude_pull_requests: false,
       }),
     selectItems: (data) => data.workflow_runs,
     maxPages: MAX_WORKFLOW_RUN_PAGES,
     maxResults: MAX_WORKFLOW_RUN_RESULTS,
   });
+}
 
-  for (const run of runs) {
-    validateRun(run);
+function formatSearchTimestamp(second) {
+  return `${new Date(second * 1000).toISOString().slice(0, 19)}Z`;
+}
+
+/** Read the retained run history in ranges that fit GitHub's per-search cap. */
+async function listAssociatedRuns({ github, owner, repo, pullNumber, createdAt }) {
+  const firstSecond = Date.parse(`${createdAt.slice(0, 10)}T00:00:00Z`) / 1000;
+  if (!Number.isInteger(firstSecond)) {
+    throw new AdmissionError(REASON.MALFORMED_HISTORY, 'pull request creation time');
   }
-  return runs.filter((run) => isAssociatedWithPullRequest(run, pullNumber));
+
+  const latestSecond = Math.floor(Date.now() / 1000);
+  const ranges = [{ start: firstSecond, end: null }];
+  const associated = [];
+  for (let count = 0; ranges.length > 0 && count < MAX_WORKFLOW_RUN_SEARCHES; count += 1) {
+    const { start, end } = ranges.pop();
+    const since = formatSearchTimestamp(start);
+    const created = end === null ? `>=${since}` : `${since}..${formatSearchTimestamp(end)}`;
+    try {
+      const runs = await listWorkflowRuns({ github, owner, repo, created });
+      for (const run of runs) {
+        validateRun(run);
+        if (isAssociatedWithPullRequest(run, pullNumber)) associated.push(run);
+      }
+    } catch (error) {
+      const through = end ?? latestSecond;
+      if (!(error instanceof WorkflowRunLimitError) || start >= through) throw error;
+      // GitHub's range bounds are inclusive at whole-second precision.
+      const middle = start + Math.floor((through - start) / 2);
+      ranges.push({ start, end: middle }, { start: middle + 1, end });
+    }
+  }
+  if (ranges.length > 0) {
+    throw new AdmissionError(
+      REASON.HISTORY_INCOMPLETE,
+      `workflow runs exceed ${MAX_WORKFLOW_RUN_SEARCHES} searches`,
+    );
+  }
+  return associated;
 }
 
 /**

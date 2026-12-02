@@ -8,6 +8,7 @@ import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { addWorkspaceSourceLocalRepository } from "../../helpers/workspace-source-picker";
 
 const WORKSPACE_SOURCES_PATH = /^\/api\/v1\/tasks\/[^/]+\/workspace-sources$/;
 const SETUP_MARKER = "issue5151-setup-ok";
@@ -151,12 +152,8 @@ test("mobile drawer attaches a script-enabled repository and keeps the session c
   const drawer = testPage.getByTestId("add-workspace-sources-drawer");
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(drawer);
-  await drawer.getByRole("button", { name: "Add repository", exact: true }).tap();
-  await testPage.getByRole("menuitem", { name: "Workspace repository" }).tap();
+  await addWorkspaceSourceLocalRepository(testPage, drawer, REPOSITORY_NAME, { mobile: true });
   const row = drawer.getByTestId("workspace-source-row").first();
-  await row.getByTestId("repo-chip-trigger").tap();
-  await testPage.getByPlaceholder("Search repositories...", { exact: true }).fill(REPOSITORY_NAME);
-  await testPage.keyboard.press("Enter");
   await expect(row.getByTestId("branch-chip-trigger")).toContainText("main");
   await drawer.getByRole("radio", { name: /Inside the current/ }).tap();
   const submit = drawer.getByTestId("add-workspace-sources-submit");

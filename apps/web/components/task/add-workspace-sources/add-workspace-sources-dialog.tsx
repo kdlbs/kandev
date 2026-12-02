@@ -187,15 +187,13 @@ function WorkspaceSourceForm({
       workspaceId={workspaceId}
       errors={sourceRows.visibleErrors}
       repositories={repositories}
-      discoveredRepositories={
-        capabilities.requiresCloneableLocalRepository ? [] : discoveredRepositories
-      }
+      discoveredRepositories={discoveredRepositories}
       repositoriesRefreshing={repositoriesRefreshing}
       onRefreshRepositories={onRefreshRepositories}
       capabilities={capabilities}
-      onAdd={(kind) => {
+      onAdd={(kind, patch) => {
         onClearError();
-        sourceRows.add(kind);
+        sourceRows.add(kind, patch);
       }}
       onRemove={(key) => {
         onClearError();

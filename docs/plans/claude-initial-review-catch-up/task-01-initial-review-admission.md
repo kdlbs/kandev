@@ -116,9 +116,9 @@ Implemented automatic catch-up for the initial same-repository review.
   real review.
 - Verifies history completeness against the declared `total_count`; a short or
   empty final page fails closed for both runs and jobs instead of admitting a
-  duplicate. Workflow-run history is bounded to GitHub's 1,000-result API limit
-  (10 pages); a larger declared total fails closed. Job pagination remains 20
-  pages.
+  duplicate. Each workflow-run search is bounded to GitHub's 1,000-result API
+  limit. Larger searches split by creation time and fail if the scan cannot
+  finish within the search budget. Job pagination remains 20 pages.
 - Re-reads the PR immediately before a positive decision, so a head change or
   closure during history scanning skips the obsolete event. Regressions cover
   deferred head and state changes and the old-event-before-new-head ordering.
@@ -142,6 +142,10 @@ Implemented automatic catch-up for the initial same-repository review.
   passed. The four remediation areas were red-verified against the prior
   behavior before the fix. `zizmor` reported only the existing workflow
   baseline findings.
+- The history scan follow-up passed all 47 tests in `node --test
+  .github/scripts/claude-initial-review.test.cjs`. The regression fails when
+  the scan stops at the 1,000-result cap or when the exclusion parameter hides
+  the older run's PR association.
 - Residual risk: administrator deletion of retained run history removes the
   deduplication record, and the independent manual publication defect remains
   outside this work order.

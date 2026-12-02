@@ -50,8 +50,8 @@ It returns an admission decision and a bounded reason.
 1. Read the current PR, and re-read it immediately before a positive decision.
    Skip a closed PR or an event whose head no longer matches.
 2. List runs of `claude-code-review.yml` with event `pull_request`, starting at
-   the PR creation time. Request PR associations explicitly. Do not restrict
-   history to the current commit SHA.
+   the PR creation date. Omit `exclude_pull_requests` to retain PR associations.
+   Include runs from all retained heads.
 3. Select runs associated with this PR number. Exclude the current run ID.
    That exclusion preserves explicit GitHub workflow reruns. Do not restrict
    matching history to one branch name.
@@ -76,12 +76,14 @@ review action is not prior review evidence. A mixed history with skipped runs
 and one started action denies admission. Active or malformed evidence that
 cannot distinguish these cases fails closed.
 
-Bound job pagination to 20 pages of 100 records. The workflow-runs endpoint
-exposes at most 1,000 results, so bound it to 10 pages and fail when the declared
-total exceeds 1,000. If another page exists at the bound, fail rather than
-treating partial history as empty. Propagate API and schema errors before the
-model step. Use API numeric IDs for matching. Do not evaluate PR metadata as
-JavaScript or shell code.
+Bound job pagination to 20 pages of 100 records. Bound each workflow-run
+search to 10 pages of 100 records. When the declared total exceeds 1,000,
+split the search into adjacent ranges at whole-second boundaries. Keep the
+newest range open-ended so it can include runs created during the scan. Fail
+closed if a single second exceeds the cap, the scan needs more than 32
+searches, or any range has incomplete pages. Propagate API and schema errors
+before the model step. Use API numeric IDs for matching. Do not evaluate PR
+metadata as JavaScript or shell code.
 
 ## Persistence and compatibility
 
@@ -121,9 +123,9 @@ their single-attempt policy with one read-only gate.
 ## Verification
 
 Use Node's built-in test runner for the real admission module with injected
-Octokit responses. Cover cross-head history, all attempts, multiple pages,
-skipped jobs, mixed histories, API errors, ambiguous evidence, the 1,000-result
-workflow-run API limit, and final head/state revalidation. Execute the
+Octokit responses. Cover cross-head history, PR associations, all attempts,
+multiple pages, skipped jobs, mixed histories, API errors, ambiguous evidence,
+workflow-run search limits, and final head/state revalidation. Execute the
 opening-conflict, resolution-push, and later-push sequence with a stub model
 invocation and a shared run history. Assert exactly one invocation.
 

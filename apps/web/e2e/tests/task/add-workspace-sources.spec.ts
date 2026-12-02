@@ -10,6 +10,10 @@ import { makeGitEnv } from "../../helpers/git-helper";
 import { waitForSessionDone, waitForSessionGitHydration } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { mockFolderAvailability } from "../../helpers/open-task-folder";
+import {
+  addWorkspaceSourceLocalRepository,
+  openWorkspaceSourceRepositoryPicker,
+} from "../../helpers/workspace-source-picker";
 
 const WORKSPACE_SOURCES_PATH = /^\/api\/v1\/tasks\/[^/]+\/workspace-sources$/;
 
@@ -134,6 +138,9 @@ test.describe("Attach local workspace sources", () => {
   }) => {
     test.setTimeout(120_000);
     const { repositoryPath, folderPath } = createSourceDirectories(backend.tmpDir);
+    await apiClient.createRepository(seedData.workspaceId, repositoryPath, "main", {
+      name: "second-local-repository",
+    });
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Attach mixed local sources",
@@ -219,44 +226,25 @@ test.describe("Attach local workspace sources", () => {
     await expect(dialog.getByTestId("workspace-change-consequences")).toHaveCount(0);
     await expect(dialog.getByTestId("workspace-source-continuity")).toBeVisible();
     await expect(dialog.getByTestId("source-mode-local")).toHaveCount(0);
-    const addRepository = dialog.getByRole("button", { name: "Add repository" });
     const submit = dialog.getByTestId("add-workspace-sources-submit");
     const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
     // @covers AC-UI-CONTROL-SIZING-001.1, AC-UI-CONTROL-SIZING-001.3, AC-UI-CONTROL-SIZING-001.6
     await expectControlHeight(cancel, 28);
     await expectControlHeight(submit, 28);
     await expect(submit).toBeDisabled();
-    await addRepository.click();
-    await expect(testPage.getByRole("menuitem", { name: "Local Git repository" })).toBeVisible();
-    await expect(testPage.getByRole("menuitem", { name: "Remote repository" })).toBeVisible();
-    await testPage.getByRole("menuitem", { name: "Workspace repository" }).click();
-    const savedRepositoryRow = dialog.getByTestId("workspace-source-row").first();
-    await expect(savedRepositoryRow.getByRole("alert")).toHaveCount(0);
-    await expect(savedRepositoryRow.getByRole("textbox", { name: "Checkout branch" })).toHaveCount(
-      0,
-    );
-    await savedRepositoryRow.getByTestId("repo-chip-trigger").click();
-    await expect(testPage.getByTestId("repo-refresh-button")).toBeVisible();
-    await expect(testPage.getByTestId("create-local-repository-button")).toBeVisible();
+    await openWorkspaceSourceRepositoryPicker(testPage, dialog);
+    await expect(testPage.getByTestId("task-repository-source-local")).toBeVisible();
+    await expect(testPage.getByRole("menuitem")).toHaveCount(0);
     await testPage.keyboard.press("Escape");
-    await submit.click();
-    const savedRepositoryError = savedRepositoryRow.getByRole("alert");
-    await expect(savedRepositoryError).toHaveText("Choose a repository and base branch.");
-    await expect(savedRepositoryError).toHaveCSS("font-size", "12px");
-    const removeSource = savedRepositoryRow.getByRole("button", { name: "Remove source" });
-    // @covers AC-UI-CONTROL-SIZING-001.1, AC-UI-CONTROL-SIZING-001.3
-    await expectControlHeight(removeSource, 28);
-    await removeSource.click();
-    await addRepository.click();
-    await testPage.getByRole("menuitem", { name: "Local Git repository" }).click();
+    await addWorkspaceSourceLocalRepository(testPage, dialog, "second-local-repository");
     const repositoryRow = dialog.getByTestId("workspace-source-row");
-    await chooseDirectory(
-      testPage,
-      repositoryRow.getByTestId("folder-picker-trigger"),
-      backend.tmpDir,
-      repositoryPath,
-    );
-    await repositoryRow.getByRole("textbox", { name: "Base branch" }).fill("main");
+    await expect(repositoryRow).toHaveCount(1);
+    await expect(repositoryRow.getByRole("alert")).toHaveCount(0);
+    await expect(repositoryRow.getByRole("textbox", { name: "Checkout branch" })).toHaveCount(0);
+    await expect(repositoryRow.getByTestId("branch-chip-trigger")).toContainText("main");
+    await repositoryRow.getByTestId("repo-chip-trigger").click();
+    await expect(testPage.getByTestId("repo-refresh-button")).toBeVisible();
+    await testPage.keyboard.press("Escape");
     await submitWorkspaceSources(testPage, submit);
     await expect(dialog).not.toBeVisible();
     const secondRepositoryNode = session.files.locator(
@@ -506,6 +494,9 @@ for (const workspaceMode of ["folder", "scratch"] as const) {
     const { repositoryPath, folderPath } = createSourceDirectories(
       path.join(backend.tmpDir, workspaceMode),
     );
+    await apiClient.createRepository(seedData.workspaceId, repositoryPath, "main", {
+      name: "second-local-repository",
+    });
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
@@ -515,15 +506,7 @@ for (const workspaceMode of ["folder", "scratch"] as const) {
     await testPage.getByTestId("files-create-menu").click();
     await testPage.getByRole("menuitem", { name: "Add repositories or folders" }).click();
     const dialog = testPage.getByTestId("add-workspace-sources-dialog");
-    await dialog.getByRole("button", { name: "Add repository", exact: true }).click();
-    await testPage.getByRole("menuitem", { name: "Local Git repository" }).click();
-    await chooseDirectory(
-      testPage,
-      dialog.getByTestId("folder-picker-trigger"),
-      backend.tmpDir,
-      repositoryPath,
-    );
-    await dialog.getByRole("textbox", { name: "Base branch" }).fill("main");
+    await addWorkspaceSourceLocalRepository(testPage, dialog, "second-local-repository");
     await dialog.getByRole("button", { name: "Add folder", exact: true }).click();
     await chooseDirectory(
       testPage,
