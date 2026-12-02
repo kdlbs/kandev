@@ -34,6 +34,8 @@ func randCredentialString(rng *rand.Rand) string {
 	return b.String()
 }
 
+// @covers AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.1 AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.2
+// @covers AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.3 AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.4
 func TestSanitize_RedactionsGolden(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -290,6 +292,57 @@ func TestSanitize_RedactionsGolden(t *testing.T) {
 			name:        "date inside a path is still redacted",
 			in:          "cannot open /tmp/1/2/2025/report.txt now",
 			mustNotHave: []string{"/tmp/1/2/2025/report.txt", "report.txt"},
+			mustHave:    []string{"[path-redacted]"},
+		},
+		{
+			name:        "date-shaped filename stays redacted",
+			in:          "cannot open 1/2/2025.env now",
+			mustNotHave: []string{"1/2/2025.env", "2025.env"},
+			mustHave:    []string{"[path-redacted]"},
+		},
+		{
+			name:        "date followed by path continuation stays redacted",
+			in:          "cannot open 10/7/2026-report/a.txt now",
+			mustNotHave: []string{"10/7/2026-report/a.txt", "a.txt"},
+			mustHave:    []string{"[path-redacted]"},
+		},
+		{
+			name:        "date-prefixed relative path stays redacted",
+			in:          "cannot open 2026-10-07/report.txt now",
+			mustNotHave: []string{"2026-10-07/report.txt", "report.txt"},
+			mustHave:    []string{"[path-redacted]"},
+		},
+		{
+			name:     "form-feed separates a date from a previous path",
+			in:       "cannot open /tmp/work/a.txt\f10/7/2026",
+			mustHave: []string{"[path-redacted]\f10/7/2026"},
+		},
+		{
+			name:     "Windows path does not consume a following reset date",
+			in:       `C:\repo\a.txt; retry on 10/7/2026`,
+			mustHave: []string{"[path-redacted]", "10/7/2026"},
+		},
+		{
+			name:        "date inside a Windows path stays redacted",
+			in:          `C:\repo\10\7\2026\error.txt`,
+			mustNotHave: []string{`C:\repo\10\7\2026\error.txt`, "error.txt"},
+			mustHave:    []string{"[path-redacted]"},
+		},
+		{
+			name:     "existing date marker prefix does not collide",
+			in:       "kandevdatemask0x on 10/7/2026",
+			mustHave: []string{"kandevdatemask0x", "10/7/2026"},
+		},
+		{
+			name:        "invalid calendar date is not protected",
+			in:          "date 13/40/2026",
+			mustNotHave: []string{"13/40/2026"},
+			mustHave:    []string{"[path-redacted]"},
+		},
+		{
+			name:        "three-digit year is not protected",
+			in:          "date 1/2/202",
+			mustNotHave: []string{"1/2/202"},
 			mustHave:    []string{"[path-redacted]"},
 		},
 		{

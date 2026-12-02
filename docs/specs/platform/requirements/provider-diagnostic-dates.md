@@ -40,3 +40,6 @@ path redaction.
 - **AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.4:** The temporary placeholder
   used to protect dates never collides with text already present in the
   diagnostic, and no placeholder remains in the sanitized output.
+- **AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.5:** If the provider-message byte
+  cap falls inside a preserved slash date, the sanitizer ends output before
+  that date. Re-sanitizing the bounded output does not change it.

@@ -12,6 +12,9 @@ acceptance_criteria:
   - AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.2
   - AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.3
   - AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.4
+  - AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.5
+system_design:
+  - ../../specs/platform/system-design/provider-diagnostic-dates.md
 ---
 
 # Task 01: Preserve standalone dates during local path redaction
@@ -26,13 +29,24 @@ acceptance_criteria:
 ## Verification
 
 ```bash
-cd apps/backend && go test ./internal/common/securityutil/ ./internal/agentctl/types/streams/
+cd apps/backend && go test -trimpath -tags fts5 ./internal/common/securityutil/ ./internal/agentctl/types/streams/
+```
+
+```bash
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
 ```
 
 ## Completion report
 
 - Golden cases added to `TestSanitize_RedactionsGolden` for a standalone reset
   date, adjacent slash dates, and a date inside a path.
+- Results:
+  - From `apps/backend/`, `go test -trimpath -tags fts5 ./internal/common/securityutil/ ./internal/agentctl/types/streams/` passed.
+  - From the repository root, `python3 scripts/list-docs.py validate` passed (476 decisions and 2,176 specifications).
+  - From the repository root, `python3 scripts/lint-spec-files.py --all` passed.
+  - From the repository root, `git diff --check` passed.
 - Blockers: none.
 
 ## Files likely touched

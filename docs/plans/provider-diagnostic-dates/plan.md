@@ -3,7 +3,8 @@ created: 2026-12-02
 status: complete
 requirements:
   - REQ-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001
-system_design: []
+system_design:
+  - ../../specs/platform/system-design/provider-diagnostic-dates.md
 legacy_specs: []
 ---
 
@@ -16,12 +17,13 @@ The shared sanitizer `redactLocalPaths` in
 relative path and turns it into `10[path-redacted]`. Provider quota notices lose
 their reset date as a result.
 
-The fix masks standalone dates before path redaction and restores them after.
-A date is standalone only when its token has no earlier path separator and no
-separator touches the date itself, so a date inside a real path is still
-redacted with that path. The mask prefix is extended until it does not occur in
-the input, and each placeholder ends with a terminator so indexes cannot be
-confused.
+The fix protects valid standalone slash dates before path redaction and
+restores them after. Path context across the complete token takes priority, so
+date-shaped filenames and path continuations remain redacted. Date-prefixed
+relative paths are redacted explicitly. The mask prefix is extended until it
+does not occur in the input, and quoted markers keep later path rules from
+consuming them. The provider-message byte cap runs after redaction and does not
+split a preserved date.
 
 No API, schema, setting, or frontend change is required.
 
