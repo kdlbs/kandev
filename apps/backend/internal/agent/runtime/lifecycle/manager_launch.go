@@ -799,17 +799,18 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 		sessionID = ""
 	}
 	cmdOpts := agents.CommandOptions{
-		Model:                 model,
-		SessionID:             sessionID,
-		AutoApprove:           autoApprove,
-		PermissionValues:      permissionValues,
-		CLIFlagTokens:         cliFlagTokens,
-		Runtime:               runtime,
-		PreferNativeBinary:    preferNative,
-		ManagedRuntimeVersion: managedRuntimeOptions.ManagedRuntimeVersion,
-		ManagedRuntimeFamily:  managedRuntimeOptions.ManagedRuntimeFamily,
-		ManagedRuntimeSource:  managedRuntimeOptions.ManagedRuntimeSource,
-		NativeRuntimeVersion:  managedRuntimeOptions.NativeRuntimeVersion,
+		Model:                        model,
+		SessionID:                    sessionID,
+		AutoApprove:                  autoApprove,
+		PermissionValues:             permissionValues,
+		CLIFlagTokens:                cliFlagTokens,
+		Runtime:                      runtime,
+		PreferNativeBinary:           preferNative,
+		ManagedRuntimeVersion:        managedRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         managedRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         managedRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:         managedRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: managedRuntimeOptions.NativeRuntimeVersionEvidence,
 	}
 	if runtime != "" && runtime != agentruntime.RuntimeStandalone && agentConfig.ID() == agents.OpenCodeACPAgentID {
 		cmdOpts.PreferNativeBinary = false
@@ -872,6 +873,7 @@ func (m *Manager) resolveOpenCodeCommandOptions(
 		!selected.Spec.NativeBinaryOnPath() {
 		return options, nil
 	}
+	options.PreferNativeBinary = true
 	native, found, err := agents.DetectOpenCodeNativeRuntime(ctx)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return agents.CommandOptions{}, fmt.Errorf("detect native OpenCode runtime: %w", errors.Join(ctxErr, err))
@@ -883,6 +885,7 @@ func (m *Manager) resolveOpenCodeCommandOptions(
 		return agents.CommandOptions{}, errors.New("selected native OpenCode runtime is unavailable")
 	}
 	options.NativeRuntimeVersion = native.Version
+	options.NativeRuntimeVersionEvidence = native.Version
 	return options, nil
 }
 
@@ -903,6 +906,9 @@ func (m *Manager) fallbackOpenCodeCommandOptions(
 		zap.String("selected_version", selected.Version),
 		zap.Error(probeErr))
 	options.NativeRuntimeVersion = selected.Version
+	// The fallback keeps the ACP command buildable but is not observed binary
+	// evidence, so plugin eligibility must remain unavailable.
+	options.NativeRuntimeVersionEvidence = ""
 	return options, nil
 }
 
@@ -1609,8 +1615,16 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 
 	pluginRuntimeOptions, pluginRuntimeErr := m.resolveManagedRuntimeCommandOptions(ctx, rt.Name(), agentConfig)
+	var openCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
 	if pluginRuntimeErr != nil {
+		m.logger.Warn("opencode plugin runtime resolution failed", zap.Error(pluginRuntimeErr))
 		pluginRuntimeOptions = agents.CommandOptions{}
+	} else {
+		var pluginSkipReason string
+		openCodePluginRuntime, pluginSkipReason = openCodePluginRuntimeFor(
+			agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+		)
+		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {
@@ -1661,7 +1675,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AuthToken:                        launchAuthToken,
 		BootstrapNonce:                   m.revealRuntimeSecret(ctx, metadata, MetadataKeyBootstrapNonceSecret),
 		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType),
-		OpenCodePluginRuntime:            openCodePluginRuntimeFor(agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled),
+		OpenCodePluginRuntime:            openCodePluginRuntime,
 		ManagedRuntimeVersion:            pluginRuntimeOptions.ManagedRuntimeVersion,
 		OnProgress:                       onProgress,
 		RemoteContributions:              remoteContributions,

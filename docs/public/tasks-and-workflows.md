@@ -809,12 +809,12 @@ When Kandev verifies that the owning agent process has ended, its jobs stop
 contributing to the active count. Their history stays reachable when you
 restart the session.
 
-For OpenCode v2 2.2.0, the optional **OpenCode integration plugin** can settle a
-detached shell job from the native exit event. A job can therefore move from
-unknown to completed, failed, or interrupted after the foreground prompt ends.
-The plugin is off by default; see
+For a stable OpenCode v2 release at or above 2.2.0, the optional **OpenCode
+integration plugin** can settle a detached shell job from the native exit event.
+A job can therefore move from unknown to completed, failed, or interrupted
+after the foreground prompt ends. The plugin is off by default; see
 [Agents and profiles](agents-and-profiles.md#opencode-terminal-outcomes) for
-activation and compatibility. Without the plugin, or on an unsupported runtime,
+activation and compatibility. Without the plugin, or on an ineligible runtime,
 the job keeps the unknown fallback.
 
 Controls appear only when the runtime advertises them and the job is currently

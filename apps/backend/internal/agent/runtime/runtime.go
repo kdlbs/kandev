@@ -41,7 +41,6 @@ func CapturedResourceCircuitKey(metadata map[string]interface{}, executionID, pr
 }
 
 type AgentExecution = lifecycle.AgentExecution
-type WorkspaceInfo = lifecycle.WorkspaceInfo
 type CachedModeState = lifecycle.CachedModeState
 type IdleSuspensionIdentity = lifecycle.IdleSuspensionIdentity
 type DeliveryRecordEvidenceRequest = lifecycle.DeliveryRecordEvidenceRequest
@@ -52,6 +51,7 @@ type RetainedPromptFailureError = lifecycle.RetainedPromptFailureError
 type RequestNotSentError = client.RequestNotSentError
 type RemoteRecoverySnapshot = lifecycle.RemoteRecoverySnapshot
 type WorkspaceRecoveryProjectionError = lifecycle.WorkspaceRecoveryProjectionError
+type WorkspaceInfo = lifecycle.WorkspaceInfo
 type BackgroundWorkloadProbeResult = client.ProbeResult
 type TurnChangeCheckout = lifecycle.TurnChangeCheckout
 type TurnChangeAdmission = lifecycle.TurnChangeAdmission
