@@ -191,8 +191,12 @@ func (s *Service) syncUnwatchedTaskPRGroup(
 // status sets ChecksPopulated/ReviewCountsPopulated with zeroed counts when
 // it has nothing to count, which SyncTaskPR then faithfully stores.
 func (s *Service) reconcileTaskPRLifecycle(ctx context.Context, tp *TaskPR, status *PRStatus) error {
+	ctx = withInboxEvidenceFingerprint(ctx)
 	if err := requireGitHubOperationCurrent(ctx); err != nil {
 		return err
+	}
+	if inboxEvidenceRejectsStatus(tp, status) {
+		return nil
 	}
 	pr := status.PR
 	isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt :=
@@ -216,6 +220,12 @@ func (s *Service) reconcileTaskPRLifecycle(ctx context.Context, tp *TaskPR, stat
 	nextWorkflowAttention := resolveTaskPRWorkflowAttention(tp, status, nextHeadSHA)
 	changed = changed || !workflowAttentionSemanticEqual(tp.WorkflowAttention, nextWorkflowAttention)
 
+	nextInboxEvidence := resolveTaskPRInboxEvidence(ctx, tp, status, nextHeadSHA)
+	changed = changed || !inboxEvidenceSemanticEqual(tp.InboxEvidence, nextInboxEvidence)
+	tp.InboxEvidence = nextInboxEvidence
+	if pr.BaseBranch != "" {
+		tp.BaseBranch = pr.BaseBranch
+	}
 	tp.State = pr.State
 	tp.HeadSHA = nextHeadSHA
 	tp.MergedAt = pr.MergedAt

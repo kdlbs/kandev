@@ -175,6 +175,7 @@ const createTablesSQL = `
 		auto_merge_observed_at DATETIME,
 		source TEXT NOT NULL DEFAULT '',
 		workflow_attention TEXT NOT NULL DEFAULT '',
+		inbox_evidence TEXT NOT NULL DEFAULT '',
 		check_summary TEXT NOT NULL DEFAULT '',
 		UNIQUE(task_id, repository_id, pr_number)
 	);
@@ -696,6 +697,9 @@ func (s *Store) initSchemaUpgrades() error {
 		return err
 	}
 	if err := s.addTaskPRSourceColumn(); err != nil {
+		return err
+	}
+	if err := s.addTaskPRInboxEvidenceColumn(); err != nil {
 		return err
 	}
 	if err := s.addTaskPRWorkflowAttentionColumn(); err != nil {
@@ -1751,6 +1755,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			auto_merge_observed_at DATETIME,
 			source TEXT NOT NULL DEFAULT '',
 			workflow_attention TEXT NOT NULL DEFAULT '',
+			inbox_evidence TEXT NOT NULL DEFAULT '',
 			check_summary TEXT NOT NULL DEFAULT '',
 			UNIQUE(task_id, repository_id, pr_number)
 		)`,
@@ -1769,7 +1774,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			merge_queue_last_removal_reason, merge_queue_last_removal_before_sha,
 			review_count, pending_review_count, comment_count,
 			additions, deletions, created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
-			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary
+			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary, inbox_evidence
 		) SELECT
  github_host,
 			id, COALESCE(workspace_id, ''), task_id, COALESCE(repository_id, ''), owner, repo, pr_number, pr_url, pr_title,
@@ -1779,7 +1784,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			COALESCE(merge_queue_last_removal_reason, ''), COALESCE(merge_queue_last_removal_before_sha, ''),
 			review_count, pending_review_count, comment_count,
 			additions, deletions, created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
-			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary
+			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary, inbox_evidence
 		FROM github_task_prs`,
 	)
 }
@@ -2936,7 +2941,7 @@ const taskPRColumns = `github_host, id, workspace_id, task_id, repository_id, ow
 	is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at,
 	head_sha, merge_queue_entry_id, merge_queue_entry_head_sha, merge_queue_last_removal_id,
 	merge_queue_last_removed_at, merge_queue_last_removal_reason, merge_queue_last_removal_before_sha,
-	source, workflow_attention, check_summary`
+	source, workflow_attention, check_summary, inbox_evidence`
 
 // taskPRColumnsQualified is taskPRColumns with each column qualified by the
 // `gtp` alias, for queries that join github_task_prs against another table.
@@ -2949,7 +2954,7 @@ const taskPRColumnsQualified = `gtp.github_host, gtp.id, gtp.workspace_id, gtp.t
 	gtp.is_draft, gtp.changed_files, gtp.merged_by_login, gtp.closed_by_login, gtp.auto_merge_observed_at,
 	gtp.head_sha, gtp.merge_queue_entry_id, gtp.merge_queue_entry_head_sha, gtp.merge_queue_last_removal_id,
 	gtp.merge_queue_last_removed_at, gtp.merge_queue_last_removal_reason, gtp.merge_queue_last_removal_before_sha,
-	gtp.source, gtp.workflow_attention, gtp.check_summary`
+	gtp.source, gtp.workflow_attention, gtp.check_summary, gtp.inbox_evidence`
 
 type taskPRWriter interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -2992,7 +2997,7 @@ func taskPRValues(tp *TaskPR) []any {
 		tp.MergedByLogin, tp.ClosedByLogin, tp.AutoMergeObservedAt, tp.HeadSHA,
 		tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueLastRemovalID,
 		tp.MergeQueueLastRemovedAt, tp.MergeQueueLastRemovalReason, tp.MergeQueueLastRemovalBeforeSHA,
-		tp.Source, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary),
+		tp.Source, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), marshalInboxEvidence(tp.InboxEvidence),
 	}
 }
 
@@ -3022,6 +3027,9 @@ func marshalWorkflowAttention(attention *WorkflowAttention) string {
 // read.
 func hydrateTaskPRMetadata(tp *TaskPR) error {
 	if err := hydrateTaskPRWorkflowAttention(tp); err != nil {
+		return err
+	}
+	if err := hydrateTaskPRInboxEvidence(tp); err != nil {
 		return err
 	}
 	return hydrateTaskPRCheckSummary(tp)
@@ -3297,6 +3305,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		return nil, errors.New("restore task PR: missing PR data")
 	}
 	pr := status.PR
+	ctx = withInboxEvidenceFingerprint(ctx)
 
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -3307,7 +3316,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 	var outgoing TaskPR
 	err = tx.GetContext(ctx, &outgoing,
 		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 		taskID, repositoryID, pr.Number)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -3318,6 +3327,9 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		}
 	}
 
+	if inboxEvidenceRejectsStatus(&outgoing, status) {
+		return &outgoing, nil
+	}
 	isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt :=
 		resolveTaskPROutcomeFields(&outgoing, status)
 	queue := resolveTaskPRMergeQueueState(&outgoing, status)
@@ -3335,7 +3347,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 			merge_queue_last_removal_id = ?, merge_queue_last_removed_at = ?, merge_queue_last_removal_reason = ?, merge_queue_last_removal_before_sha = ?,
 			additions = ?, deletions = ?, merged_at = ?, closed_at = ?, detached_at = NULL, updated_at = ?,
 			is_draft = ?, changed_files = ?, merged_by_login = ?, closed_by_login = ?,
-			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?
+			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?, inbox_evidence = ?
 		 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
 		pr.RepoOwner, pr.RepoName, pr.HTMLURL, pr.Title, pr.HeadBranch, pr.BaseBranch, headSHA, pr.AuthorLogin,
 		pr.State, effectivePRMergeableState(pr), observedTaskPRMergeConflict(outgoing.HasMergeConflicts, pr, pr.MergeableState), queue.state, queue.position, queue.entryID, queue.entryHeadSHA, queue.estimate,
@@ -3344,6 +3356,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt,
 		marshalWorkflowAttention(workflowAttention),
 		marshalCheckSummary(checkSummary),
+		marshalInboxEvidence(resolveTaskPRInboxEvidence(ctx, &outgoing, status, headSHA)),
 		taskID, repositoryID, pr.Number); err != nil {
 		return nil, err
 	}
@@ -3490,6 +3503,7 @@ func groupTaskPRsByTask(prs []TaskPR) map[string][]*TaskPR {
 // the row actually written, since the five resolved outcome fields may
 // differ from what the caller's tp carried in.
 func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus) (*TaskPR, error) {
+	ctx = withInboxEvidenceFingerprint(ctx)
 	if tp.ID == "" {
 		tp.ID = uuid.New().String()
 	}
@@ -3518,6 +3532,10 @@ func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, st
 	if err != nil {
 		return err
 	}
+	if inboxEvidenceRejectsStatus(outgoing, status) {
+		*tp = *outgoing
+		return nil
+	}
 	tp.IsDraft, tp.ChangedFiles, tp.MergedByLogin, tp.ClosedByLogin, tp.AutoMergeObservedAt =
 		resolveTaskPROutcomeFields(outgoing, status)
 	if status != nil && status.PR != nil {
@@ -3538,6 +3556,7 @@ func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, st
 	} else if tp.HeadSHA == "" && outgoing.ID != "" {
 		tp.HeadSHA = outgoing.HeadSHA
 	}
+	tp.InboxEvidence = resolveTaskPRInboxEvidence(ctx, outgoing, status, tp.HeadSHA)
 	tp.WorkflowAttention = resolveTaskPRWorkflowAttention(outgoing, status, tp.HeadSHA)
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
 
@@ -3573,12 +3592,12 @@ func replaceTaskPROutgoingRow(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) (*Ta
 	if tp.RepositoryID != "" {
 		err = tx.GetContext(ctx, &outgoing,
 			tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 			tp.TaskID, tp.RepositoryID, tp.PRNumber)
 	} else {
 		err = tx.GetContext(ctx, &outgoing,
 			tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`+taskPRRowLockClause(tx)),
 			tp.TaskID, tp.PRNumber)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -3608,41 +3627,35 @@ func (s *Store) UpdateTaskPRWorkflowAttention(
 		// Head-scoped evidence without a head is never authoritative.
 		return nil, false, nil
 	}
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return nil, false, err
+	}
+	ctx = withInboxEvidenceFingerprint(ctx)
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var outgoing TaskPR
-	err = tx.GetContext(ctx, &outgoing,
-		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? AND detached_at IS NULL LIMIT 1`),
-		taskID, repositoryID, prNumber)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
-	}
-	if err != nil {
+	outgoing, err := getTaskPRWorkflowObservationTx(ctx, tx, taskID, repositoryID, prNumber, expectedHeadSHA)
+	if err != nil || outgoing == nil {
 		return nil, false, err
 	}
-	if err := hydrateTaskPRMetadata(&outgoing); err != nil {
-		return nil, false, err
-	}
-	if expectedHeadSHA != "" && outgoing.HeadSHA != expectedHeadSHA {
-		return nil, false, nil
-	}
-	resolved := resolveTaskPRWorkflowAttention(&outgoing, &PRStatus{
+	status := &PRStatus{
 		PR:                         &PR{HeadSHA: outgoing.HeadSHA},
 		WorkflowAttention:          attention,
 		WorkflowAttentionPopulated: true,
-	}, outgoing.HeadSHA)
-	if workflowAttentionSemanticEqual(outgoing.WorkflowAttention, resolved) {
+	}
+	resolved := resolveTaskPRWorkflowAttention(outgoing, status, outgoing.HeadSHA)
+	nextEvidence := resolveInboxWorkflowEvidence(ctx, outgoing, status, outgoing.HeadSHA)
+	changed := inboxWorkflowObservationChanged(outgoing, resolved, nextEvidence)
+	if !changed && marshalWorkflowAttention(outgoing.WorkflowAttention) == marshalWorkflowAttention(resolved) && marshalInboxEvidence(outgoing.InboxEvidence) == marshalInboxEvidence(nextEvidence) {
 		return nil, false, nil
 	}
 
 	result, err := tx.ExecContext(ctx, tx.Rebind(
-		`UPDATE github_task_prs SET workflow_attention = ? WHERE id = ? AND head_sha = ? AND detached_at IS NULL`),
-		marshalWorkflowAttention(resolved), outgoing.ID, expectedHeadSHA)
+		`UPDATE github_task_prs SET workflow_attention = ?, inbox_evidence = ? WHERE id = ? AND head_sha = ? AND detached_at IS NULL`),
+		marshalWorkflowAttention(resolved), marshalInboxEvidence(nextEvidence), outgoing.ID, expectedHeadSHA)
 	if err != nil {
 		return nil, false, err
 	}
@@ -3660,7 +3673,7 @@ func (s *Store) UpdateTaskPRWorkflowAttention(
 	if err != nil {
 		return nil, true, err
 	}
-	return stored, true, nil
+	return stored, changed, nil
 }
 
 // UpdateTaskPR updates a task-PR association. This is the sync writer's
@@ -3690,6 +3703,9 @@ func (s *Store) UpdateTaskPR(ctx context.Context, tp *TaskPR) error {
 
 // UpdateTaskPRTx writes a reconciled TaskPR inside a caller-owned transaction.
 func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
+	if err := fenceInboxEvidenceUpdate(ctx, tx, tp); err != nil {
+		return err
+	}
 	tp.UpdatedAt = time.Now().UTC()
 	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
@@ -3700,7 +3716,7 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 			additions = ?, deletions = ?, pr_title = ?, base_branch = ?,
 			merged_at = ?, closed_at = ?, last_synced_at = ?, updated_at = ?,
 			is_draft = ?, changed_files = ?, merged_by_login = ?, closed_by_login = ?,
-			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?
+			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?, inbox_evidence = ?
 		WHERE id = ?`),
 		tp.State, tp.ReviewState, tp.ChecksState, tp.MergeableState, tp.HasMergeConflicts, tp.HeadSHA, tp.MergeQueueState, tp.MergeQueuePosition, tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueEstimatedTimeToMergeSeconds,
 		tp.ReviewCount, tp.PendingReviewCount, tp.RequiredReviews, tp.CommentCount,
@@ -3708,7 +3724,7 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 		tp.Additions, tp.Deletions, tp.PRTitle, tp.BaseBranch,
 		tp.MergedAt, tp.ClosedAt, tp.LastSyncedAt, tp.UpdatedAt,
 		tp.IsDraft, tp.ChangedFiles, tp.MergedByLogin, tp.ClosedByLogin,
-		tp.AutoMergeObservedAt, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), tp.ID); err != nil {
+		tp.AutoMergeObservedAt, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), marshalInboxEvidence(tp.InboxEvidence), tp.ID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`

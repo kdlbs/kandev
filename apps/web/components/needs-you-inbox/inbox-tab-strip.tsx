@@ -1,5 +1,7 @@
 "use client";
 
+import { formatAttentionCountLabel } from "@/lib/needs-you-inbox/attention-count";
+
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import type { ReactNode } from "react";
@@ -34,7 +36,7 @@ export function InboxTabStrip({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const needsYouBadge = badgeText(needsYouCount, needsYouHasMore);
+  const needsYouBadge = formatAttentionCountLabel(needsYouCount, needsYouHasMore);
   const failedBadge = badgeText(failedCount, failedTruncated);
   const historyBadge = badgeText(historyCount, false);
 
@@ -47,7 +49,15 @@ export function InboxTabStrip({
         >
           {t("needsYouInbox:tabLabel")}
           {needsYouBadge && (
-            <Badge variant="secondary" data-testid="inbox-tab-needs-you-badge">
+            <Badge
+              variant="secondary"
+              data-testid="inbox-tab-needs-you-badge"
+              aria-label={
+                needsYouHasMore
+                  ? `${needsYouCount} ${t("needsYouInbox:pr.statusUnavailable")}`
+                  : undefined
+              }
+            >
               {needsYouBadge}
             </Badge>
           )}

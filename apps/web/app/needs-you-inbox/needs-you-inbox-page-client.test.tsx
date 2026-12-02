@@ -46,6 +46,19 @@ vi.mock("@/components/state-provider", () => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   useAppStore: (selector: (s: any) => unknown) =>
     selector({
+      auth: { mode: "none", user: null },
+      prAttention: {
+        byWorkspaceId: {
+          w1: {
+            tasks: [],
+            count: 0,
+            complete: true,
+            hasMore: false,
+            status: "ready",
+            health: { state: "ready" },
+          },
+        },
+      },
       needsYouInbox: { byWorkspaceId: { w1: needsYouState } },
       failedInbox: { byWorkspaceId: { w1: failedState } },
       inboxHistory: { byWorkspaceId: { w1: historyState } },

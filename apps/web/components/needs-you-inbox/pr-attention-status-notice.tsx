@@ -1,0 +1,123 @@
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import Link from "@/components/routing/app-link";
+import type { PRAttentionWorkspaceState } from "@/lib/state/slices/pr-attention/types";
+import {
+  isPRAttentionNoticeHidden,
+  prAttentionNoticeKey,
+  setPRAttentionNoticeHidden,
+} from "@/lib/needs-you-inbox/pr-attention-notice-preference";
+
+export function PRAttentionStatusNotice(props: {
+  entry: PRAttentionWorkspaceState;
+  identity: string;
+  workspaceId: string;
+  canManage: boolean;
+  onRetry: () => void;
+}) {
+  const noticeClass = props.entry.status === "error" ? "read_error" : props.entry.health.state;
+  const storageKey = prAttentionNoticeKey(
+    props.identity,
+    props.workspaceId,
+    `${noticeClass}:${props.entry.health.category ?? ""}`,
+  );
+  return (
+    <ScopedStatusNotice
+      key={storageKey}
+      {...props}
+      storageKey={storageKey}
+      noticeClass={noticeClass}
+    />
+  );
+}
+function ScopedStatusNotice({
+  entry,
+  workspaceId,
+  canManage,
+  onRetry,
+  storageKey,
+  noticeClass,
+}: {
+  entry: PRAttentionWorkspaceState;
+  workspaceId: string;
+  canManage: boolean;
+  onRetry: () => void;
+  storageKey: string;
+  noticeClass: string;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(() => !isPRAttentionNoticeHidden(storageKey));
+  const trigger = useRef<HTMLButtonElement>(null);
+  const config = noticeClass === "not_configured" || noticeClass === "auth_required";
+  const category =
+    entry.status === "error" ? "unavailable" : (entry.health.category ?? "unavailable");
+  let message: string = category;
+  if (entry.status === "ready" && entry.health.state === "ready") message = "incomplete";
+  if (config) message = noticeClass;
+  const disabled =
+    entry.status === "loading" || Boolean(entry.retryAt && Date.parse(entry.retryAt) > Date.now());
+  const toggle = (show: boolean) => {
+    setPRAttentionNoticeHidden(storageKey, !show);
+    setExpanded(show);
+    if (!show) trigger.current?.focus();
+  };
+  const sizing = controlSizingClassName("standard", "cursor-pointer");
+  return (
+    <div
+      className="space-y-2 text-xs text-muted-foreground"
+      data-testid="pr-attention-status"
+      data-read-status={entry.status}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="status">{t("needsYouInbox:pr.statusUnavailable")}</p>
+        <Button
+          ref={trigger}
+          variant="ghost"
+          className={sizing}
+          aria-expanded={expanded}
+          onClick={() => toggle(!expanded)}
+        >
+          {t("needsYouInbox:pr.details")}
+        </Button>
+      </div>
+      {expanded && (
+        <div className="space-y-2">
+          <p>{t(`needsYouInbox:pr.health.${message}`)}</p>
+          {entry.retryAt && (
+            <p>
+              {t("needsYouInbox:pr.retryAfter", {
+                time: new Date(entry.retryAt).toLocaleTimeString(),
+              })}
+            </p>
+          )}
+          {entry.health.observed_at && (
+            <p>
+              {t("needsYouInbox:pr.lastObserved", {
+                time: new Date(entry.health.observed_at).toLocaleString(),
+              })}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {config && canManage && (
+              <Button asChild variant="outline" className={sizing}>
+                <Link
+                  href={`/settings/workspaces/${encodeURIComponent(workspaceId)}/integrations/github`}
+                >
+                  {t("needsYouInbox:pr.settings")}
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" className={sizing} disabled={disabled} onClick={onRetry}>
+              {t("needsYouInbox:pr.retry")}
+            </Button>
+            <Button variant="ghost" className={sizing} onClick={() => toggle(false)}>
+              {t("needsYouInbox:pr.hide")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

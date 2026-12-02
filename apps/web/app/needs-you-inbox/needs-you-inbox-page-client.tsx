@@ -1,5 +1,12 @@
 "use client";
 
+import { PRAttentionSection } from "@/components/needs-you-inbox/pr-attention-section";
+import {
+  selectAttentionCount,
+  selectAttentionIncomplete,
+  selectPRAttention,
+} from "@/lib/needs-you-inbox/attention-count";
+
 import { useCallback, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { TabsContent } from "@kandev/ui/tabs";
@@ -8,7 +15,6 @@ import { useAppStore } from "@/components/state-provider";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
 import {
   selectNeedsYouInboxBundles,
-  selectNeedsYouInboxCount,
   selectNeedsYouInboxHasMore,
   selectNeedsYouInboxHiddenCount,
   selectNeedsYouInboxLastAppliedOk,
@@ -138,6 +144,7 @@ function NeedsYouInboxTabContent({
 }) {
   const { t } = useTranslation();
   const status = useAppStore(selectNeedsYouInboxStatus);
+  const pr = useAppStore(selectPRAttention);
   const bundles = useAppStore(selectNeedsYouInboxBundles);
   const hiddenCount = useAppStore(selectNeedsYouInboxHiddenCount);
   const listRevision = useAppStore(selectNeedsYouInboxRevision);
@@ -146,6 +153,9 @@ function NeedsYouInboxTabContent({
   const failedCountKnown = useAppStore(selectFailedInboxCountIsKnown);
   const lastAppliedOk = useAppStore(selectNeedsYouInboxLastAppliedOk);
   const hasActiveWorkspace = useAppStore((s) => s.workspaces.activeId !== null);
+  const allEmpty =
+    !hasActiveWorkspace ||
+    (pr.complete && !pr.hasMore && pr.health.state === "ready" && pr.count === 0);
 
   const viewMode = resolveViewMode(
     status,
@@ -157,19 +167,23 @@ function NeedsYouInboxTabContent({
 
   return (
     <>
+      <h2 className="text-sm font-medium">{t("needsYouInbox:pr.questions")}</h2>
       {viewMode === "error" && <NeedsYouInboxErrorState onRetry={retry} />}
       {viewMode === "loading" && (
         <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
           {t("common:loading")}
         </p>
       )}
-      {viewMode === "empty" && (
+      {viewMode === "empty" && allEmpty && (
         <NeedsYouInboxEmptyState
           hiddenCount={hiddenCount}
           listRevision={listRevision}
           failedCount={failedCount}
           failedCountKnown={failedCountKnown}
         />
+      )}
+      {viewMode === "empty" && !allEmpty && (
+        <p className="text-xs text-muted-foreground">{t("needsYouInbox:pr.noQuestions")}</p>
       )}
       {viewMode === "list" && (
         <NeedsYouInboxList
@@ -247,8 +261,8 @@ export function NeedsYouInboxPageClient() {
   const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const requestRetry = useAppStore((s) => s.requestNeedsYouInboxRetry);
-  const needsYouCount = useAppStore(selectNeedsYouInboxCount);
-  const needsYouHasMore = useAppStore(selectNeedsYouInboxHasMore);
+  const needsYouCount = useAppStore(selectAttentionCount);
+  const needsYouHasMore = useAppStore(selectAttentionIncomplete);
   const failedCount = useAppStore(selectFailedInboxCount);
   const failedCountKnown = useAppStore(selectFailedInboxCountIsKnown);
   const failedTruncated = useAppStore(selectFailedInboxTruncated);
@@ -287,7 +301,10 @@ export function NeedsYouInboxPageClient() {
         historyCount={historyCount}
       >
         <TabsContent value="needs-you">
-          <NeedsYouInboxTabContent retry={retry} allocationRef={contentRef} />
+          <div className="space-y-4">
+            <NeedsYouInboxTabContent retry={retry} allocationRef={contentRef} />
+            <PRAttentionSection />
+          </div>
         </TabsContent>
         <TabsContent value="failed">
           <FailedInboxTabPanel />

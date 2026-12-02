@@ -115,9 +115,19 @@ function useNeedsYouInboxWsRefresh(
     };
     const offPending = client.on("session.pending_action_changed", bump);
     const offStateChanged = client.on("session.state_changed", bump);
+    const offPR = client.on("github.task_pr.updated", bump);
+    const offPRDeleted = client.on("github.task_pr.deleted", bump);
+    const offTask = client.on("task.updated", bump);
+    const offTaskState = client.on("task.state_changed", bump);
+    const offTaskDeleted = client.on("task.deleted", bump);
     return () => {
       offPending();
       offStateChanged();
+      offPR();
+      offPRDeleted();
+      offTask();
+      offTaskState();
+      offTaskDeleted();
     };
   }, [enabled, scope.connectionStatus, workspaceId, refresh, storeApi]);
 
@@ -219,9 +229,10 @@ export function useNeedsYouInboxController() {
       if (!enabled || !workspaceId || targetWorkspaceId !== workspaceId) return Promise.resolve();
       const coordinator = coordinatorRef.current;
       if (!coordinator || coordinator.scopeKey !== scopeKey) return Promise.resolve();
+      storeApi.getState().bumpPRAttentionRefreshTick();
       return coordinator.refresh(manual);
     },
-    [enabled, workspaceId, scopeKey],
+    [enabled, workspaceId, scopeKey, storeApi],
   );
 
   // Trigger: route mount / workspace change is handled by whichever component

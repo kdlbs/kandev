@@ -6,9 +6,9 @@ import { usePathname } from "@/lib/routing/client-router";
 import { useAppStore } from "@/components/state-provider";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import {
-  selectNeedsYouInboxCount,
-  selectNeedsYouInboxHasMore,
-} from "@/lib/state/slices/needs-you-inbox/selectors";
+  selectAttentionCount,
+  selectAttentionIncomplete,
+} from "@/lib/needs-you-inbox/attention-count";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
@@ -64,8 +64,8 @@ export function AppSidebarFixedNav({
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const inboxCount = useAppStore(selectOfficeInboxCount);
   const needsYouInboxEnabled = useFeature("needsYouInbox");
-  const needsYouInboxCount = useAppStore(selectNeedsYouInboxCount);
-  const needsYouInboxHasMore = useAppStore(selectNeedsYouInboxHasMore);
+  const needsYouInboxCount = useAppStore(selectAttentionCount);
+  const needsYouInboxHasMore = useAppStore(selectAttentionIncomplete);
   const mode = useOfficeModeState();
   const inOffice = mode === "office";
   const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
@@ -92,7 +92,10 @@ export function AppSidebarFixedNav({
           label={inOffice ? t("sidebar:needsYouInbox") : t("sidebar:inbox")}
           href={NEEDS_YOU_INBOX_HREF}
           badge={needsYouInboxCount}
-          badgeSuffix={needsYouInboxHasMore ? "+" : undefined}
+          badgeSuffix={needsYouInboxHasMore ? " !" : undefined}
+          badgeDescription={
+            needsYouInboxHasMore ? t("needsYouInbox:pr.statusUnavailable") : undefined
+          }
           collapsed={collapsed}
           testId="sidebar-needs-you-inbox"
         />

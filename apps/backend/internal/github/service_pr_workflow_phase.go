@@ -372,7 +372,7 @@ func (s *Service) storeWorkflowPhaseAttention(
 			s.logWorkflowPhaseFailure("failed to store workflow attention", err)
 			continue
 		}
-		if changed && stored != nil && workflowAttentionPublicationNeeded(row.Previous, attention) && s.eventBus != nil {
+		if changed && stored != nil && (workflowAttentionPublicationNeeded(row.Previous, attention) || stored.InboxEvidence != nil && stored.InboxEvidence.Workflow != nil) && s.eventBus != nil {
 			if err := s.eventBus.Publish(ctx, events.GitHubTaskPRUpdated, newTaskPRUpdatedEvent(stored)); err != nil {
 				s.logWorkflowPhaseFailure("failed to publish workflow attention update", err)
 			}

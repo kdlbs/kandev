@@ -1,0 +1,35 @@
+import { expect, it } from "vitest";
+import { createAppStore } from "@/lib/state/store";
+import { attentionPage } from "@/lib/state/slices/pr-attention/test-helpers";
+import {
+  selectAttentionCount,
+  selectAttentionIncomplete,
+  formatAttentionCountLabel,
+} from "./attention-count";
+it("counts questions and PR task groups while excluding Failed/History and marking unknown", () => {
+  const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
+  expect(selectAttentionIncomplete(store.getState())).toBe(true);
+  const s = store.getState();
+  const q = s.beginNeedsYouInboxRead("w1");
+  s.setNeedsYouInboxPage("w1", q, {
+    bundles: [],
+    count: 2,
+    hiddenCount: 0,
+    nextSnoozeExpiry: null,
+    hasMore: false,
+  });
+  const pr = s.beginPRAttentionRead("w1");
+  s.setPRAttentionPage("w1", pr, attentionPage());
+  expect(selectAttentionCount(store.getState())).toBe(3);
+  expect(selectAttentionIncomplete(store.getState())).toBe(false);
+  s.setPRAttentionError("w1", pr);
+  expect(selectAttentionCount(store.getState())).toBe(2);
+  expect(selectAttentionIncomplete(store.getState())).toBe(true);
+});
+
+it("shows an incomplete zero as a marker rather than a numeric total", () => {
+  expect(formatAttentionCountLabel(0, true)).toBe("!");
+  expect(formatAttentionCountLabel(0, false)).toBeNull();
+  expect(formatAttentionCountLabel(3, true)).toBe("3 !");
+  expect(formatAttentionCountLabel(3, false)).toBe("3");
+});

@@ -21,6 +21,7 @@ func (s *Service) applyPRWatchStatusResult(
 	if watch == nil || status == nil || status.PR == nil || watch.PRNumber == 0 {
 		return false, false, nil
 	}
+	ctx = withInboxEvidenceFingerprint(ctx)
 	unlock := s.lockPRWatchLifecycle(watch.ID)
 	defer unlock()
 	effectiveTaskID := s.resolveEffectiveAssociationTaskIDForSession(
@@ -490,6 +491,9 @@ func cloneTaskPRSnapshot(row *TaskPR) *TaskPR {
 		return nil
 	}
 	snapshot := *row
+	if row.InboxEvidence != nil {
+		snapshot.InboxEvidence = cloneInboxEvidence(row.InboxEvidence)
+	}
 	snapshot.HasMergeConflicts = clonePointer(row.HasMergeConflicts)
 	snapshot.MergeQueuePosition = clonePointer(row.MergeQueuePosition)
 	snapshot.MergeQueueEstimatedTimeToMergeSeconds = clonePointer(row.MergeQueueEstimatedTimeToMergeSeconds)

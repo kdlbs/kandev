@@ -34,6 +34,8 @@ For GitLab, Kandev resolves only the active task workspace's connection. It prov
 
 A task can therefore display a pull or merge request while its worktree cannot push, or edit a repository while Kandev cannot read provider state. Diagnose the failing credential path separately. An App token redeemed through the broker is minted for that repository. PAT and named-CLI tokens remain bearer credentials with all provider-granted scopes once delivered to the trusted Git or `gh` subprocess; lease matching prevents accidental cross-repository redemption but cannot narrow those tokens at GitHub. GitLab integration tokens are provided only to tasks in their configured workspace and should be treated as credentials that task agents may receive.
 
+Linked GitHub PRs that need human action appear in **Inbox > Needs you**, after Questions. See [Find pull requests that need attention](sessions-and-review.md#find-pull-requests-that-need-attention) for membership, counts, and status recovery. PR status uses the owning workspace's GitHub read connection; unavailable status is disclosed independently of questions.
+
 ## Open integration settings
 
 Select **Settings > Workspaces > _Workspace_ > Integrations**, then choose a provider. The direct routes are:

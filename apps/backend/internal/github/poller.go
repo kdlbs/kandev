@@ -197,6 +197,7 @@ func (p *Poller) checkPRWatches(ctx context.Context) {
 		recordPRWatchCardinality(cardinality)
 	}
 	p.prunePRMonitorPending(ctx, watches)
+	p.service.syncInboxUnwatchedTargets(ctx, watches)
 	if len(watches) == 0 {
 		return
 	}
@@ -345,10 +346,17 @@ func (p *Poller) checkWorkspacePRWatches(
 	ctx context.Context, workspaceID string, watches []*PRWatch,
 ) prWatchWorkspaceBatchOutcome {
 	incCanonicalPollRequests(len(watches))
+	ctx = p.service.withInboxSyncScope(ctx, workspaceID)
+	ctx = withInboxSyncTargets(ctx, inboxWatchHealthTargets(watches))
+	attemptedAt := p.service.now()
 	syncOutcome := p.service.syncWorkspaceWatchesBatchedForPoller(ctx, workspaceID, watches)
 	// Completed phases are written and published before any unfinished phase is
 	// classified, so a later deferral cannot withhold a finished update.
 	p.publishBatchedPRWatchResults(ctx, syncOutcome.Results)
+	p.service.recordInboxWatchOutcome(ctx, workspaceID, watches, syncOutcome)
+	if syncOutcome.Err != nil {
+		p.service.markInboxWatchFailures(ctx, workspaceID, watches, syncOutcome.Err, attemptedAt)
+	}
 	outcome := prWatchWorkspaceBatchOutcome{
 		workspaceID:        workspaceID,
 		watches:            watches,
