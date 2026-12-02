@@ -6119,18 +6119,10 @@ func (s *Service) quiesceSessionExecutionBeforeDeletion(
 // selector prefers the current step's profile, then a parked session, and
 // retains a nonterminal session awaiting recovery as the final fallback.
 func (s *Service) promoteNextPrimaryAfterRemoval(ctx context.Context, taskID, deletedSessionID string) {
-	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
-	if err != nil || len(sessions) == 0 {
-		return
-	}
-	candidate := s.bestPrimarySessionCandidate(ctx, taskID, sessions, deletedSessionID, false, false)
-	if candidate != "" {
-		if err := s.SetPrimarySession(ctx, candidate); err != nil {
-			s.logger.Warn("failed to auto-promote primary after delete",
-				zap.String("task_id", taskID),
-				zap.String("candidate", candidate),
-				zap.Error(err))
-		}
+	_, err := s.promotePrimaryFromRemainingSessions(ctx, taskID, deletedSessionID, false, false)
+	if err != nil {
+		s.logger.Warn("failed to auto-promote primary after delete",
+			zap.String("task_id", taskID), zap.Error(err))
 	}
 }
 

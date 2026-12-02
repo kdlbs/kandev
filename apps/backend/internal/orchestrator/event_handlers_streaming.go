@@ -2095,19 +2095,15 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 	// selector prefers the current step's profile and ranks a parked session
 	// last, but excludes sessions awaiting recovery. With no healthy active
 	// candidate the stopped primary keeps the role for an operator decision.
-	candidate := s.bestPrimarySessionCandidate(ctx, taskID, sessions, sessionID, true, true)
-	if candidate != "" {
-		if err := s.SetPrimarySession(ctx, candidate); err != nil {
-			s.logger.Warn("failed to auto-promote primary session",
-				zap.String("task_id", taskID),
-				zap.String("candidate", candidate),
-				zap.Error(err))
-		} else {
-			s.logger.Info("auto-promoted primary session",
-				zap.String("task_id", taskID),
-				zap.String("old_primary", sessionID),
-				zap.String("new_primary", candidate))
-		}
+	candidate, err := s.promotePrimaryFromRemainingSessions(ctx, taskID, sessionID, true, true)
+	if err != nil {
+		s.logger.Warn("failed to auto-promote primary session",
+			zap.String("task_id", taskID), zap.Error(err))
+	} else if candidate != "" {
+		s.logger.Info("auto-promoted primary session",
+			zap.String("task_id", taskID),
+			zap.String("old_primary", sessionID),
+			zap.String("new_primary", candidate))
 	}
 }
 

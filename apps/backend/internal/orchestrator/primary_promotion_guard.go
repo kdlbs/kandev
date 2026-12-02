@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 
+	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
@@ -14,7 +15,20 @@ func (s *Service) sessionAwaitsRecoveryAction(ctx context.Context, session *mode
 	if session == nil {
 		return false
 	}
-	if session.RouteState == dynamicRouteStatusActionRequired {
+	routeRequiresRecovery := session.RouteState == dynamicRouteStatusActionRequired
+	loader, hasDurableRoute := s.repo.(dynamicRouteStateLoader)
+	if hasDurableRoute {
+		route, err := loader.LoadRouteState(ctx, session.ID)
+		if err != nil {
+			s.logger.Debug("cannot read durable route state for primary selection",
+				zap.String("session_id", session.ID), zap.Error(err))
+			return true
+		}
+		if authoritative, required := primaryRouteRecoveryAction(route, session.AgentProfileID); authoritative {
+			routeRequiresRecovery = required
+		}
+	}
+	if routeRequiresRecovery {
 		return true
 	}
 	block, err := s.GetOpenSessionRecoveryBlock(ctx, session.ID)
@@ -24,6 +38,13 @@ func (s *Service) sessionAwaitsRecoveryAction(ctx context.Context, session *mode
 		return true
 	}
 	return block != nil
+}
+
+func primaryRouteRecoveryAction(route *dynamicruntime.RouteState, profileID string) (bool, bool) {
+	if route == nil || route.Generation <= 0 || route.LogicalProfileID != profileID {
+		return false, false
+	}
+	return true, route.Status == dynamicRouteStatusActionRequired
 }
 
 // resumeAttemptInFlight reports whether a live, unaccepted attempt still owns

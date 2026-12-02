@@ -26,6 +26,19 @@ const (
 	primaryCandidateCompatible
 )
 
+type primarySessionCandidate struct {
+	sessionID              string
+	state                  models.TaskSessionState
+	rank                   primaryCandidateRank
+	awaitingRecoveryAction bool
+}
+
+type primaryCandidateAttemptKey struct {
+	sessionID string
+	state     models.TaskSessionState
+	rank      primaryCandidateRank
+}
+
 // sessionStatePreference keeps the RUNNING > active > idle order as the
 // tiebreak inside one rank, so the selector changes which rank wins and never
 // how equal sessions are ordered.
@@ -62,8 +75,7 @@ func (s *Service) effectiveWorkflowProfileForTask(ctx context.Context, task *mod
 	return s.resolveStepAgentProfileForTask(ctx, task, step)
 }
 
-// bestPrimarySessionCandidate returns the session an automatic promotion
-// should take, or "" when no session is eligible.
+// bestPrimarySessionCandidate returns the highest-ranked eligible session.
 //
 // Terminal sessions are never candidates. activeOnly keeps each caller's
 // eligibility: maybePromotePrimary passes true, so only an active session can
@@ -71,9 +83,13 @@ func (s *Service) effectiveWorkflowProfileForTask(ctx context.Context, task *mod
 // so any nonterminal session can inherit it after a deletion. Stop promotions
 // exclude sessions awaiting recovery; removal promotions rank them last.
 func (s *Service) bestPrimarySessionCandidate(
-	ctx context.Context, taskID string, sessions []*models.TaskSession, excludeSessionID string,
+	ctx context.Context,
+	taskID string,
+	sessions []*models.TaskSession,
+	excludedSessionID string,
+	attemptedCandidates map[primaryCandidateAttemptKey]struct{},
 	activeOnly, excludeAwaitingRecovery bool,
-) string {
+) primarySessionCandidate {
 	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
 		task = nil
@@ -81,45 +97,89 @@ func (s *Service) bestPrimarySessionCandidate(
 	effectiveProfileID := s.effectiveWorkflowProfileForTask(ctx, task)
 
 	var (
-		best      *models.TaskSession
-		bestRank  primaryCandidateRank
-		bestState int
+		best                 *models.TaskSession
+		bestRank             primaryCandidateRank
+		bestState            int
+		bestAwaitingRecovery bool
 	)
 	for _, session := range sessions {
-		if session == nil || session.ID == excludeSessionID || isTerminalSessionState(session.State) {
+		if session == nil || session.ID == excludedSessionID || isTerminalSessionState(session.State) {
 			continue
 		}
 		if activeOnly && !isActiveSessionState(session.State) {
 			continue
 		}
-		rank := s.rankPrimarySessionCandidate(ctx, task, session, effectiveProfileID)
+		rank, awaitingRecovery := s.rankPrimarySessionCandidate(ctx, task, session, effectiveProfileID)
 		if excludeAwaitingRecovery && rank == primaryCandidateAwaitingRecovery {
+			continue
+		}
+		attemptKey := primaryCandidateAttemptKey{sessionID: session.ID, state: session.State, rank: rank}
+		if _, attempted := attemptedCandidates[attemptKey]; attempted {
 			continue
 		}
 		state := sessionStatePreference(session.State)
 		if best == nil || rank > bestRank || (rank == bestRank && state > bestState) {
-			best, bestRank, bestState = session, rank, state
+			best, bestRank, bestState, bestAwaitingRecovery = session, rank, state, awaitingRecovery
 		}
 	}
 	if best == nil {
-		return ""
+		return primarySessionCandidate{}
 	}
-	return best.ID
+	return primarySessionCandidate{
+		sessionID: best.ID, state: best.State, rank: bestRank,
+		awaitingRecoveryAction: bestAwaitingRecovery,
+	}
 }
 
 // rankPrimarySessionCandidate keeps recovery availability ahead of workflow
 // preference while preserving the existing ordering among healthy sessions.
 func (s *Service) rankPrimarySessionCandidate(
 	ctx context.Context, task *models.Task, session *models.TaskSession, effectiveProfileID string,
-) primaryCandidateRank {
-	if s.sessionAwaitsRecoveryAction(ctx, session) {
-		return primaryCandidateAwaitingRecovery
+) (primaryCandidateRank, bool) {
+	awaitingRecovery := s.sessionAwaitsRecoveryAction(ctx, session)
+	if awaitingRecovery {
+		return primaryCandidateAwaitingRecovery, true
 	}
 	if _, parked := models.LoadWorkflowParking(session.Metadata); parked {
-		return primaryCandidateParked
+		return primaryCandidateParked, false
 	}
 	if workflowCompatibleSession(task, session, effectiveProfileID) {
-		return primaryCandidateCompatible
+		return primaryCandidateCompatible, false
 	}
-	return primaryCandidateOther
+	return primaryCandidateOther, false
+}
+
+func (s *Service) promotePrimaryFromRemainingSessions(
+	ctx context.Context, taskID, excludedSessionID string, activeOnly, excludeAwaitingRecovery bool,
+) (string, error) {
+	attemptedCandidates := make(map[primaryCandidateAttemptKey]struct{})
+	for {
+		sessions, err := s.repo.ListTaskSessions(ctx, taskID)
+		if err != nil {
+			return "", err
+		}
+		candidate := s.bestPrimarySessionCandidate(
+			ctx, taskID, sessions, excludedSessionID, attemptedCandidates, activeOnly, excludeAwaitingRecovery,
+		)
+		if candidate.sessionID == "" {
+			return "", nil
+		}
+		if err := s.authorizeSession(ctx, candidate.sessionID); err != nil {
+			return "", err
+		}
+		promoted, err := s.repo.SetSessionPrimaryIfAutomaticCandidate(
+			ctx, taskID, candidate.sessionID, activeOnly,
+			!excludeAwaitingRecovery, candidate.awaitingRecoveryAction,
+		)
+		if err != nil {
+			return "", err
+		}
+		if promoted {
+			s.publishPrimarySessionUpdate(ctx, taskID, candidate.sessionID)
+			return candidate.sessionID, nil
+		}
+		attemptedCandidates[primaryCandidateAttemptKey{
+			sessionID: candidate.sessionID, state: candidate.state, rank: candidate.rank,
+		}] = struct{}{}
+	}
 }
