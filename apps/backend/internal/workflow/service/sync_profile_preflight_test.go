@@ -30,6 +30,60 @@ func TestSyncAmbiguousProfilePreservesWorkflow(t *testing.T) {
 	require.Equal(t, "old", steps[0].AgentProfileID)
 }
 
+// @covers AC-TASKS-PORTABLE-PROFILE-001.9
+func TestSyncBindsDynamicStepsByProfileName(t *testing.T) {
+	svc, provider, _ := setupSyncService(t)
+	ctx := context.Background()
+	wf := addSyncedWorkflow(provider, "wf-1", "ws-1", "Dynamic Flow", "flows/dynamic.yml")
+	createSyncedStepFixture(t, svc, &models.WorkflowStep{ID: "plan-step", WorkflowID: wf.ID, Name: "Plan", Position: 0, Color: "#aabbcc"})
+	createSyncedStepFixture(t, svc, &models.WorkflowStep{ID: "code-step", WorkflowID: wf.ID, Name: "Code", Position: 1, Color: "#aabbcc"})
+	pw := portableWorkflow("Dynamic Flow", "Plan", "Code")
+	pw.Steps[0].AgentProfile = &models.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Planning Route"}
+	pw.Steps[1].AgentProfile = &models.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Coding Route"}
+	codingMissing := false
+	svc.SetAgentProfileLookup(func(profile *models.AgentProfilePortable, _ string) models.ProfileMatch {
+		if codingMissing && profile.ProfileName == "Coding Route" {
+			return models.ProfileMatch{Reason: "no matching profile"}
+		}
+		switch profile.ProfileName {
+		case "Planning Route":
+			return models.ProfileMatch{ID: "planning"}
+		case "Coding Route":
+			return models.ProfileMatch{ID: "coding"}
+		}
+		return models.ProfileMatch{Reason: "no matching profile"}
+	})
+	files := []SyncFileExport{{Path: "flows/dynamic.yml", Export: exportOf(pw)}}
+	result, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files)
+	require.NoError(t, err)
+	require.Empty(t, result.Warnings)
+	steps, err := svc.ListStepsByWorkflow(ctx, wf.ID)
+	require.NoError(t, err)
+	require.Equal(t, "planning", steps[0].AgentProfileID)
+	require.Equal(t, "coding", steps[1].AgentProfileID)
+
+	pw.Description = "after"
+	files = []SyncFileExport{{Path: "flows/dynamic.yml", Export: exportOf(pw)}}
+	codingMissing = true
+	result, err = svc.ApplySyncedWorkflows(ctx, "ws-1", files)
+	require.NoError(t, err)
+	require.Len(t, result.Warnings, 1)
+	require.Contains(t, result.Warnings[0], `step "Code" profile: no matching profile`)
+	steps, err = svc.ListStepsByWorkflow(ctx, wf.ID)
+	require.NoError(t, err)
+	require.Equal(t, "coding", steps[1].AgentProfileID)
+
+	codingMissing = false
+	result, err = svc.ApplySyncedWorkflows(ctx, "ws-1", files)
+	require.NoError(t, err)
+	require.Empty(t, result.Warnings)
+	require.Contains(t, result.Updated, "Dynamic Flow")
+	steps, err = svc.ListStepsByWorkflow(ctx, wf.ID)
+	require.NoError(t, err)
+	require.Equal(t, "planning", steps[0].AgentProfileID)
+	require.Equal(t, "coding", steps[1].AgentProfileID)
+}
+
 // @covers AC-TASKS-PORTABLE-PROFILE-001.2
 func TestSyncProfileFailureSkipsOnlyAffectedWorkflowAndRecovers(t *testing.T) {
 	svc, provider, _ := setupSyncService(t)

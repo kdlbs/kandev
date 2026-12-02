@@ -63,6 +63,9 @@ jobs:
           cp "$CATALOGUE" "$RUNNER_TEMP/managed-runtime-pins.before.json"
           node scripts/update-agent-runtime-pins.mjs --github-output "$GITHUB_OUTPUT"
 
+      - name: Qualify Codex durable auth behavior
+        run: node scripts/qualify-codex-acp-auth.mjs
+
       - name: Test managed runtime catalogue and commands
         working-directory: apps/backend
         run: go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers

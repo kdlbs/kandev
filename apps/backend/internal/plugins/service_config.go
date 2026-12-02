@@ -53,6 +53,7 @@ func (s *Service) UpdateConfig(ctx context.Context, id string, config map[string
 	if err != nil {
 		return err
 	}
+	defer s.notifySidebarGroupingCatalog(id)
 	catalogNotified := false
 	notifyCatalog := func() {
 		if catalogNotified {
@@ -103,18 +104,15 @@ func (s *Service) rotateAgentToolPolicyVersion(id string) (*store.Record, error)
 	defer s.agentToolPolicyMu.Unlock()
 	s.recordPersistMu.Lock()
 	defer s.recordPersistMu.Unlock()
-	previous, ok := s.registry.Get(id)
+	updated, ok := s.registry.Get(id)
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	updated, ok := s.registry.SetAgentToolPolicyVersion(id, uuid.NewString())
-	if !ok {
-		return nil, store.ErrNotFound
-	}
+	updated.AgentToolPolicyVersion = uuid.NewString()
 	if err := s.store.Save(updated); err != nil {
-		s.registry.Add(previous)
 		return nil, fmt.Errorf("plugins: persist agent tool policy version: %w", err)
 	}
+	s.registry.Add(updated)
 	return updated, nil
 }
 
@@ -290,7 +288,7 @@ func (s *Service) restartForConfigChange(rec *store.Record) error {
 	s.runtime.Stop(rec.ID)
 	ctx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 	defer cancel()
-	if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+	if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 		setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true)
 		if setErr != nil {
 			// The status write failed; the registry keeps its previous state,

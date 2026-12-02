@@ -321,7 +321,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 	if mode == recoveryModeContinue {
 		if err := s.settleContinuationInterruption(ctx, data); err != nil {
 			if entry != nil {
-				cleanup := s.settleContinuationFailureLocked(ctx, data, entry)
+				cleanup, _ := s.settleContinuationFailureLocked(ctx, data, entry)
 				go cleanup(context.WithoutCancel(ctx))
 			}
 			return true

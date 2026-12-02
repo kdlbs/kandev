@@ -17,6 +17,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/executor"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
@@ -198,6 +199,7 @@ var trustedExecutorConfigKeys = map[string]bool{
 	MetadataKeyKubernetesKubeContext:           true,
 	MetadataKeyKubernetesConfigNamespace:       true,
 	MetadataKeyKubernetesRequestTimeoutSeconds: true,
+	MetadataKeyKubernetesTransport:             true,
 }
 
 func isTrustedExecutorConfigKey(k string) bool { return trustedExecutorConfigKeys[k] }
@@ -219,6 +221,7 @@ var kubernetesConnectionMetadataKeys = [...]string{
 	MetadataKeyKubernetesKubeContext,
 	MetadataKeyKubernetesConfigNamespace,
 	MetadataKeyKubernetesRequestTimeoutSeconds,
+	MetadataKeyKubernetesTransport,
 }
 
 // applyAuthoritativeKubernetesProfileConfig replaces fresh-launch Pod and
@@ -359,6 +362,10 @@ func buildLaunchMetadata(req *LaunchRequest, mainRepoGitDir, worktreeID, worktre
 		delete(metadata, MetadataKeyTerminalCausingRunID)
 	}
 	delete(metadata, mcpprofile.ManagedToolPolicyMetadataKey)
+	delete(metadata, mcpprofile.SurfaceMetadataKey)
+	if req.McpProfile != nil {
+		metadata[mcpprofile.SurfaceMetadataKey] = string(req.McpProfile.Surface)
+	}
 	if req.McpProfile != nil && req.McpProfile.ManagedToolPolicy != nil {
 		encoded, err := mcpprofile.MarshalManagedToolPolicy(*req.McpProfile.ManagedToolPolicy)
 		if err != nil {
@@ -665,11 +672,12 @@ func baseBranchMetadataKey(spec RepoLaunchSpec) string {
 
 // agentCommands holds both the display strings and structured argv for an agent execution.
 type agentCommands struct {
-	wrapper      launchwrapper.Spec
-	initial      string
-	continue_    string // continue command for one-shot agents (empty if not applicable)
-	args         []string
-	continueArgs []string
+	openCodeRuntime managedruntime.OpenCodeRuntime
+	wrapper         launchwrapper.Spec
+	initial         string
+	continue_       string // continue command for one-shot agents (empty if not applicable)
+	args            []string
+	continueArgs    []string
 }
 
 func newAgentCommands(args, continueArgs []string) agentCommands {
@@ -690,11 +698,15 @@ func newAgentCommands(args, continueArgs []string) agentCommands {
 // doesn't block the task. command_prefix is launcher policy, so it fails closed:
 // a profile that configured a prefix which cannot be resolved returns an error
 // and aborts the launch rather than running the agent unwrapped.
-func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo) (cliFlagTokens, commandPrefixTokens []string, err error) {
+func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo, agentIDs ...string) (cliFlagTokens, commandPrefixTokens []string, err error) {
 	if profileInfo == nil {
 		return nil, nil, nil
 	}
-	if tokens, resolveErr := cliflags.Resolve(profileInfo.CLIFlags); resolveErr != nil {
+	profileFlags := profileInfo.CLIFlags
+	if len(agentIDs) > 0 && agentIDs[0] == agents.AntigravityACPAgentID {
+		profileFlags = cliflags.NormalizeExactFlag(profileFlags, cliflags.AntigravitySkipPermissionsFlag)
+	}
+	if tokens, resolveErr := cliflags.Resolve(profileFlags); resolveErr != nil {
 		m.logger.Warn("failed to resolve cli_flags for profile, launching without user-configured flags",
 			zap.String("profile_id", profileInfo.ProfileID),
 			zap.Error(resolveErr))
@@ -715,6 +727,22 @@ func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo) (cli
 	return cliFlagTokens, commandPrefixTokens, nil
 }
 
+// profileLaunchWrapper exposes the validated command prefix as the wrapper spec
+// that agentctl applies to the final agent command. It is best-effort here
+// because command construction owns the fail-closed prefix validation later in
+// the launch; an invalid prefix must not change when the runtime allocation
+// occurs.
+func (m *Manager) profileLaunchWrapper(
+	profileInfo *AgentProfileInfo,
+	agentID string,
+) launchwrapper.Spec {
+	_, tokens, err := m.resolveProfileLaunchTokens(profileInfo, agentID)
+	if err != nil {
+		return launchwrapper.Spec{}
+	}
+	return launchwrapper.Profile(tokens)
+}
+
 func (m *Manager) buildAgentCommandWithContext(
 	ctx context.Context,
 	req *LaunchRequest,
@@ -722,6 +750,22 @@ func (m *Manager) buildAgentCommandWithContext(
 	agentConfig agents.Agent,
 	runtime agentruntime.Runtime,
 	preferNative bool,
+) (agentCommands, error) {
+	options, err := m.resolveManagedRuntimeCommandOptions(ctx, runtime, agentConfig)
+	if err != nil {
+		return agentCommands{}, err
+	}
+	return m.buildAgentCommandWithRuntimeOptions(ctx, req, profileInfo, agentConfig, runtime, preferNative, options)
+}
+
+func (m *Manager) buildAgentCommandWithRuntimeOptions(
+	ctx context.Context,
+	req *LaunchRequest,
+	profileInfo *AgentProfileInfo,
+	agentConfig agents.Agent,
+	runtime agentruntime.Runtime,
+	preferNative bool,
+	managedRuntimeOptions agents.CommandOptions,
 ) (agentCommands, error) {
 	model := ""
 	autoApprove := false
@@ -733,7 +777,7 @@ func (m *Manager) buildAgentCommandWithContext(
 		permissionValues["allow_indexing"] = profileInfo.AllowIndexing
 		permissionValues["dangerously_skip_permissions"] = profileInfo.DangerouslySkipPermissions
 	}
-	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo)
+	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo, agentConfig.ID())
 	if err != nil {
 		return agentCommands{}, err
 	}
@@ -748,10 +792,6 @@ func (m *Manager) buildAgentCommandWithContext(
 		model = req.ModelOverride
 	}
 	cliFlagTokens = appendRouteOverrideFlags(cliFlagTokens, req)
-	managedRuntimeOptions, err := m.resolveManagedRuntimeCommandOptions(ctx, runtime, agentConfig)
-	if err != nil {
-		return agentCommands{}, err
-	}
 	// Only pass SessionID (for --resume flag) if the agent supports recovery.
 	// Agents with CanRecover=false (e.g. Auggie) use history context injection instead.
 	sessionID := req.ACPSessionID
@@ -759,24 +799,28 @@ func (m *Manager) buildAgentCommandWithContext(
 		sessionID = ""
 	}
 	cmdOpts := agents.CommandOptions{
-		Model:                 model,
-		SessionID:             sessionID,
-		AutoApprove:           autoApprove,
-		PermissionValues:      permissionValues,
-		CLIFlagTokens:         cliFlagTokens,
-		Runtime:               runtime,
-		PreferNativeBinary:    preferNative,
-		ManagedRuntimeVersion: managedRuntimeOptions.ManagedRuntimeVersion,
-		ManagedRuntimeFamily:  managedRuntimeOptions.ManagedRuntimeFamily,
-		ManagedRuntimeSource:  managedRuntimeOptions.ManagedRuntimeSource,
-		NativeRuntimeVersion:  managedRuntimeOptions.NativeRuntimeVersion,
+		Model:                        model,
+		SessionID:                    sessionID,
+		AutoApprove:                  autoApprove,
+		PermissionValues:             permissionValues,
+		CLIFlagTokens:                cliFlagTokens,
+		Runtime:                      runtime,
+		PreferNativeBinary:           preferNative,
+		ManagedRuntimeVersion:        managedRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         managedRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         managedRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:         managedRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: managedRuntimeOptions.NativeRuntimeVersionEvidence,
 	}
 	if runtime != "" && runtime != agentruntime.RuntimeStandalone && agentConfig.ID() == agents.OpenCodeACPAgentID {
 		cmdOpts.PreferNativeBinary = false
 	}
 	args := m.commandBuilder.BuildCommandArgs(agentConfig, cmdOpts)
 	continueArgs := m.commandBuilder.BuildContinueCommandArgs(agentConfig, cmdOpts)
-	authPolicy, localEnv, err := m.applyLocalRuntimeCommand(ctx, agentConfig, runtime, args, continueArgs)
+	authPolicy, localEnv, args, continueArgs, err := m.applyLocalRuntimeCommand(
+		ctx, req, agentConfig, runtime, args, continueArgs, req.RuntimeAdapterVersion,
+		req.RequiredNativeConversationID != "" || req.ACPSessionID != "",
+	)
 	if err != nil {
 		return agentCommands{}, err
 	}
@@ -786,6 +830,9 @@ func (m *Manager) buildAgentCommandWithContext(
 		return agentCommands{}, err
 	}
 	commands := newAgentCommands(args, continueArgs)
+	commands.openCodeRuntime = managedruntime.OpenCodeRuntime{
+		Family: cmdOpts.ManagedRuntimeFamily, Source: cmdOpts.ManagedRuntimeSource, Version: cmdOpts.ManagedRuntimeVersion,
+	}
 	commands.wrapper = launchwrapper.Profile(commandPrefixTokens)
 	return commands, nil
 }
@@ -826,6 +873,7 @@ func (m *Manager) resolveOpenCodeCommandOptions(
 		!selected.Spec.NativeBinaryOnPath() {
 		return options, nil
 	}
+	options.PreferNativeBinary = true
 	native, found, err := agents.DetectOpenCodeNativeRuntime(ctx)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return agents.CommandOptions{}, fmt.Errorf("detect native OpenCode runtime: %w", errors.Join(ctxErr, err))
@@ -837,6 +885,7 @@ func (m *Manager) resolveOpenCodeCommandOptions(
 		return agents.CommandOptions{}, errors.New("selected native OpenCode runtime is unavailable")
 	}
 	options.NativeRuntimeVersion = native.Version
+	options.NativeRuntimeVersionEvidence = native.Version
 	return options, nil
 }
 
@@ -857,6 +906,9 @@ func (m *Manager) fallbackOpenCodeCommandOptions(
 		zap.String("selected_version", selected.Version),
 		zap.Error(probeErr))
 	options.NativeRuntimeVersion = selected.Version
+	// The fallback keeps the ACP command buildable but is not observed binary
+	// evidence, so plugin eligibility must remain unavailable.
+	options.NativeRuntimeVersionEvidence = ""
 	return options, nil
 }
 
@@ -890,32 +942,91 @@ func (m *Manager) resolveOtherManagedRuntimeOptions(
 
 func (m *Manager) applyLocalRuntimeCommand(
 	ctx context.Context,
+	req *LaunchRequest,
 	agentConfig agents.Agent,
 	runtime agentruntime.Runtime,
 	args, continueArgs []string,
-) (*acpcompat.AuthPolicy, map[string]string, error) {
+	savedAdapterVersion string,
+	resumingNativeConversation bool,
+) (*acpcompat.AuthPolicy, map[string]string, []string, []string, error) {
 	if runtime != agentruntime.RuntimeStandalone {
-		return nil, nil, nil
+		if acpcompat.IsAntigravity(agentConfig.ID()) {
+			args = antigravityruntime.FilterDangerouslySkipPermissions(args, false)
+			continueArgs = antigravityruntime.FilterDangerouslySkipPermissions(continueArgs, false)
+		}
+		return nil, nil, args, continueArgs, nil
 	}
 	var env map[string]string
 	if resolver, ok := agentConfig.(agents.LocalRuntimeAgent); ok {
-		local, localEnv, err := resolver.ResolveLocalRuntime(ctx)
+		var local agents.LocalRuntimeSelection
+		var err error
+		if req != nil && req.LocalRuntimeSelection != nil {
+			local = *req.LocalRuntimeSelection
+		} else {
+			if resumingNativeConversation {
+				if savedResolver, ok := agentConfig.(agents.SavedLocalRuntimeAgent); ok {
+					local, err = savedResolver.ResolveSavedLocalRuntime(ctx, savedAdapterVersion)
+				} else {
+					local, err = resolver.ResolveLocalRuntime(ctx)
+				}
+			} else {
+				local, err = resolver.ResolveLocalRuntime(ctx)
+			}
+		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("resolve local %s runtime: %w", agentConfig.DisplayName(), err)
+			return nil, nil, nil, nil, fmt.Errorf("resolve local %s runtime: %w", agentConfig.DisplayName(), err)
 		}
-		env = localEnv
-		localArgs := local.Args()
-		if len(localArgs) > 0 && len(args) > 0 {
-			args[0] = localArgs[0]
+		if req != nil && req.LocalRuntimeSelection == nil {
+			selection := local
+			req.LocalRuntimeSelection = &selection
 		}
-		if len(continueArgs) > 0 && len(localArgs) > 0 {
-			continueArgs[0] = localArgs[0]
+		env = local.Env
+		baseArgs := agentConfig.Runtime().Cmd.Args()
+		if len(args) > 0 {
+			var ok bool
+			args, ok = replaceCommandPrefix(args, baseArgs, local.Command.Args())
+			if !ok {
+				return nil, nil, nil, nil, fmt.Errorf("replace base command for local %s runtime", agentConfig.DisplayName())
+			}
+		}
+		if len(continueArgs) > 0 {
+			var ok bool
+			continueArgs, ok = replaceCommandPrefix(continueArgs, baseArgs, local.Command.Args())
+			if !ok {
+				return nil, nil, nil, nil, fmt.Errorf("replace continue command for local %s runtime", agentConfig.DisplayName())
+			}
+		}
+		if acpcompat.IsAntigravity(agentConfig.ID()) {
+			if local.Variant == acpcompat.AntigravityRuntimeCLI {
+				args = antigravityruntime.RequireWorkerMode(args)
+				continueArgs = antigravityruntime.RequireWorkerMode(continueArgs)
+			}
+			args = filterAntigravitySkipPermissions(args, local, req)
+			continueArgs = filterAntigravitySkipPermissions(continueArgs, local, req)
+			return acpcompat.AntigravityAuthPolicyForRuntime(local.Variant, local.Version, false), env, args, continueArgs, nil
 		}
 	}
 	if acpcompat.IsAntigravity(agentConfig.ID()) {
-		return acpcompat.AntigravityAuthPolicy(false), env, nil
+		args = filterAntigravitySkipPermissions(args, agents.LocalRuntimeSelection{}, req)
+		continueArgs = filterAntigravitySkipPermissions(continueArgs, agents.LocalRuntimeSelection{}, req)
+		return acpcompat.AntigravityAuthPolicy(false), env, args, continueArgs, nil
 	}
-	return nil, env, nil
+	return nil, env, args, continueArgs, nil
+}
+
+func replaceCommandPrefix(command, baseArgs, localArgs []string) ([]string, bool) {
+	if len(baseArgs) == 0 || len(command) < len(baseArgs) || len(localArgs) == 0 {
+		return nil, false
+	}
+	for index, arg := range baseArgs {
+		if command[index] != arg {
+			return nil, false
+		}
+	}
+	replaced := make([]string, 0, len(localArgs)+len(command)-len(baseArgs))
+	replaced = append(replaced, localArgs...)
+	replaced = append(replaced, command[len(baseArgs):]...)
+	return replaced, true
 }
 
 func validateBuiltAgentCommands(args, continueArgs []string) error {
@@ -1504,8 +1615,20 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 
 	pluginRuntimeOptions, pluginRuntimeErr := m.resolveManagedRuntimeCommandOptions(ctx, rt.Name(), agentConfig)
+	var openCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
 	if pluginRuntimeErr != nil {
+		m.logger.Warn("opencode plugin runtime resolution failed", zap.Error(pluginRuntimeErr))
 		pluginRuntimeOptions = agents.CommandOptions{}
+	} else {
+		var pluginSkipReason string
+		openCodePluginRuntime, pluginSkipReason = openCodePluginRuntimeFor(
+			agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+		)
+		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
+	}
+	launchWrapper := launchwrapper.Spec{}
+	if agentConfig != nil {
+		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
 	}
 	execReq := &ExecutorCreateRequest{
 		InstanceID:                       executionID,
@@ -1552,7 +1675,8 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AuthToken:                        launchAuthToken,
 		BootstrapNonce:                   m.revealRuntimeSecret(ctx, metadata, MetadataKeyBootstrapNonceSecret),
 		AgentctlStartupConfig:            agentctlStartupConfigForExecutor(m.agentctlStartupConfig, reqWithWorktree.ExecutorType),
-		OpenCodePluginRuntime:            openCodePluginRuntimeFor(agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled),
+		OpenCodePluginRuntime:            openCodePluginRuntime,
+		ManagedRuntimeVersion:            pluginRuntimeOptions.ManagedRuntimeVersion,
 		OnProgress:                       onProgress,
 		RemoteContributions:              remoteContributions,
 		ContributionDestinations:         contributionDestinations,
@@ -1560,9 +1684,11 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		ProviderGatewayAuth:              providerGatewayAuth,
 		AuthPolicy:                       reqWithWorktree.AuthPolicy,
 		LocalRuntimeEnv:                  reqWithWorktree.LocalRuntimeEnv,
+		LaunchWrapper:                    launchWrapper,
 		ManagedRuntimeInstallerEnvDigest: reqWithWorktree.ManagedRuntimeInstallerEnvDigest,
 		ManagedRuntimeOwnerUserID:        reqWithWorktree.ManagedRuntimeOwnerUserID,
 	}
+	execReq.PreferACPV2 = m.prefersACPV2(reqWithWorktree, execReq, rt.Name())
 	if reqWithWorktree.ExecutorType == string(models.ExecutorTypePluginRemote) {
 		if err := m.preparePluginExecutorLaunch(ctx, execReq, metadata, reqWithWorktree.TaskEnvironmentID); err != nil {
 			return nil, nil, nil, err
@@ -2116,8 +2242,16 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if !agentConfig.Enabled() {
 			return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
 		}
-		preferNative := m.preferNativeBinary(agentConfig, execution.RuntimeName, execution.MetadataSnapshot())
-		cmds, err := m.buildAgentCommandWithContext(sharedCtx, req, profileInfo, agentConfig, execution.RuntimeName, preferNative)
+		if req.LocalRuntimeSelection == nil {
+			req.LocalRuntimeSelection = execution.LocalRuntimeSelection
+		}
+		if req.AuthPolicy == nil {
+			req.AuthPolicy = execution.AuthPolicy
+		}
+		if req.LocalRuntimeEnv == nil {
+			req.LocalRuntimeEnv = cloneStringMap(execution.LocalRuntimeEnv)
+		}
+		cmds, preferACPV2, err := m.buildPromotedAgentCommand(sharedCtx, req, profileInfo, agentConfig, execution)
 		if err != nil {
 			return nil, err
 		}
@@ -2129,6 +2263,16 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.AgentArgs = cmds.args
 		execution.ContinueArgs = cmds.continueArgs
 		execution.LaunchWrapper = cmds.wrapper
+		execution.OpenCodeRuntime = cmds.openCodeRuntime
+		execution.preferACPV2 = preferACPV2
+		execution.AuthPolicy = req.AuthPolicy
+		execution.LocalRuntimeSelection = req.LocalRuntimeSelection
+		execution.LocalRuntimeEnv = cloneStringMap(req.LocalRuntimeEnv)
+		execution.McpProfile = nil
+		if req.McpProfile != nil {
+			profile := mcpprofile.Normalize(*req.McpProfile)
+			execution.McpProfile = &profile
+		}
 		execution.ExecutionProfileID = executionProfileID(req)
 		if profileInfo != nil {
 			execution.CopilotSelectedPlugins = append([]string{}, profileInfo.CopilotSelectedPlugins...)
@@ -2388,8 +2532,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	m.runSkillDeploy(ctx, req, &reqWithWorktree)
 
 	// 7. Build runtime request and create instance (agent not started yet)
-	if policy, localEnv, err := m.applyLocalRuntimeCommand(
-		ctx, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType).Runtime(), nil, nil,
+	if policy, localEnv, _, _, err := m.applyLocalRuntimeCommand(
+		ctx, &reqWithWorktree, agentConfig, models.ExecutorType(reqWithWorktree.ExecutorType).Runtime(), nil, nil,
+		reqWithWorktree.RuntimeAdapterVersion,
+		reqWithWorktree.RequiredNativeConversationID != "" || reqWithWorktree.ACPSessionID != "",
 	); err != nil {
 		return nil, err
 	} else {
@@ -2430,7 +2576,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 
 	// Build the in-memory AgentExecution from the runtime instance. Extracted
 	// to keep launchInternal under the cyclomatic-complexity budget.
-	execution, err := m.buildExecutionFromInstance(ctx, req, execReq, execInstance, rt, profileInfo, agentConfig, prepResult)
+	execution, err := m.buildExecutionFromInstance(ctx, &reqWithWorktree, execReq, execInstance, rt, profileInfo, agentConfig, prepResult)
 	if err != nil {
 		// Command resolution failed (e.g. a configured command_prefix could not
 		// be tokenised). The execution isn't built yet, so stop the runtime
@@ -2649,6 +2795,13 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
 	execution.ResumeAttemptID = ResumeAttemptIDFromContext(ctx)
 	execution.RuntimeName = rt.Name()
+	execution.McpProfile = nil
+	if req.McpProfile != nil {
+		profile := mcpprofile.Normalize(*req.McpProfile)
+		execution.McpProfile = &profile
+	} else {
+		execution.McpProfile = restoreMcpProfileContext(execution.metadata)
+	}
 	execution.WorkspaceID = req.WorkspaceID
 	execution.RunID = req.Owner.RunID
 	execution.RunSessionID = req.Owner.RunSessionID
@@ -2666,12 +2819,13 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.isResumedSession = true
 	}
 	execution.IsPassthrough = req.IsPassthrough
+	execution.preferACPV2 = execReq.PreferACPV2
 	m.populateLaunchTurnChangeCheckouts(ctx, execution)
 	// Use the resolved runtime (set from rt.Name() above), matching
 	// promoteWorkspaceExecution's call site rather than re-deriving from the
 	// requested ExecutorType.
 	preferNative := m.preferNativeBinary(agentConfig, execution.RuntimeName, execReq.Metadata)
-	cmds, err := m.buildAgentCommandWithContext(ctx, req, profileInfo, agentConfig, execution.RuntimeName, preferNative)
+	cmds, err := m.buildExecutionAgentCommand(ctx, req, execReq, profileInfo, agentConfig, execution.RuntimeName, preferNative)
 	if err != nil {
 		return nil, err
 	}
@@ -2680,7 +2834,21 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.AgentArgs = cmds.args
 	execution.ContinueArgs = cmds.continueArgs
 	execution.LaunchWrapper = cmds.wrapper
+	execution.OpenCodeRuntime = cmds.openCodeRuntime
+	execution.LocalRuntimeSelection = req.LocalRuntimeSelection
+	execution.LocalRuntimeEnv = cloneStringMap(req.LocalRuntimeEnv)
 	return execution, nil
+}
+
+func (m *Manager) buildExecutionAgentCommand(
+	ctx context.Context, req *LaunchRequest, execReq *ExecutorCreateRequest, profile *AgentProfileInfo,
+	agentConfig agents.Agent, runtime agentruntime.Runtime, preferNative bool,
+) (agentCommands, error) {
+	if execReq.PreferACPV2 {
+		return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, false,
+			agents.CommandOptions{ManagedRuntimeVersion: execReq.ManagedRuntimeVersion})
+	}
+	return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
 }
 
 // registerAndPublishExecution does the post-spawn lockstep dance: track in the
@@ -3154,6 +3322,13 @@ func (m *Manager) SetMcpMode(ctx context.Context, executionID string, mode strin
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
 	}
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	if current, currentExists := m.executionStore.Get(executionID); !currentExists || current != execution {
+		return fmt.Errorf("execution %q not found", executionID)
+	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
@@ -3175,6 +3350,13 @@ func (m *Manager) SetMcpProvidersForSession(ctx context.Context, sessionID strin
 	if !exists || execution == nil {
 		m.logger.Debug("MCP provider refresh skipped: no execution for session",
 			zap.String("session_id", sessionID))
+		return nil
+	}
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	if current, currentExists := m.executionStore.Get(execution.ID); !currentExists || current != execution {
 		return nil
 	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
@@ -3327,6 +3509,12 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		return "", fmt.Errorf("failed to prepare agent env: %w", err)
 	}
 	configureEnv := cloneStringMap(env)
+	if configureEnv == nil && len(execution.LocalRuntimeEnv) > 0 {
+		configureEnv = make(map[string]string, len(execution.LocalRuntimeEnv))
+	}
+	for key, value := range execution.LocalRuntimeEnv {
+		configureEnv[key] = value
+	}
 	execution.setRuntimeEnvironment(env)
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
@@ -3349,7 +3537,7 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 	// Starting with stale agent configuration could expose an old credential
 	// set, so the subprocess must not start when configuration delivery fails.
 	if execution.AuthPolicy != nil {
-		if err := client.RequireCapability(ctx, acpcompat.AntigravityPersonalAuthCapability); err != nil {
+		if err := client.RequireCapability(ctx, acpcompat.AntigravityRuntimeCapability(execution.AuthPolicy)); err != nil {
 			return "", err
 		}
 	}
@@ -3369,8 +3557,12 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		// provenance, so keep the private/ordinary path.
 		installContext = nil
 	}
-	if err := client.ConfigureAgentWithProjectDeliveryAndInstallContext(ctx, execution.AgentCommand, agentArgs, configureEnv, execution.ContinueCommand, execution.ContinueArgs, delivery, installContext, execution.LaunchWrapper); err != nil {
+	if err := client.ConfigureAgentRuntimeWithProjectDeliveryAndInstallContext(ctx, execution.AgentCommand, agentArgs, configureEnv, execution.ContinueCommand, execution.ContinueArgs, delivery, installContext, execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2); err != nil {
 		return "", fmt.Errorf("failed to configure agent: %w", err)
+	}
+
+	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {
+		return "", err
 	}
 
 	var fullCommand string

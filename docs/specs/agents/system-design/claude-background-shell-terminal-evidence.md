@@ -34,10 +34,13 @@ exit code.
 
 The managed 0.107.0 release uses the same launch suppression and reports the
 same null-code exit from `SessionBackgroundWork.taskEnded` on ACP v1. The
-managed 0.109.0 release retains that contract. Qualify each exact initialize
-identity with a separate launch and terminal fixture. The managed-default
-regression exercises the version returned by
-`agents.DefaultManagedNPMRuntimeVersion` against a qualified fixture.
+managed 0.109.0 release retains that contract, and the 0.113.0 release
+installed by runtime updates emits the same ACP v1 launch sentence and
+`terminal_exit` envelope. Runtime updates install new bridge releases several
+times a week, ahead of the managed pin, so an exact-version list silently turns
+these features off. Qualification therefore uses a version floor. The
+managed-default regression exercises the version returned by
+`agents.DefaultManagedNPMRuntimeVersion`.
 
 The inspected 0.81.2 bridge emits terminal-exit metadata with the launch result
 and has no equivalent retained-terminal path. The same metadata name therefore
@@ -57,10 +60,10 @@ agent information, the current tool update, and its tracked shell payload.
 For null-code termination, require all of these conditions:
 
 1. The configured provider uses the Claude dialect.
-2. Initialize identifies the official bridge name and a fixture-qualified
-   release. The qualified releases in this repair are `0.97.0`, `0.107.0`,
-   and `0.109.0`.
-   An unverified version retains the existing fallback.
+2. Initialize identifies the official bridge name and a qualified release:
+   exactly `0.97.0`, or a stable SemVer release at or above `0.107.0`.
+   Releases `0.98.0` through `0.106.x`, pre-releases, and unparseable versions
+   are unverified and retain the existing fallback.
 3. The payload belongs to an already recognized detached shell in this session.
 4. The terminal envelope is an object with a nonempty `terminal_id` equal to the
    current `toolCallId`. The bridge uses this same ID for its display terminal.
@@ -76,8 +79,13 @@ and unbound tools establish no new termination evidence. Do not settle the
 oldest row or infer completion from silence or output text.
 
 Version qualification uses existing `Adapter.agentInfo`. It adds no operator
-configuration or feature flag. Extend compatibility only with another verified
-provider fixture. Model names, including Opus, do not participate.
+configuration or feature flag. The floor is safe for later releases because
+every other recognition condition stays structural: a release that changes the
+launch sentence or the terminal envelope yields no evidence, so the job keeps
+its open-until-process-end fallback rather than settling incorrectly. Raise the
+floor or exclude a release only when inspected source contradicts this
+contract. The Claude Monitor evidence gate keeps its own exact versions. Model
+names, including Opus, do not participate.
 
 ## Adapter and durable projection
 
@@ -109,6 +117,36 @@ Duplicate terminal evidence must not recreate active tool state or another
 workload. Existing terminal monotonicity rejects delayed nonterminal reopening.
 A terminal frame without its session's launch binding cannot settle another
 job. No event creates a prompt, changes a successor turn, or emits root completion.
+
+### Exit delivery after turn cancellation
+
+Chat Stop sends `session/cancel` to the current Claude bridge before it waits
+for notification processing. The bridge can report a detached shell's exit on
+the same connection after that request. Stop queues a FIFO cleanup barrier
+behind notifications already accepted from ACP, so a queued completed launch
+can establish its binding before the remaining tool calls are swept. The wait
+for this barrier is bounded by the caller's deadline and a short timeout; if
+the wait expires, the cleanup remains queued and still runs at the barrier.
+Pending Bash and foreground calls receive ordinary cancellation from that
+cleanup.
+When the qualified bridge confirms a detached launch, the adapter fills the
+existing workload ID with the launch tool-call ID. The durable row already
+uses that same ID. The cancel sweep keeps that entry in `activeToolCalls` for
+the current native session. A pending Bash request remains eligible for the
+ordinary cancel sweep, and its unconfirmed workload is ended by cancellation.
+The cancellation event carries an explicit `RunStateEnded` workload
+observation so projection does not infer `completed` from the normalized
+payload's ended marker.
+
+The existing exit handler consumes the entry on a terminal frame for the
+same native session and launch call. Native session replacement drops the
+old shell entries at the binding boundary. Tool starts and updates from an
+outgoing qualified Claude native session are rejected before payload shape or
+metadata can affect the current binding, including frames that omit shell
+metadata. This protects a reused tool-call ID from late old-session frames.
+Adapter close ends their lifetime.
+
+See the [turn cancellation fix plan](../../../plans/claude-shell-exit-after-cancel/plan.md).
 
 ## Existing desktop and phone behavior
 

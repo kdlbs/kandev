@@ -86,6 +86,11 @@ text.
   Prompt Sync shall not change Workflow Sync configuration, scheduling, or
   results. The only Workflow Sync change in this package is
   REQ-INTEGRATIONS-PROMPT-SYNC-006.
+- **AC-INTEGRATIONS-PROMPT-SYNC-001.6:** When GitHub quota blocks a manual
+  sync, that sync shall return a retryable error before changing prompts.
+  Pending saves and removal shall be able to proceed while quota is
+  unavailable. Settings on desktop and phone shall identify the quota
+  block and tell the operator to retry when quota is available.
 
 ### REQ-INTEGRATIONS-PROMPT-SYNC-002: Prompt files
 
@@ -249,6 +254,16 @@ temporary failures and to stop repeating permanent ones.
   a credential change shall resume polling.
 - **AC-INTEGRATIONS-PROMPT-SYNC-005.4:** Stored and returned error messages
   shall be sanitized. They shall contain no token or credential material.
+- **AC-INTEGRATIONS-PROMPT-SYNC-005.5:** When provider admission defers a
+  request within a due automatic sync, that sync shall complete after
+  admission opens, even while other background work keeps the provider
+  paced. Deferral alone shall not record a failure, repeat completed reads,
+  or apply partial results. **Sync now**, configuration saves, version
+  saves, and removal shall not wait for a deferred automatic sync. A
+  configuration save, removal, or manual sync during the wait shall end the
+  wait and discard the automatic result without recording it. A credential
+  replacement or disconnection that the provider reports through its
+  connection fingerprint shall do the same within one poll interval.
 
 ### REQ-INTEGRATIONS-PROMPT-SYNC-006: Unresolved references in Workflow Sync
 

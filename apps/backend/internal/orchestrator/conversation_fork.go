@@ -142,7 +142,7 @@ func (s *Service) newCodexForkOperation(ctx context.Context, req ForkConversatio
 	if source == nil || source.TaskID != req.TaskID {
 		return nil, errors.New("source session does not belong to task")
 	}
-	if models.StringFromAny(source.AgentProfileSnapshot["agent_id"]) != codexAppServerAgentType {
+	if models.StringFromAny(source.AgentProfileSnapshot["agent_name"]) != codexAppServerAgentType {
 		return nil, ErrCodexForkUnsupported
 	}
 	operationKey := models.SessionMetaKeyCodexForkRequestPrefix + requestID.String()

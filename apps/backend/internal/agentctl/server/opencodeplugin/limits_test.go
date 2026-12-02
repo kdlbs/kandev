@@ -15,6 +15,7 @@ import (
 func TestOpenCodePluginRequestLimits(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	claim := testClaim()
 	setShellClaims(host, []Claim{claim})
 	tooMany := make([]ObservationEnvelope, 0, MaxEventsPerRequest+1)
@@ -45,6 +46,7 @@ func TestOpenCodePluginRequestLimits(t *testing.T) {
 func TestOpenCodePluginConfigLongPollReturnsOnClaimChange(t *testing.T) {
 	committer := &fakeCommitter{}
 	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
 	done := make(chan int, 1)
 	go func() {
 		request, err := http.NewRequest(http.MethodGet, bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision=0", nil)

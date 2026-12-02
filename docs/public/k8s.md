@@ -125,7 +125,7 @@ kubectl apply -f k8s/executor-rbac.yaml
 The Role grants exactly:
 
 - `get`, `create`, `delete`, and `watch` on Pods;
-- `get` and `create` on `pods/exec` and `pods/portforward`; and
+- `get` and `create` on `pods/exec` and `pods/portforward` (an executor with `transport: exec` never uses `pods/portforward`); and
 - `get`, `create`, and `delete` on PVCs for the starter `managed_pvc` mode.
 
 Tailor the PVC rule to the profiles that use this identity:
@@ -176,6 +176,17 @@ Open **Settings > Executors > Kubernetes** and set one connection mode:
 
 Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access.
 
+### Choose the stream transport
+
+The backend reaches agentctl through a process-local `127.0.0.1` listener in every mode; agentctl stays bound to Pod loopback and no Service is created. The API-only executor field `transport` selects how bytes reach the Pod:
+
+- `port_forward` (default, also used when the field is absent) opens `pods/portforward`.
+- `exec` carries each connection over its own `pods/exec` stream into `/opt/kandev/agentctl tcp-stdio --port <port>`, which dials only `127.0.0.1` inside the Pod. Use it on runtimes whose `pods/portforward` cannot reach Pod loopback ports, such as some Kata Containers and gVisor configurations. It needs only the `pods/exec` permissions, and each new connection costs one exec round trip.
+
+With `exec`, each stream opens in the profile's main container, the one that runs the Kandev bootstrap, even when sidecars such as a service-mesh proxy or a Docker engine come first in the Pod. The two directions of a connection end independently: when the backend finishes sending, the bridge half-closes its TCP write side and keeps relaying agentctl's response until agentctl closes the connection, with no drain deadline. Each connection runs one short-lived `agentctl tcp-stdio` process in the main container, about 14 MB of memory counted against that container's limit, and appears as one `pods/exec` event in the API server audit log, so exec-alerting rules see one event per connection.
+
+Set it with the executor API, for example `"transport": "exec"` in the executor `config`. The settings form has no control for the field, but it keeps the saved value when you edit and save the connection. **Test Kubernetes** in the settings form sends the saved value. With `exec`, it checks exec permissions and, when a profile is supplied, proves the data path by sending random bytes through an exec stream and comparing the echo. Without a profile, the streaming step reports that the live probe was not run.
+
 ### Create and test a profile
 
 The create flow saves one executor plus its first profile. A profile sets:
@@ -191,7 +202,9 @@ Run **Test Kubernetes** before Save and after changing cluster, namespace, templ
 2. It discovers the API server version. The namespace step reports the configured namespace; it does not list or get a Namespace object.
 3. It submits self-access reviews for the exact Pod, streaming, and conditional PVC permissions.
 4. With a profile, it dry-runs the composed Pod and, for `managed_pvc`, the PVC. For `existing_claim`, it reads the exact named claim.
-5. It creates one disposable `emptyDir` probe Pod from the profile, waits for the main container, verifies exec and port-forward transport, and deletes that exact Pod with a UID precondition.
+5. It creates one disposable `emptyDir` probe Pod from the profile, waits for the main container, verifies the selected stream transport, and deletes that exact Pod with a UID precondition.
+
+Slow connection tests can return their structured result after the backend's ordinary HTTP write timeout. HTTP clients and reverse proxies still need budgets that cover diagnostic work and probe cleanup.
 
 No diagnostic PVC is retained. The streaming probe is a real temporary Pod, so quota, scheduling, image pulls, admission, and Pod billing can apply. A cleanup failure makes the test fail; inspect `kandev-stream-probe-*` in the configured namespace before retrying. Kandev returns sanitized errors and template-policy warnings, but do not place secrets in a template or error-producing field.
 
@@ -209,23 +222,39 @@ The smaller Pod glyphs on Kanban cards and in task lists request their exact ses
 
 Kandev preserves compatible administrator fields such as images, resources, security contexts, tolerations, affinity, sidecars, init containers, image-pull secrets, and workload service accounts. It rejects a profile before an API write when it conflicts with runtime invariants, uses unknown strict-YAML fields, contains multiple documents, omits the named main container or its image, or exceeds the size limit.
 
-Kandev owns generated resource names, namespace, `restartPolicy: Always`, Linux OS/architecture scheduling, the main-container command/arguments/working directory, port 8765, reserved environment, and three volumes/mounts:
+Kandev owns generated resource names, namespace, `restartPolicy: Always`, Linux OS/architecture scheduling, the main-container command/arguments/working directory, port 8765, reserved environment, and the managed volumes/mounts:
 
 | Volume | Main-container path | Purpose |
 |---|---|---|
 | `kandev-runtime` | `/opt/kandev` | Injected helper, runtime environment, prepare script, and restart marker |
 | `kandev-auth` | `/run/kandev` | Memory-backed auth environment and runtime home |
 | `kandev-workspace` | `/workspace` | Selected `emptyDir`, managed PVC, or existing claim |
+| `kandev-workspace` | `/var/lib/kandev` | Private durable state on new `managed_pvc` tasks (`subPath: state`); not mounted in legacy, `existing_claim`, or `empty_dir` tasks |
+
+New `managed_pvc` task environments use the `split-v1` layout on their single
+managed claim. `/workspace` mounts `subPath: workspace` (also for an authorized
+companion grant), and `/var/lib/kandev` mounts `subPath: state` in the main
+container only. Kubernetes creates the two subdirectories on a fresh claim; a
+verified AKS Kata run with `fsGroup: 1000` and UID/GID 1000 produced
+`uid=0 gid=1000 mode=2775` directories, allowed worker writes to both, preserved
+companion isolation, and retained both markers across Pod replacement. Pre-existing
+claims without `split-v1`, administrator-owned `existing_claim` environments, and
+`empty_dir` environments keep the legacy claim-root mount at `/workspace` without
+`/var/lib/kandev`.
+
+Task-owned sessions default npm and XDG caches to `/opt/kandev/cache/npm` and
+`/opt/kandev/cache/xdg`; set `NPM_CONFIG_CACHE` (or `npm_config_cache`) or
+`XDG_CACHE_HOME` in the profile environment to override them.
 
 The template cannot set the main container's command, args, or working directory; use reserved volume names or mount paths except the explicit companion workspace grant below; use container port 8765 or the `kandev-agentctl` port name; or define `HOME`, `AGENTCTL_*`, or `KANDEV_*` environment keys. It also cannot set Pod name/namespace/UID, owner references, finalizers, restart policy, node name, OS, or Linux OS/architecture selectors. Kandev defaults `automountServiceAccountToken: false` only when the template leaves it unset.
 
 An ordinary non-main container may explicitly mount `kandev-workspace` once at
 exactly `/workspace`, with `readOnly: true` or `false`. Kandev still defines the
 volume from the profile's storage policy. Do not define that volume in the
-template. Subpaths, subpath expressions, propagation, recursive mount options,
-redirected paths, devices and overlapping mounts are rejected. Init and ephemeral
-containers cannot receive this grant. Runtime and auth mounts remain private to
-the main container.
+template. Operator-authored subpaths, subpath expressions, propagation,
+recursive mount options, redirected paths, devices and overlapping mounts are
+rejected. Init and ephemeral containers cannot receive this grant. Runtime and
+auth mounts remain private to the main container.
 
 In PVC modes, a second volume cannot reference the workspace claim under another
 name. This is checked during composition and admission, including aliases mounted
@@ -278,7 +307,7 @@ A custom image does not need `agentctl`; Kandev injects the platform-matched hel
 - Node.js and npm for the supported agent-install flow, plus the selected agent CLI or everything its install script needs; and
 - compilers, package managers, shells, certificates, and repository-specific tools needed by the task.
 
-The effective runtime user must be able to write `/opt/kandev`, `/run/kandev/home`, and `/workspace`. Configure a compatible image user and volume ownership, or set an appropriate Pod `fsGroup` and verify the CSI driver's behavior. If an agent install uses npm globals, point its prefix and `PATH` at a writable location rather than assuming `/usr/local` or an image-specific home is writable. A read-only root filesystem can work only if the template and image leave every non-volume path used by installed tooling writable elsewhere. Test agent installation, Git clone, npm global installation, a terminal, and the repository's real build before promoting the image.
+The effective runtime user must be able to write `/opt/kandev`, `/run/kandev/home`, `/workspace`, and, on `split-v1` tasks, `/var/lib/kandev`. Configure a compatible image user and volume ownership, or set an appropriate Pod `fsGroup` and verify the CSI driver's behavior, including creation of the `workspace` and `state` subdirectories on a fresh claim. If an agent install uses npm globals, point its prefix and `PATH` at a writable location rather than assuming `/usr/local` or an image-specific home is writable. A read-only root filesystem can work only if the template and image leave every non-volume path used by installed tooling writable elsewhere. Test agent installation, Git clone, npm global installation, a terminal, and the repository's real build before promoting the image.
 
 ### Use prepared worker image recipes
 
@@ -340,15 +369,37 @@ before use. No production deployment or universal cgroup compatibility is implie
 
 | Mode | Profile fields | Lifecycle |
 |---|---|---|
-| `managed_pvc` | Positive Kubernetes quantity, optional StorageClass, and one or more access modes. Defaults are `10Gi` and `ReadWriteOnce`. | One filesystem PVC per task, without a Pod owner reference. It survives ordinary stop, backend restart, main-container restart, and Pod replacement. Task archive/delete cleanup deletes it only after exact identity verification. |
+| `managed_pvc` | Positive Kubernetes quantity, optional StorageClass, and one or more access modes. Defaults are `10Gi` and `ReadWriteOnce`. | One filesystem PVC per task, without a Pod owner reference. New tasks use `split-v1` and survive ordinary stop, backend restart, main-container restart, and Pod replacement with `/workspace` and durable state isolated on the same claim. Task archive/delete cleanup deletes it only after exact identity verification. |
 | `empty_dir` | No PVC fields. | Pod-scoped storage. It survives a container restart but disappears with the Pod. A missing Pod makes the workspace unrecoverable. |
-| `existing_claim` | Exact claim name in the executor namespace. | Kandev gets and mounts the claim but never creates, relabels, or deletes it. Data retention, access modes, concurrent mounts, and backup remain the operator's responsibility. |
+| `existing_claim` | Exact claim name in the executor namespace. | Kandev gets and mounts the claim at `/workspace` but never creates, relabels, or deletes it. It keeps the legacy layout without `/var/lib/kandev`. Data retention, access modes, concurrent mounts, and backup remain the operator's responsibility. |
 
 A managed claim may remain Pending because of StorageClass, topology, quota, access-mode, or binding policy even after dry-run admission succeeds. An existing claim can expose data from other applications or sessions to the agent. Use a dedicated claim unless deliberate sharing and its concurrency model have been reviewed.
 
+Durable state on `split-v1` is private to the task and never part of
+`/workspace`, Git working trees, Docker build contexts, or companion mounts.
+`agentctl` delivery journals use
+`/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt` instead of
+`/workspace/.kandev`. Qualified agents may place native conversation state
+under `/var/lib/kandev/sessions/<hash>/<agent>`. `codex-acp` is qualified for
+API-key and ACP gateway authentication: Kandev sets `CODEX_HOME` there and merges
+`cli_auth_credentials_store = "ephemeral"` into `config.toml`, so the qualified
+CLI writes no `auth.json` or gateway key to the claim. Durable state requires a
+managed bridge version at or above the verified floor
+`@agentclientprotocol/codex-acp@2.12.1` (bundled Codex CLI 0.172.0). Versions
+below that floor, a `CODEX_PATH` external-binary override, passthrough or
+non-ACP launches, and operator template `CODEX_HOME` values keep the existing
+ephemeral behavior. Kandev installs the portable configuration and
+ephemeral-store overlay before every new Codex process, including a second
+session attached to an existing task Pod, but does not overwrite a running
+instance's remote edits. Codex sessions that copy `~/.codex/auth.json` keep that
+credential file in memory-backed `/run/kandev` and remain ephemeral; they recover
+across Pod replacement through conversation history, not native transcript
+state. All other agents remain ephemeral until a minimum CLI version is
+qualified for them.
+
 ### Recovery, snapshots, and cleanup
 
-Kandev's `task_environment_kubernetes` inventory is authoritative for task-owned physical resources; `executors_running` records per-session executions and legacy resources. The physical inventory records exact Pod and PVC namespace/name/UID, full resource identity, workspace ownership, platform, main container, remote port, hashes, and the validated workload launch snapshot. The snapshot contains Pod template, platform, main container, and storage configuration only. It excludes Kandev-resolved credentials, resolved profile environment values, injected files, and scripts; literal values written by an administrator into the Pod template remain in the snapshot.
+Kandev's `task_environment_kubernetes` inventory is authoritative for task-owned physical resources; `executors_running` records per-session executions and legacy resources. The physical inventory records exact Pod and PVC namespace/name/UID, full resource identity, workspace ownership, storage layout, platform, main container, remote port, hashes, and the validated workload launch snapshot. The snapshot contains Pod template, platform, main container, and storage configuration only. It excludes Kandev-resolved credentials, resolved profile environment values, injected files, and scripts; literal values written by an administrator into the Pod template remain in the snapshot.
 
 Current connection configuration and recorded workload configuration serve different purposes:
 
@@ -357,7 +408,19 @@ Current connection configuration and recorded workload configuration serve diffe
 
 On resume, Kandev reloads environment definitions from the recorded executor profile and resolves secret references at the launch checkpoint. Changes to that profile's environment can therefore affect a resumed process; they do not rewrite the Pod or storage snapshot. If the profile has been deleted, its environment definitions are unavailable. Profile lookup failures and executor ownership mismatches block resume.
 
-Stop, including force-stop, terminates only the selected session’s agentctl instance and closes its local clients and forwards. Sibling sessions, the Pod, and the workspace remain available. Backend shutdown closes local connections and preserves the remote resources. Agent or main-container restart keeps the Pod volumes; Kandev performs a new nonce handshake and local port-forward. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot.
+Resume also resolves selected remote authentication methods, including the GitHub CLI token, with the same rules as a fresh launch. These selections are separate from profile and repository environment secret references.
+
+On Kubernetes resume, Kandev reads these selections from the current configuration of the recorded profile. Replacing or clearing a selection affects the next resumed process; a deleted profile supplies no previous selection. An old runtime binding is not reused after it is cleared.
+
+If a selected remote authentication secret is unavailable, that method's value is omitted. Profile and repository environment secret references still block launch when unavailable. If authentication fails after resume, check that the selected secret still exists and is accessible to the user resuming the session.
+
+Stop, including force-stop, terminates only the selected session’s agentctl instance and closes its local clients and forwards. Sibling sessions, the Pod, and the workspace remain available. Backend shutdown closes local connections and preserves the remote resources. Agent or main-container restart keeps the Pod volumes; Kandev performs a new nonce handshake and local port-forward. If a Pod disappears, managed or existing PVC storage can support a replacement Pod after identity checks; `emptyDir` cannot. A `split-v1` replacement mounts the same `workspace` and `state` subpaths, so qualified native agent state and delivery journals resume without copying from `/workspace`.
+
+Reconnecting to the same helper keeps that session's bound built-in MCP tool
+selection, even if the desired selection has changed. Active recovery preserves
+that binding when it recreates the helper. A normal new process start uses its
+prepared selection; sharing the task's Pod or PVC does not copy another session's
+binding. Invalid or mismatched bindings block recovery instead of granting new tools.
 
 A recoverable agent error also preserves the established Pod, workspace, and
 recovery credentials. Use **Resume** to continue that session. If its retained

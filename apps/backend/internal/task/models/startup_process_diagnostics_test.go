@@ -60,6 +60,51 @@ func TestNormalizeAgentErrorCauseProcessExited(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+func TestNormalizeAgentErrorCausePreservesOnlyBootstrapClassReasons(t *testing.T) {
+	classes := []string{
+		"agentctl_start_rejected",
+		"agentctl_unreachable",
+		"passthrough_cli_unavailable",
+		"remote_initial_prompt_uncertain",
+		"unclassified",
+	}
+	for _, operation := range []string{AgentErrorCauseOperationStart, AgentErrorCauseOperationResume} {
+		for _, class := range classes {
+			t.Run(operation+"/"+class, func(t *testing.T) {
+				causes := NormalizeAgentErrorCauses([]AgentErrorCause{{
+					Operation: operation,
+					Code:      AgentErrorCauseCodeUnknown,
+					Reason:    class,
+				}})
+				if len(causes) != 1 || causes[0].Reason != class {
+					t.Fatalf("normalized causes = %#v, want class reason %q", causes, class)
+				}
+			})
+		}
+	}
+
+	for _, tc := range []struct {
+		name      string
+		operation string
+		reason    string
+	}{
+		{name: "unknown reason", operation: AgentErrorCauseOperationStart, reason: "private diagnostic"},
+		{name: "restore operation", operation: AgentErrorCauseOperationRestoreWorkspace, reason: "agentctl_unreachable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			causes := NormalizeAgentErrorCauses([]AgentErrorCause{{
+				Operation: tc.operation,
+				Code:      AgentErrorCauseCodeUnknown,
+				Reason:    tc.reason,
+			}})
+			if len(causes) != 1 || causes[0].Reason != "" {
+				t.Fatalf("normalized causes = %#v, want reason omitted", causes)
+			}
+		})
+	}
+}
+
 func TestAgentErrorCausesEqualDistinguishesExitStatus(t *testing.T) {
 	zero, one := 0, 1
 	base := AgentErrorCause{
