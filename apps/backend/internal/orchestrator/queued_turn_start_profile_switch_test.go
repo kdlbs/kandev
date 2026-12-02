@@ -284,8 +284,8 @@ func TestQueuedTurnStartProfileSwitchFailureKeepsMessageQueuedOnSource(t *testin
 
 		require.True(t, fixture.svc.drainQueuedMessageForPromptableSession(ctx, sourceID))
 		require.Eventually(t, func() bool {
-			return !fixture.svc.isQueuedDispatchInFlight(sourceID)
-		}, 5*time.Second, 10*time.Millisecond)
+			return !fixture.svc.isQueuedDispatchInFlight(sourceID) && fixture.queueCount(sourceID) == 1
+		}, 5*time.Second, 10*time.Millisecond, "the failed switch must restore the source queue entry")
 
 		require.Empty(t, fixture.promptsContaining(queuedSwitchPrompt),
 			"a failed profile switch must not prompt the queued message")
@@ -389,9 +389,12 @@ func TestQueuedPlanCommentTurnStartProfileSwitchPrecedesModelRestart(t *testing.
 				}
 			}
 		launchesDrained:
+			fixture.agentMgr.mu.Lock()
+			destinationStarted := len(fixture.agentMgr.startAgentProcessCalls) > 0
+			fixture.agentMgr.mu.Unlock()
 			return fixture.queueCount(sourceID) == 0 &&
 				fixture.queueCount(destination.ID) == 0 &&
-				!fixture.svc.isQueuedDispatchInFlight(sourceID) && destinationPromptLaunched
+				!fixture.svc.isQueuedDispatchInFlight(sourceID) && destinationPromptLaunched && destinationStarted
 		}, 5*time.Second, 10*time.Millisecond, "the model-restart path must admit the queued comment on the destination") {
 			for {
 				select {
