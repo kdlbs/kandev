@@ -41,7 +41,10 @@ type ControlClient struct {
 
 var ErrControlCredentialsRejected = errors.New("agentctl control credentials rejected")
 
-const createInstanceHTTPTimeout = 120 * time.Second
+const (
+	createInstanceHTTPTimeout    = 120 * time.Second
+	durableStateReconcileTimeout = 2 * time.Minute
+)
 
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
@@ -474,7 +477,11 @@ func (c *ControlClient) ReconcileDurableState(
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(req)
+	c.mu.Lock()
+	reconcileClient := *c.httpClient
+	c.mu.Unlock()
+	reconcileClient.Timeout = durableStateReconcileTimeout
+	resp, err := reconcileClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("reconcile durable state: %w", err)
 	}
