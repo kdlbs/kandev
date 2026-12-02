@@ -76,6 +76,7 @@ the change. The tests target the palette entry and focus handoff. Existing task
 creation suites cover form submission.
 
 ```bash
+pnpm --dir apps install --frozen-lockfile
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/command-palette-create-task.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-command-palette-create-task.spec.ts
 ```
