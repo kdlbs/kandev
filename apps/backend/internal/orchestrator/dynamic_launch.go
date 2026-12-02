@@ -914,7 +914,7 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	if !eligible {
 		s.recordIneligibleFailureCircuit(ctx, session, classified)
 		if !unclassified {
-			// The decline stands; an opted-in workspace only queues one
+			// The decline stands; an opted-in dynamic profile only queues one
 			// automatic Try next for after this turn settles.
 			s.scheduleMidTurnProviderFailover(ctx, data, session, classified)
 		}

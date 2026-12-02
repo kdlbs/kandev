@@ -33,6 +33,7 @@ type DynamicAgentProfileEditorStateProps = {
 export type DynamicAgentProfileEditorState = {
   name: string;
   profileEnabled: boolean;
+  midTurnFailoverEnabled: boolean;
   standalone: boolean;
   hasExternalConflict: boolean;
   routingEnabled: boolean;
@@ -41,6 +42,7 @@ export type DynamicAgentProfileEditorState = {
   availableProfileOptions: ReturnType<typeof toAgentProfileOption>[];
   updateName: (name: string) => void;
   updateProfileEnabled: (enabled: boolean) => void;
+  updateMidTurnFailoverEnabled: (enabled: boolean) => void;
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
@@ -59,12 +61,14 @@ export function dynamicProfilePayload(
   enabled: boolean,
   version: number,
   candidates: DynamicAgentCandidate[],
+  midTurnFailoverEnabled = false,
 ) {
   return {
     name: name.trim(),
     enabled,
     dynamic: {
       version,
+      midturn_failover_enabled: midTurnFailoverEnabled,
       candidates: candidates.map((candidate, position) => ({
         position,
         execution_profile_id: candidate.executionProfileId,
@@ -172,6 +176,7 @@ export function useDynamicAgentProfileEditorState({
         dynamic: {
           version: draft.dynamicVersion,
           candidates: draft.candidates,
+          midTurnFailoverEnabled: draft.midTurnFailoverEnabled,
         },
       };
       const payload = dynamicProfilePayload(
@@ -179,6 +184,7 @@ export function useDynamicAgentProfileEditorState({
         draft.profileEnabled,
         draft.dynamicVersion,
         draft.candidates,
+        draft.midTurnFailoverEnabled,
       );
       if (onDraftChange) {
         onDraftChange(draftPayload);
@@ -215,11 +221,17 @@ export function useDynamicAgentProfileEditorState({
     }
   };
 
-  const draftRevision = dynamicDraftRevision(draft.name, draft.candidates, draft.profileEnabled);
+  const draftRevision = dynamicDraftRevision(
+    draft.name,
+    draft.candidates,
+    draft.profileEnabled,
+    draft.midTurnFailoverEnabled,
+  );
   const savedRevision = dynamicDraftRevision(
     draft.savedProfile.name,
     draft.savedProfile.dynamic?.candidates ?? [],
     draft.savedProfile.enabled !== false,
+    draft.savedProfile.dynamic?.midTurnFailoverEnabled === true,
   );
   const policiesValid = draft.candidates.every(
     (candidate) =>
@@ -253,6 +265,7 @@ export function useDynamicAgentProfileEditorState({
   return {
     name: draft.name,
     profileEnabled: draft.profileEnabled,
+    midTurnFailoverEnabled: draft.midTurnFailoverEnabled,
     standalone,
     hasExternalConflict: draft.hasExternalConflict,
     routingEnabled,
@@ -261,6 +274,7 @@ export function useDynamicAgentProfileEditorState({
     availableProfileOptions,
     updateName: draft.updateName,
     updateProfileEnabled: draft.updateProfileEnabled,
+    updateMidTurnFailoverEnabled: draft.updateMidTurnFailoverEnabled,
     addCandidate: draft.addCandidate,
     moveCandidate: draft.moveCandidate,
     removeCandidate: draft.removeCandidate,

@@ -670,5 +670,7 @@
   "antigravityRuntimeCLI": "Antigravity 명령줄 도구",
   "antigravityRuntimeStandalone": "독립형 ACP 서버",
   "antigravityStandaloneSignInHint": "Kandev 호스트에서 독립형 ACP 서버에 로그인하세요. 로그인 정보는 Antigravity CLI와 별도로 저장됩니다.",
-  "signIn": "로그인"
+  "signIn": "로그인",
+  "dynamicMidTurnFailoverEnabled": "공급자 한도에 걸리면 다음 후보로 전환",
+  "dynamicMidTurnFailoverDescription": "이미 출력이 나온 턴이 사용량 제한, 할당량 소진, 공급자 과부하로 멈추면 다음 후보로 한 번 전환하고 저장된 작업 맥락에서 이어갑니다. 실패한 요청은 다시 보내지 않습니다. 기본적으로 꺼져 있으며, 끄면 세션이 사용자를 기다립니다."
 }

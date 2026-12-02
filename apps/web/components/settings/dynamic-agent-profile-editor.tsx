@@ -5,6 +5,7 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
+import { Label } from "@kandev/ui/label";
 import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { AgentLogo } from "@/components/agent-logo";
@@ -37,6 +38,38 @@ function DynamicRoutingPolicyHelp() {
         <p>{t("agents:dynamicRoutingPolicyRecovery")}</p>
         <p>{t("agents:dynamicPolicyWaitExplanation")}</p>
       </div>
+    </div>
+  );
+}
+
+function DynamicMidTurnFailoverSetting({
+  enabled,
+  onChange,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="flex items-start justify-between gap-4 rounded-md border p-3"
+      data-testid="dynamic-profile-midturn-failover"
+    >
+      <div className="min-w-0 space-y-1">
+        <Label htmlFor="dynamic-profile-midturn-failover-switch" className="text-sm font-medium">
+          {t("agents:dynamicMidTurnFailoverEnabled")}
+        </Label>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t("agents:dynamicMidTurnFailoverDescription")}
+        </p>
+      </div>
+      <Switch
+        id="dynamic-profile-midturn-failover-switch"
+        checked={enabled}
+        onCheckedChange={onChange}
+        className="shrink-0"
+        data-testid="dynamic-profile-midturn-failover-switch"
+      />
     </div>
   );
 }
@@ -123,6 +156,10 @@ export function DynamicAgentProfileEditor({
         removeCandidate={state.removeCandidate}
         updateCandidate={state.updateCandidate}
         updateCandidatePolicy={state.updateCandidatePolicy}
+      />
+      <DynamicMidTurnFailoverSetting
+        enabled={state.midTurnFailoverEnabled}
+        onChange={state.updateMidTurnFailoverEnabled}
       />
     </>
   );

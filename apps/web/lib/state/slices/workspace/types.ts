@@ -25,7 +25,6 @@ export type WorkspaceState = {
     default_config_agent_profile_id?: string | null;
     acp_idle_suspension_enabled?: boolean;
     acp_idle_timeout_minutes?: number;
-    dynamic_midturn_failover_enabled?: boolean;
     office_workflow_id?: string | null;
     /** Office task identifier prefix (e.g. "KAN"). */
     task_prefix?: string;

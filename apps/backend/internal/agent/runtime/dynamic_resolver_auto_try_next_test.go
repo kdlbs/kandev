@@ -56,3 +56,22 @@ func TestResolveRouteActionAutoTryNextIsGenerationFenced(t *testing.T) {
 		t.Fatalf("ResolveRouteAction error = %v, want stale generation", err)
 	}
 }
+
+func TestMidTurnFailoverEnabledReadsTheDrivingProfile(t *testing.T) {
+	resolver, _ := newAutoTryNextResolver(t)
+	ctx := context.Background()
+	if resolver.MidTurnFailoverEnabled(ctx, "dynamic-profile") {
+		t.Fatal("MidTurnFailoverEnabled = true for a profile without the setting, want false")
+	}
+	resolver.dynamic.(*dynamicResolverTestProfiles).dynamic.MidTurnFailoverEnabled = true
+	if !resolver.MidTurnFailoverEnabled(ctx, "dynamic-profile") {
+		t.Fatal("MidTurnFailoverEnabled = false for an opted-in profile, want true")
+	}
+	if resolver.MidTurnFailoverEnabled(ctx, "") {
+		t.Fatal("MidTurnFailoverEnabled = true without a profile, want false")
+	}
+	resolver.SetEnabled(false)
+	if resolver.MidTurnFailoverEnabled(ctx, "dynamic-profile") {
+		t.Fatal("MidTurnFailoverEnabled = true while dynamic routing is off, want false")
+	}
+}

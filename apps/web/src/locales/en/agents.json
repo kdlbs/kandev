@@ -670,5 +670,7 @@
   "antigravityRuntimeCLI": "Antigravity CLI",
   "antigravityRuntimeStandalone": "Standalone ACP server",
   "antigravityStandaloneSignInHint": "Sign in to the standalone ACP server on the Kandev host. Its credentials are separate from the Antigravity CLI.",
-  "signIn": "Sign in"
+  "signIn": "Sign in",
+  "dynamicMidTurnFailoverEnabled": "Try the next candidate after a provider limit",
+  "dynamicMidTurnFailoverDescription": "When a rate limit, exhausted quota, or overloaded provider stops a turn that already produced output, switch to the next candidate once and continue from the saved task context. The failed request is not sent again. Off by default; when off, the session waits for you."
 }

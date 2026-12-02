@@ -670,5 +670,7 @@
   "antigravityRuntimeCLI": "CLI Antigravity",
   "antigravityRuntimeStandalone": "Servidor ACP autónomo",
   "antigravityStandaloneSignInHint": "Inicie sessão no servidor ACP autónomo no anfitrião Kandev. As credenciais são diferentes das do CLI Antigravity.",
-  "signIn": "Iniciar sessão"
+  "signIn": "Iniciar sessão",
+  "dynamicMidTurnFailoverEnabled": "Tentar o candidato seguinte após um limite do fornecedor",
+  "dynamicMidTurnFailoverDescription": "Quando um limite de pedidos, uma quota esgotada ou um fornecedor sobrecarregado interrompe um turno que já produziu resultados, muda uma vez para o candidato seguinte e continua a partir do contexto guardado da tarefa. O pedido falhado não é reenviado. Desativada por predefinição; quando desativada, a sessão aguarda por si."
 }
