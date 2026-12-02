@@ -688,6 +688,12 @@ func (h *Handler) resolveGitHubAccessForWorkspace(ctx context.Context, workspace
 		forkStatus:     ForkStatusBlockedManaged,
 		providerRepoID: providerRepositoryID(result.Repository),
 	}
+	if result.Status == github.ContributionForkStatusReady {
+		out.providerRepoID = ""
+		if result.Destination != nil {
+			out.providerRepoID = result.Destination.SourceRepository.ProviderID
+		}
+	}
 	if err != nil {
 		out.forkReasonCode = string(managedForkErrorReasonCode(err))
 		return out
