@@ -44,7 +44,7 @@ function Controls({ onTabAction }: { onTabAction: () => void }) {
   return (
     <div onClick={onTabAction} onDoubleClick={onTabAction} onPointerDown={onTabAction}>
       <SessionExecutionControl sessionId="one" />
-      <SessionExecutionControl sessionId="two" labelled />
+      <SessionExecutionControl sessionId="two" />
     </div>
   );
 }

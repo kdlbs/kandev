@@ -153,7 +153,14 @@ export function executionDetailsScenario() {
         ).__KANDEV_E2E_STORE__.getState().tasks.activeSessionId,
     );
     if (mobile) {
-      expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expect(
+        testPage.getByTestId("mobile-topbar-actions").getByTestId(`execution-control-${sessionId}`),
+      ).toBeVisible();
+      const bounds = (await trigger.boundingBox())!;
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      await assertNoDocumentHorizontalOverflow(testPage, "mobile execution control");
+      await testPage.screenshot({ path: testInfo.outputPath("execution-mobile-header.png") });
       await trigger.tap();
     } else {
       await trigger.focus();

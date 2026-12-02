@@ -12,11 +12,9 @@ import { SandboxApprovalNotice } from "./sandbox-approvals";
 
 export function SessionExecutionControl({
   sessionId,
-  labelled = false,
   triggerRef,
 }: {
   sessionId: string;
-  labelled?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useTranslation();
@@ -43,11 +41,7 @@ export function SessionExecutionControl({
             aria-label={label}
             title={label}
             data-testid={`execution-control-${sessionId}`}
-            className={
-              labelled
-                ? "h-11 min-h-11 min-w-0 max-w-full justify-start gap-2 px-3 cursor-pointer"
-                : "h-7 w-7 shrink-0 p-0 cursor-pointer [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-            }
+            className="h-7 w-7 shrink-0 p-0 cursor-pointer max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             onPointerDown={(event) => {
               event.stopPropagation();
               event.preventDefault();
@@ -58,11 +52,6 @@ export function SessionExecutionControl({
             onKeyDown={(event) => event.stopPropagation()}
           >
             <ExecutionStatusIcon status={status} />
-            {labelled && (
-              <span className="truncate">
-                {t("agents:executionStatus")}: {t(executionStatusKeys[status])}
-              </span>
-            )}
           </Button>
         </DialogTrigger>
         {open && <SessionExecutionDetails sessionId={sessionId} />}
@@ -71,7 +60,6 @@ export function SessionExecutionControl({
         <SandboxApprovalNotice
           sessionId={sessionId}
           sessionName={session.name || sessionId}
-          labelled={labelled}
           returnFocusRef={executionRef}
         />
       )}

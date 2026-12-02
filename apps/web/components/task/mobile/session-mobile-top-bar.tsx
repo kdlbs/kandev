@@ -339,6 +339,7 @@ function MobileTopBarActions({
         />
       )}
       {showApproveButton && onApprove && <ApproveButton onApprove={onApprove} />}
+      {sessionId && <SessionExecutionControl sessionId={sessionId} />}
       <AppNavSheet
         onOpenTaskViews={onTaskPickerClick}
         pluginActions={pluginActions}
@@ -407,11 +408,6 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
           onTaskPickerClick={props.onTaskPickerClick}
         />
       </div>
-      {props.sessionId && (
-        <div className="flex min-w-0 items-center px-2 pb-1">
-          <SessionExecutionControl sessionId={props.sessionId} labelled />
-        </div>
-      )}
     </header>
   );
 });
