@@ -37,6 +37,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 	if len(binary) == 0 {
 		return fmt.Errorf("kubernetes lifecycle: resolved agentctl binary is empty")
 	}
+	r.logKubernetesAgentState(req)
 	if err := kubernetesWriteFile(ctx, runtime.streams, pod, profile.MainContainer,
 		kubernetesAgentctlPath, binary, 0o755); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: upload agentctl: %w", err)

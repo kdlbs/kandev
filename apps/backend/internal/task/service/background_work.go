@@ -78,10 +78,17 @@ func reconcileTerminalState(work *models.BackgroundWorkload, existing *models.Ba
 		work.FinishedAt = existing.FinishedAt
 		work.ExitCode = existing.ExitCode
 		work.Revision = existing.Revision
-	case obs.Revision > existing.Revision:
-		work.Revision = obs.Revision
 	default:
-		work.Revision = existing.Revision
+		// A settled row's completion time is immutable. A later terminal
+		// observation may replace the outcome, but not when it finished.
+		if existing.FinishedAt != nil {
+			work.FinishedAt = existing.FinishedAt
+		}
+		if obs.Revision > existing.Revision {
+			work.Revision = obs.Revision
+		} else {
+			work.Revision = existing.Revision
+		}
 	}
 }
 
@@ -144,6 +151,9 @@ func (s *Service) buildBackgroundWorkloadModel(
 	// update (for example the unknown settlement that has no turn context)
 	// must not erase the launch association.
 	if existing != nil {
+		if work.Title == "" {
+			work.Title = existing.Title
+		}
 		if work.SourceCallID == "" {
 			work.SourceCallID = existing.SourceCallID
 		}

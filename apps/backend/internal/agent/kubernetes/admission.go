@@ -36,7 +36,7 @@ func ValidateAdmittedPod(admitted, desired *corev1.Pod, mainContainer string) er
 	if err := validateAdmittedWorkspaceGrants(admitted, desired, mainContainer); err != nil {
 		return err
 	}
-	if err := validateAdmittedContainers(admitted, desiredMain, mainContainer); err != nil {
+	if err := validateAdmittedContainers(admitted, desired, mainContainer); err != nil {
 		return err
 	}
 	return validateAdmittedVolumes(admitted.Spec.Volumes, desired.Spec.Volumes)
@@ -290,13 +290,17 @@ func stringSliceContains(values []string, want string) bool {
 
 func validateAdmittedContainers(
 	admitted *corev1.Pod,
-	desiredMain *corev1.Container,
+	desired *corev1.Pod,
 	mainContainer string,
 ) error {
+	desiredMain := admittedContainerByName(desired.Spec.Containers, mainContainer)
+	if desiredMain == nil {
+		return errors.New("desired Pod is missing the owned main container")
+	}
 	for index := range admitted.Spec.Containers {
 		container := &admitted.Spec.Containers[index]
 		if container.Name != mainContainer {
-			checked, _, err := companionWithoutWorkspaceGrant(container)
+			checked, _, err := companionWithoutWorkspaceGrant(container, true)
 			if err != nil {
 				return err
 			}

@@ -65,6 +65,10 @@ type Manifest struct {
 	RepositoryProviders []string `yaml:"repository_providers,omitempty" json:"repository_providers,omitempty"`
 	// ExecutorProviders declares remote compute providers this plugin owns.
 	ExecutorProviders []ExecutorProvider `yaml:"executor_providers,omitempty" json:"executor_providers,omitempty"`
+	// SourceIssueProviders declares tracker provider IDs this plugin owns while
+	// active. Ownership is checked across active plugins by the runtime
+	// registry, and jira/linear stay reserved for the native integrations.
+	SourceIssueProviders []string `yaml:"source_issue_providers,omitempty" json:"source_issue_providers,omitempty"`
 	// ReferenceSources declares composer sources this plugin owns while active.
 	ReferenceSources []ReferenceSource `yaml:"reference_sources,omitempty" json:"reference_sources,omitempty"`
 
