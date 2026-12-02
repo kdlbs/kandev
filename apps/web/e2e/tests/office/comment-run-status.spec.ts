@@ -171,6 +171,8 @@ test.describe("User comment run status badge", () => {
       commentId: comment.comment_id,
       idempotencyKey: `task_comment:${comment.comment_id}:work:${destination.id}:${officeSeed.agentId}`,
     });
+    await apiClient.seedRunEvent({ runId, eventType: "runtime.action", level: "info" });
+    await apiClient.seedRunEvent({ runId, eventType: "error", level: "error" });
     await apiClient.seedRunEvent({ runId, eventType: "init", level: "info" });
 
     const ws = watchWs(testPage);
@@ -255,6 +257,13 @@ test.describe("User comment run status badge", () => {
     await activity;
     await expect(badge).toContainText("Last activity");
 
+    const diagnostic = ws.waitForEvent("run.event.appended", {
+      where: (payload) => payload.run_id === runId,
+    });
+    await apiClient.seedRunEvent({ runId, eventType: "error", level: "error" });
+    await diagnostic;
+    await expect(badge).toHaveAttribute("data-status", "claimed");
+
     const retried = waitForHttp(testPage, "GET", new RegExp(`/runs/${runId}$`), {
       predicate: (response) => response.ok(),
     });
@@ -262,10 +271,10 @@ test.describe("User comment run status badge", () => {
     await retried;
     await expect(testPage.getByRole("link", { name: "View run" })).toBeVisible();
 
-    const completion = ws.waitForEvent("run.event.appended", {
-      where: (payload) => payload.run_id === runId,
+    const completion = waitForHttp(testPage, "GET", COMMENTS_PATH, {
+      predicate: commentsCarrying("finished"),
     });
-    await apiClient.seedRunEvent({ runId, eventType: "complete", level: "info" });
+    await apiClient.updateRunStatus(runId, { status: "finished" });
     await completion;
     await expect(badge).toHaveCount(0);
   });

@@ -33,6 +33,18 @@ describe("Office comment activity evidence", () => {
     expect(JSON.stringify(result)).not.toContain("untrusted diagnostic text");
   });
 
+  it("resets activity evidence at the latest claim after a requeue", () => {
+    const result = summarizeCommentRunActivity([
+      event(1, "init"),
+      event(2, "runtime.action"),
+      event(3, "error"),
+      event(4, "init"),
+    ]);
+
+    expect(result.lastActivityAt).toBeUndefined();
+    expect(result.milestones.map((row) => row.seq)).toEqual([4]);
+  });
+
   it("omits malformed timestamps, including dates normalized by Date.parse", () => {
     const result = summarizeCommentRunActivity([
       event(1, "init"),

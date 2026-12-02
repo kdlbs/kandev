@@ -247,6 +247,7 @@ function CommentEntry({
                 key={comment.runId}
                 agentId={comment.runAgentId}
                 runId={comment.runId}
+                status={comment.runStatus}
               />
             ) : (
               <UserCommentRunBadge status={comment.runStatus} errorMessage={comment.runError} />

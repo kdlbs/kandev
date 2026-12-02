@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { formatRelativeTime } from "@/lib/utils";
+import type { TaskRunStatus } from "@/app/office/tasks/[id]/types";
 import { summarizeCommentRunActivity } from "./comment-run-activity";
 import { useCommentRun } from "./use-comment-run";
 import { UserCommentRunBadge } from "./user-comment-run-badge";
@@ -22,11 +23,20 @@ function ActivityTime({ at }: { at: string }) {
   );
 }
 
-export function CommentRunActivityRow({ agentId, runId }: { agentId: string; runId: string }) {
+export function CommentRunActivityRow({
+  agentId,
+  runId,
+  status,
+}: {
+  agentId: string;
+  runId: string;
+  status: TaskRunStatus;
+}) {
   const { t, i18n } = useTranslation();
-  const { detail, detailFailed, events, status, retryDetails, disconnected } = useCommentRun(
+  const { detail, detailFailed, events, retryDetails, disconnected } = useCommentRun(
     agentId,
     runId,
+    status,
   );
   const { milestones, lastActivityAt } = useMemo(
     () => summarizeCommentRunActivity(events),
@@ -54,7 +64,7 @@ export function CommentRunActivityRow({ agentId, runId }: { agentId: string; run
           <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
           {label}
         </span>
-        {lastActivityAt && !disconnected && <ActivityTime at={lastActivityAt} />}
+        {lastActivityAt && <ActivityTime at={lastActivityAt} />}
         <IconChevronDown
           className="size-3.5 shrink-0 group-data-[state=open]:rotate-180"
           aria-hidden
