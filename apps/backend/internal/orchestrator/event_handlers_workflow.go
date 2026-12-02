@@ -6028,44 +6028,91 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionA
 	identity *messagequeue.QueueSessionIdentity,
 	completionEffect *models.AgentDeliveryEffect,
 ) queueDrainOutcome {
+	return s.drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionIdentityAndExecution(
+		ctx, taskID, sessionID, identity, completionEffect, "",
+	)
+}
+
+func (s *Service) drainQueuedMessageForPromptableSessionLockedWithRequiredExecution(
+	ctx context.Context,
+	sessionID, requiredExecutionID string,
+) queueDrainOutcome {
+	return s.drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionIdentityAndExecution(
+		ctx, "", sessionID, nil, nil, requiredExecutionID,
+	)
+}
+
+func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionIdentityAndExecution(
+	ctx context.Context,
+	taskID, sessionID string,
+	identity *messagequeue.QueueSessionIdentity,
+	completionEffect *models.AgentDeliveryEffect,
+	requiredExecutionID string,
+) queueDrainOutcome {
 	if s.messageQueue == nil || s.isCancelInFlight(sessionID) ||
 		s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return queueDrainSkipped
 	}
-	var ok bool
-	if taskID, ok = s.resolveQueueDrainTaskID(ctx, taskID, sessionID); !ok {
-		return queueDrainSkipped
+	resolvedTaskID, queueIdentity, outcome, ready := s.prepareQueueDrainDispatchIdentity(
+		ctx, taskID, sessionID, identity,
+	)
+	if !ready {
+		return outcome
 	}
-	task, err := s.repo.GetTask(ctx, taskID)
+	return s.reserveAndDispatchQueuedMessage(
+		ctx, resolvedTaskID, sessionID, queueIdentity, completionEffect, requiredExecutionID,
+	)
+}
+
+func (s *Service) prepareQueueDrainDispatchIdentity(
+	ctx context.Context,
+	taskID, sessionID string,
+	identity *messagequeue.QueueSessionIdentity,
+) (string, messagequeue.QueueSessionIdentity, queueDrainOutcome, bool) {
+	resolvedTaskID, ok := s.resolveQueueDrainTaskID(ctx, taskID, sessionID)
+	if !ok {
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
+	}
+	task, err := s.repo.GetTask(ctx, resolvedTaskID)
 	if err != nil {
 		s.logger.Warn("failed to reload task before admission-gated queue reservation",
-			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
-		return queueDrainTaskAdmissionReadFailed
+			zap.String("task_id", resolvedTaskID), zap.String("session_id", sessionID), zap.Error(err))
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainTaskAdmissionReadFailed, false
 	}
 	if task == nil || (!task.WIPAdmitted && task.QueuedForStepID != "") {
-		return queueDrainSkipped
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
 	}
 	if managedConversationBlocksQueueDispatch(task) {
-		return queueDrainPaused
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainPaused, false
 	}
 	if err := s.checkSessionRecoveryBlock(ctx, sessionID); err != nil {
 		s.logger.Info("skipping admission-gated queue reservation while session recovery is required",
 			zap.String("session_id", sessionID), zap.Error(err))
-		return queueDrainSkipped
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
 	}
 	if s.queueDrainBlockedByDynamicRoute(ctx, sessionID) {
-		return queueDrainSkipped
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
 	}
 	if s.queueDrainBlockedByFixedProfile(ctx, sessionID) {
-		return queueDrainPaused
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainPaused, false
 	}
-	queueIdentity, ok := s.resolveQueueDrainIdentity(ctx, taskID, sessionID, identity)
+	queueIdentity, ok := s.resolveQueueDrainIdentity(ctx, resolvedTaskID, sessionID, identity)
 	if !ok {
-		return queueDrainSkipped
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
 	}
 	if s.resumeAttemptStore().holdsInitialPromptForSession(sessionID) {
-		return queueDrainSkipped
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
 	}
+	return resolvedTaskID, queueIdentity, queueDrainSkipped, true
+}
+
+func (s *Service) reserveAndDispatchQueuedMessage(
+	ctx context.Context,
+	taskID, sessionID string,
+	queueIdentity messagequeue.QueueSessionIdentity,
+	completionEffect *models.AgentDeliveryEffect,
+	requiredExecutionID string,
+) queueDrainOutcome {
 	queuedMsg, ok, autoRun, err := s.messageQueue.ReserveQueuedWithAutoRunForSession(ctx, queueIdentity)
 	if err != nil {
 		return queueDrainSkipped
@@ -6085,7 +6132,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionA
 			}
 		}
 	}
-	if s.dispatchTakenQueuedMessageForSession(ctx, queueIdentity, queuedMsg, ok) {
+	if s.dispatchTakenQueuedMessageForSessionWithRequiredExecution(
+		ctx, queueIdentity, queuedMsg, ok, requiredExecutionID,
+	) {
 		return queueDrainDispatched
 	}
 	return queueDrainSkipped
@@ -6111,6 +6160,16 @@ func (s *Service) dispatchTakenQueuedMessageForSession(
 	identity messagequeue.QueueSessionIdentity,
 	queuedMsg *messagequeue.QueuedMessage,
 	ok bool,
+) bool {
+	return s.dispatchTakenQueuedMessageForSessionWithRequiredExecution(ctx, identity, queuedMsg, ok, "")
+}
+
+func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	queuedMsg *messagequeue.QueuedMessage,
+	ok bool,
+	requiredExecutionID string,
 ) bool {
 	if !ok || queuedMsg == nil {
 		return false
@@ -6153,6 +6212,9 @@ func (s *Service) dispatchTakenQueuedMessageForSession(
 		reservation = s.markQueuedDispatchInFlightWithIdentityLocked(ctx, identity, queuedMsg.ID, queuedMsg)
 	} else {
 		reservation = s.markQueuedDispatchInFlightWithSourceLocked(ctx, identity.SessionID, queuedMsg.ID, queuedMsg)
+	}
+	if reservation != nil {
+		reservation.requiredExecutionID = requiredExecutionID
 	}
 	if s.agentManager != nil && s.agentManager.IsPassthroughSession(ctx, identity.SessionID) {
 		go s.executeQueuedPassthroughMessageWithReservation(identity, queuedMsg, reservation)

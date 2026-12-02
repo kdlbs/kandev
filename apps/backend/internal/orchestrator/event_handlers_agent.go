@@ -1675,6 +1675,13 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 	if state.dispatchErr = s.validateQueuedPassthroughDelivery(ctx, identity); state.dispatchErr != nil {
 		return
 	}
+	if reservation != nil && reservation.requiredExecutionID != "" {
+		if state.dispatchErr = s.validateRequiredQueueDispatchExecution(
+			ctx, identity.SessionID, reservation.requiredExecutionID,
+		); state.dispatchErr != nil {
+			return
+		}
+	}
 	turnReservation, refusal := s.admitQueuedPassthroughTurn(ctx, identity)
 	if refusal != nil {
 		state.dispatchErr = refusal
@@ -1691,6 +1698,9 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 		return
 	}
 	s.deliverQueuedPassthroughPrompt(ctx, identity, queuedMsg, &state)
+	if state.dispatchErr == nil {
+		reservation.markProviderAccepted()
+	}
 }
 
 // admitQueuedPassthroughTurn gates passthrough input before the running claim
@@ -1748,7 +1758,8 @@ func (s *Service) finishQueuedPassthroughExecution(
 		s.clearQueuedDispatchInFlightForCapacityRefusal(identity.SessionID, reservation)
 	} else {
 		s.clearQueuedDispatchInFlightIfCurrent(identity.SessionID, reservation)
-		if !isBuiltinIntentError(state.dispatchErr) {
+		if (reservation == nil || reservation.requiredExecutionID == "") &&
+			!isBuiltinIntentError(state.dispatchErr) {
 			s.drainQueuedDispatchIfPending(ctx, identity.SessionID)
 		}
 	}
@@ -1874,10 +1885,10 @@ func (s *Service) executeQueuedMessageWithReservation(
 ) {
 	promptCtx := context.Background() // Use a fresh context for async execution
 	reservedSessionID := queuedMsg.SessionID
-	allowFollowupDrain := true
 	if reservation == nil {
 		reservation = s.queuedDispatchReservationForEntry(reservedSessionID, queuedMsg.ID)
 	}
+	allowFollowupDrain := reservation == nil || reservation.requiredExecutionID == ""
 	promptCtx = s.queuedRecoveryContext(promptCtx, reservation)
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
@@ -1912,6 +1923,17 @@ func (s *Service) executeQueuedMessageWithReservation(
 				promptCtx,
 				queuedMsg,
 				reservation.identity,
+			)
+			return
+		}
+	}
+	if reservation != nil && reservation.requiredExecutionID != "" {
+		if err := s.validateRequiredQueueDispatchExecution(
+			promptCtx, reservedSessionID, reservation.requiredExecutionID,
+		); err != nil {
+			s.finishQueuedMessageExecution(
+				promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
+				lifecyclePrompt, false, false, err,
 			)
 			return
 		}
@@ -2039,17 +2061,23 @@ func (s *Service) executeQueuedMessageWithReservation(
 		)
 	}
 	deliveryProtocol, deliverySubmissionID, deliveryPayloadHash := queuedMsg.DeliverySubmission()
+	requiredLiveExecutionID := ""
+	if reservation != nil {
+		requiredLiveExecutionID = reservation.requiredExecutionID
+	}
 	options := promptTaskOptions{
-		capacityIntent:         queuedMessageCapacityIntent(queuedMsg),
-		claimEntryID:           claimEntryID,
-		lifecyclePrompt:        lifecyclePrompt,
-		afterClaim:             afterClaim,
-		afterDispatch:          afterDispatch,
-		beforeDispatch:         beforeDispatch,
-		afterDispatchAdmission: afterDispatchAdmission,
-		disableDispatchRetry:   queuedMsg.IsDurablePlanComment() || managedInput,
-		configModeOverride:     workflowQueuedConfigModeOverride(queuedMsg),
+		capacityIntent:          queuedMessageCapacityIntent(queuedMsg),
+		claimEntryID:            claimEntryID,
+		lifecyclePrompt:         lifecyclePrompt,
+		requiredLiveExecutionID: requiredLiveExecutionID,
+		afterClaim:              afterClaim,
+		afterDispatch:           afterDispatch,
+		beforeDispatch:          beforeDispatch,
+		afterDispatchAdmission:  afterDispatchAdmission,
+		disableDispatchRetry:    queuedMsg.IsDurablePlanComment() || managedInput,
+		configModeOverride:      workflowQueuedConfigModeOverride(queuedMsg),
 		onAccepted: func(turnID string) {
+			reservation.markProviderAccepted()
 			s.bindQueuedCIAutoFixAttempt(promptCtx, queuedMsg, turnID)
 			if !managedInput {
 				return
@@ -2443,6 +2471,21 @@ func (s *Service) finishQueuedMessageExecution(
 		}
 		return
 	}
+	if errors.Is(err, ErrResumeAttemptCancelled) {
+		if userMessageRecorded {
+			markQueuedUserMessageRecorded(queuedMsg)
+		}
+		s.logger.Info("resume attempt cancelled before delivery; restoring queued message",
+			zap.String("session_id", callerSessionID),
+			zap.String("task_id", queuedMsg.TaskID),
+			zap.String("queue_id", queuedMsg.ID))
+		if exactReservation {
+			s.restoreQueuedMessageForSession(ctx, reservation.identity, queuedMsg)
+		} else {
+			s.restoreQueuedMessage(ctx, queuedMsg)
+		}
+		return
+	}
 	if err != nil {
 		s.handleQueuedMessageExecutionError(
 			ctx, callerSessionID, queuedMsg, reservation, lifecyclePrompt, userMessageRecorded, err,
@@ -2523,11 +2566,11 @@ func (s *Service) handleQueuedMessageExecutionError(
 	}
 
 	// TODO: Implement dead letter queue for failed queued messages
-	// Currently, failed messages are lost. Consider:
+	// Currently, failed messages are dropped. Consider:
 	// 1. Retry mechanism with exponential backoff
 	// 2. Persist failed messages to database for manual recovery
 	// 3. Notification to user about failed queue execution
-	s.logger.Warn("queued message execution failed - message is lost (no retry/dead letter queue)",
+	s.logger.Warn("queued message execution failed - message dropped (no retry/dead letter queue)",
 		zap.String("session_id", callerSessionID),
 		zap.String("queue_id", queuedMsg.ID),
 		zap.Int("content_length", len(queuedMsg.Content)))
