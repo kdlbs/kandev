@@ -40,6 +40,29 @@ Run the first command before applying the production fix. Expect the retained in
 node --test scripts/release/sdk-upload-attempts.test.mjs
 node --test scripts/release/publish-plugin-sdk.test.mjs
 python3 .github/scripts/release-workflow-contract_test.py
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node <<'NODE'
+const { readFileSync } = require("node:fs");
+const { validateCoverage } = require("./.github/scripts/pr-docs.cjs");
+const dir = "docs/plans/sdk-artifact-download-recovery";
+const plans = [`${dir}/plan.md`, `${dir}/task-01-sdk-evidence-download.md`];
+const specs = ["requirements", "system-design"].map(
+  (kind) => `docs/specs/release/${kind}/npm-publication-reliability.md`,
+);
+const result = validateCoverage({
+  changedFiles: [
+    "scripts/release/sdk-upload-attempts.mjs",
+    "scripts/release/sdk-upload-attempts.test.mjs",
+    ...plans,
+  ],
+  fileContents: Object.fromEntries(
+    [...plans, ...specs].map((path) => [path, readFileSync(path, "utf8")]),
+  ),
+});
+console.log(result.status, result.errors);
+process.exitCode = result.ok ? 0 : 1;
+NODE
 git diff --check
 ```
 
@@ -74,4 +97,7 @@ Sequential.
 - `node --test scripts/release/sdk-upload-attempts.test.mjs` passed 21 tests.
 - `node --test scripts/release/publish-plugin-sdk.test.mjs` passed 50 tests.
 - `python3 .github/scripts/release-workflow-contract_test.py` passed 86 tests with GnuPG on PATH.
+- `python3 scripts/list-docs.py validate` passed.
+- `python3 scripts/lint-spec-files.py --all` passed.
+- The PR documentation coverage command reported `covered []`.
 - `git diff --check` passed.

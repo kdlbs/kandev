@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: done
+status: in_progress
 requirements:
   - REQ-RELEASE-NPM-PUBLICATION-004
 system_design:
@@ -16,12 +16,12 @@ Fix the GitHub Actions artifact download request so Stable can verify retained S
 
 ## Incident evidence
 
-- [PR #5545](https://github.com/kdlbs/kandev/pull/5545) added the retained-intent check. The [v0.105.0 SDK job](https://github.com/kdlbs/kandev/actions/runs/46297659436/job/141482507805) reused public SDK 0.5.0 and skipped the upload step.
+- [PR #5545](https://github.com/kdlbs/kandev/pull/5545) added verification of the retained intent. The [v0.105.0 SDK job](https://github.com/kdlbs/kandev/actions/runs/46297659436/job/141482507805) reused public SDK 0.5.0 and skipped the upload step.
 - The [Stable run](https://github.com/kdlbs/kandev/actions/runs/46874378726) published the host release. The [SDK publisher](https://github.com/kdlbs/kandev/actions/runs/46874378726/job/143489263347) then failed with `SDK_UPLOAD_HISTORY_UNRESOLVED`.
 - The publisher ran helpers from workflow commit `cb29729a278d2743c84f8060b57d36738cd06292`. The publisher used host tag `v0.106.0` at commit `fe894ee24ad8d618abf1e4696d776da65fab226e`.
 - GitHub returned HTTP 415 for `Accept: application/octet-stream` at the artifact ZIP endpoint. Both ZIPs downloaded with `Accept: application/vnd.github+json`, the [documented media type](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact). Both SHA-256 digests matched their GitHub metadata.
 - A read-only probe used the existing history reader with only the header substituted in memory. It verified the original intent and result against the retained receipt and authenticated producer records. It returned `never_started` for run `46874378726`, attempt `1`. The archive SHA-512 matched the published receipt.
-- npm publishes `kandev@0.106.0`. The SDK registry lists `0.5.0` as latest and has no `0.6.0` entry. The [SDK GitHub Release](https://github.com/kdlbs/kandev/releases/tag/pluginsdk/v0.6.0) retains the archive, receipt, and detached signature.
+- The npm registry already lists `kandev@0.106.0`. At the time of the incident, the separate SDK package had `0.5.0` as latest and no `0.6.0` entry. The [SDK GitHub Release](https://github.com/kdlbs/kandev/releases/tag/pluginsdk/v0.6.0) retains the archive, receipt, and detached signature.
 
 ## Scope
 
