@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev：已发布的消息",
   "workspaceSourcePlacementUnchanged": "工作目录、代理会话和正在运行的进程保持不变。",
   "repositorySetsSaveDuplicateRows_one": "不包含另外 {{count}} 行。每个仓库只保存第一行及其基准分支选择。",
   "repositorySetsSaveDuplicateRows_other": "不包含另外 {{count}} 行。每个仓库只保存第一行及其基准分支选择。",

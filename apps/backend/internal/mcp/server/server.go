@@ -120,6 +120,9 @@ func normalizeMode(mode string) string {
 
 // Server wraps the MCP server with backend client for communication.
 type Server struct {
+	// postedMessagePublisher is set only inside agentctl, where the agent
+	// output stream lives.
+	postedMessagePublisher     PostedMessagePublisher
 	builtinPackages            map[mcpprofile.PackageID]*builtinPackageServer
 	backend                    BackendClient
 	sessionID                  string
@@ -2170,7 +2173,7 @@ const askUserQuestionOutputSchema = `{
 func (s *Server) registerInteractionTools() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("ask_user_question_kandev",
-			mcp.WithDescription(`Ask 1-4 related questions when user input is needed. Wait for all answers or rejection. Keep context to 1-3 short sentences or brief bullets, about 100 words or fewer. Put full reports, logs, and repeated conversation outside this call, before it. Keep questions and options self-contained. Answers use question IDs with selected_option and selected_label for matches. Rejections include rejected=true and may include reject_reason.`),
+			mcp.WithDescription(s.questionToolDescription()),
 			mcp.WithDestructiveHintAnnotation(false),
 			mcp.WithRawOutputSchema(json.RawMessage(askUserQuestionOutputSchema)),
 			mcp.WithArray(questionsArg, mcp.Required(),
@@ -2187,6 +2190,7 @@ func (s *Server) registerInteractionTools() {
 		),
 		s.wrapHandler("ask_user_question_kandev", s.askUserQuestionHandler()),
 	)
+	s.registerPostMessageTool()
 }
 
 func (s *Server) registerParentQuestionTool() {
