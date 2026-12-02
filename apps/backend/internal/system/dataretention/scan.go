@@ -78,7 +78,7 @@ func nextPhase(targets []string, current string) string {
 }
 
 // captureUpper records a target's upper cursor when an operation starts.
-func captureUpper(ctx context.Context, q sqlx.QueryerContext, p *progress, target string) error {
+func captureUpper(ctx context.Context, q queryerContextWithRebind, p *progress, target string) error {
 	if target == TargetCleanupSnapshots {
 		return captureJobUpper(ctx, q, p)
 	}
@@ -143,7 +143,7 @@ func (s *Service) storeScanProgress(ctx context.Context, r record) error {
 
 // scanBatch runs one bounded unit of work over the operation's targets in pass
 // order, all sharing one batch budget.
-func (s *Service) scanBatch(ctx context.Context, q sqlx.QueryerContext, r *record, mutate bool) error {
+func (s *Service) scanBatch(ctx context.Context, q queryerContextWithRebind, r *record, mutate bool) error {
 	if err := checkScanSchema(ctx, q, r); err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func (s *Service) scanBatch(ctx context.Context, q sqlx.QueryerContext, r *recor
 
 // scanTarget advances the current target and reports whether it reached its
 // upper cursor.
-func (s *Service) scanTarget(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) scanTarget(ctx context.Context, q queryerContextWithRebind, r *record, b *batch) (bool, error) {
 	if r.Progress.Phase == TargetCleanupSnapshots {
 		return s.scanJobBatch(ctx, q, r, b)
 	}
