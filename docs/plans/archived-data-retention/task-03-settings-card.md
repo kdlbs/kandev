@@ -50,3 +50,13 @@ Retention scanning, reduction, and storage behavior.
 (cd apps/web && node scripts/check-i18n-keys.mjs)
 python3 scripts/lint-spec-files.py --all
 ```
+
+## Results
+
+- `pnpm --filter @kandev/web typecheck` — passed.
+- `pnpm --filter @kandev/web lint` — passed.
+- `(cd apps/web && pnpm exec vitest run components/settings/system/archived-data-retention-card.test.tsx hooks/domains/system/use-archived-data-retention-draft.test.ts hooks/domains/system/use-tool-payload-retention.test.ts hooks/domains/system/use-tool-payload-retention-scope.test.ts)` — 27 tests passed.
+- `(cd apps/web && node scripts/check-i18n-keys.mjs)` — passed; supported locale catalogs are complete.
+- `(cd apps/web && pnpm e2e:run --project chromium e2e/tests/system/tool-payload-retention.spec.ts e2e/tests/system/archived-data-retention.spec.ts)` — 6 tests passed.
+- `(cd apps/web && pnpm e2e:run --project mobile-chrome --no-build -- e2e/tests/system/mobile-tool-payload-retention.spec.ts e2e/tests/system/mobile-archived-data-retention.spec.ts)` — 6 tests passed.
+- `python3 scripts/lint-spec-files.py --all` — passed.

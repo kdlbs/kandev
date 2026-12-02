@@ -66,12 +66,12 @@ git diff --check
 
 ## Results
 
-- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/system/dataretention)` — passed.
-- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/task/models -run TestReduceCleanupSnapshot)` — passed.
-- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/task/repository/sqlite -run 'TestHistory|TestArchivedMessage')` — passed.
-- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/system)` — passed.
-- `(cd apps/backend && go test -tags fts5 -p 2 ./internal/task/service -run '^TestManagedDeletionAdmissionOwnershipRecovery$')` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/dataretention/)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/models/ -run CleanupSnapshot)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')` — passed.
+- `(cd apps/backend && go run ./cmd/sqlguard ./internal)` — passed.
 - `python3 scripts/list-docs.py validate` — passed.
 - `python3 scripts/lint-spec-files.py --all` — passed.
-- `(cd apps/backend && go run ./cmd/sqlguard ./internal)` — passed.
 - `git diff --check` — passed.
