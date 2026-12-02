@@ -56,7 +56,7 @@ func (u kubernetesPodFileUploader) ReadFile(ctx context.Context, source string) 
 	}
 	var output bytes.Buffer
 	if err := u.streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: u.pod.Namespace, Pod: u.pod.Name, Container: u.container,
+		Namespace: u.pod.Namespace, Pod: u.pod.Name, PodUID: u.pod.UID, Container: u.container,
 		Command: []string{"sh", "-c", kubernetesReadFileCommand(source)},
 		Stdout:  &output, Stderr: io.Discard,
 	}); err != nil {
@@ -162,7 +162,7 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 			command := "set -eu; export HOME=" + shellQuote(home) +
 				"; set -a; . " + shellQuote(kubernetesSessionAuthPath(req)) + "; set +a; " + method.SetupScript
 			if execErr := runtimeClient.streams.Exec(ctx, kubeexecutor.ExecRequest{
-				Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+				Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 				Command: []string{"sh", "-c", command},
 			}); execErr != nil {
 				r.logger.Warn("Kubernetes agent auth setup script failed",
