@@ -21,7 +21,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-func TestTypedApprovalReplyIsNotTreatedAsLegacy(t *testing.T) {
+func TestTypedFilesystemApprovalPreservesTheBoundChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	ctx = authn.WithIdentity(ctx, authn.Identity{UserID: "operator", OrgID: "org", Role: authn.RoleAdmin, SessionID: "browser"})
@@ -33,10 +33,12 @@ func TestTypedApprovalReplyIsNotTreatedAsLegacy(t *testing.T) {
 		request: &pluginsdk.SandboxRequestContext{AttemptId: "attempt", ExecutionId: "execution", Generation: 1},
 		policy: &pluginsdk.SandboxPolicySnapshot{PolicyV2: &pluginsdk.SandboxPolicyV2{SchemaVersion: 2,
 			StaticGrants: &pluginsdk.SandboxPermissionsV2{}, ApprovalEnvelope: &pluginsdk.SandboxPermissionsV2{}}}}
-	body, err := protojson.Marshal(&pluginsdk.SandboxApprovalV2{RequestId: "typed-request",
-		Operation:          &pluginsdk.SandboxOperationV2{Value: &pluginsdk.SandboxOperationV2_Filesystem{Filesystem: &pluginsdk.SandboxFilesystemOperationV2{Path: t.TempDir(), Access: "read"}}},
+	target := t.TempDir()
+	approval := &pluginsdk.SandboxApprovalV2{RequestId: "typed-request",
+		Operation:          &pluginsdk.SandboxOperationV2{Value: &pluginsdk.SandboxOperationV2_Filesystem{Filesystem: &pluginsdk.SandboxFilesystemOperationV2{Path: target, Access: "read"}}},
 		Actor:              &pluginsdk.SandboxApprovalActorV2{Value: &pluginsdk.SandboxApprovalActorV2_ChildProcess{ChildProcess: &pluginsdk.SandboxChildActorV2{Pid: 123, ProviderSessionId: "session"}}},
-		SupportedDecisions: []string{"deny", "allow_once"}})
+		SupportedDecisions: []string{"deny", "allow_once"}}
+	body, err := protojson.Marshal(approval)
 	require.NoError(t, err)
 	response, err := providers.NormalizeSandboxApproval(ctx, prepared.binding, &pluginsdk.NormalizeSandboxApprovalRequest{Context: prepared.operation(), Policy: prepared.policy, VerifiedEvent: body})
 	require.NoError(t, err)
@@ -44,10 +46,23 @@ func TestTypedApprovalReplyIsNotTreatedAsLegacy(t *testing.T) {
 	require.Nil(t, response.Operation)
 	manager := &Manager{providers: providers, attempts: map[string]*Prepared{"attempt": prepared}}
 	attempt := &policy.Attempt{ID: "attempt", Snapshot: policy.AttemptSnapshot{OrgID: "org"}}
-	require.NotPanics(t, func() {
-		_, normalizeErr := manager.normalizeApproval(ctx, attempt, body)
-		require.ErrorIs(t, normalizeErr, policy.ErrIneligible)
-	})
+	operation, err := manager.normalizeApproval(ctx, attempt, body)
+	require.NoError(t, err)
+	require.Equal(t, policy.ApprovalOperation{RequestID: "typed-request", ProviderSessionID: "session", ChildPID: 123, Access: "read", Target: target}, operation)
+
+	fileOperation := approval.Operation
+	approval.Operation = &pluginsdk.SandboxOperationV2{Value: &pluginsdk.SandboxOperationV2_Tcp{Tcp: &pluginsdk.SandboxTCPDestinationV2{Host: "example.test", Port: 443, Transport: "tcp"}}}
+	body, err = protojson.Marshal(approval)
+	require.NoError(t, err)
+	_, err = manager.normalizeApproval(ctx, attempt, body)
+	require.ErrorIs(t, err, policy.ErrIneligible, "a filesystem callback cannot authorize another operation class")
+
+	approval.Operation = fileOperation
+	approval.SupportedDecisions = []string{pluginsdk.SandboxDecisionDeny}
+	body, err = protojson.Marshal(approval)
+	require.NoError(t, err)
+	_, err = manager.normalizeApproval(ctx, attempt, body)
+	require.ErrorIs(t, err, policy.ErrIneligible, "a deny-only provider must not create an allow-once prompt")
 }
 
 func typedApprovalFixturePackage(t *testing.T, ctx context.Context) string {

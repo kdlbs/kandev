@@ -3,6 +3,7 @@ package sandboxruntime
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	policy "github.com/kandev/kandev/internal/agent/sandbox"
@@ -124,11 +125,26 @@ func (m *Manager) normalizeApproval(ctx context.Context, attempt *policy.Attempt
 	if err != nil {
 		return policy.ApprovalOperation{}, err
 	}
+	if approval := response.GetApprovalV2(); approval != nil {
+		if prepared.policy.GetPolicyV2().GetSchemaVersion() != contract.PolicySchemaV2 {
+			return policy.ApprovalOperation{}, policy.ErrIneligible
+		}
+		return normalizeTypedFilesystemApproval(approval)
+	}
 	operation := response.Operation
 	if operation == nil || operation.Kind != pluginsdk.SandboxOperationFilesystem {
 		return policy.ApprovalOperation{}, policy.ErrIneligible
 	}
 	return policy.ApprovalOperation{RequestID: operation.RequestId, ProviderSessionID: operation.ProviderSessionId, ChildPID: int(operation.ChildPid), Access: operation.Access, Target: operation.Target}, nil
+}
+
+func normalizeTypedFilesystemApproval(approval *pluginsdk.SandboxApprovalV2) (policy.ApprovalOperation, error) {
+	file := approval.GetOperation().GetFilesystem()
+	child := approval.GetActor().GetChildProcess()
+	if file == nil || child == nil || !slices.Contains(approval.SupportedDecisions, pluginsdk.SandboxDecisionAllowOnce) {
+		return policy.ApprovalOperation{}, policy.ErrIneligible
+	}
+	return policy.ApprovalOperation{RequestID: approval.RequestId, ProviderSessionID: child.ProviderSessionId, ChildPID: int(child.Pid), Access: file.Access, Target: file.Path}, nil
 }
 
 // Close removes artifacts only after the owned process session has terminated.
