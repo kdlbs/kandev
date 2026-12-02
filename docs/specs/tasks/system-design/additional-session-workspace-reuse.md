@@ -7,7 +7,7 @@ requirements:
   - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-003
   - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-004
 created: 2026-08-30
-updated: 2026-11-08
+updated: 2026-12-02
 owners:
   - kandev
 ---
@@ -233,6 +233,15 @@ repository has no row carrying a non-empty branch slug; branch scoping does not
 depend on a worktree identifier, so a local-executor row with a branch and no
 worktree ID is already branch-scoped and suppresses the fallback for its own
 repository. A slot therefore never matches more than one row.
+
+A non-worktree launch that carries no explicit branch identity, checkout
+branch, or base branch is branch-untracked: LOCAL and local_pc preparation keep
+the branch already on disk. Its slot matches by repository and placement alone,
+and still requires exactly one eligible row. The repository default branch never
+supplies a slot identity, because it does not describe the materialized
+checkout. Worktree and clone-URL launches keep a derived branch identity.
+
+Delivery: [Local resume branch-untracked identity](../../../plans/local-resume-untracked-branch-identity/plan.md).
 
 Validation is read-only and uses the existing bounded Git inspection path. It
 does not read file contents or alter the index, HEAD, branch, tracked files, or

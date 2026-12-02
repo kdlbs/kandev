@@ -434,6 +434,45 @@ func TestPrepareResumeRepositorySettings_LocalExecutorResumeWithUntrackedBranchM
 	}
 }
 
+// TestPrepareResumeRepositorySettings_LocalExecutorResumeIgnoresDefaultBranchIdentity
+// pins the branch-untracked slot identity: a local resume keeps the branch on
+// disk, so the repository default branch must never name its canonical slot.
+func TestPrepareResumeRepositorySettings_LocalExecutorResumeIgnoresDefaultBranchIdentity(t *testing.T) {
+	repo := newMockRepository()
+	repo.repositories["repo-1"] = &models.Repository{
+		ID: "repo-1", LocalPath: "/tmp/repo", DefaultBranch: "main",
+	}
+	repo.taskRepositories["tr-1"] = &models.TaskRepository{
+		ID: "tr-1", TaskID: "task-1", RepositoryID: "repo-1", Position: 0,
+		BaseBranch: "main", CheckoutBranch: "docs/agents-md",
+	}
+	repo.tasks["task-1"] = &models.Task{ID: "task-1"}
+	canonicalRows := []*models.TaskEnvironmentRepo{
+		{TaskEnvironmentID: "env-1", RepositoryID: "repo-1", BranchSlug: "docs-agents-md", Status: taskEnvironmentRepoStatusActive},
+	}
+	env := &models.TaskEnvironment{
+		ID: "env-1", TaskID: "task-1", ExecutorType: "local",
+		Repos: canonicalRows,
+	}
+	repo.taskEnvironments[env.ID] = env
+	repo.taskEnvironmentRepos[env.ID] = canonicalRows
+
+	task := &v1.Task{ID: "task-1"}
+	session := &models.TaskSession{ID: "sess-1", TaskID: "task-1", TaskEnvironmentID: "env-1"}
+	e := newTestExecutor(t, &mockAgentManager{}, repo)
+	req := &LaunchAgentRequest{TaskID: "task-1", SessionID: "sess-1", ExecutorType: "local", WorkspaceReuseRequired: true}
+
+	if _, _, _, err := e.prepareResumeRepositorySettings(context.Background(), task, session, req, ResumeOptions{}); err != nil {
+		t.Fatalf("prepareResumeRepositorySettings() = %v, want nil: the default branch must not supply the branch-untracked slot identity", err)
+	}
+	if req.CheckoutBranch != "" {
+		t.Fatalf("req.CheckoutBranch = %q, want empty: the on-disk branch must be preserved", req.CheckoutBranch)
+	}
+	if req.BaseBranch != "" {
+		t.Fatalf("req.BaseBranch = %q, want empty: the on-disk branch must be preserved", req.BaseBranch)
+	}
+}
+
 // TestValidateReuseEnvironmentInventory_NonWorktreeLegacyToleranceRequiresRealMismatch
 // is a third regression: a non-worktree (local/local_pc) launch never
 // populates TaskEnvironmentRepo.WorktreeID, since that column only has
