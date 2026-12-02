@@ -73,6 +73,11 @@ slot so the next resume can use it.
    to the SQLite package. Seed two active placements for one repository and
    verify an untracked save reuses the row with the incoming placement instead
    of inserting a duplicate or overwriting the sibling.
+5. Add
+   `TestPersistTaskEnvironmentTransitionUntrackedResumeInsertsUnmatchedPlacement`
+   for a transition with two untracked entries where only the first placement
+   has a candidate. Verify the first row keeps its placement and the unmatched
+   entry inserts its own row instead of reusing the consumed row.
 
 ## Acceptance
 
@@ -148,6 +153,16 @@ admission does not create an ambiguous inventory for the next resume.
 - `TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement`
   proves two eligible placements for one repository stay separate under
   repeated untracked saves.
+- `TestPersistTaskEnvironmentTransitionUntrackedResumeInsertsUnmatchedPlacement`
+  proves a row claimed by one untracked entry is not reused for a later entry
+  without a placement candidate; the later entry inserts its own row.
+- The reconciler now rejects a branch-key match that names a row already
+  claimed in the same transition, fixing the CodeRabbit review finding titled
+  "Untracked resume can move an existing repository placement".
+- Fixup verification: the targeted SQLite and executor regressions passed,
+  the full SQLite package passed in 514.5s, the full executor package passed in
+  20.2s, the lifecycle reuse test passed, Go lint reported 0 issues, and the
+  documentation validators plus `git diff --check` passed.
 - Verification from the repository root:
   - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Resume|Reuse|Inventory|EnvironmentReposForLaunch|BranchIdentity|WorkspacePlacement' ./internal/orchestrator/executor/)` — passed.
   - `(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestLocalPreparer_ReuseRequired|TestPersistTaskEnvironmentTransitionUntrackedBranchResumeUpdatesSoleRowInPlace|TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement' ./internal/agent/runtime/lifecycle/ ./internal/task/repository/sqlite/)` — passed.

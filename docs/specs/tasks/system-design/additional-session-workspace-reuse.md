@@ -241,7 +241,10 @@ default remains metadata. Admission matches exactly one eligible row by
 repository and workspace-relative path. The incoming branch key stays empty
 on save, and the non-replacement transition selects the same eligible
 repository-and-placement slot while ignoring detached, failed, and deleted
-history. It retains the sole canonical row and its stored branch key.
+history. A row already claimed by another incoming slot in the same transition
+is never reused, so an unmatched slot inserts its own row instead of moving the
+claimed one. The transition retains the sole canonical row and its stored
+branch key.
 Worktree, clone-URL, and fresh materialization requests use the default branch
 key when no higher-priority branch identity is present.
 

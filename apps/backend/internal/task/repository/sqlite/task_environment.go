@@ -755,6 +755,15 @@ func (r *Repository) reconcileTaskEnvironmentReposTx(
 		}
 		if row == nil {
 			row = findTaskEnvironmentRepoTransition(byKey, legacyFlatByRepo, incoming)
+			// A row already claimed by an earlier incoming slot in this
+			// transition cannot satisfy another slot. In particular, the
+			// empty-branch key that takeSoleUntrackedTaskEnvironmentRepo adds
+			// must not make a consumed row reachable again.
+			if row != nil {
+				if _, consumed := matched[row.ID]; consumed {
+					row = nil
+				}
+			}
 		}
 		if row == nil {
 			if incoming == nil || incoming.RepositoryID == "" {

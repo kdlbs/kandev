@@ -70,3 +70,57 @@ func TestPersistTaskEnvironmentTransitionUntrackedResumeSelectsMatchingPlacement
 		}
 	}
 }
+
+func TestPersistTaskEnvironmentTransitionUntrackedResumeInsertsUnmatchedPlacement(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedWorkspace(t, repo, "workspace-untracked-unmatched")
+	if err := repo.CreateTask(ctx, &models.Task{
+		ID: "task-untracked-unmatched", WorkspaceID: "workspace-untracked-unmatched", Title: "task",
+	}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	env := &models.TaskEnvironment{
+		ID: "env-untracked-unmatched", TaskID: "task-untracked-unmatched",
+		ExecutorType: string(models.ExecutorTypeLocal), Status: models.TaskEnvironmentStatusReady,
+		WorkspacePath: "/workspace",
+	}
+	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	if err := repo.CreateTaskEnvironmentRepo(ctx, &models.TaskEnvironmentRepo{
+		ID: "api-slot", TaskEnvironmentID: env.ID, RepositoryID: "repo",
+		BranchSlug: "api-branch", WorkspaceRelativePath: "services/api", Position: 0,
+	}); err != nil {
+		t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
+	}
+
+	if err := repo.PersistTaskEnvironmentTransition(ctx, env, []*models.TaskEnvironmentRepo{
+		{RepositoryID: "repo", WorkspaceRelativePath: "services/api", Position: 0},
+		{RepositoryID: "repo", WorkspaceRelativePath: "apps/web", Position: 1},
+	}, false); err != nil {
+		t.Fatalf("PersistTaskEnvironmentTransition: %v", err)
+	}
+	rows, err := repo.ListTaskEnvironmentRepos(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("ListTaskEnvironmentRepos: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("inventory = %#v, want the matched slot plus an inserted unmatched placement", rows)
+	}
+	byID := make(map[string]*models.TaskEnvironmentRepo, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	api := byID["api-slot"]
+	if api == nil || api.BranchSlug != "api-branch" || api.WorkspaceRelativePath != "services/api" {
+		t.Fatalf("matched slot = %#v, want its original placement retained", api)
+	}
+	inserted := rows[0]
+	if inserted.ID == "api-slot" {
+		inserted = rows[1]
+	}
+	if inserted.ID == "api-slot" || inserted.WorkspaceRelativePath != "apps/web" || inserted.BranchSlug != "" {
+		t.Fatalf("inserted slot = %#v, want a new untracked row for the unmatched placement", inserted)
+	}
+}

@@ -55,7 +55,9 @@ non-replacement transition can retain the stored key when the incoming key
 is empty. The SQLite transition selects an untracked slot by repository and
 workspace-relative placement after excluding detached, failed, and deleted
 history, so the row admitted by the inventory guard is the row updated in
-place.
+place. A row claimed by an earlier incoming slot in the same transition is
+never reused for a later slot; an unmatched untracked slot inserts its own
+row instead of moving the claimed placement.
 
 For Worktree, fresh materialization, and clone-URL requests, the fallback
 checks the checkout, base, and default branch in that order. A legacy
