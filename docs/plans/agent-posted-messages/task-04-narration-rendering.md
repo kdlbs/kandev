@@ -1,7 +1,7 @@
 ---
 id: "04-narration-rendering"
 title: "Narration rendering"
-status: blocked
+status: cancelled
 wave: 3
 depends_on:
   - "03-upstream-thinking-kind"
@@ -100,4 +100,7 @@ python3 scripts/lint-spec-files.py --all
 
 ## Results
 
-Pending.
+Cancelled on 2026-12-02. The upstream contract this order waited for cannot
+exist (see Task 03 results). A Kandev-only label for the default `updates`
+display mode, where every Claude thinking row with text is a narration summary,
+is tracked as a nice-to-have in kdlbs/kandev#5631.

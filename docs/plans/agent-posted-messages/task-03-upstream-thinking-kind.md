@@ -1,7 +1,7 @@
 ---
 id: "03-upstream-thinking-kind"
 title: "Upstream thinking-kind proposal"
-status: pending
+status: cancelled
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -83,4 +83,20 @@ python3 scripts/list-docs.py validate
 
 ## Results
 
-Pending.
+Cancelled on 2026-12-02 after the research in scope:
+
+- Claude Code requests `thinking.display: "updates"` by default. In that mode
+  the API withholds reasoning text and returns text only for progress-update
+  (narration) blocks. The stream frame's `thinking_display` field (marked
+  `@internal`) records the display mode Claude Code put in the request, and
+  every block in a session carries the same value (965 stored sessions checked:
+  854 all `updates`, 111 all `omitted`).
+- The API thinking block has only `type`, `thinking`, and `signature`. With
+  full summaries on (`summarized`), reasoning and narration arrive with the
+  same shape, so neither Claude Code nor claude-agent-acp can tell them apart.
+  Only an Anthropic API change could.
+- So there is no per-block kind for claude-agent-acp to forward, and no
+  upstream request was sent.
+
+Kandev-side narration labelling in the default `updates` mode is tracked as a
+nice-to-have in kdlbs/kandev#5631.

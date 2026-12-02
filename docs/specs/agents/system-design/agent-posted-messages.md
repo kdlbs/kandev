@@ -192,24 +192,29 @@ Upstream state on 2026-12-01:
 - anthropics/claude-code#95764 (narration blocks) and #106043 (summaries
   confuse models) are open.
 - A comment on #95764 reports that Claude Code stores narration blocks as
-  `thinking` with `thinkingDisplay: "updates"`, and that the TUI labels them
-  "· summary". That is a plain per-block field, not the signature. Whether the
-  Agent SDK stream carries it on content blocks is unverified. SDK 0.3.331 types
-  list `thinkingDisplay` only as a session option (`summarized`, `omitted`,
-  `highlights`).
+  `thinking` with `thinkingDisplay: "updates"`.
 
-Proposed upstream contract, to be agreed in the upstream work order. It
-forwards the per-block display value when the SDK provides it:
+Verified on 2026-12-02 with SDK 0.3.331, the Claude Code build bundled with
+claude-agent-acp 0.113.0:
 
-```json
-{
-  "sessionUpdate": "agent_thought_chunk",
-  "content": {"type": "text", "text": "..."},
-  "_meta": {"claudeCode": {"thinkingDisplay": "updates"}}
-}
-```
+- Claude Code requests `thinking.display: "updates"` by default. In that mode
+  the API withholds reasoning text and returns text only for progress-update
+  (narration) blocks. The stream frame's `thinking_display` field (marked
+  `@internal`) records the display mode Claude Code put in the request, and
+  every block in a session carries the same value (965 stored sessions checked:
+  854 all `updates`, 111 all `omitted`).
+- The API thinking block has only `type`, `thinking`, and `signature`. With
+  full summaries on (`summarized`), reasoning and narration arrive with the
+  same shape, so neither Claude Code nor claude-agent-acp can tell them apart.
+  Only an Anthropic API change could.
+- So there is no per-block kind for claude-agent-acp to forward, and no
+  upstream request was sent.
 
-Kandev side, once a contract exists:
+The upstream work order was therefore cancelled. A Kandev-only label for the
+default `updates` mode, where every thinking row with text is a narration
+summary, is tracked as a nice-to-have in kdlbs/kandev#5631.
+
+The design below assumed an explicit kind and is deferred with requirement 003:
 
 - The ACP adapter reads the agreed `_meta` key on `agent_thought_chunk` and maps
   the narration value to a `ThinkingKind` field on the reasoning event. Unknown

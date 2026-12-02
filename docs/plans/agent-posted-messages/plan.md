@@ -57,11 +57,13 @@ Source: [kdlbs/kandev#5612](https://github.com/kdlbs/kandev/issues/5612).
 | --- | --- | --- | --- | --- |
 | 01 | [Ordered post-message tool and guidance](task-01-backend-post-message-tool.md) | 1 | None | Tool, agentctl barrier and injection, projection tags, prompt and description changes |
 | 02 | [Transcript row, E2E, and docs](task-02-transcript-row-e2e-docs.md) | 2 | 01 | Compact tool row, mock-agent scenario, desktop and phone E2E, public docs |
-| 03 | [Upstream thinking-kind proposal](task-03-upstream-thinking-kind.md) | 1 | None | Issue or PR on claude-agent-acp. Needs explicit user approval before posting. |
-| 04 | [Narration rendering](task-04-narration-rendering.md) | 3 | 03 | Kind passthrough, metadata, localized label. Blocked until upstream ships. |
+| 03 | [Upstream thinking-kind proposal](task-03-upstream-thinking-kind.md) | 1 | None | Cancelled: no per-block kind exists upstream to forward. |
+| 04 | [Narration rendering](task-04-narration-rendering.md) | 3 | 03 | Cancelled: superseded by kdlbs/kandev#5631. |
 
-Orders 01 to 02 deliver the issue's acceptance criteria. Orders 03 to 04 are
-independent of them.
+Orders 01 to 02 deliver the issue's acceptance criteria. Orders 03 and 04 were
+cancelled on 2026-12-02: Claude Code and the API report no per-block narration
+kind. Narration labelling (requirement 003) is deferred to kdlbs/kandev#5631 as
+a nice-to-have.
 
 ## ASCII UI preview
 
@@ -104,7 +106,7 @@ transcript remains the scroll owner.
 States: pending shows the compact row with a spinner. A failed call shows the
 existing compact tool error, and no posted message appears.
 
-`UI-02: Narration thinking row` (task 04, blocked). Collapsed by default, like
+`UI-02: Narration thinking row` (task 04, cancelled; see kdlbs/kandev#5631). Collapsed by default, like
 Thinking. Phone uses the same row and wraps the label.
 
 ```text
@@ -125,8 +127,7 @@ Maps to AC 001.3, 001.8, and 003.2.
 - Desktop and phone Playwright specs drive a mock-agent scenario that reports
   text and a tool call before posting, then asks. They assert transcript order
   and reload survival.
-- Task 04 adds adapter, projection, and renderer tests plus one E2E once the
-  upstream contract exists.
+- Task 04 was cancelled; kdlbs/kandev#5631 tracks the narration label.
 
 ## Risks
 
@@ -137,8 +138,8 @@ Maps to AC 001.3, 001.8, and 003.2.
   parallel MCP calls.
 - **`forwardUpdates` complexity.** The loop is central to delivery. Keep the
   publish request path small and covered by tests in a new file.
-- **Upstream uncertainty.** The proposed `_meta` key may change or be rejected.
-  Task 04 stays blocked until a contract ships.
+- **Upstream uncertainty.** Resolved: no per-block kind exists upstream, so
+  Tasks 03 and 04 were cancelled (kdlbs/kandev#5631).
 - **Prompt budget.** New guidance must fit the existing budget tests.
 
 ## Exclusions

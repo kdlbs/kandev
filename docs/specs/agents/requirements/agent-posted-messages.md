@@ -144,6 +144,10 @@ arrives with its context.
 
 ### REQ-AGENTS-AGENT-POSTED-MESSAGES-003: Identify narration blocks
 
+> Deferred (2026-12-02): the explicit per-block kind these criteria assume does
+> not exist upstream. Narration labelling is tracked as a nice-to-have in
+> kdlbs/kandev#5631.
+
 **Intent:** The operator can tell a server-written summary apart from the
 agent's own reasoning and knows that the original text was not delivered.
 
