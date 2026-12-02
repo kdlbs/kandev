@@ -288,6 +288,7 @@ export type AgentProfilePayload = {
       execution_profile_id: string;
       enabled: boolean;
       policies?: {
+        selection?: DynamicAgentSelection;
         version: number;
         transient: {
           retry: {

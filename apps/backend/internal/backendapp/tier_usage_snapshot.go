@@ -144,7 +144,7 @@ func candidateUsageFromProvider(profileID string, usage *agentusage.ProviderUsag
 		RemainingPct: remaining,
 		Limited:      remaining <= 0,
 	}
-	if !window.ResetAt.IsZero() && window.ResetAt.After(usage.FetchedAt) {
+	if !window.ResetAtSynthetic && !window.ResetAt.IsZero() && window.ResetAt.After(usage.FetchedAt) {
 		result.ResetAt = window.ResetAt
 		result.ResetAtKnown = true
 	}

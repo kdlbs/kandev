@@ -10,9 +10,9 @@ import (
 // reasonPolicySkip is the route reason for a selection that skipped a candidate by policy.
 const reasonPolicySkip = "policy_skip"
 
-// reasonManualRetry is the route reason of a person's Retry of a route left
+// ReasonManualRetry is the route reason of a person's Retry of a route left
 // waiting without an eligible candidate.
-const reasonManualRetry = "manual_retry"
+const ReasonManualRetry = "manual_retry"
 
 const (
 	orderedTierMode = "order"
@@ -85,8 +85,9 @@ func deriveOrderedTiers(candidates []Candidate) ([]orderedTier, error) {
 }
 
 type orderedPlan struct {
-	rows  func(func(Candidate, error) bool)
-	chain SelectionChain
+	rows           func(func(Candidate, error) bool)
+	chain          SelectionChain
+	paceCandidates map[string]bool
 	// observe builds the ranked facts of every remaining candidate in stored
 	// order for the selection log. It is nil unless a tier ranks by usage, so
 	// an order-only profile pays nothing and logs nothing. It reuses the
@@ -128,14 +129,16 @@ func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profi
 		start = orderedStartIndex(tiers, current, excluded != "", chain.TriedCandidateIDs)
 	}
 	now := e.now()
-	unavailable := e.tierAvailability(profile, now)
+	unavailable := e.tierAvailability(tiers, now)
 	remaining := tiers[start:]
+	historyProfileID := profile.historyProfileID()
 	return orderedPlan{
-		chain: chain,
-		rows: orderedRemainingRows(remaining, chain.TriedCandidateIDs, preferred, unavailable, func() (map[string]int64, error) {
-			return e.tierSelectionHistory(ctx, profile.ID, remaining)
+		chain:          chain,
+		paceCandidates: paceCandidateIDsForTiers(tiers),
+		rows: orderedRemainingRows(remaining, start, chain.TriedCandidateIDs, preferred, unavailable, func() (map[string]int64, error) {
+			return e.tierSelectionHistory(ctx, historyProfileID, remaining)
 		}, now),
-		observe: tierObservationLog(remaining, chain.TriedCandidateIDs, preferred, unavailable, now),
+		observe: tierObservationLog(remaining, start, chain.TriedCandidateIDs, preferred, unavailable, now),
 	}, nil
 }
 
@@ -144,6 +147,7 @@ func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profi
 // log reports the saved order, not a second rotation.
 func tierObservationLog(
 	tiers []orderedTier,
+	startOffset int,
 	tried []string,
 	preferred string,
 	unavailable map[string]string,
@@ -159,7 +163,7 @@ func tierObservationLog(
 	return func() []tierRankEntry {
 		entries := make([]tierRankEntry, 0)
 		for index, tier := range tiers {
-			for _, row := range rankTierRows(tier, index+1, excluded, preferred, unavailable, nil, now) {
+			for _, row := range rankTierRows(tier, startOffset+index+1, excluded, preferred, unavailable, nil, now) {
 				entries = append(entries, row.entry)
 			}
 		}
@@ -172,6 +176,32 @@ func tierObservationLog(
 func RanksByUsage(candidates []Candidate) bool {
 	tiers, err := deriveOrderedTiers(candidates)
 	return err == nil && anyUsageTier(tiers)
+}
+
+// PaceCandidateIDs returns the concrete IDs of candidates that belong to a
+// pace-ranked tier. An invalid tier order returns nil.
+func PaceCandidateIDs(candidates []Candidate) map[string]bool {
+	tiers, err := deriveOrderedTiers(candidates)
+	if err != nil {
+		return nil
+	}
+	return paceCandidateIDsForTiers(tiers)
+}
+
+func paceCandidateIDsForTiers(tiers []orderedTier) map[string]bool {
+	var ids map[string]bool
+	for _, tier := range tiers {
+		if tier.mode != tierModePace {
+			continue
+		}
+		if ids == nil {
+			ids = make(map[string]bool, len(tier.rows))
+		}
+		for _, candidate := range tier.rows {
+			ids[candidate.ID] = true
+		}
+	}
+	return ids
 }
 
 func anyUsageTier(tiers []orderedTier) bool {
@@ -197,13 +227,13 @@ func retainedSelectionChain(state RouteState, profileID string, generation int64
 // startsFreshManualWaitingRetry reports a person's Retry of a route that is
 // waiting without a candidate, so an exhausted traversal can start over.
 func startsFreshManualWaitingRetry(state RouteState, excluded, preferred, reason string) bool {
-	return reason == reasonManualRetry && state.Status == "waiting" &&
+	return reason == ReasonManualRetry && state.Status == "waiting" &&
 		state.ExecutionProfileID == "" && excluded == "" && preferred == ""
 }
 
 // Traverse lazily so an unreached round-robin tier cannot block an earlier
 // eligible tier. One reached traversal shares a single history observation.
-func orderedRemainingRows(tiers []orderedTier, triedIDs []string, preferred string, unavailable map[string]string, readHistory func() (map[string]int64, error), now time.Time) func(func(Candidate, error) bool) {
+func orderedRemainingRows(tiers []orderedTier, startOffset int, triedIDs []string, preferred string, unavailable map[string]string, readHistory func() (map[string]int64, error), now time.Time) func(func(Candidate, error) bool) {
 	return func(yield func(Candidate, error) bool) {
 		tried := make(map[string]bool, len(triedIDs))
 		for _, id := range triedIDs {
@@ -223,7 +253,7 @@ func orderedRemainingRows(tiers []orderedTier, triedIDs []string, preferred stri
 				}
 				historyLoaded = true
 			}
-			for _, row := range rankTierRows(tier, index+1, tried, preferred, unavailable, history, now) {
+			for _, row := range rankTierRows(tier, startOffset+index+1, tried, preferred, unavailable, history, now) {
 				if row.entry.Eligible && !yield(row.candidate, nil) {
 					return
 				}
@@ -260,12 +290,8 @@ func orderedStartIndex(tiers []orderedTier, current string, skipping bool, tried
 		}
 	}
 	if best < 0 {
-		if len(tried) == 0 {
-			return 0
-		}
-		// No tried candidate remains in the current saved order, so the
-		// chain's position is unknown. Restart at the first tier rather than
-		// ending the retry without a candidate.
+		// When no tried candidate remains in the saved order, restart at tier 0;
+		// the tried set still prevents revisits.
 		return 0
 	}
 	if skipping && bestDirection == orderedNextTier {

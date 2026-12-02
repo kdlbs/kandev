@@ -39,6 +39,11 @@ UI-01 from [the plan](plan.md#ascii-ui-preview).
 ## Verification
 
 ```text
-go test -p 2 ./internal/runtimeflags ./internal/profiles
-go test -p 2 ./internal/agent/runtime/dynamic ./internal/agent/runtime ./internal/agent/settings/controller
+cd apps/backend && go test -p 2 -tags fts5 ./internal/runtimeflags ./internal/profiles
+cd apps/backend && go test -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/agent/runtime ./internal/agent/settings/controller
+pnpm --dir apps/web exec vitest run components/settings/ordered-dynamic-tiers.test.ts
 ```
+
+## Results
+
+- Passed with `-race` and `-tags fts5` across `runtimeflags`, `profiles`, `agent/runtime/dynamic`, `agent/runtime`, `agent/settings/controller`, and `ordered-dynamic-tiers.test.ts`.

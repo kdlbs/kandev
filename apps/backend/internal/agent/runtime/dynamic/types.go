@@ -55,9 +55,20 @@ type Candidate struct {
 }
 
 type Profile struct {
-	ID         string
-	Version    int64
-	Candidates []Candidate
+	ID string
+	// HistoryProfileID scopes round-robin selection ordinals to the canonical
+	// dynamic profile that owns the candidate set (e.g. when an Office agent
+	// binds a dynamic ExecutionAgentProfileID). Empty falls back to ID.
+	HistoryProfileID string
+	Version          int64
+	Candidates       []Candidate
+}
+
+func (p Profile) historyProfileID() string {
+	if p.HistoryProfileID != "" {
+		return p.HistoryProfileID
+	}
+	return p.ID
 }
 
 type RouteState struct {
@@ -117,6 +128,7 @@ func (s *UnclassifiedStreak) valid() bool {
 type RouteDecision struct {
 	SessionID          string
 	LogicalProfileID   string
+	HistoryProfileID   string
 	ExecutionProfileID string
 	Generation         int64
 	ProfileVersion     int64
@@ -133,6 +145,7 @@ type RouteDecision struct {
 type RouteAttempt struct {
 	SessionID          string
 	LogicalProfileID   string
+	HistoryProfileID   string
 	ExecutionProfileID string
 	Generation         int64
 	ProfileVersion     int64

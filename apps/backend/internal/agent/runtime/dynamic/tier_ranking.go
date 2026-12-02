@@ -75,31 +75,42 @@ func (r *CircuitRegistry) selectionAvailability(candidate Candidate, now time.Ti
 	if r.circuits[accountBlockKey(candidate.ID)].held() {
 		return "account_blocked"
 	}
-	entry := r.circuits[candidate.BindingKey]
-	if candidate.BindingKey == "" || entry.state == CircuitClosed {
-		return ""
+	keys := append([]string{candidate.BindingKey}, keywordCircuitKeys(candidate)...)
+	if candidate.KeywordContextEnabled && candidate.KeywordAccountID != "" {
+		keys = append(keys, keywordAccountCircuitKey(candidate.KeywordAccountID))
 	}
-	// Match IsOpen before observing whether an exclusive probe is available.
-	if entry.state != CircuitHalfOpen && !entry.held() && (entry.state != CircuitOpen || entry.until.IsZero()) {
-		return ""
-	}
-	if entry.held() || now.Before(entry.until) {
-		return "circuit_open"
-	}
-	if now.Before(entry.probeUntil) {
-		return "circuit_probing"
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		entry := r.circuits[key]
+		if entry.state == CircuitClosed {
+			continue
+		}
+		// Match IsOpen before observing whether an exclusive probe is available.
+		if entry.state != CircuitHalfOpen && !entry.held() && (entry.state != CircuitOpen || entry.until.IsZero()) {
+			continue
+		}
+		if entry.held() || now.Before(entry.until) {
+			return "circuit_open"
+		}
+		if now.Before(entry.probeUntil) {
+			return "circuit_probing"
+		}
 	}
 	return ""
 }
 
-func (e *Engine) tierAvailability(profile Profile, now time.Time) map[string]string {
-	result := make(map[string]string, len(profile.Candidates))
-	for _, candidate := range profile.Candidates {
-		if normalizedCandidateUsage(candidate.Usage, now).Limited {
-			result[candidate.ID] = "usage_limited"
-			continue
+func (e *Engine) tierAvailability(tiers []orderedTier, now time.Time) map[string]string {
+	result := make(map[string]string)
+	for _, tier := range tiers {
+		for _, candidate := range tier.rows {
+			if tier.mode == tierModePace && normalizedCandidateUsage(candidate.Usage, now).Limited {
+				result[candidate.ID] = "usage_limited"
+				continue
+			}
+			result[candidate.ID] = e.circuits.selectionAvailability(candidate, now)
 		}
-		result[candidate.ID] = e.circuits.selectionAvailability(candidate, now)
 	}
 	return result
 }

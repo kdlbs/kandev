@@ -91,6 +91,11 @@ func TestTierUsageSnapshotKeepsUnavailableReadingsUnknown(t *testing.T) {
 	if got, ok := candidateUsageFromProvider("profile-1", tierUsageTestReading(now, 100, reset)); !ok || !got.Limited {
 		t.Fatalf("exhausted reading = %#v ok=%v, want limited", got, ok)
 	}
+	synthetic := tierUsageTestReading(now, 40, reset)
+	synthetic.Windows[1].ResetAtSynthetic = true
+	if got, ok := candidateUsageFromProvider("profile-1", synthetic); !ok || !got.Known || got.ResetAtKnown {
+		t.Fatalf("synthetic reset reading = %#v ok=%v, want known without ResetAtKnown", got, ok)
+	}
 }
 
 type fakeTierUsageSource struct {

@@ -29,14 +29,18 @@ func (r *Repository) appendRouteAttemptTx(ctx context.Context, tx *sqlx.Tx, atte
 	if ownerErr != nil {
 		return ownerErr
 	}
+	historyProfileID := attempt.HistoryProfileID
+	if historyProfileID == "" {
+		historyProfileID = attempt.LogicalProfileID
+	}
 	if dialect.IsPostgres(r.db.DriverName()) {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "dynamic-route-selection:"+attempt.LogicalProfileID); err != nil {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "dynamic-route-selection:"+historyProfileID); err != nil {
 			return err
 		}
 	}
 	var last int64
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT COALESCE(MAX(selection_ordinal), 0)
-		FROM dynamic_route_attempts WHERE logical_profile_id = ? AND selection_ordinal > 0`), attempt.LogicalProfileID).Scan(&last); err != nil {
+		FROM dynamic_route_attempts WHERE logical_profile_id = ? AND selection_ordinal > 0`), historyProfileID).Scan(&last); err != nil {
 		return err
 	}
 	if last == int64(^uint64(0)>>1) {
@@ -46,7 +50,7 @@ func (r *Repository) appendRouteAttemptTx(ctx context.Context, tx *sqlx.Tx, atte
 		id, session_id, route_id, logical_profile_id, execution_profile_id,
 		route_generation, profile_version, reason, created_at, selection_ordinal
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), uuid.New().String(), sessionID, routeID,
-		attempt.LogicalProfileID, attempt.ExecutionProfileID, attempt.Generation,
+		historyProfileID, attempt.ExecutionProfileID, attempt.Generation,
 		attempt.ProfileVersion, attempt.Reason, attempt.CreatedAt, last+1)
 	return err
 }

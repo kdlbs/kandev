@@ -113,3 +113,48 @@ func TestRoundRobinHistoryFailureDoesNotBlockAnEarlierTier(t *testing.T) {
 		t.Fatalf("decision = %#v err=%v, want a without reading round-robin history", decision, err)
 	}
 }
+
+func TestOrderedTiersManualRetryStartsFreshChain(t *testing.T) {
+	engine := NewEngine(WithOrderedTiers(true))
+	profile := tierProfile(t, orderedTierMode, orderedSameTier)
+	ctx := context.Background()
+
+	first, err := engine.Select("s", profile, 0, "")
+	if err != nil || first.ExecutionProfileID != "a" {
+		t.Fatalf("first = %#v err=%v, want a", first, err)
+	}
+	second, err := engine.SelectContextWithReason(ctx, "s", profile, first.Generation, "a", "try_next")
+	if err != nil || second.ExecutionProfileID != "b" {
+		t.Fatalf("second = %#v err=%v, want b", second, err)
+	}
+	third, err := engine.SelectContextWithReason(ctx, "s", profile, second.Generation, "b", "try_next")
+	if err != nil || third.ExecutionProfileID != "c" {
+		t.Fatalf("third = %#v err=%v, want c", third, err)
+	}
+	if _, err := engine.SelectContextWithReason(ctx, "s", profile, third.Generation, "c", "try_next"); err == nil {
+		t.Fatal("expected exhausted chain to leave route waiting")
+	}
+	state, exists, err := engine.LoadState(ctx, "s")
+	if err != nil || !exists || state.Status != "waiting" || state.ExecutionProfileID != "" {
+		t.Fatalf("exhausted state = %#v exists=%v err=%v, want waiting with no candidate", state, exists, err)
+	}
+	retried, err := engine.SelectContextWithReason(ctx, "s", profile, state.Generation, "", ReasonManualRetry)
+	if err != nil || retried.ExecutionProfileID != "a" {
+		t.Fatalf("manual retry = %#v err=%v, want fresh chain starting at a", retried, err)
+	}
+}
+
+func TestNonPaceTierIsNotUsageExcluded(t *testing.T) {
+	engine := NewEngine(WithOrderedTiers(true))
+	profile := Profile{ID: "mixed", Version: 1, Candidates: []Candidate{
+		{
+			ID: "a", Enabled: true, SelectionJSON: tierHeadJSON(t, orderedTierMode, orderedSameTier),
+			Usage: CandidateUsage{Known: true, Limited: true, RemainingPct: 0},
+		},
+		{ID: "b", Enabled: true, SelectionJSON: tierHeadJSON(t, tierModePace, orderedSameTier)},
+	}}
+	decision, err := engine.Select("s", profile, 0, "")
+	if err != nil || decision.ExecutionProfileID != "a" {
+		t.Fatalf("decision = %#v err=%v, want order-tier candidate a not excluded by usage", decision, err)
+	}
+}

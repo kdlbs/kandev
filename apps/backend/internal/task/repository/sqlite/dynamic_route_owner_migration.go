@@ -102,6 +102,7 @@ func (r *Repository) migrateNativeRouteOwnersSQLite(ctx context.Context, tx *sql
 func ensureNativeRouteOwnerIndexes(ctx context.Context, tx *sqlx.Tx) error {
 	for _, query := range []string{
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_dynamic_route_states_owner ON dynamic_route_states ((COALESCE(route_id, session_id)))`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_dynamic_route_states_session ON dynamic_route_states(session_id)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_dynamic_route_attempts_owner_generation ON dynamic_route_attempts ((COALESCE(route_id, session_id)), route_generation)`,
 		`CREATE INDEX IF NOT EXISTS idx_dynamic_route_attempts_session ON dynamic_route_attempts(session_id, route_generation)`,
 		`CREATE INDEX IF NOT EXISTS idx_dynamic_route_attempts_profile_ordinal ON dynamic_route_attempts(logical_profile_id, selection_ordinal)`,

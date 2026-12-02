@@ -589,6 +589,19 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 			}
 			return ProfileExecution{}, dynamic.ErrRecoveryPending
 		}
+		if state.ExecutionProfileID == "" && r.engine.OrderedTiersEnabled() {
+			profileConfig, loadErr := r.loadDynamicProfile(ctx, profileID, sessionID)
+			if loadErr != nil {
+				return ProfileExecution{}, loadErr
+			}
+			decision, selectErr := r.engine.SelectContextWithReason(
+				ctx, sessionID, profileConfig, expectedGeneration, "", dynamic.ReasonManualRetry,
+			)
+			if selectErr != nil {
+				return ProfileExecution{}, selectErr
+			}
+			return r.executionFromDecision(ctx, profileID, sessionID, decision)
+		}
 		decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)
 		if resumeErr == nil {
 			return r.executionFromDecisionWithRecovery(ctx, profileID, sessionID, decision)
@@ -893,7 +906,7 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		return dynamic.Profile{}, fmt.Errorf("load dynamic profile %s: %w", profileID, err)
 	}
 	profile := dynamic.Profile{
-		ID: profileID, Version: config.Version,
+		ID: profileID, HistoryProfileID: sourceProfileID, Version: config.Version,
 		Candidates: make([]dynamic.Candidate, 0, len(routes)),
 	}
 	for _, route := range routes {
@@ -937,11 +950,16 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
 		profile.Candidates = append(profile.Candidates, candidate)
 	}
-	// Only a pace-ranked profile reads usage, so order and round-robin
-	// profiles never make the usage refresher poll their candidates.
-	if r.candidateUsage != nil && r.engine.OrderedTiersEnabled() && dynamic.RanksByUsage(profile.Candidates) {
-		for index := range profile.Candidates {
-			profile.Candidates[index].Usage = r.candidateUsage(profile.Candidates[index].ID)
+	// Only enabled candidates in a pace-ranked tier read usage, so order and
+	// round-robin tiers never make the usage refresher poll their candidates.
+	if r.candidateUsage != nil && r.engine.OrderedTiersEnabled() {
+		if paceIDs := dynamic.PaceCandidateIDs(profile.Candidates); len(paceIDs) > 0 {
+			for index := range profile.Candidates {
+				candidate := &profile.Candidates[index]
+				if candidate.Enabled && paceIDs[candidate.ID] {
+					candidate.Usage = r.candidateUsage(candidate.ID)
+				}
+			}
 		}
 	}
 	return profile, nil

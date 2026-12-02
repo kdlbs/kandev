@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/settings/models"
@@ -102,7 +103,7 @@ func (c *Controller) prepareTierSelections(routes []models.DynamicAgentRoute, re
 		if err := normalizeDynamicCandidatePolicy(candidate); err != nil {
 			return err
 		}
-		row := stored[candidate.ExecutionProfileID]
+		row := stored[strings.TrimSpace(candidate.ExecutionProfileID)]
 		patch, err := tierObject(candidate.Policies.Selection)
 		if err != nil {
 			return err

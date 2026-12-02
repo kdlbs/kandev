@@ -25,8 +25,6 @@ func usageIDs(rows []rankedTierRow) []string {
 	return ids
 }
 
-func floatPtr(value float64) *float64 { return &value }
-
 // A measured burn that would exhaust the allowance before a distant reset must
 // not outrank a lower allowance whose reset arrives first.
 func TestPaceRanksByTheResetDeadline(t *testing.T) {
@@ -82,29 +80,58 @@ func TestUsageRankingGroupsKnownUnknownAndExhausted(t *testing.T) {
 	}
 }
 
-func TestUnknownUsageOrdersByKnownRate(t *testing.T) {
+func TestUnknownUsagePreservesSavedOrder(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
 	rows := []rankedTierRow{
-		{entry: tierRankEntry{CandidateID: "plain", Mode: tierModePace}},
-		{entry: tierRankEntry{
-			CandidateID: "fast", Mode: tierModePace,
-			ConsumptionRateKnown: true, ConsumptionPctPerHour: floatPtr(9),
-		}},
-		{entry: tierRankEntry{
-			CandidateID: "slow", Mode: tierModePace,
-			ConsumptionRateKnown: true, ConsumptionPctPerHour: floatPtr(1),
-		}},
+		{entry: tierRankEntry{CandidateID: "first", Mode: tierModePace}},
+		{entry: tierRankEntry{CandidateID: "second", Mode: tierModePace}},
+		{entry: tierRankEntry{CandidateID: "third", Mode: tierModePace}},
 	}
 	ranked := rankUsageRows(rows, tierModePace, now)
 	got := make([]string, 0, len(ranked))
 	for _, row := range ranked {
 		got = append(got, row.entry.CandidateID)
 	}
-	want := []string{"slow", "fast", "plain"}
+	want := []string{"first", "second", "third"}
 	for index := range want {
 		if got[index] != want[index] {
 			t.Fatalf("unknown order = %v, want %v", got, want)
 		}
+	}
+}
+
+func TestPaceMixedRatedAndUnratedCandidatesCompareInSameUnits(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	rated := usageCandidateAt(now, "rated", CandidateUsage{
+		Known: true, RemainingPct: 80,
+		ConsumptionRateKnown: true, ConsumptionPctPerHour: 2,
+		ResetAtKnown: true, ResetAt: now.Add(4 * time.Hour),
+	})
+	unrated := usageCandidateAt(now, "unrated", CandidateUsage{
+		Known: true, RemainingPct: 30,
+		ResetAtKnown: true, ResetAt: now.Add(4 * time.Hour),
+	})
+	rows := rankedUsage(now, tierModePace, unrated, rated)
+	if got := usageIDs(rows); len(got) != 2 || got[0] != "rated" {
+		t.Fatalf("mixed pace order = %v, want rated (80%% remaining) ahead of unrated (30%% remaining)", got)
+	}
+}
+
+func TestPaceEqualScoresPreserveSavedOrder(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	first := usageCandidateAt(now, "first", CandidateUsage{
+		Known: true, RemainingPct: 50,
+		ConsumptionRateKnown: true, ConsumptionPctPerHour: 5,
+		ResetAtKnown: true, ResetAt: now.Add(2 * time.Hour),
+	})
+	second := usageCandidateAt(now, "second", CandidateUsage{
+		Known: true, RemainingPct: 50,
+		ConsumptionRateKnown: true, ConsumptionPctPerHour: 5,
+		ResetAtKnown: true, ResetAt: now.Add(2 * time.Hour),
+	})
+	rows := rankedUsage(now, tierModePace, first, second)
+	if got := usageIDs(rows); len(got) != 2 || got[0] != "first" || got[1] != "second" {
+		t.Fatalf("tied pace order = %v, want saved order [first second]", got)
 	}
 }
 
@@ -138,9 +165,10 @@ func TestNormalizedUsageRejectsStaleOrAbsentReset(t *testing.T) {
 		FetchedAt: now, Known: true, RemainingPct: 50,
 	}
 	stale := base
+	stale.Limited = true
 	stale.ResetAtKnown, stale.ResetAt = true, now.Add(-time.Minute)
-	if got := normalizedCandidateUsage(stale, now); got.ResetAtKnown || !got.Known {
-		t.Fatalf("stale reset = %#v, want the reading kept and the reset dropped", got)
+	if got := normalizedCandidateUsage(stale, now); got.ResetAtKnown || got.Known || got.Limited {
+		t.Fatalf("stale reset = %#v, want ended window treated as unknown and not limited", got)
 	}
 	absent := base
 	absent.ResetAtKnown = true

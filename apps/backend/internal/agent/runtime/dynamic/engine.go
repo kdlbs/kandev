@@ -187,12 +187,13 @@ func (e *Engine) selectContext(
 		if err != nil {
 			return RouteDecision{}, err
 		}
-		if !e.candidateSelectable(candidate, sessionID, generation, excludeProfileID, preferredProfileID, now) {
+		if !e.candidateSelectable(candidate, sessionID, generation, excludeProfileID, preferredProfileID, plan.paceCandidates[candidate.ID], now) {
 			continue
 		}
 		decision := RouteDecision{
 			SessionID:          sessionID,
 			LogicalProfileID:   profile.ID,
+			HistoryProfileID:   profile.historyProfileID(),
 			ExecutionProfileID: candidate.ID,
 			Generation:         generation,
 			ProfileVersion:     profile.Version,
@@ -231,6 +232,7 @@ func (e *Engine) selectContext(
 		PolicyStateJSON:  e.orderedPolicyState("", plan.chain),
 		UpdatedAt:        now,
 	}
+	e.logTierSelection(profile, sessionID, generation, reason, "", plan.observe, now)
 	return e.persistNoEligibleDecision(ctx, expectedGeneration, nextState)
 }
 
@@ -263,11 +265,11 @@ func (e *Engine) loadStateLocked(ctx context.Context, sessionID string) (RouteSt
 
 const probeLeaseDuration = 30 * time.Second
 
-func (e *Engine) candidateSelectable(candidate Candidate, sessionID string, generation int64, excludeProfileID, preferredProfileID string, now time.Time) bool {
+func (e *Engine) candidateSelectable(candidate Candidate, sessionID string, generation int64, excludeProfileID, preferredProfileID string, paceTier bool, now time.Time) bool {
 	if !candidate.Enabled || candidate.ID == excludeProfileID {
 		return false
 	}
-	if e.orderedTiers && normalizedCandidateUsage(candidate.Usage, now).Limited {
+	if e.orderedTiers && paceTier && normalizedCandidateUsage(candidate.Usage, now).Limited {
 		return false
 	}
 	if preferredProfileID != "" && candidate.ID != preferredProfileID {
@@ -311,6 +313,7 @@ func (e *Engine) persist(ctx context.Context, decision RouteDecision, state Rout
 	return e.persistence.AppendRouteAttempt(ctx, RouteAttempt{
 		SessionID:          decision.SessionID,
 		LogicalProfileID:   decision.LogicalProfileID,
+		HistoryProfileID:   decision.HistoryProfileID,
 		ExecutionProfileID: decision.ExecutionProfileID,
 		Generation:         decision.Generation,
 		ProfileVersion:     decision.ProfileVersion,
@@ -336,6 +339,7 @@ func (e *Engine) claimAndPersist(ctx context.Context, expectedGeneration int64, 
 		}
 		return e.persistence.AppendRouteAttempt(ctx, RouteAttempt{
 			SessionID: decision.SessionID, LogicalProfileID: decision.LogicalProfileID,
+			HistoryProfileID:   decision.HistoryProfileID,
 			ExecutionProfileID: decision.ExecutionProfileID, Generation: decision.Generation,
 			ProfileVersion: decision.ProfileVersion, Reason: decision.Reason,
 			CreatedAt: state.UpdatedAt,
@@ -650,9 +654,13 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 		successor, found = e.firstSelectableUnclassifiedSuccessor(profile, currentCandidateID, state.SessionID, expectedGeneration)
 	}
 	if !found {
+		if e.orderedTiers {
+			e.logTierSelection(profile, state.SessionID, expectedGeneration+1, "policy_skip", "", plan.observe, e.now())
+		}
 		return e.persistUnclassifiedManual(ctx, state, state.PolicyStateJSON, policyState, failure, "unclassified_candidates_exhausted")
 	}
-	decision, nextState := unclassifiedSuccessorRoute(state, profile, successor, expectedGeneration, failure, e.now())
+	now := e.now()
+	decision, nextState := unclassifiedSuccessorRoute(state, profile, successor, expectedGeneration, failure, now)
 	if e.orderedTiers {
 		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(successor.ID))
 	}
@@ -663,6 +671,9 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	}
 	e.states[state.SessionID] = nextState
 	delete(e.retryClaims, state.SessionID)
+	if e.orderedTiers {
+		e.logTierSelection(profile, state.SessionID, decision.Generation, decision.Reason, successor.ID, plan.observe, now)
+	}
 	return decision, nil
 }
 
@@ -675,7 +686,7 @@ func (e *Engine) firstSelectableOrderedSuccessor(
 		if err != nil {
 			return Candidate{}, false, err
 		}
-		if e.candidateSelectable(candidate, sessionID, generation+1, currentCandidateID, "", e.now()) {
+		if e.candidateSelectable(candidate, sessionID, generation+1, currentCandidateID, "", plan.paceCandidates[candidate.ID], e.now()) {
 			return candidate, true, nil
 		}
 	}
@@ -692,7 +703,7 @@ func (e *Engine) firstSelectableUnclassifiedSuccessor(
 			continue
 		}
 		for _, candidate := range profile.Candidates[index+1:] {
-			if e.candidateSelectable(candidate, sessionID, generation+1, "", "", e.now()) {
+			if e.candidateSelectable(candidate, sessionID, generation+1, "", "", false, e.now()) {
 				return candidate, true
 			}
 		}
@@ -712,6 +723,7 @@ func unclassifiedSuccessorRoute(
 	generation := expectedGeneration + 1
 	decision := RouteDecision{
 		SessionID: state.SessionID, LogicalProfileID: profile.ID,
+		HistoryProfileID:   profile.historyProfileID(),
 		ExecutionProfileID: successor.ID, Generation: generation,
 		ProfileVersion: profile.Version, Reason: "policy_skip",
 		Status: routeStatusStarting, ErrorCode: failure.Code,

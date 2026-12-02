@@ -403,6 +403,7 @@ func recordRouteDecisionTx(
 	}
 	return r.appendRouteAttemptTx(ctx, tx, dynamicruntime.RouteAttempt{
 		SessionID: decision.SessionID, LogicalProfileID: decision.LogicalProfileID,
+		HistoryProfileID:   decision.HistoryProfileID,
 		ExecutionProfileID: decision.ExecutionProfileID, Generation: decision.Generation,
 		ProfileVersion: decision.ProfileVersion, Reason: decision.Reason,
 		CreatedAt: decisionReasonTime(decision, state),

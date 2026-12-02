@@ -40,15 +40,25 @@ func finiteUsageValue(value float64) bool {
 // steadily refreshed reading known while an abandoned one becomes unknown.
 const maxTierUsageAge = 10 * time.Minute
 
+func usageReadingExpired(value CandidateUsage, now time.Time) bool {
+	if value.Bucket.Provider == "" || value.Bucket.AccountRef == "" || value.Bucket.Window == "" {
+		return true
+	}
+	if value.FetchedAt.IsZero() || value.FetchedAt.After(now) || now.Sub(value.FetchedAt) > maxTierUsageAge {
+		return true
+	}
+	// Once a proved reset deadline has passed, the allowance window has ended;
+	// treat the reading as unknown (including clearing Limited) so an exhausted
+	// candidate is not held out until the next refresh or age-out.
+	return value.ResetAtKnown && !value.ResetAt.IsZero() && !value.ResetAt.After(now)
+}
+
 func normalizedCandidateUsage(value CandidateUsage, now time.Time) CandidateUsage {
-	if value.Bucket.Provider == "" || value.Bucket.AccountRef == "" || value.Bucket.Window == "" || value.FetchedAt.IsZero() || value.FetchedAt.After(now) || now.Sub(value.FetchedAt) > maxTierUsageAge {
+	if usageReadingExpired(value, now) {
 		return CandidateUsage{}
 	}
 	value.Known = value.Known && finiteUsageValue(value.RemainingPct) && value.RemainingPct <= 100
 	value.ConsumptionRateKnown = value.Known && value.ConsumptionRateKnown && finiteUsageValue(value.ConsumptionPctPerHour)
-	// A stale or absent reset is not a fact about the time left. Dropping it
-	// keeps the remaining reading; it only stops the candidate from claiming a
-	// runway that already ended.
 	value.ResetAtKnown = value.Known && value.ResetAtKnown && !value.ResetAt.IsZero() && value.ResetAt.After(now)
 	return value
 }
@@ -111,14 +121,22 @@ func usageGroupOf(entry tierRankEntry) int {
 	return usageGroupAvailable
 }
 
-// usageScore ranks candidates inside the available group. Pace divides the
-// remaining allowance by the measured burn until the proved reset, so a
-// candidate with more runway left outranks one that must reset soon. Without a
-// rate or a proved reset the score is the absolute remaining percentage.
+// hasComparablePace reports whether entry has a positive measured burn rate
+// and a proved future reset so its runway ratio is well-defined.
+func hasComparablePace(entry tierRankEntry, now time.Time) bool {
+	return entry.UsageKnown && entry.RemainingPct != nil &&
+		entry.ConsumptionRateKnown && entry.ConsumptionPctPerHour != nil &&
+		*entry.ConsumptionPctPerHour > 0 &&
+		entry.resetAtKnown && entry.resetAt.After(now)
+}
+
+// usageScore computes the pace runway ratio (remaining / expected burn until
+// reset) when a comparable rate and proved reset exist, or falls back to
+// remaining percentage otherwise. Callers must not compare ratios against raw
+// percentages across different candidates.
 func usageScore(entry tierRankEntry, now time.Time) float64 {
 	remaining := *entry.RemainingPct
-	if !entry.ConsumptionRateKnown || entry.ConsumptionPctPerHour == nil ||
-		*entry.ConsumptionPctPerHour <= 0 || !entry.resetAtKnown {
+	if !hasComparablePace(entry, now) {
 		return remaining
 	}
 	burn := *entry.ConsumptionPctPerHour * entry.resetAt.Sub(now).Hours()
@@ -128,40 +146,50 @@ func usageScore(entry tierRankEntry, now time.Time) float64 {
 	return remaining / burn
 }
 
-func usageRowLess(left, right tierRankEntry, now time.Time) bool {
+// tierHasComparablePace reports whether every available candidate in rows has a
+// comparable pace ratio so ratios are never compared against raw percentages.
+func tierHasComparablePace(rows []rankedTierRow, now time.Time) bool {
+	available := 0
+	for _, row := range rows {
+		if usageGroupOf(row.entry) != usageGroupAvailable {
+			continue
+		}
+		available++
+		if !hasComparablePace(row.entry, now) {
+			return false
+		}
+	}
+	return available > 0
+}
+
+func usageRowLess(left, right tierRankEntry, usePace bool, now time.Time) bool {
 	leftGroup, rightGroup := usageGroupOf(left), usageGroupOf(right)
 	if leftGroup != rightGroup {
 		return leftGroup < rightGroup
 	}
-	if leftGroup == usageGroupUnknown {
-		return unknownUsageLess(left, right)
-	}
-	leftScore, rightScore := usageScore(left, now), usageScore(right, now)
-	if leftScore != rightScore {
-		return leftScore > rightScore
-	}
-	return *left.RemainingPct > *right.RemainingPct
-}
-
-// A rate without a remaining reading is a lower bound on consumption, so the
-// slower burner is the safer unknown candidate. Stored order breaks ties.
-func unknownUsageLess(left, right tierRankEntry) bool {
-	if left.ConsumptionRateKnown != right.ConsumptionRateKnown {
-		return left.ConsumptionRateKnown
-	}
-	if !left.ConsumptionRateKnown {
+	if leftGroup != usageGroupAvailable {
 		return false
 	}
-	return left.ConsumptionPctPerHour != nil && right.ConsumptionPctPerHour != nil &&
-		*left.ConsumptionPctPerHour < *right.ConsumptionPctPerHour
+	if usePace {
+		leftScore, rightScore := usageScore(left, now), usageScore(right, now)
+		if leftScore != rightScore {
+			return leftScore > rightScore
+		}
+		return false
+	}
+	if *left.RemainingPct != *right.RemainingPct {
+		return *left.RemainingPct > *right.RemainingPct
+	}
+	return false
 }
 
 func rankUsageRows(rows []rankedTierRow, mode string, now time.Time) []rankedTierRow {
 	if mode != tierModePace {
 		return rows
 	}
+	usePace := tierHasComparablePace(rows, now)
 	sort.SliceStable(rows, func(i, j int) bool {
-		return usageRowLess(rows[i].entry, rows[j].entry, now)
+		return usageRowLess(rows[i].entry, rows[j].entry, usePace, now)
 	})
 	return rows
 }

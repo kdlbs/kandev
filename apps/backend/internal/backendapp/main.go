@@ -1518,6 +1518,16 @@ func startGatewayAndServe(
 		})
 	}
 
+	var usageAdapter *usageProviderAdapter
+	var tierUsage *tierUsageSnapshot
+	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
+	// start reading DynamicProfileResolver concurrently.
+	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		tierUsage = newTierUsageSnapshot(usageAdapter)
+		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
+	}
+
 	// ============================================
 	// SESSION RECOVERY (Watcher + Lifecycle Manager)
 	// ============================================
@@ -1618,20 +1628,31 @@ func startGatewayAndServe(
 	// Wire subscription usage provider into the office agents service so the
 	// /agents/:id/utilization endpoint can fetch live utilization data.
 	// Skipped when the Office feature flag is off (services.OfficeSvcs is nil).
-	var usageAdapter *usageProviderAdapter
 	if services.OfficeSvcs != nil && services.OfficeSvcs.Agents != nil {
-		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
-		services.OfficeSvcs.Agents.SetUsageProvider(usageAdapter)
-	}
-	// Pace-ranked dynamic tiers read the same subscription usage cache. The
-	// refresher polls only profiles a pace tier asked for.
-	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
 		if usageAdapter == nil {
 			usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
 		}
-		tierUsage := newTierUsageSnapshot(usageAdapter)
-		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
-		go tierUsage.Run(ctx, log.Zap())
+		services.OfficeSvcs.Agents.SetUsageProvider(usageAdapter)
+	}
+	// Start the pace-tier refresher after startup readiness and register its
+	// stop hook for shutdown and DB restore quiesce.
+	if tierUsage != nil {
+		tierUsageCtx, tierUsageCancel := context.WithCancel(ctx)
+		var tierUsageWG sync.WaitGroup
+		startup.AfterReady(ctx, func() {
+			tierUsageWG.Add(1)
+			go func() {
+				defer tierUsageWG.Done()
+				tierUsage.Run(tierUsageCtx, log.Zap())
+			}()
+		})
+		stopTierUsage := func() error {
+			tierUsageCancel()
+			tierUsageWG.Wait()
+			return nil
+		}
+		addCleanup(stopTierUsage)
+		restoreCleanups = append(restoreCleanups, stopTierUsage)
 	}
 
 	startTaskBackgroundWorkers(ctx, services.Task, cfg.Tasks.StallDetectionThreshold)

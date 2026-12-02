@@ -38,4 +38,10 @@ Review-run ownership, cross-backend unique choice and keep-model behavior.
 
 ## Verification
 
-`go test -p 2 ./internal/agent/runtime/dynamic ./internal/task/repository/sqlite ./internal/utility/...`
+```text
+cd apps/backend && go test -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/task/repository/sqlite ./internal/utility/... ./internal/backendapp -run 'Tier|Usage|Pace|Dynamic|Route|Ordinal|Native|Office.*Dynamic'
+```
+
+## Results
+
+- Passed with `-race` and `-tags fts5` across `agent/runtime/dynamic`, `task/repository/sqlite`, `utility/...`, and `backendapp`.

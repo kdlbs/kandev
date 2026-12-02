@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
 // tierSelectionLogMessage is one decision's per-candidate usage facts. It is
@@ -39,7 +40,7 @@ func (e *Engine) logTierSelection(
 	observe func() []tierRankEntry,
 	now time.Time,
 ) {
-	if e == nil || e.logger == nil || observe == nil {
+	if e == nil || e.logger == nil || observe == nil || !e.logger.Core().Enabled(zapcore.InfoLevel) {
 		return
 	}
 	entries := observe()

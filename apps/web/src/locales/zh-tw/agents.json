@@ -681,7 +681,7 @@
   "tierStoredUnsupported": "已儲存的不支援值：{{value}}",
   "dynamicTierCandidatesDescription": "候選組按儲存的順序推進，組內按設定的選擇模式選擇候選。候選切換仍遵循設定的錯誤操作。",
   "tierModeRoundRobin": "輪流選擇",
-  "tierModePace": "至重設的節奏",
+  "tierModePace": "重設前的節奏",
   "tierUsageUnknownHint": "僅依已觀測的供應商使用量排序。在觀測到使用量快照之前，容量未知。",
   "tierRoundRobinDescription": "任務和工作階段、工具以及無任務的 Office 選擇從該組最後一次已提交選擇的下一項開始輪換。審查呼叫不會推進此歷史。"
 }

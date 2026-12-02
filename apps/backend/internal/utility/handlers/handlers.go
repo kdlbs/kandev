@@ -263,7 +263,7 @@ func (h *Handlers) preparePromptRequest(c *gin.Context, ctx context.Context, req
 	}
 	if prepared.AgentCLI == "" {
 		if prepared.CallID != "" {
-			_ = h.controller.FailCall(ctx, prepared.CallID, lifecycle.ErrInferenceAgentIDRequired.Error(), 0)
+			h.settleFailedCall(ctx, prepared.CallID, lifecycle.ErrInferenceAgentIDRequired, 0)
 		}
 		h.logger.Warn("execute prompt: missing agent_id")
 		c.JSON(http.StatusBadRequest, dto.ExecutePromptResponse{Error: lifecycle.ErrInferenceAgentIDRequired.Error()})

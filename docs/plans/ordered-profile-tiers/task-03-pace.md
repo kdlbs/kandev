@@ -37,4 +37,10 @@ grouping across profiles, and configured provider limits.
 
 ## Verification
 
-`go test -p 2 ./internal/agent/runtime/dynamic ./internal/backendapp -run 'Tier|Usage|Pace'`
+```text
+cd apps/backend && go test -p 2 -tags fts5 ./internal/agent/runtime/dynamic ./internal/agent/usage ./internal/backendapp -run 'Tier|Usage|Pace'
+```
+
+## Results
+
+- Passed with `-race` and `-tags fts5` across `agent/runtime/dynamic`, `agent/usage`, and `backendapp`.
