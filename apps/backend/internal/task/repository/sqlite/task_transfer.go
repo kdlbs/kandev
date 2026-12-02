@@ -770,6 +770,9 @@ func (r *Repository) updateTaskTransferPlacement(
 	if rows, _ := result.RowsAffected(); rows != 1 {
 		return 0, repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferSourceChanged, "source predicate changed")
 	}
+	if err := r.recordTaskLifecycleReceiptForCurrentTask(ctx, tx, command.TaskID, "active", "move", transferredAt); err != nil {
+		return 0, err
+	}
 	attribution := steptelemetry.Attribution{
 		Trigger: steptelemetry.TriggerTaskTransfer, ActorID: command.Actor.ID, SessionID: command.Actor.SessionID,
 	}
