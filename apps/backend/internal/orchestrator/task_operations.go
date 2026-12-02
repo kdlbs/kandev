@@ -785,6 +785,7 @@ type startCreatedSessionOptions struct {
 	lifecycleLockHeld              bool
 	onQuickChatStartAttemptClaimed func(string)
 	refuseIfAgentRunning           bool
+	requiredSessionState           *models.TaskSessionState
 	initialCreatePrompt            bool
 	beforeInitialPromptDispatch    func() error
 	beforeProviderAdmission        func(executionID string) error
@@ -840,6 +841,11 @@ func (s *Service) startCreatedSession(
 		manualTaskID = taskID
 	}
 	ctx = models.WithExplicitManualCreation(ctx, manualTaskID)
+	if options.requiredSessionState == nil {
+		if required, ok := workflowRequiredSessionStateFromContext(ctx); ok {
+			options.requiredSessionState = &required
+		}
+	}
 
 	if !options.lifecycleLockHeld {
 		releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
@@ -867,6 +873,12 @@ func (s *Service) startCreatedSession(
 	}
 	if session.TaskID != taskID {
 		return nil, fmt.Errorf("session does not belong to task")
+	}
+	if options.requiredSessionState != nil && session.State != *options.requiredSessionState {
+		return nil, fmt.Errorf(
+			"%w: session %s changed from required %s to %s before start admission",
+			executor.ErrSessionStateChangedBeforeStart, sessionID, *options.requiredSessionState, session.State,
+		)
 	}
 	// Accept CREATED (normal) or WAITING_FOR_INPUT (after on_turn_start step transition).
 	// When the user sends the first message to a prepared session, on_turn_start may fire
@@ -1147,6 +1159,7 @@ func (s *Service) startCreatedSession(
 	launchOptions := executor.LaunchOptions{
 		AgentProfileID:        effectiveProfileID,
 		ExecutorID:            executorID,
+		RequiredSessionState:  options.requiredSessionState,
 		Prompt:                effectivePrompt,
 		StartAgent:            true,
 		RefuseIfAgentRunning:  options.refuseIfAgentRunning,
@@ -1178,7 +1191,9 @@ func (s *Service) startCreatedSession(
 		if errors.Is(err, ErrSessionRecoveryRequired) {
 			return nil, err
 		}
-		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
+		if errors.Is(err, executor.ErrExecutionAlreadyRunning) ||
+			errors.Is(err, executor.ErrSessionStateChangedBeforeStart) ||
+			isCreatedAutoStartContinuationSuperseded(ctx, err) {
 			if initialTurnCreated {
 				s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
 			}
@@ -1222,6 +1237,14 @@ func (s *Service) configureInitialPromptDispatch(
 ) error {
 	if prompt == "" && len(attachments) == 0 {
 		return nil
+	}
+	if admit := autoStartStepPromptAdmissionFromContext(ctx); admit != nil {
+		if err := admit(); err != nil {
+			if turnCreated {
+				s.completeTurnIfCurrent(ctx, sessionID(session), turnID)
+			}
+			return err
+		}
 	}
 	if options.beforeInitialPromptDispatch != nil {
 		if err := options.beforeInitialPromptDispatch(); err != nil {
@@ -1273,6 +1296,33 @@ func (s *Service) configureInitialPromptDispatch(
 	if options.beforeProviderAdmission != nil {
 		launchOptions.BeforeInitialPromptDispatch = func(_ context.Context, executionID, _ string, _ []v1.MessageAttachment) error {
 			return options.beforeProviderAdmission(executionID)
+		}
+	}
+	if attempt := workflowStartPromptAttemptFromContext(ctx); attempt != nil && attempt.cancellationFence != nil {
+		previous := launchOptions.BeforeInitialPromptDispatch
+		launchOptions.BeforeInitialPromptDispatch = func(
+			admissionCtx context.Context, executionID, prompt string, attachments []v1.MessageAttachment,
+		) error {
+			if err := s.validatePromptCancellationFence(sessionID(session), attempt.cancellationFence); err != nil {
+				return markPromptAdmissionRejected(fmt.Errorf("%w: %w", ErrCeilingLaunchSuperseded, err))
+			}
+			if previous != nil {
+				return previous(admissionCtx, executionID, prompt, attachments)
+			}
+			return nil
+		}
+	}
+	if admit := autoStartStepPromptAdmissionFromContext(ctx); admit != nil {
+		previous := launchOptions.BeforeInitialPromptDispatch
+		launchOptions.BeforeInitialPromptDispatch = func(admissionCtx context.Context, executionID, prompt string, attachments []v1.MessageAttachment) error {
+			if err := admit(); err != nil {
+				restoreAutoStartStepPromptHandoff(ctx)
+				return markPromptAdmissionRejected(err)
+			}
+			if previous != nil {
+				return previous(admissionCtx, executionID, prompt, attachments)
+			}
+			return nil
 		}
 	}
 	return nil
@@ -9239,7 +9289,9 @@ func (s *Service) acknowledgePromptClaim(
 	}
 	if err := afterClaim(); err != nil {
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
-		if errors.Is(err, errLifecyclePromptReservationSuperseded) {
+		if errors.Is(err, errLifecyclePromptReservationSuperseded) ||
+			errors.Is(err, errWorkflowStartPromptEntrySuperseded) ||
+			errors.Is(err, errWorkflowStartPromptEntryUnavailable) {
 			return err
 		}
 		return fmt.Errorf("%w: %v", errLifecyclePromptMessagePersistence, err)
@@ -9477,6 +9529,10 @@ func (s *Service) handlePromptDispatchFailure(
 		} else {
 			promptErr = freshErr
 		}
+	}
+	if isCreatedAutoStartContinuationSuperseded(ctx, promptErr) {
+		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
+		return nil, markPromptAdmissionRejected(promptErr)
 	}
 	if lifecyclePrompt {
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)

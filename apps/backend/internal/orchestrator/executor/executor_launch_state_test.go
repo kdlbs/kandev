@@ -34,6 +34,7 @@ func TestPersistLaunchStateKeepsRunningSessionAndPrepareResult(t *testing.T) {
 		launchSession,
 		&LaunchAgentResponse{PrepareResult: prepareResult},
 		true,
+		launchSession.State,
 		time.Now(),
 	)
 	require.NoError(t, err)
@@ -71,6 +72,7 @@ func TestPersistLaunchStatePreservesPreclaimedStartAttempt(t *testing.T) {
 		launchSession,
 		&LaunchAgentResponse{AgentExecutionID: "execution-1"},
 		true,
+		launchSession.State,
 		time.Now(),
 	)
 	require.NoError(t, err)
