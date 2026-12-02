@@ -116,7 +116,8 @@ async function verifySourceFields(page: Page, mobile: boolean) {
     await workload.tap();
     await page.getByRole("option", { name: "Sandbox", exact: true }).tap();
   } else {
-    await workload.focus();
+    await page.getByRole("combobox", { name: "Platform" }).focus();
+    await page.keyboard.press("Shift+Tab");
     await expect(workload).toBeFocused();
     await page.keyboard.press("Enter");
     await page.keyboard.press("End");
@@ -141,6 +142,18 @@ async function verifySourceFields(page: Page, mobile: boolean) {
   );
   await warmPool.fill("team-workers");
   await expect(warmPool).toHaveAttribute("aria-invalid", "false");
+  const accessModes = page.getByRole("group", { name: "Access modes" });
+  const writable = accessModes.getByRole("checkbox", { name: "ReadWriteOnce", exact: true });
+  const readOnly = accessModes.getByRole("checkbox", { name: "ReadOnlyMany", exact: true });
+  await readOnly.check();
+  await writable.uncheck();
+  await expect(accessModes).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByTestId("kubernetes-workspace-card").getByRole("alert")).toHaveText(
+    "Select at least one writable access mode for a Sandbox workspace.",
+  );
+  await writable.check();
+  await readOnly.uncheck();
+  await expect(accessModes).toHaveAttribute("aria-invalid", "false");
   if (mobile) {
     const source = page.getByRole("combobox", { name: "Source", exact: true });
     const workloadBox = await workload.boundingBox();

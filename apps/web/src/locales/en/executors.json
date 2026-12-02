@@ -225,6 +225,7 @@
   "kubernetesSandbox": "Sandbox",
   "kubernetesSandboxInline": "Inline YAML",
   "kubernetesSandboxManagedWorkspaceRequired": "A warm pool requires a Kandev-managed workspace claim.",
+  "kubernetesSandboxWritableWorkspaceRequired": "Select at least one writable access mode for a Sandbox workspace.",
   "kubernetesSandboxManifest": "Sandbox manifest",
   "kubernetesSandboxManifestHelp": "Provide one Sandbox or SandboxTemplate YAML document, up to 256 KiB.",
   "kubernetesSandboxManifestInvalid": "Use one valid v1beta1 Sandbox or SandboxTemplate document.",

@@ -59,6 +59,7 @@ export type KubernetesProfileValidationError =
   | "sandbox_manifest_invalid"
   | "sandbox_persistent_workspace_required"
   | "sandbox_managed_workspace_required"
+  | "sandbox_writable_workspace_required"
   | "workspace_size_required"
   | "access_mode_required"
   | "access_mode_invalid"
@@ -241,17 +242,27 @@ export function getKubernetesProfileValidationError(
   if (form.workspaceMode === "managed_pvc" && !form.workspaceSize.trim()) {
     return "workspace_size_required";
   }
-  if (form.workspaceMode === "managed_pvc" && form.accessModes.length === 0) {
-    return "access_mode_required";
-  }
-  if (
-    form.workspaceMode === "managed_pvc" &&
-    form.accessModes.some((mode) => !ACCESS_MODES.has(mode as KubernetesAccessMode))
-  ) {
-    return "access_mode_invalid";
-  }
+  const accessModeError = getKubernetesAccessModeError(form);
+  if (accessModeError) return accessModeError;
   if (form.workspaceMode === "existing_claim" && !form.claimName.trim()) {
     return "claim_name_required";
+  }
+  return null;
+}
+
+export function getKubernetesAccessModeError(
+  form: KubernetesProfileConfigForm,
+): KubernetesProfileValidationError | null {
+  if (form.workspaceMode !== "managed_pvc") return null;
+  if (form.accessModes.length === 0) return "access_mode_required";
+  if (form.accessModes.some((mode) => !ACCESS_MODES.has(mode as KubernetesAccessMode))) {
+    return "access_mode_invalid";
+  }
+  if (
+    form.workloadType === "sandbox" &&
+    form.accessModes.every((mode) => mode === "ReadOnlyMany")
+  ) {
+    return "sandbox_writable_workspace_required";
   }
   return null;
 }
@@ -358,7 +369,8 @@ export function getSandboxWorkspaceError(
 
 function parseSandboxConfig(values: Record<string, string>) {
   return {
-    workloadType: values.workload_type === "sandbox" ? ("sandbox" as const) : ("pod" as const),
+    workloadType:
+      values.workload_type?.trim() === "sandbox" ? ("sandbox" as const) : ("pod" as const),
     sandboxSource: parseSandboxSource(values),
     sandboxManifestYaml: values[SANDBOX_SOURCE_KEYS.inline] ?? "",
     sandboxTemplateName: values[SANDBOX_SOURCE_KEYS.template]?.trim() ?? "",

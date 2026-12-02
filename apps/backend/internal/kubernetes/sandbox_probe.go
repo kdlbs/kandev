@@ -22,10 +22,10 @@ import (
 
 func (h *Handler) runSandboxControllerProbe(
 	ctx context.Context, client *agentkubernetes.Client, dynamicClient dynamic.Interface,
-	config agentkubernetes.ExecutorConfig, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource,
+	config agentkubernetes.ExecutorConfig, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource, result *TestResult,
 ) (probeErr error) {
 	name := "kandev-sandbox-probe-" + uuid.NewString()
-	desired, expectedPod, err := buildSandboxControllerProbe(config.Namespace, name, profile, source)
+	desired, expectedPod, err := buildSandboxControllerProbe(config.Namespace, name, profile, source, result)
 	if err != nil {
 		return err
 	}

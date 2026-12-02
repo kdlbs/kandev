@@ -325,7 +325,7 @@ describe("Kubernetes Sandbox profile sources", () => {
     ["template", "sandbox_template_name", "agent-template"],
     ["warm_pool", "sandbox_warm_pool_name", "agent-pool"],
   ] as const)("round-trips only the %s source", (source, key, value) => {
-    const baseline = parseKubernetesProfileConfig({ workload_type: "sandbox", [key]: value });
+    const baseline = parseKubernetesProfileConfig({ workload_type: " sandbox ", [key]: value });
     expect(baseline.sandboxSource).toBe(source);
     expect(getKubernetesProfileValidationError(baseline)).toBeNull();
     const result = replaceKubernetesProfileConfig(
@@ -348,6 +348,15 @@ describe("Kubernetes Sandbox profile sources", () => {
     expect(
       getKubernetesProfileValidationError({ ...sandbox, workspaceMode: "existing_claim" }),
     ).toBe("sandbox_managed_workspace_required");
+    expect(getKubernetesProfileValidationError({ ...sandbox, accessModes: ["ReadOnlyMany"] })).toBe(
+      "sandbox_writable_workspace_required",
+    );
+    expect(
+      getKubernetesProfileValidationError({
+        ...sandbox,
+        accessModes: ["ReadOnlyMany", "ReadWriteMany"],
+      }),
+    ).toBeNull();
     expect(
       getKubernetesProfileValidationError({ ...sandbox, sandboxWarmPoolName: "other/pool" }),
     ).toBe("sandbox_name_invalid");

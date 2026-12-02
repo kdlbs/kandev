@@ -116,6 +116,39 @@ func TestSandboxConnectionStreamsOnlyToVerifiedProbePod(t *testing.T) {
 	}
 }
 
+func TestSandboxProbeRejectsAnAliasForTheExistingWorkspaceClaim(t *testing.T) {
+	profile := agentkubernetes.ProfileConfig{
+		WorkloadType:  agentkubernetes.WorkloadTypeSandbox,
+		Platform:      "linux/amd64",
+		MainContainer: "kandev-agent",
+		Workspace: agentkubernetes.WorkspaceConfig{
+			Mode: agentkubernetes.WorkspaceModeExistingClaim, ClaimName: "workspace",
+		},
+	}
+	source := &agentkubernetes.ResolvedSandboxSource{
+		PodTemplate: &corev1.PodTemplate{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+			Containers:  []corev1.Container{{Name: "kandev-agent", Image: "example.test/worker"}},
+			HostNetwork: true,
+		}}},
+	}
+	result := &TestResult{}
+	_, pod, err := buildSandboxControllerProbe("tasks", "probe", profile, source, result)
+	require.NoError(t, err)
+	require.Contains(t, result.Warnings, agentkubernetes.Warning{
+		Path: "config.pod_template_yaml.template.spec.hostNetwork", Message: "host networking is enabled",
+	})
+	for _, volume := range pod.Spec.Volumes {
+		require.Nil(t, volume.PersistentVolumeClaim, "the probe must not mount the workspace claim")
+	}
+	source.PodTemplate.Template.Spec.Volumes = []corev1.Volume{{
+		Name: "workspace-alias", VolumeSource: corev1.VolumeSource{
+			PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "workspace"},
+		},
+	}}
+	_, _, err = buildSandboxControllerProbe("tasks", "probe", profile, source, result)
+	require.ErrorContains(t, err, "workspace claim must only be referenced by the owned workspace volume")
+}
+
 func verifySandboxDiagnosticTransport(t *testing.T, transport, expectedError string, foreign, replaced bool) {
 	t.Helper()
 	client := kubernetesfake.NewSimpleClientset()

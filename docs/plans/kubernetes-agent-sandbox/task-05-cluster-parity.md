@@ -26,7 +26,7 @@ Extend the existing Kind fixture with a pinned v1.0.12 installation and a separa
 
 ## Acceptance
 
-Run both control and Sandbox profiles. Record workspace and ownership evidence for direct, template and pool sources. Verify terminal, Git and VS Code access after resume and cleanup on archive and deletion.
+Run both control and Sandbox profiles. Record workspace and ownership evidence for direct, template and pool sources. Verify terminal, Git and VS Code status after resume for all three sources. Open the VS Code workbench after resuming an inline Sandbox. Verify cleanup on archive and deletion.
 
 ## Boundaries
 

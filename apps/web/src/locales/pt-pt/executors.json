@@ -259,6 +259,7 @@
   "kubernetesSandbox": "Ambiente isolado",
   "kubernetesSandboxInline": "YAML em linha",
   "kubernetesSandboxManagedWorkspaceRequired": "Um conjunto pré-aquecido requer uma declaração de armazenamento gerida pelo Kandev.",
+  "kubernetesSandboxWritableWorkspaceRequired": "Selecione pelo menos um modo de acesso com permissão de escrita para o espaço de trabalho do Sandbox.",
   "kubernetesSandboxManifest": "Manifesto do ambiente isolado",
   "kubernetesSandboxManifestHelp": "Indique um documento YAML Sandbox ou SandboxTemplate de até 256 KiB.",
   "kubernetesSandboxManifestInvalid": "Use um documento Sandbox ou SandboxTemplate v1beta1 válido.",

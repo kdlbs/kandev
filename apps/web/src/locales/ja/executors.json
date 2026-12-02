@@ -343,6 +343,7 @@
   "kubernetesSandbox": "サンドボックス",
   "kubernetesSandboxInline": "インライン YAML",
   "kubernetesSandboxManagedWorkspaceRequired": "ウォームプールには Kandev 管理のワークスペース要求が必要です。",
+  "kubernetesSandboxWritableWorkspaceRequired": "Sandbox ワークスペースには、書き込み可能なアクセスモードを少なくとも 1 つ選択してください。",
   "kubernetesSandboxManifest": "サンドボックスのマニフェスト",
   "kubernetesSandboxManifestHelp": "256 KiB 以下の Sandbox または SandboxTemplate の YAML ドキュメントを 1 つ指定してください。",
   "kubernetesSandboxManifestInvalid": "有効な v1beta1 Sandbox または SandboxTemplate ドキュメントを 1 つ使用してください。",

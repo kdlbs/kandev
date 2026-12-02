@@ -35,6 +35,7 @@ export const PROFILE_ERROR_KEYS: Record<KubernetesProfileValidationError, string
   sandbox_manifest_invalid: "executors:kubernetesSandboxManifestInvalid",
   sandbox_persistent_workspace_required: "executors:kubernetesSandboxWorkspaceRequired",
   sandbox_managed_workspace_required: "executors:kubernetesSandboxManagedWorkspaceRequired",
+  sandbox_writable_workspace_required: "executors:kubernetesSandboxWritableWorkspaceRequired",
   sandbox_name_required: "executors:kubernetesSandboxNameRequired",
   workspace_size_required: "executors:kubernetesWorkspaceSizeRequired",
   access_mode_required: "executors:kubernetesAccessModeRequired",

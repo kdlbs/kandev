@@ -290,7 +290,7 @@ async function checkResumedEditor(page: Page, session: SessionPage) {
   });
 }
 
-test.afterEach(async ({ cluster }, testInfo) => {
+test.afterEach(async ({ apiClient, cluster, seedData }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
     try {
       const policies = cluster.kubectl(
@@ -325,6 +325,9 @@ test.afterEach(async ({ cluster }, testInfo) => {
       "--timeout=90s",
     ]);
   }
+  await apiClient.updateExecutor(seedData.executorId, {
+    config: kubernetesExecutorConfig(cluster),
+  });
 });
 
 test("Sandbox profiles restore the workspace after suspension and release owned resources", async ({

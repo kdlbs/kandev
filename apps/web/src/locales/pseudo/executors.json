@@ -225,6 +225,7 @@
   "kubernetesSandbox": "Śàńďƀōx",
   "kubernetesSandboxInline": "Ĩńĺĩńē ŶÀḾĹ",
   "kubernetesSandboxManagedWorkspaceRequired": "À ŵàŕḿ ƥōōĺ ŕēqũĩŕēś à Ķàńďēv-ḿàńàĝēď ŵōŕķśƥàćē ćĺàĩḿ.",
+  "kubernetesSandboxWritableWorkspaceRequired": "Śēĺēćţ àţ ĺēàśţ ōńē ŵŕĩţàƀĺē àććēśś ḿōďē ƒōŕ à Śàńďƀōx ŵōŕķśƥàćē.",
   "kubernetesSandboxManifest": "Śàńďƀōx ḿàńĩƒēśţ",
   "kubernetesSandboxManifestHelp": "Ƥŕōvĩďē ōńē Śàńďƀōx ōŕ ŚàńďƀōxŢēḿƥĺàţē ŶÀḾĹ ďōćũḿēńţ, ũƥ ţō 256 ĶĩƁ.",
   "kubernetesSandboxManifestInvalid": "Ũśē ōńē vàĺĩď v1ƀēţà1 Śàńďƀōx ōŕ ŚàńďƀōxŢēḿƥĺàţē ďōćũḿēńţ.",

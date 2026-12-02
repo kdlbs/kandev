@@ -56,7 +56,7 @@ func testSandboxProbeRecovery(t *testing.T, foreign bool) {
 	ctx := context.Background()
 	source, err := agentkubernetes.ResolveSandboxSource(ctx, endpoint, config.Namespace, profile)
 	require.NoError(t, err)
-	require.ErrorContains(t, handler.runSandboxControllerProbe(ctx, client, endpoint, config, profile, source), "could not reconcile Sandbox probe")
+	require.ErrorContains(t, handler.runSandboxControllerProbe(ctx, client, endpoint, config, profile, source, &TestResult{}), "could not reconcile Sandbox probe")
 	entries, err := os.ReadDir(journalDir)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)

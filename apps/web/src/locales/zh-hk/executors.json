@@ -259,6 +259,7 @@
   "kubernetesSandbox": "沙箱",
   "kubernetesSandboxInline": "內聯 YAML",
   "kubernetesSandboxManagedWorkspaceRequired": "預熱池需要由 Kandev 管理的工作區存儲聲明。",
+  "kubernetesSandboxWritableWorkspaceRequired": "請為 Sandbox 工作區選擇至少一種可寫的存取模式。",
   "kubernetesSandboxManifest": "沙箱清單",
   "kubernetesSandboxManifestHelp": "提供一個不超過 256 KiB 的 Sandbox 或 SandboxTemplate YAML 文檔。",
   "kubernetesSandboxManifestInvalid": "使用一個有效的 v1beta1 Sandbox 或 SandboxTemplate 文檔。",

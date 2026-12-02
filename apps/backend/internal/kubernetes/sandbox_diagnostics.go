@@ -74,7 +74,7 @@ func (h *Handler) runSandboxAdmission(
 			return
 		}
 	}
-	if err := h.runSandboxControllerProbe(ctx, client, dynamicClient, config, profile, source); err != nil {
+	if err := h.runSandboxControllerProbe(ctx, client, dynamicClient, config, profile, source, result); err != nil {
 		result.addFailedStep(sandboxControllerStep, started, "Sandbox reconciliation or worker verification failed", err)
 		return
 	}
@@ -156,7 +156,7 @@ func sandboxProbeIdentity(name string) agentkubernetes.ResourceIdentity {
 	}
 }
 
-func buildSandboxControllerProbe(namespace, name string, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource) (*unstructured.Unstructured, *corev1.Pod, error) {
+func buildSandboxControllerProbe(namespace, name string, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource, result *TestResult) (*unstructured.Unstructured, *corev1.Pod, error) {
 	labels, err := agentkubernetes.OwnershipLabels(sandboxProbeIdentity(name))
 	if err != nil {
 		return nil, nil, err
@@ -178,10 +178,11 @@ func buildSandboxControllerProbe(namespace, name string, profile agentkubernetes
 		root.Object["spec"] = map[string]any{"warmPoolRef": map[string]any{"name": source.Name}}
 		return root, nil, setSandboxProbeClaims(root, claims)
 	}
-	pod, err := composeSandboxProbePod(namespace, name, profile, source, claims)
+	pod, warnings, err := composeSandboxProbePod(namespace, name, profile, source, claims)
 	if err != nil {
 		return nil, nil, err
 	}
+	result.Warnings = append(result.Warnings, warnings...)
 	root.SetAPIVersion(agentkubernetes.SandboxAPIVersion)
 	root.SetKind(agentkubernetes.SandboxKind)
 	spec, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&pod.Spec)
@@ -238,18 +239,24 @@ func setSandboxProbeClaims(root *unstructured.Unstructured, claims []agentkubern
 	return unstructured.SetNestedSlice(root.Object, items, "spec", "volumeClaimTemplates")
 }
 
-func composeSandboxProbePod(namespace, name string, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource, claims []agentkubernetes.SandboxVolumeClaimTemplate) (*corev1.Pod, error) {
-	if profile.Workspace.Mode == agentkubernetes.WorkspaceModeExistingClaim {
-		profile.Workspace = agentkubernetes.WorkspaceConfig{Mode: agentkubernetes.WorkspaceModeEmptyDir}
-	}
-	pod, _, err := agentkubernetes.ComposePod(source.PodTemplate, profile, agentkubernetes.PodOptions{
+func composeSandboxProbePod(namespace, name string, profile agentkubernetes.ProfileConfig, source *agentkubernetes.ResolvedSandboxSource, claims []agentkubernetes.SandboxVolumeClaimTemplate) (*corev1.Pod, []agentkubernetes.Warning, error) {
+	pod, warnings, err := agentkubernetes.ComposePod(source.PodTemplate, profile, agentkubernetes.PodOptions{
 		Name: name, Namespace: namespace, Identity: sandboxProbeIdentity(name),
 		Command: []string{"sh"}, Args: []string{"-c", "while :; do sleep 30; done"},
 		WorkingDir: agentkubernetes.WorkspaceMountPath, AgentctlPort: agentkubernetes.DefaultAgentctlPort,
 		ManagedPVCName: agentkubernetes.WorkspaceVolumeName + "-" + name,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	// Validate the real claim configuration before substituting isolated probe storage.
+	if profile.Workspace.Mode == agentkubernetes.WorkspaceModeExistingClaim {
+		for i := range pod.Spec.Volumes {
+			volume := &pod.Spec.Volumes[i]
+			if volume.Name == agentkubernetes.WorkspaceVolumeName {
+				volume.VolumeSource = corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}
+			}
+		}
 	}
 	grace := int64(1)
 	pod.Spec.TerminationGracePeriodSeconds = &grace
@@ -258,7 +265,7 @@ func composeSandboxProbePod(namespace, name string, profile agentkubernetes.Prof
 			appendSandboxProbePVCVolume(pod, claim.Name)
 		}
 	}
-	return pod, nil
+	return pod, warnings, nil
 }
 
 func stringMapObject(values map[string]string) map[string]any {
