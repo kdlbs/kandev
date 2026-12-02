@@ -873,7 +873,7 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 	// dir because a resume may re-attach to the same container and its bind
 	// mounts.
 	teardownContainer := shouldTeardownDockerContainer(instance.StopReason)
-	if shouldRunExecutorCleanup(instance.StopReason) && r.kandevHomeDir != "" && instance.InstanceID != "" {
+	if shouldRunSessionScopedCleanup(instance.StopReason) && r.kandevHomeDir != "" && instance.InstanceID != "" {
 		CleanupAgentSessionDir(InstanceSessionRoot(r.kandevHomeDir, instance.InstanceID), r.logger)
 	}
 

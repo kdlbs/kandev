@@ -1003,7 +1003,7 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 
 	// Step 4: this path's own remote commands, skipped entirely when the
 	// reading said the transport is lost or unresponsive.
-	if classification == sshTransportAnswering && shouldRunExecutorCleanup(instance.StopReason) && state.client != nil && r.cleanupScript != nil {
+	if classification == sshTransportAnswering && shouldRunSessionScopedCleanup(instance.StopReason) && state.client != nil && r.cleanupScript != nil {
 		metadata := mergeSSHMetadata(state.metadata, instance.Metadata)
 		if err := r.runWithTransportBackstop(state, sshCleanupTimeout, func() error {
 			return r.cleanupScript(ctx, state.client, state.remoteTaskDir, metadata, state.prepareEnv, state.platform, instance.InstanceID, instance.StopReason)

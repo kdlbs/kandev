@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"path"
 	"strings"
 
@@ -420,12 +419,6 @@ func verifyReconnectedDurableState(
 	}
 	if err := verifyDockerStateMount(info, volumeName); err != nil {
 		return err
-	}
-	if client.LocalDaemon() && req.PreviousExecutionID != "" {
-		sessionDir := path.Join(volume.Mountpoint, sessionStateHash(req.SessionID))
-		if stat, err := os.Stat(sessionDir); err != nil || !stat.IsDir() {
-			return fmt.Errorf("durable session state directory %s is missing from the retained volume", sessionDir)
-		}
 	}
 	return nil
 }

@@ -585,7 +585,7 @@ const remoteSessionDirRemovalTimeout = 30 * time.Second
 // by stored metadata. A failure is reported and does not fail the stop, because
 // stop runs inside archive and delete.
 func (r *RemoteDockerExecutor) removeLegacySessionDir(ctx context.Context, instance *ExecutorInstance) {
-	if !shouldRunExecutorCleanup(instance.StopReason) || instance.InstanceID == "" {
+	if !shouldRunSessionScopedCleanup(instance.StopReason) || instance.InstanceID == "" {
 		return
 	}
 	agentctlInstanceID := getMetadataString(instance.Metadata, MetadataKeyRemoteDockerAgentctlInstanceID)
