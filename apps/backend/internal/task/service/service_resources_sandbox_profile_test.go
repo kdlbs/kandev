@@ -12,7 +12,6 @@ func TestAdminCanPersistSandboxProfileSource(t *testing.T) {
 	profile := createKubernetesProfile(t, svc)
 	ctx := kubernetesAdminContext()
 	podTemplate := `
-spec:
   podTemplate:
     spec:
       containers:
@@ -24,8 +23,8 @@ spec:
 		field string
 		value string
 	}{
-		{"Sandbox", "sandbox_manifest_yaml", "apiVersion: agents.x-k8s.io/v1beta1\nkind: Sandbox" + podTemplate},
-		{"SandboxTemplate", "sandbox_manifest_yaml", "apiVersion: extensions.agents.x-k8s.io/v1beta1\nkind: SandboxTemplate" + podTemplate},
+		{"Sandbox", "sandbox_manifest_yaml", "apiVersion: agents.x-k8s.io/v1beta1\nkind: Sandbox\nspec:" + podTemplate},
+		{"SandboxTemplate", "sandbox_manifest_yaml", "apiVersion: extensions.agents.x-k8s.io/v1beta1\nkind: SandboxTemplate\nspec:\n  networkPolicyManagement: Unmanaged" + podTemplate},
 		{"named template", "sandbox_template_name", "team-template"},
 		{"named pool", "sandbox_warm_pool_name", "team-pool"},
 	} {
