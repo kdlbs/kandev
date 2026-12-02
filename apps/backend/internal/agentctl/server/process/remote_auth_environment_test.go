@@ -59,6 +59,9 @@ func TestRemoteAuthModeConfigureRecomposesBothTransitions(t *testing.T) {
 }
 
 func TestRemoteAuthModeConfigureIsolatesCopilotChildGit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("BASH_ENV isolation is a POSIX shell contract")
+	}
 	t.Parallel()
 
 	env := []string{
