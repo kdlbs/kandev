@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -21,6 +22,10 @@ import (
 const overloaded529Message = "Internal error: API Error: 529 Overloaded. This is a server-side issue, " +
 	"usually temporary. Try again in a moment. If it persists, check https://status.claude.com."
 
+// codexRateLimit429Message is a synthetic terminal ACP error matching the
+// Codex retry-exhaustion signature supported by the shared classifier.
+const codexRateLimit429Message = "exceeded retry limit, last status: 429 Too Many Requests"
+
 // overloadedCmdRe matches `/overloaded` or `/e2e:overloaded`, optionally
 // followed by `:N` — the number of consecutive prompts to fail with a 529
 // before recovering (default 1, so the turn self-heals on the first retry).
@@ -28,6 +33,7 @@ const overloaded529Message = "Internal error: API Error: 529 Overloaded. This is
 // through to the red recovery banner.
 var (
 	overloadedCmdRe               = regexp.MustCompile(`(?i)^/(?:e2e:)?overloaded(?::(\d+))?$`)
+	codexRateLimitCmdRe           = regexp.MustCompile(`(?i)^/(?:e2e:)?codex-rate-limit(?::(\d+))?$`)
 	changesWalkthroughPromptRefRe = regexp.MustCompile(`^@changes-walkthrough(?:\s|$)`)
 	savedPromptDeliveryBlockRe    = regexp.MustCompile(
 		regexp.QuoteMeta("<kandev-system>EXPANDED PROMPT REFERENCES:") +
@@ -125,6 +131,65 @@ func overloadedCounterPath(sid acp.SessionId) string {
 // nextOverloadedAttempt increments and returns the persisted attempt count.
 func nextOverloadedAttempt(sid acp.SessionId) int {
 	path := overloadedCounterPath(sid)
+	prev := 0
+	if raw, err := os.ReadFile(path); err == nil {
+		if n, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); convErr == nil {
+			prev = n
+		}
+	}
+	next := prev + 1
+	_ = os.WriteFile(path, []byte(strconv.Itoa(next)), 0o600)
+	return next
+}
+
+// parseCodexRateLimitCmd reports whether a prompt requests the synthetic
+// terminal Codex 429 scenario and how many failures to emit before recovery.
+func parseCodexRateLimitCmd(prompt string) (failTimes int, ok bool) {
+	cmd := stripKandevSystem(strings.TrimSpace(prompt))
+	m := codexRateLimitCmdRe.FindStringSubmatch(cmd)
+	if m == nil {
+		return 0, false
+	}
+	failTimes = 1
+	if m[1] != "" {
+		if n, err := strconv.Atoi(m[1]); err == nil && n >= 0 {
+			failTimes = n
+		}
+	}
+	return failTimes, true
+}
+
+// handleCodexRateLimit emits a prompt-time ACP RequestError for the first N
+// attempts, then returns a normal response after the existing retry owner
+// replays the prompt.
+func (a *mockAgent) handleCodexRateLimit(ctx context.Context, sid acp.SessionId, prompt string) (acp.PromptResponse, error, bool) {
+	failTimes, ok := parseCodexRateLimitCmd(prompt)
+	if !ok {
+		return acp.PromptResponse{}, nil, false
+	}
+	attempt := nextCodexRateLimitAttempt(sid)
+	if attempt <= failTimes {
+		_, _ = fmt.Fprintf(logOutput, "mock-agent[%d]: emitting synthetic Codex terminal 429 for session %s (failure %d/%d)\n",
+			os.Getpid(), sid, attempt, failTimes)
+		return acp.PromptResponse{}, &acp.RequestError{
+			Code:    -32603,
+			Message: codexRateLimit429Message,
+		}, true
+	}
+
+	_ = os.Remove(codexRateLimitCounterPath(sid))
+	e := &emitter{ctx: ctx, conn: a.conn, sid: sid}
+	e.text(fmt.Sprintf("Codex rate limit cleared after %d transient failure(s). Here is your response.", failTimes))
+	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil, true
+}
+
+func codexRateLimitCounterPath(sid acp.SessionId) string {
+	safe := strings.NewReplacer("/", "_", "\\", "_", "..", "_").Replace(string(sid))
+	return filepath.Join(os.TempDir(), "kandev-mock-codex-rate-limit-"+safe+".count")
+}
+
+func nextCodexRateLimitAttempt(sid acp.SessionId) int {
+	path := codexRateLimitCounterPath(sid)
 	prev := 0
 	if raw, err := os.ReadFile(path); err == nil {
 		if n, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); convErr == nil {
@@ -392,6 +457,8 @@ func handlePrompt(e *emitter, prompt, model string) {
 	}
 	if scenario, ok := parseSavedPromptDeliveryScenario(prompt); ok {
 		cmd = "/e2e:" + scenario
+	} else if scenario, ok := parseOfficeScenarioDirective(prompt); ok {
+		cmd = "/e2e:" + scenario
 	}
 	if handleAutopilotParentQuestion(e, cmd) {
 		return
@@ -442,7 +509,8 @@ func handlePrompt(e *emitter, prompt, model string) {
 		e.text("utility profile model: " + model)
 	case strings.HasPrefix(cmd, "/e2e:"):
 		rest := strings.TrimPrefix(cmd, "/e2e:")
-		scenarioName, _, _ := strings.Cut(strings.TrimSpace(rest), " ")
+		scenarioName, args, _ := strings.Cut(strings.TrimSpace(rest), " ")
+		e.scenarioArgs = strings.TrimSpace(args)
 		emitPredefinedScenario(e, scenarioName)
 	// Friendly aliases for the two clarification e2e scenarios so the slash menu
 	// exposes them without forcing users to type /e2e:clarification(-multi).
@@ -466,10 +534,20 @@ func handlePrompt(e *emitter, prompt, model string) {
 		emitDetachedBackgroundWork(e, cmd)
 	case strings.EqualFold(cmd, "/parked-fixture") || strings.HasPrefix(strings.ToLower(cmd), "/parked-fixture "):
 		emitParkedFixture(e, cmd)
+	case strings.EqualFold(cmd, "/opencode-background-fixture") || strings.HasPrefix(strings.ToLower(cmd), "/opencode-background-fixture "):
+		emitOpenCodeBackgroundFixture(e, cmd)
+	case strings.EqualFold(cmd, "/claude-background-terminal") || strings.HasPrefix(strings.ToLower(cmd), "/claude-background-terminal "):
+		emitClaudeBackgroundTerminalFixture(e, cmd)
+	case strings.EqualFold(cmd, "/claude-monitor-lifecycle"):
+		emitClaudeMonitorLifecycleFixture(e)
+	case strings.EqualFold(cmd, "/claude-monitor-stop-first"):
+		emitClaudeMonitorTaskStopFirst(e)
 	case strings.EqualFold(cmd, "/async-subagent-lifecycle") || strings.HasPrefix(strings.ToLower(cmd), "/async-subagent-lifecycle "):
 		emitAsyncSubagentLifecycle(e, cmd, true)
 	case strings.EqualFold(cmd, "/async-subagent-teardown"):
 		emitAsyncSubagentLifecycle(e, cmd, false)
+	case strings.EqualFold(cmd, "/async-followup") || strings.HasPrefix(strings.ToLower(cmd), "/async-followup "):
+		emitAsyncFollowup(e, strings.TrimSpace(cmd[len("/async-followup"):]))
 	default:
 		emitRandomResponse(e, cmd, model)
 	}
@@ -518,30 +596,46 @@ func emitAsyncSubagentLifecycle(e *emitter, cmd string, emitCompletion bool) {
 // open for the entire delay, so E2E can cover settled+background explicitly.
 func emitDetachedBackgroundWork(e *emitter, cmd string) {
 	d := parseCommandDuration(cmd, 8*time.Second)
-	backgroundCtx, cancel := context.WithCancel(context.Background())
+	backgroundCtx, cancelBackground := context.WithCancel(context.Background())
+	backgroundEmitter := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
+	taskToolID := nextToolID()
+	var finishOnce sync.Once
+	finish := func() {
+		finishOnce.Do(func() {
+			backgroundEmitter.finishDetachedBackgroundShell(taskToolID, "Detached background work finished.")
+			// The task-notification boundary is the provider's background-complete
+			// signal. It remains admissible after prompt cancellation, so the
+			// foreground can leave the "background" state even when the terminal
+			// tool frame arrives after the execution is already settled.
+			backgroundEmitter.completeDetachedWork()
+		})
+	}
+	// Cancellation terminates the workload synchronously, before the cancelled
+	// prompt completes, so the terminal shell update is not dropped as a late
+	// event for a settled execution.
+	cancel := func() {
+		cancelBackground()
+		finish()
+	}
 	release := func() {}
 	if e.registerDetachedWork != nil {
 		release = e.registerDetachedWork(e.sid, cancel)
 	}
 	e.text("Launching detached background work; this foreground turn is complete.")
 
-	taskToolID := nextToolID()
-	e.launchAsyncSubagentTool(taskToolID,
-		"Detached background exploration",
-		"Continue working after the foreground response ends",
-		"general-purpose")
+	e.startDetachedBackgroundShell(taskToolID, "sleep "+d.String(), "Detached background command")
+	e.completeDetachedBackgroundShell(taskToolID, "Command running in background.")
 
-	backgroundEmitter := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
 	go func() {
 		defer release()
-		defer cancel()
+		defer cancelBackground()
 		timer := time.NewTimer(d)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
 		case <-backgroundCtx.Done():
 		}
-		backgroundEmitter.completeDetachedWork()
+		finish()
 	}()
 }
 
@@ -551,10 +645,9 @@ func emitDetachedBackgroundWork(e *emitter, cmd string) {
 // claudeBackgroundLaunchRecognizer.RecognizesDetachedLaunch actually checks
 // (internal/agentctl/server/adapter/transport/acp/background_launch_recognizer.go)
 // and trackBackgroundToolUpdate keys its setObservedDetachedLaunch call on
-// (internal/orchestrator/event_handlers_streaming.go). This is deliberately
-// NOT /detached-background's async-subagent (Task-tool) launch shape: that
-// registers as BackgroundWorkKindSubagent, which the parked projection's
-// attestation term never sets — only the shell kind does.
+// (internal/orchestrator/event_handlers_streaming.go). Only the shell kind
+// feeds the parked projection's attestation term; a subagent Task launch does
+// not.
 //
 // The attestation persists until the session's next turn starts (spec D3),
 // independent of any specific "duration", so unlike /detached-background

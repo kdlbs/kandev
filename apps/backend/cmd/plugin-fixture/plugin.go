@@ -14,15 +14,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kandev/kandev/pkg/pluginsdk"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 const (
-	deliveriesFileName     = "deliveries.jsonl"
-	webhooksFileName       = "webhooks.jsonl"
-	configSnapshotFileName = "config.json"
-	secretProbeFileName    = "secret-probe.json"
-	writeProbeFileName     = "write-probe.json"
+	deliveriesFileName           = "deliveries.jsonl"
+	webhooksFileName             = "webhooks.jsonl"
+	configSnapshotFileName       = "config.json"
+	secretProbeFileName          = "secret-probe.json"
+	writeProbeFileName           = "write-probe.json"
+	automationReportsFileName    = "automation-reports.jsonl"
+	automationFindingsFileName   = "automation-findings.jsonl"
+	automationListFindingsTool   = "list_findings"
+	automationCompleteReportTool = "complete_report"
 
 	// writeProbeWebhookKey triggers the Host data API write round-trip
 	// (CreateTask + CreateComment). Gated on this key so unrelated webhook
@@ -33,6 +37,7 @@ const (
 	revokedPullRequestID                           = "pull-request-revoked"
 	fixtureProviderID                              = "fixture-source-control"
 	fixtureCredentialHost                          = "bitbucket.example.test"
+	fixtureHTTPRepositoryHost                      = "forge-fixture.internal:3000"
 	fixtureCredentialPath                          = "/scm/TEAM/fixture"
 	connectionStatusAction                         = "connection-status"
 	utilityDefaultAction                           = "utility-default"
@@ -63,6 +68,21 @@ const (
 type deliveryRecord struct {
 	EventType string `json:"event_type"`
 	EventID   string `json:"event_id"`
+}
+
+type automationReportRecord struct {
+	Report      string `json:"report"`
+	TaskID      string `json:"task_id"`
+	SessionID   string `json:"session_id"`
+	WorkspaceID string `json:"workspace_id"`
+	Surface     string `json:"surface"`
+}
+
+type automationFindingsRecord struct {
+	TaskID      string `json:"task_id"`
+	SessionID   string `json:"session_id"`
+	WorkspaceID string `json:"workspace_id"`
+	Surface     string `json:"surface"`
 }
 
 // webhookRecord is one recorded HandleWebhook delivery, appended as a JSON
@@ -96,6 +116,38 @@ var _ pluginsdk.AgentToolPlugin = (*fixturePlugin)(nil)
 
 func (p *fixturePlugin) InvokeAgentTool(_ context.Context, req *pluginsdk.AgentToolRequest) (*pluginsdk.AgentToolResult, error) {
 	value, _ := req.Arguments["value"].(string)
+	switch req.Name {
+	case automationListFindingsTool:
+		findings := []any{}
+		findingRecord := automationFindingsRecord{
+			TaskID: req.Context.TaskID, SessionID: req.Context.SessionID,
+			WorkspaceID: req.Context.WorkspaceID, Surface: req.Context.Surface,
+		}
+		if err := appendJSONLine(filepath.Join(p.dataDir, automationFindingsFileName), findingRecord); err != nil {
+			return nil, err
+		}
+		return &pluginsdk.AgentToolResult{
+			Text: "fixture findings: no open findings",
+			StructuredContent: map[string]any{
+				"findings": findings, fixtureTaskIDKey: req.Context.TaskID, "surface": req.Context.Surface,
+			},
+		}, nil
+	case automationCompleteReportTool:
+		report, _ := req.Arguments["report"].(string)
+		record := automationReportRecord{
+			Report: report, TaskID: req.Context.TaskID, SessionID: req.Context.SessionID,
+			WorkspaceID: req.Context.WorkspaceID, Surface: req.Context.Surface,
+		}
+		if err := appendJSONLine(filepath.Join(p.dataDir, automationReportsFileName), record); err != nil {
+			return nil, err
+		}
+		return &pluginsdk.AgentToolResult{
+			Text: fmt.Sprintf("report received: %s", report),
+			StructuredContent: map[string]any{
+				"accepted": true, "report": report, fixtureTaskIDKey: req.Context.TaskID,
+			},
+		}, nil
+	}
 	return &pluginsdk.AgentToolResult{
 		Text: fmt.Sprintf("fixture echo: %s", value),
 		StructuredContent: map[string]any{
@@ -214,6 +266,10 @@ func (p *fixturePlugin) HandleAction(ctx context.Context, req *pluginsdk.PluginA
 	}
 	response := map[string]any{"connected": true, "workspace_id": req.Context.WorkspaceID}
 	switch req.ActionKey {
+	case "notification.prepare":
+		return fixturePrepareNotification(req)
+	case "sidebar-labels", "sidebar-labels-write":
+		return p.sidebarGroupingAction(ctx, req)
 	case connectionStatusAction:
 		if requestedRevocation(req.Body) {
 			p.setCredentialRevoked(req.Context.WorkspaceID)
@@ -430,12 +486,21 @@ func (p *fixturePlugin) inspectRepository(body []byte) (*pluginsdk.PluginActionR
 	if err := json.Unmarshal(body, &request); err != nil || !fixtureRepositoryURL(request.URL) {
 		return &pluginsdk.PluginActionResponse{Body: []byte(`{"matched":false}`)}, nil
 	}
+	if fixtureHTTPRepositoryURL(request.URL) {
+		return &pluginsdk.PluginActionResponse{Body: []byte(`{"repository":{"provider_id":"fixture-source-control","provider_host":"http://forge-fixture.internal:3000","provider_scope":"","provider_repository_id":"fixture-http-repository","owner_or_project":"team","name":"http-repo","clone_url":"http://forge-fixture.internal:3000/team/http-repo.git","default_branch":"main"}}`)}, nil
+	}
 	return &pluginsdk.PluginActionResponse{Body: []byte(`{"repository":{"provider_id":"fixture-source-control","provider_host":"bitbucket.example.test","provider_scope":"","provider_repository_id":"fixture-repository","owner_or_project":"TEAM","name":"fixture","clone_url":"https://bitbucket.example.test/scm/TEAM/fixture.git","default_branch":"main"}}`)}, nil
 }
 
 func fixtureRepositoryURL(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	return err == nil && strings.EqualFold(parsed.Hostname(), fixtureCredentialHost)
+	return err == nil && (strings.EqualFold(parsed.Host, fixtureCredentialHost) ||
+		strings.EqualFold(parsed.Host, fixtureHTTPRepositoryHost))
+}
+
+func fixtureHTTPRepositoryURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && strings.EqualFold(parsed.Host, fixtureHTTPRepositoryHost)
 }
 
 func (p *fixturePlugin) listRepositoryBranches() (*pluginsdk.PluginActionResponse, error) {

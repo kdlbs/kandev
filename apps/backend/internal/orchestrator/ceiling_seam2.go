@@ -40,6 +40,12 @@ func seam2StartCreatedPayload(
 	if options.requiredSessionState != nil {
 		payload["required_session_state"] = string(*options.requiredSessionState)
 	}
+	if options.origin != "" {
+		payload["origin"] = string(options.origin)
+	}
+	if options.initialCreatePrompt {
+		payload["initial_create_prompt"] = true
+	}
 	if options.ceilingEntryBinding != nil {
 		payload[models.CeilingLaunchEntryBindingKey] = map[string]interface{}{
 			"workflow_id":            options.ceilingEntryBinding.WorkflowID,

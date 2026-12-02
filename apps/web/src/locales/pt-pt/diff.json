@@ -1,4 +1,6 @@
 {
+  "before": "Antes",
+  "after": "Depois",
   "add": "Adicionar",
   "addAComment": "Adicionar um comentário...",
   "addComment": "Adicionar comentário",
@@ -44,6 +46,7 @@
   "undo": "Anular",
   "update": "Atualizar",
   "walkthrough": "Passo a passo",
+  "walkthroughGeneratedAt": "Gerado em {{date}}",
   "walkthroughNoteAdded": "Nota do passo a passo adicionada",
   "walkthroughNoteQueued": "Nota do passo a passo em fila",
   "walkthroughNoteSent": "Nota do passo a passo enviada",

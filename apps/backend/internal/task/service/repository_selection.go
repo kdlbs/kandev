@@ -9,8 +9,21 @@ import (
 // RepositorySelectionResolver verifies a first-use, plugin-owned repository
 // URL and returns the complete trusted descriptor to persist. It must not
 // perform repository or task writes.
+//
+// DiscoverRepositorySelections inspects a bare URL with every eligible plugin
+// provider. Its candidates remain separate from an ordinary candidate failure
+// so the caller can reject ambiguity and interrupted passes.
 type RepositorySelectionResolver interface {
 	ResolveRepositorySelection(context.Context, string, TaskRepositoryInput) (TaskRepositoryInput, error)
+	DiscoverRepositorySelections(context.Context, string, TaskRepositoryInput) (RepositorySelectionDiscoveryResult, error)
+}
+
+// RepositorySelectionDiscoveryResult carries every validated plugin candidate
+// for one URL. Failure reports the most severe ordinary candidate inspection
+// error; an interrupted discovery is an operation error instead.
+type RepositorySelectionDiscoveryResult struct {
+	Candidates []TaskRepositoryInput
+	Failure    *RepositorySelectionError
 }
 
 // RepositorySelectionErrorCode is the stable transport classification for a
@@ -18,9 +31,10 @@ type RepositorySelectionResolver interface {
 type RepositorySelectionErrorCode string
 
 const (
-	RepositorySelectionErrorInvalid     RepositorySelectionErrorCode = "repository_selection_invalid"
-	RepositorySelectionErrorNotFound    RepositorySelectionErrorCode = "repository_selection_not_found"
-	RepositorySelectionErrorUnavailable RepositorySelectionErrorCode = "repository_selection_unavailable"
+	RepositorySelectionErrorInvalid      RepositorySelectionErrorCode = "repository_selection_invalid"
+	RepositorySelectionErrorNotFound     RepositorySelectionErrorCode = "repository_selection_not_found"
+	RepositorySelectionErrorInsecureHTTP RepositorySelectionErrorCode = "repository_selection_insecure_http"
+	RepositorySelectionErrorUnavailable  RepositorySelectionErrorCode = "repository_selection_unavailable"
 )
 
 // RepositorySelectionError is safe to expose to task transports. Its Error
@@ -36,6 +50,8 @@ func (e *RepositorySelectionError) Error() string {
 		return "The selected repository could not be verified."
 	case RepositorySelectionErrorNotFound:
 		return "The selected repository was not found."
+	case RepositorySelectionErrorInsecureHTTP:
+		return "The selected repository requires HTTPS unless insecure HTTP is enabled for its plugin."
 	case RepositorySelectionErrorUnavailable:
 		return "The repository provider is unavailable. Check the connection and try again."
 	default:
@@ -48,6 +64,12 @@ func (e *RepositorySelectionError) Unwrap() error { return e.cause }
 // NewRepositorySelectionError creates a safe typed error for adapters that
 // translate provider-specific failures into the task-service contract.
 func NewRepositorySelectionError(code RepositorySelectionErrorCode, cause error) error {
+	return NewRepositorySelectionFailure(code, cause)
+}
+
+// NewRepositorySelectionFailure creates the typed selection failure directly so
+// adapters can carry a candidate failure in a discovery result.
+func NewRepositorySelectionFailure(code RepositorySelectionErrorCode, cause error) *RepositorySelectionError {
 	return &RepositorySelectionError{Code: code, cause: cause}
 }
 
@@ -59,27 +81,49 @@ func (s *Service) preflightRepositoryInputs(
 	ctx context.Context, workspaceID string, inputs []TaskRepositoryInput,
 ) error {
 	for index, input := range inputs {
-		needsInspection, err := repositorySelectionNeedsInspection(input)
-		if err != nil {
-			return err
-		}
-		if !needsInspection {
-			continue
-		}
-		if s.repositorySelectionResolver == nil {
-			return NewRepositorySelectionError(RepositorySelectionErrorUnavailable, nil)
-		}
-		resolved, err := s.repositorySelectionResolver.ResolveRepositorySelection(ctx, workspaceID, input)
-		if err != nil {
-			return normalizeRepositorySelectionError(err)
-		}
-		resolved, err = trustResolvedRepositorySelection(input, resolved)
+		resolved, err := s.preflightRepositoryInput(ctx, workspaceID, input)
 		if err != nil {
 			return err
 		}
 		inputs[index] = resolved
 	}
 	return nil
+}
+
+// preflightRepositoryInput admits one repository input. Unhinted, non-public
+// remote URLs resolve through workspace-verified provider candidates; every
+// other input keeps its explicit, public, saved, local, or plugin path.
+func (s *Service) preflightRepositoryInput(
+	ctx context.Context, workspaceID string, input TaskRepositoryInput,
+) (TaskRepositoryInput, error) {
+	if workspaceRemoteProviderNeeded(input) {
+		return s.resolveWorkspaceRemoteProvider(ctx, workspaceID, input)
+	}
+	if err := s.inferEnterpriseGitHubProvider(ctx, workspaceID, &input); err != nil {
+		return TaskRepositoryInput{}, err
+	}
+	needsInspection, err := repositorySelectionNeedsInspection(input)
+	if err != nil {
+		return TaskRepositoryInput{}, err
+	}
+	if !needsInspection {
+		if err := s.verifyRemoteRepositoryOrigin(ctx, workspaceID, &input); err != nil {
+			return TaskRepositoryInput{}, err
+		}
+		return input, nil
+	}
+	if s.repositorySelectionResolver == nil {
+		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorUnavailable, nil)
+	}
+	resolved, err := s.repositorySelectionResolver.ResolveRepositorySelection(ctx, workspaceID, input)
+	if err != nil {
+		return TaskRepositoryInput{}, normalizeRepositorySelectionError(err)
+	}
+	resolved, err = trustResolvedRepositorySelection(input, resolved, s.allowsInsecureHTTPForProvider(resolved.Provider))
+	if err != nil {
+		return TaskRepositoryInput{}, err
+	}
+	return resolved, nil
 }
 
 func repositorySelectionNeedsInspection(input TaskRepositoryInput) (bool, error) {
@@ -90,12 +134,11 @@ func repositorySelectionNeedsInspection(input TaskRepositoryInput) (bool, error)
 	provider := strings.TrimSpace(input.Provider)
 	if provider != "" &&
 		!strings.EqualFold(provider, providerGitHub) &&
-		!strings.EqualFold(provider, providerGitLab) &&
-		!strings.EqualFold(provider, providerAzureDevOps) {
+		!strings.EqualFold(provider, providerGitLab) {
 		return true, nil
 	}
 
-	parsedProvider, _, _, _, err := parseRemoteRepositoryURL(effectiveRemoteURL(input), provider)
+	parsedProvider, _, _, _, err := parseRemoteRepositoryURL(effectiveRemoteURL(input), effectiveRemoteProvider(input))
 	if err != nil {
 		return false, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
 	}
@@ -106,7 +149,7 @@ func repositorySelectionNeedsInspection(input TaskRepositoryInput) (bool, error)
 }
 
 func trustResolvedRepositorySelection(
-	requested, resolved TaskRepositoryInput,
+	requested, resolved TaskRepositoryInput, allowInsecureHTTP bool,
 ) (TaskRepositoryInput, error) {
 	if resolved.RepositoryID != "" || !resolved.TrustedProviderDescriptor {
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
@@ -120,8 +163,15 @@ func trustResolvedRepositorySelection(
 	if hint := strings.TrimSpace(requested.ProviderRepoID); hint != "" && hint != strings.TrimSpace(resolved.ProviderRepoID) {
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
 	}
-	if err := validateTrustedRemoteRepository(resolved); err != nil || strings.TrimSpace(resolved.DefaultBranch) == "" {
+	if err := validateTrustedRemoteRepository(resolved, allowInsecureHTTP); err != nil {
+		var selectionErr *RepositorySelectionError
+		if errors.As(err, &selectionErr) {
+			return TaskRepositoryInput{}, selectionErr
+		}
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, err)
+	}
+	if strings.TrimSpace(resolved.DefaultBranch) == "" {
+		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
 	}
 	// Branches and policy selectors belong to the task request. The resolver
 	// may only replace provider identity and the exact clone URL.

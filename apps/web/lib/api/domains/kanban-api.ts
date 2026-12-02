@@ -1,3 +1,5 @@
+import { usesSavedSidebarDisclosure } from "@/lib/sidebar/sidebar-disclosure-query";
+import type { BuiltinMCPInitialPreferences } from "@/lib/types/builtin-mcp";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
 import { fetchJson, type ApiRequestOptions } from "../client";
 import { getBackendConfig } from "@/lib/config";
@@ -17,6 +19,9 @@ import type {
   MoveTaskResponse,
   ReorderBand,
   ReorderStepTasksResponse,
+  TaskTransferCompatibility,
+  TaskTransferReceipt,
+  TaskTransferRequest,
 } from "@/lib/types/http";
 
 // Workflow operations
@@ -116,7 +121,10 @@ export async function createTask(
      * recorded as a start-when-unblocked intent rather than launching now.
      */
     blocked_by?: string[];
+    /** Symmetric task relationships to establish after creation. */
+    related_task_ids?: string[];
     mcp_server_ids?: string[];
+    builtin_mcp_preferences?: BuiltinMCPInitialPreferences;
     /** Explicitly opt out of (false) or into (true) the auto-start-on-unblock intent. */
     start_when_unblocked?: boolean;
     workspace_path?: string;
@@ -135,6 +143,11 @@ export async function createTask(
     autopilot?: boolean;
     /** Task-only replacements for fixed workflow step agent profiles. */
     workflow_agent_overrides?: Record<string, string>;
+    /**
+     * Caller-supplied create-idempotency identity. The native dialog sends its
+     * retained submission identity so a retried request resolves to one task.
+     */
+    external_id?: string;
   },
   options?: ApiRequestOptions,
 ) {
@@ -147,6 +160,7 @@ export async function createTask(
 export async function updateTask(
   taskId: string,
   payload: {
+    flag_note?: string;
     title?: string;
     description?: string;
     position?: number;
@@ -217,6 +231,20 @@ export async function previewTaskWorkspaceSources(
     {
       ...options,
       init: { method: "POST", body: JSON.stringify(payload), ...(options?.init ?? {}) },
+    },
+  );
+}
+
+export async function detachTaskRepository(
+  taskId: string,
+  taskRepositoryId: string,
+  options?: ApiRequestOptions,
+) {
+  return fetchJson<{ detached: boolean }>(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/repositories/${encodeURIComponent(taskRepositoryId)}`,
+    {
+      ...options,
+      init: { method: "DELETE", ...(options?.init ?? {}) },
     },
   );
 }
@@ -467,6 +495,36 @@ export async function moveTask(
   });
 }
 
+/**
+ * Moves one task to another workspace through the audited transfer command.
+ * Resending the identical body (same idempotency key) checks the result of
+ * that one operation; it never creates a second transfer.
+ */
+export async function transferTask(
+  taskId: string,
+  body: TaskTransferRequest,
+  options?: ApiRequestOptions,
+): Promise<{ receipt: TaskTransferReceipt }> {
+  return fetchJson<{ receipt: TaskTransferReceipt }>(`/api/v1/tasks/${taskId}/transfer`, {
+    ...options,
+    cache: "no-store",
+    init: { method: "POST", body: JSON.stringify(body), ...(options?.init ?? {}) },
+  });
+}
+
+/** Destination steps whose saved settings match the task's current step; advisory. */
+export async function fetchTaskTransferCompatibility(
+  taskId: string,
+  workspaceId: string,
+  options?: ApiRequestOptions,
+): Promise<TaskTransferCompatibility> {
+  const query = new URLSearchParams({ workspace_id: workspaceId });
+  return fetchJson<TaskTransferCompatibility>(
+    `/api/v1/tasks/${taskId}/transfer-compatibility?${query.toString()}`,
+    { ...options, cache: "no-store" },
+  );
+}
+
 export async function previewWorkflowMove(
   taskId: string,
   payload: MoveTaskPayload,
@@ -507,18 +565,30 @@ export async function reorderStepTasks(
   );
 }
 
-export async function bulkMoveSelectedTasks(
-  payload: { task_ids: string[]; target_workflow_id: string; target_step_id: string },
-  options?: ApiRequestOptions,
-) {
-  return fetchJson<{ moved_count: number }>("/api/v1/tasks/bulk-move", {
-    ...options,
-    init: { method: "POST", body: JSON.stringify(payload), ...(options?.init ?? {}) },
-  });
-}
-
 export async function fetchTask(taskId: string, options?: ApiRequestOptions) {
   return fetchJson<Task>(`/api/v1/tasks/${taskId}`, options);
+}
+
+/**
+ * The by-external-id GET route's body: the task plus whether that task's own
+ * required synchronous creation work settled. The route is read-only and
+ * returns archived tasks too, so it is the safe way to ask what holds an
+ * identity without risking a create.
+ */
+export type TaskByExternalIDLookup = Task & {
+  creation_complete: boolean;
+};
+
+export async function fetchTaskByExternalId(
+  workspaceId: string,
+  externalId: string,
+  options?: ApiRequestOptions,
+) {
+  const query = new URLSearchParams({ external_id: externalId });
+  return fetchJson<TaskByExternalIDLookup>(
+    `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/tasks/by-external-id?${query.toString()}`,
+    { ...options, cache: "no-store" },
+  );
 }
 
 export async function archiveTask(
@@ -568,6 +638,7 @@ export async function listTasksByWorkspace(
     query?: string;
     includeArchived?: boolean;
     onlyArchived?: boolean;
+    commandPanelVisible?: boolean;
     workflowId?: string | null;
     repositoryId?: string | null;
     sort?: string;
@@ -581,6 +652,7 @@ export async function listTasksByWorkspace(
   if (params.query) url.searchParams.set("query", params.query);
   if (params.includeArchived) url.searchParams.set("include_archived", "true");
   if (params.onlyArchived) url.searchParams.set("only_archived", "true");
+  if (params.commandPanelVisible) url.searchParams.set("command_panel_visible", "true");
   if (params.workflowId) url.searchParams.set("workflow_id", params.workflowId);
   if (params.repositoryId) url.searchParams.set("repository_id", params.repositoryId);
   if (params.sort) url.searchParams.set("sort", params.sort);
@@ -596,7 +668,11 @@ export async function querySidebarTasks(
     ...options,
     init: {
       method: "POST",
-      body: JSON.stringify(query),
+      body: JSON.stringify(
+        usesSavedSidebarDisclosure(query)
+          ? { ...query, collapsed_group_keys: [] }
+          : { ...query, disclosure_view_id: undefined },
+      ),
       ...(options?.init ?? {}),
     },
   });

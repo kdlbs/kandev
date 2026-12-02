@@ -1,4 +1,6 @@
 {
+  "before": "変更前",
+  "after": "変更後",
   "add": "追加",
   "addAComment": "コメントを追加...",
   "addComment": "コメントを追加",
@@ -44,6 +46,7 @@
   "undo": "元に戻す",
   "update": "更新",
   "walkthrough": "ウォークスルー",
+  "walkthroughGeneratedAt": "生成日時: {{date}}",
   "walkthroughNoteAdded": "ウォークスルー ノート追加",
   "walkthroughNoteQueued": "ウォークスルー ノートをキューに追加",
   "walkthroughNoteSent": "ウォークスルー ノート送信済み",

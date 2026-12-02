@@ -3,6 +3,182 @@ import { waitForHttp } from "../../helpers/causal-waits";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
 test.describe("Workflow import/export", () => {
+  test("imports a version 3 profile using its options", async ({
+    testPage,
+    seedData,
+    apiClient,
+  }) => {
+    const seed = await apiClient.getAgentProfile(seedData.agentProfileId);
+    const model = `portable-import-${Date.now()}`;
+    const low = await apiClient.createAgentProfile(
+      seed.agentId,
+      `Portable import low ${Date.now()}`,
+      {
+        model,
+        mode: seed.mode,
+        config_options: { reasoning_effort: "low" },
+      },
+    );
+    let highId: string | undefined;
+    try {
+      const high = await apiClient.createAgentProfile(
+        seed.agentId,
+        `Portable import high ${Date.now()}`,
+        {
+          model,
+          mode: seed.mode,
+          config_options: { reasoning_effort: "high" },
+        },
+      );
+      highId = high.id;
+      const name = `Option import ${Date.now()}`;
+      const yaml = `version: 3
+type: kandev_workflow
+workflows:
+  - name: ${name}
+    steps:
+      - name: Work
+        position: 0
+        color: bg-blue-500
+        complete_task_on_enter: false
+        agent_profile:
+          agent_name: ${JSON.stringify(seed.agentDisplayName)}
+          model: ${JSON.stringify(model)}
+          mode: ${JSON.stringify(seed.mode ?? "")}
+          config_options: { reasoning_effort: low }`;
+      const page = new WorkflowSettingsPage(testPage);
+      await page.goto(seedData.workspaceId);
+      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      const dialog = testPage.getByRole("dialog");
+      await dialog.locator("textarea").fill(yaml);
+      const imported = waitForHttp(
+        testPage,
+        "POST",
+        new RegExp(`/api/v1/workspaces/${seedData.workspaceId}/workflows/import$`),
+      );
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+      expect((await imported).ok()).toBe(true);
+      await expect(dialog).not.toBeVisible();
+      await expect(await page.findWorkflowCard(name, { waitForName: true })).toBeVisible();
+      const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
+      const workflow = workflows.find((item) => item.name === name);
+      expect(workflow).toBeDefined();
+      expect((await apiClient.listWorkflowSteps(workflow!.id)).steps[0].agent_profile_id).toBe(
+        low.id,
+      );
+      await testPage.reload();
+      await expect(await page.findWorkflowCard(name, { waitForName: true })).toBeVisible();
+    } finally {
+      if (highId) await apiClient.deleteAgentProfile(highId, true);
+      await apiClient.deleteAgentProfile(low.id, true);
+    }
+  });
+
+  test("exports and imports Dynamic profiles by profile name", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const releaseDynamicRouting = await backend.useEnv({
+      KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING: "true",
+    });
+    const suffix = Date.now();
+    let dynamicId: string | undefined;
+    let workflowId: string | undefined;
+    let matchedWorkflowId: string | undefined;
+    let pickerWorkflowId: string | undefined;
+    try {
+      const dynamic = await apiClient.createDynamicAgentProfile(`Planning Route ${suffix}`, [
+        {
+          executionProfileId: seedData.agentProfileId,
+          enabled: true,
+          unclassifiedEnabled: false,
+          consecutiveFailureThreshold: 0,
+        },
+      ]);
+      dynamicId = dynamic.id;
+      const sourceName = `Named export ${suffix}`;
+      const workflow = await apiClient.createWorkflow(seedData.workspaceId, sourceName);
+      workflowId = workflow.id;
+      await apiClient.createWorkflowStep(workflow.id, "Work", 0, {
+        is_start_step: true,
+        agent_profile_id: dynamic.id,
+      });
+      const exported = await apiClient.exportWorkflow(workflow.id);
+      expect(exported).toContain("profile_name:");
+      expect(exported).toContain(dynamic.name);
+
+      const page = new WorkflowSettingsPage(testPage);
+      await page.goto(seedData.workspaceId);
+      const matchedName = `Named import ${suffix}`;
+      const matchedYaml = exported.replace(`name: ${sourceName}`, `name: ${matchedName}`);
+      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      const matchedDialog = testPage.getByRole("dialog");
+      await matchedDialog.locator("textarea").fill(matchedYaml);
+      await matchedDialog.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(matchedDialog).not.toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
+            matchedWorkflowId = workflows.find((item) => item.name === matchedName)?.id;
+            return matchedWorkflowId;
+          },
+          { timeout: 10_000 },
+        )
+        .toBeDefined();
+      const matchedSteps = await apiClient.listWorkflowSteps(matchedWorkflowId!);
+      expect(matchedSteps.steps[0].agent_profile_id).toBe(dynamic.id);
+
+      const pickerName = `Picker import ${suffix}`;
+      const pickerYaml = matchedYaml
+        .replace(`name: ${matchedName}`, `name: ${pickerName}`)
+        .replace(/profile_name: .*/g, "profile_name: Missing Dynamic Route");
+      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      const pickerDialog = testPage.getByRole("dialog");
+      await pickerDialog.locator("textarea").fill(pickerYaml);
+      await pickerDialog.getByRole("button", { name: "Import", exact: true }).click();
+      const selection = testPage.getByTestId("workflow-import-profile-selection");
+      await expect(selection).toBeVisible();
+      await expect(selection.getByTestId("workflow-import-profile-step-0:0")).toContainText(
+        "Missing Dynamic Route",
+      );
+      await selection.getByTestId("workflow-import-profile-select-0:0").click();
+      await testPage.getByTestId(`workflow-import-profile-option-${dynamic.id}`).click();
+      await expect(selection.getByTestId("workflow-import-profile-select-0:0")).toContainText(
+        dynamic.name,
+      );
+      await selection.getByTestId("workflow-import-profile-submit").click();
+      await expect(selection).not.toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
+            pickerWorkflowId = workflows.find((item) => item.name === pickerName)?.id;
+            return pickerWorkflowId;
+          },
+          { timeout: 10_000 },
+        )
+        .toBeDefined();
+      const pickerSteps = await apiClient.listWorkflowSteps(pickerWorkflowId!);
+      expect(pickerSteps.steps[0].agent_profile_id).toBe(dynamic.id);
+
+      await testPage.reload();
+      const pickerCard = await page.findWorkflowCard(pickerName, { waitForName: true });
+      await expect(pickerCard).toBeVisible();
+      const stepPanel = await page.selectStep(pickerCard, "Work");
+      await expect(stepPanel.getByTestId("step-agent-profile-select")).toContainText(dynamic.name);
+    } finally {
+      for (const id of [pickerWorkflowId, matchedWorkflowId, workflowId]) {
+        if (id) await apiClient.deleteWorkflow(id).catch(() => {});
+      }
+      if (dynamicId) await apiClient.deleteAgentProfile(dynamicId, true).catch(() => {});
+      await releaseDynamicRouting();
+    }
+  });
+
   test("export all button opens dialog with valid YAML", async ({ testPage, seedData }) => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
@@ -337,8 +513,10 @@ workflows:
     await dialog.getByRole("button", { name: "Import" }).click();
 
     // Should show error toast
-    await expect(testPage.getByText("Failed to import", { exact: false })).toBeVisible({
-      timeout: 5000,
-    });
+    const errorToast = testPage
+      .getByTestId("toast-message")
+      .filter({ hasText: "Failed to import" });
+    await expect(errorToast).toHaveCount(1);
+    await expect(errorToast).toBeVisible({ timeout: 5000 });
   });
 });

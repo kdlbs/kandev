@@ -13,6 +13,7 @@ import {
   expectCanvasFrameFillsHost,
   getCanvas,
   publishTaskCanvas,
+  readCanvasFeature,
   removeCanvas,
   promoteCanvas,
   seedCanvasWorkspacePreview,
@@ -90,7 +91,7 @@ test.describe("Plugin-backed canvases on mobile", () => {
   }) => {
     test.setTimeout(180_000);
 
-    const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    expect(await readCanvasFeature(apiClient)).toBe(true);
     const canvasIds: string[] = [];
     let taskId: string | undefined;
     let alternateWorkflowId: string | undefined;
@@ -271,15 +272,13 @@ test.describe("Plugin-backed canvases on mobile", () => {
       const startAgent = dialog.getByTestId("submit-start-agent");
       await expect(startAgent).toBeEnabled();
       await startAgent.tap();
-      await expect(
-        testPage
-          .locator('[data-testid="toast-message"]')
-          .filter({ hasText: "Failed to create task" }),
-      ).toBeVisible();
+      await expect(dialog.getByTestId("task-create-recovery-status")).toContainText(
+        "Task creation is unconfirmed.",
+      );
       await expectTaskDescription(dialog.getByTestId("task-description-input"), description);
 
       const responsePromise = waitForHttp(testPage, "POST", /\/api\/v1\/tasks$/);
-      await startAgent.tap();
+      await dialog.getByTestId("task-create-recovery-retry").tap();
       const response = await responsePromise;
       const responseBody = await response.text();
       expect(response.status(), responseBody).toBe(200);
@@ -345,7 +344,6 @@ test.describe("Plugin-backed canvases on mobile", () => {
       if (alternateWorkflowId)
         await apiClient.deleteWorkflow(alternateWorkflowId).catch(() => undefined);
       if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
-      await releaseFeature();
     }
   });
 
