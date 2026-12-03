@@ -1013,6 +1013,7 @@
   "loadingCommandOutput": "Loading command output...",
   "loadingCommit": "Loading commit...",
   "loadingConversation": "Loading conversation...",
+  "updatingConversation": "Updating conversation…",
   "loadingDependencies": "Loading dependencies...",
   "loadingEditor": "Loading editor...",
   "loadingFile": "Loading file...",

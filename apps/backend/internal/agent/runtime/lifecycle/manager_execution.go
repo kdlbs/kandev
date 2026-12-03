@@ -395,6 +395,9 @@ func (m *Manager) cachedWorkspaceExecution(ctx context.Context, sessionID, taskE
 			return nil, err
 		}
 	}
+	if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+		return nil, err
+	}
 	if err := m.ensureCachedWorkspaceExecutionAdmitted(ctx, execution); err != nil {
 		return nil, err
 	}
@@ -1074,6 +1077,11 @@ func (m *Manager) createExecutionWithMode(
 	if info == nil {
 		return nil, fmt.Errorf("workspace info is required")
 	}
+	release, err := m.admitExecutorCreation(ctx, firstNonEmpty(info.ExecutorType, info.ValidatedExecutorType), firstNonEmpty(info.ExecutorProfileID, getMetadataString(info.Metadata, MetadataKeyExecutorProfileID)))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if agentLaunch {
 		if err := m.ensureLaunchSessionStillActive(ctx, info.SessionID, executionAdmissionAgent); err != nil {
 			return nil, err

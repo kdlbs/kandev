@@ -679,6 +679,10 @@ func (a *lifecycleAdapter) ShouldApplyPreferredShell(executorType string) bool {
 
 // ValidateExecutorRuntime implements executor.ExecutorTypeCapabilities. It is
 // the required production runtime-admission wiring.
+func (a *lifecycleAdapter) CheckExecutionPolicy(executorType string) error {
+	return a.mgr.CheckExecutionPolicy(executorType)
+}
+
 func (a *lifecycleAdapter) ValidateExecutorRuntime(executorType string) error {
 	return a.mgr.ValidateExecutorRuntime(executorType)
 }

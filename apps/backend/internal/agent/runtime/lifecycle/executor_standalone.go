@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -53,6 +54,7 @@ type UnstoppableSessionRecorder interface {
 // StandaloneExecutor implements Runtime for standalone agentctl execution.
 // In this mode, a single agentctl control server manages multiple agent instances.
 type StandaloneExecutor struct {
+	executionPolicy     *policy.Policy
 	ctl                 *agentctl.ControlClient
 	runtimeOwner        *agentctl.RuntimeOwner
 	host                string
@@ -345,6 +347,12 @@ func buildStandaloneInstanceMetadata(req *ExecutorCreateRequest, port int) map[s
 }
 
 func (r *StandaloneExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
+	if err := r.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
+	if err := r.executionPolicy.Check(getMetadataString(req.Metadata, MetadataKeyExecutorType)); err != nil {
+		return nil, err
+	}
 	if err := r.waitForReady(ctx); err != nil {
 		return nil, err
 	}

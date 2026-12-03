@@ -131,6 +131,11 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
 	}
+	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer releaseAdmission()
 	startupDisposition := execution.startupDispositionSnapshot()
 	defer func() {
 		if retErr != nil {
