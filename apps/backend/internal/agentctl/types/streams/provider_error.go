@@ -19,6 +19,7 @@ const MaxCompleteProviderDiagnosticBytes = 1024
 var (
 	providerMessageURLPattern         = regexp.MustCompile(`(?i)https?://[^\s]+`)
 	providerMessageIdentifierPattern  = regexp.MustCompile(`(?i)\b(?:wrk|ses|run)_[A-Za-z0-9_-]+\b`)
+	providerMessageSlashDatePattern   = regexp.MustCompile(`\b\d{1,2}/\d{1,2}/(?:\d{2}|\d{4})\b`)
 	providerMessageDailyReasonPattern = regexp.MustCompile(`(?im)^([ \t]*(?:AI_APICallError:[ \t]*)?rate[ \t]+limit[ \t]+exceeded:[ \t]*)(free-models-per-day\b\S*|limit_rpd/\S+)`)
 )
 
@@ -49,10 +50,24 @@ func SanitizeProviderMessage(message string) string {
 	}
 	message = strings.Join(lines, "\n")
 	message = strings.TrimSpace(strings.TrimRight(message, ".:;,-"))
-	if len(message) > MaxProviderMessageBytes {
-		message = message[:MaxProviderMessageBytes]
+	return truncateProviderMessageAtDateBoundary(message)
+}
+
+func truncateProviderMessageAtDateBoundary(message string) string {
+	if len(message) <= MaxProviderMessageBytes {
+		return message
 	}
-	return message
+	cut := MaxProviderMessageBytes
+	for _, match := range providerMessageSlashDatePattern.FindAllStringIndex(message, -1) {
+		if match[0] < cut && cut < match[1] {
+			cut = match[0]
+			break
+		}
+	}
+	for cut > 0 && cut < len(message) && !utf8.RuneStart(message[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(message[:cut])
 }
 
 func preserveProviderDailyReason(message string) string {

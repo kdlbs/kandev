@@ -53,6 +53,12 @@ func NewSQLiteRepository(writer, reader *sqlx.DB) (Repository, error) {
 	if err := r.ensureEditLeaseSchema(context.Background()); err != nil {
 		return nil, fmt.Errorf("messagequeue: init edit lease schema: %w", err)
 	}
+	if err := r.ensureQueueDispatchRecoverySchema(context.Background()); err != nil {
+		return nil, fmt.Errorf("messagequeue: init dispatch recovery schema: %w", err)
+	}
+	if err := r.ensureSendNowClaimRecoverySchema(context.Background()); err != nil {
+		return nil, fmt.Errorf("messagequeue: init Send Now recovery schema: %w", err)
+	}
 	var present bool
 	var err error
 	if writer.DriverName() == "pgx" {
@@ -1175,7 +1181,11 @@ func (r *sqliteRepository) requeuePreservingFIFO(
 	if err := r.lockSessionTx(ctx, tx, msg.SessionID); err != nil {
 		return err
 	}
-	if msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() {
+	// Reserved deliveries keep their row and are owned by its reservation
+	// token, not by an ordinary dispatch claim; the release below checks it.
+	ordinaryDispatch := msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() &&
+		!msg.IsReservedDelivery()
+	if ordinaryDispatch {
 		if err := r.validatePendingQueueDispatchTx(ctx, tx, msg); err != nil {
 			return err
 		}
@@ -1183,7 +1193,7 @@ func (r *sqliteRepository) requeuePreservingFIFO(
 	if err := r.guardSessionTx(ctx, tx, msg.SessionID, msg.TaskID); err != nil {
 		return err
 	}
-	if msg.reservationGenerationsCaptured && !msg.IsDurableLifecycle() {
+	if ordinaryDispatch {
 		if err := r.deletePendingQueueDispatchTx(ctx, tx, msg); err != nil {
 			return err
 		}

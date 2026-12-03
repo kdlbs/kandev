@@ -815,20 +815,80 @@ func (c *Client) ConfigureAgentRuntimeWithProjectDeliveryAndInstallContext(
 }
 
 type configureAgentPayload struct {
-	OpenCodeRuntime    opencode.Runtime                    `json:"opencode_runtime,omitzero"`
-	LaunchWrapper      launchwrapper.Spec                  `json:"launch_wrapper,omitzero"`
-	Command            string                              `json:"command"`
-	AgentArgs          *[]string                           `json:"agent_args,omitempty"`
-	ContinueCommand    string                              `json:"continue_command,omitempty"`
-	ContinueArgs       *[]string                           `json:"continue_args,omitempty"`
-	Env                map[string]string                   `json:"env,omitempty"`
-	ReplaceEnv         bool                                `json:"replace_env,omitempty"`
-	PreferACPV2        bool                                `json:"prefer_acp_v2,omitempty"`
-	ProjectMCPDelivery *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
-	InstallContext     *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
+	OpenCodeRuntime             opencode.Runtime                    `json:"opencode_runtime,omitzero"`
+	LaunchWrapper               launchwrapper.Spec                  `json:"launch_wrapper,omitzero"`
+	Command                     string                              `json:"command"`
+	AgentArgs                   *[]string                           `json:"agent_args,omitempty"`
+	ContinueCommand             string                              `json:"continue_command,omitempty"`
+	ContinueArgs                *[]string                           `json:"continue_args,omitempty"`
+	Env                         map[string]string                   `json:"env,omitempty"`
+	AgentAuthMode               string                              `json:"agent_auth_mode,omitempty"`
+	AgentAuthModeExplicit       bool                                `json:"agent_auth_mode_explicit,omitempty"`
+	AgentProviderEnvKeys        []string                            `json:"agent_provider_env_keys,omitempty"`
+	AgentProviderEnvKeyPrefixes []string                            `json:"agent_provider_env_key_prefixes,omitempty"`
+	ReplaceEnv                  bool                                `json:"replace_env,omitempty"`
+	PreferACPV2                 bool                                `json:"prefer_acp_v2,omitempty"`
+	ProjectMCPDelivery          *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
+	InstallContext              *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
+}
+
+// ConfigureAgentRuntimeWithAuthPolicy sends the resolved child authentication
+// policy atomically with the command and environment. A helper must advertise
+// AgentAuthPolicyCapability; otherwise the caller must use its replacement
+// path and this call fails closed.
+func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
+	ctx context.Context,
+	command string,
+	agentArgs []string,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper launchwrapper.Spec,
+	preferACPV2 bool,
+	authMode string,
+	authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
+	if authMode != "" {
+		if err := c.RequireCapability(ctx, types.AgentAuthPolicyCapability); err != nil {
+			return err
+		}
+	}
+	if installContext != nil {
+		if err := c.RequireCapability(ctx, types.ManagedRuntimeRepairReuseCapability); err != nil {
+			installContext = nil
+		}
+	}
+	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
+		false, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
 }
 
 func (c *Client) configureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
+		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
+}
+
+func (c *Client) configureAgentWithAuthPolicy(
+	ctx context.Context,
+	command string,
+	agentArgs []string,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper []launchwrapper.Spec,
+	authMode string, authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
 	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/agent/configure", c.executionID)
 	defer span.End()
 
@@ -840,15 +900,19 @@ func (c *Client) configureAgent(ctx context.Context, command string, agentArgs [
 		return err
 	}
 	payload := configureAgentPayload{
-		OpenCodeRuntime:    runtime,
-		LaunchWrapper:      spec,
-		Command:            command,
-		ContinueCommand:    continueCommand,
-		Env:                env,
-		ReplaceEnv:         replaceEnv,
-		PreferACPV2:        preferACPV2,
-		ProjectMCPDelivery: delivery.Clone(),
-		InstallContext:     installContext.Clone(),
+		OpenCodeRuntime:             runtime,
+		LaunchWrapper:               spec,
+		Command:                     command,
+		ContinueCommand:             continueCommand,
+		Env:                         env,
+		AgentAuthMode:               authMode,
+		AgentAuthModeExplicit:       authModeExplicit,
+		AgentProviderEnvKeys:        providerEnvKeys,
+		AgentProviderEnvKeyPrefixes: providerEnvKeyPrefixes,
+		ReplaceEnv:                  replaceEnv,
+		PreferACPV2:                 preferACPV2,
+		ProjectMCPDelivery:          delivery.Clone(),
+		InstallContext:              installContext.Clone(),
 	}
 	if agentArgs != nil {
 		payload.AgentArgs = &agentArgs

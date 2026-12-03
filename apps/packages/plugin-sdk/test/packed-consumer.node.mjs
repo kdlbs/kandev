@@ -48,7 +48,36 @@ export async function checkPackedConsumer(
       throw new Error("consumer did not install the candidate from the selected registry");
     await writeFile(
       join(cwd, "consumer.ts"),
-      `import type { PluginHostApi, PluginRegistry, PluginComposerSlotProps } from '@kdlbs/plugin-sdk';\nimport record from '@kdlbs/plugin-sdk/sdk-release.json' with { type: 'json' };\ndeclare const host: PluginHostApi;\ndeclare const registry: PluginRegistry;\ndeclare const slot: PluginComposerSlotProps;\nvoid host.React; void registry; void slot; const version: string = record.sdk_version; void version;\n`,
+      `import type {
+  PluginHostApi,
+  PluginRegistry,
+  PluginComposerSlotProps,
+  PluginTaskPanelContext,
+  PluginTaskPanelProps,
+  TaskPanelRegistration,
+} from '@kdlbs/plugin-sdk';
+import record from '@kdlbs/plugin-sdk/sdk-release.json' with { type: 'json' };
+declare const host: PluginHostApi;
+declare const registry: PluginRegistry;
+declare const slot: PluginComposerSlotProps;
+declare const panelContext: PluginTaskPanelContext;
+declare const panelProps: PluginTaskPanelProps;
+const contextWorkspace: string = panelContext.workspaceId;
+const propsWorkspace: string = panelProps.workspaceId;
+const legacyPanel: TaskPanelRegistration = {
+  id: 'legacy',
+  title: 'Legacy',
+  Component: (props) => { const taskId: string = props.taskId; return taskId; },
+};
+const scopedPanel: TaskPanelRegistration = {
+  id: 'scoped',
+  title: 'Scoped',
+  mobileEnabled: true,
+  Component: (props) => props.workspaceId,
+  visible: (context) => context.workspaceId.length > 0,
+};
+void host.React; void registry; void slot; void contextWorkspace; void propsWorkspace; void legacyPanel; void scopedPanel; const version: string = record.sdk_version; void version;
+`,
     );
     const modes = ["NodeNext", "Bundler"];
     for (const mode of modes) {

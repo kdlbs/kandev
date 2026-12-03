@@ -423,13 +423,16 @@ async function performResumeAction({
     case "resume":
       return resumeWithSilentFallback(taskId, sessionId, session, setters, { canContinue });
     case "restore":
-      return resumeViaLaunch(buildRestoreWorkspaceRequest, {
-        taskId,
-        sessionId,
-        session,
-        setters,
-        canContinue,
-      });
+      return resumeViaLaunch(
+        (taskId, sessionId) => buildRestoreWorkspaceRequest(taskId, sessionId, "session_open"),
+        {
+          taskId,
+          sessionId,
+          session,
+          setters,
+          canContinue,
+        },
+      );
     default:
       setters.setResumptionState("idle");
       return false;

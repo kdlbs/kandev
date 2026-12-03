@@ -702,6 +702,10 @@ development and E2E profiles. Restart Kandev after changing it because the
 backend registers the Inbox routes at startup. With the flag off, the Inbox
 routes, boot count, sidebar entry, and page are unavailable.
 
+The same flag enables the unanswered clarification API. It lists eligible pending
+questions from superseded turns for 14 days after the agent asked them. MCP callers can request
+these questions with `include_unanswered` on `list_pending_questions_kandev`.
+
 `features.workspaceCollaboration` is off in the `prod`, `dev`, and `e2e`
 profiles and requires a restart. When enabled, conversation callers are limited
 to their own workspace plus explicit grants that a native workspace manager sets
@@ -856,3 +860,31 @@ If a value appears ignored:
 Use `kandev --verbose` to surface startup errors. Do not use `--debug` merely to diagnose a YAML typo on an exposed machine; verbose logs are usually sufficient.
 
 Variables used only to assemble/test the runtime, such as `KANDEV_WEB_DIST_DIR`, `KANDEV_DESKTOP_RUNTIME_DIR`, mock/E2E switches, supervisor socket/manifest values, and bootstrap nonces, are internal implementation contracts, not supported deployment configuration. `KANDEV_MCP_LOG_FILE` remains a debug-only component variable without a YAML key. `KANDEV_BUNDLE_DIR` is the narrow exception documented for installer/package integration in [CLI](cli.md); end users should still let the installer set it.
+
+## Disable executor types
+
+Open **Settings > Executors > Executor policy** to disable executor types across
+the instance. With authentication off, anyone who can access the instance can
+edit the policy. With authentication on, sign in as an administrator or, on
+an installation with organizations, as an instance operator.
+
+Set `KANDEV_DISABLED_EXECUTOR_TYPES` or the YAML key `executors.disabledTypes`
+before starting the backend to enforce
+restrictions at deployment time. Use a comma-separated list such as
+`local,ssh`. The available types are `local`, `worktree`, `local_docker`,
+`remote_docker`, `ssh`, `sprites`, `k8s`, and `plugin_remote`. Restart
+the backend after changing this setting. The settings page shows deployment
+locks and applies administrator choices in addition to those locks.
+
+**Remote Executor Providers** controls every plugin executor, including providers
+installed later. To restrict one provider, use its named switch below that row.
+The same restriction covers all profiles for that provider and survives plugin
+reinstallation. To lock one provider at deployment, put its host-assigned
+`exec-plugin-…` executor ID in `KANDEV_DISABLED_EXECUTOR_TYPES`. The executors
+API returns this ID in the provider’s `executor_id` field.
+
+Saving blocks affected starts and stops affected execution. If the settings page
+reports a cleanup failure, check the backend logs, resolve the reported runtime
+problem, and select **Retry cleanup**. At startup Kandev checks for surviving
+execution before reporting ready. If startup cleanup fails, resolve the error
+in the backend log and restart. Re-enabling an executor allows future starts.

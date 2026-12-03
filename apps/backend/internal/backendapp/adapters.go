@@ -315,6 +315,7 @@ var _ interface {
 	GetPromptActivityForSession(ctx context.Context, sessionID string) (executionID string, generation, activityEpoch uint64, lastActivityAt time.Time, err error)
 	SuspendIdle(ctx context.Context, identity runtimeapi.IdleSuspensionIdentity) error
 	CancelIdleSuspension(ctx context.Context, sessionID, executionID string) error
+	ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool
 	CancelAgentForPrompt(ctx context.Context, sessionID, executionID string, generation, activityEpoch uint64) error
 	PreparePassthroughRunning(sessionID string) (func(), error)
 	RegisterInitialPromptDispatchCallbacks(executionID string, onDispatched, onFailure func()) error
@@ -501,6 +502,11 @@ func buildLifecycleLaunchRequest(
 		ModelOverride:                 req.ModelOverride,
 		ExecutorType:                  req.ExecutorType,
 		ExecutorConfig:                req.ExecutorConfig,
+		ExecutorProfileConfig:         req.ExecutorProfileConfig,
+		ExecutorProfileResolved:       req.ExecutorProfileResolved,
+		ExecutorProfileEnvVars:        append([]models.ProfileEnvVar(nil), req.ExecutorProfileEnvVars...),
+		AgentAuthMode:                 req.AgentAuthMode,
+		AgentAuthModeExplicit:         req.AgentAuthModeExplicit,
 		PreviousExecutionID:           req.PreviousExecutionID,
 		McpMode:                       req.McpMode,
 		McpProviders:                  req.McpProviders,
@@ -674,6 +680,10 @@ func (a *lifecycleAdapter) ShouldApplyPreferredShell(executorType string) bool {
 
 // ValidateExecutorRuntime implements executor.ExecutorTypeCapabilities. It is
 // the required production runtime-admission wiring.
+func (a *lifecycleAdapter) CheckExecutionPolicy(executorType string) error {
+	return a.mgr.CheckExecutionPolicy(executorType)
+}
+
 func (a *lifecycleAdapter) ValidateExecutorRuntime(executorType string) error {
 	return a.mgr.ValidateExecutorRuntime(executorType)
 }
@@ -1152,6 +1162,14 @@ func (a *lifecycleAdapter) CleanupStaleExecutionBySessionIDIfCurrent(
 	return a.mgr.CleanupStaleExecutionBySessionIDIfCurrent(
 		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
 	)
+}
+
+func (a *lifecycleAdapter) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
+	return a.mgr.CleanupLiveExecutionIfCurrent(ctx, sessionID, executionID, updatedAt)
+}
+
+func (a *lifecycleAdapter) ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool {
+	return a.mgr.ConfirmTerminalRuntimeUnavailable(ctx, expected)
 }
 
 func (a *lifecycleAdapter) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID, sessionID string) error {
@@ -1698,6 +1716,9 @@ func (a *subagentContextAdapter) RecordSubagentContext(ctx context.Context, req 
 type messageCreatorAdapter struct {
 	svc    *taskservice.Service
 	logger *logger.Logger
+	// duplicates hides older unanswered bundles a new bundle repeats. Nil
+	// disables duplicate merging.
+	duplicates clarificationDuplicateMerger
 
 	// sessionModelCache caches the resolved model per session to avoid repeated DB lookups.
 	// Invalidated via InvalidateModelCache when the model changes (e.g., model switch).
@@ -2129,7 +2150,33 @@ func (a *messageCreatorAdapter) CreateClarificationRequestMessages(ctx context.C
 		}
 		ids = append(ids, msg.ID)
 	}
+	a.mergeUnansweredDuplicates(ctx, taskID, pendingID, questions)
 	return ids, nil
+}
+
+// clarificationDuplicateMerger is the repository write that marks older
+// unanswered bundles merged into a newly asked one.
+type clarificationDuplicateMerger interface {
+	MergeUnansweredClarificationDuplicates(ctx context.Context, taskID, pendingID string, questions []models.ClarificationQuestionIdentity) ([]string, error)
+}
+
+// mergeUnansweredDuplicates is best-effort: the new bundle is already
+// durable and answerable, so a failed merge only leaves the older duplicate
+// listed as unanswered.
+func (a *messageCreatorAdapter) mergeUnansweredDuplicates(ctx context.Context, taskID, pendingID string, questions []clarification.Question) {
+	if a.duplicates == nil {
+		return
+	}
+	merged, err := a.duplicates.MergeUnansweredClarificationDuplicates(ctx, taskID, pendingID, clarification.QuestionIdentities(questions))
+	if err != nil {
+		a.logger.Warn("failed to merge duplicate unanswered clarifications",
+			zap.String("pending_id", pendingID), zap.String("task_id", taskID), zap.Error(err))
+		return
+	}
+	if len(merged) > 0 {
+		a.logger.Info("merged duplicate unanswered clarifications",
+			zap.String("pending_id", pendingID), zap.Strings("merged_pending_ids", merged))
+	}
 }
 
 // rollbackPartialBundle removes the messages already created when later writes

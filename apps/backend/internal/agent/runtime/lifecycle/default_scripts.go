@@ -18,6 +18,7 @@ const legacySpritesPrepareScriptSHA256 = "e656f9e51496e1bb1e5cee205058bbeaa7fe1a
 const (
 	legacyKubernetesDefaultPrepareScriptSHA256 = "5fe05aedccc24565f338fc6d03f6814024aaf15655643b9ab6317986dfac0ce2"
 	legacyKubernetesFullPrepareScriptSHA256    = "540eece886af9577c6e9e652a845e373692c222453d62144cd6f03a4ab8bd734"
+	legacySSHPrepareScriptSHA256               = "540f82645d28100fbec62a558a17b31d60caa2543a279b2cf8d6866e317c2a20"
 )
 
 // DefaultPrepareScript returns the default prepare script for a given executor type string.
@@ -43,6 +44,15 @@ func DefaultPrepareScript(executorType string) string {
 func isLegacySpritesPrepareScript(script string) bool {
 	digest := sha256.Sum256([]byte(script))
 	return hex.EncodeToString(digest[:]) == legacySpritesPrepareScriptSHA256
+}
+
+// isLegacySSHPrepareScript recognizes the SSH default saved by profiles before
+// the object-format fix. Normalization matches the launch path: trim the outer
+// whitespace and apply the managed refspec repair.
+func isLegacySSHPrepareScript(script string) bool {
+	normalized := strings.TrimSpace(repairLegacyFetchRefspec(script))
+	digest := sha256.Sum256([]byte(normalized))
+	return hex.EncodeToString(digest[:]) == legacySSHPrepareScriptSHA256
 }
 
 func upgradeLegacyKubernetesPrepareScript(script string) string {
@@ -401,7 +411,7 @@ set -euo pipefail
 workspace={{workspace.path}}
 repository_url={{repository.clone_url}}
 repository_branch={{repository.branch}}
-
+` + sshPOSIXObjectFormatHelpers + `
 # ---- Configure git/gh authentication ----
 {{github.auth_setup}}
 
@@ -414,6 +424,11 @@ mkdir -p "$workspace"
 # The task directory already contains .kandev session files, so initialize the
 # repository in place rather than using git clone into a non-empty directory.
 if [ -n "$repository_url" ]; then
+  if [ -z "$repository_branch" ]; then
+    echo 'kandev: target repository has no base branch' >&2
+    exit 1
+  fi
+  base_ref="refs/heads/$repository_branch"
   if git -C "$workspace" rev-parse --git-dir >/dev/null 2>&1; then
     configured_url=$(git -C "$workspace" config --get remote.origin.url 2>/dev/null || true)
     if [ -z "$configured_url" ]; then
@@ -423,7 +438,17 @@ if [ -n "$repository_url" ]; then
       exit 1
     fi
   else
-    git init -q "$workspace"
+    if kandev_probe_object_format "$repository_url" "$base_ref"; then
+      kandev_init_repository "$required_object_format"
+    else
+      kandev_probe_failure_status=$?
+      if [ "$kandev_probe_failure_status" -eq 2 ]; then
+        echo 'kandev: target base branch is missing' >&2
+      else
+        echo 'kandev: target base branch is unavailable' >&2
+      fi
+      exit 1
+    fi
     git -C "$workspace" remote add origin "$repository_url"
   fi
 
@@ -433,12 +458,8 @@ if [ -n "$repository_url" ]; then
   touch "$exclude_file"
   grep -Fqx '/.kandev/' "$exclude_file" || printf '%s\n' '/.kandev/' >>"$exclude_file"
 
-  if [ -z "$repository_branch" ]; then
-    echo 'kandev: target repository has no base branch' >&2
-    exit 1
-  fi
   if ! git -C "$workspace" fetch --no-tags origin "+refs/heads/${repository_branch}:refs/remotes/origin/${repository_branch}" >/dev/null 2>&1; then
-    echo 'kandev: target base branch is unavailable' >&2
+    kandev_report_fetch_failure origin "$base_ref" 'target base branch' fresh
     exit 1
   fi
   # A reused checkout keeps its current branch, local commits, and untracked

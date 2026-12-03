@@ -28,6 +28,17 @@ export function CommandPanelDialog(props: ComponentProps<typeof CommandDialog>) 
             {props.open && (
               <DrawerContent
                 {...contentProps}
+                onOpenAutoFocus={(event) => {
+                  if (!(document.activeElement instanceof HTMLIFrameElement)) return;
+                  const drawer = event.currentTarget;
+                  if (!(drawer instanceof HTMLElement)) return;
+                  const input = drawer.querySelector<HTMLInputElement>(
+                    '[data-slot="command-input"]',
+                  );
+                  if (!input) return;
+                  event.preventDefault();
+                  input.focus();
+                }}
                 // Closing a selection must not dismiss the dialog beneath the palette.
                 onClick={(event) => event.stopPropagation()}
                 onEscapeKeyDown={
