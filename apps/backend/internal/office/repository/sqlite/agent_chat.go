@@ -14,6 +14,8 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
+var ErrInvalidChatProject = errors.New("project is unavailable in this workspace")
+
 var ErrChatMessageConflict = errors.New("message submission already used with different content")
 
 // AgentChatPage is ordered oldest first. Before is the exclusive cursor for the previous page.
@@ -74,6 +76,9 @@ func (r *Repository) SaveAgentChatMessage(ctx context.Context, workspaceID, agen
 	if created == 1 && projectID != "" {
 		var project string
 		if err := tx.GetContext(ctx, &project, tx.Rebind("SELECT id FROM office_projects WHERE id=? AND workspace_id=? AND status!='archived'"), projectID, workspaceID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, ErrInvalidChatProject
+			}
 			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, tx.Rebind("INSERT INTO office_agent_chat_message_projects (comment_id,project_id) VALUES (?,?)"), id, projectID); err != nil {
@@ -130,17 +135,21 @@ func ensureAgentChat(ctx context.Context, tx *sqlx.Tx, workspaceID, agentID stri
 	return candidate, err
 }
 
-func (r *Repository) SaveAgentChatReply(ctx context.Context, taskID, agentID, turnID, body string) error {
+func (r *Repository) SaveAgentChatReply(ctx context.Context, taskID, agentID, turnID, body string) (bool, error) {
 	ns, err := uuid.Parse(taskID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	id := uuid.NewSHA1(ns, []byte("turn:"+turnID)).String()
-	_, err = r.db.ExecContext(ctx, r.db.Rebind(`INSERT INTO task_comments
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`INSERT INTO task_comments
  (id,task_id,author_type,author_id,source,body,created_at)
  SELECT ?,task_id,'agent',agent_profile_id,'session',?,? FROM office_agent_chats
  WHERE task_id=? AND agent_profile_id=? ON CONFLICT(id) DO NOTHING`), id, body, time.Now().UTC(), taskID, agentID)
-	return err
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows == 1, err
 }
 
 func (r *Repository) AgentChatRecipient(ctx context.Context, taskID string) (string, error) {

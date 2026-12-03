@@ -355,7 +355,7 @@ type AgentExecution struct {
 	isResumedSession bool
 	// A scheduled Office wake can restore a conversation and bring a new prompt.
 	// Only the current launch can supply it. Passive recovery must never replay it.
-	officeWakePrompt string
+	officeWakePrompt atomic.Pointer[string]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.

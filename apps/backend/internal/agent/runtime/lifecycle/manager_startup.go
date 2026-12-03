@@ -40,7 +40,13 @@ func (m *Manager) startPassthroughExecution(ctx context.Context, execution *Agen
 	if execution.isResumedSession {
 		// Startup retains its observed execution; terminal reconnects separately
 		// resolve whichever execution currently owns the session.
-		return m.resumePassthroughExecution(ctx, execution, "")
+		if err := m.resumePassthroughExecution(ctx, execution, ""); err != nil {
+			return err
+		}
+		if prompt := execution.officeWakePrompt.Load(); prompt != nil {
+			return m.dispatchPassthroughOfficeWake(ctx, execution, prompt)
+		}
+		return nil
 	}
 	if profileInfo == nil {
 		// Snapshot-driven routing leaves profileInfo nil so we resolve fresh
@@ -244,7 +250,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 			m.updateExecutionError(executionID, "contribution push preflight failed: "+err.Error())
 			return err
 		}
-		taskDescription = execution.takeACPStartupPrompt()
+		taskDescription = execution.acpStartupPrompt()
 		agentDisplayName = m.resolveAgentDisplayName(operationCtx, execution)
 	}
 

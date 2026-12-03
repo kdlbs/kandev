@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/office/models"
 )
 
@@ -37,21 +39,31 @@ func (s *Service) bridgeAgentChatReply(ctx context.Context, data *AgentTurnMessa
 	if body == "" {
 		return nil
 	}
-	return s.repo.SaveAgentChatReply(ctx, data.TaskID, recipient, data.TurnID, body)
+	saved, err := s.repo.SaveAgentChatReply(ctx, data.TaskID, recipient, data.TurnID, body)
+	if saved {
+		s.RecordAgentSuccess(ctx, recipient)
+	}
+	return err
 }
 
 // Keep follow-up questions intelligible after a new provider session starts.
 func (s *Service) agentChatContext(ctx context.Context, msg *models.TaskComment) string {
 	ws, err := s.repo.WorkspaceIDForTask(ctx, msg.TaskID)
 	if err != nil {
+		s.logger.Warn("failed to resolve chat workspace", zap.String("task_id", msg.TaskID), zap.Error(err))
 		return ""
 	}
 	agent, err := s.repo.AgentChatRecipient(ctx, msg.TaskID)
 	if err != nil {
+		s.logger.Warn("failed to resolve chat recipient", zap.String("task_id", msg.TaskID), zap.Error(err))
 		return ""
 	}
 	page, err := s.repo.AgentChatHistory(ctx, ws, agent, msg.ID)
-	if err != nil || len(page.Messages) == 0 {
+	if err != nil {
+		s.logger.Warn("failed to load chat history", zap.String("task_id", msg.TaskID), zap.Error(err))
+		return ""
+	}
+	if len(page.Messages) == 0 {
 		return ""
 	}
 	var history strings.Builder

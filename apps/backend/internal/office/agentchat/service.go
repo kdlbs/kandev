@@ -15,6 +15,10 @@ import (
 	"github.com/kandev/kandev/internal/runs/commentkeys"
 )
 
+var errAdmissionRefused = errors.New("could not queue chat message")
+
+var errMessageNotFound = errors.New("chat message not found")
+
 var errInvalidMessage = errors.New("invalid message or submission ID")
 
 // Service accepts sends after the transport has authorized the actor to manage the workspace.
@@ -51,7 +55,7 @@ func (s *Service) Send(ctx context.Context, workspaceID, agentID, actor string, 
 		return msg.ID, err
 	}
 	if outcome != shared.QueueOutcomeQueued && outcome != shared.QueueOutcomeDeduped {
-		return msg.ID, fmt.Errorf("could not queue chat message: %s", outcome)
+		return msg.ID, fmt.Errorf("%w: %s", errAdmissionRefused, outcome)
 	}
 	return msg.ID, s.repo.RecordChatDelivery(ctx, msg.ID)
 }
@@ -61,7 +65,11 @@ func (s *Service) resolveMessage(ctx context.Context, workspaceID, agentID, acto
 		if req.SubmissionID != "" || req.Body != "" || req.ProjectID != "" {
 			return nil, errInvalidMessage
 		}
-		return s.repo.ChatMessageForRetry(ctx, workspaceID, agentID, actor, req.RetryID)
+		msg, err := s.repo.ChatMessageForRetry(ctx, workspaceID, agentID, actor, req.RetryID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errMessageNotFound
+		}
+		return msg, err
 	}
 	body := strings.TrimSpace(req.Body)
 	if _, err := uuid.Parse(req.SubmissionID); err != nil || body == "" || len(body) > 32000 {

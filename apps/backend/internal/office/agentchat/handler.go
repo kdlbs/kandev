@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/office/agents"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/scheduler"
+	"github.com/kandev/kandev/internal/office/shared"
 )
 
 type handler struct{ Service }
@@ -93,7 +94,7 @@ func (h *handler) send(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 128<<10)
 	var req Submission
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid message"})
+		c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_message", "error": "invalid message"})
 		return
 	}
 	identity, _ := authn.FromGin(c)
@@ -102,14 +103,39 @@ func (h *handler) send(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message_id": id})
 		return
 	}
+	writeSendError(c, id, err)
+}
+
+func writeSendError(c *gin.Context, id string, err error) {
+	status, code := sendErrorStatus(err)
+	body := gin.H{"code": code, "error": err.Error()}
+	if status == http.StatusServiceUnavailable {
+		body["error"] = "chat service unavailable"
+	}
+	if id != "" {
+		body["message_id"] = id
+	}
+	c.JSON(status, body)
+}
+
+func sendErrorStatus(err error) (int, string) {
+	var agent *scheduler.AgentUnavailableError
 	switch {
 	case errors.Is(err, errInvalidMessage):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errors.Is(err, sql.ErrNoRows):
-		c.JSON(http.StatusNotFound, gin.H{"error": "message not found"})
-	case id != "" || errors.Is(err, sqlite.ErrChatMessageConflict):
-		c.JSON(http.StatusConflict, gin.H{"message_id": id, "error": err.Error()})
+		return http.StatusBadRequest, "invalid_message"
+	case errors.Is(err, sqlite.ErrInvalidChatProject):
+		return http.StatusBadRequest, "invalid_project"
+	case errors.Is(err, errMessageNotFound):
+		return http.StatusNotFound, "message_not_found"
+	case errors.Is(err, sqlite.ErrChatMessageConflict):
+		return http.StatusConflict, "submission_conflict"
+	case errors.Is(err, shared.ErrWorkspacePaused):
+		return http.StatusConflict, "workspace_paused"
+	case errors.As(err, &agent):
+		return http.StatusConflict, "agent_" + string(agent.Status)
+	case errors.Is(err, errAdmissionRefused):
+		return http.StatusConflict, "admission_refused"
 	default:
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "could not save message"})
+		return http.StatusServiceUnavailable, "service_unavailable"
 	}
 }

@@ -702,13 +702,21 @@ func TestGetTaskDescriptionFromMetadataDoesNotReplayInitialPromptOnResume(t *tes
 }
 
 func TestResumedOfficeWakeDeliversCurrentPromptOnce(t *testing.T) {
-	req := &LaunchRequest{CausingRunID: "new-run", TaskDescription: "follow-up"}
-	exec := &AgentExecution{isResumedSession: true, officeWakePrompt: req.officeWakePrompt()}
+	req := &LaunchRequest{CausingRunID: "new-run", PreviousExecutionID: "previous", TaskDescription: "follow-up"}
+	exec := &AgentExecution{isResumedSession: true}
 	exec.setMetadataValue("task_description", "old prompt")
-	require.Equal(t, "follow-up", exec.takeACPStartupPrompt())
-	require.Empty(t, exec.takeACPStartupPrompt())
+	exec.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
+	previous := exec.officeWakePrompt.Load()
+	require.Equal(t, "follow-up", exec.acpStartupPrompt())
+	require.Equal(t, "follow-up", exec.acpStartupPrompt(), "failed startup retains the wake")
+	exec.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
+	exec.officeWakePrompt.CompareAndSwap(previous, nil)
+	require.Equal(t, "follow-up", exec.acpStartupPrompt(), "an old callback cannot clear the new wake")
+	exec.officeWakePrompt.CompareAndSwap(exec.officeWakePrompt.Load(), nil)
+	require.Empty(t, exec.acpStartupPrompt())
 	req.CausingRunID = ""
-	require.Empty(t, req.officeWakePrompt())
+	exec.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
+	require.Nil(t, exec.officeWakePrompt.Load())
 }
 
 func TestPrepareProgressRecorderMergeFillsOnlyBlankSlots(t *testing.T) {

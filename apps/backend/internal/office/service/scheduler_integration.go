@@ -483,17 +483,7 @@ func (si *SchedulerIntegration) processRun(ctx context.Context, run *runsmodels.
 		return
 	}
 
-	// Resolve executor config (needed before delivery to choose strategy).
-	execCfg, err := si.resolveExecutorForRun(ctx, agent, run.Payload)
-	if err != nil {
-		si.logger.Warn("executor resolution failed; retrying run",
-			zap.String("run_id", runID), zap.Error(err))
-		si.releaseCheckoutIfNeeded(ctx, run)
-		_ = si.svc.HandleRunFailure(ctx, run, err)
-		return
-	}
-
-	si.prepareAndLaunch(ctx, run, agent, taskID, execCfg)
+	si.prepareAndLaunch(ctx, run, agent, taskID)
 }
 
 // Agent admission resolves identity, honors workspace pause, then checks agent status.
@@ -549,7 +539,7 @@ func (si *SchedulerIntegration) admitRunAgent(ctx context.Context, run *runsmode
 // agent. Extracted from processRun to keep it within funlen limits.
 func (si *SchedulerIntegration) prepareAndLaunch(
 	ctx context.Context, run *runsmodels.Run,
-	agent *models.AgentInstance, taskID string, execCfg *ExecutorConfig,
+	agent *models.AgentInstance, taskID string,
 ) {
 	runCtx, err := (&officeruntime.ContextBuilder{
 		Agents:       si.svc,
@@ -566,6 +556,16 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		_ = si.svc.HandleRunFailure(ctx, run, err)
 		return
 	}
+	// Resolve executor config (needed before delivery to choose strategy).
+	execCfg, err := si.resolveExecutorForRun(ctx, agent, run.Payload, runCtx.Capabilities.ChatProjectID)
+	if err != nil {
+		si.logger.Warn("executor resolution failed; retrying run",
+			zap.String("run_id", run.ID), zap.Error(err))
+		si.releaseCheckoutIfNeeded(ctx, run)
+		_ = si.svc.HandleRunFailure(ctx, run, err)
+		return
+	}
+
 	si.svc.AppendRunEvent(ctx, run.ID, "runtime.context", "info", map[string]interface{}{
 		"agent_id":     runCtx.AgentID,
 		"task_id":      runCtx.TaskID,
@@ -1442,9 +1442,12 @@ func (si *SchedulerIntegration) checkIdleSkip(
 // task-level execution_policy override was retired in Phase 4 of
 // task-model-unification.
 func (si *SchedulerIntegration) resolveExecutorForRun(
-	ctx context.Context, agent *models.AgentInstance, payload string,
+	ctx context.Context, agent *models.AgentInstance, payload, chatProjectID string,
 ) (*ExecutorConfig, error) {
-	projectID := si.extractProjectID(ctx, payload)
+	projectID := chatProjectID
+	if projectID == "" {
+		projectID = si.extractProjectID(ctx, payload)
+	}
 	// Chats are workspace-scoped. If the agent inherits its executor, a
 	// single project supplies an unambiguous default without changing task scope.
 	if projectID == "" && parseExecutorConfig(agent.ExecutorPreference).IsEmpty() && agent.WorkspaceID != "" {
@@ -1456,12 +1459,24 @@ func (si *SchedulerIntegration) resolveExecutorForRun(
 			if err != nil {
 				return nil, err
 			}
-			if len(projects) == 1 {
-				projectID = projects[0].ID
-			}
+			projectID = soleActiveProjectID(projects)
 		}
 	}
 	return si.svc.ResolveExecutor(ctx, "", agent.ID, projectID, "")
+}
+
+func soleActiveProjectID(projects []*models.Project) string {
+	var id string
+	for _, p := range projects {
+		if p.Status == models.ProjectStatusArchived {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		id = p.ID
+	}
+	return id
 }
 
 // buildPromptContext assembles a PromptContext from run data. contextSnapshot

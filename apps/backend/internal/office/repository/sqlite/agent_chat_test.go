@@ -66,6 +66,8 @@ func TestOfficeAgentChatFirstSendAndReplay(t *testing.T) {
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatalf("empty chat: %+v, %v", page, err)
 	}
+	_, err = repo.SaveAgentChatMessage(ctx, "w", "a", "owner", "bad-project", "hello", "missing")
+	require.ErrorIs(t, err, sqlite.ErrInvalidChatProject)
 	var workers sync.WaitGroup
 	ids := make(chan string, 2)
 	for range 2 {
