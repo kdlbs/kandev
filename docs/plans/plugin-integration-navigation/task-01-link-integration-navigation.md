@@ -92,12 +92,17 @@ again as part of the full block. Run the block from the repository root.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run hooks/use-app-destinations.test.tsx hooks/use-nav-availability.test.ts lib/navigation/resolve-destinations.test.ts lib/navigation/plugin-destinations.test.ts lib/sidebar/layout-projection.test.ts lib/plugins/sdk-contract.test.ts lib/plugins/registry.integration-settings.test.ts hooks/use-integration-shortcut-entries.test.tsx hooks/domains/sidebar/use-sidebar-shortcut-catalog.test.ts)
+(cd apps/web && pnpm exec vitest run hooks/use-app-destinations.test.tsx hooks/use-nav-availability.test.ts lib/navigation/resolve-destinations.test.ts lib/navigation/plugin-destinations.test.ts lib/sidebar/layout-projection.test.ts lib/plugins/sdk-contract.test.ts lib/plugins/registry.integration-settings.test.ts hooks/use-integration-shortcut-entries.test.tsx hooks/domains/sidebar/use-sidebar-shortcut-catalog.test.ts hooks/use-integration-shortcuts.test.ts hooks/use-plugin-shortcuts.test.ts components/integrations/mobile-integrations-section.test.tsx components/kanban/kanban-header-mobile.test.tsx components/navigation/app-nav-sheet.test.tsx components/settings/general-settings.test.tsx components/settings/plugins/plugin-shortcuts-card.test.tsx)
 (cd apps/web && pnpm run typecheck)
 (cd apps/packages/plugin-sdk && pnpm run typecheck)
 node --test scripts/pluginsdk/pack-candidate.test.mjs
-(cd apps/web && pnpm e2e:run --project chromium e2e/tests/plugins/integration-plugin-grouping.spec.ts)
-(cd apps/web && pnpm e2e:run --project mobile-chrome e2e/tests/plugins/mobile-integration-plugin-grouping.spec.ts)
+node scripts/pluginsdk/sync-record.mjs --check
+node scripts/release/plugin-sdk.mjs --check
+node scripts/pluginsdk/consumer-smoke.mjs --mode local
+(cd apps/backend && go test -trimpath -tags fts5 -race -p 2 -count=1 -run '^(TestTurnCheckpoint(History|Provenance|ExportBatch)|TestCaptureTurnCheckpoint)' ./internal/agentctl/server/process)
+bash scripts/lint-go-changed apps/backend/internal/agentctl/server/process/turn_checkpoint_provenance_test.go
+(cd apps/web && pnpm e2e:run --host --project chromium e2e/tests/plugins/integration-plugin-grouping.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome e2e/tests/plugins/mobile-integration-plugin-grouping.spec.ts -- --retries=0)
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
@@ -159,7 +164,7 @@ Done. The host and public SDK accept `integrationId`; the shared availability
 hook exposes the preference and validated workspace; linked integration items
 are filtered before destination resolution.
 
-- Focused Vitest: 123 checks in 10 suites passed.
+- Focused Vitest: 228 checks in 16 suites passed.
 - Desktop Chromium: 3 specs passed; shortcut picker and saved pin behavior
   verified across workspace switches.
 - Phone Chromium: 2 specs passed; disclosure and route activation verified.
@@ -170,3 +175,10 @@ are filtered before destination resolution.
 - The focused desktop and phone browser cases use in-app soft navigation after
   fixture installation and assert state changes in the same document.
 - Public docs, specification validation, and changed-file Oxlint passed.
+- The merged SDK metadata declares 0.7.0. All 175 SDK and release tests and the
+  combined Go and npm consumer check passed. The packed candidate checked new
+  integration and task panel fields.
+- The checkpoint history case reproduced the Windows deadline failure with an
+  11-second Git command delay. It passed with the same delay after the fixture
+  adopted a one-minute capture context. The focused checkpoint race suite and
+  changed-file Go lint passed.

@@ -132,7 +132,7 @@ and validated active workspace; `useAppDestinations` filters owner-linked
 integrations published `false` for that workspace. Unknown state, unlinked
 items, foreign ids, and other sections remain eligible.
 
-- Focused Vitest: 123 checks in 10 suites passed, including the new
+- Focused Vitest: 228 checks in 16 suites passed, including the new
   `hides a linked integration in the disabled active workspace when hiding is
   enabled` regression, keyboard-shortcut eligibility, and saved-layout
   restoration cases.
@@ -149,6 +149,14 @@ items, foreign ids, and other sections remain eligible.
   installation. They publish `false` and `true` through the loaded fixture and
   assert disappearance and restoration in the same document.
 - Public docs, specification validation, and file linting passed.
+
+The PR merged the draft 0.7.0 SDK metadata from main. The packed-candidate
+test compiles the new integration link and task panel workspace fields.
+The shared consumer also compiled an SDK package rebuilt from the 0.6.0 tag.
+
+An 11-second delay in the checkpoint Git subprocess reproduced the Windows
+shard failure at the capture deadline. The history test passed with the delay
+after its fixture used a separate bounded context for snapshot capture.
 
 ## Risks
 
