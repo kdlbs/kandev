@@ -3,149 +3,25 @@ package acp
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
-// A quota notice whose relative reset is still arriving must not settle the
-// prompt: the first queued notice ends the turn, so it has to carry the reset.
-func TestUsageLimitNoticeWaitsForCompleteResetSentence(t *testing.T) {
-	a := newTestAdapterForAgent("codex-acp")
-	a.sessionID = "session"
-	_, turn := newPromptTurnState(context.Background(), 1, false)
-	a.promptTurn = turn
+const relativeQuotaTestNotice = "You have reached your current quota for this period. Your limit will reset in 2 hours."
 
-	first := a.convertMessageChunkWithProtocolID("session",
-		acp.TextBlock("You have reached your current quota for this period. Your limit will reset in 1 hour"), acpAssistantRole, "", 1)
-	if first == nil || !first.ProviderDiagnosticCandidate {
-		t.Fatalf("opening notice fragment was not marked as diagnostic: %+v", first)
-	}
-	select {
-	case diagnostic := <-turn.providerErrorCh:
-		t.Fatalf("partial notice settled the prompt: %+v", diagnostic)
-	default:
-	}
-
-	before := time.Now()
-	rest := a.convertMessageChunkWithProtocolID("session", acp.TextBlock(", 30 minutes."), acpAssistantRole, "", 1)
-	if rest == nil || !rest.ProviderDiagnosticCandidate {
-		t.Fatalf("completing notice fragment was recorded as output: %+v", rest)
-	}
-	select {
-	case diagnostic := <-turn.providerErrorCh:
-		reset := diagnostic.ProviderError.ResetAt
-		if reset == nil || reset.Before(before.Add(89*time.Minute)) || reset.After(time.Now().Add(91*time.Minute)) {
-			t.Fatalf("complete notice reset = %v, want about 90 minutes from now", reset)
-		}
-	default:
-		t.Fatal("complete notice was not queued")
-	}
-	after := a.convertMessageChunkWithProtocolID("session", acp.TextBlock(" I will continue with the task."), acpAssistantRole, "", 1)
-	if after == nil || after.ProviderDiagnosticCandidate {
-		t.Fatalf("text after the delivered notice was marked as diagnostic: %+v", after)
-	}
-	if err := turn.quotaNoticeOnNormalPromptReturn("session"); err != nil {
-		t.Fatalf("output after the notice did not clear it for a normal return: %v", err)
-	}
-}
-
-// Assistant output that follows a relative reset phrase, with or without a
-// sentence terminator, is never held as part of the notice.
-func TestRelativeQuotaNoticeDoesNotConsumeAssistantOutput(t *testing.T) {
-	const opening = "You have reached your current quota for this period. Your limit will reset in 1 hour"
-	const ending = ", 30 minutes."
-	const answer = " Here is the requested answer."
-	for _, tc := range []struct {
-		name   string
-		chunks []string
-	}{
-		{"mixed continuation", []string{opening, ending + answer}},
-		{"mixed notice", []string{opening + ending + answer}},
-		{"undelimited output", []string{opening, answer}},
-		{"undelimited streaming output", []string{opening, strings.TrimSuffix(answer, ".")}},
-		{"output after notice", []string{opening, ending, answer}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := newTestAdapterForAgent("codex-acp")
-			a.sessionID = "session"
-			_, turn := newPromptTurnState(context.Background(), 1, false)
-			a.promptTurn = turn
-
-			var event *AgentEvent
-			for _, chunk := range tc.chunks {
-				event = a.convertMessageChunkWithProtocolID("session", acp.TextBlock(chunk), acpAssistantRole, "", 1)
-			}
-			if event == nil || event.ProviderDiagnosticCandidate {
-				t.Fatalf("ordinary output was marked as provider diagnostic evidence: %+v", event)
-			}
-			if err := turn.quotaNoticeOnNormalPromptReturn("session"); err != nil {
-				t.Fatalf("quota notice overrode a prompt that produced output: %v", err)
-			}
-		})
-	}
-}
-
-// A notice whose duration is split inside a unit stays diagnostic, and a prompt
-// that returns before the delivered notice is consumed settles from it.
-func TestRelativeQuotaNoticeSplitDurationSettlesNormalReturn(t *testing.T) {
-	a := newTestAdapterForAgent("codex-acp")
-	a.sessionID = "session"
-	_, turn := newPromptTurnState(context.Background(), 1, false)
-	a.promptTurn = turn
-
-	for _, chunk := range []string{"You have reached your current quota for this period. Your limit will reset in 1 hour", ", 30 mi", "nutes."} {
-		event := a.convertMessageChunkWithProtocolID("session", acp.TextBlock(chunk), acpAssistantRole, "", 1)
-		if event == nil || !event.ProviderDiagnosticCandidate {
-			t.Fatalf("valid duration fragment %q was marked as ordinary output", chunk)
-		}
-	}
-	select {
-	case diagnostic := <-turn.providerErrorCh:
-		if diagnostic.ProviderError.ResetAt == nil ||
-			diagnostic.ProviderError.ResetAt.Sub(diagnostic.ProviderError.OccurredAt).Round(time.Second) != 90*time.Minute {
-			t.Fatalf("the diagnostic lost the complete reset duration: %+v", diagnostic.ProviderError)
-		}
-	default:
-		t.Fatal("the completed notice did not produce a diagnostic")
-	}
-	var providerErr *providerPromptError
-	if err := turn.quotaNoticeOnNormalPromptReturn("session"); !errors.As(err, &providerErr) {
-		t.Fatalf("normal return after a completed notice = %v, want provider error", err)
-	}
-}
-
-// A stream that ends on a whole duration without its terminator is a complete
-// notice once the prompt returns.
-func TestRelativeQuotaNoticeUnterminatedSettlesNormalReturn(t *testing.T) {
-	a := newTestAdapterForAgent("codex-acp")
-	a.sessionID = "session"
-	_, turn := newPromptTurnState(context.Background(), 1, false)
-	a.promptTurn = turn
-
-	event := a.convertMessageChunkWithProtocolID("session",
-		acp.TextBlock("You have reached your current quota for this period. Your limit will reset in 2 hours"), acpAssistantRole, "", 1)
-	if event == nil || !event.ProviderDiagnosticCandidate {
-		t.Fatalf("held notice was marked as ordinary output: %+v", event)
-	}
-	var providerErr *providerPromptError
-	if err := turn.quotaNoticeOnNormalPromptReturn("session"); !errors.As(err, &providerErr) {
-		t.Fatalf("normal return on a held notice = %v, want provider error", err)
-	}
-	reset := providerErr.ProviderError.ResetAt
-	if reset == nil || reset.Sub(providerErr.ProviderError.OccurredAt).Round(time.Second) != 2*time.Hour {
-		t.Fatalf("held notice reset = %v, want two hours after it was observed", reset)
-	}
-}
-
-// quotaNoticeThenEndTurnAgent streams one assistant chunk and then ends the
-// prompt normally.
 type quotaNoticeThenEndTurnAgent struct {
 	burstAgent
-	conn *acp.AgentSideConnection
-	text string
+	conn    *acp.AgentSideConnection
+	updates []acp.SessionUpdate
+	stop    acp.StopReason
+	err     error
 }
 
 func (a *quotaNoticeThenEndTurnAgent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
@@ -153,39 +29,199 @@ func (a *quotaNoticeThenEndTurnAgent) NewSession(context.Context, acp.NewSession
 }
 
 func (a *quotaNoticeThenEndTurnAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.PromptResponse, error) {
-	update := acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{Content: acp.TextBlock(a.text)}}
-	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: req.SessionId, Update: update}); err != nil {
-		return acp.PromptResponse{}, err
+	for _, update := range a.updates {
+		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: req.SessionId, Update: update}); err != nil {
+			return acp.PromptResponse{}, err
+		}
 	}
-	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+	return acp.PromptResponse{StopReason: a.stop}, a.err
 }
 
-// A prompt that ends normally after only a relative quota notice settles as
-// the quota failure; ordinary output does not.
+func quotaNoticeChunk(text string) acp.SessionUpdate {
+	return acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{Content: acp.TextBlock(text)}}
+}
+
 func TestRelativeQuotaNoticeSettlesNormalPromptReturn(t *testing.T) {
+	toolCompleted := acp.ToolCallStatus("completed")
+	const splitText = "Error: You have reached your current quota for this period. Your limit will reset in 1 hour, 30 minutes"
 	for _, tc := range []struct {
-		name      string
-		text      string
-		wantQuota bool
+		name     string
+		updates  []acp.SessionUpdate
+		tokens   []string
+		text     string
+		duration time.Duration
 	}{
-		{"notice only", "You have reached your current quota for this period. Your limit will reset in 2 hours.", true},
-		{"ordinary answer", "Here is the requested answer.", false},
-		{"quoted notice", "The other session said: You have reached your current quota for this period. Your limit will reset in 2 hours.", false},
+		{"notice only", []acp.SessionUpdate{quotaNoticeChunk(relativeQuotaTestNotice)}, []string{"message_chunk:diagnostic", "error"}, relativeQuotaTestNotice, 2 * time.Hour},
+		{
+			name: "split notice",
+			updates: []acp.SessionUpdate{
+				quotaNoticeChunk("Error: You have reached your current quota for this period. "),
+				quotaNoticeChunk("Your limit will reset in 1 ho"), quotaNoticeChunk("ur, 30 mi"), quotaNoticeChunk("nutes"),
+			},
+			tokens: []string{"message_chunk:diagnostic", "error"}, text: splitText, duration: 90 * time.Minute,
+		},
+		{
+			name:    "usage limit label",
+			updates: []acp.SessionUpdate{quotaNoticeChunk("Usage limit reached " + relativeQuotaTestNotice)},
+			tokens:  []string{"message_chunk:diagnostic", "error"}, text: "Usage limit reached " + relativeQuotaTestNotice, duration: 2 * time.Hour,
+		},
+		{
+			name: "earlier tool activity",
+			updates: []acp.SessionUpdate{
+				{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: "tool-1", Title: "Read file", Status: "in_progress"}},
+				{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "tool-1", Status: &toolCompleted}},
+				quotaNoticeChunk(relativeQuotaTestNotice),
+			},
+			tokens: []string{"tool_call", "tool_update", "message_chunk:diagnostic", "error"},
+			text:   relativeQuotaTestNotice, duration: 2 * time.Hour,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := &quotaNoticeThenEndTurnAgent{text: tc.text}
-			a := newSingleAgentFixture(t, "codex-acp", fake, func(conn *acp.AgentSideConnection) { fake.conn = conn })
+			fake := &quotaNoticeThenEndTurnAgent{updates: tc.updates, stop: acp.StopReasonEndTurn}
+			a := newSingleAgentFixture(t, codexAgentID, fake, func(conn *acp.AgentSideConnection) { fake.conn = conn })
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			err := a.Prompt(ctx, "continue", nil, 1)
-			var providerErr *providerPromptError
-			if got := errors.As(err, &providerErr); got != tc.wantQuota {
-				t.Fatalf("Prompt error = %v, want quota provider error %v", err, tc.wantQuota)
+			var reported *streams.ReportedPromptFailure
+			if err := a.Prompt(streams.WithPromptSubmissionID(ctx, "prompt-1"), "continue", nil, 1); !errors.As(err, &reported) {
+				t.Fatalf("Prompt error = %v, want an already reported failure", err)
 			}
-			if tc.wantQuota && (providerErr.ProviderError.ResetAt == nil ||
-				providerErr.ProviderError.ResetAt.Sub(providerErr.ProviderError.OccurredAt).Round(time.Second) != 2*time.Hour) {
-				t.Fatalf("quota provider error reset = %+v, want two hours after the notice", providerErr.ProviderError)
+			events := drainEvents(a)
+			if got := tokenizeEvents(events); !slices.Equal(got, tc.tokens) {
+				t.Fatalf("adapter event order = %v, want %v", got, tc.tokens)
+			}
+			for _, event := range events {
+				if event.Type == streams.EventTypeMessageChunk && event.Text != tc.text {
+					t.Fatalf("notice text = %q, want %q", event.Text, tc.text)
+				}
+			}
+			terminal := lastErrorEvent(t, events)
+			if terminal.PromptGeneration != 1 || terminal.DeliverySubmissionID != "prompt-1" ||
+				terminal.ProviderError == nil || terminal.ProviderError.Source != streams.ProviderErrorSourceAgentMessage {
+				t.Fatalf("terminal quota event = %+v", terminal)
+			}
+			classified := routingerr.Classify(terminal.ProviderError.RoutingInput(routingerr.PhasePromptSend, codexAgentID, terminal.Error))
+			if classified.Code != routingerr.CodeQuotaLimited || classified.ResetHint == nil || !classified.ResetHintInferred ||
+				classified.ResetHint.Sub(terminal.ProviderError.OccurredAt) != tc.duration {
+				t.Fatalf("classified notice = %+v, want an inferred reset in %s", classified, tc.duration)
 			}
 		})
+	}
+}
+
+func TestRelativeQuotaNoticeKeepsOrdinaryOutput(t *testing.T) {
+	const answer = "Here is the requested answer."
+	for _, tc := range []struct {
+		name   string
+		chunks []string
+		stop   acp.StopReason
+		image  bool
+	}{
+		{"ordinary answer", []string{answer}, acp.StopReasonEndTurn, false},
+		{"quoted notice", []string{"The other session said: " + relativeQuotaTestNotice}, acp.StopReasonEndTurn, false},
+		{"later answer", []string{relativeQuotaTestNotice, " " + answer}, acp.StopReasonEndTurn, false},
+		{"same chunk", []string{relativeQuotaTestNotice + "\n" + answer}, acp.StopReasonEndTurn, false},
+		{"no punctuation before answer", []string{strings.TrimSuffix(relativeQuotaTestNotice, ".") + "\n" + answer}, acp.StopReasonEndTurn, false},
+		{"output beyond notice buffer", []string{relativeQuotaTestNotice + strings.Repeat(" ", streams.MaxCompleteProviderDiagnosticBytes) + answer}, acp.StopReasonEndTurn, false},
+		{"image after notice", []string{relativeQuotaTestNotice}, acp.StopReasonEndTurn, true},
+		{"cancelled", []string{relativeQuotaTestNotice}, acp.StopReasonCancelled, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &quotaNoticeThenEndTurnAgent{stop: tc.stop}
+			for _, chunk := range tc.chunks {
+				fake.updates = append(fake.updates, quotaNoticeChunk(chunk))
+			}
+			if tc.image {
+				fake.updates = append(fake.updates, acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
+					Content: acp.ImageBlock("aW1hZ2U=", "image/png"),
+				}})
+			}
+			a := newSingleAgentFixture(t, codexAgentID, fake, func(conn *acp.AgentSideConnection) { fake.conn = conn })
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := a.Prompt(ctx, "continue", nil, 1); err != nil {
+				t.Fatalf("Prompt error = %v, want completion", err)
+			}
+			var output strings.Builder
+			var completed, imageSeen bool
+			for _, event := range drainEvents(a) {
+				if event.ProviderDiagnosticCandidate || event.Type == streams.EventTypeError {
+					t.Fatalf("ordinary turn produced quota evidence: %+v", event)
+				}
+				if event.Type == streams.EventTypeMessageChunk {
+					output.WriteString(event.Text)
+					imageSeen = imageSeen || len(event.ContentBlocks) != 0
+				}
+				completed = completed || event.Type == streams.EventTypeComplete
+			}
+			if want := strings.Join(tc.chunks, ""); output.String() != want || imageSeen != tc.image || !completed {
+				t.Fatalf("output = %q, image = %t, complete = %t, want %q, image = %t and completion", output.String(), imageSeen, completed, want, tc.image)
+			}
+		})
+	}
+}
+
+type quotaNoticeUntilCancelAgent struct {
+	quotaNoticeThenEndTurnAgent
+	sent chan struct{}
+}
+
+func (a *quotaNoticeUntilCancelAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.PromptResponse, error) {
+	response, err := a.quotaNoticeThenEndTurnAgent.Prompt(ctx, req)
+	close(a.sent)
+	if err != nil {
+		return response, err
+	}
+	<-ctx.Done()
+	return response, nil
+}
+
+func TestRelativeQuotaNoticeWaitsForResultAndHonorsUserCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := &quotaNoticeUntilCancelAgent{
+			quotaNoticeThenEndTurnAgent: quotaNoticeThenEndTurnAgent{
+				updates: []acp.SessionUpdate{quotaNoticeChunk(relativeQuotaTestNotice)}, stop: acp.StopReasonEndTurn,
+			},
+			sent: make(chan struct{}),
+		}
+		a := newSingleAgentFixture(t, codexAgentID, fake, func(conn *acp.AgentSideConnection) { fake.conn = conn })
+		done := make(chan error, 1)
+		go func() { done <- a.Prompt(t.Context(), "continue", nil, 1) }()
+		<-fake.sent
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("notice ended the active prompt: %v", err)
+		default:
+		}
+		if err := a.Cancel(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("prompt error after user cancellation = %v", err)
+		}
+		if got := tokenizeEvents(drainEvents(a)); !slices.Equal(got, []string{"message_chunk"}) {
+			t.Fatalf("events = %v, want the ordinary notice text", got)
+		}
+	})
+}
+
+func TestRelativeQuotaQuoteDoesNotReplaceCodexPromptError(t *testing.T) {
+	fake := &quotaNoticeThenEndTurnAgent{
+		updates: []acp.SessionUpdate{quotaNoticeChunk("The other session said: "), quotaNoticeChunk(relativeQuotaTestNotice)},
+		err:     acp.NewInternalError(nil),
+	}
+	a := newSingleAgentFixture(t, codexAgentID, fake, func(conn *acp.AgentSideConnection) { fake.conn = conn })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.Prompt(ctx, "continue", nil, 1); err != nil {
+		t.Fatalf("Prompt error = %v, want the retained ACP error event", err)
+	}
+	events := drainEvents(a)
+	if got := tokenizeEvents(events); !slices.Equal(got, []string{"message_chunk", "message_chunk", "error"}) {
+		t.Fatalf("adapter events = %v, want ordinary text followed by an error", got)
+	}
+	terminal := lastErrorEvent(t, events)
+	if terminal.ProviderError == nil || terminal.ProviderError.Source != streams.ProviderErrorSourceACPPrompt || terminal.Error != "Internal error" {
+		t.Fatalf("terminal error = %+v, want the original ACP error", terminal)
 	}
 }

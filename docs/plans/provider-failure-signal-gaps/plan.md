@@ -18,8 +18,8 @@ legacy_specs: []
 Three provider failures were visible to Kandev but did not reach routing:
 
 - An ACP prompt that returned normally after a quota notice completed as a
-  success. The adapter now recognizes a quota notice that opens the turn's
-  assistant output and settles the normal return as that quota failure.
+  success. The adapter now recognizes a quota-only reply after the prompt
+  returns and sends the diagnostic and failure on the ordered agent stream.
 - A startup failure was classified for the execution profile id, which has no
   provider rules. It is now classified for the agent type the startup failure
   carries.

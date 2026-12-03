@@ -28,27 +28,33 @@ not change routing policy.
 
 ## Agent quota notice
 
-- `routingerr.ClassifyAgentNotice` classifies only a rule that matches at the
-  start of the assistant text (optionally after an `...Error:` label), using
-  the agent's provider rules and the provider-neutral rules with the same
-  phase gate as `Classify`.
-- `provider.quota_notice.v1` (high confidence) matches the full opening of the
-  relative quota notice; `provider.quota_notice_prose.v1` (medium) is the
-  prose form and never settles a prompt by itself. The relative duration is
-  parsed by `parseRelativeQuotaResetAt` in `inferTextResetHint`.
-- The ACP adapter (`observeUsageLimitNotice`) buffers the first 1 KiB of the
-  turn's assistant text. Only `provider.quota_notice.v1` is acted on; other
-  notices keep the existing Codex and OpenCode paths. A recognized notice
-  marks its chunks as provider diagnostic evidence. A complete notice is queued on the turn's provider
-  error channel. A notice still waiting for its duration is held, and
-  `quotaNoticeOnNormalPromptReturn` settles a normal return from it.
-  Text after a delivered notice clears the completed notice.
-- Turn hand-off, ownership invalidation, and user cancellation close the
-  correlation for that turn or session.
-- The orchestrator (`extendProviderQuotaDiagnostic`) appends later fragments
-  to the recorded diagnostic while the joined text still classifies as the
-  notice. A terminal message carrying more than the whole notice keeps the
-  output fence.
+`routingerr` recognizes the complete `provider.quota_notice.v1` signature and
+parses its relative reset. Its grammar includes the notice without final
+punctuation, which is also the form the diagnostic sanitizer produces.
+
+The ACP adapter owns a buffer of at most 1 KiB for a possible opening notice.
+The buffer keeps the prompt and message identity and the time of the first
+fragment. The adapter sends the buffered text as ordinary output when the
+prefix stops matching or the next event breaks the notice. This includes
+multimodal output and tool updates. Handoff, an abandoned RPC, or cancellation
+prevents text from becoming terminal evidence when prompt ownership is uncertain.
+
+After `end_turn` and the notification drain, the adapter marks a whole notice
+as one diagnostic message and emits the quota error on the same ordered
+stream. It returns `ReportedPromptFailure` so agentctl records the failed
+submission and uses the error it already received from the adapter. The
+structured stderr and prompt-error paths retain their existing settlement
+signals. The per-chunk diagnostic path reserves the relative notice for the
+turn-level decision, including for Codex generic prompt errors.
+
+Lifecycle and the orchestrator use the existing diagnostic correlation and
+prompt evidence snapshot. The error carries the sanitized notice and its
+observation time. The shared classifier derives the reset from these fields
+and marks it as inferred so that the resource circuit applies its existing
+limit. Earlier output or effects still prevent automatic replay.
+
+The [platform recovery contract](../../platform/requirements/provider-error-recovery.md)
+defines the pre-result evidence gate.
 
 ## OpenCode reset units
 

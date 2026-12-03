@@ -97,8 +97,8 @@ const (
 	// ProviderErrorSourceAntigravityNative marks a failure established by a
 	// new native Antigravity error record for the current turn.
 	ProviderErrorSourceAntigravityNative = "antigravity_native"
-	// ProviderErrorSourceAgentMessage marks a provider quota notice that opens
-	// the current turn's assistant output.
+	// ProviderErrorSourceAgentMessage marks a quota-only ACP reply after the
+	// current prompt returns.
 	ProviderErrorSourceAgentMessage = "agent_message"
 )
 

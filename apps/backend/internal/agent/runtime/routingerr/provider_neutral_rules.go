@@ -3,28 +3,10 @@ package routingerr
 // ContextLengthExceededRuleID identifies the prompt-send context length rejection.
 const ContextLengthExceededRuleID = "provider.context_length_exceeded.v1"
 
-// RuleRelativeQuotaNotice identifies the anchored provider notice whose reset
-// is stated as a relative duration.
-const RuleRelativeQuotaNotice = "provider.quota_notice.v1"
-
 // providerNeutralRules contain stable evidence that can be emitted by more
 // than one adapter. Keep these rules independent from provider IDs so adding a
 // new ACP provider does not require copying the same transient fingerprints.
 var providerNeutralRules = append(providerCatalogRules, []rule{
-	// A full provider notice can be the only signal when an ACP prompt never
-	// finishes. The complete opening wording is required for high confidence.
-	mustRule(
-		RuleRelativeQuotaNotice,
-		`(?is)^\s*(?:usage\s+limit\s+reached[.!]?\s*)?you have reached your current quota for this period\.\s*your limit will reset in\s+\d+\s*(?:days?|hours?|hrs?|minutes?|mins?|min)\b`,
-		CodeQuotaLimited,
-		ConfHigh,
-	),
-	mustRule(
-		"provider.quota_notice_prose.v1",
-		`(?i)\breached\s+your\s+current\s+quota\s+for\s+this\s+period\b`,
-		CodeQuotaLimited,
-		ConfMedium,
-	),
 	// A gateway that restricted an account rejects every request with 403 and
 	// an account-restriction code or message. The envelope must open the line,
 	// optionally inside a labeled JSON message, so an agent quoting the error
@@ -85,7 +67,7 @@ func matchProviderNeutralRules(text string, phase Phase) (*Error, bool) {
 		return nil, false
 	}
 	for _, r := range providerNeutralRules {
-		if !providerNeutralRuleAllowed(r.id, phase) {
+		if r.id == ContextLengthExceededRuleID && phase != PhasePromptSend {
 			continue
 		}
 		if r.pattern.MatchString(text) {
@@ -97,13 +79,4 @@ func matchProviderNeutralRules(text string, phase Phase) (*Error, bool) {
 		}
 	}
 	return nil, false
-}
-
-// providerNeutralRuleAllowed is the phase gate shared by classification and
-// the agent-notice leading-rule selection, so both consider the same rules.
-func providerNeutralRuleAllowed(ruleID string, phase Phase) bool {
-	if ruleID == ContextLengthExceededRuleID {
-		return phase == PhasePromptSend
-	}
-	return true
 }

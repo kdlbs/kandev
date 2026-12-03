@@ -9,41 +9,30 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 )
 
-func TestDynamicAttemptEvidenceCorrelatesFragmentedQuotaNotice(t *testing.T) {
-	const first = "You have reached your current quota for this period. Your limit will reset in 1 hour"
-	const last = ", 30 minutes."
-	var service Service
-	service.beginPromptAttempt("session-1", "execution-1", 1, false)
-	service.observeProviderDiagnostic("session-1", "execution-1", 1, "codex-acp", first)
-	service.observeProviderDiagnostic("session-1", "execution-1", 1, "codex-acp", last)
-	data := watcher.AgentEventData{
-		SessionID: "session-1", AgentExecutionID: "execution-1", AgentID: "codex-acp", PromptGeneration: 1,
-		FailureCode:   string(routingerr.CodeQuotaLimited),
-		ProviderError: &streams.ProviderError{Source: streams.ProviderErrorSourceAgentMessage, ProviderID: "codex-acp", Message: first + last},
-	}
-	if got := service.withPromptAttemptEvidence(data); got.OutputObserved {
-		t.Fatal("the correlated quota fragments were treated as generated output")
-	}
-	service.observePromptAttempt("session-1", "execution-1", 1, true, false)
-	if got := service.withPromptAttemptEvidence(data); !got.OutputObserved {
-		t.Fatal("ordinary output lost the replay fence")
-	}
-
-	service.beginPromptAttempt("session-1", "execution-1", 2, false)
-	service.observeProviderDiagnostic("session-1", "execution-1", 2, "codex-acp", first)
-	mixed := last + " Here is the requested answer."
-	service.observeProviderDiagnostic("session-1", "execution-1", 2, "codex-acp", mixed)
-	data.PromptGeneration = 2
-	data.ProviderError.Message = first + mixed
-	if got := service.withPromptAttemptEvidence(data); !got.OutputObserved {
-		t.Fatal("ordinary output in the quota continuation lost the replay fence")
-	}
-
-	service.beginPromptAttempt("session-1", "execution-1", 3, false)
-	service.observeProviderDiagnostic("session-1", "execution-1", 3, "codex-acp", first+mixed)
-	data.PromptGeneration = 3
-	if got := service.withPromptAttemptEvidence(data); !got.OutputObserved {
-		t.Fatal("ordinary output bundled with a quota notice lost the replay fence")
+func TestDynamicAttemptEvidenceMatchesRelativeQuotaNotice(t *testing.T) {
+	const notice = "Error: You have reached your current quota for this period. Your limit will reset in 1 hour, 30 minutes."
+	for _, effectObserved := range []bool{false, true} {
+		var service Service
+		service.beginPromptAttempt("session-1", "execution-1", 1, true)
+		observedAt := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+		data := watcher.AgentEventData{
+			SessionID: "session-1", AgentExecutionID: "execution-1", AgentID: "codex-acp", PromptGeneration: 1,
+			EvidenceKnown: true, ProviderDiagnosticCandidate: true, ProviderDiagnosticText: notice,
+			OutputObserved: effectObserved, EffectObserved: effectObserved,
+			ProviderError: &streams.ProviderError{
+				Source: streams.ProviderErrorSourceAgentMessage, ProviderID: "codex-acp",
+				Message: streams.SanitizeProviderMessage(notice), OccurredAt: observedAt,
+			},
+		}
+		got := service.withPromptAttemptEvidence(data)
+		if got.EffectObserved != effectObserved || dynamicPreResultSafe(got) == effectObserved {
+			t.Fatalf("evidence after tool activity %t = %+v", effectObserved, got)
+		}
+		classified := classifyKanbanFailure(got)
+		if classified.Code != routingerr.CodeQuotaLimited || !classified.ResetHintInferred ||
+			classified.ResetHint == nil || !classified.ResetHint.Equal(observedAt.Add(90*time.Minute)) {
+			t.Fatalf("classification = %+v, want a quota error with an inferred reset", classified)
+		}
 	}
 }
 

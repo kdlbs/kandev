@@ -1,166 +1,144 @@
 package acp
 
 import (
-	"strings"
+	"context"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
-const quotaNoticeBufferBytes = 1024
+type quotaNotice struct {
+	turn       *promptTurnState
+	event      AgentEvent
+	observedAt time.Time
+}
 
-// observeUsageLimitNotice examines the start of this turn's assistant output;
-// agent prose that merely quotes a provider error must remain ordinary output.
-// It reports whether text is a fragment of a recognized notice that had not
-// been delivered before this chunk, so the caller can mark that fragment as
-// provider diagnostic rather than ordinary output. Text after the notice was
-// delivered is never marked.
-func (a *Adapter) observeUsageLimitNotice(sessionID string, promptGeneration uint64, text string) bool {
-	a.mu.RLock()
-	current := a.sessionID == sessionID && a.quotaNoticeAmbiguousSessionID != sessionID
-	a.mu.RUnlock()
-	if a.agentID == "" || text == "" || sessionID == "" || !current {
-		return false
+func (a *Adapter) quotaNoticePrompt(event AgentEvent, liveSessionOwned bool) *promptTurnState {
+	if !liveSessionOwned || event.Type != streams.EventTypeMessageChunk || event.Role == acpUserRole ||
+		event.PromptGeneration == 0 || !a.quotaNoticeSessionCurrent(event.SessionID) {
+		return nil
 	}
 	turn := a.currentPromptTurn()
-	if turn == nil || promptGeneration == 0 || turn.promptGeneration != promptGeneration {
+	if turn == nil || turn.promptGeneration != event.PromptGeneration {
+		return nil
+	}
+	return turn
+}
+
+func (a *Adapter) quotaNoticeSessionCurrent(sessionID string) bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return sessionID != "" && a.sessionID == sessionID && a.quotaNoticeAmbiguousSessionID != sessionID &&
+		!a.closed && !a.isLoadingSession
+}
+
+// holdQuotaNoticeLocked buffers a possible notice until the RPC result proves
+// whether it was the whole reply. Only text from the same message can join.
+func (a *Adapter) holdQuotaNoticeLocked(turn *promptTurnState, event AgentEvent) bool {
+	if turn.quotaNoticeClosed {
 		return false
 	}
-	buffer, classified, occurredAt := turn.classifyQuotaNotice(text, a.agentID)
-	if !actionableQuotaNotice(classified) {
+	notice := a.pendingQuotaNotice
+	if notice != nil && notice.turn != turn {
+		a.flushQuotaNoticeLocked(false)
+		notice = nil
+	}
+
+	text := event.Text
+	if len(event.ContentBlocks) != 0 || len(event.Data) != 0 || len(text) > streams.MaxCompleteProviderDiagnosticBytes {
+		turn.quotaNoticeClosed = true
 		return false
 	}
-	if relativeQuotaNoticeContainsOutput(classified, buffer) {
-		turn.closeQuotaNotice()
+	if text == "" {
+		return notice != nil
+	}
+	if notice != nil {
+		if notice.event.SessionID != event.SessionID || notice.event.ProtocolMessageID != event.ProtocolMessageID ||
+			len(notice.event.Text)+len(text) > streams.MaxCompleteProviderDiagnosticBytes {
+			turn.quotaNoticeClosed = true
+			return false
+		}
+		text = notice.event.Text + text
+	}
+	if !routingerr.IsRelativeQuotaNoticePrefix(text) {
+		turn.quotaNoticeClosed = true
 		return false
 	}
-	message := streams.SanitizeProviderMessage(buffer)
-	diagnostic := openCodeStderrDiagnostic{SessionID: sessionID, ProviderError: streams.ProviderError{
-		Source: streams.ProviderErrorSourceAgentMessage, ProviderID: a.agentID, Message: message,
-		DiagnosticIdentityComplete: streams.IsCompleteProviderDiagnostic(buffer), OccurredAt: occurredAt, ResetAt: classified.ResetHint,
-	}}
-	if quotaNoticeAwaitingReset(classified) {
-		// Hold a partial reset sentence until a later chunk completes it. A
-		// prompt that returns before then settles from the held notice.
-		turn.holdQuotaNotice(diagnostic)
-		return true
+	if notice == nil {
+		a.pendingQuotaNotice = &quotaNotice{turn: turn, event: event, observedAt: time.Now().UTC()}
+	} else {
+		notice.event.Text = text
 	}
-	if message == "" {
-		return false
-	}
-	turn.deliverQuotaNotice(diagnostic, classified.ClassifierRule == routingerr.RuleRelativeQuotaNotice)
 	return true
 }
 
-// relativeQuotaNoticeContainsOutput reports whether a relative notice carries
-// assistant output after its reset phrase, punctuated or not.
-func relativeQuotaNoticeContainsOutput(classified *routingerr.Error, text string) bool {
-	return classified.ClassifierRule == routingerr.RuleRelativeQuotaNotice &&
-		(routingerr.RelativeQuotaNoticeHasTrailingOutput(text) || !routingerr.IsRelativeQuotaNoticePrefix(text))
-}
-
-func quotaNoticeAwaitingReset(classified *routingerr.Error) bool {
-	return classified.ClassifierRule == routingerr.RuleRelativeQuotaNotice && classified.ResetHint == nil
-}
-
-func (turn *promptTurnState) holdQuotaNotice(diagnostic openCodeStderrDiagnostic) {
-	turn.evidenceMu.Lock()
-	defer turn.evidenceMu.Unlock()
-	if !turn.quotaNoticeDelivered {
-		turn.pendingQuotaNotice = &diagnostic
-	}
-}
-
-func (turn *promptTurnState) deliverQuotaNotice(diagnostic openCodeStderrDiagnostic, relative bool) {
-	turn.evidenceMu.Lock()
-	defer turn.evidenceMu.Unlock()
-	if turn.quotaNoticeDelivered {
-		return
-	}
-	turn.quotaNoticeDelivered = true
-	turn.pendingQuotaNotice = nil
-	if relative {
-		turn.completedQuotaNotice = &diagnostic
-	}
-	select {
-	case turn.providerErrorCh <- diagnostic:
+func quotaNoticeBoundary(eventType string) bool {
+	switch eventType {
+	case streams.EventTypeMessageChunk, streams.EventTypeReasoning, streams.EventTypeToolCall,
+		streams.EventTypeToolUpdate, streams.EventTypePermissionRequest, streams.EventTypePlan,
+		streams.EventTypeForegroundIdle, streams.EventTypeTurnStarted, streams.EventTypeResponseAttemptReset,
+		streams.EventTypeComplete, streams.EventTypeError:
+		return true
 	default:
+		return false
 	}
 }
 
-// closeQuotaNotice ends notice correlation for this turn and drops any held or
-// completed notice, so later text cannot settle the prompt as a quota failure.
-func (turn *promptTurnState) closeQuotaNotice() {
-	turn.evidenceMu.Lock()
-	defer turn.evidenceMu.Unlock()
-	turn.quotaNoticeDelivered = true
-	turn.pendingQuotaNotice = nil
-	turn.completedQuotaNotice = nil
-}
-
-// quotaNoticeOnNormalPromptReturn settles a prompt that returned normally
-// while its last assistant text was a relative quota notice. The notice may
-// have been completed by the final drained chunk, or the stream may have ended
-// on a whole duration without the sentence terminator.
-func (turn *promptTurnState) quotaNoticeOnNormalPromptReturn(sessionID string) error {
-	turn.evidenceMu.Lock()
-	defer turn.evidenceMu.Unlock()
-	if turn.quotaNoticeOwnerAmbiguous {
+func (a *Adapter) flushPromptQuotaNotice(turn *promptTurnState, accept bool) *streams.ProviderError {
+	a.updateEmitMu.Lock()
+	defer a.updateEmitMu.Unlock()
+	turn.quotaNoticeClosed = true
+	if a.pendingQuotaNotice == nil || a.pendingQuotaNotice.turn != turn {
 		return nil
 	}
-	if pending := turn.pendingQuotaNotice; pending != nil && pending.SessionID == sessionID {
-		if resetAt := routingerr.RelativeQuotaNoticeResetAt(turn.quotaNoticeText, pending.ProviderError.OccurredAt); resetAt != nil {
-			providerError := pending.ProviderError
-			providerError.ResetAt = resetAt
-			return &providerPromptError{ProviderError: providerError}
-		}
-	}
-	if completed := turn.completedQuotaNotice; completed != nil && completed.SessionID == sessionID {
-		return &providerPromptError{ProviderError: completed.ProviderError}
-	}
-	return nil
+	return a.flushQuotaNoticeLocked(accept)
 }
 
-// actionableQuotaNotice accepts only the anchored relative quota notice.
-// Other provider notices, such as Codex usage-limit and credit notices, keep
-// their existing handling: they settle a prompt only together with the
-// provider's terminal prompt error.
-func actionableQuotaNotice(classified *routingerr.Error) bool {
-	return classified != nil && classified.ClassifierRule == routingerr.RuleRelativeQuotaNotice &&
-		classified.Code == routingerr.CodeQuotaLimited &&
-		classified.Confidence == routingerr.ConfHigh && classified.FallbackAllowed
+func (a *Adapter) flushQuotaNoticeLocked(accept bool) *streams.ProviderError {
+	notice := a.pendingQuotaNotice
+	a.pendingQuotaNotice = nil
+	notice.turn.quotaNoticeClosed = true
+	var diagnostic *streams.ProviderError
+	if accept && !notice.turn.quotaNoticeCancelled.Load() && a.quotaNoticeSessionCurrent(notice.event.SessionID) {
+		diagnostic = notice.providerError(a.agentID)
+	}
+	if diagnostic != nil {
+		notice.event.ProviderDiagnosticCandidate = true
+	}
+	a.emitUpdateLocked(notice.event)
+	return diagnostic
 }
 
-func (turn *promptTurnState) classifyQuotaNotice(text, agentID string) (string, *routingerr.Error, time.Time) {
-	turn.evidenceMu.Lock()
-	defer turn.evidenceMu.Unlock()
-	if turn.quotaNoticeOwnerAmbiguous {
-		return "", nil, time.Time{}
+func (notice *quotaNotice) providerError(agentID string) *streams.ProviderError {
+	raw := notice.event.Text
+	classified := routingerr.Classify(routingerr.Input{
+		Phase: routingerr.PhasePromptSend, ProviderID: agentID, Stderr: raw, OccurredAt: notice.observedAt,
+	})
+	if classified.ClassifierRule != routingerr.RuleRelativeQuotaNotice || classified.ResetHint == nil {
+		return nil
 	}
-	if turn.quotaNoticeDelivered {
-		// Assistant text after a completed notice means the prompt produced
-		// output, so the notice must no longer settle a normal return.
-		if strings.TrimSpace(text) != "" {
-			turn.completedQuotaNotice = nil
-		}
-		return "", nil, time.Time{}
+	// Routing derives the hint from the same notice and observation time so
+	// the inferred-reset limit also applies after the diagnostic crosses the wire.
+	return &streams.ProviderError{
+		Source: streams.ProviderErrorSourceAgentMessage, ProviderID: agentID,
+		Message: streams.SanitizeProviderMessage(raw), OccurredAt: notice.observedAt,
 	}
-	if len(turn.quotaNoticeText) < quotaNoticeBufferBytes {
-		turn.quotaNoticeText += text
-		if len(turn.quotaNoticeText) > quotaNoticeBufferBytes {
-			turn.quotaNoticeText = turn.quotaNoticeText[:quotaNoticeBufferBytes]
-		}
-	}
-	buffer := turn.quotaNoticeText
-	if turn.quotaNoticeClassified != buffer {
-		turn.quotaNoticeClassified = buffer
-		turn.quotaNoticeOccurredAt = time.Now().UTC()
-		turn.quotaNoticeClass = routingerr.ClassifyAgentNotice(routingerr.Input{
-			Phase: routingerr.PhasePromptSend, ProviderID: agentID, Stderr: buffer, OccurredAt: turn.quotaNoticeOccurredAt,
-		})
-	}
-	return buffer, turn.quotaNoticeClass, turn.quotaNoticeOccurredAt
+}
+
+func (a *Adapter) reportQuotaNotice(
+	ctx context.Context,
+	sessionID string,
+	generation uint64,
+	diagnostic *streams.ProviderError,
+) error {
+	_, diagnostic.ModelID = a.ProviderErrorContext()
+	a.cancelAsyncTurnComplete(sessionID)
+	a.sendUpdate(AgentEvent{
+		Type: streams.EventTypeError, SessionID: sessionID, PromptGeneration: generation,
+		Error: diagnostic.Message, ProviderError: diagnostic, DeliverySubmissionID: streams.PromptSubmissionID(ctx),
+	})
+	return &streams.ReportedPromptFailure{Message: diagnostic.Message}
 }
 
 func (a *Adapter) markQuotaNoticeSessionAmbiguous(sessionID string) {

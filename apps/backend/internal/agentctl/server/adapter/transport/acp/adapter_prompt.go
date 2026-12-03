@@ -247,6 +247,7 @@ func (a *Adapter) sendPrompt(
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
+		a.flushPromptQuotaNotice(turn, false)
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -402,13 +403,9 @@ func (a *Adapter) sendPrompt(
 		return nil
 	}
 
-	if notificationsDrained && stopReason != string(acp.StopReasonCancelled) && context.Cause(traceCtx) == nil {
-		// The final drained chunk can complete a relative quota notice after
-		// the RPC returned, so the notice never reached the wait loop.
-		if noticeErr := turn.quotaNoticeOnNormalPromptReturn(sessionID); noticeErr != nil {
-			a.cancelAsyncTurnComplete(sessionID)
-			return noticeErr
-		}
+	acceptQuotaNotice := notificationsDrained && stopReason == string(acp.StopReasonEndTurn) && context.Cause(traceCtx) == nil
+	if diagnostic := a.flushPromptQuotaNotice(turn, acceptQuotaNotice); diagnostic != nil {
+		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic)
 	}
 
 	// Emit complete event via the stream, including the StopReason from the agent.
@@ -723,6 +720,9 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
+	if turn := a.currentPromptTurn(); turn != nil {
+		turn.quotaNoticeCancelled.Store(true)
+	}
 	a.prepareSessionCancel(sessionID)
 	name, version := a.connectedAgentIdentity()
 	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)

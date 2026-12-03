@@ -89,7 +89,6 @@ func (a *Adapter) tryTransferPromptTurn(
 	// A handed-off successor cannot establish exclusive foreground ownership.
 	turn.evidenceMu.Lock()
 	turn.continuationUnsafe = true
-	turn.quotaNoticeOwnerAmbiguous = true
 	turn.evidenceMu.Unlock()
 	turn.gateOwned = true
 	a.promptTurn = turn
@@ -121,7 +120,7 @@ func (a *Adapter) promptTurnWasHandedOff(turn *promptTurnState) bool {
 // finishPromptTurn releases whichever turn still owns the physical gate token.
 // Transferred predecessors are harmless no-ops.
 func (a *Adapter) finishPromptTurn(turn *promptTurnState) {
-	turn.closeQuotaNotice()
+	a.flushPromptQuotaNotice(turn, false)
 	a.promptTurnMu.Lock()
 	a.recordPromptFinishedForSuggestionLocked(turn)
 	if a.promptTurn == turn {
@@ -143,7 +142,7 @@ func (a *Adapter) invalidatePromptTurnOwnership(turn *promptTurnState) {
 	if turn == nil {
 		return
 	}
-	turn.closeQuotaNotice()
+	a.flushPromptQuotaNotice(turn, false)
 	a.promptTurnMu.Lock()
 	if a.promptTurn != turn {
 		a.promptTurnMu.Unlock()

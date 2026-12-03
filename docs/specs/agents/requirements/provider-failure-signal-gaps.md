@@ -44,16 +44,16 @@ that routing moves on instead of recording an empty success.
 - **AC-AGENTS-PROVIDER-FAILURE-SIGNALS-001.2:** Other provider notices, such as
   the Codex usage-limit and credit notices, shall keep their existing handling:
   they shall not settle a prompt that the agent completes successfully.
-- **AC-AGENTS-PROVIDER-FAILURE-SIGNALS-001.3:** When the notice arrives in
-  several chunks, a chunk shall stay diagnostic only while the joined reset
-  phrase is a whole or partial duration list. Any other text after it ends the
-  correlation and is ordinary output.
-- **AC-AGENTS-PROVIDER-FAILURE-SIGNALS-001.4:** A complete notice shall settle
-  the running prompt as that quota failure, as an OpenCode stderr quota
-  diagnostic does. A prompt that returns normally, not cancelled, while the
-  notice is its last assistant text, complete or ending on a whole duration,
-  shall settle as that quota failure. Output after the notice shall keep the
-  normal completion and the replay fence.
+- **AC-AGENTS-PROVIDER-FAILURE-SIGNALS-001.3:** When the whole notice arrives in
+  several chunks of the same assistant message, Kandev shall recognize the
+  joined text, including splits in the opening sentence or a duration unit.
+  Other assistant output shall keep its ordinary transcript treatment.
+- **AC-AGENTS-PROVIDER-FAILURE-SIGNALS-001.4:** When a current prompt returns
+  `end_turn` with only a whole quota notice as its assistant output, the notice
+  shall settle the prompt as a quota failure. The ordered agent stream shall
+  carry the notice and earlier tool activity before the terminal error. While
+  the prompt is active, assistant text alone shall leave settlement pending.
+  Later output shall keep the normal completion and the replay fence.
 - **AC-AGENTS-PROVIDER-FAILURE-SIGNALS-001.5:** A handed-off, abandoned, or
   user-cancelled prompt shall not settle from a notice, so text whose owner is
   ambiguous cannot fail another turn.
@@ -74,3 +74,4 @@ that routing moves on instead of recording an empty success.
 - An external error rule catalog and keyword handling for unmapped HTTP
   statuses.
 - Recovery card presentation for providers other than OpenCode.
+- Early settlement of a stalled prompt from assistant text alone.
