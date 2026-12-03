@@ -43,9 +43,9 @@ The web settings card and public documentation.
 ## Verification
 
 ```sh
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/dataretention/)
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/repository/sqlite/ -run 'HistoryTask|ArchivedMessage|CleanupJob|SucceededCleanup')
-(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/)
+(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/dataretention -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/repository/sqlite -run 'TestHistory|TestArchivedMessage|TestCleanupJob|TestSucceededCleanup' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system -count=1)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check

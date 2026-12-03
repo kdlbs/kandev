@@ -182,7 +182,6 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     await uninstallFixturePlugin(apiClient);
     await seedAccessibleRepos(apiClient);
     let releaseRepos = () => undefined;
-    let notifyReposRequestStarted = () => undefined;
     const reposGate = new Promise<void>((resolve) => {
       releaseRepos = resolve;
     });
