@@ -57,6 +57,12 @@ func (p *Policy) Save(ctx context.Context, requested Settings, drain func(contex
 	p.update.Lock()
 	defer p.update.Unlock()
 	current := p.View()
+	if current.Status == statusUnavailable {
+		if err := p.reconcile(ctx, drain); err != nil {
+			return err
+		}
+		current = p.View()
+	}
 	if current.Revision != requested.Revision {
 		return ErrConflict
 	}
@@ -92,10 +98,13 @@ func (p *Policy) persist(ctx context.Context, current View, next Settings) error
 		defer cancel()
 		actual, _, readErr := p.store.GetConsistent(readCtx, settingsKey)
 		if readErr != nil {
-			p.view.Store(newView(current.Locked, current.Settings, "unavailable"))
+			p.view.Store(newView(current.Locked, current.Settings, statusUnavailable))
 			return errors.Join(err, readErr)
 		}
 		if !bytes.Equal(actual, value) {
+			if !bytes.Equal(actual, raw) {
+				p.view.Store(newView(current.Locked, current.Settings, statusUnavailable))
+			}
 			return err
 		}
 		saved = true
@@ -115,8 +124,12 @@ func (p *Policy) Reconcile(ctx context.Context, drain func(context.Context) erro
 
 func (p *Policy) reconcile(ctx context.Context, drain func(context.Context) error) error {
 	view := p.View()
-	if view.Status == "unavailable" {
-		return ErrCleanup
+	if view.Status == statusUnavailable {
+		stored, _, err := readSettings(ctx, p.store)
+		if err != nil {
+			return errors.Join(ErrCleanup, err)
+		}
+		view = *newView(view.Locked, stored, "applying")
 	}
 	p.view.Store(newView(view.Locked, view.Settings, "applying"))
 	err := p.waitForAffectedAdmissions(ctx)

@@ -152,7 +152,7 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 	resp, err := h.service.LaunchSession(ctx, &req)
 	if err != nil {
 		if code := policy.ErrorCode(err); code != "" {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), map[string]interface{}{"error_code": code})
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, policy.DescribeDenial(err).Message, map[string]interface{}{"error_code": code})
 		}
 		if orchestrator.IsWorkflowSwitchLaunchSuperseded(err) {
 			return ws.NewResponse(msg.ID, msg.Action, &orchestrator.LaunchSessionResponse{

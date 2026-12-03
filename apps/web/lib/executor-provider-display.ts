@@ -36,8 +36,11 @@ export function executorProfilePolicyReason(
   profile: Pick<ExecutorProfile, "executor_type" | "executor_id">,
   effective?: ExecutorAvailability["effective"],
 ) {
-  const type = profile.executor_type === "local_pc" ? "local" : profile.executor_type;
-  const group = type && effective?.[type];
+  const type =
+    !profile.executor_type || profile.executor_type === "local_pc"
+      ? "local"
+      : profile.executor_type;
+  const group = effective?.[type];
   const provider = type === "plugin_remote" ? effective?.[profile.executor_id] : undefined;
   return provider === "deployment" ? provider : (group ?? provider);
 }

@@ -168,6 +168,10 @@ func (h *Handlers) httpStartHostShell(c *gin.Context) {
 	shell, shellArgs := detectShell()
 	command := append([]string{shell}, shellArgs...)
 	sess, err := h.mgr.StartWithKey(managerKey, hostShellAgentID, command, req.Cols, req.Rows)
+	if policy.ErrorCode(err) != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	reused := errors.Is(err, ErrSessionAlreadyRunning)
 	if err != nil && !reused {
 		h.logger.Warn("host shell start failed", zap.Error(err))
@@ -300,6 +304,10 @@ func (h *Handlers) httpStart(c *gin.Context) {
 		cmd...,
 	)
 	sess, err := h.mgr.Start(name, wrapped, req.Cols, req.Rows)
+	if policy.ErrorCode(err) != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil && err != ErrSessionAlreadyRunning {
 		h.logger.Warn("login session start failed",
 			zap.String("agent", name),
@@ -481,6 +489,7 @@ func (h *Handlers) handleStream(c *gin.Context) {
 	for message := range reader.Messages() {
 		reader.Consume(message)
 		if h.mgr.CheckHostExecution() != nil {
+			_ = conn.Close()
 			break
 		}
 		switch message.Type {

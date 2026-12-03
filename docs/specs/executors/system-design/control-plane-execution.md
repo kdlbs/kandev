@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: executors
 requirements:
   - REQ-EXECUTORS-HOST-001
@@ -15,7 +15,7 @@ REQ-EXECUTORS-HOST-001 maps to startup activation, placement admission and capab
 
 Register `KANDEV_DISABLED_EXECUTOR_TYPES` in `internal/common/config`. Parse comma-separated canonical production `models.ExecutorType` values, trim whitespace, deduplicate and reject unknown values before startup. An empty list disables nothing. Test examples include `local`, `worktree`, `local_docker` and `k8s`. Treat a container that runs its agent inside Docker as a distinct executor type. Host-side agent fallbacks still require Local. Normalize legacy profile values before checking.
 
-Persist the administrator list and a monotonically increasing revision in one instance-scoped settings record. Keep the deployment list outside the database. Take their union, then add Worktree if Local is disabled. Retain independent administrator selections even when a deployment lock or dependency masks them. Report all applicable reasons. Removing one source cannot clear another.
+Persist the administrator list and a monotonically increasing revision in one instance-scoped settings record. Keep the deployment list outside the database. Take their union, then add Worktree if Local is disabled. Retain independent administrator selections even when a deployment lock or dependency masks them. Show the deployment lock first, then a saved restriction, then an inherited restriction. Removing one source cannot clear another.
 
 Provide GET and conditional PUT at proposed `/api/v1/instance/executor-policy`. PUT replaces only administrator selections and requires the revision returned by GET. A stale edit returns conflict and the UI reloads before another save. Reject unknown types and fields. Use the same server-side authorization check for management reads, writes and the availability response’s `can_manage` field. With authentication off, accept the single-user administrator that the HTTP middleware supplies. With authentication on, require a browser session and the administrator role for a single tenant or the instance operator role for multiple tenants. Preserve origin checks and reject personal access tokens. The ordinary availability API exposes only effective restrictions and permission to edit. Link the shared editor from the Executors page and its settings navigation branch. Show the executor type icon beside each switch. The operator view exposes no cross-workspace session names.
 

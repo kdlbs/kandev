@@ -926,5 +926,5 @@ Instance administrators can disable executor types under **Settings > Executors 
 Executor policy**. Plugin providers appear by name and can be restricted independently. **Remote Executor Providers** controls all present and future plugin providers. Disabling Worktree applies to Worktree tasks. Disabling
 Local also disables Worktree, host terminals, agent login terminals, and
 utilities that invoke agent CLIs on the backend host. Set up worker credentials
-in the worker executor to run agents there. See
+in the selected SSH, Remote Docker, Kubernetes, Sprites.dev or plugin executor profile before launching there. See
 [Disable executor types](configuration.md#disable-executor-types).

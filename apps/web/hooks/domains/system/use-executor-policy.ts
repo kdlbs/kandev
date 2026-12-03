@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@/lib/api/client";
+import { createContext, useContext } from "react";
 import {
+  type ExecutorAvailability,
   fetchExecutorAvailability,
   fetchExecutorPolicy,
   saveExecutorPolicy,
@@ -9,7 +10,15 @@ import {
 const availabilityKey = ["executor-availability"];
 const policyKey = ["executor-policy"];
 
+export const ExecutorAvailabilityContext = createContext<ExecutorAvailability | undefined>(
+  undefined,
+);
+
 export function useExecutorAvailability() {
+  return useContext(ExecutorAvailabilityContext);
+}
+
+export function useExecutorAvailabilityQuery() {
   return useQuery({
     queryKey: availabilityKey,
     queryFn: ({ signal }) => fetchExecutorAvailability({ init: { signal } }),
@@ -32,10 +41,9 @@ export function useExecutorPolicy() {
       client.setQueryData(policyKey, view);
       void client.invalidateQueries({ queryKey: availabilityKey });
     },
-    onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
-        void client.invalidateQueries({ queryKey: policyKey });
-      }
+    onError: () => {
+      void client.invalidateQueries({ queryKey: policyKey });
+      void client.invalidateQueries({ queryKey: availabilityKey });
     },
   });
   return { policy, save };

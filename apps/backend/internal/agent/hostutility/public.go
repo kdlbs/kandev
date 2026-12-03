@@ -217,6 +217,11 @@ func (m *Manager) resolveModelConfigFlight(
 	// the bounded timeout remains the lifetime limit for the shared work.
 	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelConfigResolveTimeout)
 	defer cancel()
+	probeCtx, finish, err := m.executionPolicy.AdmitLocalJob(probeCtx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	inst, ia, err := m.getInstance(probeCtx, agentType)
 	if err != nil {
 		return nil, err

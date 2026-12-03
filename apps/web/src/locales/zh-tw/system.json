@@ -878,6 +878,5 @@
   "executorPolicySaveFailed": "無法儲存執行器策略。",
   "executorPolicyRetry": "重試清理",
   "executorPolicySave": "儲存更改",
-  "executorPolicyUnavailable": "此實例已停用這種執行器型別。",
-  "executorPolicyWorkerRequired": "請選擇可用的工作節點執行器。"
+  "executorPolicyUnavailable": "此實例已停用這種執行器型別。"
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -85,7 +86,7 @@ func saveExecutorPolicy(c *gin.Context, p *policy.Policy, drain func(context.Con
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil || input.Revision == nil || input.Disabled == nil {
+	if err := decoder.Decode(&input); err != nil || input.Revision == nil || input.Disabled == nil || decoder.Decode(new(any)) != io.EOF {
 		c.JSON(http.StatusBadRequest, gin.H{errKey: "Provide the revision and disabled executor types."})
 		return
 	}

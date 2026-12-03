@@ -878,6 +878,5 @@
   "executorPolicySaveFailed": "Não foi possível guardar a política de executores.",
   "executorPolicyRetry": "Repetir a limpeza",
   "executorPolicySave": "Guardar alterações",
-  "executorPolicyUnavailable": "Este tipo de executor está desativado nesta instância.",
-  "executorPolicyWorkerRequired": "Selecione um executor remoto elegível."
+  "executorPolicyUnavailable": "Este tipo de executor está desativado nesta instância."
 }

@@ -643,7 +643,9 @@ func (r *RemoteDockerExecutor) StopInstance(ctx context.Context, instance *Execu
 	}
 
 	if instance.StopReason == stopReasonExecutorPolicy {
-		return session.dockerClient.StopContainer(ctx, instance.ContainerID, dockerStopContainerTimeout)
+		cleanupCtx, cancel := dockerCleanupContext(ctx, instance.AgentStopFailed)
+		defer cancel()
+		return session.dockerClient.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout)
 	}
 	return stopDockerContainer(ctx, session.dockerClient, session.containerMgr, instance, force, r.logger)
 }
@@ -679,7 +681,9 @@ func (r *RemoteDockerExecutor) stopOverNewConnection(ctx context.Context, instan
 		}
 	}()
 	if instance.StopReason == stopReasonExecutorPolicy {
-		return session.dockerClient.StopContainer(ctx, instance.ContainerID, dockerStopContainerTimeout)
+		cleanupCtx, cancel := dockerCleanupContext(ctx, instance.AgentStopFailed)
+		defer cancel()
+		return session.dockerClient.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout)
 	}
 	return stopDockerContainer(ctx, session.dockerClient, session.containerMgr, instance, force, r.logger)
 }

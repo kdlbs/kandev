@@ -681,6 +681,8 @@ func TestSQLiteReaderConnsPostgresIgnoresInvalidValues(t *testing.T) {
 }
 
 func TestDisabledExecutorTypesEnvironmentSetting(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("KANDEV_HOME_DIR", t.TempDir())
 	t.Setenv("KANDEV_DISABLED_EXECUTOR_TYPES", "local, ssh")
 	cfg, err := Load()
 	if err != nil {

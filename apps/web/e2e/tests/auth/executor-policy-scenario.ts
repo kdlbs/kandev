@@ -98,6 +98,7 @@ export function testExecutorPolicySettings(phone = false) {
   }) => {
     await backend.restart({
       KANDEV_FEATURES_AUTH: "false",
+      KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "single-user-executor-policy.db"),
       KANDEV_DISABLED_EXECUTOR_TYPES: "ssh",
     });
     const context = await browser.newContext({

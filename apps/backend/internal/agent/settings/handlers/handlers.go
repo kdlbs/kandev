@@ -455,6 +455,10 @@ func (h *Handlers) enqueueMaintenance(
 		c.JSON(http.StatusAccepted, job)
 		return
 	}
+	if policy.ErrorCode(err) != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if writeMaintenanceConflictIfPresent(c, err) {
 		return
 	}

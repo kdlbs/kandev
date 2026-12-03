@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -50,45 +51,45 @@ func TestSavePreservesDeploymentLockAndSurvivesRestart(t *testing.T) {
 }
 
 func TestSaveFencesNewStartsBeforeDrainingExistingAdmission(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	p, err := Load(ctx, &memorySettings{}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	release, err := p.Admit("worktree")
-	if err != nil {
-		t.Fatal(err)
-	}
-	drained := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		done <- p.Save(ctx, Settings{Disabled: []string{"local"}}, func(context.Context) error {
-			close(drained)
-			return nil
-		})
-	}()
-	for p.View().Revision == 0 && ctx.Err() == nil {
-		time.Sleep(time.Millisecond)
-	}
-	if err := p.Check("worktree"); !errors.Is(err, ErrHostDisabled) {
-		t.Errorf("new Worktree launch: %v", err)
-	}
-	select {
-	case <-drained:
-		t.Error("started cleanup while a Worktree launch could still register")
-	default:
-	}
-	worker, err := p.Admit("k8s")
-	if err != nil {
-		t.Errorf("worker blocked during drain: %v", err)
-	} else {
-		defer worker()
-	}
-	release()
-	if err := <-done; err != nil || p.View().Status != "active" {
-		t.Fatalf("save error=%v view=%+v", err, p.View())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		p, err := Load(ctx, &memorySettings{}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		release, err := p.Admit("worktree")
+		if err != nil {
+			t.Fatal(err)
+		}
+		drained := make(chan struct{})
+		done := make(chan error, 1)
+		go func() {
+			done <- p.Save(ctx, Settings{Disabled: []string{"local"}}, func(context.Context) error {
+				close(drained)
+				return nil
+			})
+		}()
+		synctest.Wait()
+		if err := p.Check("worktree"); !errors.Is(err, ErrHostDisabled) {
+			t.Errorf("new Worktree launch: %v", err)
+		}
+		select {
+		case <-drained:
+			t.Error("started cleanup while a Worktree launch could still register")
+		default:
+		}
+		worker, err := p.Admit("k8s")
+		if err != nil {
+			t.Errorf("worker blocked during drain: %v", err)
+		} else {
+			defer worker()
+		}
+		release()
+		if err := <-done; err != nil || p.View().Status != "active" {
+			t.Fatalf("save error=%v view=%+v", err, p.View())
+		}
+	})
 }
 
 func TestPluginProviderRestrictions(t *testing.T) {
@@ -145,5 +146,47 @@ func TestDisableLocalCancelsRunningJobBeforeDrain(t *testing.T) {
 	}
 	if _, _, err := p.AdmitLocalJob(ctx); !errors.Is(err, ErrHostDisabled) {
 		t.Fatalf("job admission: %v", err)
+	}
+}
+
+type uncertainStore struct {
+	memorySettings
+	commit     bool
+	unreadable bool
+}
+
+func (s *uncertainStore) GetConsistent(ctx context.Context, key string) ([]byte, bool, error) {
+	if s.unreadable {
+		return nil, false, errors.New("storage unavailable")
+	}
+	return s.memorySettings.GetConsistent(ctx, key)
+}
+
+func (s *uncertainStore) CompareAndSwap(ctx context.Context, key string, expected, value []byte) (bool, error) {
+	if s.commit {
+		_, _ = s.memorySettings.CompareAndSwap(ctx, key, expected, value)
+	}
+	s.unreadable = true
+	return false, errors.New("lost reply")
+}
+
+func TestReconcileUncertainWrite(t *testing.T) {
+	for _, committed := range []bool{false, true} {
+		store := &uncertainStore{commit: committed}
+		p, err := Load(t.Context(), store, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = p.Save(t.Context(), Settings{Disabled: []string{"ssh"}}, nil)
+		if err == nil || p.Check("local") == nil {
+			t.Fatal("uncertain write allowed admission")
+		}
+		store.unreadable = false
+		if err := p.Reconcile(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if p.Check("local") != nil || (p.Check("ssh") != nil) != committed {
+			t.Fatalf("recovered policy: %+v", p.View())
+		}
 	}
 }

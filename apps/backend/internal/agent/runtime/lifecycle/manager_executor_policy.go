@@ -192,7 +192,7 @@ func (m *Manager) drainPolicyDockerInventory(ctx context.Context) error {
 	}
 	var errs []error
 	for _, row := range rows {
-		if row == nil || row.Runtime != executor.NameDocker || row.ContainerID == "" {
+		if row == nil || row.Runtime != executor.NameDocker || isTerminalExecutorRunningStatus(row.Status) {
 			continue
 		}
 		if err := m.stopPolicyDockerRecord(ctx, row); err != nil {
@@ -203,6 +203,9 @@ func (m *Manager) drainPolicyDockerInventory(ctx context.Context) error {
 }
 
 func (m *Manager) stopPolicyDockerRecord(ctx context.Context, row *models.ExecutorRunning) error {
+	if row.ContainerID == "" || row.TaskID == "" {
+		return errors.New("docker runtime inventory lacks container or task identity")
+	}
 	backend, err := m.executorRegistry.GetBackend(executor.NameDocker)
 	if err != nil {
 		return err

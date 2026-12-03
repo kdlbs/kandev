@@ -54,3 +54,5 @@ Executor
 Apply the same inline explanation at host terminal and login entry points. If no worker is eligible, show “A worker executor is required.” Verify AC-EXECUTORS-HOST-001.6 at both viewport sizes.
 
 [Requirements](../../specs/executors/requirements/control-plane-execution.md) · [System design](../../specs/executors/system-design/control-plane-execution.md)
+
+Live worker launch and resume require a configured remote worker and credentials. Verify AC-EXECUTORS-HOST-001.4 there before closing the live-worker validation work. Phone checks used Chrome emulation.

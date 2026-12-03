@@ -10,6 +10,7 @@ requirements:
 acceptance_criteria:
   - AC-EXECUTORS-HOST-001.4
   - AC-EXECUTORS-HOST-001.7
+  - AC-EXECUTORS-HOST-001.9
   - AC-EXECUTORS-HOST-001.8
   - AC-EXECUTORS-HOST-001.6
 system_design:

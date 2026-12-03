@@ -32,9 +32,11 @@ Use owned child processes in a restart integration test. Confirm exit precedes a
 
 ```sh
 make -C apps/backend test
-(cd apps/backend && go run ./cmd/sqlguard ./internal && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
+(cd apps/backend && go run ./cmd/sqlguard ./internal && go test -tags fts5 -trimpath -race ./internal/persistence/storeconformance -count=1)
 ```
 
 ## Results
 
 Focused Go tests passed for deployment configuration, durable revisions, browser-operator authorization, and fencing concurrent launch admission. The workspace-preserving stop regression test, SQL guard, and SQLite store conformance and policy race tests passed. Both browser projects confirmed that an existing host shell was gone before the policy reported active and that the saved restriction survived a backend restart.
+
+Phone validation used mobile Chrome emulation. No physical phone was available.

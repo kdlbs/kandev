@@ -878,6 +878,5 @@
   "executorPolicySaveFailed": "无法保存执行器策略。",
   "executorPolicyRetry": "重试清理",
   "executorPolicySave": "保存更改",
-  "executorPolicyUnavailable": "此实例已禁用这种执行器类型。",
-  "executorPolicyWorkerRequired": "请选择可用的工作节点执行器。"
+  "executorPolicyUnavailable": "此实例已禁用这种执行器类型。"
 }

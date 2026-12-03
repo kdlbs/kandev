@@ -36,3 +36,5 @@ make -C apps/backend test
 ## Results
 
 Focused Go tests passed for policy parsing, the Local and Worktree dependency, and refusal before lifecycle setup. Desktop and phone browser tests confirmed the host shell API rejects new starts after activation. The full backend suite encountered shell fixture failures and test timeouts. Live worker launch and resume evidence is pending.
+
+Live worker launch and resume require a configured remote worker and credentials. Verify AC-EXECUTORS-HOST-001.4 there before closing the live-worker validation work. Phone checks used Chrome emulation.

@@ -705,7 +705,7 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 func (c *Controller) detectAgents(ctx context.Context) ([]discovery.Availability, error) {
 	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
-		return nil, nil
+		return nil, err
 	}
 	defer release()
 	if os.Getenv("KANDEV_E2E_MOCK") == "true" {

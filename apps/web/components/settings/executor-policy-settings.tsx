@@ -113,14 +113,15 @@ function PolicyTypeRow({
 function PolicyImpact({ added, label }: { added: string[]; label: (id: string) => string }) {
   const { t } = useTranslation();
   if (added.length === 0) return null;
+  const local = added.includes("local");
+  const others = local ? added.filter((type) => type !== "local" && type !== "worktree") : added;
   return (
-    <p className="text-sm" role="status">
-      {added.includes("local")
-        ? t("system:executorPolicyStopLocal")
-        : t("system:executorPolicyStopTypes", {
-            types: added.map(label).join(", "),
-          })}
-    </p>
+    <div className="space-y-1 text-sm" role="status">
+      {local && <p>{t("system:executorPolicyStopLocal")}</p>}
+      {others.length > 0 && (
+        <p>{t("system:executorPolicyStopTypes", { types: others.map(label).join(", ") })}</p>
+      )}
+    </div>
   );
 }
 
@@ -239,10 +240,10 @@ function ExecutorPolicyForm({
           </AlertDescription>
         </Alert>
       )}
-      {policy.status === "cleanup_failed" && !changed && (
+      {(policy.status === "cleanup_failed" || policy.status === "unavailable") && !changed && (
         <Button
           className={settingsActionClassName("w-full md:w-auto")}
-          disabled={busy}
+          disabled={saving}
           onClick={() => void save(selected).catch(() => undefined)}
         >
           {t("system:executorPolicyRetry")}

@@ -19,6 +19,8 @@ var (
 	ErrTypeDisabled = errors.New("executor type is disabled on this instance")
 )
 
+const statusUnavailable = "unavailable"
+
 var providerID = regexp.MustCompile("^" + models.ExecutorProviderIDPrefix + "[0-9a-f]{32}$")
 
 // IsProviderID recognizes the stable executor ID assigned by the host plugin catalog.
@@ -117,7 +119,7 @@ func canonicalKind(kind string) string {
 }
 
 func check(view *View, kind string) error {
-	if view.Status == "unavailable" {
+	if view.Status == statusUnavailable {
 		return ErrCleanup
 	}
 	if view.Effective["local"] != "" && (kind == "local" || kind == "worktree") {
@@ -207,5 +209,9 @@ type Denial struct {
 }
 
 func DescribeDenial(err error) Denial {
-	return Denial{Message: err.Error(), Code: ErrorCode(err)}
+	message := ErrTypeDisabled.Error()
+	if errors.Is(err, ErrHostDisabled) {
+		message = ErrHostDisabled.Error()
+	}
+	return Denial{Message: message, Code: ErrorCode(err)}
 }

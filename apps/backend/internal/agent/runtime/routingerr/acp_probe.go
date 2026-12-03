@@ -74,7 +74,7 @@ func (p *ACPProbe) Probe(ctx context.Context, in ProbeInput) *Error {
 	if p.Admit != nil {
 		release, err := p.Admit()
 		if err != nil {
-			return Classify(Input{Phase: PhaseAuthCheck, ProviderID: in.ProviderID, Stderr: err.Error()})
+			return &Error{ProbeDenied: err, Phase: PhaseProcessStart, ClassifierRule: "executor_policy"}
 		}
 		defer release()
 	}

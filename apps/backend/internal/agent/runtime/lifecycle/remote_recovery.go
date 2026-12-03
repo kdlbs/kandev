@@ -195,11 +195,6 @@ func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecov
 		m.finishRemoteRecoveryAttempt(entry)
 		return
 	}
-	release, err := m.executionPolicy.Admit(recordedExecutorType(entry.record))
-	if err != nil {
-		return
-	}
-	defer release()
 	if !m.beginRemoteRecovery(entry) {
 		return
 	}
@@ -216,6 +211,11 @@ func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecov
 	if m.retryPendingRemoteStop(ctx, entry) {
 		return
 	}
+	release, err := m.executionPolicy.Admit(recordedExecutorType(entry.record))
+	if err != nil {
+		return
+	}
+	defer release()
 	m.attachRemoteRecovery(ctx, entry, current)
 }
 
