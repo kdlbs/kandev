@@ -47,6 +47,7 @@ export type MessageAddedPayload = {
 export type TaskSessionStateChangedPayload = {
   task_id: string;
   session_id: string;
+  queue_incarnation_id?: string;
   old_state?: string;
   new_state?: string;
   /** Authoritative row timestamp — used to drop out-of-order subscribe snapshots. */

@@ -2298,6 +2298,7 @@ func (s *Service) publishTaskSessionStateChanged(
 		"agent_profile_snapshot":    session.AgentProfileSnapshot,
 		"execution_profile_id":      session.ExecutionProfileID,
 		"route_generation":          session.RouteGeneration,
+		"queue_incarnation_id":      session.QueueIncarnationID,
 		"route_state":               session.RouteState,
 		"route_reason":              session.RouteReason,
 		"route_error_code":          session.RouteErrorCode,
