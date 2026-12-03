@@ -1312,6 +1312,9 @@ func (s *Service) SendNowEntryMatches(
 	identity QueueSessionIdentity,
 	expected QueuedMessage,
 ) (bool, error) {
+	if s.editLeaseBlocksEntryLocked(identity.SessionID, expected.ID) {
+		return false, nil
+	}
 	entries, _, err := s.SnapshotSessionForIdentity(ctx, identity)
 	if err != nil {
 		return false, err
@@ -2860,9 +2863,41 @@ func (s *Service) ClaimSendNow(ctx context.Context, sessionID string, expected [
 
 // ClaimSendNowForSession claims the exact pending snapshot only for the exact session incarnation.
 func (s *Service) ClaimSendNowForSession(ctx context.Context, identity QueueSessionIdentity, expected []QueuedMessage) (*SendNowClaim, error) {
+	return s.claimSendNowForSession(ctx, identity, expected, false)
+}
+
+type sendNowAutoRunPreservingRepository interface {
+	ClaimSendNowForSessionPreservingAutoRun(context.Context, QueueSessionIdentity, []QueuedMessage) (*SendNowClaim, error)
+}
+
+// ClaimSendNowForSessionPreservingAutoRun claims the exact snapshot without
+// changing the session's saved Auto-run setting. External follow-ups use it so
+// an explicit dispatch cannot resume a paused backlog.
+func (s *Service) ClaimSendNowForSessionPreservingAutoRun(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+) (*SendNowClaim, error) {
+	return s.claimSendNowForSession(ctx, identity, expected, true)
+}
+
+func (s *Service) claimSendNowForSession(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+	preserveAutoRun bool,
+) (*SendNowClaim, error) {
 	var claim *SendNowClaim
 	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
 		var err error
+		if preserveAutoRun {
+			repo, ok := s.repo.(sendNowAutoRunPreservingRepository)
+			if !ok {
+				return ErrQueueAdmissionUnavailable
+			}
+			claim, err = repo.ClaimSendNowForSessionPreservingAutoRun(admittedCtx, identity, expected)
+			return err
+		}
 		claim, err = s.repo.ClaimSendNowForSession(admittedCtx, identity, expected)
 		return err
 	})

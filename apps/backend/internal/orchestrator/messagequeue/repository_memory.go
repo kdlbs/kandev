@@ -1407,7 +1407,7 @@ func (r *memoryRepository) takeByIDLocked(sessionID, entryID string) *QueuedMess
 func (r *memoryRepository) ClaimSendNow(_ context.Context, sessionID string, expected []QueuedMessage) (*SendNowClaim, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.claimSendNowLocked(r.identities[sessionID], sessionID, expected)
+	return r.claimSendNowLocked(r.identities[sessionID], sessionID, expected, false)
 }
 
 func (r *memoryRepository) ClaimSendNowForSession(_ context.Context, identity QueueSessionIdentity, expected []QueuedMessage) (*SendNowClaim, error) {
@@ -1416,13 +1416,27 @@ func (r *memoryRepository) ClaimSendNowForSession(_ context.Context, identity Qu
 	if err := r.bindIdentityLocked(identity); err != nil {
 		return nil, err
 	}
-	return r.claimSendNowLocked(identity, identity.SessionID, expected)
+	return r.claimSendNowLocked(identity, identity.SessionID, expected, false)
+}
+
+func (r *memoryRepository) ClaimSendNowForSessionPreservingAutoRun(
+	_ context.Context,
+	identity QueueSessionIdentity,
+	expected []QueuedMessage,
+) (*SendNowClaim, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.bindIdentityLocked(identity); err != nil {
+		return nil, err
+	}
+	return r.claimSendNowLocked(identity, identity.SessionID, expected, true)
 }
 
 func (r *memoryRepository) claimSendNowLocked(
 	identity QueueSessionIdentity,
 	sessionID string,
 	expected []QueuedMessage,
+	preserveAutoRun bool,
 ) (*SendNowClaim, error) {
 	if len(expected) == 0 {
 		return nil, ErrSendNowEmpty
@@ -1510,7 +1524,9 @@ func (r *memoryRepository) claimSendNowLocked(
 		claimIDs[source.ID] = struct{}{}
 	}
 	r.sendNowClaims[sessionID] = claimIDs
-	r.setAutoRunLocked(identityPointer(identity), sessionID, true)
+	if !preserveAutoRun {
+		r.setAutoRunLocked(identityPointer(identity), sessionID, true)
+	}
 	r.sendNowGeneration[sessionID]++
 	return &SendNowClaim{
 		ClaimID:             uuid.NewString(),

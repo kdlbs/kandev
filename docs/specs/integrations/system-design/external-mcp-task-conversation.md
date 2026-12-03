@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 created: 2026-12-03
 requirements:
@@ -69,7 +69,10 @@ client message ID is scoped to the user and that session incarnation.
 Validate field types and missing or unknown properties before dispatch. Apply
 the normal user message byte limit. Reject invalid mode and turn combinations.
 Use the existing typed MCP backend error formatter for errors. Use `CONFLICT`
-for changed requests, stale turns, and overlapping cancellations.
+for changed requests under the same client message ID and for stop requests with
+a stale turn or overlapping cancellation. An interrupt send whose observed turn
+changed is still accepted: it returns `status: accepted` with `deferred: true`
+and leaves the entry to normal queue policy.
 
 ## Send and status
 

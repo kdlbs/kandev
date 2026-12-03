@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: integrations
 created: 2026-04-28
 owners:
@@ -23,7 +23,7 @@ Users want to operate on Kandev workspaces, workflows, agents, and tasks from co
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.2:** Users register Kandev as an MCP server in their external coding agent using one of:
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.3:** Streamable HTTP: `http://localhost:38429/mcp`
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.4:** SSE: `http://localhost:38429/mcp/sse`
-- **AC-INTEGRATIONS-EXTERNAL-MCP-001.5:** The external endpoint shall expose configuration, task management, and user interaction tools. Session-bound plan tools and `ask_user_question_kandev` require their own caller surface. Priority writes follow the task priority contract. [Task priority](../../tasks/requirements/mcp-task-priority.md)
+- **AC-INTEGRATIONS-EXTERNAL-MCP-001.5:** The external endpoint shall expose the configuration tools, `create_task_kandev`, `update_task_kandev`, the external question-answering tools, and the external follow-up and turn-control tools. It shall not expose session-bound plan tools or `ask_user_question_kandev`. Priority writes follow the [task priority contract](../../tasks/requirements/mcp-task-priority.md).
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.6:** The endpoint requires a personal access token when Kandev authentication is enabled. It remains open when authentication is disabled.
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.7:** The Settings UI shows the URL and ready-to-paste config snippets for popular agents.
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.8:** The existing per-`agentctl` MCP behavior is unchanged — the same tool definitions back both endpoints.

@@ -1669,7 +1669,7 @@ External mode has no live Kandev session, so it does not expose session-bound pe
 Both `/mcp` and the legacy `/mcp/sse` transport expose the same conversation tools.
 
 1. Call `list_task_sessions_kandev` with `task_id`. Each session includes `session_id` and `session_incarnation_id`. Keep both; they identify one session row even if its text ID is later reused.
-2. Optionally call `get_task_conversation_kandev` with `session_id` and `include_active_turn: true`. The response includes `active_turn_id` only while that session has an active turn. Keep the `cursor` value for polling.
+2. Optionally call `get_task_conversation_kandev` with `task_id`, `session_id`, and `include_active_turn: true`. The response includes `active_turn_id` only while that session has an active turn. Keep the `cursor` value for polling.
 3. Call `send_task_message_kandev` with `task_id`, `session_id`, `session_incarnation_id`, `content`, and a caller-generated UUID `client_message_id`.
 
 ```json

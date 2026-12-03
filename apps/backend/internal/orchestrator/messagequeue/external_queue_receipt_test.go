@@ -157,6 +157,26 @@ func TestExternalQueueReceipt_StatusLookupIsReadOnly(t *testing.T) {
 	require.Equal(t, 1, entries)
 }
 
+func TestExternalQueueReceipt_MissingLookupDoesNotBindIdentity(t *testing.T) {
+	repository := NewMemoryRepository()
+	service := NewService(repository, 10, logger.Default())
+	ctx := context.Background()
+	lookupIdentity := QueueSessionIdentity{
+		TaskID: "task-a", SessionID: "shared-session", SessionIncarnationID: "memory:shared-session",
+	}
+	missing, err := service.LookupQueueAdmissionReceipt(ctx, lookupIdentity, ExternalQueueAdmissionIDPrefix+"missing")
+	require.NoError(t, err)
+	require.Nil(t, missing)
+
+	admitIdentity := QueueSessionIdentity{
+		TaskID: "task-b", SessionID: "shared-session", SessionIncarnationID: "memory:shared-session",
+	}
+	_, _, err = service.QueueMessageWithMetadataForSessionWithClientQueueID(
+		ctx, admitIdentity, ExternalQueueAdmissionIDPrefix+"after-lookup", "prompt", "", "user-1", false, nil, nil, nil,
+	)
+	require.NoError(t, err, "a read-only missing lookup must not reserve the session identity")
+}
+
 func TestExternalQueueReceipt_ScopesOwnerAndIncarnation(t *testing.T) {
 	repo := newTestSQLiteRepo(t)
 	identity := QueueSessionIdentity{

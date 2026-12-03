@@ -168,6 +168,24 @@ func TestExternalUserFollowUp_ConcurrentReplay(t *testing.T) {
 	require.Len(t, entries, 1)
 }
 
+func TestExternalUserFollowUp_PreservesPausedAutoRun(t *testing.T) {
+	f := newExternalFollowUpFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.service.messageQueue.SetAutoRun(ctx, f.identity.SessionID, false))
+
+	result, err := f.service.SendExternalUserFollowUp(ctx, f.request("dispatch without resuming"))
+	require.NoError(t, err)
+	require.True(t, result.DispatchRequested)
+	select {
+	case <-f.agentMgr.promptDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("external follow-up was not dispatched")
+	}
+	status, err := f.service.messageQueue.Snapshot(ctx, f.identity)
+	require.NoError(t, err)
+	require.False(t, status.AutoRun, "external dispatch must not resume a paused queue")
+}
+
 func TestExternalUserFollowUp_BusySessionStaysQueued(t *testing.T) {
 	f := newExternalFollowUpFixture(t)
 	ctx := context.Background()
@@ -190,6 +208,32 @@ func TestExternalUserFollowUp_BusySessionStaysQueued(t *testing.T) {
 	require.Len(t, entries, 1)
 	require.Equal(t, "queue while busy", entries[0].Content)
 
+	f.agentMgr.mu.Lock()
+	require.Empty(t, f.agentMgr.capturedPrompts)
+	f.agentMgr.mu.Unlock()
+}
+
+func TestExternalUserFollowUp_EndedSessionDuringDispatchRestoresEntry(t *testing.T) {
+	f := newExternalFollowUpFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.service.messageQueue.SetAutoRun(ctx, f.identity.SessionID, false))
+	req := f.request("must not resume ended session")
+	admitted := f.queueExternalEntry(t, req)
+	session, err := f.repo.GetTaskSession(ctx, f.identity.SessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateCompleted
+	require.NoError(t, f.repo.UpdateTaskSession(ctx, session))
+
+	dispatched, err := f.service.claimAndDispatchSendNowWithPolicy(
+		ctx, &f.identity, f.identity.SessionID, QueueSendNowScopeEntry,
+		[]messagequeue.QueuedMessage{*admitted}, true, true, externalFollowUpAllowedStates(),
+	)
+	require.NoError(t, err)
+	require.True(t, dispatched)
+	require.Eventually(t, func() bool {
+		entries, _, snapshotErr := f.service.messageQueue.SnapshotSessionForIdentity(ctx, f.identity)
+		return snapshotErr == nil && len(entries) == 1
+	}, 3*time.Second, 10*time.Millisecond)
 	f.agentMgr.mu.Lock()
 	require.Empty(t, f.agentMgr.capturedPrompts)
 	f.agentMgr.mu.Unlock()
@@ -311,6 +355,33 @@ func TestExternalUserTurnControl_QueueEditBeforeClaimDefersCancellation(t *testi
 	active, err := f.repo.GetActiveTurnBySessionID(ctx, f.identity.SessionID)
 	require.NoError(t, err)
 	require.Equal(t, "observed-turn", active.ID)
+}
+
+func TestExternalUserTurnControl_EditLeaseDefersCancellation(t *testing.T) {
+	f := newExternalFollowUpFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.repo.CreateTurn(ctx, &models.Turn{
+		ID: "observed-turn", TaskID: f.identity.TaskID, TaskSessionID: f.identity.SessionID,
+		StartedAt: time.Now().UTC(),
+	}))
+	f.agentMgr.currentPromptExecutionID = "external-execution"
+	f.agentMgr.currentPromptGeneration.Store(1)
+	f.agentMgr.currentPromptActivityEpoch.Store(1)
+	req := f.request("edited concurrently")
+	req.UserID = messagequeue.QueuedByUser
+	req.DeliveryMode = ExternalFollowUpDeliveryInterrupt
+	req.ExpectedTurnID = "observed-turn"
+	admitted := f.queueExternalEntry(t, req)
+	lease, err := f.service.messageQueue.BeginEdit(ctx, f.identity.SessionID, admitted.ID, "browser-connection")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = f.service.messageQueue.EndEdit(ctx, f.identity.SessionID, admitted.ID, lease.LeaseID, "browser-connection")
+	})
+
+	dispatched, err := f.service.SendQueuedNowForSessionWithExpectedTurn(ctx, f.identity, *admitted, "observed-turn")
+	require.NoError(t, err)
+	require.False(t, dispatched)
+	require.Zero(t, f.agentMgr.cancelAgentCalls.Load())
 }
 
 func TestExternalUserTurnControl_PendingInputDefersInterrupt(t *testing.T) {

@@ -277,10 +277,12 @@ func (r *sqliteRepository) validateRequiredSessionStateTx(
 	if len(allowedSessionStates) == 0 || !r.taskSessionsTablePresent {
 		return nil
 	}
+	query := `SELECT state FROM task_sessions WHERE id = ?`
+	if r.db.DriverName() == postgresDriverName {
+		query += postgresForUpdateSuffix
+	}
 	var state string
-	err := tx.GetContext(ctx, &state, r.db.Rebind(`
-		SELECT state FROM task_sessions WHERE id = ?
-	`), sessionID)
+	err := tx.GetContext(ctx, &state, r.db.Rebind(query), sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrSessionIdentityMismatch
 	}

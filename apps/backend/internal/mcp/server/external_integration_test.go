@@ -126,12 +126,12 @@ func TestExternalMCPConversationToolsDispatchOverHTTP(t *testing.T) {
 	dispatcher := ws.NewDispatcher()
 	dispatcher.RegisterFunc(ws.ActionMCPSendTaskMessage, func(_ context.Context, msg *ws.Message) (*ws.Message, error) {
 		var req map[string]any
-		require.NoError(t, json.Unmarshal(msg.Payload, &req))
-		require.Equal(t, "task-1", req["task_id"])
-		require.Equal(t, "session-1", req["session_id"])
-		require.Equal(t, "incarnation-1", req["session_incarnation_id"])
-		require.Equal(t, "follow up", req["content"])
-		require.Equal(t, "11111111-2222-4333-8444-555555555555", req["client_message_id"])
+		assert.NoError(t, json.Unmarshal(msg.Payload, &req))
+		assert.Equal(t, "task-1", req["task_id"])
+		assert.Equal(t, "session-1", req["session_id"])
+		assert.Equal(t, "incarnation-1", req["session_incarnation_id"])
+		assert.Equal(t, "follow up", req["content"])
+		assert.Equal(t, "11111111-2222-4333-8444-555555555555", req["client_message_id"])
 		seen <- msg.Action
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{
 			"status": "accepted", "queue_entry_id": "mcp-ext:one", "replayed": false,
@@ -146,8 +146,8 @@ func TestExternalMCPConversationToolsDispatchOverHTTP(t *testing.T) {
 	})
 	dispatcher.RegisterFunc(ws.ActionMCPStopTaskSession, func(_ context.Context, msg *ws.Message) (*ws.Message, error) {
 		var req map[string]any
-		require.NoError(t, json.Unmarshal(msg.Payload, &req))
-		require.Equal(t, "turn-1", req["expected_turn_id"])
+		assert.NoError(t, json.Unmarshal(msg.Payload, &req))
+		assert.Equal(t, "turn-1", req["expected_turn_id"])
 		seen <- msg.Action
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true, "turn_id": "turn-1"})
 	})
@@ -172,11 +172,17 @@ func TestExternalMCPConversationToolsDispatchOverHTTP(t *testing.T) {
 		resp := postJSONRPC(t, ts.URL+"/mcp", body, initResp.sessionID)
 		require.Equal(t, http.StatusOK, resp.statusCode, resp.body)
 	}
-	for range calls {
+	expectedActions := []string{
+		ws.ActionMCPSendTaskMessage,
+		ws.ActionMCPGetTaskMessageStatus,
+		ws.ActionMCPStopTaskSession,
+	}
+	for index, want := range expectedActions {
 		select {
-		case <-seen:
+		case got := <-seen:
+			assert.Equal(t, want, got)
 		case <-time.After(2 * time.Second):
-			t.Fatal("conversation tool did not reach the dispatcher")
+			t.Fatalf("conversation tool %d did not reach the dispatcher", index)
 		}
 	}
 }

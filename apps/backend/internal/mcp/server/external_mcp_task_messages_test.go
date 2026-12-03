@@ -27,10 +27,15 @@ type fakeExternalSessionControl struct {
 	sendErr     error
 	sendCalls   int
 
-	lookupStatus *orchestrator.ExternalFollowUpStatus
-	lookupErr    error
-	cancelCalls  int
-	cancelErr    error
+	lookupStatus   *orchestrator.ExternalFollowUpStatus
+	lookupErr      error
+	lookupIdentity messagequeue.QueueSessionIdentity
+	lookupQueueID  string
+
+	cancelCalls   int
+	cancelSession string
+	cancelTurn    string
+	cancelErr     error
 }
 
 func (f *fakeExternalSessionControl) SendExternalUserFollowUp(
@@ -47,19 +52,23 @@ func (f *fakeExternalSessionControl) SendExternalUserFollowUp(
 
 func (f *fakeExternalSessionControl) LookupExternalFollowUp(
 	_ context.Context,
-	_ messagequeue.QueueSessionIdentity,
-	_ string,
+	identity messagequeue.QueueSessionIdentity,
+	queueID string,
 ) (*orchestrator.ExternalFollowUpStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lookupIdentity = identity
+	f.lookupQueueID = queueID
 	status := f.lookupStatus
 	return status, f.lookupErr
 }
 
-func (f *fakeExternalSessionControl) CancelAuthorizedTurn(_ context.Context, _, _ string) error {
+func (f *fakeExternalSessionControl) CancelAuthorizedTurn(_ context.Context, sessionID, turnID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cancelCalls++
+	f.cancelSession = sessionID
+	f.cancelTurn = turnID
 	return f.cancelErr
 }
 
@@ -236,6 +245,13 @@ func TestExternalMCPTaskMessages_Continuation(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(status.text), &statusResult))
 	assert.Equal(t, "accepted", statusResult.Status)
 	assert.Equal(t, messagequeue.ExternalQueueAdmissionIDPrefix+"accepted", statusResult.QueueEntryID)
+
+	f.control.mu.Lock()
+	lookupIdentity := f.control.lookupIdentity
+	lookupQueueID := f.control.lookupQueueID
+	f.control.mu.Unlock()
+	assert.Equal(t, sendRequest.Identity, lookupIdentity)
+	assert.Equal(t, sendRequest.QueueID, lookupQueueID)
 }
 
 func TestExternalMCPTaskMessages_Authorization(t *testing.T) {
@@ -289,6 +305,8 @@ func TestExternalMCPTaskControl_ObservedTurn(t *testing.T) {
 	assert.Equal(t, "observed-turn", stopped.TurnID)
 	f.control.mu.Lock()
 	assert.Equal(t, 1, f.control.cancelCalls)
+	assert.Equal(t, f.sessionID, f.control.cancelSession)
+	assert.Equal(t, "observed-turn", f.control.cancelTurn)
 	f.control.mu.Unlock()
 }
 
@@ -319,14 +337,21 @@ func TestExternalMCPConversationToolRequiresExternalTransport(t *testing.T) {
 	handlers := backendmcp.NewHandlers(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, log)
 	handlers.SetExternalSessionControl(&fakeExternalSessionControl{})
 	handlers.RegisterHandlers(dispatcher)
-	resp, err := dispatcher.Dispatch(context.Background(), mustRequest(t, ws.ActionMCPSendTaskMessage))
+	resp, err := dispatcher.Dispatch(context.Background(), mustRequest(t, ws.ActionMCPSendTaskMessage, map[string]interface{}{
+		"task_id": "task-1", "session_id": "session-1", "session_incarnation_id": "incarnation-1",
+		"content": "hello", "client_message_id": "11111111-2222-4333-8444-555555555555",
+	}))
 	require.NoError(t, err)
-	assert.Equal(t, ws.MessageTypeError, resp.Type)
+	require.Equal(t, ws.MessageTypeError, resp.Type)
+	var payload ws.ErrorPayload
+	require.NoError(t, json.Unmarshal(resp.Payload, &payload))
+	assert.Equal(t, ws.ErrorCodeForbidden, payload.Code)
+	assert.Contains(t, payload.Message, "External MCP")
 }
 
-func mustRequest(t *testing.T, action string) *ws.Message {
+func mustRequest(t *testing.T, action string, body map[string]interface{}) *ws.Message {
 	t.Helper()
-	msg, err := ws.NewRequest("test", action, map[string]interface{}{})
+	msg, err := ws.NewRequest("test", action, body)
 	require.NoError(t, err)
 	return msg
 }

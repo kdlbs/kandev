@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -243,6 +244,18 @@ func externalFollowUpAllowedStates() []string {
 	}
 }
 
+func sessionStateAllowed(state models.TaskSessionState, allowed []string) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	for _, candidate := range allowed {
+		if string(state) == candidate {
+			return true
+		}
+	}
+	return false
+}
+
 func externalFollowUpAcceptsFreshSend(state models.TaskSessionState) bool {
 	switch state {
 	case models.TaskSessionStateIdle,
@@ -283,8 +296,9 @@ func (s *Service) offerExternalIdleDispatch(
 	if !ok {
 		return false, true
 	}
-	dispatched, err := s.claimAndDispatchSendNowWithCapacity(
-		ctx, &req.Identity, req.Identity.SessionID, QueueSendNowScopeEntry, entries, true,
+	dispatched, err := s.claimAndDispatchSendNowWithPolicy(
+		ctx, &req.Identity, req.Identity.SessionID, QueueSendNowScopeEntry, entries,
+		true, true, externalFollowUpAllowedStates(),
 	)
 	if err != nil || !dispatched {
 		s.logExternalFollowUpDispatchDeferred(ctx, req, err)
@@ -417,13 +431,23 @@ func selectExternalFollowUpEntry(
 		if entry.ID != admitted.ID {
 			continue
 		}
-		if requireExactContent && (entry.Content != admitted.Content ||
-			entry.Model != admitted.Model || entry.PlanMode != admitted.PlanMode) {
+		if requireExactContent && !externalFollowUpEntryMatches(&entry, admitted) {
 			return nil, false
 		}
 		return []messagequeue.QueuedMessage{entry}, true
 	}
 	return nil, false
+}
+
+func externalFollowUpEntryMatches(current, admitted *messagequeue.QueuedMessage) bool {
+	if current == nil || admitted == nil {
+		return false
+	}
+	return current.Content == admitted.Content &&
+		current.Model == admitted.Model &&
+		current.PlanMode == admitted.PlanMode &&
+		reflect.DeepEqual(current.Attachments, admitted.Attachments) &&
+		reflect.DeepEqual(current.Metadata, admitted.Metadata)
 }
 
 func (s *Service) logExternalFollowUpDispatchDeferred(
@@ -472,9 +496,9 @@ func (s *Service) SendQueuedNowForSessionWithExpectedTurn(
 	}
 	return s.cancelObservedTurnForReplacement(ctx, identity, expected, expectedTurnID,
 		func(actionCtx context.Context) (bool, error) {
-			return s.claimAndDispatchSendNowWithCapacity(
+			return s.claimAndDispatchSendNowWithPolicy(
 				actionCtx, &identity, identity.SessionID, QueueSendNowScopeEntry,
-				[]messagequeue.QueuedMessage{expected}, true,
+				[]messagequeue.QueuedMessage{expected}, true, true, externalFollowUpAllowedStates(),
 			)
 		},
 	)

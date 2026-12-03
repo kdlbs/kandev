@@ -41,8 +41,10 @@ func (r *memoryRepository) LookupQueueAdmissionReceipt(
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := r.bindIdentityLocked(identity); err != nil {
-		return nil, err
+	// Receipt polling must not bind a session identity. A missing receipt is a
+	// read observation, not an admission that can influence a later send.
+	if existing, ok := r.identities[identity.SessionID]; ok && existing != identity {
+		return nil, ErrSessionIdentityMismatch
 	}
 	key := queueAdmissionKey{
 		TaskID: identity.TaskID, SessionID: identity.SessionID,
@@ -106,8 +108,11 @@ func (r *memoryRepository) validateRequiredSessionStateLocked(
 	identity QueueSessionIdentity,
 	allowedSessionStates []string,
 ) error {
-	if len(allowedSessionStates) == 0 || r.sessionState == nil {
+	if len(allowedSessionStates) == 0 {
 		return nil
+	}
+	if r.sessionState == nil {
+		return ErrQueueAdmissionUnavailable
 	}
 	state, err := r.sessionState(ctx, identity.TaskID, identity.SessionID)
 	if err != nil {

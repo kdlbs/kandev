@@ -65,7 +65,7 @@ the external catalog lacks both tools. Then run the focused integration and
 queue tests.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/server ./internal/backendapp -run '^(TestExternalMCP_ToolsListOverHTTP|TestServerModeExternal_(RegistersCorrectTools|ToolCount)|TestExternalMCPTaskMessages_(Continuation|Authorization))$' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/server -run '^(TestExternalMCP_ToolsListOverHTTP|TestServerModeExternal_(RegistersCorrectTools|ToolCount)|TestExternalMCPTaskMessages_(Continuation|Authorization))$' -count=1)
 (cd apps/backend && go test -trimpath -race -tags fts5 ./internal/orchestrator ./internal/orchestrator/messagequeue -run '^(TestExternalUserFollowUp_(AdmissionAndDispatch|ConcurrentReplay)|TestExternalQueueReceipt_(SurvivesRestart|ScopesOwnerAndIncarnation))$' -count=1)
 ```
 
@@ -98,7 +98,7 @@ queue tests.
   `external_queue_receipt_test.go`.
 - `apps/backend/internal/orchestrator/handlers/queue_handlers.go` for the
   external receipt namespace check.
-- `apps/backend/internal/backendapp/external_mcp_task_messages_test.go`.
+- `apps/backend/internal/mcp/server/external_mcp_task_messages_test.go`.
 
 ## Dependencies
 

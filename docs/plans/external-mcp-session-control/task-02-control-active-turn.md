@@ -58,7 +58,7 @@ the external catalog lacks that tool. Exercise both turn control paths against
 the existing backend dispatcher and cancellation coordinator.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/server ./internal/backendapp -run '^(TestExternalMCP_ToolsListOverHTTP|TestServerModeExternal_(RegistersCorrectTools|ToolCount)|TestExternalMCPTaskControl_(ObservedTurn|Authorization))$' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/server -run '^(TestExternalMCP_ToolsListOverHTTP|TestServerModeExternal_(RegistersCorrectTools|ToolCount)|TestExternalMCPTaskControl_(ObservedTurn|Authorization))$' -count=1)
 (cd apps/backend && go test -trimpath -race -tags fts5 ./internal/orchestrator ./internal/orchestrator/handlers -run '^(TestExternalUserTurnControl_ExactReplacement|TestWsCancelTurnValidatesAndScopesRequest|TestCancelTurn_(SuccessorTurnInsideGuardIsNotCancelled|OtherCancellationInFlightIsRefusedNotJoined|CallerContextEndingDoesNotAbortTheDetachedOperation))$' -count=1)
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
@@ -86,7 +86,7 @@ node scripts/validate-public-docs.mjs
   and `apps/backend/pkg/websocket/actions.go`.
 - `apps/backend/internal/orchestrator/external_user_follow_up.go`,
   `queue_send_now.go`, and new `external_user_turn_control_test.go`.
-- `apps/backend/internal/backendapp/external_mcp_task_control_test.go`.
+- `apps/backend/internal/mcp/server/external_mcp_task_messages_test.go`.
 - `docs/public/automation-and-mcp.md`.
 
 ## Dependencies

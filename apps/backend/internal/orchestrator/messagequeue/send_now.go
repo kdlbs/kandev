@@ -65,6 +65,9 @@ type SendNowClaim struct {
 	// CapacityBounded makes the replacement prompt obey ordinary bounded
 	// message-turn capacity instead of Send Now's explicit manual override.
 	CapacityBounded bool `json:"capacity_bounded,omitempty"`
+	// RequiredSessionStates restricts the replacement prompt to sessions that
+	// still accept external user messages. Empty preserves Send Now behavior.
+	RequiredSessionStates []string `json:"required_session_states,omitempty"`
 }
 
 func (c *SendNowClaim) DeliverySubmission() (protocol, submissionID, payloadHash string) {

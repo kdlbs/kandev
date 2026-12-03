@@ -79,11 +79,13 @@ turn observation needed by these two operations.
 | `AC-INTEGRATIONS-EXTERNAL-MCP-003.2`, `AC-INTEGRATIONS-EXTERNAL-MCP-003.3` | `external_mcp_task_messages_test.go` `TestExternalMCPTaskMessages_Continuation` and `external_user_follow_up_test.go` `TestExternalUserFollowUp_AdmissionAndDispatch` |
 | `AC-INTEGRATIONS-EXTERNAL-MCP-003.4`, `AC-INTEGRATIONS-EXTERNAL-MCP-003.5` | `external_user_follow_up_test.go` `TestExternalUserFollowUp_ConcurrentReplay` and `external_queue_receipt_test.go` `TestExternalQueueReceipt_SurvivesRestart` |
 | `AC-INTEGRATIONS-EXTERNAL-MCP-003.6` | `external_mcp_task_messages_test.go` `TestExternalMCPTaskMessages_Authorization` and `external_queue_receipt_test.go` `TestExternalQueueReceipt_ScopesOwnerAndIncarnation` |
-| `AC-INTEGRATIONS-EXTERNAL-MCP-004.1` through `AC-INTEGRATIONS-EXTERNAL-MCP-004.5` | `external_mcp_task_control_test.go` `TestExternalMCPTaskControl_ObservedTurn` and `TestExternalMCPTaskControl_Authorization`, plus `external_user_turn_control_test.go` `TestExternalUserTurnControl_ExactReplacement` |
+| `AC-INTEGRATIONS-EXTERNAL-MCP-004.1` through `AC-INTEGRATIONS-EXTERNAL-MCP-004.5` | `external_mcp_task_messages_test.go` `TestExternalMCPTaskControl_ObservedTurn` and `TestExternalMCPTaskControl_Authorization`, plus `external_user_follow_up_test.go` `TestExternalUserTurnControl_ExactReplacement` |
 
-The public MCP integration journeys use the real transport, dispatcher, queue,
-and transcript store. A deterministic agent fixture controls turn progress.
-The work orders give exact test commands. There is no rendered UI change.
+The external route tests use the real MCP transport, dispatcher, and task
+service while replacing only the orchestrator session-control boundary. The
+orchestrator tests use the real queue, transcript creator, and a deterministic
+agent fixture to cover admission, dispatch, interrupt, and cancellation. The
+work orders give exact test commands. There is no rendered UI change.
 
 ## Work orders
 

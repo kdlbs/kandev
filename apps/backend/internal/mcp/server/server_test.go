@@ -1300,32 +1300,6 @@ func TestServerModeExternal_RegistersCorrectTools(t *testing.T) {
 	assert.Contains(t, tools, "list_pending_questions_kandev")
 	assert.Contains(t, tools, "answer_question_kandev")
 
-	// External mode includes the user conversation controls. Peer messaging
-	// and task-wide stop remain session-bound tools.
-	assert.Contains(t, tools, "send_task_message_kandev")
-	assert.Contains(t, tools, "get_task_message_status_kandev")
-	assert.Contains(t, tools, "stop_task_session_kandev")
-	sendTool := s.mcpServer.ListTools()["send_task_message_kandev"]
-	require.NotNil(t, sendTool.Tool.Annotations.DestructiveHint)
-	assert.True(t, *sendTool.Tool.Annotations.DestructiveHint,
-		"send with interrupt can cancel active work and must advertise destruction")
-	assert.NotContains(t, tools, "message_task_kandev")
-	assert.NotContains(t, tools, "stop_task_kandev")
-}
-
-func TestGetTaskConversationActiveTurnIsExternalOnly(t *testing.T) {
-	log := newTestLogger(t)
-	externalBackend := NewChannelBackendClient(log)
-	defer externalBackend.Close()
-	external := New(externalBackend, "", "", 0, log, "", true, ModeExternal)
-	externalProps := toolInputProperties(t, external, "get_task_conversation_kandev")
-	assert.Contains(t, externalProps, "include_active_turn")
-
-	taskBackend := NewChannelBackendClient(log)
-	defer taskBackend.Close()
-	task := New(taskBackend, "session-1", "task-1", 0, log, "", false, ModeTask)
-	taskProps := toolInputProperties(t, task, "get_task_conversation_kandev")
-	assert.NotContains(t, taskProps, "include_active_turn")
 }
 
 func TestServerModeExternal_ToolCount(t *testing.T) {
