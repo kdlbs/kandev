@@ -324,6 +324,9 @@ the workspace list before trying again because the copy may already exist.
 
 Use **New Task** in the sidebar. In an open task, the **Task** split button also opens task creation.
 
+From a task in a regular workspace, press `Cmd/Ctrl+K` and select **Create New Task**.
+On a phone, open the navigation menu, tap **Search tasks**, then select **Commands** and **Create New Task**.
+
 IME composition confirmation keeps your text in the creation dialog. When ready,
 use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
