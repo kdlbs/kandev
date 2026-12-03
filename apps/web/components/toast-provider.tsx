@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -243,41 +244,56 @@ function ModalToastProvider({
   dismissToast: (id: string) => void;
 }) {
   const modalOutletsRef = useRef(new Set<string>());
-  const [activeModalOutletId, setActiveModalOutletId] = useState<string | null>(null);
+  const committedViewportToasts = useRef<Toast[]>([]);
+  const [modal, setModal] = useState<{
+    outletId: string;
+    viewportToastIds: ReadonlySet<string>;
+  } | null>(null);
   const registerModalOutlet = useCallback((id: string) => {
     const outlets = modalOutletsRef.current;
+    const viewportToastIds =
+      outlets.size === 0 ? new Set(committedViewportToasts.current.map((toast) => toast.id)) : null;
     outlets.delete(id);
     outlets.add(id);
-    setActiveModalOutletId(id);
+    setModal((current) => ({
+      outletId: id,
+      viewportToastIds: viewportToastIds ?? current?.viewportToastIds ?? new Set<string>(),
+    }));
     return () => {
       outlets.delete(id);
-      setActiveModalOutletId(Array.from(outlets).at(-1) ?? null);
+      const outletId = Array.from(outlets).at(-1);
+      setModal((current) => (current && outletId ? { ...current, outletId } : null));
     };
   }, []);
-  const modalContent = useMemo(
-    () =>
-      toasts.length > 0 ? <ModalToastContent toasts={toasts} dismissToast={dismissToast} /> : null,
-    [dismissToast, toasts],
+  const viewportToasts = useMemo(
+    () => (modal ? toasts.filter((toast) => modal.viewportToastIds.has(toast.id)) : toasts),
+    [modal, toasts],
   );
+  useLayoutEffect(() => {
+    committedViewportToasts.current = viewportToasts;
+  }, [viewportToasts]);
+  const modalContent = useMemo(() => {
+    if (!modal) return null;
+    const modalToasts = toasts.filter((toast) => !modal.viewportToastIds.has(toast.id));
+    return modalToasts.length > 0 ? (
+      <ModalToastContent toasts={modalToasts} dismissToast={dismissToast} />
+    ) : null;
+  }, [dismissToast, modal, toasts]);
   const modalOutletContext = useMemo<ModalToastOutletContextValue>(
     () => ({
-      activeOutletId: activeModalOutletId,
+      activeOutletId: modal?.outletId ?? null,
       content: modalContent,
       announcement,
       registerOutlet: registerModalOutlet,
     }),
-    [activeModalOutletId, announcement, modalContent, registerModalOutlet],
+    [modal, announcement, modalContent, registerModalOutlet],
   );
 
   return (
     <ModalToastOutletContext.Provider value={modalOutletContext}>
       {children}
-      {activeModalOutletId === null && <ToastAnnouncementRegion announcement={announcement} />}
-      <ToastList
-        visible={activeModalOutletId === null}
-        toasts={toasts}
-        dismissToast={dismissToast}
-      />
+      {!modal && <ToastAnnouncementRegion announcement={announcement} />}
+      <ToastList behindModal={modal !== null} toasts={viewportToasts} dismissToast={dismissToast} />
     </ModalToastOutletContext.Provider>
   );
 }
@@ -312,19 +328,22 @@ function ToastActionButton({
 }
 
 function ToastList({
-  visible,
+  behindModal,
   toasts,
   dismissToast,
 }: {
-  visible: boolean;
+  behindModal: boolean;
   toasts: Toast[];
   dismissToast: (id: string) => void;
 }) {
-  if (!visible) return null;
   const bottomToasts = toasts.filter((toast) => toast.placement !== "top");
   const topToasts = toasts.filter((toast) => toast.placement === "top");
   return (
-    <div className="pointer-events-none fixed inset-0 z-[60]" data-testid="toast-container">
+    <div
+      className={cn("pointer-events-none fixed inset-0", behindModal ? "z-[49]" : "z-[60]")}
+      inert={behindModal}
+      data-testid={behindModal ? undefined : "toast-container"}
+    >
       <ToastStack
         dismissToast={dismissToast}
         toasts={bottomToasts}
