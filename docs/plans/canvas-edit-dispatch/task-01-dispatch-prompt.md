@@ -66,4 +66,6 @@ routes can wait for startup or cleanup before sending a response.
 Quick Chat with deferred startup sends its response before dispatching the
 launch. The other full-turn `PromptTask` callers run in background message
 delivery or coordinator jobs. The canvas route still waits for workspace
-startup and source copy before it dispatches the prompt.
+startup and source copy before dispatch. Slow startup or source copying can
+still exceed the write deadline. A client retry can then create an extra
+Quick Chat because the endpoint does not deduplicate requests.

@@ -433,7 +433,7 @@ The endpoint performs these steps:
 5. Dispatch the edit prompt and return the session IDs once accepted.
 6. Restrict canvas publish tools to the target canvas.
 
-If dispatch fails, roll back the new ephemeral task.
+If setup or dispatch fails after task creation, roll back the new task.
 
 The user describes changes in Quick Chat. The agent edits the materialized
 source, builds static assets, and calls the normal publish tool. The active

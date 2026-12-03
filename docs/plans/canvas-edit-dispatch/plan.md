@@ -29,3 +29,6 @@ defines source materialization and the edit session's publish authority.
 The repair covers prompt dispatch and a read-only audit of comparable HTTP
 paths. Request idempotency, fallback prompt text, and release retention are
 outside this work order.
+
+The route still waits for workspace startup and source copying. If either
+exceeds the write deadline, a retry can still create an extra Quick Chat.
