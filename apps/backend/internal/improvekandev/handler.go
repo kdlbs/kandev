@@ -299,7 +299,7 @@ func (h *Handler) prepareBootstrap(
 	workspaceID := workspace.ID
 
 	access := h.resolveGitHubAccessForWorkspace(ctx, workspaceID)
-	repo, err := h.resolveOrCloneRepo(ctx, workspaceID, access.providerRepoID)
+	repo, err := h.resolveOrCloneRepo(ctx, workspaceID, access)
 	if err != nil {
 		h.log.Error("improve-kandev: repository upsert failed", zap.Error(err))
 		return nil, "failed to register kandev repository"
@@ -467,11 +467,11 @@ func (h *Handler) copyGitHubConnectionFromDefaultWorkspace(ctx context.Context, 
 //  2. Match by scanning workspace repos whose origin remote resolves to
 //     kdlbs/kandev; backfill provider info on the match.
 //  3. Fall back to cloning into the managed location and registering it.
-func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID, providerRepoID string) (*taskmodels.Repository, error) {
+func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID string, access githubAccess) (*taskmodels.Repository, error) {
 	if existing, err := h.taskSvc.GetRepositoryByProviderInfo(ctx, workspaceID, repoProvider, "https://github.com", repoOwner, repoName); err != nil {
 		return nil, err
 	} else if existing != nil {
-		if err := h.ensureKandevProviderRepoID(ctx, existing, providerRepoID); err != nil {
+		if err := h.ensureKandevProviderRepoID(ctx, existing, access); err != nil {
 			return nil, err
 		}
 		if !repositoryCheckoutExists(existing.LocalPath) {
@@ -498,7 +498,7 @@ func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID, providerR
 		// risk a duplicate than fail the bootstrap entirely.
 		h.log.Warn("improve-kandev: list repositories failed; falling back to clone", zap.Error(err))
 	} else if match := findKandevRepoByLocalRemote(repos, h.resolveRemote); match != nil {
-		if err := h.backfillKandevProviderInfo(ctx, match, providerRepoID); err != nil {
+		if err := h.backfillKandevProviderInfo(ctx, match, access); err != nil {
 			return nil, err
 		}
 		return match, nil
@@ -514,7 +514,7 @@ func (h *Handler) resolveOrCloneRepo(ctx context.Context, workspaceID, providerR
 		WorkspaceID:    workspaceID,
 		Provider:       repoProvider,
 		ProviderHost:   "https://github.com",
-		ProviderRepoID: providerRepoID,
+		ProviderRepoID: access.providerRepoID,
 		ProviderOwner:  repoOwner,
 		ProviderName:   repoName,
 		DefaultBranch:  defaultBranch,
@@ -556,8 +556,8 @@ func findKandevRepoByLocalRemote(repos []*taskmodels.Repository, resolve remoteR
 // backfillKandevProviderInfo fills missing provider/owner/name on an existing
 // repo so subsequent lookups by provider info hit the fast path. Failures are
 // logged but non-fatal — we still return the matched repo to the caller.
-func (h *Handler) backfillKandevProviderInfo(ctx context.Context, repo *taskmodels.Repository, providerRepoID string) error {
-	if err := h.ensureKandevProviderRepoID(ctx, repo, providerRepoID); err != nil {
+func (h *Handler) backfillKandevProviderInfo(ctx context.Context, repo *taskmodels.Repository, access githubAccess) error {
+	if err := h.ensureKandevProviderRepoID(ctx, repo, access); err != nil {
 		return err
 	}
 	if repo.Provider == repoProvider && repo.ProviderHost == "https://github.com" &&
@@ -591,13 +591,13 @@ func (h *Handler) backfillKandevProviderInfo(ctx context.Context, repo *taskmode
 func (h *Handler) ensureKandevProviderRepoID(
 	ctx context.Context,
 	repo *taskmodels.Repository,
-	providerRepoID string,
+	access githubAccess,
 ) error {
-	providerRepoID = strings.TrimSpace(providerRepoID)
+	providerRepoID := strings.TrimSpace(access.providerRepoID)
 	if repo == nil || providerRepoID == "" {
 		return nil
 	}
-	if repo.ProviderRepoID != "" && repo.ProviderRepoID != providerRepoID {
+	if repo.ProviderRepoID != "" && repo.ProviderRepoID != providerRepoID && repo.ProviderRepoID != access.legacyForkRepoID {
 		return errors.New("kdlbs/kandev provider identity changed; refusing to reuse the repository row")
 	}
 	if repo.ProviderRepoID == providerRepoID {
@@ -612,11 +612,12 @@ func (h *Handler) ensureKandevProviderRepoID(
 
 // githubAccess is the resolved bootstrap GitHub state.
 type githubAccess struct {
-	login          string
-	hasWrite       bool
-	forkStatus     ForkStatus
-	forkReasonCode string
-	providerRepoID string
+	login            string
+	hasWrite         bool
+	forkStatus       ForkStatus
+	forkReasonCode   string
+	providerRepoID   string
+	legacyForkRepoID string
 }
 
 // resolveGitHubAccess resolves the authenticated user's login, push access,
@@ -697,6 +698,9 @@ func (h *Handler) resolveGitHubAccessForWorkspace(ctx context.Context, workspace
 	if err != nil {
 		out.forkReasonCode = string(managedForkErrorReasonCode(err))
 		return out
+	}
+	if result.Status == github.ContributionForkStatusReady && result.Destination != nil {
+		out.legacyForkRepoID = result.Destination.TargetRepository.ProviderID
 	}
 	switch result.Status {
 	case github.ContributionForkStatusDirectWrite:
