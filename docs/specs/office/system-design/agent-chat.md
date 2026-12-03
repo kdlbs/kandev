@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: office
 created: 2026-12-02
 owners:
@@ -30,9 +30,9 @@ The [Office channel design](assistant.md#channel-task) already uses a long-lived
 
 ## Authorization
 
-Expose a narrow authenticated read and send surface under `/api/v1/office/agents/:id/chat`. Resolve the agent's workspace through `officeWorkspaceScopeMiddleware`, require `ScopeWorkspaceManage`, and resolve the target and actor on the server. Authorize before querying history, creating backing state, or attempting a run. Recheck on retries and workspace changes. A client supplies the text, a submission ID and an optional project in that workspace. Store the selected project with the message so a retry uses the same scope.
+Expose a narrow authenticated read and send surface under `/api/v1/office/workspaces/:wsId/agents/:id/chat`. Resolve the agent's workspace through `officeWorkspaceScopeMiddleware`, require `ScopeWorkspaceManage`, and resolve the target and actor on the server. Authorize before querying history, creating backing state, or attempting a run. Recheck on retries and workspace changes. A client supplies the text, a submission ID and an optional project in that workspace. Store the selected project with the message so a retry uses the same scope.
 
-Enforce access on the backing task, its comments, sessions, and runs as well as on the chat route. Extend the shared scope checks for the chat origin before reuse of any existing read path. Include Office dashboard routes and live notification projections in the access audit. Direct links and ordinary task actions must honor the same scope. Bind each signed project chat run to its saved message and recipient. Resolve that employee's current task assignments within the project and apply the existing runtime capability checks, including delegation. The hidden conversation task holds the transcript.
+Enforce access on the backing task, its comments, sessions, and runs as well as on the chat route. Extend the shared scope checks for the chat origin before reuse of any existing read path. Include Office dashboard routes and live notification projections in the access audit. Direct links and ordinary task actions must honor the same scope. Bind each signed project chat run to its saved message and recipient. Resolve up to 500 of that employee's most recently updated created, to-do or in-progress assignments within the project and apply the existing runtime capability checks, including delegation. The hidden conversation task holds the transcript.
 
 For the first visual slice, reconcile through the authorized chat read endpoint while a reply is outstanding and after reconnect. Keep initial delivery independent of a new WebSocket subscription contract. Reuse existing server events only where they are already scoped to authorized recipients. If a chat-related task event would expose content through a workspace-wide subscription, keep the payload out of that feed.
 

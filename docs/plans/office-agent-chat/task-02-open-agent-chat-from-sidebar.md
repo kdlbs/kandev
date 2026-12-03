@@ -1,7 +1,7 @@
 ---
 id: "02-open-agent-chat-from-sidebar"
 title: "Open agent chat from the sidebar"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - "01-persist-and-deliver-office-chat"
@@ -16,6 +16,7 @@ acceptance_criteria:
   - AC-OFFICE-AGENT-CHAT-002.2
   - AC-OFFICE-AGENT-CHAT-002.3
   - AC-OFFICE-AGENT-CHAT-002.5
+  - AC-OFFICE-AGENT-CHAT-002.7
 system_design:
   - ../../specs/office/system-design/agent-chat.md
 ---
@@ -57,7 +58,7 @@ Keep the header and composer in reach while the list scrolls. A named Chat contr
 
 Use `apps/web/components/app-sidebar/sections/agents-section.tsx`, `apps/web/src/office-routes.tsx`, and the existing Office route data and localized UI primitives. Keep the chat client in the Office API domains and reuse the existing Markdown renderer. Add a desktop spec for the complete conversation and a phone spec for navigation and sending. Use the mock Office agent and causal waits.
 
-From `apps/web`:
+Install the workspace dependencies with `pnpm install --frozen-lockfile` from `apps`. From `apps/web`:
 
 ```sh
 pnpm run typecheck
@@ -65,4 +66,4 @@ pnpm run i18n:parity
 pnpm exec playwright test tests/office/office-agent-chat.spec.ts tests/office/mobile-office-agent-chat.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=chromium --project=mobile-chrome
 ```
 
-After restart, reopen the chat and an existing task conversation. Verify both histories and the sidebar entry.
+The Chromium integration test restarts the backend and verifies the original sent message and agent reply. The phone test opens the conversation from the agent profile and sends a message.

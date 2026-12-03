@@ -12,7 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 )
 
-// scopeRunnerSetCap bounds a taskless run's materialized task scope.
+// scopeRunnerSetCap bounds the task IDs included in taskless and project chat run scopes.
 const scopeRunnerSetCap = 500
 
 // maxScopeSwapAttempts bounds the derive-and-swap retry loop in
@@ -88,7 +88,7 @@ type DecisionSeatResolver interface {
 // ChatProjectReader resolves the project chosen for an authenticated employee chat.
 type ChatProjectReader interface {
 	AgentChatRunProject(context.Context, string, string, string, string) (string, error)
-	AgentChatProjectRunnerTasks(context.Context, string, string, string) ([]string, error)
+	AgentChatProjectRunnerTasks(context.Context, string, string, string, int) ([]string, error)
 }
 
 // ContextBuilder builds the runtime context for a claimed run.
@@ -170,7 +170,7 @@ func (run *RunContext) bindChatProject(ctx context.Context, reader ChatProjectRe
 	if err != nil || id == "" {
 		return err
 	}
-	ids, err := reader.AgentChatProjectRunnerTasks(ctx, run.WorkspaceID, id, run.AgentID)
+	ids, err := reader.AgentChatProjectRunnerTasks(ctx, run.WorkspaceID, id, run.AgentID, scopeRunnerSetCap)
 	if err != nil {
 		return err
 	}

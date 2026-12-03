@@ -1,7 +1,7 @@
 ---
 id: "01-persist-and-deliver-office-chat"
 title: "Persist and deliver Office chat"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -16,6 +16,8 @@ acceptance_criteria:
   - AC-OFFICE-AGENT-CHAT-002.2
   - AC-OFFICE-AGENT-CHAT-002.3
   - AC-OFFICE-AGENT-CHAT-002.4
+  - AC-OFFICE-AGENT-CHAT-002.6
+  - AC-OFFICE-AGENT-CHAT-002.8
 system_design:
   - ../../specs/office/system-design/agent-chat.md
 ---
@@ -37,7 +39,11 @@ Follow the Office repo migration and transaction patterns in `apps/backend/inter
 From `apps/backend`:
 
 ```sh
-go test -trimpath -tags fts5 ./internal/office/repository/sqlite ./internal/office/service ./internal/office/scheduler ./internal/task/service ./internal/backendapp ./internal/gateway/websocket -run OfficeAgentChat
+go test -tags fts5 ./internal/office/repository/sqlite ./internal/office/service ./internal/office/runtime ./internal/task/service -run 'Chat'
+go test -tags fts5 ./internal/backendapp -run 'OfficeScope'
+go test -tags fts5 ./internal/gateway/websocket -run 'RunSubscribe'
 ```
 
-Name the focused tests `TestOfficeAgentChat*`. Include SQLite and PostgreSQL repository coverage where the harness supports both, restart and retry tests for save-before-admission and admit-before-response, an authenticated mock-reply case, and scope tests for direct and live reads. Use the existing scheduler tests and backend integration harness for the affected entry paths. Record results for each lifecycle case, including a paused workspace and a renamed or disabled target. No migration of old task transcripts is needed.
+The SQLite tests exercise concurrent first send, duplicate submissions, receipt retention, project binding and visibility. The runtime tests cover a generic employee's eligible assignments and delegation permission. The desktop browser test sends to a mock provider, restarts the backend and reopens the transcript. It also checks refusal for a paused agent and retry after resuming.
+
+Keep this work order open until validation includes PostgreSQL and the remaining admission and access cases. A paused agent and a paused workspace are separate cases.

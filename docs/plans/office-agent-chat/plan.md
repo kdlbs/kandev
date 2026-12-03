@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: done
+status: in_progress
 requirements:
   - REQ-OFFICE-AGENT-CHAT-001
   - REQ-OFFICE-AGENT-CHAT-002
@@ -59,11 +59,11 @@ Queued for Engineer
                       [Send]
 ```
 
-A header and composer frame a scrolling message list. Desktop retains the sidebar. Phone opens a full-width route and offers a back action to the Agents list. With no history, the composer can send the first message. A saved message that could not be queued shows the reason and Retry when eligible. A submission rejected before saving keeps the draft in the composer. Labels, focus order, and responsive regions are contractual. Sample text and spacing illustrate the layout. Covers AC-001.1, AC-001.4, and AC-002.2 from the linked requirements.
+A header and composer frame a scrolling message list. Desktop retains the sidebar. Phone opens a full-width route and offers a header link to the agent profile. With no history, the composer can send the first message. A saved message that could not be queued shows the reason and Retry when eligible. A submission rejected before saving keeps the draft in the composer. Labels, focus order, and responsive regions are contractual. Sample text and spacing illustrate the layout. Covers AC-001.1, AC-001.4, and AC-002.2 from the linked requirements.
 
 ## Verification
 
 - Backend coverage in Work Order 1 checks authorized routing, durable creation, retry identity, blocked states, and alternate task read paths.
 - Browser coverage in Work Order 2 checks end-to-end replies, reload and explicit send behavior, sidebar navigation, and phone interaction.
 - In the isolated preview, use a mock Office agent to send a message and wait for its reply. Return to Tasks, reopen Chat, and verify both entries and a clean board. Check that viewing the empty chat generates no run.
-- In the live workspace, verify the feature route and existing task history after restart. A real-provider message is left to the user's local test.
+- In the live workspace, verify the feature route and existing task history after restart. Use a real-provider message to verify the selected project and its live task scope.

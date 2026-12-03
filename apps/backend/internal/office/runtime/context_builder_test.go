@@ -61,7 +61,7 @@ type selectedChatProject struct{}
 func (selectedChatProject) AgentChatRunProject(context.Context, string, string, string, string) (string, error) {
 	return "project", nil
 }
-func (selectedChatProject) AgentChatProjectRunnerTasks(context.Context, string, string, string) ([]string, error) {
+func (selectedChatProject) AgentChatProjectRunnerTasks(context.Context, string, string, string, int) ([]string, error) {
 	return []string{"assigned"}, nil
 }
 
