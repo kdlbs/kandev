@@ -20,4 +20,4 @@ Add manifest validation, the typed SDK/Host method, and an in-memory snapshot st
 - Replace entries and apply expiry and lifecycle invalidation, including concurrent disable.
 - Publish additive SDK and manifest documentation, including behavior on disabled/unsupported hosts.
 
-Verification from apps/backend: **go test ./internal/plugins/... ./internal/runtimeflags ./internal/profiles**. From pluginsdk: **go test ./...**. Run the repository protobuf regeneration target and verify that the checked-in bindings match. Exercise a fixture client sending and replacing a report through the real Host connection.
+Verification from apps/backend: **go test -tags fts5 -trimpath ./internal/plugins/... ./internal/runtimeflags ./internal/profiles**. From pluginsdk: **go test -trimpath ./...**. Run the repository protobuf regeneration target and verify that the checked-in bindings match. Exercise a fixture client sending and replacing a report through the real Host connection.

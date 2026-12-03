@@ -12,8 +12,8 @@ owners:
 
 ### REQ-PLUGINS-PROVIDER-USAGE-001: Plugin reporting
 
-- **AC-PLUGINS-PROVIDER-USAGE-001.1:** An active plugin declares the providers it reports and submits a full snapshot through the Host SDK. Each provider row carries an opaque non-secret account key, observation and expiry times, availability, and named windows with utilization and reset. Absolute usage and model scope are optional.
-- **AC-PLUGINS-PROVIDER-USAGE-001.2:** Report acceptance verifies the declared provider set. A valid report replaces that plugin's preceding report atomically. Invalid reports preserve the preceding report. Expired entries are ignored, and disable or uninstall removes the plugin's contribution.
+- **AC-PLUGINS-PROVIDER-USAGE-001.1:** An active plugin declares the providers it reports and submits a full snapshot through the Host SDK. Each provider row carries an opaque non-secret account key, observation and expiry times, availability, and named windows with utilization. Reset time, absolute usage, and model scope are optional.
+- **AC-PLUGINS-PROVIDER-USAGE-001.2:** Report acceptance verifies the declared provider set. A valid report replaces that plugin's preceding report atomically. Invalid reports preserve the preceding report. The Host caps expiry at 15 minutes from collection and receipt. Expired entries are ignored, and disable or uninstall removes the plugin's contribution.
 - **AC-PLUGINS-PROVIDER-USAGE-001.3:** The newest valid observation wins when active plugins report the same provider and account. State lives in memory and is repopulated by plugins after restart. Missing, expired, or ambiguous data allows existing admission to proceed.
 
 ### REQ-PLUGINS-PROVIDER-USAGE-002: Phase 1 routing

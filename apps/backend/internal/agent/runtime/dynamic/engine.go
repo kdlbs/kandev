@@ -59,14 +59,15 @@ func WithEngineLogger(log *zap.Logger) EngineOption {
 }
 
 type Engine struct {
-	mu          sync.Mutex
-	now         func() time.Time
-	circuits    *CircuitRegistry
-	states      map[string]RouteState
-	persistence Persistence
-	loader      StateLoader
-	probes      map[string][]ProbeLease
-	logger      *zap.Logger
+	mu             sync.Mutex
+	now            func() time.Time
+	circuits       *CircuitRegistry
+	states         map[string]RouteState
+	persistence    Persistence
+	loader         StateLoader
+	probes         map[string][]ProbeLease
+	logger         *zap.Logger
+	usageReadbacks map[string]usageReadback
 	// retryClaims identifies retry launches owned by this process. A durable
 	// "retrying" state can survive a restart without its in-memory owner, so
 	// manual recovery may reclaim it only when this map does not contain the
@@ -97,7 +98,7 @@ func (e *Engine) CircuitSnapshots() []CircuitSnapshot {
 	if e == nil || e.circuits == nil {
 		return []CircuitSnapshot{}
 	}
-	return e.circuits.Snapshots()
+	return e.withUsageReadback(e.circuits.Snapshots())
 }
 
 // ContinuationPersistence exposes the durable handoff seam without exposing

@@ -20,6 +20,9 @@ func (m Manifest) Clone() Manifest {
 	clone.AuthProviders = cloneAuthProviders(m.AuthProviders)
 	clone.ConfigSchema = cloneMap(m.ConfigSchema)
 	clone.AgentTools = cloneAgentTools(m.AgentTools)
+	if m.ProviderUsage != nil {
+		clone.ProviderUsage = &ProviderUsage{Providers: cloneStrings(m.ProviderUsage.Providers)}
+	}
 	clone.Capabilities.Events = cloneStrings(m.Capabilities.Events)
 	clone.Capabilities.APIRead = cloneStrings(m.Capabilities.APIRead)
 	clone.Capabilities.APIWrite = cloneStrings(m.Capabilities.APIWrite)

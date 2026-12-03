@@ -19,4 +19,4 @@ Wire Host observations into the existing dynamic circuit, with explicit provenan
 - A known default-account exhausted window blocks only its eligible model scope until the earlier deadline.
 - Missing, unknown, expired, or inactive observations preserve dispatch, including fallbacks and existing refusal/backoff. Candidate order is stable.
 
-Verification from apps/backend: **go test ./internal/agent/runtime/dynamic ./internal/agent/runtime/lifecycle ./internal/orchestrator -run 'ProviderUsage|Circuit|AuthFile'**. Test with the existing route fixtures and one disposable Host/plugin round trip that inspects circuit readback.
+Verification from apps/backend: **go test -tags fts5 -trimpath ./internal/agent/runtime/dynamic ./internal/agent/runtime/lifecycle ./internal/orchestrator -run 'ProviderUsage|Circuit|AuthFile'**. Test with the existing route fixtures and one disposable Host/plugin round trip that inspects circuit readback.

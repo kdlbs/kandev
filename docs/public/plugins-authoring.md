@@ -1131,7 +1131,8 @@ A report carries
 collection and expiry timestamps plus named windows with utilization on a
 zero-to-one scale. A reset can be omitted when the provider does not report it.
 Kandev caps expiry at 15 minutes and removes observations on disable or
-uninstall. An older or disabled Host returns gRPC `Unimplemented`; the plugin
+uninstall. Reporting requires `features.providerUsageLimits`, which defaults
+to off and requires a restart after enabling it. An older or disabled Host returns gRPC `Unimplemented`; the plugin
 can continue to serve its own usage UI and agent tools.
 
 ### Host API matrix

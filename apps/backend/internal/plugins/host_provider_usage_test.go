@@ -34,6 +34,14 @@ func TestProviderUsageReplacementAndExpiry(t *testing.T) {
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 	require.Len(t, svc.ProviderUsage("codex", now), 1)
 
+	for _, future := range []time.Time{now.Add(time.Minute), now.Add(20 * time.Minute)} {
+		err := two.ReportProviderUsage(t.Context(), report("codex", future))
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		rows := svc.ProviderUsage("codex", now)
+		require.Len(t, rows, 1)
+		require.True(t, rows[0].FetchedAt.AsTime().Equal(now))
+	}
+
 	svc.clearProcessToken("two")
 	require.Equal(t, codes.FailedPrecondition, status.Code(two.ReportProviderUsage(t.Context(), report("codex", now))))
 	rows = svc.ProviderUsage("codex", now)

@@ -10,6 +10,10 @@ import (
 )
 
 func TestProviderUsageDeadline(t *testing.T) {
+	provider, model := providerUsageCandidate("claude-acp", "sonnet")
+	require.Equal(t, "claude", provider)
+	require.Equal(t, "sonnet", model)
+
 	now := time.Now()
 	exhausted := 1.0
 	expires := now.Add(time.Minute)

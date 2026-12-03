@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func newSeederTestLogger(t *testing.T) *logger.Logger {
@@ -324,5 +325,24 @@ func TestDockerStopInstance_PreservesSessionDirOnPlainStop(t *testing.T) {
 					tc.reason, gotExists, tc.expectExists, statErr)
 			}
 		})
+	}
+}
+
+func TestProviderUsageClaudeDefaultHostAuth(t *testing.T) {
+	home := seedTestHostHome(t)
+	agent := agents.NewClaudeACP()
+	if usesHostAuthFiles(models.ExecutorTypeLocal, agent, home, nil) {
+		t.Fatal("Claude without a host login must follow normal admission")
+	}
+	writeFile(t, home, ".claude/.credentials.json", []byte(`{"claudeAiOauth":{"accessToken":"fixture"}}`))
+	for _, kind := range []models.ExecutorType{models.ExecutorTypeLocal, models.ExecutorTypeLocalPC, models.ExecutorTypeWorktree} {
+		if !usesHostAuthFiles(kind, agent, home, nil) {
+			t.Errorf("%s default Claude login should be eligible", kind)
+		}
+	}
+	for _, kind := range []models.ExecutorType{models.ExecutorTypeLocalDocker, models.ExecutorTypeSSH} {
+		if usesHostAuthFiles(kind, agent, home, nil) {
+			t.Errorf("%s has no default Claude credential copy", kind)
+		}
 	}
 }

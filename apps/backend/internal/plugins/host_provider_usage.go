@@ -42,7 +42,7 @@ func (s *Service) replaceProviderUsageLocked(pluginID string, allowed []string, 
 			return permissionDenied("provider_usage provider")
 		}
 		key := account{row.GetProviderId(), row.GetAccountKey()}
-		if seen[key] || !validProviderObservation(row) {
+		if seen[key] || !validProviderObservation(row) || row.FetchedAt.AsTime().After(now) {
 			return status.Error(codes.InvalidArgument, "invalid provider usage observation")
 		}
 		seen[key] = true
@@ -53,6 +53,9 @@ func (s *Service) replaceProviderUsageLocked(pluginID string, allowed []string, 
 		}
 		if row.ExpiresAt.AsTime().After(maxExpiry) {
 			row.ExpiresAt = timestamppb.New(maxExpiry)
+		}
+		if !row.ExpiresAt.AsTime().After(row.FetchedAt.AsTime()) {
+			return status.Error(codes.InvalidArgument, "invalid provider usage expiry")
 		}
 		if row.ExpiresAt.AsTime().After(now) {
 			replacement = append(replacement, row)

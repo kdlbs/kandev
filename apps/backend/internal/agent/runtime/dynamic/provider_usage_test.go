@@ -23,6 +23,12 @@ func TestProviderUsageCircuitPreservesRefusal(t *testing.T) {
 	require.Equal(t, routingerr.CodeQuotaLimited, suspension.Code)
 	require.Equal(t, observedUntil, suspension.Until)
 	require.False(t, engine.candidateSelectable(candidate, "session", 1, "", "", now))
+	snapshots := engine.CircuitSnapshots()
+	require.Len(t, snapshots, 1)
+	require.Equal(t, "profile:primary", snapshots[0].Key)
+	require.Equal(t, routingerr.CodeQuotaLimited, snapshots[0].Code)
+	require.Equal(t, observedUntil, snapshots[0].Until)
+	require.Empty(t, registry.Snapshots())
 
 	registry.Open(candidate.BindingKey, refusalUntil, routingerr.CodeRateLimited)
 	observedUntil = time.Time{}
@@ -30,4 +36,7 @@ func TestProviderUsageCircuitPreservesRefusal(t *testing.T) {
 	suspension, ok = engine.CandidateSuspension(candidate, now)
 	require.True(t, ok)
 	require.Equal(t, routingerr.CodeRateLimited, suspension.Code)
+	snapshots = engine.CircuitSnapshots()
+	require.Len(t, snapshots, 1)
+	require.Equal(t, routingerr.CodeRateLimited, snapshots[0].Code)
 }

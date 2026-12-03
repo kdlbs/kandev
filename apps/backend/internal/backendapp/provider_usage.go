@@ -46,7 +46,7 @@ func providerUsageAdmission(manager providerUsageCredentialSource, registry *reg
 
 func providerUsageCandidate(agent, model string) (string, string) {
 	switch agent {
-	case "claude-code":
+	case claudeACPAgentID:
 		return "claude", model
 	case "codex-acp", "codex-app-server":
 		return "codex", model

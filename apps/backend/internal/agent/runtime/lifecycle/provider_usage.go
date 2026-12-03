@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -140,17 +141,21 @@ func (m *Manager) usageCredentialOverrideKeys(ctx context.Context, agent agents.
 }
 
 func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string, config map[string]interface{}) bool {
+	switch kind {
+	case models.ExecutorTypeLocal, models.ExecutorTypeLocalPC, models.ExecutorTypeWorktree:
+		if agent.ID() == claudeACPAgentID {
+			// Native executors share the host login. The remote descriptor
+			// advertises explicit tokens and has no Claude file-copy method.
+			return agent.BillingType() == usage.BillingTypeSubscription
+		}
+	}
 	auth := agent.RemoteAuth()
 	if auth == nil {
 		return false
 	}
 	switch kind {
 	case models.ExecutorTypeLocal, models.ExecutorTypeLocalPC, models.ExecutorTypeWorktree, models.ExecutorTypeLocalDocker, models.ExecutorTypeRemoteDocker:
-		for _, method := range authMethodsForHost(auth.Methods, runtime.GOOS) {
-			if usageSourceFileExists(home, method.SourceFiles) {
-				return true
-			}
-		}
+		return hasUsageCredentialFiles(home, authMethodsForHost(auth.Methods, runtime.GOOS))
 	case models.ExecutorTypeSSH, models.ExecutorTypeSprites, models.ExecutorTypeKubernetes:
 		if kind == models.ExecutorTypeKubernetes {
 			template, main := kubernetesPinnedPodTemplate(config)
@@ -165,22 +170,17 @@ func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string
 		}
 		catalog := remoteauth.BuildCatalogForHost([]agents.Agent{agent}, runtime.GOOS, home)
 		methods, err := kubernetesSelectedCredentialMethods(config, catalog)
-		if err != nil {
-			return false
-		}
-		for _, method := range methods {
-			if usageSourceFileExists(home, method.SourceFiles) {
-				return true
-			}
-		}
+		return err == nil && hasUsageCredentialFiles(home, methods)
 	}
 	return false
 }
 
-func usageSourceFileExists(home string, files []string) bool {
-	for _, file := range files {
-		if info, err := os.Stat(filepath.Join(home, file)); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-			return true
+func hasUsageCredentialFiles(home string, methods []remoteauth.Method) bool {
+	for _, method := range methods {
+		for _, file := range method.SourceFiles {
+			if info, err := os.Stat(filepath.Join(home, file)); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+				return true
+			}
 		}
 	}
 	return false

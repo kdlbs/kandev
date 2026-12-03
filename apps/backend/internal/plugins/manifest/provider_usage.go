@@ -23,7 +23,10 @@ func (m *Manifest) validateProviderUsage() error {
 	}
 	seen := make(map[string]bool)
 	for _, id := range m.ProviderUsage.Providers {
-		if !providerUsageID.MatchString(id) || seen[id] {
+		if !providerUsageID.MatchString(id) {
+			return errors.New("provider_usage.providers identifiers must match " + providerUsageID.String())
+		}
+		if seen[id] {
 			return errors.New("provider_usage.providers must contain unique provider identifiers")
 		}
 		seen[id] = true

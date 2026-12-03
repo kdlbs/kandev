@@ -17,6 +17,9 @@ func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, g
 		var usageUntil time.Time
 		if key == candidate.BindingKey && candidate.ProviderUsageUntil != nil {
 			usageUntil = candidate.ProviderUsageUntil(now)
+			if key != "" && usageUntil.After(now) {
+				e.recordUsageReadback(candidate, now, usageUntil)
+			}
 		}
 		lease, ok := e.circuits.admitResource(key, now, usageUntil)
 		if !ok {
