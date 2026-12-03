@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/pkg/agent"
 )
 
@@ -52,7 +53,7 @@ func (c *Controller) ListDiscovery(ctx context.Context) (*dto.ListDiscoveryRespo
 }
 
 func (c *Controller) ListAvailableAgents(ctx context.Context) (*dto.ListAvailableAgentsResponse, error) {
-	results, err := c.detectAgents(ctx)
+	results, err := c.hostAvailabilityForCatalog(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -441,7 +442,7 @@ func configOptionDTOs(options []hostutility.ConfigOption) []dto.ConfigOptionDTO 
 }
 
 func (c *Controller) EnsureInitialAgentProfiles(ctx context.Context) error {
-	results, err := c.detectAgents(ctx)
+	results, err := c.hostAvailabilityForCatalog(ctx)
 	if err != nil {
 		return err
 	}
@@ -694,6 +695,15 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 		ghTool.MatchedPath = path
 	}
 	return []dto.ToolStatusDTO{ghTool}
+}
+
+// Catalogs can use registered agents and saved profiles without host discovery.
+func (c *Controller) hostAvailabilityForCatalog(ctx context.Context) ([]discovery.Availability, error) {
+	results, err := c.detectAgents(ctx)
+	if errors.Is(err, policy.ErrHostDisabled) {
+		return nil, nil
+	}
+	return results, err
 }
 
 // detectAgents runs discovery and forces mock-agent available when enabled.
