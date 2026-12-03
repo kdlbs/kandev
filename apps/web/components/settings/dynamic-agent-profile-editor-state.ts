@@ -126,9 +126,7 @@ export function dynamicProfilePayload(
   };
 }
 
-function hasDraftSaveInputs(
-  draft: ReturnType<typeof useDynamicAgentProfileEditorDraft>,
-): boolean {
+function hasDraftSaveInputs(draft: ReturnType<typeof useDynamicAgentProfileEditorDraft>): boolean {
   return Boolean(draft.name.trim()) && draft.candidates.length > 0 && !draft.hasExternalConflict;
 }
 
