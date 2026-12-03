@@ -91,11 +91,28 @@ test.describe("Onboarding agent setup", () => {
       await expect(dialog).toBeVisible();
       await expect(root).toHaveAttribute("data-tour-open-scale", /.+/);
       const openScale = Number(await root.getAttribute("data-tour-open-scale"));
+      const closeScale = await dialog.evaluate((node) => {
+        // The responsive close unmounts immediately. Apply the same closed
+        // selector to a hidden probe to verify the compiled exit scale.
+        const probe = node.cloneNode(false) as HTMLElement;
+        probe.removeAttribute("id");
+        probe.setAttribute("aria-hidden", "true");
+        probe.dataset.state = "closed";
+        probe.style.visibility = "hidden";
+        node.after(probe);
+        try {
+          return Number(getComputedStyle(probe).getPropertyValue("--tw-exit-scale"));
+        } finally {
+          probe.remove();
+        }
+      });
       if (reducedMotion === "reduce") {
         expect(openScale).toBeCloseTo(1, 5);
+        expect(closeScale).toBeCloseTo(1, 5);
         await prCapture.screenshot("first-run-reduced-motion-desktop");
       } else {
         expect(openScale).toBeLessThan(1);
+        expect(closeScale).toBeLessThan(1);
       }
 
       const agent = dialog.getByRole("button", { name: /^Mock / });

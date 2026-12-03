@@ -109,16 +109,14 @@ The red Chromium test measured `0.95474` and expected `1` under reduced motion.
 The original exit check observed no animation event on a viewport-triggered
 removal. The final case verifies the visible dismissal and reopen behavior.
 
-The scoped green run rebuilt the frontend, then ran the following commands
-from `apps/web` with a loopback-only browser and backend. `QA_E2E_CONFIG`
-imported the repository configuration and omitted global setup for unrelated
-fixtures. The standard per-test application and repository fixtures ran.
+The scoped green run rebuilt the frontend and ran the two specs listed under
+Verification in a loopback-only browser with the normal per-test runtime and
+repository fixtures. A task-local config omitted global startup checks for
+unused fixture binaries. The managed runner commands above reproduce the same
+case selection with the full fixture set.
 
-```sh
-pnpm run build:e2e
-./node_modules/.bin/playwright test --config "$QA_E2E_CONFIG" --workers=1 --reporter=list --project chromium e2e/tests/settings/onboarding-agent-setup.spec.ts --grep 'respects motion preferences in the first-run tour'
-./node_modules/.bin/playwright test --config "$QA_E2E_CONFIG" --workers=1 --reporter=list --project mobile-chrome e2e/tests/office/mobile-onboarding-dialog.spec.ts
-```
+The close assertion checks the compiled exit scale because the viewport
+transition can remove the dialog without playing an exit animation.
 
 The build passed. Both Chromium cases passed, and the Pixel 5 resize case
 passed. Catalog validation checked 477 decisions and 2197 specifications.

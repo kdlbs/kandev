@@ -108,7 +108,8 @@ verify whether the panel moves.
 
 The reduced-motion entry scale test failed before the fix at `0.95474`.
 The fixed production build passed both desktop Chromium motion cases and the
-Pixel 5 phone-to-tablet case. Specification catalog validation and lint passed.
+Pixel 5 phone-to-tablet case in browser emulation. Physical tablet and phone
+validation was unavailable. Specification catalog validation and lint passed.
 See the [work order](task-01-respect-reduced-motion.md#results) for the commands.
 
 ## Risks
