@@ -89,6 +89,9 @@ consumers use `AdmitRuntime` to validate the saved executor/session binding
 and create or recover a protected runtime reference. `DialRuntime` revalidates
 that reference, route stamp and credential generations before it dials. These
 internal capabilities do not accept free-form caller routing overrides.
+Startup removes references from interrupted launches without a saved runtime
+record. References owned by retained runtime records continue to protect their
+routes.
 Handshake cleanup closes agent sockets and releases private buffers; it does not forward an agent, export a
 key, or put secrets in subprocess environments.
 

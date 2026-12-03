@@ -71,6 +71,9 @@ func TestRuntimeAdmissionPinsRouteAndRequiresSavedBinding(t *testing.T) {
 	t.Run("abandon only an unretained reference", func(t *testing.T) {
 		checkAbandonedRuntimeLaunch(t, s, ctx, snapshot)
 	})
+	t.Run("recover an interrupted launch", func(t *testing.T) {
+		checkInterruptedRuntimeLaunch(t, s, ctx)
+	})
 }
 
 func checkAbandonedRuntimeLaunch(t *testing.T, s *Service, ctx context.Context, snapshot RuntimeSnapshot) {
@@ -93,8 +96,38 @@ func checkAbandonedRuntimeLaunch(t *testing.T, s *Service, ctx context.Context, 
 	if err := s.AbandonRuntimeLaunch(ctx, snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AdmitSavedRuntime(ctx, "session"); err != nil {
+	retry, err := s.AdmitSavedRuntime(ctx, "session")
+	if err != nil {
 		t.Fatalf("failed launch prevented retry: %v", err)
+	}
+	if err := s.AbandonRuntimeLaunch(ctx, retry); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkInterruptedRuntimeLaunch(t *testing.T, s *Service, ctx context.Context) {
+	t.Helper()
+	stranded, err := s.AdmitSavedRuntime(ctx, "session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.confirmRuntime(ctx, stranded); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.db.Exec(`INSERT INTO executors_running VALUES ('retained')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.db.Exec(`INSERT INTO ssh_connection_refs VALUES ('runtime','retained','target',?)`, stranded.Stamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.RecoverAbandonedRuntimeLaunches(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdmitSavedRuntime(ctx, "session"); err != nil {
+		t.Fatalf("interrupted launch prevented retry: %v", err)
+	}
+	if _, err := s.AdmitRuntime(ctx, "retained", "target", stranded.Stamp); err != nil {
+		t.Fatalf("startup discarded the retained route: %v", err)
 	}
 }
 

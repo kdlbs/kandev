@@ -187,6 +187,9 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err == nil {
 		err = sshConnectionStore.MigrateLegacyExecutors(ctx)
 	}
+	if err == nil {
+		err = sshConnectionStore.RecoverAbandonedRuntimeLaunches(ctx)
+	}
 	if err := recordRequiredStore(ctx, tracker, "ssh-connections", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("SSH connection store: %w", err)
 	}

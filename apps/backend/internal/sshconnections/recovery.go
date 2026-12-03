@@ -6,6 +6,16 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+// RecoverAbandonedRuntimeLaunches clears references from launches interrupted
+// before their runtime record was saved. Run it before admitting new work.
+func (s *Store) RecoverAbandonedRuntimeLaunches(ctx context.Context) error {
+	return s.write(ctx, func(tx *sqlx.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM ssh_connection_refs WHERE owner_type='runtime'
+			AND NOT EXISTS (SELECT 1 FROM executors_running WHERE session_id=ssh_connection_refs.owner_id)`)
+		return err
+	})
+}
+
 // RecoverEnrollments settles interrupted attempts without repeating remote writes.
 // Backend composition calls it once at startup, before admitting HTTP requests.
 func (s *Service) RecoverEnrollments(ctx context.Context) error {
