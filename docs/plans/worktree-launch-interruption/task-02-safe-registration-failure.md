@@ -62,6 +62,12 @@ existing retained-checkout and multi-repository rollback cases.
 (cd apps/backend && go test -trimpath -race -tags fts5 ./internal/agent/runtime/lifecycle -run '^TestWorktreePreparer_MultiRepo_Rollback' -count=1)
 ```
 
+The lock-order regression also runs as part of the full Worktree package.
+
+```bash
+(umask 022 && cd apps/backend && go test -trimpath -race -tags fts5 ./internal/worktree -count=1)
+```
+
 ## Files likely touched
 
 - `apps/backend/internal/worktree/manager_lifecycle.go`
@@ -70,6 +76,7 @@ existing retained-checkout and multi-repository rollback cases.
 - `apps/backend/internal/worktree/store.go`
 - `apps/backend/internal/worktree/manager_registration_failure.go`
 - `apps/backend/internal/worktree/manager_registration_failure_test.go`
+- `apps/backend/internal/worktree/manager_cleanup_capture_test.go`
 
 ## Dependencies and risks
 
@@ -81,3 +88,7 @@ removal, retain the checkout and report the reason.
 
 The cancellation and preservation tests failed before the fix. The listed
 worktree, retained checkout, and lifecycle rollback tests passed with `-race`.
+
+CI exposed a cleanup-capture fixture that still waited on the path lock first.
+The fixture now waits for the repository lock before taking the path lock.
+The full Worktree package passed with the race detector.
