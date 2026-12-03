@@ -1025,6 +1025,10 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 		update.Type == streams.EventTypeCopilotManagedPluginsWarning {
 		return ""
 	}
+	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
+		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
+		return ""
+	}
 	if update.Type == streams.EventTypeComplete &&
 		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
 		return ""
