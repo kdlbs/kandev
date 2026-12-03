@@ -18,6 +18,7 @@ type AppSidebarNavItemProps = {
   badgeVariant?: "primary" | "muted";
   /** Appended after the number, e.g. "+" for a capped/truncated count. */
   badgeSuffix?: string;
+  badgeDescription?: string;
   activity?: QuickChatActivityState;
   onClick?: () => void;
   collapsed: boolean;
@@ -39,6 +40,7 @@ type TriggerProps = {
   disabled: boolean;
   baseClass: string;
   label: string;
+  description?: string;
   href?: string;
   inner: React.ReactNode;
   testId?: string;
@@ -49,6 +51,7 @@ function renderTrigger({
   disabled,
   baseClass,
   label,
+  description,
   href,
   inner,
   testId,
@@ -61,6 +64,7 @@ function renderTrigger({
         onClick={disabled ? undefined : onClick}
         className={baseClass}
         aria-label={label}
+        aria-description={description}
         aria-disabled={disabled || undefined}
         disabled={disabled}
         data-testid={testId}
@@ -71,7 +75,13 @@ function renderTrigger({
   }
   if (disabled) {
     return (
-      <span className={baseClass} aria-label={label} aria-disabled="true" data-testid={testId}>
+      <span
+        className={baseClass}
+        aria-label={label}
+        aria-description={description}
+        aria-disabled="true"
+        data-testid={testId}
+      >
         {inner}
       </span>
     );
@@ -81,6 +91,7 @@ function renderTrigger({
       href={href ?? "#"}
       className={baseClass}
       aria-label={label}
+      aria-description={description}
       aria-current={active ? "page" : undefined}
       data-testid={testId}
     >
@@ -108,7 +119,7 @@ function sidebarBadgeClass(variant: NonNullable<AppSidebarNavItemProps["badgeVar
 // (e.g. "+") appended after the number, both on the visible badge and the
 // collapsed-rail tooltip.
 function badgeText(badge: number | undefined, suffix: string | undefined): string | null {
-  if (typeof badge !== "number" || badge <= 0) return null;
+  if (typeof badge !== "number" || badge <= 0) return suffix?.trim() === "!" ? "!" : null;
   return `${badge}${suffix ?? ""}`;
 }
 
@@ -119,6 +130,7 @@ export function AppSidebarNavItem({
   badge,
   badgeVariant = "primary",
   badgeSuffix,
+  badgeDescription,
   onClick,
   collapsed,
   isActive,
@@ -161,6 +173,7 @@ export function AppSidebarNavItem({
     disabled,
     baseClass,
     label,
+    description: badgeDescription,
     href,
     inner,
     testId,
