@@ -79,3 +79,8 @@ targeted Oxlint, specification catalog validation, specification lint, and
 `mobile-chrome` test passed. Both tests opened the picker after a same-page
 Settings save, selected the canonical row, and reached an enabled Start task
 action. Both captured screenshots through the PR asset fixture.
+
+Hosted E2E also exercised the existing Reset context test with a collapsed
+composer toolbar. The test now opens More toolbar actions when needed. The
+previous test timed out with the toolbar constrained to 280 CSS pixels. The
+updated test passed with the constrained toolbar and with the standard layout.

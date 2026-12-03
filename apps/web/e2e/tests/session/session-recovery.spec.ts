@@ -332,8 +332,11 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    // Click reset context button — confirmation dialog should appear
-    await session.resetContextButton().click();
+    const resetContext = session.resetContextButton();
+    const moreActions = session.activeChat().getByRole("button", { name: "More toolbar actions" });
+    await expect(resetContext.or(moreActions)).toBeVisible();
+    if (await moreActions.isVisible()) await moreActions.click();
+    await resetContext.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
     // Confirm the reset
