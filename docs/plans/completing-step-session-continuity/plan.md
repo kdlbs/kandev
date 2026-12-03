@@ -68,9 +68,9 @@ new P0 session.
 - [AC-TASKS-COMPLETION-001.2 and 001.12](../../specs/tasks/requirements/task-completion.md)
   are violated: the task does not stay completed after completing entry on
   automated and manual paths. No requirement change is needed for these.
-- [AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18 and 001.19](../../specs/tasks/requirements/workflow-profile-session-lifecycle.md)
-  are added by this package. 001.18 says the workflow default does not route
-  a completing step that has no agent work. 001.19 says a profile switch never
+- [AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20 and 001.21](../../specs/tasks/requirements/workflow-profile-session-lifecycle.md)
+  are added by this package. 001.20 says the workflow default does not route
+  a completing step that has no agent work. 001.21 says a profile switch never
   changes the state of a terminal task. The [system design control flow](../../specs/tasks/system-design/workflow-profile-session-lifecycle.md#control-flow)
   records both rules (steps 2 and 8). The
   [task-completion design](../../specs/tasks/system-design/task-completion.md)
@@ -102,7 +102,7 @@ new P0 session.
 
 - Steps with an explicit agent profile, a task replacement, an explicit
   target, or on-enter actions on a completing step. Their routing is unchanged.
-  Only rule 001.19 now protects their task state.
+  Only rule 001.21 now protects their task state.
 - Whether an `auto_start_agent` turn on a completing step should reopen the
   task. Existing runtime guards already keep `COMPLETED` there.
 - Non-completing final steps, Office tasks (their completion goes through the
@@ -144,13 +144,13 @@ and real repository task and session rows.
 
 | Test | Evidence | Criteria |
 | --- | --- | --- |
-| `TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion` | Default P0 ≠ session P1, final step without profile/actions: task stays `COMPLETED`, the same session stays primary, no session is created, the source is not retired. RED before the fix. | COMPLETION-001.2, PROFILE-SESSIONS-001.18 |
-| `TestPrepareWorkflowStepSession_CompletingStepRoutingBoundaries` | Table: an explicit step profile, an on-enter action, or a non-completing final step still switches to the resolved profile. | PROFILE-SESSIONS-001.18 (non-regression) |
-| `TestSwitchSessionForStep_TerminalTaskStateUnchanged` | Table: a switch with the task `COMPLETED`, `FAILED`, or `CANCELLED` leaves the state unchanged. A nonterminal task still goes to `SCHEDULING`, its failure restore still works, and a completion committed during preflight is not overwritten. | PROFILE-SESSIONS-001.19, 001.16 |
-| `TestEffectiveWorkflowProfileForTask_CompletingStepKeepsNoConstraint` | A completing step without agent work resolves no expected profile, and primary ranking keeps the expected recipient ahead of a stale workflow-default session. | PROFILE-SESSIONS-001.18 |
-| `TestHandleTaskMoved_CompletingStepKeepsSessionAndCompletion` | The manual move handler completes the task and keeps the current session as primary without creating or retiring a session. | COMPLETION-001.12, PROFILE-SESSIONS-001.18 |
-| `TestPrepareWorkflowStepSession_CompletingStepLookupFailureAbortsEntry` | A failed completing-step finality lookup aborts the entry instead of falling back to the workflow default profile. | PROFILE-SESSIONS-001.18 |
-| `TestPreflightWorkflowStepCredentials_CompletingStepIgnoresDefaultProfile` | Preflight for the qualifying step does not check the default profile's credentials or executor admission. | PROFILE-SESSIONS-001.18 |
+| `TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion` | Default P0 ≠ session P1, final step without profile/actions: task stays `COMPLETED`, the same session stays primary, no session is created, the source is not retired. RED before the fix. | COMPLETION-001.2, PROFILE-SESSIONS-001.20 |
+| `TestPrepareWorkflowStepSession_CompletingStepRoutingBoundaries` | Table: an explicit step profile, an on-enter action, or a non-completing final step still switches to the resolved profile. | PROFILE-SESSIONS-001.20 (non-regression) |
+| `TestSwitchSessionForStep_TerminalTaskStateUnchanged` | Table: a switch with the task `COMPLETED`, `FAILED`, or `CANCELLED` leaves the state unchanged. A nonterminal task still goes to `SCHEDULING`, its failure restore still works, and a completion committed during preflight is not overwritten. | PROFILE-SESSIONS-001.21, 001.16 |
+| `TestEffectiveWorkflowProfileForTask_CompletingStepKeepsNoConstraint` | A completing step without agent work resolves no expected profile, and primary ranking keeps the expected recipient ahead of a stale workflow-default session. | PROFILE-SESSIONS-001.20 |
+| `TestHandleTaskMoved_CompletingStepKeepsSessionAndCompletion` | The manual move handler completes the task and keeps the current session as primary without creating or retiring a session. | COMPLETION-001.12, PROFILE-SESSIONS-001.20 |
+| `TestPrepareWorkflowStepSession_CompletingStepLookupFailureAbortsEntry` | A failed completing-step finality lookup aborts the entry instead of falling back to the workflow default profile. | PROFILE-SESSIONS-001.20 |
+| `TestPreflightWorkflowStepCredentials_CompletingStepIgnoresDefaultProfile` | Preflight for the qualifying step does not check the default profile's credentials or executor admission. | PROFILE-SESSIONS-001.20 |
 
 The manual move handler is exercised directly; the shared `processOnEnter`
 test is not its only evidence.

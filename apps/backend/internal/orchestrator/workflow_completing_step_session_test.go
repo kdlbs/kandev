@@ -67,7 +67,7 @@ func (g nextStepLookupErrorGetter) GetNextStepByPosition(
 
 // @covers AC-TASKS-COMPLETION-001.2
 // @covers AC-TASKS-COMPLETION-001.12
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20
 func TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion(t *testing.T) {
 	ctx := context.Background()
 	fixture := completingStepFixture(t, models.WorkflowProfileSessionStartPolicyReuse)
@@ -123,7 +123,7 @@ func TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion(t *testing.T) {
 }
 
 // @covers AC-TASKS-COMPLETION-001.12
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20
 func TestHandleTaskMoved_CompletingStepKeepsSessionAndCompletion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
@@ -162,7 +162,7 @@ func TestHandleTaskMoved_CompletingStepKeepsSessionAndCompletion(t *testing.T) {
 	})
 }
 
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20
 func TestPrepareWorkflowStepSession_CompletingStepRoutingBoundaries(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
@@ -234,7 +234,7 @@ func TestPrepareWorkflowStepSession_CompletingStepRoutingBoundaries(t *testing.T
 	}
 }
 
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20
 func TestPrepareWorkflowStepSession_CompletingStepLookupFailureAbortsEntry(t *testing.T) {
 	ctx := context.Background()
 	fixture := completingStepFixture(t, models.WorkflowProfileSessionStartPolicyReuse)
@@ -257,7 +257,7 @@ func TestPrepareWorkflowStepSession_CompletingStepLookupFailureAbortsEntry(t *te
 	require.Len(t, sessions, 1, "a failed completing-step lookup must not create a session")
 }
 
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.19
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.21
 // @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.16
 func TestSwitchSessionForStep_TerminalTaskStateUnchanged(t *testing.T) {
 	ctx := context.Background()
@@ -343,7 +343,7 @@ func TestSwitchSessionForStep_TerminalTaskStateUnchanged(t *testing.T) {
 	})
 }
 
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20
 func TestEffectiveWorkflowProfileForTask_CompletingStepKeepsNoConstraint(t *testing.T) {
 	ctx := context.Background()
 	fixture := completingStepFixture(t, models.WorkflowProfileSessionStartPolicyReuse)
@@ -380,7 +380,7 @@ func TestEffectiveWorkflowProfileForTask_CompletingStepKeepsNoConstraint(t *test
 		"a completing step must not rank a stale default-profile session above the kept profile")
 }
 
-// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18
+// @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.20
 func TestPreflightWorkflowStepCredentials_CompletingStepIgnoresDefaultProfile(t *testing.T) {
 	ctx := context.Background()
 	fixture := newWorkflowExecutorAdmissionFixture(t, v1.TaskStateInProgress, models.TaskSessionStateWaitingForInput)
