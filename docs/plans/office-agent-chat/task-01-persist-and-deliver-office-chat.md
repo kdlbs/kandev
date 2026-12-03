@@ -46,4 +46,4 @@ go test -tags fts5 ./internal/gateway/websocket -run 'RunSubscribe'
 
 The SQLite tests exercise concurrent first send, duplicate submissions, receipt retention, project binding and visibility. The runtime tests cover a generic employee's eligible assignments and delegation permission. The desktop browser test sends to a mock provider, restarts the backend and reopens the transcript. It also checks refusal for a paused agent and retry after resuming.
 
-Keep this work order open until validation includes PostgreSQL and the remaining admission and access cases. A paused agent and a paused workspace are separate cases.
+With `KANDEV_TEST_POSTGRES_DSN` set, the same command also exercises first send, replay, reply and history on PostgreSQL. That test passed on PostgreSQL 16. The remaining admission cases include a workspace pause, which is separate from pausing an agent.
