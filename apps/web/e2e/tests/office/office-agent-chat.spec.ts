@@ -144,7 +144,13 @@ test("expand the latest activity for this chat message", async ({
       route.fulfill({
         json: {
           messages: [
-            { id: "m", author_type: "user", author_id: "default-user", body: "Check the build", created_at: at },
+            {
+              id: "m",
+              author_type: "user",
+              author_id: "default-user",
+              body: "Check the build",
+              created_at: at,
+            },
           ],
           delivery: {
             m: { status: "running", run_id: runId, activity: { kind: "tool_call", at } },
