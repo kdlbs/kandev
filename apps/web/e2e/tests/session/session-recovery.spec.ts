@@ -332,7 +332,10 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    // Click reset context button — confirmation dialog should appear
+    // Click reset context button — confirmation dialog should appear. The
+    // button is hidden while the agent is busy, so wait for the auto-started
+    // turn to settle instead of racing the composer's idle placeholder.
+    await expect(session.resetContextButton()).toBeVisible({ timeout: 30_000 });
     await session.resetContextButton().click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
