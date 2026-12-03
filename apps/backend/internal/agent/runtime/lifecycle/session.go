@@ -716,6 +716,9 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		return err
 	}
 	sm.publishSettledConfigOptions(execution, result.SessionID, finalConfigID, providerDefaultConfig)
+	if taskDescription != "" || len(attachments) > 0 {
+		execution.reserveInitialPrompt()
+	}
 	execution.setSessionInitialized(true)
 	sm.publishWorkflowSessionConfigFailures(execution, result.SessionID, runtimeFailures)
 
@@ -1369,6 +1372,22 @@ func convertAttachments(attachments []MessageAttachment) []v1.MessageAttachment 
 	return result
 }
 
+func (e *AgentExecution) reserveInitialPrompt() uint64 {
+	e.promptLifecycleMu.Lock()
+	defer e.promptLifecycleMu.Unlock()
+	e.initialPromptReservation++
+	e.initialPromptPending = true
+	return e.initialPromptReservation
+}
+
+func (e *AgentExecution) releaseInitialPrompt(reservation uint64) {
+	e.promptLifecycleMu.Lock()
+	defer e.promptLifecycleMu.Unlock()
+	if e.initialPromptReservation == reservation {
+		e.initialPromptPending = false
+	}
+}
+
 // dispatchInitialPrompt sends the initial task prompt or marks the execution as ready.
 // For sessions with a task description, sends the prompt asynchronously.
 // For resumed sessions (fork_session pattern), defers context injection to the first user message.
@@ -1376,6 +1395,7 @@ func convertAttachments(attachments []MessageAttachment) []v1.MessageAttachment 
 func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, taskDescription string, attachments []MessageAttachment, markReady func(executionID string) error) {
 	switch {
 	case taskDescription != "" || len(attachments) > 0:
+		reservation := execution.reserveInitialPrompt()
 		// The orchestrator wrapped the prompt with the Kandev system block
 		// before handing it to the runtime; do not re-wrap here.
 		effectivePrompt := sm.getResumeContextPrompt(agentConfig, execution.SessionID, taskDescription)
@@ -1408,6 +1428,7 @@ func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *
 			failureHandler = sm.initialPromptFailure
 		}
 		go func() {
+			defer execution.releaseInitialPrompt(reservation)
 			promptCtx, cancel := appctx.Detached(ctx, sm.stopCh, 0)
 			defer cancel()
 			_, err := sm.sendPrompt(
@@ -1523,9 +1544,8 @@ func (sm *SessionManager) waitForPromptDone(
 					zap.Uint64("active_startup_generation", startupGeneration))
 				continue
 			}
-			if signal.PromptGeneration != 0 &&
-				promptGeneration != 0 &&
-				signal.PromptGeneration != promptGeneration {
+			if promptGeneration != 0 && signal.PromptGeneration != promptGeneration &&
+				(signal.PromptGeneration != 0 || !signal.IsError) {
 				sm.logger.Debug("ignoring completion signal for superseded prompt generation",
 					zap.String("execution_id", execution.ID),
 					zap.Uint64("signal_prompt_generation", signal.PromptGeneration),

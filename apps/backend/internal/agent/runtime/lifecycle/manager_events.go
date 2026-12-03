@@ -313,11 +313,41 @@ func (m *Manager) claimPromptCompletion(
 ) (promptCompletionClaim, bool) {
 	claim := promptCompletionClaim{}
 	if event.PromptGeneration == 0 && event.DeliverySubmissionID == "" {
-		if execution.dispatchedPromptPending.Load() {
-			m.logger.Debug("ignoring unnumbered completion while a dispatched prompt is pending",
+		execution.promptLifecycleMu.Lock()
+		if execution.initialPromptPending || execution.dispatchedPromptPending.Load() ||
+			(execution.promptGeneration != 0 && execution.promptCompletionGeneration != execution.promptGeneration) {
+			execution.promptLifecycleMu.Unlock()
+			m.logger.Debug("ignoring unnumbered completion while a foreground prompt is pending",
 				zap.String("execution_id", execution.ID))
 			return claim, false
 		}
+		if !isError {
+			err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+				if current != execution {
+					return
+				}
+				claim.execution = current
+				claim.locked = true
+				if current.Status == v1.AgentStatusReady {
+					claim.publishRunning = true
+					current.Status = v1.AgentStatusRunning
+					claim.runningPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
+					claim.runningPayload.AttemptID = event.AttemptID
+					claim.runningPayload.PromptGeneration = 0
+				}
+				current.Status = v1.AgentStatusReady
+				claim.readyPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
+				claim.readyPayload.AttemptID = event.AttemptID
+				claim.readyPayload.PromptGeneration = 0
+				copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
+			})
+			if err == nil && claim.locked {
+				return claim, true
+			}
+			execution.promptLifecycleMu.Unlock()
+			return promptCompletionClaim{}, false
+		}
+		execution.promptLifecycleMu.Unlock()
 		return claim, true
 	}
 	if deliverySubmissionIdentityMismatch(execution, event.DeliverySubmissionID) {
@@ -498,7 +528,7 @@ func (m *Manager) finishPromptCompletion(
 		// pass the dispatch barrier after this lifecycle lease ends.
 		execution.dispatchedPromptPending.Store(false)
 	}
-	if event.PromptGeneration == 0 || isError {
+	if !claim.locked || isError {
 		if isError {
 			setProviderError(execution, event.ProviderError)
 		}
