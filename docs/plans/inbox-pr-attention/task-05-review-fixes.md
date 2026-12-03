@@ -65,6 +65,8 @@ Web lint, typecheck, and 181 focused Vitest tests passed. The selection covered 
 
 The focused GitHub package tests passed with `go test -trimpath -tags fts5 ./internal/github -run 'Inbox|PATClient_GetPR|PRWatch.*(Fallback|Feedback)' -count=1`. The shared compiler queue delayed the local race build, so that attempt stopped during compilation. Hosted CI supplies the race check for the PR.
 
+The built orchestrator test fixture passed `-test.run '^TestCIAutomationMergeQueueRecovery' -test.count=1`. Both desktop Inbox tests and all three phone Inbox tests passed through the managed host runner with retries disabled. The desktop recovery test now supplies a mock provider response and verifies the stored PR closure after the user selects Retry.
+
 ## Broader verification limits
 
 `make test-backend` was attempted and stopped after failures in unchanged native/runtime suites, including a Go `signal_recv: inconsistent state` runtime failure, process-identity/containment failures, a TLS fixture connection reset and other native lifecycle/API cases. It is a failed/incomplete broad run, not a full backend pass or proof that every failure is independent of this patch. The complete affected GitHub package and selected integration paths passed separately.
