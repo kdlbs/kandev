@@ -55,7 +55,7 @@ func TestExecuteQueuedMessage_RequeuesWhenResetInProgress(t *testing.T) {
 
 	taskRepo := newMockTaskRepo()
 	agentMgr := &mockAgentManager{isAgentRunning: true, promptErr: ErrSessionResetInProgress}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 
 	queuedMsg := &messagequeue.QueuedMessage{
@@ -91,7 +91,7 @@ func TestExecuteQueuedMessage_DoesNotPublishVisibleEffectsForReplacedIdentity(t 
 		t.Fatalf("set waiting session: %v", err)
 	}
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages
@@ -151,7 +151,7 @@ func TestExecuteQueuedMessage_RequeuesCancelReleaseFailure(t *testing.T) {
 		isAgentRunning: true,
 		promptErr:      fmt.Errorf("failed to trigger prompt: prompt abandoned after cancel: %w", lifecycle.ErrCancelEscalated),
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 
 	queuedMsg := &messagequeue.QueuedMessage{
@@ -197,7 +197,7 @@ func TestExecuteQueuedMessage_SkipsUserMessageWhenAlreadyRecorded(t *testing.T) 
 
 	taskRepo := newMockTaskRepo()
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	seedExecutorRunning(t, repo, "s1", "t1", "exec-1")
 
@@ -248,7 +248,7 @@ func TestExecuteQueuedMessage_SkipsOnTurnStartWhenAlreadyProcessed(t *testing.T)
 		t.Fatalf("failed to update session: %v", err)
 	}
 
-	stepGetter := newMockStepGetter()
+	stepGetter := newQueueTestStepGetter("step1")
 	stepGetter.steps["step1"] = &wfmodels.WorkflowStep{
 		ID: "step1", WorkflowID: "wf1", Name: "Step 1", Position: 0,
 		Events: wfmodels.StepEvents{
@@ -311,7 +311,7 @@ func TestExecuteQueuedMessage_RecordsCIAutomationPromptOnDrain(t *testing.T) {
 
 	taskRepo := newMockTaskRepo()
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	seedExecutorRunning(t, repo, "s1", "t1", "exec-1")
 
@@ -379,7 +379,7 @@ func TestExecuteQueuedMessage_StoresAttachmentsInUserMessageMetadata(t *testing.
 
 	taskRepo := newMockTaskRepo()
 	agentMgr := &mockAgentManager{isAgentRunning: true}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 
 	mc := &mockMessageCreator{}
@@ -424,7 +424,7 @@ func TestExecuteQueuedMessage_StoresAttachmentsInUserMessageMetadata(t *testing.
 
 func TestRecordQueuedUserMessagePreservesOrdinaryAdmissionProvenance(t *testing.T) {
 	ctx := context.Background()
-	svc := createTestService(setupTestRepo(t), newMockStepGetter(), newMockTaskRepo())
+	svc := createTestService(setupTestRepo(t), newQueueTestStepGetter("step1"), newMockTaskRepo())
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages
 	queued := &messagequeue.QueuedMessage{
@@ -465,7 +465,7 @@ func TestExecuteQueuedMessageTransientRetryDoesNotDuplicateRecordedUserMessage(t
 		promptErr:              fmt.Errorf("agent stream disconnected while prompting"),
 		repoForExecutionLookup: repo,
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	mc := &mockMessageCreator{}
 	svc.messageCreator = mc

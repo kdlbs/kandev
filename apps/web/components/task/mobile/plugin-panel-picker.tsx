@@ -8,6 +8,7 @@ import { pluginPanelId } from "@/lib/state/layout-manager/plugin-panels";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import { resolvePluginIcon } from "@/lib/plugins/icons";
 import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
+import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { registrationIsVisible } from "../plugin-task-panel";
 import { resolveTaskPanelTitle } from "@/lib/state/layout-manager/plugin-panels";
 import { MobilePickerSheet } from "./mobile-picker-sheet";
@@ -23,8 +24,8 @@ type PluginPanelPickerProps = {
   taskCanvases?: Canvas[];
   onOpenCanvas?: (canvasId: string) => void;
   taskId?: string | null;
-  sessionId?: string | null;
-  sessionKind?: "managed" | "passthrough" | null;
+  /** Resolved phone panel context; absent until the task workspace is known. */
+  pluginContext?: PluginTaskPanelContext | null;
   /** Built-in Background Work entry, available without any plugin panels. */
   backgroundWorkAvailable?: boolean;
 };
@@ -37,26 +38,18 @@ export function PluginPanelPicker({
   taskCanvases = [],
   onOpenCanvas,
   taskId = null,
-  sessionId = null,
-  sessionKind = null,
+  pluginContext = null,
   backgroundWorkAvailable = false,
 }: PluginPanelPickerProps) {
   const { t } = useTranslation();
   const portForwarding = useOptionalPortForwardingVisibility();
   const openingPorts = useRef(false);
   usePluginRegistry();
-  const registrations = taskId
+  const registrations = pluginContext
     ? pluginRegistry
         .getTaskPanels()
         .filter((registration) => registration.mobileEnabled)
-        .filter((registration) =>
-          registrationIsVisible(registration, {
-            taskId,
-            sessionId,
-            sessionKind,
-            presentation: "mobile",
-          }),
-        )
+        .filter((registration) => registrationIsVisible(registration, pluginContext))
     : [];
 
   if (!open) return null;
