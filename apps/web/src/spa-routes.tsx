@@ -1,5 +1,5 @@
 import {
-  readJourneyRepositories,
+  readJourneyRepositoryInventory,
   readJourneyWorkspaces,
   readJourneyWorkflows,
   readJourneyUserSettings,
@@ -793,7 +793,7 @@ function useRouteData({
       const [workflowsResult, repositoriesResult, stepsResult] = await Promise.all([
         settleRouteRead(readJourneyWorkflows(store, workspaceId, { signal: controller.signal })),
         settleRouteRead(
-          readJourneyRepositories(store, workspaceId, {
+          readJourneyRepositoryInventory(store, workspaceId, {
             signal: controller.signal,
             retryTransient: false,
           }),
@@ -847,9 +847,6 @@ function useRouteData({
           workflows: { items: workflowItems, activeId: activeWorkflowId },
         });
         setRouteWorkflows(workflowsResult.value.workflows);
-      }
-      if (repositoriesResult.ok) {
-        store.getState().setRepositories(workspaceId, repositoriesResult.value.repositories);
       }
       if (stepsResult.ok) setSteps(stepsResult.value.steps);
       setResolution({
