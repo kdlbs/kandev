@@ -2255,6 +2255,18 @@ returns `Unimplemented` from the new call.
 The timestamps measure elapsed time and include pauses within an open turn.
 Omit the gaps between turns when calculating active task time.
 
+## Contribute a sandbox provider
+
+A sandbox provider supplies policy descriptions and typed runtime data for
+Kandev. Implement the optional [Go SDK contract](../../pluginsdk/sandbox_provider.go)
+and declare the provider in the plugin manifest.
+
+The capability uses the existing plugin transport. The host checks the
+declared protocol major, installation, payload, and operation identity. Use
+the deterministic [fixture](../../apps/backend/cmd/plugin-fixture/sandbox_provider.go)
+to test the exchange. A fixture result verifies the interface. Runtime
+enforcement depends on the selected provider and execution host.
+
 ## Remote executor providers
 
 A managed plugin can declare one or more remote executor providers. Set
