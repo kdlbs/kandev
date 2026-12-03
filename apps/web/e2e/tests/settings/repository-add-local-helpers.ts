@@ -1,23 +1,93 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { openAddLocalRepositoryDialog } from "../../helpers/add-repository-menu";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import type { ListRepositoriesResponse, Repository } from "../../../lib/types/http";
+
+function activate(locator: Locator, mobile: boolean) {
+  return mobile ? locator.tap() : locator.click();
+}
+
+async function openRepositoryPicker(page: Page, mobile: boolean) {
+  const newTask = mobile ? page.getByTestId("mobile-fab") : page.getByTestId("create-task-button");
+  await activate(newTask, mobile);
+  const dialog = page.getByTestId("create-task-dialog");
+  const repositoryChip = dialog.getByTestId("repo-chip-trigger");
+  await expect(repositoryChip).toHaveCount(1);
+  await activate(repositoryChip, mobile);
+  return dialog;
+}
+
+async function openSettingsFromTaskPicker(page: Page, workspaceId: string, mobile: boolean) {
+  await page.goto("/");
+  const dialog = await openRepositoryPicker(page, mobile);
+  await expect(page.getByRole("option", { name: /^E2E Repo/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await activate(dialog.getByTestId("submit-cancel"), mobile);
+  await page.evaluate(() => Reflect.set(window, "localRepositoryPickerDocument", true));
+
+  if (mobile) {
+    await page.getByTestId("app-nav-trigger").tap();
+    const menu = page.getByTestId("app-nav-sheet");
+    await menu.getByRole("link", { name: "Settings", exact: true }).tap();
+  } else {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+  }
+  await activate(page.locator('a[href="/settings/workspaces"]:visible').first(), mobile);
+  const repositories = page
+    .getByRole("main")
+    .locator(`a[href="/settings/workspaces/${workspaceId}/repositories"]`)
+    .first();
+  await activate(repositories, mobile);
+  expect(await page.evaluate(() => Reflect.get(window, "localRepositoryPickerDocument"))).toBe(
+    true,
+  );
+}
+
+// @covers AC-WORKSPACES-REPOSITORY-SAVE-001.5
+async function selectSavedRepository(
+  page: Page,
+  repository: Repository,
+  mobile: boolean,
+  prCapture: PrAssetCapture,
+) {
+  await activate(page.getByRole("button", { name: "Close settings", exact: true }), mobile);
+  expect(await page.evaluate(() => Reflect.get(window, "localRepositoryPickerDocument"))).toBe(
+    true,
+  );
+
+  const dialog = await openRepositoryPicker(page, mobile);
+  const option = page.getByRole("option", { name: new RegExp(repository.name) });
+  await expect(option).toHaveCount(1);
+  await expect(option).toContainText(repository.local_path);
+  await prCapture.screenshot("saved-repository-picker", {
+    caption: mobile
+      ? "Phone task picker offers the local repository immediately after saving it in Settings."
+      : "Desktop task picker offers the local repository immediately after saving it in Settings.",
+  });
+  await activate(option, mobile);
+  await expect(dialog.getByTestId("repo-chip-trigger")).toHaveText(repository.name);
+  await dialog.getByTestId("task-title-input").fill("Inspect local repository");
+  await dialog.getByTestId("task-description-input").fill("Inspect the saved local repository");
+  await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();
+  await activate(dialog.getByTestId("submit-cancel"), mobile);
+}
 
 export async function addExplicitLocalRepository(options: {
   page: Page;
   apiClient: ApiClient;
   backend: BackendContext;
   seedData: SeedData;
+  prCapture: PrAssetCapture;
   mobile?: boolean;
 }) {
-  const { page, apiClient, backend, seedData, mobile = false } = options;
-  if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+  const { page, apiClient, backend, seedData, prCapture, mobile = false } = options;
 
   const externalRoot = fs.mkdtempSync(
     path.join(path.dirname(backend.tmpDir), "kandev-e2e-external-repository-"),
@@ -38,7 +108,7 @@ export async function addExplicitLocalRepository(options: {
     const relativeToBackendHome = path.relative(backend.tmpDir, repoPath);
     expect(relativeToBackendHome.startsWith(`..${path.sep}`)).toBe(true);
 
-    await page.goto(`/settings/workspaces/${seedData.workspaceId}/repositories`);
+    await openSettingsFromTaskPicker(page, seedData.workspaceId, mobile);
     const dialog = await openAddLocalRepositoryDialog(page);
     await expect(dialog).toBeVisible();
     const manualPath = dialog.getByPlaceholder("/absolute/path/to/repository");
@@ -71,8 +141,10 @@ export async function addExplicitLocalRepository(options: {
       .getByRole("button", { name: "Save changes" })
       .click();
     savedRepository = (await (await createResponse).json()) as Repository;
+    await expect(page.getByTestId("settings-floating-save")).toBeHidden();
+    await selectSavedRepository(page, savedRepository, mobile, prCapture);
 
-    await page.reload();
+    await page.goto(`/settings/workspaces/${seedData.workspaceId}/repositories`);
     const savedCard = page.locator('[data-slot="card"]', { hasText: repoName });
     await expect(savedCard).toBeVisible({ timeout: 15_000 });
     await expect(savedCard.getByText(fs.realpathSync(repoPath), { exact: true })).toBeVisible();
