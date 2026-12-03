@@ -109,8 +109,8 @@ Tap an eligible row to open its route and close the drawer. The existing
 
 | Criteria | Targeted evidence |
 | --- | --- |
-| `001.1` | `apps/web/lib/plugins/sdk-contract.test.ts` checks the host signature. `apps/packages/plugin-sdk/test/packed-consumer.node.mjs` compiles linked and unlinked registrations from the packed package. |
-| `001.2`, `001.3`, `001.4` | `apps/web/hooks/use-app-destinations.test.tsx` observes registry publications, the preference, and workspace changes. `apps/web/hooks/use-nav-availability.test.ts` covers the built-in policy. |
+| `001.1` | `apps/web/lib/plugins/sdk-contract.test.ts` checks the host signature. `scripts/pluginsdk/pack-candidate.test.mjs` compiles the generic and linked consumer registrations from the packed package through `checkPackedConsumer` and its `additionalConsumers` option. |
+| `001.2`, `001.3`, `001.4` | `apps/web/hooks/use-app-destinations.test.tsx` observes registry publications, the preference, and workspace changes. `apps/web/hooks/use-nav-availability.test.ts` covers the built-in policy, and `apps/web/hooks/use-integration-shortcut-entries.test.tsx` covers keyboard shortcut eligibility. |
 | `001.5` | `apps/web/lib/sidebar/layout-projection.test.ts` covers unavailable saved references and return of the same destination. The desktop browser case checks the actual picker and saved layout. |
 
 ## E2E tests
@@ -132,9 +132,10 @@ and validated active workspace; `useAppDestinations` filters owner-linked
 integrations published `false` for that workspace. Unknown state, unlinked
 items, foreign ids, and other sections remain eligible.
 
-- Focused Vitest: 99 checks in 8 suites passed, including the new
+- Focused Vitest: 123 checks in 10 suites passed, including the new
   `hides a linked integration in the disabled active workspace when hiding is
-  enabled` regression and the saved-layout restoration case.
+  enabled` regression, keyboard-shortcut eligibility, and saved-layout
+  restoration cases.
 - Web typecheck, plugin SDK typecheck, and the packed-consumer contract passed.
   The shared smoke source remains the historical generic consumer; the current
   `integrationId` registration compiles as an opt-in consumer from the

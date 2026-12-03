@@ -110,7 +110,8 @@ export async function publishIntegrationState(page: Page, workspaceId: string, e
 export async function setHideDisabledIntegrationPreference(page: Page, enabled: boolean) {
   await navigateInApp(page, "/settings/integrations");
   const toggle = page.locator("#hide-disabled-integrations-in-nav");
-  if ((await toggle.getAttribute("aria-checked")) !== String(enabled)) await toggle.click();
+  if ((await toggle.getAttribute("aria-checked")) === String(enabled)) return;
+  await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", String(enabled));
   await page
     .getByTestId("settings-floating-save")

@@ -91,8 +91,10 @@ Run the red case before the host change. Then run the focused Vitest command
 again as part of the full block. Run the block from the repository root.
 
 ```bash
-(cd apps/web && pnpm exec vitest run hooks/use-app-destinations.test.tsx hooks/use-nav-availability.test.ts lib/navigation/resolve-destinations.test.ts lib/sidebar/layout-projection.test.ts lib/plugins/sdk-contract.test.ts)
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run hooks/use-app-destinations.test.tsx hooks/use-nav-availability.test.ts lib/navigation/resolve-destinations.test.ts lib/navigation/plugin-destinations.test.ts lib/sidebar/layout-projection.test.ts lib/plugins/sdk-contract.test.ts lib/plugins/registry.integration-settings.test.ts hooks/use-integration-shortcut-entries.test.tsx hooks/domains/sidebar/use-sidebar-shortcut-catalog.test.ts)
 (cd apps/web && pnpm run typecheck)
+(cd apps/packages/plugin-sdk && pnpm run typecheck)
 node --test scripts/pluginsdk/pack-candidate.test.mjs
 (cd apps/web && pnpm e2e:run --project chromium e2e/tests/plugins/integration-plugin-grouping.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome e2e/tests/plugins/mobile-integration-plugin-grouping.spec.ts)
@@ -157,7 +159,7 @@ Done. The host and public SDK accept `integrationId`; the shared availability
 hook exposes the preference and validated workspace; linked integration items
 are filtered before destination resolution.
 
-- Focused Vitest: 99 checks in 8 suites passed.
+- Focused Vitest: 123 checks in 10 suites passed.
 - Desktop Chromium: 3 specs passed; shortcut picker and saved pin behavior
   verified across workspace switches.
 - Phone Chromium: 2 specs passed; disclosure and route activation verified.

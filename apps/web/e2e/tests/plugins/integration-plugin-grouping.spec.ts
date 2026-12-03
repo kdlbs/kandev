@@ -185,6 +185,7 @@ test("follows workspace integration state in sidebar navigation and shortcut tar
 
   await installFixturePlugin(page);
   await publishIntegrationState(page, seedData.workspaceId, true);
+  await setHideDisabledIntegrationPreference(page, false);
   await setHideDisabledIntegrationPreference(page, true);
 
   await navigateInApp(page, "/tasks");

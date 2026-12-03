@@ -82,6 +82,13 @@ export function isPluginNavItemEligible(
   return integration.getIntegrationEnabled(item.integrationId, integration.workspaceId) !== false;
 }
 
+export function eligiblePluginNavItems(
+  items: PluginNavRegistration[],
+  integration: PluginIntegrationAvailability,
+): PluginNavRegistration[] {
+  return items.filter((item) => isPluginNavItemEligible(item, integration));
+}
+
 /**
  * `"integrations"` keeps its own manifest section; `"sidebar-footer"` (the
  * plugin-facing vocabulary) maps to the host's internal `"insights"` section.

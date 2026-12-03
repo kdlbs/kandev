@@ -39,6 +39,29 @@ export function getGitHubIntegrationStatus(status: GitHubStatus | null, loading:
   return { ready: false, label: getStatusLabel(loading) };
 }
 
+function useActiveWorkspaceScope() {
+  const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
+  const activeWorkspaceExists = useAppStore((s) =>
+    s.workspaces.items.some((item) => item.id === s.workspaces.activeId),
+  );
+  // Guard against a stale active id: if the active workspace was removed but
+  // activeId was not reconciled (e.g. setWorkspaces keeps a non-null id),
+  // scoping to the deleted id would return no config and hide the links even
+  // when another workspace is configured. Fall back to null so the backend's
+  // default-workspace resolution applies instead.
+  return { scopedWorkspaceId: activeWorkspaceExists ? activeWorkspaceId : null };
+}
+
+/** Navigation-only policy for plugin integration links; no provider probes. */
+export function useNavIntegrationPolicy(): Pick<
+  NavAvailability,
+  "hideDisabled" | "scopedWorkspaceId"
+> {
+  const { scopedWorkspaceId } = useActiveWorkspaceScope();
+  const { hideDisabled } = useHideDisabledIntegrationsInNav();
+  return { hideDisabled, scopedWorkspaceId };
+}
+
 export type NavAvailability = {
   /** First-party integration availability for the current workspace. */
   availability: AvailabilityMap;
@@ -94,16 +117,7 @@ export function useNavAvailability(): NavAvailability {
   // fall back to a legacy default-workspace resolver that can point at the
   // wrong workspace, hiding a configured integration from the sidebar. GitHub,
   // Jira, and Linear all follow the active workspace; GitLab remains install-wide.
-  const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
-  const activeWorkspaceExists = useAppStore((s) =>
-    s.workspaces.items.some((item) => item.id === s.workspaces.activeId),
-  );
-  // Guard against a stale active id: if the active workspace was removed but
-  // activeId was not reconciled (e.g. setWorkspaces keeps a non-null id),
-  // scoping to the deleted id would return no config and hide the links even
-  // when another workspace is configured. Fall back to null so the backend's
-  // default-workspace resolution applies instead.
-  const scopedWorkspaceId = activeWorkspaceExists ? activeWorkspaceId : null;
+  const { scopedWorkspaceId } = useActiveWorkspaceScope();
   // The toggles are browser-local, so a null id has no backend to resolve it:
   // it would read the unscoped key while the probes above answer for whichever
   // workspace the backend picked, and the two could then disagree about the
