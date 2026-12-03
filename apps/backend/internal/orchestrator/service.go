@@ -64,6 +64,10 @@ const maxStartupTransferReconcileAttempts = 30
 
 // ServiceConfig holds orchestrator service configuration
 type ServiceConfig struct {
+	AutoStartPendingWork    bool
+	AutoContinueFromHistory bool
+	AutoRetryUnsentRequests bool
+
 	ProviderKeywordContext bool
 	RetryClock             RetryClock
 	Scheduler              scheduler.SchedulerConfig
@@ -77,10 +81,6 @@ type ServiceConfig struct {
 	// session launches. Zero disables the ceiling.
 	SessionCapacity               int
 	ClaudeBackgroundPromptHandoff bool
-
-	AutoStartPendingWork    bool
-	AutoContinueFromHistory bool
-	AutoRetryUnsentRequests bool
 
 	// ClaudeMidTurnSteering enables delivering a prompt into a still-generating
 	// turn for an agent that advertised prompt queueing. Independent of
