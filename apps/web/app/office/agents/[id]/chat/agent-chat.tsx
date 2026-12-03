@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconArrowUp, IconMessageCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
+import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { useAppStore } from "@/components/state-provider";
 import { CommentRunActivityRow } from "@/components/task/simple/components/comment-run-activity-row";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
@@ -18,6 +20,12 @@ import { useOfficeTopbar } from "../../../components/office-topbar-context";
 export function AgentChatRoute({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
   const agent = useAppStore((s) => selectOfficeAgentProfile(s, agentId));
+  const canChat = useAppStore((s) =>
+    hasScope(
+      s.workspaces.items.find((w) => w.id === agent?.workspaceId)?.scopes,
+      SCOPE.workspaceManage,
+    ),
+  );
   useOfficeTopbar(
     agent
       ? {
@@ -27,7 +35,8 @@ export function AgentChatRoute({ agentId }: { agentId: string }) {
         }
       : null,
   );
-  if (!agent) return <p className="p-4 text-muted-foreground">{t("common:loading")}</p>;
+  if (!agent) return <p className="p-4 text-muted-foreground">{t("office:agentNotFound")}</p>;
+  if (!canChat) return <p className="p-4 text-muted-foreground">{t("office:chatAccessDenied")}</p>;
   return (
     <Conversation
       key={`${agent.workspaceId}/${agent.id}`}
@@ -64,7 +73,7 @@ function Delivery({
         type="button"
         size="sm"
         variant="outline"
-        className="max-md:min-h-11"
+        className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         disabled={disabled}
         onClick={onRetry}
       >
@@ -92,12 +101,20 @@ function Delivery({
     cancelled: "office:runStatusCancelled",
     finished: "task:completed",
   };
+  const retryAt = state.status === "queued" ? parseStrictRfc3339Timestamp(state.retry_at) : null;
   return (
-    <span className="text-xs text-muted-foreground" role="status">
-      {state.status === "queued" && state.retry_at
-        ? t("office:retryAtWhen", { when: new Date(state.retry_at).toLocaleTimeString() })
+    <div className="text-xs text-muted-foreground" role="status">
+      {retryAt !== null
+        ? t("office:retryAtWhen", {
+            when: new Date(Number(retryAt / BigInt(1_000_000))).toLocaleTimeString(),
+          })
         : t(labels[state.status] ?? "office:runStatusReceived")}
-      {state.error && ` · ${state.error}`}
+      {state.error && (
+        <details>
+          <summary>{t("office:stepDetails")}</summary>
+          {state.error}
+        </details>
+      )}
       {state.run_id && ["queued", "running", "failed"].includes(state.status) && (
         <Link
           href={`/office/agents/${agentId}/runs/${state.run_id}`}
@@ -106,7 +123,7 @@ function Delivery({
           {t("office:agentRunActivity")}
         </Link>
       )}
-    </span>
+    </div>
   );
 }
 
@@ -123,12 +140,7 @@ function Conversation({
 }) {
   const { t } = useTranslation();
   const projects = useAppStore(selectOfficeProjects).filter((p) => p.status !== "archived");
-  const [selectedProject, setSelectedProject] = useState("");
-  const fallbackProject = projects.length === 1 ? projects[0].id : "";
-  const projectId = projects.some((p) => p.id === selectedProject)
-    ? selectedProject
-    : fallbackProject;
-  const chat = useAgentChat(path, projectId);
+  const chat = useAgentChat(path, projects);
   const follow = useRef(true);
   return (
     <section
@@ -143,9 +155,9 @@ function Conversation({
         {projects.length > 0 && (
           <select
             aria-label={t("office:project")}
-            className="ml-auto mr-2 max-w-40 rounded-md border bg-background px-2 py-1 text-xs max-md:min-h-11"
-            value={projectId}
-            onChange={(e) => setSelectedProject(e.target.value)}
+            className="ml-auto mr-2 max-w-40 rounded-md border bg-background px-2 py-1 text-xs max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            value={chat.projectId}
+            onChange={(e) => chat.setProject(e.target.value)}
           >
             {projects.length > 1 && <option value="">{t("office:noProject")}</option>}
             {projects.map((p) => (
@@ -157,15 +169,15 @@ function Conversation({
         )}
         <Link
           href={profileHref}
-          className="inline-flex items-center gap-2 rounded px-2 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11"
+          className="inline-flex items-center gap-2 rounded px-2 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         >
           {name}
         </Link>
       </header>
       <ConversationHistory chat={chat} name={name} agentId={agentId} follow={follow} />
-      {chat.sendError && (
+      {(chat.sendError || chat.tooLong) && (
         <p role="alert" className="mb-1 text-sm text-destructive">
-          {chat.sendError}
+          {t(chat.tooLong ? "office:chatMessageTooLong" : chat.sendError)}
         </p>
       )}
       <form
@@ -178,7 +190,6 @@ function Conversation({
       >
         <textarea
           rows={2}
-          maxLength={32000}
           value={chat.draft}
           disabled={!chat.history || chat.sending}
           aria-label={t("office:sendAMessage")}
@@ -196,8 +207,8 @@ function Conversation({
           type="submit"
           size="icon"
           aria-label={t("task:send")}
-          disabled={!chat.history || chat.sending || !chat.draft.trim()}
-          className="max-md:min-h-11 max-md:min-w-11"
+          disabled={!chat.history || chat.sending || chat.tooLong || !chat.draft.trim()}
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-w-11"
         >
           <IconArrowUp size={16} />
         </Button>
@@ -227,8 +238,13 @@ function ConversationHistory({
     <>
       {chat.readError && (
         <p role="alert" className="text-sm text-destructive">
-          {chat.readError}{" "}
-          <Button size="sm" variant="ghost" onClick={() => void chat.refresh()}>
+          {t("common:demoFailedToLoadMessages")}{" "}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            onClick={() => void chat.refresh()}
+          >
             {t("office:retry")}
           </Button>
         </p>
@@ -248,6 +264,7 @@ function ConversationHistory({
           <Button
             size="sm"
             variant="ghost"
+            className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
             disabled={chat.loadingOlder}
             onClick={() => void chat.older()}
           >

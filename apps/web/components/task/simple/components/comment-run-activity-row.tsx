@@ -5,6 +5,7 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import { formatRelativeTime } from "@/lib/utils";
 import type { TaskRunStatus } from "@/app/office/tasks/[id]/types";
 import { summarizeCommentRunActivity } from "./comment-run-activity";
@@ -12,9 +13,10 @@ import { useCommentRun } from "./use-comment-run";
 import { UserCommentRunBadge } from "./user-comment-run-badge";
 
 function latestActivityTime(runTime?: string, turnTime?: string) {
-  if (!runTime) return turnTime;
-  if (!turnTime) return runTime;
-  return Date.parse(turnTime) > Date.parse(runTime) ? turnTime : runTime;
+  const run = parseStrictRfc3339Timestamp(runTime);
+  const turn = parseStrictRfc3339Timestamp(turnTime);
+  if (turn !== null && (run === null || turn > run)) return turnTime;
+  return run === null ? undefined : runTime;
 }
 
 function ActivityTime({ at }: { at: string }) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchJson } from "@/lib/api/client";
+import { ApiError, fetchJson } from "@/lib/api/client";
 import { useAppStore } from "@/components/state-provider";
 
 const changed = "office-agent-chat-updated";
@@ -64,8 +64,14 @@ export function useAgentChatStatuses(workspaceId?: string) {
         );
         if (!controller.signal.aborted && request === version)
           setSnapshot({ workspaceId: id, user, items });
-      } catch {
-        if (!controller.signal.aborted && request === version) setSnapshot(undefined);
+      } catch (e) {
+        if (
+          !controller.signal.aborted &&
+          request === version &&
+          e instanceof ApiError &&
+          [401, 403].includes(e.status)
+        )
+          setSnapshot(undefined);
       }
     }
     function onStorage(e: StorageEvent) {

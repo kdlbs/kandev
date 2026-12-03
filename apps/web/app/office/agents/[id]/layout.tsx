@@ -99,7 +99,12 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
           <BudgetGauge budgetCents={agent.budgetMonthlyCents} />
         </div>
         {canChat && activeSlug !== "chat" && (
-          <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-0">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          >
             <Link
               href={`/office/agents/${id}/chat?workspaceId=${encodeURIComponent(agent.workspaceId)}`}
             >

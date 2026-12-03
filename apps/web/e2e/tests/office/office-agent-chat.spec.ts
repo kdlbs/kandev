@@ -1,19 +1,33 @@
-import { test, expect } from "../../fixtures/office-fixture";
+import { test as base, expect } from "../../fixtures/office-fixture";
+
+const test = base.extend<{ chatAgentId: string }>({
+  chatAgentId: async ({ officeSeed, officeApi }, use) => {
+    const { agentId } = officeSeed;
+    const original = await officeApi.getAgent(agentId);
+    try {
+      await officeApi.updateAgent(agentId, { executor_preference: "{}" });
+      await use(agentId);
+    } finally {
+      await officeApi.updateAgent(agentId, { executor_preference: original.executor_preference });
+      await officeApi.updateAgentStatus(agentId, String(original.status));
+    }
+  },
+});
 
 test("open the agent chat, receive a real mock reply and reopen it", async ({
   testPage,
   officeSeed,
+  chatAgentId,
   backend,
   officeApi,
 }) => {
   test.setTimeout(150_000);
-  const api = `${backend.baseUrl}/api/v1/office/workspaces/${officeSeed.workspaceId}/agents/${officeSeed.agentId}/chat`;
+  const api = `${backend.baseUrl}/api/v1/office/workspaces/${officeSeed.workspaceId}/agents/${chatAgentId}/chat`;
   const project = await testPage.request.post(
     backend.baseUrl + "/api/v1/office/workspaces/" + officeSeed.workspaceId + "/projects",
     { data: { name: "Chat project", executor_config: JSON.stringify({ type: "local_pc" }) } },
   );
   expect(project.ok()).toBe(true);
-  await officeApi.updateAgent(officeSeed.agentId, { executor_preference: "{}" });
   const icon = testPage.getByRole("link", { name: /^CEO.*Chat$/ });
   await testPage.goto("/office/tasks");
   await testPage.getByRole("link", { name: /^CEO.*Chat$/ }).click();
@@ -27,6 +41,9 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
     role: "worker",
   });
   const otherChat = `/office/agents/${otherAgent.id}/chat?workspaceId=${officeSeed.workspaceId}`;
+  await testPage.goto(`/office/agents/missing-agent/chat?workspaceId=${officeSeed.workspaceId}`);
+  await expect(testPage.getByText("Agent not found.", { exact: true })).toBeVisible();
+  await expect(composer).toHaveCount(0);
   await testPage.goto(otherChat);
   await expect(composer).toBeEnabled();
   await expect(composer).toHaveValue("");
@@ -41,8 +58,12 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
       ? route.fulfill({ status: 503, json: { error: "Could not save message" } })
       : route.fallback(),
   );
+  const rejected = testPage.waitForResponse(
+    (r) => r.url() === api && r.request().method() === "POST",
+  );
   await testPage.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(testPage.getByRole("alert")).toContainText("Could not save message");
+  expect((await rejected).status()).toBe(503);
+  await expect(testPage.getByRole("alert")).toContainText("Failed to send message");
   await expect(composer).toHaveValue("/e2e:simple-message");
   await testPage.unroute(api);
   await testPage.reload();
@@ -58,7 +79,17 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
   expect(response.ok()).toBe(true);
   expect(response.request().postDataJSON().project_id).toBe(selectedProject);
   await testPage.getByRole("link", { name: "Tasks", exact: true }).first().click();
-  await expect(icon).toHaveAccessibleDescription(/New messages/, { timeout: 90000 });
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await (await testPage.request.get(api)).json();
+        return messages.some((m: { author_type: string }) => m.author_type === "agent");
+      },
+      { timeout: 90_000 },
+    )
+    .toBe(true);
+  await testPage.reload();
+  await expect(icon).toHaveAccessibleDescription(/New messages/);
   await icon.click();
   const conversation = testPage.getByRole("region", { name: /^CEO.*Chat$/ });
   const reply = conversation
@@ -74,7 +105,7 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
     .filter({ has: testPage.getByText("You", { exact: true }) });
   await expect(sent.getByText("/e2e:simple-message", { exact: true })).toHaveCount(1);
   await expect(reply).toContainText("completed the analysis");
-  await officeApi.updateAgentStatus(officeSeed.agentId, "paused");
+  await officeApi.updateAgentStatus(chatAgentId, "paused");
   await expect(composer).toHaveValue("");
   const second = {
     submission_id: "2aba504d-04b4-4346-bd5a-8d37e3c413f8",
@@ -83,7 +114,7 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
   const held = await testPage.request.post(api, { data: second });
   expect(held.status()).toBe(409);
   expect((await held.json()).error).toContain("paused");
-  await officeApi.updateAgentStatus(officeSeed.agentId, "idle");
+  await officeApi.updateAgentStatus(chatAgentId, "idle");
   const retry = await testPage.request.post(api, { data: second });
   expect(retry.ok()).toBe(true);
   const repeated = await testPage.request.post(api, { data: second });
