@@ -222,8 +222,9 @@ test("follows workspace integration state in sidebar navigation and shortcut tar
     "true",
   );
   await expect(pinned.getByRole("link", { name: "E2E Integration", exact: true })).toHaveCount(0);
+  await pinned.scrollIntoViewIfNeeded();
   await prCapture.screenshot("desktop-integration-workspace-disabled", {
-    caption: "Workspace B hides the disabled integration and marks its saved pin unavailable",
+    caption: "Workspace B hides the disabled integration and keeps settings reachable",
   });
 
   const pickerB = await openIntegrationShortcutPicker(page, "E2E Integration");

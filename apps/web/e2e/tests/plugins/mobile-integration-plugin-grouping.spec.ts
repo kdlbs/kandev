@@ -57,6 +57,7 @@ test("follows workspace integration state in the phone navigation menu", async (
   testPage: page,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   test.setTimeout(180_000);
   const workspaceB = await apiClient.createWorkspace("Phone integration nav B");
@@ -83,6 +84,10 @@ test("follows workspace integration state in the phone navigation menu", async (
   const enabledMenu = page.getByTestId("app-nav-sheet");
   await enabledMenu.getByRole("button", { name: "Integrations", exact: true }).tap();
   await expect(enabledMenu.getByTestId(INTEGRATION_LINK)).toBeVisible();
+  await enabledMenu.getByTestId(INTEGRATION_LINK).scrollIntoViewIfNeeded();
+  await prCapture.screenshot("mobile-integration-workspace-enabled", {
+    caption: "Phone menu keeps an enabled integration link in the active workspace",
+  });
   await enabledMenu.getByTestId(INTEGRATION_LINK).tap();
   await expect(page).toHaveURL(/\/plugins\/e2e-hello$/);
   await expect(enabledMenu).toBeHidden();
@@ -94,6 +99,10 @@ test("follows workspace integration state in the phone navigation menu", async (
   await disabledMenu.getByRole("button", { name: "Integrations", exact: true }).tap();
   await expect(disabledMenu.getByTestId(INTEGRATION_LINK)).toHaveCount(0);
   await expect(disabledMenu.getByTestId("mobile-integration-settings")).toBeVisible();
+  await disabledMenu.getByTestId("mobile-integration-settings").scrollIntoViewIfNeeded();
+  await prCapture.screenshot("mobile-integration-workspace-disabled", {
+    caption: "Phone menu hides the disabled integration in the active workspace",
+  });
   await page.keyboard.press("Escape");
   await expect(disabledMenu).toBeHidden();
 
