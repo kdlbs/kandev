@@ -240,7 +240,7 @@ function ExecutorPolicyForm({
           </AlertDescription>
         </Alert>
       )}
-      {(policy.status === "cleanup_failed" || policy.status === "unavailable") && !changed && (
+      {(policy.status === "unavailable" || (policy.status === "cleanup_failed" && !changed)) && (
         <Button
           className={settingsActionClassName("w-full md:w-auto")}
           disabled={saving}

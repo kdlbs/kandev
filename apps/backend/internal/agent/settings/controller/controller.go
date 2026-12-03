@@ -342,7 +342,7 @@ func (c *Controller) SetHostUtility(h *hostutility.Manager) {
 	}
 	c.SetRuntimeUpdater(&hostRuntimeUpdater{
 		host:     h,
-		executor: execDirectCommandExecutor{},
+		executor: execDirectCommandExecutor{policy: c.executionPolicy},
 		logger:   c.logger,
 	})
 }
