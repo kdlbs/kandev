@@ -1,3 +1,5 @@
+import type { PRAttentionBootSeed } from "@/lib/types/pr-attention";
+import type { PRAttentionSliceState } from "./slices/pr-attention/types";
 /* eslint-disable max-lines -- AppState keeps the explicit cross-slice store contract in one type. */
 import type { ActiveTurnWindowObservation } from "./slices/session/types";
 import type { HydrationOptions } from "./hydration/hydrator";
@@ -239,6 +241,7 @@ export type AppState = KanbanSlice & {
   // Needs-you Inbox slice (actions merged via NeedsYouInboxSliceActions
   // intersection on AppState)
   needsYouInbox: (typeof defaultNeedsYouInboxState)["needsYouInbox"];
+  prAttention: PRAttentionSliceState["prAttention"];
 
   // Failed Inbox slice (actions merged via FailedInboxSliceActions
   // intersection on AppState)
@@ -258,6 +261,7 @@ export type AppState = KanbanSlice & {
   connection: (typeof defaultUIState)["connection"];
   mobileKanban: (typeof defaultUIState)["mobileKanban"];
   mobileSession: (typeof defaultUIState)["mobileSession"];
+  tabletSession: (typeof defaultUIState)["tabletSession"];
   chatInput: (typeof defaultUIState)["chatInput"];
   transcriptAutoScroll: (typeof defaultUIState)["transcriptAutoScroll"];
   reviewPRSelection: (typeof defaultUIState)["reviewPRSelection"];
@@ -404,6 +408,7 @@ export type AppState = KanbanSlice & {
   setMobileKanbanSearchOpen: (open: boolean) => void;
   setMobileKanbanFocusedWorkflow: (workflowId: string | null) => void;
   setMobileSessionPanel: (sessionId: string, panel: UISliceTypes.MobileSessionPanel) => void;
+  setTabletSessionTab: UIA["setTabletSessionTab"];
   setMobileSessionReview: (sessionId: string, mrKey: string | null) => void;
   setMobileSessionTaskSwitcherOpen: (open: boolean) => void;
   setPlanMode: (sessionId: string, enabled: boolean) => void;
@@ -547,7 +552,7 @@ export type AppState = KanbanSlice & {
     sessionIds: string[],
     projection: WorkspaceRecoveryProjection,
   ) => void;
-  removeTaskSession: (taskId: string, sessionId: string) => void;
+  removeTaskSession: (taskId: string, sessionId: string, options?: { confirmed?: boolean }) => void;
   setTaskSessionsForTask: (
     taskId: string,
     sessions: TaskSession[],
@@ -804,4 +809,5 @@ export type HydrationState = Omit<
   // alongside (not inside) the `needsYouInbox` slice's own hydration key. See
   // useNeedsYouInboxController's boot-seed effect, the only consumer.
   needsYouInboxBoot?: NeedsYouInboxBootSeed;
+  prAttentionBoot?: PRAttentionBootSeed;
 };

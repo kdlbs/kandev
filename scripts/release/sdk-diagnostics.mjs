@@ -23,6 +23,18 @@ export const FAILURE_GUIDANCE = {
     "Check the public latest dist-tag before any recovery dist-tag write.",
   registry_read:
     "Restore readable public registry access, then retry the same release.",
+  upload_history:
+    "Verify the exact SDK version and retained upload evidence before authorizing another write.",
+  upload_history_unreadable:
+    "For a permanent HTTP 4xx read failure, fix the GitHub evidence helper or permission on main, then dispatch a same-tag backfill because a rerun reuses the failed workflow revision. The backfill may upload only when every retained attempt is rejected or never_started; a missing result artifact with a skipped publish step also proves never_started. Otherwise, it resumes observation.",
+  upload_history_read_transient:
+    "Treat this as a transient GitHub read failure. Wait for GitHub to recover, then rerun the failed SDK job in the same workflow run so it can resolve retained history. If the run recorded never_started, use a same-tag backfill because the same run cannot authorize another upload.",
+  upload_history_read_rate_limited:
+    "Wait until GitHub's rate-limit retry interval or reset time has passed, then rerun the failed SDK job in the same workflow run so it can resolve retained history.",
+  upload_history_read_transient_pre_upload:
+    "Treat this as a transient GitHub read failure. Wait for GitHub to recover, then dispatch a same-tag backfill. This path can retain a never_started attempt; the backfill may upload only when every retained attempt is rejected or never_started, and otherwise resumes observation.",
+  upload_history_read_rate_limited_pre_upload:
+    "Wait until GitHub's rate-limit retry interval or reset time has passed, then dispatch a same-tag backfill. This path can retain a never_started attempt; the backfill may upload only when every retained attempt is rejected or never_started, and otherwise resumes observation.",
   identity_conflict:
     "Stop recovery and investigate the existing immutable tag, receipt, and archive evidence.",
   consumer_verification:
@@ -38,9 +50,7 @@ export function collectSecrets(env = process.env) {
   return Object.entries(env)
     .filter(
       ([key, value]) =>
-        SECRET_KEY.test(key) &&
-        typeof value === "string" &&
-        value.length >= 8,
+        SECRET_KEY.test(key) && typeof value === "string" && value.length >= 8,
     )
     .map(([, value]) => value)
     .sort((left, right) => right.length - left.length);
@@ -132,10 +142,36 @@ function failureResult(category, error, secrets = []) {
     error?.message ?? "unknown SDK publication failure",
     { secrets },
   );
+  const unreadableRead =
+    category === "upload_history" && error?.reason === "unreadable";
+  const permanentReadFailure = /^HTTP 4\d\d$/.test(error?.readStatus ?? "");
+  const rateLimitedRead =
+    error?.readRateLimited === true || error?.readStatus === "HTTP 429";
+  const preUploadRead = error?.recoveryStage === "pre_upload";
+  let recoveryAction = FAILURE_GUIDANCE[category];
+  if (unreadableRead) {
+    if (rateLimitedRead) {
+      recoveryAction =
+        FAILURE_GUIDANCE[
+          preUploadRead
+            ? "upload_history_read_rate_limited_pre_upload"
+            : "upload_history_read_rate_limited"
+        ];
+    } else if (permanentReadFailure) {
+      recoveryAction = FAILURE_GUIDANCE.upload_history_unreadable;
+    } else {
+      recoveryAction =
+        FAILURE_GUIDANCE[
+          preUploadRead
+            ? "upload_history_read_transient_pre_upload"
+            : "upload_history_read_transient"
+        ];
+    }
+  }
   return {
     category,
     message: message.text,
-    recovery_action: FAILURE_GUIDANCE[category],
+    recovery_action: recoveryAction,
   };
 }
 
@@ -199,6 +235,7 @@ export class SdkDiagnostics {
     this.failure = null;
     this.observations = [];
     this.commands = [];
+    this.uploadAttempt = null;
   }
   setSdkVersion(version) {
     this.sdkVersion = version;
@@ -212,7 +249,9 @@ export class SdkDiagnostics {
     this.assertPhase(phase);
     this.phases[phase] = status;
     if (this.current === phase && status !== "pending") this.current = null;
-    this.log?.(JSON.stringify({ event: "sdk_release_phase", phase, status, ...details }));
+    this.log?.(
+      JSON.stringify({ event: "sdk_release_phase", phase, status, ...details }),
+    );
   }
   observation(event) {
     const record = { event: "sdk_registry_observation", ...event };
@@ -240,6 +279,14 @@ export class SdkDiagnostics {
   }
   setPublication(state) {
     this.publication = state;
+  }
+  setUploadAttempt(attempt) {
+    this.uploadAttempt = {
+      outcome: attempt.outcome,
+      run_id: attempt.run_id,
+      run_attempt: attempt.run_attempt,
+      observing_prior_write: attempt.observing_prior_write === true,
+    };
   }
   fail(error) {
     const classification = classifyFailure(error, { secrets: this.secrets });
@@ -279,7 +326,9 @@ export class SdkDiagnostics {
     return classification;
   }
   summary({ status = "failed", result = null, failure = null } = {}) {
-    const classification = failure ? this.failure ?? this.fail(failure) : null;
+    const classification = failure
+      ? (this.failure ?? this.fail(failure))
+      : null;
     const lastConfirmedPhase =
       [...PHASES].reverse().find((phase) => this.phases[phase] === "passed") ??
       null;
@@ -310,6 +359,7 @@ export class SdkDiagnostics {
     if (this.observations.length)
       summary.observations = this.observations.slice(-20);
     if (this.commands.length) summary.commands = this.commands;
+    if (this.uploadAttempt) summary.upload_attempt = this.uploadAttempt;
     if (result?.sdk_version) summary.sdk_version = result.sdk_version;
     if (result?.host_release) summary.host_release = result.host_release;
     if (result?.origin) summary.origin = result.origin;

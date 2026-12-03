@@ -40,7 +40,6 @@
   "agentCreated": "Agente criado",
   "agentCreatedSkillsMustBeApproved": "As competências criadas por agentes têm de ser aprovadas antes da ativação",
   "agentError": "Erro do agente",
-  "agentFinishedWorkspaceReadyForReview": "Agente terminou; área de trabalho pronta para revisão",
   "agentIsActivelyWorkingOnThis": "O agente está a trabalhar ativamente nesta tarefa",
   "agentIsWorkingMessageWillBe": "O agente está a trabalhar... a mensagem fica em fila",
   "agentName": "Nome do agente",

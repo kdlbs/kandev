@@ -93,6 +93,7 @@ type CredentialsConfig struct {
 
 // ExecutorsConfig contains executor-related startup settings.
 type ExecutorsConfig struct {
+	DisabledTypes string `mapstructure:"disabledTypes"`
 	// SSHReachabilityIntervalSeconds is the raw configured value, not yet
 	// clamped into the reachability package's own 15-3600 bound: 0 disables
 	// the poller, and reachability.ClampInterval owns the rest of the
@@ -219,27 +220,29 @@ func (c *Config) ResolvedDataDir() string {
 	return filepath.Join(c.ResolvedHomeDir(), "data")
 }
 
-// defaultServerHost is the wildcard host the server binds to when no host is
-// configured — every interface.
-const defaultServerHost = "0.0.0.0"
+const (
+	defaultServerHost  = "127.0.0.1"
+	wildcardServerHost = "0.0.0.0"
+)
 
 // ServerConfig holds HTTP server configuration.
 type ServerConfig struct {
 	// Host is the bind address. A single value (e.g. "127.0.0.1") behaves as
 	// it always has; a comma-separated list (e.g. "127.0.0.1,100.64.0.1")
-	// binds one listener per address. Empty means the wildcard default.
+	// binds one listener per address. Empty allows Hosts or the deployment default.
 	//
 	// Host carries the KANDEV_SERVER_HOST env override, so when it is set it
 	// wins over Hosts to preserve env-over-file precedence (see ResolvedBinds).
 	Host string `mapstructure:"host"`
 	// Hosts is the YAML-array form of Host, for config files that prefer an
 	// array to a comma-separated string. It is used only when Host is unset.
-	Hosts          []string `mapstructure:"hosts"`
-	TrustedProxies []string `mapstructure:"trustedProxies"`
-	Port           int      `mapstructure:"port"`
-	ReadTimeout    int      `mapstructure:"readTimeout"`  // in seconds
-	WriteTimeout   int      `mapstructure:"writeTimeout"` // in seconds
-	WebInternalURL string   `mapstructure:"webInternalUrl"`
+	Hosts           []string `mapstructure:"hosts"`
+	wildcardDefault bool
+	TrustedProxies  []string `mapstructure:"trustedProxies"`
+	Port            int      `mapstructure:"port"`
+	ReadTimeout     int      `mapstructure:"readTimeout"`  // in seconds
+	WriteTimeout    int      `mapstructure:"writeTimeout"` // in seconds
+	WebInternalURL  string   `mapstructure:"webInternalUrl"`
 	// WebTitlePrefix prefixes the browser tab title as "<prefix> Kandev" (for
 	// example "TEST") so several Kandev instances are distinguishable in
 	// adjacent browser tabs. Empty keeps the plain "Kandev" title.
@@ -339,14 +342,9 @@ func IsLoopbackHost(h string) bool {
 // host is rejected regardless of its position relative to a wildcard. If any
 // entry is a wildcard (empty/0.0.0.0/:: or an unspecified IP) the whole set
 // collapses to that single wildcard, since it already binds every interface. An
-// empty result falls back to the wildcard default.
+// empty result falls back to the deployment default.
 func (c *ServerConfig) ResolvedBinds() ([]string, error) {
-	raw := splitHosts(c.Host)
-	if len(raw) == 0 {
-		for _, h := range c.Hosts {
-			raw = append(raw, splitHosts(h)...)
-		}
-	}
+	raw := c.configuredHosts()
 
 	seen := make(map[string]struct{}, len(raw))
 	out := make([]string, 0, len(raw))
@@ -372,9 +370,27 @@ func (c *ServerConfig) ResolvedBinds() ([]string, error) {
 		return []string{wildcard}, nil
 	}
 	if len(out) == 0 {
+		if c.wildcardDefault {
+			return []string{wildcardServerHost}, nil
+		}
 		return []string{defaultServerHost}, nil
 	}
 	return out, nil
+}
+
+// UsesDefaultBind reports whether neither host setting supplies a bind address.
+func (c *ServerConfig) UsesDefaultBind() bool {
+	return len(c.configuredHosts()) == 0
+}
+
+func (c *ServerConfig) configuredHosts() []string {
+	hosts := splitHosts(c.Host)
+	if len(hosts) == 0 {
+		for _, host := range c.Hosts {
+			hosts = append(hosts, splitHosts(host)...)
+		}
+	}
+	return hosts
 }
 
 // NonLoopbackBinds returns the resolved bind hosts that are not loopback-only.
@@ -553,6 +569,7 @@ type FeaturesConfig struct {
 	// routing, and the shared route health service. It is disabled in every
 	// embedded profile until the complete feature is ready.
 	DynamicAgentRouting bool `mapstructure:"dynamic_agent_routing" json:"dynamicAgentRouting"`
+	DynamicProfileTiers bool `mapstructure:"dynamic_profile_tiers" json:"dynamicProfileTiers"`
 
 	// ClaudeBackgroundPromptHandoff gates the high-risk experiment that lets a
 	// claude-acp session accept a successor prompt after an adapter-attested
@@ -569,10 +586,7 @@ type FeaturesConfig struct {
 	// can regress without notice.
 	ClaudeMidTurnSteering bool `mapstructure:"claude_mid_turn_steering" json:"claudeMidTurnSteering"`
 
-	// NeedsYouInbox gates the Needs-you Inbox: a workspace-scoped sidebar
-	// destination, independent of Office, listing exactly the answerable
-	// clarification bundles for the active workspace. Off in prod until the
-	// feature is user-ready.
+	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
 
 	// AgentSurvival lets a worktree or local-executor agent session survive a
@@ -604,10 +618,6 @@ type FeaturesConfig struct {
 	// effect together with Coordinator, CoordinatorPhase2 and CoordinatorPhase3.
 	CoordinatorPhase31 bool `mapstructure:"coordinator_phase31" json:"coordinatorPhase31"`
 
-	// ResumeQueueAfterSilentRestore turns Auto-run back on after a successful
-	// silent restart restore that paused it. Off in every shipped profile.
-	ResumeQueueAfterSilentRestore bool `mapstructure:"resume_queue_after_silent_restore" json:"resumeQueueAfterSilentRestore"`
-
 	// CodexAppServer enables the separate native Codex app-server agent. It is
 	// off in every shipped profile and requires a restart because its protocol
 	// adapter and profile catalogue are composed at startup.
@@ -620,9 +630,19 @@ type FeaturesConfig struct {
 	// interactive controls, and subagent observation.
 	AgentBackgroundWork bool `mapstructure:"agent_background_work" json:"agentBackgroundWork"`
 
+	// ResumeQueueAfterSilentRestore turns Auto-run back on after a successful
+	// silent restart restore that paused it. Off in every shipped profile.
+	ResumeQueueAfterSilentRestore bool `mapstructure:"resume_queue_after_silent_restore" json:"resumeQueueAfterSilentRestore"`
+
 	// OpenCodePlugin supplies the Kandev integration plugin to supported
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
+
+	// OfficeAgentErrorSessionVerdict defers an Office task run's terminal
+	// failure, and its on_agent_error replacement run, until the failed
+	// session records its verdict. A successor launched in the same session
+	// keeps the run instead. Off in every embedded profile.
+	OfficeAgentErrorSessionVerdict bool `mapstructure:"office_agent_error_session_verdict" json:"officeAgentErrorSessionVerdict"`
 }
 
 // LoggingConfig holds logging configuration.
@@ -728,8 +748,8 @@ func detectDefaultLogFormat() string {
 func setDefaults(v *viper.Viper) {
 	// Server defaults. Host defaults to empty (not the wildcard) so an unset
 	// host is distinguishable from an explicit one: ResolvedBinds falls back to
-	// server.hosts only when host is unset, and empty resolves to the wildcard
-	// default. This keeps KANDEV_SERVER_HOST winning over a config-file
+	// server.hosts only when host is unset, then uses the deployment default.
+	// This keeps KANDEV_SERVER_HOST winning over a config-file
 	// server.hosts.
 	v.SetDefault("server.host", "")
 	v.SetDefault("server.port", ports.Backend)
@@ -932,6 +952,8 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
+	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
+		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"
 	fromYAML, err := applySQLiteReaderConns(&cfg, yamlConfig, yamlKeys, envSnapshot, sources)
 	if err != nil {
 		if fromYAML && found {

@@ -10,6 +10,7 @@ import (
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
@@ -32,19 +33,21 @@ type Adapter struct {
 	projectMu sync.Mutex
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
-	commands chan struct{}
-	mu       sync.Mutex
-	client   *wire.ClientSideConnection
-	info     *wire.InitializeResponse
-	session  wire.SessionID
-	attach   *sessionAttachment
-	state    projection
-	blocked  bool
-	turn     *promptTurn
-	settings []streams.ConfigOption
-	revision uint64
-	approval types.PermissionHandler
-	input    types.UserInputRequestHandler
+	commands          chan struct{}
+	mu                sync.Mutex
+	client            *wire.ClientSideConnection
+	info              *wire.InitializeResponse
+	session           wire.SessionID
+	attach            *sessionAttachment
+	state             projection
+	blocked           bool
+	turn              *promptTurn
+	settings          []streams.ConfigOption
+	settingsComplete  bool
+	verifiedOptionIDs []string
+	revision          uint64
+	approval          types.PermissionHandler
+	input             types.UserInputRequestHandler
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
@@ -68,7 +71,10 @@ func (a *Adapter) Connect(stdin io.Writer, stdout io.Reader) error {
 		SessionUpdate:     a.handleUpdate,
 		RequestPermission: a.requestPermission,
 		CreateElicitation: a.createElicitation,
-	}, stdin, stdout, acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity))
+	}, stdin, stdout,
+		acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
+	)
 	return nil
 }
 

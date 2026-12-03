@@ -111,7 +111,8 @@ var (
 )
 
 func samePortableProfile(a, b *models.AgentProfilePortable) bool {
-	if a == nil || b == nil || a.AgentName != b.AgentName || a.Model != b.Model || a.Mode != b.Mode {
+	if a == nil || b == nil || a.AgentName != b.AgentName || a.ProfileName != b.ProfileName ||
+		a.Model != b.Model || a.Mode != b.Mode {
 		return false
 	}
 	if a.ConfigOptions == nil || b.ConfigOptions == nil {

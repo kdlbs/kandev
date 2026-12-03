@@ -106,7 +106,6 @@ func provideOrchestrator(
 		cfg != nil && cfg.Features.ClaudeMidTurnSteering
 	serviceCfg.CodexAppServerEnabled = cfg != nil && cfg.Features.CodexAppServer
 	serviceCfg.ProviderKeywordContext = cfg != nil && cfg.Features.ProviderKeywordContext
-	serviceCfg.ResumeQueueAfterSilentRestore = cfg != nil && cfg.Features.ResumeQueueAfterSilentRestore
 	sessionCapacityResolution, err := resolveSessionCapacityWithStore(
 		settingsStore, sessionCapacityEnvironment, log,
 	)
@@ -120,6 +119,7 @@ func provideOrchestrator(
 		zap.Bool("enabled", sessionCapacityResolution.Effective.Enabled))
 	namespace := resolveEventNamespace(cfg)
 	serviceCfg.QueueGroup = "orchestrator." + namespace
+	serviceCfg.ResumeQueueAfterSilentRestore = cfg != nil && cfg.Features.ResumeQueueAfterSilentRestore
 	busMode := "memory"
 	if cfg != nil && strings.TrimSpace(cfg.NATS.URL) != "" {
 		busMode = "nats"
@@ -211,6 +211,9 @@ func provideOrchestrator(
 	orchestratorSvc.SetWorkspaceRecoveryStatusReader(taskSvc)
 
 	msgCreator := &messageCreatorAdapter{svc: taskSvc, logger: log}
+	if cfg != nil && cfg.Features.NeedsYouInbox {
+		msgCreator.duplicates = taskRepo
+	}
 	orchestratorSvc.SetMessageCreator(msgCreator)
 	orchestratorSvc.SetTaskTurnErrorRecorder(taskSvc)
 	orchestratorSvc.SetTransientRetryMessageService(taskSvc)

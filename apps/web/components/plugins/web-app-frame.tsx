@@ -20,6 +20,7 @@ type WebAppFrameProps = {
   /** The host-owned accessible name. Runtime content is untrusted. */
   title: string;
   className?: string;
+  onDocumentChange?: (document: Document | null) => void;
   onLoad?: () => void;
   onError?: (reason: WebAppStartupFailureReason) => void;
 };
@@ -170,11 +171,26 @@ function useWebAppFrameLifecycle({
  * process. The sandbox preserves same-origin requests while omitting top
  * navigation, popups, downloads, and a privileged host bridge.
  */
-export function WebAppFrame({ runtimeUrl, title, className, onLoad, onError }: WebAppFrameProps) {
+export function WebAppFrame({
+  runtimeUrl,
+  title,
+  className,
+  onDocumentChange,
+  onLoad,
+  onError,
+}: WebAppFrameProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const documentChangeRef = useRef(onDocumentChange);
+  documentChangeRef.current = onDocumentChange;
+
+  const setFrameRef = useCallback((frame: HTMLIFrameElement | null) => {
+    iframeRef.current = frame;
+    if (!frame) documentChangeRef.current?.(null);
+  }, []);
 
   const sendAppearance = useCallback(() => {
     const target = iframeRef.current?.contentWindow;
@@ -211,12 +227,15 @@ export function WebAppFrame({ runtimeUrl, title, className, onLoad, onError }: W
           key={runtimeUrl}
           title={title}
           src={runtimeUrl}
-          ref={iframeRef}
+          ref={setFrameRef}
           sandbox="allow-scripts allow-forms allow-same-origin"
           referrerPolicy="no-referrer"
           loading="eager"
           className="block h-full min-h-0 w-full min-w-0 flex-1 border-0"
-          onLoad={handleLoad}
+          onLoad={(event) => {
+            onDocumentChange?.(event.currentTarget.contentDocument);
+            handleLoad();
+          }}
         />
       ) : null}
       {frameState !== "ready" && (

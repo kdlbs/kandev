@@ -89,5 +89,6 @@ export function retainedTurnAttemptsKey(metadata: RecoveryMetadata) {
 export function retryNoticeVisible(state: string | undefined, metadata: RecoveryMetadata) {
   if (!metadata.retrying || state === "COMPLETED" || state === "CANCELLED" || state === "FAILED")
     return false;
+  if (continuationActivityConfirmed(metadata)) return false;
   return Boolean(continuationPhase(metadata)) || (state !== "RUNNING" && state !== "STARTING");
 }

@@ -1,4 +1,6 @@
 {
+  "orderedTierNumber": "层级 {{tier}}",
+  "orderedTierJoin": "合并到上一层级",
   "actionCannotBeUndone": "此操作无法撤销。",
   "activeRuntimeVersion": "活动版本：{{version}}",
   "activeRuntimeVersionMarker": "活动",
@@ -274,6 +276,7 @@
   "antigravityLoginStatusError": "无法读取 Google 登录状态。",
   "antigravityLoginCancelError": "无法取消 Google 登录。",
   "installAgents": "安装智能体",
+  "reinstallOpenCode": "重新安装",
   "installQueued": "已排队…",
   "installationNotDetected": "未检测到安装",
   "installed": "已安装",
@@ -669,5 +672,16 @@
   "antigravityRuntimeCLI": "Antigravity 命令行工具",
   "antigravityRuntimeStandalone": "独立 ACP 服务器",
   "antigravityStandaloneSignInHint": "请在 Kandev 主机上登录独立 ACP 服务器。它的凭据与 Antigravity CLI 分开保存。",
-  "signIn": "登录"
+  "signIn": "登录",
+  "tierSelectionMode": "组内选择",
+  "tierModeOrder": "保存顺序",
+  "tierFailureDirection": "候选失败后",
+  "tierSameTierNext": "同组下一个可用候选",
+  "tierNextTier": "下一组",
+  "tierStoredUnsupported": "已保存的不支持值：{{value}}",
+  "dynamicTierCandidatesDescription": "候选组按保存的顺序推进，组内按配置的选择模式选择候选。候选切换仍遵循配置的错误操作。",
+  "tierModeRoundRobin": "轮流选择",
+  "tierModePace": "至重置的节奏",
+  "tierUsageUnknownHint": "仅按已观测的提供方使用量排序。在观测到使用量快照之前，容量未知。",
+  "tierRoundRobinDescription": "任务和会话、工具以及无任务的 Office 选择从该组最后一次已提交选择的下一项开始轮换。审查调用不会推进此历史。"
 }

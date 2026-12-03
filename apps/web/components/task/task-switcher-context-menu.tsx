@@ -22,8 +22,11 @@ import {
   SingleSelectionMenuItems,
 } from "./task-switcher-context-menu-items";
 import { useMenuTouchDragCancel } from "./task-switcher-touch-drag-cancel";
+import { useTaskFlagRemoval, type TaskFlagMenuActions } from "./task-flag-menu-item";
 import { useOpenTaskFlag } from "./task-flag-editor-provider";
 import { ChangeWorkflowDialog } from "./change-workflow-dialog";
+import { useAppStoreApi } from "@/components/state-provider";
+import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
 import { useTaskPRUnlinkMenu } from "@/hooks/domains/github/use-task-pr-unlink-menu";
 import type { KanbanCardMenuEntry } from "@/components/kanban-card-menu-items";
 
@@ -117,6 +120,20 @@ function createChangeWorkflowOpenHandler(
   };
 }
 
+/** Opens the workspace transfer form for a task with a known source workspace. */
+function createChangeWorkspaceHandler(
+  store: object,
+  task: { id: string; workspaceId?: string | null },
+  closeMenu: () => void,
+) {
+  const sourceWorkspaceId = task.workspaceId;
+  if (!sourceWorkspaceId) return undefined;
+  return () => {
+    closeMenu();
+    requestTaskWorkspaceMove(store, task.id, sourceWorkspaceId);
+  };
+}
+
 function buildTaskRowUnlinkEntries(
   menu: ReturnType<typeof useTaskPRUnlinkMenu>,
   translateChoice: (choice: (typeof menu.choices)[number]) => string,
@@ -186,6 +203,7 @@ function useTaskRowMenuHandoff(
   const pending = useRef<(() => void) | null>(null);
   const invoker = useRef<HTMLElement | null>(null);
   const openFlag = useOpenTaskFlag();
+  const flagRemoval = useTaskFlagRemoval(task.id);
   return {
     markInvoker: (event: React.MouseEvent<HTMLElement>) => {
       invoker.current =
@@ -194,8 +212,11 @@ function useTaskRowMenuHandoff(
         event.currentTarget;
     },
     flag: openFlag
-      ? () => {
-          pending.current = () => openFlag(task, invoker.current);
+      ? {
+          ...flagRemoval,
+          edit: () => {
+            pending.current = () => openFlag(task, invoker.current);
+          },
         }
       : undefined,
     rename: onRenameTask
@@ -220,6 +241,7 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
   const { task } = props;
   const { t } = useTranslation();
   const prUnlinkMenu = useTaskPRUnlinkMenu(task.id, task.prInfo?.number);
+  const store = useAppStoreApi();
   const { contextOpen, setContextOpen, openedNestSources, handleContextOpenChange } =
     useContextMenuOpenState(props);
   const [menuKey, setMenuKey] = useState(0);
@@ -282,7 +304,7 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
           <TaskContextMenuItems
             {...contextMenuProps}
             onRenameTask={handoff.rename}
-            onFlagTask={handoff.flag}
+            flagActions={handoff.flag}
             nativeUnlinkEntries={nativeUnlinkEntries}
             onArchiveTask={archive.requestArchive}
             onChangeWorkflow={createChangeWorkflowOpenHandler(
@@ -291,6 +313,7 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
               closeMenu,
               setChangeWorkflowOpen,
             )}
+            onChangeWorkspace={createChangeWorkspaceHandler(store, task, closeMenu)}
           />
         </ContextMenuContent>
       </ContextMenu>
@@ -323,7 +346,9 @@ export type TaskContextMenuItemsProps = Omit<
   isArchiving: boolean;
   nativeUnlinkEntries?: KanbanCardMenuEntry[];
   onChangeWorkflow?: () => void;
-  onFlagTask?: () => void;
+  /** Opens the workspace transfer form for this single task. */
+  onChangeWorkspace?: () => void;
+  flagActions?: TaskFlagMenuActions;
   closeMenu: () => void;
   moveTasks: ReturnType<typeof useTaskWorkflowMove>;
   onMoveToStepWithOptions?: (targetStepId: string) => void;

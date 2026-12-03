@@ -451,3 +451,23 @@ func (p *dynamicResolverTestProfiles) GetDynamicAgentProfile(
 	}
 	return p.dynamic, p.routes, nil
 }
+
+func TestProfileAgentIDReturnsConcreteProfileAgent(t *testing.T) {
+	ctx := context.Background()
+	profiles := &dynamicResolverTestProfiles{
+		concrete: &agentsettingsmodels.AgentProfile{ID: "codex-profile", AgentID: "codex-acp", Enabled: true},
+		bound:    &agentsettingsmodels.AgentProfile{ID: "agentless-profile", Enabled: true},
+	}
+	r := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+
+	agent, err := r.ProfileAgentID(ctx, "codex-profile")
+	if err != nil || agent != "codex-acp" {
+		t.Fatalf("ProfileAgentID = (%q, %v), want (%q, nil)", agent, err, "codex-acp")
+	}
+	if _, err := r.ProfileAgentID(ctx, "agentless-profile"); err == nil {
+		t.Fatal("profile without an agent returned no error")
+	}
+	if _, err := r.ProfileAgentID(ctx, "missing-profile"); err == nil {
+		t.Fatal("missing profile returned no error")
+	}
+}

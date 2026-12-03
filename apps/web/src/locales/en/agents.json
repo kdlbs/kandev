@@ -1,4 +1,6 @@
 {
+  "orderedTierNumber": "Tier {{tier}}",
+  "orderedTierJoin": "Join the previous tier",
   "actionCannotBeUndone": "This action cannot be undone.",
   "add": "Add",
   "addProfile": "Add profile",
@@ -145,6 +147,7 @@
   "create": "Create",
   "createAgentProfileTitle": "Create {{name}} Profile",
   "installAgents": "Install agents",
+  "reinstallOpenCode": "Reinstall",
   "profileCount_one": "{{count}} profile",
   "profileCount_other": "{{count}} profiles",
   "createProfileIntro": "Create a new profile for this agent.",
@@ -669,5 +672,16 @@
   "antigravityRuntimeCLI": "Antigravity CLI",
   "antigravityRuntimeStandalone": "Standalone ACP server",
   "antigravityStandaloneSignInHint": "Sign in to the standalone ACP server on the Kandev host. Its credentials are separate from the Antigravity CLI.",
-  "signIn": "Sign in"
+  "signIn": "Sign in",
+  "tierSelectionMode": "Tier selection",
+  "tierModeOrder": "Saved order",
+  "tierFailureDirection": "After candidate failure",
+  "tierSameTierNext": "Next eligible in this tier",
+  "tierNextTier": "Next tier",
+  "tierStoredUnsupported": "Stored unsupported value: {{value}}",
+  "dynamicTierCandidatesDescription": "Tiers run in saved order. Within each tier, candidates use its configured selection mode. Switching candidates still follows the configured error action.",
+  "tierModeRoundRobin": "Round-robin",
+  "tierModePace": "Pace to reset",
+  "tierUsageUnknownHint": "Ranks with observed provider usage only. Until a usage snapshot is observed, capacity stays unknown.",
+  "tierRoundRobinDescription": "Task/session, utility and taskless Office selections rotate within this tier after the last committed choice. Review calls do not advance this history."
 }

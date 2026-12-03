@@ -38,7 +38,12 @@ func kubernetesSessionEnvironment(req *ExecutorCreateRequest) map[string]string 
 			env[key] = value
 		}
 	}
-	env["HOME"] = kubernetesSessionHome(req)
+	if !executorOwnsAgentAuth(req) {
+		env["HOME"] = kubernetesSessionHome(req)
+		if plan, ok := kubernetesSessionAgentStatePlan(req); ok {
+			env[plan.Spec.StateEnvVar] = plan.Dir
+		}
+	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		npmCachePath, hasProfileNPMCache := kubernetesSessionNPMCacheOverride(req.Env)
 		if !hasProfileNPMCache {
@@ -92,4 +97,29 @@ func (r *KubernetesExecutor) prepareSharedKubernetesCredentials(ctx context.Cont
 	}
 	uploader := kubernetesPodFileUploader{streams: runtime.streams, pod: pod, container: container}
 	return r.materializeKubernetesCredentials(ctx, uploader, runtime, req, pod, container)
+}
+
+// prepareSharedKubernetesAgentConfig materializes the launching session's
+// portable configuration and durable credential-store overlay only when the
+// shared control server must spawn a new instance. Reattaching to an existing
+// instance must keep that instance's remote edits.
+func (r *KubernetesExecutor) prepareSharedKubernetesAgentConfig(
+	ctx context.Context,
+	runtime *kubernetesRuntimeClient,
+	req *ExecutorCreateRequest,
+	pod *corev1.Pod,
+	container string,
+) error {
+	uploader := kubernetesPodFileUploader{streams: runtime.streams, pod: pod, container: container}
+	home, err := r.kubernetesEffectiveBundleHome(ctx, runtime, req, pod, container)
+	if err != nil {
+		return err
+	}
+	if req.AgentConfig != nil {
+		warnings := UploadPortableConfigBundles(
+			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,
+		)
+		reportPortableConfigWarnings(req.OnProgress, warnings)
+	}
+	return r.materializeKubernetesAgentStateConfig(ctx, uploader, req, home)
 }

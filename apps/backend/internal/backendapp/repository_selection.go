@@ -122,6 +122,8 @@ func repositorySelectionErrorCode(providerErr *plugins.RepositoryProviderError) 
 	switch providerErr.Code {
 	case plugins.RepositoryProviderErrorInvalid:
 		code = taskservice.RepositorySelectionErrorInvalid
+	case plugins.RepositoryProviderErrorInsecureHTTP:
+		code = taskservice.RepositorySelectionErrorInsecureHTTP
 	case plugins.RepositoryProviderErrorNotFound:
 		code = taskservice.RepositorySelectionErrorNotFound
 	}

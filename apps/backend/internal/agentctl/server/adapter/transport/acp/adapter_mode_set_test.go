@@ -48,7 +48,7 @@ func newSetModeTestAdapter(t *testing.T, handler setModeHandler) (*Adapter, *set
 	agentToClientReader, agentToClientWriter := io.Pipe()
 	adapter := newTestAdapter()
 	processed := make(chan string, 8)
-	client := acpclient.NewClient(acpclient.WithUpdateHandler(func(notification acpsdk.SessionNotification) {
+	client := acpclient.NewClient(acpclient.WithUpdateHandler(func(notification acpsdk.SessionNotification, _ int) {
 		marker := ""
 		switch {
 		case notification.Update.CurrentModeUpdate != nil:

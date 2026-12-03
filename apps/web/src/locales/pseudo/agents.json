@@ -1,4 +1,6 @@
 {
+  "orderedTierNumber": "Ţĩēŕ {{tier}}",
+  "orderedTierJoin": "Ĵōĩń ţĥē ƥŕēvĩōũś ţĩēŕ",
   "actionCannotBeUndone": "Ţĥĩś àćţĩōń ćàńńōţ ƀē ũńďōńē.",
   "add": "Àďď",
   "addProfile": "Àďď ƥŕōƒĩĺē",
@@ -145,6 +147,7 @@
   "create": "Ćŕēàţē",
   "createAgentProfileTitle": "Ćŕēàţē {{name}} Ƥŕōƒĩĺē",
   "installAgents": "Ĩńśţàĺĺ àĝēńţś",
+  "reinstallOpenCode": "Řēĩńśţàĺĺ",
   "profileCount_one": "{{count}} ƥŕōƒĩĺē",
   "profileCount_other": "{{count}} ƥŕōƒĩĺēś",
   "createProfileIntro": "Ćŕēàţē à ńēŵ ƥŕōƒĩĺē ƒōŕ ţĥĩś àĝēńţ.",
@@ -669,5 +672,16 @@
   "antigravityRuntimeCLI": "Àńţĩĝŕàvĩţŷ ĆĹĨ",
   "antigravityRuntimeStandalone": "Śţàńďàĺōńē ÀĆƤ śēŕvēŕ",
   "antigravityStandaloneSignInHint": "Śĩĝń ĩń ţō ţĥē śţàńďàĺōńē ÀĆƤ śēŕvēŕ ōń ţĥē Ķàńďēv ĥōśţ. Ĩţś ćŕēďēńţĩàĺś àŕē śēƥàŕàţē ƒŕōḿ ţĥē Àńţĩĝŕàvĩţŷ ĆĹĨ.",
-  "signIn": "Śĩĝń ĩń"
+  "signIn": "Śĩĝń ĩń",
+  "tierSelectionMode": "Ţĩēŕ śēĺēćţĩōń",
+  "tierModeOrder": "Śàvēď ōŕďēŕ",
+  "tierFailureDirection": "Àƒţēŕ ćàńďĩďàţē ƒàĩĺũŕē",
+  "tierSameTierNext": "Ńēxţ ēĺĩĝĩƀĺē ĩń ţĥĩś ţĩēŕ",
+  "tierNextTier": "Ńēxţ ţĩēŕ",
+  "tierStoredUnsupported": "Śţōŕēď ũńśũƥƥōŕţēď vàĺũē: {{value}}",
+  "dynamicTierCandidatesDescription": "Ţĩēŕś ŕũń ĩń śàvēď ōŕďēŕ. Ŵĩţĥĩń ēàćĥ ţĩēŕ, ćàńďĩďàţēś ũśē ĩţś ćōńƒĩĝũŕēď śēĺēćţĩōń ḿōďē. Śŵĩţćĥĩńĝ ćàńďĩďàţēś śţĩĺĺ ƒōĺĺōŵś ţĥē ćōńƒĩĝũŕēď ēŕŕōŕ àćţĩōń.",
+  "tierModeRoundRobin": "Ŕōũńď-ŕōƀĩń",
+  "tierModePace": "Ƥàćē ţō ŕēśēţ",
+  "tierUsageUnknownHint": "Ŕàńķś ŵĩţĥ ōƀśēŕvēď ƥŕōvĩďēŕ ũśàĝē ōńĺŷ. Ũńţĩĺ à ũśàĝē śńàƥśĥōţ ĩś ōƀśēŕvēď, ćàƥàćĩţŷ śţàŷś ũńķńōŵń.",
+  "tierRoundRobinDescription": "Ţàśķ/śēśśĩōń, ũţĩĺĩţŷ àńď ţàśķĺēśś Ōƒƒĩćē śēĺēćţĩōńś ŕōţàţē ŵĩţĥĩń ţĥĩś ţĩēŕ àƒţēŕ ţĥē ĺàśţ ćōḿḿĩţţēď ćĥōĩćē. Ŕēvĩēŵ ćàĺĺś ďō ńōţ àďvàńćē ţĥĩś ĥĩśţōŕŷ."
 }

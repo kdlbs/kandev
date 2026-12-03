@@ -198,12 +198,15 @@ func (c *PATClient) CreateFork(ctx context.Context, owner, repo string) (*GitHub
 }
 
 func (c *PATClient) GetPR(ctx context.Context, owner, repo string, number int) (*PR, error) {
+	observedAt := time.Now().UTC()
 	var raw patPR
 	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, repo, number)
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("get PR #%d: %w", number, err)
 	}
-	return convertPatPR(&raw, owner, repo), nil
+	pr := convertPatPR(&raw, owner, repo)
+	pr.ObservedAt = observedAt
+	return pr, nil
 }
 
 func (c *PATClient) GetIssue(ctx context.Context, owner, repo string, number int) (*Issue, error) {
@@ -253,7 +256,7 @@ func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]
 		return nil, err
 	}
 	var raw []patPR
-	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", owner, repo)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("list PRs: %w", err)
 	}
@@ -264,6 +267,26 @@ func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]
 		}
 	}
 	return result, nil
+}
+
+func (c *PATClient) ListOpenPRs(ctx context.Context, owner, repo string) ([]*PR, bool, error) {
+	var result []*PR
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if result == nil {
+				return nil, false, fmt.Errorf("list open PRs: %w", err)
+			}
+			return result, false, nil
+		}
+		for i := range page {
+			result = append(result, convertPatPR(&page[i], owner, repo))
+		}
+		endpoint = next
+	}
+	return result, true, nil
 }
 
 func (c *PATClient) ListReviewRequestedPRs(ctx context.Context, scope, filter, customQuery string) ([]*PR, error) {
@@ -1161,11 +1184,13 @@ func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, bran
 
 // patPR is the JSON shape from the GitHub REST API for PRs.
 type patPR struct {
-	Number  int    `json:"number"`
-	Title   string `json:"title"`
-	HTMLURL string `json:"html_url"`
-	Body    string `json:"body"`
-	State   string `json:"state"`
+	autoMergeObserved        bool
+	requestedReviewsObserved bool
+	Number                   int    `json:"number"`
+	Title                    string `json:"title"`
+	HTMLURL                  string `json:"html_url"`
+	Body                     string `json:"body"`
+	State                    string `json:"state"`
 	// Draft is a pointer: AC-12a requires distinguishing an omitted or null
 	// draft from a genuine false, which a plain bool can't after decode.
 	Draft          *bool  `json:"draft"`
@@ -1196,6 +1221,9 @@ type patPR struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
 	} `json:"requested_teams"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
@@ -1230,6 +1258,14 @@ func (p *patPR) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*p = patPR(decoded)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	_, p.autoMergeObserved = fields["auto_merge"]
+	_, reviewersObserved := fields["requested_reviewers"]
+	_, teamsObserved := fields["requested_teams"]
+	p.requestedReviewsObserved = reviewersObserved && teamsObserved
 	var nested struct {
 		Head struct {
 			Repo *patRepository `json:"repo"`
@@ -1305,7 +1341,11 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 	if raw.ChangedFiles != nil {
 		changedFiles = *raw.ChangedFiles
 	}
+	requestedCount := len(raw.RequestedReviewers) + len(raw.RequestedTeams)
 	pr := &PR{
+		ObservedAt:           time.Now().UTC(),
+		RequestedReviewCount: observedRequestedReviewCount(requestedCount, raw.requestedReviewsObserved),
+		AutoMergeObserved:    raw.autoMergeObserved,
 		Number:               raw.Number,
 		Title:                raw.Title,
 		HTMLURL:              raw.HTMLURL,
@@ -1330,6 +1370,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		MergedByLogin:        mergedByLogin,
 		AutoMergeEnabled:     raw.AutoMerge != nil,
 		RequestedReviewers:   convertPatRequestedReviewers(raw),
+		Labels:               convertPatLabels(raw),
 		CreatedAt:            raw.CreatedAt,
 		UpdatedAt:            raw.UpdatedAt,
 	}
@@ -1408,6 +1449,19 @@ func convertPatIssue(raw *patIssue, owner, repo string) *Issue {
 		issue.ClosedAt = parseTimePtr(*raw.ClosedAt)
 	}
 	return issue
+}
+
+func convertPatLabels(raw *patPR) []string {
+	if len(raw.Labels) == 0 {
+		return nil
+	}
+	labels := make([]string, 0, len(raw.Labels))
+	for _, label := range raw.Labels {
+		if label.Name != "" {
+			labels = append(labels, label.Name)
+		}
+	}
+	return labels
 }
 
 func convertPatRequestedReviewers(raw *patPR) []RequestedReviewer {

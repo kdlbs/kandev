@@ -2281,10 +2281,11 @@ func (h *TaskHandlers) httpMoveTask(c *gin.Context) {
 	}
 
 	response := dto.MoveTaskResponse{
-		Task:                  dto.FromTask(result.Task),
-		WorkflowEntryIdentity: result.WorkflowEntryIdentity,
-		MoveID:                result.MoveID,
-		EntryOptions:          result.EntryOptions,
+		Task:                     dto.FromTask(result.Task),
+		WorkflowEntryIdentity:    result.WorkflowEntryIdentity,
+		WorkflowFocusDisposition: result.WorkflowFocusDisposition,
+		MoveID:                   result.MoveID,
+		EntryOptions:             result.EntryOptions,
 	}
 	if result.WorkflowStep != nil {
 		response.WorkflowStep = dto.FromWorkflowStep(result.WorkflowStep)
@@ -2345,7 +2346,8 @@ func (h *TaskHandlers) httpDeleteTask(c *gin.Context) {
 				responseKeySuccess: false, responseKeyPending: true, "task_id": taskID,
 			})
 		default:
-			handleNotFound(c, h.logger, err, "task not deleted")
+			handleNotFound(c, h.logger, err, "task not deleted",
+				zap.String("task_id", taskID), zap.Bool("cascade", cascade))
 		}
 		return
 	}

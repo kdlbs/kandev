@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test";
+import type { ListAvailableAgentsResponse } from "@/lib/types/http";
 import { injectLatency } from "../../helpers/causal-waits";
 import { test, expect } from "../../fixtures/test-base";
 import {
@@ -5,21 +7,142 @@ import {
   observeProfileDiscoveryRequests,
 } from "../../helpers/profile-capability-discovery";
 
+async function openOnboardingWithAuthRequired(page: Page, error?: string) {
+  await page.route("**/api/v1/agents/available", async (route) => {
+    const response = await route.fetch();
+    const payload = (await response.json()) as ListAvailableAgentsResponse;
+    await route.fulfill({
+      response,
+      json: {
+        ...payload,
+        agents: payload.agents.map((agent) =>
+          agent.name === "mock-agent"
+            ? {
+                ...agent,
+                model_config: {
+                  ...agent.model_config,
+                  supports_dynamic_models: false,
+                  status: "auth_required",
+                  error,
+                },
+              }
+            : agent,
+        ),
+      },
+    });
+  });
+  await page.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
+  await page.goto("/");
+  const row = page.getByRole("button", { name: /^Mock .*No auth/ });
+  await expect(row).toBeVisible();
+  return row;
+}
+
+async function readOnboardingMotion(dialog: Locator) {
+  return dialog.evaluate((node) => {
+    // The responsive close unmounts immediately. Probe the compiled closed
+    // styles without waiting for animation events.
+    const closed = node.cloneNode(false) as HTMLElement;
+    closed.removeAttribute("id");
+    closed.setAttribute("aria-hidden", "true");
+    closed.dataset.state = "closed";
+    closed.style.visibility = "hidden";
+    node.after(closed);
+    try {
+      const enter = getComputedStyle(node);
+      const exit = getComputedStyle(closed);
+      return {
+        enterAnimation: enter.animationName,
+        enterOpacity: enter.getPropertyValue("--tw-enter-opacity").trim(),
+        enterScale: Number(enter.getPropertyValue("--tw-enter-scale")),
+        exitAnimation: exit.animationName,
+        exitOpacity: exit.getPropertyValue("--tw-exit-opacity").trim(),
+        exitScale: Number(exit.getPropertyValue("--tw-exit-scale")),
+      };
+    } finally {
+      closed.remove();
+    }
+  });
+}
+
 test.describe("Onboarding agent setup", () => {
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    // @covers AC-UI-FIRST-RUN-DIALOG-002.1, AC-UI-FIRST-RUN-DIALOG-002.2
+    test(`respects motion preferences in the first-run tour (${reducedMotion})`, async ({
+      testPage,
+      prCapture,
+    }) => {
+      await testPage.emulateMedia({ reducedMotion });
+      const viewport = { width: 1280, height: 900 };
+      await testPage.setViewportSize(viewport);
+      await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
+      await testPage.goto("/");
+
+      const dialog = testPage.getByRole("dialog", { name: "AI Agents" });
+      await expect(dialog).toBeVisible();
+      const scale = reducedMotion === "reduce" ? 1 : 0.95;
+      expect(await readOnboardingMotion(dialog)).toEqual({
+        enterAnimation: "enter",
+        enterOpacity: "0",
+        enterScale: scale,
+        exitAnimation: "exit",
+        exitOpacity: "0",
+        exitScale: scale,
+      });
+
+      const stepDot = dialog.getByTestId("onboarding-step-dot").first();
+      const agent = dialog.getByRole("button", { name: /^Mock / });
+      const chevron = agent.getByTestId("onboarding-agent-chevron");
+      if (reducedMotion === "reduce") {
+        await expect(stepDot).toHaveCSS("transition-duration", "0s");
+        await expect(chevron).toHaveCSS("transition-duration", "0s");
+        await prCapture.screenshot("first-run-reduced-motion-desktop");
+      } else {
+        await expect(stepDot).toHaveCSS("transition-property", "width, background-color");
+        await expect(chevron).toHaveCSS("transition-property", /\brotate\b/);
+      }
+
+      await agent.click();
+      await expect(agent).toHaveAttribute("aria-expanded", "true");
+      await dialog.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(testPage.getByRole("dialog", { name: "Executors" })).toBeVisible();
+      await testPage.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(dialog).toBeVisible();
+      await testPage.setViewportSize({ ...viewport, width: 767 });
+      await expect(dialog).toHaveCount(0);
+      await expect(testPage.getByTestId("mobile-kanban-layout")).toBeVisible();
+
+      await testPage.setViewportSize(viewport);
+      await dialog.getByRole("button", { name: "Skip", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    });
+  }
+
   test("opens the install catalog from a first run with no installed agents", async ({
     testPage,
     prCapture,
   }) => {
     await testPage.route("**/api/v1/agents/available", async (route) => {
-      const response = await route.fetch();
-      const payload = await response.json();
-      await route.fulfill({
-        response,
-        json: {
-          ...payload,
-          agents: payload.agents.map((agent: object) => ({ ...agent, available: false })),
-        },
-      });
+      try {
+        const requestHeaders = route.request().headers();
+        const response = await fetch(route.request().url(), {
+          headers: {
+            ...(requestHeaders.accept ? { accept: requestHeaders.accept } : {}),
+            ...(requestHeaders.cookie ? { cookie: requestHeaders.cookie } : {}),
+          },
+        });
+        const payload = (await response.json()) as { agents: object[] };
+        await route.fulfill({
+          status: response.status,
+          contentType: "application/json",
+          json: {
+            ...payload,
+            agents: payload.agents.map((agent: object) => ({ ...agent, available: false })),
+          },
+        });
+      } catch {
+        await route.abort().catch(() => {});
+      }
     });
     await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
     await testPage.goto("/");
@@ -43,24 +166,35 @@ test.describe("Onboarding agent setup", () => {
   }) => {
     await testPage.setViewportSize({ width: 1280, height: 1200 });
     await testPage.route("**/api/v1/agents/available", async (route) => {
-      const response = await route.fetch();
-      const payload = await response.json();
-      const mock = payload.agents.find((agent: { name: string }) => agent.name === "mock-agent");
-      expect(mock).toBeTruthy();
-      await route.fulfill({
-        response,
-        json: {
-          ...payload,
-          agents: [
-            mock,
-            ...Array.from({ length: 20 }, (_, i) => ({
-              ...mock,
-              name: `catalog-agent-${i}`,
-              display_name: `Catalog agent ${i + 1}`,
-            })),
-          ],
-        },
-      });
+      try {
+        const requestHeaders = route.request().headers();
+        const response = await fetch(route.request().url(), {
+          headers: {
+            ...(requestHeaders.accept ? { accept: requestHeaders.accept } : {}),
+            ...(requestHeaders.cookie ? { cookie: requestHeaders.cookie } : {}),
+          },
+        });
+        const payload = (await response.json()) as { agents: { name: string }[] };
+        const mock = payload.agents.find((agent: { name: string }) => agent.name === "mock-agent");
+        expect(mock).toBeTruthy();
+        await route.fulfill({
+          status: response.status,
+          contentType: "application/json",
+          json: {
+            ...payload,
+            agents: [
+              mock,
+              ...Array.from({ length: 20 }, (_, i) => ({
+                ...mock,
+                name: `catalog-agent-${i}`,
+                display_name: `Catalog agent ${i + 1}`,
+              })),
+            ],
+          },
+        });
+      } catch {
+        await route.abort().catch(() => {});
+      }
     });
     await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
     await testPage.goto("/");
@@ -376,5 +510,51 @@ test.describe("Onboarding agent setup", () => {
         cli_passthrough: profile.cliPassthrough,
       });
     }
+  });
+
+  // @covers AC-AGENTS-AUTH-HINT-001.1, AC-AGENTS-AUTH-HINT-001.2
+  test("explains missing agent authentication on hover and keyboard focus", async ({
+    testPage,
+  }) => {
+    const row = await openOnboardingWithAuthRequired(testPage);
+    const tooltip = testPage.getByRole("tooltip");
+    await row.getByText("No auth", { exact: true }).hover();
+    await expect(tooltip).toHaveText("Authentication required");
+    await testPage.getByRole("heading", { name: "AI Agents" }).hover();
+    await expect(tooltip).toBeHidden();
+    const dialog = testPage.getByRole("dialog");
+    const tabStops = await dialog.getByRole("button").count();
+    for (let step = 0; step < tabStops; step += 1) {
+      await testPage.keyboard.press("Tab");
+      if (await row.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(row).toBeFocused();
+    await expect(tooltip).toHaveText("Authentication required");
+    await testPage.keyboard.press("Enter");
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(row).toHaveAttribute("data-state", "open");
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Run the agent CLI in your terminal to authenticate, then refresh.",
+    );
+    await testPage.keyboard.press("Enter");
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("shows agent authentication error details in the tooltip", async ({ testPage }) => {
+    const error = "Sign in to the Mock agent.";
+    const row = await openOnboardingWithAuthRequired(testPage, error);
+    await row.getByText("No auth", { exact: true }).hover();
+    await expect(testPage.getByRole("tooltip")).toHaveText(error);
+  });
+
+  test("explains missing agent authentication after a touch tap", async ({ tabletTestPage }) => {
+    const error = "Sign in to the Mock agent to continue setup.";
+    const row = await openOnboardingWithAuthRequired(tabletTestPage, error);
+    await row.tap();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    const feedback = tabletTestPage.getByTestId("onboarding-agent-setup-fields").getByRole("alert");
+    await expect(feedback).toHaveText(error);
+    await row.tap();
+    await expect(feedback).toBeHidden();
   });
 });

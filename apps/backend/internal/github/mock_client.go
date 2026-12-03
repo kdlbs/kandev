@@ -320,6 +320,21 @@ func (m *MockClient) ListAuthoredPRs(_ context.Context, owner, repo string) ([]*
 	return result, nil
 }
 
+// ListOpenPRs returns every seeded open PR for the repository, ordered by
+// number so evaluator tests observe a deterministic listing.
+func (m *MockClient) ListOpenPRs(_ context.Context, owner, repo string) ([]*PR, bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var result []*PR
+	for k, pr := range m.prs {
+		if k.Owner == owner && k.Repo == repo && (pr.State == "" || pr.State == prStateOpen) {
+			result = append(result, pr)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Number < result[j].Number })
+	return result, true, nil
+}
+
 func (m *MockClient) ListReviewRequestedPRs(context.Context, string, string, string) ([]*PR, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -603,7 +618,18 @@ func (m *MockClient) GetPRFeedback(ctx context.Context, owner, repo string, numb
 }
 
 func (m *MockClient) GetPRStatus(ctx context.Context, owner, repo string, number int) (*PRStatus, error) {
-	return getPRStatus(ctx, m, owner, repo, number)
+	observedAt := time.Now().UTC()
+	status, err := getPRStatus(ctx, m, owner, repo, number)
+	if err != nil || status == nil || status.PR == nil {
+		return status, err
+	}
+	observed := *status.PR
+	observed.ObservedAt = observedAt
+	requested := len(observed.RequestedReviewers)
+	observed.RequestedReviewCount = &requested
+	status.PR = &observed
+	status.ObservedAt = observedAt
+	return status, nil
 }
 
 func (m *MockClient) ListPRFiles(_ context.Context, owner, repo string, number int) ([]PRFile, error) {

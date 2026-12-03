@@ -451,6 +451,14 @@ func (h *TaskHandlers) wsDeleteTask(ctx context.Context, msg *ws.Message) (*ws.M
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "task deletion preview is no longer current", nil)
 		case errors.Is(err, service.ErrForbidden):
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Task not found", nil)
+		case errors.As(err, new(*service.TaskDeleteChildWorkspaceConflictError)):
+			if taskDeleteChildConflictHasCompensationErrors(err) {
+				h.logger.Warn("task delete conflict compensation failed",
+					zap.String("task_id", req.ID), zap.Bool("cascade", req.Cascade), zap.Error(err))
+			}
+			details, _ := taskDeleteChildConflictDetails(err)
+			message, _ := taskDeleteChildConflictMessage(err)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, message, details)
 		case errors.Is(err, repoerrors.ErrTaskNotFound):
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Task not found", nil)
 		case errors.Is(err, service.ErrKubernetesAdminRequired):
@@ -466,7 +474,8 @@ func (h *TaskHandlers) wsDeleteTask(ctx context.Context, msg *ws.Message) (*ws.M
 				dependencyKeyTaskID: req.ID,
 			})
 		default:
-			h.logger.Error("failed to delete task", zap.Error(err))
+			h.logger.Error("failed to delete task",
+				zap.String("task_id", req.ID), zap.Bool("cascade", req.Cascade), zap.Error(err))
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to delete task", nil)
 		}
 	}
@@ -583,10 +592,11 @@ func (h *TaskHandlers) wsMoveTask(ctx context.Context, msg *ws.Message) (*ws.Mes
 	}
 
 	response := dto.MoveTaskResponse{
-		Task:                  dto.FromTask(result.Task),
-		WorkflowEntryIdentity: result.WorkflowEntryIdentity,
-		MoveID:                result.MoveID,
-		EntryOptions:          result.EntryOptions,
+		Task:                     dto.FromTask(result.Task),
+		WorkflowEntryIdentity:    result.WorkflowEntryIdentity,
+		WorkflowFocusDisposition: result.WorkflowFocusDisposition,
+		MoveID:                   result.MoveID,
+		EntryOptions:             result.EntryOptions,
 	}
 	if result.WorkflowStep != nil {
 		response.WorkflowStep = dto.FromWorkflowStep(result.WorkflowStep)

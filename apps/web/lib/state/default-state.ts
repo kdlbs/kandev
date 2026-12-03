@@ -1,3 +1,4 @@
+import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
   defaultKanbanState,
@@ -97,6 +98,7 @@ export const defaultState = {
   walkthroughs: defaultSessionState.walkthroughs,
   taskReview: defaultReviewState.taskReview,
   needsYouInbox: defaultNeedsYouInboxState.needsYouInbox,
+  prAttention: defaultPRAttentionState.prAttention,
   failedInbox: defaultFailedInboxState.failedInbox,
   previewFeedback: defaultPreviewFeedbackState.previewFeedback,
   inboxHistory: defaultInboxHistoryState.inboxHistory,
@@ -162,6 +164,7 @@ export const defaultState = {
   connection: defaultUIState.connection,
   mobileKanban: defaultUIState.mobileKanban,
   mobileSession: defaultUIState.mobileSession,
+  tabletSession: defaultUIState.tabletSession,
   chatInput: defaultUIState.chatInput,
   reviewPRSelection: defaultUIState.reviewPRSelection,
   documentPanel: defaultUIState.documentPanel,
@@ -567,6 +570,7 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     },
     office: { ...defaultState.office, ...initialState.office },
     needsYouInbox: { ...defaultState.needsYouInbox, ...initialState.needsYouInbox },
+    prAttention: { ...defaultState.prAttention, ...initialState.prAttention },
     failedInbox: {
       ...defaultState.failedInbox,
       ...initialState.failedInbox,
@@ -620,6 +624,7 @@ function mergeUIPanelState(initialState: HydrationState) {
     connection: { ...defaultState.connection, ...initialState.connection },
     mobileKanban: { ...defaultState.mobileKanban, ...initialState.mobileKanban },
     mobileSession: { ...defaultState.mobileSession, ...initialState.mobileSession },
+    tabletSession: { ...defaultState.tabletSession, ...initialState.tabletSession },
     chatInput: { ...defaultState.chatInput, ...initialState.chatInput },
     reviewPRSelection: mergeReviewPRSelectionState(initialState),
     documentPanel: { ...defaultState.documentPanel, ...initialState.documentPanel },

@@ -519,7 +519,7 @@ func appendSessionStateMessageWithCancellation(
 		payload["review_status"] = string(session.ReviewStatus)
 	}
 	if session.Metadata != nil {
-		payload["session_metadata"] = session.Metadata
+		payload["session_metadata"] = models.PublicSessionMetadata(session.Metadata)
 	}
 	if session.TaskEnvironmentID != "" {
 		payload["task_environment_id"] = session.TaskEnvironmentID
@@ -1187,6 +1187,7 @@ type routeParams struct {
 	planCoalesceWindow            time.Duration
 	planCoalesceWindowConfigured  bool
 	homeDir                       string
+	dataDir                       string
 	interimSettingsInterlockToken string
 	sshReachabilityPoller         *reachabilitypkg.Poller
 	log                           *logger.Logger
@@ -1838,6 +1839,9 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 		&orchestratorWrapper{svc: p.orchestratorSvc}, p.log, referenceValidators...,
 	)
 	processHandlers := taskhandlers.RegisterProcessRoutes(p.router, p.taskSvc, p.lifecycleMgr, p.log)
+	if p.orchestratorSvc != nil {
+		processHandlers.SetSessionAdmissionFence(p.orchestratorSvc.AcquireSessionLifecycleFenceContext)
+	}
 	if p.agentSettingsController != nil && p.taskSvc != nil {
 		processHandlers.SetSessionModelConfigResolver(&sessionModelConfigResolver{
 			sessions: p.taskSvc,
@@ -2032,13 +2036,15 @@ func registerSecondaryRoutes(
 	}
 
 	if p.taskRepo != nil {
-		kuberneteshandlers.RegisterRoutes(
+		p.addCleanup(kuberneteshandlers.RegisterRoutes(
+			p.ctx,
 			p.router,
 			p.gateway.Dispatcher,
 			p.taskRepo,
 			p.services.Task,
+			p.dataDir,
 			p.log,
-		)
+		))
 		p.log.Debug("Registered Kubernetes handlers (HTTP + WebSocket)")
 
 		// A nil *reachabilitypkg.Poller must not be passed directly as the
@@ -2719,6 +2725,9 @@ func registerMCPAndDebugRoutes(
 	// surface only). p.taskRepo already implements ClarificationBundleLister
 	// (ListUnresolvedClarificationBundles, FindMessagesByPendingID).
 	mcpHandlers.SetClarificationResolver(clarificationResolver, p.taskRepo)
+	if p.features.NeedsYouInbox && p.taskRepo != nil {
+		mcpHandlers.SetUnansweredClarificationBundleLister(p.taskRepo)
+	}
 	if p.systemSvc != nil && p.systemSvc.LogBundles != nil {
 		mcpHandlers.SetDiagnosticBundleServices(p.systemSvc.LogBundles, p.lifecycleMgr)
 	}
