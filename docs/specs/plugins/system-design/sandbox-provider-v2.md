@@ -33,6 +33,18 @@ policy and process identity, and decides whether to dispatch an operation.
 No provider reply grants authority or establishes current confinement on its
 own. Support for a message shape does not enable its corresponding operation.
 
+## Host dispatch
+
+A manifest declares a sandbox provider identity and protocol major under the
+optional sandbox capability. Core admits provider calls only when sandbox
+dispatch is enabled. It pins the admitted installation and protocol to the
+operation. Disable, removal, upgrade, and restart cancel in-flight calls.
+
+Validate bounded messages and relative artifact descriptors before handing
+responses to the runtime. Load executable bytes only from the verified plugin
+package and match the requested digest. Host dispatch can be tested using two
+fixture identities without running a production sandbox.
+
 ## Verification
 
 Regenerate bindings from the checked-in schemas. Test legacy plugin replies,
