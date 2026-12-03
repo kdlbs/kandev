@@ -328,6 +328,8 @@ Do not treat the two script fields as universal hooks:
 
 Keep working prepare scripts noninteractive and idempotent. Kandev resolves supported placeholders and appends its managed branch checkout for Docker, Kubernetes, Sprites, and SSH after the user script. A profile cleanup script must never remove paths outside the environment it owns.
 
+The SSH default checkout matches the target branch's Git object format before it initializes the task workspace, so SHA-256 repositories also work on hosts whose Git defaults to SHA-1 and the reverse. The host Git client must support the repository's format. Kandev also recognizes an earlier built-in SSH default saved in a profile and applies the current one. If a retained task workspace uses a different format from the target branch, preparation stops with both formats and leaves the checkout and its local work unchanged; start a fresh task to recover.
+
 The common preparation limit is configured through
 `KANDEV_TASK_PREPARATION_TIMEOUT`; see [Configuration](configuration.md#setup-and-launch-timing)
 for duration syntax, fallback behavior, and the derived launch-phase limit.

@@ -831,6 +831,11 @@ export interface PluginTaskPanelConversationCapability {
 
 export interface PluginTaskPanelContext {
   taskId: string;
+  /**
+   * Workspace of `taskId`, not the workspace that is active in global
+   * navigation. Use it for the task's workspace settings.
+   */
+  workspaceId: string;
   sessionId: string | null;
   sessionKind: PluginSessionKind;
   presentation: "desktop" | "mobile";

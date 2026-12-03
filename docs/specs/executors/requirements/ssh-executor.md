@@ -2,7 +2,7 @@
 status: active
 system: executors
 created: 2026-05-16
-updated: 2026-11-16
+updated: 2026-12-02
 owners:
   - tbd
 ---
@@ -52,6 +52,16 @@ guarded stop and confirmed-absence paths.
 Automatic directory-loss reconciliation does not infer ownership from a PID,
 command, workdir, recreated pidfile, or process timestamp first read during
 recovery. It does not remove task workspaces or discover unrecorded processes.
+
+#### Git object format
+
+- **AC-EXECUTORS-SSH-EXECUTOR-001.25:** When built-in SSH preparation creates a checkout, it shall use the target repository's Git object format. This applies to SHA-1 and SHA-256 on supported Git clients and transports.
+- **AC-EXECUTORS-SSH-EXECUTOR-001.26:** When preparation confirms that a retained checkout and a required remote use different formats, it shall report both formats. It shall preserve the checkout and its local work.
+- **AC-EXECUTORS-SSH-EXECUTOR-001.27:** When managed preparation cannot read or fetch the required branch, the failure details shall distinguish a confirmed missing branch from a Git operation failure. The details shall omit credentials and raw Git output.
+- **AC-EXECUTORS-SSH-EXECUTOR-001.28:** When an SSH profile stores a recognized copy of an earlier built-in prepare script, launch shall apply the current built-in preparation. Custom scripts follow the existing resolution rules.
+
+The [SSH object format fix package](../../../plans/ssh-workspace-object-format/plan.md)
+defines implementation and verification for these criteria.
 
 ## System design
 

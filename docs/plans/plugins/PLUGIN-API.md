@@ -1792,6 +1792,8 @@ interface PluginTaskPanelConversationCapability {
 
 interface PluginTaskPanelContext {
   taskId: string;
+  /** Workspace of `taskId`, not the globally active workspace. */
+  workspaceId: string;
   sessionId: string | null;
   sessionKind: PluginSessionKind;
   presentation: PluginPresentation;
@@ -1938,6 +1940,19 @@ layout round-trip a plugin panel reference even when that plugin is no
 longer installed: the layout manager drops (not throws on) an unresolvable
 plugin panel, and `Settings > Layouts` renders a generic placeholder box for
 one it can't render live.
+
+The host passes `workspaceId` for the displayed task in both
+`visible(context)` and `PluginTaskPanelProps`. It is the task's workspace, not
+the workspace selected in global navigation, so it remains correct when the
+task is opened from another workspace. The host waits until it knows that
+workspace before it calls `visible` or renders the component; a mounted panel
+uses the unavailable state during that wait. An accepted workspace transfer
+updates the value without a page reload, re-evaluates visibility, and updates
+a component that still qualifies. This field is required on the context and
+props types. Existing registrations that do not read it and panels that omit
+`visible` keep working because the host supplies it; plugin tests that construct
+the context or props directly must include it. Declare a `min_kandev_version`
+that includes the field when the plugin reads it.
 
 Disabling or uninstalling a plugin closes any of its open panels in the
 current session and removes its add-panel-menu row; a panel your Component

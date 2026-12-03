@@ -144,15 +144,70 @@ jobs:
             --sdk-package "@kdlbs/plugin-sdk" \
             --checkout-sha "$(git rev-parse HEAD)"
 
+  sdk-evidence-preflight:
+    name: Verify SDK attempt-evidence artifact download
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' &&
+        inputs.channel == 'stable' &&
+        !inputs.dry_run &&
+        !inputs.desktop_validation_only &&
+        inputs.backfill_tag == ''
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Write fixed SDK evidence probe identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sdk-evidence-probe"
+          printf '{"run_id":"%s","run_attempt":"%s","workflow_sha":"%s"}\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_WORKFLOW_SHA" \
+            > "$RUNNER_TEMP/sdk-evidence-probe/probe.json"
+      - name: Upload fixed SDK evidence probe
+        id: upload_sdk_evidence_probe
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sdk-evidence-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sdk-evidence-probe/probe.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Verify SDK evidence probe download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_EVIDENCE_ARTIFACT_ID: ${{ steps.upload_sdk_evidence_probe.outputs.artifact-id }}
+          SDK_EVIDENCE_ARTIFACT_DIGEST: ${{ steps.upload_sdk_evidence_probe.outputs.artifact-digest }}
+          SDK_EVIDENCE_ARTIFACT_NAME: sdk-evidence-probe-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          node scripts/release/sdk-evidence-probe.mjs \
+            --artifact-id "$SDK_EVIDENCE_ARTIFACT_ID" \
+            --artifact-digest "$SDK_EVIDENCE_ARTIFACT_DIGEST" \
+            --name "$SDK_EVIDENCE_ARTIFACT_NAME"
+
   prepare:
     name: Prepare release (bump version, PR, tag)
-    needs: [npm-auth-preflight]
+    needs: [npm-auth-preflight, sdk-evidence-preflight]
     if: >-
       ${{ !cancelled() &&
         github.event_name == 'workflow_dispatch' &&
         inputs.channel == 'stable' &&
         (needs.npm-auth-preflight.result == 'success' ||
          (needs.npm-auth-preflight.result == 'skipped' &&
+          (inputs.dry_run || inputs.desktop_validation_only || inputs.backfill_tag != ''))) &&
+        (needs.sdk-evidence-preflight.result == 'success' ||
+         (needs.sdk-evidence-preflight.result == 'skipped' &&
           (inputs.dry_run || inputs.desktop_validation_only || inputs.backfill_tag != '')))
       }}
     runs-on: ubuntu-latest
