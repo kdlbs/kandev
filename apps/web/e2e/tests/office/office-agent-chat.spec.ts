@@ -57,7 +57,7 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
   const response = await submitted;
   expect(response.ok()).toBe(true);
   expect(response.request().postDataJSON().project_id).toBe(selectedProject);
-  await testPage.goto("/office/tasks");
+  await testPage.getByRole("link", { name: "Tasks", exact: true }).first().click();
   await expect(icon).toHaveAccessibleDescription(/New messages/, { timeout: 90000 });
   await icon.click();
   const conversation = testPage.getByRole("region", { name: /^CEO.*Chat$/ });
@@ -93,10 +93,20 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
   await expect(reply).toHaveCount(2, { timeout: 90_000 });
 });
 
-test("expand the latest activity for this chat message", async ({ testPage, officeSeed }) => {
+test("expand the latest activity for this chat message", async ({
+  testPage,
+  officeSeed,
+  apiClient,
+}) => {
   const { agentId, workspaceId } = officeSeed;
-  const runId = "92ee4b74-ab17-4137-b14d-e559d052b638";
   const at = new Date().toISOString();
+  const { run_id: runId } = await apiClient.seedRun({
+    agentProfileId: agentId,
+    reason: "task_comment",
+    status: "claimed",
+    claimedAt: at,
+  });
+  await apiClient.seedRunEvent({ runId, eventType: "runtime.action", level: "info" });
   await testPage.route(
     `**/api/v1/office/workspaces/${workspaceId}/agents/${agentId}/chat`,
     (route) =>
@@ -108,15 +118,6 @@ test("expand the latest activity for this chat message", async ({ testPage, offi
           },
         },
       }),
-  );
-  await testPage.route(`**/api/v1/office/agents/${agentId}/runs/${runId}`, (route) =>
-    route.fulfill({
-      json: {
-        id: runId,
-        status: "claimed",
-        events: [{ seq: 1, created_at: at, event_type: "runtime.action" }],
-      },
-    }),
   );
   await testPage.goto(`/office/agents/${agentId}/chat?workspaceId=${workspaceId}`);
   const message = testPage.getByRole("listitem").filter({ hasText: "Check the build" });
