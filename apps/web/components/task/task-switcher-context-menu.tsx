@@ -196,6 +196,7 @@ function useTaskRowMoveMenu(
       onRequestMoveOptions(task.id, task.workflowId, targetStepId);
       return;
     }
+    if (isMobile) closeMenu();
     onBeforeMoveOptionsOpen?.();
     moveOptions.openMoveOptions(targetStepId);
   };

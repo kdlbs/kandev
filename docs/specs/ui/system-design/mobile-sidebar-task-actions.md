@@ -45,6 +45,6 @@ The phone sheet has no server or persistence changes. Existing task dialogs, req
 
 ## Reproduction and verification
 
-On the current sidebar path, `TaskItemWithContextMenu` stops `touchstart` to protect the sortable row. The Radix scroll lock depends on that event and cancelled touch swipes in Chromium. A browser-only bypass restored scrolling. Use browser-level touch input for proof because `scrollIntoViewIfNeeded` can reach clipped rows even when user scrolling fails.
+Before the phone sheet, the sidebar path through `TaskItemWithContextMenu` stopped `touchstart` to protect the sortable row. The Radix scroll lock depended on that event and cancelled touch swipes in Chromium. A browser-only bypass restored scrolling. Use browser-level touch input for proof because `scrollIntoViewIfNeeded` can reach clipped rows even when user scrolling fails.
 
 Cover both phone entry points, the 640–767px range, a long list, nested navigation, and the archive or form handoff. Confirm the drawer behind the action sheet stays stationary. Use the existing desktop grouping and sidebar action tests for compatibility.

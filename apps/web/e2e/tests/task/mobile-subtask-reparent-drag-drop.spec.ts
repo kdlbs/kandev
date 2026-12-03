@@ -1,3 +1,4 @@
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { type CDPSession, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
@@ -202,5 +203,40 @@ test.describe("Mobile subtask re-parenting by drag and drop", () => {
     await expect(menuContent).toBeVisible();
     await expect.poll(async () => await orderOf()).toEqual(beforeOrder);
     await expect.poll(async () => (await apiClient.getTask(child.id)).parent_id ?? "").toBe("");
+
+    await menuContent.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(menuContent).toBeHidden();
+    const reopenBox = await handle.boundingBox();
+    if (!reopenBox) throw new Error("drag source handle has no bounding box after close");
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: reopenBox.x + reopenBox.width / 2, y: reopenBox.y + reopenBox.height / 2 },
+      ],
+    });
+    try {
+      await expect(menuContent.getByRole("button", { name: /color/i })).toBeVisible();
+      await expect(taskList.getByTestId("nest-drop-zone")).toHaveCount(0);
+    } finally {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+
+    const color = menuContent.getByRole("button", { name: /color/i });
+    await waitForFiniteAnimations(menuContent);
+    const colorBox = await color.boundingBox();
+    if (!colorBox) throw new Error("Color action has no bounding box");
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: colorBox.x + colorBox.width / 2, y: colorBox.y + colorBox.height / 2 }],
+    });
+    try {
+      await dwell(testPage, 350, "library-timer", "hold the action past the drag activation delay");
+      await expect(taskList.getByTestId("nest-drop-zone")).toHaveCount(0);
+      await expect(handle).not.toHaveCSS("opacity", "0.5");
+    } finally {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      await cdp.detach();
+    }
+    await expect.poll(orderOf).toEqual(beforeOrder);
   });
 });

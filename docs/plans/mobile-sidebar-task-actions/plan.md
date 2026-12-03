@@ -99,4 +99,4 @@ The investigation reproduced a zero-pixel swipe on both sidebar paths in Chromiu
 
 - Existing action items include nested provider choices, bulk actions, and confirmation handoffs. Preserve eligibility and event ordering as the rendering changes.
 - Portal events can still reach a sortable ancestor in React. Test both a swipe and long-press with a draggable task.
-- Chromium covers the regression. A physical phone and Safari remain unverified.
+- The completion gate uses Chromium touch input and the responsive checks in the work order. Physical-device and Safari checks are optional follow-ups for browser-specific behavior.
