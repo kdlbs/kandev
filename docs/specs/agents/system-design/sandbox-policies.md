@@ -4,6 +4,7 @@ system: agents
 created: 2026-10-22
 requirements:
   - REQ-AGENTS-SANDBOX-002
+  - REQ-AGENTS-SANDBOX-003
 ---
 
 # Sandbox policy system design
@@ -33,3 +34,16 @@ previous revision and all existing selections.
 This layer provides the store, policy evaluation, and management handlers.
 Production startup wires those handlers only with managed launch enforcement.
 Ordinary wrapping stays available through the existing core path.
+
+## Agentctl process ownership
+
+The authenticated helper receives a compiled launch with a verified private
+artifact set. It checks the required capability and launch identity before
+starting the supervisor. ACP keeps its pipe transport. Native sessions keep
+the Kandev PTY. Cancellation verifies descendant ownership before cleanup.
+
+On Linux, process admission uses an attempt-specific delegated cgroup and
+records the supervisor birth identity. Unsupported containment fails launch.
+Startup receipts are attempt-scoped. Public output omits private launch
+arguments and callback addresses. The helper keeps its existing credential
+policy checks and generic wrapper path.
