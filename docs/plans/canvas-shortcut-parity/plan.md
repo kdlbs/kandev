@@ -29,3 +29,6 @@ The 225 shortcut and keyboard tests, 20 Plan panel tests, and user settings
 service tests passed. Both desktop and mobile canvas suites passed. The
 focused shortcut scenarios passed again on the final build. Web type checking,
 targeted web lint, Go vet, and documentation validation passed.
+
+The phone test uses Playwright Chromium mobile emulation with keyboard input.
+Physical phone and hardware-keyboard validation was unavailable.

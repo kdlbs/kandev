@@ -16,7 +16,7 @@ export type KeyboardShortcutOptions = {
   stopPropagation?: boolean;
   /** Whether to listen during capture phase (default: false) */
   capture?: boolean;
-  /** Target element (default: window) */
+  /** Event target. Defaults to the host window and registered canvas documents. */
   target?: Document | HTMLElement | Window | null;
 };
 

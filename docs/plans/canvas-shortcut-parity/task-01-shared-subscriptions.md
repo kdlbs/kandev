@@ -32,6 +32,7 @@ and locally consumed events. Test two mounted frames, replacement and cleanup.
 Run from the repository root.
 
 ```sh
+(cd apps && pnpm install --frozen-lockfile)
 pnpm --dir apps/web exec vitest run components/plugins/canvas-page.test.tsx hooks/use-app-shortcuts.test.ts hooks/use-plugin-shortcuts.test.ts hooks/use-command-panel-shortcuts.test.ts
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/user/service)
 ```

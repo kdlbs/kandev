@@ -185,9 +185,11 @@ export const TaskPlanPanel = memo(function TaskPlanPanel({
     SHORTCUTS.SAVE,
     () => {
       // An explicit save can retry a draft after autosave paused.
-      void state.attemptSave(state.draftContent, state.plan?.title);
+      if (state.hasUnsavedChanges && !state.isSaving) {
+        void state.attemptSave(state.draftContent, state.plan?.title);
+      }
     },
-    { enabled: visible && !!taskId && state.hasUnsavedChanges && !state.isSaving },
+    { enabled: visible && !!taskId },
   );
 
   if (state.isLoading && !state.plan) {

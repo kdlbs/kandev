@@ -37,6 +37,7 @@ existing mobile drawer with a hardware shortcut and the next typed character.
 Run from the repository root.
 
 ```sh
+(cd apps && pnpm install --frozen-lockfile)
 pnpm --dir apps/web typecheck
 pnpm --dir apps/web exec vitest run hooks/use-editor-keybinds.test.ts components/task/use-task-review-shortcut.test.ts components/task/task-plan-panel.save-ack.test.tsx
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/canvas/plugin-canvas.spec.ts
@@ -58,7 +59,7 @@ modifier so release works with either key accepted by a Ctrl/Cmd binding.
 | Tab navigation, terminal focus and bottom terminal | Desktop workbench hook, scoped to the mounted workbench. |
 | Open task PR or MR | Task review shortcut, scoped to the active task. |
 | Focus chat or passthrough input | Owning task surface. The original event determines whether the user is editing. |
-| Save Plan | Plan panel, while visible with a pending draft and no active save. |
+| Save Plan | Plan panel, The visible panel handles the chord. A dirty draft saves when no save is active. |
 | New task | Command metadata on the homepage and task creation button. Those registrations present the binding with the command. |
 | Plan mode, reverse chat history, panel Find and editing commands | Editor or panel owns the action and its focus condition. |
 
@@ -67,3 +68,6 @@ then switched tasks on modifier release after focus entered the host dialog.
 Mobile Chromium exercised a saved remap, disabled defaults, route-gated file
 search and search-field autofocus. The Plan save regression exercises explicit
 save and draft acknowledgement from both documents.
+
+The phone test uses Playwright Chromium mobile emulation with keyboard input.
+Physical phone and hardware-keyboard validation was unavailable.

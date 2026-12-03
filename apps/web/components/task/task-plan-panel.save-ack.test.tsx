@@ -217,14 +217,25 @@ describe("real Plan panel save continuity", () => {
       const view = await mountPanel(origin === "canvas");
       const frame = view.container.querySelector<HTMLIFrameElement>('iframe[title="Canvas"]');
       const keyboardTarget = origin === "canvas" ? frame!.contentDocument!.body : window;
+      const pressSave = () =>
+        fireEvent(
+          keyboardTarget,
+          new KeyboardEvent("keydown", {
+            key: "s",
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      expect(pressSave()).toBe(false);
+      expect(fixture.update).not.toHaveBeenCalled();
       typeOutline(view.editor, SUBMITTED);
       expect(fixture.update).not.toHaveBeenCalled();
-      fireEvent(
-        keyboardTarget,
-        new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true }),
-      );
+      expect(pressSave()).toBe(false);
       expect(fixture.update).toHaveBeenCalledExactlyOnceWith(TASK, SUBMITTED, "Plan");
       typeOutline(view.editor, NEWER);
+      expect(pressSave()).toBe(false);
+      expect(fixture.update).toHaveBeenCalledTimes(1);
       await act(async () => {
         request.resolve(planFor(SUBMITTED));
         await Promise.resolve();

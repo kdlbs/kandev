@@ -184,13 +184,13 @@ export function WebAppFrame({
   const { resolvedTheme } = useTheme();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  const setFrameRef = useCallback(
-    (frame: HTMLIFrameElement | null) => {
-      iframeRef.current = frame;
-      if (!frame) onDocumentChange?.(null);
-    },
-    [onDocumentChange],
-  );
+  const documentChangeRef = useRef(onDocumentChange);
+  documentChangeRef.current = onDocumentChange;
+
+  const setFrameRef = useCallback((frame: HTMLIFrameElement | null) => {
+    iframeRef.current = frame;
+    if (!frame) documentChangeRef.current?.(null);
+  }, []);
 
   const sendAppearance = useCallback(() => {
     const target = iframeRef.current?.contentWindow;

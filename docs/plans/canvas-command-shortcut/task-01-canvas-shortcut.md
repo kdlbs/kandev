@@ -1,7 +1,7 @@
 ---
 id: "01-canvas-shortcut"
 title: "Open the Command Panel from a focused canvas"
-status: done
+status: superseded
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -14,6 +14,9 @@ system_design:
 ---
 
 # Open the Command Panel from a focused canvas
+
+Delivery continued in the [canvas shortcut parity package](../canvas-shortcut-parity/task-01-shared-subscriptions.md). The scope and results below record the initial Search fix.
+
 
 1. Extend the existing canvas browser fixtures. Focus an editable guest
    control and press the platform Search shortcut. Assert that one host panel
@@ -32,6 +35,7 @@ system_design:
 Run from the repository root.
 
 ```sh
+(cd apps && pnpm install --frozen-lockfile)
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/canvas/plugin-canvas.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/canvas/mobile-plugin-canvas.spec.ts
 ```

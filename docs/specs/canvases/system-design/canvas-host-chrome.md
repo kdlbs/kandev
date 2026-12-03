@@ -3,6 +3,7 @@ status: draft
 system: canvases
 requirements:
   - REQ-CANVASES-KEYBOARD-001
+  - REQ-CANVASES-KEYBOARD-002
   - REQ-CANVASES-AGENT-WEB-APPS-006
   - REQ-CANVASES-AGENT-WEB-APPS-007
 ---

@@ -126,7 +126,7 @@ function handleBottomTerminal(
     if (isOpen) {
       // Closing: restore focus to the previously focused element
       const prev = previousFocusRef.current as HTMLElement | null;
-      if (prev?.isConnected && typeof prev.focus === "function") {
+      if (prev?.isConnected && prev.ownerDocument.defaultView && typeof prev.focus === "function") {
         prev.focus({ preventScroll: true });
       } else {
         // Fallback: focus the chat panel

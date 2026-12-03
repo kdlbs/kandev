@@ -28,7 +28,7 @@ import { useCommentsStore } from "@/lib/state/slices/comments/comments-store";
 import { useFileEditors } from "@/hooks/use-file-editors";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { getShortcut, isUnboundShortcut } from "@/lib/keyboard/shortcut-overrides";
-import { formatShortcut, isEditableKeydownTarget } from "@/lib/keyboard/utils";
+import { formatShortcut, getKeydownElement, isEditableElement } from "@/lib/keyboard/utils";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
 import type { ReviewComment } from "@/lib/state/slices/comments";
 import { AgentTerminalInput } from "./mobile/mobile-agent-terminal";
@@ -50,8 +50,9 @@ function usePassthroughComposer(focusShortcut: KeyboardShortcut) {
   useKeyboardShortcut(
     focusShortcut,
     (event) => {
-      const element = event.target as HTMLElement | null;
-      if (!composerOpen && isEditableKeydownTarget(event) && !element?.closest(".xterm")) return;
+      const element = getKeydownElement(event);
+      const editing = isEditableElement(element) || element?.tagName === "SELECT";
+      if (!composerOpen && editing && !element?.closest(".xterm")) return;
       event.preventDefault();
       setComposerOpen(!composerOpen);
     },

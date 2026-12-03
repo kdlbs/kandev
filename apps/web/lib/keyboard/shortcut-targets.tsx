@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { isCompositionEvent, isEditableKeydownTarget } from "./utils";
+import { getKeydownElement, isCompositionEvent, isEditableElement } from "./utils";
 
 type ShortcutEvent = "keydown" | "keyup";
 type ShortcutListener = (event: KeyboardEvent) => void;
@@ -24,15 +24,32 @@ function listenForHostBlur(listener: () => void) {
   return () => window.removeEventListener("blur", listener);
 }
 
+const EDITING_KEYS = new Set([
+  "Backspace",
+  "Delete",
+  "Enter",
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
 function shouldDispatchInCanvas(event: KeyboardEvent) {
   if (event.defaultPrevented || isCompositionEvent(event)) return false;
+  const target = getKeydownElement(event);
+  const editing = isEditableElement(target) || target?.tagName === "SELECT";
   return (
+    !editing ||
     event.type === "keyup" ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||
-    Array.from(event.key).length !== 1 ||
-    !isEditableKeydownTarget(event)
+    (Array.from(event.key).length !== 1 && !EDITING_KEYS.has(event.key))
   );
 }
 

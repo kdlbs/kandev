@@ -163,6 +163,31 @@ describe("Canvas shortcuts", () => {
     expect(setOpen).toHaveBeenCalledTimes(3);
   });
 
+  it("preserves editing keys bound to host shortcuts", () => {
+    keyboardShortcuts = { SEARCH: { key: "Backspace" } };
+    render(
+      <ShortcutTargetProvider>
+        <CanvasPage title="Canvas" runtimeUrl="about:blank" />
+        <ShortcutTestHost />
+      </ShortcutTargetProvider>,
+    );
+    const frame = screen.getByTitle("Canvas") as HTMLIFrameElement;
+    fireEvent.load(frame);
+    const guest = frame.contentDocument!;
+    const input = guest.createElement("input");
+    guest.body.append(input);
+
+    const shadowHost = guest.body.appendChild(guest.createElement("div"));
+    const shadowInput = shadowHost
+      .attachShadow({ mode: "open" })
+      .appendChild(guest.createElement("input"));
+    expect(fireEvent.keyDown(shadowInput, { key: "Backspace", composed: true })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: "Backspace" })).toBe(true);
+    expect(setOpen).not.toHaveBeenCalled();
+    fireEvent.keyDown(guest.body, { key: "Backspace" });
+    expect(setOpen).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   // @covers AC-CANVASES-KEYBOARD-002.4
   it("delivers native release events and cleans up replaced documents and subscriptions", () => {
     const onKeyUp = vi.fn();

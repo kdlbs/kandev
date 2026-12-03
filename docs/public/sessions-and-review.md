@@ -640,7 +640,9 @@ recording an integration shortcut. Ctrl/Cmd+Shift+P remains reserved for the
 command panel.
 
 Canvases use your saved Kandev shortcuts for actions available in the current
-view. You can open the Command Panel while typing in a canvas, and use
+view. The default **Cmd+K** or **Ctrl+K** opens the Command Panel while you
+type in a canvas. Printable and editing keys require Ctrl, Cmd, or Alt to
+trigger a shortcut while a canvas field has focus. You can also use
 workbench shortcuts such as file search from a canvas in a task panel. Editor
 and terminal shortcuts apply when those controls have focus. A phone with a
 hardware keyboard supports the shortcuts available in the phone UI.
