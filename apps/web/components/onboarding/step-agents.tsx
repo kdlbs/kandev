@@ -51,24 +51,16 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function StatusPill({ status, error }: { status: string; error?: string }) {
+function StatusPill({ status }: { status: string }) {
   const { t } = useTranslation();
   switch (status) {
-    case "auth_required": {
-      const pill = (
+    case "auth_required":
+      return (
         <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-          <IconLock className="h-3.5 w-3.5" />
+          <IconLock aria-hidden="true" className="h-3.5 w-3.5" />
           {t("common:noAuth")}
         </span>
       );
-      if (!error) return pill;
-      return (
-        <Tooltip>
-          <TooltipTrigger asChild>{pill}</TooltipTrigger>
-          <TooltipContent className="max-w-sm">{error}</TooltipContent>
-        </Tooltip>
-      );
-    }
     case "not_installed":
       return (
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -76,21 +68,13 @@ function StatusPill({ status, error }: { status: string; error?: string }) {
         </span>
       );
     case "unsupported":
-    case "failed": {
-      const pill = (
+    case "failed":
+      return (
         <span className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
           <IconAlertTriangle className="h-3.5 w-3.5" />
           {t("common:error")}
         </span>
       );
-      if (!error) return pill;
-      return (
-        <Tooltip>
-          <TooltipTrigger asChild>{pill}</TooltipTrigger>
-          <TooltipContent className="max-w-sm">{error}</TooltipContent>
-        </Tooltip>
-      );
-    }
     case "probing":
       return (
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -132,6 +116,53 @@ function useAgentProfileStatus(profileId?: string) {
   };
 }
 
+function AgentRowTrigger({
+  agent,
+  status,
+  model,
+  error,
+  authMessage,
+}: {
+  agent: AvailableAgent;
+  status: string;
+  model?: string;
+  error?: string | null;
+  authMessage?: string;
+}) {
+  const currentModel = model || agent.model_config.default_model;
+  const modelName =
+    agent.model_config.available_models.find((entry) => entry.id === currentModel)?.name ??
+    currentModel;
+  const message =
+    authMessage ?? (status === "unsupported" || status === "failed" ? error : undefined);
+  const showModelPill = status === "ok" && Boolean(modelName);
+  return (
+    <Tooltip>
+      <CollapsibleTrigger asChild>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-lg border p-2 text-left cursor-pointer hover:bg-muted/50 transition-colors group"
+          >
+            <AgentLogo agentName={agent.name} size={28} className="shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">{agent.display_name}</p>
+            </div>
+            {showModelPill && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium truncate max-w-[120px]">
+                {modelName}
+              </span>
+            )}
+            <StatusPill status={status} />
+            <IconChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          </button>
+        </TooltipTrigger>
+      </CollapsibleTrigger>
+      {message && <TooltipContent className="max-w-sm">{message}</TooltipContent>}
+    </Tooltip>
+  );
+}
+
 function InstalledAgentRow({
   agent,
   settings,
@@ -147,14 +178,13 @@ function InstalledAgentRow({
   onUpdateSetting: (agentName: string, patch: Partial<OnboardingAgentDraft>) => void;
   onModelResolutionChange?: (profileId: string, pending: boolean) => void;
 }) {
+  const { t } = useTranslation();
   const [hasOpened, setHasOpened] = useState(isOpen);
   const { profileStatus, onStatusChange } = useAgentProfileStatus(settings?.profileId);
-  const currentModel = settings?.draft.model || agent.model_config.default_model;
-  const modelName =
-    agent.model_config.available_models.find((m) => m.id === currentModel)?.name ?? currentModel;
   const status = profileStatus?.status ?? agent.model_config.status ?? "ok";
-  const error = profileStatus ? (profileStatus.error ?? undefined) : agent.model_config.error;
-  const showModelPill = status === "ok" && !!modelName;
+  const error = profileStatus ? profileStatus.error : agent.model_config.error;
+  const authMessage =
+    status === "auth_required" ? error?.trim() || t("agents:authenticationRequired") : undefined;
 
   return (
     <Collapsible
@@ -164,28 +194,17 @@ function InstalledAgentRow({
         onToggle(open);
       }}
     >
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className="flex w-full items-center gap-3 rounded-lg border p-2 text-left cursor-pointer hover:bg-muted/50 transition-colors group"
-        >
-          <AgentLogo agentName={agent.name} size={28} className="shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">{agent.display_name}</p>
-          </div>
-          {showModelPill && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium truncate max-w-[120px]">
-              {modelName}
-            </span>
-          )}
-          <StatusPill status={status} error={error} />
-          <IconChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-        </button>
-      </CollapsibleTrigger>
+      <AgentRowTrigger
+        agent={agent}
+        status={status}
+        model={settings?.draft.model}
+        error={error}
+        authMessage={authMessage}
+      />
       {hasOpened && (
         <CollapsibleContent forceMount hidden={!isOpen}>
           <div className="border border-t-0 rounded-b-lg px-3 pb-3 pt-2">
-            {settings && (
+            {settings ? (
               <AgentSetupFields
                 agent={agent}
                 setting={settings}
@@ -193,6 +212,8 @@ function InstalledAgentRow({
                 onStatusChange={onStatusChange}
                 onModelResolutionChange={onModelResolutionChange}
               />
+            ) : (
+              authMessage && <p className="text-xs text-muted-foreground">{authMessage}</p>
             )}
           </div>
         </CollapsibleContent>
@@ -236,7 +257,6 @@ function NotInstalledItems({
               </div>
             )}
           </div>
-          <IconDownload className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
         </div>
       ))}
       {tools.map((tool) => (

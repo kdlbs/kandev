@@ -470,7 +470,7 @@ func (r *Repository) insertTemplateStep(
 	if stage == "" {
 		stage = wfmodels.StageTypeCustom
 	}
-	sessionTargetJSON, err := json.Marshal(wfmodels.RemapWorkflowSessionTarget(def.SessionTarget, idMap))
+	sessionTarget, err := templateSessionTargetValue(wfmodels.RemapWorkflowSessionTarget(def.SessionTarget, idMap))
 	if err != nil {
 		return fmt.Errorf("marshal session target for step %s: %w", def.Name, err)
 	}
@@ -486,7 +486,7 @@ func (r *Repository) insertTemplateStep(
 		idMap[def.ID], workflowID, def.Name, def.Position, def.Color, def.Prompt,
 		string(eventsJSON), dialect.BoolToInt(def.AllowManualMove),
 		dialect.BoolToInt(def.IsStartStep), dialect.BoolToInt(def.ShowInCommandPanel),
-		def.AutoArchiveAfterHours, def.AgentProfileID, models.NormalizeWorkflowProfileSessionStartPolicy(string(def.ProfileSessionStartPolicy)), models.NormalizeWorkflowProfileSessionEndPolicy(string(def.ProfileSessionEndPolicy)), dialect.BoolToInt(def.DisableUnclassifiedFallback), string(stage), string(sessionTargetJSON),
+		def.AutoArchiveAfterHours, def.AgentProfileID, models.NormalizeWorkflowProfileSessionStartPolicy(string(def.ProfileSessionStartPolicy)), models.NormalizeWorkflowProfileSessionEndPolicy(string(def.ProfileSessionEndPolicy)), dialect.BoolToInt(def.DisableUnclassifiedFallback), string(stage), sessionTarget,
 		dialect.BoolToInt(def.AutoAdvanceRequiresSignal), dialect.BoolToInt(def.CancelTriggersTurnComplete), dialect.BoolToInt(def.CompleteTaskOnEnter),
 		now, now,
 	)

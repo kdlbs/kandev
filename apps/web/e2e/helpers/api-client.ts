@@ -898,7 +898,7 @@ export class ApiClient {
    */
   private async deleteTestProfile(profileId: string): Promise<void> {
     const res = await this.rawRequest("DELETE", `/api/v1/agent-profiles/${profileId}?force=true`);
-    if (res.ok) return;
+    if (res.ok || res.status === 404) return;
 
     const body = await res.text();
     const routingWorkspaces = routingWorkspaceIDs(body);
@@ -2976,6 +2976,7 @@ export class ApiClient {
       exit_code?: number | null;
       source_call_id?: string;
       origin_turn_id?: string;
+      finished_at?: string | null;
       revision?: number;
     }>;
   }> {
@@ -3233,6 +3234,7 @@ export class ApiClient {
     primary_session_id?: string | null;
     primary_executor_type?: string | null;
     state?: string;
+    interrupted?: boolean;
     workflow_step_id?: string;
     workflow_agent_overrides?: WorkflowAgentOverrides;
     wip_admitted?: boolean;
@@ -3241,6 +3243,7 @@ export class ApiClient {
     parent_id?: string;
     position?: number;
     metadata?: Record<string, unknown> | null;
+    updated_at?: string;
     repositories?: Array<{
       id: string;
       task_id: string;
@@ -3259,6 +3262,23 @@ export class ApiClient {
     }>;
   }> {
     return this.request("GET", `/api/v1/tasks/${taskId}`);
+  }
+
+  /** Moves a task to another workspace through the human transfer route. */
+  async transferTask(
+    taskId: string,
+    body: {
+      expected_source_workspace_id: string;
+      expected_source_workflow_id: string;
+      expected_source_workflow_step_id: string;
+      expected_task_updated_at: string;
+      destination_workspace_id: string;
+      destination_workflow_id: string;
+      destination_workflow_step_id: string;
+      idempotency_key: string;
+    },
+  ): Promise<{ receipt: { operation_id: string; task_id: string } }> {
+    return this.request("POST", `/api/v1/tasks/${taskId}/transfer`, body);
   }
 
   async getTaskPlan(taskId: string): Promise<{

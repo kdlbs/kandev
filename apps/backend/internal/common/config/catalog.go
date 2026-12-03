@@ -54,9 +54,15 @@ const (
 	officeGateFailureThresholdKey      = "office.gateFailureThreshold"
 )
 
+const (
+	catalogBackendOwner   = "backend"
+	catalogInternalWiring = "internal wiring"
+	catalogPackaging      = "packaging"
+)
+
 var startupCatalog = []CatalogEntry{
 	{Key: "homeDir", EnvVars: []string{"KANDEV_HOME_DIR"}, Owner: "common/config", Default: "~/.kandev"},
-	{Key: "server.host", EnvVars: []string{"KANDEV_SERVER_HOST"}, Owner: "backend", Default: "0.0.0.0"},
+	{Key: "server.host", EnvVars: []string{"KANDEV_SERVER_HOST"}, Owner: catalogBackendOwner, Default: defaultServerHost, Description: "Official containers and Kandev-managed services default to 0.0.0.0."},
 	{Key: "server.port", EnvVars: []string{"KANDEV_SERVER_PORT", "KANDEV_BACKEND_PORT", "KANDEV_PORT"}, Owner: "launcher/backend", Default: "38429"},
 	{Key: "server.readTimeout", EnvVars: []string{"KANDEV_SERVER_READTIMEOUT"}, Owner: "backend", Default: "30"},
 	{Key: "server.writeTimeout", EnvVars: []string{"KANDEV_SERVER_WRITETIMEOUT"}, Owner: "backend", Default: "30"},
@@ -145,14 +151,18 @@ var startupCatalog = []CatalogEntry{
 	{Key: "launcher.webPort", EnvVars: []string{"KANDEV_WEB_PORT"}, Owner: "launcher", Default: "automatic"},
 	{Key: "launcher.healthTimeoutMs", EnvVars: []string{"KANDEV_HEALTH_TIMEOUT_MS"}, Owner: "launcher", Default: "45000"},
 	{Key: "launcher.noBrowser", EnvVars: []string{"KANDEV_NO_BROWSER"}, Owner: "launcher", Default: "false"},
+	{Key: "executors.disabledTypes", EnvVars: []string{"KANDEV_DISABLED_EXECUTOR_TYPES"}, Owner: "executors/policy"},
 	{Key: "executors.sshReachabilityIntervalSeconds", EnvVars: []string{"KANDEV_EXECUTORS_SSHREACHABILITYINTERVALSECONDS"}, Owner: "executors/reachability", Default: "60"},
 }
 
 var startupExclusions = []CatalogExclusion{
+	{EnvVar: "KANDEV_RUNNING_AS_SERVICE", Class: catalogInternalWiring, Reason: "managed service launch context"},
+	{EnvVar: "KANDEV_INTERNAL_CONTAINER_RUNTIME", Class: catalogPackaging, Reason: "official container launch context"},
 	{EnvVar: InternalConfigFileEnv, Class: "internal wiring", Reason: "launcher-selected configuration file handoff"},
 	{EnvVar: InternalConfigHomeFileEnv, Class: "internal wiring", Reason: "launcher-selected home-file handoff"},
 	{EnvVar: InternalAgentctlStartupConfigEnv, Class: "internal wiring", Reason: "resolved agentctl child configuration handoff"},
 	{EnvVar: "KANDEV_LAUNCHER_PARENT_PID", Class: "internal wiring", Reason: "launcher parent-watchdog handoff"},
+	{EnvVar: "KANDEV_INTERNAL_WINDOWS_JOB_NAME", Class: "internal wiring", Reason: "launcher-owned Windows Job Object name handoff to agentctl"},
 	{EnvVar: "KANDEV_BACKEND_PID_FILE", Class: "internal wiring", Reason: "supervisor-owned process state"},
 	{EnvVar: "KANDEV_DESKTOP_HEALTH_TOKEN", Class: "generated", Reason: "per-launch health authentication token"},
 	{EnvVar: "KANDEV_DESKTOP_NATIVE_NOTIFICATIONS", Class: "internal wiring", Reason: "desktop shell capability handoff"},

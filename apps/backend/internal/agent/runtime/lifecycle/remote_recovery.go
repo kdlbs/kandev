@@ -211,6 +211,11 @@ func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecov
 	if m.retryPendingRemoteStop(ctx, entry) {
 		return
 	}
+	release, err := m.executionPolicy.Admit(recordedExecutorType(entry.record))
+	if err != nil {
+		return
+	}
+	defer release()
 	m.attachRemoteRecovery(ctx, entry, current)
 }
 
@@ -417,6 +422,7 @@ func (m *Manager) prepareRemoteExecution(
 		WorkspacePath:         workspacePath,
 		OriginalWorkspacePath: originalWorkspacePath,
 		RuntimeName:           record.Runtime,
+		McpProfile:            restoreMcpProfileContext(metadata),
 		Status:                v1.AgentStatusRunning,
 		StartedAt:             time.Now(),
 		metadata:              metadata,

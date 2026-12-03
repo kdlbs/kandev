@@ -56,7 +56,7 @@ func (u kubernetesPodFileUploader) ReadFile(ctx context.Context, source string) 
 	}
 	var output bytes.Buffer
 	if err := u.streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: u.pod.Namespace, Pod: u.pod.Name, Container: u.container,
+		Namespace: u.pod.Namespace, Pod: u.pod.Name, PodUID: u.pod.UID, Container: u.container,
 		Command: []string{"sh", "-c", kubernetesReadFileCommand(source)},
 		Stdout:  &output, Stderr: io.Discard,
 	}); err != nil {
@@ -118,11 +118,15 @@ func (r *KubernetesExecutor) materializeKubernetesRemoteFiles(
 	if err := r.materializeKubernetesCredentials(ctx, uploader, runtimeClient, req, pod, container); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize agent configuration: %w", err)
 	}
+	home := kubernetesSessionHome(req)
 	if req.AgentConfig != nil {
 		warnings := UploadPortableConfigBundles(
-			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), kubernetesSessionHome(req), r.logger,
+			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,
 		)
 		reportPortableConfigWarnings(req.OnProgress, warnings)
+	}
+	if err := r.materializeKubernetesAgentStateConfig(ctx, uploader, req, home); err != nil {
+		return err
 	}
 	if err := materializeKubernetesSkillManifest(ctx, uploader, req.Metadata); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize skill manifest: %w", err)
@@ -158,7 +162,7 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 			command := "set -eu; export HOME=" + shellQuote(home) +
 				"; set -a; . " + shellQuote(kubernetesSessionAuthPath(req)) + "; set +a; " + method.SetupScript
 			if execErr := runtimeClient.streams.Exec(ctx, kubeexecutor.ExecRequest{
-				Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+				Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 				Command: []string{"sh", "-c", command},
 			}); execErr != nil {
 				r.logger.Warn("Kubernetes agent auth setup script failed",

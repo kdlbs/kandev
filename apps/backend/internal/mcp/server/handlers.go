@@ -94,19 +94,19 @@ func clarificationRetryKey(ctx context.Context, req mcp.CallToolRequest) string 
 
 func moveTaskEntryOptionsToolOption() mcp.ToolOption {
 	return mcp.WithObject("entry_options",
-		mcp.Description("One-shot overrides applied only when the task enters the target step; they never change durable step configuration and require an actual workflow step change. Rejected when the target step does not start an agent on entry."),
+		mcp.Description("Overrides for one step change. Omit if the target does not start an agent on entry."),
 		mcp.Properties(map[string]any{
 			"reset_context": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Reset the target session's agent context before the step's on_enter actions run.",
+				descriptionArg: "Reset the target session context before on_enter actions.",
 			},
 			instructionsArg: map[string]any{
 				typeKey:        stringType,
-				descriptionArg: "One-time instructions appended to the target step's prompt (never replacing it) for this entry only.",
+				descriptionArg: "Append instructions to the target step prompt for this entry.",
 			},
 			"skip_step_prompt": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Suppress the destination step's configured prompt (and its task-description fallback) for this one entry. With instructions the agent auto-starts a turn carrying only those instructions; without instructions no turn starts and the task lands idle.",
+				descriptionArg: "Skip the step prompt and task-description fallback. Start with instructions alone, or land idle if they are absent.",
 			},
 		}),
 	)
@@ -823,6 +823,8 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 			payload[retryKeyArg] = retryKey
 		}
 
+		s.settlePostedMessages(ctx)
+
 		// Use the MCP request context from the agent. This ensures that if the agent's
 		// MCP client times out, we'll detect it and not update the session state.
 		var result map[string]interface{}
@@ -842,19 +844,16 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 
 func (s *Server) askParentQuestionHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		questions, errResult := parseQuestions(req)
+		raw, errResult := decodeQuestionsArg(req)
 		if errResult != nil {
 			return errResult, nil
 		}
-		for _, q := range questions {
-			if _, ok := q["images"]; ok {
-				return mcp.NewToolResultError("parent questions do not support images"), nil
-			}
-			for _, option := range q[optionsArg].([]map[string]interface{}) {
-				if _, ok := option["images"]; ok {
-					return mcp.NewToolResultError("parent questions do not support images"), nil
-				}
-			}
+		if parentQuestionsCarryImages(raw) {
+			return mcp.NewToolResultError("parent questions do not support images"), nil
+		}
+		questions, errResult := parseQuestions(req)
+		if errResult != nil {
+			return errResult, nil
 		}
 		payload := map[string]interface{}{
 			"task_id":    s.taskID,
@@ -903,6 +902,28 @@ func emitKeepAlivePings(ctx context.Context, stop <-chan struct{}, interval time
 			send()
 		}
 	}
+}
+
+// parentQuestionsCarryImages reports image fields on raw parent questions,
+// before validation, so parents get one clear rejection for any image field.
+func parentQuestionsCarryImages(questions []map[string]interface{}) bool {
+	for _, q := range questions {
+		if _, ok := q["images"]; ok {
+			return true
+		}
+		if _, ok := q["image_groups"]; ok {
+			return true
+		}
+		options, _ := q[optionsArg].([]interface{})
+		for _, option := range options {
+			if fields, ok := option.(map[string]interface{}); ok {
+				if _, has := fields["images"]; has {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // parseQuestions extracts and validates the "questions" array from the request.

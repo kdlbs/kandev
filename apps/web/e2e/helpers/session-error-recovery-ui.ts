@@ -180,7 +180,12 @@ export function runtimeCleanupFailureScenario() {
 }
 
 export function sessionErrorDetailsScenario() {
-  test("details wrap and copy safely", async ({ testPage, apiClient, seedData }, testInfo) => {
+  test("details wrap and copy safely", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }, testInfo) => {
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Recovery diagnostic layout",
@@ -196,6 +201,7 @@ export function sessionErrorDetailsScenario() {
     await waitForSessionDone(apiClient, task.id, task.session_id, "diagnostic fixture settled");
     const stamp = "diagnostic-layout-fixture";
     const occurredAt = new Date().toISOString();
+    const bootstrapClass = "agentctl_unreachable";
     const diagnostics =
       "Authorization: Bearer synthetic-private-value\n" +
       "Resume: connection refused. 恢復失敗。\n" +
@@ -215,6 +221,7 @@ export function sessionErrorDetailsScenario() {
           code: "generic_launch_failure",
           details: diagnostics,
           causes: [
+            { operation: "start", code: "unknown", reason: bootstrapClass },
             {
               operation: "start",
               code: "model_unavailable",
@@ -285,7 +292,14 @@ export function sessionErrorDetailsScenario() {
     await row.getByText("Technical details", { exact: true }).click();
     const text = row.locator("pre");
     await expect(text).toContainText("connection refused");
+    await expect(text).toContainText(bootstrapClass);
     await expect(row).not.toContainText("synthetic-private-value");
+    if (testInfo.project.name === "chromium" && prCapture.capturing) {
+      await prCapture.screenshot("bootstrap-class-recovery-details", {
+        caption: "Recovery details retain the bounded agentctl failure class.",
+        fullPage: true,
+      });
+    }
     const box = await text.boundingBox();
     expect(box!.width).toBeGreaterThan(150);
     await expect(text).toHaveCSS("overflow-y", "visible");

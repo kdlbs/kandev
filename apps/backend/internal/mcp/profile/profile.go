@@ -17,6 +17,10 @@ import (
 
 const ManagedToolPolicyMetadataKey = "kandev.managed_tool_policy"
 
+// SurfaceMetadataKey records the typed MCP surface that controls launch policy
+// across backend recovery.
+const SurfaceMetadataKey = "kandev.mcp_profile_surface"
+
 type Surface string
 
 const (
@@ -39,6 +43,9 @@ const (
 	CapabilityGitHubPR       Capability = "github-pr"
 	CapabilityGitLabMR       Capability = "gitlab-mr"
 	CapabilityCanvas         Capability = "canvas-authoring"
+	// CapabilityPostMessage exposes post_message_kandev. Only Claude ACP
+	// sessions that also have CapabilityUserQuestion receive it.
+	CapabilityPostMessage Capability = "post-message"
 	// CapabilityWorkspaceCollaborationReport exposes the report-only delivery
 	// mode on the task message tool while collaboration enforcement is enabled.
 	CapabilityWorkspaceCollaborationReport Capability = "workspace-collaboration-report"

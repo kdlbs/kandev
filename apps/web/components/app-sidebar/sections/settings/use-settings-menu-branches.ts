@@ -51,7 +51,10 @@ const MENU_ITEMS_BY_HREF: ReadonlyMap<string, SettingsMenuItem> = new Map(
  * (`SettingsRouteBootstrap`), which is also what fills the rows' count badges,
  * so a branch never lists records its own row's badge disagrees with.
  */
-export function useSettingsMenuBranches(mode: SettingsMenuMode): SettingsMenuBranches {
+export function useSettingsMenuBranches(
+  mode: SettingsMenuMode,
+  canManageExecutorPolicy = false,
+): SettingsMenuBranches {
   const pluginRegistry = usePluginRegistry();
   const isTree = isTreeSettingsMenuMode(mode);
   const workspaces = useAppStore((s) => s.workspaces.items);
@@ -108,10 +111,14 @@ export function useSettingsMenuBranches(mode: SettingsMenuMode): SettingsMenuBra
         AGENTS_SETTINGS_HREF,
         buildAgentsBranch(orderedAgents, detectedNames, hideDisabledAgentProfiles),
       ),
-      ...branchEntry(EXECUTORS_SETTINGS_HREF, buildExecutorsBranch(executors)),
+      ...branchEntry(
+        EXECUTORS_SETTINGS_HREF,
+        buildExecutorsBranch(executors, canManageExecutorPolicy),
+      ),
     };
   }, [
     isTree,
+    canManageExecutorPolicy,
     workspaces,
     activeWorkspaceId,
     canvasesEnabled,

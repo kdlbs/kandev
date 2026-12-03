@@ -123,6 +123,8 @@ const (
 // Error is the classifier's normalized output. It wraps stderr/stdout in
 // RawExcerpt after sanitization + truncation.
 type Error struct {
+	// ProbeDenied is set when the executor policy prevented the probe from running.
+	ProbeDenied      error `json:"-"`
 	Keyword          *KeywordDecision
 	Code             Code
 	Class            Class
@@ -294,7 +296,7 @@ func classify(in Input) *Error {
 		e.RawExcerpt = excerpt
 		return applyInvariants(e)
 	}
-	if e, ok := matchProviderNeutralRules(excerpt); ok {
+	if e, ok := matchProviderNeutralRules(excerpt, in.Phase); ok {
 		e.Phase = in.Phase
 		e.ExitCode = in.ExitCode
 		e.ResetHint = in.ResetHint

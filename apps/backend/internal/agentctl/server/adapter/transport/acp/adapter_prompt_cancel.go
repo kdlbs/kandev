@@ -84,6 +84,7 @@ func (a *Adapter) tryTransferPromptTurn(
 		return current.handoffCh, false
 	}
 	current.gateOwned = false
+	current.transferred = true
 	// ACP permissions and late tool frames do not carry their originating turn.
 	// A handed-off successor cannot establish exclusive foreground ownership.
 	turn.evidenceMu.Lock()
@@ -107,10 +108,13 @@ func (a *Adapter) claimPromptTurnCompletion(turn *promptTurnState) bool {
 	return true
 }
 
+// promptTurnWasHandedOff reports whether a successor actually claimed the
+// prompt gate. Foreground-idle only arms handoff eligibility on turn.handedOff;
+// it must not suppress settlement of work the completing prompt still owns.
 func (a *Adapter) promptTurnWasHandedOff(turn *promptTurnState) bool {
 	a.promptTurnMu.Lock()
 	defer a.promptTurnMu.Unlock()
-	return turn != nil && turn.handedOff
+	return turn != nil && turn.transferred
 }
 
 // finishPromptTurn releases whichever turn still owns the physical gate token.

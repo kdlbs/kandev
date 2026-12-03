@@ -299,6 +299,9 @@ type TaskEventPublisher interface {
 	PublishTaskUpdated(ctx context.Context, task *models.Task, oldWorkflowIDs ...string)
 	PublishTaskDeleted(ctx context.Context, task *models.Task)
 }
+type TaskUpdatedEventPublisherWithExtra interface {
+	PublishTaskUpdatedWithExtra(ctx context.Context, task *models.Task, extra map[string]interface{})
+}
 type dependencyChangePublisher interface {
 	PublishDependencyChange(context.Context, ...string)
 }

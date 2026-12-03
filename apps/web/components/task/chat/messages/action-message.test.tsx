@@ -542,10 +542,10 @@ describe("ActionMessage — transient retry (warning variant)", () => {
 });
 
 describe("ActionMessage — confirmed continuation activity", () => {
-  it("renders neutral feedback only after attested resumed activity", () => {
-    const message = retryMessage({ content: "Agent resumed" });
-    message.metadata = {
-      ...message.metadata,
+  it("hides a confirmed continuation and shows the next attempt", () => {
+    const confirmed = retryMessage({ content: "Agent resumed" });
+    confirmed.metadata = {
+      ...(confirmed.metadata as Record<string, unknown>),
       variant: "default",
       failure_code: "agent_transport_lost",
       provider_name: "Cursor",
@@ -554,18 +554,25 @@ describe("ActionMessage — confirmed continuation activity", () => {
       recovery_phase: "continuing",
       recovery_activity_confirmed: true,
     };
-    renderAction(message, "RUNNING");
+    const { rerender } = renderAction(confirmed, "RUNNING");
+    expect(screen.queryByTestId(RETRY_CARD_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(CANCEL_TEST_ID)).toBeNull();
+
+    const next = retryMessage({
+      metadata: {
+        ...(confirmed.metadata as Record<string, unknown>),
+        attempt: 2,
+        recovery_phase: "waiting",
+        recovery_activity_confirmed: undefined,
+      },
+    });
+    rerender(<ActionMessage comment={next} />);
+
     const card = screen.getByTestId(RETRY_CARD_TEST_ID);
-    expect(card.textContent).toContain("Agent resumed");
-    expect(card.textContent).toContain("Cursor · claude-sonnet");
-    expect(card.textContent).toContain("Previous conversation is preserved.");
-    expect(card.textContent).not.toContain("Attempt 1 of 5");
-    expect(screen.queryByLabelText("Retry countdown")).toBeNull();
+    expect(card.textContent).toContain("Agent connection lost");
+    expect(card.textContent).toContain("Attempt 2 of 5");
+    expect(card.textContent).not.toContain("Agent resumed");
     expect(screen.getByTestId(CANCEL_TEST_ID)).toBeTruthy();
-    expect(card.getAttribute("role")).toBe("status");
-    expect(card.getAttribute("aria-live")).toBe("polite");
-    expect(card.className).not.toContain("amber");
-    expect(card.className).not.toContain("red");
   });
 
   it.each([
