@@ -12,14 +12,22 @@ import (
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
-type runtimeTaskEditor struct{ *Services }
+type taskWriter interface {
+	UpdateTask(context.Context, string, *taskservice.UpdateTaskRequest) (*models.Task, error)
+}
+
+type runtimeTaskEditor struct {
+	project func(context.Context, string, string) (string, error)
+	writer  taskWriter
+	publish func(context.Context, string, ...string)
+}
 
 func (e runtimeTaskEditor) EditOfficeTask(ctx context.Context, run rt.RunContext, id string, edit rt.TaskEdit) error {
-	project, err := e.Repo.EditableTaskProject(ctx, run.WorkspaceID, id)
+	project, err := e.project(ctx, run.WorkspaceID, id)
 	if err != nil {
 		return err
 	}
-	if e.TaskWriter == nil {
+	if e.writer == nil {
 		return rt.ErrRuntimeDependencyMissing
 	}
 	req := taskservice.UpdateTaskRequest{
@@ -34,7 +42,7 @@ func (e runtimeTaskEditor) EditOfficeTask(ctx context.Context, run rt.RunContext
 	}
 	if edit.Parent != nil {
 		if *edit.Parent != "" {
-			dest, err := e.Repo.EditableTaskProject(ctx, run.WorkspaceID, *edit.Parent)
+			dest, err := e.project(ctx, run.WorkspaceID, *edit.Parent)
 			if err != nil {
 				return err
 			}
@@ -44,7 +52,7 @@ func (e runtimeTaskEditor) EditOfficeTask(ctx context.Context, run rt.RunContext
 		}
 		fields = append(fields, "parent_id", "metadata")
 	}
-	_, err = e.TaskWriter.UpdateTask(ctx, id, &req)
+	_, err = e.writer.UpdateTask(ctx, id, &req)
 	if errors.Is(err, repoerrors.ErrOfficeTaskEditScope) {
 		return rt.ErrTaskOutOfScope
 	}
@@ -52,7 +60,7 @@ func (e runtimeTaskEditor) EditOfficeTask(ctx context.Context, run rt.RunContext
 		return fmt.Errorf("%w: %w", rt.ErrInvalidTaskEdit, err)
 	}
 	if err == nil {
-		e.Dashboard.PublishTaskEdit(ctx, id, fields...)
+		e.publish(ctx, id, fields...)
 	}
 	return err
 }

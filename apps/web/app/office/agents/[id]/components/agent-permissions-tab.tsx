@@ -78,8 +78,10 @@ export function AgentPermissionsTab({ agent }: AgentPermissionsTabProps) {
             <PermissionRow
               key={def.key}
               permKey={def.key}
-              label={def.label}
-              description={def.description}
+              label={def.type === "task_update" ? t("office:taskUpdateLabel") : def.label}
+              description={
+                def.type === "task_update" ? t("office:taskUpdateDescription") : def.description
+              }
               type={def.type}
               value={perms[def.key] ?? roleDefaults[def.key]}
               isDefault={isDefault(def.key)}

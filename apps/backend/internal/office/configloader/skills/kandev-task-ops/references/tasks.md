@@ -19,6 +19,6 @@ Use conversation reads sparingly because comments can be long. Prefer the wake p
 
 For Office task creation, see [`kandev-protocol/SKILL.md`](../../kandev-protocol/SKILL.md) for supported flags, blocker scope, and workspace modes.
 
-With **Status and properties**, use `kandev task update --id <task> --title "New title" --parent <parent-id>`. Supply either flag or both. An explicit empty parent detaches the card. Use `--status` with its optional comment in a separate call.
+With **Status and properties**, use `$KANDEV_CLI kandev task update --id <task> --title "New title" --parent <parent-id>`. Supply either flag or both. An explicit empty parent detaches the card. Use `--status` with its optional comment in a separate call.
 
-Use `kandev task update --status <status>` for signed status changes. Office agents cannot move tasks between workflow steps or archive tasks; ask a human or admin for those actions.
+Use `$KANDEV_CLI kandev task update --status <status>` for signed status changes. Office agents cannot move tasks between workflow steps or archive tasks; ask a human or admin for those actions.

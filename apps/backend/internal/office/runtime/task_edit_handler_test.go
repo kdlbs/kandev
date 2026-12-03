@@ -15,7 +15,7 @@ func TestTaskUpdatePermissionCannotBeRaisedThroughProfileReplacement(t *testing.
 	store := &recordingAgentModifier{agents: map[string]*models.AgentInstance{"agent": agent}}
 	actions := NewActions(ActionDependencies{AgentModifier: store})
 	run := RunContext{WorkspaceID: "workspace", AgentID: "agent", Capabilities: Capabilities{CanModifyAgents: true}}
-	for _, replacement := range []string{"{}", `{"can_update_tasks":true}`} {
+	for _, replacement := range []string{"{}", `{"can_update_tasks":true}`, `{"can_update_tasks":0}`} {
 		_, err := actions.ModifyAgent(context.Background(), run, agent.ID, ModifyAgentInput{Permissions: &replacement})
 		if !errors.Is(err, shared.ErrForbidden) || len(store.updated) != 0 || FromAgent(agent).CanUpdateTaskStatus {
 			t.Fatalf("profile changed on denial: %v", err)
@@ -56,6 +56,7 @@ func TestSignedTaskEditRevocation(t *testing.T) {
 	patch("task-1", edit, http.StatusForbidden)
 	grant(`{"can_update_tasks":true}`)
 	patch("other", edit, http.StatusForbidden)
+	patch("task-1", map[string]string{"parent": "other"}, http.StatusForbidden)
 	patch("task-1", map[string]string{"priority": "high"}, http.StatusBadRequest)
 	patch("task-1", map[string]string{"title": "one", "workspace_id": "ws-1"}, http.StatusBadRequest)
 	grant(`{"can_update_tasks":false}`)
@@ -71,4 +72,15 @@ func TestSignedTaskEditRevocation(t *testing.T) {
 	grant("{}")
 	status(http.StatusOK)
 	patch("task-1", edit, http.StatusForbidden)
+}
+
+func TestCreateAgentChecksRunStatusPermission(t *testing.T) {
+	creator := &recordingAgentCreator{}
+	actions := NewActions(ActionDependencies{Agents: creator})
+	run := RunContext{WorkspaceID: "ws", AgentID: "lead", Capabilities: Capabilities{CanCreateAgents: true}}
+	caller := &models.AgentInstance{ID: "lead", Role: models.AgentRoleCEO}
+	_, err := actions.CreateAgent(context.Background(), run, caller, CreateAgentInput{Name: "Builder", Role: "worker", Reason: "build"})
+	if !errors.Is(err, ErrCapabilityDenied) || len(creator.calls) != 0 {
+		t.Fatalf("unexpected creation: %v, %d calls", err, len(creator.calls))
+	}
 }

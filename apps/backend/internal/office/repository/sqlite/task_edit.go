@@ -2,20 +2,17 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 
 	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
 // EditableTaskProject resolves only cards shown on the ordinary Office board.
 func (r *Repository) EditableTaskProject(ctx context.Context, workspaceID, taskID string) (string, error) {
-	ph, hidden := systemTasksPlaceholders()
-	q := `SELECT COALESCE(t.project_id,'') FROM tasks t ` + systemTasksJoin + ` WHERE t.id=? AND t.workspace_id=?
- AND t.archived_at IS NULL AND t.is_ephemeral=0 ` + andNotAutomationOriginT + ` AND COALESCE(w.workflow_template_id,'') NOT IN (` + ph + `)`
-	var project string
-	err := r.ro.GetContext(ctx, &project, r.db.Rebind(q), append([]interface{}{taskID, workspaceID}, hidden...)...)
-	if errors.Is(err, sql.ErrNoRows) {
+	project, err := taskrepo.EditableTaskProject(ctx, r.ro, workspaceID, taskID)
+	if errors.Is(err, repoerrors.ErrOfficeTaskEditScope) {
 		return "", shared.ErrForbidden
 	}
 	return project, err

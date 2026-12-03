@@ -784,7 +784,8 @@ func TestActionsCreateAgentUsesCallerAndReportsToDefault(t *testing.T) {
 		AgentID:     "ceo-1",
 		WorkspaceID: "ws-1",
 		Capabilities: Capabilities{
-			CanCreateAgents: true,
+			CanCreateAgents:     true,
+			CanUpdateTaskStatus: true,
 		},
 	}
 	caller := &models.AgentInstance{ID: "ceo-1", Name: "CEO"}

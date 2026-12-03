@@ -33,19 +33,14 @@ func (r *Repository) updateTaskFieldsWithParentAdmission(ctx context.Context, id
 	}
 	tx := fieldTx.Tx
 	defer func() { _ = tx.Rollback() }()
-	detached := false
-	if update.OfficeEditScope != nil && update.ParentID != nil && *update.ParentID == "" {
-		detached, err = r.detachTaskTx(ctx, fieldTx, id)
-		if err != nil {
-			return nil, err
-		}
-	}
 	task, err := r.lockTaskFieldUpdate(ctx, tx, id, update)
 	if err != nil {
 		return nil, err
 	}
-	if scope := update.OfficeEditScope; scope != nil {
-		if err := r.checkOfficeEditScope(ctx, tx, scope, task, update.ParentID); err != nil {
+	detached := false
+	if update.OfficeEditScope != nil {
+		task, detached, err = r.prepareOfficeTaskEdit(ctx, fieldTx, task, update)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -104,6 +99,10 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 	if err := r.lockTaskUpdateSteps(ctx, tx, destination); err != nil {
 		return nil, err
 	}
+	return r.readLockedTaskForUpdate(ctx, tx, id)
+}
+
+func (r *Repository) readLockedTaskForUpdate(ctx context.Context, tx *sql.Tx, id string) (*models.Task, error) {
 	query := `SELECT ` + taskSelectColumns("t") + ` FROM tasks t WHERE t.id = ?`
 	if dialect.IsPostgres(r.db.DriverName()) {
 		query += forUpdateClause

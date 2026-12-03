@@ -593,6 +593,9 @@ func (a *Actions) CreateAgent(
 	if a.deps.Agents == nil {
 		return nil, fmt.Errorf("%w: agents", ErrRuntimeDependencyMissing)
 	}
+	if _, err := shared.ParsePermissionOverrides(input.Permissions); err != nil {
+		return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
+	}
 	reportsTo := input.ReportsTo
 	if reportsTo == "" {
 		reportsTo = runCtx.AgentID
@@ -612,7 +615,7 @@ func (a *Actions) CreateAgent(
 	if newCaps.CanUpdateTasks && !runCtx.Capabilities.CanUpdateTasks {
 		return nil, ErrCapabilityDenied
 	}
-	if caller != nil && !FromAgent(caller).CanUpdateTaskStatus && newCaps.CanUpdateTaskStatus {
+	if !runCtx.Capabilities.CanUpdateTaskStatus && newCaps.CanUpdateTaskStatus {
 		return nil, ErrCapabilityDenied
 	}
 	if err := a.deps.Agents.CreateAgentInstanceWithCaller(ctx, agent, caller, input.Reason); err != nil {
@@ -776,6 +779,11 @@ func (a *Actions) ModifyAgent(
 	}
 	if agent.WorkspaceID != runCtx.WorkspaceID {
 		return nil, ErrWorkspaceOutOfScope
+	}
+	if input.Permissions != nil {
+		if _, err := shared.ParsePermissionOverrides(*input.Permissions); err != nil {
+			return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
+		}
 	}
 	updated := *agent
 	applyAgentPatch(&updated, input)

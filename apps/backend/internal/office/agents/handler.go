@@ -642,7 +642,11 @@ func checkAgentPermission(c *gin.Context, permKey string) error {
 func checkNoEscalation(c *gin.Context, permsJSON string) error {
 	caller := agentCallerFromCtx(c)
 	if caller == nil {
-		return nil
+		_, err := shared.ParsePermissionOverrides(permsJSON)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		}
+		return err
 	}
 	callerPerms := shared.ResolvePermissions(shared.AgentRole(caller.Role), caller.Permissions)
 	if err := shared.ValidateNoEscalation(callerPerms, permsJSON); err != nil {

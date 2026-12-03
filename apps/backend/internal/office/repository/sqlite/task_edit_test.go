@@ -23,7 +23,14 @@ func TestEditableOfficeTaskExcludesHiddenCards(t *testing.T) {
 	if got, err := r.EditableTaskProject(ctx, "ws", "visible"); got != "one" || err != nil {
 		t.Fatalf("visible: %q, %v", got, err)
 	}
-	for _, id := range []string{"archived", "chat", "system-run", "other", "missing"} {
+	if _, err := r.ExecRaw(ctx, `INSERT INTO workflows (id,workspace_id,name,workflow_template_id,created_at,updated_at)
+		VALUES ('hidden','ws','Routine','routine',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ExecRaw(ctx, `UPDATE tasks SET workflow_id='hidden' WHERE id='visible'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"archived", "chat", "system-run", "other", "missing", "visible"} {
 		if _, err := r.EditableTaskProject(ctx, "ws", id); !errors.Is(err, shared.ErrForbidden) {
 			t.Errorf("%s: %v", id, err)
 		}

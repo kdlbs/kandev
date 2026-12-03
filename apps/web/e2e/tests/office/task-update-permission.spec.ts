@@ -8,6 +8,7 @@ const runFile = promisify(execFile);
 test("the signed CLI renames and reparents a card atomically", async ({
   apiClient,
   officeApi,
+  testPage,
   officeSeed,
   backend,
 }) => {
@@ -24,7 +25,7 @@ test("the signed CLI renames and reparents a card atomically", async ({
   const makeCard = (title: string) =>
     apiClient.createTask(officeSeed.workspaceId, title, { workflow_id: officeSeed.workflowId });
   const card = await makeCard("Original");
-  const parent = await makeCard("Milestone");
+  const parent = await makeCard("Release milestone for CLI edit");
   const run = await apiClient.seedRun({
     agentProfileId: agentId,
     status: "claimed",
@@ -38,7 +39,7 @@ test("the signed CLI renames and reparents a card atomically", async ({
     taskId: card.id,
     capabilities: JSON.stringify({
       update_task_status: true,
-      allowed_task_ids: [card.id],
+      allowed_task_ids: [card.id, parent.id],
     }),
   });
   const bin = path.resolve(
@@ -63,9 +64,20 @@ test("the signed CLI renames and reparents a card atomically", async ({
   expect(await read()).toMatchObject(expected);
   await expect(cmd("--title", "Invalid move", "--parent", card.id)).rejects.toThrow();
   expect(await read()).toMatchObject(expected);
+  await testPage.goto(`/office/tasks/${card.id}`);
+  await expect(testPage.getByText(expected.title, { exact: true }).first()).toBeVisible();
+  await testPage.goto("/office/tasks");
+  const child = testPage.getByText(expected.title, { exact: true });
+  const parentRow = testPage.getByRole("button", { name: /Release milestone for CLI edit/ });
+  await expect(child).toBeVisible();
+  await parentRow.getByRole("button", { name: "Collapse" }).click();
+  await expect(child).toBeHidden();
   await cmd("--parent", "");
   expect((await read()).parentId ?? "").toBe("");
   expect((await read()).title).toBe(expected.title);
+  await testPage.reload();
+  await expect(child).toBeVisible();
+  await expect(parentRow.getByRole("button", { name: /Collapse|Expand/ })).toHaveCount(0);
 });
 
 test("a saved task update permission controls a scoped run and survives reload", async ({

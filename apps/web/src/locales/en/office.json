@@ -706,6 +706,8 @@
   "role": "Role",
   "roleAssistant": "Assistant",
   "roleCeo": "CEO",
+  "taskUpdateLabel": "Update tasks",
+  "taskUpdateDescription": "Control status changes, renaming and reparenting within this agent's task scope.",
   "taskUpdateStatusOnly": "Status only",
   "taskUpdateProperties": "Status and properties",
   "taskUpdateOff": "Off",

@@ -23,7 +23,18 @@ Add the three-level permission to the agent editor and check it on each signed t
 
 ## Verification
 
-- Run the Office runtime, shared-permission, CLI and repository tests. Check migration defaults, scope, QA gates, revocation and combined-write rollback.
-- Run `e2e/tests/office/task-update-permission.spec.ts` in Chromium with the built backend and agentctl. Change the setting while a token is in use, read the card back from the board, and verify a failed move preserves both fields.
+From `apps/backend`:
 
-Both Chromium cases passed on Windows. The Office runtime, shared-permission, agent and dashboard Go suites passed, along with focused CLI and repository tests.
+```sh
+go test -tags fts5 ./internal/office ./internal/office/shared ./internal/office/runtime ./internal/office/agents ./internal/office/dashboard
+go test -tags fts5 ./internal/office/repository/sqlite ./internal/task/repository/sqlite ./cmd/agentctl -run 'TaskUpdate|TaskEdit|EditableOfficeTask|OfficeTaskUpdate'
+```
+
+With a freshly built backend and agentctl in `apps/backend/bin`, run the focused browser spec (`apps/web/e2e/tests/office/task-update-permission.spec.ts`) from `apps/web`. On Windows, set `KANDEV_E2E_BIN` to the absolute path of the built backend executable.
+
+```sh
+pnpm run build:e2e
+pnpm exec playwright test tests/office/task-update-permission.spec.ts --config=e2e/playwright.config.ts --project=chromium --workers=1
+```
+
+The five Go package suites and the focused repository and CLI tests passed on Windows. Both Chromium cases passed. They cover permission changes on an existing token, persistence after reload, and the task tree after a CLI move, a rejected move and a detach. The full cross-browser suite was outside this local run.

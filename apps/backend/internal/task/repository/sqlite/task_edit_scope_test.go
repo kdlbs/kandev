@@ -36,6 +36,23 @@ func TestOfficeTaskUpdateGuardsMembershipAtWrite(t *testing.T) {
 	if err := patch("outside", "Bad"); !errors.Is(err, repoerrors.ErrOfficeTaskEditScope) {
 		t.Fatal(err)
 	}
+	if _, err := r.DB().Exec(`INSERT INTO workflows (id,workspace_id,name,workflow_template_id,created_at,updated_at)
+		VALUES ('hidden','scope-w','Routine','routine',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"parent", "subject"} {
+		if _, err := r.DB().Exec("UPDATE tasks SET workflow_id='hidden' WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+		for _, dest := range []string{"parent", ""} {
+			if err := patch(dest, "Hidden"); !errors.Is(err, repoerrors.ErrOfficeTaskEditScope) {
+				t.Fatalf("hidden %s, parent %q: %v", id, dest, err)
+			}
+		}
+		if _, err := r.DB().Exec("UPDATE tasks SET workflow_id='' WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := r.DB().Exec("UPDATE tasks SET project_id='two' WHERE id='subject'"); err != nil {
 		t.Fatal(err)
 	}

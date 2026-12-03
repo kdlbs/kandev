@@ -117,7 +117,11 @@ func taskUpdate(args []string) int {
 			fields[f.Name] = f.Value.String()
 		}
 	})
-	if fs.NArg() != 0 || len(fields) != 0 && (*status != "" || *comment != "") {
+	if fs.NArg() != 0 {
+		cliError("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		return 1
+	}
+	if len(fields) != 0 && (*status != "" || *comment != "") {
 		cliError("use --title and --parent separately from --status and --comment")
 		return 1
 	}

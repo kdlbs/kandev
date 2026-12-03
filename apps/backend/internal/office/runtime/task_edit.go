@@ -21,7 +21,7 @@ type TaskEdit struct {
 	Parent *string `json:"parent,omitempty"`
 }
 
-var ErrInvalidTaskEdit = errors.New("pass a non-empty title or a parent task ID (empty detaches)")
+var ErrInvalidTaskEdit = errors.New("invalid task update")
 
 func (h *Handler) editTask(c *gin.Context) {
 	run, _, ok := h.contextFromRequest(c)
@@ -49,8 +49,14 @@ func (a *Actions) EditTask(ctx context.Context, run RunContext, id string, input
 	if run.AgentID == "" || run.WorkspaceID == "" || !run.CanMutateTask(id) {
 		return ErrTaskOutOfScope
 	}
-	if input.Title == nil && input.Parent == nil || input.Title != nil && strings.TrimSpace(*input.Title) == "" {
-		return ErrInvalidTaskEdit
+	if input.Parent != nil && *input.Parent != "" && !run.CanMutateTask(*input.Parent) {
+		return ErrTaskOutOfScope
+	}
+	if input.Title == nil && input.Parent == nil {
+		return fmt.Errorf("%w: supply a title or a parent task ID (empty detaches)", ErrInvalidTaskEdit)
+	}
+	if input.Title != nil && strings.TrimSpace(*input.Title) == "" {
+		return fmt.Errorf("%w: title must not be blank", ErrInvalidTaskEdit)
 	}
 	if err := a.authorizeTaskWorkspace(ctx, run, id); err != nil {
 		return err

@@ -197,3 +197,15 @@ func TestNoEscalation_TaskUpdateOffCannotGrantStatusOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestNoEscalation_TaskUpdateRequiresBooleanOverride(t *testing.T) {
+	for _, value := range []any{false, true, 0, nil} {
+		caller := map[string]any{shared.PermCanUpdateTasks: value}
+		if err := shared.ValidateNoEscalation(caller, `{"can_update_tasks":0}`); err == nil {
+			t.Errorf("accepted numeric override for %v", value)
+		}
+		if err := shared.ValidateNoEscalation(caller, "{}"); (err == nil) != (value == true) {
+			t.Errorf("status-only grant for %v: %v", value, err)
+		}
+	}
+}
