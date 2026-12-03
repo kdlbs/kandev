@@ -141,3 +141,30 @@ func TestNativeResumeStrictSettlementWithoutRecoveryMetadata(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, changed)
 }
+
+func TestACPFirstNativeSettlementUsesFenceIdentityWhenNoSubmissionRemains(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	fixture := newSilentRestoreFixture(t, repo, "acp-first-fence", models.TaskSessionStateWaitingForInput)
+	_, err := repo.DB().ExecContext(ctx, `DELETE FROM agent_delivery_submissions WHERE id = ?`, fixture.recovery.SubmissionID)
+	require.NoError(t, err)
+	_, err = repo.DB().ExecContext(ctx, `UPDATE session_recovery_blocks SET delivery_submission_id = '', delivery_stream_id = '' WHERE id = ?`, fixture.block.ID)
+	require.NoError(t, err)
+	_, err = repo.DB().ExecContext(ctx, `UPDATE task_sessions SET metadata = '{}' WHERE id = ?`, fixture.session.ID)
+	require.NoError(t, err)
+	proof := &models.NativeResumeDeliveryEvidence{
+		SessionID: fixture.session.ID, IncarnationID: fixture.session.QueueIncarnationID,
+		HarnessGeneration: fixture.generation.Generation, ExecutionID: fixture.recovery.AgentExecutionID,
+		NativeSessionID: fixture.generation.NativeSessionID, StreamID: fixture.block.DeliveryStreamID,
+		ACPFirst: true,
+	}
+	changed, err := repo.ResolveSessionRecoveryBlockWithNativeEvidence(ctx, fixture.block.ID, proof, time.Now().UTC())
+	require.NoError(t, err)
+	require.True(t, changed)
+	session, err := repo.GetTaskSession(ctx, fixture.session.ID)
+	require.NoError(t, err)
+	recovery, exists := models.LoadAgentDeliveryRecovery(session.Metadata)
+	require.True(t, exists)
+	require.Equal(t, fixture.block.ID, recovery.SubmissionID)
+	require.Equal(t, models.AgentDeliveryRecoveryRestored, recovery.Phase)
+}

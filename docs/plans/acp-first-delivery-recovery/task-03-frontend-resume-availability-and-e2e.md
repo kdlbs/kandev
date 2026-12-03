@@ -114,8 +114,9 @@ Phone (390px):
 ## Verification
 
 ```bash
-pnpm -C apps test -- apps/web/hooks/domains/session/session-delivery-recovery-view.test.ts apps/web/components/task/chat/session-stopped-banner-legacy.test.tsx apps/web/components/task/chat/session-stopped-banner-continuation.test.tsx
-pnpm -C apps test:e2e -- apps/web/e2e/tests/session/durable-record-recovery.spec.ts apps/web/e2e/tests/session/mobile-durable-record-recovery.spec.ts
+(cd apps/web && pnpm test -- hooks/domains/session/session-delivery-recovery-view.test.ts components/task/chat/session-stopped-banner-legacy.test.tsx components/task/chat/session-stopped-banner-continuation.test.tsx)
+(cd apps/web && pnpm e2e:run --project chromium tests/session/durable-record-recovery.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-durable-record-recovery.spec.ts)
 ```
 
 ## Results

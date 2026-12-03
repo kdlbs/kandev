@@ -273,7 +273,12 @@ func (r *Repository) acpFirstRecoverySubmissionTx(
 		ORDER BY created_at DESC LIMIT 1`), proof.SessionID, proof.IncarnationID, proof.HarnessGeneration).
 		Scan(&submissionID, &streamID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && submissionID == "") {
-		return "", "", errors.New("ACP-first settlement has no recoverable delivery identity")
+		// No canonical prompt remains. Use the recovery fence's stable identity
+		// so the restored snapshot and notice can still settle this incident.
+		if block.ID == "" {
+			return "", "", errors.New("ACP-first settlement has no recoverable delivery identity")
+		}
+		return block.ID, proof.StreamID, nil
 	}
 	if err != nil {
 		return "", "", err

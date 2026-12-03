@@ -1,7 +1,7 @@
 ---
 id: "01-owner-liveness-and-auto-acp-recovery"
 title: "Owner liveness boundary and automatic ACP-first recovery"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
