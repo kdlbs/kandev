@@ -1,3 +1,4 @@
+import { ExecutorAvailabilityProvider } from "@/hooks/domains/system/use-executor-policy";
 import { ShortcutTargetProvider } from "@/lib/keyboard/shortcut-targets";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -59,7 +60,7 @@ function AppBody({ payload }: { payload: BootPayload }) {
   }
   return (
     <SystemInfoQueryProvider bootId={payload.runtime?.bootId}>
-      <>
+      <ExecutorAvailabilityProvider>
         <PluginBootBridge plugins={payload.plugins} sidebarGroupings={payload.sidebarGroupings} />
         <ShortcutTargetProvider>
           <AppShell>
@@ -68,7 +69,7 @@ function AppBody({ payload }: { payload: BootPayload }) {
             </RouteErrorBoundary>
           </AppShell>
         </ShortcutTargetProvider>
-      </>
+      </ExecutorAvailabilityProvider>
     </SystemInfoQueryProvider>
   );
 }

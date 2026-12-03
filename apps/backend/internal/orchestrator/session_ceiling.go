@@ -132,6 +132,10 @@ type SessionCeilingObservation struct {
 // the reservation set happens under its one mutex, together with the population
 // read it is compared against.
 type sessionCeilingController struct {
+	// external adds live executions that have no task session row, such as
+	// taskless Office run sessions.
+	external AdmittedExecutionSource
+
 	policy       string
 	gradeLimits  map[string]int
 	resolveGrade func(context.Context, admissionRequest) (string, error)
@@ -144,12 +148,9 @@ type sessionCeilingController struct {
 	// a delayed callback cannot release the wrong ticket.
 	turnReservations map[string]*messageTurnReservation
 	lister           admittedSessionLister
-	// external adds live executions that have no task session row, such as
-	// taskless Office run sessions.
-	external AdmittedExecutionSource
-	logger   *zap.Logger
-	now      func() time.Time
-	newKey   func() string
+	logger           *zap.Logger
+	now              func() time.Time
+	newKey           func() string
 }
 
 func newSessionCeilingController(ceiling int, lister admittedSessionLister, logger *zap.Logger) *sessionCeilingController {

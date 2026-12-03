@@ -919,3 +919,12 @@ Before deleting any environment, push or otherwise preserve uncommitted work. Pr
 - **Disk usage grows:** inspect **Settings > System > Disk usage**, Docker containers, provider sandboxes, host worktrees, and SSH task directories that remain after cleanup.
 
 Related guides: [Docker](docker.md), [Git Operations](git-operations.md), [Operations](operations.md), and [Windows Support](windows-support.md).
+
+## Restrict executor availability
+
+Instance administrators can disable executor types under **Settings > Executors >
+Executor policy**. Plugin providers appear by name and can be restricted independently. **Remote Executor Providers** controls all present and future plugin providers. Disabling Worktree applies to Worktree tasks. Disabling
+Local also disables Worktree, host terminals, agent login terminals, and
+utilities that invoke agent CLIs on the backend host. Set up worker credentials
+in the selected SSH, Remote Docker, Kubernetes, Sprites.dev or plugin executor profile before launching there. See
+[Disable executor types](configuration.md#disable-executor-types).
