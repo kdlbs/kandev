@@ -228,7 +228,8 @@ func (h *ExecutorProfileHandlers) httpCreateProfile(c *gin.Context) {
 		if writeExecutorOwnershipError(c, err) {
 			return
 		}
-		if errors.Is(err, service.ErrKubernetesAdminRequired) {
+		if errors.Is(err, service.ErrKubernetesAdminRequired) ||
+			errors.Is(err, service.ErrExecutorProfileProxyUpstreamForbidden) {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
 		}
@@ -237,10 +238,6 @@ func (h *ExecutorProfileHandlers) httpCreateProfile(c *gin.Context) {
 			return
 		}
 		if errors.Is(err, service.ErrExecutorProviderUnavailable) {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-			return
-		}
-		if errors.Is(err, service.ErrExecutorProfileInUse) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
@@ -293,7 +290,8 @@ func (h *ExecutorProfileHandlers) httpUpdateProfile(c *gin.Context) {
 		if writeExecutorOwnershipError(c, err) {
 			return
 		}
-		if errors.Is(err, service.ErrKubernetesAdminRequired) {
+		if errors.Is(err, service.ErrKubernetesAdminRequired) ||
+			errors.Is(err, service.ErrExecutorProfileProxyUpstreamForbidden) {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
 		}
@@ -420,8 +418,9 @@ func (h *ExecutorProfileHandlers) wsCreateProfile(ctx context.Context, msg *ws.M
 		if status, code, message := executorOwnershipError(err); status != 0 {
 			return ws.NewError(msg.ID, msg.Action, code, message, nil)
 		}
-		if errors.Is(err, service.ErrKubernetesAdminRequired) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, service.ErrKubernetesAdminRequired.Error(), nil)
+		if errors.Is(err, service.ErrKubernetesAdminRequired) ||
+			errors.Is(err, service.ErrExecutorProfileProxyUpstreamForbidden) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		}
 		if errors.Is(err, service.ErrInvalidExecutorConfig) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, service.ErrInvalidExecutorConfig.Error(), nil)
@@ -492,8 +491,9 @@ func (h *ExecutorProfileHandlers) wsUpdateProfile(ctx context.Context, msg *ws.M
 		if status, code, message := executorOwnershipError(err); status != 0 {
 			return ws.NewError(msg.ID, msg.Action, code, message, nil)
 		}
-		if errors.Is(err, service.ErrKubernetesAdminRequired) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, service.ErrKubernetesAdminRequired.Error(), nil)
+		if errors.Is(err, service.ErrKubernetesAdminRequired) ||
+			errors.Is(err, service.ErrExecutorProfileProxyUpstreamForbidden) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		}
 		if errors.Is(err, service.ErrInvalidExecutorConfig) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, service.ErrInvalidExecutorConfig.Error(), nil)
@@ -516,8 +516,9 @@ func (h *ExecutorProfileHandlers) wsDeleteProfile(ctx context.Context, msg *ws.M
 		if status, code, message := executorOwnershipError(err); status != 0 {
 			return ws.NewError(msg.ID, msg.Action, code, message, nil)
 		}
-		if errors.Is(err, service.ErrKubernetesAdminRequired) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, service.ErrKubernetesAdminRequired.Error(), nil)
+		if errors.Is(err, service.ErrKubernetesAdminRequired) ||
+			errors.Is(err, service.ErrExecutorProfileProxyUpstreamForbidden) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		}
 		if errors.Is(err, service.ErrExecutorProfileInUse) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), nil)

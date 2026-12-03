@@ -303,5 +303,6 @@
   "cloneSourceMissing": "The source workspace is no longer available.",
   "cloneConfigurationUnsupported": "This workspace has managed settings, unavailable defaults, or workflow references that cannot be cloned.",
   "cloneFailed": "Could not clone the workspace. Please try again.",
-  "workspaceActionsNamed": "Actions for {{name}}"
+  "workspaceActionsNamed": "Actions for {{name}}",
+  "sharedSecretScope": "Shared"
 }

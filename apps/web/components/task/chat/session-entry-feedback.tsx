@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
@@ -18,10 +19,12 @@ export function SessionHistoryFeedback({
   status,
   error,
   onRetry,
+  className,
 }: {
   status: MessageHistoryStatus;
   error: unknown;
   onRetry: () => void;
+  className?: string;
 }) {
   const { t } = useTranslation();
   const { isFinePointer } = useResponsiveBreakpoint();
@@ -48,7 +51,10 @@ export function SessionHistoryFeedback({
 
   return (
     <div
-      className="mb-3 min-w-0 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm"
+      className={cn(
+        "mb-3 min-w-0 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm",
+        className,
+      )}
       data-testid="session-history-unavailable"
       role="status"
       aria-live="polite"
@@ -94,6 +100,57 @@ export function SessionHistoryFeedback({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+const CACHED_REFRESH_NOTICE_DELAY_MS = 250;
+
+export function CachedHistoryFeedback({
+  unavailable,
+  error,
+  onRetry,
+}: {
+  unavailable: boolean;
+  error: unknown;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [showRefresh, setShowRefresh] = useState(false);
+
+  useEffect(() => {
+    if (unavailable) return;
+    const timer = window.setTimeout(() => setShowRefresh(true), CACHED_REFRESH_NOTICE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [unavailable]);
+
+  if (unavailable && onRetry) {
+    return (
+      <SessionHistoryFeedback
+        status="unavailable"
+        error={error}
+        onRetry={onRetry}
+        className="absolute inset-x-2 top-2 z-20 mb-0 ml-auto max-h-[calc(100%-1rem)] max-w-sm overflow-auto bg-card shadow-md"
+      />
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute inset-x-2 top-2 z-20 flex justify-end"
+    >
+      {!unavailable && showRefresh && (
+        <span
+          data-testid="conversation-refresh-status"
+          className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm"
+        >
+          <span className="flex" aria-hidden="true">
+            <GridSpinner className="text-primary" />
+          </span>
+          <span>{t("task:updatingConversation")}</span>
+        </span>
+      )}
     </div>
   );
 }

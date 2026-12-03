@@ -9,6 +9,7 @@ import { useRouter } from "@/lib/routing/client-router";
 import { canvasHref, type Canvas } from "@/lib/api/domains/canvas-api";
 import { TaskSheetSelectionProvider } from "./mobile/task-sheet-selection-context";
 import { ResponsiveTaskPicker } from "./mobile/responsive-task-picker";
+import { TaskPanelLayoutProvider } from "./task-panel-context";
 import { SessionMobileLayout, SessionTabletLayout } from "./mobile";
 import type { Repository, RepositoryScript } from "@/lib/types/http";
 import type { Terminal } from "@/hooks/domains/session/use-terminals";
@@ -74,21 +75,23 @@ export const TaskLayout = memo(function TaskLayout(props: TaskLayoutProps) {
     [props.taskId, props.sessionlessChatContent],
   );
   return (
-    <TaskSheetSelectionProvider workspaceId={props.workspaceId}>
-      <ClarificationDraftProvider taskId={props.taskId ?? null}>
-        <SessionlessChatContentContext.Provider value={chatContent}>
-          <ResponsiveTaskLayout {...props} />
-        </SessionlessChatContentContext.Provider>
-      </ClarificationDraftProvider>
-      {props.taskId && (
-        <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
-      )}
-      <ResponsiveTaskPicker
-        key={pickerWorkspaceId}
-        workspaceId={props.workspaceId}
-        workflowId={props.workflowId}
-      />
-    </TaskSheetSelectionProvider>
+    <TaskPanelLayoutProvider taskId={props.taskId ?? null} workspaceId={props.workspaceId}>
+      <TaskSheetSelectionProvider workspaceId={props.workspaceId}>
+        <ClarificationDraftProvider taskId={props.taskId ?? null}>
+          <SessionlessChatContentContext.Provider value={chatContent}>
+            <ResponsiveTaskLayout {...props} />
+          </SessionlessChatContentContext.Provider>
+        </ClarificationDraftProvider>
+        {props.taskId && (
+          <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
+        )}
+        <ResponsiveTaskPicker
+          key={pickerWorkspaceId}
+          workspaceId={props.workspaceId}
+          workflowId={props.workflowId}
+        />
+      </TaskSheetSelectionProvider>
+    </TaskPanelLayoutProvider>
   );
 });
 

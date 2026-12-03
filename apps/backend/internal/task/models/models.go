@@ -2676,6 +2676,11 @@ type TaskSession struct {
 	// the divider before overwriting it.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
 
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning for this session. Nil means the
+	// warning has not been observed. See REQ-AGENTS-ACP-SESSION-EVENTS-008.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+
 	// Usage/cost rollup columns (docs/specs/task-cost-ledger/spec.md AC-28,
 	// AC-29). task_usage_events is the source of truth; these are the
 	// running totals internal/task/usage's writer maintains transactionally
@@ -2848,6 +2853,9 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	}
 	if s.LastReadMessageID != "" {
 		result["last_read_message_id"] = s.LastReadMessageID
+	}
+	if s.CopilotManagedPluginsWarningAt != nil {
+		result["copilot_managed_plugins_warning_at"] = s.CopilotManagedPluginsWarningAt
 	}
 	return result
 }
@@ -3066,6 +3074,7 @@ type ExecutorType string
 
 const (
 	ExecutorTypeLocal        ExecutorType = "local"
+	ExecutorTypeLocalPC      ExecutorType = "local_pc"
 	ExecutorTypeWorktree     ExecutorType = "worktree"
 	ExecutorTypeLocalDocker  ExecutorType = "local_docker"
 	ExecutorTypeRemoteDocker ExecutorType = "remote_docker"
@@ -3095,7 +3104,7 @@ func IsRemoteExecutorType(t ExecutorType) bool {
 // when adding a new ExecutorType.
 func (t ExecutorType) Runtime() agentruntime.Runtime {
 	switch t {
-	case ExecutorTypeLocal, ExecutorType("local_pc"), ExecutorTypeWorktree, ExecutorTypeMockRemote:
+	case ExecutorTypeLocal, ExecutorTypeLocalPC, ExecutorTypeWorktree, ExecutorTypeMockRemote:
 		return agentruntime.RuntimeStandalone
 	case ExecutorTypeLocalDocker:
 		return agentruntime.RuntimeDocker
@@ -3226,11 +3235,14 @@ type ExecutorProfile struct {
 	Name            string                   `json:"name"`
 	McpPolicy       string                   `json:"mcp_policy,omitempty"`
 	Config          map[string]string        `json:"config,omitempty"`
-	PrepareScript   string                   `json:"prepare_script,omitempty"`
-	CleanupScript   string                   `json:"cleanup_script,omitempty"`
-	EnvVars         []ProfileEnvVar          `json:"env_vars,omitempty"`
-	CreatedAt       time.Time                `json:"created_at"`
-	UpdatedAt       time.Time                `json:"updated_at"`
+	// ConfigOmitted reports that the caller did not replace the config. The
+	// repository uses it to preserve a concurrently saved agent auth mode.
+	ConfigOmitted bool            `json:"-"`
+	PrepareScript string          `json:"prepare_script,omitempty"`
+	CleanupScript string          `json:"cleanup_script,omitempty"`
+	EnvVars       []ProfileEnvVar `json:"env_vars,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // EnvironmentKind represents the runtime type for environments.

@@ -324,6 +324,9 @@ the workspace list before trying again because the copy may already exist.
 
 Use **New Task** in the sidebar. In an open task, the **Task** split button also opens task creation.
 
+From a task in a regular workspace, press `Cmd/Ctrl+K` and select **Create New Task**.
+On a phone, open the navigation menu, tap **Search tasks**, then select **Commands** and **Create New Task**.
+
 IME composition confirmation keeps your text in the creation dialog. When ready,
 use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
@@ -809,12 +812,12 @@ When Kandev verifies that the owning agent process has ended, its jobs stop
 contributing to the active count. Their history stays reachable when you
 restart the session.
 
-For OpenCode v2 2.2.0, the optional **OpenCode integration plugin** can settle a
-detached shell job from the native exit event. A job can therefore move from
-unknown to completed, failed, or interrupted after the foreground prompt ends.
-The plugin is off by default; see
+For a stable OpenCode v2 release at or above 2.2.0, the optional **OpenCode
+integration plugin** can settle a detached shell job from the native exit event.
+A job can therefore move from unknown to completed, failed, or interrupted
+after the foreground prompt ends. The plugin is off by default; see
 [Agents and profiles](agents-and-profiles.md#opencode-terminal-outcomes) for
-activation and compatibility. Without the plugin, or on an unsupported runtime,
+activation and compatibility. Without the plugin, or on an ineligible runtime,
 the job keeps the unknown fallback.
 
 Controls appear only when the runtime advertises them and the job is currently
@@ -1477,7 +1480,7 @@ to review an action and return to your list.
 **Archive**
 
 - Kandev removes archived tasks from active views. Saved views that include archived tasks still show them.
-- While the request is pending, the task stays visible with a spinner and an **Archiving in progress** toast. On failure, it returns to its normal state.
+- While the request is pending, the task shows a spinner and **Archiving in progress** appears in the page corner. A dialog can cover that corner while the archive continues. If the archive fails, the task returns to its normal state.
 - Several archives can be pending at once. Each row keeps its own spinner and ignores repeated archive requests until its own request settles, and Kandev does not switch you to a task that is also being archived.
 - Runtime stop and cleanup run in the background with a 60-second timeout. Cleanup failure does not undo the archive. Kandev preserves a runtime or environment when it cannot stop a nonterminal session, or while another active task uses a shared environment or worktree.
 

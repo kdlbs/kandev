@@ -35,6 +35,11 @@ Use OpenCode v2's `Plugin.define({ id, setup })` server API. Require actual
 runtime compatibility evidence and a successful readiness handshake. Do not
 inject a v1 hook export or select a runtime from the agent display name.
 
+For new OpenCode v2 launches, use a minimum stable version of 2.2.0. Keep the
+handshake tied to the selected binary and the behavior contract. The packaged
+tests exercise the minimum and the current managed default. This lets users
+install routine OpenCode updates without waiting for a Kandev allowlist update.
+
 Keep a small static registry of behavior modules. Share configuration,
 authentication, limits, delivery, and cleanup. Each module owns its typed payload
 decoder and version. Future modules require code, requirements, and tests. The
@@ -72,6 +77,8 @@ remain active. Keep the release toggle until later promotion and retirement.
 
 ## Alternatives considered
 
+- Pin one OpenCode release: makes the tested version easy to identify but
+  disables the integration on later releases that satisfy the same contract.
 - Wait for upstream: preserves one channel but leaves completed jobs unknown.
 - Patch or fork OpenCode: couples Kandev releases to a separate CLI build and
   runtime-selection policy.

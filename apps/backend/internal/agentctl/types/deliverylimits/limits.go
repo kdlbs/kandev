@@ -48,6 +48,13 @@ const (
 
 	// ShellTailBytes retains the existing per-stream shell output tails.
 	ShellTailBytes = 256 * KiB
+
+	// ACPNotificationQueueBytes bounds encoded provider notification bytes held
+	// per ACP connection before tool-report preparation. Each pre-preparation
+	// queue applies it independently: the SDK receive queue and, where the
+	// transport has one, its adapter hand-off queue. One oversized notification
+	// is admitted alone when nothing else is charged.
+	ACPNotificationQueueBytes = 32 * MiB
 )
 
 // SubmissionLimitFor returns the default internal submission limit for an

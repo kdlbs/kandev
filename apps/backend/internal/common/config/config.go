@@ -93,6 +93,7 @@ type CredentialsConfig struct {
 
 // ExecutorsConfig contains executor-related startup settings.
 type ExecutorsConfig struct {
+	DisabledTypes string `mapstructure:"disabledTypes"`
 	// SSHReachabilityIntervalSeconds is the raw configured value, not yet
 	// clamped into the reachability package's own 15-3600 bound: 0 disables
 	// the poller, and reachability.ClampInterval owns the rest of the
@@ -571,6 +572,7 @@ type FeaturesConfig struct {
 	// routing, and the shared route health service. It is disabled in every
 	// embedded profile until the complete feature is ready.
 	DynamicAgentRouting bool `mapstructure:"dynamic_agent_routing" json:"dynamicAgentRouting"`
+	DynamicProfileTiers bool `mapstructure:"dynamic_profile_tiers" json:"dynamicProfileTiers"`
 
 	// ClaudeBackgroundPromptHandoff gates the high-risk experiment that lets a
 	// claude-acp session accept a successor prompt after an adapter-attested
@@ -587,10 +589,7 @@ type FeaturesConfig struct {
 	// can regress without notice.
 	ClaudeMidTurnSteering bool `mapstructure:"claude_mid_turn_steering" json:"claudeMidTurnSteering"`
 
-	// NeedsYouInbox gates the Needs-you Inbox: a workspace-scoped sidebar
-	// destination, independent of Office, listing exactly the answerable
-	// clarification bundles for the active workspace. Off in prod until the
-	// feature is user-ready.
+	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
 
 	// AgentSurvival lets a worktree or local-executor agent session survive a
@@ -637,6 +636,12 @@ type FeaturesConfig struct {
 	// OpenCodePlugin supplies the Kandev integration plugin to supported
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
+
+	// OfficeAgentErrorSessionVerdict defers an Office task run's terminal
+	// failure, and its on_agent_error replacement run, until the failed
+	// session records its verdict. A successor launched in the same session
+	// keeps the run instead. Off in every embedded profile.
+	OfficeAgentErrorSessionVerdict bool `mapstructure:"office_agent_error_session_verdict" json:"officeAgentErrorSessionVerdict"`
 }
 
 // LoggingConfig holds logging configuration.

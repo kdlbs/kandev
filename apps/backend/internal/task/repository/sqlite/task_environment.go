@@ -743,12 +743,27 @@ func (r *Repository) reconcileTaskEnvironmentReposTx(
 		return err
 	}
 
-	byKey, legacyFlatByRepo, soleByRepo := indexTaskEnvironmentReposTx(existing)
+	byKey, legacyFlatByRepo, soleByPlacement := indexTaskEnvironmentReposTx(existing)
 	matched := make(map[string]struct{}, len(repos))
 	for position, incoming := range repos {
-		row := findTaskEnvironmentRepoTransition(byKey, legacyFlatByRepo, incoming)
-		if row == nil && !replacePhysical {
-			row = takeSoleUntrackedTaskEnvironmentRepo(byKey, soleByRepo, incoming)
+		// An untracked incoming slot selects its eligible repository and
+		// placement before branch-key matching, so a prior untracked slot in
+		// this transition cannot claim it through the shared empty-branch key.
+		var row *models.TaskEnvironmentRepo
+		if !replacePhysical {
+			row = takeSoleUntrackedTaskEnvironmentRepo(byKey, soleByPlacement, incoming)
+		}
+		if row == nil {
+			row = findTaskEnvironmentRepoTransition(byKey, legacyFlatByRepo, incoming)
+			// A row already claimed by an earlier incoming slot in this
+			// transition cannot satisfy another slot. In particular, the
+			// empty-branch key that takeSoleUntrackedTaskEnvironmentRepo adds
+			// must not make a consumed row reachable again.
+			if row != nil {
+				if _, consumed := matched[row.ID]; consumed {
+					row = nil
+				}
+			}
 		}
 		if row == nil {
 			if incoming == nil || incoming.RepositoryID == "" {
@@ -772,15 +787,20 @@ func (r *Repository) reconcileTaskEnvironmentReposTx(
 	return r.tombstoneOmittedTaskEnvironmentReposTx(ctx, tx, existing, matched)
 }
 
+type taskEnvironmentRepoPlacementKey struct {
+	repositoryID          string
+	workspaceRelativePath string
+}
+
 func indexTaskEnvironmentReposTx(rows []*models.TaskEnvironmentRepo) (
 	map[string]*models.TaskEnvironmentRepo,
 	map[string]*models.TaskEnvironmentRepo,
-	map[string]*models.TaskEnvironmentRepo,
+	map[taskEnvironmentRepoPlacementKey]*models.TaskEnvironmentRepo,
 ) {
 	byKey := make(map[string]*models.TaskEnvironmentRepo, len(rows))
 	legacyFlatByRepo := make(map[string]*models.TaskEnvironmentRepo)
-	soleByRepo := make(map[string]*models.TaskEnvironmentRepo)
-	ambiguousRepo := make(map[string]struct{})
+	soleByPlacement := make(map[taskEnvironmentRepoPlacementKey]*models.TaskEnvironmentRepo)
+	ambiguousPlacement := make(map[taskEnvironmentRepoPlacementKey]struct{})
 	for _, row := range rows {
 		if row == nil {
 			continue
@@ -792,20 +812,26 @@ func indexTaskEnvironmentReposTx(rows []*models.TaskEnvironmentRepo) (
 		if row.BranchSlug == "" {
 			legacyFlatByRepo[row.RepositoryID] = row
 		}
-		if row.DeletedAt != nil || row.Status == "failed" || row.Status == worktreeRepoStatusDeleted {
+		if row.DeletedAt != nil || row.Status == "failed" ||
+			row.Status == models.TaskEnvironmentRepoStatusDetached ||
+			row.Status == worktreeRepoStatusDeleted {
 			continue
 		}
-		if _, ambiguous := ambiguousRepo[row.RepositoryID]; ambiguous {
+		key := taskEnvironmentRepoPlacementKey{
+			repositoryID:          row.RepositoryID,
+			workspaceRelativePath: row.WorkspaceRelativePath,
+		}
+		if _, ambiguous := ambiguousPlacement[key]; ambiguous {
 			continue
 		}
-		if _, seen := soleByRepo[row.RepositoryID]; seen {
-			delete(soleByRepo, row.RepositoryID)
-			ambiguousRepo[row.RepositoryID] = struct{}{}
+		if _, seen := soleByPlacement[key]; seen {
+			delete(soleByPlacement, key)
+			ambiguousPlacement[key] = struct{}{}
 			continue
 		}
-		soleByRepo[row.RepositoryID] = row
+		soleByPlacement[key] = row
 	}
-	return byKey, legacyFlatByRepo, soleByRepo
+	return byKey, legacyFlatByRepo, soleByPlacement
 }
 
 func findTaskEnvironmentRepoTransition(
@@ -828,20 +854,27 @@ func findTaskEnvironmentRepoTransition(
 	return row
 }
 
-// takeSoleUntrackedTaskEnvironmentRepo reuses the only active inventory row
-// for a repository when a non-replacement transition has no branch identity.
-// Local resumes intentionally do not select or switch branches, so the
-// existing canonical row is the only safe branch identity to retain.
+// takeSoleUntrackedTaskEnvironmentRepo reuses the only eligible inventory row
+// for a repository and placement when a non-replacement transition has no
+// branch identity. Local resumes intentionally do not select or switch
+// branches, so the existing canonical row is the only safe branch identity to
+// retain. Detached siblings are historical like failed and deleted rows and
+// must not make the eligible slot ambiguous.
 func takeSoleUntrackedTaskEnvironmentRepo(
-	byKey, soleByRepo map[string]*models.TaskEnvironmentRepo,
+	byKey map[string]*models.TaskEnvironmentRepo,
+	soleByPlacement map[taskEnvironmentRepoPlacementKey]*models.TaskEnvironmentRepo,
 	incoming *models.TaskEnvironmentRepo,
 ) *models.TaskEnvironmentRepo {
 	if incoming == nil || incoming.RepositoryID == "" || incoming.BranchSlug != "" {
 		return nil
 	}
-	row := soleByRepo[incoming.RepositoryID]
+	key := taskEnvironmentRepoPlacementKey{
+		repositoryID:          incoming.RepositoryID,
+		workspaceRelativePath: incoming.WorkspaceRelativePath,
+	}
+	row := soleByPlacement[key]
 	if row != nil {
-		delete(soleByRepo, incoming.RepositoryID)
+		delete(soleByPlacement, key)
 		delete(byKey, row.RepositoryID+"\x00"+row.BranchSlug)
 		byKey[incoming.RepositoryID+"\x00"] = row
 	}

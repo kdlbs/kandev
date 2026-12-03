@@ -164,8 +164,28 @@ or whether a tool may have changed their workspace.
   `Info: Plugins required by your organization admin are ready.` or starts with
   `Info: Updating plugins required by your organization admin:`.
 - **AC-AGENTS-ACP-SESSION-EVENTS-007.2:** All other chunks shall keep their existing handling. This includes identical text with a message ID,
-  other agents' output, and plugin warnings and errors.
+  other agents' output, and plugin warnings and errors outside requirement 008.
 - **AC-AGENTS-ACP-SESSION-EVENTS-007.3:** A routine notice before a qualified interruption warning shall preserve the warning's classification.
+
+### REQ-AGENTS-ACP-SESSION-EVENTS-008: Copilot managed plugin refresh warnings
+
+**Intent:** Users can see that Copilot continues with its current plugin setup
+when a marketplace refresh fails.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.1:** The first recognized non-blocking
+  Copilot marketplace refresh warning in a live session shall appear as one
+  compact status row with muted text and at least 4.5:1 contrast.
+  The row shall wrap within the chat transcript on phone and desktop.
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.2:** The session shall show one occurrence
+  of that warning across retries, session reconnects, page reloads, and backend
+  restarts. The row shall retain the position of the first occurrence.
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.3:** The first warning and subsequent retries
+  shall bypass turn creation and completion, unread badges, the unread divider,
+  and user notifications. This applies while the session is idle or has an active turn.
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.4:** Ordinary assistant replies, requests for
+  input, blocking failures, and unrecognized warning text shall follow their usual paths.
 
 ## Out of scope
 
@@ -173,8 +193,8 @@ or whether a tool may have changed their workspace.
   over ACP. No pinned agent supports them in a usable way.
 - Compaction or notice presentation outside the chat timeline, such as toasts or task
   list badges.
-- Inferring compaction or notices from provider text outside the qualified
-  Copilot recovery sequence.
+- Provider text inference beyond qualified Copilot recovery and managed plugin warnings.
+- Reclassifying assistant messages and turns from earlier deliveries.
 - Starting a compaction from the Kandev UI.
 
 ## Provider-specific evidence

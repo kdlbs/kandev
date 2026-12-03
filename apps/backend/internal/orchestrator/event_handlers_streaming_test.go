@@ -1041,7 +1041,10 @@ func TestPersistNativeCodexTurnIDBindsProviderTurnToActiveKandevTurn(t *testing.
 	seedSession(t, repo, "t1", "s1", "step1")
 	session, err := repo.GetTaskSession(ctx, "s1")
 	require.NoError(t, err)
-	session.AgentProfileSnapshot = map[string]interface{}{"agent_id": "codex-app-server"}
+	session.AgentProfileSnapshot = map[string]interface{}{
+		"agent_id":   testCodexNativeAgentID,
+		"agent_name": "codex-app-server",
+	}
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.config.CodexAppServerEnabled = true
@@ -1603,7 +1606,7 @@ func TestCompleteStreamFromCompletedExecutionPublishesTerminalTurn(t *testing.T)
 
 	require.Len(t, eb.events, 1)
 	require.Equal(t, events.AgentTurnMessageSaved, eb.events[0].subject)
-	data, ok := eb.events[0].event.Data.(map[string]string)
+	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
 	require.Equal(t, firstTurn.ID, data["turn_id"],
 		"late terminal complete publish must identify the completed turn")

@@ -24,6 +24,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
@@ -50,6 +51,7 @@ const (
 
 // Manager manages agent instance lifecycles
 type Manager struct {
+	executionPolicy          *policy.Policy
 	openCodeCredentialSource openCodeCredentialSource
 	registry                 *registry.Registry
 	eventBus                 bus.EventBus
@@ -294,6 +296,9 @@ type Manager struct {
 	// secretStore encrypts/decrypts runtime auth tokens (e.g., agentctl handshake tokens).
 	// Used to persist tokens across backend restarts for remote executor recovery.
 	secretStore secrets.SecretStore
+	// secretRuntimeResolver resolves workspace secret values with role and use
+	// policy enforcement. Nil preserves the store-level reveal behavior.
+	secretRuntimeResolver secrets.RuntimeResolver
 
 	// runningWriter persists the executors_running row in lockstep with executionStore.
 	// See SetExecutorRunningWriter and persistence.go. The lifecycle manager is the
@@ -779,6 +784,13 @@ func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, se
 // It falls back to the read check when no exec checker is wired, so an
 // unwired build is no more permissive than before this scope existed.
 func (m *Manager) CheckSessionExecAccess(ctx context.Context, sessionID string) error {
+	if m.executionPolicy != nil {
+		if execution, ok := m.executionStore.GetBySessionID(sessionID); ok {
+			if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+				return err
+			}
+		}
+	}
 	if m.sessionExecCheck == nil {
 		return m.CheckSessionAccess(ctx, sessionID)
 	}
@@ -1033,6 +1045,12 @@ func (m *Manager) SetSecretStore(store secrets.SecretStore) {
 	m.wireKubernetesEnvironmentStore()
 }
 
+// SetSecretRuntimeResolver wires role-aware workspace secret resolution for
+// task environments. A nil resolver keeps the store-level reveal behavior.
+func (m *Manager) SetSecretRuntimeResolver(resolver secrets.RuntimeResolver) {
+	m.secretRuntimeResolver = resolver
+}
+
 // SetAgentProfileReader wires the reader the launch-prep SkillDeployer uses
 // to resolve full agent_profiles rows by id. Without it, the skill deploy
 // step is silently skipped.
@@ -1090,5 +1108,15 @@ func (m *Manager) SetExecutorAdmission(admit func(context.Context, string, strin
 	m.executorAdmission = admit
 	if m.sessionManager != nil {
 		m.sessionManager.executorAdmission = admit
+	}
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+	if m.executorRegistry != nil {
+		backend, _ := m.executorRegistry.GetBackend(executor.NameStandalone)
+		if standalone, ok := backend.(*StandaloneExecutor); ok {
+			standalone.executionPolicy = p
+		}
 	}
 }

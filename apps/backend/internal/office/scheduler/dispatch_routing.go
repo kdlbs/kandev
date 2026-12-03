@@ -541,7 +541,9 @@ func (ss *SchedulerService) handleLaunchSuccess(
 	agent *models.AgentInstance, candidate routing.Candidate, sessionID string,
 ) (bool, *routing.BlockReason, error) {
 	service.IncLoopLaunch(agent.WorkspaceID)
-	ss.persistLaunchedSession(ctx, run.ID, agent.WorkspaceID, sessionID)
+	if sessionID == "" || run.SessionID != sessionID {
+		ss.persistLaunchedSession(ctx, run.ID, agent.WorkspaceID, sessionID)
+	}
 	if err := ss.repo.SetRunResolvedRoute(ctx,
 		run.ID, candidate.ExecutionProfileID, string(candidate.ProviderID), candidate.Model); err != nil {
 		ss.logger.Warn("persist resolved route failed",
