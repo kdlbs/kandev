@@ -3278,14 +3278,14 @@ func (r *Repository) detachTaskTx(ctx context.Context, tx *sqlx.Tx, taskID strin
 	if rows != 1 {
 		return false, fmt.Errorf("detach task %s: hierarchy changed concurrently", taskID)
 	}
-	if groupID != "" {
-		if err := r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID); err != nil {
-			if !errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
-				return false, err
-			}
-		}
+	if groupID == "" {
+		return true, nil
 	}
-	return true, nil
+	err = r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID)
+	if errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
+		err = nil
+	}
+	return err == nil, err
 }
 
 func (r *Repository) loadDetachmentState(ctx context.Context, tx *sqlx.Tx, taskID string) (string, string, error) {

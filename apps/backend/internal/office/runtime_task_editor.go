@@ -40,16 +40,16 @@ func (e runtimeTaskEditor) EditOfficeTask(ctx context.Context, run rt.RunContext
 		req.Title = &title
 		fields = append(fields, "title")
 	}
-	if edit.Parent != nil {
-		if *edit.Parent != "" {
-			dest, err := e.project(ctx, run.WorkspaceID, *edit.Parent)
-			if err != nil {
-				return err
-			}
-			if dest != project {
-				return rt.ErrTaskOutOfScope
-			}
+	if edit.Parent != nil && *edit.Parent != "" {
+		dest, err := e.project(ctx, run.WorkspaceID, *edit.Parent)
+		if err != nil {
+			return err
 		}
+		if dest != project {
+			return rt.ErrTaskOutOfScope
+		}
+	}
+	if edit.Parent != nil {
 		fields = append(fields, "parent_id", "metadata")
 	}
 	_, err = e.writer.UpdateTask(ctx, id, &req)
