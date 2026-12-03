@@ -267,6 +267,7 @@
         "ask_user_question_kandev",
         "get_task_conversation_kandev",
         "get_task_message_operation_kandev",
+        "get_task_message_status_kandev",
         "get_task_document_kandev",
         "list_related_tasks_kandev",
         "list_pending_agent_permissions_kandev",
@@ -276,7 +277,9 @@
         "message_task_kandev",
         "post_message_kandev",
         "resolve_agent_permission_kandev",
+        "send_task_message_kandev",
         "spawn_session_kandev",
+        "stop_task_session_kandev",
         "write_task_document_kandev"
       ]
     },

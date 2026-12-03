@@ -361,6 +361,16 @@ func selectSendNowEntries(status *messagequeue.QueueStatus, scope, entryID strin
 }
 
 func (s *Service) claimAndDispatchSendNow(ctx context.Context, identity *messagequeue.QueueSessionIdentity, sessionID, scope string, entries []messagequeue.QueuedMessage) (bool, error) {
+	return s.claimAndDispatchSendNowWithCapacity(ctx, identity, sessionID, scope, entries, false)
+}
+
+func (s *Service) claimAndDispatchSendNowWithCapacity(
+	ctx context.Context,
+	identity *messagequeue.QueueSessionIdentity,
+	sessionID, scope string,
+	entries []messagequeue.QueuedMessage,
+	capacityBounded bool,
+) (bool, error) {
 	var claim *messagequeue.SendNowClaim
 	var err error
 	if identity != nil {
@@ -371,6 +381,10 @@ func (s *Service) claimAndDispatchSendNow(ctx context.Context, identity *message
 	if err != nil {
 		return false, mapSendNowClaimError(scope, err)
 	}
+	if claim == nil {
+		return false, ErrSendNowQueueChanged
+	}
+	claim.CapacityBounded = capacityBounded
 	s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
 	var reservation *queuedDispatchReservation
 	if claim.Identity.SessionIncarnationID != "" {
@@ -787,7 +801,7 @@ func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.Se
 
 	_, err = s.promptTask(ctx, claim.Dispatch.TaskID, sessionID, promptContent, claim.Dispatch.Model,
 		claim.Dispatch.PlanMode, attachments, false, launchOriginManual, promptTaskOptions{
-			capacityIntent:         turnCapacityOverride,
+			capacityIntent:         sendNowCapacityIntent(claim),
 			claimEntryID:           claim.Dispatch.ID,
 			afterClaim:             s.sendNowAfterClaim(ctx, claim, attachments, durablePlanComments),
 			afterDispatchAdmission: s.sendNowDeliveryBoundary(ctx, claim, durablePlanComments, &deliveryAttempted),

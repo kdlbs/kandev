@@ -30,6 +30,7 @@ type memoryRepository struct {
 	managedOccurrences map[managedInputOccurrenceKey]managedInputIDKey
 	statusGeneration   map[string]int64
 	authority          func(context.Context, string, string) (QueueSessionIdentity, error)
+	sessionState       func(context.Context, string, string) (string, error)
 }
 
 // NewMemoryRepository returns an in-memory Repository. Suitable for tests.
@@ -60,6 +61,18 @@ func NewMemoryRepositoryWithAuthority(
 ) Repository {
 	repo := NewMemoryRepository().(*memoryRepository)
 	repo.authority = authority
+	return repo
+}
+
+// NewMemoryRepositoryWithSessionStateAuthority adds the mutable session-state
+// reader used by state-gated identified admissions.
+func NewMemoryRepositoryWithSessionStateAuthority(
+	authority func(context.Context, string, string) (QueueSessionIdentity, error),
+	sessionState func(context.Context, string, string) (string, error),
+) Repository {
+	repo := NewMemoryRepository().(*memoryRepository)
+	repo.authority = authority
+	repo.sessionState = sessionState
 	return repo
 }
 

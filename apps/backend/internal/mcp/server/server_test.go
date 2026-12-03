@@ -1299,6 +1299,33 @@ func TestServerModeExternal_RegistersCorrectTools(t *testing.T) {
 	// agent-facing ask_user_question_kandev stays off this surface (spec S3).
 	assert.Contains(t, tools, "list_pending_questions_kandev")
 	assert.Contains(t, tools, "answer_question_kandev")
+
+	// External mode includes the user conversation controls. Peer messaging
+	// and task-wide stop remain session-bound tools.
+	assert.Contains(t, tools, "send_task_message_kandev")
+	assert.Contains(t, tools, "get_task_message_status_kandev")
+	assert.Contains(t, tools, "stop_task_session_kandev")
+	sendTool := s.mcpServer.ListTools()["send_task_message_kandev"]
+	require.NotNil(t, sendTool.Tool.Annotations.DestructiveHint)
+	assert.True(t, *sendTool.Tool.Annotations.DestructiveHint,
+		"send with interrupt can cancel active work and must advertise destruction")
+	assert.NotContains(t, tools, "message_task_kandev")
+	assert.NotContains(t, tools, "stop_task_kandev")
+}
+
+func TestGetTaskConversationActiveTurnIsExternalOnly(t *testing.T) {
+	log := newTestLogger(t)
+	externalBackend := NewChannelBackendClient(log)
+	defer externalBackend.Close()
+	external := New(externalBackend, "", "", 0, log, "", true, ModeExternal)
+	externalProps := toolInputProperties(t, external, "get_task_conversation_kandev")
+	assert.Contains(t, externalProps, "include_active_turn")
+
+	taskBackend := NewChannelBackendClient(log)
+	defer taskBackend.Close()
+	task := New(taskBackend, "session-1", "task-1", 0, log, "", false, ModeTask)
+	taskProps := toolInputProperties(t, task, "get_task_conversation_kandev")
+	assert.NotContains(t, taskProps, "include_active_turn")
 }
 
 func TestServerModeExternal_ToolCount(t *testing.T) {
@@ -1309,9 +1336,10 @@ func TestServerModeExternal_ToolCount(t *testing.T) {
 	s := New(backend, "", "", 0, log, "", true, ModeExternal)
 	tools := getRegisteredToolNames(s)
 	// Baseline 42 tools plus the five compact settings tools, the audited
-	// cross-workspace transfer tool, and generic task update.
+	// cross-workspace transfer tool, generic task update, and the three
+	// external user conversation controls.
 	// add_branch_to_task_kandev is task-mode only — external coding agents have no live session to attach a worktree to.
-	assert.Equal(t, 51, len(tools))
+	assert.Equal(t, 54, len(tools))
 	assert.NotContains(t, tools, "add_branch_to_task_kandev")
 }
 

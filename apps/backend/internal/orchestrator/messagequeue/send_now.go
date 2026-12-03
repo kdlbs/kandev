@@ -62,6 +62,9 @@ type SendNowClaim struct {
 	DeliveryProtocol     string `json:"delivery_protocol,omitempty"`
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
 	DeliveryPayloadHash  string `json:"delivery_payload_hash,omitempty"`
+	// CapacityBounded makes the replacement prompt obey ordinary bounded
+	// message-turn capacity instead of Send Now's explicit manual override.
+	CapacityBounded bool `json:"capacity_bounded,omitempty"`
 }
 
 func (c *SendNowClaim) DeliverySubmission() (protocol, submissionID, payloadHash string) {
