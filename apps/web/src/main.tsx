@@ -1,3 +1,4 @@
+import { ShortcutTargetProvider } from "@/lib/keyboard/shortcut-targets";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
@@ -60,11 +61,13 @@ function AppBody({ payload }: { payload: BootPayload }) {
     <SystemInfoQueryProvider bootId={payload.runtime?.bootId}>
       <>
         <PluginBootBridge plugins={payload.plugins} sidebarGroupings={payload.sidebarGroupings} />
-        <AppShell>
-          <RouteErrorBoundary>
-            <SpaRoutes routeData={payload.routeData} />
-          </RouteErrorBoundary>
-        </AppShell>
+        <ShortcutTargetProvider>
+          <AppShell>
+            <RouteErrorBoundary>
+              <SpaRoutes routeData={payload.routeData} />
+            </RouteErrorBoundary>
+          </AppShell>
+        </ShortcutTargetProvider>
       </>
     </SystemInfoQueryProvider>
   );
