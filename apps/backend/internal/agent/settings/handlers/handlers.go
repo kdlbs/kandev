@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -189,6 +190,10 @@ func (h *Handlers) registerHTTP(router *gin.Engine) {
 func (h *Handlers) httpDiscoverAgents(c *gin.Context) {
 	h.controller.InvalidateDiscoveryCache()
 	resp, err := h.controller.ListDiscovery(c.Request.Context())
+	if errors.Is(err, policy.ErrHostDisabled) {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil {
 		h.logger.Error("failed to discover agents", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to discover agents"})
@@ -831,6 +836,10 @@ func (h *Handlers) httpGetAgentModels(c *gin.Context) {
 	refresh := c.Query("refresh") == "true"
 
 	resp, err := h.controller.FetchDynamicModels(c.Request.Context(), agentName, refresh)
+	if code := policy.ErrorCode(err); code != "" {
+		c.JSON(http.StatusForbidden, policy.DescribeDenial(err))
+		return
+	}
 	if err != nil {
 		if errors.Is(err, controller.ErrAgentNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "agent not found"})

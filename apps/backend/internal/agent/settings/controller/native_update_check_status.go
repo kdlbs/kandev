@@ -461,6 +461,11 @@ func (c *Controller) freshRuntimeUpdateStatusEntry(key string, now time.Time) (r
 }
 
 func (c *Controller) executeNativeUpdateCheck(ctx context.Context, lifetime *nativeCheckLifetime, lookup nativeUpdateCheckLookup, now time.Time) runtimeUpdateStatusCacheEntry {
+	release, err := c.executionPolicy.Admit("local")
+	if err != nil {
+		return nativeCancelledEntry()
+	}
+	defer release()
 	if !lifetime.admit() {
 		return nativeCancelledEntry()
 	}

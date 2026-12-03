@@ -733,6 +733,9 @@ func (c *Controller) enqueueAgentUpdate(
 	targetVersion string,
 	useDefault bool,
 ) (*dto.AgentUpdateJobDTO, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	if c.updateJobStore == nil || c.runtimeUpdater == nil {
 		return nil, ErrRuntimeUpdaterUnavailable
 	}

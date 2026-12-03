@@ -1,3 +1,4 @@
+import type { ExecutorAvailability } from "@/lib/api/domains/executor-policy-api";
 import type { ExecutorProfile, ExecutorProvider } from "@/lib/types/http";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -29,6 +30,16 @@ export function localizedExecutorProviderMessage(
   const messageKey = provider?.localized_messages?.[reference];
   if (!provider || !messageKey) return fallback;
   return t(`plugin-${provider.plugin_id}:${messageKey}`, { defaultValue: fallback });
+}
+
+export function executorProfilePolicyReason(
+  profile: Pick<ExecutorProfile, "executor_type" | "executor_id">,
+  effective?: ExecutorAvailability["effective"],
+) {
+  const type = profile.executor_type === "local_pc" ? "local" : profile.executor_type;
+  const group = type && effective?.[type];
+  const provider = type === "plugin_remote" ? effective?.[profile.executor_id] : undefined;
+  return provider === "deployment" ? provider : (group ?? provider);
 }
 
 export function executorProfileUnavailableReason(

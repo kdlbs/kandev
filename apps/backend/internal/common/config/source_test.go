@@ -679,3 +679,14 @@ func TestSQLiteReaderConnsPostgresIgnoresInvalidValues(t *testing.T) {
 		t.Fatalf("PostgreSQL ignored value = %d, want default 4", cfg.Database.SQLiteReaderConns)
 	}
 }
+
+func TestDisabledExecutorTypesEnvironmentSetting(t *testing.T) {
+	t.Setenv("KANDEV_DISABLED_EXECUTOR_TYPES", "local, ssh")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Executors.DisabledTypes != "local, ssh" {
+		t.Fatalf("disabled executor types = %q", cfg.Executors.DisabledTypes)
+	}
+}

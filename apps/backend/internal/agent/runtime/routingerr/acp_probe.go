@@ -44,6 +44,7 @@ type CommandResolver func(ctx context.Context, providerID string) (argv []string
 //
 // The probe is concurrency-safe — each call spawns its own subprocess.
 type ACPProbe struct {
+	Admit    func() (func(), error)
 	resolver CommandResolver
 	logger   *logger.Logger
 	timeout  time.Duration
@@ -70,6 +71,13 @@ func NewACPProbe(resolver CommandResolver, log *logger.Logger) *ACPProbe {
 
 // Probe implements ProviderProber. See ACPProbe doc for behaviour.
 func (p *ACPProbe) Probe(ctx context.Context, in ProbeInput) *Error {
+	if p.Admit != nil {
+		release, err := p.Admit()
+		if err != nil {
+			return Classify(Input{Phase: PhaseAuthCheck, ProviderID: in.ProviderID, Stderr: err.Error()})
+		}
+		defer release()
+	}
 	if p.resolver == nil {
 		return Classify(Input{
 			Phase:      PhaseAuthCheck,

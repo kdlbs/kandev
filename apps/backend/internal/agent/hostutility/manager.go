@@ -31,6 +31,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
 	"github.com/kandev/kandev/pkg/agent"
@@ -48,6 +49,7 @@ import (
 //   - RefreshAgent: re-runs the probe against the existing instance.
 //   - Stop(ctx): deletes each instance from agentctl and removes the tmp parent.
 type Manager struct {
+	executionPolicy *policy.Policy
 	registry        *registry.Registry
 	controlHost     string
 	controlPort     int
@@ -280,6 +282,9 @@ func (m *Manager) Start(ctx context.Context) error {
 	m.mu.Unlock()
 	m.log.Info("host utility parent tmp dir created", zap.String("path", parent))
 
+	if m.executionPolicy.Check("local") != nil {
+		return nil
+	}
 	targets := m.eligibleAgents()
 	if len(targets) == 0 {
 		m.log.Info("no ACP-capable inference agents enabled; host utility idle")
@@ -559,6 +564,11 @@ func (m *Manager) eligibleAgents() []agents.InferenceAgent {
 // initial probe. Failures are recorded in the cache with the appropriate
 // status so the UI can surface them.
 func (m *Manager) bootstrapAgent(ctx context.Context, ia agents.InferenceAgent) {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return
+	}
+	defer release()
 	ag := ia.(agents.Agent)
 	agentType := ag.ID()
 	log := m.log.WithFields(zap.String("agent_type", agentType))
@@ -654,6 +664,11 @@ var safeAgentTypeName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // createInstance asks the control client to create a new workspace-only
 // agentctl instance in a tmp subdirectory dedicated to this agent type.
 func (m *Manager) createInstance(ctx context.Context, agentType string) (*instance, error) {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	m.mu.RLock()
 	parentTmpDir := m.parentTmpDir
 	m.mu.RUnlock()
@@ -817,6 +832,9 @@ var errManagerStopped = errors.New("host utility manager stopped")
 // getInstance returns the warm instance for the agent type, lazily recreating
 // it if missing (e.g. after a previous failure or crash).
 func (m *Manager) getInstance(ctx context.Context, agentType string) (*instance, agents.InferenceAgent, error) {
+	if err := m.executionPolicy.Check("local"); err != nil {
+		return nil, nil, err
+	}
 	if err := m.reconcileRuntimeEpoch(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -976,6 +994,11 @@ func (m *Manager) probeWithOverrides(
 	env map[string]string,
 	stripEnv []string,
 ) AgentCapabilities {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return probeFailureCapabilities(inst.agentType, StatusFailed, err.Error(), 0, time.Now())
+	}
+	defer release()
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	req := buildProbeRequest(inst, ia, refresh, command)

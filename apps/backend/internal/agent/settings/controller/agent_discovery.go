@@ -20,6 +20,9 @@ import (
 )
 
 func (c *Controller) ListDiscovery(ctx context.Context) (*dto.ListDiscoveryResponse, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	results, err := c.detectAgents(ctx)
 	if err != nil {
 		return nil, err
@@ -75,6 +78,9 @@ func (c *Controller) ListAvailableAgents(ctx context.Context) (*dto.ListAvailabl
 
 // HasAvailableAgents returns true if at least one agent is detected as installed.
 func (c *Controller) HasAvailableAgents(ctx context.Context) (bool, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return false, err
+	}
 	results, err := c.detectAgents(ctx)
 	if err != nil {
 		return false, err
@@ -367,6 +373,11 @@ func (c *Controller) buildModelConfigFromHostUtility(ctx context.Context, agentI
 }
 
 func (c *Controller) localRuntimeVariant(ctx context.Context, agentID string) string {
+	release, err := c.executionPolicy.Admit("local")
+	if err != nil {
+		return ""
+	}
+	defer release()
 	if c.agentRegistry == nil {
 		return ""
 	}
@@ -692,6 +703,11 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 // avoids the 15-second detectAll timeout under CPU contention and prevents
 // the "seedData fixture timeout: listAgents returned 0 agents" flake.
 func (c *Controller) detectAgents(ctx context.Context) ([]discovery.Availability, error) {
+	release, err := c.executionPolicy.Admit("local")
+	if err != nil {
+		return nil, nil
+	}
+	defer release()
 	if os.Getenv("KANDEV_E2E_MOCK") == "true" {
 		return c.synthAvailabilityFromRegistry(ctx), ctx.Err()
 	}

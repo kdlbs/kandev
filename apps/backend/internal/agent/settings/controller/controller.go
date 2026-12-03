@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -73,6 +74,7 @@ var (
 )
 
 type Controller struct {
+	executionPolicy                *policy.Policy
 	repo                           store.Repository
 	accountBlockReleaser           AccountBlockReleaser
 	routingCircuitReader           RoutingCircuitReader
@@ -552,4 +554,8 @@ func (c *Controller) BroadcastAvailableAgents() {
 		return
 	}
 	c.hub.Broadcast(msg)
+}
+
+func (m *Controller) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
 }

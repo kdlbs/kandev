@@ -18,12 +18,18 @@ import (
 	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/executors/policy"
 )
 
 // ExecuteProfilePrompt resolves a complete profile snapshot at call start
 // and executes it through the host utility instance. A missing or ineligible
 // profile fails before dispatch; no agent/model fallback is used.
 func (m *Manager) ExecuteProfilePrompt(ctx context.Context, profileID, prompt string) (*PromptResult, error) {
+	admit, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return nil, err
+	}
+	defer admit()
 	if m.profileResolver == nil {
 		return nil, errors.New("utility profile resolver is not configured")
 	}
@@ -157,6 +163,11 @@ func (m *Manager) ResolveModelConfig(
 	agentType string,
 	req ModelConfigResolutionRequest,
 ) (ModelConfigResolution, error) {
+	if m != nil {
+		if err := m.executionPolicy.Check("local"); err != nil {
+			return ModelConfigResolution{}, err
+		}
+	}
 	if req.ProfileContext != nil {
 		return m.resolveProfileModelConfig(ctx, agentType, req)
 	}
@@ -401,6 +412,9 @@ func hostNPMConfig(ctx context.Context, key string) (string, error) {
 // AcquireRuntimeMaintenance waits for any in-flight utility process for this
 // agent and prevents another one until release.
 func (m *Manager) AcquireRuntimeMaintenance(ctx context.Context, agentType string) (func(), error) {
+	if err := m.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	inst, _, err := m.getInstance(ctx, agentType)
 	if err != nil {
 		return nil, err
@@ -446,6 +460,11 @@ func (m *Manager) ExecutePromptWithMCP(
 	agentType, model, mode, prompt string,
 	mcpServers []agentctlutil.MCPServerDTO,
 ) (*PromptResult, error) {
+	admit, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return nil, err
+	}
+	defer admit()
 	if prompt == "" {
 		return nil, fmt.Errorf("prompt is required")
 	}
@@ -542,4 +561,8 @@ func configOptionsFromProbe(options []agentctlutil.ProbeConfigOption) []ConfigOp
 		})
 	}
 	return out
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
 }

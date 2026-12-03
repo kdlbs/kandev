@@ -9,6 +9,7 @@ import (
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -147,6 +148,9 @@ type launchFailureClassification struct {
 }
 
 func classifyLaunchFailure(err error) launchFailureClassification {
+	if code := policy.ErrorCode(err); code != "" {
+		return launchFailureClassification{code: code, message: err.Error(), noRetry: true}
+	}
 	var relocationErr *worktree.ManagedCloneRelocationRequiredError
 	if errors.As(err, &relocationErr) {
 		return launchFailureClassification{
