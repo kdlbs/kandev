@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jmoiron/sqlx"
@@ -12,7 +13,7 @@ import (
 // stepPreparation carries out the administrator's recorded backup-or-skip
 // choice and only reaches stateReady, which approves the saved revision, once
 // the choice is satisfied. A pending choice arms no deletion.
-func (s *Service) stepPreparation(ctx context.Context, expectedRevision int64) error {
+func (s *Service) stepPreparation(lifecycleCtx, ctx context.Context, expectedRevision int64) error {
 	started := false
 	r, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
 		if r.Policy.Revision != expectedRevision || r.Preparation.State != statePending {
@@ -39,12 +40,20 @@ func (s *Service) stepPreparation(ctx context.Context, expectedRevision int64) e
 	if r.Preparation.Choice == choiceBackup {
 		receipt, err = s.createBackup(ctx)
 	}
-	terminal, finishErr := s.finishPreparation(ctx, r, receipt, err)
+	finishCtx := ctx
+	var cancel context.CancelFunc
+	if err == nil && lifecycleCtx.Err() != nil {
+		finishCtx, cancel = context.WithTimeout(context.WithoutCancel(lifecycleCtx), preparationPersistTimeout)
+		defer cancel()
+	}
+	terminal, finishErr := s.finishPreparation(finishCtx, r, receipt, err)
 	if terminal != nil && s.opts.Report != nil {
 		s.opts.Report(ctx, terminal)
 	}
 	return finishErr
 }
+
+const preparationPersistTimeout = 10 * time.Second
 
 // claimActive registers the just-committed backup identity with the worker. The
 // operation is durable before this runs, so a cancel of the same revision finds
@@ -119,8 +128,7 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 	return terminal, nil
 }
 
-// preparationDetailLimit bounds the stored failure cause so a long error
-// message cannot bloat the settings row.
+// preparationDetailLimit bounds the raw failure text before JSON encoding.
 const preparationDetailLimit = 1024
 
 // limitPreparationDetail bounds the normalized raw string in UTF-8 bytes and

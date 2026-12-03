@@ -25,6 +25,8 @@ func TestReduceCleanupSnapshotKeepsUnreducibleSnapshots(t *testing.T) {
 		{"manifest without worktrees", `{"archive_source_manifest":[{"task_id":"t","cleanup_job_id":"j","worktree_id":"w","repository_id":"r"}],"workspace_id":"ws","progress":"x"}`, payloadMalformed},
 		{"manifest with null worktrees", `{"archive_source_manifest":[{"task_id":"t","cleanup_job_id":"j","worktree_id":"w","repository_id":"r"}],"workspace_id":"ws","worktrees":null,"progress":"x"}`, payloadMalformed},
 		{"manifest without a matching worktree", `{"archive_source_manifest":[{"task_id":"t","cleanup_job_id":"j","worktree_id":"missing","repository_id":"r"}],"workspace_id":"ws","worktrees":[{"id":"w","task_id":"t","repository_id":"r"}],"progress":"x"}`, payloadMalformed},
+		{"manifest with null workspace identity", `{"archive_source_manifest":[{}],"workspace_id":null,"worktrees":[],"progress":"x"}`, payloadMalformed},
+		{"manifest with empty workspace identity", `{"archive_source_manifest":[{}],"workspace_id":"","worktrees":[],"progress":"x"}`, payloadMalformed},
 		{"worktrees string", `{"worktrees":"w1","progress":"x"}`, payloadMalformed},
 		{"worktree field has wrong type", `{"worktrees":[{"id":7}],"progress":"x"}`, payloadMalformed},
 		{"already reduced", `{"workspace_id":"ws","snapshot_reduced":{"version":1},"progress":"x"}`, "already_removed"},

@@ -71,7 +71,9 @@ test.describe("Tool payload retention on phones", () => {
         }
         await expectTouchTarget(page.locator('label[for="tool-payload-enabled"]'));
         await expect(
-          page.getByText("Checks every 24 hours while Kandev is running."),
+          page
+            .getByTestId("tool-payload-retention-card")
+            .getByText("Checks every 24 hours while Kandev is running."),
         ).toBeVisible();
         const ageBox = await page.getByTestId("tool-payload-age").boundingBox();
         const unitBox = await page.getByTestId("tool-payload-unit").boundingBox();
