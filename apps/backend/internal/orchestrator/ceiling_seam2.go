@@ -37,6 +37,9 @@ func seam2StartCreatedPayload(
 		"prompt_references_prepared":     options.promptReferencesPrepared,
 		"preserve_direct_prompt":         options.preserveDirectPrompt,
 	}
+	if options.requiredSessionState != nil {
+		payload["required_session_state"] = string(*options.requiredSessionState)
+	}
 	if options.origin != "" {
 		payload["origin"] = string(options.origin)
 	}

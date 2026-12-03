@@ -8,7 +8,7 @@ plan: "plan.md"
 requirements:
   - REQ-TASKS-PRIMARY-SESSION-OWNERSHIP-001
 acceptance_criteria:
-  - AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.5
+  - AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.6
 system_design:
   - ../../specs/tasks/system-design/primary-session-ownership.md
 ---
@@ -22,7 +22,7 @@ when the user promoted another session over it, once that session settles.
 
 ## In scope
 
-- `PromotePrimarySession`, `setSessionPrimaryRecordingPrevious`,
+- `PromotePrimarySession`, `preparePrimarySessionReclaim`,
   `reclaimReplacedSessionsOnce`, `stopReplacedSessionIfSettled`, and
   `replacedSessionReclaimEligibility` in
   `orchestrator/replaced_session_reclaim.go`; the `session.set_primary`

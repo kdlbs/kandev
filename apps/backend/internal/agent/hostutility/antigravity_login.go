@@ -117,6 +117,11 @@ func isActiveLoginState(state string) bool {
 
 // StartAntigravityLogin starts or returns the active bounded sign-in attempt.
 func (m *Manager) StartAntigravityLogin(ctx context.Context) (AntigravityLoginSnapshot, error) {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return AntigravityLoginSnapshot{}, err
+	}
+	defer release()
 	ag, ok := m.registry.Get(agents.AntigravityACPAgentID)
 	if !ok {
 		return AntigravityLoginSnapshot{}, errors.New("antigravity agent is not registered")
@@ -390,4 +395,20 @@ func sanitizeLoginError(err error) string {
 		message = message[:512]
 	}
 	return message
+}
+
+func (m *Manager) DrainLocalLogin(ctx context.Context) error {
+	m.loginMu.Lock()
+	attempt := m.loginAttempt
+	m.loginMu.Unlock()
+	if attempt == nil {
+		return nil
+	}
+	attempt.cancel()
+	select {
+	case <-attempt.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

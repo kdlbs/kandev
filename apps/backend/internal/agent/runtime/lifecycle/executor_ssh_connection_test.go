@@ -612,7 +612,7 @@ func TestSSHRemoteContributionScriptPinsTargetAndSourceIdentity(t *testing.T) {
 func TestSSHRemoteContributionScriptReusesLocalDescendant(t *testing.T) {
 	fixture := newSSHContributionFixture(t)
 	workspace, targetURL, binding, sourceSHA := fixture.workspace, fixture.targetURL, fixture.binding, fixture.sourceSHA
-	runSSHContributionScript(t, sshRemoteContributionScript(workspace, targetURL, binding))
+	runSSHContributionScript(t, workspace, sshRemoteContributionScript(workspace, targetURL, binding))
 	if got := strings.TrimSpace(runSSHContributionGit(t, workspace, "rev-parse", "HEAD")); got != sourceSHA {
 		t.Fatalf("initial SSH checkout HEAD = %q, want %q", got, sourceSHA)
 	}
@@ -633,7 +633,7 @@ func TestSSHRemoteContributionScriptReusesLocalDescendant(t *testing.T) {
 	runSSHContributionGit(t, workspace, "commit", "-m", "agent contribution")
 	localHEAD := strings.TrimSpace(runSSHContributionGit(t, workspace, "rev-parse", "HEAD"))
 
-	runSSHContributionScript(t, sshRemoteContributionScript(workspace, targetURL, binding))
+	runSSHContributionScript(t, workspace, sshRemoteContributionScript(workspace, targetURL, binding))
 	if got := strings.TrimSpace(runSSHContributionGit(t, workspace, "rev-parse", "HEAD")); got != localHEAD {
 		t.Fatalf("resumed SSH checkout HEAD = %q, want local commit %q", got, localHEAD)
 	}
@@ -645,9 +645,10 @@ func TestSSHRemoteContributionScriptReusesLocalDescendant(t *testing.T) {
 	}
 }
 
-func runSSHContributionScript(t *testing.T, script string) {
+func runSSHContributionScript(t *testing.T, workspace, script string) {
 	t.Helper()
 	cmd := exec.CommandContext(context.Background(), "sh", "-c", script)
+	cmd.Dir = workspace
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("SSH contribution script failed: %v\n%s", err, output)
 	}

@@ -31,6 +31,10 @@ Implementation is in progress. Work orders 01 through 04 and 06 are complete.
 Work order 05 has packaged agentctl proof but still needs bridge-enabled browser
 and remote-executor runs. No commit, push, publication, or promotion is included.
 
+The [version compatibility update](../opencode-plugin-compatibility/plan.md)
+revises launch eligibility after the original 2.2.0 implementation. The
+compatibility matrix below records the original delivery baseline.
+
 ## Inputs and ownership
 
 - [Integration requirements](../../specs/agents/requirements/opencode-kandev-plugin.md).

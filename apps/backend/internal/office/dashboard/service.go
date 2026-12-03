@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/statussummary"
 	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 
@@ -426,8 +427,13 @@ type WorkspaceSettings struct {
 	RequireApprovalForSkillChanges   bool   `json:"require_approval_for_skill_changes"`
 }
 
+type taskStatusSummaryReader interface {
+	LoadTaskStatusSummaries(context.Context, []string) (map[string]*statussummary.TaskStatusSummary, error)
+}
+
 // DashboardService provides dashboard, inbox, activity, run, and task-search business logic.
 type DashboardService struct {
+	taskStatusSummaries   taskStatusSummaryReader
 	repo                  Repository
 	logger                *logger.Logger
 	activity              shared.ActivityLogger
@@ -674,6 +680,11 @@ func (s *DashboardService) SetHumanAssigneeWriter(w HumanAssigneeWriter) {
 // Office parent picker selects "No parent".
 func (s *DashboardService) SetTaskDetacher(d TaskDetacher) {
 	s.taskDetacher = d
+}
+
+// SetTaskStatusSummaryReader supplies the shared task activity projection for Office task lists.
+func (s *DashboardService) SetTaskStatusSummaryReader(reader taskStatusSummaryReader) {
+	s.taskStatusSummaries = reader
 }
 
 // SetTaskStateWriter wires the task repository that owns transactional state

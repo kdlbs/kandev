@@ -4924,6 +4924,8 @@ type mockAgentMessage struct {
 }
 
 func (m *mockMessageCreator) CreateUserMessage(_ context.Context, taskID, content, sessionID, turnID string, metadata map[string]interface{}) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.userMessageErr != nil {
 		return m.userMessageErr
 	}

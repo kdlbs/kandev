@@ -931,8 +931,7 @@ func (e *Executor) backfillRepoDefaultBranch(ctx context.Context, repo *models.R
 // What remains here: state transitions (e.g., STARTING) and prepare-result
 // metadata merge, both of which are session-row concerns the lifecycle manager
 // doesn't know about.
-func (e *Executor) persistLaunchState(ctx context.Context, taskID, sessionID string, session *models.TaskSession, resp *LaunchAgentResponse, startAgent bool, now time.Time) error {
-	expectedState := session.State
+func (e *Executor) persistLaunchState(ctx context.Context, taskID, sessionID string, session *models.TaskSession, resp *LaunchAgentResponse, startAgent bool, expectedState models.TaskSessionState, now time.Time) error {
 	if startAgent {
 		session.State = models.TaskSessionStateStarting
 		if models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]) == "" {
@@ -2159,7 +2158,9 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 		return nil, "", execConfig, existingEnv, existingRunning, err
 	}
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
-		e.applyContainerCredentials(ctx, req, metadata)
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, "", execConfig, nil, existingRunning, err
+		}
 	}
 	profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(
 		ctx, req.AgentProfileID, execConfig.ProfileEnvVars,
@@ -2363,15 +2364,26 @@ func (e *Executor) prepareResumeRepositorySettings(
 		e.taskIsRepoBacked(ctx, task.ID),
 	)
 
-	allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, session.ID)
+	var repositoryID string
+	var allRepos []*repoInfo
+	inheritedLocalWorkspace, err := e.inheritedLocalResumeUsesTaskWorkspace(ctx, task, session, req, existingEnv)
 	if err != nil {
 		return "", nil, nil, err
 	}
+	if inheritedLocalWorkspace {
+		req.WorkspacePath = existingEnv.WorkspacePath
+	} else {
+		allRepos, err = e.resolveAllRepoInfoForSession(ctx, task.ID, session.ID)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		repositoryID, err = e.applyResumeRepoConfig(ctx, task, session, req, existingEnv, allRepos)
+		if err != nil {
+			return "", nil, nil, err
+		}
+	}
+	// An inherited historical source must not enter provider or inventory derivation.
 	req.McpProviders = deriveMCPProviders(allRepos)
-	repositoryID, err := e.applyResumeRepoConfig(ctx, task, session, req, existingEnv, allRepos)
-	if err != nil {
-		return "", nil, nil, err
-	}
 	applyResumeRepositoryFlags(req, allRepos)
 	pinDirtyCloneRelocationToSelectedWorktrees(ctx, req, session, existingEnv)
 	if err := e.admitResumeWorkspaceInventory(ctx, task, session, req, existingEnv, allRepos, options); err != nil {
@@ -2469,6 +2481,11 @@ func (e *Executor) applyRecordedKubernetesExecutorConfigToResumeRequest(
 	session.ExecutorProfileID, _ = running.Metadata[lifecycle.MetadataKeyExecutorProfileID].(string)
 	req.ExecutorType = config.ExecutorType
 	req.ExecutorConfig = config.ExecutorCfg
+	req.ExecutorProfileConfig = config.ProfileConfig
+	req.ExecutorProfileResolved = config.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), config.ProfileEnvVars...)
+	req.AgentAuthMode = config.AgentAuthMode
+	req.AgentAuthModeExplicit = config.AgentAuthModeExplicit
 	req.Metadata = metadata
 	return config, nil
 }
@@ -2592,6 +2609,11 @@ func (e *Executor) applyExecutorConfigToResumeRequest(ctx context.Context, req *
 	session.ExecutorID = execConfig.ExecutorID
 	req.ExecutorType = execConfig.ExecutorType
 	req.ExecutorConfig = execConfig.ExecutorCfg
+	req.ExecutorProfileConfig = execConfig.ProfileConfig
+	req.ExecutorProfileResolved = execConfig.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
+	req.AgentAuthMode = execConfig.AgentAuthMode
+	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
 	req.SetupScript = execConfig.SetupScript
 	if executorWasEmpty && session.ExecutorID != "" {
 		session.UpdatedAt = time.Now().UTC()
@@ -2805,6 +2827,12 @@ func (e *Executor) applyResumeRepoConfig(
 				zap.String("repository_id", repositoryID),
 				zap.Error(err))
 			return "", err
+		}
+		if detachedLocalResumeUsesTaskWorkspace(task, session, req, existingEnv, allRepos, repository) {
+			req.RepositoryID = ""
+			req.Branch = ""
+			req.WorkspacePath = existingEnv.WorkspacePath
+			return "", nil
 		}
 		// A persisted session repository may legitimately be absent from the
 		// current task attachment set. Resolve that one exceptional repository,

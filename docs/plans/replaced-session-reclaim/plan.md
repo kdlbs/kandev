@@ -44,5 +44,5 @@ checks. Registrations that can never be stopped are dropped.
 ## Changed-path coverage
 
 The work order owns the orchestrator files above, their permanent tests, the
-flag plumbing, `AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.5`, the replaced session
+flag plumbing, `AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.6`, the replaced session
 reclaim section of the primary session ownership design, and the public docs.

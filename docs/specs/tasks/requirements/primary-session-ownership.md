@@ -47,7 +47,16 @@ return to an earlier conversation.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.2:** When the primary session stops
   or is deleted, an automatic promotion shall prefer a nonterminal session that
   uses the current step's effective profile and shall rank a parked session
-  last. Within a rank, running, then other active, then idle sessions win.
+  below other healthy candidates. A session with an open recovery block for
+  its current incarnation and generation, an unreadable recovery block, or an
+  action-required dynamic route shall not inherit the role after a stop. If
+  no other active candidate exists, the stopped primary keeps the role.
+  After a deletion, a nonterminal session awaiting recovery shall remain the
+  last fallback. Within a rank, running, then other active, then idle sessions
+  win. A FAILED rollback while a live, unaccepted resume attempt still owns
+  startup shall not start an automatic promotion. Once the provider accepts
+  that attempt, ordinary failed-session promotion applies even before its
+  deferred finish.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.3:** An automatic promotion shall
   never select a terminal session. After a stop, it shall still require an
   active session. After a deletion, it may select any nonterminal session. When
@@ -56,7 +65,10 @@ return to an earlier conversation.
 - **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.4:** An automatic promotion shall
   not move queued messages between sessions or change an explicit session
   selection.
-- **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.5:** When the
+
+#### Replaced runtime acceptance criterion
+
+- **AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.6:** When the
   `features.replacedSessionReclaim` flag is on and a session loses the primary
   role because the user explicitly promoted another session, Kandev shall stop
   that session's agent execution once its active turn and known pending work

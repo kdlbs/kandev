@@ -26,17 +26,7 @@ type replacedSessionReclaim struct {
 // Automatic promotion, workflow switches, and deletes call SetPrimarySession
 // and never register, so they have no effect on the old session's runtime.
 func (s *Service) PromotePrimarySession(ctx context.Context, sessionID string) error {
-	if !s.config.ReplacedSessionReclaim {
-		return s.SetPrimarySession(ctx, sessionID)
-	}
-	if err := s.authorizeSession(ctx, sessionID); err != nil {
-		return err
-	}
-	if _, _, err := s.setSessionPrimaryRecordingPrevious(ctx, sessionID); err != nil {
-		return fmt.Errorf("failed to set session as primary: %w", err)
-	}
-	s.publishPrimarySessionUpdate(ctx, "", sessionID)
-	return nil
+	return s.setPrimarySession(ctx, sessionID, true)
 }
 
 func (s *Service) captureReplacedSessionReclaim(ctx context.Context, taskID, oldID, successorID string) *replacedSessionReclaim {
@@ -201,18 +191,6 @@ func (s *Service) replacedSessionReclaimEligibility(ctx context.Context, session
 	return replacedReclaimStop
 }
 
-func (s *Service) previousPrimaryForReplacement(ctx context.Context, sessionID string) (string, string) {
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || session == nil {
-		return "", ""
-	}
-	primary, err := s.primarySessionID(ctx, session.TaskID)
-	if err != nil {
-		return session.TaskID, ""
-	}
-	return session.TaskID, primary
-}
-
 func (s *Service) primarySessionID(ctx context.Context, taskID string) (string, error) {
 	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
 	if err != nil {
@@ -226,49 +204,40 @@ func (s *Service) primarySessionID(ctx context.Context, taskID string) (string, 
 	return "", nil
 }
 
-// setSessionPrimaryRecordingPrevious promotes sessionID and returns the task and
-// the primary it replaced. Capture the exact execution before the promotion;
-// a later runtime rotation cannot become this claim's stop target. The read,
-// write and claim publication share a task-scoped lock with the
-// reclaim's stop decision, so a stop never acts on a session that has just been
-// promoted again.
-func (s *Service) setSessionPrimaryRecordingPrevious(ctx context.Context, sessionID string) (string, string, error) {
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil {
-		return "", "", err
+// preparePrimarySessionReclaim serializes the primary write and its claims
+// with the task's reclaim stop decision. Capture the execution before writing
+// the new primary, so a later runtime rotation cannot become the stop target.
+func (s *Service) preparePrimarySessionReclaim(ctx context.Context, sessionID string, reclaimPrevious bool) (func(bool), error) {
+	if err := s.authorizeSession(ctx, sessionID); err != nil {
+		return nil, err
 	}
-	if session == nil {
-		return "", "", models.ErrTaskSessionNotFound
-	}
-	unlock := s.lockPrimarySessionReclaimTask(session.TaskID)
-	defer unlock()
-	taskID, previousPrimaryID := s.previousPrimaryForReplacement(ctx, sessionID)
-	claim := s.captureReplacedSessionReclaim(ctx, taskID, previousPrimaryID, sessionID)
-	if err := s.writeSessionPrimary(ctx, sessionID); err != nil {
-		return taskID, previousPrimaryID, err
-	}
-	s.replacedSessionReclaims.Delete(sessionID)
-	if claim != nil {
-		s.replacedSessionReclaims.Store(previousPrimaryID, *claim)
-	}
-	return taskID, previousPrimaryID, nil
-}
-
-// setSessionPrimary is the SetPrimarySession write. With the reclaim feature on
-// it takes the stop decision's lock, so an automatic re-promotion cannot race a
-// stop of the session it promotes.
-func (s *Service) setSessionPrimary(ctx context.Context, sessionID string) error {
 	if !s.config.ReplacedSessionReclaim {
-		return s.writeSessionPrimary(ctx, sessionID)
+		return func(bool) {}, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("failed to set session as primary: %w", err)
 	}
 	if session == nil {
-		return models.ErrTaskSessionNotFound
+		return nil, fmt.Errorf("failed to set session as primary: %w", models.ErrTaskSessionNotFound)
 	}
-	return s.RestorePrimarySessionAfterTaskMessage(ctx, session.TaskID, sessionID)
+
+	unlock := s.lockPrimarySessionReclaimTask(session.TaskID)
+	var previousPrimaryID string
+	var claim *replacedSessionReclaim
+	if reclaimPrevious {
+		previousPrimaryID, _ = s.primarySessionID(ctx, session.TaskID)
+		claim = s.captureReplacedSessionReclaim(ctx, session.TaskID, previousPrimaryID, sessionID)
+	}
+	return func(promoted bool) {
+		defer unlock()
+		if promoted {
+			s.replacedSessionReclaims.Delete(sessionID)
+			if claim != nil {
+				s.replacedSessionReclaims.Store(previousPrimaryID, *claim)
+			}
+		}
+	}, nil
 }
 
 // RestorePrimarySessionAfterTaskMessage restores an already validated session

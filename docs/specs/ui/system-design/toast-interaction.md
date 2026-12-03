@@ -20,8 +20,8 @@ placement. The toast theme design describes the separate Sonner renderer.
 actions, and diagnostic reports. `ToastStack` renders the shared ghost
 `Button` with `size="icon"` beside the content. Use i18next for its accessible
 name. Its shared size applies touch dimensions on phones and for coarse
-pointers. Only the buttons and action links receive pointer events in the
-viewport stacks.
+pointers. Only the buttons and action links receive pointer events in an
+interactive viewport stack.
 
 The Dismiss button calls `dismissToast(id)`. The provider continues to run
 the timers and action handlers. `ToastStack` renders the same controls in
@@ -44,9 +44,22 @@ placement. Visual toast containers do not have live-region semantics.
 Add one optional `ModalToastOutlet` that the shared Dialog, AlertDialog,
 Sheet and Drawer use in modal mode. Use the primitive's existing mount and
 unmount lifecycle to register and remove its outlet in `ToastProvider`.
-The last mounted outlet shows the stack. If the last outlet closes, the
-normal viewport stacks show the toasts. The provider keeps the same notice
-state, so moving a toast keeps its action and remaining time.
+When the first outlet registers, capture the IDs of the committed viewport
+toasts. Keep those IDs in the viewport until the last outlet unregisters.
+Updates to a captured ID keep it in the viewport stacks. Use that set across
+nested outlets. Filter the provider's toast list by ID so each toast renders
+in one place. The last mounted outlet shows notices added during the modal
+sequence. When the last outlet unregisters, clear the captured set. All
+remaining notices use the normal viewport stacks again. The provider keeps
+the same notice state and timers across these transitions.
+
+Keep the viewport stacks mounted at their existing top and bottom offsets.
+While a modal is active, put the viewport stacks below the shared modal
+backdrop and make the stack root inert. The backdrop dims the stack and
+modal content can cover it. The first outlet registration and last outlet
+cleanup change the layer and input state together. Keep the viewport stacks
+and their controls outside the modal scroll region. The active outlet still
+owns the live region for announcements from either placement.
 
 The outlet renders inside the modal's React tree. The existing focus scope
 includes the toast controls, and the modal treats a pointer press there as an
@@ -59,7 +72,9 @@ the focused toast control. Preserve polite announcements.
 In ordinary modals, the outlet occupies a row after dialog content and actions.
 It spans the available columns and collapses when empty. Limit its height and
 scroll its own contents on overflow. Keep the modal's persistent actions
-outside that scroll region. [Growing dialog content](dialog-content-containment.md)
+outside that scroll region. On desktop and phone, background toasts use no
+space in the modal, even when the modal fills the viewport.
+[Growing dialog content](dialog-content-containment.md)
 
 Question image review supplies its outlet after `ReviewHeader` and before the
 stage and form. The same content and action markup serves both layouts. On
@@ -81,3 +96,4 @@ Pixel 5 layout probe used a height cap of `min(11rem, 22dvh)`.
 | `AC-UI-TOAST-INTERACTION-001.3`          | [Modal layout](#modal-layout)                               | Two real update notices during image review on desktop and phone. Compare rendered bounds with review controls. |
 | `AC-UI-TOAST-INTERACTION-001.4`          | [Modal placement and focus](#modal-placement-and-focus)     | Nested real primitives, active focus, one instance per toast, and one persistent polite live region.            |
 | `AC-UI-TOAST-INTERACTION-001.5`          | [Toast controls and lifetime](#toast-controls-and-lifetime) | Provider lifetime tests with a fake clock.                                                                      |
+| `AC-UI-TOAST-INTERACTION-001.6`          | [Modal placement and focus](#modal-placement-and-focus)     | Compare the pending archive toast's viewport bounds before and during desktop and phone modals.                |

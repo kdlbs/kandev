@@ -438,6 +438,7 @@ type UserShellCreateRequest struct {
 	Command           string `json:"command,omitempty"`
 	Label             string `json:"label,omitempty"`
 	WorkingDir        string `json:"working_dir,omitempty"`
+	ActivateWorkspace bool   `json:"activate_workspace,omitempty"`
 }
 
 // wsUserShellCreate creates a new user shell terminal and returns the assigned ID and label.
@@ -454,6 +455,12 @@ func (h *ShellHandlers) wsUserShellCreate(ctx context.Context, msg *ws.Message) 
 	label, command, err := h.resolveShellScript(ctx, &req)
 	if err != nil {
 		return nil, err
+	}
+
+	if req.ActivateWorkspace {
+		if err := h.lifecycleMgr.ActivateSandboxTerminalWorkspace(ctx, req.TaskEnvironmentID); err != nil {
+			return nil, fmt.Errorf("activate Sandbox terminal workspace: %w", err)
+		}
 	}
 
 	scopeID := req.TaskEnvironmentID

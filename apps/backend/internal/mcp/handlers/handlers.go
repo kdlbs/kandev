@@ -385,8 +385,9 @@ type Handlers struct {
 	// Optional list_pending_questions_kandev / answer_question_kandev
 	// dependencies (external MCP surface only, set via
 	// SetClarificationResolver).
-	clarificationResolver *clarification.Resolver
-	clarificationBundles  ClarificationBundleLister
+	clarificationResolver          *clarification.Resolver
+	clarificationBundles           ClarificationBundleLister
+	unansweredClarificationBundles UnansweredClarificationBundleLister
 
 	sendOperationStore     SendOperationStore
 	sendOperationRetention *sendOperationRetentionWorker

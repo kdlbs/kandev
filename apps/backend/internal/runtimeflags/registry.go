@@ -37,11 +37,11 @@ type runtimeFlagIdentity struct {
 }
 
 const (
+	keyReplacedSessionReclaim                     = "features.replacedSessionReclaim"
+	envReplacedSessionReclaim                     = "KANDEV_FEATURES_REPLACED_SESSION_RECLAIM"
 	keyACPV2                                      = "features.acpV2"
 	envACPV2                                      = "KANDEV_FEATURES_ACP_V2"
 	keyCodexAppServer                             = "features.codexAppServer"
-	keyReplacedSessionReclaim                     = "features.replacedSessionReclaim"
-	envReplacedSessionReclaim                     = "KANDEV_FEATURES_REPLACED_SESSION_RECLAIM"
 	envCodexAppServer                             = "KANDEV_FEATURES_CODEX_APP_SERVER"
 	retiredAppStatusBarKey                        = "features.appStatusBar"
 	retiredAppStatusBarEnvVar                     = "KANDEV_FEATURES_APP_STATUS_BAR"
@@ -116,6 +116,18 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key: "features.dynamicProfileTiers", EnvVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS",
+			Kind: KindFeature, Label: "Dynamic profile tiers",
+			Description: "Enables adjacent order, round-robin, and usage-paced candidate tiers with durable no-revisit fallback chains.",
+			Stability:   StabilityExperimental, RiskLevel: RiskMedium,
+			RiskDescription: "Requires Dynamic agent routing. Changes candidate traversal when enabled. Round-robin uses committed task, native utility, and taskless Office selections for the same dynamic profile. Usage-paced tiers rank candidates using only the last observed provider usage snapshot and never fetch on the selection path.",
+			RestartRequired: true, Mutable: true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.DynamicProfileTiers },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.DynamicProfileTiers = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.office",
 			EnvVar:      "KANDEV_FEATURES_OFFICE",
 			Kind:        KindFeature,
@@ -137,11 +149,11 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:      "KANDEV_FEATURES_NEEDS_YOU_INBOX",
 			Kind:        KindFeature,
 			Label:       "Inbox",
-			Description: "Enables a workspace-scoped sidebar destination listing exactly the answerable clarification bundles for the active workspace, independent of Office mode.",
+			Description: "Enables the workspace Inbox for clarification questions and failed tasks, independent of Office mode.",
 			Stability:   StabilityExperimental,
 			RiskLevel:   RiskLow,
-			RiskDescription: "The Inbox is a new read surface plus a per-user dismiss/snooze sidecar; it never mutates " +
-				"the underlying clarification record. Still evolving and should be reviewed before relying on it.",
+			RiskDescription: "Closing or merging an unanswered question updates the question's inbox metadata. " +
+				"Unanswered questions remain in turn history.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -255,22 +267,6 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:             keyReplacedSessionReclaim,
-			EnvVar:          envReplacedSessionReclaim,
-			Kind:            KindFeature,
-			Label:           "Stop replaced session runtimes",
-			Description:     "When you manually make another session primary, stops the previous primary's agent process once its active turn and known pending work settle; the conversation stays resumable. Automatic promotion and workflow switches are unaffected.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskLow,
-			RiskDescription: "A manually replaced primary's agent process is stopped automatically without changing its session state, so its conversation stays resumable. Office and coordinator owners, parked workflow sessions, archived tasks, and sessions that cannot auto-resume are never stopped. Leave it off to keep replaced sessions running until idle suspension or manual stop.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.ReplacedSessionReclaim },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.ReplacedSessionReclaim = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
 			Key:             "features.agentBackgroundWork",
 			EnvVar:          "KANDEV_FEATURES_AGENT_BACKGROUND_WORK",
 			Kind:            KindFeature,
@@ -291,10 +287,10 @@ var registrations = []runtimeFlagRegistration{
 			EnvVar:          "KANDEV_FEATURES_OPENCODE_PLUGIN",
 			Kind:            KindFeature,
 			Label:           "OpenCode integration plugin",
-			Description:     "Supplies the Kandev integration plugin to supported OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
+			Description:     "Supplies the Kandev integration plugin to eligible OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
 			Stability:       StabilityExperimental,
 			RiskLevel:       RiskMedium,
-			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Enable it only for OpenCode v2 2.2.0 sessions; unsupported versions keep ordinary ACP behavior.",
+			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Ineligible versions and failed startups keep ordinary ACP behavior.",
 			RestartRequired: true,
 			Mutable:         true,
 		},
@@ -353,6 +349,22 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.ClaudeMidTurnSteering },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.ClaudeMidTurnSteering = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             keyReplacedSessionReclaim,
+			EnvVar:          envReplacedSessionReclaim,
+			Kind:            KindFeature,
+			Label:           "Stop replaced session runtimes",
+			Description:     "When you manually make another session primary, stops the previous primary's agent process once its active turn and known pending work settle; the conversation stays resumable. Automatic promotion and workflow switches are unaffected.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskLow,
+			RiskDescription: "A manually replaced primary's agent process is stopped automatically without changing its session state, so its conversation stays resumable. Office and coordinator owners, parked workflow sessions, archived tasks, and sessions that cannot auto-resume are never stopped. Leave it off to keep replaced sessions running until idle suspension or manual stop.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ReplacedSessionReclaim },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ReplacedSessionReclaim = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

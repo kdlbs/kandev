@@ -83,3 +83,18 @@ func TestSanitizeProviderMessageRedactsCredentials(t *testing.T) {
 		})
 	}
 }
+
+// @covers AC-PLATFORM-PROVIDER-DIAGNOSTIC-DATES-001.5
+func TestSanitizeProviderMessageDoesNotSplitDateAtByteLimit(t *testing.T) {
+	message := strings.Repeat("x ", 1022) + "10/7/2026"
+	got := SanitizeProviderMessage(message)
+	if strings.Contains(got, "10/7") {
+		t.Fatalf("sanitized message contains a partial reset date: %q", got)
+	}
+	if len(got) > MaxProviderMessageBytes {
+		t.Fatalf("sanitized message has %d bytes, want at most %d", len(got), MaxProviderMessageBytes)
+	}
+	if repeated := SanitizeProviderMessage(got); repeated != got {
+		t.Fatalf("sanitizing the bounded message again changed it: %q -> %q", got, repeated)
+	}
+}
