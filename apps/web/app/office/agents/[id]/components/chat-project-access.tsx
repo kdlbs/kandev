@@ -18,7 +18,9 @@ export function ChatProjectAccess({ agent }: { agent: AgentProfile }) {
   const projects = useAppStore(selectOfficeProjects).filter(
     (project) => project.workspaceId === agent.workspaceId && project.status !== "archived",
   );
-  const scopes = useAppStore((s) => s.workspaces.items.find((w) => w.id === agent.workspaceId)?.scopes);
+  const scopes = useAppStore(
+    (s) => s.workspaces.items.find((w) => w.id === agent.workspaceId)?.scopes,
+  );
   const canManage = hasScope(scopes, SCOPE.workspaceManage);
   const path = agentChatPath(agent.workspaceId, agent.id) + "/project-access";
   const [granted, setGranted] = useState<string[]>();
@@ -29,8 +31,12 @@ export function ChatProjectAccess({ agent }: { agent: AgentProfile }) {
     if (!canManage) return;
     const controller = new AbortController();
     fetchJson<{ project_ids: string[] }>(path, { init: { signal: controller.signal } })
-      .then(({ project_ids }) => { if (!controller.signal.aborted) setGranted(project_ids); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .then(({ project_ids }) => {
+        if (!controller.signal.aborted) setGranted(project_ids);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => controller.abort();
   }, [canManage, path]);
 
@@ -60,7 +66,11 @@ export function ChatProjectAccess({ agent }: { agent: AgentProfile }) {
         <p className="text-xs text-muted-foreground">{t("office:chatProjectAccessDescription")}</p>
       </CardHeader>
       <CardContent className="space-y-3">
-        {failed && <p role="alert" className="text-sm text-destructive">{t("office:chatProjectAccessLoadFailed")}</p>}
+        {failed && (
+          <p role="alert" className="text-sm text-destructive">
+            {t("office:chatProjectAccessLoadFailed")}
+          </p>
+        )}
         {projects.map((project) => (
           <div key={project.id} className="flex items-center justify-between gap-4">
             <Label htmlFor={"chat-project-" + project.id}>{project.name}</Label>

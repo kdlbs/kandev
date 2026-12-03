@@ -11,6 +11,7 @@ import (
 func TestAgentChatProjectAccess(t *testing.T) {
 	ctx := t.Context()
 	repo := newSearchTestRepo(t)
+	ensureSessionTables(t, repo)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		_, err := repo.ExecRaw(ctx, q, args...)
@@ -57,6 +58,15 @@ func TestAgentChatProjectAccess(t *testing.T) {
 	require.NoError(t, repo.SetAgentChatProjectAccess(ctx, "w", "lead", "selected", true))
 	require.NoError(t, repo.SetAgentChatProjectAccess(ctx, "w", "lead", "selected", true))
 	read("review", "selected")
+	exec(`INSERT INTO task_sessions (id,task_id,agent_profile_id,started_at,updated_at)
+        VALUES ('session',?,'lead',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, msg.TaskID)
+	exec("UPDATE runs SET session_id='session' WHERE id='r'")
+	project, err := repo.AgentChatReadProjectForSession(ctx, "w", msg.TaskID, "session", "review")
+	require.NoError(t, err)
+	require.Equal(t, "selected", project)
+	project, err = repo.AgentChatReadProjectForSession(ctx, "w", "review", "session", "review")
+	require.NoError(t, err)
+	require.Empty(t, project)
 	read("done", "selected")
 	read("other-card", "")
 	read("private", "")
