@@ -135,15 +135,16 @@ After automatic recovery or explicit Resume succeeds (desktop & phone):
 - **Desktop and phone E2E (Task 03):**
   - `(cd apps/web && pnpm e2e:run --project chromium tests/session/durable-record-recovery.spec.ts)`
   - `(cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-durable-record-recovery.spec.ts)`
+- **Doc & spec validation:**
+  - `python3 scripts/list-docs.py validate`
+  - `python3 scripts/lint-spec-files.py --all`
 
 ## Verification results
 
 - Backend lifecycle, orchestrator, SQLite, processidentity, and journal suites pass.
 - Frontend unit tests, typecheck, oxlint, and Go lint pass.
 - Desktop and phone Playwright suites remain the open closure gate for Task 03.
-- **Doc & spec validation:**
-  - `python3 scripts/list-docs.py validate`
-  - `python3 scripts/lint-spec-files.py --all`
+- Doc and spec validation commands pass.
 
 ## Risks and exclusions
 

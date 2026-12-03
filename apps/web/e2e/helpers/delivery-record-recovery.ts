@@ -223,7 +223,7 @@ export async function exerciseDeliveryRecordRecovery({
     });
 
     await prCapture?.screenshot("missing-record", {
-      caption: "Retry and Stop remain available while the saved prompt record is missing.",
+      caption: "Resume, Retry, and Stop remain available while the saved prompt record is missing.",
     });
 
     const promptCountBefore = mockPromptCount(broken.tracePath);
