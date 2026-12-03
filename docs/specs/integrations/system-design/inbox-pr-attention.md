@@ -25,8 +25,9 @@ The existing `workflow_attention` resolver retains same-head positive observatio
 
 | Criteria (AC suffix) | Design section |
 | --- | --- |
-| 1 | Classification and bounded reads; Client composition and counts |
-| 2-7 | Classification and bounded reads |
+| 1 | [Client composition and counts](#client-composition-and-counts) |
+| 2, 3, 5-7 | Classification and bounded reads |
+| 4 | [Classification and bounded reads](#classification-and-bounded-reads) |
 | 8, 10, 15 | Client composition and counts |
 | 9, 15 | Observation provenance and existing polling |
 | 11-13 | Connection, failure, and retry disclosure |
@@ -74,7 +75,7 @@ Apply lifecycle/activity/draft exclusions first. Then collect independent positi
 | Pending CI, active merge queue, or native/Kandev auto-merge enabled, with no independent human reason | No attention | These conditions suppress manual-merge reason only; an independent approval/conflict still surfaces |
 | Unobserved/truncated provider gate, required counts, thread page, or no applicable head/base | No invented reason; incomplete disclosure | No fallback from open/missing data to ready |
 
-A reviewDecision covers policy without enumerating all reviews. Truncated historical `reviews(last:100)` therefore does not by itself invalidate a separately fetched decision, and cannot supply one when absent. Explicitly observed empty check rollup must be distinguished from a missing/failed commit field. Other merge states (BLOCKED, BEHIND, UNSTABLE, HAS_HOOKS, UNKNOWN) do not establish manual readiness; surface any separately established reason and qualify unavailable supporting evidence. Existing normalized automation queue state is reused, not copied into a second algorithm: move/expose the pure `ciAutomationQueueRemovalCause` and `normalizeCIAutomationQueueRemovalReason` helpers from orchestrator into a GitHub-owned helper consumed by both callers, preserving existing tests/semantics.
+A reviewDecision covers policy without enumerating all reviews. Truncated historical `reviews(last:100)` therefore does not by itself invalidate a separately fetched decision, and cannot supply one when absent. Explicitly observed empty check rollup must be distinguished from a missing/failed commit field. Other merge states (BLOCKED, BEHIND, UNSTABLE, HAS_HOOKS, UNKNOWN) do not establish manual readiness; surface any separately established reason and qualify unavailable supporting evidence. The Inbox classifier and CI automation use the GitHub package's shared queue-removal causes and normalization.
 
 Add `GET /api/v1/github/inbox-attention?workspace_id=...&limit=...&cursor=...` under the existing controller and authorizer. Default 50 task groups, maximum 200; malformed/zero/negative limit or cursor is 400. Authorize first; enforce a 10-second local read deadline. It reads persisted data and existing health only; no provider transport or task/session mutation occurs in the GET.
 
@@ -84,7 +85,7 @@ Use a bounded GitHub-store association query, not the unbounded `ListWorkspaceTa
 
 Do not hydrate session histories: the narrow task reader returns task title/archive/ephemeral flags and `EXISTS(session state IN STARTING,RUNNING)` for the bounded candidate task-ID set. All other enrichment, including automation options, uses bounded batch readers, not per-row queries. A task with more sibling PRs than the PR count limit continues at the next association cursor. Its `prs_incomplete` flag is visible; subsequent pages merge into the same task ID and deduplicate association IDs, incrementing task count only for newly displayed tasks. The API's page count remains distinct task IDs in that page. This supersedes the original requirement to keep arbitrary sibling groups whole: bounded continuation preserves one visible task row without unbounded reads or payloads.
 
-`has_more`/`next_cursor` denote either a result beyond the page or an unfinished bounded scan; an empty scanned page with a cursor is explicitly partial, never All caught up. Budgets apply equally to boot. Background invalidation discards old continuation before a fresh first page, avoiding mixed snapshots. Cursor malformed/identity scope mismatch is rejected. Pagination follows changing current state and does not promise snapshot isolation; the client reconciles by task/association identity and refreshes after events.
+`has_more`/`next_cursor` denote either a result beyond the page or an unfinished bounded scan; an empty scanned page with a cursor is explicitly partial, never All caught up. The boot seed uses the same projection with a scan of at most 200 candidates and a 200 ms deadline. Boot reports unfinished enumeration through `hasMore`. If the boot read times out, the app-wide Inbox controller loads the count through its normal API read. Background invalidation discards old continuation before a fresh first page, avoiding mixed snapshots. Cursor malformed/identity scope mismatch is rejected. Pagination follows changing current state and does not promise snapshot isolation; the client reconciles by task/association identity and refreshes after events.
 
 Response proposal:
 

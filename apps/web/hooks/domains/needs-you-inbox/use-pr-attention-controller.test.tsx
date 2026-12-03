@@ -185,9 +185,7 @@ it.each([401, 403, 404])(
       tasks: [],
       complete: false,
     });
-    act(() =>
-      result.current.getState().setPRAttentionPage("w1", generation, attentionPage(), true),
-    );
+    act(() => result.current.getState().appendPRAttentionPage("w1", generation, attentionPage()));
     expect(result.current.getState().prAttention.byWorkspaceId.w1.count).toBe(0);
   },
 );

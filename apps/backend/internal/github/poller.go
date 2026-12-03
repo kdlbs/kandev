@@ -644,12 +644,13 @@ func (p *Poller) checkSinglePRWatchWithError(ctx context.Context, watch *PRWatch
 	if status == nil {
 		return nil
 	}
-	return p.applyPRStatusForWatch(ctx, watch, status)
+	_, err = p.applyPRStatusForWatch(ctx, watch, status)
+	return err
 }
 
-func (p *Poller) applyPRStatusForWatch(ctx context.Context, watch *PRWatch, status *PRStatus) error {
+func (p *Poller) applyPRStatusForWatch(ctx context.Context, watch *PRWatch, status *PRStatus) (bool, error) {
 	if watch == nil || status == nil {
-		return nil
+		return false, nil
 	}
 	if status.operationFence != nil {
 		ctx = context.WithValue(ctx, githubOperationFenceKey{}, *status.operationFence)
@@ -658,21 +659,21 @@ func (p *Poller) applyPRStatusForWatch(ctx context.Context, watch *PRWatch, stat
 	var lockErr error
 	ctx, unlock, lockErr = p.service.lockResourceMutation(ctx, watch.WorkspaceID)
 	if lockErr != nil {
-		return lockErr
+		return false, lockErr
 	}
 	defer unlock()
 	if err := p.service.validatePRWatchHost(ctx, watch.WorkspaceID, watch); err != nil {
-		return err
+		return false, err
 	}
 
-	_, _, err := p.service.applyPRWatchStatusResult(ctx, watch, status, time.Now().UTC(), true)
+	applied, _, err := p.service.applyPRWatchStatusResult(ctx, watch, status, time.Now().UTC(), true)
 	if errors.Is(err, ErrPRWatchRetired) || errors.Is(err, ErrPRWatchNotFound) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
 		p.logger.Error("failed to apply PR watch result", zap.String("id", watch.ID), zap.Error(err))
 	}
-	return nil
+	return applied, err
 }
 
 func (p *Poller) checkPRWatchGroupWithError(ctx context.Context, watches []*PRWatch) error {
@@ -708,14 +709,20 @@ func (p *Poller) checkPRWatchGroupWithError(ctx context.Context, watches []*PRWa
 		p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, errors.New("PR status unavailable"))
 		return nil
 	}
+	var persisted bool
+	var failures []error
 	for _, watch := range watches {
-		if err := p.applyPRStatusForWatch(ctx, watch, status); err != nil {
-			p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, err)
-			return err
+		applied, err := p.applyPRStatusForWatch(ctx, watch, status)
+		if err != nil {
+			failures = append(failures, err)
 		}
+		persisted = persisted || applied
 	}
-	p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, nil)
-	return nil
+	applyErr := errors.Join(failures...)
+	if persisted || applyErr != nil {
+		p.service.recordInboxSyncOutcome(ctx, representative.WorkspaceID, applyErr)
+	}
+	return applyErr
 }
 
 // detectPRForWatch searches GitHub for a PR on the watch's branch.

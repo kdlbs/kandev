@@ -27,13 +27,10 @@ export type PRAttentionSliceState = {
 };
 export type PRAttentionSliceActions = {
   beginPRAttentionRead: (workspaceId: string) => number;
-  setPRAttentionPage: (
-    workspaceId: string,
-    generation: number,
-    page: PRAttentionPage,
-    append?: boolean,
-  ) => void;
-  setPRAttentionError: (workspaceId: string, generation: number, append?: boolean) => void;
+  setPRAttentionPage: (workspaceId: string, generation: number, page: PRAttentionPage) => void;
+  appendPRAttentionPage: (workspaceId: string, generation: number, page: PRAttentionPage) => void;
+  setPRAttentionError: (workspaceId: string, generation: number) => void;
+  setPRAttentionLoadMoreError: (workspaceId: string, generation: number) => void;
   setPRAttentionAccessLost: (workspaceId: string, generation: number) => void;
   setPRAttentionRetryAt: (workspaceId: string, retryAt: string) => void;
   seedPRAttentionBoot: (seed: PRAttentionBootSeed) => void;

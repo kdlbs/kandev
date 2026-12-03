@@ -99,3 +99,31 @@ it("distinguishes truncated + from incomplete ! in badge formatting", () => {
   expect(formatAttentionCountLabel(3, true, true)).toBe("3 !");
   expect(formatAttentionCountLabel(3, false)).toBe("3");
 });
+
+it("shows incomplete attention when the boot scan ends before finding any PR rows", () => {
+  const store = createAppStore({ workspaces: { activeId: "w1", items: [] } });
+  const s = store.getState();
+  s.setNeedsYouInboxPage("w1", s.beginNeedsYouInboxRead("w1"), {
+    bundles: [],
+    count: 0,
+    hiddenCount: 0,
+    nextSnoozeExpiry: null,
+    hasMore: false,
+  });
+  s.seedPRAttentionBoot({
+    workspaceId: "w1",
+    count: 0,
+    hasMore: true,
+    complete: true,
+    health: { state: "ready" },
+  });
+
+  const state = store.getState();
+  expect(
+    formatAttentionCountLabel(
+      selectAttentionCount(state),
+      selectAttentionIncomplete(state),
+      selectAttentionTruncated(state),
+    ),
+  ).toBe("!");
+});

@@ -35,13 +35,13 @@ export async function loadMorePRAttention(
   try {
     const page = await listPRAttention(workspaceId, entry.nextCursor, { init: { signal } });
     if (!signal.aborted)
-      store.getState().setPRAttentionPage(workspaceId, entry.generation, page, true);
+      store.getState().appendPRAttentionPage(workspaceId, entry.generation, page);
   } catch (error) {
     if (signal.aborted) return;
     if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
       store.getState().setPRAttentionAccessLost(workspaceId, entry.generation);
       return;
     }
-    store.getState().setPRAttentionError(workspaceId, entry.generation, true);
+    store.getState().setPRAttentionLoadMoreError(workspaceId, entry.generation);
   }
 }

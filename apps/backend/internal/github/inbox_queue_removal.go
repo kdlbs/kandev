@@ -2,26 +2,34 @@ package github
 
 import "strings"
 
-const inboxQueueUnknown = "unknown"
+// Queue removal causes classify provider events for both Inbox and CI automation.
+const (
+	QueueRemovalCauseChecksFailed     = "checks_failed"
+	QueueRemovalCauseChecksTimedOut   = "checks_timed_out"
+	QueueRemovalCauseConflict         = "conflict"
+	QueueRemovalCauseManual           = "manual"
+	QueueRemovalCauseBranchProtection = "branch_protection"
+	QueueRemovalCauseUnknown          = "unknown"
+)
 
 // QueueRemovalCause normalizes the provider reason shared by automation and Inbox.
 func QueueRemovalCause(reason string, pr *TaskPR) string {
 	switch NormalizeQueueRemovalReason(reason) {
-	case inboxReasonChecksFailed, "check_failed", "checks_failure", "ci_checks_failed", "ci_check_failed", "checks_failed_on_merge_group", "checks_failed_on_merge_queue":
-		return inboxReasonChecksFailed
-	case inboxQueueTimedOut, "check_timed_out", "checks_timeout", "timeout", "timed_out", "checks_timed_out_on_merge_group":
-		return inboxQueueTimedOut
-	case "merge_conflict", "merge_conflicts", inboxReasonConflict, "unmergeable":
-		return inboxReasonConflict
-	case "manual", "removed_manually", "user_removed":
-		return "manual"
-	case "branch_protection", "branch_protection_failed", "required_branch_protection":
-		return "branch_protection"
+	case QueueRemovalCauseChecksFailed, "check_failed", "checks_failure", "ci_checks_failed", "ci_check_failed", "checks_failed_on_merge_group", "checks_failed_on_merge_queue":
+		return QueueRemovalCauseChecksFailed
+	case QueueRemovalCauseChecksTimedOut, "check_timed_out", "checks_timeout", "timeout", "timed_out", "checks_timed_out_on_merge_group":
+		return QueueRemovalCauseChecksTimedOut
+	case "merge_conflict", "merge_conflicts", QueueRemovalCauseConflict, "unmergeable":
+		return QueueRemovalCauseConflict
+	case QueueRemovalCauseManual, "removed_manually", "user_removed":
+		return QueueRemovalCauseManual
+	case QueueRemovalCauseBranchProtection, "branch_protection_failed", "required_branch_protection":
+		return QueueRemovalCauseBranchProtection
 	}
 	if QueueRemovalConflictEvidence(pr) {
-		return inboxReasonConflict
+		return QueueRemovalCauseConflict
 	}
-	return inboxQueueUnknown
+	return QueueRemovalCauseUnknown
 }
 
 func NormalizeQueueRemovalReason(reason string) string {
@@ -47,9 +55,9 @@ func QueueRemovalConflictEvidence(pr *TaskPR) bool {
 	}
 	mergeable := strings.ToLower(strings.TrimSpace(pr.MergeableState))
 	queue := strings.ToLower(strings.TrimSpace(pr.MergeQueueState))
-	return mergeable == inboxMergeDirty || strings.Contains(mergeable, inboxReasonConflict) || strings.Contains(queue, "unmergeable")
+	return mergeable == inboxMergeDirty || strings.Contains(mergeable, QueueRemovalCauseConflict) || strings.Contains(queue, "unmergeable")
 }
 
 func QueueRemovalCauseActionable(cause string) bool {
-	return cause == inboxReasonChecksFailed || cause == inboxQueueTimedOut || cause == inboxReasonConflict
+	return cause == QueueRemovalCauseChecksFailed || cause == QueueRemovalCauseChecksTimedOut || cause == QueueRemovalCauseConflict
 }

@@ -55,6 +55,16 @@ Implementation and local verification are complete. PR publication and hosted ch
 - Fresh-artifact guarded Chromium 8/8 passed. After visual inspection found clipped commit qualification, a geometric regression failed against the fixed-height badge; the growing badge then passed the affected Chromium 2/2 and mobile Chrome 3/3 runs. Ten final light/dark feature captures retain all five scenario owners; representative images were visually inspected. The phone earlier-head image uses an explicit presentation response fixture, while the canonical persistence/classification case runs through the real service/store path.
 - The rebuilt application ran separately at backend 48430 / web 47430 with the dev mock profile and Inbox enabled. A desktop/phone browser check verified one grouped task, two provider links and no horizontal overflow. No live GitHub credentials, production deployment or shared instance settings were changed.
 
+### Follow-up after merging main
+
+The boot seed scans at most 200 candidates within a 200 ms read deadline. If the scan reaches its limit with zero known items, the badge shows incomplete coverage. The app-wide controller loads the regular page.
+
+The watched REST fallback applies one provider result to all consumers. Health clears after a successful write and stays degraded if a consumer write fails. A regression injects a persistence error and verifies that the sibling watch still receives the result.
+
+Web lint, typecheck, and 181 focused Vitest tests passed. The selection covered the Inbox controller, page, badge, and slice, including continuation and a zero-count partial boot seed.
+
+The focused GitHub package tests passed with `go test -trimpath -tags fts5 ./internal/github -run 'Inbox|PATClient_GetPR|PRWatch.*(Fallback|Feedback)' -count=1`. The shared compiler queue delayed the local race build, so that attempt stopped during compilation. Hosted CI supplies the race check for the PR.
+
 ## Broader verification limits
 
 `make test-backend` was attempted and stopped after failures in unchanged native/runtime suites, including a Go `signal_recv: inconsistent state` runtime failure, process-identity/containment failures, a TLS fixture connection reset and other native lifecycle/API cases. It is a failed/incomplete broad run, not a full backend pass or proof that every failure is independent of this patch. The complete affected GitHub package and selected integration paths passed separately.

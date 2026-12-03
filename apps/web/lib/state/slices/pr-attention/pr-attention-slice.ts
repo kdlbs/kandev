@@ -32,13 +32,18 @@ function mergeTasks(previous: PRAttentionTask[], next: PRAttentionTask[], hasMor
   }
   return [...tasks.values()];
 }
-function applyPage(entry: PRAttentionWorkspaceState, page: PRAttentionPage, append: boolean) {
+function applyPage(
+  entry: PRAttentionWorkspaceState,
+  page: PRAttentionPage,
+  mode: "replace" | "append",
+) {
+  const append = mode === "append";
   entry.tasks = append ? mergeTasks(entry.tasks, page.tasks, page.has_more) : page.tasks;
   entry.count = append ? entry.tasks.length : page.count;
   entry.complete = append ? entry.complete && page.complete : page.complete;
   entry.hasMore = page.has_more;
   entry.nextCursor = page.next_cursor;
-  entry.health = append && entry.health.state !== "ready" ? entry.health : page.health;
+  if (!append || entry.health.state === "ready") entry.health = page.health;
   entry.status = "ready";
   entry.loadingMore = false;
   entry.loadMoreError = false;
@@ -64,21 +69,30 @@ export const createPRAttentionSlice: SliceCreator<PRAttentionSlice> = (set) => (
     });
     return generation;
   },
-  setPRAttentionPage: (workspaceId, generation, page, append = false) =>
+  setPRAttentionPage: (workspaceId, generation, page) =>
     set((state) => {
       const entry = state.prAttention.byWorkspaceId[workspaceId];
       if (!entry || entry.generation !== generation) return;
-      applyPage(entry, page, append);
+      applyPage(entry, page, "replace");
     }),
-  setPRAttentionError: (workspaceId, generation, append = false) =>
+  appendPRAttentionPage: (workspaceId, generation, page) =>
+    set((state) => {
+      const entry = state.prAttention.byWorkspaceId[workspaceId];
+      if (!entry || entry.generation !== generation) return;
+      applyPage(entry, page, "append");
+    }),
+  setPRAttentionLoadMoreError: (workspaceId, generation) =>
     set((state) => {
       const entry = state.prAttention.byWorkspaceId[workspaceId];
       if (!entry || entry.generation !== generation) return;
       entry.loadingMore = false;
-      if (append) {
-        entry.loadMoreError = true;
-        return;
-      }
+      entry.loadMoreError = true;
+    }),
+  setPRAttentionError: (workspaceId, generation) =>
+    set((state) => {
+      const entry = state.prAttention.byWorkspaceId[workspaceId];
+      if (!entry || entry.generation !== generation) return;
+      entry.loadingMore = false;
       entry.complete = false;
       entry.tasks = [];
       entry.count = 0;

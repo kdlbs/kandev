@@ -13,16 +13,16 @@ const (
 	inboxReasonChangesRequested = "changes_requested"
 	inboxHealthReady            = "ready"
 	inboxHealthAuthRequired     = "auth_required"
-	inboxReasonChecksFailed     = "checks_failed"
-	inboxReasonConflict         = "conflict"
+	inboxReasonChecksFailed     = QueueRemovalCauseChecksFailed
 	inboxReviewRequired         = "REVIEW_REQUIRED"
 	inboxMergeClean             = "clean"
 	inboxMergeDirty             = "dirty"
-	inboxQueueTimedOut          = "checks_timed_out"
+	inboxQueueUnknown           = "unknown"
 
-	inboxAttentionDefaultLimit = 50
-	inboxAttentionMaxLimit     = 200
-	inboxAttentionScanLimit    = 1000
+	inboxAttentionDefaultLimit  = 50
+	inboxAttentionMaxLimit      = 200
+	inboxAttentionScanLimit     = 1000
+	inboxAttentionBootScanLimit = 200
 )
 
 // InboxTaskReader supplies current task eligibility independently of session history.

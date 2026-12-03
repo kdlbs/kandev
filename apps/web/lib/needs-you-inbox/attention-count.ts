@@ -19,6 +19,7 @@ export function selectAttentionIncomplete(state: AppState) {
     !selectNeedsYouInboxLastAppliedOk(state) ||
     !pr.complete ||
     pr.status === "error" ||
+    (selectAttentionCount(state) === 0 && selectAttentionTruncated(state)) ||
     (pr.health.state !== "ready" && pr.health.state !== "not_configured")
   );
 }

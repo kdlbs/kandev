@@ -19,11 +19,10 @@ describe("PR attention publication", () => {
         tasks: [{ ...attentionTask(), prs_incomplete: true }],
       }),
     );
-    s.setPRAttentionPage(
+    s.appendPRAttentionPage(
       "w1",
       g,
       attentionPage({ tasks: [attentionTask(), attentionTask("t1", "a2"), attentionTask("t2")] }),
-      true,
     );
     const result = store.getState().prAttention.byWorkspaceId.w1;
     expect(result.count).toBe(2);
@@ -60,7 +59,7 @@ describe("PR attention publication", () => {
     const g = s.beginPRAttentionRead("w1");
     s.setPRAttentionRetryAt("w1", "2026-12-02T14:30:00Z");
     s.setPRAttentionPage("w1", g, attentionPage({ has_more: true, next_cursor: "next" }));
-    s.setPRAttentionError("w1", g, true);
+    s.setPRAttentionLoadMoreError("w1", g);
     expect(store.getState().prAttention.byWorkspaceId.w1).toMatchObject({
       count: 1,
       retryAt: "2026-12-02T14:30:00Z",
@@ -71,7 +70,7 @@ describe("PR attention publication", () => {
     s.beginPRAttentionRead("w1");
     expect(store.getState().prAttention.byWorkspaceId.w1.loadMoreError).toBe(false);
     const fresh = store.getState().prAttention.byWorkspaceId.w1.generation;
-    s.setPRAttentionPage("w1", fresh, attentionPage(), true);
+    s.appendPRAttentionPage("w1", fresh, attentionPage());
     expect(store.getState().prAttention.byWorkspaceId.w1).toMatchObject({
       complete: true,
       hasMore: false,
@@ -96,7 +95,7 @@ describe("PR attention coverage across pages", () => {
           health: { state: healthState, category: "unavailable" },
         }),
       );
-      s.setPRAttentionPage("w1", g, attentionPage({ tasks: [attentionTask("t2")] }), true);
+      s.appendPRAttentionPage("w1", g, attentionPage({ tasks: [attentionTask("t2")] }));
       expect(store.getState().prAttention.byWorkspaceId.w1).toMatchObject({
         count: 2,
         complete: false,
@@ -114,7 +113,7 @@ describe("PR attention coverage across pages", () => {
       g,
       attentionPage({ complete: true, has_more: true, next_cursor: "next" }),
     );
-    s.setPRAttentionPage("w1", g, attentionPage({ tasks: [attentionTask("t2")] }), true);
+    s.appendPRAttentionPage("w1", g, attentionPage({ tasks: [attentionTask("t2")] }));
     expect(store.getState().prAttention.byWorkspaceId.w1).toMatchObject({
       count: 2,
       complete: true,
@@ -140,11 +139,10 @@ describe("PR sibling enumeration", () => {
           tasks: [{ ...attentionTask(), prs_incomplete: true }],
         }),
       );
-      s.setPRAttentionPage(
+      s.appendPRAttentionPage(
         "w1",
         g,
         attentionPage({ tasks: continuation === "next-task" ? [attentionTask("t2")] : [] }),
-        true,
       );
       expect(store.getState().prAttention.byWorkspaceId.w1.tasks[0].prs_incomplete).toBe(false);
     },

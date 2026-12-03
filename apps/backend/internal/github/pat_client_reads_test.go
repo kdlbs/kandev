@@ -275,6 +275,27 @@ func TestPATClient_GetPR_NullMergedByAndAutoMergeDecodeToZeroValues(t *testing.T
 	}
 }
 
+func TestPATClient_GetPR_PartialReviewerFieldsLeaveCountUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"reviewers only", `{"number":42,"requested_reviewers":[{"login":"alice"}]}`},
+		{"teams only", `{"number":42,"requested_teams":[{"slug":"platform"}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newRecordingPATServer(t, map[string]string{"/repos/acme/widget/pulls/42": tc.body})
+			pr, err := c.GetPR(t.Context(), "acme", "widget", 42)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pr.RequestedReviewCount != nil {
+				t.Fatalf("partial reviewer fields produced a known count: %d", *pr.RequestedReviewCount)
+			}
+		})
+	}
+}
+
 func TestPATClient_GetPR_MergedStateAndTimestamps(t *testing.T) {
 	c, _ := newRecordingPATServer(t, map[string]string{
 		"/repos/acme/widget/pulls/9": `{"number":9,"state":"closed",

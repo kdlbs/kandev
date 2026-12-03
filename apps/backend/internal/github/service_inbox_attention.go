@@ -12,10 +12,19 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
+// ListInboxAttentionForBoot supplies the local badge seed.
+func (s *Service) ListInboxAttentionForBoot(ctx context.Context, workspace string) (*InboxAttentionPage, error) {
+	return s.listInboxAttention(ctx, workspace, inboxAttentionDefaultLimit, "", inboxAttentionBootScanLimit)
+}
+
 func (s *Service) SetInboxTaskReader(reader InboxTaskReader) { s.inboxTaskReader = reader }
 
 // ListInboxAttention only reads local, authorized state; provider I/O has another owner.
 func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limit int, rawCursor string) (*InboxAttentionPage, error) {
+	return s.listInboxAttention(ctx, workspace, normalizeInboxAttentionLimit(limit), rawCursor, inboxAttentionScanLimit)
+}
+
+func (s *Service) listInboxAttention(ctx context.Context, workspace string, limit int, rawCursor string, scanLimit int) (*InboxAttentionPage, error) {
 	if err := s.authorizeWorkspaceAccess(ctx, workspace); err != nil {
 		return nil, err
 	}
@@ -36,7 +45,7 @@ func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limi
 		page.Health.State = inboxHealthAuthRequired
 		return page, nil
 	}
-	return s.listConnectedInboxAttention(ctx, workspace, connection.GitHubHost, cursor, normalizeInboxAttentionLimit(limit), page)
+	return s.listConnectedInboxAttention(ctx, workspace, connection.GitHubHost, cursor, limit, scanLimit, page)
 }
 
 func normalizeInboxAttentionLimit(limit int) int {
@@ -60,13 +69,13 @@ func (s *Service) listInboxAttentionWithoutConnection(
 
 func (s *Service) listConnectedInboxAttention(
 	ctx context.Context, workspace, githubHost string,
-	cursor inboxAttentionCursor, limit int, page *InboxAttentionPage,
+	cursor inboxAttentionCursor, limit, scanLimit int, page *InboxAttentionPage,
 ) (*InboxAttentionPage, error) {
 	fingerprint, err := s.WorkspaceConnectionFingerprint(ctx, workspace)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.listInboxCandidates(ctx, workspace, cursor, inboxAttentionScanLimit+1)
+	rows, err := s.store.listInboxCandidates(ctx, workspace, cursor, scanLimit+1)
 	if err != nil {
 		return nil, err
 	}
@@ -87,10 +96,10 @@ func (s *Service) listConnectedInboxAttention(
 	settingsCopy.GitHubHost = githubHost
 	scanRows := rows
 	var boundary *TaskPR
-	if len(rows) > inboxAttentionScanLimit {
-		boundary = rows[inboxAttentionScanLimit]
+	if len(rows) > scanLimit {
+		boundary = rows[scanLimit]
 		page.HasMore = true
-		scanRows = rows[:inboxAttentionScanLimit]
+		scanRows = rows[:scanLimit]
 	}
 	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(scanRows))
 	if err != nil {

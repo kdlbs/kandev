@@ -16,9 +16,9 @@ func (b bootStateBuilder) addPRInboxState(ctx context.Context, req *http.Request
 	if workspace == "" {
 		return
 	}
-	readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	readCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
-	page, err := b.p.services.GitHub.ListInboxAttention(readCtx, workspace, 50, "")
+	page, err := b.p.services.GitHub.ListInboxAttentionForBoot(readCtx, workspace)
 	if err != nil {
 		b.logBootError("get PR attention boot summary", err)
 		return

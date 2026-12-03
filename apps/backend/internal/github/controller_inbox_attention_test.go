@@ -222,6 +222,27 @@ func TestInboxAttentionEmptyBoundedScanContinuesToEligibleTask(t *testing.T) {
 	require.False(t, last.HasMore)
 }
 
+func TestInboxAttentionBootScanReportsUnfinishedEnumeration(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	for n := 1; n <= 201; n++ {
+		id := fmt.Sprintf("task-%03d", n)
+		seedInboxTestPR(t, s, tasks, id, n)
+		task := tasks[id]
+		task.Running = n < 201
+		tasks[id] = task
+	}
+
+	boot, err := s.ListInboxAttentionForBoot(t.Context(), "workspace")
+	require.NoError(t, err)
+	require.Zero(t, boot.Count)
+	require.True(t, boot.HasMore)
+
+	page, err := s.ListInboxAttention(t.Context(), "workspace", 50, "")
+	require.NoError(t, err)
+	require.Equal(t, 1, page.Count)
+	require.False(t, page.HasMore)
+}
+
 func TestInboxAttentionMissingConnectionDependsOnOpenLinkedPRs(t *testing.T) {
 	s, tasks := newInboxTestService(t)
 	require.NoError(t, s.store.DeleteWorkspaceConnection(t.Context(), "workspace"))
