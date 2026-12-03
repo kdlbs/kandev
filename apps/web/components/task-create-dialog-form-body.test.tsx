@@ -390,6 +390,7 @@ const createEditSelectorsBaseProps: Omit<
   agentProfilesLoading: false,
   agentProfileOptions: [],
   agentProfileId: "",
+  effectiveAgentProfileId: "",
   onAgentProfileChange: () => {},
   isCreatingSession: false,
   executorProfileOptions: [],

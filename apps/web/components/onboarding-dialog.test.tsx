@@ -32,6 +32,14 @@ const coordinatorState = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
 }));
 
+const storeMock = vi.hoisted(() => ({
+  availableAgents: { items: [] },
+  setAvailableAgents: vi.fn(),
+}));
+
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: typeof storeMock) => unknown) => selector(storeMock),
+}));
 vi.mock("@/lib/api", () => apiMocks);
 vi.mock("@/app/actions/agents", () => actionMocks);
 vi.mock("@/lib/api/client", () => ({
@@ -399,5 +407,38 @@ describe("OnboardingDialog backend restart recovery", () => {
     await waitFor(() => expect(actionMocks.updateAgentProfileAction).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("onboarding-dialog")).toBeNull());
     expect(onComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe("OnboardingDialog refresh identity", () => {
+  it("does not publish an older refresh after the dialog reopens", async () => {
+    let resolveFirst!: (value: { agents: unknown[]; tools: unknown[] }) => void;
+    apiMocks.listAvailableAgents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+    const page = render(<OnboardingDialog open onComplete={vi.fn()} />);
+    await waitFor(() => expect(apiMocks.listAvailableAgents).toHaveBeenCalledTimes(1));
+    page.rerender(<OnboardingDialog open={false} onComplete={vi.fn()} />);
+
+    let resolveSecond!: (value: { agents: unknown[]; tools: unknown[] }) => void;
+    apiMocks.listAvailableAgents.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSecond = resolve;
+      }),
+    );
+    page.rerender(<OnboardingDialog open onComplete={vi.fn()} />);
+    await waitFor(() => expect(apiMocks.listAvailableAgents).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveFirst({ agents: [{ ...availableAgent, name: "stale-agent" }], tools: [] });
+    });
+    expect(storeMock.setAvailableAgents).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveSecond({ agents: [availableAgent], tools: [] });
+    });
+    expect(storeMock.setAvailableAgents).toHaveBeenCalledWith([availableAgent], []);
   });
 });

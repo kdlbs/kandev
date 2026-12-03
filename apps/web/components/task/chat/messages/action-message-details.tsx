@@ -75,11 +75,13 @@ export function ActionMessageDetails({
   technicalDetails,
   allowGenericTerminal = true,
   executionHostGuidance = false,
+  executionHostName,
 }: {
   metadata: ActionMeta | undefined;
   technicalDetails?: string;
   allowGenericTerminal?: boolean;
   executionHostGuidance?: boolean;
+  executionHostName?: string;
 }) {
   const [hostShellOpen, setHostShellOpen] = useState(false);
   const { t } = useTranslation();
@@ -101,6 +103,7 @@ export function ActionMessageDetails({
         <AuthMethodsPanel
           methods={metadata.auth_methods}
           executionHostGuidance={executionHostGuidance}
+          executionHostName={executionHostName}
         />
       )}
       {metadata.is_auth_error && (!metadata.auth_methods || metadata.auth_methods.length === 0) && (
@@ -108,6 +111,7 @@ export function ActionMessageDetails({
           onOpenTerminal={openHostShell}
           allowTerminal={allowGenericTerminal}
           executionHostGuidance={executionHostGuidance}
+          executionHostName={executionHostName}
         />
       )}
       <HostShellDialog open={hostShellOpen} onOpenChange={setHostShellOpen} />

@@ -38,6 +38,24 @@ for the separate credential boundaries.
 3. Create a profile and verify model, mode, permissions, environment, and executor compatibility.
 4. Use the advanced sections only when you need passthrough, MCP, or custom launch behavior.
 
+## Check sign-in on the Kandev host
+
+Settings > Agents reports install and sign-in readiness for Claude Code and
+Codex on the Kandev host. Select **Sign in** to open the agent's login
+terminal. When sign-in finishes, select **Check sign-in**. The terminal can
+remain open after sign-in, so Kandev checks the agent again before it shows
+**Ready on Kandev server**.
+
+Start Task shows this status when the selected Claude or Codex profile uses
+the default credentials and the selected executor uses the Kandev host. This
+applies to Local and Worktree profiles. Custom providers, profile credential
+overrides, SSH, and container executors use separate credential contexts.
+Configure sign-in for the selected executor in those cases.
+
+If a session cannot start because provider sign-in is required, its recovery
+card names the executor recorded for that session. Complete sign-in in that
+executor's environment, then use the available retry action.
+
 ## Agent page options
 
 On **Settings > Agents**, select **Options** beside **Terminal** to open Agent

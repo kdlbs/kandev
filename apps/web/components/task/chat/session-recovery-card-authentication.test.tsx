@@ -412,6 +412,62 @@ describe("saved Antigravity authentication recovery", () => {
   });
 });
 
+describe("authentication recovery executor identity", () => {
+  it("names the recorded executor and preserves the session retry", () => {
+    renderCardWithOptions(authenticationModel(), {
+      currentSession: {
+        ...session,
+        executor_snapshot: { executor_type: "ssh", executor_name: "build-ssh" },
+      },
+    });
+
+    const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
+    expect(card.textContent).toContain(
+      "Cursor authentication is required. Sign in on build-ssh before retrying.",
+    );
+    expect(screen.getByTestId(RESTART_BUTTON_TEST_ID)).toBeTruthy();
+    expect(card.textContent).toContain("Sign in to the provider on build-ssh, then retry.");
+  });
+
+  it("resolves the recorded executor ID when its snapshot is unavailable", () => {
+    render(
+      <StateProvider
+        initialState={
+          {
+            ...initialState,
+            executors: {
+              items: [
+                {
+                  id: "executor-ssh",
+                  name: "build-ssh",
+                  type: "ssh",
+                },
+              ],
+            },
+            taskSessions: {
+              items: {
+                [session.id]: { ...session, executor_id: "executor-ssh" },
+              },
+            },
+          } as unknown as Partial<AppState>
+        }
+      >
+        <TooltipProvider>
+          <SessionRecoveryCard
+            model={authenticationModel()}
+            actions={actions as unknown as SessionRecoveryActions}
+            onNewSession={vi.fn()}
+          />
+        </TooltipProvider>
+      </StateProvider>,
+    );
+
+    expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain(
+      "Cursor authentication is required. Sign in on build-ssh before retrying.",
+    );
+  });
+});
+
 describe("authentication method guidance", () => {
   it("shows persisted protocol method identity but does not turn it into a command", () => {
     renderCard({

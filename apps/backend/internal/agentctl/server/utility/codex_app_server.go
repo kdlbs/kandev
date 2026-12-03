@@ -26,6 +26,8 @@ const (
 	codexNpmPrefixFlag        = "--prefix"
 )
 
+const codexSetupAuthTimeout = 2 * time.Second
+
 var codexPackageSpec = regexp.MustCompile(`^@openai/codex@[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 
 // CodexAppServerInferenceExecutor runs short utility prompts through the same
@@ -134,6 +136,7 @@ func (e *CodexAppServerInferenceExecutor) Probe(ctx context.Context, req *ProbeR
 			e.logger.Warn("managed runtime Codex probe repair publication failed", zap.Error(publishErr))
 		}
 	}
+	setupAuth := readCodexSetupAuth(ctx, client)
 	var listed protocol.ModelListResponse
 	if err := client.Call(ctx, protocol.MethodModelList, protocol.ModelListParams{}, &listed); err != nil {
 		cleanup()
@@ -156,6 +159,7 @@ func (e *CodexAppServerInferenceExecutor) Probe(ctx context.Context, req *ProbeR
 			Error:       failureMessage,
 			FailureCode: failureCode,
 			DurationMs:  int(time.Since(start).Milliseconds()),
+			SetupAuth:   setupAuth,
 		}, nil
 	}
 	models := make([]ProbeModel, 0, len(listed.Data))
@@ -179,6 +183,7 @@ func (e *CodexAppServerInferenceExecutor) Probe(ctx context.Context, req *ProbeR
 	response := &ProbeResponse{
 		Success: true, AgentName: "OpenAI Codex app-server",
 		Models: models, DurationMs: int(time.Since(start).Milliseconds()),
+		SetupAuth: setupAuth,
 	}
 	observer := &ACPInferenceExecutor{logger: e.logger, preparation: e.preparation}
 	response.RuntimeInfo = observer.collectRuntimeObservation(
@@ -187,6 +192,72 @@ func (e *CodexAppServerInferenceExecutor) Probe(ctx context.Context, req *ProbeR
 		"",
 	)
 	return response, nil
+}
+
+func readCodexSetupAuth(ctx context.Context, client *protocol.Client) *ProbeSetupAuth {
+	checkCtx, cancel := context.WithTimeout(ctx, codexSetupAuthTimeout)
+	defer cancel()
+	var response struct {
+		Account            json.RawMessage `json:"account"`
+		RequiresOpenAIAuth *bool           `json:"requiresOpenaiAuth"`
+	}
+	err := client.Call(checkCtx, protocol.MethodAccountRead, protocol.AccountReadParams{RefreshToken: false}, &response)
+	if err != nil {
+		return codexSetupAuthFailure(checkCtx, err)
+	}
+	if response.RequiresOpenAIAuth == nil {
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "malformed_response")
+	}
+	if len(response.Account) == 0 {
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
+	}
+	if strings.TrimSpace(string(response.Account)) == "null" {
+		if *response.RequiresOpenAIAuth {
+			return setupAuthEvidence(ProbeSetupAuthSignedOut, "not_signed_in")
+		}
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
+	}
+	var account protocol.Account
+	if err := json.Unmarshal(response.Account, &account); err != nil {
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "malformed_response")
+	}
+	if account.Type == "chatgpt" {
+		return setupAuthEvidence(ProbeSetupAuthSignedIn, "verified")
+	}
+	return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
+}
+
+func codexSetupAuthFailure(ctx context.Context, err error) *ProbeSetupAuth {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return setupAuthEvidence(ProbeSetupAuthUnknown, "timeout")
+	}
+	var rpcErr *protocol.RPCError
+	if errors.As(err, &rpcErr) {
+		if rpcErr.Code == -32601 {
+			return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
+		}
+		message := strings.ToLower(rpcErr.Message)
+		if codexSetupAuthRejected(message) {
+			return setupAuthEvidence(ProbeSetupAuthSignedOut, "not_signed_in")
+		}
+	}
+	return setupAuthEvidence(ProbeSetupAuthUnknown, "check_failed")
+}
+
+func codexSetupAuthRejected(message string) bool {
+	for _, marker := range []string{
+		"not logged in", "not authenticated", "authentication required", "auth required",
+		"unauthorized", "status 401", "http 401", "please sign in", "sign-in required", "login required",
+	} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func setupAuthEvidence(state ProbeSetupAuthState, reason string) *ProbeSetupAuth {
+	return &ProbeSetupAuth{State: state, ReasonCode: reason}
 }
 
 func (e *CodexAppServerInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) (*PromptResponse, error) {

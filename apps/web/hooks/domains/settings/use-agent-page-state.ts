@@ -13,6 +13,7 @@ import { useAgentDiscovery } from "@/hooks/domains/settings/use-agent-discovery"
 import { useAgentRuntimeUpdates } from "@/hooks/domains/settings/use-agent-runtime-updates";
 import { useAgentRuntimeUpdateStatuses } from "@/hooks/domains/settings/use-agent-runtime-update-statuses";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
+import { useAgentSetup } from "@/hooks/domains/settings/use-agent-setup";
 import { canInstallAgent } from "@/components/settings/install-agent-card";
 import { AGENTS_BROWSE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import { detectedAgents } from "@/lib/settings/agent-display-order";
@@ -30,6 +31,7 @@ function createAgentSettingsResolvers(
     resolveDisplayName: (name: string) => findAgent(name)?.display_name ?? name,
     resolveCapabilityStatus: (name: string) => findAgent(name)?.model_config?.status,
     resolveLoginCommand: (name: string) => findAgent(name)?.login_command,
+    resolveHostSetup: (name: string) => findAgent(name)?.host_setup,
     resolveRuntimeVariant: (name: string) => findAgent(name)?.model_config?.runtime_variant,
     resolveRuntimeUpdate: (name: string) => findAgent(name)?.runtime_update,
     resolveRuntimeUpdateStatus: (name: string) => statusByAgent[name],
@@ -70,7 +72,6 @@ export function useAgentPageState() {
   const savedAgents = useAppStore((state) => state.settingsAgents.items);
   const setAgentDiscovery = useAppStore((state) => state.setAgentDiscovery);
   const setAvailableAgents = useAppStore((state) => state.setAvailableAgents);
-  const storeApi = useAppStoreApi();
   const installJobs = useAppStore((state) => state.installJobs.byAgent);
   const { items: availableAgents } = useAvailableAgents();
   const [rescanning, setRescanning] = useState(false);
@@ -126,26 +127,9 @@ export function useAgentPageState() {
     }
   };
 
-  const handleCreateCustomTUI = async (data: {
-    display_name: string;
-    model?: string;
-    command: string;
-    mcp_strategy?: string;
-    protocol?: string;
-  }) => {
-    await createCustomTUIAgent(data);
-    const profileVersion = storeApi.getState().agentProfiles.version;
-    const [discoveryResp, agentsResp, availableResp] = await Promise.all([
-      listAgentDiscovery({ cache: "no-store" }),
-      listAgents({ cache: "no-store" }),
-      listAvailableAgents({ cache: "no-store" }),
-    ]);
-    setAgentDiscovery(discoveryResp.agents);
-    if (!storeApi.getState().applyAgentListSnapshot(agentsResp.agents, profileVersion)) {
-      await getAgentListResourceScope(storeApi).ensure();
-    }
-    setAvailableAgents(availableResp.agents, availableResp.tools ?? []);
-  };
+  const handleCreateCustomTUI = useCreateCustomTUIAgent();
+
+  const hostSetup = useAgentSetup(handleRescan);
 
   return {
     canManage,
@@ -164,10 +148,38 @@ export function useAgentPageState() {
     runtimeStatusFailed,
     refreshRuntimeUpdateStatuses,
     handleRescan,
+    setupChecks: hostSetup.checks,
+    checkHostSetup: hostSetup.checkSignIn,
     handleCreateCustomTUI,
     installJobs,
     updateJobs,
     previewUpdate,
     startUpdate: handleStartUpdate,
+  };
+}
+
+function useCreateCustomTUIAgent() {
+  const setAgentDiscovery = useAppStore((state) => state.setAgentDiscovery);
+  const setAvailableAgents = useAppStore((state) => state.setAvailableAgents);
+  const storeApi = useAppStoreApi();
+  return async (data: {
+    display_name: string;
+    model?: string;
+    command: string;
+    mcp_strategy?: string;
+    protocol?: string;
+  }) => {
+    await createCustomTUIAgent(data);
+    const profileVersion = storeApi.getState().agentProfiles.version;
+    const [discoveryResp, agentsResp, availableResp] = await Promise.all([
+      listAgentDiscovery({ cache: "no-store" }),
+      listAgents({ cache: "no-store" }),
+      listAvailableAgents({ cache: "no-store" }),
+    ]);
+    setAgentDiscovery(discoveryResp.agents);
+    if (!storeApi.getState().applyAgentListSnapshot(agentsResp.agents, profileVersion)) {
+      await getAgentListResourceScope(storeApi).ensure();
+    }
+    setAvailableAgents(availableResp.agents, availableResp.tools ?? []);
   };
 }

@@ -670,5 +670,14 @@
   "antigravityRuntimeCLI": "Antigravity コマンドライン",
   "antigravityRuntimeStandalone": "スタンドアロン ACP サーバー",
   "antigravityStandaloneSignInHint": "Kandev ホスト上でスタンドアロン ACP サーバーにサインインしてください。ログイン情報は Antigravity CLI とは別です。",
+  "checkSignIn": "サインイン状態を確認",
+  "hostSetupReady": "Kandev サーバーで準備完了",
+  "hostSetupSignInRequired": "Kandev サーバーでサインインが必要です",
+  "hostSetupUnverified": "サインイン状態を確認できません",
+  "taskHostSetupPrompt": "エージェントの設定: {{name}}",
+  "hostSetupChecking": "サインイン状態を確認中…",
+  "hostSetupCheckFailed": "サインイン状態の確認に失敗しました",
+  "hostSetupAdminRequired": "このエージェントには管理者のサインインが必要です。",
+  "hostSetupUnsupportedContext": "この認証情報は、エージェントプロファイルのプロバイダー設定で設定してください。",
   "signIn": "サインイン"
 }

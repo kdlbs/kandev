@@ -32,6 +32,16 @@ function directory() {
 const cases: CatalogCase[] = [
   { project: "chromium", file: "tests/example.spec.ts", testId: "desktop-id" },
   { project: "mobile-chrome", file: "tests/example.spec.ts", testId: "phone-id" },
+  {
+    project: "agent-setup-readiness",
+    file: "tests/settings/agent-setup-readiness.spec.ts",
+    testId: "agent-setup-id",
+  },
+  {
+    project: "mobile-agent-setup-readiness",
+    file: "tests/settings/mobile-agent-setup-readiness.spec.ts",
+    testId: "mobile-agent-setup-id",
+  },
 ];
 
 function snapshot() {
@@ -77,6 +87,8 @@ describe("single-producer native catalog", () => {
         { name: 'mobile-chrome' },
         { name: 'first-profile-capability', testMatch: /first-profile-capability/ },
         { name: 'mobile-first-profile-capability', testMatch: /mobile-first-profile-capability/ },
+        { name: 'agent-setup-readiness', testMatch: /settings\\/agent-setup-readiness\\.spec\\.ts$/ },
+        { name: 'mobile-agent-setup-readiness', testMatch: /settings\\/mobile-agent-setup-readiness\\.spec\\.ts$/ },
         { name: 'containers' },
       ] };`,
     );
@@ -88,11 +100,29 @@ describe("single-producer native catalog", () => {
       path.join(webRoot, "e2e/tests/example.spec.ts"),
       `import { test } from '@playwright/test'; import { shared } from './helper'; shared(); test.skip('existing skip', async () => {}); for (const name of ['one', 'two']) test(name, async () => {});`,
     );
+    fs.mkdirSync(path.join(webRoot, "e2e/tests/settings"), { recursive: true });
+    fs.writeFileSync(
+      path.join(webRoot, "e2e/tests/settings/agent-setup-readiness.spec.ts"),
+      `import { test } from '@playwright/test'; test('desktop setup', async () => {});`,
+    );
+    fs.writeFileSync(
+      path.join(webRoot, "e2e/tests/settings/mobile-agent-setup-readiness.spec.ts"),
+      `import { test } from '@playwright/test'; test('phone setup', async () => {});`,
+    );
 
     const catalog = discoverNativeCases(webRoot);
-    expect(catalog).toHaveLength(12);
-    expect(new Set(catalog.map((item) => item.testId)).size).toBe(12);
-    expect(new Set(catalog.map((item) => item.file))).toEqual(new Set(["tests/example.spec.ts"]));
+    expect(catalog).toHaveLength(20);
+    expect(new Set(catalog.map((item) => item.testId)).size).toBe(20);
+    expect(catalog).toContainEqual({
+      project: "agent-setup-readiness",
+      file: "tests/settings/agent-setup-readiness.spec.ts",
+      testId: expect.any(String),
+    });
+    expect(catalog).toContainEqual({
+      project: "mobile-agent-setup-readiness",
+      file: "tests/settings/mobile-agent-setup-readiness.spec.ts",
+      testId: expect.any(String),
+    });
     const cli = path.resolve("node_modules/@playwright/test/cli.js");
     const blobs = path.join(webRoot, "blobs");
     execFileSync(
@@ -105,7 +135,7 @@ describe("single-producer native catalog", () => {
       },
     );
     const actual = summarizeObservations(parseBlobReports(blobs), "2026-10-15T00:00:00Z").tests;
-    expect(actual).toHaveLength(12);
+    expect(actual).toHaveLength(20);
     expect(() => assertCatalogCoverage(catalog, actual)).not.toThrow();
     expect(() => assertCatalogCoverage(catalog, actual.slice(1))).toThrow(/Missing/);
 
@@ -280,6 +310,8 @@ describe("single-producer native catalog", () => {
       { ...cases[0]!, retry: 0 },
       { ...cases[0]!, retry: 1 },
       { ...cases[1]!, retry: 0 },
+      { ...cases[2]!, retry: 0 },
+      { ...cases[3]!, retry: 0 },
     ];
     expect(() => assertCatalogCoverage(cases, attempts)).not.toThrow();
     expect(() => assertCatalogCoverage(cases, [...attempts, attempts[0]!])).toThrow(/Duplicate/);

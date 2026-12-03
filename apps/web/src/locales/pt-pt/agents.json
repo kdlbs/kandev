@@ -670,5 +670,14 @@
   "antigravityRuntimeCLI": "CLI Antigravity",
   "antigravityRuntimeStandalone": "Servidor ACP autónomo",
   "antigravityStandaloneSignInHint": "Inicie sessão no servidor ACP autónomo no anfitrião Kandev. As credenciais são diferentes das do CLI Antigravity.",
+  "checkSignIn": "Verificar início de sessão",
+  "hostSetupReady": "Pronto no servidor Kandev",
+  "hostSetupSignInRequired": "É necessário iniciar sessão no servidor Kandev",
+  "hostSetupUnverified": "Não foi possível verificar o início de sessão",
+  "taskHostSetupPrompt": "Configuração do agente: {{name}}",
+  "hostSetupChecking": "A verificar o início de sessão…",
+  "hostSetupCheckFailed": "Falha ao verificar o início de sessão",
+  "hostSetupAdminRequired": "Um administrador tem de iniciar sessão neste agente.",
+  "hostSetupUnsupportedContext": "Use as definições do fornecedor do perfil do agente para este contexto de credenciais.",
   "signIn": "Iniciar sessão"
 }

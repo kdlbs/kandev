@@ -200,8 +200,7 @@ func containsAny(haystack string, needles ...string) bool {
 }
 
 func classifyRPCError(message string) error {
-	lower := strings.ToLower(message)
-	if containsAny(lower, "auth", "login", "logged in", "unauthorized", "401", "sign in") {
+	if isExplicitCodexAuthRejection(message) {
 		return fmt.Errorf("%w: %s", ErrNotLoggedIn, summarizeOutput(message, nil))
 	}
 	return fmt.Errorf("model/list failed: %s", summarizeOutput(message, nil))

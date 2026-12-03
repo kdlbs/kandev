@@ -62,10 +62,12 @@ describe("duration-aware shard planning", () => {
         "export default defineConfig({",
         '  testDir: "./tests",',
         "  projects: [",
-        '    { name: "chromium", testIgnore: [/mobile-.*\\.spec\\.ts$/, /tests\\/(docker|ssh)\\//] },',
-        '    { name: "mobile-chrome", testMatch: /mobile-.*\\.spec\\.ts$/ },',
+        '    { name: "chromium", testIgnore: [/mobile-.*\\.spec\\.ts$/, /tests\\/(docker|ssh)\\//, /settings\\/agent-setup-readiness\\.spec\\.ts$/] },',
+        '    { name: "mobile-chrome", testMatch: /mobile-.*\\.spec\\.ts$/, testIgnore: /settings\\/mobile-agent-setup-readiness\\.spec\\.ts$/ },',
         '    { name: "first-profile-capability", testMatch: /first-profile-capability/ },',
         '    { name: "mobile-first-profile-capability", testMatch: /mobile-first-profile-capability/ },',
+        '    { name: "agent-setup-readiness", testMatch: /settings\\/agent-setup-readiness\\.spec\\.ts$/ },',
+        '    { name: "mobile-agent-setup-readiness", testMatch: /settings\\/mobile-agent-setup-readiness\\.spec\\.ts$/ },',
         '    { name: "containers", testMatch: /tests\\/(docker|ssh)\\/.*\\.spec\\.ts$/ },',
         "  ],",
         "});",
@@ -100,12 +102,34 @@ describe("duration-aware shard planning", () => {
       path.join(testDir, "mobile-example.spec.ts"),
       'import { sharedCases } from "./shared-cases"; sharedCases();',
     );
+    const setupTestDir = path.join(webRoot, "e2e", "tests", "settings");
+    fs.mkdirSync(setupTestDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(setupTestDir, "agent-setup-readiness.spec.ts"),
+      'import { test } from "@playwright/test"; test("desktop setup", async () => {});',
+    );
+    fs.writeFileSync(
+      path.join(setupTestDir, "mobile-agent-setup-readiness.spec.ts"),
+      'import { test } from "@playwright/test"; test("phone setup", async () => {});',
+    );
 
     expect(discoverTestCatalog(webRoot, "normal")).toEqual([
+      expect.objectContaining({
+        project: "agent-setup-readiness",
+        file: "tests/settings/agent-setup-readiness.spec.ts",
+        testCount: 1,
+        fileHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
       expect.objectContaining({
         project: "chromium",
         file: "tests/chat/example.spec.ts",
         testCount: 5,
+        fileHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      }),
+      expect.objectContaining({
+        project: "mobile-agent-setup-readiness",
+        file: "tests/settings/mobile-agent-setup-readiness.spec.ts",
+        testCount: 1,
         fileHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       }),
       expect.objectContaining({

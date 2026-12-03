@@ -20,6 +20,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/registry"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/wsinput"
 	"github.com/kandev/kandev/internal/common/wskeepalive"
 )
@@ -119,12 +120,13 @@ func defaultCheckOrigin(r *http.Request) bool {
 // install button doesn't cover.
 func (h *Handlers) RegisterRoutes(r *gin.Engine) {
 	api := r.Group("/api/v1")
-	api.POST("/agent-login/agents/:agentName/start", h.httpStart)
-	api.POST("/agent-login/sessions/:sessionID/stop", h.httpStop)
-	api.POST("/agent-login/sessions/:sessionID/resize", h.httpResize)
-	api.GET("/agent-login/sessions/:sessionID/status", h.httpStatus)
-	api.GET("/agent-login/sessions/:sessionID/stream", h.handleStream)
-	api.POST("/host-shell/start", h.httpStartHostShell)
+	manageHostPTY := authz.RequireOrgScope(authz.ScopeOrgConfigManage)
+	api.POST("/agent-login/agents/:agentName/start", manageHostPTY, h.httpStart)
+	api.POST("/agent-login/sessions/:sessionID/stop", manageHostPTY, h.httpStop)
+	api.POST("/agent-login/sessions/:sessionID/resize", manageHostPTY, h.httpResize)
+	api.GET("/agent-login/sessions/:sessionID/status", manageHostPTY, h.httpStatus)
+	api.GET("/agent-login/sessions/:sessionID/stream", manageHostPTY, h.handleStream)
+	api.POST("/host-shell/start", manageHostPTY, h.httpStartHostShell)
 }
 
 // hostShellAgentID is the synthetic key the session manager uses for host

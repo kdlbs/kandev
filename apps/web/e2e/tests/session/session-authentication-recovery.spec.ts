@@ -31,11 +31,12 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
       { task_id: fixture.taskId, session_id: fixture.sessionId },
     );
     expect(beforeLogin.acp_session_id).toBeUndefined();
+    const executionHostName = await recordedExecutorName(apiClient, fixture.sessionId);
 
     await testPage.goto(`/t/${fixture.taskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await expectAuthenticationCard(session);
+    await expectAuthenticationCard(session, executionHostName);
     if (prCapture.capturing) {
       const recovery = session.activeChat().getByTestId("session-recovery-card");
       await waitForFiniteAnimations(recovery);
@@ -65,7 +66,7 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
     await session.waitForLoad();
     await testPage.reload();
     await session.waitForLoad();
-    await expectAuthenticationCard(session);
+    await expectAuthenticationCard(session, executionHostName);
 
     fixture.completeLogin();
     const retry = session.activeChat().getByTestId("session-recovery-card");
@@ -106,10 +107,30 @@ test("retains ACP authentication evidence and retries after fixture login", asyn
   }
 });
 
-async function expectAuthenticationCard(session: SessionPage) {
+async function recordedExecutorName(
+  apiClient: {
+    getTaskSession: (id: string) => Promise<unknown>;
+    listExecutors: () => Promise<{ executors: Array<{ id: string; name: string }> }>;
+  },
+  sessionId: string,
+) {
+  const result = (await apiClient.getTaskSession(sessionId)) as {
+    session?: { executor_id?: string; executor_snapshot?: Record<string, unknown> | null };
+  };
+  const snapshotName = result.session?.executor_snapshot?.executor_name;
+  if (typeof snapshotName === "string" && snapshotName.trim()) return snapshotName;
+  const executorId = result.session?.executor_id;
+  if (!executorId) throw new Error(`session ${sessionId} has no recorded executor ID`);
+  const { executors } = await apiClient.listExecutors();
+  const executor = executors.find((candidate) => candidate.id === executorId);
+  if (!executor?.name.trim()) throw new Error(`executor ${executorId} has no name`);
+  return executor.name;
+}
+
+async function expectAuthenticationCard(session: SessionPage, executionHostName: string) {
   const card = session.activeChat().getByTestId("session-recovery-card");
   await expect(card).toContainText(
-    "Cursor authentication is required. Sign in on the execution host before retrying.",
+    `Cursor authentication is required. Sign in on ${executionHostName} before retrying.`,
   );
   await expect(card).toContainText("Cursor CLI login");
   await expect(card).toContainText("cursor_login");

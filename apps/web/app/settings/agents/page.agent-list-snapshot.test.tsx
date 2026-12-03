@@ -17,6 +17,7 @@ vi.mock("@/lib/api", () => ({
   listAgents: vi.fn(),
   listAgentDiscovery: vi.fn().mockResolvedValue({ agents: [] }),
   listAvailableAgents: vi.fn().mockResolvedValue({ agents: [], tools: [] }),
+  listInstallJobs: vi.fn().mockResolvedValue({ jobs: [] }),
 }));
 vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin: () => true }));
 vi.mock("@/hooks/domains/settings/use-agent-discovery", () => ({
