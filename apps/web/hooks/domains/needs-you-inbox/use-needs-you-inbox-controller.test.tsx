@@ -631,4 +631,27 @@ describe("useNeedsYouInboxController WS event cleanup", () => {
     expect(listClarificationInboxMock).toHaveBeenCalledTimes(3);
     expect(result.current.getState().needsYouInbox.byWorkspaceId[WORKSPACE_ID]?.count).toBe(3);
   });
+
+  it("stays decoupled from PR attention ticks and PR/task WS events", async () => {
+    vi.useFakeTimers();
+    const { result } = renderController(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(listClarificationInboxMock).toHaveBeenCalledTimes(1);
+    const initialPRTick = result.current.getState().prAttention.refreshTick;
+
+    act(() => {
+      emitWsEvent("github.task_pr.updated");
+      emitWsEvent("github.task_pr.deleted");
+      emitWsEvent("task.updated");
+      emitWsEvent("task.state_changed");
+      emitWsEvent("task.deleted");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500);
+    });
+    expect(listClarificationInboxMock).toHaveBeenCalledTimes(1);
+    expect(result.current.getState().prAttention.refreshTick).toBe(initialPRTick);
+  });
 });
