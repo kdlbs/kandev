@@ -30,6 +30,9 @@ func (m *Manager) ExecuteProfilePrompt(ctx context.Context, profileID, prompt st
 		return nil, err
 	}
 	defer admit()
+	if err := m.admitSandbox(ctx, &ProfileProbeContext{ProfileID: profileID}); err != nil {
+		return nil, err
+	}
 	if m.profileResolver == nil {
 		return nil, errors.New("utility profile resolver is not configured")
 	}
@@ -170,6 +173,9 @@ func (m *Manager) ResolveModelConfig(
 	}
 	if req.ProfileContext != nil {
 		return m.resolveProfileModelConfig(ctx, agentType, req)
+	}
+	if err := m.admitSandbox(ctx, &ProfileProbeContext{}); err != nil {
+		return ModelConfigResolution{}, err
 	}
 	if m == nil || m.modelCache == nil {
 		return ModelConfigResolution{}, errors.New("host utility manager not configured")
@@ -472,6 +478,9 @@ func (m *Manager) ExecutePromptWithMCP(
 	defer admit()
 	if prompt == "" {
 		return nil, fmt.Errorf("prompt is required")
+	}
+	if err := m.admitSandbox(ctx, &ProfileProbeContext{}); err != nil {
+		return nil, err
 	}
 	inst, ia, err := m.getInstance(ctx, agentType)
 	if err != nil {

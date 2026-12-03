@@ -31,8 +31,12 @@ func builtinPassthroughMCPServers(execution *AgentExecution, client *agentctl.Cl
 	if err != nil {
 		return nil, err
 	}
+	launch, err := execution.sandboxLaunchForMCP()
+	if err != nil {
+		return nil, err
+	}
 	instanceID, scoped := builtinMCPRouteMode(client)
-	native, err := agentctlconfig.BuiltinMCPServersForInstance(manifest, host, port, instanceID, scoped)
+	native, err := agentctlconfig.BuiltinMCPServersForExecution(manifest, host, port, instanceID, scoped, launch)
 	if err != nil {
 		return nil, err
 	}
