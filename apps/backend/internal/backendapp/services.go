@@ -140,6 +140,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	if services.Plugins != nil {
 		services.Plugins.SetSourceIssueController(pluginSourceIssueController{
 			tasks: services.Task, jira: services.Jira, linear: services.Linear,
+			links: services.Plugins, provider: services.Plugins,
 		})
 	}
 	mentionProviders := builtinMentionProviders(services, repos.Task)
@@ -297,6 +298,7 @@ func initCoreTaskServices(
 			DesktopRuntime:    strings.EqualFold(strings.TrimSpace(os.Getenv("KANDEV_DESKTOP_RUNTIME")), "true"),
 		},
 	)
+	wirePromptSourceEvents(workflowSvc, taskSvc, eventBus, log)
 	if err := taskSvc.ReconcileWorkspaceRecoveryOperations(ctx); err != nil {
 		return nil, fmt.Errorf("reconcile managed workspace recovery operations: %w", err)
 	}
@@ -1808,6 +1810,7 @@ func recordPluginStores(ctx context.Context, tracker *requiredstores.Tracker, in
 		"plugin-instance-state",
 		"plugin-user-state",
 		"plugin-command-receipts",
+		"plugin-source-issue-links",
 	} {
 		if err := recordRequiredStore(ctx, tracker, id, initErrors[id]); err != nil {
 			failures = append(failures, err)

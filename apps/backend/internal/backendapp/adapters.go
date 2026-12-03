@@ -674,6 +674,10 @@ func (a *lifecycleAdapter) ShouldApplyPreferredShell(executorType string) bool {
 
 // ValidateExecutorRuntime implements executor.ExecutorTypeCapabilities. It is
 // the required production runtime-admission wiring.
+func (a *lifecycleAdapter) CheckExecutionPolicy(executorType string) error {
+	return a.mgr.CheckExecutionPolicy(executorType)
+}
+
 func (a *lifecycleAdapter) ValidateExecutorRuntime(executorType string) error {
 	return a.mgr.ValidateExecutorRuntime(executorType)
 }
@@ -1647,6 +1651,12 @@ func (w *orchestratorWrapper) RegisterMessageCapacityWait(ctx context.Context, t
 // StepRequiresCompletionSignal forwards to the orchestrator service.
 func (w *orchestratorWrapper) StepRequiresCompletionSignal(ctx context.Context, taskID string) bool {
 	return w.svc.StepRequiresCompletionSignal(ctx, taskID)
+}
+
+// TaskSessionPostMessageGuidance forwards the resolved post-message capability
+// used when message handlers build the first prompt.
+func (w *orchestratorWrapper) TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
 }
 
 // TaskSessionCanvasGuidanceEnabled forwards the resolved capability used when

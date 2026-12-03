@@ -95,6 +95,10 @@ vi.mock("@/hooks/domains/features/use-feature", () => ({
   useFeature: (name: string) => featuresOn.has(name),
 }));
 
+vi.mock("@/hooks/domains/system/use-executor-policy", () => ({
+  useExecutorAvailability: () => ({ effective: {}, can_manage: state.auth.mode === "disabled" }),
+}));
+
 vi.mock("@/hooks/domains/settings/use-secrets", () => ({
   useSecrets: () => ({
     items: [{ id: "secret-1" }, { id: "secret-2" }],
@@ -206,6 +210,16 @@ describe("SettingsTree static menu", () => {
     expect(screen.queryByText("Access Control")).toBeNull();
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
     expect(screen.queryByRole("link", { name: "API Tokens" })).toBeNull();
+  });
+
+  it("puts executor policy under Executors when the instance allows editing", () => {
+    setMenuMode("accordion");
+    render(<SettingsTree pathname="/settings/executors/executor-policy" />);
+
+    expect(activeRowNames()).toEqual(["Executor policy"]);
+    expect(
+      within(screen.getByTestId("settings-section-system")).queryByText("Executor policy"),
+    ).toBeNull();
   });
 
   // An organization is a boundary above users, so it belongs with the other

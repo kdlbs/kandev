@@ -3081,6 +3081,7 @@ type ExecutorType string
 
 const (
 	ExecutorTypeLocal        ExecutorType = "local"
+	ExecutorTypeLocalPC      ExecutorType = "local_pc"
 	ExecutorTypeWorktree     ExecutorType = "worktree"
 	ExecutorTypeLocalDocker  ExecutorType = "local_docker"
 	ExecutorTypeRemoteDocker ExecutorType = "remote_docker"
@@ -3110,7 +3111,7 @@ func IsRemoteExecutorType(t ExecutorType) bool {
 // when adding a new ExecutorType.
 func (t ExecutorType) Runtime() agentruntime.Runtime {
 	switch t {
-	case ExecutorTypeLocal, ExecutorType("local_pc"), ExecutorTypeWorktree, ExecutorTypeMockRemote:
+	case ExecutorTypeLocal, ExecutorTypeLocalPC, ExecutorTypeWorktree, ExecutorTypeMockRemote:
 		return agentruntime.RuntimeStandalone
 	case ExecutorTypeLocalDocker:
 		return agentruntime.RuntimeDocker

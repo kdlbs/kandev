@@ -7,7 +7,7 @@ requirements:
   - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-003
   - REQ-TASKS-ADDITIONAL-SESSION-WORKSPACE-REUSE-004
 created: 2026-08-30
-updated: 2026-11-08
+updated: 2026-12-02
 owners:
   - kandev
 ---
@@ -79,6 +79,31 @@ The orchestrator persists an effective workspace using this authority order:
 
 The source repository path is preparation input. It must not overwrite a
 materialized task workspace reported by the lifecycle response.
+
+### Retained LOCAL source preferences
+
+The retained LOCAL resume adapter implements the existing continuity criteria
+002.1 and 002.2. After normal environment ownership resolution, a session with
+no current task repository attachment may retain its exact historical LOCAL
+repository preference without requesting materialization in its owned ready or
+stopped workspace. Only the launch request's repository and branch are cleared;
+the persisted session preference, attachments and workspace inventory remain.
+
+For `inherit_parent`, repository context is omitted only for a validated
+direct-parent environment in the child's workspace. The parent must remain
+unarchived and have no repository attachments. The child must have one exact
+LOCAL source and one matching deleted inventory row with no materialized
+worktree ID/path/source-clone/common-directory fields. Ordinary local and the
+retained `local_pc` spelling use this adapter; Worktree and remote runtimes do
+not. All unmatched cases retain normal repository resolution and inventory
+admission. MCP repository providers are derived after this context selection.
+
+`GetWorkspaceInfoForSession` applies the same inherited projection using its
+existing validated environment owner, generation and executor fields before
+returning a cold workspace binding. No native delivery proof, recovery claim,
+unknown outcome, filesystem operation or runtime policy is changed.
+
+Delivery: [Retained LOCAL resume work order](../../../plans/recovered-workspace-path-persistence/task-02-retain-local-resume-context.md).
 
 ## Comparison base and existing checkout identity
 
@@ -208,6 +233,17 @@ repository has no row carrying a non-empty branch slug; branch scoping does not
 depend on a worktree identifier, so a local-executor row with a branch and no
 worktree ID is already branch-scoped and suppresses the fallback for its own
 repository. A slot therefore never matches more than one row.
+
+A non-worktree launch that carries no explicit branch identity, checkout
+branch, or base branch is branch-untracked: LOCAL and local_pc preparation keep
+the branch already on disk. Its slot matches by repository and placement alone,
+and still requires exactly one eligible row. The repository default branch never
+supplies a slot identity, because it does not describe the materialized
+checkout. Persistence keeps the saved slot branch-untracked, so a later resume
+retains the same canonical row. Worktree and clone-URL launches keep a derived
+branch identity.
+
+Delivery: [Local resume branch-untracked identity](../../../plans/local-resume-untracked-branch-identity/plan.md).
 
 Validation is read-only and uses the existing bounded Git inspection path. It
 does not read file contents or alter the index, HEAD, branch, tracked files, or
@@ -448,3 +484,10 @@ The Files path component is shared by desktop and phone layouts. This repair
 changes backend state normalization, not layout, navigation, scrolling, or
 touch behavior, so the focused desktop recovery scenario plus existing shared
 component coverage provides mobile parity.
+
+The retained LOCAL repository-context exceptions bind the verified environment
+path into the launch request's WorkspacePath before returning. The separate
+OriginalWorkspacePath remains the native conversation's original CWD. This
+explicit request binding also applies when no native conversation is loaded:
+workspace-only and token-less resume cannot rely on the workspace-info provider
+to override the lifecycle scratch-folder fallback.

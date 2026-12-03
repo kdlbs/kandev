@@ -450,6 +450,7 @@
     "plugin-instance-state",
     "plugin-user-state",
     "plugin-command-receipts",
+    "plugin-source-issue-links",
     "canvas",
     "github",
     "gitlab",
@@ -464,6 +465,7 @@
     "coordinator"
   ],
   "known_missing_required_tables": {
+    "workflow": ["prompt_source_instances", "prompt_source_templates"],
     "task": [
       "agent_delivery_cursors",
       "agent_delivery_cleanup_jobs",

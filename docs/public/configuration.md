@@ -673,7 +673,7 @@ Copying this entire file is unnecessary and can freeze old defaults in a deploym
 | `features.officeAgentErrorSessionVerdict` | `KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT` | off | Experimental. Waits for a failed Office session's recorded verdict before failing the task run and queueing its `on_agent_error` replacement run. When dynamic routing launches a successor in the same session, the run stays with that successor. Restart required. |
 | `features.acpV2` | `KANDEV_FEATURES_ACP_V2` | off | Uses ACP v2 for [qualified local structured sessions](agents-and-profiles.md#acp-v2-preview). Restart required. |
 | `features.agentBackgroundWork`   | `KANDEV_FEATURES_AGENT_BACKGROUND_WORK`   | on                 | Shared background-work inspection chip, summary, detail views, and retained history for supported providers. On by default in `prod`, `dev`, and `e2e`; the toggle remains an operator off switch that also gates the read and action endpoints. Provider jobs stay observation-only when the runtime advertises no controls. |
-| `features.opencodePlugin`        | `KANDEV_FEATURES_OPENCODE_PLUGIN`         | off                | Supplies the Kandev integration plugin to supported OpenCode v2 2.2.0 task launches so native shell terminal outcomes can settle existing jobs. Off in `prod`, `dev`, and `e2e`; restart required. V1, unsupported versions, and conflicting inline configuration keep ordinary ACP behavior. Requires `features.agentBackgroundWork` for shell observations. |
+| `features.opencodePlugin`        | `KANDEV_FEATURES_OPENCODE_PLUGIN`         | off                | Supplies the Kandev integration plugin to eligible stable OpenCode v2 2.2.0 or later task launches so native shell terminal outcomes can settle existing jobs. Off in `prod`, `dev`, and `e2e`; restart required. V1, older or unverified versions, startup failures, and conflicting inline configuration keep ordinary ACP behavior. Requires `features.agentBackgroundWork` for shell observations. |
 | `features.workspaceCollaboration` | `KANDEV_FEATURES_WORKSPACE_COLLABORATION` | off | Experimental. Narrows verified conversation callers by workspace and independent read, report, prompt, and control grants, intersecting native permissions. Off in `prod`, `dev`, and `e2e`; restart required. With the flag off, native APIs keep their existing behavior and saved grants are retained. |
 | `debug.devMode`                  | `KANDEV_DEBUG_DEV_MODE`                   | off                | High-risk diagnostic endpoints and ACP frame logging.                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -856,3 +856,31 @@ If a value appears ignored:
 Use `kandev --verbose` to surface startup errors. Do not use `--debug` merely to diagnose a YAML typo on an exposed machine; verbose logs are usually sufficient.
 
 Variables used only to assemble/test the runtime, such as `KANDEV_WEB_DIST_DIR`, `KANDEV_DESKTOP_RUNTIME_DIR`, mock/E2E switches, supervisor socket/manifest values, and bootstrap nonces, are internal implementation contracts, not supported deployment configuration. `KANDEV_MCP_LOG_FILE` remains a debug-only component variable without a YAML key. `KANDEV_BUNDLE_DIR` is the narrow exception documented for installer/package integration in [CLI](cli.md); end users should still let the installer set it.
+
+## Disable executor types
+
+Open **Settings > Executors > Executor policy** to disable executor types across
+the instance. With authentication off, anyone who can access the instance can
+edit the policy. With authentication on, sign in as an administrator or, on
+an installation with organizations, as an instance operator.
+
+Set `KANDEV_DISABLED_EXECUTOR_TYPES` or the YAML key `executors.disabledTypes`
+before starting the backend to enforce
+restrictions at deployment time. Use a comma-separated list such as
+`local,ssh`. The available types are `local`, `worktree`, `local_docker`,
+`remote_docker`, `ssh`, `sprites`, `k8s`, and `plugin_remote`. Restart
+the backend after changing this setting. The settings page shows deployment
+locks and applies administrator choices in addition to those locks.
+
+**Remote Executor Providers** controls every plugin executor, including providers
+installed later. To restrict one provider, use its named switch below that row.
+The same restriction covers all profiles for that provider and survives plugin
+reinstallation. To lock one provider at deployment, put its host-assigned
+`exec-plugin-…` executor ID in `KANDEV_DISABLED_EXECUTOR_TYPES`. The executors
+API returns this ID in the provider’s `executor_id` field.
+
+Saving blocks affected starts and stops affected execution. If the settings page
+reports a cleanup failure, check the backend logs, resolve the reported runtime
+problem, and select **Retry cleanup**. At startup Kandev checks for surviving
+execution before reporting ready. If startup cleanup fails, resolve the error
+in the backend log and restart. Re-enabling an executor allows future starts.

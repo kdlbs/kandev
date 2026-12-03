@@ -1355,7 +1355,8 @@ func (s *Service) emitUserSettingsEvent(ctx context.Context, data map[string]int
 }
 
 // validateKeyboardShortcuts checks the shortcut map shape: each entry must be
-// an object with a non-empty key and boolean-only modifiers.
+// an object with a key and boolean-only modifiers. The empty key unbinds a
+// shortcut, and the Space key is a literal space.
 func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 	for name, raw := range shortcuts {
 		shortcut, ok := raw.(map[string]interface{})
@@ -1363,8 +1364,8 @@ func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 			return fmt.Errorf("keyboard_shortcuts.%s must be an object", name)
 		}
 		key, ok := shortcut["key"].(string)
-		if !ok || strings.TrimSpace(key) == "" {
-			return fmt.Errorf("keyboard_shortcuts.%s.key must be a non-empty string", name)
+		if !ok || (key != "" && key != " " && strings.TrimSpace(key) == "") {
+			return fmt.Errorf("keyboard_shortcuts.%s.key must be a valid key string", name)
 		}
 		if modsRaw, exists := shortcut["modifiers"]; exists {
 			mods, ok := modsRaw.(map[string]interface{})

@@ -1,10 +1,17 @@
 "use client";
 
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { usePathname, useRouter } from "@/lib/routing/client-router";
 import { IconPlus, IconRobot, IconSitemap } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
 import {
@@ -13,7 +20,7 @@ import {
 } from "@/lib/state/slices/office/selectors";
 import { useInOffice } from "@/hooks/use-in-office";
 import { cn } from "@/lib/utils";
-import type { AgentProfile } from "@/lib/state/slices/office/types";
+import type { AgentProfile, InboxItem } from "@/lib/state/slices/office/types";
 import { selectActiveSessionsForAgent } from "@/lib/state/slices/session/selectors";
 import { AgentAvatar } from "@/app/office/components/agent-avatar";
 import { AgentStatusDot } from "@/app/office/agents/components/agent-status-dot";
@@ -28,6 +35,11 @@ import { AppSidebarSection } from "../app-sidebar-section";
 type AgentsSectionProps = {
   collapsed: boolean;
 };
+
+const AGENT_ALERT_BADGE =
+  "inline-flex items-center rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium";
+const AGENT_ERROR_BADGE_CONTROL =
+  "relative z-10 inline-flex shrink-0 items-center justify-center cursor-pointer [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
 
 // This section owns no fetching: `useOfficeWorkspaceData` (mounted in
 // `AppSidebar`) loads the agents, keyed by workspace, and the selector only
@@ -100,48 +112,113 @@ export function AgentsSection({ collapsed }: AgentsSectionProps) {
 
 function AgentRow({ agent }: { agent: AgentProfile }) {
   const { t } = useTranslation();
+  const agentNameId = useId();
   const pathname = usePathname();
   const href = `/office/agents/${agent.id}`;
   const isActive = pathname === href;
   const liveCount = useAppStore((s) => selectActiveSessionsForAgent(s, agent.id));
-  const errorCount = useAppStore((s) =>
-    selectOfficeInboxItems(s).reduce((acc, item) => {
-      if (item.type !== "agent_run_failed") return acc;
-      const payloadAgent =
-        typeof item.payload?.agent_profile_id === "string" ? item.payload.agent_profile_id : "";
-      return payloadAgent === agent.id ? acc + 1 : acc;
-    }, 0),
+  const inboxItems = useAppStore(selectOfficeInboxItems);
+  const errors = inboxItems.filter(
+    (item) => item.type === "agent_run_failed" && item.payload?.agent_profile_id === agent.id,
   );
   const isAutoPaused = (agent.pauseReason ?? "").startsWith("Auto-paused:");
 
   return (
-    <Link
-      href={href}
+    <div
       className={cn(
-        "flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md cursor-pointer",
+        "relative flex items-center gap-2.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md",
         isActive ? SIDEBAR_ITEM_ACTIVE : SIDEBAR_ITEM_INACTIVE,
       )}
     >
-      <AgentAvatar role={agent.role} name={agent.name} size="sm" />
-      <span className="flex-1 truncate">{agent.name}</span>
+      <Link
+        href={href}
+        title={isAutoPaused ? agent.pauseReason : undefined}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 after:absolute after:inset-0"
+      >
+        <AgentAvatar role={agent.role} name={agent.name} size="sm" />
+        <span id={agentNameId} className="truncate">
+          {agent.name}
+        </span>
+      </Link>
       {isAutoPaused ? (
-        <span
-          data-testid="sidebar-agent-paused-badge"
-          title={agent.pauseReason}
-          className="rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium"
-        >
+        <span data-testid="sidebar-agent-paused-badge" className={AGENT_ALERT_BADGE}>
           {t("sidebar:pausedBadge")}
         </span>
-      ) : null}
-      {!isAutoPaused && errorCount > 0 ? (
-        <span className="rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-1.5 py-0.5 text-[10px] font-medium">
-          {t("sidebar:runErrors", { count: errorCount })}
-        </span>
-      ) : null}
+      ) : (
+        <AgentErrorBadge errors={errors} runsHref={`${href}/runs`} agentNameId={agentNameId} />
+      )}
       {liveCount > 0 && <LiveAgentIndicator count={liveCount} />}
-      {liveCount === 0 && !isAutoPaused && errorCount === 0 && (
+      {liveCount === 0 && !isAutoPaused && errors.length === 0 && (
         <AgentStatusDot status={agent.status} />
       )}
-    </Link>
+    </div>
+  );
+}
+
+function AgentErrorBadge({
+  errors,
+  runsHref,
+  agentNameId,
+}: {
+  errors: InboxItem[];
+  runsHref: string;
+  agentNameId: string;
+}) {
+  const { t } = useTranslation();
+  const badgeLabelId = useId();
+  const runs = errors.map((error) => {
+    const runId = typeof error.payload?.run_id === "string" ? error.payload.run_id : "";
+    return {
+      key: error.id,
+      href: runId ? `${runsHref}/${runId}` : runsHref,
+      label: error.description || error.title,
+      shortId: runId.slice(0, 8),
+    };
+  });
+  const firstRun = runs[0];
+  if (!firstRun) return null;
+
+  const label = t("sidebar:runErrors", { count: runs.length });
+  const labelledBy = `${agentNameId} ${badgeLabelId}`;
+  const className = cn(AGENT_ERROR_BADGE_CONTROL, "hover:underline");
+  if (runs.length === 1) {
+    return (
+      <Link href={firstRun.href} className={className} aria-labelledby={labelledBy}>
+        <span id={badgeLabelId} className={AGENT_ALERT_BADGE}>
+          {label}
+        </span>
+      </Link>
+    );
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={className} aria-labelledby={labelledBy}>
+          <span id={badgeLabelId} className={AGENT_ALERT_BADGE}>
+            {label}
+          </span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        {runs.map((run) => (
+          <DropdownMenuItem asChild key={run.key}>
+            <Link
+              href={run.href}
+              className="min-h-7 cursor-pointer [@media(pointer:coarse)]:min-h-11"
+            >
+              <span className="min-w-0 flex-1 truncate" title={run.label}>
+                {run.label}
+              </span>
+              {run.shortId && (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  {run.shortId}
+                </span>
+              )}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

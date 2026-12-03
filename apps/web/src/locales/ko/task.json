@@ -1,5 +1,6 @@
 {
   "kandevProposeTask": "Kandev: 작업 제안",
+  "postMessageTool": "Kandev: 게시한 메시지",
   "repositorySetsSaveDuplicateRows_one": "{{count}}개의 추가 행이 포함되지 않습니다. 각 리포지토리의 첫 행만 기본 선택과 함께 저장됩니다.",
   "repositorySetsSaveDuplicateRows_other": "{{count}}개의 추가 행이 포함되지 않습니다. 각 리포지토리의 첫 행만 기본 선택과 함께 저장됩니다.",
   "agentCliNotInstalled": "에이전트 CLI가 설치되지 않음",
@@ -985,6 +986,7 @@
   "loadingCommandOutput": "명령 출력 불러오는 중...",
   "loadingCommit": "커밋 불러오는 중...",
   "loadingConversation": "대화 불러오는 중...",
+  "updatingConversation": "대화 업데이트 중…",
   "loadingDependencies": "종속성 불러오는 중...",
   "loadingEditor": "편집기 불러오는 중...",
   "loadingFile": "파일 불러오는 중...",

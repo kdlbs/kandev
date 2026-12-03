@@ -1149,7 +1149,7 @@ subscription vocabulary and wildcard rules are in the
 | Exact observations         | `pluginsdk.HostExactQueries(host)`                                                                                               | Resource declaration plus matching `host.v2.read:<resource>` workspace grant                                                                      | Snapshot-bound workspace, task, session, interaction, message, inbox, relation, pending-transition, PR-evidence, and usage reads; use capability discovery for per-host support                                                                                                           |
 | Automation history         | `pluginsdk.HostAutomationHistory(host)`: `ListAutomations`, `ListRuns`, `GetRun`                                                   | `api_read: automations` plus `host.v2.read:automations`                                                                                           | Workspace-authorized definition and retained-run observations; list reads use the shared bounded snapshot, and `GetRun` refreshes one known run through current authority                                                                                                                 |
 | Session turn timing        | `pluginsdk.HostSessionTurns(host)`: `ListSessionTurns`                                                                            | `api_read: session_turns` plus `host.v2.read:session_turns`                                                                                       | Retained agent turn start and completion times for one task or session; excludes lifecycle rows and private reservations; list reads use the shared bounded snapshot                                                                                                                      |
-| Linked issue writeback      | `pluginsdk.HostSourceIssueWriteback(host)`: `GetCapabilities`, `Comment`, `Transition`                                          | `api_read: source_issues` and `host.v2.read:source_issues` for reads; `api_write: source_issues` and `host.v2.write:source_issues` for writes          | Resolves the task's existing Jira/Linear link and uses workspace credentials; commands carry task/source versions and durable receipts, and ambiguous outcomes return `UNCERTAIN` without automatic resend                                                                                     |
+| Linked issue writeback      | `pluginsdk.HostSourceIssueWriteback(host)`: `GetCapabilities`, `Comment`, `Transition`; optional `HostSourceIssueLink` and `HostSourceIssueWorklog` | `api_read: source_issues` and `host.v2.read:source_issues` for reads; `api_write: source_issues` and `host.v2.write:source_issues` for writes; `source_issue_worklogs` and `host.v2.write:source_issue_worklogs` for worklogs | Resolves the task's existing native or plugin-owned link; commands carry task/source versions and durable receipts, and ambiguous outcomes return `UNCERTAIN` without automatic resend. Plugin providers must also implement the optional provider contract. |
 | Agent invocation           | InvokeUtilityAgent(ctx, prompt, options...)                                                                                      | agent_invoke: true                                                                                                                                | One-shot completion. No options, or an empty ProfileID, uses the current platform default. A non-empty ProfileID selects that exact eligible profile. An invalid explicit profile returns FailedPrecondition without fallback. The host does not read plugin configuration for selection. |
 | Agent conversations        | AgentConversations(host): Ensure, Dispatch, Delete                                                                               | agent_conversation: true                                                                                                                          | Hidden workflowless ephemeral task/session per plugin, workspace, and conversation key; dispatch occurrence keys are durable and idempotent; uninstall removes every conversation owned by the plugin                                                                                     |
 
@@ -1282,6 +1282,173 @@ by the plugin. There is no Host cleanup callback. Typical calls are
 `host.Messages().Send(ctx, taskID, sessionID, text)`, and
 `host.InvokeUtilityAgent(ctx, prompt)`; each fails with `PermissionDenied`
 when its manifest capability is absent.
+
+### Plugin-owned source-issue providers
+
+A tracker plugin can own a source-issue provider and link a task to one of its
+issues. Consumers then use the same `HostSourceIssueWriteback` methods they use
+for Jira and Linear. The provider owns tracker credentials, state, and
+transport; the Host owns approval, versions, send reservation, and receipts.
+
+```yaml
+runtime:
+  type: binary
+  executables:
+    linux-amd64: server/plugin
+capabilities:
+  api_read: ["source_issues"]
+  api_write: ["source_issues"]
+min_kandev_version: "0.106.0"
+source_issue_providers: ["acme"]
+```
+
+The provider declares `source_issues` in `api_write`. A plugin that also calls
+the worklog Host API declares `source_issue_worklogs` in `api_write` and holds
+that workspace grant.
+
+Provider IDs are lowercase identifiers of at most 64 characters. `jira` and
+`linear` stay reserved, and only one active installation can own an ID. An
+in-place upgrade keeps its installation identity, so existing links continue to
+resolve to it. A replacement installation with the same provider ID cannot
+serve links created by the previous installation.
+
+Link a task with the owning installation's exact Host call:
+
+```go
+exact, ok := pluginsdk.HostV2(host)
+if !ok {
+    return errors.New("exact Host operations are unavailable")
+}
+capability, err := exact.GetCapabilityContext(ctx, workspaceID)
+if err != nil {
+    return err
+}
+task, err := host.Tasks().Get(ctx, taskID)
+if err != nil {
+    return err
+}
+links, ok := pluginsdk.HostSourceIssueLink(host)
+if !ok {
+    return errors.New("source issue links are unavailable")
+}
+result, _, err := links.Link(ctx, pluginsdk.SourceIssueLinkCommand{
+    RequestID: "link-task", WorkspaceID: workspaceID, TaskID: task.ID,
+    IdempotencyKey: "link-" + task.ID, ExpectedTaskResourceVersion: task.ResourceVersion,
+    Provider: "acme", SourceID: "ACME-7", SourceURL: "https://tracker.example/issues/ACME-7",
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+if err != nil || result == nil ||
+    result.Status != pluginsdk.CommandApplied && result.Status != pluginsdk.CommandAlreadyApplied {
+    return errors.New("source issue link was not created")
+}
+```
+
+The link is immutable for the task. Repeating the same association is an
+idempotent success. A different association, a foreign workspace, or a task
+that already has a native Jira or Linear link returns `CONFLICT`. The URL is
+link metadata; the Host never uses it to choose credentials or make a request.
+
+Implement the optional provider interface. The Host supplies workspace, task,
+plugin, installation, and provider identity; never accept those from another
+source. Check `expected_revision` before a mutation and use tracker conditional
+writes when the tracker supports them.
+
+```go
+func (p *Provider) GetSourceIssueProviderCapabilities(
+    ctx context.Context, request *pluginsdk.SourceIssueProviderCapabilitiesRequest,
+) (*pluginsdk.SourceIssueProviderCapabilitiesResponse, error) {
+    issue, err := p.tracker.Issue(ctx, request.GetSourceId())
+    if err != nil {
+        return nil, status.Error(codes.NotFound, "issue not found")
+    }
+    return &pluginsdk.SourceIssueProviderCapabilitiesResponse{
+        SourceId: request.GetSourceId(), Identifier: issue.Key, Url: issue.URL, Title: issue.Title,
+        StatusId: issue.StateID, StatusName: issue.StateName, Revision: issue.Revision,
+        Operations:  []string{"comment", "transition", "worklog"},
+        Transitions: []*pluginsdk.SourceIssueProviderTransition{{TargetId: "done", TargetName: "Done"}},
+    }, nil
+}
+
+func (p *Provider) ApplySourceIssueProviderWriteback(
+    ctx context.Context, request *pluginsdk.SourceIssueProviderWritebackRequest,
+) (*pluginsdk.SourceIssueProviderWritebackResponse, error) {
+    if err := p.tracker.CheckRevision(ctx, request.GetSourceId(), request.GetExpectedRevision()); err != nil {
+        return nil, status.Error(codes.FailedPrecondition, "issue changed")
+    }
+    receiptID, err := p.tracker.Apply(ctx, request)
+    if err != nil {
+        return nil, status.Error(codes.Unavailable, "tracker unavailable")
+    }
+    return &pluginsdk.SourceIssueProviderWritebackResponse{ReceiptId: receiptID}, nil
+}
+```
+
+Capabilities must advertise at least one of `comment`, `transition`, or
+`worklog`. Unknown operation names are ignored. A write for an operation the
+provider does not advertise fails with `UNSUPPORTED` before the Host reserves a
+send. A provider that accepts writes must return a non-empty tracker revision;
+a missing revision is a stale observation and fails with `CONFLICT` before
+dispatch. Return gRPC `FailedPrecondition` when the revision changed so the
+Host reports the same conflict. The Host passes the observed tracker revision
+and the exact Host operation ID so the provider can use a stable key for
+trackers that accept one.
+
+Session worklogs use `pluginsdk.HostSourceIssueWorklog(host)`. The Host requires
+`api_write: ["source_issue_worklogs"]`, a session that belongs to the task, a
+positive duration, an RFC 3339 start time, and a stable key. The key is scoped
+to the calling installation, workspace, task, and session. A comment is
+optional. Jira advertises worklogs through its native integration; Linear
+returns `UNSUPPORTED`.
+
+```go
+exact, ok := pluginsdk.HostV2(host)
+if !ok {
+    return errors.New("exact Host operations are unavailable")
+}
+capability, err := exact.GetCapabilityContext(ctx, workspaceID)
+if err != nil {
+    return err
+}
+source, ok := pluginsdk.HostSourceIssueWriteback(host)
+if !ok {
+    return errors.New("source issue observations are unavailable")
+}
+observation, capabilities, _, err := source.GetCapabilities(ctx, pluginsdk.SourceIssueCapabilitiesQuery{
+    RequestID: "read-worklog-source", WorkspaceID: workspaceID, TaskID: task.ID,
+})
+if err != nil || observation == nil || observation.Status != pluginsdk.CommandApplied || capabilities == nil {
+    return errors.New("linked source issue is unavailable")
+}
+
+// Persist this value with the worklog key and reuse it on every retry.
+started := sessionStartedAt
+worklogs, ok := pluginsdk.HostSourceIssueWorklog(host)
+if !ok {
+    return errors.New("source issue worklogs are unavailable")
+}
+result, receipt, err := worklogs.Log(ctx, pluginsdk.SourceIssueWorklogCommand{
+    RequestID: "log-work", WorkspaceID: workspaceID, TaskID: task.ID, SessionID: sessionID,
+    IdempotencyKey: "work-" + sessionID, ExpectedTaskResourceVersion: capabilities.TaskResourceVersion,
+    ExpectedSourceResourceVersion: capabilities.ResourceVersion, DurationSeconds: 900,
+    StartedAt: started.Format(time.RFC3339Nano), Comment: "Pairing session",
+    ApprovalRevision: capability.ApprovalRevision, ManifestDigest: capability.ManifestDigest,
+})
+if err != nil {
+    return err
+}
+if result == nil || result.Status != pluginsdk.CommandApplied && result.Status != pluginsdk.CommandAlreadyApplied {
+    return errors.New("worklog was not applied")
+}
+if receipt != nil && receipt.ProviderReceiptID != "" {
+    log.Printf("tracker worklog %s", receipt.ProviderReceiptID)
+}
+```
+
+Repeating a successful or uncertain worklog with the same key returns the
+stored receipt without another tracker call. Changed input under the same key
+returns `CONFLICT`. If a send may have reached the tracker but the outcome is
+unknown, the Host stores `UNCERTAIN` and suppresses another send for that key.
+Reconcile with the tracker before choosing a new key.
 
 ### Exact Host v2 task updates
 

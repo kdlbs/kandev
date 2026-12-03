@@ -125,3 +125,5 @@ and [design](system-design/proxy-control-credential-containment.md).
 
 - [Requirements](requirements/docker-storage-bounds.md)
 - [System design](system-design/docker-storage-bounds.md)
+
+Control-plane execution admission has [requirements](requirements/control-plane-execution.md) and a [system design](system-design/control-plane-execution.md).
