@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
@@ -1563,22 +1564,27 @@ func (e *Executor) registerInitialPromptCallbacks(
 // repository and worktree config from the existing session.
 func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Task, session *models.TaskSession, sessionID, newModel, prompt, acpSessionID string, execConfig executorConfig, running *models.ExecutorRunning) (*LaunchAgentRequest, error) {
 	req := &LaunchAgentRequest{
-		TaskID:            task.ID,
-		OwnerUserID:       e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
-		WorkspaceID:       task.WorkspaceID,
-		SessionID:         sessionID,
-		TaskTitle:         task.Title,
-		AgentProfileID:    session.AgentProfileID,
-		TaskDescription:   prompt,
-		ModelOverride:     newModel,
-		ACPSessionID:      acpSessionID,
-		ExecutorType:      execConfig.ExecutorType,
-		ExecutorConfig:    execConfig.ExecutorCfg,
-		Metadata:          execConfig.Metadata,
-		SetupScript:       execConfig.SetupScript,
-		IsEphemeral:       task.IsEphemeral,
-		IsPassthrough:     session.IsPassthrough,
-		TaskEnvironmentID: session.TaskEnvironmentID,
+		TaskID:                  task.ID,
+		OwnerUserID:             e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
+		WorkspaceID:             task.WorkspaceID,
+		SessionID:               sessionID,
+		TaskTitle:               task.Title,
+		AgentProfileID:          session.AgentProfileID,
+		TaskDescription:         prompt,
+		ModelOverride:           newModel,
+		ACPSessionID:            acpSessionID,
+		ExecutorType:            execConfig.ExecutorType,
+		ExecutorConfig:          execConfig.ExecutorCfg,
+		ExecutorProfileConfig:   execConfig.ProfileConfig,
+		ExecutorProfileResolved: execConfig.ProfileResolved,
+		ExecutorProfileEnvVars:  append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...),
+		AgentAuthMode:           execConfig.AgentAuthMode,
+		AgentAuthModeExplicit:   execConfig.AgentAuthModeExplicit,
+		Metadata:                execConfig.Metadata,
+		SetupScript:             execConfig.SetupScript,
+		IsEphemeral:             task.IsEphemeral,
+		IsPassthrough:           session.IsPassthrough,
+		TaskEnvironmentID:       session.TaskEnvironmentID,
 	}
 	if running != nil && running.Runtime == agentruntime.RuntimeKubernetes {
 		req.PreviousExecutionID = running.AgentExecutionID
@@ -1737,10 +1743,11 @@ type taskSessionAgentProfileSnapshotUpdater interface {
 }
 
 func (e *Executor) persistRuntimeModelMetadata(ctx context.Context, sessionID string, session *models.TaskSession, modelID string) {
-	cfg, _ := models.LoadSessionRuntimeConfig(session.Metadata)
-	cfg.Model = modelID
 	writeCtx := context.WithoutCancel(ctx)
-	if err := e.repo.SetSessionMetadataKey(writeCtx, sessionID, models.SessionMetaKeyRuntimeConfig, cfg); err != nil {
+	_, _, err := repository.UpdateSessionRuntimeConfig(writeCtx, e.repo, session, func(cfg *models.SessionRuntimeConfig) {
+		cfg.Model = modelID
+	})
+	if err != nil {
 		e.logger.Warn("failed to persist runtime model after model switch",
 			zap.String("session_id", sessionID),
 			zap.String("model", modelID),

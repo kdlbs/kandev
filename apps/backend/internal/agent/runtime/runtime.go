@@ -51,6 +51,7 @@ type RetainedPromptFailureError = lifecycle.RetainedPromptFailureError
 type RequestNotSentError = client.RequestNotSentError
 type RemoteRecoverySnapshot = lifecycle.RemoteRecoverySnapshot
 type WorkspaceRecoveryProjectionError = lifecycle.WorkspaceRecoveryProjectionError
+type WorkspaceInfo = lifecycle.WorkspaceInfo
 type BackgroundWorkloadProbeResult = client.ProbeResult
 type TurnChangeCheckout = lifecycle.TurnChangeCheckout
 type TurnChangeAdmission = lifecycle.TurnChangeAdmission
@@ -58,6 +59,7 @@ type TurnChangeTerminal = lifecycle.TurnChangeTerminal
 type TurnChangeCheckpointClient = lifecycle.TurnChangeCheckpointClient
 type TurnChangeCaptureHandler = lifecycle.TurnChangeCaptureHandler
 type TurnChangeSummaryProcessor = lifecycle.TurnChangeSummaryProcessor
+type TurnChangeSummaryPublisher = lifecycle.TurnChangeSummaryPublisher
 type RuntimeStorageObservation = lifecycle.RuntimeStorageObservation
 
 const (

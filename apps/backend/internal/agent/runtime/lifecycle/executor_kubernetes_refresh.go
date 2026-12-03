@@ -8,11 +8,11 @@ import (
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	p "github.com/kandev/kandev/internal/mcp/profile"
 	"go.uber.org/zap"
 )
 
@@ -47,6 +47,10 @@ func (r *KubernetesExecutor) RefreshRemoteInstance(
 		return nil, nil
 	}
 	req := kubernetesActiveRefreshRequest(current.request, instance, inspection.identity)
+	// Active refresh restores the admitted execution, not a previous launch's policy.
+	if err := retainKubernetesBuiltinBinding(req); err != nil {
+		return nil, err
+	}
 	client, forward, token, remotePort, err := r.connectKubernetesRefresh(
 		ctx, freshRuntime, current, req, inspection,
 	)
@@ -104,17 +108,14 @@ func (r *KubernetesExecutor) inspectKubernetesRefresh(
 	if err != nil {
 		return kubernetesRefreshInspection{}, false, err
 	}
-	pod, err := freshRuntime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
+	pod, err := currentKubernetesControlPod(ctx, freshRuntime, instance.Metadata, recorded, identity)
 	if err != nil {
-		if apierrors.IsNotFound(err) {
+		if errors.Is(err, errKubernetesControlPodMissing) {
 			return kubernetesRefreshInspection{recorded: recorded, identity: identity}, false, nil
 		}
 		return kubernetesRefreshInspection{}, false, fmt.Errorf(
 			"kubernetes lifecycle: inspect active Pod for refresh: %w", err,
 		)
-	}
-	if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
-		return kubernetesRefreshInspection{}, false, err
 	}
 	if err := verifyKubernetesRecordedPVC(ctx, freshRuntime.resources, recorded, identity); err != nil {
 		return kubernetesRefreshInspection{}, false, err
@@ -185,6 +186,7 @@ func kubernetesActiveRefreshRequest(
 	}
 	req.TaskEnvironmentID = identity.EnvironmentID
 	req.Metadata = cloneKubernetesMetadata(instance.Metadata)
+	req.RetainedBuiltinBinding = instance.Metadata[p.BuiltinBindingMetadataKey]
 	req.AuthToken = instance.AuthToken
 	req.BootstrapNonce = instance.BootstrapNonce
 	return req

@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/coordinator"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	editorstore "github.com/kandev/kandev/internal/editors/store"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
@@ -89,6 +90,7 @@ type Repositories struct {
 }
 
 type Services struct {
+	ExecutionPolicy          *policy.Policy
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore
 	TurnHistory              *taskchanges.HistoryService

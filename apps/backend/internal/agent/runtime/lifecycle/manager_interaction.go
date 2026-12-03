@@ -992,12 +992,7 @@ func sessionModelStateFromClient(client *agentctlclient.Client) (*CachedModelSta
 	if state == nil {
 		return nil, false
 	}
-	cached := &CachedModelState{
-		CurrentModelID:       state.CurrentModelID,
-		Models:               state.Models,
-		ConfigOptions:        state.ConfigOptions,
-		ConfigOptionsSettled: state.ConfigOptionsSettled,
-	}
+	cached := cachedModelStateFromStream(state)
 	if !freshSessionModelCatalogReady(cached) {
 		return nil, false
 	}
@@ -1637,12 +1632,19 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		defer cancelAgentctlStop()
 		stopAgentctlForce = false
 	}
+	if reason == stopReasonExecutorPolicy && !stopAgentctlForce {
+		client, release := execution.AcquireAgentCtlClient()
+		release()
+		if client == nil {
+			return fmt.Errorf("confirm policy stop for execution %q: agentctl is unavailable", executionID)
+		}
+	}
 	agentStopFailed := m.stopExecutionAgentctl(agentctlStopCtx, executionID, execution, stopAgentctlForce)
 	// A preserved runtime must not fall through to the executor's
 	// AgentStopFailed cleanup, which stops the container and can turn a
 	// recoverable failure into loss of the workspace. Keep the execution and
 	// its cleanup ownership tracked so a later attempt can finish the stop.
-	if agentStopFailed && preserveRuntime {
+	if agentStopFailed && (preserveRuntime || reason == stopReasonExecutorPolicy) {
 		return fmt.Errorf("stop agent process for execution %q: %w", executionID, errRecoverableStopUnconfirmed)
 	}
 	if reason == StopReasonAgentBootstrapFailed && !agentStopFailed {
@@ -1891,6 +1893,12 @@ func (m *Manager) restartAgentProcess(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+
+	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer releaseAdmission()
 
 	// Passthrough agents: kill PTY and relaunch fresh (no --resume).
 	if execution.PassthroughProcessID != "" {
@@ -3577,6 +3585,11 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 		StopReason:           reason,
 		AgentStopFailed:      agentStopFailed,
 	}
+	if execution.RuntimeName == executor.NameStandalone {
+		client, release := execution.AcquireAgentCtlClient()
+		runtimeInstance.Client = client
+		release()
+	}
 	if execution.RuntimeName == executor.NameKubernetes {
 		metadata, resolveErr := m.currentKubernetesConnectionMetadata(ctx, runtimeInstance.Metadata)
 		if resolveErr != nil {
@@ -3671,7 +3684,7 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 	// Preserve the profile's cli_flags and command_prefix across restarts. A
 	// context reset that dropped the launcher prefix would relaunch a
 	// configured agent unwrapped.
-	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo)
+	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo, agentConfig.ID())
 	if err != nil {
 		return agentCommands{}, err
 	}
@@ -3689,14 +3702,36 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 		// Runtime is "standalone" / "docker" / "sprites" — MockAgent
 		// reads this to pick a bare name (container PATH lookup) vs.
 		// an absolute host path.
-		Runtime:               execution.RuntimeName,
-		ManagedRuntimeVersion: managedRuntimeOptions.ManagedRuntimeVersion,
-		ManagedRuntimeFamily:  managedRuntimeOptions.ManagedRuntimeFamily,
-		ManagedRuntimeSource:  managedRuntimeOptions.ManagedRuntimeSource,
-		NativeRuntimeVersion:  managedRuntimeOptions.NativeRuntimeVersion,
+		Runtime:                      execution.RuntimeName,
+		ManagedRuntimeVersion:        managedRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         managedRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         managedRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:         managedRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: managedRuntimeOptions.NativeRuntimeVersionEvidence,
 	}
 	args := m.commandBuilder.BuildCommandArgs(agentConfig, opts)
 	continueArgs := m.commandBuilder.BuildContinueCommandArgs(agentConfig, opts)
+	if acpcompat.IsAntigravity(agentConfig.ID()) {
+		launchRequest := &LaunchRequest{
+			LocalRuntimeSelection: execution.LocalRuntimeSelection,
+			McpProfile:            execution.McpProfile,
+		}
+		savedAdapterVersion := ""
+		if execution.AuthPolicy != nil {
+			savedAdapterVersion = execution.AuthPolicy.AdapterVersion
+		}
+		authPolicy, localEnv, resolvedArgs, resolvedContinueArgs, err := m.applyLocalRuntimeCommand(
+			ctx, launchRequest, agentConfig, execution.RuntimeName, args, continueArgs,
+			savedAdapterVersion, execution.AuthPolicy != nil,
+		)
+		if err != nil {
+			return agentCommands{}, err
+		}
+		args, continueArgs = resolvedArgs, resolvedContinueArgs
+		execution.AuthPolicy = authPolicy
+		execution.LocalRuntimeSelection = launchRequest.LocalRuntimeSelection
+		execution.LocalRuntimeEnv = localEnv
+	}
 	if err := validateBuiltAgentCommands(args, continueArgs); err != nil {
 		return agentCommands{}, err
 	}

@@ -6,6 +6,7 @@ import {
   IconFolders,
   IconPackage,
   IconPackageOff,
+  IconPuzzle,
 } from "@tabler/icons-react";
 
 import {
@@ -24,6 +25,7 @@ describe("executor icons", () => {
   });
 
   it("maps sprites to the cloud icon and local executors to folder icons", () => {
+    expect(getExecutorIcon("plugin_remote")).toBe(IconPuzzle);
     expect(getExecutorIcon("sprites")).toBe(IconCloud);
     expect(getExecutorIcon("local")).toBe(IconFolder);
     expect(getExecutorIcon("worktree")).toBe(IconFolders);

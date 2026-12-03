@@ -1,5 +1,6 @@
 "use client";
 
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
@@ -183,6 +184,7 @@ export function SettingsTree({
   const authMode = useAppStore((s) => s.auth.mode);
   const isAdmin = useIsAdmin();
   const sshEnabled = useFeature("sshConnectionManager");
+  const canManageExecutorPolicy = useExecutorAvailability()?.can_manage;
   const showAccountItems = authEnabled && authMode === "enabled";
   const showUsersItem = authEnabled && isAdmin;
   // Only the instance operator can use this page, but that answer costs a
@@ -194,7 +196,7 @@ export function SettingsTree({
   const counts = useSettingsMenuCounts();
   const [query, setQuery] = useState("");
   const mode = useAppStore((s) => s.settingsMenu.mode);
-  const branches = useSettingsMenuBranches(mode);
+  const branches = useSettingsMenuBranches(mode, canManageExecutorPolicy);
   const forest = useSettingsMenuForest(branches);
   const expansion = useSettingsMenuExpansion(mode, forest, pathname);
 

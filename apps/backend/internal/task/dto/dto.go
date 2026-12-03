@@ -205,6 +205,7 @@ type TaskDTO struct {
 	WorkflowAgentOverrides      *models.WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
 	Title                       string                         `json:"title"`
 	Description                 string                         `json:"description"`
+	FlagNote                    string                         `json:"flag_note"`
 	State                       v1.TaskState                   `json:"state"`
 	Priority                    string                         `json:"priority"`
 	WIPAdmitted                 bool                           `json:"wip_admitted"`
@@ -504,6 +505,10 @@ type TaskSessionDTO struct {
 	// the newest message the frontend has marked as read. Used by the
 	// transcript to position the unread ("New") divider.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning. Omitted when never observed so a
+	// partial session merge never clears a live value.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
 	// Usage/cost rollup (docs/specs/task-cost-ledger/spec.md AC-28, AC-29).
 	// Deliberately not on TaskSessionSummaryDTO - the summary projection used
 	// by cross-task views is not widened by this card.
@@ -1198,6 +1203,7 @@ func FromTaskWithSessionInfo(
 		WorkflowAgentOverrides:      workflowAgentOverrides,
 		Title:                       task.Title,
 		Description:                 task.Description,
+		FlagNote:                    task.FlagNote,
 		State:                       task.State,
 		Priority:                    task.Priority,
 		ExecutionGrade:              task.ExecutionGrade,
@@ -1294,7 +1300,7 @@ func FromTaskSessionSummary(session *models.TaskSession) TaskSessionSummaryDTO {
 		AgentWorkspacePath:          agentWorkspacePathPtr(session.AgentWorkspacePath),
 		State:                       session.State,
 		ErrorMessage:                session.ErrorMessage,
-		Metadata:                    session.Metadata,
+		Metadata:                    models.PublicSessionMetadata(session.Metadata),
 		StartedAt:                   session.StartedAt,
 		CompletedAt:                 session.CompletedAt,
 		UpdatedAt:                   session.UpdatedAt,
@@ -1345,7 +1351,7 @@ func FromTaskSession(session *models.TaskSession) TaskSessionDTO {
 		AgentWorkspacePath:          agentWorkspacePathPtr(session.AgentWorkspacePath),
 		State:                       session.State,
 		ErrorMessage:                session.ErrorMessage,
-		Metadata:                    session.Metadata,
+		Metadata:                    models.PublicSessionMetadata(session.Metadata),
 		AgentProfileSnapshot:        session.AgentProfileSnapshot,
 		ExecutorSnapshot:            session.ExecutorSnapshot,
 		EnvironmentSnapshot:         session.EnvironmentSnapshot,
@@ -1356,16 +1362,17 @@ func FromTaskSession(session *models.TaskSession) TaskSessionDTO {
 		AdmittedExecutionGrade:      session.AdmittedExecutionGrade,
 		AdmittedExecutionGradeKnown: session.AdmittedExecutionGradeKnown,
 		// Workflow fields
-		IsPrimary:             session.IsPrimary,
-		IsPassthrough:         session.IsPassthrough,
-		ReviewStatus:          session.ReviewStatus,
-		TaskEnvironmentID:     session.TaskEnvironmentID,
-		SessionRecoveryBlocks: []SessionRecoveryBlockDTO{},
-		LastReadMessageID:     session.LastReadMessageID,
-		CostSubcents:          session.CostSubcents,
-		TokensIn:              session.TokensIn,
-		TokensCachedIn:        session.TokensCachedIn,
-		TokensOut:             session.TokensOut,
+		IsPrimary:                      session.IsPrimary,
+		IsPassthrough:                  session.IsPassthrough,
+		ReviewStatus:                   session.ReviewStatus,
+		TaskEnvironmentID:              session.TaskEnvironmentID,
+		SessionRecoveryBlocks:          []SessionRecoveryBlockDTO{},
+		LastReadMessageID:              session.LastReadMessageID,
+		CopilotManagedPluginsWarningAt: session.CopilotManagedPluginsWarningAt,
+		CostSubcents:                   session.CostSubcents,
+		TokensIn:                       session.TokensIn,
+		TokensCachedIn:                 session.TokensCachedIn,
+		TokensOut:                      session.TokensOut,
 	}
 	if worktrees := session.WorktreesAPI(); len(worktrees) > 0 {
 		result.WorktreeID = session.Worktrees[0].WorktreeID
@@ -1516,11 +1523,12 @@ type StepActionDTO struct {
 
 // MoveTaskResponse includes the task and the target workflow step info
 type MoveTaskResponse struct {
-	Task                  TaskDTO                    `json:"task"`
-	WorkflowStep          WorkflowStepDTO            `json:"workflow_step"`
-	WorkflowEntryIdentity string                     `json:"workflow_entry_identity,omitempty"`
-	MoveID                string                     `json:"move_id,omitempty"`
-	EntryOptions          *workflowmove.EntryOptions `json:"entry_options,omitempty"`
+	Task                     TaskDTO                    `json:"task"`
+	WorkflowStep             WorkflowStepDTO            `json:"workflow_step"`
+	WorkflowEntryIdentity    string                     `json:"workflow_entry_identity,omitempty"`
+	WorkflowFocusDisposition string                     `json:"workflow_focus_disposition,omitempty"`
+	MoveID                   string                     `json:"move_id,omitempty"`
+	EntryOptions             *workflowmove.EntryOptions `json:"entry_options,omitempty"`
 	// Disposition reports how an MCP move_task call was resolved: "applied" when
 	// the move committed immediately, or "deferred" when it was recorded to run
 	// at the source session's turn-end. It lets an agent distinguish deferred

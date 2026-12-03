@@ -16,10 +16,14 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/settings/models"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/pkg/agent"
 )
 
 func (c *Controller) ListDiscovery(ctx context.Context) (*dto.ListDiscoveryResponse, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	results, err := c.detectAgents(ctx)
 	if err != nil {
 		return nil, err
@@ -49,7 +53,7 @@ func (c *Controller) ListDiscovery(ctx context.Context) (*dto.ListDiscoveryRespo
 }
 
 func (c *Controller) ListAvailableAgents(ctx context.Context) (*dto.ListAvailableAgentsResponse, error) {
-	results, err := c.detectAgents(ctx)
+	results, err := c.hostAvailabilityForCatalog(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +79,9 @@ func (c *Controller) ListAvailableAgents(ctx context.Context) (*dto.ListAvailabl
 
 // HasAvailableAgents returns true if at least one agent is detected as installed.
 func (c *Controller) HasAvailableAgents(ctx context.Context) (bool, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return false, err
+	}
 	results, err := c.detectAgents(ctx)
 	if err != nil {
 		return false, err
@@ -367,6 +374,11 @@ func (c *Controller) buildModelConfigFromHostUtility(ctx context.Context, agentI
 }
 
 func (c *Controller) localRuntimeVariant(ctx context.Context, agentID string) string {
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return ""
+	}
+	defer release()
 	if c.agentRegistry == nil {
 		return ""
 	}
@@ -430,7 +442,7 @@ func configOptionDTOs(options []hostutility.ConfigOption) []dto.ConfigOptionDTO 
 }
 
 func (c *Controller) EnsureInitialAgentProfiles(ctx context.Context) error {
-	results, err := c.detectAgents(ctx)
+	results, err := c.hostAvailabilityForCatalog(ctx)
 	if err != nil {
 		return err
 	}
@@ -685,6 +697,15 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 	return []dto.ToolStatusDTO{ghTool}
 }
 
+// Catalogs can use registered agents and saved profiles without host discovery.
+func (c *Controller) hostAvailabilityForCatalog(ctx context.Context) ([]discovery.Availability, error) {
+	results, err := c.detectAgents(ctx)
+	if errors.Is(err, policy.ErrHostDisabled) {
+		return nil, nil
+	}
+	return results, err
+}
+
 // detectAgents runs discovery and forces mock-agent available when enabled.
 //
 // In E2E mock mode (KANDEV_E2E_MOCK=true) the filesystem discovery walk is
@@ -692,6 +713,11 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 // avoids the 15-second detectAll timeout under CPU contention and prevents
 // the "seedData fixture timeout: listAgents returned 0 agents" flake.
 func (c *Controller) detectAgents(ctx context.Context) ([]discovery.Availability, error) {
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if os.Getenv("KANDEV_E2E_MOCK") == "true" {
 		return c.synthAvailabilityFromRegistry(ctx), ctx.Err()
 	}

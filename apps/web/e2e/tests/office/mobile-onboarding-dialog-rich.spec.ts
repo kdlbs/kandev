@@ -81,11 +81,25 @@ test.describe("First-run onboarding with realistic agent data — mobile", () =>
     testPage,
     prCapture,
   }) => {
-    await testPage.route("**/api/v1/agents/available**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(FAKE_AVAILABLE_AGENTS),
+    await testPage.route("**/api/v1/agents/available**", (route) =>
+      route.fulfill({ json: FAKE_AVAILABLE_AGENTS }),
+    );
+    // Keep host probe broadcasts consistent with the HTTP catalog fixture.
+    await testPage.routeWebSocket(/\/ws$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (typeof message !== "string") {
+          socket.send(message);
+          return;
+        }
+        const frames = message.split("\n").map((frame) => {
+          if (!frame.includes('"agent.available.updated"')) return frame;
+          const event = JSON.parse(frame) as { type: string; action: string };
+          return event.type === "notification" && event.action === "agent.available.updated"
+            ? JSON.stringify({ ...event, payload: FAKE_AVAILABLE_AGENTS })
+            : frame;
+        });
+        socket.send(frames.join("\n"));
       });
     });
     await testPage.addInitScript(() => {

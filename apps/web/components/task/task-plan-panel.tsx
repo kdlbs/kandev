@@ -6,6 +6,8 @@ import { PlanPanelHeader } from "./task-plan-panel-header";
 import dynamic from "@/lib/routing/client-dynamic";
 import { IconLoader2, IconFileText, IconRobot, IconMessage, IconClick } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
+import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
+import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { useTaskPlan } from "@/hooks/domains/session/use-task-plan";
 import { usePlanDraft } from "@/hooks/domains/session/use-plan-draft";
 import { TaskPlanSaveErrorBanner } from "./task-plan-save-error-banner";
@@ -179,14 +181,16 @@ export const TaskPlanPanel = memo(function TaskPlanPanel({
 }: TaskPlanPanelProps) {
   const { t } = useTranslation();
   const state = useTaskPlanPanelState(taskId, visible);
-  // Ctrl+S to save immediately
-  useSaveShortcut({
-    hasUnsavedChanges: state.hasUnsavedChanges,
-    isSaving: state.isSaving,
-    attemptSave: state.attemptSave,
-    draftContent: state.draftContent,
-    title: state.plan?.title,
-  });
+  useKeyboardShortcut(
+    SHORTCUTS.SAVE,
+    () => {
+      // An explicit save can retry a draft after autosave paused.
+      if (state.hasUnsavedChanges && !state.isSaving) {
+        void state.attemptSave(state.draftContent, state.plan?.title);
+      }
+    },
+    { enabled: visible && !!taskId },
+  );
 
   if (state.isLoading && !state.plan) {
     return (
@@ -476,39 +480,6 @@ function PlanSelectionPopoverWrapper({
       runDisabledReason={runDisabledReason}
     />
   );
-}
-
-type SaveShortcutOptions = {
-  hasUnsavedChanges: boolean;
-  isSaving: boolean;
-  attemptSave: (content: string, title?: string) => Promise<unknown>;
-  draftContent: string;
-  title: string | undefined;
-};
-
-/** Ctrl+S save shortcut */
-function useSaveShortcut({
-  hasUnsavedChanges,
-  isSaving,
-  attemptSave,
-  draftContent,
-  title,
-}: SaveShortcutOptions) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-        e.preventDefault();
-        if (hasUnsavedChanges && !isSaving) {
-          // An explicit save is the user's escape hatch from a suppressed
-          // autosave: it proceeds unconditionally, even resubmitting
-          // unchanged content.
-          attemptSave(draftContent, title);
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hasUnsavedChanges, isSaving, attemptSave, draftContent, title]);
 }
 
 /** Rich empty state - shows when no content and editor not focused */

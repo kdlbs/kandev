@@ -1,4 +1,6 @@
 {
+  "orderedTierNumber": "Nível {{tier}}",
+  "orderedTierJoin": "Juntar ao nível anterior",
   "actionCannotBeUndone": "Esta ação não pode ser anulada.",
   "add": "Adicionar",
   "addProfile": "Adicionar perfil",
@@ -56,6 +58,8 @@
   "refreshMcpDiscovery": "Atualizar descoberta",
   "copilotLongContextFlag": "Contexto longo",
   "copilotLongContextFlagDescription": "Pedir uma janela de contexto maior para novas sessões em modelos compatíveis. Pode consumir mais créditos de IA.",
+  "antigravitySkipPermissionsFlag": "Ignorar confirmações de ferramentas do Antigravity CLI",
+  "antigravitySkipPermissionsFlagDescription": "O Antigravity aprova automaticamente todos os pedidos de ferramentas quando esta opção se aplica a uma execução CLI compatível.",
   "copilotPluginsTitle": "Plugins",
   "copilotPluginsDescription": "Carregue plugins completos para este perfil. Um plugin pode executar servidores MCP, competências, agentes, comandos, hooks e outros componentes executáveis. Os plugins selecionados são adicionados ao carregamento nativo do Copilot, pelo que o Copilot continua a poder carregar outros plugins ativados.",
   "copilotPluginsScopeNote": "Apenas executores locais e worktree. As seleções aplicam-se quando o próximo processo iniciar. Um processo em execução mantém os plugins originais.",
@@ -416,6 +420,7 @@
   "profileSortable": "perfil ordenável",
   "profileOrderSaveFailed": "Não foi possível guardar a ordem dos perfis",
   "installAgents": "Instalar agentes",
+  "reinstallOpenCode": "Reinstalar",
   "newProfile": "Novo perfil",
   "profileActions": "Ações do perfil",
   "profileCount_one": "{{count}} perfil",
@@ -667,5 +672,16 @@
   "antigravityRuntimeCLI": "CLI Antigravity",
   "antigravityRuntimeStandalone": "Servidor ACP autónomo",
   "antigravityStandaloneSignInHint": "Inicie sessão no servidor ACP autónomo no anfitrião Kandev. As credenciais são diferentes das do CLI Antigravity.",
-  "signIn": "Iniciar sessão"
+  "signIn": "Iniciar sessão",
+  "tierSelectionMode": "Seleção no grupo",
+  "tierModeOrder": "Ordem guardada",
+  "tierFailureDirection": "Após falha do candidato",
+  "tierSameTierNext": "Próximo elegível neste grupo",
+  "tierNextTier": "Grupo seguinte",
+  "tierStoredUnsupported": "Valor guardado não suportado: {{value}}",
+  "dynamicTierCandidatesDescription": "Os grupos seguem a ordem guardada. Em cada grupo, os candidatos usam o modo de seleção configurado. A mudança de candidato continua a seguir a ação de erro configurada.",
+  "tierModeRoundRobin": "Rotação sequencial",
+  "tierModePace": "Ritmo até à reposição",
+  "tierUsageUnknownHint": "Ordena apenas com a utilização observada do fornecedor. Até ser observado um instantâneo, a capacidade é desconhecida.",
+  "tierRoundRobinDescription": "As seleções de tarefas e sessões, utilitárias e do Office sem tarefa rodam neste grupo após a última escolha confirmada. As revisões não avançam este histórico."
 }

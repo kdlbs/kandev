@@ -7,7 +7,15 @@ import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import Link from "@/components/routing/app-link";
 import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
-import { IconPlus, IconTrash, IconChevronRight, IconKey } from "@tabler/icons-react";
+import {
+  IconPlus,
+  IconTrash,
+  IconChevronRight,
+  IconKey,
+  IconShieldLock,
+} from "@tabler/icons-react";
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
+import { EXECUTOR_POLICY_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
@@ -242,6 +250,27 @@ function DeleteProfileDialog({
   );
 }
 
+function ExecutorsHeader() {
+  const { t } = useTranslation();
+  const canManagePolicy = useExecutorAvailability()?.can_manage;
+  return (
+    <SettingsPageHeader
+      title={t("common:executors")}
+      description={t("executors:hubDescription")}
+      actions={
+        canManagePolicy && (
+          <Button asChild variant="outline" className={settingsActionClassName()}>
+            <Link href={EXECUTOR_POLICY_SETTINGS_HREF} data-testid="executor-policy-link">
+              <IconShieldLock aria-hidden="true" className="size-4" />
+              {t("system:executorPolicyTitle")}
+            </Link>
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 export default function ExecutorsHubPage() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -282,10 +311,7 @@ export default function ExecutorsHubPage() {
 
   return (
     <div className="space-y-8">
-      <SettingsPageHeader
-        title={t("common:executors")}
-        description={t("executors:hubDescription")}
-      />
+      <ExecutorsHeader />
       <Separator />
       <SSHConnectionsEntry />
       {!canManageKubernetes && <KubernetesReadOnlyNotice />}

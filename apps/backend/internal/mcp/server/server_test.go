@@ -1277,8 +1277,7 @@ func TestServerModeExternal_RegistersCorrectTools(t *testing.T) {
 	agentProfile := toolInputProperties(t, s, "create_task_kandev")["agent_profile_id"].(map[string]interface{})
 	agentProfileDescription := agentProfile["description"].(string)
 	assert.Contains(t, agentProfileDescription, "current_task")
-	assert.Contains(t, agentProfileDescription, "workspace_default")
-	assert.Contains(t, agentProfileDescription, "workflow profiles")
+	assert.Contains(t, agentProfileDescription, "workspace_default uses workflow then workspace profiles")
 	assert.Contains(t, agentProfileDescription, "parent task profile")
 	assert.Contains(t, agentProfileDescription, "External mode never copies creator-session runtime values")
 

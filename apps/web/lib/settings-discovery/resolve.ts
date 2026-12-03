@@ -206,6 +206,7 @@ function isVisible(entry: SettingsDiscoveryDefinition, context: SettingsDiscover
   if (entry.requires === "account") return context.showAccount;
   if (entry.requires === "users") return context.showUsers;
   if (entry.requires === "sshConnections") return context.showSSHConnections === true;
+  if (entry.requires === "executor-policy") return context.canManageExecutorPolicy === true;
   if (entry.requires === "organizations") return context.showOrganizations;
   if (entry.requires === "workspace") return context.workspaces.length > 0;
   return true;

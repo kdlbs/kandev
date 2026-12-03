@@ -4,6 +4,7 @@ import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { resolveSettingsDiscovery } from "@/lib/settings-discovery/resolve";
 
@@ -21,6 +22,7 @@ export function useSettingsDiscovery() {
   const workspaces = useAppStore((state) => state.workspaces.items);
   const agents = useAppStore((state) => state.settingsAgents.items);
   const executors = useAppStore((state) => state.executors.items);
+  const canManageExecutorPolicy = useExecutorAvailability()?.can_manage;
   const showAccount = authEnabled && authMode === "enabled";
   const showUsers = authEnabled && (role === undefined || role === "admin");
   // Operator-only in practice, but that answer costs a request; the feature
@@ -32,6 +34,7 @@ export function useSettingsDiscovery() {
     () =>
       resolveSettingsDiscovery({
         t,
+        canManageExecutorPolicy,
         showAccount,
         showUsers,
         showOrganizations,
@@ -44,6 +47,7 @@ export function useSettingsDiscovery() {
       }),
     [
       agents,
+      canManageExecutorPolicy,
       coordinatorEnabled,
       officeEnabled,
       executors,

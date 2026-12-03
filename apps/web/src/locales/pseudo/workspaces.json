@@ -303,5 +303,6 @@
   "cloneSourceMissing": "Ţĥē śōũŕćē ŵōŕķśƥàćē ĩś ńō ĺōńĝēŕ àvàĩĺàƀĺē.",
   "cloneConfigurationUnsupported": "Ţĥĩś ŵōŕķśƥàćē ĥàś ḿàńàĝēď śēţţĩńĝś, ũńàvàĩĺàƀĺē ďēƒàũĺţś, ōŕ ŵōŕķƒĺōŵ ŕēƒēŕēńćēś ţĥàţ ćàńńōţ ƀē ćĺōńēď.",
   "cloneFailed": "Ćōũĺď ńōţ ćĺōńē ţĥē ŵōŕķśƥàćē. Ƥĺēàśē ţŕŷ àĝàĩń.",
-  "workspaceActionsNamed": "Àćţĩōńś ƒōŕ {{name}}"
+  "workspaceActionsNamed": "Àćţĩōńś ƒōŕ {{name}}",
+  "sharedSecretScope": "Śĥàŕēď"
 }

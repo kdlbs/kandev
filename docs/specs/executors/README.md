@@ -47,6 +47,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Port collision and backend ownership safety](requirements/port-collision-safety.md)
 - [SSH connection manager](requirements/ssh-connection-manager.md)
 - [SSH Executor](requirements/ssh-executor.md)
+- [SSH Executor Windows Remote Hosts](requirements/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](requirements/remote-task-directory-reclamation.md)
 - [Kubernetes worker presets](requirements/kubernetes-worker-presets.md)
 - [Kubernetes startup timing](requirements/kubernetes-startup-timing.md)
@@ -74,6 +75,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Executor-Profile Environment Precedence System Design Part 5](system-design/executor-profile-env-precedence-05.md)
 - [SSH connection manager](system-design/ssh-connection-manager.md)
 - [SSH Executor](system-design/ssh-executor.md)
+- [SSH Executor Windows Remote Hosts](system-design/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](system-design/remote-task-directory-reclamation.md)
 - [Kubernetes worker presets](system-design/kubernetes-worker-presets.md)
 - [Kubernetes startup timing](system-design/kubernetes-startup-timing.md)
@@ -125,3 +127,5 @@ and [design](system-design/proxy-control-credential-containment.md).
 
 - [Requirements](requirements/docker-storage-bounds.md)
 - [System design](system-design/docker-storage-bounds.md)
+
+Control-plane execution admission has [requirements](requirements/control-plane-execution.md) and a [system design](system-design/control-plane-execution.md).

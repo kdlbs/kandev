@@ -195,6 +195,11 @@ describe("settings breadcrumb: executors", () => {
   // Both spellings are live: `/executors` is the page listing every profile,
   // `/executor/<id>` an executor's own page. Neither had any crumb chain.
   it("puts every executor route under the Executors page", () => {
+    expect(chain(`${EXECUTORS_HREF}/executor-policy`)).toEqual([
+      SETTINGS,
+      EXECUTORS,
+      "system:executorPolicyTitle",
+    ]);
     expect(chain(`${EXECUTORS_HREF}/exec-profile-1`)).toEqual([SETTINGS, EXECUTORS, PROFILE_NAME]);
     expect(chain(`${EXECUTORS_HREF}/ssh/exec-1`)).toEqual([SETTINGS, EXECUTORS, EXECUTOR_NAME]);
     expect(chain(`${EXECUTORS_HREF}/k8s/exec-1`)).toEqual([SETTINGS, EXECUTORS, EXECUTOR_NAME]);

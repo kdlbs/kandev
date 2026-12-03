@@ -1,6 +1,19 @@
 import { test, expect } from "../../fixtures/test-base";
+import { verifyOrderedTierEditor } from "./ordered-dynamic-tier-editor-helpers";
 
 test.describe("Dynamic Agents settings card", () => {
+  // @covers AC-AGENTS-ORDERED-TIERS-001.1 AC-AGENTS-ORDERED-TIERS-001.4
+  test("saves tier policy and protects the saved group when tiers are off", async ({
+    testPage,
+    backend,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(60_000);
+    await verifyOrderedTierEditor({ testPage, backend, apiClient, seedData, prCapture }, false);
+  });
+
   test("renders first and opens dynamic profile creation", async ({ testPage, backend }) => {
     test.setTimeout(60_000);
     const releaseFeature = await backend.useEnv({

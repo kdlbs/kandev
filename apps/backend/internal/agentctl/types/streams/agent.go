@@ -110,6 +110,11 @@ const (
 	// session metadata rather than a work-turn tool call.
 	EventTypeMCPStartupWarning = "mcp_startup_warning"
 
+	// EventTypeCopilotManagedPluginsWarning carries the non-blocking Copilot
+	// managed-plugin refresh warning as session metadata rather than assistant
+	// text. It never creates a turn or unread activity.
+	EventTypeCopilotManagedPluginsWarning = "copilot_managed_plugins_warning"
+
 	// EventTypeTurnStarted marks the single turn boundary this feature relies
 	// on: agentctl's own session/prompt dispatch, emitted on both a human
 	// prompt and a synthetic ScheduleWakeup self-resume. It carries only the
@@ -140,6 +145,14 @@ const (
 	CopilotInterruptionClarification        = "clarification"
 	CopilotInterruptionTool                 = "tool"
 	EventTypeCopilotInterruptionNotice      = "copilot_interruption_notice"
+
+	// AgentEventDataCopilotManagedPluginsWarning carries the verified warning
+	// kind. AgentEventDataCopilotManagedPluginsWarningFirst marks the delivery
+	// whose durable projection committed the session timestamp.
+	AgentEventDataCopilotManagedPluginsWarning        = "copilot_managed_plugins_warning"
+	AgentEventDataCopilotManagedPluginsWarningFirst   = "copilot_managed_plugins_warning_first"
+	AgentEventDataCopilotManagedPluginsWarningFirstAt = "copilot_managed_plugins_warning_first_at"
+	CopilotManagedPluginsWarningType                  = "managed_plugins"
 )
 
 // CopilotInterruptionNoticeType returns the supported classification carried by
@@ -593,6 +606,10 @@ type AgentEvent struct {
 	// ConfigOptions lists session configuration options from ACP _meta.
 	ConfigOptions []ConfigOption `json:"config_options,omitempty"`
 
+	// VerifiedConfigOptionIDs identifies options reported for CurrentModelID
+	// when only part of the displayed catalog is verified.
+	VerifiedConfigOptionIDs []string `json:"verified_config_option_ids,omitempty"`
+
 	// ConfigBaselineCandidate carries an authoritative response snapshot for
 	// lifecycle settlement without replacing the event's newer live options.
 	ConfigBaselineCandidate []ConfigOption `json:"config_baseline_candidate,omitempty"`
@@ -765,12 +782,18 @@ type SessionModelInfo struct {
 // created or loaded session. It lets lifecycle callers apply a saved model
 // before the asynchronous session_models stream event is dispatched.
 type SessionModelState struct {
-	CurrentModelID string             `json:"current_model_id,omitempty"`
-	Models         []SessionModelInfo `json:"models,omitempty"`
-	ConfigOptions  []ConfigOption     `json:"config_options,omitempty"`
+	SessionID                 string             `json:"session_id,omitempty"`
+	CurrentModelID            string             `json:"current_model_id,omitempty"`
+	Models                    []SessionModelInfo `json:"models,omitempty"`
+	ConfigOptions             []ConfigOption     `json:"config_options,omitempty"`
+	SessionSettingsGeneration uint64             `json:"session_settings_generation,omitempty"`
+	// ConfigOptionsComplete means the report accounts for every option for CurrentModelID.
+	ConfigOptionsComplete   bool     `json:"config_options_complete,omitempty"`
+	VerifiedConfigOptionIDs []string `json:"verified_config_option_ids,omitempty"`
 	// ConfigOptionsSettled distinguishes a complete empty provider snapshot
 	// from the transient empty state sent before startup settles.
-	ConfigOptionsSettled bool `json:"config_options_settled,omitempty"`
+	ConfigOptionsSettled     bool `json:"config_options_settled,omitempty"`
+	ConfigOptionsDisplayOnly bool `json:"config_options_display_only,omitempty"`
 }
 
 // AuthMethodInfo represents an authentication method from ACP initialize.

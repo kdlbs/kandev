@@ -159,7 +159,13 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if err := r.migrate.Apply("dynamic_resource_circuits.failure_count", `ALTER TABLE dynamic_resource_circuits ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0`); err != nil {
 		return err
 	}
+	if err := r.migrate.Apply("dynamic_route_attempts.selection_ordinal", `ALTER TABLE dynamic_route_attempts ADD COLUMN selection_ordinal BIGINT`); err != nil {
+		return err
+	}
 	if err := r.backfillLegacyActiveDynamicRoutes(); err != nil {
+		return err
+	}
+	if err := r.ensureNativeRouteOwners(ctx); err != nil {
 		return err
 	}
 	r.migrate.Apply("executors_running.execution_profile_id", `ALTER TABLE executors_running ADD COLUMN execution_profile_id TEXT NOT NULL DEFAULT ''`)
@@ -390,6 +396,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("uniq_tasks_external_id", `CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_external_id ON tasks(workspace_id, external_id) WHERE external_id IS NOT NULL`)
 
 	// Office workspace extensions
+	if err := r.migrate.Apply("workspaces.ownership_revision", `ALTER TABLE workspaces ADD COLUMN ownership_revision BIGINT NOT NULL DEFAULT 1`); err != nil {
+		return err
+	}
 	r.migrate.Apply("workspaces.task_prefix", `ALTER TABLE workspaces ADD COLUMN task_prefix TEXT DEFAULT 'KAN'`)
 	r.migrate.Apply("workspaces.task_sequence", `ALTER TABLE workspaces ADD COLUMN task_sequence INTEGER DEFAULT 0`)
 	r.migrate.Apply("workspaces.office_workflow_id", `ALTER TABLE workspaces ADD COLUMN office_workflow_id TEXT DEFAULT ''`)
@@ -473,6 +482,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	_ = r.migrate.Apply("workflow_steps.profile_session_end_policy", `ALTER TABLE workflow_steps ADD COLUMN profile_session_end_policy TEXT NOT NULL DEFAULT 'park'`)
 	_ = r.migrate.Apply("workflow_steps.disable_unclassified_fallback", `ALTER TABLE workflow_steps ADD COLUMN disable_unclassified_fallback INTEGER NOT NULL DEFAULT 0`)
 	_ = r.migrate.Apply("workflow_steps.session_target", `ALTER TABLE workflow_steps ADD COLUMN session_target TEXT`)
+	_ = r.migrate.Apply("workflow_steps.session_target_json_null", `UPDATE workflow_steps SET session_target = NULL WHERE session_target = 'null'`)
 	// Kanban task reordering (REQ-TASKS-KANBAN-TASK-REORDERING-001.25). Kept
 	// compatible with databases whose workflow repository has not replayed its
 	// own migrations yet, same as the columns above.
@@ -489,6 +499,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// frontend snapshots the prior value before the advance to position the
 	// "New" divider (see models.TaskSession.LastReadMessageID).
 	r.migrate.Apply("task_sessions.last_read_message_id", `ALTER TABLE task_sessions ADD COLUMN last_read_message_id TEXT DEFAULT ''`)
+	_ = r.migrate.Apply("task_sessions.copilot_managed_plugins_warning_at", `ALTER TABLE task_sessions ADD COLUMN copilot_managed_plugins_warning_at TIMESTAMP`)
 	_ = r.migrate.Apply("task_sessions.queue_incarnation_id", `ALTER TABLE task_sessions ADD COLUMN queue_incarnation_id TEXT NOT NULL DEFAULT ''`)
 	if err := r.backfillTaskSessionQueueIncarnations(); err != nil {
 		return err
@@ -803,6 +814,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 
 	if _, err := r.db.ExecContext(ctx, kubernetesEnvironmentSchemaDDL); err != nil {
 		return fmt.Errorf("create Kubernetes environment inventory: %w", err)
+	}
+	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
+		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
 	}
 
 	return nil
@@ -1278,6 +1293,9 @@ func (r *Repository) recreateTableNamed(name, tableName, triggerPhrase string, s
 // migrateTasksRemoveWorkflowFK removes the foreign key constraint on workflow_id
 // to allow ephemeral tasks (quick chat) to have empty workflow_id.
 func (r *Repository) migrateTasksRemoveWorkflowFK() error {
+	if err := r.migrate.Apply("tasks.flag_note", `ALTER TABLE tasks ADD COLUMN flag_note TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	if err := r.migrate.Apply("tasks.executor_actor_user_id", "ALTER TABLE tasks ADD COLUMN executor_actor_user_id TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
@@ -1299,6 +1317,7 @@ func (r *Repository) migrateTasksRemoveWorkflowFK() error {
 			workflow_step_id TEXT NOT NULL DEFAULT '',
 			title TEXT NOT NULL,
 			description TEXT DEFAULT '',
+			flag_note TEXT NOT NULL DEFAULT '',
 			state TEXT DEFAULT 'TODO',
 			priority INTEGER DEFAULT 0,
 			execution_grade TEXT NOT NULL DEFAULT '',
@@ -1315,7 +1334,7 @@ func (r *Repository) migrateTasksRemoveWorkflowFK() error {
 			updated_at TIMESTAMP NOT NULL
 		)`,
 		fmt.Sprintf(`INSERT INTO tasks_new SELECT
-			id, executor_actor_user_id, workspace_id, '', workflow_id, workflow_step_id, title, description,
+			id, executor_actor_user_id, workspace_id, '', workflow_id, workflow_step_id, title, description, flag_note,
 			state, priority, %s, position, wip_admitted, queued_for_step_id, queued_at, metadata, is_ephemeral, parent_id, autopilot_enabled, archived_at, created_at, updated_at
 		FROM tasks`, gradeExpression),
 		`DROP TABLE tasks`,

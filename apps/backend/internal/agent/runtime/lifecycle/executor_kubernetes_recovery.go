@@ -125,14 +125,11 @@ func (r *KubernetesExecutor) prepareKubernetesRecoveryTarget(
 	if err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
-	pod, err := runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
+	pod, err := currentKubernetesControlPod(ctx, runtime, req.Metadata, recorded, identity)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, RecoveryOutcomeNoMatchingInstance
 		}
-		return nil, RecoveryOutcomeUnknown
-	}
-	if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
 	if err := verifyKubernetesRecordedPVC(ctx, runtime.resources, recorded, identity); err != nil {
@@ -369,6 +366,7 @@ func validKubernetesRecoveredInstance(
 ) bool {
 	return info != nil && info.ID == recorded.agentctlInstanceID &&
 		info.SessionID == record.SessionID && info.TaskID == record.TaskID &&
+		info.ScopedInstanceAuth == kubernetesUsesScopedInstanceAuth(record.Metadata) &&
 		info.WorkspacePath == kubernetesWorkspacePath && info.Port == recorded.remotePort
 }
 

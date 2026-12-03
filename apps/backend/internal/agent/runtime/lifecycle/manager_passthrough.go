@@ -19,12 +19,15 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	agentctlconfig "github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/passthroughconfig"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -226,6 +229,9 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	requiredEnv []string,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return nil, err
+	}
 	env := execution.RuntimeEnvironment()
 	hasRuntimeSnapshot := env != nil
 	if env == nil {
@@ -237,8 +243,16 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	if !hasRuntimeSnapshot {
 		var err error
-		if profileInfo != nil {
-			err = m.mergeAgentProfileEnvFromInfoWithPartial(ctx, profileInfo, env, false)
+		mergeProfileInfo := profileInfo
+		if execution.AgentAuthMode == authmode.Executor {
+			mergeProfileInfo = executorModeProfileInfoByKeys(
+				profileInfo,
+				providerKeySet(execution.AgentProviderEnvKeys),
+				execution.AgentProviderEnvKeyPrefixes,
+			)
+		}
+		if mergeProfileInfo != nil {
+			err = m.mergeAgentProfileEnvFromInfoWithPartial(ctx, mergeProfileInfo, env, false)
 		} else {
 			err = m.mergeAgentProfileEnvForExecution(ctx, execution, env)
 		}
@@ -246,7 +260,7 @@ func (m *Manager) buildPassthroughEnvForProfile(
 			return nil, fmt.Errorf("resolve passthrough profile environment: %w", err)
 		}
 	}
-	if m.credsMgr != nil && !isSSHPassthrough(execution) {
+	if m.credsMgr != nil && !isSSHPassthrough(execution) && execution.AgentAuthMode != authmode.Executor {
 		for _, credKey := range requiredEnv {
 			if value, err := m.credsMgr.GetCredentialValue(ctx, credKey); err == nil && value != "" {
 				env[credKey] = value
@@ -254,7 +268,13 @@ func (m *Manager) buildPassthroughEnvForProfile(
 		}
 	}
 	if isSSHPassthrough(execution) {
-		env = sshRemoteAgentEnv(&ExecutorCreateRequest{Env: env, ApprovedSecretEnvKeys: execution.sshApprovedEnvKeys})
+		passthroughRequest := &ExecutorCreateRequest{
+			Env:                   env,
+			ApprovedSecretEnvKeys: execution.sshApprovedEnvKeys,
+			AgentAuthMode:         execution.AgentAuthMode,
+			AgentProviderEnvKeys:  execution.AgentProviderEnvKeys,
+		}
+		env = sshRemoteAgentEnv(passthroughRequest)
 		if env == nil {
 			env = make(map[string]string)
 		}
@@ -267,6 +287,20 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	// OPENCODE_CONFIG). Set during command building in applyPassthroughMCP.
 	for key, value := range getPassthroughMCPEnv(execution) {
 		env[key] = value
+	}
+	if execution.AgentAuthMode == authmode.Executor {
+		keys := append([]string(nil), execution.AgentProviderEnvKeys...)
+		if execution.AgentID == copilotAgentID {
+			keys = append(keys, ghTokenKey, gitHubTokenKey)
+		}
+		filterProviderEnvByKeys(env, keys, execution.AgentProviderEnvKeyPrefixes)
+		if execution.AgentID == copilotAgentID {
+			agentctlconfig.DeactivateManagedGitTools(
+				env,
+				env[githubauth.CredentialCLIShimDirEnv],
+				env[githubauth.CredentialCLIBashEnvEnv],
+			)
+		}
 	}
 	return env, nil
 }
@@ -1362,6 +1396,11 @@ func (m *Manager) resumePassthroughExecution(ctx context.Context, execution *Age
 
 // launchResumedPassthroughProcess requires both process lifecycle locks.
 func (m *Manager) launchResumedPassthroughProcess(ctx context.Context, execution *AgentExecution) error {
+	release, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer release()
 	sessionID := execution.SessionID
 	resolved, err := m.resolvePassthroughAgent(ctx, execution)
 	if err != nil {

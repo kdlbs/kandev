@@ -18,6 +18,10 @@ The proposed [SSH passthrough design](ssh-passthrough.md) extends this controlle
 lifecycle with remote CLI terminal execution. Its
 [requirements](../requirements/ssh-passthrough.md) own that mode's behavior.
 
+The [Windows remote host design](ssh-windows-remote.md) extends this
+lifecycle to Windows hosts. Its [requirements](../requirements/ssh-windows-remote.md)
+own that platform's behavior.
+
 The [directory-loss reconciliation design](ssh-agentctl-reconciliation.md)
 extends persisted SSH cleanup for AC-001.18 through AC-001.24. It owns that
 extension's launch proof and signalling contract. Existing pidfile guards stay
@@ -30,6 +34,7 @@ in force for records without the new proof.
 | `REQ-EXECUTORS-SSH-EXECUTOR-001`                                          | [Migrated source detail](#migrated-source-detail)                   |
 | `AC-EXECUTORS-SSH-EXECUTOR-001.11` and `AC-EXECUTORS-SSH-EXECUTOR-001.12` | [Credential-file conflict policy](#credential-file-conflict-policy) |
 | `AC-EXECUTORS-SSH-EXECUTOR-001.13` through `AC-EXECUTORS-SSH-EXECUTOR-001.17` | [Orphaned agentctl sweep](#orphaned-agentctl-sweep) |
+| `AC-EXECUTORS-SSH-EXECUTOR-001.25` through `AC-EXECUTORS-SSH-EXECUTOR-001.28` | [Git object format during preparation](#git-object-format-during-preparation) |
 
 ## Migrated source detail
 
@@ -130,12 +135,38 @@ OpenSSH alias resolution applies to earlier saved settings during [automatic mig
   reclamation is an opt-in phase of the durable task-resource cleanup job, specified in
   [Remote task-directory reclamation](requirements/remote-task-directory-reclamation.md).
 
+#### Git object format during preparation
+
+The repair uses the remote's exact base ref to select the format before
+in-place initialization. On the SSH host, `git ls-remote --exit-code --refs`
+uses the same credential context as the fetch. Only a single matching ref with
+a full 40- or 64-digit hexadecimal object ID selects SHA-1 or SHA-256.
+
+The managed scripts initialize SHA-256 explicitly. For SHA-1 they set
+`GIT_DEFAULT_HASH=sha1` for initialization only, which also works with older
+SHA-1 Git. A contribution uses the target base for initialization. Its required
+source fetch still verifies the provider head and sets the source upstream.
+
+Retained workspaces check origin identity and fetch as before. After a fetch
+failure, the scripts can query the exact ref and compare its format with
+`git rev-parse --show-object-format`. A confirmed target mismatch stops
+preparation with both formats and a fresh-workspace recovery path. A
+contribution source mismatch reports both formats without that path because a
+fresh task selects the same target format. Managed messages flow through
+existing prepare progress. Native Git probe and fetch output stays inside the
+remote process.
+
+Before placeholder substitution, the resolver recognizes the prior built-in
+script by its normalized checksum. Normalization trims outer whitespace and
+applies the existing refspec repair. A match selects the current built-in
+script for the target shell.
+
 ### agentctl binary upload with content-hash cache
 
-- On `CreateInstance`, detect the remote platform via `uname -s` and `uname -m`, normalize it to a Go `GOOS/GOARCH` tuple, and resolve the matching agentctl helper via `AgentctlResolver`.
-- Supported remote platforms are `linux/amd64`, `linux/arm64`, `darwin/arm64`, and `darwin/amd64`. Unsupported platforms fail with a clear error: `unsupported remote platform "<platform>" — SSH executor supports linux/{amd64,arm64} and darwin/{amd64,arm64}`.
-  - **Validation status:** `linux/amd64` and `darwin/arm64` have been validated end-to-end on real hosts (`darwin/arm64` live over Tailscale against Apple Silicon Macs). `linux/arm64` and `darwin/amd64` are wired through the full build/upload/launch path and share the same cross-compiled helper, but have **not** yet been exercised on real ARM Linux / Intel Mac remotes — treat them as supported-but-unverified until someone confirms a task completes on that hardware.
-- Current runtime bundles include `agentctl-linux-amd64`, `agentctl-linux-arm64`, `agentctl-darwin-arm64`, and `agentctl-darwin-amd64`; development builds produce them with `make -C apps/backend build-agentctl-remote`. The proposed [compact runtime distribution design](../../release/system-design/compact-runtime-distribution.md) would fetch a matching helper on first remote use from standard Stable archives while retaining complete offline archives. The darwin helpers are ad-hoc-signed (Go signs darwin/arm64 at link time; `make` re-signs both via `codesign`/`rcodesign`); bundle validation rejects an unsigned `agentctl-darwin-arm64` because Apple Silicon refuses to run it.
+- On `CreateInstance`, detect the remote platform via `uname -s` and `uname -m`, normalize it to a Go `GOOS/GOARCH` tuple, and resolve the matching agentctl helper via `AgentctlResolver`. When `uname` is unavailable, a PowerShell probe identifies Windows hosts; see the [Windows remote host design](ssh-windows-remote.md).
+- Supported remote platforms are `linux/amd64`, `linux/arm64`, `darwin/arm64`, `darwin/amd64`, and `windows/amd64`. Unsupported platforms, including `windows/arm64`, fail with a clear error: `unsupported remote platform "<platform>" — SSH executor supports linux/{amd64,arm64}, darwin/{amd64,arm64}, and windows/amd64`.
+  - **Validation status:** `linux/amd64` and `darwin/arm64` have been validated end-to-end on real hosts (`darwin/arm64` live over Tailscale against Apple Silicon Macs). `linux/arm64` and `darwin/amd64` are wired through the full build/upload/launch path and share the same cross-compiled helper, but have **not** yet been exercised on real ARM Linux / Intel Mac remotes — treat them as supported-but-unverified until someone confirms a task completes on that hardware. `windows/amd64` has been validated end-to-end on a Windows 11 x64 host with stock OpenSSH, covering launch, idle prompts, backend restart, helper replacement, archive, the task terminal panel, `DefaultShell` set to PowerShell, and a `pwsh` profile.
+- Current runtime bundles include `agentctl-linux-amd64`, `agentctl-linux-arm64`, `agentctl-darwin-arm64`, `agentctl-darwin-amd64`, and `agentctl-windows-amd64.exe`; development builds produce them with `make -C apps/backend build-agentctl-remote`. The proposed [compact runtime distribution design](../../release/system-design/compact-runtime-distribution.md) would fetch a matching helper on first remote use from standard Stable archives while retaining complete offline archives. The darwin helpers are ad-hoc-signed (Go signs darwin/arm64 at link time; `make` re-signs both via `codesign`/`rcodesign`); bundle validation rejects an unsigned `agentctl-darwin-arm64` because Apple Silicon refuses to run it.
 - Compute SHA256 locally; check `~/.kandev/bin/agentctl.sha256` on the remote via `sha256sum`. Upload only if missing or mismatched.
 - Upload via SFTP to `~/.kandev/bin/agentctl` (chmod 755), then write the sha256 sidecar.
 - Binary is shared across all tasks and sessions on the host.
@@ -271,7 +302,6 @@ task and session state.
 
 ## Out of scope (v1)
 
-- **Remote Windows.** SSH transport to Windows is out of scope.
 - **Password / keyboard-interactive auth.** Keys + agent only.
 - **Passphrase-protected keys handled inside kandev.** User must load the key into `ssh-agent`.
 - **Chained ProxyJump.** Single bastion only; multi-hop deferred.

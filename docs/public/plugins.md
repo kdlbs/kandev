@@ -115,6 +115,11 @@ You can install from a URL (kandev downloads the tarball) or by uploading a
 plugin has nothing to reveal, unlike a webhook-secret/API-key registration
 flow.
 
+For URL installs, Kandev waits for the package download and install result
+before replying. The package download has a 60-second limit. The server's
+configured write timeout applies to the final response after the install
+pipeline completes.
+
 ![The Install plugin dialog with From URL and Upload file tabs and a drag-and-drop area for a .tar.gz package.](../screenshots/plugin-install-dialog.png)
 
 The same operations are available over HTTP:
@@ -250,6 +255,27 @@ integration-health card ("CLI installed ✅ v0.45.2", "API token ✅
 authenticated"). This is owner-scoped, so a plugin's card only ever appears on
 its own settings page. See [supported named
 slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
+
+### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Kandev rejects plain
+HTTP unless an administrator enables **Allow insecure HTTP clone URLs** for the
+plugin at **Settings > Plugins > `<plugin>`**. The switch is
+administrator-only, defaults off, and appears only for installed plugins that
+declare `repository_providers`.
+
+When enabled, Kandev accepts `http://` repository hosts and clone URLs from
+that plugin only when both are credential-free, contain no query or fragment,
+and share the same exact `scheme://host[:port]` origin. HTTPS stays required
+for other plugins and for built-in providers.
+
+Disabling the switch fails closed immediately. Kandev revokes the plugin's
+active HTTP Git credential leases, and later HTTP clones, refreshes, and
+credential requests are rejected. Repositories already using HTTPS are
+unaffected, and saved repository metadata is not deleted.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production.
 
 <details>
 <summary>Package signing, storage, and security details</summary>

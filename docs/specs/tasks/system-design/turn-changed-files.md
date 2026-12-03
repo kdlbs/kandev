@@ -138,7 +138,7 @@ Do not add checkpoint logic to the mutable monitor or large existing orchestrato
 
 1. Reserve or adopt the durable turn under existing turn ownership.
 2. Resolve the initiating settings identity and persist policy once.
-3. Prepare the real executor and attached source manifest; resolve actual checkout bindings.
+3. Prepare the real executor and attached source manifest; resolve actual checkout bindings. For `plugin_remote` executors, project checkout repository subpaths through `launchRepositoryProjectionKey` so they match the materialized `<repo>-<branch>` scopes registered by agentctl.
 4. After prompt generation admission and before `triggerPrompt`, call a new synchronous runtime capture callback with immutable ownership evidence.
 5. Capture a fresh start for every eligible checkout. Persist exact accepted object IDs before external dispatch.
 6. If bounded capture fails, persist per-checkout unavailability and continue dispatch. Never manufacture replacement start content.
@@ -162,10 +162,14 @@ The [preservation lifecycle](turn-change-preservation.md) owns terminal capture,
 `ProcessTerminal` compares those accepted objects and verifies a retained Git source independently from the prompt fence.
 Transient content errors retain pending work until bounded retry succeeds or settles a final failure.
 Lifecycle summary processing stops immediately for missing change sets or invalid ownership, including wrapped errors.
-Transient summary and publication failures remain retryable until success or shutdown, with exponential backoff capped at five seconds.
+Production runs at most three summary attempts: the first inline or immediately in the worker, then retries after 250 ms and 500 ms.
+After exhaustion, retry only durable unavailable settlement with capped exponential backoff, without recapturing endpoints.
+Publish the durable summary revision to task-session subscribers through the existing publisher. Clients can reread it via history. Log publication errors without changing settlement or holding the capture fence.
+Without durable abandonment, retry transient summary errors until success or shutdown.
 A permanent summary failure logs its reason and attempt count once. Background shutdown cancellation stops quietly.
 Stopping summary retries does not release an unresolved terminal-capture fence or manufacture historical endpoints.
 Runtime cleanup preserves content or explicitly settles outstanding work before destroying its executor source.
+A terminal failure settles its exact owned interval durably before the successor fence is released.
 Existing completion authority, final-message anchoring, and bounded Stop/Cancel behavior remain dependencies of that lifecycle.
 
 ## Git capture
@@ -436,3 +440,5 @@ No source-only latency claims are acceptable.
 [Presentation plan](../../../plans/turn-changed-files-presentation/plan.md).
 
 [Multi-repository status, start capture, and retention load fixes](../../../plans/capture-and-retention-load-fixes/plan.md).
+
+[Plugin remote turn-change checkouts and base-commit capture](../../../plans/plugin-remote-turn-changes-and-base-commit/plan.md).

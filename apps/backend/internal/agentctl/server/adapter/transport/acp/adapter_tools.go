@@ -148,6 +148,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	}
 
 	toolCallID := string(tc.ToolCallId)
+	a.stampClaudeSubagentWorkID(normalizedPayload, toolCallID)
 	normalizedPayload, eventType, codexSignal, emittedToolCallID, codexParentToolCallID, suppress := a.trackToolCallPayload(
 		sessionID,
 		toolCallID,
@@ -256,6 +257,7 @@ func (a *Adapter) trackToolCallPayload(
 		a.trackCodexSubagentControlLocked(sessionID, toolCallID, payload)
 		a.trackCopilotSubagentCallLocked(sessionID, toolCallID, payload)
 		a.applyPendingCursorTaskMetaLocked(sessionID, toolCallID, payload)
+		a.trackAntigravityPermissionToolNameLocked(sessionID, call)
 		a.activeToolCalls[toolCallID] = payload
 		return payload, eventType, signal, toolCallID, "", false
 	}
@@ -815,6 +817,16 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		return nil
 	}
 	monitorCommand := ""
+	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
+		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
+		(a.agentID == cursorAgentID || a.agentID == grokAgentID) {
+		if frame, ok := a.dialect.parseMCPToolCall(tcu.Meta, tcu.RawInput); ok {
+			promoted := streams.NewMCPTool(frame.name, frame.arguments)
+			promoted.Generic().Output = payload.Generic().Output
+			payload = promoted
+			a.activeToolCalls[emittedToolCallID] = promoted
+		}
+	}
 	canonicalMCPUpdate := payload != nil && payload.IsMCPTool() && payload.Generic() != nil
 	if payload != nil && !canonicalMCPUpdate && (tcu.RawInput != nil || len(tcu.Locations) > 0) {
 		a.normalizer.UpdatePayloadInput(payload, tcu.RawInput, supplemental)
@@ -846,6 +858,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		}
 	}
 	var earlyMonitorSettlement *claudeMonitorSettlement
+	var taskStopMonitorSettlement *claudeMonitorSettlement
 
 	// A terminal tool_call_update for an already-tracked Monitor (the agent
 	// proactively ended the watch). NormalizeToolResult would otherwise stomp
@@ -932,6 +945,11 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		statusMissing = false
 	}
 	isTerminal := status == toolStatusComplete || status == toolStatusError || status == toolStatusCancelled
+	if (a.agentID == claudeAgentID || a.agentID == mockAgentID) && status == toolStatusComplete && isTaskStopMeta(tcu.Meta) {
+		if taskID, confirmed := recognizeTaskStopCompletedTaskID(tcu.Meta, tcu.RawOutput, tcu.RawInput, payload); confirmed {
+			taskStopMonitorSettlement = a.settleTrackedMonitorFromTaskStopLocked(sessionID, taskID)
+		}
+	}
 
 	// Subagent (Task) result metadata is split across meta (Claude) and
 	// rawOutput (OpenCode/Cursor); enrich the stored payload from both.
@@ -992,6 +1010,9 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	}
 
 	if isTerminal {
+		delete(a.antigravityPermissionToolNames, permissionToolNameKey{
+			sessionID: sessionID, toolCallID: toolCallID,
+		})
 		if payload == nil || !payload.IsActiveBackgroundWork() {
 			delete(a.activeToolCalls, emittedToolCallID)
 			a.forgetPromptHandoffToolLocked(emittedToolCallID)
@@ -1009,6 +1030,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		a.claudeShellOutput.finish(sessionID, claudeOutputFinishID)
 	}
 	earlyMonitorSettlement.sendBackgroundWork(a)
+	taskStopMonitorSettlement.send(a)
 	a.trackToolCallLineage(emittedToolCallID, parentToolCallID)
 
 	// ScheduleWakeup tracking: tool_call_update is where rawInput.prompt and
@@ -1113,10 +1135,26 @@ func (a *Adapter) enrichSubagentResultLocked(
 	if payload.BackgroundWork() != nil && !resumedClaudeSubagent {
 		stampSubagentBackgroundWork(payload, a.agentID)
 	}
+	a.stampClaudeSubagentWorkID(payload, emittedToolCallID)
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, payload)
 	if isTerminal && a.agentID == codexAgentID && codexSubagentPayloadTerminal(payload) {
 		a.markCodexSubagentTerminalLocked(sessionID, emittedToolCallID)
 	}
+}
+
+// stampClaudeSubagentWorkID anchors a Claude/mock subagent's durable workload
+// identity to the launch tool call. The normalizer creates the identity before
+// the provider reports the child agent ID, so the tool call ID is the only
+// stable key available at every frame.
+func (a *Adapter) stampClaudeSubagentWorkID(payload *streams.NormalizedPayload, toolCallID string) {
+	if !isClaudeSubagentLifecycleAgent(a.agentID) || payload == nil || toolCallID == "" {
+		return
+	}
+	background := payload.BackgroundWork()
+	if background == nil || background.Kind != streams.BackgroundWorkKindSubagent || background.WorkID != "" {
+		return
+	}
+	payload.SetBackgroundWorkIdentity(background.Kind, toolCallID, background.Detached, background.Ended)
 }
 
 func snapshotClaudeBackgroundWork(
