@@ -15,6 +15,7 @@ function makeStore() {
 
 const REPO = "repo-1";
 const CREATED_REPOSITORY = "repo-created";
+const BEFORE_REPOSITORY = "repo-before";
 const BRANCHES: Branch[] = [{ name: "main", type: "local" }];
 const FETCHED_AT = "2026-04-30T10:00:00Z";
 
@@ -36,19 +37,44 @@ describe("upsertRepository", () => {
 
   it("merges against the current store state without dropping concurrent repositories", () => {
     const s = makeStore();
-    s.getState().setRepositories("ws-1", [repository("repo-before")]);
+    s.getState().setRepositories("ws-1", [repository(BEFORE_REPOSITORY)]);
     s.getState().setRepositories("ws-1", [
-      repository("repo-before"),
+      repository(BEFORE_REPOSITORY),
       repository("repo-concurrent"),
     ]);
 
     s.getState().upsertRepository("ws-1", repository(CREATED_REPOSITORY));
 
     expect(s.getState().repositories.itemsByWorkspaceId["ws-1"].map((repo) => repo.id)).toEqual([
-      "repo-before",
+      BEFORE_REPOSITORY,
       "repo-concurrent",
       CREATED_REPOSITORY,
     ]);
+  });
+});
+
+describe("repository inventory hydration", () => {
+  it("preserves an acknowledged save when prior task metadata hydrates", () => {
+    const store = createAppStore();
+    const before = repository(BEFORE_REPOSITORY);
+    const saved = repository(CREATED_REPOSITORY);
+    const snapshot = (revision: number, items: Repository[]) => ({
+      repositories: {
+        itemsByWorkspaceId: { "ws-1": items },
+        loadingByWorkspaceId: { "ws-1": false },
+        loadedByWorkspaceId: { "ws-1": true },
+        revisionByWorkspaceId: { "ws-1": revision },
+      },
+    });
+
+    store.getState().upsertRepository("ws-1", saved);
+    store.getState().hydrate(snapshot(0, [before]));
+    expect(store.getState().repositories.itemsByWorkspaceId["ws-1"]).toEqual([saved]);
+    expect(store.getState().repositories.loadedByWorkspaceId["ws-1"]).toBeUndefined();
+
+    store.getState().hydrate(snapshot(1, [before, saved]));
+    expect(store.getState().repositories.itemsByWorkspaceId["ws-1"]).toEqual([before, saved]);
+    expect(store.getState().repositories.loadedByWorkspaceId["ws-1"]).toBe(true);
   });
 });
 

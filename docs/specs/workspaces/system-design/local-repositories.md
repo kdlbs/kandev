@@ -10,6 +10,7 @@ requirements:
   - REQ-WORKSPACES-LOCAL-REPOSITORIES-002
   - REQ-WORKSPACES-LOCAL-REPOSITORIES-003
   - REQ-WORKSPACES-LOCAL-REPOSITORIES-004
+  - REQ-WORKSPACES-REPOSITORY-SAVE-001
 ---
 
 # Local Repository Discovery System Design
@@ -497,6 +498,16 @@ When neither validator succeeds, their errors are joined to retain diagnostics.
 
 The explicit repository validation contract is recorded in [Explicit submodule
 repository trust](../../../decisions/2026-08-28-explicit-submodule-repository-trust.md).
+
+
+### Published local repository saves
+
+AC-WORKSPACES-REPOSITORY-SAVE-001.5 uses the canonical metadata acknowledged
+by Settings. Publish it by workspace and repository ID while preserving list
+readiness. Scope the write to its originating client context. A full inventory
+read carries its starting revision. Discard older task hydration and retry
+older live inventory reads after an intervening save. Desktop and phone use
+the same inventory.
 
 ### Settings manual validation ownership
 

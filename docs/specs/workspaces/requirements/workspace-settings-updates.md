@@ -199,14 +199,19 @@ and their custom scripts, using the existing route-local manual-save contract.
   A completed retry shall persist exactly the intended repository and scripts
   after reload. Complete-success and definite-failure paths shall remain usable.
 
-This is acknowledgement reconciliation in the mounted page. It does not promise
-exactly-once creation after an ambiguous transport failure, persist unfinished
-drafts across reload, or change backend API, schema, authorization, or cache ownership.
+- **AC-WORKSPACES-REPOSITORY-SAVE-001.5:** After a local repository save succeeds,
+  New Task shall offer the saved repository once in the same workspace and
+  client on desktop and phone without a reload or manual refresh. Unsaved
+  cards and failed metadata writes shall not appear in the picker.
+
+The mounted page reconciles acknowledgements and publishes accepted local
+repository metadata to the owning workspace. The guarantee excludes ambiguous
+transport failures and unfinished drafts across reload. Existing API, schema,
+authorization, and cache ownership apply.
 
 ## Out of scope
 
-The repository Save refinement above changes only route-local acknowledgement
-reconciliation. The following exclusions continue to apply to workspace catalogue
+Repository Save covers acknowledgement reconciliation and same-client publication. The following exclusions continue to apply to workspace catalogue
 and backend updates.
 
 - New fields, transport capabilities, revision tokens, schema changes, settings

@@ -184,6 +184,19 @@ function hydrateTaskSelection(
   deepMerge(draft.tasks, incoming);
 }
 
+function hydrateRepositoryInventory(
+  draft: Draft<AppState>,
+  repositories: HydrationState["repositories"],
+): void {
+  if (!repositories) return;
+  const { revisionByWorkspaceId, ...snapshot } = repositories;
+  const stale = Object.entries(revisionByWorkspaceId ?? {}).some(
+    ([workspaceId, revision]) =>
+      (draft.repositories.revisionByWorkspaceId?.[workspaceId] ?? 0) !== revision,
+  );
+  if (!stale) deepMerge(draft.repositories, snapshot);
+}
+
 /** Hydrate kanban and workspace slices. */
 function hydrateKanbanAndWorkspace(
   draft: Draft<AppState>,
@@ -207,7 +220,7 @@ function hydrateKanbanAndWorkspace(
   if (state.workspaceContextRead) deepMerge(draft.workspaceContextRead, state.workspaceContextRead);
   hydrateTaskSelection(draft, state.tasks, options);
   if (state.workspaces) deepMerge(draft.workspaces, state.workspaces);
-  if (state.repositories) deepMerge(draft.repositories, state.repositories);
+  hydrateRepositoryInventory(draft, state.repositories);
   if (state.repositoryBranchPolicies)
     deepMerge(draft.repositoryBranchPolicies, state.repositoryBranchPolicies);
   if (state.repositoryBranches) deepMerge(draft.repositoryBranches, state.repositoryBranches);
