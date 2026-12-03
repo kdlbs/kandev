@@ -3,8 +3,6 @@ package docker
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -75,40 +73,6 @@ func (c *Client) InspectVolume(ctx context.Context, name string) (VolumeInfo, bo
 func (c *Client) LocalDaemon() bool {
 	host := strings.TrimSpace(c.config.Host)
 	return host == "" || strings.HasPrefix(host, "unix://") || strings.HasPrefix(host, "npipe://")
-}
-
-// RemoveVolumeSubdir removes one direct child directory from a local daemon
-// volume. Remote daemons return an error because their mountpoint is not a
-// backend-host path; those sweeps belong to the authenticated agentctl
-// reconciliation boundary instead.
-func (c *Client) RemoveVolumeSubdir(
-	ctx context.Context,
-	volumeName, child string,
-	requiredLabels ...map[string]string,
-) error {
-	if !c.LocalDaemon() {
-		return fmt.Errorf("docker volume %s is on a remote daemon", volumeName)
-	}
-	if child == "" || filepath.Base(child) != child || strings.ContainsAny(child, `/\`) || child == "." || child == ".." {
-		return fmt.Errorf("invalid volume child %q", child)
-	}
-	info, found, err := c.InspectVolume(ctx, volumeName)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return nil
-	}
-	for _, labels := range requiredLabels {
-		if !labelsMatch(info.Labels, labels) {
-			return fmt.Errorf("docker volume %s is not owned by this session", volumeName)
-		}
-	}
-	target := filepath.Join(info.Mountpoint, child)
-	if err := os.RemoveAll(target); err != nil {
-		return fmt.Errorf("remove %s from volume %s: %w", child, volumeName, err)
-	}
-	return nil
 }
 
 // RemoveVolume removes a daemon volume. A missing volume is success.
