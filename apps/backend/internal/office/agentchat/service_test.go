@@ -46,7 +46,7 @@ func TestSendRetriesOnlyUnlaunchedWorkspacePauseWithStableKey(t *testing.T) {
 	ctx := context.Background()
 	_, err := repo.ExecRaw(ctx, `INSERT INTO workspaces (id,name,office_workflow_id,created_at,updated_at) VALUES ('ws','Office','office',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateAgentInstance(ctx, &models.AgentInstance{ID: "agent", WorkspaceID: "ws", Name: "Agent", Role: models.AgentRoleWorker}))
+	require.NoError(t, repo.CreateAgentInstance(ctx, &models.AgentInstance{ID: "agent", AgentID: "mock", WorkspaceID: "ws", Name: "Agent", Role: models.AgentRoleWorker}))
 	message, err := repo.SaveAgentChatMessage(ctx, "ws", "agent", "owner", "submission", "Please continue", "")
 	require.NoError(t, err)
 	_, err = repo.ExecRaw(ctx, `INSERT INTO runs
@@ -83,7 +83,7 @@ func TestSendRejectsTerminalOnlyProfileBeforeSavingMessage(t *testing.T) {
 	_, err := repo.ExecRaw(ctx, `INSERT INTO workspaces (id,name,office_workflow_id,created_at,updated_at) VALUES ('ws','Office','office',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateAgentInstance(ctx, &models.AgentInstance{
-		ID: "terminal-agent", WorkspaceID: "ws", Name: "Terminal", Role: models.AgentRoleWorker, CLIPassthrough: true,
+		ID: "terminal-agent", AgentID: "mock", WorkspaceID: "ws", Name: "Terminal", Role: models.AgentRoleWorker, CLIPassthrough: true,
 	}))
 	sched := &recordingChatScheduler{repo: repo}
 	svc := Service{repo: repo, scheduler: sched}
@@ -108,6 +108,8 @@ func newAgentChatRepository(t *testing.T) (*officesqlite.Repository, *sqlx.DB) {
 	_, err = tasksqlite.NewWithDB(db, db, nil)
 	require.NoError(t, err)
 	repo, err := officesqlite.NewWithDB(db, db, nil)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO agents (id,name,created_at,updated_at) VALUES ('mock','Mock',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 	return repo, db
 }
