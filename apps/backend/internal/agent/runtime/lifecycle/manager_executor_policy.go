@@ -225,7 +225,7 @@ func (m *Manager) stopPolicyDockerRecord(ctx context.Context, row *models.Execut
 		}
 		return err
 	}
-	if container.Labels["kandev.managed"] != "true" ||
+	if container.Labels["kandev.managed"] != boolStringTrue ||
 		container.Labels["kandev.task_id"] != row.TaskID ||
 		container.Labels["kandev.instance_id"] == "" {
 		return errors.New("docker container ownership could not be confirmed")
