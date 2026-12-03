@@ -41,6 +41,7 @@ const (
 )
 
 const gitLabAPITimeout = 30 * time.Second
+const repositoryWindowsOS = "windows"
 
 func detectPRProvider(remoteURL string) prProvider {
 	return detectPRProviderWithGitLabHost(remoteURL, os.Getenv(gitLabHostEnv))
@@ -274,7 +275,7 @@ func repositoryGHExecutable(env []string) (string, error) {
 	searchPath := os.Getenv("PATH")
 	for i := len(env) - 1; i >= 0; i-- {
 		key, value, found := strings.Cut(env[i], "=")
-		if found && (key == "PATH" || runtime.GOOS == "windows" && strings.EqualFold(key, "PATH")) {
+		if found && (key == "PATH" || runtime.GOOS == repositoryWindowsOS && strings.EqualFold(key, "PATH")) {
 			searchPath = value
 			break
 		}
