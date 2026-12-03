@@ -154,7 +154,7 @@ function AgentRowTrigger({
               </span>
             )}
             <StatusPill status={status} />
-            <IconChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+            <IconChevronDown className="h-4 w-4 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-180" />
           </button>
         </TooltipTrigger>
       </CollapsibleTrigger>

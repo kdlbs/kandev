@@ -38,7 +38,91 @@ async function openOnboardingWithAuthRequired(page: Page, error?: string) {
   return row;
 }
 
+async function recordOnboardingMotion(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.removeItem("kandev.onboarding.completed");
+    const dialogSelector = '[role="dialog"][data-slot="dialog-content"]';
+    document.addEventListener("animationstart", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.matches(dialogSelector)) return;
+      const animation = target
+        .getAnimations()
+        .find(
+          (candidate) =>
+            candidate instanceof CSSAnimation && candidate.animationName === event.animationName,
+        );
+      if (!animation?.effect) return;
+
+      if (target.dataset.state !== "open") return;
+      const currentTime = animation.currentTime;
+      const { activeDuration } = animation.effect.getComputedTiming();
+      if (typeof activeDuration !== "number") return;
+      // Sample near the zoomed endpoint while the dialog is still mounted.
+      animation.currentTime = activeDuration * 0.1;
+      const transform = getComputedStyle(target).transform;
+      const scale = transform === "none" ? 1 : new DOMMatrixReadOnly(transform).a;
+      animation.currentTime = currentTime;
+      document.documentElement.setAttribute("data-tour-open-scale", String(scale));
+    });
+    document.addEventListener("transitionrun", (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest(dialogSelector)) return;
+      if (event.propertyName === "width" || event.propertyName === "rotate") {
+        document.documentElement.setAttribute(`data-tour-${event.propertyName}-transition`, "true");
+      }
+    });
+  });
+}
+
 test.describe("Onboarding agent setup", () => {
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    // @covers AC-UI-FIRST-RUN-DIALOG-002.1, AC-UI-FIRST-RUN-DIALOG-002.2
+    test(`respects motion preferences in the first-run tour (${reducedMotion})`, async ({
+      testPage,
+      prCapture,
+    }) => {
+      await testPage.emulateMedia({ reducedMotion });
+      const viewport = { width: 1280, height: 900 };
+      await testPage.setViewportSize(viewport);
+      await recordOnboardingMotion(testPage);
+      await testPage.goto("/");
+
+      const dialog = testPage.getByRole("dialog", { name: "AI Agents" });
+      const root = testPage.locator("html");
+      await expect(dialog).toBeVisible();
+      await expect(root).toHaveAttribute("data-tour-open-scale", /.+/);
+      const openScale = Number(await root.getAttribute("data-tour-open-scale"));
+      if (reducedMotion === "reduce") {
+        expect(openScale).toBeCloseTo(1, 5);
+        await prCapture.screenshot("first-run-reduced-motion-desktop");
+      } else {
+        expect(openScale).toBeLessThan(1);
+      }
+
+      const agent = dialog.getByRole("button", { name: /^Mock / });
+      await agent.click();
+      await expect(agent).toHaveAttribute("aria-expanded", "true");
+      await dialog.getByRole("button", { name: "Next", exact: true }).click();
+      await expect(testPage.getByRole("dialog", { name: "Executors" })).toBeVisible();
+      await testPage.getByRole("button", { name: "Back", exact: true }).click();
+      await expect(dialog).toBeVisible();
+      await testPage.setViewportSize({ ...viewport, width: 767 });
+      await expect(dialog).toHaveCount(0);
+      await expect(testPage.getByTestId("mobile-kanban-layout")).toBeVisible();
+
+      if (reducedMotion === "reduce") {
+        await expect(root).not.toHaveAttribute("data-tour-width-transition", "true");
+        await expect(root).not.toHaveAttribute("data-tour-rotate-transition", "true");
+      } else {
+        await expect(root).toHaveAttribute("data-tour-width-transition", "true");
+        await expect(root).toHaveAttribute("data-tour-rotate-transition", "true");
+      }
+
+      await testPage.setViewportSize(viewport);
+      await dialog.getByRole("button", { name: "Skip", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    });
+  }
+
   test("opens the install catalog from a first run with no installed agents", async ({
     testPage,
     prCapture,

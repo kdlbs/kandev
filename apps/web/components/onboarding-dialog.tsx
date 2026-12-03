@@ -36,6 +36,7 @@ import {
 import type { AvailableAgent, ToolStatus, WorkflowTemplate } from "@/lib/types/http";
 import { Trans, useTranslation } from "react-i18next";
 import { getExecutorIcon, getExecutorLabel } from "@/lib/executor-icons";
+import { cn } from "@/lib/utils";
 
 interface OnboardingDialogProps {
   open: boolean;
@@ -117,7 +118,7 @@ function OnboardingStepDots({ step }: { step: number }) {
       {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
         <div
           key={i}
-          className={`h-1.5 rounded-full transition-all ${i === step ? "w-6 bg-primary" : "w-1.5 bg-muted-foreground/30"}`}
+          className={`h-1.5 rounded-full motion-safe:transition-[width,background-color] ${i === step ? "w-6 bg-primary" : "w-1.5 bg-muted-foreground/30"}`}
         />
       ))}
     </div>
@@ -311,11 +312,11 @@ export function OnboardingDialog({ open, onComplete }: OnboardingDialogProps) {
   return (
     <Dialog open={open && !reloadRequired} onOpenChange={() => {}}>
       <DialogContent
-        className={
-          step === 0 || step === 1
-            ? "flex max-h-[min(720px,calc(100dvh_-_2rem))] flex-col overflow-hidden sm:max-w-3xl"
-            : "sm:max-w-3xl"
-        }
+        className={cn(
+          "sm:max-w-3xl motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100",
+          (step === 0 || step === 1) &&
+            "flex max-h-[min(720px,calc(100dvh_-_2rem))] flex-col overflow-hidden",
+        )}
         showCloseButton={false}
       >
         <DialogHeader className="shrink-0">
