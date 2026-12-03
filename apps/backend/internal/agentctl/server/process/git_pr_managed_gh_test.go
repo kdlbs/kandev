@@ -1,8 +1,9 @@
 package process
 
 import (
-	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -34,11 +35,22 @@ func TestRepositoryGHDoesNotFallBackOutsideTaskPath(t *testing.T) {
 	hostPath := t.TempDir()
 	writeExecutable(t, filepath.Join(hostPath, "gh"), "#!/bin/sh\necho 'unexpected host gh'\n")
 	t.Setenv("PATH", hostPath)
-	operator := NewGitOperator(t.TempDir(), newTestLogger(t), nil)
-	operator.setEnvironmentProvider(func() []string { return []string{"PATH=" + t.TempDir()} })
+	for _, test := range []struct {
+		name string
+		env  []string
+	}{
+		{name: "missing PATH", env: []string{"LANG=C"}},
+		{name: "empty PATH", env: []string{"PATH="}},
+		{name: "PATH without gh", env: []string{"PATH=" + t.TempDir()}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			operator := NewGitOperator(t.TempDir(), newTestLogger(t), nil)
+			operator.setEnvironmentProvider(func() []string { return test.env })
 
-	stdout, _, err := operator.runRepositoryCommand(context.Background(), "gh", "pr", "create")
-	if err == nil || stdout != "" {
-		t.Fatalf("runRepositoryCommand = %q, %v, want lookup failure", stdout, err)
+			stdout, _, err := operator.runRepositoryCommand(t.Context(), "gh", "pr", "create")
+			if !errors.Is(err, exec.ErrNotFound) || stdout != "" {
+				t.Fatalf("runRepositoryCommand = %q, %v, want lookup failure", stdout, err)
+			}
+		})
 	}
 }

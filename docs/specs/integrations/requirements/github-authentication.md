@@ -44,7 +44,7 @@ Host families and host-specific authentication policy are defined by the
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.20:** Without an accessible user bus, credential lookup shall still resolve a valid file-stored token for the selected host and login. It shall not change the active account or substitute another identity.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.21:** Credential lookup shall preserve access through an explicit concrete bus address or an existing discoverable user bus. Later requests shall recognize a user bus that appears after service startup, without a Kandev restart.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.22:** The bus policy shall affect only Kandev-managed GitHub CLI command environments on Linux. It shall preserve each caller's credential-selection environment, leave the parent environment unchanged, and preserve behavior on other operating systems.
-- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23:** Native GitHub pull request creation shall resolve `gh` using the task PATH when supplied, so the managed shim can use the repository-scoped lease. If the task PATH has no usable `gh`, the command shall fail without searching the agentctl process PATH.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23:** Native GitHub pull request creation shall resolve `gh` using the task PATH so the managed shim can use the repository-scoped lease. If the task PATH is missing or has no usable `gh`, the command shall fail without searching the agentctl process PATH.
 
 ### REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-002: Executor HTTPS access through host GitHub CLI
 

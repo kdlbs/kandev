@@ -16,5 +16,5 @@ system_design:
 # Task 01: Resolve the task GitHub CLI
 
 Resolve the executable from the same task environment passed to the command.
-When the task supplies PATH and there is no executable in it, report a lookup
-failure. Test shim precedence and the missing executable case in agentctl.
+Report a lookup failure when the task PATH is missing or contains no usable
+`gh`. Test shim precedence, missing and empty PATH, and PATH without `gh`.

@@ -272,7 +272,7 @@ func (g *GitOperator) runRepositoryCommand(ctx context.Context, name string, arg
 // Resolve gh before constructing the command so the task's managed shim can
 // supply repository credentials.
 func repositoryGHExecutable(env []string) (string, error) {
-	searchPath := os.Getenv("PATH")
+	var searchPath string
 	for i := len(env) - 1; i >= 0; i-- {
 		key, value, found := strings.Cut(env[i], "=")
 		if found && (key == "PATH" || runtime.GOOS == repositoryWindowsOS && strings.EqualFold(key, "PATH")) {
