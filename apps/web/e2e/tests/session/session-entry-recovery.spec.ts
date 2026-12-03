@@ -168,7 +168,7 @@ test.describe("session entry recovery", () => {
     proxy.holdResponses("message.list", { sessionId: task.session_id });
     try {
       await unavailable.getByTestId("session-history-retry").click();
-      const retrying = chat.getByTestId("session-history-loading");
+      const retrying = chat.getByTestId("conversation-refresh-status");
       await expect(retrying).toBeVisible();
       await assertVerticalCentersAligned(
         retrying.locator(".spinner-grid"),
@@ -178,7 +178,7 @@ test.describe("session entry recovery", () => {
     } finally {
       proxy.releaseHeldResponses("message.list");
     }
-    await expect(chat.getByTestId("session-history-loading")).toHaveCount(0);
+    await expect(chat.getByTestId("conversation-refresh-status")).toHaveCount(0);
     await expect(chat).toContainText("simple mock response", { timeout: 30_000 });
   });
 

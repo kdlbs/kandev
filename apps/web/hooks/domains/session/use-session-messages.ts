@@ -916,6 +916,8 @@ function useSessionEntryMessageFetch(params: SessionEntryFetchParams): void {
       lastFetchedSessionIdRef.current = taskSessionId;
       setIsWaitingForInitialMessages(false);
       setIsCachedHistoryRefreshPending(true);
+      fetchRefs.setHistoryStatus("loading");
+      fetchRefs.setHistoryError(null);
       const refreshGeneration = ++cachedRefreshGenerationRef.current;
       void doFetchMessages({
         taskSessionId,
@@ -1352,7 +1354,8 @@ export function useSessionMessages(
     isWaitingForInitialMessages ||
     messagesMeta.isLoading ||
     historyRecovery.isCoreRecoveryRetrying;
-  const cachedHistoryRefreshPending = isCachedHistoryRefreshPending || isSessionEntryRefreshPending;
+  const cachedHistoryRefreshPending =
+    detailActive && (isCachedHistoryRefreshPending || isSessionEntryRefreshPending);
   return {
     isLoading: isHistoryLoading,
     isInitialMessagesLoading: isWaitingForInitialMessages,

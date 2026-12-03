@@ -43,3 +43,5 @@ regression, including switching away and retrying a failed refresh. The
 existing alignment checks cover the cached status and the manual recovery
 spinner. A fake-clock test covers feedback suppression for a refresh that
 settles before the display delay.
+
+Physical-device validation was unavailable. The phone coverage used Playwright mobile Chrome emulation.

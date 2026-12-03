@@ -13,7 +13,11 @@ owners:
 Supports [task navigation responsiveness](../requirements/task-navigation-responsiveness.md), criteria 001.19 and 001.20.
 
 The session-entry owner starts or joins the bounded history request after subscription readiness. The read does not depend on optional panel data. Keep existing ownership,
-deduplication, turn coverage and generation checks.
+deduplication, turn coverage and generation checks. Leaving a conversation
+retires that consumer's right to apply the reply. The shared request can finish
+and any current consumer can still apply it. The held-response task-switch
+test verifies that leaving retires the visible status. The deduplicated message
+request tests verify that consumers share the request and its snapshot.
 
 Agent replies register their module-stable link renderer with the shared static
 Markdown cache. The cache identifies both the normalized content and the renderer

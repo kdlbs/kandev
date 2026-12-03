@@ -170,3 +170,5 @@ Comparable isolated measurements assess actual navigation improvement.
 - [Dev-server command ownership](../../../plans/dev-server-command-ownership/plan.md)
 
 - [Session file-review snapshot reconciliation](../../../plans/session-file-review-snapshot-reconciliation/plan.md)
+
+- [Reopen a changed task](../../../plans/cached-task-reopen/plan.md)

@@ -963,7 +963,7 @@ function getTranscriptHistoryPresentation(
     params.messagesCount === 0 ||
     sessionState === "CREATED" ||
     cachedHistoryRefreshPending === undefined ||
-    (!cachedHistoryRefreshPending && !unavailable)
+    (!cachedHistoryRefreshPending && !params.messagesLoading && historyStatus === "ready")
   ) {
     return { ...loading, historyStatus, overlay: null };
   }

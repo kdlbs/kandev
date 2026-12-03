@@ -68,8 +68,24 @@ export async function verifyCachedTaskRefresh(
     await expect(retry).toBeInViewport();
     await expect(refresh).toBeHidden();
     proxy.releaseRejectedResponses(HISTORY_ACTION);
+    const heldBeforeRetry = proxy.heldResponseCount(HISTORY_ACTION);
+    proxy.holdResponses(HISTORY_ACTION, scope);
+    await api.seedSessionMessage(targetSessionId, {
+      type: "message",
+      content: "Transcript recovered after retry",
+      authorType: "agent",
+    });
     await retry.click();
+    await expect
+      .poll(() => proxy.heldResponseCount(HISTORY_ACTION))
+      .toBeGreaterThan(heldBeforeRetry);
+    await expect(refresh).toBeInViewport({ timeout: 2_000 });
+    proxy.releaseHeldResponses(HISTORY_ACTION);
+    await expect(
+      session.activeChat().getByText("Transcript recovered after retry"),
+    ).toBeInViewport();
     await expect(retry).toBeHidden();
+    await expect(refresh).toBeHidden();
   } finally {
     proxy.releaseRejectedResponses(HISTORY_ACTION);
     proxy.releaseHeldResponses(HISTORY_ACTION);

@@ -255,19 +255,19 @@ test.describe("mobile progressive task navigation", () => {
       }
     }
   });
-});
 
-// @covers AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.19
-test("keeps cached transcript refresh visible on return", async ({
-  testPage,
-  apiClient,
-  seedData,
-}) => {
-  test.setTimeout(120_000);
-  await verifyCachedTaskRefresh(testPage, apiClient, seedData, async (title) => {
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
-    const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
-    await picker.getByTestId("sidebar-task-item").filter({ hasText: title }).tap();
-    await expect(picker).not.toBeVisible();
+  // @covers AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.19
+  test("keeps cached transcript refresh visible on return", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    await verifyCachedTaskRefresh(testPage, apiClient, seedData, async (title) => {
+      await testPage.getByTestId("mobile-task-picker-trigger").tap();
+      const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+      await picker.getByTestId("sidebar-task-item").filter({ hasText: title }).tap();
+      await expect(picker).not.toBeVisible();
+    });
   });
 });
