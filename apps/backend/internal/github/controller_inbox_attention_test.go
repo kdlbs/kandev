@@ -221,3 +221,34 @@ func TestInboxAttentionEmptyBoundedScanContinuesToEligibleTask(t *testing.T) {
 	require.Equal(t, "task-1000", last.Tasks[0].TaskID)
 	require.False(t, last.HasMore)
 }
+
+func TestInboxAttentionMissingConnectionDependsOnOpenLinkedPRs(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	require.NoError(t, s.store.DeleteWorkspaceConnection(t.Context(), "workspace"))
+
+	emptyPage, err := s.ListInboxAttention(t.Context(), "workspace", 50, "")
+	require.NoError(t, err)
+	require.Equal(t, "not_configured", emptyPage.Health.State)
+	require.True(t, emptyPage.Complete)
+	require.Empty(t, emptyPage.Tasks)
+
+	seedInboxTestPR(t, s, tasks, "linked", 1)
+	warnPage, err := s.ListInboxAttention(t.Context(), "workspace", 50, "")
+	require.NoError(t, err)
+	require.Equal(t, "not_configured", warnPage.Health.State)
+	require.False(t, warnPage.Complete)
+}
+
+func TestInboxAttentionInvalidPRURLMarksIncomplete(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	row := seedInboxTestPR(t, s, tasks, "bad-url", 1)
+	row.PRURL = "http://github.com/acme/app/pull/1?unsafe=1"
+	_, err := s.store.db.Exec(`UPDATE github_task_prs SET pr_url = ? WHERE id = ?`, row.PRURL, row.ID)
+	require.NoError(t, err)
+
+	page, err := s.ListInboxAttention(t.Context(), "workspace", 50, "")
+	require.NoError(t, err)
+	require.Len(t, page.Tasks, 1)
+	require.Empty(t, page.Tasks[0].PRs[0].URL)
+	require.False(t, page.Complete)
+}

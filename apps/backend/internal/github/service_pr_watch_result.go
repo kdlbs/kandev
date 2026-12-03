@@ -70,12 +70,12 @@ func (s *Service) applyPRWatchStatusResult(
 		return false, false, nil
 	}
 	s.publishPRWatchResultEvents(ctx, application.events)
-	if err := s.syncInboxWatchConsumers(ctx, watch, effectiveTaskID, &preparedStatus); err != nil {
-		return true, application.changed, err
-	}
 	if application.taskPR != nil {
 		s.propagateTaskRepositoryBaseBranch(ctx, application.taskPR, application.baseBranchChanged)
 		s.reconcileComparisonTargetFromSync(ctx, effectiveTaskID, status.PR)
+	}
+	if err := s.syncInboxWatchConsumers(ctx, watch, effectiveTaskID, &preparedStatus); err != nil {
+		return true, application.changed, err
 	}
 	return true, application.changed, nil
 }

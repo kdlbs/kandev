@@ -15,20 +15,69 @@ type InboxPreviousHead struct {
 	Workflow   *WorkflowAttention `json:"workflow,omitempty"`
 }
 
+func inboxEvidenceMaxObservedAt(e *InboxEvidence) time.Time {
+	if e == nil {
+		return time.Time{}
+	}
+	at := e.IdentityObservedAt
+	for _, group := range []*InboxEvidenceGroup{e.Reviews, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
+		if group != nil && group.ObservedAt.After(at) {
+			at = group.ObservedAt
+		}
+	}
+	return at
+}
+
+func clearResolvedPreviousInboxHead(ctx context.Context, tp *TaskPR, status *PRStatus, next *InboxEvidence, head string) {
+	if next == nil || next.PreviousHead == nil || tp == nil {
+		return
+	}
+	probe := resolvedPreviousHeadProbe(tp, status, next, head)
+	at := inboxEvidenceMaxObservedAt(next)
+	if at.IsZero() && probe.WorkflowAttention != nil {
+		at = probe.WorkflowAttention.ObservedAt
+	}
+	if classifyCurrentInboxPR(probe, false, inboxEvidenceFingerprint(ctx), at).complete {
+		next.PreviousHead = nil
+	}
+}
+
+func resolvedPreviousHeadProbe(tp *TaskPR, status *PRStatus, next *InboxEvidence, head string) *TaskPR {
+	state, baseBranch := tp.State, tp.BaseBranch
+	isDraft, workflow := tp.IsDraft, tp.WorkflowAttention
+	if status != nil && status.PR != nil {
+		if status.PR.State != "" {
+			state = status.PR.State
+		}
+		if status.PR.BaseBranch != "" {
+			baseBranch = status.PR.BaseBranch
+		}
+	}
+	if status != nil {
+		isDraft, _, _, _, _ = resolveTaskPROutcomeFields(tp, status)
+		workflow = resolveTaskPRWorkflowAttention(tp, status, head)
+	}
+	if state == "" {
+		state = prStateOpen
+	}
+	return &TaskPR{
+		DetachedAt: tp.DetachedAt, State: state, BaseBranch: baseBranch, HeadSHA: head,
+		IsDraft: isDraft, InboxEvidence: next, WorkflowAttention: workflow,
+	}
+}
+
 func retainPreviousInboxHead(ctx context.Context, row *TaskPR, next *InboxEvidence, head string) {
 	if row.HeadSHA == "" || head == row.HeadSHA || row.InboxEvidence == nil {
 		return
 	}
 	fingerprint := inboxEvidenceFingerprint(ctx)
-	at := row.InboxEvidence.IdentityObservedAt
-	for _, group := range []*InboxEvidenceGroup{row.InboxEvidence.Reviews, row.InboxEvidence.ReviewPolicy, row.InboxEvidence.Checks, row.InboxEvidence.Threads, row.InboxEvidence.Mergeability, row.InboxEvidence.Queue, row.InboxEvidence.AutoMerge, row.InboxEvidence.Workflow} {
-		if group != nil && group.ObservedAt.After(at) {
-			at = group.ObservedAt
-		}
-	}
+	at := inboxEvidenceMaxObservedAt(row.InboxEvidence)
 	current := classifyCurrentInboxPR(row, false, fingerprint, at)
 	previous := classifyPreviousInboxHead(row, false, fingerprint, at)
-	if len(current.reasons) == 0 && len(previous.reasons) > 0 {
+	if len(current.reasons) == 0 {
+		if len(previous.reasons) == 0 {
+			next.PreviousHead = nil
+		}
 		return
 	}
 	evidence := cloneInboxEvidence(row.InboxEvidence)
@@ -106,5 +155,22 @@ func inboxPreviousManualMergeResolved(e *InboxEvidence, known func(*InboxEvidenc
 	if known(e.Checks) && e.Checks.ChecksState == checkStatusPending {
 		return true
 	}
-	return known(e.Queue) && inboxQueueActive(e.Queue.MergeQueueState)
+	if known(e.Queue) && inboxQueueActive(e.Queue.MergeQueueState) {
+		return true
+	}
+	if known(e.Mergeability) && inboxPreviousMergeabilityBlocked(e.Mergeability) {
+		return true
+	}
+	return known(e.ReviewPolicy) && e.ReviewPolicy.ReviewDecision != nil && !strings.EqualFold(*e.ReviewPolicy.ReviewDecision, reviewStateApproved)
+}
+
+func inboxPreviousMergeabilityBlocked(group *InboxEvidenceGroup) bool {
+	if group.HasMergeConflicts != nil && *group.HasMergeConflicts {
+		return true
+	}
+	state := strings.TrimSpace(group.MergeableState)
+	if state == "" || strings.EqualFold(state, string(WorkflowAttentionUnknown)) {
+		return false
+	}
+	return !strings.EqualFold(state, inboxMergeClean)
 }

@@ -4,14 +4,34 @@ import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import { attentionPage } from "@/lib/state/slices/pr-attention/test-helpers";
 import { ApiError } from "@/lib/api/client";
+import type { ConnectionStatus } from "@/lib/types/connection";
 const api = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), boot: vi.fn() }));
 vi.mock("@/lib/api/domains/pr-attention-api", () => ({
   listPRAttention: api.list,
   refreshPRAttention: api.refresh,
 }));
 vi.mock("@/src/boot-payload", () => ({ readBootPayload: api.boot }));
+
+type WsHandler = () => void;
+const wsMocks = vi.hoisted(() => ({
+  handlers: new Map<string, Set<WsHandler>>(),
+}));
+function emitWsEvent(type: string) {
+  for (const handler of wsMocks.handlers.get(type) ?? []) handler();
+}
+vi.mock("@/lib/ws/connection", () => ({
+  getWebSocketClient: () => ({
+    on: (type: string, handler: WsHandler) => {
+      const handlers = wsMocks.handlers.get(type) ?? new Set<WsHandler>();
+      handlers.add(handler);
+      wsMocks.handlers.set(type, handlers);
+      return () => handlers.delete(handler);
+    },
+  }),
+}));
+
 import { usePRAttentionController } from "./use-pr-attention-controller";
-function mount(enabled = true) {
+function mount(enabled = true, connectionStatus: ConnectionStatus = "disconnected") {
   return renderHook(
     () => {
       usePRAttentionController();
@@ -23,6 +43,7 @@ function mount(enabled = true) {
           initialState={{
             features: { ...defaultFeatureFlags, needsYouInbox: enabled },
             workspaces: { activeId: "w1", items: [] },
+            connection: { status: connectionStatus, error: null, issueSeverity: "none" },
           }}
         >
           {children}
@@ -35,6 +56,7 @@ beforeEach(() => {
   api.boot.mockReturnValue({ initialState: {} });
   api.list.mockReset().mockResolvedValue(attentionPage());
   api.refresh.mockReset().mockResolvedValue({});
+  wsMocks.handlers.clear();
 });
 afterEach(() => {
   cleanup();
@@ -186,4 +208,82 @@ it("retains displayed PRs when a continuation fails temporarily", async () => {
     hasMore: true,
     status: "ready",
   });
+});
+
+it("issues one read on mount and workspace change even when already connected", async () => {
+  vi.useFakeTimers();
+  const { result } = mount(true, "connected");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_000);
+  });
+  expect(api.list).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    result.current.getState().setActiveWorkspace("w2");
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_000);
+  });
+  expect(api.list).toHaveBeenCalledTimes(2);
+});
+
+it("refreshes independently on PR/task/session WS events, reconnects, foreground, and 60s periodic ticks", async () => {
+  vi.useFakeTimers();
+  const { result } = mount(true, "disconnected");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(api.list).toHaveBeenCalledTimes(1);
+
+  // Coalesced WS event burst triggers one refresh after spacing floor.
+  act(() => {
+    emitWsEvent("github.task_pr.updated");
+    emitWsEvent("task.state_changed");
+    emitWsEvent("session.state_changed");
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  expect(api.list).toHaveBeenCalledTimes(2);
+
+  // Subsequent PR/task deletion events trigger refresh independently.
+  act(() => {
+    emitWsEvent("github.task_pr.deleted");
+    emitWsEvent("task.deleted");
+    emitWsEvent("task.updated");
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_250);
+  });
+  expect(api.list).toHaveBeenCalledTimes(3);
+
+  // Edge-detected WS reconnect refreshes.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  act(() => {
+    result.current.getState().setConnectionStatus("connected");
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(api.list).toHaveBeenCalledTimes(4);
+
+  // Foreground return refreshes.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(api.list).toHaveBeenCalledTimes(5);
+
+  // 60s periodic refresh while visible.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000);
+  });
+  expect(api.list).toHaveBeenCalledTimes(6);
 });

@@ -25,6 +25,7 @@ import {
   formatAttentionCountLabel,
   selectAttentionCount,
   selectAttentionIncomplete,
+  selectAttentionTruncated,
 } from "@/lib/needs-you-inbox/attention-count";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
@@ -187,15 +188,17 @@ function MobileInboxRow({
   const mode = useOfficeModeState();
   const enabled = useFeature("needsYouInbox");
   const count = useAppStore(selectAttentionCount);
-  const hasMore = useAppStore(selectAttentionIncomplete);
+  const attentionIncomplete = useAppStore(selectAttentionIncomplete);
+  const attentionTruncated = useAppStore(selectAttentionTruncated);
   const officeCount = useAppStore(selectOfficeInboxCount);
   const office = kind === "office";
   if (office && mode !== "office") return null;
   if (!office && (!enabled || !workspaceId)) return null;
   const label = !office && mode === "office" ? t("sidebar:needsYouInbox") : t("sidebar:inbox");
   const badge = office ? officeCount : count;
-  const incomplete = !office && hasMore;
-  const badgeLabel = formatAttentionCountLabel(badge, incomplete);
+  const incomplete = !office && attentionIncomplete;
+  const truncated = !office && attentionTruncated;
+  const badgeLabel = formatAttentionCountLabel(badge, incomplete, truncated);
   return (
     <Button
       asChild

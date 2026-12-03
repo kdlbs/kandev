@@ -21,6 +21,7 @@ export function InboxTabStrip({
   onSelectTab,
   needsYouCount,
   needsYouHasMore,
+  needsYouIncomplete = false,
   failedCount,
   failedTruncated,
   historyCount,
@@ -30,13 +31,18 @@ export function InboxTabStrip({
   onSelectTab: (tab: InboxTab) => void;
   needsYouCount: number;
   needsYouHasMore: boolean;
+  needsYouIncomplete?: boolean;
   failedCount: number | undefined;
   failedTruncated: boolean;
   historyCount: number;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const needsYouBadge = formatAttentionCountLabel(needsYouCount, needsYouHasMore);
+  const needsYouBadge = formatAttentionCountLabel(
+    needsYouCount,
+    needsYouIncomplete,
+    needsYouHasMore,
+  );
   const failedBadge = badgeText(failedCount, failedTruncated);
   const historyBadge = badgeText(historyCount, false);
 
@@ -53,7 +59,7 @@ export function InboxTabStrip({
               variant="secondary"
               data-testid="inbox-tab-needs-you-badge"
               aria-label={
-                needsYouHasMore
+                needsYouIncomplete
                   ? `${needsYouCount} ${t("needsYouInbox:pr.statusUnavailable")}`
                   : undefined
               }

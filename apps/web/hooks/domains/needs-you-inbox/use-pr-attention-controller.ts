@@ -1,28 +1,32 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
 import { listPRAttention } from "@/lib/api/domains/pr-attention-api";
+import type { BackendMessageType } from "@/lib/types/backend";
 import { readBootPayload } from "@/src/boot-payload";
 import { NeedsYouInboxRefreshCoordinator } from "./needs-you-inbox-refresh-coordinator";
 import { loadMorePRAttention, requestPRAttentionRefresh } from "./pr-attention-requests";
+import { INBOX_PERIODIC_REFRESH_MS, useInboxWsRefresh } from "./use-inbox-ws-refresh";
 
-/** Independent request owner, driven by the existing app-wide Inbox refresh triggers. */
-export function usePRAttentionController() {
-  const enabled = useFeature("needsYouInbox");
-  const workspaceId = useAppStore((s) => s.workspaces.activeId);
-  const identity = useAppStore(
-    (s) => `${s.auth.mode}|${s.auth.authenticated}|${s.auth.user?.id ?? ""}`,
-  );
-  const refreshTick = useAppStore((s) => s.prAttention.refreshTick);
-  const retryTick = useAppStore((s) => s.prAttention.retryTick);
-  const loadMoreTick = useAppStore((s) => s.prAttention.loadMoreTick);
-  const store = useAppStoreApi();
-  const coordinator = useRef<NeedsYouInboxRefreshCoordinator | null>(null);
-  const manualRequested = useRef(false);
+const PR_ATTENTION_WS_EVENTS: readonly BackendMessageType[] = [
+  "github.task_pr.updated",
+  "github.task_pr.deleted",
+  "task.updated",
+  "task.state_changed",
+  "task.deleted",
+  "session.state_changed",
+];
+
+function usePRAttentionBootSeed(
+  identity: string,
+  enabled: boolean,
+  workspaceId: string | null,
+  store: ReturnType<typeof useAppStoreApi>,
+) {
   const initialIdentity = useRef(identity);
   const seeded = useRef(false);
   const bootEligible = useRef(true);
-  const scope = `${enabled}|${workspaceId}|${identity}`;
 
   useLayoutEffect(() => {
     if (initialIdentity.current !== identity) {
@@ -35,6 +39,25 @@ export function usePRAttentionController() {
     const seed = readBootPayload().initialState?.prAttentionBoot;
     if (seed?.workspaceId === workspaceId) store.getState().seedPRAttentionBoot(seed);
   }, [identity, enabled, workspaceId, store]);
+}
+
+/** Independent request owner with its own WS, foreground, and periodic triggers. */
+export function usePRAttentionController() {
+  const enabled = useFeature("needsYouInbox");
+  const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const connectionStatus = useAppStore((s) => s.connection.status);
+  const identity = useAppStore(
+    (s) => `${s.auth.mode}|${s.auth.authenticated}|${s.auth.user?.id ?? ""}`,
+  );
+  const refreshTick = useAppStore((s) => s.prAttention.refreshTick);
+  const retryTick = useAppStore((s) => s.prAttention.retryTick);
+  const loadMoreTick = useAppStore((s) => s.prAttention.loadMoreTick);
+  const store = useAppStoreApi();
+  const coordinator = useRef<NeedsYouInboxRefreshCoordinator | null>(null);
+  const manualRequested = useRef(false);
+  const scope = `${enabled}|${workspaceId}|${identity}`;
+
+  usePRAttentionBootSeed(identity, enabled, workspaceId, store);
 
   useEffect(() => {
     if (!enabled || !workspaceId) return;
@@ -65,6 +88,41 @@ export function usePRAttentionController() {
       if (coordinator.current === owner) coordinator.current = null;
     };
   }, [enabled, workspaceId, scope, store]);
+
+  const refreshFromTrigger = useCallback(() => {
+    if (!enabled || !workspaceId) return Promise.resolve();
+    const owner = coordinator.current;
+    if (!owner || owner.scopeKey !== scope) return Promise.resolve();
+    return owner.refresh();
+  }, [enabled, workspaceId, scope]);
+
+  const onWsEvent = useCallback(() => {
+    store.getState().bumpPRAttentionRefreshTick();
+  }, [store]);
+
+  const onWsReconnect = useCallback(() => {
+    void refreshFromTrigger();
+  }, [refreshFromTrigger]);
+
+  useInboxWsRefresh({
+    enabled,
+    workspaceId,
+    connectionStatus,
+    scopeKey: scope,
+    events: PR_ATTENTION_WS_EVENTS,
+    onEvent: onWsEvent,
+    onReconnect: onWsReconnect,
+  });
+
+  useForegroundRefresh(refreshFromTrigger, enabled && !!workspaceId, scope);
+
+  useEffect(() => {
+    if (!enabled || !workspaceId) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshFromTrigger();
+    }, INBOX_PERIODIC_REFRESH_MS);
+    return () => window.clearInterval(interval);
+  }, [enabled, workspaceId, refreshFromTrigger]);
 
   const lastTicks = useRef({ refreshTick, retryTick });
   useEffect(() => {

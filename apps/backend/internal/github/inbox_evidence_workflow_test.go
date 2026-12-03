@@ -98,3 +98,53 @@ func TestInboxEvidenceWorkflowPartialWriterPreservesNewerObservation(t *testing.
 	require.NotNil(t, got.WorkflowAttention)
 	require.Equal(t, WorkflowAttentionApprovalRequired, got.WorkflowAttention.State)
 }
+
+func TestWorkflowPhase_FansOutToSiblingURLLinkedTasks(t *testing.T) {
+	_, service, mockClient, store := setupPollerTest(t)
+	client := &workflowPhaseCountingClient{MockClient: mockClient}
+	executor := newWorkflowTestExecutor()
+	pr := forkApprovalTestPR(55, "head-55")
+	executor.setPR(pr)
+
+	_, err := store.db.Exec(`INSERT INTO tasks (id, workspace_id) VALUES ('watched-task', ?), ('sibling-url-task', ?), ('retired-sibling-task', ?)`,
+		testWorkspaceID, testWorkspaceID, testWorkspaceID)
+	require.NoError(t, err)
+
+	watch := &PRWatch{
+		WorkspaceID: testWorkspaceID, TaskID: "watched-task", SessionID: "session-watched",
+		RepositoryID: "repo-1", Owner: "acme", Repo: "widget", PRNumber: 55, Branch: pr.branch,
+	}
+	for _, taskID := range []string{"watched-task", "sibling-url-task", "retired-sibling-task"} {
+		require.NoError(t, store.CreateTaskPR(context.Background(), &TaskPR{
+			WorkspaceID: testWorkspaceID, TaskID: taskID, RepositoryID: "repo-1",
+			Owner: "acme", Repo: "widget", PRNumber: 55,
+			PRURL: "https://github.com/acme/widget/pull/55", PRTitle: "shared PR",
+			HeadBranch: pr.branch, BaseBranch: "main", State: "open", HeadSHA: "head-55",
+			CreatedAt: time.Now().UTC(),
+		}))
+	}
+	retiredWatch := &PRWatch{
+		WorkspaceID: testWorkspaceID, TaskID: "retired-sibling-task", SessionID: "session-retired",
+		RepositoryID: "repo-1", Owner: "acme", Repo: "widget", PRNumber: 55, Branch: pr.branch,
+	}
+	require.NoError(t, store.CreatePRWatch(context.Background(), retiredWatch))
+	_, err = store.RetirePRWatch(context.Background(), retiredWatch.ID, time.Now().UTC())
+	require.NoError(t, err)
+
+	result := service.runWorkflowPhase(context.Background(), client, executor, "test-scope", []*PRWatch{watch}, false)
+	require.NoError(t, result.Err)
+	require.Empty(t, result.Unfinished)
+
+	for _, taskID := range []string{"watched-task", "sibling-url-task"} {
+		row, getErr := store.GetTaskPRByRepoAndNumber(context.Background(), taskID, "repo-1", 55)
+		require.NoError(t, getErr)
+		require.NotNil(t, row.WorkflowAttention, "expected WorkflowAttention on %s", taskID)
+		require.Equal(t, WorkflowAttentionApprovalRequired, row.WorkflowAttention.State)
+		require.NotNil(t, row.InboxEvidence)
+		require.NotNil(t, row.InboxEvidence.Workflow, "expected InboxEvidence.Workflow on %s", taskID)
+	}
+
+	retiredRow, err := store.GetTaskPRByRepoAndNumber(context.Background(), "retired-sibling-task", "repo-1", 55)
+	require.NoError(t, err)
+	require.Nil(t, retiredRow.WorkflowAttention, "retired sibling must not receive workflow fanout")
+}

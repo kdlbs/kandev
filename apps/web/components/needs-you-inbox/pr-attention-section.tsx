@@ -6,6 +6,15 @@ import { selectPRAttention } from "@/lib/needs-you-inbox/attention-count";
 import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { PRAttentionRow } from "./pr-attention-row";
 import { PRAttentionStatusNotice } from "./pr-attention-status-notice";
+function isPRAttentionSectionIncomplete(entry: ReturnType<typeof selectPRAttention>) {
+  return (
+    !entry.complete ||
+    entry.hasMore ||
+    entry.status === "error" ||
+    (entry.health.state !== "ready" && entry.health.state !== "not_configured")
+  );
+}
+
 export function PRAttentionSection() {
   const { t } = useTranslation();
   const entry = useAppStore(selectPRAttention);
@@ -19,9 +28,11 @@ export function PRAttentionSection() {
   );
   const retry = useAppStore((s) => s.requestPRAttentionRetry);
   const more = useAppStore((s) => s.requestPRAttentionLoadMore);
-  const incomplete =
-    !entry.complete || entry.hasMore || entry.health.state !== "ready" || entry.status === "error";
+  const incomplete = isPRAttentionSectionIncomplete(entry);
   if (!workspaceId) return null;
+  if (!incomplete && entry.health.state === "not_configured" && entry.tasks.length === 0) {
+    return null;
+  }
   return (
     <section className="space-y-3" aria-label={t("needsYouInbox:pr.heading")}>
       <h2 className="text-sm font-medium">

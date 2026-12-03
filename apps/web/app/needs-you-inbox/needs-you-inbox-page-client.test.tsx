@@ -25,6 +25,7 @@ let needsYouState: {
 };
 let workspacesActiveId: string | null;
 let prIncomplete: boolean;
+let prHealthState: "ready" | "not_configured" | "auth_required" | "degraded" | "unknown";
 
 let failedState: {
   rows: FailedInboxRowData[];
@@ -56,7 +57,7 @@ vi.mock("@/components/state-provider", () => ({
             complete: !prIncomplete,
             hasMore: false,
             status: "ready",
-            health: { state: "ready" },
+            health: { state: prHealthState },
           },
         },
       },
@@ -186,6 +187,7 @@ beforeEach(() => {
   historyState = { status: "idle", bundles: [], total: 0, hasMore: false };
   workspacesActiveId = "w1";
   prIncomplete = false;
+  prHealthState = "ready";
   setLocation("/needs-you-inbox");
 });
 
@@ -217,6 +219,28 @@ describe("NeedsYouInboxPageClient", () => {
     render(<NeedsYouInboxPageClient />);
 
     expect(screen.getAllByTestId("stub-row")).toHaveLength(2);
+  });
+
+  it("renders the empty state and stays quiet when GitHub is not_configured with no open PRs", () => {
+    prHealthState = "not_configured";
+    prIncomplete = false;
+    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
+    failedState = { rows: [failedRow("t1")], count: 1, truncated: false, status: "ready" };
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId(EMPTY_TESTID)).not.toBeNull();
+    expect(screen.getByText(/also failed/)).not.toBeNull();
+    expect(screen.queryByTestId("pr-attention-status")).toBeNull();
+  });
+
+  it("shows the connection notice and suppresses empty state when not_configured has open PRs", () => {
+    prHealthState = "not_configured";
+    prIncomplete = true;
+    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
+    expect(screen.getByTestId("pr-attention-status")).not.toBeNull();
   });
 
   it("renders the empty state when the read succeeded with no rows and no truncation", () => {

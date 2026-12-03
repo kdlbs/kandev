@@ -518,6 +518,7 @@ func (s *Service) loadWorkflowPhaseTargets(
 				TaskID: taskID, RepositoryID: watch.RepositoryID, Previous: cloneWorkflowAttention(row.WorkflowAttention),
 			})
 		}
+		s.appendWorkflowPhaseSiblingRows(ctx, watch, row, target, rows[key])
 		target.watches = append(target.watches, watch)
 	}
 	targets := make([]*workflowPhaseTarget, 0, len(byKey))
@@ -526,6 +527,51 @@ func (s *Service) loadWorkflowPhaseTargets(
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].key() < targets[j].key() })
 	return targets
+}
+
+func (s *Service) appendWorkflowPhaseSiblingRows(
+	ctx context.Context, watch *PRWatch, primary *TaskPR,
+	target *workflowPhaseTarget, seen map[string]struct{},
+) {
+	workspaceID := watch.WorkspaceID
+	if workspaceID == "" {
+		workspaceID = primary.WorkspaceID
+	}
+	if workspaceID == "" {
+		return
+	}
+	host := primary.GitHubHost
+	if host == "" {
+		host = watch.GitHubHost
+	}
+	if host == "" {
+		host = defaultGitHubHost
+	}
+	siblings, err := s.store.ListTaskPRsByPRNumberForHost(
+		ctx, workspaceID, host, primary.Owner, primary.Repo, primary.PRNumber,
+	)
+	if err != nil {
+		return
+	}
+	for _, sibling := range siblings {
+		if sibling == nil || sibling.DetachedAt != nil || sibling.HeadSHA != primary.HeadSHA ||
+			isTerminalPR(&PR{State: sibling.State, MergedAt: sibling.MergedAt}) {
+			continue
+		}
+		sibKey := sibling.TaskID + "\x00" + sibling.RepositoryID
+		if _, exists := seen[sibKey]; exists {
+			continue
+		}
+		if err := s.CheckPRWatchTargetAdmissionForWorkspace(
+			ctx, workspaceID, "", sibling.TaskID, sibling.RepositoryID, sibling.HeadBranch,
+		); err != nil {
+			continue
+		}
+		seen[sibKey] = struct{}{}
+		target.rows = append(target.rows, workflowPhaseRow{
+			TaskID: sibling.TaskID, RepositoryID: sibling.RepositoryID, Previous: cloneWorkflowAttention(sibling.WorkflowAttention),
+		})
+	}
 }
 
 func workflowPhaseRefsKey(targets []*workflowPhaseTarget) string {

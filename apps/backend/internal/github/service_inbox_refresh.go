@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
 var errInboxNoObservation = errors.New("PR refresh produced no observation")
@@ -167,11 +168,26 @@ func (s *Service) applyInboxRefreshStatuses(ctx context.Context, workspace strin
 }
 
 func (s *Service) inboxRefreshTargets(ctx context.Context, workspace string, rows []*TaskPR, resolved *resolvedServiceClient, settings *WorkspaceSettings) ([]*TaskPR, []graphQLPRRef, error) {
+	var tasks map[string]taskmodels.PRInboxTaskState
+	if s.inboxTaskReader != nil && len(rows) > 0 {
+		var err error
+		tasks, err = s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows))
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	eligible := make([]*TaskPR, 0, len(rows))
 	refs := make([]graphQLPRRef, 0, len(rows))
 	seen := make(map[string]bool)
+	resolvedHost := normalizedResourceHost(resolved.host().String())
 	for _, pr := range rows {
-		if pr.GitHubHost != resolved.host().String() || !repositoryInWorkspaceScope(settings, pr.Owner, pr.Repo) {
+		if tasks != nil {
+			task, found := tasks[pr.TaskID]
+			if !found || task.WorkspaceID != workspace || task.Archived || task.Ephemeral {
+				continue
+			}
+		}
+		if normalizedResourceHost(pr.GitHubHost) != resolvedHost || !repositoryInWorkspaceScope(settings, pr.Owner, pr.Repo) {
 			continue
 		}
 		if err := s.CheckPRWatchTargetAdmissionForWorkspace(ctx, workspace, "", pr.TaskID, pr.RepositoryID, pr.HeadBranch); err != nil {

@@ -185,3 +185,47 @@ func TestInboxAttentionHealthRunningRetainsDeadline(t *testing.T) {
 	require.NotNil(t, retry)
 	require.Equal(t, deadline, *retry)
 }
+
+func TestInboxAttentionHealthPRNumberWatchRetirementPrunesFailure(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	row := seedInboxRefreshPR(t, s, tasks, "pr-retired", 7)
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, row), "workspace", errors.New("unavailable"))
+	fp, err := s.WorkspaceConnectionFingerprint(t.Context(), "workspace")
+	require.NoError(t, err)
+	require.Equal(t, "degraded", s.inboxHealthSnapshot("workspace", fp).State)
+
+	watch := &PRWatch{
+		WorkspaceID: row.WorkspaceID, SessionID: "session", TaskID: row.TaskID,
+		RepositoryID: row.RepositoryID, Owner: row.Owner, Repo: row.Repo,
+		PRNumber: row.PRNumber, Branch: "renamed-branch",
+	}
+	require.NoError(t, s.store.CreatePRWatch(t.Context(), watch))
+	_, err = s.store.RetirePRWatch(t.Context(), watch.ID, s.now())
+	require.NoError(t, err)
+	require.Equal(t, "ready", s.inboxHealthSnapshot("workspace", fp).State)
+}
+
+func TestInboxAttentionRefreshTargetsFilterTasksAndNormalizeHost(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	archived := seedInboxRefreshPR(t, s, tasks, "archived", 1)
+	ephemeral := seedInboxRefreshPR(t, s, tasks, "ephemeral", 2)
+	running := seedInboxRefreshPR(t, s, tasks, "running", 3)
+	archivedState := tasks[archived.TaskID]
+	archivedState.Archived = true
+	tasks[archived.TaskID] = archivedState
+	ephemeralState := tasks[ephemeral.TaskID]
+	ephemeralState.Ephemeral = true
+	tasks[ephemeral.TaskID] = ephemeralState
+	runningState := tasks[running.TaskID]
+	runningState.Running = true
+	tasks[running.TaskID] = runningState
+	running.GitHubHost = "https://github.com"
+
+	resolved := &resolvedServiceClient{credential: &ResolvedCredential{GitHubHost: defaultGitHubHost}}
+	eligible, refs, err := s.inboxRefreshTargets(t.Context(), "workspace", []*TaskPR{archived, ephemeral, running}, resolved, &WorkspaceSettings{RepoScopeMode: RepoScopeModeAll})
+	require.NoError(t, err)
+	require.Len(t, eligible, 1)
+	require.Equal(t, running.TaskID, eligible[0].TaskID)
+	require.Len(t, refs, 1)
+	require.Equal(t, 3, refs[0].Number)
+}

@@ -109,10 +109,29 @@ export async function verifyInboxPRConnectionRecovery(
   page: Page,
   api: ApiClient,
   workspaceId: string,
+  linkedTask?: { taskId: string; repositoryId: string },
 ) {
   await api.mockGitHubDeleteWorkspaceConnection(workspaceId);
   await page.reload();
   const notice = page.getByTestId("pr-attention-status");
+  await expect(notice).toHaveCount(0);
+  if (linkedTask) {
+    await api.mockGitHubAssociateTaskPR({
+      workspace_id: workspaceId,
+      task_id: linkedTask.taskId,
+      repository_id: linkedTask.repositoryId,
+      owner: "testorg",
+      repo: "inbox-recovery",
+      pr_number: 99,
+      pr_url: "https://github.com/testorg/inbox-recovery/pull/99",
+      pr_title: "Unconfigured connection recovery PR",
+      head_branch: "feat/recovery",
+      base_branch: "main",
+      author_login: "author",
+      head_sha: "head-recovery",
+    });
+    await page.reload();
+  }
   await expect(notice).toContainText("Connect GitHub in workspace settings");
   const settings = notice.getByRole("link", { name: "Settings" });
   const settingsPath = `/settings/workspaces/${workspaceId}/integrations/github`;

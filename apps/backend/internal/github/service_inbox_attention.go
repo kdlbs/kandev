@@ -29,15 +29,39 @@ func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limi
 		return nil, err
 	}
 	if connection == nil {
-		page.Complete = false
-		page.Health.State = "not_configured"
-		return page, nil
+		return s.listInboxAttentionWithoutConnection(ctx, workspace, page)
 	}
 	if connection.Status != ConnectionStatusActive {
 		page.Complete = false
 		page.Health.State = inboxHealthAuthRequired
 		return page, nil
 	}
+	return s.listConnectedInboxAttention(ctx, workspace, connection.GitHubHost, cursor, normalizeInboxAttentionLimit(limit), page)
+}
+
+func normalizeInboxAttentionLimit(limit int) int {
+	if limit <= 0 || limit > inboxAttentionMaxLimit {
+		return inboxAttentionDefaultLimit
+	}
+	return limit
+}
+
+func (s *Service) listInboxAttentionWithoutConnection(
+	ctx context.Context, workspace string, page *InboxAttentionPage,
+) (*InboxAttentionPage, error) {
+	rows, err := s.store.listInboxCandidates(ctx, workspace, inboxAttentionCursor{}, 1)
+	if err != nil {
+		return nil, err
+	}
+	page.Complete = len(rows) == 0
+	page.Health.State = "not_configured"
+	return page, nil
+}
+
+func (s *Service) listConnectedInboxAttention(
+	ctx context.Context, workspace, githubHost string,
+	cursor inboxAttentionCursor, limit int, page *InboxAttentionPage,
+) (*InboxAttentionPage, error) {
 	fingerprint, err := s.WorkspaceConnectionFingerprint(ctx, workspace)
 	if err != nil {
 		return nil, err
@@ -46,10 +70,10 @@ func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limi
 	if err != nil {
 		return nil, err
 	}
-	healthCtx := withInboxHealthCandidates(ctx, rows, cursor.ID == "" && len(rows) <= inboxAttentionScanLimit)
-	page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
-	page.Complete = page.Health.State == inboxHealthReady
 	if len(rows) == 0 {
+		healthCtx := withInboxHealthCandidates(ctx, rows, cursor.ID == "")
+		page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+		page.Complete = page.Health.State == inboxHealthReady
 		return page, nil
 	}
 	if s.inboxTaskReader == nil {
@@ -59,27 +83,31 @@ func (s *Service) ListInboxAttention(ctx context.Context, workspace string, limi
 	if err != nil {
 		return nil, err
 	}
-	if limit <= 0 || limit > inboxAttentionMaxLimit {
-		limit = inboxAttentionDefaultLimit
-	}
 	settingsCopy := *settings
-	settingsCopy.GitHubHost = connection.GitHubHost
-	return s.projectInboxAttention(ctx, page, rows, workspace, fingerprint, &settingsCopy, limit)
-}
-
-func (s *Service) projectInboxAttention(ctx context.Context, page *InboxAttentionPage, rows []*TaskPR, workspace, fingerprint string, settings *WorkspaceSettings, limit int) (*InboxAttentionPage, error) {
+	settingsCopy.GitHubHost = githubHost
+	scanRows := rows
 	var boundary *TaskPR
 	if len(rows) > inboxAttentionScanLimit {
 		boundary = rows[inboxAttentionScanLimit]
 		page.HasMore = true
-		rows = rows[:inboxAttentionScanLimit]
+		scanRows = rows[:inboxAttentionScanLimit]
 	}
-	ids := inboxTaskIDs(rows)
-	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, ids)
+	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(scanRows))
 	if err != nil {
 		return nil, err
 	}
-	options, err := s.store.ListTaskPRAutomationOptionsByTaskIDs(ctx, ids)
+	healthCtx := withInboxHealthPreloaded(ctx, scanRows, cursor.ID == "" && !page.HasMore, tasks, &settingsCopy)
+	page.Health = s.inboxHealthSnapshotContext(healthCtx, workspace, fingerprint)
+	page.Complete = page.Health.State == inboxHealthReady
+	return s.projectInboxAttention(ctx, page, scanRows, boundary, workspace, fingerprint, &settingsCopy, tasks, limit)
+}
+
+func (s *Service) projectInboxAttention(
+	ctx context.Context, page *InboxAttentionPage, rows []*TaskPR, boundary *TaskPR,
+	workspace, fingerprint string, settings *WorkspaceSettings,
+	tasks map[string]taskmodels.PRInboxTaskState, limit int,
+) (*InboxAttentionPage, error) {
+	options, err := s.store.ListTaskPRAutomationOptionsByTaskIDs(ctx, inboxTaskIDs(rows))
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +173,11 @@ func appendInboxAttentionPR(page *InboxAttentionPage, indexes map[string]int, pr
 		indexes[pr.TaskID] = index
 		page.Tasks = append(page.Tasks, InboxAttentionTask{TaskID: pr.TaskID, TaskTitle: inboxBoundedText(title, 1024), PRs: []InboxAttentionPR{}})
 	}
-	page.Tasks[index].PRs = append(page.Tasks[index].PRs, inboxPRView(pr, reasons))
+	view, linkComplete := inboxPRView(pr, reasons)
+	if !linkComplete {
+		page.Complete = false
+	}
+	page.Tasks[index].PRs = append(page.Tasks[index].PRs, view)
 	return true
 }
 
@@ -170,14 +202,19 @@ func inboxAutoMergeOption(options []*TaskPRAutomationOptions, pr *TaskPR) bool {
 	return false
 }
 
-func inboxPRView(pr *TaskPR, reasons []InboxAttentionReason) InboxAttentionPR {
+func inboxPRView(pr *TaskPR, reasons []InboxAttentionReason) (InboxAttentionPR, bool) {
 	link := ""
+	complete := true
 	if parsed, err := url.Parse(pr.PRURL); err == nil && len(pr.PRURL) < 2048 && parsed.Scheme == "https" && parsed.User == nil && parsed.RawQuery == "" && parsed.Fragment == "" {
-		if parsed.Hostname() == defaultGitHubHost || strings.EqualFold(parsed.Hostname(), strings.TrimPrefix(pr.GitHubHost, "https://")) {
+		host := normalizedResourceHost(pr.GitHubHost)
+		if parsed.Hostname() == defaultGitHubHost || (host != "" && strings.EqualFold(parsed.Hostname(), host)) {
 			link = pr.PRURL
 		}
 	}
-	return InboxAttentionPR{pr.ID, pr.GitHubHost, pr.Owner, pr.Repo, pr.PRNumber, link, pr.HeadSHA, reasons}
+	if pr.PRURL != "" && link == "" {
+		complete = false
+	}
+	return InboxAttentionPR{pr.ID, pr.GitHubHost, pr.Owner, pr.Repo, pr.PRNumber, link, pr.HeadSHA, reasons}, complete
 }
 
 func inboxBoundedText(text string, max int) string {
@@ -240,14 +277,23 @@ type inboxHealthCandidatesKey struct{}
 type inboxHealthCandidates struct {
 	rows            []*TaskPR
 	fullyEnumerated bool
+	tasks           map[string]taskmodels.PRInboxTaskState
+	settings        *WorkspaceSettings
 }
 
 func withInboxHealthCandidates(ctx context.Context, rows []*TaskPR, fullyEnumerated bool) context.Context {
+	return withInboxHealthPreloaded(ctx, rows, fullyEnumerated, nil, nil)
+}
+
+func withInboxHealthPreloaded(
+	ctx context.Context, rows []*TaskPR, fullyEnumerated bool,
+	tasks map[string]taskmodels.PRInboxTaskState, settings *WorkspaceSettings,
+) context.Context {
 	if len(rows) > inboxAttentionScanLimit {
 		rows = rows[:inboxAttentionScanLimit]
 		fullyEnumerated = false
 	}
-	return context.WithValue(ctx, inboxHealthCandidatesKey{}, inboxHealthCandidates{rows, fullyEnumerated})
+	return context.WithValue(ctx, inboxHealthCandidatesKey{}, inboxHealthCandidates{rows, fullyEnumerated, tasks, settings})
 }
 
 func (s *Service) loadInboxHealthCandidates(ctx context.Context, workspace string) ([]*TaskPR, bool, error) {
@@ -273,6 +319,7 @@ func (s *Service) inboxRelevantHealthTargets(ctx context.Context, workspace stri
 	if err != nil {
 		return relevant, false
 	}
+	initialCount := len(rows)
 	if !complete {
 		rows, err = s.completeInboxHealthTargets(ctx, workspace, rows, failures, prefix)
 		if err != nil {
@@ -280,20 +327,59 @@ func (s *Service) inboxRelevantHealthTargets(ctx context.Context, workspace stri
 		}
 		complete = true
 	}
-	tasks, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows))
+	candidates, _ := ctx.Value(inboxHealthCandidatesKey{}).(inboxHealthCandidates)
+	tasks, err := s.resolveInboxHealthTasks(ctx, rows, initialCount, candidates.tasks)
 	if err != nil {
 		return relevant, false
 	}
+	settings := candidates.settings
+	if settings == nil {
+		settings, err = s.loadInboxHealthSettings(ctx, workspace)
+		if err != nil || settings == nil {
+			return relevant, false
+		}
+	}
+	return s.filterInboxHealthTargets(ctx, workspace, rows, tasks, settings, failures, prefix, complete)
+}
+
+func (s *Service) resolveInboxHealthTasks(
+	ctx context.Context, rows []*TaskPR, preloadedCount int, preloaded map[string]taskmodels.PRInboxTaskState,
+) (map[string]taskmodels.PRInboxTaskState, error) {
+	if preloaded == nil {
+		return s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows))
+	}
+	if len(rows) <= preloadedCount {
+		return preloaded, nil
+	}
+	extra, err := s.inboxTaskReader.LoadPRInboxTaskState(ctx, inboxTaskIDs(rows[preloadedCount:]))
+	if err != nil {
+		return nil, err
+	}
+	if len(extra) == 0 {
+		return preloaded, nil
+	}
+	merged := make(map[string]taskmodels.PRInboxTaskState, len(preloaded)+len(extra))
+	for k, v := range preloaded {
+		merged[k] = v
+	}
+	for k, v := range extra {
+		merged[k] = v
+	}
+	return merged, nil
+}
+
+func (s *Service) loadInboxHealthSettings(ctx context.Context, workspace string) (*WorkspaceSettings, error) {
 	settings, err := s.store.GetWorkspaceSettings(ctx, workspace)
 	if err != nil {
-		return relevant, false
+		return nil, err
 	}
 	connection, err := s.store.GetWorkspaceConnection(ctx, workspace)
 	if err != nil || connection == nil {
-		return relevant, false
+		return nil, err
 	}
-	settings.GitHubHost = connection.GitHubHost
-	return s.filterInboxHealthTargets(ctx, workspace, rows, tasks, settings, failures, prefix, complete)
+	settingsCopy := *settings
+	settingsCopy.GitHubHost = connection.GitHubHost
+	return &settingsCopy, nil
 }
 
 func (s *Service) filterInboxHealthTargets(ctx context.Context, workspace string, rows []*TaskPR, tasks map[string]taskmodels.PRInboxTaskState, settings *WorkspaceSettings, failures map[string]InboxAttentionHealth, prefix string, complete bool) (map[string]bool, bool) {
@@ -311,6 +397,13 @@ func (s *Service) filterInboxHealthTargets(ctx context.Context, workspace string
 		retired, err := s.store.HasRetiredPRWatchByTaskRepoBranch(ctx, row.TaskID, row.RepositoryID, row.HeadBranch)
 		if err != nil {
 			return relevant, false
+		}
+		if !retired && row.PRNumber > 0 {
+			watch, watchErr := s.store.GetPRWatchByTaskRepoPRNumber(ctx, row.TaskID, row.RepositoryID, row.PRNumber)
+			if watchErr != nil {
+				return relevant, false
+			}
+			retired = watch != nil && watch.RetiredAt != nil
 		}
 		if !retired {
 			relevant[key] = true

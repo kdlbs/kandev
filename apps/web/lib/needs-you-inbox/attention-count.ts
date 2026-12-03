@@ -17,15 +17,24 @@ export function selectAttentionIncomplete(state: AppState) {
   const pr = selectPRAttention(state);
   return (
     !selectNeedsYouInboxLastAppliedOk(state) ||
-    selectNeedsYouInboxHasMore(state) ||
     !pr.complete ||
-    pr.hasMore ||
     pr.status === "error" ||
-    pr.health.state !== "ready"
+    (pr.health.state !== "ready" && pr.health.state !== "not_configured")
   );
 }
 
-export function formatAttentionCountLabel(count: number, incomplete: boolean): string | null {
-  if (count > 0) return `${count}${incomplete ? " !" : ""}`;
-  return incomplete ? "!" : null;
+export function selectAttentionTruncated(state: AppState) {
+  if (!state.workspaces.activeId) return false;
+  const pr = selectPRAttention(state);
+  return selectNeedsYouInboxHasMore(state) || pr.hasMore;
+}
+
+export function formatAttentionCountLabel(
+  count: number,
+  incomplete: boolean,
+  truncated = false,
+): string | null {
+  if (incomplete) return count > 0 ? `${count} !` : "!";
+  if (count > 0) return truncated ? `${count}+` : `${count}`;
+  return null;
 }

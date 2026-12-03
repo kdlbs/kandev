@@ -256,7 +256,35 @@ describe("AppSidebarPrimaryNav — Needs-you Inbox nav entry", () => {
     renderNav(false);
 
     const link = screen.getByRole("link", { name: "Inbox" });
-    expect(link.textContent).toContain("50 !");
+    expect(link.textContent).toContain("50+");
+  });
+
+  it("shows ! when PR attention is incomplete and stays quiet when not_configured has no PRs", () => {
+    state.features.needsYouInbox = true;
+    state.needsYouInbox.byWorkspaceId["ws-1"] = { lastAppliedOk: true, count: 0 };
+    state.prAttention.byWorkspaceId["ws-1"] = {
+      count: 0,
+      complete: true,
+      hasMore: false,
+      status: "ready",
+      health: { state: "not_configured" },
+    };
+    const { rerender } = renderNav(false);
+    expect(screen.getByRole("link", { name: "Inbox" }).textContent).toBe("Inbox");
+
+    state.prAttention.byWorkspaceId["ws-1"] = {
+      count: 2,
+      complete: false,
+      hasMore: false,
+      status: "ready",
+      health: { state: "not_configured" },
+    };
+    rerender(
+      <TooltipProvider>
+        <AppSidebarPrimaryNav collapsed={false} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole("link", { name: "Inbox" }).textContent).toContain("2 !");
   });
 
   // @covers AC-UI-INBOX-HISTORY-001.17

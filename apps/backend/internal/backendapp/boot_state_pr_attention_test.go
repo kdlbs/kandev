@@ -24,7 +24,7 @@ func TestBootPRInboxUnavailableServicePreservesQuestions(t *testing.T) {
 	require.Equal(t, 1, decoded.NeedsYouInboxBoot.Count)
 }
 
-func TestBootPRInboxMissingConnectionSeedsIncompleteContribution(t *testing.T) {
+func TestBootPRInboxMissingConnectionSeedsCompleteWhenNoOpenPRs(t *testing.T) {
 	h := newBootStateTestHarness(t)
 	require.NoError(t, h.taskRepo.CreateWorkspace(t.Context(), &models.Workspace{ID: "ws-1", Name: "Only"}))
 	store, err := github.NewStore(h.db, h.db)
@@ -38,6 +38,17 @@ func TestBootPRInboxMissingConnectionSeedsIncompleteContribution(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "ws-1", seed["workspaceId"])
 	require.Equal(t, 0, seed["count"])
+	require.Equal(t, true, seed["complete"])
+	require.Equal(t, "not_configured", seed["health"].(github.InboxAttentionHealth).State)
+
+	require.NoError(t, h.taskRepo.CreateTask(t.Context(), &models.Task{ID: "t-pr", WorkspaceID: "ws-1", Title: "Has PR"}))
+	require.NoError(t, store.CreateTaskPR(t.Context(), &github.TaskPR{
+		WorkspaceID: "ws-1", TaskID: "t-pr", Owner: "acme", Repo: "app", PRNumber: 1,
+		State: "open", HeadSHA: "h", CreatedAt: time.Now().UTC(),
+	}))
+	state = bootInitialState(t.Context(), httptest.NewRequest("GET", "/", nil), params, webapp.RouteClassification{Route: webapp.RouteHome})
+	seed, ok = state["prAttentionBoot"].(map[string]any)
+	require.True(t, ok)
 	require.Equal(t, false, seed["complete"])
 	require.Equal(t, "not_configured", seed["health"].(github.InboxAttentionHealth).State)
 }

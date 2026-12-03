@@ -4,6 +4,7 @@ import { PRAttentionSection } from "@/components/needs-you-inbox/pr-attention-se
 import {
   selectAttentionCount,
   selectAttentionIncomplete,
+  selectAttentionTruncated,
   selectPRAttention,
 } from "@/lib/needs-you-inbox/attention-count";
 
@@ -155,7 +156,10 @@ function NeedsYouInboxTabContent({
   const hasActiveWorkspace = useAppStore((s) => s.workspaces.activeId !== null);
   const allEmpty =
     !hasActiveWorkspace ||
-    (pr.complete && !pr.hasMore && pr.health.state === "ready" && pr.count === 0);
+    (pr.complete &&
+      !pr.hasMore &&
+      pr.count === 0 &&
+      (pr.health.state === "ready" || pr.health.state === "not_configured"));
 
   const viewMode = resolveViewMode(
     status,
@@ -267,7 +271,8 @@ export function NeedsYouInboxPageClient() {
   const contentRef = useRef<HTMLDivElement>(null);
   const requestRetry = useAppStore((s) => s.requestNeedsYouInboxRetry);
   const needsYouCount = useAppStore(selectAttentionCount);
-  const needsYouHasMore = useAppStore(selectAttentionIncomplete);
+  const needsYouIncomplete = useAppStore(selectAttentionIncomplete);
+  const needsYouHasMore = useAppStore(selectAttentionTruncated);
   const failedCount = useAppStore(selectFailedInboxCount);
   const failedCountKnown = useAppStore(selectFailedInboxCountIsKnown);
   const failedTruncated = useAppStore(selectFailedInboxTruncated);
@@ -301,6 +306,7 @@ export function NeedsYouInboxPageClient() {
         onSelectTab={selectTab}
         needsYouCount={needsYouCount}
         needsYouHasMore={needsYouHasMore}
+        needsYouIncomplete={needsYouIncomplete}
         failedCount={failedCountKnown ? failedCount : undefined}
         failedTruncated={failedTruncated}
         historyCount={historyCount}

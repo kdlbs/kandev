@@ -190,5 +190,8 @@ test("keeps question answering available through PR read failure and session hid
   await waitForAgentMessage(apiClient, task.session_id, "You answered:", 30_000);
   await expect(notice).toBeVisible();
   await testPage.unroute("**/api/v1/github/inbox-attention?*");
-  await verifyInboxPRConnectionRecovery(testPage, apiClient, seedData.workspaceId);
+  await verifyInboxPRConnectionRecovery(testPage, apiClient, seedData.workspaceId, {
+    taskId: task.id,
+    repositoryId: seedData.repositoryId,
+  });
 });

@@ -8,6 +8,7 @@ import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import {
   selectAttentionCount,
   selectAttentionIncomplete,
+  selectAttentionTruncated,
 } from "@/lib/needs-you-inbox/attention-count";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useOfficeModeState } from "@/hooks/use-in-office";
@@ -65,11 +66,19 @@ export function AppSidebarFixedNav({
   const inboxCount = useAppStore(selectOfficeInboxCount);
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const needsYouInboxCount = useAppStore(selectAttentionCount);
-  const needsYouInboxHasMore = useAppStore(selectAttentionIncomplete);
+  const needsYouInboxIncomplete = useAppStore(selectAttentionIncomplete);
+  const needsYouInboxTruncated = useAppStore(selectAttentionTruncated);
   const mode = useOfficeModeState();
   const inOffice = mode === "office";
   const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
   const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
+
+  let needsYouBadgeSuffix: string | undefined;
+  if (needsYouInboxIncomplete) {
+    needsYouBadgeSuffix = " !";
+  } else if (needsYouInboxTruncated) {
+    needsYouBadgeSuffix = "+";
+  }
 
   return (
     <>
@@ -92,9 +101,9 @@ export function AppSidebarFixedNav({
           label={inOffice ? t("sidebar:needsYouInbox") : t("sidebar:inbox")}
           href={NEEDS_YOU_INBOX_HREF}
           badge={needsYouInboxCount}
-          badgeSuffix={needsYouInboxHasMore ? " !" : undefined}
+          badgeSuffix={needsYouBadgeSuffix}
           badgeDescription={
-            needsYouInboxHasMore ? t("needsYouInbox:pr.statusUnavailable") : undefined
+            needsYouInboxIncomplete ? t("needsYouInbox:pr.statusUnavailable") : undefined
           }
           collapsed={collapsed}
           testId="sidebar-needs-you-inbox"

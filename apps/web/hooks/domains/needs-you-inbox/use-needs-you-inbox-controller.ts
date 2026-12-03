@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
-import { FOREGROUND_EVENT_COALESCE_MS, useForegroundRefresh } from "@/hooks/use-foreground-refresh";
-import { getWebSocketClient } from "@/lib/ws/connection";
+import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import type { BackendMessageType } from "@/lib/types/backend";
 import { listClarificationInbox } from "@/lib/api/domains/clarification-inbox-api";
 import { selectNeedsYouInboxNextSnoozeExpiry } from "@/lib/state/slices/needs-you-inbox/selectors";
 import { readBootPayload } from "@/src/boot-payload";
 import { NeedsYouInboxRefreshCoordinator } from "./needs-you-inbox-refresh-coordinator";
+import { INBOX_PERIODIC_REFRESH_MS, useInboxWsRefresh } from "./use-inbox-ws-refresh";
 
-// "At most once every 60 seconds" (design-02#Control-flow): the residual
-// catch-all for exits none of the other four triggers observes.
-const PERIODIC_REFRESH_MS = 60_000;
+const NEEDS_YOU_WS_EVENTS: readonly BackendMessageType[] = [
+  "session.pending_action_changed",
+  "session.state_changed",
+];
 // A skewed client clock asking early must not spin; floor the reschedule.
 const MIN_SNOOZE_RESCHEDULE_MS = 5_000;
 // `next_snooze_expiry` is serialized at whole-second RFC3339 precision while
@@ -53,7 +55,7 @@ function useNeedsYouInboxBootSeed(
 
 // Trigger: WS action-based (session.pending_action_changed,
 // session.state_changed) and edge-detected WS (re)connect. Both live in one
-// effect keyed on connectionStatus so a client created after this hook mounts
+// hook keyed on connectionStatus so a client created after this hook mounts
 // is picked up the moment status first changes.
 function useNeedsYouInboxWsRefresh(
   enabled: boolean,
@@ -62,84 +64,25 @@ function useNeedsYouInboxWsRefresh(
   storeApi: ReturnType<typeof useAppStoreApi>,
   scope: { connectionStatus: string; key: string },
 ) {
-  const wasConnectedRef = useRef(false);
-  // session.state_changed is broadcast workspace-wide, so a burst of
-  // unrelated session transitions must not cause a burst of reads: coalesce
-  // with the same window use-foreground-refresh.ts uses for its own bursty
-  // browser events. Unlike that hook's duplicate browser events, though,
-  // session.state_changed and session.pending_action_changed are distinct
-  // signals from distinct sessions -- a read triggered by one cannot reflect
-  // a change the other carries -- so an event landing inside the window is
-  // queued for one trailing bump at the end of it, never dropped.
-  const lastWsBumpAtRef = useRef(-Infinity);
-  // Held in a ref alongside `lastWsBumpAtRef`, not effect-local: this effect
-  // re-runs on every `connectionStatus` change (e.g. a reconnect), and its own
-  // cleanup only tears down the WS listeners it just registered -- clearing a
-  // still-pending trailing bump there would drop it silently on a re-run,
-  // exactly the "dropped, not deferred" bug this coalescing exists to avoid.
-  // Scope changes and unmount clear it, while reconnect-only effect cleanups
-  // leave the trailing signal intact.
-  const trailingBumpTimeoutRef = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (!enabled) return;
-    const isConnected = scope.connectionStatus === "connected";
-    if (isConnected && !wasConnectedRef.current && workspaceId) {
-      void refresh(workspaceId);
-    }
-    wasConnectedRef.current = isConnected;
-
-    const client = getWebSocketClient();
-    if (!client) return;
-    const doBump = () => {
-      lastWsBumpAtRef.current = Date.now();
-      storeApi.getState().bumpNeedsYouInboxRefreshTick();
-    };
-    const bump = () => {
-      const elapsed = Date.now() - lastWsBumpAtRef.current;
-      if (elapsed >= FOREGROUND_EVENT_COALESCE_MS) {
-        // A pending trailing timer due but not yet fired loses the race to
-        // this immediate path; cancel it so the burst yields one read here,
-        // not one here and a second when the timer catches up.
-        if (trailingBumpTimeoutRef.current !== undefined) {
-          window.clearTimeout(trailingBumpTimeoutRef.current);
-          trailingBumpTimeoutRef.current = undefined;
-        }
-        doBump();
-        return;
-      }
-      if (trailingBumpTimeoutRef.current !== undefined) return;
-      trailingBumpTimeoutRef.current = window.setTimeout(() => {
-        trailingBumpTimeoutRef.current = undefined;
-        doBump();
-      }, FOREGROUND_EVENT_COALESCE_MS - elapsed);
-    };
-    const offPending = client.on("session.pending_action_changed", bump);
-    const offStateChanged = client.on("session.state_changed", bump);
-    const offPR = client.on("github.task_pr.updated", bump);
-    const offPRDeleted = client.on("github.task_pr.deleted", bump);
-    const offTask = client.on("task.updated", bump);
-    const offTaskState = client.on("task.state_changed", bump);
-    const offTaskDeleted = client.on("task.deleted", bump);
-    return () => {
-      offPending();
-      offStateChanged();
-      offPR();
-      offPRDeleted();
-      offTask();
-      offTaskState();
-      offTaskDeleted();
-    };
-  }, [enabled, scope.connectionStatus, workspaceId, refresh, storeApi]);
-
-  useEffect(() => {
-    lastWsBumpAtRef.current = -Infinity;
-    return () => {
-      if (trailingBumpTimeoutRef.current !== undefined) {
-        window.clearTimeout(trailingBumpTimeoutRef.current);
-        trailingBumpTimeoutRef.current = undefined;
-      }
-    };
-  }, [scope.key]);
+  const onEvent = useCallback(() => {
+    storeApi.getState().bumpNeedsYouInboxRefreshTick();
+  }, [storeApi]);
+  const onReconnect = useCallback(
+    (targetWorkspaceId: string) => {
+      void refresh(targetWorkspaceId);
+    },
+    [refresh],
+  );
+  useInboxWsRefresh({
+    enabled,
+    workspaceId,
+    connectionStatus: scope.connectionStatus,
+    scopeKey: scope.key,
+    events: NEEDS_YOU_WS_EVENTS,
+    onEvent,
+    onReconnect,
+    triggerOnInitialConnect: true,
+  });
 }
 
 function useNeedsYouInboxTickRefresh(
@@ -229,10 +172,9 @@ export function useNeedsYouInboxController() {
       if (!enabled || !workspaceId || targetWorkspaceId !== workspaceId) return Promise.resolve();
       const coordinator = coordinatorRef.current;
       if (!coordinator || coordinator.scopeKey !== scopeKey) return Promise.resolve();
-      storeApi.getState().bumpPRAttentionRefreshTick();
       return coordinator.refresh(manual);
     },
-    [enabled, workspaceId, scopeKey, storeApi],
+    [enabled, workspaceId, scopeKey],
   );
 
   // Trigger: route mount / workspace change is handled by whichever component
@@ -266,7 +208,7 @@ export function useNeedsYouInboxController() {
     if (!enabled || !workspaceId) return;
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh(workspaceId);
-    }, PERIODIC_REFRESH_MS);
+    }, INBOX_PERIODIC_REFRESH_MS);
     return () => window.clearInterval(interval);
   }, [enabled, workspaceId, refresh, scopeKey]);
 

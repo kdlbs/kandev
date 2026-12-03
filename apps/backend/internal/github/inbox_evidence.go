@@ -82,8 +82,19 @@ func cloneInboxEvidence(e *InboxEvidence) *InboxEvidence {
 	return &out
 }
 
+func inboxNonAutomationOperationFence(ctx context.Context) bool {
+	fence, ok := ctx.Value(githubOperationFenceKey{}).(githubOperationFence)
+	if !ok || fence.resolved == nil {
+		return false
+	}
+	if fence.resolved.purpose != "" && fence.resolved.purpose != CredentialPurposeAutomation {
+		return true
+	}
+	return fence.resolved.Principal.UserID != ""
+}
+
 func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatus, head string) *InboxEvidence {
-	if status == nil || status.PR == nil {
+	if status == nil || status.PR == nil || status.feedbackOnly || inboxNonAutomationOperationFence(ctx) {
 		return tp.InboxEvidence
 	}
 	pr := status.PR
@@ -103,11 +114,13 @@ func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatu
 	retainPreviousInboxHead(ctx, tp, next, head)
 	invalidateInboxEvidence(next, head, pr.BaseBranch, scope)
 	if status.InboxEvidence != nil {
+		clearResolvedPreviousInboxHead(ctx, tp, status, next, head)
 		return next
 	}
 	populateInboxPRFacts(next, pr, scope, fingerprint)
 	populateInboxStatusFacts(next, status, scope, fingerprint)
 	populateInboxWorkflowFacts(next, status, head, scope, fingerprint)
+	clearResolvedPreviousInboxHead(ctx, tp, status, next, head)
 	return next
 }
 
@@ -486,6 +499,7 @@ func resolveInboxWorkflowEvidence(ctx context.Context, previous *TaskPR, status 
 		}
 	}
 	populateInboxWorkflowFacts(next, status, head, scope, fingerprint)
+	clearResolvedPreviousInboxHead(ctx, previous, status, next, head)
 	return next
 }
 
@@ -522,12 +536,12 @@ func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
 		return
 	}
 	if next.InboxEvidence == nil {
-		*next = *current
+		next.InboxEvidence = cloneInboxEvidence(current.InboxEvidence)
 		return
 	}
 	incoming := cloneInboxEvidence(next.InboxEvidence)
 	incomingWorkflow := cloneWorkflowAttention(next.WorkflowAttention)
-	if incoming.IdentityObservedAt.Before(current.InboxEvidence.IdentityObservedAt) {
+	if !incoming.IdentityObservedAt.IsZero() && incoming.IdentityObservedAt.Before(current.InboxEvidence.IdentityObservedAt) {
 		*next = *current
 		next.InboxEvidence = cloneInboxEvidence(current.InboxEvidence)
 	}
