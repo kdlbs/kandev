@@ -409,13 +409,12 @@ func (r *Repository) CommitSilentRestore(ctx context.Context, commit *models.Sil
 	if valid, err := r.validateHistoryGapCursorTx(ctx, tx, commit.Checkpoint.SourceRecovery); err != nil || !valid {
 		return false, err
 	}
-	if err := r.reconcileACPFirstSilentRestoreSubmissionsTx(ctx, tx, commit.Checkpoint); err != nil {
-		return false, err
-	}
-
 	now := commit.CompletedAt
 	if now.IsZero() {
 		now = r.nowUTC()
+	}
+	if err := r.reconcileACPFirstSilentRestoreSubmissionsTx(ctx, tx, commit.Checkpoint, now); err != nil {
+		return false, err
 	}
 	generation := commit.Generation
 	generation.CreatedAt = now
@@ -821,12 +820,13 @@ func (r *Repository) reconcileACPFirstSilentRestoreSubmissionsTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	checkpoint models.SilentRestoreCheckpoint,
+	completedAt time.Time,
 ) error {
 	proof := &models.NativeResumeDeliveryEvidence{
 		SessionID: checkpoint.SourceRecovery.SessionID, IncarnationID: checkpoint.SourceRecovery.IncarnationID,
 		HarnessGeneration: checkpoint.SourceRecovery.HarnessGeneration,
 	}
-	return r.transitionACPFirstSubmissionsTx(ctx, tx, proof, r.nowUTC())
+	return r.transitionACPFirstSubmissionsTx(ctx, tx, proof, completedAt)
 }
 
 func writeSilentRestoreRecoveryTx(

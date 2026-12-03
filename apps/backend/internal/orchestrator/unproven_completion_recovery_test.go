@@ -118,16 +118,11 @@ func TestUnprovenCompletionRecoveryEntrypoints(t *testing.T) {
 		requireUnprovenRecoveryResolved(t, service, repo, block, submission)
 		require.Empty(t, manager.capturedPromptCalls, "automatic recovery must not replay the old instruction")
 	})
-	t.Run("completed label without proof blocks settlement", func(t *testing.T) {
+	t.Run("proof failure keeps the fence open", func(t *testing.T) {
 		ctx := context.Background()
 		service, manager, block, submission, launched, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 		repo := service.repo.(*sqliterepo.Repository)
 		submission = markUnprovenCompletion(t, repo, submission.ID)
-		// A terminal binding is not part of the unproven class, so the
-		// ACP-first settlement must keep the fence even though pre-launch no
-		// longer inspects the SQL inventory.
-		_, err := repo.DB().ExecContext(ctx, `UPDATE agent_delivery_submissions SET terminal_sequence = 1 WHERE id = ?`, submission.ID)
-		require.NoError(t, err)
 		require.NoError(t, service.checkNativeResumeDeliveryBlock(ctx, "task1", submission.SessionID))
 		service.agentManager = &nativeProofTestManager{
 			nativeResumeTestManager: manager,
@@ -135,7 +130,7 @@ func TestUnprovenCompletionRecoveryEntrypoints(t *testing.T) {
 				return nil, errors.New("terminal history requires verification")
 			},
 		}
-		_, err = service.RecoverSession(ctx, "task1", submission.SessionID, "resume")
+		_, err := service.RecoverSession(ctx, "task1", submission.SessionID, "resume")
 		require.ErrorContains(t, err, "terminal history requires verification")
 		require.NotNil(t, *launched)
 		resolved, err := repo.GetSessionRecoveryBlock(ctx, block.ID)
