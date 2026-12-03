@@ -209,21 +209,29 @@ func OwnedSessionTerminated(identity Identity) (bool, error) {
 }
 
 // OwnedGroupTerminated verifies group absence after the recorded leader is no
-// longer the same live process. A reused group ID cannot bind descendants to
-// the original birth token, so only an absent kernel group proves termination.
+// longer the same live process. The leader identity uses the birth token's
+// start time and process group, not the Darwin session ID, so an isolated
+// agent group can be proven without a session leader check.
 func OwnedGroupTerminated(identity Identity) (bool, error) {
 	if identity.Validate() != nil || identity.PID <= 1 || identity.GroupID != identity.PID {
 		return false, ErrUnverifiableIdentity
 	}
-	state, err := Inspect(identity)
+	startSec, startUsec, err := parseDarwinBirthToken(identity.BirthToken)
 	if err != nil {
 		return false, err
 	}
-	if state == StateAlive {
-		return false, nil
+	proc, err := unix.SysctlKinfoProc("kern.proc.pid", identity.PID)
+	if errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.ENOENT) ||
+		(errors.Is(err, syscall.EIO) && errors.Is(syscall.Kill(identity.PID, 0), syscall.ESRCH)) {
+		return true, nil
 	}
-	if state != StateExited && state != StateReused {
-		return false, ErrUnverifiableIdentity
+	if err != nil {
+		return false, err
+	}
+	start := proc.Proc.P_starttime
+	if start.Sec != startSec || start.Usec != startUsec || int(proc.Eproc.Pgid) != identity.GroupID {
+		// The PID now belongs to a replacement process or another group.
+		return true, nil
 	}
 	err = syscall.Kill(-identity.GroupID, 0)
 	if errors.Is(err, syscall.ESRCH) {

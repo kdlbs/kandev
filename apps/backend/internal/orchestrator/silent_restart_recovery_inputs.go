@@ -58,6 +58,9 @@ func (s *Service) loadSilentRestoreInputs(
 	if err != nil || !eligible || !silentRestoreSessionRouteEligible(session) {
 		return nil, err
 	}
+	if err := s.persistSilentRestoreRecovery(owner.ctx, session.ID, recovery); err != nil {
+		return nil, err
+	}
 	checkpoint := models.SilentRestoreCheckpoint{
 		Version: 1, Stage: models.SilentRestoreStagePrepared,
 		SourceRecovery: recovery, SourceGeneration: *generation, SourceBlock: *block,
@@ -159,10 +162,6 @@ func (s *Service) loadSilentRestoreSession(
 		if !usable {
 			return nil, models.AgentDeliveryRecovery{}, false, nil
 		}
-		if err := s.repo.SetSessionMetadataKey(ctx, session.ID,
-			models.SessionMetaKeyAgentDeliveryRecovery, synthesized); err != nil {
-			return nil, models.AgentDeliveryRecovery{}, false, err
-		}
 		recovery = synthesized
 	}
 	return session, recovery, true, nil
@@ -189,6 +188,9 @@ func (s *Service) synthesizeACPFirstRestartRecovery(ctx context.Context, session
 	}
 	blocks, ok := s.repo.(sessionRecoveryBlockStore)
 	if !ok {
+		return models.AgentDeliveryRecovery{}, false, nil
+	}
+	if !soleAgentDeliveryRecoveryBlock(ctx, s.repo, session.ID, incarnationID, generation.Generation) {
 		return models.AgentDeliveryRecovery{}, false, nil
 	}
 	block, err := blocks.GetOpenSessionRecoveryBlock(ctx, session.ID, incarnationID, generation.Generation)
@@ -685,4 +687,38 @@ func fillSynthesizedRecoverySubmission(
 		block.DeliverySubmissionID = row.ID
 		return
 	}
+}
+
+func (s *Service) persistSilentRestoreRecovery(
+	ctx context.Context,
+	sessionID string,
+	recovery models.AgentDeliveryRecovery,
+) error {
+	current, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || current == nil {
+		return err
+	}
+	existing, exists := models.LoadAgentDeliveryRecovery(current.Metadata)
+	if exists && sameSilentRestoreRecovery(existing, recovery) {
+		return nil
+	}
+	return s.repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyAgentDeliveryRecovery, recovery)
+}
+
+func soleAgentDeliveryRecoveryBlock(ctx context.Context, repo any, sessionID, incarnationID string, generation int64) bool {
+	list, ok := repo.(taskrepo.SessionRecoveryBlockListRepository)
+	if !ok {
+		return true
+	}
+	blocks, err := list.ListOpenSessionRecoveryBlocks(ctx, sessionID, incarnationID, generation)
+	if err != nil {
+		return false
+	}
+	count := 0
+	for _, block := range blocks {
+		if block != nil && block.ConsumerReference == agentDeliveryConsumer {
+			count++
+		}
+	}
+	return count <= 1
 }

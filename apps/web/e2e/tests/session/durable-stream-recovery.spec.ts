@@ -71,7 +71,7 @@ test("surfaces uncertain delivery with state-only retry and Stop", async ({
   await expect(banner).toContainText(
     "The connection was interrupted. Kandev cannot confirm whether the agent processed your message.",
   );
-  await expect(banner.getByTestId("recovery-resume-button")).toHaveCount(0);
+  await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
   await expect(banner.getByTestId("recovery-fresh-button")).toHaveCount(0);
   await expect(testPage.getByTestId("interrupted-sessions-notice")).toHaveCount(0);
   await expect(testPage.getByTestId("interrupted-session-continuation")).toHaveCount(0);
