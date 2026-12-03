@@ -48,8 +48,6 @@ export type MessageAddedPayload = {
 export type TaskSessionStateChangedPayload = {
   task_id: string;
   session_id: string;
-  execution_snapshot?: ExecutionSnapshot | null;
-  execution_observation?: ExecutionObservation | null;
   queue_incarnation_id?: string;
   old_state?: string;
   new_state?: string;
@@ -61,6 +59,8 @@ export type TaskSessionStateChangedPayload = {
    */
   agent_profile_id?: string;
   agent_profile_snapshot?: Record<string, unknown>;
+  execution_snapshot?: ExecutionSnapshot | null;
+  execution_observation?: ExecutionObservation | null;
   execution_profile_id?: string;
   route_generation?: number;
   route_state?: string;

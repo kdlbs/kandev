@@ -143,8 +143,6 @@ export function shouldAdoptNewSession(
 // composer can switch affordance without a refetch; cancellation_* carry the
 // backend-owned cancellation projection.
 const CARRIED_WHEN_DEFINED = [
-  "execution_snapshot",
-  "execution_observation",
   "queue_incarnation_id",
   "session_recovery_blocks",
   "review_status",
@@ -158,6 +156,8 @@ const CARRIED_WHEN_DEFINED = [
   "cancellation_revision",
   "runtime_storage_health",
   "agent_workspace_path",
+  "execution_snapshot",
+  "execution_observation",
   "execution_profile_id",
   "route_generation",
   "route_state",

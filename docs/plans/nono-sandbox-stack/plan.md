@@ -1,6 +1,6 @@
 ---
 created: 2026-12-03
-status: in_progress
+status: complete
 requirements:
   - REQ-PLUGINS-SANDBOX-001
   - REQ-PLUGINS-SANDBOX-002
@@ -40,7 +40,8 @@ The Nono provider remains in its dedicated repository.
 - [x] [Activate managed sandbox execution on the host](task-11-host-activation.md)
 - [x] [Expose sandbox and command-wrapper settings](task-12-settings.md)
 - [x] [Expose session evidence and operator decisions](task-13-execution-review.md)
+- [x] [Deliver sandbox acceptance tooling and operator guidance](task-14-acceptance.md)
 
-The remaining layers add settings and operator review surfaces. Each layer
-owns its tests.
+Each layer owns its tests. The managed real-agent acceptance gate records
+the host, plugin, runtime, and fixture prerequisites separately.
 The complete stack retains the original product acceptance requirements.

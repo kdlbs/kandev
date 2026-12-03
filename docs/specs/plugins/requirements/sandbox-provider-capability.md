@@ -11,7 +11,7 @@ owners:
 ## Overview
 
 Plugins owns the optional extension contract, compatibility, and installation lifecycle.
-Agents owns policy selection, authorization, and execution outcomes.
+[Agents](../../agents/requirements/sandbox-policies.md) owns policy selection, authorization, and execution outcomes.
 Production provider code belongs in a dedicated repository.
 
 ### REQ-PLUGINS-SANDBOX-001: Versioned optional provider
@@ -45,3 +45,8 @@ Production provider code belongs in a dedicated repository.
 
 The remote executor provider interface does not own this capability.
 Plugin capability declarations do not isolate trusted installed code from the host operating system.
+
+## Implementation plans
+
+- [Nono sandbox integration](../../../plans/nono-sandbox-integration/plan.md)
+- [Expanded evidence and approvals](../../../plans/nono-sandbox-expansion/plan.md)
