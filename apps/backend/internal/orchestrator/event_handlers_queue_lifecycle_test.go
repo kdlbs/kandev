@@ -453,7 +453,7 @@ func TestExecuteQueuedMessage_PlanCommentDispatchFailureDoesNotRetryAfterAttempt
 		promptErr:              errors.New("agent stream disconnected while prompting"),
 		repoForExecutionLookup: repo,
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages

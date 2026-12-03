@@ -2033,16 +2033,6 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	userMessageRecorded := false
 	deliveryAttempted := false
-	if queuedMsg.IsDurablePlanComment() {
-		if err := s.recordQueuedUserMessage(promptCtx, queuedMsg, attachments); err != nil {
-			s.finishQueuedMessageExecution(
-				promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
-				lifecyclePrompt, false, false, err,
-			)
-			return
-		}
-		userMessageRecorded = true
-	}
 
 	// Call promptTask with this entry's ID as a second ownership check. The
 	// worker already claimed the handoff before visible side effects; promptTask
@@ -2069,6 +2059,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	afterDispatch := s.queuedMessageAfterDispatch(promptCtx, queuedMsg, lifecyclePrompt)
 	var beforeDispatch func() error
+	var afterDispatchAdmission func() error
 	managedInputID, managedInput := managedInputIDFromQueueMessage(queuedMsg)
 	if managedInput {
 		afterDispatch = nil
@@ -2090,7 +2081,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 			return nil
 		}
 	} else if queuedMsg.IsDurablePlanComment() {
-		beforeDispatch = s.planCommentDeliveryBoundary(
+		afterDispatchAdmission = s.planCommentDeliveryBoundary(
 			promptCtx, dispatchIdentity, queuedMsg, &deliveryAttempted,
 		)
 	}
@@ -2119,6 +2110,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 		afterClaim:              afterClaim,
 		afterDispatch:           afterDispatch,
 		beforeDispatch:          beforeDispatch,
+		afterDispatchAdmission:  afterDispatchAdmission,
 		disableDispatchRetry:    queuedMsg.IsDurablePlanComment() || managedInput,
 		configModeOverride:      workflowQueuedConfigModeOverride(queuedMsg),
 		onAccepted: func(turnID string) {
@@ -2161,6 +2153,14 @@ func (s *Service) executeQueuedMessageWithReservation(
 		promptContent, queuedMsg.Model, queuedMsg.PlanMode, attachments, false,
 		launchOriginAutomatic,
 		options)
+	var turnStartRestart *queuedTurnStartRestartError
+	if errors.As(err, &turnStartRestart) {
+		// The entry is back in a queue and nothing was recorded or prompted:
+		// release this worker's reservation, then let the owning queue drain it.
+		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
+		s.finishQueuedTurnStartRestart(promptCtx, queuedMsg, turnStartRestart)
+		return
+	}
 	if err != nil {
 		if errors.Is(err, errWorkflowStartPromptEntryUnavailable) {
 			allowFollowupDrain = false
@@ -2249,7 +2249,18 @@ func (s *Service) queuedMessageAfterClaim(
 		if lifecyclePrompt && !s.lifecycleQueuedDispatchIsCurrent(ctx, queuedMsg) {
 			return errLifecyclePromptReservationSuperseded
 		}
+		if err := s.applyQueuedTurnStartAfterClaim(ctx, identity, queuedMsg, lifecyclePrompt); err != nil {
+			return err
+		}
 		if queuedMsg.IsDurablePlanComment() {
+			// Record the transcript only after on_turn_start settled which
+			// session owns this delivery, matching the direct send path.
+			if err := s.recordQueuedUserMessage(ctx, queuedMsg, attachments); err != nil {
+				return err
+			}
+			if userMessageRecorded != nil {
+				*userMessageRecorded = true
+			}
 			return nil
 		}
 		if !alreadyRecorded {
@@ -2263,14 +2274,65 @@ func (s *Service) queuedMessageAfterClaim(
 				*userMessageRecorded = true
 			}
 		}
-		if session, err := s.repo.GetTaskSession(ctx, queuedMsg.SessionID); err == nil &&
-			s.queuedSessionMatchesIdentity(session, identity) &&
-			!turnStartAlreadyProcessed(queuedMsg.Metadata) {
-			s.processOnTurnStartViaEngine(ctx, queuedMsg.TaskID, session)
-		}
 		s.armQueuedInitialCreatePromptPassthroughForLaunch(ctx, queuedMsg, identity)
 		return nil
 	}
+}
+
+// applyQueuedTurnStartAfterClaim runs on_turn_start for a claimed queued
+// entry while the synchronous after-claim callback still owns the session's
+// dispatch guard, so profile retirement must not acquire it again. When the
+// step can transition, the entry first returns to its queue and the dispatch
+// restarts from the session that owns the task afterwards.
+func (s *Service) applyQueuedTurnStartAfterClaim(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	queuedMsg *messagequeue.QueuedMessage,
+	lifecyclePrompt bool,
+) error {
+	if turnStartAlreadyProcessed(queuedMsg.Metadata) {
+		return nil
+	}
+	session, err := s.repo.GetTaskSession(ctx, queuedMsg.SessionID)
+	if err != nil || !s.queuedSessionMatchesIdentity(session, identity) {
+		return nil
+	}
+	workflowCtx := withWorkflowProfileSwitchGuardHeld(ctx, session.ID, "")
+	capture := &workflowTurnStartCapture{}
+	workflowCtx = withWorkflowTurnStartCapture(workflowCtx, capture)
+	transitionRequeue, beforeTransition := s.newQueuedTurnStartTransitionRequeue(
+		ctx, identity, queuedMsg, lifecyclePrompt,
+	)
+	_, turnStartErr := s.processOnTurnStartViaEngineResultWithBeforeTransition(
+		workflowCtx, queuedMsg.TaskID, session, beforeTransition,
+	)
+	if transitionRequeue == nil {
+		// Preserve the existing lifecycle and managed-input behavior. These
+		// entries have their own delivery boundary and do not restart here.
+		return nil
+	}
+	if transitionRequeue.requeued {
+		restart := &queuedTurnStartRestartError{sourceSessionID: session.ID, turnStartErr: turnStartErr}
+		if turnStartErr == nil && capture.applied {
+			restart.redrainSessionID = capture.recipientSessionID
+			if restart.redrainSessionID == "" {
+				restart.redrainSessionID = session.ID
+			}
+		} else if turnStartErr == nil {
+			restart.turnStartErr = errors.New("queued on_turn_start transition was not committed")
+		}
+		return restart
+	}
+	if turnStartErr == nil {
+		return nil
+	}
+	if transitionRequeue.attempted {
+		return turnStartErr
+	}
+	if err := s.requeueQueuedTurnStartEntry(ctx, identity, queuedMsg, false); err != nil {
+		return errors.Join(turnStartErr, err)
+	}
+	return &queuedTurnStartRestartError{sourceSessionID: session.ID, turnStartErr: turnStartErr}
 }
 
 func (s *Service) planCommentDeliveryBoundary(
@@ -2297,11 +2359,6 @@ func (s *Service) planCommentDeliveryBoundary(
 		}
 		queuedMsg.Metadata[messagequeue.MetadataDeliveryAttempted] = true
 		markQueuedUserMessageRecorded(queuedMsg)
-		if session, err := s.repo.GetTaskSession(ctx, queuedMsg.SessionID); err == nil &&
-			s.queuedSessionMatchesIdentity(session, identity) &&
-			!turnStartAlreadyProcessed(queuedMsg.Metadata) {
-			s.processOnTurnStartViaEngine(ctx, queuedMsg.TaskID, session)
-		}
 		return nil
 	}
 }
