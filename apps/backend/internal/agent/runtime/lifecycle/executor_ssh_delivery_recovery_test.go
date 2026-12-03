@@ -59,6 +59,11 @@ func TestSSHLiveDeliveryRecoveryReplacesLostTransport(t *testing.T) {
 
 func sshDeliveryRecoveryFixture(t *testing.T) (*SSHExecutor, *models.ExecutorRunning, *fakeSSHServer) {
 	t.Helper()
+	return sshDeliveryRecoveryFixtureWithAgentStream(t, http.NotFound)
+}
+
+func sshDeliveryRecoveryFixtureWithAgentStream(t *testing.T, agentStream http.HandlerFunc) (*SSHExecutor, *models.ExecutorRunning, *fakeSSHServer) {
+	t.Helper()
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("Authorization") != "Bearer refreshed-auth-token" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -66,6 +71,8 @@ func sshDeliveryRecoveryFixture(t *testing.T) (*SSHExecutor, *models.ExecutorRun
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch req.URL.Path {
+		case "/api/v1/agent/stream":
+			agentStream(w, req)
 		case "/api/v1/instances/native-execution-id":
 			if err := json.NewEncoder(w).Encode(agentctl.InstanceInfo{ID: "native-execution-id", Port: 41234, Status: "running", WorkspacePath: "/remote/task", SessionID: "session-ssh", TaskID: "task-ssh"}); err != nil {
 				t.Error(err)
