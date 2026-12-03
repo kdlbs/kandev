@@ -26,18 +26,17 @@ An Office workspace manager can talk to an agent from the Agents sidebar, return
 - **AC-OFFICE-AGENT-CHAT-002.2:** Chat shall show the reply or a clear delivery state, including when a pause, disabled agent, or launch failure blocks a reply. A run stopped by a workspace pause before launch shall appear as paused, not completed, and the original message shall be retryable after the workspace resumes. A failed submission shall retain the text and show how to retry when eligible.
 - **AC-OFFICE-AGENT-CHAT-002.3:** Reloading, navigating away, or restarting Kandev shall preserve recorded messages and their last known delivery state. A later successful retry shall use the already recorded message.
 - **AC-OFFICE-AGENT-CHAT-002.4:** Actions requested in chat use the recipient's existing Office permissions and current assignments within the selected project. Recheck the target task's project and assignment before enqueueing delegated work.
-- **AC-OFFICE-AGENT-CHAT-002.7:** A workspace manager may grant or revoke an employee access to a project for chat. Read access covers ordinary tasks in the selected project, including completed tasks. Without a grant, a chat can read evidence on its own assignments.
-- **AC-OFFICE-AGENT-CHAT-002.8:** With project chat access and Assign tasks, the employee may route an unfinished card to its current runner. Execution uses the assignee's ordinary permissions and scheduler admission.
 - **AC-OFFICE-AGENT-CHAT-002.5:** Returning to a chat or reloading it in the same browser tab shall restore its unsent draft. Drafts are scoped to the current account and conversation. Sending successfully clears the draft.
 - **AC-OFFICE-AGENT-CHAT-002.6:** Authorized delegation shall record the requesting agent as the caller.
 - **AC-OFFICE-AGENT-CHAT-002.7:** A reply can link to the task affected by an allowed action.
 - **AC-OFFICE-AGENT-CHAT-002.8:** The agent shall report a denied action as a blocker in the conversation.
 - **AC-OFFICE-AGENT-CHAT-002.9:** A profile that cannot return a durable text reply shall show chat as unsupported. The server shall reject sends before it stores a message or queues a wakeup. Chat shall not select another provider as a fallback.
+- **AC-OFFICE-AGENT-CHAT-002.10:** A workspace manager may grant or revoke an employee access to a project for chat. Read access covers ordinary tasks in the selected project, including completed tasks. Without a grant, a chat can read evidence on its own assignments.
+- **AC-OFFICE-AGENT-CHAT-002.11:** With project chat access and Assign tasks, the employee may route an unfinished card to its current runner. Execution uses the assignee's ordinary permissions and scheduler admission.
+- **AC-OFFICE-AGENT-CHAT-002.12:** A project-authorized agent that sends a task message to another card’s current runner can finish its chat turn. After both runs finish, Office must wake that agent once to report the result in the originating conversation, including when the card remains open. A different worker, card or ordinary comment cannot satisfy the handoff.
 
 ## First release
 
 One conversation per Office agent per workspace, shared by that workspace's authorized managers. Existing task conversations remain available at their existing links. Connecting a messaging service, importing card history, changing delegation policy, and group chat are follow-up work.
 
 [System design](../system-design/agent-chat.md) · [Issue #5655](https://github.com/kdlbs/kandev/issues/5655)
-
-A project-authorized agent that sends a task message to another card’s current runner can finish its chat turn. After both runs finish, Office must wake that agent once to report the result in the originating conversation, including when the card remains open. A different worker, card or ordinary comment cannot satisfy the handoff.
