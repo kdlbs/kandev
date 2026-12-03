@@ -114,6 +114,18 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key: "features.dynamicProfileTiers", EnvVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS",
+			Kind: KindFeature, Label: "Dynamic profile tiers",
+			Description: "Enables adjacent order, round-robin, and usage-paced candidate tiers with durable no-revisit fallback chains.",
+			Stability:   StabilityExperimental, RiskLevel: RiskMedium,
+			RiskDescription: "Requires Dynamic agent routing. Changes candidate traversal when enabled. Round-robin uses committed task, native utility, and taskless Office selections for the same dynamic profile. Usage-paced tiers rank candidates using only the last observed provider usage snapshot and never fetch on the selection path.",
+			RestartRequired: true, Mutable: true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.DynamicProfileTiers },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.DynamicProfileTiers = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.office",
 			EnvVar:      "KANDEV_FEATURES_OFFICE",
 			Kind:        KindFeature,
