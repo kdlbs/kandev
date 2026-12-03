@@ -336,6 +336,9 @@ const (
 	ActionSystemMetricsUpdated          = "system.metrics.updated"
 	ActionUpdateAvailable               = "system.update_available"
 
+	ActionSessionExecutionChanged        = "session.execution_changed"
+	ActionSessionSandboxApprovalsChanged = "session.sandbox_approvals_changed"
+
 	ActionAgentProfileDeleted    = "agent.profile.deleted"
 	ActionAgentProfileCreated    = "agent.profile.created"
 	ActionAgentProfileUpdated    = "agent.profile.updated"
