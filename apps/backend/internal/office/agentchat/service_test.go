@@ -44,7 +44,7 @@ func (s *recordingChatScheduler) QueueRunCtx(ctx context.Context, agentID string
 func TestSendRetriesOnlyUnlaunchedWorkspacePauseWithStableKey(t *testing.T) {
 	repo, _ := newAgentChatRepository(t)
 	ctx := context.Background()
-	_, err := repo.ExecRaw(ctx, `INSERT INTO workspaces (id,office_workflow_id) VALUES ('ws','office')`)
+	_, err := repo.ExecRaw(ctx, `INSERT INTO workspaces (id,name,office_workflow_id,created_at,updated_at) VALUES ('ws','Office','office',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateAgentInstance(ctx, &models.AgentInstance{ID: "agent", WorkspaceID: "ws", Name: "Agent", Role: models.AgentRoleWorker}))
 	message, err := repo.SaveAgentChatMessage(ctx, "ws", "agent", "owner", "submission", "Please continue", "")
@@ -80,7 +80,7 @@ func TestSendRetriesOnlyUnlaunchedWorkspacePauseWithStableKey(t *testing.T) {
 func TestSendRejectsTerminalOnlyProfileBeforeSavingMessage(t *testing.T) {
 	repo, _ := newAgentChatRepository(t)
 	ctx := context.Background()
-	_, err := repo.ExecRaw(ctx, `INSERT INTO workspaces (id,office_workflow_id) VALUES ('ws','office')`)
+	_, err := repo.ExecRaw(ctx, `INSERT INTO workspaces (id,name,office_workflow_id,created_at,updated_at) VALUES ('ws','Office','office',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateAgentInstance(ctx, &models.AgentInstance{
 		ID: "terminal-agent", WorkspaceID: "ws", Name: "Terminal", Role: models.AgentRoleWorker, CLIPassthrough: true,
