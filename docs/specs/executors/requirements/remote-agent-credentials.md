@@ -96,13 +96,13 @@ parity.
   Mode A1-static keeps the key in sandbox memory and does not satisfy that
   no-raw-key-exposure requirement. Non-admin profiles shall be rejected at save
   and launch if they attempt to specify an arbitrary proxy upstream URL.
-- **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.3:** Migration of existing
-  profiles shall be non-breaking: existing `ssh` and `sprites` profiles with
-  non-empty `remote_credentials` or `remote_auth_secrets` (or agent-profile
-  credential env vars) shall resolve to `managed`; existing `ssh` profiles
-  without them shall resolve to `executor`. New `k8s`, Docker, and `sprites`
-  profiles shall default to `managed`; new `ssh` profiles shall present an
-  explicit choice defaulting to `executor` until a managed method is selected.
+- **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.3:** If a profile lacks an
+  explicit mode, selected credential files, secret bindings, or profile
+  environment credentials for the agent shall select `managed`.
+  Otherwise, both new and existing `ssh` profiles shall default to
+  `executor`, and `k8s`, `local_docker`, `remote_docker`, and `sprites`
+  profiles shall default to `managed`. New `ssh` profiles shall present this
+  default as an explicit choice.
 - **AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.4:** Remote authentication
   admission (`remote-auth-admission.md`) shall treat `executor` mode as
   satisfied without requiring controller-side secret proof, while preserving

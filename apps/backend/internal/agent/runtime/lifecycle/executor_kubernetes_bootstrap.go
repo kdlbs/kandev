@@ -56,8 +56,8 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return fmt.Errorf("kubernetes lifecycle: upload runtime config: %w", err)
 	}
 
-	authEnv := kubernetesAuthEnvironment(req.Env, nonce)
-	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
+	authEnv := kubernetesAuthEnvironment(req.Env, nonce, executorOwnsAgentAuth(req))
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) && !executorOwnsAgentAuth(req) {
 		authEnv["HOME"] = kubernetesSessionHome(req)
 		if err := r.writeKubernetesSessionAuth(ctx, runtime, req, pod, profile.MainContainer); err != nil {
 			return err
@@ -78,7 +78,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(nil, nonce))
+		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(nil, nonce, true))
 		if err != nil {
 			return err
 		}
@@ -193,7 +193,7 @@ func kubernetesRuntimeEnvironment(req *ExecutorCreateRequest) map[string]string 
 	return values
 }
 
-func kubernetesAuthEnvironment(input map[string]string, nonce string) map[string]string {
+func kubernetesAuthEnvironment(input map[string]string, nonce string, retainHome bool) map[string]string {
 	values := make(map[string]string, len(input)+2)
 	for key, value := range input {
 		if !isKubernetesOwnedControlEnvironmentKey(key) {
@@ -201,7 +201,9 @@ func kubernetesAuthEnvironment(input map[string]string, nonce string) map[string
 		}
 	}
 	values["AGENTCTL_BOOTSTRAP_NONCE"] = nonce
-	values["HOME"] = kubernetesAuthHomePath
+	if !retainHome {
+		values["HOME"] = kubernetesAuthHomePath
+	}
 	if hasManagedGitCredentialBrokerEnv(input) {
 		values[githubauth.CredentialHelperPathEnv] = kubernetesAgentctlPath
 	}

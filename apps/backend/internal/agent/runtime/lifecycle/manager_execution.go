@@ -14,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/agentruntime"
@@ -21,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/common/appctx"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
@@ -1267,6 +1269,10 @@ type executionEnvironmentPreparation struct {
 	managedGoCachePath               string
 	managedRuntimeInstallerEnvDigest string
 	managedRuntimeOwnerUserID        string
+	agentAuthMode                    authmode.Mode
+	agentAuthModeExplicit            bool
+	executorProfileConfig            map[string]string
+	executorProfileResolved          bool
 }
 
 func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string, info *WorkspaceInfo) error {
@@ -1332,11 +1338,28 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if agentConfig != nil {
 		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
 	}
+	if workspace.Metadata == nil {
+		workspace.Metadata = make(map[string]interface{})
+	}
+	delete(workspace.Metadata, MetadataKeyAgentAuthMode)
+	delete(workspace.Metadata, MetadataKeyAgentAuthModeExplicit)
+	if envPreparation.agentAuthMode != "" {
+		workspace.Metadata[MetadataKeyAgentAuthMode] = string(envPreparation.agentAuthMode)
+		if envPreparation.agentAuthModeExplicit {
+			workspace.Metadata[MetadataKeyAgentAuthModeExplicit] = true
+		}
+	}
 
 	preparation := &executionCreatePreparation{
 		request: &ExecutorCreateRequest{
 			InstanceID:                       executionID,
 			ExecutorType:                     info.ExecutorType,
+			AgentAuthMode:                    envPreparation.agentAuthMode,
+			AgentAuthModeExplicit:            envPreparation.agentAuthModeExplicit,
+			ExecutorProfileConfig:            envPreparation.executorProfileConfig,
+			ExecutorProfileResolved:          envPreparation.executorProfileResolved,
+			AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, envPreparation.agentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
+			AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForAgent(agentConfig, envPreparation.agentAuthMode),
 			TaskID:                           taskID,
 			SessionID:                        info.SessionID,
 			TaskEnvironmentID:                info.TaskEnvironmentID,
@@ -1435,7 +1458,24 @@ func (m *Manager) prepareExecutionEnvironment(
 		AgentProfileID:            officeAgentProfileID,
 		ExecutionProfileID:        executionProfileID,
 		ExecutorType:              info.ExecutorType,
+		Metadata:                  cloneLaunchMetadata(info.Metadata),
 		Env:                       make(map[string]string),
+	}
+	var executorProfile *models.ExecutorProfile
+	if executorProfileID := workspaceExecutorProfileID(info); executorProfileID != "" && m.executorProfileReader != nil {
+		profile, err := m.executorProfileReader.GetExecutorProfile(ctx, executorProfileID)
+		if err != nil {
+			return nil, fmt.Errorf("load prepared workspace executor profile: %w", err)
+		}
+		executorProfile = profile
+		if profile != nil {
+			managedReq.ExecutorProfileConfig = cloneStringMap(profile.Config)
+			managedReq.ExecutorProfileResolved = true
+			managedReq.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+		}
+	}
+	if err := m.resolveAgentAuthMode(managedReq, agentConfig, profileInfo); err != nil {
+		return nil, err
 	}
 	if err := m.prepareManagedGoCacheEnvironment(ctx, managedReq); err != nil {
 		return nil, err
@@ -1445,11 +1485,8 @@ func (m *Manager) prepareExecutionEnvironment(
 		return nil, err
 	}
 	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions, definitions...)
-	executorDefinitions, err := m.executorProfileEnvironmentDefinitions(ctx, workspaceExecutorProfileID(info))
-	if err != nil {
-		return nil, err
-	}
-	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions, executorDefinitions...)
+	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions,
+		executorProfileEnvironmentDefinitionsFromProfile(executorProfile)...)
 	managedReq.ApprovedSecretEnvKeys = approvedSecretEnvironmentKeys(managedReq.EnvironmentDefinitions)
 	managedReq.EnvironmentResolutionRequired = true
 	env, err := m.buildEnvForExecution(ctx, executionID, managedReq, agentConfig, profileInfo)
@@ -1465,6 +1502,10 @@ func (m *Manager) prepareExecutionEnvironment(
 		managedGoCachePath:               managedReq.managedGoCachePath,
 		managedRuntimeInstallerEnvDigest: managedReq.ManagedRuntimeInstallerEnvDigest,
 		managedRuntimeOwnerUserID:        m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
+		agentAuthMode:                    managedReq.AgentAuthMode,
+		agentAuthModeExplicit:            managedReq.AgentAuthModeExplicit,
+		executorProfileConfig:            managedReq.ExecutorProfileConfig,
+		executorProfileResolved:          managedReq.ExecutorProfileResolved,
 	}, nil
 }
 

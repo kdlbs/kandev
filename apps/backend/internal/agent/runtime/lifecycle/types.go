@@ -22,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/ports"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
@@ -92,8 +93,17 @@ type AgentExecution struct {
 	WorkspaceID                     string
 	// ExecutorType preserves launch locality for features that must only access
 	// the backend user's host filesystem. Empty means locality is unknown.
-	ExecutorType  string
-	RepositoryIDs []string
+	ExecutorType string
+	// AgentAuthMode is the resolved managed vs executor authentication policy
+	// for this execution's agent subprocess.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit profile selection.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the provider keys governed by that policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes governed by it.
+	AgentProviderEnvKeyPrefixes []string
+	RepositoryIDs               []string
 	// AgentProfileID is the concrete profile used by the running CLI. The
 	// historical name is retained inside lifecycle because profile resolution,
 	// MCP, env, and command construction all consume this value.
@@ -1867,14 +1877,28 @@ type LaunchRequest struct {
 	IsPassthrough bool
 
 	// Executor configuration - determines which runtime to use
-	ExecutorType        string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
-	ExecutorConfig      map[string]string // Executor config (docker_host, git_token, etc.)
-	PreviousExecutionID string            // Previous execution ID for runtime reconnect
-	McpMode             string            // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
-	McpProviders        []string          // Normalized provider capabilities attached to the task
-	McpProfile          *mcpprofile.Context
-	Owner               ExecutionOwner
-	OwnerAdmission      OwnerAdmission
+	ExecutorType   string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
+	ExecutorConfig map[string]string // Executor config (docker_host, git_token, etc.)
+	// ExecutorProfileConfig is the authorized executor profile config used to
+	// resolve the agent authentication mode at the final launch boundary. It
+	// is server-owned and never accepted from task metadata.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that an authorized profile supplied the
+	// config. An empty config is then authoritative over recovery evidence.
+	ExecutorProfileResolved bool
+	// ExecutorProfileEnvVars are the authorized executor profile environment
+	// declarations used for managed-intent detection.
+	ExecutorProfileEnvVars []models.ProfileEnvVar
+	// AgentAuthMode is the final resolved agent authentication mode. It is
+	// process-local and also persisted as recovery evidence in metadata.
+	AgentAuthMode         authmode.Mode
+	AgentAuthModeExplicit bool
+	PreviousExecutionID   string   // Previous execution ID for runtime reconnect
+	McpMode               string   // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
+	McpProviders          []string // Normalized provider capabilities attached to the task
+	McpProfile            *mcpprofile.Context
+	Owner                 ExecutionOwner
+	OwnerAdmission        OwnerAdmission
 
 	// Environment preparation
 	SetupScript string // Setup script to run before agent starts
