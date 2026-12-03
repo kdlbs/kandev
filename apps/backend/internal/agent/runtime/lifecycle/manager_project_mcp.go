@@ -90,6 +90,9 @@ func (m *Manager) materializeRuntimeProjectMCPWithClient(
 		execution.clearProjectMCPDelivery()
 		return nil
 	}
+	if err := m.prepareSandboxMCP(ctx, execution); err != nil {
+		return err
+	}
 	return m.materializeProjectMCPPlacement(ctx, execution, agentConfig, rt.ProjectMCPStrategy, placement, operations...)
 }
 
@@ -119,6 +122,10 @@ func (m *Manager) materializeProjectMCPPlacement(
 	if err != nil {
 		execution.clearProjectMCPDelivery()
 		return fmt.Errorf("build project MCP config: %w", err)
+	}
+	if err := validateSandboxMCPArtifacts(execution, len(servers), artifacts); err != nil {
+		execution.clearProjectMCPDelivery()
+		return err
 	}
 	materialized, err := m.writeProjectMCPFiles(ctx, execution, placement, artifacts.Files)
 	if err != nil {

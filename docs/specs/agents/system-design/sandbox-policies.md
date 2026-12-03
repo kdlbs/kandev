@@ -8,6 +8,7 @@ requirements:
   - REQ-AGENTS-SANDBOX-004
   - REQ-AGENTS-SANDBOX-010
   - REQ-AGENTS-SANDBOX-012
+  - REQ-AGENTS-SANDBOX-008
   - REQ-AGENTS-SANDBOX-009
   - REQ-AGENTS-SANDBOX-005
 ---
@@ -113,3 +114,12 @@ Allocate runtime endpoints dynamically. The scoped Kandev MCP relay preserves
 the captured route set. Static TCP egress permits only the captured
 destinations. An unavailable route or unsupported permission refuses launch.
 The package permits no automatic downgrade to an unwrapped execution.
+
+## Launch adapters
+
+The task and utility lifecycles consult the same selected policy before
+launch. Preserve unwrapped and generic-wrapper behavior when no sandbox policy
+applies. Launch adapters capture public execution metadata without disclosing
+private launch arguments or credentials. Policy-aware reset and resume keep
+their attempt identity and scoped MCP configuration. Unsupported runtime or
+configuration combinations fail before dispatch.

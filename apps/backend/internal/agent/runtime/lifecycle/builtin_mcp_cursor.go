@@ -25,7 +25,7 @@ func composeEffectiveMCPServers(execution *AgentExecution, client *agentctl.Clie
 			return nil, nil, fmt.Errorf("build Cursor MCP endpoint: %w", err)
 		}
 	}
-	if _, bound := execution.metadataValue(p.BuiltinBindingMetadataKey); !bound {
+	if _, bound := execution.metadataValue(p.BuiltinBindingMetadataKey); !bound && execution.SandboxSelection == nil {
 		servers, ownership := composeLegacyMCPServers(execution, profile, user, imported, coreURL)
 		return servers, ownership, nil
 	}
@@ -37,6 +37,7 @@ func composeEffectiveMCPServers(execution *AgentExecution, client *agentctl.Clie
 		return nil, nil, err
 	}
 	servers, ownership := composeLegacyMCPServers(execution, profile, user, imported, coreURL)
+	delete(servers, kandevMCPServerName)
 	for _, server := range native {
 		entry := map[string]any{"url": server.URL}
 		servers[server.Name] = entry
