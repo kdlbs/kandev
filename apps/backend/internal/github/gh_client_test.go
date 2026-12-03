@@ -185,10 +185,13 @@ func TestPRBaseGHCLIQueriesAndRetainsBaseOID(t *testing.T) {
 		pr.BaseBranch != "release/next" || pr.BaseDefaultBranch != "" {
 		t.Fatalf("target repository = (%d, %q, %q), base=%q default=%q, want REST target identity and ref", pr.BaseRepoID, pr.BaseRepoOwner, pr.BaseRepoName, pr.BaseBranch, pr.BaseDefaultBranch)
 	}
+	if !pr.baseEvidenceUnavailable {
+		t.Fatal("separate CLI base read must not attest policy/mergeability provenance")
+	}
 	got := calls(t)
 	assertGHArgv(t, got, 0, []string{
 		"pr", "view", "7", "--repo", "acme/widget", "--json",
-		"number,title,url,state,body,headRefName,headRefOid,baseRefName,author,isDraft,mergeable,mergeStateStatus,additions,deletions,changedFiles,mergedBy,autoMergeRequest,createdAt,updatedAt,mergedAt,closedAt,reviewRequests,maintainerCanModify,headRepository,headRepositoryOwner",
+		"number,title,url,state,body,headRefName,headRefOid,baseRefName,reviewDecision,author,isDraft,mergeable,mergeStateStatus,additions,deletions,changedFiles,mergedBy,autoMergeRequest,createdAt,updatedAt,mergedAt,closedAt,reviewRequests,maintainerCanModify,headRepository,headRepositoryOwner",
 	})
 	assertGHArgv(t, got, 1, []string{
 		"api", "repos/acme/widget/pulls/7", "--jq",

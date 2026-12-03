@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kandev/kandev/internal/gitcheckout"
 	"github.com/kandev/kandev/internal/githubauth"
 )
 
@@ -11,7 +12,7 @@ const (
 	metadataCheckoutBranch   = "selected_checkout_branch"
 	metadataCheckoutRef      = "selected_checkout_ref"
 	metadataPreserveCheckout = "preserve_selected_checkout"
-	selectedCheckoutMarker   = "KANDEV_SELECTED_PR_CHECKOUT"
+	selectedCheckoutMarker   = gitcheckout.SelectedPullRequestMarker
 )
 
 // Typed launch selection is authoritative over caller and profile metadata.
@@ -73,7 +74,7 @@ func selectedCheckoutCredentialScrubScript(metadata map[string]interface{}) stri
 	return selectedCheckoutCredentialScrubCommands
 }
 
-const selectedCheckoutCredentialScrubCommands = `unset GITHUB_TOKEN GH_TOKEN KANDEV_GITHUB_CREDENTIAL_BROKER_URL KANDEV_GITHUB_CREDENTIAL_LEASE KANDEV_GITHUB_CREDENTIAL_REISSUE_CAPABILITY KANDEV_GITHUB_CREDENTIAL_TASK_ID KANDEV_GITHUB_CREDENTIAL_SESSION_ID KANDEV_GITHUB_CREDENTIAL_REPOSITORY_ID KANDEV_GITHUB_CREDENTIAL_OWNER KANDEV_GITHUB_CREDENTIAL_REPO KANDEV_GITHUB_CREDENTIAL_HOST KANDEV_GITHUB_CREDENTIAL_SCOPES KANDEV_GITHUB_CREDENTIAL_HELPER_PATH KANDEV_GITHUB_CLI_SHIM_DIR KANDEV_GITHUB_CLI_BASH_ENV KANDEV_GITHUB_PARENT_BASH_ENV`
+const selectedCheckoutCredentialScrubCommands = gitcheckout.SelectedPullRequestCredentialScrubCommands
 
 // withBranchCheckout keeps explicit selection strict and contribution checkout independent.
 func withBranchCheckout(req *ExecutorCreateRequest, script string) string {

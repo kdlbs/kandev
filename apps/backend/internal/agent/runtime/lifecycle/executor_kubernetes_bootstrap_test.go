@@ -224,7 +224,7 @@ func TestKubernetesBootstrapOwnsControlEnvironmentAndPreservesOfficeEnvironment(
 func TestKubernetesAuthEnvironmentOmitsCallerPortWhenNonceContainsPort(t *testing.T) {
 	authData, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(map[string]string{
 		"AGENTCTL_PORT": "9999",
-	}, "nonce-containing-9999"))
+	}, "nonce-containing-9999", false))
 
 	require.NoError(t, err)
 	require.Contains(t, string(authData), "AGENTCTL_BOOTSTRAP_NONCE='nonce-containing-9999'")

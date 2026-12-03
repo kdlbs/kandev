@@ -237,7 +237,9 @@
         "apps/backend/internal/orchestrator/conversation_fork.go",
         "apps/web/components/task/chat/messages/message-actions.tsx",
         "apps/backend/internal/orchestrator/messagequeue/service_policy.go",
-        "apps/web/components/task/chat/queue-automation-pills.tsx"
+        "apps/web/components/task/chat/queue-automation-pills.tsx",
+        "apps/backend/internal/mcp/server/post_message.go",
+        "apps/backend/internal/agentctl/server/process/posted_message.go"
       ],
       "tests": [
         "apps/backend/internal/mcp/handlers/spawn_session_test.go",
@@ -253,7 +255,11 @@
         "apps/backend/internal/orchestrator/conversation_fork_test.go",
         "apps/web/components/task/chat/messages/message-actions.test.tsx",
         "apps/web/e2e/tests/chat/message-queue-auto-sort-merge.spec.ts",
-        "apps/web/e2e/tests/chat/mobile-message-queue-auto-sort-merge.spec.ts"
+        "apps/web/e2e/tests/chat/mobile-message-queue-auto-sort-merge.spec.ts",
+        "apps/backend/internal/mcp/server/post_message_test.go",
+        "apps/backend/internal/agentctl/server/process/posted_message_test.go",
+        "apps/web/e2e/tests/chat/clarification-posted-context.spec.ts",
+        "apps/web/e2e/tests/chat/mobile-clarification-posted-context.spec.ts"
       ],
       "mcpTools": [
         "answer_question_kandev",
@@ -268,6 +274,7 @@
         "list_task_documents_kandev",
         "list_task_sessions_kandev",
         "message_task_kandev",
+        "post_message_kandev",
         "resolve_agent_permission_kandev",
         "spawn_session_kandev",
         "write_task_document_kandev"
@@ -553,7 +560,8 @@
       ],
       "settingsRoutes": [
         "/settings/executor/new",
-        "/settings/executors"
+        "/settings/executors",
+        "/settings/executors/executor-policy"
       ],
       "mcpTools": [
         "create_executor_profile_kandev",
@@ -1189,6 +1197,10 @@
       {
         "route": "/settings/system",
         "reason": "Redirect to System status."
+      },
+      {
+        "route": "/settings/system/executor-policy",
+        "reason": "Legacy redirect to Executors > Executor policy."
       },
       {
         "route": "/settings/system/message-queue",
