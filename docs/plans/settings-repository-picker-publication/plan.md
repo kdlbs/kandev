@@ -48,7 +48,7 @@ Complete [Task 01](task-01-publish-settings-save.md) as a single vertical slice.
 
 ## Verification results
 
-The targeted Vitest run passed 137 tests across eight suites. Typecheck,
+The targeted Vitest run passed 138 tests across eight suites. Typecheck,
 targeted Oxlint, specification catalog validation, specification lint, and
 `git diff --check` passed. The focused Chromium desktop and Pixel 5
 `mobile-chrome` tests passed. Each captured the saved repository in the

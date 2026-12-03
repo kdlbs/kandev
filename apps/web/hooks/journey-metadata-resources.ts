@@ -99,13 +99,16 @@ export async function readJourneyRepositoryInventory(
   options: ReadOptions & { retryTransient?: boolean } = {},
 ): Promise<void> {
   const scope = storeReadScopeIdentity(store);
-  let response;
-  do {
-    response = await readJourneyRepositories(store, workspaceId, options);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await readJourneyRepositories(store, workspaceId, options);
     options.signal?.throwIfAborted();
     if (storeReadScopeIdentity(store) !== scope) throw abortedMetadataRead();
-  } while (response.revision !== repositoryRevision(store, workspaceId));
-  store.getState().setRepositories(workspaceId, response.repositories);
+    if (response.revision === repositoryRevision(store, workspaceId)) {
+      store.getState().setRepositories(workspaceId, response.repositories);
+      return;
+    }
+  }
+  throw abortedMetadataRead();
 }
 
 async function loadRepositories(

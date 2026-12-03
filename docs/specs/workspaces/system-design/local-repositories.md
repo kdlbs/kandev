@@ -506,7 +506,7 @@ repository trust](../../../decisions/2026-08-28-explicit-submodule-repository-tr
 Publish acknowledged local repositories by workspace and repository ID.
 Preserve readiness and scope the write to its original client context.
 Apply hydration only at the current workspace revision. Unversioned
-snapshots can seed revision zero. Retry live reads superseded by a save.
+snapshots can seed revision zero. Retry a superseded live read once.
 
 ### Settings manual validation ownership
 

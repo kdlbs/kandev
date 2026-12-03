@@ -1,10 +1,16 @@
 ---
+id: "01-publish-settings-save"
+title: "Publish acknowledged repository saves"
 status: done
+wave: 1
+depends_on: []
 plan: ./plan.md
 requirements:
   - REQ-WORKSPACES-REPOSITORY-SAVE-001
 acceptance_criteria:
   - AC-WORKSPACES-REPOSITORY-SAVE-001.5
+system_design:
+  - ../../specs/workspaces/system-design/local-repositories.md
 ---
 
 # Task 01: Publish confirmed Settings repository saves to New Task
@@ -67,7 +73,7 @@ The isolated browser walkthrough reproduced the stale picker twice. Before the
 corresponding fixes, three Settings publication cases, the deferred list
 case, and the task hydration cases failed on the missing or stale inventory.
 
-The scoped eight-suite Vitest run passed all 137 tests. Web typecheck,
+The scoped eight-suite Vitest run passed all 138 tests. Web typecheck,
 targeted Oxlint, specification catalog validation, specification lint, and
 `git diff --check` passed. One Chromium test and one Pixel 5
 `mobile-chrome` test passed. Both tests opened the picker after a same-page

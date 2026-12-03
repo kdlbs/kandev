@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 const mockListRepositories = vi.fn();
 const mockSetRepositories = vi.fn();
@@ -171,6 +171,24 @@ describe("useRepositories request ownership", () => {
     await waitFor(() => expect(mockSetRepositories).toHaveBeenCalled());
     expect(mockSetRepositories.mock.calls).toEqual([["ws-1", updated]]);
     expect(mockListRepositories).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves accepted repository updates intact when the retry is also superseded", async () => {
+    setup(true);
+    let revision = 0;
+    const superseded = () => {
+      revision += 1;
+      mockState.repositories.revisionByWorkspaceId["ws-1"] = revision;
+      return Promise.resolve({ repositories: [] });
+    };
+    mockListRepositories.mockImplementationOnce(superseded).mockImplementationOnce(superseded);
+
+    const { result } = renderHook(() => useRepositories("ws-1"));
+    await act(() => result.current.refresh());
+
+    expect(mockListRepositories).toHaveBeenCalledTimes(2);
+    expect(mockSetRepositories).not.toHaveBeenCalled();
+    expect(mockSetRepositoriesLoading).toHaveBeenLastCalledWith("ws-1", false);
   });
 
   it("clears loading when a force refresh is cancelled", async () => {
