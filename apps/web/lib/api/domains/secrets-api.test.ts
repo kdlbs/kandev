@@ -8,6 +8,7 @@ import {
   copySecret,
   deleteSecret,
   listSecrets,
+  listSecretUses,
   moveSecret,
   revealSecret,
   updateSecret,
@@ -86,6 +87,21 @@ describe("secrets API scope parameters", () => {
     expect(Object.prototype.hasOwnProperty.call(body, "name")).toBe(false);
     expect(body).not.toHaveProperty("name", null);
     expect(body).not.toHaveProperty("target_workspace_id");
+  });
+
+  it("lists Shared secret uses in the workspace", async () => {
+    fetchSpy.mockImplementation(
+      async () => new Response(JSON.stringify([{ id: "use-1", env_key: "TEAM_KEY" }])),
+    );
+    const uses = await listSecretUses("secret-1", {
+      workspaceId: WORKSPACE_ID,
+      cache: "no-store",
+    });
+    const [requestURL] = fetchSpy.mock.calls[0]!;
+    const url = new URL(String(requestURL));
+    expect(url.pathname).toBe("/api/v1/secrets/secret-1/uses");
+    expect(url.searchParams.get("workspace_id")).toBe(WORKSPACE_ID);
+    expect(uses).toEqual([{ id: "use-1", env_key: "TEAM_KEY" }]);
   });
 
   it("surfaces the conflict status for callers", async () => {

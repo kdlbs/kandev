@@ -229,6 +229,44 @@ block or base64 data. An answer bundle accepts up to 10 files and 100 MiB in
 total, with a 100 MiB per-file limit. Files belong to the question whose answer
 carries them. A rejection has no attachments.
 
+## Post the explanation behind a question (Claude)
+
+Claude models can return prose written just before a tool call as a short
+server-written summary instead of the original text. Kandev then shows the
+summary as Thinking, and the operator never sees the explanation a question
+depends on.
+
+Claude ACP sessions that can ask the operator questions also get
+`post_message_kandev`. It posts Markdown to the session chat as an ordinary
+agent message, exactly as sent. Other agents do not see this tool. The tool
+needs durable agent output, so runtimes without it (an older agentctl, or a
+Kubernetes pod using `emptyDir`) do not register it. Agents there put the
+explanation in the question's `context` instead.
+
+```json
+{
+  "content": "## Two ways to fix the import\n\n1. **Pin the version**: keeps today's API.\n2. **Upgrade**: needs three call-site changes."
+}
+```
+
+The tool returns `{"message_id": "<id>"}`. Wait for that result, then call
+`ask_user_question_kandev` with no prose in between. Keep short background in the question's `context`.
+Use the tool only for text the operator must read, not for routine progress.
+
+- Content must contain non-whitespace text and is limited to 32 KiB.
+- When Kandev matches the call to the agent's reported tool call within 2
+  seconds, the message appears after everything the agent reported before the
+  call, and before anything it reports afterwards. If no matching tool call
+  arrives in time, Kandev posts the message where the stream is at that moment
+  and records `posted_ordering: "unconfirmed"`.
+- If the agent sends both calls in one batch, Kandev holds the question until
+  the message is saved, for up to 2 seconds.
+- The message is ordinary agent text, so search, shared tasks, and
+  `get_task_conversation_kandev` include it.
+- Its metadata records `posted_via: "post_message_kandev"` and
+  `posted_ordering`, which is `confirmed` when Kandev matched the call to the
+  agent's reported tool call and `unconfirmed` otherwise.
+
 ## Show an image with an operator question
 
 Add `images` to a question when the operator needs to inspect a screenshot or
@@ -589,6 +627,7 @@ These tools complement cross-task communication for common coordination patterns
 | `restore_task_plan_revision_kandev` | Restore a revision after checking current and source versions |
 | `step_complete_kandev` | Signal that the current workflow step is done (task-mode only) |
 | `ask_user_question_kandev` | Escalate to a human when agent negotiation cannot resolve a question |
+| `post_message_kandev` | Claude only: post the explanation a question depends on as verbatim agent text |
 
 For focused plan changes, combine a bounded read with an exact edit or append.
 Ranges count Unicode code points and preserve the stored text. A partial read

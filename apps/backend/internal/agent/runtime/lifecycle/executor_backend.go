@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
@@ -254,6 +255,10 @@ const (
 	MetadataKeyKubernetesProfilePlatform       = "platform"
 	MetadataKeyKubernetesProfileMainContainer  = "main_container"
 	MetadataKeyKubernetesPodTemplateYAML       = "pod_template_yaml"
+	MetadataKeyKubernetesWorkloadType          = "workload_type"
+	MetadataKeyKubernetesSandboxManifestYAML   = "sandbox_manifest_yaml"
+	MetadataKeyKubernetesSandboxTemplateName   = "sandbox_template_name"
+	MetadataKeyKubernetesSandboxWarmPoolName   = "sandbox_warm_pool_name"
 	MetadataKeyKubernetesWorkspaceMode         = "workspace.mode"
 	MetadataKeyKubernetesWorkspaceSize         = "workspace.size"
 	MetadataKeyKubernetesWorkspaceStorageClass = "workspace.storage_class"
@@ -268,6 +273,9 @@ const (
 	MetadataKeyKubernetesMainContainer         = "kubernetes_main_container"
 	MetadataKeyKubernetesPlatform              = "kubernetes_platform"
 	MetadataKeyKubernetesRuntimeWorkspaceMode  = "kubernetes_workspace_mode"
+	MetadataKeyKubernetesStorageLayout         = "kubernetes_storage_layout"
+	MetadataKeyKubernetesAgentStatePolicy      = "kubernetes_agent_state_policy"
+	MetadataKeyKubernetesAgentStateHome        = "kubernetes_agent_state_home"
 	MetadataKeyKubernetesPVCName               = "kubernetes_pvc_name"
 	MetadataKeyKubernetesPVCUID                = "kubernetes_pvc_uid"
 	MetadataKeyKubernetesPVCCreated            = "kubernetes_pvc_created"
@@ -424,6 +432,9 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -443,6 +454,17 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+
+	MetadataKeyKubernetesSandboxRootKind:           true,
+	MetadataKeyKubernetesSandboxRootName:           true,
+	MetadataKeyKubernetesSandboxRootUID:            true,
+	MetadataKeyKubernetesSandboxName:               true,
+	MetadataKeyKubernetesSandboxUID:                true,
+	MetadataKeyKubernetesSandboxCreateNonce:        true,
+	MetadataKeyKubernetesSandboxSnapshot:           true,
+	MetadataKeyKubernetesSandboxSourceUID:          true,
+	agentkubernetes.MetadataKeySandboxSourceKind:   true,
+	agentkubernetes.MetadataKeySandboxPVCInventory: true,
 
 	// Executor type marker
 	MetadataKeyExecutorType:      true,
@@ -538,6 +560,9 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesMainContainer:          true,
 	MetadataKeyKubernetesPlatform:               true,
 	MetadataKeyKubernetesRuntimeWorkspaceMode:   true,
+	MetadataKeyKubernetesStorageLayout:          true,
+	MetadataKeyKubernetesAgentStatePolicy:       true,
+	MetadataKeyKubernetesAgentStateHome:         true,
 	MetadataKeyKubernetesPVCName:                true,
 	MetadataKeyKubernetesPVCUID:                 true,
 	MetadataKeyKubernetesPVCCreated:             true,
@@ -557,6 +582,17 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+
+	MetadataKeyKubernetesSandboxRootKind:           true,
+	MetadataKeyKubernetesSandboxRootName:           true,
+	MetadataKeyKubernetesSandboxRootUID:            true,
+	MetadataKeyKubernetesSandboxName:               true,
+	MetadataKeyKubernetesSandboxUID:                true,
+	MetadataKeyKubernetesSandboxCreateNonce:        true,
+	MetadataKeyKubernetesSandboxSnapshot:           true,
+	MetadataKeyKubernetesSandboxSourceUID:          true,
+	agentkubernetes.MetadataKeySandboxSourceKind:   true,
+	agentkubernetes.MetadataKeySandboxPVCInventory: true,
 }
 
 // ShouldPersistMetadataKey returns true if the given metadata key should
@@ -772,7 +808,10 @@ type ExecutorCreateRequest struct {
 	AuthPolicy *acpcompat.AuthPolicy
 	// LocalRuntimeEnv pins a validated host-local helper after environment merge.
 	LocalRuntimeEnv map[string]string
-	AgentConfig     agents.Agent // Agent type info needed by runtimes
+	// LaunchWrapper is the profile command prefix applied to the final agent
+	// command. It is part of the effective runtime selection.
+	LaunchWrapper launchwrapper.Spec
+	AgentConfig   agents.Agent // Agent type info needed by runtimes
 	// ManagedRuntimeVersion is the effective exact version resolved for this
 	// launch. Remote executors use it during preflight before agentctl receives
 	// the final command.

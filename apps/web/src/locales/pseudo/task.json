@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Ķàńďēv: ƥōśţēď ḿēśśàĝē",
   "workspaceSourcePlacementUnchanged": "Ŵōŕķĩńĝ ďĩŕēćţōŕŷ, àĝēńţ śēśśĩōń, àńď ŕũńńĩńĝ ƥŕōćēśśēś śţàŷ ũńćĥàńĝēď.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} àďďĩţĩōńàĺ ŕōŵ ĩś ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} àďďĩţĩōńàĺ ŕōŵś àŕē ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
@@ -3238,6 +3239,7 @@
   "copilotInterruptionClarification": "Ţĥē ƥēńďĩńĝ qũēśţĩōń ŵàś ĩńţēŕŕũƥţēď. Ŷōũ ćàń ćōńţĩńũē ţĥē ćōńvēŕśàţĩōń.",
   "copilotInterruptionTool": "À ţōōĺ ćàĺĺ ŵàś ĩńţēŕŕũƥţēď. Ćĥēćķ ĩţś ēƒƒēćţś ƀēƒōŕē ŕēţŕŷĩńĝ.",
   "copilotInterruptionDetails": "Ďēţàĩĺś",
+  "copilotManagedPluginsWarning": "Ćōƥĩĺōţ ćōũĺď ńōţ ŕēƒŕēśĥ ŷōũŕ ōŕĝàńĩźàţĩōń'ś ƥĺũĝĩńś. Ĩţ ŵĩĺĺ ćōńţĩńũē ŵĩţĥ ţĥē ćũŕŕēńţ śēţũƥ.",
   "copilotInterruptionHideDetails": "Ĥĩďē ďēţàĩĺś",
   "contextCompactionActive": "Ćōḿƥàćţĩńĝ ćōńţēxţ",
   "contextCompactionUnconfirmed": "Ćōḿƥàćţĩōń śţàţũś ĩś ũńćōńƒĩŕḿēď",
@@ -3466,5 +3468,6 @@
   "workspaceMoveErrorUnavailable": "Ţĥē ţàśķ ōŕ ďēśţĩńàţĩōń ĩś ńōţ àvàĩĺàƀĺē.",
   "workspaceMoveErrorInvalid": "Ţĥē ḿōvē ŕēqũēśţ ŵàś ńōţ àććēƥţēď.",
   "workspaceMoveRestoreUnverifiable": "À ḿōvē ƒŕōḿ ƀēƒōŕē ţĥĩś ƥàĝē ŵàś ŕēĺōàďēď ćàńńōţ ƀē ćĥēćķēď ƒŕōḿ ţĥĩś ƀŕōŵśēŕ. Ţĥĩś ďōēś ńōţ ḿēàń ĩţ ƒàĩĺēď; ćĥēćķ ţĥē ţàśķ'ś ćũŕŕēńţ ƥĺàćēḿēńţ.",
-  "workspaceMoveStorageUnavailable": "Ţĥĩś ţàƀ ćàńńōţ śàvē à ḿōvē ŕēćōŕď, śō ḿōvēś àŕē ţũŕńēď ōƒƒ ĥēŕē. Àĺĺōŵ śĩţē ďàţà ōŕ ƒŕēē ũƥ śţōŕàĝē ƒōŕ ţĥĩś śĩţē, ţĥēń ŕēĺōàď ţĥē ƥàĝē."
+  "workspaceMoveStorageUnavailable": "Ţĥĩś ţàƀ ćàńńōţ śàvē à ḿōvē ŕēćōŕď, śō ḿōvēś àŕē ţũŕńēď ōƒƒ ĥēŕē. Àĺĺōŵ śĩţē ďàţà ōŕ ƒŕēē ũƥ śţōŕàĝē ƒōŕ ţĥĩś śĩţē, ţĥēń ŕēĺōàď ţĥē ƥàĝē.",
+  "repositorySelectionInsecureHTTP": "Ţĥĩś ƥĺũĝĩń ŕēƥōśĩţōŕŷ ŕēɋũĩŕēś ĤŢŢƥŚ. Ēńàƀĺē ĩńśēćũŕē ĤŢŢƥ ƒōŕ ţĥē ƥĺũĝĩń ĩń Śēţţĩńĝś > Ƥĺũĝĩńś ţō àĺĺōŵ ĩţ."
 }

@@ -270,6 +270,11 @@ var (
 	// ownership before deciding whether to force-stop the registered runtime.
 	ErrSessionStateSuperseded   = errors.New("session state superseded by terminal transition")
 	errSessionAdvancedToRunning = ErrSessionAdvancedToRunning
+	// ErrSessionStateChangedBeforeStart means another path moved the session
+	// to a different non-terminal state that owns no agent (CREATED or
+	// WAITING_FOR_INPUT) before this start persisted STARTING. The start did
+	// not run an agent and is not a launch failure.
+	ErrSessionStateChangedBeforeStart = errors.New("session state changed by another path before start persistence")
 	// ErrOrphanRecoveryIncomplete means StopByTaskID stopped every session it
 	// found but could not load at least one registry-only orphan's row, so the
 	// task-scoped stop is not fully confirmed. Callers that already observed a
@@ -821,6 +826,9 @@ type LaunchOptions struct {
 	OfficeAgentProfileID string
 	CausingRunID         string
 	ExecutorID           string
+	// RequiredSessionState fences a first agent start to the state observed by
+	// its workflow dispatcher. Nil keeps the caller's existing start policy.
+	RequiredSessionState *models.TaskSessionState
 	TurnID               string
 	// DeliverySubmissionID binds a persisted direct first message to the
 	// initial agentctl prompt.
@@ -878,10 +886,13 @@ type RouteOverride struct {
 // preserve the Office-built prompt and configuration that the legacy
 // path receives via StartTaskWithEnv.
 type LaunchContext struct {
-	ExecutorID           string
-	ExecutorProfileID    string
-	Priority             string
-	CausingRunID         string
+	ExecutorID        string
+	ExecutorProfileID string
+	Priority          string
+	CausingRunID      string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the first prompt can be dispatched.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
@@ -1211,6 +1222,7 @@ type Executor struct {
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	agentctlBinaryPath             string
 	hostGitHubCredentialProbe      hostGitHubCredentialProbe
 

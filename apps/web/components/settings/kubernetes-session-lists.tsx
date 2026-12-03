@@ -67,14 +67,14 @@ export function DesktopSessionTable({ sessions }: { sessions: KubernetesSession[
             return (
               <Fragment key={`${session.task_id}:${session.session_id}`}>
                 <TableRow data-testid="kubernetes-session-row">
-                  <TableCell className="whitespace-nowrap py-2 font-mono text-xs">
+                  <TableCell className="max-w-56 py-2 text-sm whitespace-normal">
                     <AppLink
                       href={taskHref(session.task_id)}
                       aria-label={translateTaskLink(session, t)}
                       data-testid="kubernetes-session-task-link"
-                      className="cursor-pointer underline-offset-2 hover:underline"
+                      className="cursor-pointer [overflow-wrap:anywhere] underline-offset-2 hover:underline"
                     >
-                      {shortId(session.task_id)}
+                      {session.task_title?.trim() || shortId(session.task_id)}
                     </AppLink>
                   </TableCell>
                   <TableCell className="whitespace-nowrap py-2 font-mono text-xs">

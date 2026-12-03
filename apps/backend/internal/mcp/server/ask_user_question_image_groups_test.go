@@ -19,6 +19,7 @@ func TestQuestionImageGroupsSchema(t *testing.T) {
 	require.Contains(t, description, "pair")
 	require.Contains(t, description, "single")
 	require.Contains(t, description, "exactly 2")
+	require.Contains(t, description, "Ungrouped images follow as single previews")
 	item := groups["items"].(map[string]any)
 	require.Equal(t, false, item["additionalProperties"])
 	kind := item[propsKey].(map[string]any)["kind"].(map[string]any)

@@ -221,7 +221,17 @@ function makeFixture() {
       return { stdout: lines.join("\n") };
     }
     const archiveMatch = /\/actions\/artifacts\/(\d+)\/zip$/.exec(endpoint);
-    if (archiveMatch) return { stdout: archiveBytes.get(archiveMatch[1]) };
+    if (archiveMatch) {
+      // @covers AC-RELEASE-NPM-PUBLICATION-004.1
+      assert.deepEqual(args, [
+        "api",
+        endpoint,
+        "-H",
+        "Accept: application/vnd.github+json",
+      ]);
+      assert.equal(options.encoding, "buffer");
+      return { stdout: archiveBytes.get(archiveMatch[1]) };
+    }
     const jobsMatch = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/.exec(
       endpoint,
     );

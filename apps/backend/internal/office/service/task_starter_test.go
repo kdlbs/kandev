@@ -143,9 +143,6 @@ func TestSchedulerTick_ResolvedRecoveryRunReentersAdmissionWithSameIdentity(t *t
 		t.Fatalf("park run for recovery: %v", err)
 	}
 
-	// This is the durable effect of the operator's explicit continue action.
-	// The scheduler, rather than the recovery handler, owns the next launch.
-	mock.resolveRecoveryBlock("office-recovery-block", "continue_from_history")
 	blockedPolicy := &models.PreLaunchPolicyResult{
 		PolicyID:      "policy-recovery-limit",
 		LimitExceeded: true,
@@ -157,6 +154,26 @@ func TestSchedulerTick_ResolvedRecoveryRunReentersAdmissionWithSameIdentity(t *t
 		},
 	})
 
+	mock.resolveRecoveryBlock("office-recovery-block", taskmodels.RecoveryBlockActionTaskArchived)
+	service.RunSchedulerTick(svc, ctx)
+
+	parked, err := svc.GetRun(ctx, runID)
+	if err != nil {
+		t.Fatalf("load run after archive-only closure: %v", err)
+	}
+	if parked.Status != service.RunStatusQueued ||
+		parked.RoutingBlockedStatus == nil ||
+		*parked.RoutingBlockedStatus != "session_recovery_required" ||
+		parked.SessionRecoveryBlockID == nil || *parked.SessionRecoveryBlockID != "office-recovery-block" {
+		t.Fatalf("archive-only closure released the recovery park: %+v", parked)
+	}
+	if mock.callCount() != 0 {
+		t.Fatalf("scheduler launched before explicit recovery: %d calls", mock.callCount())
+	}
+
+	// This is the durable effect of the operator's explicit continue action.
+	// The scheduler, rather than the recovery handler, owns the next launch.
+	mock.resolveRecoveryBlock("office-recovery-block", "continue_from_history")
 	service.RunSchedulerTick(svc, ctx)
 
 	got, err := svc.GetRun(ctx, runID)

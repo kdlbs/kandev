@@ -26,6 +26,25 @@ type CredentialSecretStore interface {
 
 type CredentialOwnerContext func(context.Context, string) (context.Context, error)
 
+// SharedSecretEligibility reports whether an account may use a workspace-owned
+// secret under its current policy and workspace role.
+type SharedSecretEligibility func(context.Context, *secrets.Secret, string) (bool, error)
+
+// SharedSecretUseRecorder records a Shared secret released outside the ordinary
+// runtime resolver, such as an owner grant on an automation.
+type SharedSecretUseRecorder func(context.Context, secrets.WorkspaceSecretUse, string, string) error
+
+// SetSharedSecretEligibility wires Shared-secret use checks into projection.
+func (s *Service) SetSharedSecretEligibility(checker SharedSecretEligibility) {
+	s.sharedSecretEligibility = checker
+}
+
+// SetSharedSecretUseRecorder wires the usage record written before a granted
+// Shared secret is released to an automation run.
+func (s *Service) SetSharedSecretUseRecorder(recorder SharedSecretUseRecorder) {
+	s.sharedSecretUseRecorder = recorder
+}
+
 type credentialChoiceViewer struct {
 	identity      authn.Identity
 	hasIdentity   bool
@@ -164,21 +183,24 @@ func (s *Service) projectSavedWorkspaceCredential(
 	if stale && row.State == CredentialChoiceGranted {
 		projection.State = CredentialChoiceStale
 	}
-	canGrant, secretName, _, bindingUpdatedAt, err := s.workspaceCredentialGrantProjection(
-		ctx, a, row.RepositoryID, row.Key, viewer.ownerID, viewer.canGrantWorkspace(),
+	binding, err := s.workspaceCredentialBindingProjection(
+		ctx, a, row.RepositoryID, row.Key, viewer,
 	)
 	if err != nil {
 		return err
 	}
-	projection.CanGrant = canGrant
-	projection.SecretName = secretName
-	projection.BindingUpdatedAt = bindingUpdatedAt
+	if binding.SharedAvailable {
+		projection.State = CredentialChoiceSharedAvailable
+	}
+	projection.CanGrant = binding.CanGrant
+	projection.SecretName = binding.SecretName
+	projection.BindingUpdatedAt = binding.BindingUpdatedAt
 	projection.WorkspaceOwnerRevision = viewer.ownerRevision
 	if viewer.authenticatedUserIs(viewer.ownerID) {
 		projection.Revision = row.Revision
 		projection.CanRevoke = row.Revision > 0 &&
 			(row.State == CredentialChoiceGranted || row.State == CredentialChoiceStale)
-		if canGrant && s.credentialCreatorNameLookup != nil {
+		if binding.CanGrant && s.credentialCreatorNameLookup != nil {
 			projection.CreatorName, err = s.credentialCreatorNameLookup(ctx, a.CreatedByUserID)
 		}
 	}
@@ -191,9 +213,6 @@ func (s *Service) projectCurrentWorkspaceCredentialChoices(
 	viewer credentialChoiceViewer,
 	seen map[string]struct{},
 ) error {
-	if viewer.ownerID != "" && a.CreatedByUserID == viewer.ownerID {
-		return nil
-	}
 	for _, selected := range a.Repositories {
 		if selected.RepositoryID == "" || s.credentialRepositoryReader == nil {
 			continue
@@ -224,27 +243,32 @@ func (s *Service) projectRepositoryWorkspaceChoices(
 		if _, exists := seen[key]; exists {
 			continue
 		}
-		canGrant, secretName, isWorkspaceSecret, bindingUpdatedAt, err := s.workspaceCredentialGrantProjection(
-			ctx, a, repositoryID, binding.Key, viewer.ownerID, viewer.canGrantWorkspace(),
+		projection, err := s.workspaceCredentialBindingProjection(
+			ctx, a, repositoryID, binding.Key, viewer,
 		)
 		if err != nil {
 			return err
 		}
-		if !isWorkspaceSecret {
+		if !projection.IsWorkspaceSecret {
 			continue
 		}
-		a.CredentialChoices = append(a.CredentialChoices, CredentialChoiceProjection{
+		state := CredentialChoiceApproval
+		if projection.SharedAvailable {
+			state = CredentialChoiceSharedAvailable
+		}
+		choice := CredentialChoiceProjection{
 			Kind: CredentialChoiceWorkspace, RepositoryID: repositoryID, Key: binding.Key,
-			State: CredentialChoiceApproval, SecretName: secretName, CanGrant: canGrant,
-			BindingUpdatedAt: bindingUpdatedAt, WorkspaceOwnerRevision: viewer.ownerRevision,
-		})
-		if canGrant && s.credentialCreatorNameLookup != nil {
+			State: state, SecretName: projection.SecretName, CanGrant: projection.CanGrant,
+			BindingUpdatedAt: projection.BindingUpdatedAt, WorkspaceOwnerRevision: viewer.ownerRevision,
+		}
+		if choice.CanGrant && s.credentialCreatorNameLookup != nil {
 			name, nameErr := s.credentialCreatorNameLookup(ctx, a.CreatedByUserID)
 			if nameErr != nil {
 				return nameErr
 			}
-			a.CredentialChoices[len(a.CredentialChoices)-1].CreatorName = name
+			choice.CreatorName = name
 		}
+		a.CredentialChoices = append(a.CredentialChoices, choice)
 		seen[key] = struct{}{}
 	}
 	return nil
@@ -257,14 +281,17 @@ func automationCanTriggerNow(ctx context.Context, a *Automation) bool {
 	if len(a.CredentialChoices) == 0 {
 		return true
 	}
-	if err := validateCredentialChoiceSettings(a, a.Triggers); err != nil {
-		return false
+	if hasNonSharedCredentialChoices(a.CredentialChoices) {
+		if err := validateCredentialChoiceSettings(a, a.Triggers); err != nil {
+			return false
+		}
 	}
 	for _, choice := range a.CredentialChoices {
 		if choice.Kind == CredentialChoiceWorkspace && !automationSelectsRepository(a, choice.RepositoryID) {
 			continue
 		}
-		if choice.State != CredentialChoiceSelected && choice.State != CredentialChoiceGranted {
+		if choice.State != CredentialChoiceSelected && choice.State != CredentialChoiceGranted &&
+			choice.State != CredentialChoiceSharedAvailable {
 			return false
 		}
 	}
@@ -272,36 +299,109 @@ func automationCanTriggerNow(ctx context.Context, a *Automation) bool {
 	return !ok || identity.Synthetic || identity.UserID == a.CreatedByUserID
 }
 
-func (s *Service) workspaceCredentialGrantProjection(
+// workspaceBindingProjection is the safe projection of one repository binding
+// for the automation editor.
+type workspaceBindingProjection struct {
+	CanGrant          bool
+	SecretName        string
+	IsWorkspaceSecret bool
+	SharedAvailable   bool
+	BindingUpdatedAt  time.Time
+}
+
+// workspaceCredentialBindingProjection resolves whether a repository binding
+// is a personal Workspace secret owned by the workspace owner, or a
+// workspace-owned Shared secret and whether the creator may already use it.
+func (s *Service) workspaceCredentialBindingProjection(
 	ctx context.Context,
 	a *Automation,
-	repositoryID, key, ownerID string,
-	viewerIsOwner bool,
-) (bool, string, bool, time.Time, error) {
-	if ownerID == "" || s.credentialOwnerContext == nil || s.credentialSecretStore == nil ||
-		s.credentialRepositoryReader == nil || !automationSelectsRepository(a, repositoryID) {
-		return false, "", false, time.Time{}, nil
+	repositoryID, key string,
+	viewer credentialChoiceViewer,
+) (workspaceBindingProjection, error) {
+	if s.credentialSecretStore == nil || s.credentialRepositoryReader == nil ||
+		!automationSelectsRepository(a, repositoryID) {
+		return workspaceBindingProjection{}, nil
 	}
 	repository, err := s.credentialRepositoryReader.GetRepository(ctx, repositoryID)
 	if err != nil {
-		return false, "", false, time.Time{}, err
+		return workspaceBindingProjection{}, err
 	}
 	binding, ok := findRepositorySecretBinding(repository, a.WorkspaceID, key)
 	if !ok {
-		return false, "", false, time.Time{}, nil
+		return workspaceBindingProjection{}, nil
 	}
-	ownerCtx, err := s.credentialOwnerContext(ctx, ownerID)
+	result := workspaceBindingProjection{BindingUpdatedAt: binding.UpdatedAt}
+	if s.projectSharedCredentialBinding(ctx, a, binding, viewer, &result) {
+		return result, nil
+	}
+	return s.projectPersonalCredentialBinding(ctx, a, binding, viewer, result), nil
+}
+
+// projectPersonalCredentialBinding fills result for a personal Workspace secret
+// owned by the workspace owner. The owner sees the approval only for someone
+// else's automation.
+func (s *Service) projectPersonalCredentialBinding(
+	ctx context.Context,
+	a *Automation,
+	binding taskmodels.RepositorySecretBinding,
+	viewer credentialChoiceViewer,
+	result workspaceBindingProjection,
+) workspaceBindingProjection {
+	if viewer.ownerID == "" || s.credentialOwnerContext == nil || a.CreatedByUserID == viewer.ownerID {
+		return result
+	}
+	ownerCtx, err := s.credentialOwnerContext(ctx, viewer.ownerID)
 	if err != nil {
-		return false, "", false, binding.UpdatedAt, nil
+		return result
 	}
 	secret, err := s.credentialSecretStore.GetForWorkspace(ownerCtx, binding.SecretID, a.WorkspaceID)
-	if err != nil || secret == nil || secret.Scope != secrets.ScopeWorkspace || secret.WorkspaceID != a.WorkspaceID || secret.OwnerUserID != ownerID {
-		return false, "", false, binding.UpdatedAt, nil
+	if err != nil || secret == nil || secret.Scope != secrets.ScopeWorkspace ||
+		secret.OwnerKind == secrets.OwnerKindWorkspace ||
+		secret.WorkspaceID != a.WorkspaceID || secret.OwnerUserID != viewer.ownerID {
+		return result
 	}
-	if viewerIsOwner {
-		return true, secret.Name, true, binding.UpdatedAt, nil
+	result.IsWorkspaceSecret = true
+	if viewer.canGrantWorkspace() {
+		result.CanGrant = true
+		result.SecretName = secret.Name
 	}
-	return false, "", true, binding.UpdatedAt, nil
+	return result
+}
+
+// projectSharedCredentialBinding fills result for a workspace-owned binding. It
+// reports whether the binding was shared, so callers can skip the personal path.
+func (s *Service) projectSharedCredentialBinding(
+	ctx context.Context,
+	a *Automation,
+	binding taskmodels.RepositorySecretBinding,
+	viewer credentialChoiceViewer,
+	result *workspaceBindingProjection,
+) bool {
+	reader, ok := s.credentialSecretStore.(interface {
+		GetShared(context.Context, string, string) (*secrets.Secret, error)
+	})
+	if !ok {
+		return false
+	}
+	secret, err := reader.GetShared(ctx, binding.SecretID, a.WorkspaceID)
+	if err != nil || secret == nil || secret.OwnerKind != secrets.OwnerKindWorkspace {
+		return false
+	}
+	result.IsWorkspaceSecret = true
+	result.SecretName = secret.Name
+	eligible := false
+	if s.sharedSecretEligibility != nil {
+		eligible, _ = s.sharedSecretEligibility(ctx, secret, a.CreatedByUserID)
+	}
+	if eligible {
+		result.SharedAvailable = true
+		result.CanGrant = false
+		return true
+	}
+	if secret.UsePolicy == secrets.UsePolicyOwner {
+		result.CanGrant = viewer.canGrantWorkspace()
+	}
+	return true
 }
 
 func credentialChoiceProjectionKey(repositoryID, key string) string {
@@ -343,6 +443,18 @@ func (s *Service) requireCreatorForCredentialMutation(ctx context.Context, a *Au
 		return hasChoices, err
 	}
 	return true, requireCredentialCreator(ctx, a)
+}
+
+// hasNonSharedCredentialChoices reports whether a credential choice needs the
+// automation-run settings contract. Policy-authorized Shared bindings work for
+// normal-task automations too.
+func hasNonSharedCredentialChoices(choices []CredentialChoiceProjection) bool {
+	for _, choice := range choices {
+		if choice.State != CredentialChoiceSharedAvailable {
+			return true
+		}
+	}
+	return false
 }
 
 func hasWorkspaceCredentialChoices(choices []CredentialChoiceProjection) bool {

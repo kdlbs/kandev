@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -255,4 +256,95 @@ func packageNames(packages []p.PackageID) []string {
 		names = append(names, string(pkg))
 	}
 	return names
+}
+
+// @covers AC-AGENTS-MISTRAL-VIBE-001.1, AC-AGENTS-BUILTIN-MCP-003.5, AC-AGENTS-BUILTIN-MCP-003.6
+func TestVibeACPHandshakeDeliversBuiltinMCP(t *testing.T) {
+	servers := []types.McpServer{
+		{Name: "kandev", Type: "http", URL: "http://127.0.0.1:10005/mcp", BuiltinPackage: p.PackageCore},
+		{Name: "kandev", Type: "sse", URL: "http://127.0.0.1:10005/sse", BuiltinPackage: p.PackageCore},
+		{Name: "kandev-rich-output", Type: "http", URL: "http://127.0.0.1:10005/mcp/packages/rich-output", BuiltinPackage: p.PackageRichOutput},
+		{Name: "kandev-rich-output", Type: "sse", URL: "http://127.0.0.1:10005/sse/packages/rich-output", BuiltinPackage: p.PackageRichOutput},
+	}
+	wantNames := []string{"kandev", "kandev-rich-output"}
+
+	t.Run("vibe without transport capabilities", func(t *testing.T) {
+		a, peer := newHandshakeAdapter(t, "@mistralai/mistral-vibe")
+		require.NoError(t, a.Initialize(t.Context()))
+		require.Equal(t, "@mistralai/mistral-vibe", a.agentInfo.Name)
+
+		sessionID, err := a.NewSession(t.Context(), servers)
+		require.NoError(t, err)
+		require.NotEmpty(t, sessionID)
+		require.Equal(t, 1, peer.sessionCounter)
+
+		wantURLs := []string{
+			"http://127.0.0.1:10005/mcp",
+			"http://127.0.0.1:10005/mcp/packages/rich-output",
+		}
+		require.Len(t, peer.newRequest.McpServers, len(wantNames))
+		for i, wire := range peer.newRequest.McpServers {
+			require.NotNil(t, wire.Http, "entry %d must use Streamable HTTP", i)
+			require.Nil(t, wire.Sse)
+			require.Equal(t, wantNames[i], wire.Http.Name)
+			require.Equal(t, wantURLs[i], wire.Http.Url)
+		}
+	})
+
+	t.Run("vibe with advertised SSE keeps its transport", func(t *testing.T) {
+		a, peer := newHandshakeAdapter(t, "@mistralai/mistral-vibe")
+		peer.caps = acpsdk.AgentCapabilities{McpCapabilities: acpsdk.McpCapabilities{Sse: true}}
+		require.NoError(t, a.Initialize(t.Context()))
+
+		_, err := a.NewSession(t.Context(), servers)
+		require.NoError(t, err)
+		require.Len(t, peer.newRequest.McpServers, len(wantNames))
+		for i, wire := range peer.newRequest.McpServers {
+			require.Nil(t, wire.Http)
+			require.NotNil(t, wire.Sse)
+			require.Equal(t, wantNames[i], wire.Sse.Name)
+		}
+	})
+
+	t.Run("other peer without transport capabilities", func(t *testing.T) {
+		a, peer := newHandshakeAdapter(t, "some-other-agent")
+		require.NoError(t, a.Initialize(t.Context()))
+
+		_, err := a.NewSession(t.Context(), servers)
+		require.ErrorContains(t, err, "built-in MCP")
+		require.Zero(t, peer.sessionCounter)
+		require.Empty(t, peer.newRequest.McpServers)
+	})
+}
+
+// handshakeAgent reports a fixed implementation identity and capabilities, then
+// captures the session request like the resume peer.
+type handshakeAgent struct {
+	sessionResumeAgent
+	name string
+	caps acpsdk.AgentCapabilities
+}
+
+func (a *handshakeAgent) Initialize(context.Context, acpsdk.InitializeRequest) (acpsdk.InitializeResponse, error) {
+	return acpsdk.InitializeResponse{
+		ProtocolVersion:   acpsdk.ProtocolVersionNumber,
+		AgentInfo:         &acpsdk.Implementation{Name: a.name, Version: "3.1.5"},
+		AgentCapabilities: a.caps,
+	}, nil
+}
+
+func newHandshakeAdapter(t *testing.T, name string) (*Adapter, *handshakeAgent) {
+	t.Helper()
+	toAgent, fromClient := io.Pipe()
+	t.Cleanup(func() { _ = toAgent.Close(); _ = fromClient.Close() })
+	toClient, fromAgent := io.Pipe()
+	t.Cleanup(func() { _ = toClient.Close(); _ = fromAgent.Close() })
+	peer := &handshakeAgent{name: name}
+	_ = acpsdk.NewAgentSideConnection(peer, fromAgent, toAgent)
+	a := newTestAdapter()
+	t.Cleanup(func() { _ = a.Close() })
+	if err := a.Connect(fromClient, toClient); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	return a, peer
 }

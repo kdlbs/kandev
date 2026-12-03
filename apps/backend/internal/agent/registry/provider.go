@@ -210,6 +210,7 @@ func (r *Registry) resolveProviderCommand(
 			}
 			opts.PreferNativeBinary = true
 			opts.NativeRuntimeVersion = native.Version
+			opts.NativeRuntimeVersionEvidence = native.Version
 		}
 	}
 	cmd := ag.BuildCommand(opts)

@@ -63,7 +63,7 @@ The compact template retains these behavior-critical sections:
 | Completion | Preserve the step gate, discovery hint, and final-action semantics. |
 | Autopilot | Preserve parent-question selection and root behavior. |
 | Plans | One short line for create/get/update and preserving user edits. |
-| Rich output | One short routing rule; obtain schemas and examples from tool discovery. |
+| Rich output | One short routing rule. Tool discovery provides the schema and the authoring guide provides examples. |
 | Coordinator controls | Preserve the gated interrupt/stop/restart rules. |
 | Canvas | One gated create/read/write/publish workflow, owned by Canvases. |
 

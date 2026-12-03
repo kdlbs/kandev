@@ -68,6 +68,11 @@ func (v lifecycleAutomationCredentialValidator) ValidateAutomationCredentials(
 			SourceUpdatedAt: choice.SourceUpdatedAt, State: string(choice.State),
 		}
 		if choice.Kind == automation.CredentialChoiceWorkspace {
+			// A Shared secret available through the current use policy has no
+			// grant row; the lifecycle resolver checks the creator instead.
+			if choice.State == automation.CredentialChoiceSharedAvailable {
+				continue
+			}
 			if v.service == nil {
 				return automation.ErrCredentialStorageUnavailable
 			}

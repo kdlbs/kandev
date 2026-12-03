@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-15
-updated: 2026-11-26
+updated: 2026-12-01
 owners:
   - kandev
 ---
@@ -118,6 +118,15 @@ bounded instance capacity, so that one installation does not overload its host.
   incomplete, an unrouted entry whose step now routes sessions, and a task with
   no durable entry identity. A failed step, transition, or task read during that
   check shall preserve the record for a later pass.
+- **AC-AGENTS-SESSION-CEILING-001.13:** When `create_task_kandev` directly starts
+  a task because `start_agent` is true, the ceiling shall admit the start and
+  its session-capacity replay as automatic. Replay shall preserve the explicit
+  agent request and apply `OnEnterAutoStartAgent` eligibility only to
+  workflow-triggered starts. It shall retain task, workflow-entry, route,
+  ownership, and terminal-PR checks. Dependency-delayed starts,
+  `spawn_session`, and follow-up resumes keep their existing admission policy.
+  A user's own start keeps the manual override. Delivery is recorded in the
+  [agent origin package](../../../plans/agent-origin-ceiling-admission/plan.md).
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity
 
@@ -156,6 +165,15 @@ bounded instance capacity, so that one installation does not overload its host.
   It shall name the explicit execution controls that can exceed the limit and
   distinguish workflow WIP. The default maximum offered after enabling shall not activate
   the ceiling before the user saves.
+- **AC-AGENTS-SESSION-CEILING-002.8:** `GET` settings with `?observation=true`
+  shall also return a read-only `observation` of the live admission controller
+  (`policy`, `enabled`, `known`, `limit`, `grade_limits`, and `observed_at`). The
+  observation shall include `needs_configuration` when true and `in_use` only
+  when the total population is known. Under the `all` policy, it shall include
+  `grade_in_use` only when grade population data is known. It shall return
+  `grade_limits` as an object, including `{}` when none are configured. Without
+  the query, the response shall be unchanged. The observation shall not reserve
+  capacity or change admission, release, or dispatch behavior.
 
 ### REQ-AGENTS-SESSION-CEILING-003: Bound message turns
 

@@ -1859,7 +1859,7 @@ func (s *Service) resolveRepoInputRemote(
 func (s *Service) resolveTrustedRemoteRepository(
 	ctx context.Context, workspaceID string, input TaskRepositoryInput, baseBranch string,
 ) (string, string, bool, error) {
-	if err := validateTrustedRemoteRepository(input); err != nil {
+	if err := validateTrustedRemoteRepository(input, s.allowsInsecureHTTPForProvider(input.Provider)); err != nil {
 		return "", "", false, err
 	}
 	repo, created, err := s.FindOrCreateRepository(ctx, &FindOrCreateRepositoryRequest{
@@ -1882,10 +1882,8 @@ func (s *Service) resolveTrustedRemoteRepository(
 	return repo.ID, baseBranch, created, nil
 }
 
-func validateTrustedRemoteRepository(input TaskRepositoryInput) error {
-	if strings.TrimSpace(input.Provider) == "" || strings.TrimSpace(input.ProviderHost) == "" ||
-		strings.TrimSpace(input.ProviderRepoID) == "" || strings.TrimSpace(input.ProviderOwner) == "" ||
-		strings.TrimSpace(input.ProviderName) == "" || strings.TrimSpace(input.RemoteURL) == "" {
+func validateTrustedRemoteRepository(input TaskRepositoryInput, allowInsecureHTTP bool) error {
+	if !completeTrustedRemoteDescriptor(input) {
 		return errors.New("complete trusted remote repository descriptor is required")
 	}
 	if normalizeProviderHost(input.Provider, input.ProviderHost) == "" {
@@ -1894,10 +1892,36 @@ func validateTrustedRemoteRepository(input TaskRepositoryInput) error {
 	if _, err := validateProviderScope(input.ProviderScope); err != nil {
 		return errors.New("trusted remote repository provider_scope is invalid")
 	}
-	if err := repoclone.ValidateHTTPSCloneOrigin(input.RemoteURL, input.ProviderHost); err != nil {
+	if err := validateTrustedRemoteOrigin(input, allowInsecureHTTP); err != nil {
+		return err
+	}
+	return validateCredentialFreeTrustedRemoteURL(input.RemoteURL)
+}
+
+func completeTrustedRemoteDescriptor(input TaskRepositoryInput) bool {
+	for _, value := range []string{
+		input.Provider, input.ProviderHost, input.ProviderRepoID,
+		input.ProviderOwner, input.ProviderName, input.RemoteURL,
+	} {
+		if strings.TrimSpace(value) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func validateTrustedRemoteOrigin(input TaskRepositoryInput, allowInsecureHTTP bool) error {
+	if err := repoclone.ValidateCloneOrigin(input.RemoteURL, input.ProviderHost, allowInsecureHTTP); err != nil {
+		if errors.Is(err, repoclone.ErrInsecureHTTPDisallowed) {
+			return NewRepositorySelectionError(RepositorySelectionErrorInsecureHTTP, err)
+		}
 		return fmt.Errorf("trusted remote repository clone origin: %w", err)
 	}
-	parsed, _, err := normalizeRemoteRepositoryURL(input.RemoteURL)
+	return nil
+}
+
+func validateCredentialFreeTrustedRemoteURL(remoteURL string) error {
+	parsed, _, err := normalizeRemoteRepositoryURL(remoteURL)
 	if err != nil {
 		return err
 	}

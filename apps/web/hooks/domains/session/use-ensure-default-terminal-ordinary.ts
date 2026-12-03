@@ -143,7 +143,12 @@ function reconcileDefaultPanel(
     store,
     { environmentId: scope.environmentId, taskId: scope.taskId },
     async () =>
-      shellFromCreateResult(await createUserShell(scope.environmentId, { taskId: scope.taskId })),
+      shellFromCreateResult(
+        await createUserShell(scope.environmentId, {
+          taskId: scope.taskId,
+          activateWorkspace: false,
+        }),
+      ),
   )
     .then((shell) => {
       // Recheck after the asynchronous create: the user may have navigated

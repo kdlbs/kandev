@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev: mensagem publicada",
   "workspaceSourcePlacementUnchanged": "O diretório de trabalho, a sessão do agente e os processos em execução mantêm-se.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} linha adicional não é incluída. Só é guardada a primeira linha de cada repositório, incluindo a escolha da base.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} linhas adicionais não são incluídas. Só é guardada a primeira linha de cada repositório, incluindo a escolha da base.",
@@ -3238,6 +3239,7 @@
   "copilotInterruptionClarification": "A pergunta pendente foi interrompida. Pode continuar a conversa.",
   "copilotInterruptionTool": "Uma chamada de ferramenta foi interrompida. Verifique os seus efeitos antes de tentar novamente.",
   "copilotInterruptionDetails": "Detalhes",
+  "copilotManagedPluginsWarning": "O Copilot não conseguiu atualizar os plugins da sua organização. Vai continuar com a configuração atual.",
   "copilotInterruptionHideDetails": "Ocultar detalhes",
   "contextCompactionActive": "A compactar o contexto",
   "contextCompactionUnconfirmed": "Estado da compactação não confirmado",
@@ -3466,5 +3468,6 @@
   "workspaceMoveErrorUnavailable": "A tarefa ou o destino não está disponível.",
   "workspaceMoveErrorInvalid": "O pedido de movimentação não foi aceite.",
   "workspaceMoveRestoreUnverifiable": "Não é possível verificar neste browser uma movimentação feita antes de recarregar a página. Isto não significa que tenha falhado; verifique a posição atual da tarefa.",
-  "workspaceMoveStorageUnavailable": "Este separador não consegue guardar um registo de movimentação, por isso as movimentações estão desativadas aqui. Permita os dados do site ou liberte armazenamento para este site e, em seguida, recarregue a página."
+  "workspaceMoveStorageUnavailable": "Este separador não consegue guardar um registo de movimentação, por isso as movimentações estão desativadas aqui. Permita os dados do site ou liberte armazenamento para este site e, em seguida, recarregue a página.",
+  "repositorySelectionInsecureHTTP": "Este repositório de plugin exige HTTPS. Ative o HTTP inseguro para o plugin em Definições > Plugins para o permitir."
 }

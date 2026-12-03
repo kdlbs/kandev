@@ -320,6 +320,11 @@ const (
 
 	RecoveryBlockOpen     = "open"
 	RecoveryBlockResolved = "resolved"
+
+	// RecoveryBlockActionTaskArchived marks a bookkeeping closure of an
+	// archived task's recovery fence. It is not a delivery outcome or a
+	// recovery authorization.
+	RecoveryBlockActionTaskArchived = "task_archived"
 )
 
 // InterruptedContinuationCommit binds a verified native restore to its admitted instruction.
@@ -330,4 +335,31 @@ type InterruptedContinuationCommit struct {
 	BlockID              string
 	SnapshotID           string
 	ContentHash          string
+}
+
+// WorkspaceRecoveryBlockSummary is one open session recovery block that is
+// waiting on an operator decision, as listed read-only across a workspace.
+// Only blocks of the session's current incarnation and generation are
+// listed, matching what the task chat card projects.
+type WorkspaceRecoveryBlockSummary struct {
+	BlockID           string
+	SessionID         string
+	SessionState      string
+	TaskID            string
+	TaskTitle         string
+	Reason            string
+	ConsumerReference string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// ListWorkspaceRecoveryBlocksOptions bounds and paginates one workspace read.
+type ListWorkspaceRecoveryBlocksOptions struct {
+	WorkspaceID string
+	// CursorCreatedAt and CursorBlockID identify the last row from the prior
+	// page. An empty CursorBlockID means the first page.
+	CursorCreatedAt time.Time
+	CursorBlockID   string
+	// Limit is the page size resolved by the caller. It must be at least one.
+	Limit int
 }

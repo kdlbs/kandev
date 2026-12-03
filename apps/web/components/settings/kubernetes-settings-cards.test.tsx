@@ -98,16 +98,25 @@ describe("Kubernetes settings cards", () => {
     expect(screen.getByText("template.spec")).toBeTruthy();
     expect(screen.getByText("Privileged container")).toBeTruthy();
   });
+});
 
-  it("shows complete task and session identities on mobile session cards", () => {
+describe("Mobile Kubernetes session cards", () => {
+  it.each([
+    ["Review the Kubernetes Sandbox", "Review the Kubernetes Sandbox"],
+    [undefined, "task-123456789"],
+  ] as const)("labels the mobile session link when its task title is %s", (title, label) => {
     responsive.isMobile = true;
-    render(<KubernetesSessionsCard state={sessionsState()} />);
+    const state = sessionsState();
+    state.sessions[0].task_title = title;
+    render(<KubernetesSessionsCard state={state} />);
 
     const card = screen.getByTestId("kubernetes-mobile-session-list");
-    expect(within(card).getByText("task-123456789")).toBeTruthy();
-    expect(within(card).getByText("session-987654321")).toBeTruthy();
-    expect(within(card).getByText(/^Task:/)).toBeTruthy();
-    expect(within(card).getByText(/^Session:/)).toBeTruthy();
+    const link = within(card).getByRole("link", {
+      name: `Open task ${label}, session session-987654321`,
+    });
+    expect(link.getAttribute("href")).toBe("/t/task-123456789");
+    expect(within(link).getByText(label)).toBeTruthy();
+    expect(within(link).getByText("session-987654321")).toBeTruthy();
   });
 
   it("shows retained requests, guidance, and task navigation on mobile", () => {

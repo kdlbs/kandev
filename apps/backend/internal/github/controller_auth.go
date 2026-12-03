@@ -257,7 +257,8 @@ func (c *Controller) httpResolveCredentialLease(ctx *gin.Context) {
 	}
 	credential, err := c.service.ResolveGitHubCredential(ctx.Request.Context(), BrokerCredentialRequest{
 		Lease: request.Lease, TaskID: request.TaskID, SessionID: request.SessionID,
-		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo, Host: request.Host, Path: request.Path,
+		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo, Host: request.Host,
+		Protocol: request.Protocol, Path: request.Path,
 		ProviderID: request.ProviderID, ParentProviderID: request.ParentProviderID,
 	})
 	if err != nil {
@@ -276,7 +277,7 @@ func (c *Controller) httpReissueCredentialLease(ctx *gin.Context) {
 	lease, err := c.service.ReissueGitHubCredentialLease(ctx.Request.Context(), CredentialLeaseReissueRequest{
 		Capability: request.ReissueCapability, TaskID: request.TaskID, SessionID: request.SessionID,
 		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo,
-		Host: request.Host, Path: request.Path, ProviderID: request.ProviderID,
+		Host: request.Host, Protocol: request.Protocol, Path: request.Path, ProviderID: request.ProviderID,
 		ParentProviderID: request.ParentProviderID,
 	})
 	if err != nil {
