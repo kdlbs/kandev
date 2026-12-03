@@ -52,6 +52,15 @@ func (s *Service) PublishTaskUpdated(ctx context.Context, task *models.Task, old
 	s.publishTaskEvent(ctx, events.TaskUpdated, task, nil, oldWorkflowIDs...)
 }
 
+// PublishTaskUpdatedWithExtra publishes task.updated with explicit lifecycle fields.
+func (s *Service) PublishTaskUpdatedWithExtra(
+	ctx context.Context,
+	task *models.Task,
+	extra map[string]interface{},
+) {
+	s.publishTaskEventWithExtra(ctx, events.TaskUpdated, task, nil, extra)
+}
+
 // PublishTaskUpdatedByID reloads and publishes the canonical task.updated
 // event inside the task's FIFO publication queue. Callers use this after a
 // direct task-row mutation when the database row is the source of truth.
@@ -103,6 +112,21 @@ func (s *Service) PublishWorkspaceSourcesAdopted(ctx context.Context, taskID, wo
 // that mutate task state outside the normal task service update path.
 func (s *Service) PublishTaskStateChanged(ctx context.Context, task *models.Task, oldState v1.TaskState) {
 	s.publishTaskEvent(ctx, events.TaskStateChanged, task, &oldState)
+}
+
+// PublishCommittedTaskStateChange publishes one receipt returned by the task
+// repository's state writer. activityHandled is true when the caller already
+// wrote the Office activity row before entering this publisher.
+func (s *Service) PublishCommittedTaskStateChange(
+	ctx context.Context, change models.TaskStateChange, activityHandled bool,
+) {
+	if !change.Matched || !change.Changed || change.Task == nil {
+		return
+	}
+	oldState := change.OldState
+	s.publishTaskEventWithExtraOptions(
+		ctx, events.TaskStateChanged, change.Task, &oldState, nil, activityHandled,
+	)
 }
 
 // PublishAfterTaskEvents appends a task-scoped publication behind any task
@@ -302,6 +326,13 @@ func (s *Service) publishTaskEvent(ctx context.Context, eventType string, task *
 // Caller-supplied keys must not shadow the standard task fields written below
 // (task_id, title, workflow_id, etc.); colliding keys silently overwrite them.
 func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, extra map[string]interface{}, oldWorkflowIDs ...string) {
+	s.publishTaskEventWithExtraOptions(ctx, eventType, task, oldState, extra, false, oldWorkflowIDs...)
+}
+
+func (s *Service) publishTaskEventWithExtraOptions(
+	ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState,
+	extra map[string]interface{}, activityHandled bool, oldWorkflowIDs ...string,
+) {
 	if s.eventBus == nil {
 		return
 	}
@@ -320,7 +351,10 @@ func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType strin
 		oldStateSnapshot = &value
 	}
 	s.enqueueTaskPublication(ctx, taskSnapshot.ID, eventType, func(publicationCtx context.Context) {
-		s.publishTaskEventNow(publicationCtx, eventType, taskSnapshot, oldStateSnapshot, extraSnapshot, oldWorkflowSnapshot, nil)
+		s.publishTaskEventNowWithOptions(
+			publicationCtx, eventType, taskSnapshot, oldStateSnapshot, extraSnapshot,
+			oldWorkflowSnapshot, nil, activityHandled,
+		)
 	})
 }
 
@@ -339,7 +373,6 @@ func (s *Service) publishTaskEventWithExtra(ctx context.Context, eventType strin
 // dropped; a task.created enqueue clears the tombstone (theoretical ID
 // reuse).
 func (s *Service) enqueueTaskPublication(ctx context.Context, taskID, eventType string, publish func(context.Context)) {
-	ctx = models.WithOfficeHumanCompletionIntent(ctx, models.OfficeHumanCompletionIntent{})
 	s.taskPublicationMu.Lock()
 	if s.taskPublications == nil {
 		s.taskPublications = make(map[string]*taskPublicationQueue)
@@ -458,6 +491,14 @@ func snapshotTaskForPublication(task *models.Task) *models.Task {
 }
 
 func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState, extra map[string]interface{}, oldWorkflowIDs []string, activity *taskActivitySnapshot) {
+	s.publishTaskEventNowWithOptions(ctx, eventType, task, oldState, extra, oldWorkflowIDs, activity, false)
+}
+
+func (s *Service) publishTaskEventNowWithOptions(
+	ctx context.Context, eventType string, task *models.Task, oldState *v1.TaskState,
+	extra map[string]interface{}, oldWorkflowIDs []string, activity *taskActivitySnapshot,
+	activityHandled bool,
+) {
 
 	data := map[string]interface{}{
 		"task_id":            task.ID,
@@ -467,8 +508,10 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 		"workflow_step_id":   task.WorkflowStepID,
 		"title":              task.Title,
 		"description":        task.Description,
+		"flag_note":          task.FlagNote,
 		"state":              string(task.State),
 		"priority":           task.Priority,
+		"execution_grade":    task.ExecutionGrade,
 		"position":           task.Position,
 		"wip_admitted":       task.WIPAdmitted,
 		"created_at":         task.CreatedAt.Format(time.RFC3339Nano),
@@ -518,7 +561,19 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 
 	activity = s.addTaskSessionEventFieldsWithActivity(ctx, task.ID, data, activity)
 	s.addTaskParkedEventField(data, task.ID)
+	s.addTaskEventOptionalFields(ctx, eventType, task, oldState, extra, oldWorkflowIDs, data)
+	s.publishTaskEventPayload(ctx, eventType, task, oldState, activity, activityHandled, data)
+}
 
+func (s *Service) addTaskEventOptionalFields(
+	ctx context.Context,
+	eventType string,
+	task *models.Task,
+	oldState *v1.TaskState,
+	extra map[string]interface{},
+	oldWorkflowIDs []string,
+	data map[string]interface{},
+) {
 	if task.ParentID != "" {
 		data["parent_id"] = task.ParentID
 	}
@@ -558,7 +613,18 @@ func (s *Service) publishTaskEventNow(ctx context.Context, eventType string, tas
 	for k, v := range extra {
 		data[k] = v
 	}
-	if eventType == events.TaskStateChanged && oldState != nil && s.taskStateActivity != nil {
+}
+
+func (s *Service) publishTaskEventPayload(
+	ctx context.Context,
+	eventType string,
+	task *models.Task,
+	oldState *v1.TaskState,
+	activity *taskActivitySnapshot,
+	activityHandled bool,
+	data map[string]interface{},
+) {
+	if !activityHandled && eventType == events.TaskStateChanged && oldState != nil && s.taskStateActivity != nil {
 		// Write the Office read-model row before publishing the event. The
 		// WebSocket broadcaster can then trigger a detail GET without racing
 		// the activity projection that supplies Started and Completed.
@@ -1151,6 +1217,10 @@ func projectConversationReceipt(receipt *models.ConversationMutationReceipt) *mo
 		if operation.HadOutput != nil {
 			hadOutput := *operation.HadOutput
 			copyOperation.HadOutput = &hadOutput
+		}
+		if operation.ConfigurationCommandResult != nil {
+			result := *operation.ConfigurationCommandResult
+			copyOperation.ConfigurationCommandResult = &result
 		}
 		projected.Operations = append(projected.Operations, copyOperation)
 	}

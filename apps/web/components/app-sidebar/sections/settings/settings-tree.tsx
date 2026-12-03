@@ -1,5 +1,6 @@
 "use client";
 
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
@@ -10,6 +11,8 @@ import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { useSettingsDiscovery } from "@/hooks/domains/settings/use-settings-discovery";
 import { BUILT_IN_LAYOUT_PROFILES, isBuiltInLayoutOverride } from "@/lib/layout/layout-profiles";
+import { PROMPTS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog";
+import { PromptConflictIndicator } from "@/components/settings/prompt-conflict-indicator";
 import { SettingsBranch, SettingsLeaf, SettingsSectionHeader } from "./settings-nav-primitives";
 import { SettingsSearch } from "./settings-search";
 import { SettingsMenuNodeRow } from "./settings-menu-node";
@@ -109,7 +112,14 @@ function SettingsMenuRow({
 }) {
   const { t } = useTranslation();
   const label = t(item.labelKey);
-  const labelSuffix = count !== undefined ? <MenuCountBadge count={count} /> : undefined;
+  const attention = item.href === PROMPTS_SETTINGS_HREF ? <PromptConflictIndicator /> : null;
+  const labelSuffix =
+    count !== undefined || attention ? (
+      <>
+        {count !== undefined && <MenuCountBadge count={count} />}
+        {attention}
+      </>
+    ) : undefined;
 
   if (!branch) {
     return (
@@ -173,6 +183,7 @@ export function SettingsTree({
   const multiTenancyEnabled = useFeature("multiTenancy");
   const authMode = useAppStore((s) => s.auth.mode);
   const isAdmin = useIsAdmin();
+  const canManageExecutorPolicy = useExecutorAvailability()?.can_manage;
   const showAccountItems = authEnabled && authMode === "enabled";
   const showUsersItem = authEnabled && isAdmin;
   // Only the instance operator can use this page, but that answer costs a
@@ -184,7 +195,7 @@ export function SettingsTree({
   const counts = useSettingsMenuCounts();
   const [query, setQuery] = useState("");
   const mode = useAppStore((s) => s.settingsMenu.mode);
-  const branches = useSettingsMenuBranches(mode);
+  const branches = useSettingsMenuBranches(mode, canManageExecutorPolicy);
   const forest = useSettingsMenuForest(branches);
   const expansion = useSettingsMenuExpansion(mode, forest, pathname);
 

@@ -134,6 +134,9 @@ func runtimeSatisfiesSelection(selected, observed executor.Name) bool {
 // backend is registered. It performs no provisioning, credential resolution,
 // or workspace work. An empty selection is valid.
 func (m *Manager) ValidateExecutorRuntime(executorType string) error {
+	if err := m.CheckExecutionPolicy(executorType); err != nil {
+		return err
+	}
 	selected, required := normalizeExecutorSelection(executorType)
 	if !required {
 		return nil
@@ -170,6 +173,16 @@ func (m *Manager) ValidateExecutionRuntime(
 	var execution *AgentExecution
 	if sessionID != "" && m.executionStore != nil {
 		execution, _ = m.executionStore.GetBySessionID(sessionID)
+		for execution != nil {
+			if err := execution.waitRegistrationSettled(ctx); err != nil {
+				return err
+			}
+			current, _ := m.executionStore.GetBySessionID(sessionID)
+			if current == execution {
+				break
+			}
+			execution = current
+		}
 	}
 	selected, required := normalizeExecutorSelection(executorType)
 	if !required && execution != nil && strings.TrimSpace(execution.ExecutorType) != "" {
@@ -207,6 +220,11 @@ func (m *Manager) validateRetainedExecutionRuntime(
 				execution.TaskEnvironmentID, taskEnvironmentID,
 			),
 			EnvironmentMismatch: true,
+		}
+	}
+	if selected == executor.NamePluginRemote {
+		if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+			return err
 		}
 	}
 	if err := validateObservedRuntime(execution.ExecutorType, selected, execution.RuntimeName); err != nil {
@@ -340,15 +358,20 @@ func (m *Manager) validateDurableExecutionRuntime(
 	if row == nil || executorRunningRowIsHistorical(row.Status) {
 		return nil
 	}
-	return validateDurableRow(selected, row, taskEnvironmentID)
+	return m.validateDurableRow(selected, row, taskEnvironmentID)
 }
 
-func validateDurableRow(selected executor.Name, row *models.ExecutorRunning, taskEnvironmentID string) error {
+func (m *Manager) validateDurableRow(selected executor.Name, row *models.ExecutorRunning, taskEnvironmentID string) error {
 	if retainedRowBelongsToOtherEnvironment(row, taskEnvironmentID) {
 		// The row describes the predecessor for an authorized environment
 		// transition. It is not a reuse candidate for the selected environment;
 		// the transition retires that exact execution through its own cleanup.
 		return nil
+	}
+	if row != nil && selected == executor.NamePluginRemote {
+		if err := m.CheckExecutionPolicy(recordedExecutorType(row)); err != nil {
+			return err
+		}
 	}
 	if row == nil || row.Runtime == "" {
 		if selected == executor.NameStandalone && row != nil && strings.TrimSpace(row.ContainerID) == "" {
@@ -447,7 +470,7 @@ func (m *Manager) ensureDurableExecutionSelectionCompatible(
 	if !required {
 		return nil
 	}
-	return validateDurableRow(selected, row, taskEnvironmentID)
+	return m.validateDurableRow(selected, row, taskEnvironmentID)
 }
 
 func validateObservedRuntime(executorType string, selected, observed executor.Name) error {
@@ -626,4 +649,8 @@ func waitForRetainedInventoryRetry(ctx context.Context, delay time.Duration) boo
 	case <-timer.C:
 		return true
 	}
+}
+
+func (m *Manager) CheckExecutionPolicy(executorType string) error {
+	return m.executionPolicy.Check(executorType)
 }

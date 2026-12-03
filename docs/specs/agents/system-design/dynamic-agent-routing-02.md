@@ -18,10 +18,42 @@ This design preserves the technical source detail for `REQ-AGENTS-DYNAMIC-AGENT-
 
 ## Requirement mapping
 
-| Requirement                                             | Design section                                    |
-| ------------------------------------------------------- | ------------------------------------------------- |
-| `REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001`                  | [Migrated source detail](#migrated-source-detail) |
-| `REQ-AGENTS-DYNAMIC-AGENT-ROUTING-ROLLOUT-BLOCKERS-001` | [Failure modes](#failure-modes)                   |
+| Requirement                                                                       | Design section                                                                            |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001`                                            | [Migrated source detail](#migrated-source-detail)                                         |
+| `REQ-AGENTS-DYNAMIC-AGENT-ROUTING-ROLLOUT-BLOCKERS-001`                           | [Failure modes](#failure-modes)                                                           |
+| `REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001` (`AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.32`) | [Candidate references from dynamic profiles](#candidate-references-from-dynamic-profiles) |
+
+## Candidate references from dynamic profiles
+
+`ListDynamicProfileReferencesByExecutionProfile` (`internal/agent/settings/store`)
+joins `dynamic_agent_routes` to `agent_profiles` and returns only parents with
+`deleted_at IS NULL`. A soft-deleted dynamic profile keeps its route rows, but
+the router never selects a deleted profile, so those rows are not a dependency
+of the candidate. Before this rule, a candidate referenced only by a deleted
+dynamic profile could not be deleted or disabled without force, and the web
+dialog did not render the `dynamic_profiles` list, so the user saw a conflict
+with nothing to resolve.
+
+`Controller.prepareProfileDeletion` collects live dynamic profiles, routing
+tiers, utility agents, active sessions, watchers, and enabled automations
+before deciding, and returns one `ErrProfileInUseDetail`. Routing tiers block
+even with `force`; every other reference is a soft blocker that `force`
+skips. After the profile row is deleted, `removeStaleDynamicRoutes` calls
+`DeleteDynamicAgentRoutesForDeletedProfiles`, which attempts to remove only the
+routes that point at the deleted candidate from soft-deleted parents. Cleanup
+is best-effort and logged, because the row is already gone. A failure may leave
+inert route rows in a soft-deleted parent. Routes of live dynamic profiles stay,
+so the user can repair them.
+
+The disable path reads live dynamic profiles and utility agents before returning
+one unforced 409. The web reads both `dynamic_profiles` and `utility_agents` from
+the response before it offers the force action.
+`AgentProfileDeleteConflictDialog` adds a dynamic profile section next to the
+existing ones, and `AgentProfileDisableConflictDialog` lists dynamic profiles
+with their own warning. The disable warning says that routing stops when a
+disabled profile is the dynamic profile's only candidate. Both dialogs use one
+scrollable phone body and keep the footer actions visible.
 
 ## Migrated source detail
 
@@ -195,6 +227,20 @@ require the current exclusive probe lease.
   cannot release the route while no runtime backs it, and no other pass
   recovers it. A live executor row, an unreadable row, a stale generation, and
   any other parked state keep the existing exclusion.
+- A launch that fails before `MarkActive` can leave a FAILED session whose
+  route is still `starting` with no owner, so a Retry would otherwise report
+  `dynamic_route_pending` indefinitely. An explicit Retry for the current
+  generation reconciles it under the session lifecycle lock: when no runtime is
+  live and the session's executor record is the stopped standalone local or
+  worktree history row of its own execution, it marks the generation
+  `action_required` and the ordinary retry proceeds. Normal cleanup keeps that
+  stopped row for conversation and workspace resume, so the check only observes
+  it and never deletes it. A live or unprobeable runtime, an absent row (the
+  manual relaunch cold-resumes from it and cannot start without it), and any
+  other executor row keep the guard. The manual relaunch may reopen the FAILED session to
+  WAITING_FOR_INPUT for the retried prompt, re-checking the generation first,
+  and the task scheduler admits a FAILED task for that new attempt; automatic
+  relaunches keep refusing terminal sessions.
 - Queue delivery treats a route that awaits a user action as a delivery
   block, not a launch in progress (`REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001`,
   AC 001.15 and 001.16). The automatic drain cores skip a session whose route

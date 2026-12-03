@@ -187,12 +187,6 @@ const (
 	RepositoryDeleted = "repository.deleted"
 )
 
-// Event types emitted by Azure DevOps watcher polling.
-const (
-	AzureDevOpsWorkItemWatchMatch    = "azure_devops.work_item_watch.match"
-	AzureDevOpsPullRequestWatchMatch = "azure_devops.pull_request_watch.match"
-)
-
 // Event types for repository sets
 const (
 	RepositorySetCreated = "repository_set.created"
@@ -252,6 +246,10 @@ const (
 // docs/decisions/2026-08-01-per-user-plugin-storage.md. Routed to the
 // writing user's own WS connections only, via UserEventBroadcaster.
 const PluginUserStateUpdated = "plugin.user-state.updated"
+
+// PluginSidebarGroupingUpdated carries only provider identity and an optional
+// workspace. Catalog changes carry catalog=true without any workspace data.
+const PluginSidebarGroupingUpdated = "plugins.sidebar-grouping.updated"
 
 // Event types for system maintenance jobs (VACUUM, factory reset, snapshot
 // create/restore, disk walk). Published by internal/system/jobs.Tracker on
@@ -368,8 +366,11 @@ const (
 	SessionInfoUpdated                  = "session_info.updated"                    // ACP session info received
 	SessionPromptSuggestionUpdated      = "session_prompt_suggestion.updated"       // Native next-prompt suggestion received
 	SessionMCPStatusUpdated             = "session_mcp_status.updated"              // MCP attachment evidence changed
-	BackgroundWorkUpdated               = "background_work.updated"                 // Background workload updated
-	BackgroundWorkOutput                = "background_work.output"                  // Background workload output streamed
+	// SessionCopilotManagedPluginsWarning announces the first committed Copilot
+	// managed-plugin refresh warning. It never creates a turn or unread activity.
+	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
+	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
+	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
 )
 
 // Event types for session todos (ACP plan entries)
@@ -580,6 +581,18 @@ func BuildSessionLaunchWarningWildcardSubject() string {
 	return SessionLaunchWarning + ".*"
 }
 
+// BuildSessionCopilotManagedPluginsWarningSubject creates a session-scoped
+// subject for the first committed Copilot managed-plugin refresh warning.
+func BuildSessionCopilotManagedPluginsWarningSubject(sessionID string) string {
+	return SessionCopilotManagedPluginsWarning + "." + sessionID
+}
+
+// BuildSessionCopilotManagedPluginsWarningWildcardSubject subscribes to all
+// Copilot managed-plugin refresh warning publications.
+func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
+	return SessionCopilotManagedPluginsWarning + ".*"
+}
+
 // BuildAgentCapabilitiesWildcardSubject creates a wildcard subscription for all agent capabilities events
 func BuildAgentCapabilitiesWildcardSubject() string {
 	return AgentCapabilitiesUpdated + ".*"
@@ -736,6 +749,7 @@ const (
 	OfficeCostRecorded       = "office.cost.recorded"
 	OfficeRunQueued          = "office.run.queued"
 	OfficeRunProcessed       = "office.run.processed"
+	OfficeTurnSettled        = "office.turn_settled" // A completed Office turn finished its runtime teardown.
 	// OfficeRunEventAppended is published after a row lands in
 	// office_run_events. Subjects are namespaced by run id so the
 	// gateway only delivers events for runs the client cares about.

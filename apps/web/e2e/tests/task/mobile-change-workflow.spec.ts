@@ -43,6 +43,7 @@ test("shows step colors when selecting a destination on phone", async ({
   const kanban = new KanbanPage(testPage);
   await kanban.goto(seedData.workflowId);
   await kanban.taskCard(task.id).getByLabel("More options").tap();
+  await testPage.getByTestId("task-context-move-to").tap();
   await testPage.getByTestId("task-context-change-workflow").tap();
   const form = new ChangeWorkflowPage(testPage, true);
   await expect(form.phoneDrawer).toBeVisible();
@@ -124,12 +125,19 @@ test("changes workflow from phone task actions with task-local agent routing", a
   await testPage.goto(`/threads?workspace=${seedData.workspaceId}&taskId=${task.id}`);
   const actions = new ThreadActionsPage(testPage, true);
   await expect(actions.trigger(task.id)).toBeVisible();
+  const updateToast = testPage
+    .getByTestId("toast-message")
+    .filter({ hasText: "Kandev update available" });
+  if (await updateToast.isVisible()) {
+    await updateToast.getByRole("button", { name: "Dismiss notification" }).tap();
+  }
   await actions.expectHeaderActionAlignment(task.id);
 
   const openChangeForm = async () => {
     await actions.open(task.id);
-    await expect(actions.choice("Change workflow...")).toBeVisible();
-    await actions.pick("Change workflow...");
+    await actions.nested("Move to");
+    await expect(actions.choice("Different workflow...")).toBeVisible();
+    await actions.pick("Different workflow...");
   };
   const chooseDraft = async () => {
     const form = new ChangeWorkflowPage(testPage, true);
@@ -148,9 +156,10 @@ test("changes workflow from phone task actions with task-local agent routing", a
   expect(
     await form.phoneDrawer.evaluate(
       (element) =>
-        [element, ...element.querySelectorAll("*")].filter((node) =>
-          /auto|scroll/.test(getComputedStyle(node).overflowY),
-        ).length,
+        [element, ...element.querySelectorAll("*")].filter((node) => {
+          const style = getComputedStyle(node);
+          return /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+        }).length,
     ),
   ).toBe(1);
   const footer = testPage.getByTestId("change-workflow-submit").locator("xpath=..");
@@ -202,13 +211,18 @@ test("changes workflow from phone task actions with task-local agent routing", a
   await submitForm.submit();
   await expect(submitForm.phoneDrawer).toBeHidden();
   await waitForWorkflowStep(apiClient, task.id, fixture.prStep.id);
-  await waitForNewWorkflowProfileSession(apiClient, task.id, fixture.profileB.id, [
-    originalSessionId,
-  ]);
+  await waitForNewWorkflowProfileSession(
+    apiClient,
+    task.id,
+    fixture.profileB.id,
+    [originalSessionId],
+    { readiness: "launched" },
+  );
   await waitForWorkflowMoveLifecycle(apiClient, task.id);
   await expect(actions.column(task.id)).toBeVisible();
   await actions.open(task.id);
   await actions.nested("Move to");
+  await actions.nested("Workflow step");
   const currentDestinationStep = testPage.getByTestId(`task-context-step-${fixture.prStep.id}`);
   await expect(currentDestinationStep).toBeVisible();
   await expect(currentDestinationStep).toBeDisabled();
@@ -280,6 +294,7 @@ for (const theme of ["light", "dark"] as const) {
     await kanban.goto(seedData.workflowId);
     await expect(testPage.locator("html")).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
     await kanban.taskCard(task.id).getByLabel("More options").tap();
+    await testPage.getByTestId("task-context-move-to").tap();
     await testPage.getByTestId("task-context-change-workflow").tap();
     const form = new ChangeWorkflowPage(testPage, true);
     await expect(form.phoneDrawer).toBeVisible();
@@ -335,9 +350,10 @@ for (const theme of ["light", "dark"] as const) {
     expect(
       await form.phoneDrawer.evaluate(
         (element) =>
-          [element, ...element.querySelectorAll("*")].filter((node) =>
-            /auto|scroll/.test(getComputedStyle(node).overflowY),
-          ).length,
+          [element, ...element.querySelectorAll("*")].filter((node) => {
+            const style = getComputedStyle(node);
+            return /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+          }).length,
       ),
       "the phone form should own one vertical scroller",
     ).toBe(1);

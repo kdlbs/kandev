@@ -170,8 +170,18 @@ export type TurnEventPayload = {
   metadata?: Record<string, unknown>;
   /** Whether the completed turn produced any agent output. Only set on turn.completed. */
   had_output?: boolean;
+  /** Live-only ACP configuration command result. Not part of saved turn history. */
+  configuration_result?: ConfigurationCommandResult;
   created_at: string;
   updated_at: string;
+};
+
+export type ConfigurationCommandResult = {
+  status: "applied" | "clamped" | "unconfirmed";
+  config_id?: string;
+  requested: string;
+  effective?: string;
+  confirmed: boolean;
 };
 
 export type AvailableCommandsPayload = {
@@ -378,6 +388,14 @@ export type SessionBackendMessageMap = {
   "session.mcp_status_updated": BackendMessage<
     "session.mcp_status_updated",
     SessionMCPStatusPayload
+  >;
+  "session.copilot_managed_plugins_warning": BackendMessage<
+    "session.copilot_managed_plugins_warning",
+    {
+      task_id?: string;
+      session_id: string;
+      copilot_managed_plugins_warning_at: string;
+    }
   >;
   "session.info_updated": BackendMessage<"session.info_updated", SessionInfoPayload>;
   "session.prompt_suggestion": BackendMessage<

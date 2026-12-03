@@ -90,7 +90,7 @@ func (s *Service) discoverPluginRemoteProviders(
 	failures.add(discovery.Failure)
 	candidates := make([]TaskRepositoryInput, 0, len(discovery.Candidates))
 	for _, discovered := range discovery.Candidates {
-		resolved, trustErr := trustDiscoveredRepositorySelection(input, discovered)
+		resolved, trustErr := trustDiscoveredRepositorySelection(input, discovered, s.allowsInsecureHTTPForProvider(discovered.Provider))
 		if trustErr != nil {
 			var selectionErr *RepositorySelectionError
 			if errors.As(trustErr, &selectionErr) {
@@ -107,14 +107,14 @@ func (s *Service) discoverPluginRemoteProviders(
 // to a server-discovered descriptor. The discovered provider comes from server
 // authority, so only the caller's scope and immutable-ID pins are enforced.
 func trustDiscoveredRepositorySelection(
-	requested, resolved TaskRepositoryInput,
+	requested, resolved TaskRepositoryInput, allowInsecureHTTP bool,
 ) (TaskRepositoryInput, error) {
 	if strings.TrimSpace(resolved.Provider) == "" {
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
 	}
 	authorized := requested
 	authorized.Provider = resolved.Provider
-	return trustResolvedRepositorySelection(authorized, resolved)
+	return trustResolvedRepositorySelection(authorized, resolved, allowInsecureHTTP)
 }
 
 // workspaceRemoteProviderNeeded reports whether a bare, non-public URL must be
@@ -159,6 +159,8 @@ func (f *repositorySelectionFailureSet) err() error {
 func repositorySelectionFailureRank(code RepositorySelectionErrorCode) int {
 	switch code {
 	case RepositorySelectionErrorUnavailable:
+		return 4
+	case RepositorySelectionErrorInsecureHTTP:
 		return 3
 	case RepositorySelectionErrorInvalid:
 		return 2

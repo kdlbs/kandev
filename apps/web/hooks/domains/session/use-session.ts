@@ -2,7 +2,10 @@ import { useEffect, useMemo } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { TaskSession } from "@/lib/types/http";
-import { acquireSessionStateReconciliation } from "./session-state-reconciler";
+import {
+  acquireSessionStateReconciliation,
+  reconcileSessionStateNow,
+} from "./session-state-reconciler";
 
 type UseSessionResult = {
   session: TaskSession | null;
@@ -44,17 +47,33 @@ export function useSession(
     const client = getWebSocketClient();
     if (!client) return;
     const sessionId = session.id;
-    const unsubscribe = client.subscribeSession(sessionId);
+    const subscription =
+      typeof client.subscribeSessionWithReady === "function"
+        ? client.subscribeSessionWithReady(sessionId)
+        : { unsubscribe: client.subscribeSession(sessionId), ready: Promise.resolve() };
+    let active = true;
 
-    // Close the post-subscribe race where a fast terminal state can fan out
-    // before the server registers this session subscription. The keyed
-    // coordinator shares one bounded poller across every hook consumer and
-    // rejects HTTP snapshots older than the live WebSocket state.
+    // Close both post-subscribe gaps: terminal state fan-out before the server
+    // registers this subscription, and a first warning committed after the
+    // initial detail read. The keyed coordinator shares one bounded poller
+    // across every hook consumer.
     const releaseReconciliation = acquireSessionStateReconciliation(store, sessionId);
+    const reconcileWhenReady = async (attempt: number): Promise<void> => {
+      if (!active) return;
+      try {
+        await reconcileSessionStateNow(store, sessionId);
+      } catch {
+        if (!active || attempt >= 2) return;
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        await reconcileWhenReady(attempt + 1);
+      }
+    };
+    void subscription.ready.then(() => reconcileWhenReady(0)).catch(() => {});
 
     return () => {
+      active = false;
       releaseReconciliation();
-      unsubscribe();
+      subscription.unsubscribe();
     };
   }, [detailActive, session?.id, connectionStatus, store]);
 

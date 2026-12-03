@@ -22,7 +22,14 @@
           "table": "agent_profiles",
           "key_column": "id",
           "key_value": "fixture-v0930-agent-profile",
-          "values": {"sort_order": "0"}
+          "values": {"sort_order": "0", "execution_grade": ""}
+        },
+        {
+          "owner": "task",
+          "table": "tasks",
+          "key_column": "id",
+          "key_value": "fixture-v0930-task",
+          "values": {"execution_grade": "", "flag_note": ""}
         },
         {
           "owner": "task",
@@ -230,7 +237,14 @@
           "table": "agent_profiles",
           "key_column": "id",
           "key_value": "fixture-v0930-agent-profile",
-          "values": {"sort_order": "0"}
+          "values": {"sort_order": "0", "execution_grade": ""}
+        },
+        {
+          "owner": "task",
+          "table": "tasks",
+          "key_column": "id",
+          "key_value": "fixture-v0930-task",
+          "values": {"execution_grade": "", "flag_note": ""}
         },
         {
           "owner": "task",
@@ -435,6 +449,8 @@
     "plugin-state",
     "plugin-instance-state",
     "plugin-user-state",
+    "plugin-command-receipts",
+    "plugin-source-issue-links",
     "canvas",
     "github",
     "gitlab",
@@ -442,8 +458,8 @@
     "linear",
     "notification",
     "sentry",
-    "azure-devops",
     "workflow-sync",
+    "prompt-sync",
     "office-config-sync",
     "automation",
     "coordinator"
@@ -466,6 +482,7 @@
       "task_environment_checkout_adoptions",
       "task_environment_kubernetes",
       "task_workflow_session_bindings",
+      "task_message_send_operations",
       "task_message_shell_output",
       "task_message_shell_output_chunks",
       "turn_change_content_leases",
@@ -475,6 +492,7 @@
       "turn_file_changes",
       "turn_repository_changes",
       "workspace_collaboration_grants"
-    ]
+    ],
+    "secrets": ["shared_secret_uses"]
   }
 }

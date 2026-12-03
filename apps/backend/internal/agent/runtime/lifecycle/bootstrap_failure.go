@@ -3,12 +3,14 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -21,19 +23,93 @@ const StopReasonAgentBootstrapFailed = "agent bootstrap failed"
 // and errors.Is/errors.As callers; user-facing projections must use Code and
 // Detail instead of Error().
 type BootstrapFailure struct {
-	Operation      string
-	Code           string
-	Reason         string
-	Detail         string
-	RequestedModel string
-	EffectiveModel string
-	AttemptedModel string
-	RequestedMode  string
-	EffectiveMode  string
-	RuntimeVersion string
-	PromptNotSent  *bool
-	ExitCode       *int
-	Cause          error
+	Operation        string
+	Code             string
+	Reason           string
+	Detail           string
+	RequestedModel   string
+	EffectiveModel   string
+	AttemptedModel   string
+	RequestedSetting string
+	EffectiveSetting string
+	SettingConfigID  string
+	SettingSource    string
+	RequestedMode    string
+	EffectiveMode    string
+	RuntimeVersion   string
+	PromptNotSent    *bool
+	ExitCode         *int
+	SessionFailure   *agentctltypes.SessionOperationFailure
+	// Class names the failing boundary when Code is unknown. Only the
+	// BootstrapClass* values below are projected.
+	Class string
+	Cause error
+}
+
+// Bounded classes for bootstrap failures whose cause code stays unknown. They
+// name the failing boundary and never carry error text, so durable records can
+// tell unclassified failures apart without widening the cause-code contract.
+const (
+	BootstrapClassAgentctlStartRejected        = models.AgentErrorCauseReasonAgentctlStartRejected
+	BootstrapClassAgentctlUnreachable          = models.AgentErrorCauseReasonAgentctlUnreachable
+	BootstrapClassPassthroughCLIUnavailable    = models.AgentErrorCauseReasonPassthroughCLIUnavailable
+	BootstrapClassRemoteInitialPromptUncertain = models.AgentErrorCauseReasonRemoteInitialPromptUncertain
+	BootstrapClassUnclassified                 = models.AgentErrorCauseReasonUnclassified
+)
+
+// SafeClass returns the bounded class for an unknown cause code and an empty
+// string for every allowlisted code.
+func (e *BootstrapFailure) SafeClass() string {
+	if e == nil || e.safeCode() != models.AgentErrorCauseCodeUnknown {
+		return ""
+	}
+	switch e.Class {
+	case "":
+		return ClassifyUnknownBootstrapError(e.Cause)
+	case BootstrapClassAgentctlStartRejected,
+		BootstrapClassAgentctlUnreachable,
+		BootstrapClassPassthroughCLIUnavailable,
+		BootstrapClassRemoteInitialPromptUncertain:
+		return e.Class
+	default:
+		return BootstrapClassUnclassified
+	}
+}
+
+// ClassifyUnknownBootstrapError maps an error without an allowlisted cause
+// code to a bounded class from its typed boundary.
+func ClassifyUnknownBootstrapError(err error) string {
+	if errors.Is(err, agentctl.ErrPassthroughCLIUnavailable) {
+		return BootstrapClassPassthroughCLIUnavailable
+	}
+	if errors.Is(err, errRemoteInitialPromptUncertain) {
+		return BootstrapClassRemoteInitialPromptUncertain
+	}
+	var rejected *agentctl.StartRejectedError
+	if errors.As(err, &rejected) {
+		return BootstrapClassAgentctlStartRejected
+	}
+	var transportErr *agentctl.AgentctlTransportError
+	if errors.As(err, &transportErr) {
+		return BootstrapClassAgentctlUnreachable
+	}
+	return BootstrapClassUnclassified
+}
+
+// unknownBootstrapDetail saves only bounded facts from a start rejection.
+func unknownBootstrapDetail(err error) string {
+	var rejected *agentctl.StartRejectedError
+	if errors.As(err, &rejected) && rejected != nil {
+		detail := fmt.Sprintf("agentctl rejected the start request (HTTP %d).", rejected.StatusCode)
+		// Runtime failures can wrap private provider strings. Only fixed
+		// request-handling reasons are safe to include in durable detail.
+		switch rejected.AgentctlError {
+		case "invalid start request", "authenticated control is required for managed runtime preparation":
+			detail += " " + rejected.AgentctlError
+		}
+		return detail
+	}
+	return bootstrapFailureDetail(models.AgentErrorCauseCodeUnknown)
 }
 
 func (e *BootstrapFailure) Error() string {
@@ -102,17 +178,27 @@ func (e *BootstrapFailure) SafeAgentErrorCause(operation string) (models.AgentEr
 	if operation == "" {
 		operation = e.Operation
 	}
+	reason := e.Reason
+	if e.safeCode() == models.AgentErrorCauseCodeUnknown {
+		if class := e.SafeClass(); class != "" {
+			reason = class
+		}
+	}
 	cause := models.AgentErrorCause{
-		Operation:      operation,
-		Code:           e.SafeCode(),
-		Detail:         e.SafeDetail(),
-		Reason:         e.Reason,
-		RequestedModel: safeBootstrapSelector(e.RequestedModel),
-		EffectiveModel: safeBootstrapSelector(e.EffectiveModel),
-		AttemptedModel: safeBootstrapSelector(e.AttemptedModel),
-		RequestedMode:  safeBootstrapSelector(e.RequestedMode),
-		EffectiveMode:  safeBootstrapSelector(e.EffectiveMode),
-		RuntimeVersion: e.RuntimeVersion,
+		Operation:        operation,
+		Code:             e.SafeCode(),
+		Detail:           e.SafeDetail(),
+		Reason:           reason,
+		RequestedModel:   safeBootstrapSelector(e.RequestedModel),
+		EffectiveModel:   safeBootstrapSelector(e.EffectiveModel),
+		AttemptedModel:   safeBootstrapSelector(e.AttemptedModel),
+		RequestedSetting: safeBootstrapSelector(e.RequestedSetting),
+		EffectiveSetting: safeBootstrapSelector(e.EffectiveSetting),
+		SettingConfigID:  safeBootstrapSelector(e.SettingConfigID),
+		SettingSource:    e.SettingSource,
+		RequestedMode:    safeBootstrapSelector(e.RequestedMode),
+		EffectiveMode:    safeBootstrapSelector(e.EffectiveMode),
+		RuntimeVersion:   e.RuntimeVersion,
 	}
 	if e.PromptNotSent != nil {
 		value := *e.PromptNotSent
@@ -145,7 +231,9 @@ func isSelectionBootstrapCause(code string) bool {
 		models.AgentErrorCauseCodeModelSelectionFailed,
 		models.AgentErrorCauseCodePermissionModeFailed,
 		models.AgentErrorCauseCodePermissionModeUnconfirmed,
-		models.AgentErrorCauseCodePermissionModeMismatch:
+		models.AgentErrorCauseCodePermissionModeMismatch,
+		models.AgentErrorCauseCodeThinkingLevelFailed, models.AgentErrorCauseCodeThinkingLevelUnavailable,
+		models.AgentErrorCauseCodeThinkingLevelMismatch, models.AgentErrorCauseCodeThinkingLevelUnconfirmed:
 		return true
 	default:
 		return false
@@ -166,6 +254,8 @@ func isKnownBootstrapCauseCode(code string) bool {
 		models.AgentErrorCauseCodePermissionModeFailed,
 		models.AgentErrorCauseCodePermissionModeUnconfirmed,
 		models.AgentErrorCauseCodePermissionModeMismatch,
+		models.AgentErrorCauseCodeThinkingLevelFailed, models.AgentErrorCauseCodeThinkingLevelUnavailable,
+		models.AgentErrorCauseCodeThinkingLevelMismatch, models.AgentErrorCauseCodeThinkingLevelUnconfirmed,
 		models.AgentErrorCauseCodePluginPreparationFailed,
 		models.AgentErrorCauseCodeProcessExited,
 		models.AgentErrorCauseCodeUnknown:
@@ -220,10 +310,10 @@ func bootstrapFailureFor(execution *AgentExecution, err error) *BootstrapFailure
 	}
 	code := models.AgentErrorCauseCodeUnknown
 	if errors.Is(err, agentctl.ErrPassthroughCLIUnavailable) {
-		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Detail: agentctl.ErrPassthroughCLIUnavailable.Error(), Cause: err}
+		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Class: ClassifyUnknownBootstrapError(err), Detail: agentctl.ErrPassthroughCLIUnavailable.Error(), Cause: err}
 	}
 	if errors.Is(err, errRemoteInitialPromptUncertain) {
-		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Detail: errRemoteInitialPromptUncertain.Error(), Cause: err}
+		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Class: ClassifyUnknownBootstrapError(err), Detail: errRemoteInitialPromptUncertain.Error(), Cause: err}
 	}
 	if errors.Is(err, agentctl.ErrPassthroughUnsupported) {
 		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: models.AgentErrorCauseCodeTransportUnavailable, Detail: agentctl.ErrPassthroughUnsupported.Error(), Cause: err}
@@ -239,10 +329,26 @@ func bootstrapFailureFor(execution *AgentExecution, err error) *BootstrapFailure
 	if failure := startupProcessBootstrapFailure(execution, err); failure != nil {
 		return failure
 	}
+	var sessionFailureProvider interface {
+		SessionOperationFailure() agentctltypes.SessionOperationFailure
+	}
+	if errors.As(err, &sessionFailureProvider) {
+		projected := sessionFailureProvider.SessionOperationFailure()
+		if safe := agentctltypes.NormalizeSessionOperationFailure(&projected); safe != nil {
+			return &BootstrapFailure{
+				Operation:      bootstrapOperation(execution),
+				Code:           models.AgentErrorCauseCodeAuthenticationRequired,
+				Detail:         bootstrapFailureDetail(models.AgentErrorCauseCodeAuthenticationRequired),
+				SessionFailure: safe,
+				Cause:          err,
+			}
+		}
+	}
 	return &BootstrapFailure{
 		Operation: bootstrapOperation(execution),
 		Code:      code,
-		Detail:    bootstrapFailureDetail(code),
+		Class:     ClassifyUnknownBootstrapError(err),
+		Detail:    unknownBootstrapDetail(err),
 		Cause:     err,
 	}
 }
@@ -267,6 +373,14 @@ func bootstrapFailureDetail(code string) string {
 		return "The requested model is unavailable."
 	case models.AgentErrorCauseCodeModelSelectionFailed:
 		return "The requested model could not be selected."
+	case models.AgentErrorCauseCodeThinkingLevelUnavailable:
+		return "The requested thinking level is unavailable for the selected model."
+	case models.AgentErrorCauseCodeThinkingLevelFailed:
+		return "The requested thinking level could not be applied."
+	case models.AgentErrorCauseCodeThinkingLevelMismatch:
+		return "The applied thinking level did not match the request."
+	case models.AgentErrorCauseCodeThinkingLevelUnconfirmed:
+		return "The requested thinking level was not confirmed."
 	case models.AgentErrorCauseCodePermissionModeFailed:
 		return "The requested permission mode could not be applied."
 	case models.AgentErrorCauseCodePermissionModeUnconfirmed:

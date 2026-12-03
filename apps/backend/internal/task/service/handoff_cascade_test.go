@@ -1135,10 +1135,6 @@ func (r *fakeDeleteRepo) DeleteTaskWithVacatedStep(_ context.Context, id string)
 	return task.WorkflowStepID, nil
 }
 
-func (r *fakeDeleteRepo) DeleteExpiredQuickChatTask(context.Context, string, time.Time) (bool, error) {
-	panic("DeleteExpiredQuickChatTask should not be used by delete cascade tests")
-}
-
 type deleteErrorCascadeRepo struct {
 	*fakeDeleteRepo
 	err error
@@ -2026,6 +2022,12 @@ func (r *fakeReparentErrRepo) ReparentDirectChildrenInWorkspace(
 	_ context.Context, _, _, _ string,
 ) error {
 	return errors.New("simulated DB failure")
+}
+
+func (r *fakeReparentErrRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	_ context.Context, _, _, _ string, _ []string,
+) ([]string, error) {
+	return nil, errors.New("simulated DB failure")
 }
 
 // TestDeleteTaskTree_NoCascade_ReparentsDirectChildren verifies the

@@ -10,13 +10,15 @@ Use this guide to take work from a project brief through assignment, review, app
 
 You need an [Office workspace](office-getting-started.md) and configured [agents](office-agents.md). Begin with a task small enough that you can inspect its output and verify its acceptance criteria.
 
+In the Office task list, **Live** means an agent is currently working on that task. **In review** shows its workflow status while no agent is running on it.
+
 ## Create a project and connect repositories
 
 Open **Projects** or the sidebar's project add action, create a project, and open its detail page. Set its repository sources and executor settings before creating code tasks.
 
 A project can list local repository paths and supported Git URLs. Root tasks created with that project and no explicit repository selection attach the project's sources before their first launch. An explicit repository selection takes precedence, and a child inherits its parent's repository context. Invalid or unreadable project sources can prevent task creation.
 
-Bare remote URLs resolve from the selected workspace. Public GitHub, GitLab, and Azure DevOps URLs use the built-in provider rules. A self-managed GitLab URL resolves when the workspace has a GitLab connection whose host matches the URL origin exactly, including its scheme, host, and port. An installed repository plugin can resolve its own URL when the plugin is active, declares the repository inspection capability, and has a connection configured for that workspace. Kandev does not hold hostname lists for other providers, so install the plugin for the provider you use.
+Bare remote URLs resolve from the selected workspace. Public GitHub and GitLab URLs use the built-in provider rules. A self-managed GitLab URL resolves when the workspace has a GitLab connection whose host matches the URL origin exactly, including its scheme, host, and port. An installed repository plugin can resolve its own URL when the plugin is active, declares the repository inspection capability, and has a connection configured for that workspace. Kandev does not hold hostname lists for other providers, so install the plugin for the provider you use.
 
 An unknown URL, a URL that no connection or plugin recognizes, and a URL that two providers both recognize are rejected before any repository or task is created. Saved repository IDs and explicit provider selections keep their existing resolution rules and never fall back to another provider.
 

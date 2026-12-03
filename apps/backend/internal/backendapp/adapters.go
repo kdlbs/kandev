@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -460,6 +461,7 @@ func buildLifecycleLaunchRequest(
 		TaskScope:                     req.TaskScope,
 		SessionSettingsPolicy:         lifecycleSessionSettingsPolicy(req.SessionSettingsPolicy),
 		RequiredNativeConversationID:  req.RequiredNativeConversationID,
+		RuntimeAdapterVersion:         req.RuntimeAdapterVersion,
 		InterruptedSubmissionID:       req.InterruptedSubmissionID,
 		InterruptedStreamID:           req.InterruptedStreamID,
 		InterruptedHarnessGeneration:  req.InterruptedHarnessGeneration,
@@ -633,7 +635,7 @@ func convertToLifecycleAttachments(attachments []v1.MessageAttachment) []lifecyc
 	result := make([]lifecycle.MessageAttachment, len(attachments))
 	for i, att := range attachments {
 		result[i] = lifecycle.MessageAttachment{
-			AttachmentID: att.AttachmentID,
+			CommentID: att.CommentID, AttachmentID: att.AttachmentID,
 			Type:         att.Type,
 			Data:         att.Data,
 			MimeType:     att.MimeType,
@@ -672,6 +674,10 @@ func (a *lifecycleAdapter) ShouldApplyPreferredShell(executorType string) bool {
 
 // ValidateExecutorRuntime implements executor.ExecutorTypeCapabilities. It is
 // the required production runtime-admission wiring.
+func (a *lifecycleAdapter) CheckExecutionPolicy(executorType string) error {
+	return a.mgr.CheckExecutionPolicy(executorType)
+}
+
 func (a *lifecycleAdapter) ValidateExecutorRuntime(executorType string) error {
 	return a.mgr.ValidateExecutorRuntime(executorType)
 }
@@ -1092,6 +1098,12 @@ func (a *lifecycleAdapter) IsPassthroughSession(ctx context.Context, sessionID s
 	return a.mgr.IsPassthroughSession(ctx, sessionID)
 }
 
+func (a *lifecycleAdapter) PrepareRemotePassthroughCommentPrompt(
+	ctx context.Context, sessionID, prompt string, files []v1.MessageAttachment,
+) (string, bool, error) {
+	return a.mgr.PrepareRemotePassthroughCommentPrompt(ctx, sessionID, prompt, files)
+}
+
 func (a *lifecycleAdapter) WritePassthroughStdin(ctx context.Context, sessionID string, data string) error {
 	return a.mgr.WritePassthroughStdin(ctx, sessionID, data)
 }
@@ -1216,6 +1228,7 @@ func (a *lifecycleAdapter) ResolveAgentProfile(ctx context.Context, profileID st
 		return nil, err
 	}
 	return &executor.AgentProfileInfo{
+		ExecutionGrade:             info.ExecutionGrade,
 		ProfileID:                  info.ProfileID,
 		ProfileName:                info.ProfileName,
 		AgentID:                    info.AgentID,
@@ -1608,6 +1621,11 @@ func (w *orchestratorWrapper) QueueUserPrompt(ctx context.Context, taskID, sessi
 	return w.svc.QueueUserPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded)
 }
 
+// QueueUserPromptWithReceipt forwards the accepted workflow queue identity.
+func (w *orchestratorWrapper) QueueUserPromptWithReceipt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool) (string, error) {
+	return w.svc.QueueUserPromptWithReceipt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded)
+}
+
 func (w *orchestratorWrapper) MaxQueuedPromptsPerSession() int {
 	return w.svc.MaxQueuedPromptsPerSession()
 }
@@ -1635,10 +1653,22 @@ func (w *orchestratorWrapper) StepRequiresCompletionSignal(ctx context.Context, 
 	return w.svc.StepRequiresCompletionSignal(ctx, taskID)
 }
 
+// TaskSessionPostMessageGuidance forwards the resolved post-message capability
+// used when message handlers build the first prompt.
+func (w *orchestratorWrapper) TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
+}
+
 // TaskSessionCanvasGuidanceEnabled forwards the resolved capability used when
 // the message handler persists a first-turn prompt.
 func (w *orchestratorWrapper) TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error) {
 	return w.svc.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
+}
+
+// WorktreeAdoptionGuidance forwards the executor capability that controls the
+// worktree adoption section in a first-turn prompt.
+func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.WorktreeAdoptionGuidance(ctx, taskID, sessionID)
 }
 
 // ForegroundActivity forwards to the orchestrator service (ADR-0049).
@@ -1879,17 +1909,70 @@ func (a *messageCreatorAdapter) CreateSessionMessageIdempotent(
 	messageID, taskID, content, agentSessionID, messageType, turnID string,
 	metadata map[string]interface{}, requestsInput bool,
 ) error {
-	_, err := a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
+	_, err := a.createSessionMessageIdempotent(
+		ctx, messageID, taskID, content, agentSessionID, messageType, turnID, metadata, requestsInput, false,
+	)
+	return err
+}
+
+func (a *messageCreatorAdapter) CreateSessionLifecycleMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, agentSessionID, messageType string,
+	metadata map[string]interface{},
+) error {
+	message, err := a.createSessionMessageIdempotent(
+		ctx, messageID, taskID, content, agentSessionID, messageType, "", metadata, false, true,
+	)
+	if err != nil {
+		return err
+	}
+	if !matchesLifecycleSessionMessage(message, taskID, agentSessionID, messageType, metadata) {
+		return taskservice.ErrMessageIDConflict
+	}
+	return nil
+}
+
+func (a *messageCreatorAdapter) createSessionMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, agentSessionID, messageType, turnID string,
+	metadata map[string]interface{}, requestsInput, completedTurn bool,
+) (*models.Message, error) {
+	return a.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
+		CompletedTurn: completedTurn,
 		Content:       content,
 		AuthorType:    "agent",
 		Type:          messageType,
 		Metadata:      metadata,
 		RequestsInput: requestsInput,
 	})
-	return err
+}
+
+func matchesLifecycleSessionMessage(
+	message *models.Message,
+	taskID, sessionID, messageType string,
+	metadata map[string]interface{},
+) bool {
+	if message == nil || message.TaskID != taskID || message.TaskSessionID != sessionID ||
+		message.AuthorType != models.MessageAuthorAgent || message.Type != models.MessageType(messageType) {
+		return false
+	}
+	if expectedKind, hasKind := metadata["kind"]; hasKind {
+		want, expectedKindIsString := expectedKind.(string)
+		got, actualKindIsString := message.Metadata["kind"].(string)
+		return expectedKindIsString && actualKindIsString && got == want
+	}
+	return true
+}
+
+func (a *messageCreatorAdapter) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := a.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
 }
 
 // SessionMessageCreatedAt resolves the persisted message's immutable creation
@@ -1989,6 +2072,9 @@ func clarificationQuestionData(question clarification.Question, options []interf
 	}
 	if len(question.Images) > 0 {
 		data["images"] = question.Images
+	}
+	if len(question.ImageGroups) > 0 {
+		data["image_groups"] = question.ImageGroups
 	}
 	if question.AllowCustomText != nil {
 		data["allow_custom_text"] = *question.AllowCustomText
@@ -2147,8 +2233,8 @@ func (a *messageCreatorAdapter) AppendAgentMessage(ctx context.Context, messageI
 // PublishMessageEvent announces a message that was already persisted by a
 // canonical projector. It is used by the orchestrator's durable streaming
 // path to notify connected clients without repeating the message write.
-func (a *messageCreatorAdapter) PublishMessageEvent(ctx context.Context, eventType string, message *models.Message) error {
-	return a.svc.PublishMessageEvent(ctx, eventType, message)
+func (a *messageCreatorAdapter) PublishMessageEvent(ctx context.Context, eventType string, message *models.Message, receipts ...*models.ConversationMutationReceipt) error {
+	return a.svc.PublishMessageEvent(ctx, eventType, message, receipts...)
 }
 
 // CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID.

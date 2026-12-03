@@ -110,6 +110,69 @@ it("includes all profile identity fields in the searchable label", () => {
   expect(workflowImportProfileLabel(preview.profiles[0])).toContain("full");
 });
 
+it("shows the requested profile name on desktop and phone selection rows", () => {
+  const namedPreview: WorkflowImportPreview = {
+    ...preview,
+    steps: [
+      {
+        ...preview.steps[0],
+        requested_profile: {
+          ...preview.steps[0].requested_profile,
+          profile_name: "Planning Route",
+        },
+        matched_profile: undefined,
+      },
+    ],
+  };
+
+  for (const isMobile of [false, true]) {
+    responsive.isMobile = isMobile;
+    render(
+      <WorkflowImportProfileSelection
+        open
+        onOpenChange={vi.fn()}
+        preview={namedPreview}
+        selections={{}}
+        missingSteps={namedPreview.steps}
+        profileConflicts={[]}
+        activeStepKey={"2:4"}
+        onActiveStepKeyChange={vi.fn()}
+        onSelectProfile={vi.fn()}
+        onImport={vi.fn()}
+        onRetryPreview={vi.fn()}
+        importLoading={false}
+      />,
+    );
+
+    const row = screen.getByTestId("workflow-import-profile-step-2:4");
+    expect(row.textContent).toContain("Planning Route · Codex · gpt-5 · full");
+    cleanup();
+  }
+});
+
+it("keeps requested profile text unchanged when profile_name is absent", () => {
+  render(
+    <WorkflowImportProfileSelection
+      open
+      onOpenChange={vi.fn()}
+      preview={preview}
+      selections={{}}
+      missingSteps={preview.steps}
+      profileConflicts={[]}
+      activeStepKey={"2:4"}
+      onActiveStepKeyChange={vi.fn()}
+      onSelectProfile={vi.fn()}
+      onImport={vi.fn()}
+      onRetryPreview={vi.fn()}
+      importLoading={false}
+    />,
+  );
+
+  const row = screen.getByTestId("workflow-import-profile-step-2:4");
+  expect(row.textContent).toContain("Codex · gpt-5 · full");
+  expect(row.textContent).not.toContain("undefined");
+});
+
 it("retains a selected profile only when its revision is unchanged", () => {
   const selected = { "2:4": "profile-1" };
   expect(reconcileWorkflowImportSelections(preview, preview, selected)).toEqual(selected);
@@ -293,6 +356,34 @@ it("keeps the rendered selection surface locked during a deferred final submit",
 
   resolveImport({ created: ["Imported"], skipped: [] });
   await waitFor(() => expect(screen.queryByTestId("workflow-import-profile-selection")).toBeNull());
+});
+
+it("never shows an empty review view while an import with nothing to review submits", async () => {
+  let resolveImport!: (value: { created: string[]; skipped: string[] }) => void;
+  vi.mocked(previewWorkflowImportAction).mockResolvedValueOnce({
+    skipped: [],
+    profiles: [],
+    steps: [],
+  });
+  vi.mocked(importWorkflowsAction).mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveImport = resolve;
+    }),
+  );
+
+  render(<DeferredSubmitDialog />);
+  fireEvent.click(screen.getByTestId("open-import"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "yaml with nothing to review" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^Import$/ }));
+
+  await waitFor(() => expect(importWorkflowsAction).toHaveBeenCalledOnce());
+  expect(screen.queryByText("Review imported workflows")).toBeNull();
+  expect(screen.getByRole("textbox").hasAttribute("disabled")).toBe(true);
+
+  resolveImport({ created: ["Imported"], skipped: [] });
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
 });
 
 it("disables draft inputs while the initial preview is pending", () => {

@@ -2,10 +2,11 @@ package mcp
 
 import (
 	"encoding/json"
+	"testing"
+
 	"github.com/kandev/kandev/internal/clarification/protocol"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestQuestionImagesSchemaAndValidation(t *testing.T) {
@@ -42,11 +43,13 @@ func TestChoiceImagesParentFieldsRejected(t *testing.T) {
 
 // @covers AC-TASKS-QUESTION-IMAGE-REVIEW-006.4
 func TestQuestionImagesSchemaStatesBundleLimit(t *testing.T) {
-	schema := buildQuestionImageSchema(protocol.MaxQuestionImageReferences)
-	description := schema[descriptionArg].(string)
-	require.Contains(t, description, "A bundle accepts at most 16 distinct image IDs.")
-	require.Contains(t, description, "A question accepts at most 4 references")
-	require.Equal(t, protocol.MaxQuestionImageReferences, schema["maxItems"])
+	s := newTaskModeServer(t, &testBackend{}, "task-current")
+	schema := s.mcpServer.ListTools()["ask_user_question_kandev"].Tool.InputSchema
+	questions := schema.Properties[questionsArg].(map[string]any)
+	description := questions[descriptionArg].(string)
+	require.Contains(t, description, "16 distinct IDs per bundle")
+	require.Contains(t, description, "4 references per question")
+	require.Equal(t, protocol.MaxQuestionImageReferences, buildQuestionImageSchema(protocol.MaxQuestionImageReferences)["maxItems"])
 }
 
 // @covers AC-TASKS-QUESTION-IMAGE-REVIEW-009.1
@@ -55,5 +58,16 @@ func TestQuestionImagesSchemaOffersLabels(t *testing.T) {
 	label, ok := items[propsKey].(map[string]any)["label"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, protocol.ImageLabelPattern, label["pattern"])
-	require.Contains(t, label[descriptionArg], "before")
+	require.Contains(t, questionImageSchemaDescription(), "labels such as before or after")
+}
+
+// @covers AC-TASKS-QUESTION-IMAGES-004.5
+func TestQuestionImagesSchemaExplainsRepositoryScopes(t *testing.T) {
+	s := newTaskModeServer(t, &testBackend{}, "task-current")
+	schema := s.mcpServer.ListTools()["ask_user_question_kandev"].Tool.InputSchema
+	questions := schema.Properties[questionsArg].(map[string]any)
+	description := questions[descriptionArg].(string)
+	require.Contains(t, description, "Omit repo for paths relative to the source session workspace root")
+	require.Contains(t, description, "set repo to its workspace-relative path. Resolve path inside that repository")
+	require.Contains(t, description, "when the workspace is a repository and no child has that name")
 }

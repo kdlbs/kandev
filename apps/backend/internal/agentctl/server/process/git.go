@@ -31,8 +31,9 @@ var ErrInvalidBranchName = errors.New("invalid branch name")
 const preflightReasonHistoryUpdateRequired = "history_update_required"
 
 const (
-	gitOperatorDefaultTimeout = 30 * time.Second
-	gitOperatorNetworkTimeout = 5 * time.Minute
+	gitOperatorDefaultTimeout   = 30 * time.Second
+	gitOperatorNetworkTimeout   = 5 * time.Minute
+	gitResetNotificationTimeout = 5 * time.Second
 )
 
 var contributionPreflightEnvironment = map[string]string{
@@ -67,9 +68,12 @@ type GitOperationResult struct {
 
 // GitOperator executes git operations in a workspace directory.
 type GitOperator struct {
-	workDir                            string
-	logger                             *logger.Logger
-	workspaceTracker                   atomic.Pointer[WorkspaceTracker]
+	workDir          string
+	logger           *logger.Logger
+	workspaceTracker atomic.Pointer[WorkspaceTracker]
+	// Manager-backed operators share this lock with tracker graph handoff so
+	// reset publication cannot race subscriber attachment.
+	workspaceStreamHandoffMu           *sync.Mutex
 	environment                        func() []string
 	contributionHistoryCommandOverride func(context.Context, ...string) (string, error)
 	// repoName is the multi-repo subpath this operator runs in (e.g. "kandev").
@@ -122,6 +126,20 @@ func (g *GitOperator) currentWorkspaceTracker() *WorkspaceTracker {
 
 func (g *GitOperator) setWorkspaceTracker(tracker *WorkspaceTracker) {
 	g.workspaceTracker.Store(tracker)
+}
+
+func (g *GitOperator) setWorkspaceStreamHandoffLock(mu *sync.Mutex) {
+	g.workspaceStreamHandoffMu = mu
+}
+
+func (g *GitOperator) notifyGitReset(reset *streams.GitResetNotification) {
+	if handoffMu := g.workspaceStreamHandoffMu; handoffMu != nil {
+		handoffMu.Lock()
+		defer handoffMu.Unlock()
+	}
+	if tracker := g.currentWorkspaceTracker(); tracker != nil {
+		tracker.NotifyGitReset(reset)
+	}
 }
 
 // NewGitOperatorForRepo creates a GitOperator scoped to a multi-repo subpath
@@ -860,6 +878,15 @@ func (g *GitOperator) Rebase(ctx context.Context, baseBranch string) (*GitOperat
 	result := &GitOperationResult{
 		Operation: "rebase",
 	}
+	previousHead := ""
+	if g.currentWorkspaceTracker() != nil {
+		headOutput, headErr := g.runGitCommand(ctx, "rev-parse", "HEAD")
+		if headErr != nil {
+			g.logger.Warn("failed to resolve HEAD before rebase", zap.Error(headErr))
+		} else {
+			previousHead = strings.TrimSpace(headOutput)
+		}
+	}
 
 	prepareOutput, target, err := g.prepareBaseBranchTarget(ctx, baseBranch)
 	if err != nil {
@@ -888,7 +915,34 @@ func (g *GitOperator) Rebase(ctx context.Context, baseBranch string) (*GitOperat
 
 	result.Success = true
 	g.logger.Info("rebase completed", zap.String("base_branch", baseBranch))
+
+	// A rebase rewrites history. Publish the reset immediately so subscribers
+	// refetch commits and cumulative diff without waiting for the next poll.
+	if previousHead != "" {
+		g.notifyRebaseReset(ctx, previousHead)
+	}
 	return result, nil
+}
+
+func (g *GitOperator) notifyRebaseReset(ctx context.Context, previousHead string) {
+	headCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gitResetNotificationTimeout)
+	defer cancel()
+
+	headOutput, err := g.runGitCommand(headCtx, "rev-parse", "HEAD")
+	if err != nil {
+		g.logger.Warn("failed to resolve HEAD after rebase", zap.Error(err))
+		return
+	}
+	currentHead := strings.TrimSpace(headOutput)
+	if currentHead == "" || currentHead == previousHead {
+		return
+	}
+	g.notifyGitReset(&streams.GitResetNotification{
+		Timestamp:      time.Now().UTC(),
+		RepositoryName: g.repoName,
+		PreviousHead:   previousHead,
+		CurrentHead:    currentHead,
+	})
 }
 
 // Merge performs a git merge of the specified base branch.
@@ -1359,7 +1413,7 @@ func (g *GitOperator) Reset(ctx context.Context, commitSHA string, mode string) 
 				PreviousHead:   previousHead,
 				CurrentHead:    strings.TrimSpace(newHead),
 			}
-			tracker.NotifyGitReset(reset)
+			g.notifyGitReset(reset)
 		}
 
 		// Refresh git status
@@ -1540,12 +1594,6 @@ func (g *GitOperator) CreatePR(ctx context.Context, title, body, baseBranch stri
 	provider := g.detectPRProvider(remoteURL)
 	var gitLabInfo *gitLabRepoInfo
 	switch provider {
-	case prProviderAzureRepos:
-		result.Provider = string(prProviderAzureRepos)
-		if _, parseErr := parseAzureRepoInfo(remoteURL); parseErr != nil {
-			result.Error = parseErr.Error()
-			return result, nil
-		}
 	case prProviderGitHub:
 		result.Provider = string(prProviderGitHub)
 	case prProviderGitLab:
@@ -1557,7 +1605,7 @@ func (g *GitOperator) CreatePR(ctx context.Context, title, body, baseBranch stri
 		}
 	default:
 		result.Error = fmt.Sprintf(
-			"unsupported git remote for PR creation: %s (GitHub, GitLab, and Azure Repos are supported)",
+			"unsupported git remote for PR creation: %s (GitHub and GitLab are supported)",
 			redactRemoteURL(remoteURL),
 		)
 		return result, nil
@@ -1586,11 +1634,6 @@ func (g *GitOperator) CreatePR(ctx context.Context, title, body, baseBranch stri
 	g.logger.Debug("pushed branch to remote", zap.String("output", g.sanitizeGitPushOutput(pushOutput)))
 
 	switch provider {
-	case prProviderAzureRepos:
-		return g.createPRWithRetryAfterPush(ctx, result, title, body,
-			func() (*PRCreateResult, error) {
-				return g.createAzureReposPR(ctx, result, remoteURL, branch, title, body, baseBranch, draft)
-			})
 	case prProviderGitHub:
 		return g.createPRWithRetryAfterPush(ctx, result, title, body,
 			func() (*PRCreateResult, error) {
@@ -1727,7 +1770,7 @@ func isRetryablePRCreationFailure(err error, result *PRCreateResult) bool {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(result.Provider)) {
-	case string(prProviderGitHub), string(prProviderGitLab), string(prProviderAzureRepos):
+	case string(prProviderGitHub), string(prProviderGitLab):
 		return true
 	default:
 		return false

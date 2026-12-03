@@ -46,6 +46,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Executor-Profile Environment Precedence](requirements/executor-profile-env-precedence.md)
 - [Port collision and backend ownership safety](requirements/port-collision-safety.md)
 - [SSH Executor](requirements/ssh-executor.md)
+- [SSH Executor Windows Remote Hosts](requirements/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](requirements/remote-task-directory-reclamation.md)
 - [Kubernetes worker presets](requirements/kubernetes-worker-presets.md)
 - [Kubernetes startup timing](requirements/kubernetes-startup-timing.md)
@@ -55,6 +56,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Remote Docker Executor](requirements/remote-docker-executor.md)
 - [Remote Docker container inputs](requirements/remote-docker-container-inputs.md)
 - [Docker container network selection](requirements/docker-container-networks.md)
+- [Docker server dependency extensions](requirements/docker-server-extensions.md)
 - [Task MCP executor discovery](requirements/task-mcp-discovery.md)
 
 ### System design
@@ -71,6 +73,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Executor-Profile Environment Precedence System Design Part 4](system-design/executor-profile-env-precedence-04.md)
 - [Executor-Profile Environment Precedence System Design Part 5](system-design/executor-profile-env-precedence-05.md)
 - [SSH Executor](system-design/ssh-executor.md)
+- [SSH Executor Windows Remote Hosts](system-design/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](system-design/remote-task-directory-reclamation.md)
 - [Kubernetes worker presets](system-design/kubernetes-worker-presets.md)
 - [Kubernetes startup timing](system-design/kubernetes-startup-timing.md)
@@ -81,6 +84,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Remote Docker Executor](system-design/remote-docker-executor.md)
 - [Remote Docker container inputs](system-design/remote-docker-container-inputs.md)
 - [Docker container network selection](system-design/docker-container-networks.md)
+- [Docker server dependency extensions](system-design/docker-server-extensions.md)
 - [Task MCP executor discovery](system-design/task-mcp-discovery.md)
 
 ## Migration record
@@ -121,3 +125,5 @@ and [design](system-design/proxy-control-credential-containment.md).
 
 - [Requirements](requirements/docker-storage-bounds.md)
 - [System design](system-design/docker-storage-bounds.md)
+
+Control-plane execution admission has [requirements](requirements/control-plane-execution.md) and a [system design](system-design/control-plane-execution.md).
