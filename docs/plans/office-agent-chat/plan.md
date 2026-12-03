@@ -67,3 +67,4 @@ A header and composer frame a scrolling message list. Desktop retains the sideba
 - Browser coverage in Work Order 2 checks end-to-end replies, reload and explicit send behavior, sidebar navigation, and phone interaction.
 - In the isolated preview, use a mock Office agent to send a message and wait for its reply. Return to Tasks, reopen Chat, and verify both entries and a clean board. Check that viewing the empty chat generates no run.
 - In the live workspace, verify the feature route and existing task history after restart. Use a real-provider message to verify the selected project and its live task scope.
+- Verify a project agent can send one message to another card’s current runner, finish its own turn, then receive one scheduler wake and post the worker’s result in the original conversation. Keep the delivery card open.

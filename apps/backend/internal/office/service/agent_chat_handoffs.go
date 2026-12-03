@@ -24,7 +24,7 @@ func (s *Service) replayChatHandoffs(ctx context.Context) error {
 }
 
 func (s *Service) queueChatHandoff(ctx context.Context, item sqlite.ChatHandoffResult) error {
-	payload := mustJSON(map[string]string{"task_id": item.ChatID, "delivery_task_id": item.TaskID, "delivery_state": item.Outcome})
+	payload := mustJSON(map[string]string{"task_id": item.ChatID, "delivery_task_id": item.TaskID, "delivery_state": item.Outcome, "worker_run_id": item.WorkerRunID, "worker_summary": item.Summary})
 	outcome, err := s.QueueRunWithActor(ctx, item.AgentID, RunReasonHandoffCompleted, payload, "chat_handoff:"+item.CommentID, runsmodels.ActorKindSystem, "", item.WorkerRunID)
 	if err != nil {
 		return err

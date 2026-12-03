@@ -50,6 +50,7 @@ type ChatHandoffResult struct {
 	TaskID      string `db:"task_id"`
 	WorkerRunID string `db:"worker_run_id"`
 	Outcome     string `db:"outcome"`
+	Summary     string `db:"summary"`
 }
 
 const chatHandoffScope = ` FROM office_agent_chat_handoffs h
@@ -63,7 +64,7 @@ func (r *Repository) ReadyChatHandoffs(ctx context.Context) ([]ChatHandoffResult
 	var results []ChatHandoffResult
 	driver := r.ro.DriverName()
 	err := r.ro.SelectContext(ctx, &results, `SELECT h.comment_id,ch.agent_profile_id AS agent_id,h.chat_id,t.id AS task_id,
- w.id AS worker_run_id, COALESCE(NULLIF(w.outcome,''),w.status) AS outcome`+chatHandoffScope+`
+ w.id AS worker_run_id, COALESCE(NULLIF(w.outcome,''),w.status) AS outcome, COALESCE(w.output_summary,'') AS summary`+chatHandoffScope+`
  JOIN runs src ON src.id=h.source_run_id AND src.status IN ('finished','failed','cancelled')
  JOIN runs w ON w.agent_profile_id=h.worker_id AND w.workspace_id=ch.workspace_id AND w.reason='task_comment'
  AND (w.idempotency_key=('task_comment:' || m.id) OR substr(w.idempotency_key,1,length('task_comment:' || m.id || ':'))=('task_comment:' || m.id || ':'))

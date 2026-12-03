@@ -54,6 +54,8 @@ type PromptContext struct {
 	HandoffDeliveryTaskID string
 	HandoffDeliveryTitle  string
 	HandoffDeliveryState  string
+	HandoffWorkerRunID    string
+	HandoffWorkerSummary  string
 
 	// Blocker fields
 	ResolvedBlockerTitles []string
@@ -448,7 +450,7 @@ func buildTaskCommentPrompt(pc *PromptContext) string {
 
 func buildHandoffCompletedPrompt(pc *PromptContext) string {
 	if pc.ChatProject != "" {
-		return fmt.Sprintf("A worker finished the task message you delegated to %s from this Office chat (run outcome: %s). Read the worker's report on that card. Reply here with the result, evidence or blocker, and next step. This is a result notification; do not dispatch the completed request again.", pc.HandoffDeliveryTaskID, pc.HandoffDeliveryState)
+		return fmt.Sprintf("A worker finished the task message you delegated to %s from this Office chat (run %s, outcome %s). Read the worker's report on that card. Reply here with the result, evidence or blocker, and next step. This is a result notification; do not dispatch the completed request again.\n\nWorker report excerpt:\n%s", pc.HandoffDeliveryTaskID, pc.HandoffWorkerRunID, pc.HandoffDeliveryState, pc.HandoffWorkerSummary)
 	}
 
 	var b strings.Builder

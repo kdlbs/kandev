@@ -1536,6 +1536,8 @@ func (si *SchedulerIntegration) buildPromptContext(
 		pc.HandoffDeliveryTaskID = parsed["delivery_task_id"]
 		pc.HandoffDeliveryTitle = parsed["delivery_title"]
 		pc.HandoffDeliveryState = parsed["delivery_state"]
+		pc.HandoffWorkerRunID = parsed["worker_run_id"]
+		pc.HandoffWorkerSummary = parsed["worker_summary"]
 		si.enrichCommentContext(ctx, pc, parsed["comment_id"])
 	}
 
