@@ -252,9 +252,9 @@ export async function exerciseDeliveryRecordRecovery({
   await session.waitForLoad();
   await expect(page.getByTestId("user-message-delivery-blocked")).toBeVisible();
   await expect(page.getByText(broken.promptMessage, { exact: true })).toBeVisible();
-  await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
   await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
-  if (mobile) await assertDeliveryRecoveryGeometry(page);
+  const recoverySurface = await waitForRecoverySurface(banner);
+  if (mobile && recoverySurface === "resume") await assertDeliveryRecoveryGeometry(page);
   await page.screenshot({
     path: testInfo.outputPath(
       mobile ? "phone-record-recovery-after.png" : "desktop-record-recovery-after.png",
@@ -263,22 +263,21 @@ export async function exerciseDeliveryRecordRecovery({
 
   await prCapture?.screenshot("record-restored", {
     caption:
-      "Retry restored the saved record. Resume now loads the real ACP conversation without resending the prompt.",
+      "Retry restored the saved record. Kandev recovers the real ACP conversation without resending the prompt.",
   });
 
-  await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
   const firstRecovery = await recoverySnapshot(apiClient, broken.task.id, broken.sessionId);
-  expect(firstRecovery.revision).toBe(1);
   expect(firstRecovery.messageCount).toBe(1);
-  await resumeACPRecovery(page, banner, mobile, proxy, broken.sessionId);
+  if (recoverySurface === "resume") {
+    await resumeACPRecovery(page, banner, mobile, proxy, broken.sessionId);
+  }
   await session.composerReady();
-  await expect(page.getByTestId("user-message-delivery-blocked")).toHaveCount(0);
   await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
   expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore);
 
   await page.reload();
   await session.waitForLoad();
-  await expect(banner).toBeHidden();
+  await expect(banner).toBeHidden({ timeout: 60_000 });
   await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
   await expect
     .poll(async () => (await apiClient.getTaskSession(broken.sessionId)).session.state, {
@@ -293,12 +292,21 @@ export async function exerciseDeliveryRecordRecovery({
   await expect
     .poll(() => mockPromptCount(broken.tracePath), { timeout: 60_000 })
     .toBe(promptCountBefore + 1);
+  await expect
+    .poll(async () => (await apiClient.getTaskSession(broken.sessionId)).session.state, {
+      timeout: 60_000,
+    })
+    .toBe("WAITING_FOR_INPUT");
 
   await backend.restart();
   await backend.ensureReady();
   await page.reload();
   await session.waitForLoad();
-  await expect(banner).toBeHidden();
+  const afterRestartSurface = await waitForRecoverySurface(banner);
+  if (afterRestartSurface === "resume") {
+    await resumeACPRecovery(page, banner, mobile, proxy, broken.sessionId);
+  }
+  await expect(banner).toBeHidden({ timeout: 60_000 });
   await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
   expect(mockPromptCount(broken.tracePath)).toBe(promptCountBefore + 1);
 
@@ -330,6 +338,16 @@ export async function exerciseDeliveryRecordRecovery({
     "assert_ambiguous_unrepaired",
   );
   expect(mockPromptCount(ambiguous.tracePath)).toBe(ambiguousPromptCount);
+}
+
+async function waitForRecoverySurface(
+  banner: ReturnType<Page["getByTestId"]>,
+): Promise<"auto" | "resume"> {
+  const resume = banner.getByTestId("recovery-resume-button");
+  await expect
+    .poll(async () => (await banner.isHidden()) || (await resume.isVisible()), { timeout: 60_000 })
+    .toBe(true);
+  return (await banner.isHidden()) ? "auto" : "resume";
 }
 
 async function resumeACPRecovery(

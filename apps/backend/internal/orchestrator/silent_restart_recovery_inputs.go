@@ -198,6 +198,9 @@ func (s *Service) synthesizeACPFirstRestartRecovery(ctx context.Context, session
 	if err != nil || block == nil || block.ConsumerReference != agentDeliveryConsumer {
 		return models.AgentDeliveryRecovery{}, false, err
 	}
+	if block.DeliverySubmissionID == "" {
+		fillSynthesizedRecoverySubmission(ctx, s.repo, session.ID, incarnationID, generation.Generation, block)
+	}
 	return models.AgentDeliveryRecovery{
 		Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, SessionID: session.ID,
 		IncarnationID: incarnationID, HarnessGeneration: generation.Generation,
@@ -654,4 +657,32 @@ func silentRestoreIncidentAttemptID(ctx context.Context, store taskrepo.SilentRe
 	}
 	return silentRestoreAttemptID(inputs.session.ID, inputs.recovery.IncarnationID, inputs.generation.Generation) + "-" +
 		silentRestoreAttemptID(inputs.recovery.SubmissionID, inputs.recovery.AgentExecutionID, inputs.generation.Generation), nil
+}
+
+func fillSynthesizedRecoverySubmission(
+	ctx context.Context,
+	repo any,
+	sessionID, incarnationID string,
+	generation int64,
+	block *models.SessionRecoveryBlock,
+) {
+	lister, ok := repo.(nativeResumeDeliverySubmissionReader)
+	if !ok {
+		return
+	}
+	rows, err := lister.ListAgentDeliverySubmissions(ctx, sessionID)
+	if err != nil {
+		return
+	}
+	for _, row := range rows {
+		if row == nil || row.IncarnationID != incarnationID || row.HarnessGeneration != generation {
+			continue
+		}
+		switch row.State {
+		case models.DeliverySubmissionCompleted, models.DeliverySubmissionFailed, models.DeliverySubmissionCancelled:
+			continue
+		}
+		block.DeliverySubmissionID = row.ID
+		return
+	}
 }

@@ -116,3 +116,28 @@ func TestACPFirstSilentRestoreCommitsWithoutCanonicalSubmission(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, models.SilentRestoreOutcomeRestored, attempt.Outcome)
 }
+
+func TestNativeResumeStrictSettlementWithoutRecoveryMetadata(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	fixture := newSilentRestoreFixture(t, repo, "strict-generic", models.TaskSessionStateWaitingForInput)
+	_, err := repo.DB().ExecContext(ctx, `UPDATE task_sessions SET metadata = '{}' WHERE id = ?`, fixture.session.ID)
+	require.NoError(t, err)
+	_, err = repo.DB().ExecContext(ctx, `UPDATE session_recovery_blocks SET reason = 'unresolved_durable_work', delivery_submission_id = '', delivery_stream_id = '' WHERE id = ?`, fixture.block.ID)
+	require.NoError(t, err)
+	_, err = repo.DB().ExecContext(ctx, `UPDATE agent_delivery_submissions SET state = 'interrupted_unknown' WHERE id = ?`, fixture.recovery.SubmissionID)
+	require.NoError(t, err)
+	proof := &models.NativeResumeDeliveryEvidence{
+		SessionID: fixture.session.ID, IncarnationID: fixture.session.QueueIncarnationID,
+		HarnessGeneration: fixture.generation.Generation, ExecutionID: fixture.recovery.AgentExecutionID,
+		NativeSessionID: fixture.generation.NativeSessionID, StreamID: fixture.block.DeliveryStreamID,
+		Submissions: []models.NativeResumeSubmissionEvidence{{
+			ID: fixture.recovery.SubmissionID, HarnessGeneration: fixture.generation.Generation,
+			PayloadHash: "payload-hash-strict-generic", StreamID: fixture.block.DeliveryStreamID,
+			State: models.DeliverySubmissionInterruptedUnknown,
+		}},
+	}
+	changed, err := repo.ResolveSessionRecoveryBlockWithNativeEvidence(ctx, fixture.block.ID, proof, time.Now().UTC())
+	require.NoError(t, err)
+	require.True(t, changed)
+}
