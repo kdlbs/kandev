@@ -1,6 +1,7 @@
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { DatabaseSync } from "../../helpers/node-sqlite";
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
   activateRetention,
   analyzeRetention,
@@ -14,7 +15,6 @@ import {
   seedRetentionAnalysis,
   retentionStatus,
   RETENTION_ROUTE,
-  runRetention,
   seedRetentionTask,
   TOOL_COMMAND,
 } from "../../helpers/tool-payload-retention";
@@ -113,7 +113,6 @@ test.describe("Tool payload retention", () => {
           }
         } else expect(added).toHaveLength(0);
 
-        await runRetention(page);
         const reduced = readRetentionMessage(backend.tmpDir, old.messageId);
         expect(reduced).toMatchObject({
           id: old.messageId,
@@ -135,12 +134,14 @@ test.describe("Tool payload retention", () => {
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stdout");
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stderr");
         expect(readRetentionMessage(backend.tmpDir, recent.messageId)).toEqual(protectedOriginal);
-        await page.goto(`/t/${old.taskId}`);
+        await page.goto(`/t/${old.taskId}?sessionId=${old.sessionId}`);
+        await waitForActiveTaskSession(page, old.taskId, old.sessionId);
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await expect(page.getByLabel("Command succeeded", { exact: true })).toBeVisible();
         await expect(page.getByText(PAYLOAD_TEXT.trim(), { exact: true })).toHaveCount(0);
         await page.reload();
+        await waitForActiveTaskSession(page, old.taskId, old.sessionId);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
       } finally {

@@ -333,7 +333,8 @@ test.describe("Session recovery", () => {
     await expect(contextRing).toBeVisible();
 
     // Click reset context button — confirmation dialog should appear
-    await session.resetContextButton().click();
+    const resetContext = await session.showResetContextButton();
+    await resetContext.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
     // Confirm the reset
@@ -344,7 +345,7 @@ test.describe("Session recovery", () => {
 
     // Agent should restart and become idle again
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(session.resetContextButton()).toBeVisible();
+    await session.showResetContextButton();
     await expect(contextIndicators).toHaveCount(0, { timeout: 30_000 });
 
     // The ring should return only after the agent reports fresh usage.
