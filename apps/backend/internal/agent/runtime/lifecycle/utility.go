@@ -215,6 +215,11 @@ func (m *Manager) ListInferenceAgents() []InferenceAgentInfo {
 
 // ListInferenceAgentsWithContext returns installed inference agents using the provided context.
 func (m *Manager) ListInferenceAgentsWithContext(ctx context.Context) []InferenceAgentInfo {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return nil
+	}
+	defer release()
 	inferenceAgents := m.registry.ListInferenceAgents()
 	result := make([]InferenceAgentInfo, 0, len(inferenceAgents))
 

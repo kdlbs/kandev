@@ -176,6 +176,7 @@ func auditedStartupEnvironmentInventory() []auditedStartupEnvironment {
 		{envVar: "KANDEV_WEB_PORT", class: "catalog"},
 		{envVar: "KANDEV_HEALTH_TIMEOUT_MS", class: "catalog"},
 		{envVar: "KANDEV_NO_BROWSER", class: "catalog"},
+		{envVar: "KANDEV_DISABLED_EXECUTOR_TYPES", class: "catalog"},
 		{envVar: "KANDEV_EXECUTORS_SSHREACHABILITYINTERVALSECONDS", class: "catalog"},
 		{envVar: "KANDEV_RUNNING_AS_SERVICE", class: "exclusion"},
 		{envVar: "KANDEV_INTERNAL_CONTAINER_RUNTIME", class: "exclusion"},

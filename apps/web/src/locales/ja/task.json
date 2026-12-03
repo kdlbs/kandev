@@ -1010,6 +1010,7 @@
   "loadingCommandOutput": "コマンド出力を読み込み中...",
   "loadingCommit": "コミットを読み込み中...",
   "loadingConversation": "会話を読み込み中...",
+  "updatingConversation": "会話を更新中…",
   "loadingDependencies": "依存関係を読み込み中...",
   "loadingEditor": "エディタを読み込み中...",
   "loadingFile": "ファイルを読み込み中...",
@@ -3468,5 +3469,16 @@
   "workspaceMoveErrorInvalid": "移動リクエストは受け付けられませんでした。",
   "workspaceMoveRestoreUnverifiable": "ページを再読み込みする前の移動は、このブラウザーでは確認できません。移動が失敗したという意味ではありません。タスクの現在の配置を確認してください。",
   "workspaceMoveStorageUnavailable": "このタブでは移動の記録を保存できないため、ここでは移動を無効にしています。サイトデータを許可するか、このサイトのストレージを空けてから、ページを再読み込みしてください。",
-  "repositorySelectionInsecureHTTP": "このプラグインリポジトリには HTTPS が必要です。許可するには、設定 > プラグインでこのプラグインの安全でない HTTP を有効にしてください。"
+  "repositorySelectionInsecureHTTP": "このプラグインリポジトリには HTTPS が必要です。許可するには、設定 > プラグインでこのプラグインの安全でない HTTP を有効にしてください。",
+  "commentRunAwaitingActivity": "エージェントの活動を待機中",
+  "commentRunDetailsUnavailable": "実行の詳細を読み込めませんでした。",
+  "commentRunDisconnected": "ライブ更新が切断されました",
+  "commentRunLastActivity": "最後の活動 {{age}}",
+  "commentRunNoEvents": "この実行の活動はまだ記録されていません。",
+  "commentRunClaimed": "実行を受け付けました",
+  "commentRunLaunchRequested": "エージェントの起動を要求しました",
+  "commentRunActionRecorded": "エージェントの操作を記録しました",
+  "commentRunTurnRecorded": "エージェントの返信を記録しました",
+  "commentRunWaitingForWorkspace": "ワークスペースを待機中",
+  "commentRunView": "実行を表示"
 }

@@ -190,6 +190,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const scrollOwners = await drawer.locator("*").evaluateAll(
     (elements) =>
       elements.filter((element) => {
+        if (element.closest('[data-slot="modal-toast-outlet"]')) return false;
         const overflowY = getComputedStyle(element).overflowY;
         return overflowY === "auto" || overflowY === "scroll";
       }).length,
@@ -248,7 +249,9 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   await expect
     .poll(async () => (await createRepository.boundingBox())?.height ?? 0)
     .toBeGreaterThanOrEqual(44);
-  await testPage.keyboard.press("Escape");
+  await drawer.getByRole("heading", { name: "Add to workspace", exact: true }).tap();
+  await expect(createRepository).not.toBeVisible();
+  await expect(drawer).toBeVisible();
   await savedRepositoryRow.getByRole("button", { name: "Remove source" }).tap();
   await addRepository.tap();
   await testPage.getByRole("menuitem", { name: "Local Git repository" }).tap();

@@ -274,7 +274,9 @@ func run(cfg *config.Config, log *logger.Logger) {
 			zap.String("session_id", instCfg.SessionID))
 
 		srv := api.NewServer(instCfg, procMgr, mcpSrv, mcpBackendClient, instLog)
-		if cfg.AuthToken != "" {
+		if instCfg.ScopedInstanceAuth {
+			srv.SetCredentialSource(controlServer.ScopedInstanceCredentialSource(instCfg.InstanceID))
+		} else if cfg.AuthToken != "" {
 			srv.SetCredentialSource(controlServer.CredentialSource())
 		}
 		return srv.Router()

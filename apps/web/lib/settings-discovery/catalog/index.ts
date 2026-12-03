@@ -63,6 +63,7 @@ export const SETTINGS_DISCOVERY_ROUTE_EXCLUSIONS: Record<string, string> = {
   "/settings/integrations/sentry": TO_WORKSPACE_INTEGRATIONS,
   "/settings/integrations/slack": TO_WORKSPACE_INTEGRATIONS,
   "/settings/executor/new": "Transient executor creation flow, not a stable setting.",
+  "/settings/system/executor-policy": "Redirects to Executor policy under Executors.",
   "/settings/system": "Redirects to the canonical System Status page.",
   "/settings/system/database": TO_DATA_LOGS,
   "/settings/system/backups": TO_DATA_LOGS,

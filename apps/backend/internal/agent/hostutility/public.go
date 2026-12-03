@@ -18,6 +18,7 @@ import (
 	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/executors/policy"
 )
 
 // ExecuteProfilePrompt resolves a complete profile snapshot at call start
@@ -32,6 +33,15 @@ func (m *Manager) ExecuteProfilePrompt(ctx context.Context, profileID, prompt st
 // checked a concrete model runs exactly that model rather than the profile's
 // empty model or the agent's probed default.
 func (m *Manager) ExecuteProfileModelPrompt(ctx context.Context, profileID, model, prompt string) (*PromptResult, error) {
+	ctx, admit, err := m.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer admit()
+	return m.executeAdmittedProfileModelPrompt(ctx, profileID, model, prompt)
+}
+
+func (m *Manager) executeAdmittedProfileModelPrompt(ctx context.Context, profileID, model, prompt string) (*PromptResult, error) {
 	if m.profileResolver == nil {
 		return nil, errors.New("utility profile resolver is not configured")
 	}
@@ -182,6 +192,11 @@ func (m *Manager) ResolveModelConfig(
 	agentType string,
 	req ModelConfigResolutionRequest,
 ) (ModelConfigResolution, error) {
+	if m != nil {
+		if err := m.executionPolicy.Check("local"); err != nil {
+			return ModelConfigResolution{}, err
+		}
+	}
 	if req.ProfileContext != nil {
 		return m.resolveProfileModelConfig(ctx, agentType, req)
 	}
@@ -231,6 +246,11 @@ func (m *Manager) resolveModelConfigFlight(
 	// the bounded timeout remains the lifetime limit for the shared work.
 	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelConfigResolveTimeout)
 	defer cancel()
+	probeCtx, finish, err := m.executionPolicy.AdmitLocalJob(probeCtx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	inst, ia, err := m.getInstance(probeCtx, agentType)
 	if err != nil {
 		return nil, err
@@ -426,6 +446,9 @@ func hostNPMConfig(ctx context.Context, key string) (string, error) {
 // AcquireRuntimeMaintenance waits for any in-flight utility process for this
 // agent and prevents another one until release.
 func (m *Manager) AcquireRuntimeMaintenance(ctx context.Context, agentType string) (func(), error) {
+	if err := m.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	inst, _, err := m.getInstance(ctx, agentType)
 	if err != nil {
 		return nil, err
@@ -471,6 +494,11 @@ func (m *Manager) ExecutePromptWithMCP(
 	agentType, model, mode, prompt string,
 	mcpServers []agentctlutil.MCPServerDTO,
 ) (*PromptResult, error) {
+	ctx, admit, err := m.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer admit()
 	if prompt == "" {
 		return nil, fmt.Errorf("prompt is required")
 	}
@@ -567,4 +595,8 @@ func configOptionsFromProbe(options []agentctlutil.ProbeConfigOption) []ConfigOp
 		})
 	}
 	return out
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
 }

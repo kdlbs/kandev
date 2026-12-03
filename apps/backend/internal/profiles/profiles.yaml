@@ -52,6 +52,12 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Ordered adjacent candidate tiers and durable no-revisit fallback chains.
+  KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # Office (autonomous agent surface). Off in prod until the feature
   # is user-ready; on in dev/e2e so contributors and tests exercise it.
   KANDEV_FEATURES_OFFICE:
@@ -156,10 +162,8 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  # Needs-you Inbox: a workspace-scoped sidebar destination listing exactly
-  # the answerable clarification bundles for the active workspace. Off in
-  # prod until the feature is user-ready; on in dev/e2e so contributors and
-  # tests exercise it.
+  # Workspace Inbox and unanswered clarifications. Off in prod while
+  # contributors and tests exercise it in dev and e2e.
   KANDEV_FEATURES_NEEDS_YOU_INBOX:
     prod: "false"
     dev:  "true"

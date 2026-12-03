@@ -986,6 +986,7 @@
   "loadingCommandOutput": "명령 출력 불러오는 중...",
   "loadingCommit": "커밋 불러오는 중...",
   "loadingConversation": "대화 불러오는 중...",
+  "updatingConversation": "대화 업데이트 중…",
   "loadingDependencies": "종속성 불러오는 중...",
   "loadingEditor": "편집기 불러오는 중...",
   "loadingFile": "파일 불러오는 중...",
@@ -3468,5 +3469,16 @@
   "workspaceMoveErrorInvalid": "이동 요청이 수락되지 않았습니다.",
   "workspaceMoveRestoreUnverifiable": "페이지를 다시 불러오기 전에 수행한 이동은 이 브라우저에서 확인할 수 없습니다. 이동이 실패했다는 뜻은 아닙니다. 작업의 현재 위치를 확인하세요.",
   "workspaceMoveStorageUnavailable": "이 탭에서는 이동 기록을 저장할 수 없어 여기서는 이동이 꺼져 있습니다. 사이트 데이터를 허용하거나 이 사이트의 저장 공간을 확보한 후 페이지를 다시 불러오세요.",
-  "repositorySelectionInsecureHTTP": "이 플러그인 리포지토리에는 HTTPS가 필요합니다. 허용하려면 설정 > 플러그인에서 이 플러그인의 안전하지 않은 HTTP를 활성화하세요."
+  "repositorySelectionInsecureHTTP": "이 플러그인 리포지토리에는 HTTPS가 필요합니다. 허용하려면 설정 > 플러그인에서 이 플러그인의 안전하지 않은 HTTP를 활성화하세요.",
+  "commentRunAwaitingActivity": "에이전트 활동 대기 중",
+  "commentRunDetailsUnavailable": "실행 세부 정보를 불러올 수 없습니다.",
+  "commentRunDisconnected": "실시간 업데이트 연결 끊김",
+  "commentRunLastActivity": "마지막 활동 {{age}}",
+  "commentRunNoEvents": "아직 이 실행의 활동이 기록되지 않았습니다.",
+  "commentRunClaimed": "실행을 가져옴",
+  "commentRunLaunchRequested": "에이전트 시작 요청됨",
+  "commentRunActionRecorded": "에이전트 작업 기록됨",
+  "commentRunTurnRecorded": "에이전트 응답 기록됨",
+  "commentRunWaitingForWorkspace": "작업 공간 대기 중",
+  "commentRunView": "실행 보기"
 }

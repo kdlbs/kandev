@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
@@ -15,6 +16,7 @@ const loopbackAddress = "127.0.0.1"
 type ExecRequest struct {
 	Namespace string
 	Pod       string
+	PodUID    types.UID
 	Container string
 	Command   []string
 	Stdin     io.Reader
@@ -33,6 +35,7 @@ type PortForwardRequest struct {
 	// Container names the container that runs the agentctl bridge for the
 	// exec transport. The port-forward transport ignores it.
 	Container    string
+	PodUID       types.UID
 	LocalAddress string
 	LocalPort    uint16
 	RemotePort   uint16
