@@ -15,6 +15,7 @@ import { cancelChatScrollMotion, listenForScrollIntent } from "./chat-scroll-mot
 import { useChatMotion } from "@/hooks/use-chat-motion";
 import { ChatMotionProvider } from "./chat-motion";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
+import { CachedHistoryFeedback } from "./session-entry-feedback";
 import type { Message, TaskSessionState } from "@/lib/types/http";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import { useAppStore } from "@/components/state-provider";
@@ -35,11 +36,11 @@ import {
   type LastPromptEdge,
   type PromptNeighbors,
   MessageListStatus,
+  getConversationLoadingState,
   MessageItem,
   UnreadDivider,
   anchoredBarScrollOffsetPx,
   getItemKey,
-  getConversationLoadingState,
   getEffectiveActiveTurnId,
   getLastTurnGroupId,
   getStreamingAgentMessageId,
@@ -778,7 +779,7 @@ function TranscriptMessageItems({
   dividerBeforeItemKey,
 }: TranscriptMessageItemsProps) {
   const fallbackByItem = new Map<number, NonNullable<MessageListProps["turnChangeSummaries"]>>();
-  if (showTurnChangedFiles && sessionId) {
+  if (sessionId) {
     turnChangeSummaries.forEach((summary) => {
       if (!isTurnChangeCardVisible(summary)) return;
       if (
@@ -786,6 +787,7 @@ function TranscriptMessageItems({
           summary.final_assistant_message_id,
           items,
           messageHistoryHasMore,
+          showTurnChangedFiles,
         )
       )
         return;
@@ -839,7 +841,9 @@ export function shouldRenderTurnChangeFallback(
   finalAssistantMessageID: string | undefined,
   items: RenderItem[],
   messageHistoryHasMore: boolean,
+  showTurnChangedFiles = true,
 ): boolean {
+  if (!showTurnChangedFiles) return false;
   if (
     finalAssistantMessageID &&
     items.some((item) => item.type === "message" && item.message.id === finalAssistantMessageID)
@@ -848,6 +852,10 @@ export function shouldRenderTurnChangeFallback(
   // The anchor may be in an older message page. Wait until history is complete
   // before treating its absence as a genuinely reply-less terminal turn.
   return !messageHistoryHasMore;
+}
+
+export function shouldShowTurnChangedFiles(userSettingsLoaded: boolean, enabled: boolean): boolean {
+  return userSettingsLoaded && enabled;
 }
 
 export function turnChangeFallbackIndex(
@@ -928,6 +936,53 @@ function TurnChangedFilesAfterMessage({
     ));
 }
 
+function getTranscriptHistoryPresentation(
+  params: Pick<
+    MessageListProps,
+    | "cachedHistoryRefreshPending"
+    | "detailActive"
+    | "historyError"
+    | "isWorking"
+    | "messagesLoading"
+    | "onRetryHistory"
+    | "sessionId"
+    | "sessionState"
+  > & {
+    historyStatus: NonNullable<MessageListProps["historyStatus"]>;
+    isVisible: boolean;
+    messagesCount: number;
+  },
+) {
+  const { cachedHistoryRefreshPending, historyStatus, sessionId, sessionState } = params;
+  const unavailable = historyStatus === "unavailable";
+  const loading = getConversationLoadingState(params);
+  if (
+    !params.detailActive ||
+    !params.isVisible ||
+    !sessionId ||
+    params.messagesCount === 0 ||
+    sessionState === "CREATED" ||
+    cachedHistoryRefreshPending === undefined ||
+    (!cachedHistoryRefreshPending && !params.messagesLoading && historyStatus === "ready")
+  ) {
+    return { ...loading, historyStatus, overlay: null };
+  }
+
+  return {
+    ...loading,
+    showLoadingState: false,
+    historyStatus: "ready" as const,
+    overlay: (
+      <CachedHistoryFeedback
+        key={sessionId}
+        unavailable={unavailable}
+        error={params.historyError}
+        onRetry={params.onRetryHistory}
+      />
+    ),
+  };
+}
+
 /**
  * Renders the transcript as plain DOM nodes with `overflow-anchor` for
  * scroll pinning. Wires together lazy-loading of older messages, the
@@ -949,6 +1004,7 @@ export const NativeMessageList = memo(
       detailActive,
       messagesLoading,
       historyRefreshPending = false,
+      cachedHistoryRefreshPending,
       historyStatus = "ready",
       historyError = null,
       onRetryHistory,
@@ -975,7 +1031,12 @@ export const NativeMessageList = memo(
     ref,
   ) {
     const scrollRef = useRef<HTMLDivElement>(null);
-    const showTurnChangedFiles = useAppStore((state) => state.userSettings.showTurnChangedFiles);
+    const showTurnChangedFiles = useAppStore((state) =>
+      shouldShowTurnChangedFiles(
+        state.userSettings.loaded,
+        state.userSettings.showTurnChangedFiles,
+      ),
+    );
     const turnChanges = useSessionTurnChanges(sessionId, { detailActive });
 
     const visibleItems = useMemo(
@@ -1012,12 +1073,20 @@ export const NativeMessageList = memo(
       [footerActionMessages, launchErrorOwned, launchErrorStamp, launchErrorOccurredAt],
     );
 
-    const { isInitialLoading, showLoadingState } = getConversationLoadingState({
-      messagesLoading,
-      messagesCount: visibleMessages.length,
+    const historyPresentation = getTranscriptHistoryPresentation({
+      cachedHistoryRefreshPending,
+      detailActive,
+      historyError,
+      historyStatus,
+      isVisible,
       isWorking,
+      messagesCount: visibleMessages.length,
+      messagesLoading,
+      onRetryHistory,
+      sessionId,
       sessionState,
     });
+    const { isInitialLoading, showLoadingState } = historyPresentation;
     const { loadMore, hasMore, isLoadingMore } = useLazyLoadMessages(sessionId, {
       minTextPartsPerLoad: OLDER_PAGE_LIMIT,
     });
@@ -1068,6 +1137,8 @@ export const NativeMessageList = memo(
         sessionId={sessionId ?? undefined}
         tabIndex={-1}
         selectionDockHost
+        wrapperClassName="relative"
+        overlay={historyPresentation.overlay}
         className={`relative chat-message-list p-0 ${
           autoScrollEnabled &&
           (!motionEnabled || messagesLoading || historyRefreshPending || isLoadingMore)
@@ -1104,7 +1175,7 @@ export const NativeMessageList = memo(
             isLoadingMore={isLoadingMore}
             isInitialLoading={isInitialLoading}
             showLoadingState={showLoadingState}
-            historyStatus={historyStatus}
+            historyStatus={historyPresentation.historyStatus}
             historyError={historyError}
             onRetryHistory={onRetryHistory}
             retryLoadMore={retryLoadMore}

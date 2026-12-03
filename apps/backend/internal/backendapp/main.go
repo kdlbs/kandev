@@ -26,8 +26,10 @@ import (
 	"github.com/kandev/kandev/internal/auth/hostnames"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/entityrefs"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/org"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"go.uber.org/zap"
@@ -58,6 +60,7 @@ import (
 	// JIRA integration
 	jirapkg "github.com/kandev/kandev/internal/jira"
 	linearpkg "github.com/kandev/kandev/internal/linear"
+	"github.com/kandev/kandev/internal/promptsync"
 	sentrypkg "github.com/kandev/kandev/internal/sentry"
 	workflowsyncpkg "github.com/kandev/kandev/internal/workflowsync"
 
@@ -436,6 +439,11 @@ func startServices( //nolint:cyclop
 		addCleanup(c)
 	}
 
+	executionPolicy, err := policy.Load(ctx, repos.SystemSettings, cfg.Executors.DisabledTypes)
+	if err != nil {
+		log.Error("Failed to load executor policy", zap.Error(err))
+		return false
+	}
 	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
 		return false
@@ -447,6 +455,7 @@ func startServices( //nolint:cyclop
 		return false
 	}
 
+	agentRegistry.SetExecutionPolicy(executionPolicy)
 	services, agentSettingsController, err := provideServices(ctx, cfg, log, repos, dbPool, eventBus, agentRegistry, Version)
 	if err != nil {
 		log.Error("Failed to initialize services", zap.Error(err))
@@ -466,6 +475,8 @@ func startServices( //nolint:cyclop
 	if services.GitLabCleanup != nil {
 		addCleanup(services.GitLabCleanup)
 	}
+	services.ExecutionPolicy = executionPolicy
+	agentSettingsController.SetExecutionPolicy(executionPolicy)
 	services.RuntimeFlags = runtimeflags.NewService(
 		repos.RuntimeFlags,
 		runtimeflags.RuntimeOptionsFromAppliedConfig(runtimeFlagDefaults, cfg),
@@ -716,6 +727,7 @@ func startAgentInfrastructure(
 		log.Error("Failed to initialize agent manager", zap.Error(err))
 		return false
 	}
+	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
 	if services.DynamicProfileResolver != nil {
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
@@ -768,6 +780,9 @@ func startAgentInfrastructure(
 	// CheckEnvironmentAccess / CheckTaskEnvironmentAccess in a route guard.
 	wireLifecycleAccessCheckers(lifecycleMgr, services.Task)
 	wireExecutorAdmission(services.Auth, services.Task, lifecycleMgr)
+	// Automation credential checks use the same profile and repository readers
+	// as lifecycle environment construction.
+	lifecycleMgr.SetExecutorProfileReader(repos.Task)
 	if services.GitHub != nil {
 		services.GitHub.SetExecutorContext(services.Task.PrepareAutonomousExecutor)
 	}
@@ -785,6 +800,49 @@ func startAgentInfrastructure(
 	}
 	if services.Automation != nil {
 		services.Automation.Service.SetExecutorContext(services.Task.PrepareAutonomousExecutor)
+		credentialValidator := lifecycleAutomationCredentialValidator{
+			manager: lifecycleMgr, service: services.Automation.Service,
+			prepareCreator: services.Task.PrepareAutomationCredentialActorContext,
+		}
+		services.Automation.Service.SetCredentialValidator(credentialValidator)
+		services.Automation.Service.SetPersonalCredentialBindingValidator(credentialValidator)
+		lifecycleMgr.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: services.Automation.Service})
+		credentialSecretStore, _ := userSecretStore.(automation.CredentialSecretStore)
+		services.Automation.Service.SetWorkspaceCredentialGrantDependencies(
+			func(ctx context.Context, workspaceID string) (string, error) {
+				workspace, err := repos.Task.GetWorkspace(ctx, workspaceID)
+				if err != nil || workspace == nil {
+					return "", err
+				}
+				return workspace.OwnerID, nil
+			}, repos.Task, credentialSecretStore,
+			func(ctx context.Context, userID string) (context.Context, error) {
+				return services.Task.ExecutorActorContext(ctx, userID)
+			},
+			func(ctx context.Context, workspaceID, creatorID, profileID string) error {
+				return services.Task.PrepareAutomationCredentialActor(ctx, workspaceID, creatorID, profileID)
+			},
+		)
+		services.Automation.Service.SetWorkspaceCredentialOwnerRevisionLookup(func(ctx context.Context, workspaceID string) (int64, error) {
+			workspace, err := repos.Task.GetWorkspace(ctx, workspaceID)
+			if err != nil {
+				return 0, err
+			}
+			if workspace == nil {
+				return 0, automation.ErrCredentialChoiceUnavailable
+			}
+			return workspace.OwnershipRevision, nil
+		})
+		services.Automation.Service.SetCredentialCreatorNameLookup(func(ctx context.Context, userID string) (string, error) {
+			if services.Auth == nil {
+				return "", nil
+			}
+			name, ok, err := services.Auth.UserDisplayName(ctx, userID)
+			if err != nil || !ok {
+				return "", err
+			}
+			return name, nil
+		})
 	}
 
 	// TODO(task-model-unification Phase 2, ADR 0004): wire agentruntime.New(lifecycleMgr)
@@ -794,7 +852,6 @@ func startAgentInfrastructure(
 	// Lets user shell terminals export the executor profile's env vars, so the
 	// terminal sees the same variables the agent subprocess and the repository
 	// setup script get.
-	lifecycleMgr.SetExecutorProfileReader(repos.Task)
 	lifecycleMgr.SetSessionSettingsSnapshotWriter(repos.Task)
 	if services.Plugins != nil {
 		lifecycleMgr.SetPluginExecutorProfileLoader(services.Task)
@@ -824,6 +881,10 @@ func startAgentInfrastructure(
 			newRepositoryCloneCredentialProvider(services.GitHub, services.Plugins),
 		)
 	}
+	if services.Plugins != nil {
+		repoCloner.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
+		services.Task.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
+	}
 	log.Info("Repository cloner configured",
 		zap.String("base_path", cfg.RepoClone.BasePath))
 
@@ -850,6 +911,9 @@ func startAgentInfrastructure(
 	}
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
+	if services.Plugins != nil {
+		orchestratorSvc.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
+	}
 	// These queries distinguish successfully re-tracked executions from remote
 	// owners whose guarded retry is still pending during startup reconciliation.
 	orchestratorSvc.SetRetrackedSessionChecker(lifecycleMgr.WasSessionRetracked)
@@ -916,6 +980,10 @@ func startAgentInfrastructure(
 		orchestratorSvc.SetAutomationService(services.Automation.Service)
 		services.Automation.Service.SetRunStopper(orchestratorSvc)
 		services.Automation.Service.SetRunLivenessChecker(orchestratorSvc)
+		services.Automation.Service.SetPRTaskController(orchestratorSvc)
+		if services.Task != nil {
+			orchestratorSvc.SetAutomationPRTaskLifecycle(services.Task)
+		}
 	}
 
 	// Wire GitHub service into orchestrator for PR auto-detection on push
@@ -991,6 +1059,11 @@ func startAgentInfrastructure(
 		startup.AfterReady(ctx, func() { workflowSyncPoller.Start(ctx) })
 		addRuntimeCleanup(func() error { workflowSyncPoller.Stop(); return nil })
 		log.Info("Workflow sync poller started")
+	}
+	if services.PromptSync != nil {
+		promptSyncPoller := promptsync.NewPoller(services.PromptSync, log)
+		startup.AfterReady(ctx, func() { promptSyncPoller.Start(ctx) })
+		addRuntimeCleanup(func() error { promptSyncPoller.Stop(); return nil })
 	}
 
 	// Start Office config sync poller: periodically pulls agent/skill/
@@ -1190,7 +1263,6 @@ func startGatewayAndServe(
 		cfg.Notifications,
 		cfg.ResolvedHomeDir(),
 		func(fn func() error) { addCleanup(fn) },
-		cfg.Features.LSPBrowserContinuity,
 		orchestratorSvc.AcquireSessionLifecycleFence,
 		cfg.Notifications.WebhookAllowPrivateNetworks,
 		cfg.Limits.LSPMaxConnections,
@@ -1233,6 +1305,7 @@ func startGatewayAndServe(
 	// probes, on-demand refresh via settings, and sessionless utility prompts
 	// (e.g. "enhance prompt" before a task/session exists).
 	hostUtilityMgr := hostutility.NewManager(agentRegistry, "", 0, nil, log)
+	hostUtilityMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	hostUtilityMgr.SetRuntimeOwner(agentRuntimeAvailability)
 	pluginProfileResolver := profilebinding.New(repos.AgentSettings, func(agentID string) bool {
 		_, ok := agentRegistry.GetInferenceAgent(agentID)
@@ -1425,7 +1498,7 @@ func startGatewayAndServe(
 		if queue := orchestratorSvc.GetMessageQueue(); queue != nil {
 			services.Plugins.SetPendingTaskTransitionSource(pluginsPendingTaskTransitionAdapter{queue: queue})
 			services.Plugins.SetExactExecutionController(pluginsExactExecutionController{
-				tasks: services.Task, orchestrator: orchestratorSvc, lifecycle: lifecycleMgr, queue: queue,
+				tasks: services.Task, orchestrator: orchestratorSvc, lifecycle: lifecycleMgr, queue: queue, steps: services.Task,
 			})
 		}
 	}
@@ -1467,6 +1540,12 @@ func startGatewayAndServe(
 	}
 	if err := orchestratorSvc.PrepareStartup(ctx); err != nil {
 		log.Error("Failed to prepare startup housekeeping", zap.Error(err))
+		closeBoundListeners(server, listeners, log)
+		return false
+	}
+	if err := reconcileStartupExecutorPolicy(ctx, services.ExecutionPolicy, lifecycleMgr.DrainExecutionPolicy); err != nil {
+		_ = orchestratorSvc.StopEventWatcher()
+		log.Error("Failed to reconcile disabled executor types", zap.Error(err))
 		closeBoundListeners(server, listeners, log)
 		return false
 	}
@@ -1801,6 +1880,7 @@ func constructOfficeServices(
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
+	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -2765,6 +2845,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		ExecutorProfileID:    launch.ExecutorProfileID,
 		Priority:             launch.Priority,
 		CausingRunID:         launch.CausingRunID,
+		SessionPrepared:      launch.SessionPrepared,
 		Prompt:               launch.Prompt,
 		WorkflowStepID:       launch.WorkflowStepID,
 		PlanMode:             launch.PlanMode,
@@ -3069,6 +3150,7 @@ func buildOfficeDashboardService(
 ) *officedashboard.DashboardService {
 	dashboardSvc := officedashboard.NewDashboardService(repo, log, activity, agentSvc, costSvc)
 	dashboardSvc.SetTaskStateWriter(taskRepo)
+	dashboardSvc.SetTaskStatusSummaryReader(taskRepo)
 	dashboardSvc.SetProjectBudgetEvaluator(costSvc)
 	dashboardSvc.SetGovernanceStore(repo)
 	dashboardSvc.SetSkillLister(skillSvc)
@@ -3188,8 +3270,41 @@ func buildHTTPServer(
 	router.Use(integrationWorkspaceScopeMiddleware(services.Auth, services.Task))
 
 	secretsSvc := secrets.NewService(userSecretStore, log)
+	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
+	secretsSvc.SetSharedSecretAuthority(sharedSecretAuthorityFor(services.Task, services.Auth))
+	secretsSvc.SetSharedSecretUsageEnrichers(
+		func(ctx context.Context, userID string) (string, error) {
+			user, err := repos.UserAccounts.GetUser(ctx, userID)
+			if err != nil || user == nil {
+				return "", err
+			}
+			if user.DisplayName != "" {
+				return user.DisplayName, nil
+			}
+			return user.Email, nil
+		},
+		func(ctx context.Context, taskID string) (string, error) {
+			task, err := repos.Task.GetTask(ctx, taskID)
+			if err != nil || task == nil {
+				return "", err
+			}
+			return task.Title, nil
+		},
+	)
+	if lifecycleMgr != nil {
+		lifecycleMgr.SetSecretRuntimeResolver(secretsSvc)
+	}
+	services.Task.SetSharedSecretUseChecker(secretsSvc.AuthorizeSharedSecretTaskUse)
+	if services.Automation != nil && services.Automation.Service != nil {
+		services.Automation.Service.SetSharedSecretEligibility(secretsSvc.SharedSecretUsable)
+		services.Automation.Service.SetSharedSecretUseRecorder(secretsSvc.RecordGrantedSharedSecretUse)
+	}
+	var automationSecretReferences secretAutomationReferenceReader
+	if services.Automation != nil && services.Automation.Service != nil {
+		automationSecretReferences = services.Automation.Service.Store()
+	}
 	secretsSvc.SetReferenceChecker(secretReferenceChecker{
-		agents: repos.AgentSettings, tasks: repos.Task,
+		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
 	}.list)
 	// Workspace classification happens here, at the wiring boundary, where both
@@ -3213,6 +3328,15 @@ func buildHTTPServer(
 		}
 		return err
 	})
+	loginMgr.SetExecutionPolicy(services.ExecutionPolicy)
+	registerExecutorPolicyRoutes(router, services.ExecutionPolicy, cfg.Features.MultiTenancy, services.Plugins, log,
+		func(drainCtx context.Context) error {
+			var hostErr error
+			if services.ExecutionPolicy.Check("local") != nil {
+				hostErr = errors.Join(loginMgr.StopAll(), hostUtilityMgr.DrainLocalLogin(drainCtx))
+			}
+			return errors.Join(hostErr, lifecycleMgr.DrainExecutionPolicy(drainCtx))
+		})
 	registerRoutes(routeParams{
 		ctx:                           ctx,
 		router:                        router,
@@ -3264,6 +3388,7 @@ func buildHTTPServer(
 		planCoalesceWindow:            time.Duration(cfg.Planning.CoalesceWindowMs) * time.Millisecond,
 		planCoalesceWindowConfigured:  true,
 		homeDir:                       cfg.ResolvedHomeDir(),
+		dataDir:                       cfg.ResolvedDataDir(),
 		interimSettingsInterlockToken: interimSettingsInterlockToken,
 		sshReachabilityPoller:         sshReachabilityPoller,
 		log:                           log,

@@ -9,6 +9,7 @@ import (
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -147,6 +148,9 @@ type launchFailureClassification struct {
 }
 
 func classifyLaunchFailure(err error) launchFailureClassification {
+	if code := policy.ErrorCode(err); code != "" {
+		return launchFailureClassification{code: code, message: policy.DescribeDenial(err).Message, noRetry: true}
+	}
 	var relocationErr *worktree.ManagedCloneRelocationRequiredError
 	if errors.As(err, &relocationErr) {
 		return launchFailureClassification{
@@ -275,8 +279,9 @@ func (e *Executor) buildLastAgentError(
 }
 
 // buildBootstrapLastAgentError creates the durable projection for an
-// asynchronous process-start failure. The wrapped error is useful for logs and
-// errors.Is callers, but it is deliberately absent from every persisted field.
+// asynchronous process-start failure. The wrapped error stays out of the
+// persisted fields; an unknown cause is recorded as a bounded class plus the
+// sanitized cause detail so the session explains the failure without the log.
 func (e *Executor) buildBootstrapLastAgentError(
 	ctx context.Context,
 	taskID, sessionID, agentExecutionID string,
@@ -287,6 +292,9 @@ func (e *Executor) buildBootstrapLastAgentError(
 	classification := launchFailureClassification{
 		code:    models.LaunchErrorCategoryGenericLaunchFailure,
 		message: "The agent could not start.",
+	}
+	if policy.ErrorCode(launchErr) != "" {
+		classification = classifyLaunchFailure(launchErr)
 	}
 	markReviewDone := false
 	if e.launchFailureReviewEligibility != nil {
@@ -321,6 +329,10 @@ func (e *Executor) buildBootstrapLastAgentError(
 	if contextAttemptID := ResumeAttemptIDFromContext(ctx); contextAttemptID != "" {
 		attemptID = contextAttemptID
 	}
+	var actions []string
+	if !classification.noRetry {
+		actions = launchFailureRecoveryActions(classification.code, taskRepositoryID, markReviewDone)
+	}
 	return models.LastAgentError{
 		Message:          classification.message,
 		OccurredAt:       occurredAt,
@@ -332,7 +344,7 @@ func (e *Executor) buildBootstrapLastAgentError(
 		Causes:           causes,
 		Code:             classification.code,
 		Details:          details,
-		RecoveryActions:  launchFailureRecoveryActions(classification.code, taskRepositoryID, markReviewDone),
+		RecoveryActions:  actions,
 		TaskRepositoryID: taskRepositoryID,
 		StampValue: models.StableLaunchErrorStamp(
 			taskID, sessionID, agentExecutionID, attemptID,
@@ -360,16 +372,22 @@ func bootstrapFailureCause(launchErr error, fromResume bool) ([]models.AgentErro
 		if !ok {
 			return nil, ""
 		}
-		return models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause}), cause.Code
+		reason := cause.Code
+		if class := failure.SafeClass(); class != "" {
+			reason = class
+		}
+		return models.NormalizeAgentErrorCauses([]models.AgentErrorCause{cause}), reason
 	}
-	if !fromResume {
-		return nil, ""
+	operation := models.AgentErrorCauseOperationStart
+	if fromResume {
+		operation = models.AgentErrorCauseOperationResume
 	}
-	code := models.AgentErrorCauseCodeUnknown
+	class := agentruntime.ClassifyUnknownBootstrapError(launchErr)
 	return []models.AgentErrorCause{{
-		Operation: models.AgentErrorCauseOperationResume,
-		Code:      code,
-	}}, code
+		Operation: operation,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Reason:    class,
+	}}, class
 }
 
 func (e *Executor) persistLastAgentError(

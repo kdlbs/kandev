@@ -1110,6 +1110,9 @@ func applySidebarViews(settings *models.UserSettings, req *UpdateUserSettingsReq
 		if strings.TrimSpace(views[i].Name) == "" {
 			return errors.New("sidebar_views: view name must not be empty")
 		}
+		if err := validateSidebarPluginView(&views[i]); err != nil {
+			return fmt.Errorf("sidebar_views: %w", err)
+		}
 		if _, dup := seen[views[i].ID]; dup {
 			return fmt.Errorf("sidebar_views: duplicate view id %q", views[i].ID)
 		}
@@ -1137,6 +1140,11 @@ func applySidebarViewState(settings *models.UserSettings, req *UpdateUserSetting
 		settings.SidebarActiveViewID = activeViewID
 	}
 	if req.SidebarDraft != nil {
+		if *req.SidebarDraft != nil {
+			if err := validateSidebarPluginGrouping((*req.SidebarDraft).Group); err != nil {
+				return err
+			}
+		}
 		settings.SidebarDraft = *req.SidebarDraft
 	}
 	return nil
@@ -1347,7 +1355,8 @@ func (s *Service) emitUserSettingsEvent(ctx context.Context, data map[string]int
 }
 
 // validateKeyboardShortcuts checks the shortcut map shape: each entry must be
-// an object with a non-empty key and boolean-only modifiers.
+// an object with a key and boolean-only modifiers. The empty key unbinds a
+// shortcut, and the Space key is a literal space.
 func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 	for name, raw := range shortcuts {
 		shortcut, ok := raw.(map[string]interface{})
@@ -1355,8 +1364,8 @@ func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 			return fmt.Errorf("keyboard_shortcuts.%s must be an object", name)
 		}
 		key, ok := shortcut["key"].(string)
-		if !ok || strings.TrimSpace(key) == "" {
-			return fmt.Errorf("keyboard_shortcuts.%s.key must be a non-empty string", name)
+		if !ok || (key != "" && key != " " && strings.TrimSpace(key) == "") {
+			return fmt.Errorf("keyboard_shortcuts.%s.key must be a valid key string", name)
 		}
 		if modsRaw, exists := shortcut["modifiers"]; exists {
 			mods, ok := modsRaw.(map[string]interface{})

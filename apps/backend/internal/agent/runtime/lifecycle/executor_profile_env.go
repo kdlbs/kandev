@@ -140,6 +140,9 @@ func (m *Manager) preparePluginExecutorLaunch(ctx context.Context, execReq *Exec
 	if profile == nil {
 		return errors.New("plugin executor profile is unavailable")
 	}
+	if err := m.CheckExecutionPolicy(models.ExecutorProviderExecutorID(profile.Provider.Identity)); err != nil {
+		return err
+	}
 	execReq.PluginExecutor = &PluginExecutorLaunch{Profile: *profile}
 	if m.pluginRuntimeAPIURL != "" {
 		execReq.Env = cloneStringMap(execReq.Env)

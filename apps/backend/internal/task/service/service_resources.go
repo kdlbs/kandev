@@ -1544,6 +1544,7 @@ func (s *Service) validateRepositorySecretBindings(
 	if !ok {
 		return nil, fmt.Errorf("%w: secret binding validation is unavailable", ErrInvalidRepositorySettings)
 	}
+	bindingStore, _ := s.secretStore.(secrets.WorkspaceSecretBindingStore)
 	seen := make(map[string]struct{}, len(inputs))
 	bindings := make([]models.RepositorySecretBinding, 0, len(inputs))
 	for _, input := range inputs {
@@ -1560,7 +1561,13 @@ func (s *Service) validateRepositorySecretBindings(
 		if secretID == "" {
 			return nil, fmt.Errorf("%w: secret binding reference is required", ErrInvalidRepositorySettings)
 		}
-		if _, err := catalog.GetForWorkspace(ctx, secretID, workspaceID); err != nil {
+		var lookupErr error
+		if bindingStore != nil {
+			_, lookupErr = bindingStore.GetBindableForWorkspace(ctx, secretID, workspaceID)
+		} else {
+			_, lookupErr = catalog.GetForWorkspace(ctx, secretID, workspaceID)
+		}
+		if lookupErr != nil {
 			return nil, fmt.Errorf("%w: secret binding reference is not available", ErrInvalidRepositorySettings)
 		}
 		bindings = append(bindings, models.RepositorySecretBinding{Key: key, SecretID: secretID})
@@ -2323,6 +2330,9 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if err := s.requireExecutorTypeAdmin(ctx, executor.Type); err != nil {
 		return nil, err
 	}
+	if err := validateOfflineBudgetConfig(req.Config); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
@@ -2387,6 +2397,11 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	profile.OwnershipIntent = intent
 	if executorProfileOwnershipOnly(req) {
 		return s.saveExecutorProfileOwnership(ctx, profile, req)
+	}
+	if req.Config != nil {
+		if err := validateOfflineBudgetConfig(req.Config); err != nil {
+			return nil, err
+		}
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.updatePluginExecutorProfile(ctx, profile, executor, req)

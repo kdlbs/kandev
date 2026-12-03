@@ -40,7 +40,6 @@
   "agentCreated": "에이전트를 만들었습니다",
   "agentCreatedSkillsMustBeApproved": "에이전트가 만든 스킬은 활성화 전에 승인되어야 합니다",
   "agentError": "에이전트 오류",
-  "agentFinishedWorkspaceReadyForReview": "에이전트 완료됨, 워크스페이스 리뷰 준비 완료",
   "agentIsActivelyWorkingOnThis": "에이전트가 이 작업을 활발히 진행 중입니다",
   "agentIsWorkingMessageWillBe": "에이전트가 작업 중... 메시지가 대기열에 추가됩니다",
   "agentName": "에이전트 이름",

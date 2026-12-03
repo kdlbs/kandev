@@ -110,6 +110,69 @@ it("includes all profile identity fields in the searchable label", () => {
   expect(workflowImportProfileLabel(preview.profiles[0])).toContain("full");
 });
 
+it("shows the requested profile name on desktop and phone selection rows", () => {
+  const namedPreview: WorkflowImportPreview = {
+    ...preview,
+    steps: [
+      {
+        ...preview.steps[0],
+        requested_profile: {
+          ...preview.steps[0].requested_profile,
+          profile_name: "Planning Route",
+        },
+        matched_profile: undefined,
+      },
+    ],
+  };
+
+  for (const isMobile of [false, true]) {
+    responsive.isMobile = isMobile;
+    render(
+      <WorkflowImportProfileSelection
+        open
+        onOpenChange={vi.fn()}
+        preview={namedPreview}
+        selections={{}}
+        missingSteps={namedPreview.steps}
+        profileConflicts={[]}
+        activeStepKey={"2:4"}
+        onActiveStepKeyChange={vi.fn()}
+        onSelectProfile={vi.fn()}
+        onImport={vi.fn()}
+        onRetryPreview={vi.fn()}
+        importLoading={false}
+      />,
+    );
+
+    const row = screen.getByTestId("workflow-import-profile-step-2:4");
+    expect(row.textContent).toContain("Planning Route · Codex · gpt-5 · full");
+    cleanup();
+  }
+});
+
+it("keeps requested profile text unchanged when profile_name is absent", () => {
+  render(
+    <WorkflowImportProfileSelection
+      open
+      onOpenChange={vi.fn()}
+      preview={preview}
+      selections={{}}
+      missingSteps={preview.steps}
+      profileConflicts={[]}
+      activeStepKey={"2:4"}
+      onActiveStepKeyChange={vi.fn()}
+      onSelectProfile={vi.fn()}
+      onImport={vi.fn()}
+      onRetryPreview={vi.fn()}
+      importLoading={false}
+    />,
+  );
+
+  const row = screen.getByTestId("workflow-import-profile-step-2:4");
+  expect(row.textContent).toContain("Codex · gpt-5 · full");
+  expect(row.textContent).not.toContain("undefined");
+});
+
 it("retains a selected profile only when its revision is unchanged", () => {
   const selected = { "2:4": "profile-1" };
   expect(reconcileWorkflowImportSelections(preview, preview, selected)).toEqual(selected);

@@ -4,7 +4,7 @@ title: "Refresh managed runtime pins"
 status: completed
 wave: 1
 depends_on: []
-created: 2026-11-13
+created: 2026-11-27
 plan: "plan.md"
 requirements:
   - REQ-AGENTS-RUNTIME-UPDATES-001
@@ -29,17 +29,25 @@ commands before writing this completed record.
 
 | Package | Previous | Proposed |
 | --- | --- | --- |
-| `@agentclientprotocol/claude-agent-acp` | `0.100.0` | `0.107.0` |
-| `@agentclientprotocol/codex-acp` | `2.5.0` | `2.6.0` |
-| `@github/copilot` | `1.0.106` | `1.0.111` |
-| `@google/gemini-cli` | `0.67.0` | `0.68.0` |
-| `@openai/codex` | `0.166.0` | `0.169.0` |
-| `@opencode/cli` | `2.2.5` | `2.3.0` |
+| `@agentclientprotocol/codex-acp` | `2.8.0` | `2.12.1` |
+| `@github/copilot` | `1.0.114` | `1.0.116` |
+| `@google/gemini-cli` | `0.70.0` | `0.71.1` |
+| `@openai/codex` | `0.171.0` | `0.172.0` |
+| `@opencode/cli` | `2.3.2` | `2.4.2` |
+| `pi-acp` | `0.0.34` | `0.0.35` |
+
+Claude ACP stays at `0.109.0`. The `0.113.0` update requires new qualified
+fixtures for detached Bash exit and Monitor completion.
 
 ## Validation
 
 - `node --test scripts/update-agent-runtime-pins.test.mjs` passed.
+- The ACP transport package passed with the race detector, including both
+  managed Claude qualification tests.
 - `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers)` passed.
+
+- The desktop and mobile first-profile Playwright projects passed with retries
+  disabled after the fixture began waiting for startup profile reconciliation.
 
 ## Results
 

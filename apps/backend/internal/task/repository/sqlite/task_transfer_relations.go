@@ -70,7 +70,7 @@ func lockTaskTransferRelationsNowait(ctx context.Context, tx *sqlx.Tx, tables, m
 	_, err := tx.ExecContext(ctx, `LOCK TABLE `+tables+` IN `+mode+` MODE NOWAIT`)
 	var busy *pgconn.PgError
 	if errors.As(err, &busy) && busy.Code == "55P03" {
-		return fmt.Errorf("%w: transfer relations busy", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferRelationsBusy, "transfer relations busy")
 	}
 	return err
 }
@@ -222,7 +222,8 @@ func (r *Repository) validateUnmappedTransferRelations(ctx context.Context, tx *
 			return err
 		}
 		if count != 0 {
-			return fmt.Errorf("%w: task transfer relation %q has unapproved workspace ownership", repoerrors.ErrTaskTransferConflict, relation.table)
+			return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped,
+				fmt.Sprintf("task transfer relation %q has unapproved workspace ownership", relation.table))
 		}
 	}
 	return nil

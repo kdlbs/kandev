@@ -25,11 +25,16 @@ Kandev is a developer workbench that runs agents with access to repositories, to
 | A trusted team | Dedicated host or service account, identity-aware proxy, private network, scoped credentials, and separate deployments for different trust groups | Treating the Kandev UI as a tenant or role boundary |
 | Unattended automation | Dedicated agent and executor profiles, narrow repository credentials, workflow limits, and provider-side branch protection | Reusing a developer's broad personal token or enabling unrestricted approval bypasses |
 
-The default backend host is `0.0.0.0`. Plain `kandev`, `kandev run`, and `npx kandev@latest` commands inherit that all-interface bind unless you override it. For local-only access, set `KANDEV_SERVER_HOST=127.0.0.1` before launch; configure an equivalent protected bind for a managed service. Browser origin and CORS checks reduce accidental cross-site access, but they do not identify or authorize a user. `auth.jwtSecret` is compatibility configuration and does not enable product login.
+Standalone CLI launches listen only on `127.0.0.1` by default. The official
+container and Kandev-managed services default to `0.0.0.0`. Every launch
+honors explicit bind settings. For a host service that serves only local
+clients, set `server.host: "127.0.0.1"` in its configuration.
 
-```bash
-KANDEV_SERVER_HOST=127.0.0.1 kandev
-```
+If you used remote access through a standalone instance with no explicit bind,
+configure its listener before upgrading. Prefer a specific private address, or
+keep the loopback bind and use a protected tunnel. Browser origin and CORS
+checks do not authorize users. The `auth.jwtSecret` setting does not enable
+product login.
 
 For remote access, protect the whole origin, including:
 
@@ -144,7 +149,9 @@ Secrets created through Kandev are encrypted in the database with the AES-256 ma
 
 Back up the master key separately with owner-only access when encrypted settings must survive recovery. Do not commit secrets to `config.yaml`, repository instructions, workflow prompts, task descriptions, capture artifacts, or shell history. Environment variables are visible to the process and may be visible to child agents.
 
-Kandev separates **Global** secrets from **Workspace** secrets. Global means user-global when authentication is enabled, and install-global when authentication is disabled. Workspace secrets are private to one authorized workspace. Shared agent and executor profiles can reference Global secrets only; a repository can explicitly bind a Global or same-workspace secret to a named environment key. Every task inherits bindings from all of its attached repositories.
+Kandev separates **Global** secrets from **Workspace** secrets. Global means user-global when authentication is enabled, and install-global when authentication is disabled. Workspace secrets are private to one authorized workspace. A personal Workspace secret belongs to one account; a **Shared** secret belongs to the workspace and is managed by its current owner. Shared agent and executor profiles can reference Global secrets only; a repository can explicitly bind a Global or same-workspace secret to a named environment key. Every task inherits bindings from all of its attached repositories.
+
+A Shared secret has a use policy. **Workspace owner only** limits runtime use to the current owner. **Owner and collaborators** also lets collaborators use it; viewers are never eligible. Permission to use a Shared secret is permission to read it: anyone who can direct an agent or open its shell in a task that received the value can obtain it. Kandev rechecks the current policy and workspace role at each start, resume, retry, and prompt or shell admission, and records each release with the account, task, and environment key. A running process keeps a value it already received. Narrowing or deleting a secret affects later launches and admissions only.
 
 The runtime builds one environment snapshot before provisioning. Same-key bindings to the same secret are deduplicated; different secret IDs, literal-versus-secret bindings, or different literal values fail the launch before setup or agent startup. Source origins are retained for conflict diagnostics, but secret values and IDs are never exposed. Deleted, missing, unreadable, unauthorized, or wrong-workspace repository references fail closed and remain visible as broken bindings for repair. Values are held in process memory and are not written to repository, task, session, event, or environment metadata. Rotating a secret affects fresh provisioning or **Reset Environment**, not a running process or an already-open terminal.
 
@@ -185,7 +192,7 @@ Task MCP is scoped to an active Kandev agent session, but it can still create or
 ## Isolated web applications
 
 > [!EXPERIMENTAL]
-> Agent-authored canvases are in progress. Enable `features.canvases` only for a trusted test instance and review every permission request.
+> Canvases are experimental and enabled by default. Review the canvas source and each permission request before approval.
 
 An isolated web app is a packaged static app that runs inside a sandboxed
 iframe. It is different from a native plugin bundle. Native bundles run as

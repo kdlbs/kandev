@@ -28,6 +28,8 @@ import type { PluginComposerCapability } from "@/lib/plugins/types";
 import { useComposerActivity, useComposerFocus } from "./composer-disclosure";
 import { shouldCancelAgentWithEscape } from "./chat-escape-cancel";
 import { wasEscapeClaimedByDialog } from "@/hooks/use-clarification-escape-guard";
+import { useOptionalAppStoreApi } from "@/components/state-provider";
+import { interruptComposerTurn } from "@/lib/plugins/composer-interrupt";
 
 export type ChatInputEditorAreaProps = {
   inputRef: React.RefObject<import("./tiptap-input").TipTapInputHandle | null>;
@@ -153,9 +155,12 @@ function useChatPluginComposer(p: {
   isEnhancingPrompt: boolean;
   hasContent: boolean;
   identity: string;
+  sessionId: string | null;
   onSubmit: () => void;
 }): PluginComposerCapability {
   const focus = useComposerFocus(p.inputRef);
+  const store = useOptionalAppStoreApi();
+  const { sessionId } = p;
   return useStablePluginComposerCapability(
     {
       insertText: (text) => {
@@ -188,6 +193,15 @@ function useChatPluginComposer(p: {
         p.onSubmit();
         return true;
       },
+      ...(store &&
+        sessionId && {
+          interrupt: (signal: AbortSignal) =>
+            interruptComposerTurn(
+              sessionId,
+              store.getState().turns.activeBySession[sessionId],
+              signal,
+            ),
+        }),
     },
     p.identity,
   );
@@ -203,6 +217,7 @@ function composerPluginOptions(
     isEnhancingPrompt: Boolean(p.isEnhancingPrompt),
     hasContent,
     identity: composerIdentity(p.taskId ? "task-chat" : "quick-chat", p.taskId, p.sessionId),
+    sessionId: p.sessionId,
     onSubmit: p.handleSubmitWithReset,
   };
 }

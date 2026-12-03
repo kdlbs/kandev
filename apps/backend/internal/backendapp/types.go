@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/coordinator"
 	editorservice "github.com/kandev/kandev/internal/editors/service"
 	editorstore "github.com/kandev/kandev/internal/editors/store"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
@@ -35,6 +36,7 @@ import (
 	"github.com/kandev/kandev/internal/plugins"
 	promptservice "github.com/kandev/kandev/internal/prompts/service"
 	promptstore "github.com/kandev/kandev/internal/prompts/store"
+	"github.com/kandev/kandev/internal/promptsync"
 	quickterminalrepository "github.com/kandev/kandev/internal/quickterminal/repository"
 	"github.com/kandev/kandev/internal/runtimeflags"
 	"github.com/kandev/kandev/internal/secrets"
@@ -85,6 +87,7 @@ type Repositories struct {
 }
 
 type Services struct {
+	ExecutionPolicy          *policy.Policy
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore
 	TurnHistory              *taskchanges.HistoryService
@@ -112,9 +115,12 @@ type Services struct {
 	// WorkflowSync keeps workspace workflows in sync with definition files
 	// in a configured GitHub repository. Nil when GitHub is unavailable.
 	WorkflowSync *workflowsync.Service
-	Share        *share.HTTPHandlers
-	Office       *officeservice.Service
-	OfficeSvcs   *office.Services
+	// PromptSync keeps install-wide saved prompts in sync with Markdown files
+	// in one repository directory.
+	PromptSync *promptsync.Service
+	Share      *share.HTTPHandlers
+	Office     *officeservice.Service
+	OfficeSvcs *office.Services
 	// OrchScheduler is the office SchedulerIntegration constructed by
 	// startSchedulingRuntime. Exposed here so registerRoutes can
 	// wire SetTaskContextProvider after the HandoffService is built.

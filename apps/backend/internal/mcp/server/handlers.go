@@ -16,10 +16,13 @@ import (
 	"go.uber.org/zap"
 )
 
-// askQuestionKeepAliveInterval controls progress notifications during the
-// blocking ask_user_question call. Managed defaults keep it below client idle
-// deadlines. Tests can shorten it for fast transport tests.
-var askQuestionKeepAliveInterval = 20 * time.Second
+// toolKeepAliveInterval controls progress notifications during every Kandev
+// tool call. Managed defaults keep it below client idle deadlines. Tests can
+// shorten it for fast transport tests.
+var toolKeepAliveInterval = 15 * time.Second
+
+// toolKeepAliveSendTimeout bounds one progress notification send.
+const toolKeepAliveSendTimeout = 5 * time.Second
 
 // Argument-name constants used across the ask_user_question_kandev handler.
 // Pulled out so goconst stays happy and renames stay safe.
@@ -91,19 +94,19 @@ func clarificationRetryKey(ctx context.Context, req mcp.CallToolRequest) string 
 
 func moveTaskEntryOptionsToolOption() mcp.ToolOption {
 	return mcp.WithObject("entry_options",
-		mcp.Description("One-shot overrides applied only when the task enters the target step; they never change durable step configuration and require an actual workflow step change. Rejected when the target step does not start an agent on entry."),
+		mcp.Description("Overrides for one step change. Omit if the target does not start an agent on entry."),
 		mcp.Properties(map[string]any{
 			"reset_context": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Reset the target session's agent context before the step's on_enter actions run.",
+				descriptionArg: "Reset the target session context before on_enter actions.",
 			},
 			instructionsArg: map[string]any{
 				typeKey:        stringType,
-				descriptionArg: "One-time instructions appended to the target step's prompt (never replacing it) for this entry only.",
+				descriptionArg: "Append instructions to the target step prompt for this entry.",
 			},
 			"skip_step_prompt": map[string]any{
 				typeKey:        "boolean",
-				descriptionArg: "Suppress the destination step's configured prompt (and its task-description fallback) for this one entry. With instructions the agent auto-starts a turn carrying only those instructions; without instructions no turn starts and the task lands idle.",
+				descriptionArg: "Skip the step prompt and task-description fallback. Start with instructions alone, or land idle if they are absent.",
 			},
 		}),
 	)
@@ -820,14 +823,7 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 			payload[retryKeyArg] = retryKey
 		}
 
-		// Waiting on a human answer routinely outlasts the agent MCP client's
-		// idle timeout on the in-flight tool call. Stream periodic progress
-		// notifications until the backend responds; mcp-go flushes them onto the
-		// POST/SSE response, resetting the client's idle timer so the call is not
-		// aborted mid-question.
-		stop := make(chan struct{})
-		defer close(stop)
-		go emitKeepAlivePings(ctx, stop, askQuestionKeepAliveInterval, s.clarificationKeepAlive(ctx, req))
+		s.settlePostedMessages(ctx)
 
 		// Use the MCP request context from the agent. This ensures that if the agent's
 		// MCP client times out, we'll detect it and not update the session state.
@@ -848,19 +844,16 @@ func (s *Server) askUserQuestionHandler() server.ToolHandlerFunc {
 
 func (s *Server) askParentQuestionHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		questions, errResult := parseQuestions(req)
+		raw, errResult := decodeQuestionsArg(req)
 		if errResult != nil {
 			return errResult, nil
 		}
-		for _, q := range questions {
-			if _, ok := q["images"]; ok {
-				return mcp.NewToolResultError("parent questions do not support images"), nil
-			}
-			for _, option := range q[optionsArg].([]map[string]interface{}) {
-				if _, ok := option["images"]; ok {
-					return mcp.NewToolResultError("parent questions do not support images"), nil
-				}
-			}
+		if parentQuestionsCarryImages(raw) {
+			return mcp.NewToolResultError("parent questions do not support images"), nil
+		}
+		questions, errResult := parseQuestions(req)
+		if errResult != nil {
+			return errResult, nil
 		}
 		payload := map[string]interface{}{
 			"task_id":    s.taskID,
@@ -886,8 +879,7 @@ func readQuestionContext(req mcp.CallToolRequest) string {
 }
 
 // emitKeepAlivePings invokes send on every interval tick until stop is closed or
-// ctx is cancelled. It is the transport-agnostic core of the ask_user_question
-// keepalive, split out so the timing loop is unit-testable without a live MCP
+// ctx is cancelled. It is the transport-agnostic core of the tool keepalive, split out so the timing loop is unit-testable without a live MCP
 // session.
 func emitKeepAlivePings(ctx context.Context, stop <-chan struct{}, interval time.Duration, send func()) {
 	if interval <= 0 || send == nil {
@@ -902,35 +894,36 @@ func emitKeepAlivePings(ctx context.Context, stop <-chan struct{}, interval time
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			select {
+			case <-stop:
+				return
+			default:
+			}
 			send()
 		}
 	}
 }
 
-// clarificationKeepAlive builds the keepalive callback that streams a
-// notifications/progress message to the agent. The progress token mirrors the one
-// the client attached to the tool call when present, so spec-compliant clients
-// associate the updates with the in-flight request; clients that omitted a token
-// ignore the unknown one. Returns a no-op when no MCP server is bound to the
-// context (e.g. direct unit-test invocation of the handler).
-func (s *Server) clarificationKeepAlive(ctx context.Context, req mcp.CallToolRequest) func() {
-	srv := server.ServerFromContext(ctx)
-	if srv == nil {
-		return func() {}
+// parentQuestionsCarryImages reports image fields on raw parent questions,
+// before validation, so parents get one clear rejection for any image field.
+func parentQuestionsCarryImages(questions []map[string]interface{}) bool {
+	for _, q := range questions {
+		if _, ok := q["images"]; ok {
+			return true
+		}
+		if _, ok := q["image_groups"]; ok {
+			return true
+		}
+		options, _ := q[optionsArg].([]interface{})
+		for _, option := range options {
+			if fields, ok := option.(map[string]interface{}); ok {
+				if _, has := fields["images"]; has {
+					return true
+				}
+			}
+		}
 	}
-	var token mcp.ProgressToken = fmt.Sprintf("ask_user_question:%s", s.sessionID)
-	if req.Params.Meta != nil && req.Params.Meta.ProgressToken != nil {
-		token = req.Params.Meta.ProgressToken
-	}
-	var progress float64
-	return func() {
-		progress++
-		_ = srv.SendNotificationToClient(ctx, "notifications/progress", map[string]any{
-			"progressToken": token,
-			"progress":      progress,
-			messageArg:      "Waiting for your response in Kandev",
-		})
-	}
+	return false
 }
 
 // parseQuestions extracts and validates the "questions" array from the request.
@@ -1178,7 +1171,7 @@ func simplifyAnswer(ans map[string]interface{}, rejected bool) map[string]interf
 // the event fallback path (new turn) instead of the primary path (same turn).
 func (s *Server) notifyClarificationTimeout() {
 	payload := map[string]string{"session_id": s.sessionID}
-	if err := s.backend.RequestPayload(context.Background(), ws.ActionMCPClarificationTimeout, payload, nil); err != nil {
+	if err := s.backend.RequestPayload(WithNoWait(context.Background()), ws.ActionMCPClarificationTimeout, payload, nil); err != nil {
 		s.logger.Warn("failed to notify backend of clarification timeout",
 			zap.String("session_id", s.sessionID),
 			zap.Error(err))
