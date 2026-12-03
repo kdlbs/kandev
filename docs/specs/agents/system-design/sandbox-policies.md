@@ -5,6 +5,8 @@ created: 2026-10-22
 requirements:
   - REQ-AGENTS-SANDBOX-002
   - REQ-AGENTS-SANDBOX-003
+  - REQ-AGENTS-SANDBOX-004
+  - REQ-AGENTS-SANDBOX-010
 ---
 
 # Sandbox policy system design
@@ -72,3 +74,15 @@ Core binds the request to the child, policy, and execution attempt before the
 operator can make a decision. A decision grants one eligible operation.
 Malformed, expired, concurrent, revoked, or unavailable requests cannot grant
 access. Ordinary agent permission settings cannot decide these requests.
+
+## Reports and policy learning
+
+Bind every report to the captured attempt, policy, and provider. Preserve the
+last successful report when refresh fails. Keep coverage, integrity, and
+finalization separate. Public event projections omit private paths and raw
+provider output.
+
+An operator can select exact eligible denials and review a proposed policy
+diff. Publication rechecks the selected source, revision, full grant shape,
+and executor ceiling. It records provenance in a new revision. Selections
+and already running attempts retain their captured policy.

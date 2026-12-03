@@ -36,19 +36,23 @@ type Policy struct {
 }
 
 type Revision struct {
-	Migration     *PolicyMigrationProvenance `json:"migration,omitempty"`
-	ID            string                     `json:"id"`
-	Number        int64                      `json:"number"`
-	SchemaVersion int                        `json:"schema_version"`
-	Digest        string                     `json:"digest"`
-	Policy        Policy                     `json:"policy"`
-	OperatorID    string                     `json:"operator_id"`
-	OrgID         string                     `json:"org_id"`
-	CreatedAt     time.Time                  `json:"created_at"`
-	Revoked       bool                       `json:"revoked"`
+	Migration          *PolicyMigrationProvenance `json:"migration,omitempty"`
+	ID                 string                     `json:"id"`
+	Number             int64                      `json:"number"`
+	SchemaVersion      int                        `json:"schema_version"`
+	Digest             string                     `json:"digest"`
+	Policy             Policy                     `json:"policy"`
+	OperatorID         string                     `json:"operator_id"`
+	OrgID              string                     `json:"org_id"`
+	CreatedAt          time.Time                  `json:"created_at"`
+	Revoked            bool                       `json:"revoked"`
+	LearningProposalID string                     `json:"learning_proposal_id,omitempty"`
+	Learning           *LearningProvenance        `json:"learning,omitempty"`
 }
 
 type Service struct {
+	compileLearning    LearningCompiler
+	refreshReport      func(context.Context, string, string) (*Report, error)
 	approvalChanges    approvalChangeNotifier
 	approvalGuard      func(context.Context, *Attempt, *Approval) error
 	attemptChanges     attemptChangeNotifier

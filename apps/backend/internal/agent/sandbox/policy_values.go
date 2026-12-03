@@ -8,3 +8,5 @@ const (
 	reportClassFilesystem   = "filesystem"
 	policySourceRevision    = "policy_revision"
 )
+
+const reportStatusUnsupported = "unsupported"
