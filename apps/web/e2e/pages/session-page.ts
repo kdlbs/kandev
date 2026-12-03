@@ -686,6 +686,11 @@ export class SessionPage {
     return this.chat.getByTestId("kandev-tool-permission").getByTestId("permission-approve");
   }
 
+  /** Reset Context button in the chat input toolbar. */
+  resetContextButton(): Locator {
+    return this.page.getByTestId("reset-context-button");
+  }
+
   /** Reveal Reset Context in the active desktop chat toolbar. */
   async showResetContextButton(): Promise<Locator> {
     const toolbar = this.activeChat().getByTestId("chat-input-toolbar");
