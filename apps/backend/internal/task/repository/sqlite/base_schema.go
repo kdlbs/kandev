@@ -391,6 +391,8 @@ const taskResourceCleanupSchemaDDL = `
 		ON task_resource_cleanup_jobs(task_id);
 	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_due
 		ON task_resource_cleanup_jobs(state, next_attempt_at, created_at);
+	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_state_id
+		ON task_resource_cleanup_jobs(state, id);
 `
 
 func (r *Repository) initTaskResourceCleanupSchema() error {

@@ -40,7 +40,6 @@
   "agentCreated": "代理程式已建立",
   "agentCreatedSkillsMustBeApproved": "代理程式建立的技能須經批准後才能啓用",
   "agentError": "代理程式錯誤",
-  "agentFinishedWorkspaceReadyForReview": "代理程式已完成；工作區可供審閱",
   "agentIsActivelyWorkingOnThis": "代理程式正在處理此任務",
   "agentIsWorkingMessageWillBe": "代理程式工作中…訊息將排隊",
   "agentName": "代理程式名稱",

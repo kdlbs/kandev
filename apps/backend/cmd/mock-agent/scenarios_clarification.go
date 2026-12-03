@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	acp "github.com/coder/acp-go-sdk"
 )
 
 // scenarioClarification: happy path — ask a question via MCP and wait for the answer.
@@ -180,6 +182,47 @@ func scenarioClarificationContextParagraphs(e *emitter) {
 		e.text(fmt.Sprintf("Question failed: %s", err))
 		return
 	}
+	fixedDelay(50)
+	e.text(fmt.Sprintf("You answered: %s", result))
+}
+
+// postedContextMarkdown is the explanation scenarioClarificationPostedContext
+// posts before its question.
+const postedContextMarkdown = "## Two ways to fix the import\n\n" +
+	"1. **Pin the version**: keeps today's API.\n" +
+	"2. **Upgrade**: needs three call-site changes."
+
+// scenarioClarificationPostedContext reports post_message_kandev and
+// ask_user_question_kandev tool calls the way Claude does, posts the
+// explanation, then asks. The reported tool calls let agentctl confirm the
+// post's position and settle the question after it.
+func scenarioClarificationPostedContext(e *emitter) {
+	fixedDelay(100)
+	e.text("Let me compare the two fixes.")
+
+	const toolName = "mcp__kandev__post_message_kandev"
+	toolCallID := nextToolID()
+	args := map[string]any{"content": postedContextMarkdown}
+	e.startClaudeControlTool(toolCallID, toolName, toolName, args)
+	posted, err := e.callMCPTool("kandev", "post_message_kandev", args)
+	if err != nil {
+		e.completeToolWithMeta(toolCallID, acp.ToolCallStatusFailed, err.Error(), nil)
+		e.text(fmt.Sprintf("Post failed: %s", err))
+		return
+	}
+	e.completeTool(toolCallID, posted)
+
+	const questionToolName = "mcp__kandev__ask_user_question_kandev"
+	questionCallID := nextToolID()
+	questionArgs := clarificationQuestionArgs()
+	e.startClaudeControlTool(questionCallID, questionToolName, questionToolName, questionArgs)
+	result, err := e.callMCPTool("kandev", "ask_user_question_kandev", questionArgs)
+	if err != nil {
+		e.completeToolWithMeta(questionCallID, acp.ToolCallStatusFailed, err.Error(), nil)
+		e.text(fmt.Sprintf("Question failed: %s", err))
+		return
+	}
+	e.completeTool(questionCallID, result)
 	fixedDelay(50)
 	e.text(fmt.Sprintf("You answered: %s", result))
 }

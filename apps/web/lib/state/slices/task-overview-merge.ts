@@ -72,8 +72,18 @@ export function recordTaskOverviewChange(
 ): TaskOverviewState {
   const reads = { ...state.reads };
   const byId = { ...state.byId };
+  const statusSummariesById = { ...state.statusSummariesById };
   if (patch === null) delete byId[taskId];
   else if (byId[taskId]) byId[taskId] = mergeTaskOverview(byId[taskId], patch);
+  if (patch === null) {
+    delete statusSummariesById[taskId];
+  } else if (
+    patch.statusSummary &&
+    Object.values(state.statusSummaryOwners).some((ids) => ids.includes(taskId))
+  ) {
+    const summary = pickFreshestStatusSummary(patch.statusSummary, statusSummariesById[taskId]);
+    if (summary) statusSummariesById[taskId] = summary;
+  }
   let overflow = false;
   const encoder = new TextEncoder();
   for (const [id, read] of Object.entries(reads)) {
@@ -93,7 +103,13 @@ export function recordTaskOverviewChange(
       reads[id] = { ...read, changes, bytes };
     }
   }
-  return { ...state, byId, reads, generation: state.generation + Number(overflow) };
+  return {
+    ...state,
+    byId,
+    statusSummariesById,
+    reads,
+    generation: state.generation + Number(overflow),
+  };
 }
 
 export function reconcileTaskOverviewRead(

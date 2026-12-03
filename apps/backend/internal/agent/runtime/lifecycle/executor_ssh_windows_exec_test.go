@@ -118,10 +118,26 @@ func runWindowsTestGit(t *testing.T, args ...string) string {
 // newWindowsGitOrigin creates a bare origin with one commit on main.
 func newWindowsGitOrigin(t *testing.T, root string) string {
 	t.Helper()
+	return newWindowsGitOriginWithFormat(t, root, "")
+}
+
+func newWindowsGitOriginWithFormat(t *testing.T, root, format string) string {
+	t.Helper()
 	origin := filepath.Join(root, "origin.git")
 	seed := filepath.Join(root, "seed")
-	runWindowsTestGit(t, "init", "-q", "--bare", origin)
-	runWindowsTestGit(t, "init", "-q", "-b", "main", seed)
+	initArgs := func(bare bool, dir string) []string {
+		args := []string{"init", "-q"}
+		if bare {
+			args = append(args, "--bare")
+		}
+		args = append(args, "-b", "main")
+		if format != "" {
+			args = append(args, "--object-format="+format)
+		}
+		return append(args, dir)
+	}
+	runWindowsTestGit(t, initArgs(true, origin)...)
+	runWindowsTestGit(t, initArgs(false, seed)...)
 	if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -209,42 +225,58 @@ func TestSSHWindowsExecDefaultPrepare(t *testing.T) {
 	requireWindowsExecution(t)
 	client := newLocalWindowsSSHServer(t).dial(t)
 	root := filepath.Join(t.TempDir(), "kandev user's root")
-	// The local file origin stays outside the apostrophe path, where the base
-	// branch fetch fails on Windows. The workspace keeps the apostrophe so path
-	// quoting is still exercised.
-	originURL := newWindowsGitOrigin(t, filepath.Join(t.TempDir(), "kandev origin"))
 	r := NewSSHExecutor(nil, nil, nil, newTestLogger())
 	windows := SSHRemotePlatform{GOOS: "windows", GOARCH: "amd64"}
-	for _, shell := range windowsTestShells() {
-		taskDir := filepath.Join(root, "tasks", "task-"+shell)
-		if err := os.MkdirAll(taskDir, 0o755); err != nil {
-			t.Fatal(err)
+	for _, format := range []string{"sha1", "sha256"} {
+		// The local file origin stays outside the apostrophe path, where the base
+		// branch fetch fails on Windows. The workspace keeps the apostrophe so path
+		// quoting is still exercised.
+		originURL := newWindowsGitOriginWithFormat(t, filepath.Join(t.TempDir(), "kandev origin"), format)
+		hostDefault := "sha256"
+		if format == "sha256" {
+			hostDefault = "sha1"
 		}
-		req := &ExecutorCreateRequest{Metadata: map[string]interface{}{
-			MetadataKeySSHShell: shell, "repository_clone_url": originURL,
-			MetadataKeyBaseBranch: "main", MetadataKeyWorktreeBranch: "feature/win-ssh",
-			"repository_setup_script": "Set-Content -LiteralPath (Join-Path (Get-Location) 'setup-ran.txt') -Value ok",
-		}, OnProgress: logPrepareProgress(t)}
-		if err := r.runPrepareScript(context.Background(), client, taskDir, req, windows, ""); err != nil {
-			t.Fatalf("[%s] fresh prepare: %v", shell, err)
-		}
-		if branch := runWindowsTestGit(t, "-C", taskDir, "branch", "--show-current"); branch != "feature/win-ssh" {
-			t.Fatalf("[%s] branch = %q, want feature/win-ssh", shell, branch)
-		}
-		if _, err := os.Stat(filepath.Join(taskDir, "setup-ran.txt")); err != nil {
-			t.Fatalf("[%s] repository setup did not run: %v", shell, err)
-		}
-		if err := r.verifyPrimaryCheckout(context.Background(), client, taskDir, req, windows); err != nil {
-			t.Fatalf("[%s] verify checkout: %v", shell, err)
-		}
-		if err := r.runPrepareScript(context.Background(), client, taskDir, req, windows, ""); err != nil {
-			t.Fatalf("[%s] reuse prepare: %v", shell, err)
-		}
-		conflict := &ExecutorCreateRequest{Metadata: map[string]interface{}{
-			MetadataKeySSHShell: shell, "repository_clone_url": "https://example.invalid/other.git", MetadataKeyBaseBranch: "main",
-		}}
-		if err := r.runPrepareScript(context.Background(), client, taskDir, conflict, windows, ""); err == nil {
-			t.Fatalf("[%s] a conflicting origin must abort preparation", shell)
+		// The fake SSH server runs commands with this process's environment, so
+		// the built-in script must override this host default explicitly.
+		t.Setenv("GIT_DEFAULT_HASH", hostDefault)
+		for _, shell := range windowsTestShells() {
+			taskDir := filepath.Join(root, "tasks", "task-"+format+"-"+shell)
+			if err := os.MkdirAll(taskDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFixtureFile(t, filepath.Join(taskDir, ".kandev", "sessions", "session-1", "session.json"), "{}")
+			req := &ExecutorCreateRequest{Metadata: map[string]interface{}{
+				MetadataKeySSHShell: shell, "repository_clone_url": originURL,
+				MetadataKeyBaseBranch: "main", MetadataKeyWorktreeBranch: "feature/win-ssh",
+				"repository_setup_script": "Set-Content -LiteralPath (Join-Path (Get-Location) 'setup-ran.txt') -Value ok",
+			}, OnProgress: logPrepareProgress(t)}
+			if err := r.runPrepareScript(context.Background(), client, taskDir, req, windows, ""); err != nil {
+				t.Fatalf("[%s] fresh prepare: %v", shell, err)
+			}
+			if got := runWindowsTestGit(t, "-C", taskDir, "rev-parse", "--show-object-format"); got != format {
+				t.Fatalf("[%s] object format = %q, want %q", shell, got, format)
+			}
+			if branch := runWindowsTestGit(t, "-C", taskDir, "branch", "--show-current"); branch != "feature/win-ssh" {
+				t.Fatalf("[%s] branch = %q, want feature/win-ssh", shell, branch)
+			}
+			if _, err := os.Stat(filepath.Join(taskDir, "setup-ran.txt")); err != nil {
+				t.Fatalf("[%s] repository setup did not run: %v", shell, err)
+			}
+			if _, err := os.Stat(filepath.Join(taskDir, ".kandev", "sessions", "session-1", "session.json")); err != nil {
+				t.Fatalf("[%s] prepare removed session files: %v", shell, err)
+			}
+			if err := r.verifyPrimaryCheckout(context.Background(), client, taskDir, req, windows); err != nil {
+				t.Fatalf("[%s] verify checkout: %v", shell, err)
+			}
+			if err := r.runPrepareScript(context.Background(), client, taskDir, req, windows, ""); err != nil {
+				t.Fatalf("[%s] reuse prepare: %v", shell, err)
+			}
+			conflict := &ExecutorCreateRequest{Metadata: map[string]interface{}{
+				MetadataKeySSHShell: shell, "repository_clone_url": "https://example.invalid/other.git", MetadataKeyBaseBranch: "main",
+			}}
+			if err := r.runPrepareScript(context.Background(), client, taskDir, conflict, windows, ""); err == nil {
+				t.Fatalf("[%s] a conflicting origin must abort preparation", shell)
+			}
 		}
 	}
 }

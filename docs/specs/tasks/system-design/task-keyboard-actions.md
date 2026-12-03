@@ -151,6 +151,31 @@ archive uses the existing responsive confirmation dialog as the only overlay.
 Color, Priority, Link, and nesting expose equivalent searchable child choices or
 reuse their existing form when input is needed. No parsing of rendered menu DOM.
 
+### Independent task creation
+
+For AC-TASKS-KEYBOARD-ACTIONS-002.6, register `task-create` once from
+`TaskPageCommandSurfaces` in `TaskPageInner`. This shared parent covers Dockview
+and phone task detail. Use the existing localized
+label, search keywords, plus icon, Tasks group, and priority from
+`HomepageCommands`. Keep Kanban's registration with its board-specific
+creation handler. On task detail, use the active workspace's regular task
+creation eligibility. A missing workspace or a special-purpose creation route
+is outside this command's scope.
+
+Selecting the entry uses the palette's normal close path, then calls
+`requestNewTaskCreation` for the same form that the regular workspace's
+sidebar launches. The sidebar retains a listener when the New Task row is
+hidden, and its phone breakpoint hides the rail with CSS. Reuse its active
+workspace and workflow defaults and the creation dialog's focus handling.
+The form receives no parent task or source session. Check the focus handoff in
+the browser, because the palette and creation dialog both manage focus.
+
+On a phone, the navigation menu's **Search tasks** action opens the existing
+palette. The user can select the **Commands** tab and tap the creation row.
+The palette retains its shared internal result scroller and 48px coarse-pointer
+row minimum. The existing full-height phone creation form owns its own scroll
+and safe-area spacing after the palette closes.
+
 ## Responsive composition and focus
 
 Nearest precedents: `CommandPanelDialog`, the mobile task-switcher sheet,

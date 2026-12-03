@@ -103,6 +103,12 @@ func (m *ControlServer) CredentialSource() InstanceCredentialSource {
 	return m.credentials
 }
 
+// ScopedInstanceCredentialSource uses the current control credential to authenticate
+// a single instance's requests and streams.
+func (m *ControlServer) ScopedInstanceCredentialSource(instanceID string) InstanceCredentialSource {
+	return scopedInstanceCredentialSource{credentialState: m.credentials, instanceID: instanceID}
+}
+
 // ShutdownRequested returns a channel that closes exactly once the
 // ownership-shutdown operation (AC-EXECUTORS-CONTROL-OWNERSHIP-002.9) has
 // been invoked. The run loop (cmd/agentctl/main.go) selects on this
@@ -221,6 +227,11 @@ func (m *ControlServer) handleCreateInstance(c *gin.Context) {
 	if req.ManagedRuntimeInstallContext != nil &&
 		(!c.GetBool(controlAuthorizationConsumedContextKey) || !req.ManagedRuntimeInstallContext.Valid()) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "authenticated installer provenance is required for reusable repairs"})
+		return
+	}
+
+	if req.ScopedInstanceAuth && !c.GetBool(controlAuthorizationConsumedContextKey) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "authenticated control is required for scoped instance authentication"})
 		return
 	}
 

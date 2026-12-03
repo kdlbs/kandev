@@ -215,9 +215,10 @@ func (m *Manager) CreateInstance(ctx context.Context, req *CreateRequest) (*Crea
 		zap.String("workspace", req.WorkspacePath))
 
 	return &CreateResponse{
-		ID:              inst.ID,
-		Port:            inst.Port,
-		ScopedMCPRoutes: inst.ScopedMCPRoutes,
+		ID:                 inst.ID,
+		Port:               inst.Port,
+		ScopedMCPRoutes:    inst.ScopedMCPRoutes,
+		ScopedInstanceAuth: inst.ScopedInstanceAuth,
 	}, nil
 }
 
@@ -250,7 +251,16 @@ func (m *Manager) admitCreate(ctx context.Context, req *CreateRequest) (*createA
 		return nil, fmt.Errorf("create instance abandoned while queued: %w", err)
 	}
 
-	agentEnv, err := config.CollectInstanceAgentEnvWithError(req.Env)
+	agentEnv, err := config.CollectInstanceAgentEnvWithPolicy(req.Env, config.InstanceAgentEnvPolicy{
+		AuthMode:               req.AgentAuthMode,
+		AuthModeExplicit:       req.AgentAuthModeExplicit,
+		AgentType:              req.AgentType,
+		ProviderEnvKeys:        req.AgentProviderEnvKeys,
+		ProviderEnvKeyPrefixes: req.AgentProviderEnvKeyPrefixes,
+		ControllerEnvKeys:      mapKeys(req.Env),
+		ControllerEnv:          req.Env,
+		CopilotGitIsolated:     req.AgentAuthMode == "executor" && req.AgentType == "copilot-acp",
+	})
 	if err != nil {
 		return nil, fmt.Errorf("prepare agent environment: %w", err)
 	}
@@ -350,19 +360,20 @@ func (m *Manager) startInstance(ctx context.Context, admission *createAdmission,
 
 	// Create instance up-front so the activity middleware can reference it.
 	inst := &Instance{
-		ID:              id,
-		ScopedMCPRoutes: instanceCfg.ScopedMCPRoutes,
-		Port:            port,
-		lease:           bundle.lease,
-		Status:          "running",
-		WorkspacePath:   req.WorkspacePath,
-		AgentCommand:    agentCmd,
-		Env:             req.Env,
-		CreatedAt:       time.Now(),
-		SessionID:       req.SessionID,
-		TaskID:          req.TaskID,
-		manager:         procMgr,
-		listenerDone:    make(chan struct{}),
+		ID:                 id,
+		ScopedMCPRoutes:    instanceCfg.ScopedMCPRoutes,
+		ScopedInstanceAuth: instanceCfg.ScopedInstanceAuth,
+		Port:               port,
+		lease:              bundle.lease,
+		Status:             "running",
+		WorkspacePath:      req.WorkspacePath,
+		AgentCommand:       agentCmd,
+		Env:                req.Env,
+		CreatedAt:          time.Now(),
+		SessionID:          req.SessionID,
+		TaskID:             req.TaskID,
+		manager:            procMgr,
+		listenerDone:       make(chan struct{}),
 	}
 	inst.MarkActivity()
 
@@ -389,16 +400,33 @@ func (m *Manager) publishInstance(ctx context.Context, inst *Instance, bundle *p
 	return nil
 }
 
+func mapKeys(values map[string]string) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
 func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd string, agentEnv []string) *config.InstanceOverrides {
 	autoStart := req.AutoStart
 	return &config.InstanceOverrides{
 		InstanceID:                   id,
 		ScopedMCPRoutes:              req.ScopedMCPRoutes,
+		ScopedInstanceAuth:           req.ScopedInstanceAuth,
 		Protocol:                     agent.Protocol(req.Protocol),
 		AgentCommand:                 agentCmd,
 		WorkDir:                      req.WorkspacePath,
 		AutoStart:                    &autoStart,
 		Env:                          agentEnv,
+		AgentAuthMode:                req.AgentAuthMode,
+		AgentAuthModeExplicit:        req.AgentAuthModeExplicit,
+		AgentProviderEnvKeys:         req.AgentProviderEnvKeys,
+		AgentProviderEnvKeyPrefixes:  req.AgentProviderEnvKeyPrefixes,
+		ControllerEnvKeys:            mapKeys(req.Env),
+		ControllerEnv:                req.Env,
+		DestinationEnv:               config.CollectDestinationAgentEnv(),
+		CopilotGitIsolated:           req.AgentAuthMode == "executor" && req.AgentType == "copilot-acp",
 		AutoApprovePermissions:       req.AutoApprovePermissions,
 		AgentType:                    req.AgentType,
 		McpServers:                   m.buildMcpServerConfigs(req.McpServers),

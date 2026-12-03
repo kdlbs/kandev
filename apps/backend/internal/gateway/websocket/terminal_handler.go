@@ -145,10 +145,15 @@ func (h *TerminalHandler) handleAgentTerminalRoute(c *gin.Context, sessionID str
 }
 
 func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environmentID, terminalID string) {
-	execution, err := h.resolveEnvironmentTerminalExecution(c.Request.Context(), environmentID, terminalID)
+	ctx := agentruntime.WithPassiveSandboxAccess(c.Request.Context())
+	execution, err := h.resolveEnvironmentTerminalExecution(ctx, environmentID, terminalID)
 	if err != nil {
 		if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
 			h.closeMissingEnvironmentTerminal(c)
+			return
+		}
+		if errors.Is(err, lifecycle.ErrSandboxPaused) {
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
 		if errors.Is(err, terminalservice.ErrTaskMismatch) {
@@ -162,9 +167,9 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
 		return
 	}
-	if h.shouldUseWorkspaceShell(c.Request.Context(), execution.SessionID) {
+	if h.shouldUseWorkspaceShell(ctx, execution.SessionID) {
 		remoteExecution, ok := h.waitForRemoteExecutionReadyWithTimeout(
-			c.Request.Context(), execution.SessionID, passthroughReadyTimeout,
+			ctx, execution.SessionID, passthroughReadyTimeout,
 		)
 		if !ok {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "remote execution not available"})

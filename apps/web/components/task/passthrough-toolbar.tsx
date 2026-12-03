@@ -28,7 +28,7 @@ import { useCommentsStore } from "@/lib/state/slices/comments/comments-store";
 import { useFileEditors } from "@/hooks/use-file-editors";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { getShortcut, isUnboundShortcut } from "@/lib/keyboard/shortcut-overrides";
-import { formatShortcut } from "@/lib/keyboard/utils";
+import { formatShortcut, getKeydownElement, isEditableElement } from "@/lib/keyboard/utils";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
 import type { ReviewComment } from "@/lib/state/slices/comments";
 import { AgentTerminalInput } from "./mobile/mobile-agent-terminal";
@@ -40,16 +40,6 @@ import { Trans, useTranslation } from "react-i18next";
 import { WorkflowMoveProceedButton } from "@/components/task/workflow-move-proceed-button";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 
-function isEditableElement(element: Element | null) {
-  if (element instanceof HTMLElement && element.closest(".xterm")) return false;
-  return (
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement ||
-    element instanceof HTMLSelectElement ||
-    (element instanceof HTMLElement && element.isContentEditable)
-  );
-}
-
 function usePassthroughComposer(focusShortcut: KeyboardShortcut) {
   const [composerOpen, setComposerOpen] = useState(false);
   const chatInputRef = useRef<ChatInputContainerHandle | null>(null);
@@ -59,15 +49,14 @@ function usePassthroughComposer(focusShortcut: KeyboardShortcut) {
   }, [composerOpen]);
   useKeyboardShortcut(
     focusShortcut,
-    useCallback(() => {
-      const activeElement = document.activeElement;
-      setComposerOpen((open) => {
-        if (open) return false;
-        if (isEditableElement(activeElement)) return open;
-        return true;
-      });
-    }, [setComposerOpen]),
-    { capture: true, enabled: !isUnboundShortcut(focusShortcut) },
+    (event) => {
+      const element = getKeydownElement(event);
+      const editing = isEditableElement(element) || element?.tagName === "SELECT";
+      if (!composerOpen && editing && !element?.closest(".xterm")) return;
+      event.preventDefault();
+      setComposerOpen(!composerOpen);
+    },
+    { capture: true, enabled: !isUnboundShortcut(focusShortcut), preventDefault: false },
   );
   return { composerOpen, setComposerOpen, chatInputRef };
 }

@@ -61,6 +61,7 @@ type McpServerConfig struct {
 type CreateInstanceRequest struct {
 	ID                         string              `json:"id,omitempty"`
 	ScopedMCPRoutes            bool                `json:"scoped_mcp_routes,omitempty"`
+	ScopedInstanceAuth         bool                `json:"scoped_instance_auth,omitempty"`
 	WorkspacePath              string              `json:"workspace_path"`
 	AgentCommand               string              `json:"agent_command,omitempty"`
 	Protocol                   string              `json:"protocol,omitempty"` // Protocol adapter to use (currently "acp")
@@ -95,6 +96,19 @@ type CreateInstanceRequest struct {
 	// process environment entirely (not just set to empty). Propagated from
 	// RuntimeConfig.StripEnv by the lifecycle executors.
 	StripEnv []string `json:"strip_env,omitempty"`
+
+	// AgentAuthMode selects managed vs destination-owned provider auth for the
+	// child environment. Empty preserves the legacy managed behavior.
+	AgentAuthMode string `json:"agent_auth_mode,omitempty"`
+	// AgentAuthModeExplicit distinguishes explicit managed from legacy implicit.
+	AgentAuthModeExplicit bool `json:"agent_auth_mode_explicit,omitempty"`
+	// AgentProviderEnvKeys are the selected agent's provider authentication
+	// keys. Executor mode removes inherited values for these keys before
+	// applying the request environment.
+	AgentProviderEnvKeys []string `json:"agent_provider_env_keys,omitempty"`
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
 
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right
@@ -148,9 +162,10 @@ type CreateInstanceRequest struct {
 
 // CreateInstanceResponse contains the result of creating a new agent instance.
 type CreateInstanceResponse struct {
-	ID              string `json:"id"`
-	Port            int    `json:"port"`
-	ScopedMCPRoutes bool   `json:"scoped_mcp_routes"`
+	ID                 string `json:"id"`
+	Port               int    `json:"port"`
+	ScopedMCPRoutes    bool   `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool   `json:"scoped_instance_auth,omitempty"`
 }
 
 // InstanceInfo contains information about an agent instance.
@@ -158,6 +173,7 @@ type InstanceInfo struct {
 	ACPProtocolVersion uint16            `json:"acp_protocol_version,omitempty"`
 	ID                 string            `json:"id"`
 	ScopedMCPRoutes    bool              `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool              `json:"scoped_instance_auth,omitempty"`
 	Port               int               `json:"port"`
 	LeaseGeneration    uint64            `json:"lease_generation"`
 	ListenerActive     bool              `json:"listener_active"`

@@ -351,6 +351,7 @@ func (r *Repository) GetClaimedRunByID(ctx context.Context, id string) (*runmode
 // comment that triggered each run.
 type CommentRunStatus struct {
 	RunID        string
+	AgentID      string
 	Status       string
 	ErrorMessage string
 }
@@ -389,11 +390,11 @@ func (r *Repository) GetRunsByCommentIDs(
 	}
 	commentIDExpr := dialect.JSONExtract(r.ro.DriverName(), "payload", "comment_id")
 	query := fmt.Sprintf(`
-		SELECT id, idempotency_key, status, error_message, requested_at, payload
+		SELECT id, agent_profile_id, idempotency_key, status, error_message, requested_at, payload
 		FROM runs
 		WHERE idempotency_key IN (%s)
 		UNION ALL
-		SELECT id, idempotency_key, status, error_message, requested_at, payload
+		SELECT id, agent_profile_id, idempotency_key, status, error_message, requested_at, payload
 		FROM runs
 		WHERE (idempotency_key IS NULL OR idempotency_key NOT IN (%s))
 		  AND (idempotency_key LIKE ? OR reason = ?)
@@ -413,10 +414,10 @@ func (r *Repository) GetRunsByCommentIDs(
 	for rows.Next() {
 		var (
 			id, status, errMsg, payload string
-			idemKey                     sql.NullString
+			agentID, idemKey            sql.NullString
 			requestedAt                 time.Time
 		)
-		if err := rows.Scan(&id, &idemKey, &status, &errMsg, &requestedAt, &payload); err != nil {
+		if err := rows.Scan(&id, &agentID, &idemKey, &status, &errMsg, &requestedAt, &payload); err != nil {
 			return nil, err
 		}
 		commentID := commentIDFromRun(idemKey.String, payload, wanted)
@@ -430,6 +431,7 @@ func (r *Repository) GetRunsByCommentIDs(
 		}
 		out[commentID] = CommentRunStatus{
 			RunID:        id,
+			AgentID:      agentID.String,
 			Status:       status,
 			ErrorMessage: errMsg,
 		}
