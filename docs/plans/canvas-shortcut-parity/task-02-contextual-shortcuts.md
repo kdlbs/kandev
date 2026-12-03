@@ -71,3 +71,20 @@ save and draft acknowledgement from both documents.
 
 The phone test uses Playwright Chromium mobile emulation with keyboard input.
 Physical phone and hardware-keyboard validation was unavailable.
+
+CI shard 2 exposed a mobile recovery race during a regular Resume request.
+The recovery card displayed the action to move files, but a generic request
+error displaced the clone relocation instructions. The fix keeps the typed
+instructions visible while preserving specific guard errors and errors from
+the relocation request itself. The recovery-card regression tests the two
+outcomes together.
+
+The 64 recovery-card tests, web type checks, and dirty-clone recovery scenarios
+on desktop and mobile Chromium passed after the repair. Run from the repository root.
+
+```sh
+(cd apps/web && pnpm exec vitest run components/task/chat/session-recovery-card*.test.tsx)
+pnpm --dir apps/web typecheck
+pnpm --dir apps/web e2e:run --host --no-build --project chromium tests/session/session-resume-recovery.spec.ts --grep 'moves a dirty managed worktree' --retries=0
+pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/session/mobile-session-resume-recovery.spec.ts --grep 'moves the dirty worktree through touch confirmation' --retries=0
+```
