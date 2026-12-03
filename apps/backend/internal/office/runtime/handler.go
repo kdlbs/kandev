@@ -17,6 +17,8 @@ import (
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
@@ -508,6 +510,8 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, err)
 			return RunContext{}, nil, false
 		}
+		scope := taskmodels.ChatTaskWriteScope{WorkspaceID: runCtx.WorkspaceID, ProjectID: caps.ChatProjectID, AgentID: runCtx.AgentID}
+		c.Request = c.Request.WithContext(taskmodels.WithChatTaskWriteScope(c.Request.Context(), scope))
 	}
 	return runCtx, agent, true
 }
@@ -586,6 +590,9 @@ func (h *Handler) respondRuntimeError(
 			"gate":  string(refusal.Gate),
 		})
 		return
+	}
+	if errors.Is(err, repoerrors.ErrChatTaskWriteScope) {
+		err = ErrTaskOutOfScope
 	}
 	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, taskservice.ErrForbidden) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
