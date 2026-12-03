@@ -32,6 +32,7 @@ var SurvivalCapabilities = []string{
 	agentctltypes.ProjectMCPDeliveryCapability,
 	agentctltypes.ManagedRuntimePrivatePreparationCapability,
 	agentctltypes.ManagedRuntimeRepairReuseCapability,
+	agentctltypes.AgentAuthPolicyCapability,
 	opencode.CredentialCapability,
 }
 

@@ -52,7 +52,7 @@ func (s *Service) PrepareExecutorAdmission(ctx context.Context, sessionID, execu
 		return ctx, err
 	}
 	ctx = s.executorAdmissionActor(ctx, session)
-	executorID, profileOwner, err := s.executorAdmissionProfile(ctx, executorID, profileID)
+	executorID, profile, err := s.executorAdmissionProfile(ctx, executorID, profileID)
 	if err != nil {
 		return ctx, err
 	}
@@ -63,8 +63,17 @@ func (s *Service) PrepareExecutorAdmission(ctx context.Context, sessionID, execu
 	if err != nil {
 		return ctx, err
 	}
+	profileOwner := ""
+	if profile != nil {
+		profileOwner = profile.OwnerUserID
+	}
 	if err := s.authorizeExecutorOwners(ctx, executor.OwnerUserID, profileOwner); err != nil {
 		return ctx, err
+	}
+	if profile != nil {
+		if err := validateExecutorProfileLaunchPolicy(profile.Config); err != nil {
+			return ctx, err
+		}
 	}
 	if session != nil {
 		if err := s.authorizeTaskID(ctx, session.TaskID); err != nil {
@@ -260,24 +269,26 @@ func (s *Service) executorAdmissionTargets(ctx context.Context, session *models.
 	return environment.ExecutorID, environment.ExecutorProfileID, nil
 }
 
-func (s *Service) executorAdmissionProfile(ctx context.Context, executorID, profileID string) (string, string, error) {
-	var profileOwner string
+func (s *Service) executorAdmissionProfile(
+	ctx context.Context,
+	executorID, profileID string,
+) (string, *models.ExecutorProfile, error) {
+	var profile *models.ExecutorProfile
 	executorID, err := s.executorAdmissionID(ctx, executorID)
 	if err != nil {
-		return "", "", err
+		return "", nil, err
 	}
 	if profileID != "" {
-		profile, err := s.GetExecutorProfile(ctx, profileID)
+		profile, err = s.GetExecutorProfile(ctx, profileID)
 		if err != nil {
-			return "", "", err
+			return "", nil, err
 		}
-		profileOwner = profile.OwnerUserID
 		if executorID != "" && executorID != profile.ExecutorID {
-			return "", "", models.ErrExecutorOwnershipInvalid
+			return "", nil, models.ErrExecutorOwnershipInvalid
 		}
 		executorID = profile.ExecutorID
 	}
-	return executorID, profileOwner, nil
+	return executorID, profile, nil
 }
 
 // Legacy selections can name a runtime kind, while ownership belongs to

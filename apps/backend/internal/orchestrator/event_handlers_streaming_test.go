@@ -1606,7 +1606,7 @@ func TestCompleteStreamFromCompletedExecutionPublishesTerminalTurn(t *testing.T)
 
 	require.Len(t, eb.events, 1)
 	require.Equal(t, events.AgentTurnMessageSaved, eb.events[0].subject)
-	data, ok := eb.events[0].event.Data.(map[string]string)
+	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
 	require.Equal(t, firstTurn.ID, data["turn_id"],
 		"late terminal complete publish must identify the completed turn")
