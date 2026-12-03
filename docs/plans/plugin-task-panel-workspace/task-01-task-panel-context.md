@@ -107,6 +107,8 @@ component references only older props.
   lib/plugins/sdk-contract.test.ts \
   lib/ws/handlers/task-transfer.test.ts)
 (cd apps && pnpm --filter @kdlbs/plugin-sdk typecheck)
+node scripts/pluginsdk/sync-record.mjs --check
+node scripts/release/plugin-sdk.mjs --check
 node scripts/pluginsdk/consumer-smoke.mjs --mode local
 (cd apps/web && pnpm e2e:run --project chromium tests/plugins/plugin-task-panel.spec.ts)
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/plugins/mobile-plugin-task-panel.spec.ts)
@@ -122,6 +124,8 @@ desktop command. If the source changes, run the desktop build again first.
 
 - `apps/packages/plugin-sdk/src/index.ts`
 - `apps/packages/plugin-sdk/test/packed-consumer.node.mjs`
+- `pluginsdk/sdk-release.json`, `apps/packages/plugin-sdk/sdk-release.json`,
+  and `apps/packages/plugin-sdk/package.json` for the shared SDK version.
 - `apps/web/components/task/task-layout.tsx` and a shared task panel context
   module in `apps/web/components/task/`
 - `apps/web/components/task/plugin-task-panel.tsx` and
@@ -187,6 +191,10 @@ Verification:
   host E2E harness and the phone workspace-scoped picker/panel spec
   (`mobile-chrome`) against the same build. The fixture panel is registered
   only when the test supplies its workspace allowlist.
-- `scripts/pluginsdk/consumer-smoke.mjs` itself requires Node 24.19.0; this
-  environment has 24.16.0. The equivalent packed-SDK consumer shape compile
-  was run directly and passed.
+- The original implementation run passed a direct packed-SDK consumer
+  compile with the available Node version.
+
+CI fixup updated the shared SDK version to draft `0.7.0`. The two record
+checks passed with the packaging versions in `scripts/pluginsdk/pack-config.json`.
+All nine tests in `scripts/pluginsdk/sync-record.test.mjs` and
+`scripts/release/plugin-sdk.test.mjs` passed under those same versions.

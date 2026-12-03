@@ -118,8 +118,11 @@ packed-SDK consumer compile that includes a legacy registration;
 public-documentation tests and validator; and specification catalog and lint
 validation. Playwright passed the desktop scoped-panel transfer spec in the
 host E2E harness and the phone workspace-scoped spec against the same build.
-`scripts/pluginsdk/consumer-smoke.mjs` itself requires Node 24.19.0, while this
-environment provides 24.16.0.
+
+CI required a new shared SDK version for the public context change. The fixup
+sets draft SDK `0.7.0` for Go and npm. Stable release preparation supplies the
+host version and minimum. The SDK record checks and nine release metadata
+tests passed with Node `24.19.0` and npm `11.21.0`.
 
 ## Risks
 
