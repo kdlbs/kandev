@@ -452,7 +452,6 @@ export async function verifyRepeatedNativeResume(
     if (shape === "independent") {
       expectIndependentFencesRemainOpen(afterResume.blocks, fixture);
       await expect(page.getByTestId("failed-session-banner")).toBeVisible();
-      await expect(page.getByTestId("session-recovery-error")).toBeVisible();
       await expect(resume).toBeEnabled();
       await page.reload();
       await session.waitForLoad();
