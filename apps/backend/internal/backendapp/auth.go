@@ -3,7 +3,6 @@ package backendapp
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/authz"
 	"sync"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	authhttpapi "github.com/kandev/kandev/internal/auth/httpapi"
 	authhttpmw "github.com/kandev/kandev/internal/auth/httpmw"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
