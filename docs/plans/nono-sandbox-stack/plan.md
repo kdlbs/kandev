@@ -9,6 +9,7 @@ requirements:
   - REQ-AGENTS-SANDBOX-004
   - REQ-AGENTS-SANDBOX-010
   - REQ-AGENTS-SANDBOX-012
+  - REQ-AGENTS-SANDBOX-007
   - REQ-AGENTS-SANDBOX-008
   - REQ-AGENTS-SANDBOX-009
   - REQ-AGENTS-SANDBOX-005
@@ -37,6 +38,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [Coordinate managed sandbox runtime and scoped connectivity](task-09-runtime.md)
 - [x] [Integrate sandboxed task and utility launches](task-10-launch-adapters.md)
 - [x] [Activate managed sandbox execution on the host](task-11-host-activation.md)
+- [x] [Expose sandbox and command-wrapper settings](task-12-settings.md)
 
 The remaining layers add settings and operator review surfaces. Each layer
 owns its tests.

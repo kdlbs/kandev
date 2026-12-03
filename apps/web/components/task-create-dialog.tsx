@@ -32,6 +32,7 @@ import {
 } from "@/components/task-create-dialog-selectors";
 import { RepoChipsRow } from "@/components/task-create-dialog-repo-chips";
 import { TaskCreateAdvancedSettings } from "@/components/task-create-dialog-advanced-settings";
+import { SandboxSelectionForm } from "@/components/settings/sandbox-selection-settings";
 import { TaskEditDialogDependencies } from "@/components/task-edit-dialog-dependencies";
 import { MCPSelectionSaveFeedback } from "@/components/mcp/mcp-selection-save-feedback";
 import { MCPSessionSelector } from "@/components/task/mcp-session-selector";
@@ -218,6 +219,7 @@ function SessionModeBody(props: DialogFormBodyProps) {
 
 function DialogFormBody(props: DialogFormBodyProps) {
   const { isSessionMode, isCreateMode, isTaskStarted, workflows, snapshots } = props;
+  const submitting = props.isCreatingSession || props.isCreatingTask;
   return (
     <div className="flex-1 space-y-4 overflow-y-auto pr-1" data-testid="task-create-form-body">
       {isSessionMode ? <SessionModeBody {...props} /> : <CreateModeBody {...props} />}
@@ -251,7 +253,7 @@ function DialogFormBody(props: DialogFormBodyProps) {
         initialWorkspaceLayout={props.fs.initialWorkspaceLayout ?? "repository"}
         onInitialWorkspaceLayoutChange={props.fs.setInitialWorkspaceLayout ?? (() => undefined)}
         initialWorkspaceLayoutMode={props.initialWorkspaceLayoutMode}
-        dependenciesDisabled={props.isCreatingSession || props.isCreatingTask}
+        dependenciesDisabled={submitting}
         workflowAgentOverrideRows={props.workflowAgentOverrideRows}
         workflowAgentOverrideOptions={props.workflowAgentOverrideOptions}
         workflowAgentOverridesLoading={props.workflowAgentOverridesLoading}
@@ -280,11 +282,16 @@ function DialogFormBody(props: DialogFormBodyProps) {
         mcpInheritedSelections={props.mcpInheritedSelections}
       />
       {props.mcpSelectionRecovery && <MCPSelectionSaveFeedback {...props.mcpSelectionRecovery} />}
-      {props.isEditMode && (
-        <TaskEditDialogDependencies
-          state={props.editDependencies}
-          disabled={props.isCreatingSession || props.isCreatingTask}
+      {props.isEditMode && props.editSandbox.visible && (
+        <SandboxSelectionForm
+          scope="task"
+          model={props.editSandbox.model}
+          inlineChoices
+          disabled={submitting}
         />
+      )}
+      {props.isEditMode && (
+        <TaskEditDialogDependencies state={props.editDependencies} disabled={submitting} />
       )}
     </div>
   );
