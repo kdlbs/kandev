@@ -1362,6 +1362,11 @@ func (m *Manager) resumePassthroughExecution(ctx context.Context, execution *Age
 
 // launchResumedPassthroughProcess requires both process lifecycle locks.
 func (m *Manager) launchResumedPassthroughProcess(ctx context.Context, execution *AgentExecution) error {
+	release, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer release()
 	sessionID := execution.SessionID
 	resolved, err := m.resolvePassthroughAgent(ctx, execution)
 	if err != nil {

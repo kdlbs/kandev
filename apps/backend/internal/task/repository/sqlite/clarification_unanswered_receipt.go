@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -30,9 +31,10 @@ func (r *Repository) closeUnansweredWithAdmission(
 	}
 	defer func() { _ = tx.Rollback() }()
 	drv := r.db.DriverName()
+	cutoff := unansweredCutoff(request.At)
 	var taskID, sourceSessionID string
 	query := "SELECT b.task_id,b.session_id FROM " + unansweredBundlesExpr(drv) + " b WHERE b.pending_id = ?"
-	args := []any{pendingID}
+	args := []any{cutoff, pendingID}
 	if request.SourceSessionID != "" {
 		query += " AND b.session_id = ?"
 		args = append(args, request.SourceSessionID)
@@ -54,14 +56,11 @@ func (r *Repository) closeUnansweredWithAdmission(
 	if targetTaskID != taskID {
 		return nil, models.ErrUnansweredAdmissionUnknown
 	}
-	if err := validateLateAnswerReceipt(ctx, tx, pendingID, taskID, sourceSessionID, request); err != nil {
+	if err := validateLateAnswerReceipt(ctx, tx, pendingID, taskID, sourceSessionID, request, cutoff); err != nil {
 		return nil, err
 	}
-	query = unansweredPatchQuery(drv, patch, "b.pending_id = ? AND b.task_id = ? AND b.session_id = ?", false) + `
-		AND task_session_id = ?
-		RETURNING id, task_session_id, task_id, turn_id, author_type, author_id,
-		          content, requests_input, type, metadata, created_at, updated_at`
-	args = append(metadataPatchArgs(patch), r.nowUTC(), pendingID, taskID, sourceSessionID, sourceSessionID)
+	query = unansweredPatchQuery(drv, patch, "b.pending_id = ? AND b.task_id = ? AND b.session_id = ?")
+	args = append(metadataPatchArgs(patch), r.nowUTC(), cutoff, pendingID, taskID, sourceSessionID)
 	rows, err := tx.QueryContext(ctx, tx.Rebind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("close admitted unanswered clarification: %w", err)
@@ -83,7 +82,7 @@ func (r *Repository) closeUnansweredWithAdmission(
 	return messages, nil
 }
 
-func validateLateAnswerReceipt(ctx context.Context, tx *sqlx.Tx, pendingID, taskID, sourceSessionID string, request models.CloseUnansweredClarification) error {
+func validateLateAnswerReceipt(ctx context.Context, tx *sqlx.Tx, pendingID, taskID, sourceSessionID string, request models.CloseUnansweredClarification, cutoff time.Time) error {
 	// Older unbound receipts remain available for manual close.
 	prefix := "late:" + pendingID + ":"
 	if !strings.HasPrefix(request.MessageID, prefix) {
@@ -106,7 +105,7 @@ func validateLateAnswerReceipt(ctx context.Context, tx *sqlx.Tx, pendingID, task
 	if !accepted {
 		return models.ErrUnansweredAdmissionUnknown
 	}
-	accepted, err = lateAnswerAdmittedAfterQuestion(ctx, tx, pendingID, taskID, sourceSessionID, request.SessionID, request.MessageID)
+	accepted, err = lateAnswerAdmittedAfterQuestion(ctx, tx, pendingID, taskID, sourceSessionID, request.SessionID, request.MessageID, cutoff)
 	if err != nil {
 		return err
 	}
@@ -172,7 +171,7 @@ func lateAnswerBundleComplete(ctx context.Context, tx *sqlx.Tx, pendingID, sourc
 // Identified queue admissions have their own durable time even when queue
 // merging keeps multiple IDs on one row with only the newest row timestamp.
 // Prefer that receipt over a later materialized transcript timestamp.
-func lateAnswerAdmittedAfterQuestion(ctx context.Context, tx *sqlx.Tx, pendingID, taskID, sourceSessionID, sessionID, id string) (bool, error) {
+func lateAnswerAdmittedAfterQuestion(ctx context.Context, tx *sqlx.Tx, pendingID, taskID, sourceSessionID, sessionID, id string, cutoff time.Time) (bool, error) {
 	exists, err := internaldb.TableExistsContext(ctx, tx, "queue_admission_receipts")
 	if err != nil {
 		return false, err
@@ -183,7 +182,7 @@ func lateAnswerAdmittedAfterQuestion(ctx context.Context, tx *sqlx.Tx, pendingID
 		query := `SELECT COUNT(*), COALESCE(SUM(CASE WHEN q.admitted_at >= b.last_created_at THEN 1 ELSE 0 END), 0)
 			FROM queue_admission_receipts q JOIN ` + bundles + ` b ON b.pending_id = ? AND b.task_id = ? AND b.session_id = ?
 			WHERE q.task_id = ? AND q.session_id = ? AND q.client_queue_id = ?`
-		if err := tx.QueryRowContext(ctx, tx.Rebind(query), pendingID, taskID, sourceSessionID, taskID, sessionID, id).Scan(&total, &timely); err != nil {
+		if err := tx.QueryRowContext(ctx, tx.Rebind(query), cutoff, pendingID, taskID, sourceSessionID, taskID, sessionID, id).Scan(&total, &timely); err != nil {
 			return false, fmt.Errorf("read late answer admission time: %w", err)
 		}
 		if total > 0 {
@@ -196,7 +195,7 @@ func lateAnswerAdmittedAfterQuestion(ctx context.Context, tx *sqlx.Tx, pendingID
 		WHERE m.task_id = ? AND m.task_session_id = ? AND m.id = ?
 		AND m.author_type = 'user' AND m.type = 'message' AND m.created_at >= b.last_created_at`
 	var raw string
-	if err := tx.QueryRowContext(ctx, tx.Rebind(query), pendingID, taskID, sourceSessionID, taskID, sessionID, id).Scan(&raw); err != nil {
+	if err := tx.QueryRowContext(ctx, tx.Rebind(query), cutoff, pendingID, taskID, sourceSessionID, taskID, sessionID, id).Scan(&raw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}

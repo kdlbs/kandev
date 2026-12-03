@@ -14,12 +14,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// unansweredInboxStore is the repository surface for the Needs-you Inbox's
-// unanswered section: questions a newer turn superseded while they were
-// still pending. It is optional; a store without it serves the section as
-// disabled.
+// unansweredInboxStore lists and closes pending questions from superseded turns.
 type unansweredInboxStore interface {
-	GetWorkspace(ctx context.Context, id string) (*taskmodels.Workspace, error)
 	ListUnansweredClarificationBundles(ctx context.Context, opts taskmodels.ListUnansweredClarificationsOptions) (*taskmodels.ClarificationBundlePage, error)
 	CloseUnansweredClarificationBundle(ctx context.Context, pendingID string, closeReq taskmodels.CloseUnansweredClarification) ([]*taskmodels.Message, error)
 }
@@ -50,15 +46,11 @@ type inboxUnansweredBundleView struct {
 	SendToTaskSessionID *string `json:"send_to_task_session_id"`
 }
 
-// inboxUnansweredListResponse is GET /api/v1/clarification-inbox/unanswered's
-// response envelope. Enabled=false means the workspace setting is off and the
-// section is not shown.
+// inboxUnansweredListResponse is the unanswered list response envelope.
 type inboxUnansweredListResponse struct {
-	Enabled       bool                        `json:"enabled"`
-	RetentionDays int                         `json:"retention_days"`
-	Bundles       []inboxUnansweredBundleView `json:"bundles"`
-	Count         int                         `json:"count"`
-	NextCursor    string                      `json:"next_cursor,omitempty"`
+	Bundles    []inboxUnansweredBundleView `json:"bundles"`
+	Count      int                         `json:"count"`
+	NextCursor string                      `json:"next_cursor,omitempty"`
 }
 
 // inboxConflictBody is a 409 body with a machine-readable code.
@@ -93,28 +85,18 @@ func (h *Handlers) httpListInboxUnanswered(c *gin.Context) {
 	}
 	resp := inboxUnansweredListResponse{Bundles: []inboxUnansweredBundleView{}}
 	if h.unanswered == nil {
-		c.JSON(http.StatusOK, resp)
+		respondInboxError(c, http.StatusServiceUnavailable, "unanswered questions are unavailable")
 		return
 	}
-	workspace, err := h.unanswered.GetWorkspace(ctx, workspaceID)
-	if err != nil {
-		h.failInboxUnanswered(c, requestCtx, "failed to read workspace for unanswered questions", err)
-		return
-	}
-	resp.RetentionDays = taskmodels.ClampClarificationUnansweredRetentionDays(workspace.ClarificationUnansweredRetentionDays)
-	if !workspace.ClarificationUnansweredInboxEnabled {
-		c.JSON(http.StatusOK, resp)
-		return
-	}
-	resp.Enabled = true
 
+	now := h.now()
 	page, err := h.unanswered.ListUnansweredClarificationBundles(ctx, taskmodels.ListUnansweredClarificationsOptions{
 		WorkspaceIDs:    []string{workspaceID},
 		CursorCreatedAt: cursorCreatedAt,
 		CursorPendingID: cursorPendingID,
 		Limit:           limit,
-		Sidecar:         &taskmodels.ClarificationSidecarFilter{UserID: InboxUserID(ctx), Now: h.now()},
-		Now:             h.now(),
+		Sidecar:         &taskmodels.ClarificationSidecarFilter{UserID: InboxUserID(ctx), Now: now},
+		Now:             now,
 	})
 	if err != nil {
 		h.failInboxUnanswered(c, requestCtx, "failed to list unanswered questions", err)

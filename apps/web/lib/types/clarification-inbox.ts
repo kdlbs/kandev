@@ -51,8 +51,6 @@ export type ClarificationInboxUnansweredBundle = ClarificationInboxBundle & {
 
 export type ClarificationInboxUnansweredPage = {
   /** False while the workspace setting is off; the section is then not shown. */
-  enabled: boolean;
-  retention_days: number;
   bundles: ClarificationInboxUnansweredBundle[];
   count: number;
   next_cursor?: string;

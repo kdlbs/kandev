@@ -10,30 +10,11 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-// An unanswered clarification bundle is a still-pending clarification that a
-// newer turn of its own session has superseded. The agent is no longer
-// waiting on it, so it can never become active again; it stays listable only
-// while its workspace enables the unanswered inbox and nothing has closed or
-// merged it. Every write in this file is a metadata patch on such a bundle:
-// status, turn ownership, and the active-clarification claim are never
-// touched, so the operational pending-interaction rules cannot observe them.
-
 const clarificationRequestTypeLiteral = "'clarification_request'"
 
-// unansweredBundlesExpr is the derived table every read and write in this
-// file selects from. Columns: pending_id, session_id, task_id, workspace_id,
-// created_at, last_created_at.
-//
-// Supersession is resolved on turn authority alone, as the History read does:
-// a terminal session's current-turn bundle is expired by the lifecycle, not
-// unanswered, while an older turn's bundle stays unanswered after the session
-// ends because a late answer can still reach the task.
-//
-// The design's Selection states each rejection clause over the bundle's rows,
-// so the parent-question exclusion is aggregated over the bundle like the
-// resolvable-question-id and closed/merged clauses: a bundle carrying any
-// autopilot parent-question row is excluded whole, not merely stripped of that
-// row.
+// unansweredBundlesExpr selects eligible bundles for the bound visibility
+// cutoff. A bundle ages out according to its earliest question.
+// The session's current turn determines supersession even after the session ends.
 func unansweredBundlesExpr(drv string) string {
 	pendingIDExpr := dialect.JSONExtract(drv, "m.metadata", "pending_id")
 	statusExpr := dialect.JSONExtract(drv, "m.metadata", "status")
@@ -67,29 +48,25 @@ func unansweredBundlesExpr(drv string) string {
 			GROUP BY %[1]s, m.task_session_id
 		) g
 		JOIN tasks t ON t.id = g.task_id
-		JOIN workspaces w ON w.id = t.workspace_id
 		WHERE g.has_pending = 1
 		  AND g.has_missing_question_id = 0
 		  AND g.has_parent_question = 0
 		  AND g.is_closed = 0
 		  AND t.archived_at IS NULL
-		  AND w.clarification_unanswered_inbox_enabled = TRUE
+		  AND g.created_at >= ?
 		  AND g.turn_id <> COALESCE(%[7]s, '')
 	)`, pendingIDExpr, statusExpr, questionIDExpr, closedExpr, mergedExpr,
 		notParentQuestion, currentTurnIDExpr, clarificationRequestTypeLiteral)
 }
 
-// unansweredInboxWorkspace is one workspace with the unanswered inbox on.
-type unansweredInboxWorkspace struct {
-	id            string
-	retentionDays int
+const unansweredWindowDays = 14
+
+func unansweredCutoff(now time.Time) time.Time {
+	return now.UTC().AddDate(0, 0, -unansweredWindowDays)
 }
 
 // ListUnansweredClarificationBundles returns one page of unanswered bundles
-// ordered by (created_at, pending_id). Retention is applied lazily first:
-// bundles older than their workspace's retention are closed as
-// expired_unanswered before the page is read, so a read can never return a
-// bundle its retention has already expired.
+// ordered by (created_at, pending_id) within the visibility window.
 func (r *Repository) ListUnansweredClarificationBundles(
 	ctx context.Context,
 	opts models.ListUnansweredClarificationsOptions,
@@ -97,34 +74,27 @@ func (r *Repository) ListUnansweredClarificationBundles(
 	if opts.Limit < 1 {
 		return nil, fmt.Errorf("ListUnansweredClarificationBundles: limit must be >= 1, got %d", opts.Limit)
 	}
-	workspaces, err := r.unansweredInboxWorkspaces(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-	if len(workspaces) == 0 {
+	if !opts.AnyWorkspace && len(opts.WorkspaceIDs) == 0 {
 		return &models.ClarificationBundlePage{}, nil
 	}
 	now := opts.Now
 	if now.IsZero() {
 		now = r.nowUTC()
 	}
-	if err := r.expireUnansweredClarifications(ctx, workspaces, now.UTC()); err != nil {
-		return nil, err
-	}
-
-	drv := r.db.DriverName()
-	ids := make([]string, 0, len(workspaces))
-	for _, workspace := range workspaces {
-		ids = append(ids, workspace.id)
-	}
+	drv := r.ro.DriverName()
 	joinExtra, joinArgs := clarificationSidecarJoin(opts.Sidecar)
-	whereExtra, whereArgs := unansweredBundleWhereClause(ids, opts)
+	whereExtra, whereArgs := unansweredBundleWhereClause(opts)
 	query := "SELECT b.pending_id, b.session_id, b.task_id, b.created_at\nFROM " +
-		unansweredBundlesExpr(drv) + " b\n" + joinExtra + "\nWHERE " + whereExtra +
-		"\nORDER BY b.created_at ASC, b.pending_id ASC\nLIMIT ?"
-	args := append(append(joinArgs, whereArgs...), opts.Limit+1)
+		unansweredBundlesExpr(drv) + " b\n" + joinExtra
+	if whereExtra != "" {
+		query += "\nWHERE " + whereExtra
+	}
+	query += "\nORDER BY b.created_at ASC, b.pending_id ASC\nLIMIT ?"
+	args := append([]any{unansweredCutoff(now)}, joinArgs...)
+	args = append(args, whereArgs...)
+	args = append(args, opts.Limit+1)
 
-	rows, err := r.db.QueryContext(ctx, r.db.Rebind(query), args...)
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -141,9 +111,14 @@ func (r *Repository) ListUnansweredClarificationBundles(
 	return page, nil
 }
 
-func unansweredBundleWhereClause(workspaceIDs []string, opts models.ListUnansweredClarificationsOptions) (string, []interface{}) {
-	placeholders, args := buildInPlaceholders(workspaceIDs)
-	conditions := []string{fmt.Sprintf("b.workspace_id IN (%s)", placeholders)}
+func unansweredBundleWhereClause(opts models.ListUnansweredClarificationsOptions) (string, []interface{}) {
+	var conditions []string
+	var args []interface{}
+	if !opts.AnyWorkspace {
+		placeholders, workspaceArgs := buildInPlaceholders(opts.WorkspaceIDs)
+		conditions = append(conditions, fmt.Sprintf("b.workspace_id IN (%s)", placeholders))
+		args = workspaceArgs
+	}
 	if opts.TaskID != "" {
 		conditions = append(conditions, "b.task_id = ?")
 		args = append(args, opts.TaskID)
@@ -163,75 +138,16 @@ func unansweredBundleWhereClause(workspaceIDs []string, opts models.ListUnanswer
 	return strings.Join(conditions, " AND "), args
 }
 
-// unansweredInboxWorkspaces resolves the candidate workspaces that have the
-// unanswered inbox enabled, with their retention.
-func (r *Repository) unansweredInboxWorkspaces(
-	ctx context.Context,
-	opts models.ListUnansweredClarificationsOptions,
-) ([]unansweredInboxWorkspace, error) {
-	if !opts.AnyWorkspace && len(opts.WorkspaceIDs) == 0 {
-		return nil, nil
-	}
-	query := "SELECT id, clarification_unanswered_retention_days FROM workspaces WHERE clarification_unanswered_inbox_enabled = TRUE"
-	var args []interface{}
-	if !opts.AnyWorkspace {
-		placeholders, idArgs := buildInPlaceholders(opts.WorkspaceIDs)
-		query += fmt.Sprintf(" AND id IN (%s)", placeholders)
-		args = idArgs
-	}
-	rows, err := r.db.QueryContext(ctx, r.db.Rebind(query+" ORDER BY id"), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var workspaces []unansweredInboxWorkspace
-	for rows.Next() {
-		var workspace unansweredInboxWorkspace
-		if err := rows.Scan(&workspace.id, &workspace.retentionDays); err != nil {
-			return nil, err
-		}
-		workspace.retentionDays = models.ClampClarificationUnansweredRetentionDays(workspace.retentionDays)
-		workspaces = append(workspaces, workspace)
-	}
-	return workspaces, rows.Err()
-}
-
-// expireUnansweredClarifications closes every unanswered bundle created
-// before its workspace's retention cutoff.
-func (r *Repository) expireUnansweredClarifications(
-	ctx context.Context,
-	workspaces []unansweredInboxWorkspace,
-	now time.Time,
-) error {
-	drv := r.db.DriverName()
-	patch := []metadataPatchValue{
-		{key: models.ClarificationMetaClosedReason, value: string(models.ClarificationClosedExpiredUnanswered)},
-		{key: models.ClarificationMetaClosedAt, value: now.Format(time.RFC3339Nano)},
-	}
-	// The retention comparison keeps the write bound to the value the caller
-	// read. If the setting was lowered after that read, this write must not
-	// expire bundles the new retention still keeps, so the next read reloads it.
-	query := r.db.Rebind(unansweredPatchQuery(drv, patch,
-		"b.workspace_id = ? AND b.created_at < ? AND (SELECT ws.clarification_unanswered_retention_days FROM workspaces ws WHERE ws.id = b.workspace_id) = ?", false))
-	for _, workspace := range workspaces {
-		cutoff := now.AddDate(0, 0, -workspace.retentionDays)
-		args := append(metadataPatchArgs(patch), now, workspace.id, cutoff, workspace.retentionDays)
-		if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
-			return fmt.Errorf("expire unanswered clarifications in workspace %s: %w", workspace.id, err)
-		}
-	}
-	return nil
-}
-
 // CloseUnansweredClarificationBundle records a terminal outcome on exactly one
-// unanswered bundle and returns the rows it changed. An empty result means the
-// bundle is not unanswered (active, terminal, already closed or merged,
-// archived, or its workspace has the inbox off); nothing is written then.
+// eligible unanswered bundle and returns the rows it changed.
 func (r *Repository) CloseUnansweredClarificationBundle(
 	ctx context.Context,
 	pendingID string,
 	closeReq models.CloseUnansweredClarification,
 ) ([]*models.Message, error) {
+	if closeReq.At.IsZero() {
+		closeReq.At = r.nowUTC()
+	}
 	patch, err := unansweredClosePatch(closeReq)
 	if err != nil {
 		return nil, err
@@ -239,7 +155,12 @@ func (r *Repository) CloseUnansweredClarificationBundle(
 	if closeReq.Reason == models.ClarificationClosedAnsweredLate {
 		return r.closeUnansweredWithAdmission(ctx, pendingID, closeReq, patch)
 	}
-	return r.patchUnansweredBundle(ctx, pendingID, patch, closeReq.SourceSessionID)
+	filter, args := "b.pending_id = ?", []any{pendingID}
+	if closeReq.SourceSessionID != "" {
+		filter += " AND b.session_id = ?"
+		args = append(args, closeReq.SourceSessionID)
+	}
+	return r.patchUnansweredBundle(ctx, unansweredCutoff(closeReq.At), patch, filter, args...)
 }
 
 func unansweredClosePatch(closeReq models.CloseUnansweredClarification) ([]metadataPatchValue, error) {
@@ -258,7 +179,7 @@ func unansweredClosePatch(closeReq models.CloseUnansweredClarification) ([]metad
 			metadataPatchValue{key: models.ClarificationMetaLateAnswerMessageID, value: closeReq.MessageID},
 			metadataPatchValue{key: models.ClarificationMetaLateAnswerSessionID, value: closeReq.SessionID},
 		)
-	case models.ClarificationClosedByUser, models.ClarificationClosedExpiredUnanswered:
+	case models.ClarificationClosedByUser:
 	default:
 		return nil, fmt.Errorf("unsupported unanswered clarification close reason %q", closeReq.Reason)
 	}
@@ -268,8 +189,7 @@ func unansweredClosePatch(closeReq models.CloseUnansweredClarification) ([]metad
 // MergeUnansweredClarificationDuplicates hides every unanswered bundle of
 // taskID whose questions all reappear in the newly asked bundle pendingID,
 // marking it merged_into=pendingID. Merging is a hide marker only: the older
-// bundle keeps its history and is not resolved. Returns the merged pending
-// IDs; a workspace with the unanswered inbox off has no candidates.
+// bundle stays in history. Returns the merged pending IDs.
 func (r *Repository) MergeUnansweredClarificationDuplicates(
 	ctx context.Context,
 	taskID, pendingID string,
@@ -278,7 +198,8 @@ func (r *Repository) MergeUnansweredClarificationDuplicates(
 	if taskID == "" || pendingID == "" || len(questions) == 0 {
 		return nil, nil
 	}
-	candidates, err := r.unansweredPendingIDsForTask(ctx, taskID, pendingID)
+	cutoff := unansweredCutoff(r.nowUTC())
+	candidates, err := r.unansweredPendingIDsForTask(ctx, taskID, pendingID, cutoff)
 	if err != nil || len(candidates) == 0 {
 		return nil, err
 	}
@@ -292,7 +213,7 @@ func (r *Repository) MergeUnansweredClarificationDuplicates(
 		if !bundleRepeatedBy(messagesByPendingID[candidate], questions) {
 			continue
 		}
-		updated, err := r.patchUnansweredBundle(ctx, candidate, patch)
+		updated, err := r.patchUnansweredBundle(ctx, cutoff, patch, "b.pending_id = ? AND b.task_id = ?", candidate, taskID)
 		if err != nil {
 			return merged, err
 		}
@@ -303,11 +224,11 @@ func (r *Repository) MergeUnansweredClarificationDuplicates(
 	return merged, nil
 }
 
-func (r *Repository) unansweredPendingIDsForTask(ctx context.Context, taskID, excludePendingID string) ([]string, error) {
+func (r *Repository) unansweredPendingIDsForTask(ctx context.Context, taskID, excludePendingID string, cutoff time.Time) ([]string, error) {
 	drv := r.db.DriverName()
 	query := "SELECT b.pending_id FROM " + unansweredBundlesExpr(drv) +
 		" b WHERE b.task_id = ? AND b.pending_id <> ? ORDER BY b.created_at ASC, b.pending_id ASC"
-	rows, err := r.db.QueryContext(ctx, r.db.Rebind(query), taskID, excludePendingID)
+	rows, err := r.db.QueryContext(ctx, r.db.Rebind(query), cutoff, taskID, excludePendingID)
 	if err != nil {
 		return nil, err
 	}
@@ -363,27 +284,18 @@ func clarificationQuestionIdentity(message *models.Message) models.Clarification
 
 func (r *Repository) patchUnansweredBundle(
 	ctx context.Context,
-	pendingID string,
+	cutoff time.Time,
 	patch []metadataPatchValue,
-	sourceSession ...string,
+	filter string,
+	filterArgs ...any,
 ) ([]*models.Message, error) {
 	drv := r.db.DriverName()
-	filter := "b.pending_id = ?"
-	args := append(metadataPatchArgs(patch), r.nowUTC(), pendingID)
-	if len(sourceSession) > 0 && sourceSession[0] != "" {
-		filter += " AND b.session_id = ?"
-		args = append(args, sourceSession[0])
-	}
-	query := unansweredPatchQuery(drv, patch, filter, false)
-	if len(sourceSession) > 0 && sourceSession[0] != "" {
-		query += " AND task_session_id = ?"
-		args = append(args, sourceSession[0])
-	}
-	query += ` RETURNING id, task_session_id, task_id, turn_id, author_type, author_id,
-		content, requests_input, type, metadata, created_at, updated_at`
+	args := append(metadataPatchArgs(patch), r.nowUTC(), cutoff)
+	args = append(args, filterArgs...)
+	query := unansweredPatchQuery(drv, patch, filter)
 	rows, err := r.db.QueryContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
-		return nil, fmt.Errorf("patch unanswered clarification %s: %w", pendingID, err)
+		return nil, fmt.Errorf("patch unanswered clarification: %w", err)
 	}
 	messages, _, scanErr := scanMessageRows(rows, 0)
 	closeErr := rows.Close()
@@ -395,26 +307,22 @@ func (r *Repository) patchUnansweredBundle(
 
 // unansweredPatchQuery builds the UPDATE that patches every message row of
 // the unanswered bundles matching bundleFilter (written against alias b of
-// unansweredBundlesExpr). Placeholder order: patch values, updated_at, then
-// the filter's own arguments.
-func unansweredPatchQuery(drv string, patch []metadataPatchValue, bundleFilter string, returning bool) string {
-	query := fmt.Sprintf(`
+// unansweredBundlesExpr). Bind patch values, updated_at, the visibility
+// cutoff, and then the filter's arguments.
+func unansweredPatchQuery(drv string, patch []metadataPatchValue, bundleFilter string) string {
+	return fmt.Sprintf(`
 		UPDATE task_session_messages
 		SET metadata = %s, updated_at = ?
 		WHERE type = %s
-		  AND %s IN (SELECT b.pending_id FROM %s b WHERE %s)`,
+		  AND (%s, task_session_id) IN (SELECT b.pending_id, b.session_id FROM %s b WHERE %s)
+		RETURNING id, task_session_id, task_id, turn_id, author_type, author_id,
+		          content, requests_input, type, metadata, created_at, updated_at`,
 		metadataPatchExpr(drv, "task_session_messages.metadata", patch),
 		clarificationRequestTypeLiteral,
 		dialect.JSONExtract(drv, "task_session_messages.metadata", "pending_id"),
 		unansweredBundlesExpr(drv),
 		bundleFilter,
 	)
-	if returning {
-		query += `
-		RETURNING id, task_session_id, task_id, turn_id, author_type, author_id,
-		          content, requests_input, type, metadata, created_at, updated_at`
-	}
-	return query
 }
 
 // metadataPatchValue is one string-valued top-level metadata key to set.

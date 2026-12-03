@@ -23,8 +23,9 @@ system_design:
 
 ## Summary
 
-Show the task 01 endpoints in the Needs-you inbox and in Settings, Workspace, only while the
-workspace opts in, and close a question when its late answer was admitted.
+Show the task 01 endpoints in the Needs-you inbox when the installation enables
+`features.needsYouInbox`. Close a question after admission of its late answer. The server applies the
+fixed 14-day window to reads and actions.
 
 ## In scope
 
@@ -33,33 +34,29 @@ workspace opts in, and close a question when its late answer was admitted.
   `inbox_unanswered_handlers.go`.
 - The Needs-you "Unanswered (agent not waiting)" section and row: expand to answer through the
   existing late-answer overlay, close, open task, and the explicit send-to-task choice when the
-  asking session ended. The section renders nothing while the active workspace's setting is off.
+  asking session ended. The existing Inbox toggle gates the section.
 - `useLateClarificationMessage`: an optional target session, a `late:<pending_id>:<uuid>` client
-  message id, and a best-effort late-answer close after admission while the setting is on.
-- The two workspace fields on the workspace types, the update action, and the `workspace.*` event
-  handler (key presence, like the idle policy).
-- A Settings, Workspace card saved through the shared settings bar as a partial update, with
-  strings in every shipped locale.
+  message id, and a best-effort late-answer close after admission while Inbox is enabled.
 
 ## Acceptance
 
-1. With the setting off, the inbox makes no unanswered request and shows no section, and a late
+1. With the Inbox toggle off, the inbox makes no unanswered request and shows no section, and a late
    answer makes no close request.
 2. With it on, unanswered rows list, close, and answer; a 409 on close refreshes the list instead of
    failing.
-3. The settings card sends only changed fields and blocks saving a retention outside 1 to 90.
+3. The list and actions use the server's fixed 14-day window.
 
 ## Verification
 
 ```bash
 (cd apps/web && pnpm run typecheck)
-(cd apps/web && pnpm exec vitest run components/needs-you-inbox/needs-you-inbox-unanswered-section.test.tsx app/settings/workspace/workspace-unanswered-inbox-settings.test.tsx app/settings/workspace/workspace-unanswered-inbox-draft.test.ts lib/ws/handlers/workspaces-unanswered-inbox.test.ts hooks/use-late-clarification-message.test.tsx hooks/use-late-clarification-message.unanswered.test.tsx)
+(cd apps/web && pnpm exec vitest run components/needs-you-inbox/needs-you-inbox-unanswered-section.test.tsx app/needs-you-inbox/needs-you-inbox-page-client.test.tsx hooks/use-late-clarification-message.test.tsx hooks/use-late-clarification-message.unanswered.test.tsx)
 ```
 
 ## Completion report
 
-- Section, row, settings draft and card, workspace event handling, and the late-answer close are
-  covered by the unit tests above.
+- The section, row actions, and late-answer admission use the existing Inbox toggle.
+  The focused tests cover the enabled and disabled paths.
 - No E2E spec is added here; the browser flow needs a seeded superseded question and remains a
   possible follow-up.
 
@@ -67,5 +64,4 @@ workspace opts in, and close a question when its late answer was admitted.
 
 - `apps/web/components/needs-you-inbox/needs-you-inbox-unanswered-section.tsx`
 - `apps/web/components/needs-you-inbox/needs-you-inbox-unanswered-row.tsx`
-- `apps/web/app/settings/workspace/workspace-unanswered-inbox-settings.tsx`
 - `apps/web/hooks/use-late-clarification-message.ts`

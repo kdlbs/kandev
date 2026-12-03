@@ -57,6 +57,7 @@ func TestHandleListPendingQuestionsDefaultOmitsUnansweredAndState(t *testing.T) 
 	svc, _ := newTestTaskService(t)
 	lister := newUnansweredLister()
 	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+	h.SetUnansweredClarificationBundleLister(lister)
 
 	resp, err := h.handleListPendingQuestions(context.Background(), makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{}))
 	require.NoError(t, err)
@@ -69,10 +70,28 @@ func TestHandleListPendingQuestionsDefaultOmitsUnansweredAndState(t *testing.T) 
 	require.Zero(t, lister.unansweredCalls)
 }
 
+func TestHandleListPendingQuestionsInboxDisabledIgnoresUnansweredOption(t *testing.T) {
+	svc, _ := newTestTaskService(t)
+	lister := newUnansweredLister()
+	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+
+	resp, err := h.handleListPendingQuestions(t.Context(), makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{
+		"include_unanswered": true,
+	}))
+	require.NoError(t, err)
+	var body listPendingQuestionsResponse
+	require.NoError(t, json.Unmarshal(resp.Payload, &body))
+	require.Len(t, body.Bundles, 1)
+	require.Equal(t, "active-1", body.Bundles[0].PendingID)
+	require.NotContains(t, string(resp.Payload), `"state"`)
+	require.Zero(t, lister.unansweredCalls)
+}
+
 func TestHandleListPendingQuestionsIncludeUnansweredMergesAndLabels(t *testing.T) {
 	svc, _ := newTestTaskService(t)
 	lister := newUnansweredLister()
 	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+	h.SetUnansweredClarificationBundleLister(lister)
 
 	resp, err := h.handleListPendingQuestions(context.Background(), makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{
 		"include_unanswered": true,
@@ -94,6 +113,7 @@ func TestHandleListPendingQuestionsIncludeUnansweredPaginatesOneSequence(t *test
 	svc, _ := newTestTaskService(t)
 	lister := newUnansweredLister()
 	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+	h.SetUnansweredClarificationBundleLister(lister)
 
 	resp, err := h.handleListPendingQuestions(context.Background(), makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{
 		"include_unanswered": true, "limit": 1,
@@ -120,6 +140,7 @@ func TestHandleListPendingQuestionsAutomationSeesOwnUnansweredQuestions(t *testi
 		PendingID: "unanswered-1", TaskID: "automation-task", SessionID: "automation-session", CreatedAt: unansweredListBase,
 	}}}
 	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+	h.SetUnansweredClarificationBundleLister(lister)
 	ctx := mcpscope.WithPrincipal(context.Background(), mcpscope.Principal{
 		AutomationID: "automation-1", WorkspaceID: "ws-1",
 		CallerTaskID: "automation-task", CallerSessionID: "automation-session",
@@ -146,6 +167,7 @@ func TestHandleListPendingQuestionsUnansweredRespectsCallerWorkspaces(t *testing
 	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-other", Name: "Theirs", OwnerID: "user-2"}))
 	lister := newUnansweredLister()
 	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
+	h.SetUnansweredClarificationBundleLister(lister)
 	scopedCtx := authn.WithIdentity(ctx, authn.Identity{UserID: "user-1"})
 
 	_, err := h.handleListPendingQuestions(scopedCtx, makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{
@@ -162,23 +184,4 @@ func TestHandleListPendingQuestionsUnansweredRespectsCallerWorkspaces(t *testing
 	require.Contains(t, lister.unansweredOpts[0].WorkspaceIDs, "ws-owned")
 	require.NotContains(t, lister.unansweredOpts[0].WorkspaceIDs, "ws-other")
 	require.False(t, lister.unansweredOpts[0].AnyWorkspace)
-}
-
-func TestHandleListPendingQuestionsIncludeUnansweredWithoutStoreSupport(t *testing.T) {
-	svc, _ := newTestTaskService(t)
-	lister := &recordingBundleLister{
-		page: &models.ClarificationBundlePage{Bundles: []models.ClarificationBundleSummary{{
-			PendingID: "active-1", TaskID: "task-a", SessionID: "session-a", CreatedAt: unansweredListBase,
-		}}},
-		msgs: map[string][]*models.Message{"active-1": {questionMessage("active-1", "q1", "pending", 0, nil)}},
-	}
-	h := &Handlers{taskSvc: svc, clarificationBundles: lister, logger: testLogger(t)}
-	resp, err := h.handleListPendingQuestions(context.Background(), makeWSMessage(t, ws.ActionMCPListPendingQuestions, map[string]interface{}{
-		"include_unanswered": true,
-	}))
-	require.NoError(t, err)
-	var body listPendingQuestionsResponse
-	require.NoError(t, json.Unmarshal(resp.Payload, &body))
-	require.Equal(t, 1, body.Count)
-	require.Equal(t, pendingQuestionStateActive, body.Bundles[0].State)
 }

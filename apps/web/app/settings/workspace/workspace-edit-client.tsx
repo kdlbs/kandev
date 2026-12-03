@@ -40,7 +40,6 @@ import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspa
 import { WorkspaceAccessSettings } from "./workspace-access-settings";
 import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { WorkspaceIdlePolicyFormSection } from "./workspace-idle-policy-form-section";
-import { WorkspaceUnansweredInboxSettings } from "./workspace-unanswered-inbox-settings";
 
 type WorkspaceEditClientProps = {
   workspaceId: string;
@@ -570,7 +569,6 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
         onEnabledChange={setIdleSuspensionEnabled}
         onTimeoutChange={setIdleTimeoutMinutes}
       />
-      <WorkspaceUnansweredInboxSettings workspace={workspace} canManage={canManage} />
       <WorkspaceAccessSettings workspace={workspace} />
       <DeleteWorkspaceCard
         canManage={canManage}

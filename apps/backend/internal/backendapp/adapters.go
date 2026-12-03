@@ -674,6 +674,10 @@ func (a *lifecycleAdapter) ShouldApplyPreferredShell(executorType string) bool {
 
 // ValidateExecutorRuntime implements executor.ExecutorTypeCapabilities. It is
 // the required production runtime-admission wiring.
+func (a *lifecycleAdapter) CheckExecutionPolicy(executorType string) error {
+	return a.mgr.CheckExecutionPolicy(executorType)
+}
+
 func (a *lifecycleAdapter) ValidateExecutorRuntime(executorType string) error {
 	return a.mgr.ValidateExecutorRuntime(executorType)
 }
@@ -1649,10 +1653,22 @@ func (w *orchestratorWrapper) StepRequiresCompletionSignal(ctx context.Context, 
 	return w.svc.StepRequiresCompletionSignal(ctx, taskID)
 }
 
+// TaskSessionPostMessageGuidance forwards the resolved post-message capability
+// used when message handlers build the first prompt.
+func (w *orchestratorWrapper) TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
+}
+
 // TaskSessionCanvasGuidanceEnabled forwards the resolved capability used when
 // the message handler persists a first-turn prompt.
 func (w *orchestratorWrapper) TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error) {
 	return w.svc.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
+}
+
+// WorktreeAdoptionGuidance forwards the executor capability that controls the
+// worktree adoption section in a first-turn prompt.
+func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.WorktreeAdoptionGuidance(ctx, taskID, sessionID)
 }
 
 // ForegroundActivity forwards to the orchestrator service (ADR-0049).

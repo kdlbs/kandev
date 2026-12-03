@@ -30,6 +30,10 @@ const (
 	launchOriginManual    launchOrigin = "manual"
 )
 
+// LaunchOriginAutomatic is the LaunchSessionRequest.Origin value a server-side
+// caller sets when automation, not a user, requests the launch.
+const LaunchOriginAutomatic = string(launchOriginAutomatic)
+
 // ceilingFieldReasonCode and ceilingFieldCeiling name the log field and card
 // metadata key shared across every ceiling log line, message row and audit
 // record, so the reason code and the ceiling value are always found under

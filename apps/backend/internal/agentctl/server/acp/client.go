@@ -17,8 +17,10 @@ import (
 	"go.uber.org/zap"
 )
 
-// UpdateHandler is called when session updates are received from the agent
-type UpdateHandler func(notification acp.SessionNotification)
+// UpdateHandler is called when session updates are received from the agent.
+// encodedBytes is the notification's encoded params size reported by the SDK
+// transport; handlers that queue the notification can use it to bound memory.
+type UpdateHandler func(notification acp.SessionNotification, encodedBytes int)
 
 // PermissionRequestHandler is called when the agent requests permission
 // Returns the selected option ID, or empty string with cancelled=true to cancel
@@ -311,7 +313,7 @@ func (c *Client) SessionUpdate(ctx context.Context, n acp.SessionNotification) e
 
 	// Forward to handler if set
 	if handler != nil {
-		handler(n)
+		handler(n, acp.InboundMessageBytes(ctx))
 	}
 
 	return nil

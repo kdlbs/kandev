@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev: 投稿したメッセージ",
   "workspaceSourcePlacementUnchanged": "作業ディレクトリ、エージェントセッション、実行中のプロセスは変わりません。",
   "addRepositoriesOrFolders": "リポジトリまたはフォルダを追加",
   "initialWorkspaceLayoutInfo": "後でエージェントの作業ディレクトリを移動せずに兄弟リポジトリを追加できるよう、リポジトリの上位から開始します。このレイアウトでは、一部のエージェントがリポジトリの指示やスキルを異なる方法で検出する場合があります。",
@@ -1009,6 +1010,7 @@
   "loadingCommandOutput": "コマンド出力を読み込み中...",
   "loadingCommit": "コミットを読み込み中...",
   "loadingConversation": "会話を読み込み中...",
+  "updatingConversation": "会話を更新中…",
   "loadingDependencies": "依存関係を読み込み中...",
   "loadingEditor": "エディタを読み込み中...",
   "loadingFile": "ファイルを読み込み中...",
@@ -3237,6 +3239,7 @@
   "copilotInterruptionClarification": "保留中の質問は中断されました。この会話を続けられます。",
   "copilotInterruptionTool": "ツール呼び出しが中断されました。再試行する前に、その影響を確認してください。",
   "copilotInterruptionDetails": "詳細",
+  "copilotManagedPluginsWarning": "Copilot は組織のプラグインを更新できませんでした。現在の設定のまま続行します。",
   "copilotInterruptionHideDetails": "詳細を閉じる",
   "contextCompactionActive": "コンテキストを圧縮中",
   "contextCompactionUnconfirmed": "圧縮状態は未確認です",

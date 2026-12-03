@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -55,6 +56,7 @@ const (
 )
 
 type ResourceRepository interface {
+	GetTask(ctx context.Context, id string) (*models.Task, error)
 	ListExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error)
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
 	GetExecutor(ctx context.Context, id string) (*models.Executor, error)
@@ -80,6 +82,7 @@ type Handler struct {
 	clients            ClientFactory
 	probeStreaming     StreamingProbe
 	probeExecStreaming StreamingProbe
+	probeCleanups      *sandboxProbeCleanupJournal
 }
 
 type TestRequest struct {
@@ -105,6 +108,7 @@ type TestResult struct {
 }
 
 type requiredPermission struct {
+	group       string
 	verb        string
 	resource    string
 	subresource string
@@ -128,15 +132,19 @@ func NewHandler(repo ResourceRepository, access AccessChecker, clients ClientFac
 
 // RegisterRoutes wires Kubernetes executor diagnostics.
 func RegisterRoutes(
+	ctx context.Context,
 	router *gin.Engine,
 	dispatcher *ws.Dispatcher,
 	repo ResourceRepository,
 	access AccessChecker,
-	_ *logger.Logger,
-) {
+	dataDir string,
+	log *logger.Logger,
+) func() error {
 	handler := NewHandler(repo, access, nil)
+	handler.probeCleanups = newSandboxProbeCleanupJournal(filepath.Join(dataDir, "sandbox-probe-cleanup"), handler.clients, log)
 	handler.registerHTTP(router)
 	handler.registerWS(dispatcher)
+	return handler.probeCleanups.start(ctx)
 }
 
 func (h *Handler) registerHTTP(router *gin.Engine) {
@@ -342,6 +350,11 @@ func (h *Handler) testConnection(ctx context.Context, request TestRequest) *Test
 		return result
 	}
 	runNamespaceStep(config.Namespace, result)
+	if profile != nil && profile.EffectiveWorkloadType() == agentkubernetes.WorkloadTypeSandbox {
+		h.testSandboxConnection(testCtx, client, config, *profile, result)
+		result.finalize()
+		return result
+	}
 	basePermissions := []requiredPermission{
 		{verb: verbGet, resource: resourcePods},
 		{verb: verbCreate, resource: resourcePods},
@@ -497,6 +510,10 @@ func runPodDryRun(
 ) {
 	started := time.Now()
 	template, err := agentkubernetes.ParsePodTemplate(profile.PodTemplateYAML)
+	storageLayout := agentkubernetes.StorageLayoutLegacy
+	if profile.Workspace.Mode == agentkubernetes.WorkspaceModeManagedPVC {
+		storageLayout = agentkubernetes.StorageLayoutSplitV1
+	}
 	var pod *corev1.Pod
 	var warnings []agentkubernetes.Warning
 	if err == nil {
@@ -504,7 +521,7 @@ func runPodDryRun(
 			Name: name, Namespace: namespace, Identity: identity,
 			Command: []string{"sh"}, Args: []string{"-c", "sleep 1"},
 			WorkingDir: "/workspace", AgentctlPort: agentkubernetes.DefaultAgentctlPort,
-			ManagedPVCName: name,
+			ManagedPVCName: name, StorageLayout: storageLayout,
 		})
 	}
 	if err == nil {
@@ -596,7 +613,7 @@ func checkPermission(
 	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
 		ResourceAttributes: &authorizationv1.ResourceAttributes{
 			Namespace: namespace, Verb: permission.verb,
-			Resource: permission.resource, Subresource: permission.subresource,
+			Group: permission.group, Resource: permission.resource, Subresource: permission.subresource,
 		},
 	}}
 	created, err := client.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, review, metav1.CreateOptions{})
@@ -610,6 +627,9 @@ func (p requiredPermission) String() string {
 	resource := p.resource
 	if p.subresource != "" {
 		resource += "/" + p.subresource
+	}
+	if p.group != "" {
+		resource += "." + p.group
 	}
 	return p.verb + " " + resource
 }

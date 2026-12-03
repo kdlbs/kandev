@@ -70,10 +70,7 @@ function resetStore(enabled: boolean) {
     messages: { bySession: { [ORIGINAL_SESSION]: [], [PRIMARY_SESSION]: [] } },
     setTaskSession: vi.fn(),
     mergeMessages: vi.fn(),
-    workspaces: {
-      activeId: "w1",
-      items: [{ id: "w1", clarification_unanswered_inbox_enabled: enabled }],
-    },
+    features: { needsYouInbox: enabled },
     bumpNeedsYouInboxRefreshTick: bumpMock,
   };
 }
@@ -119,7 +116,7 @@ describe("useLateClarificationMessage unanswered close", () => {
     expect(bumpMock).toHaveBeenCalledTimes(1);
   });
 
-  it("sends nothing extra while the workspace setting is off", async () => {
+  it("sends nothing extra while the Inbox toggle is off", async () => {
     resetStore(false);
     await sendLateAnswer("pending-off");
     expect(admissionMock).toHaveBeenCalledTimes(1);

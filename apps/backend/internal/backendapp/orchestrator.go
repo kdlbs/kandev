@@ -209,7 +209,10 @@ func provideOrchestrator(
 	orchestratorSvc.SetWorkspaceRecoveryErrorReporter(taskSvc)
 	orchestratorSvc.SetWorkspaceRecoveryStatusReader(taskSvc)
 
-	msgCreator := &messageCreatorAdapter{svc: taskSvc, logger: log, duplicates: taskRepo}
+	msgCreator := &messageCreatorAdapter{svc: taskSvc, logger: log}
+	if cfg != nil && cfg.Features.NeedsYouInbox {
+		msgCreator.duplicates = taskRepo
+	}
 	orchestratorSvc.SetMessageCreator(msgCreator)
 	orchestratorSvc.SetTaskTurnErrorRecorder(taskSvc)
 	orchestratorSvc.SetTransientRetryMessageService(taskSvc)

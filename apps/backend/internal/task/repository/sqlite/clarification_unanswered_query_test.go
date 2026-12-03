@@ -10,12 +10,10 @@ import (
 
 var unansweredBase = time.Date(2026, time.October, 1, 9, 0, 0, 0, time.UTC)
 
-func seedUnansweredWorkspace(t *testing.T, repo *Repository, id string, enabled bool, retentionDays int) {
+func seedUnansweredWorkspace(t *testing.T, repo *Repository, id string) {
 	t.Helper()
 	if err := repo.CreateWorkspace(context.Background(), &models.Workspace{
 		ID: id, Name: id,
-		ClarificationUnansweredInboxEnabled:  enabled,
-		ClarificationUnansweredRetentionDays: retentionDays,
 	}); err != nil {
 		t.Fatalf("CreateWorkspace(%s): %v", id, err)
 	}
@@ -85,25 +83,19 @@ func bundleMetadata(t *testing.T, repo *Repository, pendingID string) map[string
 	return msgs[0].Metadata
 }
 
-func TestUnansweredClarificationsRequireWorkspaceSetting(t *testing.T) {
+func TestUnansweredClarificationsListAcrossWorkspaces(t *testing.T) {
 	repo := newRepoForSessionTests(t)
-	seedUnansweredWorkspace(t, repo, "ws-off", false, 14)
-	seedUnansweredWorkspace(t, repo, "ws-on", true, 14)
-	seedSupersededQuestion(t, repo, "ws-off", "task-off", "pending-off", unansweredBase)
-	seedSupersededQuestion(t, repo, "ws-on", "task-on", "pending-on", unansweredBase)
+	seedUnansweredWorkspace(t, repo, "ws-1")
+	seedUnansweredWorkspace(t, repo, "ws-2")
+	seedSupersededQuestion(t, repo, "ws-1", "task-a", "pending-a", unansweredBase)
+	seedSupersededQuestion(t, repo, "ws-2", "task-b", "pending-b", unansweredBase.Add(time.Second))
 
-	if got := listUnanswered(t, repo, "ws-off"); len(got) != 0 {
-		t.Fatalf("setting off listed %v, want none", unansweredPendingIDs(got))
+	got := listUnanswered(t, repo, "ws-1", "ws-2")
+	if ids := unansweredPendingIDs(got); len(ids) != 2 || ids[0] != "pending-a" || ids[1] != "pending-b" {
+		t.Fatalf("unanswered = %v, want [pending-a pending-b]", ids)
 	}
-	got := listUnanswered(t, repo, "ws-off", "ws-on")
-	if ids := unansweredPendingIDs(got); len(ids) != 1 || ids[0] != "pending-on" {
-		t.Fatalf("unanswered = %v, want [pending-on]", ids)
-	}
-	if got[0].TaskID != "task-on" || got[0].SessionID != "session-task-on" {
+	if got[0].TaskID != "task-a" || got[0].SessionID != "session-task-a" {
 		t.Fatalf("bundle identity = %+v", got[0])
-	}
-	if meta := bundleMetadata(t, repo, "pending-off"); meta["status"] != "pending" || meta[models.ClarificationMetaClosedReason] != nil {
-		t.Fatalf("setting off mutated metadata: %v", meta)
 	}
 
 	page, err := repo.ListUnansweredClarificationBundles(context.Background(), models.ListUnansweredClarificationsOptions{
@@ -112,15 +104,15 @@ func TestUnansweredClarificationsRequireWorkspaceSetting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListUnansweredClarificationBundles(any): %v", err)
 	}
-	if ids := unansweredPendingIDs(page.Bundles); len(ids) != 1 || ids[0] != "pending-on" {
-		t.Fatalf("any-workspace unanswered = %v, want [pending-on]", ids)
+	if ids := unansweredPendingIDs(page.Bundles); len(ids) != 2 || ids[0] != "pending-a" || ids[1] != "pending-b" {
+		t.Fatalf("any-workspace unanswered = %v, want [pending-a pending-b]", ids)
 	}
 }
 
 func TestUnansweredClarificationsExcludeActiveAndOperationalUnchanged(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 	seedInboxHistorySession(t, repo, "task-active", "session-active", "ws-1", models.TaskSessionStateWaitingForInput, false)
 	createPendingActionTurn(t, repo, "task-active", "session-active", "turn-current", unansweredBase, unansweredBase)
 	createClarificationBundleMessage(t, repo, "msg-active", "task-active", "session-active", "turn-current", "pending-active", "q1", unansweredBase)
@@ -154,7 +146,7 @@ func TestUnansweredClarificationsExcludeActiveAndOperationalUnchanged(t *testing
 func TestUnansweredLateAnswerClosesOnlyThatQuestion(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 	seedSupersededQuestion(t, repo, "ws-1", "task-a", "pending-a", unansweredBase)
 	seedSupersededQuestion(t, repo, "ws-1", "task-b", "pending-b", unansweredBase.Add(time.Second))
 
@@ -211,8 +203,9 @@ func TestUnansweredLateAnswerClosesOnlyThatQuestion(t *testing.T) {
 
 func TestUnansweredDuplicateQuestionMergesIntoNewerBundle(t *testing.T) {
 	repo := newRepoForSessionTests(t)
+	repo.clockNow = func() time.Time { return unansweredBase.Add(time.Hour) }
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 	seedSupersededQuestion(t, repo, "ws-1", "task-dup", "pending-old", unansweredBase)
 
 	notSame := []models.ClarificationQuestionIdentity{{ID: "q1", Prompt: "Which branch should we use?"}}
@@ -250,8 +243,9 @@ func TestUnansweredDuplicateQuestionMergesIntoNewerBundle(t *testing.T) {
 
 func TestUnansweredDuplicateMergeMatchesAgentQuestionID(t *testing.T) {
 	repo := newRepoForSessionTests(t)
+	repo.clockNow = func() time.Time { return unansweredBase.Add(time.Hour) }
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 	seedInboxHistorySession(t, repo, "task-id", "session-id", "ws-1", models.TaskSessionStateWaitingForInput, false)
 	createPendingActionTurn(t, repo, "task-id", "session-id", "turn-old", unansweredBase, unansweredBase)
 	createClarificationBundleMessage(t, repo, "msg-id", "task-id", "session-id", "turn-old", "pending-id-old", "db-choice", unansweredBase)
@@ -267,16 +261,16 @@ func TestUnansweredDuplicateMergeMatchesAgentQuestionID(t *testing.T) {
 	}
 }
 
-func TestUnansweredMergeIgnoresOtherTasksAndDisabledWorkspaces(t *testing.T) {
+func TestUnansweredMergeIgnoresOtherTasksAndQuestionsOutsideWindow(t *testing.T) {
 	repo := newRepoForSessionTests(t)
+	repo.clockNow = func() time.Time { return unansweredBase.Add(time.Hour) }
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-on", true, 14)
-	seedUnansweredWorkspace(t, repo, "ws-off", false, 14)
-	seedSupersededQuestion(t, repo, "ws-on", "task-other", "pending-other", unansweredBase)
-	seedSupersededQuestion(t, repo, "ws-off", "task-off", "pending-off", unansweredBase)
+	seedUnansweredWorkspace(t, repo, "ws-1")
+	seedSupersededQuestion(t, repo, "ws-1", "task-other", "pending-other", unansweredBase)
+	seedSupersededQuestion(t, repo, "ws-1", "task-old", "pending-old", unansweredBase.AddDate(0, 0, -15))
 	same := []models.ClarificationQuestionIdentity{{Prompt: "Which database should we use?"}}
 
-	for _, taskID := range []string{"task-new", "task-off"} {
+	for _, taskID := range []string{"task-new", "task-old"} {
 		merged, err := repo.MergeUnansweredClarificationDuplicates(ctx, taskID, "pending-new", same)
 		if err != nil {
 			t.Fatalf("MergeUnansweredClarificationDuplicates(%s): %v", taskID, err)
@@ -285,7 +279,7 @@ func TestUnansweredMergeIgnoresOtherTasksAndDisabledWorkspaces(t *testing.T) {
 			t.Fatalf("task %s merged %v, want none", taskID, merged)
 		}
 	}
-	if meta := bundleMetadata(t, repo, "pending-off"); meta[models.ClarificationMetaMergedInto] != nil {
-		t.Fatalf("disabled workspace bundle mutated: %v", meta)
+	if meta := bundleMetadata(t, repo, "pending-old"); meta[models.ClarificationMetaMergedInto] != nil {
+		t.Fatalf("old bundle mutated: %v", meta)
 	}
 }

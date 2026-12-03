@@ -1,5 +1,6 @@
 {
   "kandevProposeTask": "Kandev: 작업 제안",
+  "postMessageTool": "Kandev: 게시한 메시지",
   "repositorySetsSaveDuplicateRows_one": "{{count}}개의 추가 행이 포함되지 않습니다. 각 리포지토리의 첫 행만 기본 선택과 함께 저장됩니다.",
   "repositorySetsSaveDuplicateRows_other": "{{count}}개의 추가 행이 포함되지 않습니다. 각 리포지토리의 첫 행만 기본 선택과 함께 저장됩니다.",
   "agentCliNotInstalled": "에이전트 CLI가 설치되지 않음",
@@ -985,6 +986,7 @@
   "loadingCommandOutput": "명령 출력 불러오는 중...",
   "loadingCommit": "커밋 불러오는 중...",
   "loadingConversation": "대화 불러오는 중...",
+  "updatingConversation": "대화 업데이트 중…",
   "loadingDependencies": "종속성 불러오는 중...",
   "loadingEditor": "편집기 불러오는 중...",
   "loadingFile": "파일 불러오는 중...",
@@ -3237,6 +3239,7 @@
   "copilotInterruptionClarification": "대기 중인 질문이 중단되었습니다. 대화를 계속할 수 있습니다.",
   "copilotInterruptionTool": "도구 호출이 중단되었습니다. 다시 시도하기 전에 영향을 확인하세요.",
   "copilotInterruptionDetails": "세부 정보",
+  "copilotManagedPluginsWarning": "Copilot이 조직 플러그인을 새로 고치지 못했습니다. 현재 설정으로 계속 진행합니다.",
   "copilotInterruptionHideDetails": "세부 정보 숨기기",
   "contextCompactionActive": "컨텍스트 압축 중",
   "contextCompactionUnconfirmed": "압축 상태를 확인할 수 없음",

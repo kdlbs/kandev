@@ -6,18 +6,11 @@ import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
 import { listUnansweredClarificationInbox } from "@/lib/api/domains/clarification-inbox-api";
 import { selectNeedsYouInboxRevision } from "@/lib/state/slices/needs-you-inbox/selectors";
-import type { AppState } from "@/lib/state/store";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import type { ClarificationInboxUnansweredBundle } from "@/lib/types/clarification-inbox";
 import { NeedsYouInboxUnansweredRow } from "./needs-you-inbox-unanswered-row";
 
 type UnansweredStatus = "idle" | "loading" | "ready" | "error";
-
-export function selectActiveWorkspaceUnansweredInboxEnabled(state: AppState): boolean {
-  const { items, activeId } = state.workspaces;
-  return Boolean(
-    items.find((item) => item.id === activeId)?.clarification_unanswered_inbox_enabled,
-  );
-}
 
 function useUnansweredList(workspaceId: string | null, enabled: boolean, listRevision: number) {
   const [status, setStatus] = useState<UnansweredStatus>("idle");
@@ -39,9 +32,9 @@ function useUnansweredList(workspaceId: string | null, enabled: boolean, listRev
     try {
       const page = await listUnansweredClarificationInbox(workspaceId, { cache: "no-store" });
       if (generationRef.current !== generation) return;
-      setBundles(page.enabled ? page.bundles : []);
+      setBundles(page.bundles);
       setBundlesWorkspaceId(workspaceId);
-      setHasMore(Boolean(page.enabled && page.next_cursor));
+      setHasMore(Boolean(page.next_cursor));
       setStatus("ready");
     } catch {
       if (generationRef.current !== generation) return;
@@ -65,13 +58,12 @@ function useUnansweredList(workspaceId: string | null, enabled: boolean, listRev
 
 /**
  * The Needs-you Inbox's "unanswered" section: questions the agent stopped
- * waiting on after a newer turn. Rendered only while the workspace setting is
- * on; the answerable list above is unchanged by it.
+ * waiting on after a newer turn. The installation Inbox toggle gates the read.
  */
 export function NeedsYouInboxUnansweredSection() {
   const { t } = useTranslation();
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
-  const enabled = useAppStore(selectActiveWorkspaceUnansweredInboxEnabled);
+  const enabled = useFeature("needsYouInbox");
   const listRevision = useAppStore(selectNeedsYouInboxRevision);
   const { status, bundles, hasMore, load } = useUnansweredList(workspaceId, enabled, listRevision);
   const reload = useCallback(() => void load(), [load]);

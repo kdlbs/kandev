@@ -37,6 +37,7 @@ vi.mock("@/lib/api/domains/session-api", () => ({
 }));
 
 type TestStore = {
+  features: { needsYouInbox: boolean };
   taskSessions: { items: Record<string, TaskSession> };
   messages: { bySession: Record<string, Message[]> };
   setTaskSession: (session: TaskSession) => void;
@@ -89,6 +90,7 @@ function sourceSession(): TaskSession {
 
 function resetStore() {
   const next: TestStore = {
+    features: { needsYouInbox: false },
     taskSessions: { items: {} },
     messages: { bySession: {} },
     setTaskSession: (session) => {

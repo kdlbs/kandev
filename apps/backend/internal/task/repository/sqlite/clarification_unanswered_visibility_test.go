@@ -34,7 +34,7 @@ func setSessionState(t *testing.T, repo *Repository, sessionID string, state mod
 func TestUnansweredTerminalSessionKeepsExpiredQuestionsExpired(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 
 	// The session ends while its current-turn question is pending: the
 	// lifecycle expires it, and it stays out of the unanswered list.
@@ -63,7 +63,7 @@ func TestUnansweredTerminalSessionKeepsExpiredQuestionsExpired(t *testing.T) {
 func TestUnansweredArchivedTaskHiddenUntilUnarchived(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 	seedSupersededQuestion(t, repo, "ws-1", "task-archive", "pending-archive", unansweredBase)
 
 	if err := repo.ArchiveTask(ctx, "task-archive"); err != nil {
@@ -85,32 +85,48 @@ func TestUnansweredArchivedTaskHiddenUntilUnarchived(t *testing.T) {
 	}
 }
 
-func TestUnansweredRetentionExpiresOldQuestionsOnRead(t *testing.T) {
+func TestUnansweredVisibilityWindowDoesNotWriteOnRead(t *testing.T) {
 	repo := newRepoForSessionTests(t)
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 7)
-	seedSupersededQuestion(t, repo, "ws-1", "task-old", "pending-old", unansweredBase)
+	seedUnansweredWorkspace(t, repo, "ws-1")
+	seedSupersededQuestion(t, repo, "ws-1", "task-old", "pending-old", unansweredBase.Add(-time.Second))
+	createClarificationBundleMessage(t, repo, "old-second-question", "task-old", "session-task-old", "task-old-turn-old", "pending-old", "q2", unansweredBase.Add(time.Second))
+	seedSupersededQuestion(t, repo, "ws-1", "task-cutoff", "pending-cutoff", unansweredBase)
 	seedSupersededQuestion(t, repo, "ws-1", "task-recent", "pending-recent", unansweredBase.AddDate(0, 0, 3))
 
-	now := unansweredBase.AddDate(0, 0, 8)
+	now := unansweredBase.AddDate(0, 0, 14)
 	ids := listUnansweredAt(t, repo, now, "ws-1")
-	if len(ids) != 1 || ids[0] != "pending-recent" {
-		t.Fatalf("unanswered = %v, want [pending-recent]", ids)
+	if len(ids) != 2 || ids[0] != "pending-cutoff" || ids[1] != "pending-recent" {
+		t.Fatalf("unanswered = %v, want [pending-cutoff pending-recent]", ids)
 	}
 	meta := bundleMetadata(t, repo, "pending-old")
-	if meta[models.ClarificationMetaClosedReason] != string(models.ClarificationClosedExpiredUnanswered) ||
-		meta[models.ClarificationMetaClosedAt] != now.Format(time.RFC3339Nano) || meta["status"] != "pending" {
-		t.Fatalf("retention metadata = %v", meta)
+	if meta[models.ClarificationMetaClosedReason] != nil || meta[models.ClarificationMetaClosedAt] != nil || meta["status"] != "pending" {
+		t.Fatalf("list changed older question metadata: %v", meta)
 	}
-	if recent := bundleMetadata(t, repo, "pending-recent"); recent[models.ClarificationMetaClosedReason] != nil {
-		t.Fatalf("recent bundle closed: %v", recent)
+}
+
+func TestUnansweredCloseRejectsQuestionOutsideVisibilityWindow(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedUnansweredWorkspace(t, repo, "ws-1")
+	seedSupersededQuestion(t, repo, "ws-1", "task-old", "pending-old", unansweredBase)
+
+	// No list read has happened since the question aged out.
+	closed, err := repo.CloseUnansweredClarificationBundle(t.Context(), "pending-old", models.CloseUnansweredClarification{
+		Reason: models.ClarificationClosedByUser, At: unansweredBase.AddDate(0, 0, 15),
+		SourceSessionID: "session-task-old",
+	})
+	if err != nil || len(closed) != 0 {
+		t.Fatalf("close outside visibility window = (%d rows, %v), want (0, nil)", len(closed), err)
+	}
+	if meta := bundleMetadata(t, repo, "pending-old"); meta[models.ClarificationMetaClosedReason] != nil {
+		t.Fatalf("close outside visibility window changed metadata: %v", meta)
 	}
 }
 
 func TestUnansweredExcludesParentQuestionsAndOtherWorkspaces(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
-	seedUnansweredWorkspace(t, repo, "ws-2", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
+	seedUnansweredWorkspace(t, repo, "ws-2")
 	seedSupersededQuestion(t, repo, "ws-2", "task-foreign", "pending-foreign", unansweredBase)
 
 	seedInboxHistorySession(t, repo, "task-parent", "session-parent", "ws-1", models.TaskSessionStateWaitingForInput, false)
@@ -142,7 +158,7 @@ func TestUnansweredExcludesParentQuestionsAndOtherWorkspaces(t *testing.T) {
 func TestUnansweredHonorsInboxSidecarAndPagination(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	ctx := context.Background()
-	seedUnansweredWorkspace(t, repo, "ws-1", true, 14)
+	seedUnansweredWorkspace(t, repo, "ws-1")
 	seedSupersededQuestion(t, repo, "ws-1", "task-1", "pending-1", unansweredBase)
 	seedSupersededQuestion(t, repo, "ws-1", "task-2", "pending-2", unansweredBase.Add(time.Second))
 	seedSupersededQuestion(t, repo, "ws-1", "task-3", "pending-3", unansweredBase.Add(2*time.Second))
@@ -171,56 +187,5 @@ func TestUnansweredHonorsInboxSidecarAndPagination(t *testing.T) {
 	}
 	if ids := unansweredPendingIDs(second.Bundles); len(ids) != 1 || ids[0] != "pending-3" || second.HasMore {
 		t.Fatalf("second page = %v hasMore=%v, want [pending-3] without the dismissed bundle", ids, second.HasMore)
-	}
-}
-
-func TestWorkspaceClarificationUnansweredSettingsRoundTrip(t *testing.T) {
-	repo := newRepoForSessionTests(t)
-	ctx := context.Background()
-	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-defaults", Name: "defaults"}); err != nil {
-		t.Fatalf("CreateWorkspace: %v", err)
-	}
-	created, err := repo.GetWorkspace(ctx, "ws-defaults")
-	if err != nil {
-		t.Fatalf("GetWorkspace: %v", err)
-	}
-	if created.ClarificationUnansweredInboxEnabled || created.ClarificationUnansweredRetentionDays != 14 {
-		t.Fatalf("defaults = (%v, %d), want (false, 14)", created.ClarificationUnansweredInboxEnabled, created.ClarificationUnansweredRetentionDays)
-	}
-
-	enabled := true
-	updated, err := repo.UpdateWorkspaceFields(ctx, "ws-defaults", models.WorkspaceFieldUpdate{
-		ClarificationUnansweredInboxEnabled: &enabled,
-	}, nil)
-	if err != nil {
-		t.Fatalf("UpdateWorkspaceFields(enabled): %v", err)
-	}
-	if !updated.ClarificationUnansweredInboxEnabled || updated.ClarificationUnansweredRetentionDays != 14 {
-		t.Fatalf("partial update = (%v, %d), want (true, 14)", updated.ClarificationUnansweredInboxEnabled, updated.ClarificationUnansweredRetentionDays)
-	}
-	days := 30
-	updated, err = repo.UpdateWorkspaceFields(ctx, "ws-defaults", models.WorkspaceFieldUpdate{
-		ClarificationUnansweredRetentionDays: &days,
-	}, nil)
-	if err != nil {
-		t.Fatalf("UpdateWorkspaceFields(retention): %v", err)
-	}
-	if !updated.ClarificationUnansweredInboxEnabled || updated.ClarificationUnansweredRetentionDays != 30 {
-		t.Fatalf("retention update = (%v, %d), want (true, 30)", updated.ClarificationUnansweredInboxEnabled, updated.ClarificationUnansweredRetentionDays)
-	}
-	listed, err := repo.ListWorkspaces(ctx)
-	if err != nil || len(listed) == 0 {
-		t.Fatalf("ListWorkspaces: %v", err)
-	}
-	for _, workspace := range listed {
-		if workspace.ID == "ws-defaults" && workspace.ClarificationUnansweredRetentionDays != 30 {
-			t.Fatalf("ListWorkspaces retention = %d, want 30", workspace.ClarificationUnansweredRetentionDays)
-		}
-	}
-	tooLong := 91
-	if _, err := repo.UpdateWorkspaceFields(ctx, "ws-defaults", models.WorkspaceFieldUpdate{
-		ClarificationUnansweredRetentionDays: &tooLong,
-	}, nil); err == nil {
-		t.Fatal("retention 91 passed the schema check")
 	}
 }

@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev：已發布的訊息",
   "workspaceSourcePlacementUnchanged": "工作目錄、代理工作階段和正在執行的處理程序保持不變。",
   "repositorySetsSaveDuplicateRows_one": "不包含另外 {{count}} 行。每個儲存庫只儲存第一行及其基準分支選擇。",
   "repositorySetsSaveDuplicateRows_other": "不包含另外 {{count}} 行。每個儲存庫只儲存第一行及其基準分支選擇。",
@@ -958,6 +959,7 @@
   "loadingCommandOutput": "正在載入命令輸出…",
   "loadingCommit": "正在載入提交…",
   "loadingConversation": "正在載入對話…",
+  "updatingConversation": "正在更新對話…",
   "loadingDependencies": "正在載入依賴關係…",
   "loadingEditor": "正在載入編輯器…",
   "loadingFile": "正在載入檔案…",
@@ -3237,6 +3239,7 @@
   "copilotInterruptionClarification": "待處理的問題已中斷。您可以繼續此對話。",
   "copilotInterruptionTool": "工具呼叫已中斷。重試前請檢查其影響。",
   "copilotInterruptionDetails": "詳細資訊",
+  "copilotManagedPluginsWarning": "Copilot 無法重新整理組織的外掛程式。將繼續使用目前設定。",
   "copilotInterruptionHideDetails": "隱藏詳細資訊",
   "contextCompactionActive": "正在壓縮上下文",
   "contextCompactionUnconfirmed": "壓縮狀態未確認",

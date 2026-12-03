@@ -46,6 +46,7 @@ vi.mock("@/components/state-provider", () => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   useAppStore: (selector: (s: any) => unknown) =>
     selector({
+      features: { needsYouInbox: false },
       needsYouInbox: { byWorkspaceId: { w1: needsYouState } },
       failedInbox: { byWorkspaceId: { w1: failedState } },
       inboxHistory: { byWorkspaceId: { w1: historyState } },

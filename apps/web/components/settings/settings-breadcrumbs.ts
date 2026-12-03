@@ -228,6 +228,12 @@ export const SETTINGS_CRUMB_ROUTES: readonly SettingsCrumbRoute[] = [
   },
   // ── Executors ─────────────────────────────────────────────────────────────
   {
+    pattern: /^\/settings\/executors\/executor-policy$/,
+    params: [],
+    crumbs: [],
+    title: SEGMENT_TITLE,
+  },
+  {
     pattern: /^\/settings\/executors\/new\/([^/]+)$/,
     params: ["executorType"],
     crumbs: [],

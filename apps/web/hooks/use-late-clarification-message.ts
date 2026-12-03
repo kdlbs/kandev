@@ -145,16 +145,9 @@ function resetRecord(key: string | null) {
 
 type StoreApi = ReturnType<typeof useAppStoreApi>;
 
-function unansweredInboxEnabled(storeApi: StoreApi, workspaceId?: string): boolean {
-  const workspaces = storeApi.getState().workspaces;
-  const active = workspaces?.items.find((item) => item.id === (workspaceId ?? workspaces.activeId));
-  return Boolean(active?.clarification_unanswered_inbox_enabled);
-}
-
-// With the workspace's unanswered inbox on, an admitted late answer closes
-// exactly the question it answered. Best effort: the answer is already
-// delivered, and a question that is not unanswered (still active, expired,
-// already closed) is rejected server-side without side effects.
+// An admitted late answer can close its unanswered question while Inbox is
+// enabled. The server checks the visibility window and rejects ineligible
+// questions without changing the already-admitted message.
 async function recordLateAnswer(
   storeApi: StoreApi,
   enabled: boolean,
@@ -249,11 +242,10 @@ function clearInFlightWhenSettled(
  */
 export function useLateClarificationMessage(
   sourceMessage: Message | undefined,
-  options?: { targetSessionId?: string | null; workspaceId?: string },
+  options?: { targetSessionId?: string | null },
 ) {
   const { t } = useTranslation();
   const storeApi = useAppStoreApi();
-  const workspaceId = options?.workspaceId;
   const { taskId, sessionId } = sourceIds(sourceMessage, options?.targetSessionId);
   const sourceKey = sourceAdmissionKey(sourceMessage, options?.targetSessionId);
   const excludedPendingIdRef = useRef<string | null>(null);
@@ -303,8 +295,7 @@ export function useLateClarificationMessage(
         answers: snapshot.answers.slice(),
       };
       updateRecordState(admissionKey, { status: "sending", snapshot: admissionSnapshot });
-      // Capture workspace enablement before asynchronous admission.
-      const closeUnanswered = unansweredInboxEnabled(storeApi, workspaceId);
+      const closeUnanswered = storeApi.getState().features.needsYouInbox;
       const delivery = (async () => {
         try {
           await hydrateSourceSession({
@@ -340,7 +331,7 @@ export function useLateClarificationMessage(
       clearInFlightWhenSettled(record, delivery);
       return delivery;
     },
-    [handleSendMessageWithOutcome, sessionId, storeApi, t, taskId, workspaceId],
+    [handleSendMessageWithOutcome, sessionId, storeApi, t, taskId],
   );
 
   const reset = useCallback(() => resetRecord(sourceKey), [sourceKey]);

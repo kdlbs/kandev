@@ -305,17 +305,6 @@ export type Workflow = {
   updated_at: string;
 };
 
-/**
- * Unanswered-question inbox settings. Both keys are absent from older
- * backends; workspace event consumers check key presence like the idle policy.
- */
-export type WorkspaceUnansweredInboxSettings = {
-  /** Lists superseded, still-pending questions as unanswered. Off by default. */
-  clarification_unanswered_inbox_enabled?: boolean;
-  /** Days before an unanswered question closes on its own (1 to 90, default 14). */
-  clarification_unanswered_retention_days?: number;
-};
-
 export type Workspace = {
   id: WorkspaceId;
   name: string;
@@ -340,7 +329,7 @@ export type Workspace = {
   task_prefix?: string;
   created_at: string;
   updated_at: string;
-} & WorkspaceUnansweredInboxSettings;
+};
 
 export type Repository = {
   id: RepositoryId;
@@ -867,6 +856,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   // Slack-style read cursor: the id of the newest message the frontend has
   // marked as read. Used to position the unread ("New") divider.
   last_read_message_id?: string;
+  /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
+  copilot_managed_plugins_warning_at?: string;
 };
 
 export type {

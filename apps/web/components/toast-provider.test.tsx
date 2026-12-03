@@ -193,43 +193,52 @@ describe("ToastProvider action", () => {
 });
 
 describe("ToastProvider modal outlets", () => {
-  // @covers AC-UI-TOAST-INTERACTION-001.4, AC-UI-TOAST-INTERACTION-001.5
-  it("moves a timed toast through nested modal outlets without restarting its timer", () => {
+  // @covers AC-UI-TOAST-INTERACTION-001.4, AC-UI-TOAST-INTERACTION-001.5, AC-UI-TOAST-INTERACTION-001.6
+  it("keeps a viewport toast in place while nested modals share new notices", () => {
     vi.useFakeTimers();
     const api = renderProviderWithModalOutlets();
+    let timedId!: string;
     act(() => {
-      api.toast({ title: "Timed notice", duration: 5000 });
+      timedId = api.toast({ title: "Timed notice", duration: 5000 });
     });
+    const updatedTitle = "Updated timed notice";
+    const modalTitle = "Modal notice";
+    const timedNotice = screen.getByTestId(TOAST_MESSAGE_TEST_ID);
+    const viewport = screen.getByTestId("toast-container");
     act(() => vi.advanceTimersByTime(1000));
 
     fireEvent.click(screen.getByRole("button", { name: "Open parent modal" }));
     const parent = screen.getByTestId("parent-modal");
-    expect(parent.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
+    expect(viewport.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
+    expect(viewport.hasAttribute("inert")).toBe(true);
+
+    act(() => {
+      api.updateToast(timedId, { title: updatedTitle });
+      api.toast({ title: modalTitle, variant: "loading" });
+    });
+    expect(timedNotice.textContent).toContain(updatedTitle);
+    expect(within(parent).getByText(modalTitle)).toBeTruthy();
     act(() => vi.advanceTimersByTime(1000));
 
     fireEvent.click(screen.getByRole("button", { name: "Open nested modal" }));
     const nested = screen.getByTestId("nested-modal");
-    expect(nested.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
-    expect(parent.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(false);
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
+    expect(within(nested).getByText(modalTitle)).toBeTruthy();
+    expect(within(parent).queryByText(modalTitle)).toBeNull();
+    expect(within(viewport).getByTestId(TOAST_MESSAGE_TEST_ID)).toBe(timedNotice);
     act(() => vi.advanceTimersByTime(1000));
 
     fireEvent.click(screen.getByRole("button", { name: "Close nested modal" }));
-    expect(parent.contains(screen.getByTestId(TOAST_MESSAGE_TEST_ID))).toBe(true);
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
+    expect(within(parent).getByText(modalTitle)).toBeTruthy();
+    expect(viewport.hasAttribute("inert")).toBe(true);
     act(() => vi.advanceTimersByTime(1500));
 
     fireEvent.click(screen.getByRole("button", { name: "Close parent modal" }));
-    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(1);
-    const message = screen.getByTestId(TOAST_MESSAGE_TEST_ID);
-    const viewport = screen
-      .getAllByTestId("toast-container")
-      .find((container) => container.contains(message));
-    expect(parent.contains(message)).toBe(false);
-    expect(viewport).toBeDefined();
+    expect(screen.getAllByTestId(TOAST_MESSAGE_TEST_ID)).toHaveLength(2);
+    expect(within(viewport).getByText(modalTitle)).toBeTruthy();
+    expect(viewport.contains(timedNotice)).toBe(true);
+    expect(viewport.hasAttribute("inert")).toBe(false);
     act(() => vi.advanceTimersByTime(500));
-    expect(screen.queryByText("Timed notice")).toBeNull();
+    expect(screen.queryByText(updatedTitle)).toBeNull();
   });
 
   // @covers AC-UI-TOAST-INTERACTION-001.5

@@ -93,6 +93,7 @@ type CredentialsConfig struct {
 
 // ExecutorsConfig contains executor-related startup settings.
 type ExecutorsConfig struct {
+	DisabledTypes string `mapstructure:"disabledTypes"`
 	// SSHReachabilityIntervalSeconds is the raw configured value, not yet
 	// clamped into the reachability package's own 15-3600 bound: 0 disables
 	// the poller, and reachability.ClampInterval owns the rest of the
@@ -584,10 +585,7 @@ type FeaturesConfig struct {
 	// can regress without notice.
 	ClaudeMidTurnSteering bool `mapstructure:"claude_mid_turn_steering" json:"claudeMidTurnSteering"`
 
-	// NeedsYouInbox gates the Needs-you Inbox: a workspace-scoped sidebar
-	// destination, independent of Office, listing exactly the answerable
-	// clarification bundles for the active workspace. Off in prod until the
-	// feature is user-ready.
+	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
 
 	// AgentSurvival lets a worktree or local-executor agent session survive a

@@ -22,6 +22,8 @@ import { TaskProperties } from "./task-properties";
 import { ChatActivityTabs } from "./chat-activity-tabs";
 import { ExecutionIndicator } from "@/app/office/components/execution-indicator";
 import { useOfficeTopbar } from "@/app/office/components/office-topbar-context";
+import { useAppStore } from "@/components/state-provider";
+import { selectOfficeTaskIsRunning } from "@/lib/state/slices/office/selectors";
 import type { ParentCrumb } from "@/components/page-topbar";
 import { TaskDocuments } from "./task-documents";
 import { TaskDetailContextPanel } from "../task-detail-context-panel";
@@ -120,13 +122,14 @@ function taskCrumbParents(task: Task, tasksLabel: string): ParentCrumb[] {
 
 function useSimplePaneTopbar(task: Task, onToggleAdvanced?: () => void) {
   const { t } = useTranslation();
+  const isRunning = useAppStore((state) => selectOfficeTaskIsRunning(state, task));
   useOfficeTopbar({
     title: task.title,
     parents: taskCrumbParents(task, t("task:tasks")),
     leftActions: <TopbarWorkingIndicator taskId={task.id} />,
     actions: (
       <>
-        <ExecutionIndicator status={task.rawStatus ?? task.status} />
+        <ExecutionIndicator status={task.status} isRunning={isRunning} />
         {onToggleAdvanced && (
           <div className="flex items-center gap-2">
             <Label

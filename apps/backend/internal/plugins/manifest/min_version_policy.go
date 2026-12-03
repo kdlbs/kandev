@@ -18,6 +18,10 @@ const MinimumWorkspaceScopeVersion = "0.100.0"
 // Stable 0.102.0 predates complete server-owned sidebar classification.
 const MinimumSidebarGroupingVersion = "0.103.0"
 
+// MinimumSourceIssueProviderVersion is the first Host release that dispatches
+// plugin-owned source-issue links through the typed provider contract.
+const MinimumSourceIssueProviderVersion = "0.106.0"
+
 // RequiresMessagesCapabilityMinimum reports whether a manifest opts into the
 // messages read resource whose Host contract requires a minimum release.
 func RequiresMessagesCapabilityMinimum(manifest *Manifest) bool {
@@ -88,6 +92,12 @@ func (m *Manifest) validateCapabilityMinimumVersions() []error {
 		minimum, valid := NormalizeReleaseVersion(m.MinKandevVersion)
 		if !valid || CompareVersions(minimum, MinimumSidebarGroupingVersion) < 0 {
 			errs = append(errs, fmt.Errorf("sidebar_groupings requires min_kandev_version >= %s", MinimumSidebarGroupingVersion))
+		}
+	}
+	if RequiresSourceIssueProviderMinimum(m) {
+		minimum, valid := NormalizeReleaseVersion(m.MinKandevVersion)
+		if !valid || CompareVersions(minimum, MinimumSourceIssueProviderVersion) < 0 {
+			errs = append(errs, fmt.Errorf("source_issue_providers require min_kandev_version >= %s", MinimumSourceIssueProviderVersion))
 		}
 	}
 	return errs

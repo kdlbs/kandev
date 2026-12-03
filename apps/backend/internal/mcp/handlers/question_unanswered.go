@@ -10,10 +10,14 @@ import (
 )
 
 // UnansweredClarificationBundleLister is the optional read surface behind
-// list_pending_questions_kandev's include_unanswered option. A bundle lister
-// without it contributes no unanswered bundles.
+// list_pending_questions_kandev's include_unanswered option.
 type UnansweredClarificationBundleLister interface {
 	ListUnansweredClarificationBundles(ctx context.Context, opts models.ListUnansweredClarificationsOptions) (*models.ClarificationBundlePage, error)
+}
+
+// SetUnansweredClarificationBundleLister enables unanswered reads for MCP.
+func (h *Handlers) SetUnansweredClarificationBundleLister(lister UnansweredClarificationBundleLister) {
+	h.unansweredClarificationBundles = lister
 }
 
 const (
@@ -32,15 +36,11 @@ func (h *Handlers) mergeUnansweredQuestionBundles(
 	opts models.ListClarificationBundlesOptions,
 	active *models.ClarificationBundlePage,
 ) (*models.ClarificationBundlePage, map[string]struct{}, error) {
-	lister, ok := h.clarificationBundles.(UnansweredClarificationBundleLister)
-	if !ok {
-		return active, nil, nil
-	}
 	unansweredOpts, visible := unansweredOptionsFor(opts)
 	if !visible {
 		return active, nil, nil
 	}
-	unanswered, err := lister.ListUnansweredClarificationBundles(ctx, unansweredOpts)
+	unanswered, err := h.unansweredClarificationBundles.ListUnansweredClarificationBundles(ctx, unansweredOpts)
 	if err != nil {
 		return nil, nil, err
 	}

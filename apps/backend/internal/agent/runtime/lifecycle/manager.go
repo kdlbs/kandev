@@ -24,6 +24,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
@@ -50,6 +51,7 @@ const (
 
 // Manager manages agent instance lifecycles
 type Manager struct {
+	executionPolicy          *policy.Policy
 	openCodeCredentialSource openCodeCredentialSource
 	registry                 *registry.Registry
 	eventBus                 bus.EventBus
@@ -781,6 +783,13 @@ func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, se
 // It falls back to the read check when no exec checker is wired, so an
 // unwired build is no more permissive than before this scope existed.
 func (m *Manager) CheckSessionExecAccess(ctx context.Context, sessionID string) error {
+	if m.executionPolicy != nil {
+		if execution, ok := m.executionStore.GetBySessionID(sessionID); ok {
+			if err := m.CheckExecutionPolicy(executionPolicyType(execution)); err != nil {
+				return err
+			}
+		}
+	}
 	if m.sessionExecCheck == nil {
 		return m.CheckSessionAccess(ctx, sessionID)
 	}
@@ -1098,5 +1107,15 @@ func (m *Manager) SetExecutorAdmission(admit func(context.Context, string, strin
 	m.executorAdmission = admit
 	if m.sessionManager != nil {
 		m.sessionManager.executorAdmission = admit
+	}
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+	if m.executorRegistry != nil {
+		backend, _ := m.executorRegistry.GetBackend(executor.NameStandalone)
+		if standalone, ok := backend.(*StandaloneExecutor); ok {
+			standalone.executionPolicy = p
+		}
 	}
 }

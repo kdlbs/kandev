@@ -398,8 +398,6 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("workspaces.office_workflow_id", `ALTER TABLE workspaces ADD COLUMN office_workflow_id TEXT DEFAULT ''`)
 	_ = r.migrate.Apply("workspaces.acp_idle_suspension_enabled", `ALTER TABLE workspaces ADD COLUMN acp_idle_suspension_enabled BOOLEAN NOT NULL DEFAULT FALSE`)
 	_ = r.migrate.Apply("workspaces.acp_idle_timeout_minutes", `ALTER TABLE workspaces ADD COLUMN acp_idle_timeout_minutes INTEGER NOT NULL DEFAULT 120 CHECK (acp_idle_timeout_minutes > 0)`)
-	_ = r.migrate.Apply("workspaces.clarification_unanswered_inbox_enabled", `ALTER TABLE workspaces ADD COLUMN clarification_unanswered_inbox_enabled BOOLEAN NOT NULL DEFAULT FALSE`)
-	_ = r.migrate.Apply("workspaces.clarification_unanswered_retention_days", `ALTER TABLE workspaces ADD COLUMN clarification_unanswered_retention_days INTEGER NOT NULL DEFAULT 14 CHECK (clarification_unanswered_retention_days BETWEEN 1 AND 90)`)
 	_ = r.migrate.Apply("executors_running.idle_suspension_state", `ALTER TABLE executors_running ADD COLUMN idle_suspension_state TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("executors_running.idle_suspension_policy_updated_at", `ALTER TABLE executors_running ADD COLUMN idle_suspension_policy_updated_at TIMESTAMP`)
 
@@ -495,6 +493,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// frontend snapshots the prior value before the advance to position the
 	// "New" divider (see models.TaskSession.LastReadMessageID).
 	r.migrate.Apply("task_sessions.last_read_message_id", `ALTER TABLE task_sessions ADD COLUMN last_read_message_id TEXT DEFAULT ''`)
+	_ = r.migrate.Apply("task_sessions.copilot_managed_plugins_warning_at", `ALTER TABLE task_sessions ADD COLUMN copilot_managed_plugins_warning_at TIMESTAMP`)
 	_ = r.migrate.Apply("task_sessions.queue_incarnation_id", `ALTER TABLE task_sessions ADD COLUMN queue_incarnation_id TEXT NOT NULL DEFAULT ''`)
 	if err := r.backfillTaskSessionQueueIncarnations(); err != nil {
 		return err
@@ -809,6 +808,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 
 	if _, err := r.db.ExecContext(ctx, kubernetesEnvironmentSchemaDDL); err != nil {
 		return fmt.Errorf("create Kubernetes environment inventory: %w", err)
+	}
+	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
+		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
+		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
 	}
 
 	return nil

@@ -615,7 +615,7 @@ func TestLoadReplayBurst_HandlesLargeReplay(t *testing.T) {
 	// just rely on Close to drain it.
 	t.Cleanup(func() { _ = a.Close() })
 
-	pair := newBurstPair(t, a.enqueueACPUpdate)
+	pair := newBurstPair(t, func(n acp.SessionNotification) { enqueueTestUpdate(a, n) })
 
 	const sessionID = "burst-session"
 
@@ -791,7 +791,7 @@ func TestUpdateWorker_FIFOAndDrainOnClose(t *testing.T) {
 	// Push a burst of AvailableCommands notifications (one-shot events that
 	// land on updatesCh and carry an identifier we can assert order on).
 	for i := 0; i < burst; i++ {
-		a.enqueueACPUpdate(acp.SessionNotification{
+		enqueueTestUpdate(a, acp.SessionNotification{
 			SessionId: acp.SessionId("s1"),
 			Update: acp.SessionUpdate{
 				AvailableCommandsUpdate: &acp.SessionAvailableCommandsUpdate{
@@ -839,7 +839,7 @@ func TestUpdateWorker_FIFOAndDrainOnClose(t *testing.T) {
 	// block, must not panic.
 	done := make(chan struct{})
 	go func() {
-		a.enqueueACPUpdate(acp.SessionNotification{SessionId: "s1"})
+		enqueueTestUpdate(a, acp.SessionNotification{SessionId: "s1"})
 		close(done)
 	}()
 	select {

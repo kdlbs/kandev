@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev：已发布的消息",
   "workspaceSourcePlacementUnchanged": "工作目录、代理会话和正在运行的进程保持不变。",
   "repositorySetsSaveDuplicateRows_one": "不包含另外 {{count}} 行。每个仓库只保存第一行及其基准分支选择。",
   "repositorySetsSaveDuplicateRows_other": "不包含另外 {{count}} 行。每个仓库只保存第一行及其基准分支选择。",
@@ -958,6 +959,7 @@
   "loadingCommandOutput": "正在加载命令输出…",
   "loadingCommit": "正在加载提交…",
   "loadingConversation": "正在加载对话…",
+  "updatingConversation": "正在更新对话…",
   "loadingDependencies": "正在加载依赖关系…",
   "loadingEditor": "正在加载编辑器…",
   "loadingFile": "正在加载文件…",
@@ -3237,6 +3239,7 @@
   "copilotInterruptionClarification": "待处理的问题已中断。您可以继续此对话。",
   "copilotInterruptionTool": "工具调用已中断。重试前请检查其影响。",
   "copilotInterruptionDetails": "详细信息",
+  "copilotManagedPluginsWarning": "Copilot 无法刷新组织的插件。将继续使用当前设置。",
   "copilotInterruptionHideDetails": "隐藏详细信息",
   "contextCompactionActive": "正在压缩上下文",
   "contextCompactionUnconfirmed": "压缩状态未确认",

@@ -14,6 +14,7 @@ interface SessionPanelProps {
 
 interface SessionPanelContentProps {
   children: ReactNode;
+  overlay?: ReactNode;
   className?: string;
   wrapperClassName?: string;
   sessionId?: string;
@@ -47,7 +48,7 @@ export function SessionPanel({
 
 export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelContentProps>(
   function SessionPanelContent(
-    { children, className, wrapperClassName, sessionId, tabIndex, selectionDockHost },
+    { children, overlay, className, wrapperClassName, sessionId, tabIndex, selectionDockHost },
     ref,
   ) {
     const internalRef = useRef<HTMLDivElement>(null);
@@ -133,6 +134,7 @@ export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelConten
         >
           {children}
         </div>
+        {overlay}
       </div>
     );
   },

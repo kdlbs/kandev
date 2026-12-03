@@ -16,7 +16,6 @@ acceptance_criteria:
   - AC-TASKS-CLARIFICATION-UNANSWERED-001.6
   - AC-TASKS-CLARIFICATION-UNANSWERED-001.7
   - AC-TASKS-CLARIFICATION-UNANSWERED-001.8
-  - AC-TASKS-CLARIFICATION-UNANSWERED-001.9
 system_design:
   - ../../specs/tasks/system-design/clarification-active-lifecycle.md
 ---
@@ -25,50 +24,50 @@ system_design:
 
 ## Summary
 
-Keep questions an agent stopped waiting on answerable as ordinary messages while the workspace opts
-in, close exactly the question a late answer answered, and let agents see them before asking again.
+Keep questions from superseded turns answerable as ordinary messages when the Inbox toggle is on.
+Close the question when Kandev accepts a late answer. Let agents see their earlier questions before
+they ask again.
 
 ## In scope
 
-- `workspaces.clarification_unanswered_inbox_enabled` and
-  `workspaces.clarification_unanswered_retention_days` through schema, migration, repository,
-  service validation, DTO, HTTP/WS update, and events.
+- Gate HTTP, MCP, and duplicate merging with `features.needsYouInbox`.
 - `ListUnansweredClarificationBundles`, `CloseUnansweredClarificationBundle`, and
-  `MergeUnansweredClarificationDuplicates` in a new repository file, with lazy retention.
+  `MergeUnansweredClarificationDuplicates` share a fixed 14-day cutoff.
 - `GET /api/v1/clarification-inbox/unanswered`, `POST .../unanswered/:pendingId/close`, and
   `POST .../unanswered/:pendingId/late-answer`.
 - `include_unanswered` and per-bundle `state` on `list_pending_questions_kandev`.
 
 ## Acceptance
 
-1. With the setting off, no unanswered rows, merges, retention writes, extra requests, or `state`
-   fields appear; existing lifecycle tests stay green.
-2. With it on, a superseded pending question is listed until it is answered late, closed, merged,
-   expired by retention, or its task is archived; terminal-session expiry and parent questions stay
-   excluded, and reads stay workspace-scoped.
+1. With the Inbox toggle off, the unanswered routes are unavailable and the merge hook is disabled.
+   MCP returns the original active list even if a caller requests unanswered questions.
+2. With the Inbox toggle on, the repository lists eligible questions through the 14-day cutoff.
+   The same cutoff applies to close, late-answer close, and duplicate merge.
+   Listing a question leaves its stored metadata intact.
 3. A late answer closes only its own question and defaults to the asking session; another session of
    the same task is accepted only after the asking session ended.
 
 ## Verification
 
+Set `KANDEV_TEST_POSTGRES_DSN` to include PostgreSQL in the repository tests.
+
 ```bash
 (cd apps/backend && go test -tags fts5 -trimpath ./internal/task/repository/sqlite -run 'Unanswered|LateAnswer' -count=1)
 (cd apps/backend && go test -tags fts5 -trimpath ./internal/clarification -count=1)
 (cd apps/backend && go test -tags fts5 -trimpath ./internal/mcp/handlers -count=1)
+(cd apps/backend && go test -tags fts5 -trimpath ./internal/backendapp -run 'TestInboxToggleControlsUnansweredMCPAndDuplicateMerge' -count=1)
 ```
 
 ## Completion report
 
-- Repository: SQLite cases cover the setting gate, active exclusion, late-answer isolation with an
-  admitted receipt, duplicate merge, terminal expiry, archive, retention, parent questions,
-  workspace scope, and sidecar pagination. A PostgreSQL counterpart skips without
-  `KANDEV_TEST_POSTGRES_DSN`.
-- Handlers and MCP: list, close, late-answer targets, bundle access, task-write and prompt-access
-  authority, unconfirmed admission, and the MCP `include_unanswered` option are covered.
+- The SQLite and PostgreSQL repository tests passed.
+  Coverage includes the age cutoff, late-answer admission, and duplicate merging.
+- Handler tests cover listing, closing, and late-answer targets.
+  They also cover bundle access, task-write access, prompt access, and unconfirmed admission.
+- The backend wiring test covers the MCP response and the duplicate write with the Inbox toggle off and on.
 - Late-answer receipt validation establishes a user-message admission for the task and session. It
   does not establish that the caller and sender are the same person.
-- PostgreSQL runtime remains unverified for this proposal. The web section and settings card are
-  task 02.
+- The web section is task 02.
 
 ## Files likely touched
 

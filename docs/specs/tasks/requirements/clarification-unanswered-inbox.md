@@ -15,9 +15,8 @@ owners:
 
 
 
-An opt-in workspace setting keeps questions an agent moved past without an answer visible as
-unanswered, so they can still be answered, closed, or found again without reviving the original tool
-request.
+The Needs-you inbox lists pending questions from superseded turns in its Unanswered section.
+Users can reply to or close these questions. The original tool request stays in history.
 
 
 
@@ -32,10 +31,9 @@ view of the questions nobody answered.
 
 ## What
 
-- A workspace setting, `clarification_unanswered_inbox_enabled`, is off by default. With it off,
-  every behavior in this document is absent and Kandev behaves exactly as before.
-- `clarification_unanswered_retention_days` (1 to 90, default 14) bounds how long an unanswered
-  question stays listed.
+- The existing `features.needsYouInbox` toggle enables unanswered clarifications for the installation.
+- The inbox lists an unanswered question for up to 14 days after the agent asked it.
+  The question remains in history after this window.
 - A question is **unanswered** when its bundle is still `pending`, a newer turn of its own session
   superseded it, it is not an autopilot parent-question record, every row has a resolvable
   `question_id`, its task is not archived, and nothing has closed or merged it. A bundle that the
@@ -54,8 +52,8 @@ view of the questions nobody answered.
 
 
 
-**Intent:** Questions an agent stopped waiting on stay answerable as ordinary messages, never as
-tool responses, while their workspace opts in.
+**Intent** Users can answer questions from superseded turns with ordinary messages when the Inbox
+toggle is on.
 
 
 
@@ -63,11 +61,10 @@ tool responses, while their workspace opts in.
 
 
 
-- **AC-TASKS-CLARIFICATION-UNANSWERED-001.1:** When the workspace setting is on and a newer turn
-  supersedes a pending question, the Needs-you inbox shall list it in a separate "unanswered (agent
-  not waiting)" section with answer, close, and open-task actions. When the setting is off, the
-  section shall not be shown, the endpoint shall return `enabled=false` with no bundles, duplicate
-  merging and retention writes shall not run, and every existing surface shall behave as before.
+- **AC-TASKS-CLARIFICATION-UNANSWERED-001.1:** When the Inbox toggle is on and a newer turn
+  supersedes a pending question, the Inbox shall list it in an Unanswered section.
+  This section shall offer answer, close, and open-task actions.
+  When the toggle is off, Kandev shall disable unanswered routes, MCP results, and duplicate merging.
 - **AC-TASKS-CLARIFICATION-UNANSWERED-001.2:** The unanswered list shall exclude active questions,
   questions expired by the terminal-session rule, autopilot parent-question records, bundles with an
   unresolvable `question_id`, questions of archived tasks (they return when the task is
@@ -93,18 +90,16 @@ tool responses, while their workspace opts in.
   or the same prompt after trimming, collapsing whitespace, and case folding. Positional default
   identifiers such as `q1` never prove a repeat on their own.
 - **AC-TASKS-CLARIFICATION-UNANSWERED-001.7:** Closing an unanswered question requires task write
-  access and shall record
-  `closed_reason=closed_by_user` without sending a message or resuming the agent. An unanswered
-  question older than the workspace retention shall close as `expired_unanswered` before any
-  unanswered read returns it.
+  access and shall record `closed_reason=closed_by_user`.
+  This action shall clear the item for all users in the workspace.
+  When a question is older than 14 days, Kandev shall exclude it from unanswered lists and actions.
+  Aging out shall preserve the stored question.
 - **AC-TASKS-CLARIFICATION-UNANSWERED-001.8:** `list_pending_questions_kandev` shall accept an
-  optional `include_unanswered` argument, default false. When true, each bundle carries `state`
-  (`active` or `unanswered`) in one cursor sequence, and an automation caller also sees its own
-  task's unanswered questions. Without it, the response is unchanged. `answer_question_kandev`
-  shall continue to answer active questions only.
-- **AC-TASKS-CLARIFICATION-UNANSWERED-001.9:** Settings, Workspace shall expose the toggle and the
-  retention in days, saved as a partial workspace update that keeps omitted stored values, rejected
-  outside 1 to 90, and carried by boot state and workspace events.
+  optional `include_unanswered` argument, default false. If the Inbox toggle and the argument are
+  both on, each bundle shall carry `state` (`active` or `unanswered`) in one cursor sequence.
+  In that mode, an automation caller also sees its own task's unanswered questions.
+  Otherwise, the tool shall return the active list in its original format.
+  `answer_question_kandev` shall answer active questions only.
 
 ## Out of scope
 

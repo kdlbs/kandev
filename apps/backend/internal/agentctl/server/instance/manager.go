@@ -215,9 +215,10 @@ func (m *Manager) CreateInstance(ctx context.Context, req *CreateRequest) (*Crea
 		zap.String("workspace", req.WorkspacePath))
 
 	return &CreateResponse{
-		ID:              inst.ID,
-		Port:            inst.Port,
-		ScopedMCPRoutes: inst.ScopedMCPRoutes,
+		ID:                 inst.ID,
+		Port:               inst.Port,
+		ScopedMCPRoutes:    inst.ScopedMCPRoutes,
+		ScopedInstanceAuth: inst.ScopedInstanceAuth,
 	}, nil
 }
 
@@ -350,19 +351,20 @@ func (m *Manager) startInstance(ctx context.Context, admission *createAdmission,
 
 	// Create instance up-front so the activity middleware can reference it.
 	inst := &Instance{
-		ID:              id,
-		ScopedMCPRoutes: instanceCfg.ScopedMCPRoutes,
-		Port:            port,
-		lease:           bundle.lease,
-		Status:          "running",
-		WorkspacePath:   req.WorkspacePath,
-		AgentCommand:    agentCmd,
-		Env:             req.Env,
-		CreatedAt:       time.Now(),
-		SessionID:       req.SessionID,
-		TaskID:          req.TaskID,
-		manager:         procMgr,
-		listenerDone:    make(chan struct{}),
+		ID:                 id,
+		ScopedMCPRoutes:    instanceCfg.ScopedMCPRoutes,
+		ScopedInstanceAuth: instanceCfg.ScopedInstanceAuth,
+		Port:               port,
+		lease:              bundle.lease,
+		Status:             "running",
+		WorkspacePath:      req.WorkspacePath,
+		AgentCommand:       agentCmd,
+		Env:                req.Env,
+		CreatedAt:          time.Now(),
+		SessionID:          req.SessionID,
+		TaskID:             req.TaskID,
+		manager:            procMgr,
+		listenerDone:       make(chan struct{}),
 	}
 	inst.MarkActivity()
 
@@ -394,6 +396,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 	return &config.InstanceOverrides{
 		InstanceID:                   id,
 		ScopedMCPRoutes:              req.ScopedMCPRoutes,
+		ScopedInstanceAuth:           req.ScopedInstanceAuth,
 		Protocol:                     agent.Protocol(req.Protocol),
 		AgentCommand:                 agentCmd,
 		WorkDir:                      req.WorkspacePath,

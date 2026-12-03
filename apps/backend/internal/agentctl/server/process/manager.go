@@ -128,6 +128,9 @@ const processStderrDrainTimeout = time.Second
 
 // Manager manages the agent subprocess
 type Manager struct {
+	// postedMessages pairs post_message_kandev calls with committed tool calls.
+	postedMessages            postedMessageBarrier
+	postedMessageClaimTimeout time.Duration
 	filePreviewOnce           sync.Once
 	filePreviews              *filePreviewPool
 	processManagerID          string
@@ -978,7 +981,8 @@ func (m *Manager) submissionForGeneration(generation uint64) string {
 }
 
 func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string {
-	if update.Type == streams.EventTypeMCPStartupWarning {
+	if update.Type == streams.EventTypeMCPStartupWarning ||
+		update.Type == streams.EventTypeCopilotManagedPluginsWarning {
 		return ""
 	}
 	active := m.activeDeliverySubmissionID()
@@ -3367,6 +3371,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 		if update.Type == "" {
 			continue
 		}
+		m.postedMessages.observe(update)
 		m.recordTerminalOutcome(&update)
 		if update.DeliverySequence > 0 && m.deliveryJournalAvailable() {
 			m.signalDeliveryWakeup()

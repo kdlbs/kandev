@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
   state: {
     workspaces: {
       activeId: "w1" as string | null,
-      items: [{ id: "w1", clarification_unanswered_inbox_enabled: true }],
     },
+    features: { needsYouInbox: true },
     needsYouInbox: { byWorkspaceId: {} as Record<string, unknown> },
   },
 }));
@@ -82,8 +82,8 @@ function unansweredBundle(
   };
 }
 
-function page(bundles: ClarificationInboxUnansweredBundle[], enabled = true) {
-  return { enabled, retention_days: 14, bundles, count: bundles.length };
+function page(bundles: ClarificationInboxUnansweredBundle[]) {
+  return { bundles, count: bundles.length };
 }
 
 beforeEach(() => {
@@ -93,14 +93,14 @@ beforeEach(() => {
   mocks.lateAnswerSend.mockReset();
   mocks.lateAnswerTargets = [];
   mocks.state.workspaces.activeId = "w1";
-  mocks.state.workspaces.items = [{ id: "w1", clarification_unanswered_inbox_enabled: true }];
+  mocks.state.features.needsYouInbox = true;
 });
 
 afterEach(() => cleanup());
 
 describe("NeedsYouInboxUnansweredSection", () => {
-  it("renders nothing and never fetches while the workspace setting is off", () => {
-    mocks.state.workspaces.items = [{ id: "w1", clarification_unanswered_inbox_enabled: false }];
+  it("renders nothing and never fetches while the Inbox toggle is off", () => {
+    mocks.state.features.needsYouInbox = false;
     const { container } = render(<NeedsYouInboxUnansweredSection />);
     expect(container.innerHTML).toBe("");
     expect(mocks.listUnanswered).not.toHaveBeenCalled();

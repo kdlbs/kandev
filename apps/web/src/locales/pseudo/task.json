@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Ķàńďēv: ƥōśţēď ḿēśśàĝē",
   "workspaceSourcePlacementUnchanged": "Ŵōŕķĩńĝ ďĩŕēćţōŕŷ, àĝēńţ śēśśĩōń, àńď ŕũńńĩńĝ ƥŕōćēśśēś śţàŷ ũńćĥàńĝēď.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} àďďĩţĩōńàĺ ŕōŵ ĩś ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} àďďĩţĩōńàĺ ŕōŵś àŕē ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
@@ -1012,6 +1013,7 @@
   "loadingCommandOutput": "Ĺōàďĩńĝ ćōḿḿàńď ōũţƥũţ...",
   "loadingCommit": "Ĺōàďĩńĝ ćōḿḿĩţ...",
   "loadingConversation": "Ĺōàďĩńĝ ćōńvēŕśàţĩōń...",
+  "updatingConversation": "Ũƥďàţĩńĝ ćōńvēŕśàţĩōń…",
   "loadingDependencies": "Ĺōàďĩńĝ ďēƥēńďēńćĩēś...",
   "loadingEditor": "Ĺōàďĩńĝ ēďĩţōŕ...",
   "loadingFile": "Ĺōàďĩńĝ ƒĩĺē...",
@@ -3237,6 +3239,7 @@
   "copilotInterruptionClarification": "Ţĥē ƥēńďĩńĝ qũēśţĩōń ŵàś ĩńţēŕŕũƥţēď. Ŷōũ ćàń ćōńţĩńũē ţĥē ćōńvēŕśàţĩōń.",
   "copilotInterruptionTool": "À ţōōĺ ćàĺĺ ŵàś ĩńţēŕŕũƥţēď. Ćĥēćķ ĩţś ēƒƒēćţś ƀēƒōŕē ŕēţŕŷĩńĝ.",
   "copilotInterruptionDetails": "Ďēţàĩĺś",
+  "copilotManagedPluginsWarning": "Ćōƥĩĺōţ ćōũĺď ńōţ ŕēƒŕēśĥ ŷōũŕ ōŕĝàńĩźàţĩōń'ś ƥĺũĝĩńś. Ĩţ ŵĩĺĺ ćōńţĩńũē ŵĩţĥ ţĥē ćũŕŕēńţ śēţũƥ.",
   "copilotInterruptionHideDetails": "Ĥĩďē ďēţàĩĺś",
   "contextCompactionActive": "Ćōḿƥàćţĩńĝ ćōńţēxţ",
   "contextCompactionUnconfirmed": "Ćōḿƥàćţĩōń śţàţũś ĩś ũńćōńƒĩŕḿēď",
