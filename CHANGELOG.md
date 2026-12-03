@@ -2,6 +2,63 @@
 
 All notable changes to Kandev.
 
+## 0.106.0 - 2026-12-02
+
+### Features
+
+- support OpenCode plugin versions above 2.2.0 ([#5632](https://github.com/kdlbs/kandev/pull/5632))
+- add source-issue provider write-back ([#5611](https://github.com/kdlbs/kandev/pull/5611)) ([#5627](https://github.com/kdlbs/kandev/pull/5627))
+- list open session recovery blocks for a workspace ([#5620](https://github.com/kdlbs/kandev/pull/5620)) by @dreampiler
+- preserve Codex sessions across Kubernetes pod replacement ([#5610](https://github.com/kdlbs/kandev/pull/5610))
+- expose live session capacity observation on request ([#5616](https://github.com/kdlbs/kandev/pull/5616)) by @dreampiler
+- add workspace-shared secrets ([#5605](https://github.com/kdlbs/kandev/pull/5605))
+- add opt-in HTTP plugin repository transport ([#5608](https://github.com/kdlbs/kandev/pull/5608))
+- expose session turn timing ([#5599](https://github.com/kdlbs/kandev/pull/5599)) ([#5604](https://github.com/kdlbs/kandev/pull/5604))
+- let composer plugins interrupt the active turn ([#5603](https://github.com/kdlbs/kandev/pull/5603))
+- move tasks between workspaces from the web UI ([#5574](https://github.com/kdlbs/kandev/pull/5574)) by @Fclem
+
+### Bug Fixes
+
+- link agent error badges to failed runs ([#5628](https://github.com/kdlbs/kandev/pull/5628)) by @Navil
+- bound PR walkthrough model attempts ([#5630](https://github.com/kdlbs/kandev/pull/5630))
+- retain verified local workspace resume context ([#4844](https://github.com/kdlbs/kandev/pull/4844)) by @dreampiler
+- admit MCP-created task starts as automatic ([#5621](https://github.com/kdlbs/kandev/pull/5621)) by @dreampiler
+- settle Claude async subagent background work ([#5618](https://github.com/kdlbs/kandev/pull/5618)) ([#5624](https://github.com/kdlbs/kandev/pull/5624))
+- restore Codex native conversation forks ([#5615](https://github.com/kdlbs/kandev/pull/5615)) ([#5625](https://github.com/kdlbs/kandev/pull/5625))
+- preserve managed terminal task ownership ([#5095](https://github.com/kdlbs/kandev/pull/5095)) by @dreampiler
+- bound ACP inbound notification memory ([#5626](https://github.com/kdlbs/kandev/pull/5626))
+- forward worktree adoption guidance to first-turn prompts ([#5614](https://github.com/kdlbs/kandev/pull/5614)) ([#5622](https://github.com/kdlbs/kandev/pull/5622))
+- bound turn change retries to the original owner ([#4785](https://github.com/kdlbs/kandev/pull/4785)) by @dreampiler
+- show Copilot managed plugin warning once ([#5606](https://github.com/kdlbs/kandev/pull/5606))
+- normalize archived inherited children before parent deletion ([#4735](https://github.com/kdlbs/kandev/pull/4735)) by @dreampiler
+- settle, resolve, and confirm Office runs before replacing them ([#4670](https://github.com/kdlbs/kandev/pull/4670)) by @dreampiler
+- publish reset notification after rebase ([#5601](https://github.com/kdlbs/kandev/pull/5601)) by @lengyhua
+- reduce built-in tool discovery size ([#5609](https://github.com/kdlbs/kandev/pull/5609))
+- settle empty git detail loading state ([#5602](https://github.com/kdlbs/kandev/pull/5602)) by @lengyhua
+- infer HTTP MCP for Mistral Vibe ACP ([#5607](https://github.com/kdlbs/kandev/pull/5607))
+- release retained prompt settlement fence ([#5586](https://github.com/kdlbs/kandev/pull/5586)) ([#5593](https://github.com/kdlbs/kandev/pull/5593))
+- deliver cooperative shutdown before forced cleanup ([#4599](https://github.com/kdlbs/kandev/pull/4599)) by @dreampiler
+- qualify Claude bridges by version floor ([#5591](https://github.com/kdlbs/kandev/pull/5591)) ([#5595](https://github.com/kdlbs/kandev/pull/5595))
+- preserve slow HTTP diagnostic responses ([#5592](https://github.com/kdlbs/kandev/pull/5592)) by @SanderKnape
+- dismiss confirmed continuation notice ([#5585](https://github.com/kdlbs/kandev/pull/5585)) ([#5594](https://github.com/kdlbs/kandev/pull/5594))
+- allow explicit retry of a failed dynamic route with stopped local history ([#4603](https://github.com/kdlbs/kandev/pull/4603)) by @dreampiler
+- hydrate accepted directory move destinations ([#4709](https://github.com/kdlbs/kandev/pull/4709)) by @dreampiler
+- prove agentctl owned-tree termination via a named job ([#4644](https://github.com/kdlbs/kandev/pull/4644)) by @dreampiler
+- persist automatic no-changes notices in task history ([#4740](https://github.com/kdlbs/kandev/pull/4740)) by @dreampiler
+- remove duplicate workspaces divider ([#5584](https://github.com/kdlbs/kandev/pull/5584))
+- drop a mode override chosen for another agent on a switch ([#5581](https://github.com/kdlbs/kandev/pull/5581)) by @dreampiler
+- record a bounded class for unknown bootstrap failures ([#5334](https://github.com/kdlbs/kandev/pull/5334)) by @dreampiler
+- preserve guarded prompt context-limit recovery ([#4738](https://github.com/kdlbs/kandev/pull/4738)) by @dreampiler
+- preserve a saved continuation across route status changes ([#4595](https://github.com/kdlbs/kandev/pull/4595)) by @dreampiler
+- replay pending continuation setup before checkpoint commit ([#4597](https://github.com/kdlbs/kandev/pull/4597)) by @dreampiler
+- recover release PR merge after gateway errors ([#5583](https://github.com/kdlbs/kandev/pull/5583))
+- suppress helper terminals without a parent console ([#4728](https://github.com/kdlbs/kandev/pull/4728)) by @dreampiler
+
+### Documentation
+
+- refresh product roadmap ([#5623](https://github.com/kdlbs/kandev/pull/5623))
+- clarify PR head verification without upstream ([#5589](https://github.com/kdlbs/kandev/pull/5589))
+
 ## 0.105.0 - 2026-11-29
 
 ### Features

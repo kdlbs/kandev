@@ -13,6 +13,10 @@ import {
   type DynamicRoutingSettingsDraft,
 } from "./dynamic-agent-profile-routing-settings";
 
+vi.mock("@/hooks/domains/features/use-feature", () => ({
+  useFeature: () => false,
+}));
+
 describe("dynamic profile editor save payload", () => {
   it("retains API-configured unclassified policy values", () => {
     const buildPayload = (editorState as unknown as Record<string, unknown>).dynamicProfilePayload;

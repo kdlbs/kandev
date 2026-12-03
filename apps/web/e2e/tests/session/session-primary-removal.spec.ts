@@ -96,7 +96,7 @@ test("follows a stopped primary deleted from another client without reloading", 
   expect(await testPage.evaluate(() => performance.timeOrigin)).toBe(documentStart);
 });
 
-test("follows removal after a failed resume has already lost primary", async ({
+test("follows removal of the primary after a failed resume", async ({
   testPage,
   desktopTestPage,
   apiClient,
@@ -121,7 +121,7 @@ test("follows removal after a failed resume has already lost primary", async ({
     await expect(observer.activeChat()).toHaveAttribute("data-session-id", seeded.failingSessionId);
     await expect(observer.activeChat().getByTestId("session-recovery-card")).toBeVisible();
     const before = (await apiClient.listTaskSessions(seeded.taskId)).sessions;
-    expect(before.find((row) => row.is_primary)?.id).toBe(seeded.siblingSessionId);
+    expect(before.find((row) => row.is_primary)?.id).toBe(seeded.failingSessionId);
     expect(before.find((row) => row.id === seeded.failingSessionId)?.state).toBe("FAILED");
     const documentStart = await testPage.evaluate(() => performance.timeOrigin);
 

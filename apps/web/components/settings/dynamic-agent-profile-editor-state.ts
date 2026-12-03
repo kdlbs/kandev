@@ -53,6 +53,7 @@ export type DynamicAgentProfileEditorState = {
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
+  toggleJoin: (index: number) => void;
   updateCandidate: (index: number, patch: Partial<DynamicAgentCandidate>) => void;
   updateCandidatePolicy: (
     index: number,
@@ -88,6 +89,7 @@ export function dynamicProfilePayload(
         execution_profile_id: candidate.executionProfileId,
         enabled: candidate.enabled,
         policies: {
+          ...(candidate.policies.selection ? { selection: candidate.policies.selection } : {}),
           version: candidate.policies.version,
           transient: {
             retry: {
@@ -256,13 +258,13 @@ export function useDynamicAgentProfileEditorState({
       isDynamicErrorPolicyValid(candidate.policies.transient) &&
       isDynamicErrorPolicyValid(candidate.policies.hard),
   );
-  let invalidReason = t("agents:dynamicPolicyValidation");
+  let invalidReason = failedRouteAutoRetryMaxValid
+    ? t("agents:dynamicPolicyValidation")
+    : t("agents:dynamicFailedRouteAutoRetryMaxRange");
   if (!draft.name.trim()) invalidReason = t("agents:profileNameRequired");
   else if (draft.candidates.length === 0) invalidReason = t("agents:noDynamicCandidates");
   else if (draft.hasExternalConflict)
     invalidReason = t("agents:profileExternalChangeInvalidReason");
-  else if (!failedRouteAutoRetryMaxValid)
-    invalidReason = t("agents:dynamicFailedRouteAutoRetryMaxRange");
   useSettingsSaveContributor({
     id: `dynamic-profile:${profile.id}`,
     revision: draftRevision,
@@ -300,6 +302,7 @@ export function useDynamicAgentProfileEditorState({
     addCandidate: draft.addCandidate,
     moveCandidate: draft.moveCandidate,
     removeCandidate: draft.removeCandidate,
+    toggleJoin: draft.toggleJoin,
     updateCandidate: draft.updateCandidate,
     updateCandidatePolicy: draft.updateCandidatePolicy,
     candidates: draft.candidates,

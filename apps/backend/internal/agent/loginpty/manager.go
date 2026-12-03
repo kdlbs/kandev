@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 )
 
@@ -47,11 +48,12 @@ var (
 
 // Manager owns active login sessions and dispatches lifecycle callbacks.
 type Manager struct {
-	mu       sync.Mutex
-	sessions map[string]*Session // key: internal uniqueness key
-	byID     map[string]*Session // key: sessionID
-	log      *logger.Logger
-	timeouts sessionTimeouts
+	executionPolicy *policy.Policy
+	mu              sync.Mutex
+	sessions        map[string]*Session // key: internal uniqueness key
+	byID            map[string]*Session // key: sessionID
+	log             *logger.Logger
+	timeouts        sessionTimeouts
 
 	// onExit is invoked from a goroutine when a session terminates (with the
 	// agent ID and exit code). Used by callers to invalidate discovery cache
@@ -93,6 +95,11 @@ func (m *Manager) Start(agentID string, cmd []string, cols, rows uint16) (*Sessi
 // while retaining agentID as the stable public identity and exit-callback
 // value. Fails with ErrSessionAlreadyRunning if managerKey is already active.
 func (m *Manager) StartWithKey(managerKey, agentID string, cmd []string, cols, rows uint16) (*Session, error) {
+	release, err := m.executionPolicy.Admit("local")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if len(cmd) == 0 {
 		return nil, errors.New("empty command")
 	}
@@ -621,4 +628,12 @@ func buildLoginEnv() []string {
 	env := os.Environ()
 	env = append(env, "TERM=xterm-256color", "LANG=C.UTF-8", "LC_ALL=C.UTF-8")
 	return env
+}
+
+func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+}
+
+func (m *Manager) CheckHostExecution() error {
+	return m.executionPolicy.Check("local")
 }

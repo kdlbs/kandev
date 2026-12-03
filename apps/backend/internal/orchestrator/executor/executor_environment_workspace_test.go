@@ -140,7 +140,7 @@ func TestPersistTaskEnvironmentBindsCanonicalWorkspaceOnEverySuccessPath(t *test
 			}
 			if err := exec.persistLaunchState(
 				context.Background(), session.TaskID, session.ID, session,
-				&LaunchAgentResponse{}, false, time.Now().UTC(),
+				&LaunchAgentResponse{}, false, session.State, time.Now().UTC(),
 			); err != nil {
 				t.Fatalf("persistLaunchState: %v", err)
 			}

@@ -80,9 +80,11 @@ type Host struct {
 	nextConfigSeq   atomic.Uint64
 	admissionEpoch  atomic.Uint64
 
-	mu     sync.Mutex
-	ready  bool
-	closed bool
+	mu            sync.Mutex
+	ready         bool
+	helloAccepted bool
+	negotiated    map[string]int
+	closed        bool
 }
 
 // NewHost validates the launch inputs and constructs the host. Start binds the
@@ -212,14 +214,14 @@ func (h *Host) FirstContact() <-chan struct{} {
 	return h.contactCh
 }
 
-// Ready reports whether the plugin completed a compatible hello.
+// Ready reports whether the plugin completed the activation handshake.
 func (h *Host) Ready() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.ready
 }
 
-// WaitReady blocks until the plugin completes hello or ctx ends.
+// WaitReady blocks until the plugin activates or ctx ends.
 func (h *Host) WaitReady(ctx context.Context) error {
 	select {
 	case <-h.readyCh:
@@ -327,6 +329,8 @@ func (h *Host) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	switch {
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/hello":
 		h.handleHello(writer, request)
+	case request.Method == http.MethodPost && request.URL.Path == "/v1/activate":
+		h.handleActivate(writer, request)
 	case request.Method == http.MethodGet && request.URL.Path == "/v1/config":
 		h.handleConfig(writer, request)
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/events":
@@ -380,10 +384,30 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	negotiated := h.negotiate(hello.Behaviors)
+	if len(negotiated) == 0 {
+		h.logger.Warn("opencode plugin hello rejected", zap.String("reason", "behavior_unavailable"))
+		h.mu.Lock()
+		h.ready = false
+		h.helloAccepted = false
+		h.negotiated = nil
+		h.closeReadyLocked()
+		h.mu.Unlock()
+		writeError(writer, http.StatusConflict, "behavior_unavailable")
+		return
+	}
 	h.mu.Lock()
-	h.ready = true
+	if h.ready {
+		h.mu.Unlock()
+		h.logger.Warn("opencode plugin hello rejected", zap.String("reason", "already_active"))
+		writeError(writer, http.StatusConflict, "already_active")
+		return
+	}
+	h.helloAccepted = true
+	h.negotiated = make(map[string]int, len(negotiated))
+	for _, ref := range negotiated {
+		h.negotiated[ref.ID] = ref.Version
+	}
 	h.mu.Unlock()
-	h.readyOnce.Do(func() { close(h.readyCh) })
 	h.logger.Info("opencode plugin hello accepted", zap.Int("behaviors", len(negotiated)))
 	writeJSON(writer, http.StatusOK, HelloResponse{
 		ProtocolVersion: ProtocolVersion,
@@ -391,6 +415,46 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 		Ready:           true,
 		Behaviors:       negotiated,
 	})
+}
+
+// handleActivate marks one negotiated lease ready after the plugin started its
+// event subscription and behavior setup. A hello alone never proves readiness.
+func (h *Host) handleActivate(writer http.ResponseWriter, request *http.Request) {
+	h.mu.Lock()
+	lease := h.lease
+	closed := h.closed
+	accepted := h.helloAccepted
+	leaseMatches := request.URL.Query().Get("lease") == lease.ID
+	negotiated := negotiatedRefs(h.negotiated)
+	if closed || !leaseMatches {
+		h.mu.Unlock()
+		writeError(writer, http.StatusConflict, "lease_mismatch")
+		return
+	}
+	if !accepted || len(negotiated) == 0 {
+		h.mu.Unlock()
+		writeError(writer, http.StatusConflict, "not_ready")
+		return
+	}
+	h.ready = true
+	h.readyOnce.Do(func() { close(h.readyCh) })
+	h.mu.Unlock()
+	h.logger.Info("opencode plugin activated", zap.Int("behaviors", len(negotiated)))
+	writeJSON(writer, http.StatusOK, HelloResponse{
+		ProtocolVersion: ProtocolVersion,
+		LeaseID:         lease.ID,
+		Ready:           true,
+		Behaviors:       negotiated,
+	})
+}
+
+func negotiatedRefs(negotiated map[string]int) []BehaviorRef {
+	refs := make([]BehaviorRef, 0, len(negotiated))
+	for id, version := range negotiated {
+		refs = append(refs, BehaviorRef{ID: id, Version: version})
+	}
+	sort.Slice(refs, func(i, j int) bool { return refs[i].ID < refs[j].ID })
+	return refs
 }
 
 func (h *Host) negotiate(requested []BehaviorRef) []BehaviorRef {
@@ -406,12 +470,23 @@ func (h *Host) negotiate(requested []BehaviorRef) []BehaviorRef {
 	return negotiated
 }
 
+func (h *Host) behaviorNegotiated(id string, version int) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.negotiated[id] == version
+}
+
 func (h *Host) handleConfig(writer http.ResponseWriter, request *http.Request) {
 	h.mu.Lock()
 	leaseID := h.lease.ID
+	accepted := h.helloAccepted
 	h.mu.Unlock()
 	if request.URL.Query().Get("lease") != leaseID {
 		writeError(writer, http.StatusConflict, "lease_mismatch")
+		return
+	}
+	if !accepted {
+		writeError(writer, http.StatusConflict, "hello_required")
 		return
 	}
 	revision, err := parseRevision(request.URL.Query().Get("revision"))
@@ -459,13 +534,19 @@ func (h *Host) waitForConfig(ctx context.Context, revision uint64) (ConfigRespon
 }
 
 func (h *Host) configResponseLocked() ConfigResponse {
+	h.mu.Lock()
+	negotiated := make(map[string]int, len(h.negotiated))
+	for id, version := range h.negotiated {
+		negotiated[id] = version
+	}
+	h.mu.Unlock()
 	response := ConfigResponse{
 		ProtocolVersion: ProtocolVersion,
 		LeaseID:         h.lease.ID,
 		Revision:        h.revision,
-		Behaviors:       make(map[string]BehaviorConfig, len(h.enabled)),
+		Behaviors:       make(map[string]BehaviorConfig, len(negotiated)),
 	}
-	for id, version := range h.enabled {
+	for id, version := range negotiated {
 		config := BehaviorConfig{Version: version}
 		if state, ok := h.behaviorConfigs[id]; ok {
 			config.Data = state.raw
@@ -528,7 +609,7 @@ func (h *Host) commitEvents(ctx context.Context, events []ObservationEnvelope) (
 			continue
 		}
 		behavior, ok := h.registry.Get(event.BehaviorID, event.BehaviorVersion)
-		if !ok || h.enabled[event.BehaviorID] != event.BehaviorVersion {
+		if !ok || !h.behaviorNegotiated(event.BehaviorID, event.BehaviorVersion) {
 			response.Rejected = append(response.Rejected, EventRejection{EventID: event.EventID, Code: "unknown_behavior"})
 			continue
 		}
@@ -554,6 +635,10 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 	if h.isClosed() {
 		h.fence.Unlock()
 		return "lease_closed", false
+	}
+	if !h.behaviorNegotiated(event.BehaviorID, event.BehaviorVersion) {
+		h.fence.Unlock()
+		return "unknown_behavior", false
 	}
 	if prior, ok := h.receipts[event.EventID]; ok {
 		h.fence.Unlock()

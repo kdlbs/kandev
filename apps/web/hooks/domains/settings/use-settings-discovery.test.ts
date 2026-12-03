@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   authEnabled: false,
+  canManageExecutorPolicy: false,
   coordinatorEnabled: false,
   officeEnabled: false,
   state: {
@@ -28,6 +29,10 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/hooks/domains/system/use-executor-policy", () => ({
+  useExecutorAvailability: () => ({ effective: {}, can_manage: mocks.canManageExecutorPolicy }),
+}));
+
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
 }));
@@ -45,6 +50,7 @@ import { useSettingsDiscovery } from "./use-settings-discovery";
 describe("useSettingsDiscovery hook", () => {
   beforeEach(() => {
     mocks.authEnabled = false;
+    mocks.canManageExecutorPolicy = false;
     mocks.coordinatorEnabled = false;
     mocks.officeEnabled = false;
     mocks.state.auth.mode = "disabled";
@@ -68,6 +74,16 @@ describe("useSettingsDiscovery hook", () => {
     rerender();
 
     expect(result.current.some((entry) => entry.id === "account-security")).toBe(true);
+  });
+
+  it("indexes executor policy only when the server allows editing", () => {
+    const { result, rerender } = renderHook(() => useSettingsDiscovery());
+    expect(result.current.find((entry) => entry.id === "executor-policy")).toBeUndefined();
+    mocks.canManageExecutorPolicy = true;
+    rerender();
+    expect(result.current.find((entry) => entry.id === "executor-policy")?.href).toBe(
+      "/settings/executors/executor-policy",
+    );
   });
 
   it("exposes user administration only to admins", () => {
