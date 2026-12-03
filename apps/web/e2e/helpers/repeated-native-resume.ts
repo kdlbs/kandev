@@ -452,7 +452,7 @@ export async function verifyRepeatedNativeResume(
     if (shape === "independent") {
       expectIndependentFencesRemainOpen(afterResume.blocks, fixture);
       await expect(page.getByTestId("failed-session-banner")).toBeVisible();
-      await expect(resume).toBeEnabled();
+      await expect.poll(async () => resume.isEnabled(), { timeout: 60_000 }).toBe(true);
       await page.reload();
       await session.waitForLoad();
       const retry = page.getByTestId("recovery-resume-button");

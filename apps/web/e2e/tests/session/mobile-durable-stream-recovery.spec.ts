@@ -77,7 +77,7 @@ test("keeps uncertain delivery recovery usable on a phone", async ({
   );
   await expect(banner.getByTestId("recovery-retry-connection-button")).toBeVisible();
   await expect(banner.getByTestId("recovery-stop-button")).toBeVisible();
-  await expect(banner.getByTestId("recovery-resume-button")).toBeVisible();
+  await expect(banner.getByTestId("recovery-resume-button")).toHaveCount(0);
   await expect(testPage.getByTestId("interrupted-sessions-notice")).toHaveCount(0);
   await expect(testPage.getByTestId("interrupted-session-continuation")).toHaveCount(0);
 
