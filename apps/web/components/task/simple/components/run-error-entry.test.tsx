@@ -216,6 +216,7 @@ describe("RunErrorEntry provider-restored Resume", () => {
           session_id: "session-1",
           action: "resume",
           settings_policy: "provider_restored",
+          error_stamp: FAILURE_STAMP,
         },
         30_000,
       ),

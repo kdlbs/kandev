@@ -262,6 +262,9 @@ func isManualRecoveryPromptError(err error) bool {
 	if err == nil {
 		return false
 	}
+	if errors.Is(err, ErrSessionRecoveryRequired) {
+		return true
+	}
 	message := strings.ToLower(err.Error())
 	// Codex renders the notice with a typographic apostrophe; normalize it so
 	// both forms are recognized.
@@ -4206,7 +4209,11 @@ func (s *Service) loadResumeSessionCandidate(
 	if err != nil && !errors.Is(err, models.ErrExecutorRunningNotFound) {
 		return nil, fmt.Errorf("load runtime inventory for session: %w", err)
 	}
-	if resumeRequiresExecutorRecord(session, running, err, options, allowCompletedResume) {
+	bootstrapRecovery, recoveryErr := s.admitBootstrapRecovery(ctx, session, running)
+	if recoveryErr != nil {
+		return nil, recoveryErr
+	}
+	if !bootstrapRecovery && resumeRequiresExecutorRecord(session, running, err, options, allowCompletedResume) {
 		// Passive resume requires retained inventory. Explicit recovery can
 		// reconstruct it through the executor's workspace admission path.
 		return nil, fmt.Errorf("session is not resumable: no executor record")
