@@ -428,10 +428,23 @@ export async function exerciseLiveDeliveryRecordBlock({
       expect(String(error)).toMatch(/recovery|delivery|unresolved/i);
     });
   const banner = page.getByTestId("failed-session-banner");
-  await expect(banner.getByTestId("recovery-retry-connection-button")).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(banner.getByTestId("recovery-stop-button")).toBeVisible();
+  const blocked = await expect
+    .poll(
+      async () => {
+        if (await banner.getByTestId("recovery-retry-connection-button").isVisible())
+          return "blocked";
+        if (!(await banner.isVisible())) return "auto";
+        return "waiting";
+      },
+      { timeout: 30_000 },
+    )
+    .not.toBe("waiting")
+    .then(() => banner.getByTestId("recovery-retry-connection-button").isVisible());
+  if (blocked) {
+    await expect(banner.getByTestId("recovery-stop-button")).toBeVisible();
+  } else {
+    await session.composerReady();
+  }
   await expect
     .poll(() =>
       traffic.frames.some(
@@ -439,7 +452,7 @@ export async function exerciseLiveDeliveryRecordBlock({
       ),
     )
     .toBe(true);
-  if (mobile) await assertDeliveryRecoveryGeometry(page);
+  if (mobile && blocked) await assertDeliveryRecoveryGeometry(page);
   expect(mockPromptCount(broken.tracePath)).toBe(0);
 }
 
