@@ -3,10 +3,12 @@
 import { use, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import { usePathname } from "@/lib/routing/client-router";
-import { IconInfoCircle } from "@tabler/icons-react";
+import { IconInfoCircle, IconMessageCircle } from "@tabler/icons-react";
+import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useAppStore } from "@/components/state-provider";
 import { selectOfficeAgentProfile } from "@/lib/state/slices/office/selectors";
+import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { cn } from "@/lib/utils";
 import { useOfficeTopbar } from "../../components/office-topbar-context";
 import { AgentAvatar } from "../../components/agent-avatar";
@@ -49,6 +51,12 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
   const pathname = usePathname();
   const agent = useAppStore((s) => selectOfficeAgentProfile(s, id));
 
+  const canChat = useAppStore((s) =>
+    hasScope(
+      s.workspaces.items.find((w) => w.id === agent?.workspaceId)?.scopes,
+      SCOPE.workspaceManage,
+    ),
+  );
   const activeSlug = activeSlugFromPath(pathname, id);
 
   useOfficeTopbar(
@@ -90,11 +98,24 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
         <div className="ml-auto">
           <BudgetGauge budgetCents={agent.budgetMonthlyCents} />
         </div>
+        {canChat && activeSlug !== "chat" && (
+          <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-0">
+            <Link
+              href={`/office/agents/${id}/chat?workspaceId=${encodeURIComponent(agent.workspaceId)}`}
+            >
+              <IconMessageCircle aria-hidden="true" />
+              {t("task:chat")}
+            </Link>
+          </Button>
+        )}
       </div>
 
       <AgentRouteStrip agentId={id} />
 
-      <nav className="flex border-b border-border gap-1" aria-label={t("office:agentSections")}>
+      <nav
+        className="flex overflow-x-auto border-b border-border gap-1"
+        aria-label={t("office:agentSections")}
+      >
         {TABS.map((tab) => (
           <Link
             key={tab.slug}

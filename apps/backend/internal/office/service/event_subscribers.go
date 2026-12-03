@@ -399,10 +399,12 @@ func (s *Service) handleAgentTurnMessageSaved(ctx context.Context, event *bus.Ev
 		return nil
 	}
 
-	// Only bridge for office tasks (those with an assignee agent instance).
 	fields, err := s.repo.GetTaskExecutionFields(ctx, data.TaskID)
-	if err != nil || fields.AssigneeAgentProfileID == "" {
+	if err != nil {
 		return nil
+	}
+	if fields.AssigneeAgentProfileID == "" {
+		return s.bridgeAgentChatReply(ctx, data)
 	}
 
 	// For streaming agents, Data.Text is empty because chunks were already

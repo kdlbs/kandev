@@ -56,6 +56,48 @@ func TestContextBuilderBuildsAndPersistsRuntimeSnapshot(t *testing.T) {
 	}
 }
 
+type selectedChatProject struct{}
+
+func (selectedChatProject) AgentChatRunProject(context.Context, string, string, string, string) (string, error) {
+	return "project", nil
+}
+func (selectedChatProject) AgentChatProjectRunnerTasks(context.Context, string, string, string) ([]string, error) {
+	return []string{"assigned"}, nil
+}
+
+func TestProjectChatUsesEmployeePermissionsForDelegation(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		opts := `{"can_assign_tasks":false}`
+		if allow {
+			opts = `{"can_assign_tasks":true}`
+		}
+		agent := &models.AgentInstance{ID: "employee", WorkspaceID: "ws", Role: models.AgentRoleWorker, Permissions: opts}
+		builder := ContextBuilder{Agents: &recordingAgentReader{agent: agent}, Runs: &recordingRunSnapshotStore{}, ChatProjects: selectedChatProject{}}
+		run := &runsmodels.Run{ID: "r", AgentProfileID: agent.ID, Reason: "task_comment", Payload: `{"task_id":"chat"}`}
+		current, err := builder.BuildAndPersist(t.Context(), run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var caps Capabilities
+		if err := json.Unmarshal([]byte(run.Capabilities), &caps); err != nil {
+			t.Fatal(err)
+		}
+		if caps.ChatProjectID != "project" || caps.CanSpawnAgentRun != allow || !current.CanMutateTask("assigned") || current.CanMutateTask("other-card") || current.CanMutateTask("chat") {
+			t.Fatalf("unexpected chat permissions: %+v", caps)
+		}
+		runs := &recordingRunSpawner{}
+		actions := NewActions(ActionDependencies{Runs: runs, AgentModifier: &recordingAgentModifier{agents: map[string]*models.AgentInstance{"recipient": {ID: "recipient", WorkspaceID: "ws"}}}})
+		err = actions.SpawnAgentRun(t.Context(), current, SpawnAgentRunInput{AgentID: "recipient", Reason: "heartbeat"})
+		if !allow {
+			if !errors.Is(err, ErrCapabilityDenied) || len(runs.calls) != 0 {
+				t.Fatalf("unauthorized delegation: %v", err)
+			}
+		} else if err != nil || len(runs.calls) != 1 || runs.calls[0].AgentID != "recipient" {
+			t.Fatalf("authorized delegation failed: %v", err)
+		}
+	}
+}
+
 type recordingAgentReader struct {
 	agent *models.AgentInstance
 }

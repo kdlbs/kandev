@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/authz"
 	"sync"
 	"time"
 
@@ -110,7 +111,12 @@ func notificationAuthEnforced(authSvc *auth.Service) notificationservice.AuthEnf
 func gatewayAuthPolicy(
 	authSvc *auth.Service, taskSvc *taskservice.Service, taskRepo *sqliterepo.Repository, officeRepo *officesqlite.Repository,
 ) gateways.AuthPolicy {
+	var chatWorkspace func(context.Context, string, bool) (string, error)
+	if officeRepo != nil {
+		chatWorkspace = officeRepo.AgentChatWorkspace
+	}
 	return gateways.AuthPolicy{
+		OfficeChatWorkspace:   chatWorkspace,
 		ExecutorConfiguration: taskSvc.AuthorizeExecutorConfiguration,
 		Enforced:              func() bool { return authSvc.Mode() != auth.ModeDisabled },
 		ResolveToken:          authSvc.ResolveBearer,
@@ -181,6 +187,13 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 		}
 		if workspaceID == "" {
 			return repoerrors.ErrWorkspaceNotFound
+		}
+		chatWS, err := officeRepo.AgentChatWorkspace(ctx, runID, true)
+		if err != nil {
+			return err
+		}
+		if chatWS != "" {
+			return taskSvc.AuthorizeWorkspaceScope(ctx, chatWS, authz.ScopeWorkspaceManage)
 		}
 		return taskSvc.AuthorizeWorkspaceAccess(ctx, workspaceID)
 	}

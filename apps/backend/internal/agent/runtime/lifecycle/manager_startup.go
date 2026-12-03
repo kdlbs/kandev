@@ -244,7 +244,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 			m.updateExecutionError(executionID, "contribution push preflight failed: "+err.Error())
 			return err
 		}
-		taskDescription = getTaskDescriptionFromMetadata(execution)
+		taskDescription = execution.takeACPStartupPrompt()
 		agentDisplayName = m.resolveAgentDisplayName(operationCtx, execution)
 	}
 

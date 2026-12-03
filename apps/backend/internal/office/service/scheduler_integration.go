@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -555,6 +556,7 @@ func (si *SchedulerIntegration) prepareAndLaunch(
 		Runs:         si.svc.repo,
 		Seats:        si.svc,
 		RunnerLister: si.svc.repo,
+		ChatProjects: si.svc.repo,
 		ScopeEvents:  si.svc,
 	}).BuildAndPersist(ctx, run)
 	if err != nil {
@@ -691,8 +693,9 @@ func (si *SchedulerIntegration) assembleAgentPrompt(
 	pc.RunID = runCtx.RunID
 	pc.AgentID = runCtx.AgentID
 	pc.SessionID = runCtx.SessionID
-	pc.TaskScope = append([]string(nil), runCtx.Capabilities.AllowedTaskIDs...)
+	pc.TaskScope = runCtx.Capabilities.AllowedTaskIDs
 	pc.AllowedActions = append(runCtx.Capabilities.AllowedKeys(), runCtx.AvailableActions...)
+	pc.ChatProject = runCtx.Capabilities.ChatProjectID
 	wakeContext := BuildPrompt(pc)
 
 	// Resume = the (task, agent_instance) session has run before. On resume
@@ -1442,6 +1445,22 @@ func (si *SchedulerIntegration) resolveExecutorForRun(
 	ctx context.Context, agent *models.AgentInstance, payload string,
 ) (*ExecutorConfig, error) {
 	projectID := si.extractProjectID(ctx, payload)
+	// Chats are workspace-scoped. If the agent inherits its executor, a
+	// single project supplies an unambiguous default without changing task scope.
+	if projectID == "" && parseExecutorConfig(agent.ExecutorPreference).IsEmpty() && agent.WorkspaceID != "" {
+		var chat struct {
+			AgentChat bool `json:"agent_chat"`
+		}
+		if json.Unmarshal([]byte(payload), &chat) == nil && chat.AgentChat {
+			projects, err := si.svc.repo.ListProjects(ctx, agent.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			if len(projects) == 1 {
+				projectID = projects[0].ID
+			}
+		}
+	}
 	return si.svc.ResolveExecutor(ctx, "", agent.ID, projectID, "")
 }
 
@@ -1585,6 +1604,10 @@ func (si *SchedulerIntegration) enrichCommentContext(
 		return
 	}
 	pc.CommentBody = comment.Body
+	pc.AgentChat = comment.Source == "office_agent_chat" && comment.TaskID == pc.TaskID
+	if pc.AgentChat {
+		pc.ChatHistory = si.svc.agentChatContext(ctx, comment)
+	}
 	pc.CommentAuthorType = comment.AuthorType
 	pc.CommentAuthor = si.resolveCommentAuthor(ctx, comment)
 }

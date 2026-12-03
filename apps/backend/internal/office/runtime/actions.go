@@ -94,6 +94,15 @@ func (i CreateTaskInput) unsupportedField() string {
 // is threaded through as the causing run, so the task-boundary causation
 // carrier gets persisted on the new task either way.
 func (a *Actions) CreateTask(ctx context.Context, runCtx RunContext, input CreateTaskInput) (string, error) {
+	if runCtx.Capabilities.ChatProjectID != "" {
+		if input.ProjectID != "" && input.ProjectID != runCtx.Capabilities.ChatProjectID {
+			return "", ErrTaskOutOfScope
+		}
+		input.ProjectID = runCtx.Capabilities.ChatProjectID
+		if input.ParentTaskID == runCtx.TaskID {
+			return "", ErrTaskOutOfScope
+		}
+	}
 	if input.ParentTaskID != "" {
 		if !runCtx.Capabilities.Allows(CapabilityCreateSubtask) {
 			return "", ErrCapabilityDenied
@@ -300,6 +309,7 @@ type SkillManager interface {
 
 // ActionDependencies groups service dependencies for runtime actions.
 type ActionDependencies struct {
+	ChatProjects  ChatProjectReader
 	Comments      CommentWriter
 	Tasks         TaskCreator
 	TaskStatus    TaskStatusUpdater
@@ -432,6 +442,12 @@ func (a *Actions) authorizeTaskWorkspace(ctx context.Context, runCtx RunContext,
 // real task id, so it is refused outright before either branch — otherwise
 // a run whose own TaskID is the sentinel would self-match against it.
 func (a *Actions) canAnnotateTask(ctx context.Context, runCtx RunContext, taskID string) error {
+	if runCtx.Capabilities.ChatProjectID != "" {
+		if !runCtx.CanMutateTask(taskID) {
+			return ErrTaskOutOfScope
+		}
+		return a.authorizeTaskWorkspace(ctx, runCtx, taskID)
+	}
 	if taskID == WildcardTaskScope {
 		return ErrTaskOutOfScope
 	}

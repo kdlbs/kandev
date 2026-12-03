@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -74,6 +75,7 @@ type Repository interface {
 	ListChildTasks(ctx context.Context, parentID string) ([]*sqlite.TaskRow, error)
 	ListBlockersForTasks(ctx context.Context, taskIDs []string) (map[string][]string, error)
 	ListTaskComments(ctx context.Context, taskID string) ([]*models.TaskComment, error)
+	AgentChatRecipient(context.Context, string) (string, error)
 	CreateTaskComment(ctx context.Context, comment *models.TaskComment) error
 	GetRunsByCommentIDs(ctx context.Context, commentIDs []string) (map[string]sqlite.CommentRunStatus, error)
 	GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error)
@@ -924,6 +926,16 @@ func (s *DashboardService) GetRunsByCommentIDs(
 // CreateComment creates a new comment on a task and runs the reactivity
 // pipeline so the assignee (and any @-mentioned agents) wake up.
 func (s *DashboardService) CreateComment(ctx context.Context, comment *models.TaskComment) error {
+	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	if err != nil {
+		return err
+	}
+	if recipient != "" {
+		if comment.AuthorType != "agent" || comment.AuthorID != recipient {
+			return errors.New("comment outside agent conversation")
+		}
+		return s.repo.CreateTaskComment(ctx, comment)
+	}
 	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
 		return err
 	}

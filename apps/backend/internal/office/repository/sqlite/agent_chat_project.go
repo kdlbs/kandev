@@ -1,0 +1,39 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+var ErrChatProjectDenied = errors.New("chat run or selected project is no longer active")
+
+// Only an active run for the original manager-authored chat message gets its
+// project context. A project ID in a prompt or a scheduler payload grants nothing.
+func (r *Repository) AgentChatRunProject(ctx context.Context, runID, agentID, workspaceID, chatID string) (string, error) {
+	q := `SELECT CASE WHEN r.status='claimed' AND p.status!='archived' THEN p.id ELSE '' END FROM runs r
+ JOIN office_agent_chats a ON a.agent_profile_id=r.agent_profile_id AND a.workspace_id=r.workspace_id
+ JOIN task_comments m ON m.task_id=a.task_id AND m.author_type='user' AND m.source='office_agent_chat'
+ AND m.author_id=r.actor_id AND r.idempotency_key=('task_comment:' || m.id)
+ JOIN office_agent_chat_message_projects c ON c.comment_id=m.id
+ LEFT JOIN office_projects p ON p.id=c.project_id AND p.workspace_id=a.workspace_id
+ WHERE r.id=? AND a.agent_profile_id=? AND a.workspace_id=? AND a.task_id=?
+ AND r.reason='task_comment' AND r.actor_kind='user'`
+	var id string
+	err := r.ro.GetContext(ctx, &id, r.ro.Rebind(q), runID, agentID, workspaceID, chatID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err == nil && id == "" {
+		return "", ErrChatProjectDenied
+	}
+	return id, err
+}
+
+func (r *Repository) AgentChatProjectRunnerTasks(ctx context.Context, workspaceID, projectID, agentID string) ([]string, error) {
+	var ids []string
+	err := r.ro.SelectContext(ctx, &ids, r.ro.Rebind(`SELECT t.id FROM tasks t
+ WHERE t.workspace_id=? AND t.project_id=? AND t.archived_at IS NULL AND t.state IN ('TODO','IN_PROGRESS')
+ AND `+RunnerProjection("t")+`=?`+andNotAutomationOriginT), workspaceID, projectID, agentID)
+	return ids, err
+}

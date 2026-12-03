@@ -692,6 +692,14 @@ func (r *Repository) createMemoryTables() error {
 
 func (r *Repository) createChannelTables() error {
 	_, err := r.db.Exec(`
+	CREATE TABLE IF NOT EXISTS office_agent_chat_message_projects (comment_id TEXT PRIMARY KEY, project_id TEXT NOT NULL);
+	CREATE TABLE IF NOT EXISTS office_agent_chat_deliveries (comment_id TEXT PRIMARY KEY);
+	CREATE TABLE IF NOT EXISTS office_agent_chats (
+		workspace_id TEXT NOT NULL,
+		agent_profile_id TEXT NOT NULL,
+		task_id TEXT NOT NULL UNIQUE,
+		PRIMARY KEY (workspace_id, agent_profile_id)
+	);
 	CREATE TABLE IF NOT EXISTS office_channels (
 		id TEXT PRIMARY KEY,
 		workspace_id TEXT NOT NULL,

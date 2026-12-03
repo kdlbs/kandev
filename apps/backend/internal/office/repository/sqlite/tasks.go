@@ -27,8 +27,8 @@ var ErrTaskNotFound = errors.New("task not found")
 // is_ephemeral keeps its original quick-chat meaning, so every list read here
 // pairs the two.
 const (
-	notAutomationOriginT    = `COALESCE(t.origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
+	notAutomationOriginT    = `COALESCE(t.origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
 	andNotAutomationOriginT = " AND " + notAutomationOriginT
 )
 

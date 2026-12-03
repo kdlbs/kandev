@@ -701,6 +701,16 @@ func TestGetTaskDescriptionFromMetadataDoesNotReplayInitialPromptOnResume(t *tes
 		"a resumed execution must wait for its caller's prompt instead of replaying the original launch prompt")
 }
 
+func TestResumedOfficeWakeDeliversCurrentPromptOnce(t *testing.T) {
+	req := &LaunchRequest{CausingRunID: "new-run", TaskDescription: "follow-up"}
+	exec := &AgentExecution{isResumedSession: true, officeWakePrompt: req.officeWakePrompt()}
+	exec.setMetadataValue("task_description", "old prompt")
+	require.Equal(t, "follow-up", exec.takeACPStartupPrompt())
+	require.Empty(t, exec.takeACPStartupPrompt())
+	req.CausingRunID = ""
+	require.Empty(t, req.officeWakePrompt())
+}
+
 func TestPrepareProgressRecorderMergeFillsOnlyBlankSlots(t *testing.T) {
 	recorder := newPrepareProgressRecorder(nil)
 	recorder.Callback(0)(PrepareStep{Name: "Validate Docker"}, 0, 2)

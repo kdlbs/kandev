@@ -273,6 +273,14 @@ func (s *Service) authorizeTaskScopeActionWorkspace(ctx context.Context, taskID 
 	if task == nil {
 		return "", repoerrors.ErrTaskNotFound
 	}
+	if task.Origin == models.TaskOriginOfficeAgentChat {
+		if task.WorkspaceID == "" {
+			return "", repoerrors.ErrTaskNotFound
+		}
+		if _, err := s.requireWorkspaceScope(ctx, task.WorkspaceID, authz.ScopeWorkspaceManage, repoerrors.ErrTaskNotFound); err != nil {
+			return "", err
+		}
+	}
 	if task.WorkspaceID == "" {
 		if s.collaborationApplies(ctx) {
 			return "", repoerrors.ErrTaskNotFound

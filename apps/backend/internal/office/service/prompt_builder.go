@@ -23,7 +23,10 @@ const RunPayloadOneTimeInstructionsKey = "one_time_instructions"
 
 // PromptContext holds the data needed to build a run prompt.
 type PromptContext struct {
-	Reason string
+	ChatProject string
+	AgentChat   bool
+	ChatHistory string
+	Reason      string
 
 	// OneTimeInstructions carries a workflow move's one-shot instructions for
 	// this run only. When set, BuildPrompt appends it after the per-reason
@@ -130,7 +133,9 @@ func BuildPrompt(pc *PromptContext) string {
 	case RunReasonTaskChangesRequested:
 		prompt = buildReworkPrompt(pc)
 	case RunReasonTaskComment:
-		if isReviewOrApprovalStage(pc.StageType) {
+		if pc.AgentChat {
+			prompt = "You are in your ongoing Office chat. Answer the message directly. Your final reply appears in the conversation. Use your existing Office tools when the user requests work.\n\n" + pc.ChatHistory + "Current message:\n" + pc.CommentBody
+		} else if isReviewOrApprovalStage(pc.StageType) {
 			prompt = buildGateCommentPrompt(pc)
 		} else {
 			prompt = buildTaskCommentPrompt(pc)
@@ -315,6 +320,9 @@ func appendRuntimeContext(prompt string, pc *PromptContext) string {
 	fmt.Fprintf(&b, "\n\nRuntime context:\n- Run ID: %s\n- Agent ID: %s\n", pc.RunID, pc.AgentID)
 	if pc.SessionID != "" {
 		fmt.Fprintf(&b, "- Session ID: %s\n", pc.SessionID)
+	}
+	if pc.ChatProject != "" {
+		fmt.Fprintf(&b, "- Selected Office project: %s\n", pc.ChatProject)
 	}
 	if len(pc.TaskScope) > 0 {
 		fmt.Fprintf(&b, "- Task scope: %s\n", strings.Join(pc.TaskScope, ", "))

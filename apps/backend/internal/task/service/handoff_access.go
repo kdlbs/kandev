@@ -58,6 +58,9 @@ func canReadDocuments(ctx context.Context, repo taskLookup, blockers blockerLook
 	if current.ID == target.ID {
 		return true, nil
 	}
+	if target.Origin == models.TaskOriginOfficeAgentChat {
+		return false, nil
+	}
 	if current.ParentID != "" && current.ParentID == target.ParentID {
 		return true, nil
 	}

@@ -11,6 +11,12 @@ import { summarizeCommentRunActivity } from "./comment-run-activity";
 import { useCommentRun } from "./use-comment-run";
 import { UserCommentRunBadge } from "./user-comment-run-badge";
 
+function latestActivityTime(runTime?: string, turnTime?: string) {
+  if (!runTime) return turnTime;
+  if (!turnTime) return runTime;
+  return Date.parse(turnTime) > Date.parse(runTime) ? turnTime : runTime;
+}
+
 function ActivityTime({ at }: { at: string }) {
   const { t } = useTranslation();
   const [, refresh] = useState(0);
@@ -27,10 +33,12 @@ export function CommentRunActivityRow({
   agentId,
   runId,
   status,
+  turnActivity,
 }: {
   agentId: string;
   runId: string;
   status: TaskRunStatus;
+  turnActivity?: { at: string; label: string };
 }) {
   const { t, i18n } = useTranslation();
   const { detail, detailFailed, events, retryDetails, disconnected } = useCommentRun(
@@ -38,10 +46,11 @@ export function CommentRunActivityRow({
     runId,
     status,
   );
-  const { milestones, lastActivityAt } = useMemo(
+  const { milestones, lastActivityAt: runActivityAt } = useMemo(
     () => summarizeCommentRunActivity(events),
     [events],
   );
+  const lastActivityAt = latestActivityTime(runActivityAt, turnActivity?.at);
   if (status !== "claimed") {
     return <UserCommentRunBadge status={status} errorMessage={detail?.error_message} />;
   }
@@ -71,7 +80,10 @@ export function CommentRunActivityRow({
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-1 ml-1 border-l border-border pl-3 text-xs text-muted-foreground">
-        {milestones.length === 0 && !detailFailed && <p>{t("task:commentRunNoEvents")}</p>}
+        {milestones.length === 0 && !turnActivity && !detailFailed && (
+          <p>{t("task:commentRunNoEvents")}</p>
+        )}
+        {turnActivity && <p>{turnActivity.label}</p>}
         {milestones.length > 0 && (
           <ul className="space-y-1">
             {milestones.map(({ seq, at, label: eventLabel }) => (

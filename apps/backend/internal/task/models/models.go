@@ -1653,7 +1653,8 @@ const (
 	TaskOriginAutomationTask = "automation_task"
 	// TaskOriginCoordinator marks a coordinator's conversation task, created
 	// on popover open and archived/deleted alongside the coordinator.
-	TaskOriginCoordinator = "coordinator"
+	TaskOriginCoordinator     = "coordinator"
+	TaskOriginOfficeAgentChat = "office_agent_chat"
 )
 
 // IsAutomationTaskOrigin reports whether origin identifies work whose turn

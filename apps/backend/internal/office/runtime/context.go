@@ -4,6 +4,7 @@ package runtime
 // Capabilities describes what an agent run may do through the runtime HTTP
 // action surface. These permissions are serialized into the run JWT.
 type Capabilities struct {
+	ChatProjectID       string   `json:"chat_project_id,omitempty"`
 	CanPostComments     bool     `json:"post_comment"`
 	CanUpdateTaskStatus bool     `json:"update_task_status"`
 	CanCreateTasks      bool     `json:"create_task"`
@@ -62,7 +63,7 @@ func (c RunContext) CanMutateTask(taskID string) bool {
 		return false
 	}
 	if taskID == c.TaskID {
-		return true
+		return c.Capabilities.ChatProjectID == ""
 	}
 	for _, allowed := range c.Capabilities.AllowedTaskIDs {
 		if allowed == WildcardTaskScope || allowed == taskID {

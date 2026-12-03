@@ -1,0 +1,34 @@
+---
+status: draft
+system: office
+created: 2026-12-02
+owners:
+  - kandev
+---
+
+# Persistent Office agent chat
+
+An Office workspace manager can talk to an agent from the Agents sidebar, return to that chat later, and follow the outcome of each message.
+
+## Requirements
+
+### REQ-OFFICE-AGENT-CHAT-001: Reopen an agent conversation
+
+- **AC-OFFICE-AGENT-CHAT-001.1:** Open Chat from an agent in the active Office workspace. Reopen or reload the route to see the same conversation and history. Viewing the chat shall leave the agent idle.
+- **AC-OFFICE-AGENT-CHAT-001.2:** The conversation shall stay out of task boards, ordinary task search, and delivery counts. The agent's profile, error details, and run navigation shall stay available.
+- **AC-OFFICE-AGENT-CHAT-001.3:** Only a manager of the agent's Office workspace may read or send in its chat. Removing access shall also close access to the transcript through direct links and live updates.
+- **AC-OFFICE-AGENT-CHAT-001.4:** Chat shall work on desktop and phone with a visible way back. Keyboard users shall be able to open, read, and send without losing focus behind the composer.
+
+### REQ-OFFICE-AGENT-CHAT-002: Send and follow a message
+
+- **AC-OFFICE-AGENT-CHAT-002.1:** An explicit send shall address the selected agent through Office. Repeating the same submission shall produce one user message and at most one wakeup for that message.
+- **AC-OFFICE-AGENT-CHAT-002.2:** Chat shall show the reply or a clear delivery state, including when a pause, disabled agent, or launch failure blocks a reply. A failed submission shall retain the text and show how to retry when eligible.
+- **AC-OFFICE-AGENT-CHAT-002.3:** Reloading, navigating away, or restarting Kandev shall preserve recorded messages and their last known delivery state. A later successful retry shall use the already recorded message.
+- **AC-OFFICE-AGENT-CHAT-002.4:** Actions requested in chat use the recipient's existing Office permissions and assignments within the selected project. Delegation uses the existing runtime permission and records the requesting agent as the caller. An allowed action can be reported with a task link. A denied action shall be reported as a blocker.
+- **AC-OFFICE-AGENT-CHAT-002.5:** Returning to a chat or reloading it in the same browser tab shall restore its unsent draft. Drafts are scoped to the current account and conversation. Sending successfully clears the draft.
+
+## First release
+
+One conversation per Office agent per workspace, shared by that workspace's authorized managers. Existing task conversations remain available at their existing links. Connecting a messaging service, importing card history, changing delegation policy, and group chat are follow-up work.
+
+[System design](../system-design/agent-chat.md) · [Issue #5655](https://github.com/kdlbs/kandev/issues/5655)

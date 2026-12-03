@@ -187,6 +187,12 @@ func officeWorkspaceScopeMiddleware(
 ) gin.HandlerFunc {
 	resolvers := officeParamScopeResolvers(officeRepo)
 	return func(c *gin.Context) {
+		if officeRepo != nil && (officeagents.CallerFromContext(c) != nil || (authSvc != nil && authSvc.Mode() != auth.ModeDisabled)) {
+			if err := authorizeAgentChatResource(c, taskSvc, officeRepo); err != nil {
+				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "resource not found"})
+				return
+			}
+		}
 		if authSvc == nil || authSvc.Mode() == auth.ModeDisabled {
 			c.Next()
 			return
@@ -227,7 +233,10 @@ func requiresOfficeWorkspaceManage(c *gin.Context) bool {
 		return false
 	}
 	switch c.Request.Method + " " + c.FullPath() {
-	case http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/pause",
+	case http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/chat-status",
+		http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat",
+		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat",
+		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/pause",
 		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/resume",
 		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/routing/author-exclusion":
 		return true
@@ -559,4 +568,35 @@ func mountOfficeRoutes(
 	api.Use(officeagents.AgentAuthMiddleware(svcs.Agents))
 	api.Use(officeWorkspaceScopeMiddleware(authSvc, taskSvc, officeRepo))
 	office.RegisterAllRoutes(api, svcs, handoffSvc, handoffDeps, log)
+}
+
+// Legacy task and run endpoints can also name a chat's backing records.
+func authorizeAgentChatResource(c *gin.Context, tasks *taskservice.Service, repo *officesqlite.Repository) error {
+	route, _ := officeRelativeRoute(c.FullPath())
+	parts := strings.Split(strings.Trim(route, "/"), "/")
+	for i := 1; i < len(parts); i++ {
+		run := parts[i-1] == "runs"
+		if (!run && parts[i-1] != "tasks") || !strings.HasPrefix(parts[i], ":") {
+			continue
+		}
+		id := c.Param(strings.TrimPrefix(parts[i], ":"))
+		ws, err := repo.AgentChatWorkspace(c.Request.Context(), id, run)
+		if err != nil {
+			return err
+		}
+		if ws == "" {
+			continue
+		}
+		if caller := officeagents.CallerFromContext(c); caller != nil {
+			claims := officeagents.ClaimsFromContext(c)
+			if isAgentCommentRead(c) && claims != nil && claims.TaskID == id && claims.WorkspaceID == ws {
+				continue
+			}
+			return repoerrors.ErrWorkspaceNotFound
+		}
+		if err := tasks.AuthorizeWorkspaceScope(c.Request.Context(), ws, authz.ScopeWorkspaceManage); err != nil {
+			return err
+		}
+	}
+	return nil
 }
