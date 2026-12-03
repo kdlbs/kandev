@@ -43,7 +43,13 @@ func (r *Repository) AgentChatRunProject(ctx context.Context, runID, agentID, wo
 	q := `SELECT CASE WHEN r.status='claimed' AND p.status!='archived' THEN p.id ELSE '' END FROM runs r
  JOIN office_agent_chats a ON a.agent_profile_id=r.agent_profile_id AND a.workspace_id=r.workspace_id
  JOIN task_comments m ON m.task_id=a.task_id AND m.author_type='user' AND m.source='office_agent_chat'
- AND m.author_id=r.actor_id AND r.idempotency_key=('task_comment:' || m.id)
+ AND m.author_id=r.actor_id AND (r.idempotency_key=('task_comment:' || m.id) OR EXISTS (
+ SELECT 1 FROM runs paused WHERE r.idempotency_key=('task_comment:' || m.id || ':retry:' || paused.id)
+ AND paused.agent_profile_id=r.agent_profile_id AND paused.workspace_id=r.workspace_id
+ AND paused.actor_kind='user' AND paused.actor_id=r.actor_id AND paused.reason='task_comment'
+ AND paused.status='finished' AND paused.outcome='workspace_paused'
+ AND (paused.idempotency_key=('task_comment:' || m.id) OR
+      substr(paused.idempotency_key,1,length('task_comment:' || m.id || ':retry:'))=('task_comment:' || m.id || ':retry:'))))
  JOIN office_agent_chat_message_projects c ON c.comment_id=m.id
  LEFT JOIN office_projects p ON p.id=c.project_id AND p.workspace_id=a.workspace_id
  WHERE r.id=? AND a.agent_profile_id=? AND a.workspace_id=? AND a.task_id=?
