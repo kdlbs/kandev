@@ -29,6 +29,14 @@ func TestChatProjectAuthority(t *testing.T) {
 		exec("UPDATE tasks SET project_id='project' WHERE id=?", id)
 	}
 	exec("UPDATE tasks SET project_id='second' WHERE id='outside'")
+	for _, tc := range []struct{ id, runner, state string }{
+		{"new-owned", "qa", "CREATED"},
+		{"new-unassigned", "", "CREATED"},
+		{"blocked-owned", "qa", "BLOCKED"},
+	} {
+		insertRunnerSetTask(t, repo, ctx, tc.id, "w", tc.runner, tc.state, "2026-01-01 10:00:00")
+		exec("UPDATE tasks SET project_id='project' WHERE id=?", tc.id)
+	}
 	start := func(agent string) *models.TaskComment {
 		t.Helper()
 		msg, err := repo.SaveAgentChatMessage(ctx, "w", agent, "owner", "request", "Organize work", "project")
@@ -44,7 +52,7 @@ func TestChatProjectAuthority(t *testing.T) {
 	require.Error(t, err)
 	scope, err := repo.AgentChatProjectRunnerTasks(ctx, "w", "project", "qa")
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{"parent", "work"}, scope)
+	require.ElementsMatch(t, []string{"parent", "work", "new-owned"}, scope)
 	p, err := repo.AgentChatRunProject(ctx, "worker", "worker", "w", worker.TaskID)
 	require.NoError(t, err)
 	require.Equal(t, "project", p)

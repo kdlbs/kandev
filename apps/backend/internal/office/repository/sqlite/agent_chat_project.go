@@ -33,7 +33,7 @@ func (r *Repository) AgentChatRunProject(ctx context.Context, runID, agentID, wo
 func (r *Repository) AgentChatProjectRunnerTasks(ctx context.Context, workspaceID, projectID, agentID string) ([]string, error) {
 	var ids []string
 	err := r.ro.SelectContext(ctx, &ids, r.ro.Rebind(`SELECT t.id FROM tasks t
- WHERE t.workspace_id=? AND t.project_id=? AND t.archived_at IS NULL AND t.state IN ('TODO','IN_PROGRESS')
+ WHERE t.workspace_id=? AND t.project_id=? AND t.archived_at IS NULL AND t.state IN ('CREATED','TODO','IN_PROGRESS')
  AND `+RunnerProjection("t")+`=?`+andNotAutomationOriginT), workspaceID, projectID, agentID)
 	return ids, err
 }
