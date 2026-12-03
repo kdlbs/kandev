@@ -147,6 +147,7 @@ type Service struct {
 	taskRepositoryUpdater       TaskRepositoryBaseBranchUpdater
 	comparisonTargetObserver    ComparisonTargetObserver
 	taskIssueStore              TaskIssueStore
+	workflowPolicyReader        WorkflowPolicyReader
 	workspaceGroupOwnerResolver WorkspaceGroupOwnerResolver
 	taskActivityProvider        TaskActivityProvider
 	clockMu                     sync.RWMutex

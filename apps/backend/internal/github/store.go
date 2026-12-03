@@ -430,6 +430,23 @@ const createTablesSQL = `
 		PRIMARY KEY (task_id, repository_id, pr_number)
 	);
 
+	CREATE TABLE IF NOT EXISTS github_fork_ci_approval_claims (
+		workspace_id TEXT NOT NULL,
+		owner TEXT NOT NULL,
+		repo TEXT NOT NULL,
+		run_id BIGINT NOT NULL,
+		run_attempt INTEGER NOT NULL,
+		head_sha TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL DEFAULT '',
+		repository_id TEXT NOT NULL DEFAULT '',
+		pr_number INTEGER NOT NULL DEFAULT 0,
+		state TEXT NOT NULL DEFAULT 'claimed',
+		error TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL,
+		updated_at DATETIME NOT NULL,
+		PRIMARY KEY (workspace_id, owner, repo, run_id, run_attempt)
+	);
+
 	CREATE TABLE IF NOT EXISTS github_task_ci_pr_state (
 		task_id TEXT NOT NULL,
 		repository_id TEXT NOT NULL DEFAULT '',
@@ -455,6 +472,10 @@ const createTablesSQL = `
 		last_lifecycle_session_id TEXT,
 		last_error TEXT,
 		last_error_kind TEXT NOT NULL DEFAULT '',
+		fork_ci_approval_run_id BIGINT NOT NULL DEFAULT 0,
+		fork_ci_approval_run_attempt INTEGER NOT NULL DEFAULT 0,
+		fork_ci_approval_head_sha TEXT NOT NULL DEFAULT '',
+		fork_ci_approval_error_code TEXT NOT NULL DEFAULT '',
 		auto_fix_attempt_state TEXT NOT NULL DEFAULT 'acknowledged',
 		auto_fix_attempt_queue_entry_id TEXT NOT NULL DEFAULT '',
 		auto_fix_attempt_session_id TEXT NOT NULL DEFAULT '',
@@ -1381,6 +1402,10 @@ func (s *Store) addTaskPRAgentAutomationColumns() error {
 			{"last_merge_result", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_merge_result TEXT NOT NULL DEFAULT ''"},
 			{"merge_retry_pending", "ALTER TABLE github_task_ci_pr_state ADD COLUMN merge_retry_pending BOOLEAN NOT NULL DEFAULT 0"},
 			{"last_error_kind", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_error_kind TEXT NOT NULL DEFAULT ''"},
+			{"fork_ci_approval_run_id", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_run_id BIGINT NOT NULL DEFAULT 0"},
+			{"fork_ci_approval_run_attempt", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_run_attempt INTEGER NOT NULL DEFAULT 0"},
+			{"fork_ci_approval_head_sha", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_head_sha TEXT NOT NULL DEFAULT ''"},
+			{"fork_ci_approval_error_code", "ALTER TABLE github_task_ci_pr_state ADD COLUMN fork_ci_approval_error_code TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_attempt_head_sha", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_attempt_head_sha TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_fix_event_id", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_fix_event_id TEXT NOT NULL DEFAULT ''"},
 			{"last_queue_removal_cause", "ALTER TABLE github_task_ci_pr_state ADD COLUMN last_queue_removal_cause TEXT NOT NULL DEFAULT ''"},

@@ -993,6 +993,7 @@ func startAgentInfrastructure(
 		services.GitHub.SetTaskDeleter(&taskDeleterAdapter{svc: services.Task})
 		taskStoreAdapter := githubTaskIssueStoreAdapter{svc: services.Task}
 		services.GitHub.SetTaskIssueStore(taskStoreAdapter)
+		services.GitHub.SetWorkflowPolicyReader(repos.Task)
 		services.GitHub.SetTaskRepositoryBaseBranchUpdater(taskStoreAdapter)
 		services.GitHub.SetTaskSessionChecker(&taskSessionCheckerAdapter{repo: repos.Task})
 		services.GitHub.SetWorkspaceGroupOwnerResolver(repos.Task)

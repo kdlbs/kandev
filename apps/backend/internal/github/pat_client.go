@@ -247,6 +247,36 @@ func (c *PATClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, he
 	return nil, nil
 }
 
+// ListPRsByHeadAllStates returns every pull request in owner/repo whose head
+// is the requested fork branch, including closed and merged pull requests.
+// A partial listing returns complete=false so callers fail closed.
+func (c *PATClient) ListPRsByHeadAllStates(
+	ctx context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	head := url.QueryEscape(headOwner + ":" + branch)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=all&head=%s&per_page=100", owner, repo, head)
+	prs := make([]*PR, 0)
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if len(prs) > 0 {
+				return prs, false, nil
+			}
+			return nil, false, fmt.Errorf("list pull requests by fork head: %w", err)
+		}
+		for i := range page {
+			pr := convertPatPR(&page[i], owner, repo)
+			if sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) &&
+				strings.EqualFold(pr.HeadBranch, branch) {
+				prs = append(prs, pr)
+			}
+		}
+		endpoint = next
+	}
+	return prs, true, nil
+}
+
 func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]*PR, error) {
 	user, err := c.GetAuthenticatedUser(ctx)
 	if err != nil {
@@ -670,6 +700,39 @@ func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string,
 		endpoint = next
 	}
 	return jobs, nil
+}
+
+// ApproveForkWorkflowRun allows one held Actions run for a public fork pull
+// request to start. GitHub binds the mutation to the run ID and enforces the
+// caller's write access on the base repository.
+func (c *PATClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/approve", owner, repo, runID)
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	c.setGitHubHeaders(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	c.recordRateHeaders(resp, endpoint)
+	if resp.StatusCode >= 400 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return c.apiError(resp, endpoint, respBody)
+	}
+	c.observeSuccess(endpoint)
+	return nil
 }
 
 func (c *PATClient) GetPRFeedback(ctx context.Context, owner, repo string, number int) (*PRFeedback, error) {

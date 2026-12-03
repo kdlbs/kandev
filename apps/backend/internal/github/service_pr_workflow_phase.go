@@ -42,6 +42,7 @@ func newWorkflowPhaseProgress() *workflowPhaseProgress {
 
 type workflowPhaseRow struct {
 	TaskID       string
+	WorkspaceID  string
 	RepositoryID string
 	// Previous is the observation read with the row, used only to suppress an
 	// event for a first unavailable/empty observation that no surface renders.
@@ -365,14 +366,16 @@ func (s *Service) storeWorkflowPhaseAttention(
 		return
 	}
 	for _, row := range target.rows {
-		stored, changed, err := s.store.UpdateTaskPRWorkflowAttention(
+		stored, _, err := s.store.UpdateTaskPRWorkflowAttention(
 			ctx, row.TaskID, row.RepositoryID, target.number, target.headSHA, attention,
 		)
 		if err != nil {
 			s.logWorkflowPhaseFailure("failed to store workflow attention", err)
 			continue
 		}
-		if changed && stored != nil && workflowAttentionPublicationNeeded(row.Previous, attention) && s.eventBus != nil {
+		if stored != nil && s.workflowAttentionPublicationNeeded(
+			ctx, row.Previous, attention, row.WorkspaceID, target.owner, target.repo,
+		) && s.eventBus != nil {
 			if err := s.eventBus.Publish(ctx, events.GitHubTaskPRUpdated, newTaskPRUpdatedEvent(stored)); err != nil {
 				s.logWorkflowPhaseFailure("failed to publish workflow attention update", err)
 			}
@@ -381,17 +384,50 @@ func (s *Service) storeWorkflowPhaseAttention(
 }
 
 // workflowAttentionPublicationNeeded suppresses an event for a first
-// unavailable or empty observation. Neither state changes a rendered badge, so
-// no summary projection needs to re-run; a positive observation always
-// publishes, as does any change from a prior observation.
-func workflowAttentionPublicationNeeded(previous, next *WorkflowAttention) bool {
-	if previous != nil {
+// unavailable or empty observation. A changed observation always publishes.
+// An unchanged observation publishes while it still contains an approval-held
+// run that has no durable claim, so a missed worker wake cannot strand it.
+func (s *Service) workflowAttentionPublicationNeeded(
+	ctx context.Context,
+	previous, next *WorkflowAttention,
+	workspaceID, owner, repo string,
+) bool {
+	if previous != nil && !workflowAttentionSemanticEqual(previous, next) {
 		return true
+	}
+	if previous == nil && (next == nil ||
+		(next.State != WorkflowAttentionApprovalRequired && next.State != WorkflowAttentionActionRequired)) {
+		return false
 	}
 	if next == nil {
 		return false
 	}
-	return next.State == WorkflowAttentionApprovalRequired || next.State == WorkflowAttentionActionRequired
+	return s.hasUnclaimedForkCIApprovalRun(ctx, next, workspaceID, owner, repo)
+}
+
+func (s *Service) hasUnclaimedForkCIApprovalRun(
+	ctx context.Context, attention *WorkflowAttention, workspaceID, owner, repo string,
+) bool {
+	if attention == nil || s.store == nil {
+		return false
+	}
+	for _, run := range attention.Runs {
+		if run.Reason != workflowAttentionApprovalRequiredReason {
+			continue
+		}
+		claimed, err := s.store.HasForkCIApprovalClaim(
+			ctx, workspaceID, owner, repo, run.RunID, run.RunAttempt,
+		)
+		if err != nil {
+			// A claim read failure must not strand a legitimate hold. Publish;
+			// the worker still revalidates before writing.
+			return true
+		}
+		if !claimed {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) logWorkflowPhaseFailure(message string, err error) {
@@ -518,7 +554,8 @@ func (s *Service) loadWorkflowPhaseTargets(
 		if _, exists := rows[key][rowKey]; !exists {
 			rows[key][rowKey] = struct{}{}
 			target.rows = append(target.rows, workflowPhaseRow{
-				TaskID: taskID, RepositoryID: watch.RepositoryID, Previous: cloneWorkflowAttention(row.WorkflowAttention),
+				TaskID: taskID, WorkspaceID: watch.WorkspaceID, RepositoryID: watch.RepositoryID,
+				Previous: cloneWorkflowAttention(row.WorkflowAttention),
 			})
 		}
 		target.watches = append(target.watches, watch)
