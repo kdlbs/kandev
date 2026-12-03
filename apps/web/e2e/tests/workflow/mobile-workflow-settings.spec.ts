@@ -387,6 +387,7 @@ test.describe("Workflow settings on mobile", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const workflow = await apiClient.createWorkflow(
       seedData.workspaceId,
@@ -405,6 +406,9 @@ test.describe("Workflow settings on mobile", () => {
     expect(box!.width).toBeGreaterThanOrEqual(44);
     await target.tap();
     await expect(toggle).toBeChecked();
+    await prCapture.screenshot("fork-ci-approval-mobile", {
+      caption: "Auto-approve CI with a touch-sized switch on a phone.",
+    });
 
     await page.saveChanges(true);
     const saved = (await apiClient.listWorkflows(seedData.workspaceId)) as {

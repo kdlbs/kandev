@@ -818,6 +818,9 @@ test.describe("Seed protection", () => {
     await expect(toggle).not.toBeChecked();
     await toggle.click();
     await expect(toggle).toBeChecked();
+    await prCapture.screenshot("fork-ci-approval-desktop", {
+      caption: "Auto-approve CI under the workflow Advanced settings.",
+    });
 
     await page.saveChanges();
     const saved = (await apiClient.listWorkflows(seedData.workspaceId)) as {
