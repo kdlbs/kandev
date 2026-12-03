@@ -95,7 +95,9 @@ consumed tombstone remains durable.
 ## Control flow
 
 1. Obtain the source step and destination step for the transition.
-2. Resolve the destination step's effective profile.
+2. Resolve the destination step's effective profile. A completing step with
+   no target, own or replacement profile, or on-enter action resolves none;
+   preparation, preflight, and primary selection share that predicate.
 3. For a profile-only step, if the normalized start policy is `reuse` and the
    profile is empty or matches the active session, preserve the current
    session. If the policy is `new`, create a fresh conversation even when the
@@ -107,7 +109,8 @@ consumed tombstone remains durable.
 6. If the start setting is `new`, do not perform a reusable-session lookup.
 7. Preflight executor admission, then managed Git credentials, for the
    selected or new destination (a new one inherits the source's bindings).
-8. Prepare and promote the destination session before source mutation.
+8. Prepare and promote the destination session before source mutation. Write
+   `SCHEDULING` only for a nonterminal task.
 9. If the end setting is `complete`, mark the source `COMPLETED`. Then stop
    its runtime.
 10. If the end setting is `park`, persist the execution-stamped stop intent.
@@ -117,16 +120,12 @@ consumed tombstone remains durable.
 12. Consume only the old execution's stamped intent; treat its stream close as
     teardown acknowledgement and skip normal terminal processing.
 
-The existing handoff accepts separate policies. Reusable-session lookup accepts
-the destination start setting. Source cleanup accepts the source end setting.
-
 Legacy transitions and manual moves resolve both steps and pass them to session
 preparation. Every entry path, including direct engine entry, must retain the
 source step ID or normalized end setting for explicit recipient changes too.
 
-The workflow engine core remains unchanged. The engine integration and
-orchestrator handoff contract change because session routing now needs both sides
-of the transition.
+The workflow engine core is unchanged; its orchestrator handoff carries both
+sides of the transition.
 
 ## Failure and recovery
 
@@ -505,6 +504,7 @@ logs include session ID, execution ID, and intent stamp.
   follows normal recovery without changing its workflow recipient role.
 - [Explicit session targeting](../../../plans/workflow-session-targeting/plan.md)
 - [Same-profile fresh-session repair](../../../plans/workflow-same-profile-new-session/plan.md)
+- [Completing-step session continuity](../../../plans/completing-step-session-continuity/plan.md)
 
 ## Manual move recipient focus
 
