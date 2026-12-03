@@ -217,10 +217,11 @@ This design preserves the technical source detail for `REQ-INTEGRATIONS-GITHUB-A
   transport without horizontal overflow.
 
 For native GitHub PR creation, agentctl resolves the executable before building
-the subprocess command. It uses the task PATH and passes the same environment
-to the selected executable. The managed shim can then redeem the task lease
-for the GitHub repository. A missing task PATH or one without a usable `gh`
-causes an executable lookup error without searching the agentctl process PATH.
+the subprocess command. It uses PATH and, on Windows, PATHEXT from the task
+environment. It passes that same environment to the selected executable. The
+managed shim can then redeem the task lease for the GitHub repository. A missing
+task PATH or one without a usable `gh` causes an executable lookup error without
+searching the agentctl process PATH.
 See `AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23`.
 
 ## Success Criteria

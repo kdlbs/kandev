@@ -11,15 +11,14 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/subproc"
 )
 
@@ -41,7 +40,6 @@ const (
 )
 
 const gitLabAPITimeout = 30 * time.Second
-const repositoryWindowsOS = "windows"
 
 func detectPRProvider(remoteURL string) prProvider {
 	return detectPRProviderWithGitLabHost(remoteURL, os.Getenv(gitLabHostEnv))
@@ -272,23 +270,11 @@ func (g *GitOperator) runRepositoryCommand(ctx context.Context, name string, arg
 // Resolve gh before constructing the command so the task's managed shim can
 // supply repository credentials.
 func repositoryGHExecutable(env []string) (string, error) {
-	var searchPath string
-	for i := len(env) - 1; i >= 0; i-- {
-		key, value, found := strings.Cut(env[i], "=")
-		if found && (key == "PATH" || runtime.GOOS == repositoryWindowsOS && strings.EqualFold(key, "PATH")) {
-			searchPath = value
-			break
-		}
+	executable, err := launchwrapper.FindExecutable("gh", env)
+	if err != nil {
+		return "", &exec.Error{Name: "gh", Err: exec.ErrNotFound}
 	}
-	for _, directory := range filepath.SplitList(searchPath) {
-		if !filepath.IsAbs(directory) {
-			continue
-		}
-		if executable, err := exec.LookPath(filepath.Join(directory, "gh")); err == nil {
-			return executable, nil
-		}
-	}
-	return "", &exec.Error{Name: "gh", Err: exec.ErrNotFound}
+	return executable, nil
 }
 
 func (g *GitOperator) createGitHubPR(

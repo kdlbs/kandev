@@ -15,6 +15,24 @@ system_design:
 
 # Task 01: Resolve the task GitHub CLI
 
-Resolve the executable from the same task environment passed to the command.
-Report a lookup failure when the task PATH is missing or contains no usable
-`gh`. Test shim precedence, missing and empty PATH, and PATH without `gh`.
+Resolve the executable from the same task environment passed to the command,
+including its `PATHEXT` on Windows. Report a lookup failure when task PATH is
+missing or contains no usable `gh`. Test shim precedence, task lease delivery,
+missing and empty PATH, PATH without `gh`, and differing agentctl/task
+`PATHEXT` values.
+
+## Validation
+
+From `apps/backend`, run:
+
+```sh
+go test -trimpath ./internal/agentctl/server/process ./internal/common/launchwrapper -run 'Test(CreateGitHubPRUsesTaskGH|RepositoryGHDoesNotFallBackOutsideTaskPath|FindExecutableUsesTaskPATHEXTOnWindows)$' -count=1
+```
+
+From the repository root, run:
+
+```sh
+bash scripts/lint-go-changed apps/backend/internal/agentctl/server/process/git_pr_managed_gh_test.go apps/backend/internal/agentctl/server/process/git_pr_providers.go apps/backend/internal/agentctl/server/process/testmain_test.go apps/backend/internal/common/launchwrapper/executable.go apps/backend/internal/common/launchwrapper/executable_test.go
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+```

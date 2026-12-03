@@ -11,9 +11,9 @@ legacy_specs: []
 # Native PR creation with the task GitHub CLI
 
 Native PR creation pushes the Git branch and then invokes `gh`. Resolve `gh`
-from the task environment before creating the command so managed tasks can get
-repository-scoped credentials through the installed shim. Keep GitLab command
-lookup, retry rules, and credential scope unchanged.
+from the task PATH and, on Windows, the task PATHEXT before creating the command
+so managed tasks can get repository-scoped credentials through the installed
+shim. Keep GitLab command lookup, retry rules, and credential scope unchanged.
 
 ## Work orders
 
