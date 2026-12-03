@@ -986,6 +986,7 @@
   "loadingCommandOutput": "명령 출력 불러오는 중...",
   "loadingCommit": "커밋 불러오는 중...",
   "loadingConversation": "대화 불러오는 중...",
+  "updatingConversation": "대화 업데이트 중…",
   "loadingDependencies": "종속성 불러오는 중...",
   "loadingEditor": "편집기 불러오는 중...",
   "loadingFile": "파일 불러오는 중...",

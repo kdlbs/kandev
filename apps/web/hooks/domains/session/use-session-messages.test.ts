@@ -1232,7 +1232,7 @@ describe("turn loading for sessions without hydrated turns", () => {
 });
 
 describe("deduplicated message request baselines", () => {
-  it("uses the first caller's cache baseline for a concurrent fetch", async () => {
+  it("uses the first caller's cache baseline after that caller leaves", async () => {
     const readiness = deferred<void>();
     const response = deferred<{ messages: Message[]; has_more: boolean }>();
     mockWebSocketClient.getSessionSubscriptionReadiness.mockReturnValue(readiness.promise);
@@ -1269,6 +1269,10 @@ describe("deduplicated message request baselines", () => {
 
     mockState.messages.bySession["sess-1"] = [staleOldest, staleNewest, liveDuringFetch];
     const second = renderHook(() => useSessionMessages("sess-1"));
+    await act(async () => {
+      await readiness.promise;
+    });
+    first.unmount();
 
     const fetchedOldest = makeMessage({
       id: "fetched-3",
@@ -1291,7 +1295,7 @@ describe("deduplicated message request baselines", () => {
       [fetchedOldest, fetchedNewest, liveDuringFetch],
       { historyInitialized: true, hasMore: true, oldestCursor: "fetched-3" },
     );
-    first.unmount();
+    expect(mockWebSocketClient.request).toHaveBeenCalledTimes(1);
     second.unmount();
   });
 });
