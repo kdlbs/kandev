@@ -10242,7 +10242,7 @@ func (s *Service) restoreLifecycleClaim(
 // claim whose queue entry is re-dispatched to the same session. The claim is
 // not a client-visible settlement: publishing the transient pre-claim state
 // would move a running task out of IN_PROGRESS and clear the activity aggregate
-// before the re-dispatch re-claims it (AC-TASKS-RUNTIME-STATE-PUBLICATION-ORDER-001.5).
+// before the re-dispatch re-claims it.
 func (s *Service) restoreLifecycleClaimForRedispatch(
 	ctx context.Context,
 	taskID, sessionID string,
