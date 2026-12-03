@@ -7,6 +7,9 @@ requirements:
   - REQ-AGENTS-SANDBOX-003
   - REQ-AGENTS-SANDBOX-004
   - REQ-AGENTS-SANDBOX-010
+  - REQ-AGENTS-SANDBOX-012
+  - REQ-AGENTS-SANDBOX-009
+  - REQ-AGENTS-SANDBOX-005
 ---
 
 # Sandbox policy system design
@@ -97,3 +100,16 @@ Operators can choose an existing trust key revision and request a bounded
 verification job. Persist the requested artifact and trust revision and the
 final result. Revocation changes current trust without rewriting the history.
 Audit verification does not establish current process confinement.
+
+## Runtime coordinator
+
+Resolve the admitted revision, compile it through the selected provider,
+verify the pinned package, and materialize an owned attempt. Bind the
+supervisor, callback, and cleanup operations to that attempt. Process
+liveness, launch checks, runtime observations, and audit results remain
+independent.
+
+Allocate runtime endpoints dynamically. The scoped Kandev MCP relay preserves
+the captured route set. Static TCP egress permits only the captured
+destinations. An unavailable route or unsupported permission refuses launch.
+The package permits no automatic downgrade to an unwrapped execution.
