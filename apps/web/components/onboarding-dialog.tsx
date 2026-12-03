@@ -118,6 +118,7 @@ function OnboardingStepDots({ step }: { step: number }) {
       {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
         <div
           key={i}
+          data-testid="onboarding-step-dot"
           className={`h-1.5 rounded-full motion-safe:transition-[width,background-color] ${i === step ? "w-6 bg-primary" : "w-1.5 bg-muted-foreground/30"}`}
         />
       ))}

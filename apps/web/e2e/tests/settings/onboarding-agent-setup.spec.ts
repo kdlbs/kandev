@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { ListAvailableAgentsResponse } from "@/lib/types/http";
 import { injectLatency } from "../../helpers/causal-waits";
 import { test, expect } from "../../fixtures/test-base";
@@ -38,38 +38,30 @@ async function openOnboardingWithAuthRequired(page: Page, error?: string) {
   return row;
 }
 
-async function recordOnboardingMotion(page: Page) {
-  await page.addInitScript(() => {
-    localStorage.removeItem("kandev.onboarding.completed");
-    const dialogSelector = '[role="dialog"][data-slot="dialog-content"]';
-    document.addEventListener("animationstart", (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement) || !target.matches(dialogSelector)) return;
-      const animation = target
-        .getAnimations()
-        .find(
-          (candidate) =>
-            candidate instanceof CSSAnimation && candidate.animationName === event.animationName,
-        );
-      if (!animation?.effect) return;
-
-      if (target.dataset.state !== "open") return;
-      const currentTime = animation.currentTime;
-      const { activeDuration } = animation.effect.getComputedTiming();
-      if (typeof activeDuration !== "number") return;
-      // Sample near the zoomed endpoint while the dialog is still mounted.
-      animation.currentTime = activeDuration * 0.1;
-      const transform = getComputedStyle(target).transform;
-      const scale = transform === "none" ? 1 : new DOMMatrixReadOnly(transform).a;
-      animation.currentTime = currentTime;
-      document.documentElement.setAttribute("data-tour-open-scale", String(scale));
-    });
-    document.addEventListener("transitionrun", (event) => {
-      if (!(event.target instanceof Element) || !event.target.closest(dialogSelector)) return;
-      if (event.propertyName === "width" || event.propertyName === "rotate") {
-        document.documentElement.setAttribute(`data-tour-${event.propertyName}-transition`, "true");
-      }
-    });
+async function readOnboardingMotion(dialog: Locator) {
+  return dialog.evaluate((node) => {
+    // The responsive close unmounts immediately. Probe the compiled closed
+    // styles without waiting for animation events.
+    const closed = node.cloneNode(false) as HTMLElement;
+    closed.removeAttribute("id");
+    closed.setAttribute("aria-hidden", "true");
+    closed.dataset.state = "closed";
+    closed.style.visibility = "hidden";
+    node.after(closed);
+    try {
+      const enter = getComputedStyle(node);
+      const exit = getComputedStyle(closed);
+      return {
+        enterAnimation: enter.animationName,
+        enterOpacity: enter.getPropertyValue("--tw-enter-opacity").trim(),
+        enterScale: Number(enter.getPropertyValue("--tw-enter-scale")),
+        exitAnimation: exit.animationName,
+        exitOpacity: exit.getPropertyValue("--tw-exit-opacity").trim(),
+        exitScale: Number(exit.getPropertyValue("--tw-exit-scale")),
+      };
+    } finally {
+      closed.remove();
+    }
   });
 }
 
@@ -83,39 +75,33 @@ test.describe("Onboarding agent setup", () => {
       await testPage.emulateMedia({ reducedMotion });
       const viewport = { width: 1280, height: 900 };
       await testPage.setViewportSize(viewport);
-      await recordOnboardingMotion(testPage);
+      await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
       await testPage.goto("/");
 
       const dialog = testPage.getByRole("dialog", { name: "AI Agents" });
-      const root = testPage.locator("html");
       await expect(dialog).toBeVisible();
-      await expect(root).toHaveAttribute("data-tour-open-scale", /.+/);
-      const openScale = Number(await root.getAttribute("data-tour-open-scale"));
-      const closeScale = await dialog.evaluate((node) => {
-        // The responsive close unmounts immediately. Apply the same closed
-        // selector to a hidden probe to verify the compiled exit scale.
-        const probe = node.cloneNode(false) as HTMLElement;
-        probe.removeAttribute("id");
-        probe.setAttribute("aria-hidden", "true");
-        probe.dataset.state = "closed";
-        probe.style.visibility = "hidden";
-        node.after(probe);
-        try {
-          return Number(getComputedStyle(probe).getPropertyValue("--tw-exit-scale"));
-        } finally {
-          probe.remove();
-        }
+      const scale = reducedMotion === "reduce" ? 1 : 0.95;
+      expect(await readOnboardingMotion(dialog)).toEqual({
+        enterAnimation: "enter",
+        enterOpacity: "0",
+        enterScale: scale,
+        exitAnimation: "exit",
+        exitOpacity: "0",
+        exitScale: scale,
       });
+
+      const stepDot = dialog.getByTestId("onboarding-step-dot").first();
+      const agent = dialog.getByRole("button", { name: /^Mock / });
+      const chevron = agent.getByTestId("onboarding-agent-chevron");
       if (reducedMotion === "reduce") {
-        expect(openScale).toBeCloseTo(1, 5);
-        expect(closeScale).toBeCloseTo(1, 5);
+        await expect(stepDot).toHaveCSS("transition-duration", "0s");
+        await expect(chevron).toHaveCSS("transition-duration", "0s");
         await prCapture.screenshot("first-run-reduced-motion-desktop");
       } else {
-        expect(openScale).toBeLessThan(1);
-        expect(closeScale).toBeLessThan(1);
+        await expect(stepDot).toHaveCSS("transition-property", "width, background-color");
+        await expect(chevron).toHaveCSS("transition-property", /\brotate\b/);
       }
 
-      const agent = dialog.getByRole("button", { name: /^Mock / });
       await agent.click();
       await expect(agent).toHaveAttribute("aria-expanded", "true");
       await dialog.getByRole("button", { name: "Next", exact: true }).click();
@@ -125,14 +111,6 @@ test.describe("Onboarding agent setup", () => {
       await testPage.setViewportSize({ ...viewport, width: 767 });
       await expect(dialog).toHaveCount(0);
       await expect(testPage.getByTestId("mobile-kanban-layout")).toBeVisible();
-
-      if (reducedMotion === "reduce") {
-        await expect(root).not.toHaveAttribute("data-tour-width-transition", "true");
-        await expect(root).not.toHaveAttribute("data-tour-rotate-transition", "true");
-      } else {
-        await expect(root).toHaveAttribute("data-tour-width-transition", "true");
-        await expect(root).toHaveAttribute("data-tour-rotate-transition", "true");
-      }
 
       await testPage.setViewportSize(viewport);
       await dialog.getByRole("button", { name: "Skip", exact: true }).click();

@@ -92,9 +92,9 @@ verify whether the panel moves.
 
 - `apps/web/e2e/tests/settings/onboarding-agent-setup.spec.ts` in Chromium.
   Run `respects motion preferences in the first-run tour` with and without
-  reduced motion. Sample the opening animation, check dismissal, and observe
-  the progress-dot and disclosure transitions. Capture the reduced-motion desktop
-  tour.
+  reduced motion. Check the computed entry and exit animation styles, the
+  progress-dot and disclosure transition styles, and dismissal. Capture the
+  reduced-motion desktop tour.
 - `apps/web/e2e/tests/office/mobile-onboarding-dialog.spec.ts` in mobile Chromium.
   Verify the existing phone-to-tablet availability case under reduced motion.
   Capture a fresh screenshot of the tour at 768px coarse-pointer tablet width.
@@ -106,10 +106,11 @@ verify whether the panel moves.
 
 ## Verification results
 
-The reduced-motion entry scale test failed before the fix at `0.95474`.
-The fixed production build passed both desktop Chromium motion cases and the
-Pixel 5 phone-to-tablet case in browser emulation. Physical tablet and phone
-validation was unavailable. Specification catalog validation and lint passed.
+The computed entry and exit scales were `0.95` on the base build under reduced
+motion. The fixed build passed both desktop Chromium motion cases three times
+each and passed the Pixel 5 phone-to-tablet case in browser emulation. Physical
+tablet and phone validation was unavailable. Specification catalog validation
+and lint passed.
 See the [work order](task-01-respect-reduced-motion.md#results) for the commands.
 
 ## Risks

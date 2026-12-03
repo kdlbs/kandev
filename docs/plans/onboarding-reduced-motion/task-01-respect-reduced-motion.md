@@ -63,14 +63,12 @@ existing task overview without the tour. See [both views in the plan](plan.md#as
 ## Verification
 
 Use the existing test fixture's onboarding reset pattern to open the dialog.
-Emulate reduced motion before navigation. Register an `animationstart` listener
-before first paint and inspect the dialog's computed scale or resolved keyframes
-while the animation exists. Verify dismissal when narrowing the viewport,
-then return to desktop width and use Skip. These transitions can remove the
-portal immediately. Avoid timer sleeps or a final-frame assertion. Confirm the scale check fails on the existing
-build before changing production code. Then confirm actual final visual state
-for Next, Back, and expanding an agent. Inspect the active CSS transitions for
-the progress dots and the chevron without asserting specific class names.
+Emulate reduced motion before navigation. Read the browser's computed animation
+name, scale, and opacity inputs for the open and closed states. Verify dismissal
+when narrowing the viewport, then return to desktop width and select Skip. The
+viewport change can remove the portal immediately. Verify that Next, Back, and
+the agent disclosure work. Check the computed transition styles on the progress
+dots and the chevron.
 
 Run sequentially from the repository root. The first command builds the branch.
 The second command reuses those artifacts.
@@ -105,9 +103,10 @@ PR #5576 before rebasing because it also modifies onboarding code.
 
 ## Results
 
-The red Chromium test measured `0.95474` and expected `1` under reduced motion.
-The original exit check observed no animation event on a viewport-triggered
-removal. The final case verifies the visible dismissal and reopen behavior.
+The original Chromium test sampled an opening scale of `0.95474` under reduced
+motion. In hosted CI, the animation event probe timed out for both preferences.
+The updated test reads computed styles. On the base build, the reduced-motion
+case reports `0.95` for entry and exit, with an expected scale of `1`.
 
 The scoped green run rebuilt the frontend and ran the two specs listed under
 Verification in a loopback-only browser with the normal per-test runtime and
@@ -118,6 +117,6 @@ case selection with the full fixture set.
 The close assertion checks the compiled exit scale because the viewport
 transition can remove the dialog without playing an exit animation.
 
-The build passed. Both Chromium cases passed, and the Pixel 5 resize case
-passed. Catalog validation checked 477 decisions and 2197 specifications.
+The build passed. Both Chromium cases passed three times each, and the Pixel 5
+resize case passed. Catalog validation checked 477 decisions and 2197 specifications.
 `python3 scripts/lint-spec-files.py --all` and `git diff --check` passed.
