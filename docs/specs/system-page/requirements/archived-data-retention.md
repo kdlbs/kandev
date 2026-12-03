@@ -99,21 +99,56 @@ shrunk to their evidence, so that finished cleanups stop occupying storage.
 #### Acceptance criteria
 
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.1:** Only a succeeded cleanup job
-  with a readable completion time at or before the cutoff shall be reduced.
-  Every other state, and a missing or unreadable completion time, shall be kept.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.2:** A cleanup snapshot shall be
-  kept while another cleanup record for the same task indicates that its
-  workspace must be retained, cannot be classified, or still needs cleanup.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.3:** Reduction shall keep archive
-  source and committed deletion evidence byte-for-byte, drop operational data,
-  and record which fields and how many bytes it removed. A snapshot that was
-  already reduced, has no operational data, or contains evidence the reader
-  cannot decode shall be left unchanged.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4:** A job that is no longer
-  eligible when its reduced snapshot is saved shall remain unchanged. A snapshot
-  that changed while it was processed shall also remain unchanged. A failed
-  batch shall leave that batch unchanged.
-- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.5:** A snapshot above the payload
-  size limit shall be counted as oversize and left unchanged. If a snapshot's
-  size changes during processing, the system shall skip it and leave it
-  unchanged.
+  with a readable completion time at or before the cutoff shall be reduced. Every
+  other state, and a missing or unreadable completion time, shall be kept.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.2:** A job shall be kept while any
+  job of the same task has a `retain`, `unknown`, or `unclassified` workspace
+  protection, or an unfinished `cleanup` protection, because the workspace
+  protection inventory still derives decisions from those snapshots.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.3:** Reduction shall keep the
+  archive source evidence fields byte-for-byte, drop every other field, and add a
+  `snapshot_reduced` marker that lists the removed fields and bytes. A snapshot
+  that already carries the marker, has no other field, or whose evidence fields do
+  not have the types the reader decodes shall be left unchanged.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.4:** Eligibility shall be checked
+  again inside the writing transaction, and the write shall apply only to the
+  exact stored value the reduction was computed from while the job is still
+  succeeded. A failed write shall roll back the batch.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002.5:** A snapshot larger than the
+  payload size limit shall be counted as oversize and never loaded. A snapshot
+  whose size changed between measuring and loading shall be skipped.
+
+### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003: Finished-task message metadata
+
+**Intent:** Reclaim tool payload detail kept in the message metadata of finished
+or archived tasks, without changing the conversation itself.
+
+**User story:** As an administrator, I want tool progress detail removed from old
+finished conversations, so that they stop dominating storage while staying
+readable.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.1:** This target shall have its own
+  switch, off by default, and its own window, 14 days by default. Enabling it
+  shall need a backup or skip choice even when the cleanup-snapshot target is
+  already armed.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.2:** A task shall qualify when it is
+  archived at or before the cutoff, or when its state is terminal and it satisfies
+  the tool payload inactivity contract at the cutoff. Active tasks, live sessions,
+  and queued work shall be kept.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.3:** Reduction shall use the tool
+  payload reducer and its removal marker, so a row either policy already reduced
+  is counted as already removed. Only agent-authored rows of the walked task shall
+  be reduced.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.4:** Message rows, content,
+  identity, ordering, type, and timestamps shall be preserved; only `metadata`
+  shall shrink. A reduced message that stored incremental shell output shall have
+  its `task_message_shell_output` rows removed in the same transaction.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.5:** Task eligibility shall be
+  checked again inside the writing transaction, and the write shall apply only to
+  the exact stored metadata the reduction was computed from. Messages appended
+  after a pass started shall not be walked by that pass.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.6:** Open conversations shall be
+  told which messages a committed batch rewrote, through the same notification the
+  tool payload policy uses.
