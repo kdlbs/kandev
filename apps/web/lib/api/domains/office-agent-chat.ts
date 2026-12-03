@@ -51,3 +51,13 @@ export function sendAgentChat(path: string, message: ChatSubmission) {
     init: { method: "POST", body: JSON.stringify(message) },
   });
 }
+
+export function readChatProjectAccess(path: string, signal: AbortSignal) {
+  return fetchJson<{ project_ids: string[] }>(path, { cache: "no-store", init: { signal } });
+}
+
+export function setChatProjectAccess(path: string, id: string, enabled: boolean) {
+  return fetchJson<void>(path + "/" + encodeURIComponent(id), {
+    init: { method: "PUT", body: JSON.stringify({ enabled }) },
+  });
+}

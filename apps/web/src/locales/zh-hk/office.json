@@ -1038,6 +1038,6 @@
   "authorExclusionStepLabel": "{{workflow}} 工作流程，{{step}} 步驟",
   "authorExclusionStepSwitchLabel": "為 {{workflow}} 工作流程的 {{step}} 步驟（{{role}}）在其他提供者上審閱",
   "chatProjectAccess": "聊天中的專案存取權限",
-  "chatProjectAccessDescription": "可在聊天中查閱專案資料。委派現有工作亦需要指派任務權限。",
+  "chatProjectAccessDescription": "在選定的項目中，此代理可以在聊天中閲讀任務文檔和評論，包括分配給其他人的任務。如果還有分配任務的權限，它也可以請任務的目前負責人執行工作並反饋結果。",
   "chatProjectAccessLoadFailed": "無法載入專案存取權限。"
 }

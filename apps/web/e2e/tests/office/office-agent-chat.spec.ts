@@ -173,29 +173,61 @@ test("expand the latest activity for this chat message", async ({
   );
 });
 
-test("workspace managers can grant and revoke project access in chat", async ({
+test("project access and role permissions share an explicit save", async ({
   testPage,
   officeSeed,
-  chatAgentId,
+  officeApi,
   backend,
 }) => {
+  const agent = await officeApi.createAgent(officeSeed.workspaceId, {
+    name: "Project reviewer",
+    role: "worker",
+  });
   const projectResponse = await testPage.request.post(
     backend.baseUrl + "/api/v1/office/workspaces/" + officeSeed.workspaceId + "/projects",
     { data: { name: "Chat coordination project" } },
   );
   expect(projectResponse.ok()).toBe(true);
   await testPage.goto(
-    "/office/agents/" + chatAgentId + "/permissions?workspaceId=" + officeSeed.workspaceId,
+    "/office/agents/" + agent.id + "/permissions?workspaceId=" + officeSeed.workspaceId,
   );
   const allow = testPage.getByRole("switch", { name: "Chat coordination project", exact: true });
+  const save = testPage.getByRole("button", { name: "Save Permissions", exact: true });
+  const assign = testPage.getByRole("switch", { name: "Assign tasks", exact: true });
   await expect(allow).toBeEnabled();
   await expect(allow).not.toBeChecked();
+  const initiallyAssigned = await assign.isChecked();
+
   await allow.click();
+  await expect(save).toBeVisible();
+  await allow.click();
+  await expect(save).toBeHidden();
+  await allow.click();
+  await testPage.reload();
+  await expect(allow).toBeEnabled();
+  await expect(allow).not.toBeChecked();
+
+  await assign.click();
+  await allow.click();
+  await testPage.route(
+    "**/chat/project-access/*",
+    (route) => route.fulfill({ status: 503, json: { error: "Could not save project access" } }),
+    { times: 1 },
+  );
+  await save.click();
+  await expect(testPage.getByText("Could not save project access", { exact: true })).toBeVisible();
   await expect(allow).toBeChecked();
+  await save.click();
+  await expect(save).toBeHidden();
   await testPage.reload();
   await expect(allow).toBeChecked();
+  await expect(assign).toBeChecked({ checked: !initiallyAssigned });
+
   await allow.click();
-  await expect(allow).not.toBeChecked();
+  await save.click();
+  await expect(save).toBeHidden();
   await testPage.reload();
+  await expect(allow).toBeEnabled();
   await expect(allow).not.toBeChecked();
+  await expect(assign).toBeChecked({ checked: !initiallyAssigned });
 });

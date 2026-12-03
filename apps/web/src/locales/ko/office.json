@@ -1038,6 +1038,6 @@
   "authorExclusionStepLabel": "{{workflow}} 워크플로, {{step}} 단계",
   "authorExclusionStepSwitchLabel": "{{workflow}} 워크플로, {{step}} 단계({{role}})의 다른 공급자에서 리뷰",
   "chatProjectAccess": "채팅의 프로젝트 접근 권한",
-  "chatProjectAccessDescription": "채팅에서 프로젝트 자료를 읽을 수 있습니다. 기존 작업을 위임하려면 작업 할당 권한도 필요합니다.",
+  "chatProjectAccessDescription": "선택한 프로젝트에서는 다른 담당자의 작업을 포함해 작업 문서와 댓글을 채팅에서 읽을 수 있습니다. 작업 할당 권한도 있으면 현재 담당자에게 작업을 수행하고 결과를 알려 달라고 요청할 수 있습니다.",
   "chatProjectAccessLoadFailed": "프로젝트 접근 권한을 불러오지 못했습니다."
 }

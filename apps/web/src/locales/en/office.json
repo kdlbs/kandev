@@ -1038,6 +1038,6 @@
   "authorExclusionStepLabel": "{{workflow}} workflow, {{step}} step",
   "authorExclusionStepSwitchLabel": "Review on a different provider for {{workflow}} workflow, {{step}} step ({{role}})",
   "chatProjectAccess": "Project access in chat",
-  "chatProjectAccessDescription": "Read project evidence from chat. Delegating existing work also requires Assign tasks.",
+  "chatProjectAccessDescription": "In the projects you select, this agent can read task documents and comments in chat, including those on tasks assigned to others. With the Assign tasks permission, it can also ask a task’s current owner to do work and report back.",
   "chatProjectAccessLoadFailed": "Could not load project access."
 }

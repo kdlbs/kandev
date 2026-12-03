@@ -1038,6 +1038,6 @@
   "authorExclusionStepLabel": "{{workflow}} 工作流，{{step}} 步骤",
   "authorExclusionStepSwitchLabel": "为 {{workflow}} 工作流的 {{step}} 步骤（{{role}}）在其他提供商上审阅",
   "chatProjectAccess": "聊天中的项目访问权限",
-  "chatProjectAccessDescription": "可在聊天中查看项目资料。委派现有工作还需要分配任务权限。",
+  "chatProjectAccessDescription": "在选定的项目中，此代理可以在聊天中阅读任务文档和评论，包括分配给其他人的任务。如果还有分配任务的权限，它也可以请任务的当前负责人执行工作并反馈结果。",
   "chatProjectAccessLoadFailed": "无法加载项目访问权限。"
 }

@@ -1038,6 +1038,6 @@
   "authorExclusionStepLabel": "{{workflow}} ワークフロー、{{step}} ステップ",
   "authorExclusionStepSwitchLabel": "{{workflow}} ワークフロー、{{step}} ステップ（{{role}}）の別プロバイダでのレビュー",
   "chatProjectAccess": "チャットでのプロジェクトアクセス",
-  "chatProjectAccessDescription": "チャットからプロジェクトの資料を参照できます。既存の作業を委任するには、タスクの割り当て権限も必要です。",
+  "chatProjectAccessDescription": "選択したプロジェクトでは、他の担当者のタスクを含め、エージェントはチャットからタスクのドキュメントとコメントを読めます。タスクの割り当て権限もあれば、現在の担当者に作業と結果の報告を依頼できます。",
   "chatProjectAccessLoadFailed": "プロジェクトへのアクセス権を読み込めませんでした。"
 }

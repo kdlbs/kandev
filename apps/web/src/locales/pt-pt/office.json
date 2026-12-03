@@ -1038,6 +1038,6 @@
   "authorExclusionStepLabel": "Fluxo de trabalho {{workflow}}, passo {{step}}",
   "authorExclusionStepSwitchLabel": "Revisão noutro fornecedor para o fluxo de trabalho {{workflow}}, passo {{step}} ({{role}})",
   "chatProjectAccess": "Acesso a projetos na conversa",
-  "chatProjectAccessDescription": "Consulta os registos do projeto na conversa. Delegar trabalho existente também requer a permissão de atribuir tarefas.",
+  "chatProjectAccessDescription": "Nos projetos selecionados, este agente pode ler na conversa os documentos e comentários das tarefas, incluindo as atribuídas a outras pessoas. Com a permissão de atribuir tarefas, também pode pedir ao responsável atual que faça o trabalho e comunique o resultado.",
   "chatProjectAccessLoadFailed": "Não foi possível carregar o acesso aos projetos."
 }
