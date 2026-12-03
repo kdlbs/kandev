@@ -685,6 +685,6 @@
   "automationEnabled_other": "{{count}}개 활성화",
   "forkCIApprovalErrorPermission": "GitHub 연결에 Actions 실행 승인 권한이 없습니다. Actions 쓰기 권한을 확인하세요.",
   "forkCIApprovalErrorAmbiguous": "이 실행이 어떤 풀 리퀘스트의 것인지 확인할 수 없습니다. GitHub에서 직접 승인하세요.",
-  "forkCIApprovalErrorRejected": "GitHub이 승인 요청을 거부했습니다. GitHub에서 직접 승인하세요.",
+  "forkCIApprovalErrorRejected": "GitHub가 승인 요청을 거부했습니다. GitHub에서 직접 승인하세요.",
   "forkCIApprovalErrorUnavailable": "이 실행을 확인할 수 없습니다. GitHub에서 직접 승인하세요."
 }

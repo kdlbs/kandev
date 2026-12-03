@@ -115,11 +115,51 @@ func TestForkCIApprovalApprovesHeldRunOnce(t *testing.T) {
 		t.Fatalf("approval calls = %#v, want one call for run 100", calls)
 	}
 
+	// Restore the same held run so only the durable claim can suppress the
+	// second request.
+	client.ReplaceWorkflowRuns(stored.Owner, stored.Repo, stored.HeadSHA, []WorkflowRun{{
+		ID: 100, RunAttempt: 1, WorkflowID: 9, Name: "CI", Event: workflowEventPullRequest,
+		Status: workflowStatusCompleted, Conclusion: workflowConclusionActionRequired,
+		HeadSHA: stored.HeadSHA, HeadBranch: stored.HeadBranch,
+		HeadRepoOwner: "contributor", HeadRepoName: "widget",
+		HTMLURL: "https://github.com/acme/widget/actions/runs/100",
+	}})
 	if err := svc.approveForkCIRunsForPR(ctx, resolved, client, stored); err != nil {
 		t.Fatalf("repeat approval: %v", err)
 	}
 	if calls := client.ForkApprovalCalls(); len(calls) != 1 {
 		t.Fatalf("repeat approval calls = %#v, want the durable claim to suppress a second request", calls)
+	}
+}
+
+func TestForkCIApprovalClaimsOnlyCurrentRunAttempt(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	stored := seedForkCITestPR(t, store, newForkCITestPR())
+	client := newForkCITestMockClient(t, stored)
+	client.AddWorkflowRuns(stored.Owner, stored.Repo, stored.HeadSHA, []WorkflowRun{{
+		ID: 100, RunAttempt: 2, WorkflowID: 9, Name: "CI", Event: workflowEventPullRequest,
+		Status: workflowStatusCompleted, Conclusion: workflowConclusionActionRequired,
+		HeadSHA: stored.HeadSHA, HeadBranch: stored.HeadBranch,
+		HeadRepoOwner: "contributor", HeadRepoName: "widget",
+		HTMLURL: "https://github.com/acme/widget/actions/runs/100",
+	}})
+	svc, _ := newForkCITestService(t, store)
+	resolved := &resolvedServiceClient{Client: client, CacheScope: "scope"}
+
+	if err := svc.approveForkCIRunsForPR(ctx, resolved, client, stored); err != nil {
+		t.Fatalf("approve fork CI runs: %v", err)
+	}
+	if calls := client.ForkApprovalCalls(); len(calls) != 1 || calls[0].RunID != 100 {
+		t.Fatalf("approval calls = %#v, want one call for run 100", calls)
+	}
+	current, err := store.HasForkCIApprovalClaim(ctx, stored.WorkspaceID, stored.Owner, stored.Repo, 100, 2)
+	if err != nil || !current {
+		t.Fatalf("current attempt claim = %v, err = %v, want true", current, err)
+	}
+	stale, err := store.HasForkCIApprovalClaim(ctx, stored.WorkspaceID, stored.Owner, stored.Repo, 100, 1)
+	if err != nil || stale {
+		t.Fatalf("stale attempt claim = %v, err = %v, want false", stale, err)
 	}
 }
 

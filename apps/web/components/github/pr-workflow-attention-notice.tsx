@@ -3,8 +3,8 @@
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
-import { findCIAutomationStateForPR } from "@/lib/github/ci-automation";
-import type { TaskCIPRAutomationState, TaskPR, WorkflowAttention } from "@/lib/types/github";
+import { findCIAutomationStateForPR, forkCIApprovalErrorKey } from "@/lib/github/ci-automation";
+import type { TaskPR, WorkflowAttention } from "@/lib/types/github";
 import {
   getWorkflowAttentionForDisplay,
   isWorkflowApprovalRequired,
@@ -87,28 +87,4 @@ export function PRWorkflowAttentionNotice({
       </div>
     </section>
   );
-}
-
-function forkCIApprovalErrorKey(
-  attention: WorkflowAttention,
-  state: TaskCIPRAutomationState | undefined,
-): string | null {
-  if (!state?.fork_ci_approval_error_code) return null;
-  if (state.fork_ci_approval_head_sha !== attention.head_sha) return null;
-  const run = attention.runs.find(
-    (candidate) =>
-      candidate.run_id === state.fork_ci_approval_run_id &&
-      candidate.run_attempt === (state.fork_ci_approval_run_attempt ?? 1),
-  );
-  if (!run) return null;
-  switch (state.fork_ci_approval_error_code) {
-    case "permission":
-      return "github:forkCIApprovalErrorPermission";
-    case "ambiguous":
-      return "github:forkCIApprovalErrorAmbiguous";
-    case "rejected":
-      return "github:forkCIApprovalErrorRejected";
-    default:
-      return "github:forkCIApprovalErrorUnavailable";
-  }
 }

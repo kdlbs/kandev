@@ -110,7 +110,10 @@ func (s *Service) publishTaskCIOptionsState(ctx context.Context, taskID string) 
 	if s == nil || s.eventBus == nil || s.store == nil || taskID == "" {
 		return
 	}
-	options, err := s.store.GetTaskCIOptions(ctx, taskID)
+	// Policy and approval-error changes do not touch github_task_ci_options,
+	// so advance its payload version in the same transaction as the read. A
+	// concurrent save then always carries a newer version than this snapshot.
+	options, err := s.store.AdvanceTaskCIOptionsVersion(ctx, taskID)
 	if err != nil {
 		s.logger.Debug("load CI options for fork CI state publish failed", zap.Error(err))
 		return
@@ -125,9 +128,6 @@ func (s *Service) publishTaskCIOptionsState(ctx context.Context, taskID string) 
 			response.WorkspaceID = task.WorkspaceID
 		}
 	}
-	// Policy and approval-error changes do not touch github_task_ci_options,
-	// so stamp the event so the client applies it over an equal stored version.
-	response.UpdatedAt = time.Now().UTC()
 	event := bus.NewEvent(events.GitHubTaskCIOptionsUpdated, "fork_ci_approval", response)
 	if err := s.eventBus.Publish(ctx, events.GitHubTaskCIOptionsUpdated, event); err != nil {
 		s.logger.Debug("publish fork CI options state failed", zap.Error(err))
@@ -563,7 +563,13 @@ func (s *Service) startForkCIPolicyRefresh(workflowID string, enabled bool) {
 	if s == nil || s.stopCtx == nil || s.getWorkflowPolicyReader() == nil {
 		return
 	}
+	s.bgMu.Lock()
+	if s.bgStopped {
+		s.bgMu.Unlock()
+		return
+	}
 	s.bgWG.Add(1)
+	s.bgMu.Unlock()
 	go func() {
 		defer s.bgWG.Done()
 		ctx, cancel := context.WithTimeout(s.stopCtx, 2*time.Minute)

@@ -367,5 +367,5 @@
   "importReviewDescription": "워크플로를 만들기 전에 이 알림을 확인하세요.",
   "advancedSettings": "고급 설정",
   "autoApproveForkCI": "포크 CI 자동 승인",
-  "autoApproveForkCIHelp": "GitHub이 유지관리자 승인을 요구할 때 연결된 포크 PR의 GitHub Actions를 시작합니다."
+  "autoApproveForkCIHelp": "GitHub가 유지 관리자 승인을 요구할 때 연결된 포크 PR의 GitHub Actions를 시작합니다."
 }

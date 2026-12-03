@@ -70,11 +70,16 @@ host checks. GitHub enforces write access on the base repository. App
 installations need `actions: write`.
 
 Use one durable claim per workspace, base repository, and GitHub run attempt.
-This prevents duplicate requests across tasks and restarts. A failed or
-uncertain request keeps its claim and leaves manual approval available. Use
-the existing PR automation feedback to show a short error beside the run
-link while GitHub still reports the same hold. After success, invalidate the
-Actions cache and let normal PR sync show the actual CI status.
+This prevents duplicate requests across tasks and restarts. A failure that
+proves the request never left Kandev (local admission, or a client that could
+not start) releases the claim so a later eligible sync can retry. A request
+that may have reached GitHub keeps its claim and is not repeated. A missing
+permission or ambiguous ownership is detected before the claim and can be
+retried after the connection or evidence changes. In every case, manual
+approval remains available in GitHub. Use the existing PR automation feedback
+to show a short error beside the run link while GitHub still reports the same
+hold. After success, invalidate the Actions cache and let normal PR sync show
+the actual CI status.
 
 ## PR disclosure
 

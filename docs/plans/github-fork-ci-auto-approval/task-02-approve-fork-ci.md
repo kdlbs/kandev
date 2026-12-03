@@ -111,7 +111,7 @@ the existing PR tests for approval and permission denial.
 | Successful, denied, or uncertain response | `AC-INTEGRATIONS-GITHUB-FORK-CI-APPROVAL-002.4` | Current notice reconciles against a later provider observation. |
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/github ./internal/orchestrator ./internal/task/handlers ./internal/task/service ./internal/task/repository/sqlite -run 'Test(ForkCIApproval|RegisteredWorkflowFieldUpdates)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/github ./internal/orchestrator ./internal/task/handlers ./internal/task/service ./internal/task/repository/sqlite -run 'Test(ForkCIApproval|RegisteredWorkflowForkCIOptIn|RegisteredWorkflowFieldUpdates|WorkflowAutoApproveForkCIOptInPresence|WorkflowFieldUpdatesPresence)' -count=1)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 (cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 (cd apps && pnpm --filter @kandev/web test components/github/pr-ci-popover.automation.test.tsx hooks/domains/settings/use-workflow-settings.test.ts)
@@ -155,7 +155,17 @@ node scripts/validate-public-docs.mjs
 
 Passed. The PostgreSQL store-conformance matrix ran without
 `KANDEV_TEST_POSTGRES_DSN`; PostgreSQL-specific upgrade coverage still requires
-that DSN. Playwright workflow and PR specs were updated but not run here.
+that DSN.
+
+Fixup verification also passed:
+
+- `go test -trimpath ./internal/github ./internal/backendapp ./internal/orchestrator ./internal/task/handlers ./internal/task/service`
+- `bash scripts/lint-go-changed` on the changed Go files
+- `go run ./cmd/sqlguard ./internal` and the SQLite store-conformance suite
+- web typecheck, lint, and the focused Vitest suites
+- Chromium workflow and PR specs (26 passed) and mobile-chrome workflow and PR
+  specs (14 passed)
+- public-doc validation, the specification catalog, and the specification linter
 
 Static review follow-up tightened the implementation: approval now checks the
 workspace repository scope and public GitHub host, revalidates the active

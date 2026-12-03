@@ -170,7 +170,13 @@ function hasLocalDraft(
   saved: Workflow | undefined,
   field: EditableWorkflowField,
 ): boolean {
-  if (field === "auto_approve_fork_ci") return displayed.auto_approve_fork_ci_touched === true;
+  if (field === "auto_approve_fork_ci") {
+    return (
+      displayed.auto_approve_fork_ci_touched === true &&
+      saved != null &&
+      Boolean(displayed.auto_approve_fork_ci) !== Boolean(saved.auto_approve_fork_ci)
+    );
+  }
   return saved != null && (displayed[field] ?? "") !== (saved[field] ?? "");
 }
 

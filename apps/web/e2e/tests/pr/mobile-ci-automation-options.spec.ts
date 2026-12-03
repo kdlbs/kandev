@@ -9,6 +9,13 @@ const REPO = "demo";
 const PR_NUMBER = 144;
 const PR_URL = `https://github.com/${OWNER}/${REPO}/pull/${PR_NUMBER}`;
 
+async function openAutomationPanel(drawer: ReturnType<SessionPage["prStatusChipDrawer"]>) {
+  const trigger = drawer.getByTestId("pr-ci-automation-trigger");
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.tap();
+  }
+}
+
 function manyRunningChecks(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     name: `Mobile lifecycle check ${index + 1}/${count} / run`,
@@ -153,7 +160,7 @@ test.describe("mobile PR CI automation options", () => {
 
     const drawer = session.prStatusChipDrawer();
     await expect(drawer.getByTestId("pr-ci-automation-controls")).toBeVisible();
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     await expect(
       drawer.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
@@ -261,7 +268,7 @@ test.describe("mobile PR CI automation options", () => {
     await expect(drawer).toHaveCount(1);
     await expect(drawer).toBeVisible();
     await expect(drawer.getByTestId("pr-ci-automation-controls")).toBeVisible();
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     const autoFixSwitch = drawer.getByRole("switch", { name: "Auto-fix CI and address comments" });
     await expect(autoFixSwitch).toBeVisible();
     await autoFixSwitch.tap();
@@ -300,6 +307,7 @@ test.describe("mobile PR CI automation options", () => {
     await expect(session.prStatusChip().getByTestId("pr-status-auto-fix-chip")).toContainText(
       "Auto-fix 1/10",
     );
+    await openAutomationPanel(drawer);
     await drawer.getByTestId("ci-auto-fix-round-help").tap();
     await expect(drawer.getByTestId("ci-auto-fix-round-explanation")).toContainText(
       "If the agent reports no outcome, Kandev may retry the same feedback",
@@ -376,7 +384,7 @@ test.describe("mobile PR CI automation options", () => {
 
     const drawer = session.prStatusChipDrawer();
     await drawer.getByRole("tab", { name: `${REPO} #${PR_NUMBER}` }).tap();
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     await expect(
       drawer.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
@@ -392,7 +400,7 @@ test.describe("mobile PR CI automation options", () => {
       });
 
     await drawer.getByRole("tab", { name: `${REPO} #${secondPRNumber}` }).tap();
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     await expect(
       drawer.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).not.toBeChecked();
@@ -417,7 +425,7 @@ test.describe("mobile PR CI automation options", () => {
     await session.tapPRStatusChip();
 
     const drawer = session.prStatusChipDrawer();
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     await drawer.getByTestId("ci-review-follow-up-trigger").tap();
     await expect(drawer.getByRole("switch", { name: "Your review is requested" })).toBeVisible();
     await expect(drawer.getByRole("alert")).toContainText(
@@ -483,6 +491,7 @@ test.describe("mobile PR CI automation options", () => {
     await session.waitForLoad();
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
+    await openAutomationPanel(drawer);
     const retry = drawer.getByRole("button", { name: "Retry" });
     await expect(retry).toBeVisible();
     await waitForFiniteAnimations(drawer);
@@ -546,7 +555,7 @@ test.describe("mobile PR CI automation options", () => {
     await session.waitForLoad();
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     await expect(drawer.getByText("Merge queue automation")).toBeVisible();
     await expect(drawer.getByText("PR #144 is in the merge queue")).toBeVisible();
     await expect(drawer.getByTestId("ci-merge-queue-recovery-status")).toContainText(
@@ -704,7 +713,7 @@ test.describe("mobile PR CI automation options", () => {
         },
       ],
     });
-    await drawer.getByTestId("pr-ci-automation-trigger").tap();
+    await openAutomationPanel(drawer);
     await expect(drawer.getByText("Merge queue automation")).toBeVisible();
     await expect(drawer.getByTestId("ci-merge-queue-recovery-status")).toContainText(
       "Active merge queue attempt",

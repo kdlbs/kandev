@@ -12,7 +12,9 @@ import {
   findCIAutomationStateForPR,
   findPRAutomationOptionsForPR,
   deriveCIAutomationQueueState,
+  forkCIApprovalErrorKey,
 } from "@/lib/github/ci-automation";
+import { getTaskPRWorkflowAttention } from "@/components/github/pr-workflow-attention";
 import type {
   ForkCIApprovalOptions,
   TaskCIAutomationOptions,
@@ -46,10 +48,12 @@ function automationDisabled(
 }
 
 function automationHasError(
+  pr: TaskPR,
   error: string | null,
   state: TaskCIPRAutomationState | undefined,
 ): boolean {
-  return Boolean(error || state?.last_error);
+  if (error || state?.last_error) return true;
+  return Boolean(forkCIApprovalErrorKey(getTaskPRWorkflowAttention(pr), state));
 }
 
 export function PRCIAutomationControls({ pr }: { pr: TaskPR }) {
@@ -73,7 +77,7 @@ export function PRCIAutomationControls({ pr }: { pr: TaskPR }) {
   const prOptions = findPRAutomationOptionsForPR(options?.pr_options, pr);
   const queueState = deriveCIAutomationQueueState(pr, prOptions, automationState);
   const forkCIPolicy = options?.fork_ci_approval;
-  const hasError = automationHasError(error, automationState);
+  const hasError = automationHasError(pr, error, automationState);
   const enabledCount = countEnabledAutomation(prOptions, Boolean(forkCIPolicy?.enabled));
   const loading = optionsLoading;
   const summaryLoading = optionsLoading || !options;
@@ -226,14 +230,14 @@ function PRCIAutomationView(props: PRCIAutomationViewProps) {
             type="button"
             variant="ghost"
             data-testid="pr-ci-automation-trigger"
-            aria-label={t("github:automation")}
+            aria-label={`${t("github:automation")}, ${summary}`}
             className={`w-full cursor-pointer justify-between gap-2 px-1 text-xs text-muted-foreground ${rowHeight}`}
           >
             <span className="truncate">{t("github:automation")}</span>
             <span
               data-testid="pr-ci-automation-summary"
               className={`truncate text-[11px] ${hasError ? "text-destructive" : ""}`}
-              aria-busy={loading || !options}
+              aria-busy={loading}
             >
               {summary}
             </span>

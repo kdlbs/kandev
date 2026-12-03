@@ -76,15 +76,6 @@ type ciAutomationConflictSnapshot struct {
 	BaseBranch     string `json:"base_branch,omitempty"`
 }
 
-const (
-	ciAutomationQueueRemovalCauseChecksFailed     = "checks_failed"
-	ciAutomationQueueRemovalCauseChecksTimedOut   = "checks_timed_out"
-	ciAutomationQueueRemovalCauseConflict         = "conflict"
-	ciAutomationQueueRemovalCauseManual           = "manual"
-	ciAutomationQueueRemovalCauseBranchProtection = "branch_protection"
-	ciAutomationQueueRemovalCauseUnknown          = "unknown"
-)
-
 type ciAutomationQueueRemovalSnapshotData struct {
 	EventID      string    `json:"event_id"`
 	Cause        string    `json:"cause"`
@@ -1127,7 +1118,7 @@ func ciAutomationCurrentConflictSnapshot(pr *github.TaskPR, previous *ciAutomati
 			HeadBranch:     strings.TrimSpace(pr.HeadBranch),
 			BaseBranch:     strings.TrimSpace(pr.BaseBranch),
 		}
-	case "", ciAutomationQueueRemovalCauseUnknown:
+	case "", github.QueueRemovalCauseUnknown:
 		return previous
 	default:
 		return nil
@@ -1176,15 +1167,15 @@ func ciAutomationQueueRemovalSnapshot(pr *github.TaskPR) (*ciAutomationQueueRemo
 	if pr == nil || strings.TrimSpace(pr.MergeQueueLastRemovalID) == "" {
 		return nil, false
 	}
-	cause := ciAutomationQueueRemovalCause(pr.MergeQueueLastRemovalReason, pr)
+	cause := github.QueueRemovalCause(pr.MergeQueueLastRemovalReason, pr)
 	return &ciAutomationQueueRemovalSnapshotData{
 		EventID:      pr.MergeQueueLastRemovalID,
 		Cause:        cause,
 		Reason:       ciAutomationSanitizeSnapshotField(pr.MergeQueueLastRemovalReason),
 		RemovedAt:    valueOrZeroTime(pr.MergeQueueLastRemovedAt),
 		BeforeCommit: ciAutomationSanitizeSnapshotField(pr.MergeQueueLastRemovalBeforeSHA),
-		Conflict:     ciAutomationQueueRemovalConflictEvidence(pr),
-	}, ciAutomationQueueRemovalCauseActionable(cause)
+		Conflict:     github.QueueRemovalConflictEvidence(pr),
+	}, github.QueueRemovalCauseActionable(cause)
 }
 
 func valueOrZeroTime(value *time.Time) time.Time {
@@ -1192,59 +1183,6 @@ func valueOrZeroTime(value *time.Time) time.Time {
 		return time.Time{}
 	}
 	return value.UTC()
-}
-
-func ciAutomationQueueRemovalCause(reason string, pr *github.TaskPR) string {
-	normalized := normalizeCIAutomationQueueRemovalReason(reason)
-	switch normalized {
-	case "checks_failed", "check_failed", "checks_failure", "ci_checks_failed", "ci_check_failed", "checks_failed_on_merge_group", "checks_failed_on_merge_queue":
-		return ciAutomationQueueRemovalCauseChecksFailed
-	case "checks_timed_out", "check_timed_out", "checks_timeout", "timeout", "timed_out", "checks_timed_out_on_merge_group":
-		return ciAutomationQueueRemovalCauseChecksTimedOut
-	case "merge_conflict", "merge_conflicts", "conflict", "unmergeable":
-		return ciAutomationQueueRemovalCauseConflict
-	case "manual", "removed_manually", "user_removed":
-		return ciAutomationQueueRemovalCauseManual
-	case "branch_protection", "branch_protection_failed", "required_branch_protection":
-		return ciAutomationQueueRemovalCauseBranchProtection
-	}
-	if ciAutomationQueueRemovalConflictEvidence(pr) {
-		return ciAutomationQueueRemovalCauseConflict
-	}
-	return ciAutomationQueueRemovalCauseUnknown
-}
-
-func normalizeCIAutomationQueueRemovalReason(reason string) string {
-	var b strings.Builder
-	lastUnderscore := false
-	for _, r := range strings.ToLower(strings.TrimSpace(reason)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			lastUnderscore = false
-			continue
-		}
-		if !lastUnderscore {
-			b.WriteByte('_')
-			lastUnderscore = true
-		}
-	}
-	return strings.Trim(b.String(), "_")
-}
-
-func ciAutomationQueueRemovalConflictEvidence(pr *github.TaskPR) bool {
-	if pr == nil {
-		return false
-	}
-	mergeable := strings.ToLower(strings.TrimSpace(pr.MergeableState))
-	queueState := strings.ToLower(strings.TrimSpace(pr.MergeQueueState))
-	return mergeable == ciAutomationMergeableStateDirty || strings.Contains(mergeable, "conflict") ||
-		queueState == "unmergeable" || strings.Contains(queueState, "unmergeable")
-}
-
-func ciAutomationQueueRemovalCauseActionable(cause string) bool {
-	return cause == ciAutomationQueueRemovalCauseChecksFailed ||
-		cause == ciAutomationQueueRemovalCauseChecksTimedOut ||
-		cause == ciAutomationQueueRemovalCauseConflict
 }
 
 func ciAutomationRenderPrompt(base string, pr *github.TaskPR, delta ciAutomationCheckpoint) string {
