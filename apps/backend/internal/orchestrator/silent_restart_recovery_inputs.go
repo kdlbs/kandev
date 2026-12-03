@@ -159,6 +159,10 @@ func (s *Service) loadSilentRestoreSession(
 		if !usable {
 			return nil, models.AgentDeliveryRecovery{}, false, nil
 		}
+		if err := s.repo.SetSessionMetadataKey(ctx, session.ID,
+			models.SessionMetaKeyAgentDeliveryRecovery, synthesized); err != nil {
+			return nil, models.AgentDeliveryRecovery{}, false, err
+		}
 		recovery = synthesized
 	}
 	return session, recovery, true, nil
@@ -195,10 +199,10 @@ func (s *Service) synthesizeACPFirstRestartRecovery(ctx context.Context, session
 		return models.AgentDeliveryRecovery{}, false, err
 	}
 	return models.AgentDeliveryRecovery{
-		Phase: models.AgentDeliveryRecoveryUncertain, SessionID: session.ID,
+		Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, SessionID: session.ID,
 		IncarnationID: incarnationID, HarnessGeneration: generation.Generation,
-		AgentExecutionID: session.AgentExecutionID, SubmissionID: block.DeliverySubmissionID,
-		StreamID: block.DeliveryStreamID,
+		SubmissionID: block.DeliverySubmissionID, StreamID: block.DeliveryStreamID,
+		UpdatedAt: time.Now().UTC(),
 	}, true, nil
 }
 
@@ -268,7 +272,8 @@ func (s *Service) validateSilentRestoreSubmission(
 		return errors.New("agent delivery repository is unavailable")
 	}
 	submission, err := repo.GetAgentDeliverySubmission(ctx, recovery.SubmissionID)
-	if recovery.SubmissionID == "" || errors.Is(err, sql.ErrNoRows) || errors.Is(err, models.ErrTaskSessionNotFound) {
+	if recovery.SubmissionID == "" || errors.Is(err, sql.ErrNoRows) ||
+		errors.Is(err, models.ErrTaskSessionNotFound) || errors.Is(err, taskrepo.ErrAgentDeliverySubmissionNotFound) {
 		// ACP-first recovery accepts a missing SQL submission when the open
 		// agent_delivery block and native generation still fence the incident.
 		return nil

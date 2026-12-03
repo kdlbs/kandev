@@ -54,7 +54,12 @@ func TestNativeResumeSettlesIncompleteSQLHistory(t *testing.T) {
 				agentctl: nativeResumeJournalPeer(t, store, false)}
 			execution.setSessionInitialized(true)
 			require.NoError(t, manager.executionStore.Add(execution))
-			require.NoError(t, manager.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID))
+			err = manager.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID)
+			if condition == "SQL unavailable" {
+				require.Error(t, err, "an unavailable SQL inventory must not be treated as empty history")
+				return
+			}
+			require.NoError(t, err)
 			retained, err := store.GetSubmission(ctx, peer.ID)
 			require.NoError(t, err)
 			require.True(t, retained.Retired)
@@ -114,6 +119,36 @@ func TestNativeResumeAllowsHistoricalSettledTurns(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, retired.Retired)
 			require.Equal(t, journal.SubmissionInterruptedUnknown, retired.State)
+			proof, err := manager.GetNativeResumeDeliveryEvidence(ctx, execution.SessionID)
+			require.NoError(t, err)
+			require.NotNil(t, proof)
+			require.True(t, proof.ACPFirst)
 		})
 	}
+}
+
+func TestNativeResumeTerminalSQLHistoryRequiresProof(t *testing.T) {
+	ctx := context.Background()
+	store, err := journal.Open(journal.Config{Path: filepath.Join(t.TempDir(), "delivery.bbolt")})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	peer := journal.Submission{ID: "interrupted", SessionID: "session", IncarnationID: "incarnation",
+		HarnessGeneration: 2, StreamID: "stream", Hash: "hash", Payload: []byte("prompt"),
+		State: journal.SubmissionInterruptedUnknown}
+	_, err = store.PutSubmission(ctx, peer)
+	require.NoError(t, err)
+	repository := &adoptionDeliveryRepository{submissions: map[string]*models.AgentDeliverySubmission{
+		peer.ID: {ID: peer.ID, SessionID: peer.SessionID, IncarnationID: peer.IncarnationID,
+			HarnessGeneration: 2, PayloadHash: peer.Hash, State: models.DeliverySubmissionCompleted,
+			Outcome: string(models.DeliverySubmissionCompleted)},
+	}}
+	manager := newTestManager(t)
+	manager.SetAgentDeliveryRepository(repository)
+	execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native",
+		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream",
+		agentctl: nativeResumeJournalPeer(t, store, false)}
+	execution.setSessionInitialized(true)
+	require.NoError(t, manager.executionStore.Add(execution))
+	err = manager.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID)
+	require.Error(t, err, "an unproven terminal SQL label for current work must block ACP-first settlement")
 }

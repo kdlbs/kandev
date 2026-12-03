@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // AcknowledgeNativeResumeDelivery seals uncertain prior prompts after an
@@ -30,12 +32,14 @@ func (m *Manager) AcknowledgeNativeResumeDelivery(ctx context.Context, sessionID
 	if client == nil {
 		return fmt.Errorf("native resume agentctl is unavailable")
 	}
-	if err := m.acknowledgeNativeResumeDeliveryStrict(ctx, execution, client); err == nil {
+	strictErr := m.acknowledgeNativeResumeDeliveryStrict(ctx, execution, client)
+	if strictErr == nil {
 		return nil
-	} else if err := m.acknowledgeACPFirstNativeResume(ctx, execution, client); err != nil {
-		return err
 	}
-	return nil
+	if !acpFirstFallbackEligible(strictErr) {
+		return strictErr
+	}
+	return m.acknowledgeACPFirstNativeResume(ctx, execution, client)
 }
 
 //nolint:cyclop // The strict settlement keeps journal and SQL validation in one ordered decision.
@@ -191,7 +195,7 @@ func nativeResumeRetirementCandidate(
 ) (bool, error) {
 	switch submission.State {
 	case journal.SubmissionPrepared, journal.SubmissionAccepted, journal.SubmissionDispatching:
-		return false, fmt.Errorf("native resume cannot acknowledge live delivery work")
+		return false, fmt.Errorf("%w: native resume cannot acknowledge live delivery work", ErrDeliveryRecoveryBlocked)
 	case journal.SubmissionInterruptedUnknown, journal.SubmissionCompleted, journal.SubmissionFailed, journal.SubmissionCancelled:
 	default:
 		return false, fmt.Errorf("%w: unsupported native resume submission state", ErrDurableAdoptionBlocked)
@@ -359,7 +363,13 @@ func (m *Manager) persistedHistoricalOwnerConfirmedAlive(ctx context.Context, ex
 		return false, nil
 	}
 	row, err := reader.GetExecutorRunningBySessionID(ctx, execution.SessionID)
-	if err != nil || row == nil || row.SessionID != execution.SessionID {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, models.ErrExecutorRunningNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if row == nil || row.SessionID != execution.SessionID {
 		return false, nil
 	}
 	encoded, err := json.Marshal(row.Metadata[deliveryPromptTurnBindingMetadataKey])
@@ -396,10 +406,12 @@ func (m *Manager) acpFirstNativeResumeProof(ctx context.Context, execution *Agen
 			return nil, err
 		}
 		for _, submission := range submissions {
-			if !submission.Retired && submission.SessionID == execution.SessionID &&
-				submission.HarnessGeneration <= execution.DeliveryHarnessGeneration {
-				return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork, ErrDeliveryRecoveryBlocked)
+			if submission.Retired || provenTerminalJournalSubmission(submission) ||
+				submission.SessionID != execution.SessionID ||
+				submission.HarnessGeneration > execution.DeliveryHarnessGeneration {
+				continue
 			}
+			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalLiveWork, ErrDeliveryRecoveryBlocked)
 		}
 	}
 	return &models.NativeResumeDeliveryEvidence{
@@ -414,35 +426,31 @@ func (m *Manager) acpFirstNativeResumeProof(ctx context.Context, execution *Agen
 // interrupted-unknown work; a completed, failed, or cancelled label needs its
 // own terminal evidence before admission can release the fence.
 func (m *Manager) acpFirstSettlementInventoryAllows(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
-	activeIDs, err := acpFirstJournalInventoryAllows(ctx, client, execution)
+	activeIDs, provenTerminalIDs, err := acpFirstJournalInventoryAllows(ctx, client, execution)
 	if err != nil {
 		return err
 	}
-	staleSQL, err := m.acpFirstSQLInventoryAllows(ctx, execution, activeIDs)
-	if err != nil {
+	if err := m.acpFirstSQLInventoryAllows(ctx, execution, activeIDs, provenTerminalIDs); err != nil {
 		return err
 	}
-	unsettled := acpFirstJournalWorkUnsettled(ctx, client, execution)
-	if staleSQL == 0 && !unsettled {
-		return m.acpFirstRequireProjectedOutput(ctx, execution, client)
-	}
-	return nil
+	return m.acpFirstRequireProjectedOutput(ctx, execution, client)
 }
 
 //nolint:cyclop // One bounded inventory walk validates owner, generation, and settlement state together.
-func acpFirstJournalInventoryAllows(ctx context.Context, client *agentctl.Client, execution *AgentExecution) (map[string]bool, error) {
+func acpFirstJournalInventoryAllows(ctx context.Context, client *agentctl.Client, execution *AgentExecution) (map[string]bool, map[string]bool, error) {
 	activeIDs := map[string]bool{}
+	provenTerminalIDs := map[string]bool{}
 	if client == nil {
-		return activeIDs, nil
+		return activeIDs, provenTerminalIDs, nil
 	}
 	submissions, err := client.ListDeliverySubmissions(ctx, execution.SessionID)
 	if err != nil {
 		if isLegacyDeliveryPeer(client, err) {
-			return activeIDs, nil
+			return activeIDs, provenTerminalIDs, nil
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	uncertain, provenTerminal := 0, 0
+	uncertain := 0
 	for _, submission := range submissions {
 		if submission.SessionID != execution.SessionID {
 			continue
@@ -451,15 +459,15 @@ func acpFirstJournalInventoryAllows(ctx context.Context, client *agentctl.Client
 			continue
 		}
 		if provenTerminalJournalSubmission(submission) {
-			provenTerminal++
+			provenTerminalIDs[submission.ID] = true
 			continue
 		}
 		if submission.HarnessGeneration > execution.DeliveryHarnessGeneration {
-			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalGenerationSuperseded,
+			return nil, nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalGenerationSuperseded,
 				fmt.Errorf("%w: native resume journal has newer work", ErrDeliveryRecoveryBlocked))
 		}
 		if submission.IncarnationID != "" && submission.IncarnationID != execution.DeliveryIncarnationID {
-			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalNativeIdentityMismatch,
+			return nil, nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalNativeIdentityMismatch,
 				fmt.Errorf("%w: native resume journal owns a foreign incarnation", ErrDeliveryOwnerMismatch))
 		}
 		activeIDs[submission.ID] = true
@@ -470,19 +478,15 @@ func acpFirstJournalInventoryAllows(ctx context.Context, client *agentctl.Client
 		case journal.SubmissionCompleted, journal.SubmissionFailed, journal.SubmissionCancelled:
 			uncertain++
 		default:
-			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
+			return nil, nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
 				fmt.Errorf("%w: native resume terminal history requires verification", ErrDurableAdoptionBlocked))
 		}
 	}
-	if uncertain == 0 && provenTerminal > 0 {
-		return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
-			fmt.Errorf("%w: native resume terminal history requires verification", ErrDurableAdoptionBlocked))
-	}
 	if uncertain > 1 {
-		return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
+		return nil, nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
 			fmt.Errorf("%w: native resume retained history is ambiguous", ErrDurableAdoptionBlocked))
 	}
-	return activeIDs, nil
+	return activeIDs, provenTerminalIDs, nil
 }
 
 func provenTerminalJournalSubmission(submission journal.Submission) bool {
@@ -494,38 +498,40 @@ func provenTerminalJournalSubmission(submission journal.Submission) bool {
 	}
 }
 
-func (m *Manager) acpFirstSQLInventoryAllows(ctx context.Context, execution *AgentExecution, activeIDs map[string]bool) (int, error) {
+func (m *Manager) acpFirstSQLInventoryAllows(ctx context.Context, execution *AgentExecution, activeIDs, provenTerminalIDs map[string]bool) error {
 	if m.streamManager == nil || m.streamManager.deliveryRepository() == nil {
-		return 0, nil
+		return nil
 	}
 	lister, ok := m.streamManager.deliveryRepository().(agentDeliverySubmissionLister)
 	if !ok {
-		return 0, nil
+		return nil
 	}
 	rows, err := lister.ListAgentDeliverySubmissions(ctx, execution.SessionID)
 	if err != nil {
-		return 0, nil
+		return err
 	}
-	staleSQL := 0
 	for _, row := range rows {
 		if row.SessionID != execution.SessionID {
 			continue
 		}
 		if row.HarnessGeneration > 0 && uint64(row.HarnessGeneration) > execution.DeliveryHarnessGeneration {
-			return 0, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalGenerationSuperseded,
+			return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalGenerationSuperseded,
 				fmt.Errorf("%w: native resume SQL has newer work", ErrDeliveryRecoveryBlocked))
 		}
 		switch row.State {
 		case models.DeliverySubmissionPrepared, models.DeliverySubmissionAccepted, models.DeliverySubmissionDispatching:
-			staleSQL++
+			if provenTerminalIDs[row.ID] {
+				return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
+					fmt.Errorf("%w: native resume terminal history requires verification", ErrDurableAdoptionBlocked))
+			}
 		case models.DeliverySubmissionCompleted, models.DeliverySubmissionFailed, models.DeliverySubmissionCancelled:
 			if activeIDs[row.ID] || !provenSQLTerminal(row) {
-				return 0, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
+				return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,
 					fmt.Errorf("%w: native resume terminal history requires verification", ErrDurableAdoptionBlocked))
 			}
 		}
 	}
-	return staleSQL, nil
+	return nil
 }
 
 func acpFirstFallbackEligible(err error) bool {
@@ -538,26 +544,8 @@ func acpFirstFallbackEligible(err error) bool {
 		return false
 	}
 	return errors.Is(err, ErrDurableAdoptionBlocked) || errors.Is(err, ErrDurableAdoptionEvidenceUnavailable) ||
-		errors.Is(err, ErrDeliveryRecoveryBlocked) || errors.Is(err, journal.ErrSubmissionNotFound)
-}
-
-func acpFirstJournalWorkUnsettled(ctx context.Context, client *agentctl.Client, execution *AgentExecution) bool {
-	if client == nil {
-		return false
-	}
-	submissions, err := client.ListDeliverySubmissions(ctx, execution.SessionID)
-	if err != nil {
-		return false
-	}
-	for _, submission := range submissions {
-		if submission.Retired || provenTerminalJournalSubmission(submission) ||
-			submission.SessionID != execution.SessionID ||
-			submission.HarnessGeneration > execution.DeliveryHarnessGeneration {
-			continue
-		}
-		return true
-	}
-	return false
+		errors.Is(err, ErrDeliveryRecoveryBlocked) || errors.Is(err, journal.ErrSubmissionNotFound) ||
+		errors.Is(err, journal.ErrSubmissionState) || errors.Is(err, repoerrors.ErrAgentDeliverySubmissionNotFound)
 }
 
 func (m *Manager) acpFirstRequireProjectedOutput(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
@@ -565,7 +553,10 @@ func (m *Manager) acpFirstRequireProjectedOutput(ctx context.Context, execution 
 		return nil
 	}
 	status, err := m.nativeResumeDeliveryStatus(ctx, execution, client)
-	if err != nil || status == nil || !status.Unresolved {
+	if err != nil {
+		return err
+	}
+	if status == nil || status.Stream == nil || status.Stream.HighWater <= status.Stream.Acknowledged {
 		return nil
 	}
 	return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalPeerRecordMismatch,

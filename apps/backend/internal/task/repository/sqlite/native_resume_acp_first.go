@@ -166,7 +166,7 @@ func (r *Repository) closeACPFirstRestoreAttemptsTx(
 	return nil
 }
 
-//nolint:cyclop // One transaction preserves the existing snapshot while filling only unknown identity fields.
+//nolint:cyclop,funlen // One transaction preserves the existing snapshot while filling only unknown identity fields.
 func (r *Repository) restoreACPFirstRecoveryTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -195,8 +195,21 @@ func (r *Repository) restoreACPFirstRecoveryTx(
 	if !exists || recovery.SessionID != proof.SessionID || recovery.IncarnationID != proof.IncarnationID {
 		recovery = models.AgentDeliveryRecovery{SessionID: proof.SessionID, IncarnationID: proof.IncarnationID}
 	}
+	if recovery.SubmissionID != "" {
+		var generation int64
+		err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT harness_generation FROM agent_delivery_submissions WHERE id = ?`),
+			recovery.SubmissionID).Scan(&generation)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && generation != proof.HarnessGeneration) {
+			recovery.SubmissionID, recovery.StreamID = "", ""
+		} else if err != nil {
+			return err
+		}
+	}
 	if recovery.SubmissionID == "" {
-		recovery.SubmissionID, recovery.StreamID = r.acpFirstRecoverySubmissionTx(ctx, tx, proof, block)
+		recovery.SubmissionID, recovery.StreamID, err = r.acpFirstRecoverySubmissionTx(ctx, tx, proof, block)
+		if err != nil {
+			return err
+		}
 	}
 	if recovery.StreamID == "" {
 		recovery.StreamID = proof.StreamID
@@ -246,26 +259,29 @@ func (r *Repository) acpFirstRecoverySubmissionTx(
 	tx *sqlx.Tx,
 	proof *models.NativeResumeDeliveryEvidence,
 	block models.SessionRecoveryBlock,
-) (string, string) {
+) (string, string, error) {
+	if block.DeliverySubmissionID != "" {
+		streamID := block.DeliveryStreamID
+		if streamID == "" {
+			streamID = proof.StreamID
+		}
+		return block.DeliverySubmissionID, streamID, nil
+	}
 	var submissionID, streamID string
 	err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT id, COALESCE(terminal_stream_id, '')
 		FROM agent_delivery_submissions WHERE session_id = ? AND incarnation_id = ? AND harness_generation = ?
 		ORDER BY created_at DESC LIMIT 1`), proof.SessionID, proof.IncarnationID, proof.HarnessGeneration).
 		Scan(&submissionID, &streamID)
-	if err == nil && submissionID != "" {
-		if streamID == "" {
-			streamID = proof.StreamID
-		}
-		return submissionID, streamID
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && submissionID == "") {
+		return "", "", errors.New("ACP-first settlement has no recoverable delivery identity")
 	}
-	if block.DeliverySubmissionID != "" {
-		streamID = block.DeliveryStreamID
-		if streamID == "" {
-			streamID = proof.StreamID
-		}
-		return block.DeliverySubmissionID, streamID
+	if err != nil {
+		return "", "", err
 	}
-	return "", proof.StreamID
+	if streamID == "" {
+		streamID = proof.StreamID
+	}
+	return submissionID, streamID, nil
 }
 
 func (r *Repository) resolveACPFirstBlocksTx(

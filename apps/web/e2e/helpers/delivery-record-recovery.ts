@@ -270,7 +270,7 @@ export async function exerciseDeliveryRecordRecovery({
   const firstRecovery = await recoverySnapshot(apiClient, broken.task.id, broken.sessionId);
   expect(firstRecovery.revision).toBe(1);
   expect(firstRecovery.messageCount).toBe(1);
-  await resumeACPRecovery(page, banner, mobile);
+  await resumeACPRecovery(page, banner, mobile, proxy, broken.sessionId);
   await session.composerReady();
   await expect(page.getByTestId("user-message-delivery-blocked")).toHaveCount(0);
   await expect.poll(() => recoveryNoticeCount(apiClient, broken.sessionId)).toBe(1);
@@ -336,10 +336,15 @@ async function resumeACPRecovery(
   page: Page,
   banner: ReturnType<Page["getByTestId"]>,
   mobile: boolean,
+  proxy: Awaited<ReturnType<typeof routeSessionEntryRecovery>>,
+  sessionId: string,
 ) {
+  proxy.holdResponses("session.recover", { sessionId });
   const resume = banner.getByTestId("recovery-resume-button");
   if (mobile) await resume.tap();
   else await resume.click();
+  await expect.poll(() => proxy.heldResponseCount("session.recover")).toBe(1);
+  proxy.releaseHeldResponses("session.recover");
   await expect(banner).toBeHidden({ timeout: 120_000 });
   await expect(page.getByTestId("interrupted-session-continuation")).toHaveCount(0);
 }

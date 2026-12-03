@@ -822,17 +822,6 @@ func (r *Repository) reconcileACPFirstSilentRestoreSubmissionsTx(
 	tx *sqlx.Tx,
 	checkpoint models.SilentRestoreCheckpoint,
 ) error {
-	submissionID := checkpoint.SourceRecovery.SubmissionID
-	if submissionID != "" {
-		var state models.DeliverySubmissionState
-		err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT state FROM agent_delivery_submissions WHERE id = ?`), submissionID).Scan(&state)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && state == models.DeliverySubmissionInterruptedUnknown) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
 	proof := &models.NativeResumeDeliveryEvidence{
 		SessionID: checkpoint.SourceRecovery.SessionID, IncarnationID: checkpoint.SourceRecovery.IncarnationID,
 		HarnessGeneration: checkpoint.SourceRecovery.HarnessGeneration,

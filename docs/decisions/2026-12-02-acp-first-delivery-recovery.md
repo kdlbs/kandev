@@ -93,7 +93,10 @@ single-notice, and confirmed-live-owner invariants.
 - On legacy Windows bindings lacking a Job Object, an orphaned grandchild
   process whose parent `agentctl` PID already exited is no longer treated as a
   permanent recovery blocker; post-v0.106.0 spawns continue to get full Job
-  Object containment.
+  Object containment. This accepts a bounded dual-writer risk for legacy
+  bindings that cannot name descendants: the ACP load is reused only after the
+  recorded owner process is proven exited or reused, and named Job Objects
+  remain authoritative whenever present.
 - Existing tests that asserted missing process identity or missing SQL rows
   permanently block native Resume must be updated to assert the new ACP-first
   contract while keeping confirmed-live-owner refusal tests strict.

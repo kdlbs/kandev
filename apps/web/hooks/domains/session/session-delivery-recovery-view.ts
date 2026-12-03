@@ -29,13 +29,13 @@ export function persistedDeliveryRecoveryNotice(
   block: SessionRecoveryBlockProjection | undefined,
   t: TFunction,
 ): string | null {
-  if (canResumeDeliveryBlock(recovery, block)) return t("task:deliveryRecoveryLegacyResume");
   if (
     recovery?.historyGap &&
     (recovery.phase === "uncertain" || recovery.phase === "reconnecting")
   ) {
     return sessionDeliveryRecoveryReasonMessage("delivery_history_gap", t);
   }
+  if (canResumeDeliveryBlock(recovery, block)) return t("task:deliveryRecoveryLegacyResume");
   if (block && recovery && recovery.phase !== "uncertain" && recovery.phase !== "reconnecting") {
     return sessionDeliveryRecoveryReasonMessage(block.reason, t);
   }

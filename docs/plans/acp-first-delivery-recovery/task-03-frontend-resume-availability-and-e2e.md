@@ -1,7 +1,7 @@
 ---
 id: "03-frontend-resume-availability-and-e2e"
 title: "Frontend Resume availability on delivery blocks and desktop/phone E2E"
-status: done
+status: in_progress
 wave: 3
 depends_on:
   - "02-explicit-resume-acp-settlement"
@@ -117,3 +117,9 @@ Phone (390px):
 pnpm -C apps test -- apps/web/hooks/domains/session/session-delivery-recovery-view.test.ts apps/web/components/task/chat/session-stopped-banner-legacy.test.tsx apps/web/components/task/chat/session-stopped-banner-continuation.test.tsx
 pnpm -C apps test:e2e -- apps/web/e2e/tests/session/durable-record-recovery.spec.ts apps/web/e2e/tests/session/mobile-durable-record-recovery.spec.ts
 ```
+
+## Results
+
+- `apps/web` unit tests for the recovery view and stopped-session banner pass.
+- `apps/web` typecheck and changed-file oxlint pass.
+- The desktop and phone Playwright suites are still required against the real backend before this work order closes.

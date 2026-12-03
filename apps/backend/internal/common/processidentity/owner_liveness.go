@@ -1,6 +1,7 @@
 package processidentity
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -17,10 +18,13 @@ func originalOwnerConfirmedAliveFromState(
 ) (bool, error) {
 	state, err := inspect(identity)
 	if err != nil {
-		return false, nil
+		if errors.Is(err, ErrUnverifiableIdentity) {
+			return false, nil
+		}
+		return false, err
 	}
 	if state == StateAlive {
-		if originalOwnerAgentGroupTerminated(identity) {
+		if AgentGroupTerminated(identity) {
 			return false, nil
 		}
 		return true, nil

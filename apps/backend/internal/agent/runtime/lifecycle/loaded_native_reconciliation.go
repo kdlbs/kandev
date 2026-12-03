@@ -42,6 +42,9 @@ func (m *Manager) ReconcileLoadedNativeDelivery(ctx context.Context, sessionID s
 			return nil, err
 		}
 	}
+	if historicalErr != nil && !errors.Is(historicalErr, ErrDurableAdoptionEvidenceUnavailable) {
+		return nil, classifyLoadedNativeRefusal(historicalErr)
+	}
 	if err := m.AcknowledgeNativeResumeDelivery(ctx, sessionID); err != nil {
 		return nil, withJournalUnresolvedRefusal(err)
 	}
@@ -150,7 +153,7 @@ func (m *Manager) loadedNativeHistoricalOwner(ctx context.Context, execution *Ag
 			historical = m.persistedDeliveryRecordControlIdentity(ctx, DeliveryRecordEvidenceRequest{TaskID: execution.TaskID, SessionID: execution.SessionID}, journal.SubmissionSummary{
 				ID: submission.ID, SessionID: submission.SessionID, IncarnationID: submission.IncarnationID, HarnessGeneration: submission.HarnessGeneration, StreamID: submission.StreamID})
 			if historical == nil {
-				return nil, ErrDeliveryRecoveryBlocked
+				return nil, ErrDurableAdoptionEvidenceUnavailable
 			}
 		}
 	}

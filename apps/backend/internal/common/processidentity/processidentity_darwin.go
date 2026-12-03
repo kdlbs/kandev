@@ -208,6 +208,29 @@ func OwnedSessionTerminated(identity Identity) (bool, error) {
 	return len(groups) == 0, err
 }
 
-// OwnedGroupTerminated is not verified on Darwin yet; recovery keeps the
-// runtime-session proof there.
-func OwnedGroupTerminated(Identity) (bool, error) { return false, ErrUnverifiableIdentity }
+// OwnedGroupTerminated verifies group absence after the recorded leader is no
+// longer the same live process. A reused group ID cannot bind descendants to
+// the original birth token, so only an absent kernel group proves termination.
+func OwnedGroupTerminated(identity Identity) (bool, error) {
+	if identity.Validate() != nil || identity.PID <= 1 || identity.GroupID != identity.PID {
+		return false, ErrUnverifiableIdentity
+	}
+	state, err := Inspect(identity)
+	if err != nil {
+		return false, err
+	}
+	if state == StateAlive {
+		return false, nil
+	}
+	if state != StateExited && state != StateReused {
+		return false, ErrUnverifiableIdentity
+	}
+	err = syscall.Kill(-identity.GroupID, 0)
+	if errors.Is(err, syscall.ESRCH) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, nil
+}

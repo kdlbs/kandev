@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: platform
 created: 2026-10-09
 requirements:

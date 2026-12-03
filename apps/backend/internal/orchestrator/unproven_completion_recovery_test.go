@@ -136,7 +136,7 @@ func TestUnprovenCompletionRecoveryEntrypoints(t *testing.T) {
 			},
 		}
 		_, err = service.RecoverSession(ctx, "task1", submission.SessionID, "resume")
-		require.Error(t, err)
+		require.ErrorContains(t, err, "terminal history requires verification")
 		require.NotNil(t, *launched)
 		resolved, err := repo.GetSessionRecoveryBlock(ctx, block.ID)
 		require.NoError(t, err)

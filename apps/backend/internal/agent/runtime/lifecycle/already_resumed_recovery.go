@@ -23,7 +23,7 @@ func (m *Manager) ReconcileAlreadyResumedDelivery(ctx context.Context, historica
 		return false, ErrDeliveryOwnerMismatch
 	}
 	if alive, err := historicalDeliveryOwnerConfirmedAlive(historical); err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", ErrDeliveryRecoveryBlocked, err)
 	} else if alive {
 		return false, fmt.Errorf("%w: historical delivery owner is still alive", ErrDeliveryRecoveryBlocked)
 	}

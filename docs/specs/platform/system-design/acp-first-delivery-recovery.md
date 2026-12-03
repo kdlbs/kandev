@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: platform
 requirements:
   - REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-003
@@ -111,9 +111,12 @@ sessions:
 2. **Idle-dispatcher journal retirement (`agentctl/journal`,
    `agentctl/server/process`, `lifecycle/native_resume_delivery.go`):**
    - `AcknowledgeNativeResumeDelivery` (and its shared ACP-first settlement
-     helper) retires every unretired journal submission owned by `sessionID`
-     whose harness generation is `<= execution.DeliveryHarnessGeneration` once
-     the execution is idle and `session/load` has succeeded.
+     helper) retires every unretired non-proven-terminal journal submission
+     owned by `sessionID` whose harness generation is
+     `<= execution.DeliveryHarnessGeneration` once the execution is idle and
+     `session/load` has succeeded. The SQL settlement transitions stale
+     non-terminal rows for the current `(session, incarnation, generation)`; it
+     does not rewrite settled historical rows or rows from newer generations.
    - In `agentctl/server/process/manager.go` (`RetireDeliverySubmission`) and
      `journal.RetireSubmission`, permit same-generation retirement of stale
      non-terminal states (`prepared`, `accepted`, `dispatching`) when the
@@ -155,7 +158,8 @@ sessions:
 
 1. **`canResumeDeliveryBlock` (`apps/web/hooks/domains/session/session-delivery-recovery-view.ts`):**
    - Return `false` only when `recovery?.phase === "reconnecting"` (live
-     reconnection in progress) or `block?.consumer_reference !== "agent_delivery"`.
+     reconnection in progress), `block?.consumer_reference !== "agent_delivery"`,
+     or the session's agent profile no longer exists.
    - Return `true` for open `agent_delivery` blocks (`unknown_prompt_outcome`,
      `unresolved_durable_work`, `recovery_identity_incomplete`, including when
      `recovery.phase === "uncertain"` or `block.delivery_submission_id` is set).

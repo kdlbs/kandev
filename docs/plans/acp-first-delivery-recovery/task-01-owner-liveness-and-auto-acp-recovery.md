@@ -104,6 +104,6 @@ Windows bindings that lack `WindowsJobName`.
 ## Verification
 
 ```bash
-cd apps/backend && go test -trimpath -tags fts5 ./internal/common/processidentity/... ./internal/agent/runtime/lifecycle/... ./internal/orchestrator/... -count=1
-cd apps/backend && GOOS=windows GOARCH=amd64 go test -c -o /dev/null ./internal/common/processidentity
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/common/processidentity/... ./internal/agent/runtime/lifecycle/... ./internal/orchestrator/... -count=1)
+(cd apps/backend && GOOS=windows GOARCH=amd64 go test -c -o /dev/null ./internal/common/processidentity)
 ```

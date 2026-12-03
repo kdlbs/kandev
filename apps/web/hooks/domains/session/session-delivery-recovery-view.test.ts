@@ -65,6 +65,24 @@ describe("legacy delivery Resume availability", () => {
   it("does not infer recovery from a restored snapshot alone", () => {
     expect(canResumeDeliveryBlock(restored, undefined)).toBe(false);
   });
+  it("keeps the history-gap notice ahead of the Resume notice", () => {
+    expect(
+      persistedDeliveryRecoveryNotice(
+        {
+          ...restored,
+          phase: "uncertain",
+          historyGap: {
+            firstSequence: 1,
+            lastSequence: 2,
+            receivedSequence: 2,
+            projectedSequence: 2,
+          },
+        },
+        block,
+        ((key: string) => key) as TFunction,
+      ),
+    ).toBe("task:deliveryHistoryGapBody");
+  });
   it("shows the new block cause instead of a historical reconstruction warning", () => {
     const notice = persistedDeliveryRecoveryNotice(
       { ...restored, reconstruction: { processIdentityKnown: false } },

@@ -161,7 +161,8 @@ func (m *Manager) recoverRetainedInstance(ctx context.Context, lease *agentctl.R
 		}
 		result := deliveryRecoveryResult(identity, DeliveryReconciliationUncertain,
 			"terminal_outcome_missing", ErrUncertainPromptDelivery)
-		result.ProcessTerminated = requested.OriginalRuntime.Validate() == nil && !historicalOwnerConfirmedAlive(requested)
+		terminated, terminatedErr := processidentity.OriginalOwnerTerminated(requested.OriginalRuntime)
+		result.ProcessTerminated = terminatedErr == nil && terminated
 		return result
 	}
 	if descriptor.Stream == nil || submission.TerminalSequence > descriptor.Stream.HighWater {

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: done
+status: in_progress
 requirements:
   - REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-003
 system_design:
@@ -131,9 +131,16 @@ After automatic recovery or explicit Resume succeeds (desktop & phone):
   - `cd apps/backend && go test -trimpath -tags fts5 ./internal/common/processidentity/... ./internal/agentctl/journal/... ./internal/agentctl/server/process/... ./internal/agent/runtime/lifecycle/... ./internal/task/repository/sqlite/... ./internal/orchestrator/...`
   - `GOOS=windows GOARCH=amd64 go test -c ./internal/common/processidentity` (compile-check Windows build tags from Linux)
 - **Frontend unit tests (Task 03):**
-  - `pnpm -C apps test -- apps/web/hooks/domains/session/session-delivery-recovery-view.test.ts apps/web/components/task/chat/session-stopped-banner-legacy.test.tsx apps/web/components/task/chat/session-stopped-banner-continuation.test.tsx`
+  - `(cd apps/web && pnpm test -- hooks/domains/session/session-delivery-recovery-view.test.ts components/task/chat/session-stopped-banner-legacy.test.tsx components/task/chat/session-stopped-banner-continuation.test.tsx)`
 - **Desktop and phone E2E (Task 03):**
-  - `pnpm -C apps test:e2e -- apps/web/e2e/tests/session/durable-record-recovery.spec.ts apps/web/e2e/tests/session/mobile-durable-record-recovery.spec.ts`
+  - `(cd apps/web && pnpm e2e:run --project chromium tests/session/durable-record-recovery.spec.ts)`
+  - `(cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-durable-record-recovery.spec.ts)`
+
+## Verification results
+
+- Backend lifecycle, orchestrator, SQLite, processidentity, and journal suites pass.
+- Frontend unit tests, typecheck, oxlint, and Go lint pass.
+- Desktop and phone Playwright suites remain the open closure gate for Task 03.
 - **Doc & spec validation:**
   - `python3 scripts/list-docs.py validate`
   - `python3 scripts/lint-spec-files.py --all`

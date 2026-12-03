@@ -63,6 +63,14 @@ func nativeResumeJournalPeer(t *testing.T, store *journal.Journal, rejectRetirem
 				return
 			}
 			_ = json.NewEncoder(w).Encode(submissions)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/agent/submissions/"):
+			id := strings.TrimPrefix(r.URL.Path, "/api/v1/agent/submissions/")
+			submission, err := store.GetSubmission(r.Context(), id)
+			if err != nil {
+				http.Error(w, "submission not found", http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(submission)
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/agent/submissions/") && strings.HasSuffix(r.URL.Path, "/retire"):
 			if rejectRetirement {
 				http.Error(w, "retirement rejected", http.StatusConflict)
@@ -157,6 +165,14 @@ func TestNativeResumeAcknowledgesRealJournalBeforeNewWork(t *testing.T) {
 			}
 			require.Equal(t, expectedState, stored.State)
 			require.Equal(t, original.Payload, stored.Payload)
+			if condition == "live work" {
+				liveStored, liveErr := store.GetSubmission(ctx, "live")
+				require.NoError(t, liveErr)
+				require.True(t, liveStored.Retired)
+				require.Equal(t, journal.SubmissionInterruptedUnknown, liveStored.State)
+				require.Equal(t, []byte("original prompt"), liveStored.Payload)
+				require.Equal(t, "hash", liveStored.Hash)
+			}
 			require.Equal(t, "native-conversation", execution.ACPSessionID)
 			if stored.Retired {
 				proof, err := mgr.GetNativeResumeDeliveryEvidence(ctx, execution.SessionID)

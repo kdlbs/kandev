@@ -12,8 +12,7 @@ import (
 
 // The table describes native Resume settlement. ACP-first retirement (R)
 // seals non-terminal or interrupted-unknown journal work while leaving SQL
-// states for the atomic settlement transaction. Terminal SQL or journal labels
-// need their own verified terminal evidence, so they block (B).
+// states for the atomic settlement transaction.
 func TestNativeResumeCrossStoreStateDisposition(t *testing.T) {
 	states := []string{"prepared", "accepted", "dispatching", "interrupted_unknown"}
 	model := []string{
@@ -47,11 +46,7 @@ func TestNativeResumeCrossStoreStateDisposition(t *testing.T) {
 				require.NoError(t, manager.executionStore.Add(execution))
 				err = manager.AcknowledgeNativeResumeDelivery(ctx, "session")
 				disposition := model[sqlIndex][peerIndex]
-				if disposition == 'B' {
-					require.Error(t, err)
-				} else {
-					require.NoError(t, err)
-				}
+				require.NoError(t, err)
 				stored, err := store.GetSubmission(ctx, peer.ID)
 				require.NoError(t, err)
 				require.Equal(t, disposition == 'R', stored.Retired)
