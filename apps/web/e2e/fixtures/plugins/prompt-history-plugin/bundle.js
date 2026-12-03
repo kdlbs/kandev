@@ -1035,6 +1035,26 @@
         });
       }
 
+      // Opt-in panel for workspace-context E2E. The Playwright init script sets
+      // window.__e2eTaskPanelWorkspaces to an allowlist of workspace IDs; the
+      // panel is registered only for tests that provide that allowlist.
+      function workspaceScopeAllows(workspaceId) {
+        var allowed = window.__e2eTaskPanelWorkspaces;
+        return Array.isArray(allowed) && allowed.indexOf(workspaceId) !== -1;
+      }
+
+      function WorkspaceScopePanel(props) {
+        return jsx(
+          "div",
+          {
+            "data-testid": "e2e-workspace-scope-panel",
+            "data-workspace-id": props.workspaceId,
+            "data-presentation": props.presentation,
+          },
+          props.workspaceId,
+        );
+      }
+
       function promptDuration(startedAt, completedAt, translated) {
         var started = Date.parse(startedAt);
         var completed = Date.parse(completedAt);
@@ -1855,6 +1875,19 @@
         Component: NotesPanel,
         mobileEnabled: true,
       });
+
+      if (Array.isArray(window.__e2eTaskPanelWorkspaces)) {
+        registry.registerTaskPanel({
+          id: "workspace-scope",
+          title: "Workspace Notes",
+          icon: "book",
+          Component: WorkspaceScopePanel,
+          mobileEnabled: true,
+          visible: function (context) {
+            return workspaceScopeAllows(context.workspaceId);
+          },
+        });
+      }
       var facetByWorkspace = new Map();
       function ensureFacetWorkspace(workspaceId) {
         var cached = facetByWorkspace.get(workspaceId);

@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -49,9 +50,9 @@ func (m *Manager) UsesDefaultHostAuth(ctx context.Context, sessionID string, age
 }
 
 // A missing ID signals that no default executor selection was established.
-func usageExecutorSelection(ctx context.Context, repo ExecutorProfileReader, session *models.TaskSession) (string, map[string]interface{}) {
+func usageExecutorSelection(ctx context.Context, repo ExecutorProfileReader, session *models.TaskSession) (string, *ExecutorCreateRequest) {
 	id := session.ExecutorID
-	cfg := make(map[string]interface{})
+	cfg := &ExecutorCreateRequest{Metadata: make(map[string]interface{})}
 	if session.ExecutorProfileID == "" {
 		return id, cfg
 	}
@@ -62,13 +63,16 @@ func usageExecutorSelection(ctx context.Context, repo ExecutorProfileReader, ses
 	if id != "" && id != profile.ExecutorID {
 		return "", nil
 	}
+	cfg.ExecutorProfileResolved = true
+	cfg.ExecutorProfileConfig = profile.Config
 	for key, value := range profile.Config {
-		cfg[key] = value
+		cfg.Metadata[key] = value
 	}
 	return profile.ExecutorID, cfg
 }
 
-func usageAuthConfiguration(cfg, metadata map[string]interface{}) bool {
+func usageAuthConfiguration(req *ExecutorCreateRequest, metadata map[string]interface{}) bool {
+	cfg := req.Metadata
 	for _, key := range []string{"remote_credentials", "remote_auth_secrets", "remote_auth_target_home", "agent_config_bundles"} {
 		if getMetadataString(cfg, key) == "" {
 			cfg[key] = getMetadataString(metadata, key)
@@ -99,16 +103,23 @@ func (m *Manager) usageHasDefaultEnvironment(ctx context.Context, agent agents.A
 		}
 	}
 	if execution, ok := m.GetExecutionBySessionID(sessionID); ok && execution != nil {
-		if !execution.LaunchWrapper.IsZero() {
+		if !usageExecutionHasDefaultEnvironment(execution, keys) {
 			return false
-		}
-		for key := range execution.RuntimeEnvironment() {
-			if slices.Contains(keys, key) {
-				return false
-			}
 		}
 	}
 	return filepath.IsAbs(home)
+}
+
+func usageExecutionHasDefaultEnvironment(execution *AgentExecution, keys []string) bool {
+	if execution.AgentAuthMode == authmode.Executor || !execution.LaunchWrapper.IsZero() {
+		return false
+	}
+	for key := range execution.RuntimeEnvironment() {
+		if slices.Contains(keys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 // Managed environment credentials take precedence over copied login files.
@@ -140,7 +151,10 @@ func (m *Manager) usageCredentialOverrideKeys(ctx context.Context, agent agents.
 	return keys, true
 }
 
-func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string, config map[string]interface{}) bool {
+func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string, req *ExecutorCreateRequest) bool {
+	if models.IsRemoteExecutorType(kind) && !usageUsesManagedAuth(kind, req) {
+		return false
+	}
 	switch kind {
 	case models.ExecutorTypeLocal, models.ExecutorTypeLocalPC, models.ExecutorTypeWorktree:
 		if agent.ID() == claudeACPAgentID {
@@ -158,7 +172,7 @@ func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string
 		return hasUsageCredentialFiles(home, authMethodsForHost(auth.Methods, runtime.GOOS))
 	case models.ExecutorTypeSSH, models.ExecutorTypeSprites, models.ExecutorTypeKubernetes:
 		if kind == models.ExecutorTypeKubernetes {
-			template, main := kubernetesPinnedPodTemplate(config)
+			template, main := kubernetesPinnedPodTemplate(req.Metadata)
 			if template == nil {
 				return false
 			}
@@ -169,10 +183,26 @@ func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string
 			}
 		}
 		catalog := remoteauth.BuildCatalogForHost([]agents.Agent{agent}, runtime.GOOS, home)
-		methods, err := kubernetesSelectedCredentialMethods(config, catalog)
+		methods, err := kubernetesSelectedCredentialMethods(req, catalog)
 		return err == nil && hasUsageCredentialFiles(home, methods)
 	}
 	return false
+}
+
+func usageUsesManagedAuth(kind models.ExecutorType, req *ExecutorCreateRequest) bool {
+	if req == nil {
+		return false
+	}
+	config := req.ExecutorProfileConfig
+	if !req.ExecutorProfileResolved {
+		var err error
+		config, err = recoveryAuthConfig(req.Metadata)
+		if err != nil {
+			return false
+		}
+	}
+	mode, err := authmode.Resolve(authmode.Input{ExecutorType: string(kind), Config: config})
+	return err == nil && mode == authmode.Managed
 }
 
 func hasUsageCredentialFiles(home string, methods []remoteauth.Method) bool {

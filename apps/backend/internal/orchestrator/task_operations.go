@@ -7450,7 +7450,24 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 		}
 	}
 	runBeforeDispatch := runBeforeDispatchOnce(options.beforeDispatch)
+	hasAfterClaim := options.afterClaim != nil
+	runAfterClaim := runBeforeDispatchOnce(options.afterClaim)
 	runAfterDispatchAdmission := runBeforeDispatchOnce(options.afterDispatchAdmission)
+	runModelSwitchAfterDispatchAdmission := runBeforeDispatchOnce(func() error {
+		if options.claimEntryID != "" && hasAfterClaim {
+			guard := s.lockCancelInFlightGuard(sessionID)
+			defer guard.release()
+			if err := s.waitForCancellationWithGuard(
+				resumePromptCtx, sessionID, guard.unlock, guard.relock,
+			); err != nil {
+				return err
+			}
+		}
+		if err := runAfterClaim(); err != nil {
+			return err
+		}
+		return runAfterDispatchAdmission()
+	})
 
 	// Keep the replay payload only after this provider attempt is accepted.
 	// Admission and dispatch failures must not retain prompt attachments until
@@ -7516,7 +7533,7 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 
 	switchResult, switchHandled, modelSwitchGuard, switchErr := s.resolveModelSwitchAttempt(
 		resumePromptCtx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch, runBeforeDispatch,
-		runAfterDispatchAdmission, modelSwitchAdmission, acceptModelSwitchAdmission, releaseModelSwitchAdmission,
+		runModelSwitchAfterDispatchAdmission, modelSwitchAdmission, acceptModelSwitchAdmission, releaseModelSwitchAdmission,
 		resumeAttempt, modelSwitchGuard, releaseModelSwitchAttemptGuard,
 	)
 	if switchHandled {
@@ -7533,8 +7550,10 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 		}
 	}
 
+	claimOptions := options
+	claimOptions.afterClaim = runAfterClaim
 	session, rollback, releaseDispatchGuard, err := s.claimAndGuardDispatch(
-		resumePromptCtx, taskID, sessionID, foregroundClaim, options, foregroundDispatch, resumeAttempt,
+		resumePromptCtx, taskID, sessionID, foregroundClaim, claimOptions, foregroundDispatch, resumeAttempt,
 		queuedDispatchGuard,
 	)
 	if err != nil {
@@ -7544,9 +7563,9 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	if rollback.dispatchGuard != nil {
 		defer rollback.dispatchGuard.release()
 	}
-	// An in-place path that fell through model switching has now claimed the
-	// queued prompt under its normal dispatch guard. The asynchronous fallback
-	// path returns earlier and keeps this reservation until provider acceptance.
+	// An in-place model switch may already have run afterClaim before it falls
+	// through to the normal guarded claim. The one-shot wrapper preserves that
+	// boundary, while restart fallback returns earlier with the reservation held.
 	releaseModelSwitchAdmission()
 	if releaseDispatchGuard != nil {
 		// The agentctl dispatch callback is the acceptance boundary; releasing here keeps
@@ -8577,7 +8596,7 @@ func (s *Service) rollbackPromptDispatchOnGuardFailure(
 	failureCtx, cancel := options.failureContext(ctx)
 	defer cancel()
 	s.rollbackForegroundDispatchOnFailure(failureCtx, taskID, sessionID, foregroundDispatch)
-	s.rollbackPromptClaim(failureCtx, taskID, sessionID, rollback)
+	s.rollbackPromptClaim(failureCtx, taskID, sessionID, rollback, false)
 }
 
 // loadNonterminalWorkflowAutoStartSession reloads a session under the shared
@@ -9297,8 +9316,14 @@ func (s *Service) acknowledgePromptClaim(
 		return nil
 	}
 	if err := afterClaim(); err != nil {
-		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
-		if errors.Is(err, errLifecyclePromptReservationSuperseded) ||
+		var turnStartRestart *queuedTurnStartRestartError
+		restart := errors.As(err, &turnStartRestart)
+		// A same-session re-dispatch keeps the admitted turn running: restoring the
+		// transient pre-claim state must not publish a client-visible settlement.
+		sameSessionRedispatch := restart && turnStartRestart.redrainSessionID != "" &&
+			turnStartRestart.redrainSessionID == turnStartRestart.sourceSessionID
+		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback, sameSessionRedispatch)
+		if restart || errors.Is(err, errLifecyclePromptReservationSuperseded) ||
 			errors.Is(err, errWorkflowStartPromptEntrySuperseded) ||
 			errors.Is(err, errWorkflowStartPromptEntryUnavailable) {
 			return err
@@ -9315,14 +9340,16 @@ func (s *Service) rollbackPromptClaimAfterAdmissionFailure(
 ) {
 	failureCtx, cancel := (promptTaskOptions{}).failureContext(ctx)
 	defer cancel()
-	s.rollbackPromptClaim(failureCtx, taskID, sessionID, rollback)
+	s.rollbackPromptClaim(failureCtx, taskID, sessionID, rollback, false)
 }
 
 func (s *Service) rollbackPromptClaim(
 	ctx context.Context,
 	taskID, sessionID string,
 	rollback promptClaimRollback,
+	sameSessionRedispatch ...bool,
 ) {
+	quietRestore := len(sameSessionRedispatch) > 0 && sameSessionRedispatch[0]
 	guard := rollback.dispatchGuard
 	if guard != nil {
 		if err := guard.relockWithContext(ctx); err != nil {
@@ -9348,9 +9375,12 @@ func (s *Service) rollbackPromptClaim(
 			return
 		}
 	}
-	if rollback.sessionIdentity.SessionIncarnationID != "" {
+	switch {
+	case quietRestore:
+		s.restoreLifecycleClaimForRedispatch(ctx, taskID, sessionID, rollback)
+	case rollback.sessionIdentity.SessionIncarnationID != "":
 		s.restoreLifecycleClaimForIdentity(ctx, rollback.sessionIdentity, rollback.previousSessionState)
-	} else {
+	default:
 		s.restoreLifecycleClaim(ctx, taskID, sessionID, rollback.previousSessionState)
 	}
 	if rollback.taskStateClaimed {
@@ -10215,6 +10245,39 @@ func (s *Service) restoreLifecycleClaim(
 	previousState models.TaskSessionState,
 ) {
 	s.updateTaskSessionState(ctx, taskID, sessionID, previousState, "", false)
+}
+
+// restoreLifecycleClaimForRedispatch restores the pre-claim session state for a
+// claim whose queue entry is re-dispatched to the same session. The claim is
+// not a client-visible settlement: publishing the transient pre-claim state
+// would move a running task out of IN_PROGRESS and clear the activity aggregate
+// before the re-dispatch re-claims it.
+func (s *Service) restoreLifecycleClaimForRedispatch(
+	ctx context.Context,
+	taskID, sessionID string,
+	rollback promptClaimRollback,
+) {
+	if identity := rollback.sessionIdentity; identity.SessionIncarnationID != "" {
+		if _, _, err := s.repo.UpdateTaskSessionStateIfCurrentIdentity(
+			ctx, identity.TaskID, identity.SessionID, identity.SessionIncarnationID,
+			models.TaskSessionStateRunning, rollback.previousSessionState, "",
+		); err != nil {
+			s.logger.Error("failed to restore re-dispatched lifecycle prompt session state",
+				zap.String("task_id", identity.TaskID),
+				zap.String("session_id", identity.SessionID),
+				zap.Error(err))
+		}
+		return
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		s.logger.Warn("failed to load session for re-dispatched claim restore",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return
+	}
+	s.persistTaskSessionState(ctx, sessionID, session, rollback.previousSessionState, "")
 }
 
 func (s *Service) recheckPromptableWithForegroundClaim(
@@ -11871,6 +11934,10 @@ func (s *Service) sessionHasCancellableWork(ctx context.Context, sessionID strin
 	if err != nil || turnID != "" {
 		return true
 	}
+	return s.sessionHasCancellableWorkBeyondTurn(ctx, sessionID)
+}
+
+func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessionID string) bool {
 	if _, active := s.activeTurns.Load(sessionID); active || s.reservedPromptTurnID(sessionID) != "" {
 		return true
 	}

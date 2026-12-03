@@ -97,6 +97,19 @@ type CreateInstanceRequest struct {
 	// RuntimeConfig.StripEnv by the lifecycle executors.
 	StripEnv []string `json:"strip_env,omitempty"`
 
+	// AgentAuthMode selects managed vs destination-owned provider auth for the
+	// child environment. Empty preserves the legacy managed behavior.
+	AgentAuthMode string `json:"agent_auth_mode,omitempty"`
+	// AgentAuthModeExplicit distinguishes explicit managed from legacy implicit.
+	AgentAuthModeExplicit bool `json:"agent_auth_mode_explicit,omitempty"`
+	// AgentProviderEnvKeys are the selected agent's provider authentication
+	// keys. Executor mode removes inherited values for these keys before
+	// applying the request environment.
+	AgentProviderEnvKeys []string `json:"agent_provider_env_keys,omitempty"`
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string `json:"agent_provider_env_key_prefixes,omitempty"`
+
 	// ProviderGatewayAuth, when set, makes the ACP adapter authenticate the
 	// agent against an OpenAI-compatible gateway (base URL + bearer key) right
 	// after initialize. Resolved by the backend from the launching agent
@@ -398,7 +411,53 @@ func (c *ControlClient) CreateInstance(ctx context.Context, req *CreateInstanceR
 
 // DeleteInstance stops and removes an agent instance.
 func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) error {
-	req, err := http.NewRequestWithContext(ctx, "DELETE", c.baseURL+"/api/v1/instances/"+instanceID, nil)
+	return c.stopInstance(ctx, instanceID, false)
+}
+
+// ReclaimIdleInstance requires the peer to refuse when instance work is active.
+func (c *ControlClient) ReclaimIdleInstance(ctx context.Context, instanceID string) error {
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, "", "")
+	if err != nil || !exists {
+		return err
+	}
+	return c.stopInstance(ctx, instanceID, true)
+}
+
+// ReclaimIdleInstanceForOwner binds idle reclaim to the expected task session.
+// Missing or mismatched ownership data fails closed.
+func (c *ControlClient) ReclaimIdleInstanceForOwner(ctx context.Context, instanceID, sessionID, taskID string) error {
+	if instanceID == "" || sessionID == "" || taskID == "" {
+		return errors.New("idle instance reclaim requires an instance, session, and task identity")
+	}
+	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, sessionID, taskID)
+	if err != nil || !exists {
+		return err
+	}
+	return c.stopInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) confirmIdleReclaimOwner(ctx context.Context, instanceID, sessionID, taskID string) (bool, error) {
+	info, err := c.GetInstanceExact(ctx, instanceID)
+	if errors.Is(err, ErrInstanceNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("confirm instance before idle reclaim: %w", err)
+	}
+	if info == nil || info.ID != instanceID ||
+		(sessionID != "" && info.SessionID != sessionID) ||
+		(taskID != "" && info.TaskID != taskID) {
+		return false, fmt.Errorf("instance %q does not match the expected idle reclaim owner", instanceID)
+	}
+	return true, nil
+}
+
+func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idleOnly bool) error {
+	method, path := http.MethodDelete, "/api/v1/instances/"+instanceID
+	if idleOnly {
+		method, path = http.MethodPost, path+"/reclaim"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
 	if err != nil {
 		return err
 	}
@@ -410,6 +469,15 @@ func (c *ControlClient) DeleteInstance(ctx context.Context, instanceID string) e
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+	if resp.StatusCode == http.StatusNotFound && idleOnly {
+		_ = resp.Body.Close()
+		if _, checkErr := c.GetInstanceExact(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
+			return nil
+		} else if checkErr != nil {
+			return fmt.Errorf("confirm instance after unsupported idle reclaim: %w", checkErr)
+		}
+		return fmt.Errorf("agentctl control endpoint does not support idle instance reclaim")
+	}
 
 	// A retry may observe 404 after agentctl completed the first delete but its
 	// response was lost. The desired postcondition is already satisfied.
@@ -434,6 +502,17 @@ var ErrInstanceNotFound = errors.New("instance not found")
 
 // GetInstance gets information about a specific instance.
 func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, false)
+}
+
+// GetInstanceExact requires the control endpoint to identify an absent instance
+// explicitly. Reclaim decisions use it to distinguish absence from an
+// unsupported control route.
+func (c *ControlClient) GetInstanceExact(ctx context.Context, instanceID string) (*InstanceInfo, error) {
+	return c.getInstance(ctx, instanceID, true)
+}
+
+func (c *ControlClient) getInstance(ctx context.Context, instanceID string, exactNotFound bool) (*InstanceInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", c.baseURL+"/api/v1/instances/"+instanceID, nil)
 	if err != nil {
 		return nil, err
@@ -446,7 +525,16 @@ func (c *ControlClient) GetInstance(ctx context.Context, instanceID string) (*In
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		if !exactNotFound {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		var errResp struct {
+			Error string `json:"error"`
+		}
+		if decodeErr := json.NewDecoder(resp.Body).Decode(&errResp); decodeErr == nil && errResp.Error == "instance not found" {
+			return nil, fmt.Errorf("%w: %q", ErrInstanceNotFound, instanceID)
+		}
+		return nil, fmt.Errorf("failed to get instance %q: unsupported or unrecognized 404 response", instanceID)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to get instance: status %d", resp.StatusCode)
