@@ -29,6 +29,9 @@ import (
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/mcpurl"
+	"github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -188,6 +191,12 @@ type Config struct {
 	// launch resolves it to false and keeps the legacy launch.
 	OpenCodePluginEnabled bool
 
+	// SSHLaunchBinding is the backend-issued owner and generation for a managed
+	// SSH launch attempt. It is copied from the private startup contract and is
+	// nil for every other launch shape. When set, the control server must
+	// self-capture a launch receipt during the handshake.
+	SSHLaunchBinding *sshlaunch.Binding
+
 	// mu protects BootstrapNonce from concurrent access during handshake.
 	mu sync.Mutex
 }
@@ -252,9 +261,14 @@ type McpServerConfig struct {
 // InstanceConfig holds configuration for a single agent instance.
 // This is passed to the process manager and API server.
 type InstanceConfig struct {
+	PreferACPV2 bool
 	// HomeDir is the resolved Kandev root for this agentctl process. Private
 	// launch files are created beneath it, never inside the workspace.
 	HomeDir string `json:"-"`
+
+	// ManagedRuntimeInstallContext carries authenticated installer provenance
+	// for reusable managed npm repairs. Nil disables reuse for this instance.
+	ManagedRuntimeInstallContext *agentctltypes.ManagedRuntimeInstallContext
 
 	// InstanceID is the stable identifier the InstanceManager assigned to
 	// this instance. Used by the API middleware to reject requests whose
@@ -263,6 +277,14 @@ type InstanceConfig struct {
 	// (e.g. after the previous instance was deleted) gets 404 instead
 	// of accidentally configuring or starting the new instance's agent.
 	InstanceID string
+
+	// ScopedMCPRoutes binds native built-in MCP endpoints to this helper ID.
+	ScopedMCPRoutes    bool
+	ScopedInstanceAuth bool
+
+	// NativeMCPRoutePrefix is the validated prefix shared by native routes and
+	// transports for this helper.
+	NativeMCPRoutePrefix string `json:"-"`
 
 	// Port is the HTTP server port for this instance
 	Port int
@@ -282,6 +304,7 @@ type InstanceConfig struct {
 
 	// AgentArgs is the parsed command (derived from AgentCommand)
 	AgentArgs             []string
+	OpenCodeRuntime       opencode.Runtime   `json:"opencode_runtime,omitzero"`
 	LaunchWrapper         launchwrapper.Spec `json:"launch_wrapper,omitzero"`
 	LaunchWrapperRequired bool               `json:"launch_wrapper_required,omitempty"`
 
@@ -290,6 +313,29 @@ type InstanceConfig struct {
 
 	// AgentEnv is the environment variables to pass to the agent
 	AgentEnv []string
+	// AgentAuthMode is the resolved managed vs executor policy for this
+	// instance's agent child environment.
+	AgentAuthMode string
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the agent-declared provider auth keys governed
+	// by the policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes governed by the
+	// policy.
+	AgentProviderEnvKeyPrefixes []string
+	// ControllerEnvKeys are the keys the launch request supplied. Executor
+	// mode uses them to distinguish controller values from destination env.
+	ControllerEnvKeys []string
+	// ControllerEnv carries the create-time controller values so a destination
+	// value that differs from them can be preserved.
+	ControllerEnv map[string]string
+	// DestinationEnv is the destination process environment captured at
+	// creation, before any controller overlay.
+	DestinationEnv []string
+	// CopilotGitIsolated removes Kandev's managed gh shim from this child.
+	CopilotGitIsolated bool
 
 	// AutoStart starts the agent automatically
 	AutoStart bool
@@ -370,6 +416,10 @@ type InstanceConfig struct {
 	// PromptSuggestions asks an agent with native next-prompt suggestions to emit them.
 	PromptSuggestions bool
 
+	// CopilotNativeSessionEvents enables Copilot's opt-in native compaction and
+	// attributed usage notifications for this launch.
+	CopilotNativeSessionEvents bool
+
 	// AssumeMcpSse overrides MCP capability filtering to assume the agent supports SSE.
 	AssumeMcpSse bool
 
@@ -386,6 +436,12 @@ type InstanceConfig struct {
 
 	// McpProfile is the backend-owned typed MCP tool profile.
 	McpProfile *mcpprofile.Context
+
+	// ProjectMCPDelivery is execution-bound evidence that the host materialized
+	// the bound built-in packages into a project configuration file. It is
+	// accepted only through the authenticated configure request and is never
+	// persisted or serialized.
+	ProjectMCPDelivery *agentctltypes.ProjectMCPDelivery `json:"-"`
 
 	// NamespacesMCPToolsByServer enables the per-instance MCP name adapter for
 	// clients that append the injected server name to every tool.
@@ -432,6 +488,14 @@ type InstanceConfig struct {
 	// WorkspaceSourceRoots are canonical durable source roots permitted for
 	// linked workspace file operations.
 	WorkspaceSourceRoots []string
+
+	// WorkspaceExcludedRoots are paths that must not be rediscovered as
+	// repository children, such as a detached worktree kept for cleanup.
+	WorkspaceExcludedRoots []string
+
+	// TaskWorkspaceRoot is the containment boundary for linked-worktree
+	// discovery. Empty falls back to WorkDir.
+	TaskWorkspaceRoot string
 
 	// DurableJournalPath is an optional owner-scoped bbolt path on retained
 	// executor storage. Empty means the instance uses legacy delivery.
@@ -520,6 +584,7 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 	agentSurvivalEnabled := false
 	agentBackgroundWorkEnabled := false
 	openCodePluginEnabled := false
+	var sshLaunchBinding *sshlaunch.Binding
 	if startup != nil {
 		idleTimeout = startup.IdleTimeout
 		idleReaperInterval = startup.IdleReaperInterval
@@ -541,6 +606,7 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		agentSurvivalEnabled = startup.AgentSurvivalEnabled
 		agentBackgroundWorkEnabled = startup.AgentBackgroundWorkEnabled
 		openCodePluginEnabled = startup.OpenCodePluginEnabled
+		sshLaunchBinding = startup.SSHLaunch
 	}
 
 	cfg := &Config{
@@ -577,6 +643,7 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		AgentSurvivalEnabled:       agentSurvivalEnabled,
 		AgentBackgroundWorkEnabled: agentBackgroundWorkEnabled,
 		OpenCodePluginEnabled:      openCodePluginEnabled,
+		SSHLaunchBinding:           sshLaunchBinding,
 	}
 
 	// Bootstrap nonce mode: agentctl generates its own token and the backend
@@ -723,6 +790,11 @@ func (c *Config) NewInstanceConfig(port int, overrides *InstanceOverrides) (*Ins
 	}
 
 	applyOverrides(cfg, overrides)
+	routePrefix, err := mcpurl.RoutePrefix(cfg.InstanceID, cfg.ScopedMCPRoutes)
+	if err != nil {
+		return nil, fmt.Errorf("invalid scoped MCP instance identity")
+	}
+	cfg.NativeMCPRoutePrefix = routePrefix
 	if cfg.McpProfile != nil && cfg.McpProfile.BuiltinPackages != nil && port <= 0 {
 		return nil, fmt.Errorf("built-in MCP packages require an instance port")
 	}
@@ -759,6 +831,8 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.InstanceID != "" {
 		cfg.InstanceID = overrides.InstanceID
 	}
+	cfg.ScopedMCPRoutes = overrides.ScopedMCPRoutes
+	cfg.ScopedInstanceAuth = overrides.ScopedInstanceAuth
 	if overrides.Protocol != "" {
 		cfg.Protocol = overrides.Protocol
 	}
@@ -776,6 +850,19 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.AgentType != "" {
 		cfg.AgentType = overrides.AgentType
 	}
+	if overrides.AgentAuthMode != "" {
+		cfg.AgentAuthMode = overrides.AgentAuthMode
+	}
+	cfg.AgentAuthModeExplicit = overrides.AgentAuthModeExplicit
+	cfg.AgentProviderEnvKeys = append([]string(nil), overrides.AgentProviderEnvKeys...)
+	cfg.AgentProviderEnvKeyPrefixes = append([]string(nil), overrides.AgentProviderEnvKeyPrefixes...)
+	cfg.ControllerEnvKeys = append([]string(nil), overrides.ControllerEnvKeys...)
+	cfg.ControllerEnv = make(map[string]string, len(overrides.ControllerEnv))
+	for key, value := range overrides.ControllerEnv {
+		cfg.ControllerEnv[key] = value
+	}
+	cfg.DestinationEnv = append([]string(nil), overrides.DestinationEnv...)
+	cfg.CopilotGitIsolated = overrides.CopilotGitIsolated
 	if len(overrides.McpServers) > 0 {
 		cfg.McpServers = overrides.McpServers
 	}
@@ -790,6 +877,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	}
 	if overrides.PromptSuggestions {
 		cfg.PromptSuggestions = true
+	}
+	if overrides.CopilotNativeSessionEvents {
+		cfg.CopilotNativeSessionEvents = true
 	}
 	if overrides.AssumeMcpSse {
 		cfg.AssumeMcpSse = true
@@ -837,6 +927,12 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.WorkspaceSourceRoots != nil {
 		cfg.WorkspaceSourceRoots = append([]string(nil), overrides.WorkspaceSourceRoots...)
 	}
+	if overrides.WorkspaceExcludedRoots != nil {
+		cfg.WorkspaceExcludedRoots = append([]string(nil), overrides.WorkspaceExcludedRoots...)
+	}
+	if overrides.TaskWorkspaceRoot != "" {
+		cfg.TaskWorkspaceRoot = overrides.TaskWorkspaceRoot
+	}
 	if overrides.DurableJournalPath != "" {
 		cfg.DurableJournalPath = overrides.DurableJournalPath
 	}
@@ -851,6 +947,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	}
 	if overrides.OpenCodePluginRuntime != nil {
 		cfg.OpenCodePluginRuntime = overrides.OpenCodePluginRuntime
+	}
+	if overrides.ManagedRuntimeInstallContext != nil {
+		cfg.ManagedRuntimeInstallContext = overrides.ManagedRuntimeInstallContext.Clone()
 	}
 }
 
@@ -870,39 +969,53 @@ func applyApprovalOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 
 // InstanceOverrides allows overriding default values when creating an instance
 type InstanceOverrides struct {
-	InstanceID                 string
-	Protocol                   agent.Protocol
-	AgentCommand               string
-	WorkDir                    string
-	AutoStart                  *bool
-	Env                        []string
-	AutoApprovePermissions     *bool
-	AgentType                  string
-	McpServers                 []McpServerConfig
-	SessionID                  string
-	TaskID                     string
-	DisableAskQuestion         bool
-	PromptSuggestions          bool
-	AssumeMcpSse               bool
-	AssumeMcpHttp              bool
-	McpMode                    string
-	McpProviders               []string
-	McpProfile                 *mcpprofile.Context
-	NamespacesMCPToolsByServer bool
-	RequiresProcessKill        bool
-	StripEnv                   []string
-	ProviderGatewayAuth        *acpprovider.GatewayAuth
-	AuthPolicy                 *acpcompat.AuthPolicy
-	BaseBranches               map[string]string
-	ComparisonTargets          map[string]models.ComparisonTarget
-	RemoteContributions        map[string]models.RemoteContribution
-	ContributionDestinations   map[string]models.ContributionDestination
-	WorkspaceSourceRoots       []string
-	DurableJournalPath         string
-	DeliveryStreamID           string
-	DeliveryIncarnationID      string
-	DeliveryHarnessGeneration  uint64
-	OpenCodePluginRuntime      *agentctltypes.OpenCodePluginRuntime
+	InstanceID                   string
+	ScopedMCPRoutes              bool
+	ScopedInstanceAuth           bool
+	Protocol                     agent.Protocol
+	AgentCommand                 string
+	WorkDir                      string
+	AutoStart                    *bool
+	Env                          []string
+	AgentAuthMode                string
+	AgentAuthModeExplicit        bool
+	AgentProviderEnvKeys         []string
+	AgentProviderEnvKeyPrefixes  []string
+	ControllerEnvKeys            []string
+	ControllerEnv                map[string]string
+	DestinationEnv               []string
+	CopilotGitIsolated           bool
+	AutoApprovePermissions       *bool
+	AgentType                    string
+	McpServers                   []McpServerConfig
+	SessionID                    string
+	TaskID                       string
+	DisableAskQuestion           bool
+	PromptSuggestions            bool
+	CopilotNativeSessionEvents   bool
+	AssumeMcpSse                 bool
+	AssumeMcpHttp                bool
+	McpMode                      string
+	McpProviders                 []string
+	McpProfile                   *mcpprofile.Context
+	NamespacesMCPToolsByServer   bool
+	RequiresProcessKill          bool
+	StripEnv                     []string
+	ProviderGatewayAuth          *acpprovider.GatewayAuth
+	AuthPolicy                   *acpcompat.AuthPolicy
+	BaseBranches                 map[string]string
+	ComparisonTargets            map[string]models.ComparisonTarget
+	RemoteContributions          map[string]models.RemoteContribution
+	ContributionDestinations     map[string]models.ContributionDestination
+	WorkspaceSourceRoots         []string
+	WorkspaceExcludedRoots       []string
+	TaskWorkspaceRoot            string
+	DurableJournalPath           string
+	DeliveryStreamID             string
+	DeliveryIncarnationID        string
+	DeliveryHarnessGeneration    uint64
+	OpenCodePluginRuntime        *agentctltypes.OpenCodePluginRuntime
+	ManagedRuntimeInstallContext *agentctltypes.ManagedRuntimeInstallContext
 }
 
 func cloneComparisonTargets(values map[string]models.ComparisonTarget) map[string]models.ComparisonTarget {
@@ -986,11 +1099,24 @@ func CollectAgentEnvWithError(additional map[string]string) ([]string, error) {
 }
 
 func collectAgentEnvWithError(additional map[string]string, instance bool) ([]string, error) {
-	envMap := make(map[string]string)
+	return collectAgentEnvWithPolicy(additional, instance, InstanceAgentEnvPolicy{})
+}
 
-	// Start with current environment, excluding AGENTCTL_* and npm_config_* vars.
-	// npm_config_* vars from the parent pnpm process cause "Unknown env config"
-	// warnings when the agent is launched via npx.
+// CollectDestinationAgentEnv returns the destination process environment
+// without agentctl-owned, npm, or debug settings. It is captured once at
+// instance creation so a policy switch can recompose from the destination
+// instead of treating a previous managed overlay as destination input.
+func CollectDestinationAgentEnv() []string {
+	envMap := destinationEnvMap()
+	env := make([]string, 0, len(envMap))
+	for key, value := range envMap {
+		env = append(env, key+"="+value)
+	}
+	return env
+}
+
+func destinationEnvMap() map[string]string {
+	envMap := make(map[string]string)
 	for _, e := range os.Environ() {
 		if idx := strings.Index(e, "="); idx > 0 {
 			key := e[:idx]
@@ -1000,6 +1126,11 @@ func collectAgentEnvWithError(additional map[string]string, instance bool) ([]st
 			}
 		}
 	}
+	return envMap
+}
+
+func collectAgentEnvWithPolicy(additional map[string]string, instance bool, policy InstanceAgentEnvPolicy) ([]string, error) {
+	envMap := destinationEnvMap()
 
 	if instance {
 		var err error
@@ -1008,6 +1139,7 @@ func collectAgentEnvWithError(additional map[string]string, instance bool) ([]st
 			return nil, err
 		}
 	}
+	additional = applyInstanceAgentEnvAuthPolicy(envMap, additional, policy)
 
 	// Merge additional env vars. Git's indexed configuration environment is a
 	// single ordered protocol, so it must not be overlaid key by key.
@@ -1314,15 +1446,28 @@ func injectKandevMcpServer(servers []McpServerConfig, port int) []McpServerConfi
 }
 
 func injectKandevMcpServerAtHost(servers []McpServerConfig, port int, host string) []McpServerConfig {
+	result, _ := injectKandevMcpServerForInstance(servers, port, host, "", false)
+	return result
+}
+
+func injectKandevMcpServerForInstance(servers []McpServerConfig, port int, host, instanceID string, scoped bool) ([]McpServerConfig, error) {
+	sseURL, err := MCPServerURLForInstance(host, port, instanceID, scoped, "/sse")
+	if err != nil {
+		return nil, err
+	}
+	httpURL, err := MCPServerURLForInstance(host, port, instanceID, scoped, "/mcp")
+	if err != nil {
+		return nil, err
+	}
 	kandevMcpSse := McpServerConfig{
 		Name: kandevMcpServerName,
 		Type: "sse",
-		URL:  MCPServerURL(host, port, "/sse"),
+		URL:  sseURL,
 	}
 	kandevMcpHttp := McpServerConfig{
 		Name: kandevMcpServerName,
 		Type: "http",
-		URL:  MCPServerURL(host, port, "/mcp"),
+		URL:  httpURL,
 	}
 
 	// Filter out any existing kandev server and prepend the local ones
@@ -1333,5 +1478,5 @@ func injectKandevMcpServerAtHost(servers []McpServerConfig, port int, host strin
 			result = append(result, srv)
 		}
 	}
-	return result
+	return result, nil
 }

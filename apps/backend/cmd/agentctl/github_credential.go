@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -55,6 +56,7 @@ func newGitHubCredentialBrokerClient(
 		Owner:             strings.TrimSpace(getenv(githubauth.CredentialOwnerEnv)),
 		Repo:              strings.TrimSuffix(strings.TrimSpace(getenv(githubauth.CredentialRepoEnv)), ".git"),
 		Host:              strings.ToLower(strings.TrimSpace(getenv(githubauth.CredentialHostEnv))),
+		Protocol:          strings.ToLower(strings.TrimSpace(getenv(githubauth.CredentialProtocolEnv))),
 	}
 	endpoint := strings.TrimSpace(getenv(githubauth.CredentialBrokerURLEnv))
 	for name, value := range map[string]string{
@@ -121,8 +123,17 @@ func (c *githubCredentialBrokerClient) resolve(ctx context.Context) (*githubBrok
 
 func (c *githubCredentialBrokerClient) resolveWithReissue(ctx context.Context) (*githubBrokerCredential, error) {
 	credential, err := c.resolve(ctx)
-	if err == nil || !isReissuableLeaseError(err) || strings.TrimSpace(c.request.ReissueCapability) == "" {
+	if err == nil || !isReissuableLeaseError(err) {
 		return credential, err
+	}
+	if strings.TrimSpace(c.request.ReissueCapability) == "" {
+		if isRestartableLeaseError(err) {
+			return nil, fmt.Errorf(
+				"%w. If this session and repository are still authorized, use Restart session to launch a fresh process. If the session is already stopped, use Resume",
+				err,
+			)
+		}
+		return nil, err
 	}
 	if err := c.reissue(ctx); err != nil {
 		return nil, err
@@ -195,6 +206,20 @@ func isReissuableLeaseError(err error) bool {
 	switch brokerErr.code {
 	case "github_credential_lease_invalid", "github_credential_lease_expired", "github_credential_lease_revoked",
 		"git_credential_lease_invalid", "git_credential_lease_expired", "git_credential_lease_revoked":
+		return true
+	default:
+		return false
+	}
+}
+
+func isRestartableLeaseError(err error) bool {
+	var brokerErr *githubBrokerHTTPError
+	if !errors.As(err, &brokerErr) || brokerErr.status != http.StatusUnauthorized {
+		return false
+	}
+	switch brokerErr.code {
+	case "github_credential_lease_invalid", "github_credential_lease_expired",
+		"git_credential_lease_invalid", "git_credential_lease_expired":
 		return true
 	default:
 		return false
@@ -321,12 +346,17 @@ func readGitCredentialInput(input io.Reader) (map[string]string, error) {
 // through to the broker. Git uses owner/repo fields on this compatibility
 // endpoint, so Repo retains any provider namespace after the first segment.
 func gitCredentialRequestForInput(input map[string]string, scope githubBrokerResolveRequest) (githubBrokerResolveRequest, error) {
-	protocol := strings.TrimSpace(input["protocol"])
-	if !strings.EqualFold(protocol, "https") {
+	protocol := strings.ToLower(strings.TrimSpace(input["protocol"]))
+	scopeProtocol := strings.ToLower(strings.TrimSpace(scope.Protocol))
+	if scopeProtocol == "" {
+		scopeProtocol = "https"
+	}
+	if protocol != scopeProtocol || (protocol != "https" && protocol != "http") {
 		return githubBrokerResolveRequest{}, fmt.Errorf("git credential protocol %q is not supported", protocol)
 	}
-	host := strings.TrimSpace(input["host"])
-	if host == "" || !strings.EqualFold(host, scope.Host) {
+	host := normalizeCredentialHost(input["host"], protocol)
+	scopeHost := normalizeCredentialHost(scope.Host, protocol)
+	if host == "" || !strings.EqualFold(host, scopeHost) {
 		return githubBrokerResolveRequest{}, fmt.Errorf("git credential host does not match credential lease scope")
 	}
 	path, err := url.PathUnescape(strings.TrimSpace(input["path"]))
@@ -356,5 +386,25 @@ func gitCredentialRequestForInput(input map[string]string, scope githubBrokerRes
 		scope.Repo = repo
 	}
 	scope.Path = path
+	scope.Host = scopeHost
+	scope.Protocol = protocol
 	return scope, nil
+}
+
+// normalizeCredentialHost removes the protocol's default port so Git's
+// explicit :443/:80 credential request matches a canonical lease host. Other
+// ports stay significant, including :80 under HTTPS and :443 under HTTP.
+func normalizeCredentialHost(raw, protocol string) string {
+	host := strings.ToLower(strings.TrimSpace(raw))
+	hostname, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return host
+	}
+	if (protocol == "https" && port == "443") || (protocol == "http" && port == "80") {
+		if strings.Contains(hostname, ":") {
+			return "[" + hostname + "]"
+		}
+		return hostname
+	}
+	return host
 }

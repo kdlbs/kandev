@@ -134,6 +134,8 @@ export type AgentCapabilities = {
   supports_workspace_only: boolean;
 };
 
+export type AntigravityRuntimeVariant = "cli" | "standalone";
+
 export type ModelEntry = {
   id: string;
   name: string;
@@ -222,6 +224,7 @@ export type ProfileRuntimeInfo = {
 
 export type ModelConfig = {
   default_model: string;
+  runtime_variant?: AntigravityRuntimeVariant;
   available_models: ModelEntry[];
   current_model_id?: string;
   available_modes?: ModeEntry[];
@@ -251,6 +254,7 @@ export type ModelDiscovery = {
 
 export type DynamicModelsResponse = {
   agent_name: string;
+  runtime_variant?: AntigravityRuntimeVariant;
   status: CapabilityStatus;
   reason_code?: string;
   models: ModelEntry[];
@@ -385,10 +389,20 @@ export type QuestionImage = {
   path: string;
   repo?: string;
   alt: string;
+  /** Optional one-word name the agent chose for pickers, such as "before". */
+  label?: string;
+};
+
+/** An agent-declared review group: a pair is compared, a single is shown alone. */
+export type QuestionImageGroup = {
+  kind: "pair" | "single";
+  image_ids: string[];
 };
 
 export type ClarificationQuestion = {
   images?: QuestionImage[];
+  /** Omitted groups show the question's images as a gallery. */
+  image_groups?: QuestionImageGroup[];
   id: string;
   title: string;
   prompt: string;
@@ -426,11 +440,24 @@ export type ClarificationRequestMetadata = {
   agent_disconnected?: boolean;
 };
 
+/** A rectangle the operator marked on a question image, in that image's pixels. */
+export type ClarificationAnswerAnnotation = {
+  image_id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  image_width: number;
+  image_height: number;
+  comment: string;
+};
+
 export type ClarificationAnswer = {
   question_id: string;
   selected_options?: string[];
   custom_text?: string;
   attachments?: ClarificationAnswerAttachment[];
+  annotations?: ClarificationAnswerAnnotation[];
 };
 
 export type ClarificationResponse = {
@@ -467,6 +494,7 @@ export type TaskPlanComment = {
   selected_text: string;
   anchor_from: number;
   anchor_to: number;
+  attachments?: import("@/lib/services/session-launch-service").MessageAttachment[];
   version: number;
   created_at: string;
   updated_at: string;
@@ -493,6 +521,18 @@ export type PreviewCaptureRect = {
   viewport_width?: number;
   viewport_height?: number;
   device_pixel_ratio?: number;
+  /** Nearest scrollable ancestor when a region was drawn; absent for the document. */
+  scroll_container_selector?: string;
+  container_scroll_x?: number;
+  container_scroll_y?: number;
+  /** Smallest element containing a region, which its outline follows when the layout changes. */
+  anchor_selector?: string;
+  /** Region top-left minus the anchor's top-left, in CSS pixels. */
+  anchor_offset_x?: number;
+  anchor_offset_y?: number;
+  /** The anchor's size at capture; a different size means its content may have reflowed. */
+  anchor_width?: number;
+  anchor_height?: number;
 };
 
 export type PreviewElementSnapshot = {

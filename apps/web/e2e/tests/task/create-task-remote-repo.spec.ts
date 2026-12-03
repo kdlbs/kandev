@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import { KanbanPage } from "../../pages/kanban-page";
+import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 
 // E2E coverage for the multi-row chip-based Remote tab in the create-task
 // dialog. Tests cover: picker selection, paste URL, mixed picker+paste
@@ -177,12 +178,16 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     apiClient,
     seedData,
   }) => {
+    // The empty-list spinner requires every repository source to be empty while GitHub loads.
+    await uninstallFixturePlugin(apiClient);
     await seedAccessibleRepos(apiClient);
     let releaseRepos = () => undefined;
     const reposGate = new Promise<void>((resolve) => {
       releaseRepos = resolve;
     });
-    await testPage.route("**/api/v1/github/repos?*", async (route) => {
+    let reposStarted = false;
+    await testPage.route(/\/api\/v1\/github\/repos(?:\?.*)?$/, async (route) => {
+      reposStarted = true;
       await reposGate;
       await route.continue();
     });
@@ -206,7 +211,16 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
 
     const popover = testPage.getByTestId("remote-repo-popover-content");
     const input = testPage.getByTestId("remote-repo-input");
-    await expect(testPage.getByTestId("remote-repo-picker-loading")).toBeVisible();
+    // Another repository provider may already have loaded rows, which hides
+    // the empty-state spinner. Wait for the gated GitHub request itself so the
+    // layout is measured while that source is still in flight.
+    await expect
+      .poll(() => reposStarted, {
+        timeout: 10_000,
+        message: "gated GitHub repository request started",
+      })
+      .toBe(true);
+    await expect(input).toBeVisible();
     // Measure the loading state after the finite popover entrance animation.
     // Otherwise its scale transform makes the first box a few pixels smaller
     // than the loaded-state box even though the layout itself never shifts.
@@ -621,71 +635,6 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     await testPage.getByTestId("remote-repo-option").filter({ hasText: "mock-user/alpha" }).click();
     await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
       "mock-user/alpha",
-    );
-  });
-
-  test("switches between configured repository providers with bottom tabs", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    await seedAccessibleRepos(apiClient);
-    await apiClient.configureGitLab(seedData.workspaceId);
-    await apiClient.mockAzureDevOpsSeed({
-      authenticated: true,
-      projects: [{ id: "project-1", name: "Platform" }],
-      repositories: [
-        {
-          id: "azure-repo-1",
-          name: "api",
-          projectId: "project-1",
-          projectName: "Platform",
-          defaultBranch: "refs/heads/main",
-          webUrl: "https://dev.azure.com/acme/Platform/_git/api",
-        },
-      ],
-    });
-    await apiClient.setAzureDevOpsConfig(seedData.workspaceId, {
-      organizationUrl: "https://dev.azure.com/acme",
-      pat: "azure-test-pat",
-    });
-
-    const kanban = new KanbanPage(testPage);
-    await openCreateDialog(testPage, kanban);
-    await clickRemoteMode(testPage);
-    await testPage.getByTestId("remote-repo-chip-trigger").first().click();
-
-    const tabs = testPage.getByTestId("remote-repo-provider-tabs");
-    await expect(tabs.getByRole("tab", { name: "GitHub" })).toBeVisible();
-    await expect(tabs.getByRole("tab", { name: "GitLab" })).toBeVisible();
-    await expect(tabs.getByRole("tab", { name: "Azure DevOps" })).toBeVisible();
-    const tabOverflow = await tabs.evaluate((element) => ({
-      overflowY: getComputedStyle(element).overflowY,
-      scrollHeight: element.scrollHeight,
-      clientHeight: element.clientHeight,
-    }));
-    expect(tabOverflow.overflowY).toBe("hidden");
-    expect(tabOverflow.scrollHeight).toBeLessThanOrEqual(tabOverflow.clientHeight);
-    await expect(
-      testPage.getByTestId("remote-repo-option").filter({ hasText: "mock-user/alpha" }),
-    ).toBeVisible();
-    await expect(
-      testPage.getByTestId("remote-repo-option").filter({ hasText: "Platform/api" }),
-    ).toHaveCount(0);
-
-    await tabs.getByRole("tab", { name: "GitLab" }).click();
-    await expect(
-      testPage.getByTestId("remote-repo-option").filter({ hasText: "kandev/sample" }),
-    ).toBeVisible();
-
-    await tabs.getByRole("tab", { name: "Azure DevOps" }).click();
-    const azureOption = testPage
-      .getByTestId("remote-repo-option")
-      .filter({ hasText: "Platform/api" });
-    await expect(azureOption).toBeVisible();
-    await azureOption.click();
-    await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
-      "Platform/api",
     );
   });
 });

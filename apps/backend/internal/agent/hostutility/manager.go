@@ -27,8 +27,11 @@ import (
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
 	"github.com/kandev/kandev/pkg/agent"
@@ -46,6 +49,7 @@ import (
 //   - RefreshAgent: re-runs the probe against the existing instance.
 //   - Stop(ctx): deletes each instance from agentctl and removes the tmp parent.
 type Manager struct {
+	executionPolicy *policy.Policy
 	registry        *registry.Registry
 	controlHost     string
 	controlPort     int
@@ -80,7 +84,11 @@ type Manager struct {
 	profileContextGenerationOrder *list.List
 	nextProfileContextGeneration  uint64
 	profileGroup                  singleflight.Group
+	profileFlightMu               sync.Mutex
+	profileDiscoveryFlights       map[uint64]profileDiscoveryFlight
+	nextProfileDiscoveryFlight    uint64
 	managedRuntimeSelections      managedruntime.SelectionReader
+	managedRuntimeSingleUserOwner func() (string, bool)
 	loginMu                       sync.Mutex
 	loginAttempt                  *antigravityLoginAttempt
 	startCancel                   context.CancelFunc
@@ -134,6 +142,8 @@ type (
 
 // Shared probes and prompts each take one slot. Repair takes every slot so it
 // cannot remove an npm execution tree while another utility process uses it.
+const managedRuntimeSystemOwnerUserID = "system"
+
 const hostUtilityOperationCapacity int64 = 1 << 20
 
 func (i *instance) acquireOperation(ctx context.Context, exclusive bool) (func(), error) {
@@ -178,6 +188,7 @@ func NewManager(
 		profileContextGenerations:     make(map[string]uint64),
 		profileContextGenerationNodes: make(map[string]*list.Element),
 		profileContextGenerationOrder: list.New(),
+		profileDiscoveryFlights:       make(map[uint64]profileDiscoveryFlight),
 	}
 }
 
@@ -271,6 +282,9 @@ func (m *Manager) Start(ctx context.Context) error {
 	m.mu.Unlock()
 	m.log.Info("host utility parent tmp dir created", zap.String("path", parent))
 
+	if m.executionPolicy.Check("local") != nil {
+		return nil
+	}
 	targets := m.eligibleAgents()
 	if len(targets) == 0 {
 		m.log.Info("no ACP-capable inference agents enabled; host utility idle")
@@ -324,6 +338,7 @@ func (m *Manager) Stop(ctx context.Context) {
 	if runtimeCancel != nil {
 		runtimeCancel()
 	}
+	m.cancelProfileDiscoveryFlights("")
 	m.runtimeRebindWG.Wait()
 
 	m.loginMu.Lock()
@@ -499,9 +514,9 @@ func (m *Manager) rebootstrapAgent(ctx context.Context, ia agents.InferenceAgent
 		if errors.Is(err, errAgentNotInstalled) {
 			status = StatusNotInstalled
 		}
-		m.publishCapabilitiesForEpoch(epoch, nil, probeFailureCapabilities(
-			ag.ID(), status, err.Error(), 0, time.Now(),
-		))
+		caps := probeFailureCapabilities(ag.ID(), status, err.Error(), 0, time.Now())
+		m.stampConfiguredRuntime(ctx, &caps, ia)
+		m.publishCapabilitiesForEpoch(epoch, nil, caps)
 		return
 	}
 	caps := m.probe(ctx, inst, resolvedAgent, false)
@@ -549,12 +564,21 @@ func (m *Manager) eligibleAgents() []agents.InferenceAgent {
 // initial probe. Failures are recorded in the cache with the appropriate
 // status so the UI can surface them.
 func (m *Manager) bootstrapAgent(ctx context.Context, ia agents.InferenceAgent) {
+	ctx, release, err := m.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return
+	}
+	defer release()
 	ag := ia.(agents.Agent)
 	agentType := ag.ID()
 	log := m.log.WithFields(zap.String("agent_type", agentType))
 	epoch := m.currentRuntimeEpoch()
 	publish := func(inst *instance, caps AgentCapabilities) {
 		m.publishCapabilitiesForEpoch(epoch, inst, caps)
+	}
+	publishFailure := func(caps AgentCapabilities) {
+		m.stampConfiguredRuntime(ctx, &caps, ia)
+		publish(nil, caps)
 	}
 
 	// Publish "probing" synchronously so the UI can distinguish "not started"
@@ -567,7 +591,7 @@ func (m *Manager) bootstrapAgent(ctx context.Context, ia agents.InferenceAgent) 
 
 	cfg := inferenceConfigForHostUtility(ia)
 	if cfg == nil || !cfg.Supported {
-		publish(nil, AgentCapabilities{
+		publishFailure(AgentCapabilities{
 			AgentType:     agentType,
 			Status:        StatusNotConfigured,
 			Error:         "inference config not available",
@@ -583,7 +607,7 @@ func (m *Manager) bootstrapAgent(ctx context.Context, ia agents.InferenceAgent) 
 			msg = err.Error()
 		}
 		log.Info("skipping host utility bootstrap: agent not installed")
-		publish(nil, AgentCapabilities{
+		publishFailure(AgentCapabilities{
 			AgentType:     agentType,
 			Status:        StatusNotInstalled,
 			Error:         msg,
@@ -595,7 +619,7 @@ func (m *Manager) bootstrapAgent(ctx context.Context, ia agents.InferenceAgent) 
 	inst, err := m.createInstance(ctx, agentType)
 	if err != nil {
 		log.Warn("failed to create host utility instance", zap.Error(err))
-		publish(nil, AgentCapabilities{
+		publishFailure(AgentCapabilities{
 			AgentType:     agentType,
 			Status:        StatusFailed,
 			Error:         err.Error(),
@@ -640,6 +664,11 @@ var safeAgentTypeName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // createInstance asks the control client to create a new workspace-only
 // agentctl instance in a tmp subdirectory dedicated to this agent type.
 func (m *Manager) createInstance(ctx context.Context, agentType string) (*instance, error) {
+	ctx, release, err := m.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	m.mu.RLock()
 	parentTmpDir := m.parentTmpDir
 	m.mu.RUnlock()
@@ -727,7 +756,12 @@ func (m *Manager) hostControl(
 		if err != nil {
 			return nil, ctx, nil, func() {}, err
 		}
-		return lease.NewControlClient(m.log), lease.Context(), lease, lease.Close, nil
+		control := lease.NewControlClient(m.log)
+		if control == nil {
+			lease.Close()
+			return nil, ctx, nil, func() {}, agentctlclient.ErrRuntimeLeaseRetired
+		}
+		return control, lease.Context(), lease, lease.Close, nil
 	}
 	if m.controlClient == nil {
 		return nil, ctx, nil, func() {}, errors.New("host utility control client unavailable")
@@ -798,6 +832,9 @@ var errManagerStopped = errors.New("host utility manager stopped")
 // getInstance returns the warm instance for the agent type, lazily recreating
 // it if missing (e.g. after a previous failure or crash).
 func (m *Manager) getInstance(ctx context.Context, agentType string) (*instance, agents.InferenceAgent, error) {
+	if err := m.executionPolicy.Check("local"); err != nil {
+		return nil, nil, err
+	}
 	if err := m.reconcileRuntimeEpoch(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -957,6 +994,11 @@ func (m *Manager) probeWithOverrides(
 	env map[string]string,
 	stripEnv []string,
 ) AgentCapabilities {
+	ctx, release, err := m.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return probeFailureCapabilities(inst.agentType, StatusFailed, err.Error(), 0, time.Now())
+	}
+	defer release()
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	req := buildProbeRequest(inst, ia, refresh, command)
@@ -976,11 +1018,69 @@ func (m *Manager) probeWithOverrides(
 	}
 	resp, resolvedCommand, err := m.probeManagedRuntime(probeCtx, inst, ia, command, req)
 	if err != nil {
-		return probeFailureCapabilities(inst.agentType, StatusFailed, err.Error(), 0, time.Now())
+		caps := probeFailureCapabilities(inst.agentType, StatusFailed, err.Error(), 0, time.Now())
+		stampConfiguredRuntimeVersion(&caps, ia, resolvedCommand)
+		return caps
 	}
 	caps := capabilitiesFromProbe(inst.agentType, resp, time.Now())
 	stampConfiguredRuntimeVersion(&caps, ia, resolvedCommand)
 	return caps
+}
+
+// managedRuntimeProbeInstallContext fingerprints the complete authorized
+// utility child environment. It carries no physical path or raw value.
+func managedRuntimeProbeInstallContext(
+	cfg *agentctlutil.InferenceConfigDTO,
+	ownerScope string,
+) *agentctltypes.ManagedRuntimeInstallContext {
+	if cfg == nil || ownerScope == "" {
+		return nil
+	}
+	values := make(map[string]string, len(cfg.Env))
+	for key, value := range cfg.Env {
+		values[key] = value
+	}
+	for _, key := range cfg.StripEnv {
+		values["strip:"+key] = ""
+	}
+	digest := managedruntime.InstallerEnvironmentDigest(values)
+	if digest == "" {
+		return nil
+	}
+	return &agentctltypes.ManagedRuntimeInstallContext{
+		InstallerEnvDigest: digest,
+		OwnerScope:         ownerScope,
+	}
+}
+
+// managedRuntimeProbeOwnerScope binds discovery to the authenticated actor.
+// Profile callers pass the settings layer's authorization scope; other probes
+// use the shared owner policy, retaining the explicit system scope for internal
+// discovery when no real actor or disabled-mode fallback applies.
+func (m *Manager) managedRuntimeProbeOwnerScope(ctx context.Context, profileScope string) string {
+	if profileScope != "" {
+		return managedruntime.RepairOwnerScopeProfile(profileScope)
+	}
+	input := managedruntime.RepairOwnerInput{}
+	if identity, ok := authn.IdentityFromContext(ctx); ok {
+		input.ActorUserID = identity.UserID
+		input.ActorSynthetic = identity.Synthetic
+	}
+	if m.managedRuntimeSingleUserOwner != nil {
+		input.SingleUserFallbackUserID, input.SingleUserFallbackAllowed = m.managedRuntimeSingleUserOwner()
+	}
+	owner := managedruntime.ResolveRepairOwner(input)
+	if owner == "" {
+		owner = managedRuntimeSystemOwnerUserID
+	}
+	return managedruntime.RepairOwnerScopeAgentWide(owner)
+}
+
+// SetManagedRuntimeSingleUserOwner wires the live authentication mode and the
+// established single-user identity. The callback must return allowed=false for
+// setup, enabled, unknown, or unavailable authentication.
+func (m *Manager) SetManagedRuntimeSingleUserOwner(owner func() (string, bool)) {
+	m.managedRuntimeSingleUserOwner = owner
 }
 
 func (m *Manager) probeManagedRuntime(
@@ -994,27 +1094,18 @@ func (m *Manager) probeManagedRuntime(
 	if err != nil {
 		return nil, command, err
 	}
-	req = cloneProbeRequestWithCommand(req, command)
+	req = cloneProbeRequestWithCommand(req, ia, command)
 	req.InferenceConfig.Env = mergeInferenceEnv(req.InferenceConfig.Env, localEnv)
+	req.InstallContext = managedRuntimeProbeInstallContext(
+		req.InferenceConfig,
+		m.managedRuntimeProbeOwnerScope(ctx, ""),
+	)
 	resp, err := inst.client.Probe(ctx, req)
 	release()
-	if err != nil || resp.Success || resp.FailureCode != agentctlutil.ProbeFailureManagedRuntimeNPMResolution {
+	if err != nil || !managedRuntimeProbeFailureRecoverable(resp) {
 		return resp, command, err
 	}
-
-	release, err = inst.acquireOperation(ctx, true)
-	if err != nil {
-		return resp, command, nil
-	}
-	defer release()
-	command, localEnv, err = m.resolveInferenceCommand(ctx, inst.agentType, ia, override)
-	if err != nil {
-		m.log.Warn("could not resolve selected runtime for probe recovery", zap.Error(err))
-		return resp, command, nil
-	}
-	req = cloneProbeRequestWithCommand(req, command)
-	req.InferenceConfig.Env = mergeInferenceEnv(req.InferenceConfig.Env, localEnv)
-	return m.recoverManagedRuntimeProbe(ctx, inst, ia, command, req, resp), command, nil
+	return m.retryManagedRuntimeProbe(ctx, inst, ia, override, command, req, resp, nil, false), command, nil
 }
 
 func mergeInferenceEnv(env, extra map[string]string) map[string]string {
@@ -1042,6 +1133,9 @@ func (m *Manager) recoverManagedRuntimeProbe(
 	if ctx.Err() != nil {
 		return initial
 	}
+	if !managedRuntimeProbeFailureRecoverable(initial) {
+		return initial
+	}
 	managed, ok := ia.(agents.ManagedNPMRuntimeAgent)
 	if !ok {
 		return initial
@@ -1057,15 +1151,38 @@ func (m *Manager) recoverManagedRuntimeProbe(
 			spec = selected.Spec
 		}
 	}
-	retryCommand, _, ok := managedRuntimeProbeRetry(failedCommand, spec)
+	retryCommand, packageSpec, ok := managedRuntimeProbeRetry(failedCommand, spec)
 	if !ok {
 		return initial
+	}
+	var preparation *agentctltypes.ManagedRuntimePreparationDirective
+	if initial.FailureCode == agentctlutil.ProbeFailureManagedRuntimeCacheIncomplete {
+		config := failedRequest.InferenceConfig
+		if config == nil || config.OperatorDefined || len(config.CommandPrefix) != 0 ||
+			!config.LaunchWrapper.IsZero() ||
+			initial.CacheEvidence == nil ||
+			initial.CacheEvidence.Condition != agentctltypes.ManagedRuntimeCacheRootManifestMissing ||
+			initial.CacheEvidence.PackageSpec != packageSpec || packageSpec == "" ||
+			initial.CacheEvidence.ProbeAttemptID == "" {
+			return initial
+		}
+		preparation = &agentctltypes.ManagedRuntimePreparationDirective{
+			Condition:      initial.CacheEvidence.Condition,
+			PackageSpec:    packageSpec,
+			ProbeAttemptID: initial.CacheEvidence.ProbeAttemptID,
+		}
+	}
+	recoveryCommand := retryCommand
+	if preparation != nil {
+		recoveryCommand = failedCommand
 	}
 	m.log.Info("recovering managed runtime host capability probe",
 		zap.String("agent_type", inst.agentType),
 		zap.String("recovery_scope", "host_capability_probe"),
 		zap.Int("attempt", 1))
-	response, err := inst.client.Probe(ctx, cloneProbeRequestWithCommand(failedRequest, retryCommand))
+	retryRequest := cloneProbeRequestWithCommand(failedRequest, ia, recoveryCommand)
+	retryRequest.Preparation = preparation
+	response, err := inst.client.Probe(ctx, retryRequest)
 	if err != nil {
 		m.log.Warn("managed runtime host capability probe retry failed",
 			zap.String("agent_type", inst.agentType),
@@ -1081,13 +1198,59 @@ func (m *Manager) recoverManagedRuntimeProbe(
 	return response
 }
 
+func managedRuntimeProbeFailureRecoverable(response *agentctlutil.ProbeResponse) bool {
+	return response != nil && !response.Success &&
+		(response.FailureCode == agentctlutil.ProbeFailureManagedRuntimeNPMResolution ||
+			response.FailureCode == agentctlutil.ProbeFailureManagedRuntimeCacheIncomplete)
+}
+
+func (m *Manager) retryManagedRuntimeProbe(
+	ctx context.Context,
+	inst *instance,
+	ia agents.InferenceAgent,
+	override agents.Command,
+	failedCommand agents.Command,
+	failedRequest *agentctlutil.ProbeRequest,
+	initial *agentctlutil.ProbeResponse,
+	contextCurrent func() bool,
+	requireSameCommand bool,
+) *agentctlutil.ProbeResponse {
+	if ctx.Err() != nil || !managedRuntimeProbeFailureRecoverable(initial) {
+		return initial
+	}
+	release, err := inst.acquireOperation(ctx, true)
+	if err != nil {
+		return initial
+	}
+	defer release()
+	if ctx.Err() != nil || (contextCurrent != nil && !contextCurrent()) {
+		return initial
+	}
+	command, localEnv, err := m.resolveInferenceCommand(ctx, inst.agentType, ia, override)
+	if err != nil {
+		m.log.Warn("could not resolve selected runtime for probe recovery", zap.Error(err))
+		return initial
+	}
+	if requireSameCommand && !slices.Equal(command.Args(), failedCommand.Args()) {
+		return initial
+	}
+	if ctx.Err() != nil || (contextCurrent != nil && !contextCurrent()) {
+		return initial
+	}
+	retryRequest := cloneProbeRequestWithCommand(failedRequest, ia, command)
+	retryRequest.InferenceConfig.Env = mergeInferenceEnv(retryRequest.InferenceConfig.Env, localEnv)
+	return m.recoverManagedRuntimeProbe(ctx, inst, ia, command, retryRequest, initial)
+}
+
 func cloneProbeRequestWithCommand(
 	request *agentctlutil.ProbeRequest,
+	ia agents.InferenceAgent,
 	command agents.Command,
 ) *agentctlutil.ProbeRequest {
 	retry := *request
 	config := *request.InferenceConfig
 	config.Command = command.Args()
+	config.AuthPolicy = hostUtilityAuthPolicy(ia, command)
 	retry.InferenceConfig = &config
 	return &retry
 }
@@ -1107,24 +1270,12 @@ func managedRuntimeProbeRetry(
 	spec agents.ManagedNPMRuntimeSpec,
 ) (agents.Command, string, bool) {
 	args := command.Args()
-	if len(args) < 6 || args[0] != "npx" || args[1] != "--yes" || args[2] != "--prefer-offline" ||
-		args[3] != "--prefix" || args[4] != managedruntime.NPMProjectPrefix {
+	invocation, ok := spec.MatchRuntimeCommand(args)
+	if !ok || len(args) <= invocation.PreferenceIndex || args[invocation.PreferenceIndex] != "--prefer-offline" {
 		return agents.Command{}, "", false
 	}
-	packageSpec := args[5]
-	if err := managedruntime.ValidateExactPackageSpec(packageSpec); err != nil {
-		return agents.Command{}, "", false
-	}
-	prefix := spec.Package + "@"
-	if !strings.HasPrefix(packageSpec, prefix) {
-		return agents.Command{}, "", false
-	}
-	version := strings.TrimPrefix(packageSpec, prefix)
-	want := spec.ACPCommandWithNpmPreference(version, false).Args()
-	if !slices.Equal(args, want) {
-		return agents.Command{}, "", false
-	}
-	return spec.ACPCommandWithNpmPreference(version, true), packageSpec, true
+	recovered := invocation.WithNpmPreference(true)
+	return agents.NewCommand(recovered...), invocation.PackageSpec, true
 }
 
 func capabilitiesFromProbe(agentType string, resp *agentctlutil.ProbeResponse, now time.Time) AgentCapabilities {
@@ -1178,7 +1329,13 @@ func capabilitiesFromProbe(agentType string, resp *agentctlutil.ProbeResponse, n
 }
 
 func stampConfiguredRuntimeVersion(caps *AgentCapabilities, ia agents.InferenceAgent, command agents.Command) {
-	if caps == nil || caps.RuntimeInfo == nil {
+	if caps == nil {
+		return
+	}
+	if registered, ok := ia.(agents.Agent); ok && acpcompat.IsAntigravity(registered.ID()) {
+		caps.RuntimeVariant = acpcompat.AntigravityRuntimeForCommand(command.Args())
+	}
+	if caps.RuntimeInfo == nil {
 		return
 	}
 	managed, ok := ia.(agents.ManagedNPMRuntimeAgent)
@@ -1212,6 +1369,18 @@ func stampConfiguredRuntimeVersion(caps *AgentCapabilities, ia agents.InferenceA
 	}
 }
 
+func (m *Manager) stampConfiguredRuntime(ctx context.Context, caps *AgentCapabilities, ia agents.InferenceAgent) {
+	ag, ok := ia.(agents.Agent)
+	if !ok {
+		return
+	}
+	command, _, err := m.resolveInferenceCommand(ctx, ag.ID(), ia, agents.Command{})
+	if err != nil {
+		return
+	}
+	stampConfiguredRuntimeVersion(caps, ia, command)
+}
+
 // resolveInferenceCommand selects the trusted exact host version for ordinary
 // probes and prompts. A non-empty override is reserved for candidate probes.
 func (m *Manager) resolveInferenceCommand(
@@ -1229,7 +1398,8 @@ func (m *Manager) resolveInferenceCommand(
 	}
 	command := cfg.Command
 	if resolver, ok := ia.(agents.LocalRuntimeAgent); ok {
-		return resolver.ResolveLocalRuntime(ctx)
+		selection, err := resolver.ResolveLocalRuntime(ctx)
+		return selection.Command, selection.Env, err
 	}
 	ag, ok := ia.(agents.Agent)
 	if !ok || m.managedRuntimeSelections == nil {
@@ -1308,8 +1478,8 @@ func (m *Manager) acquireInferenceCommand(
 		release()
 		return agents.Command{}, nil, nil, err
 	}
-	if hostUtilityAuthPolicy(ia) != nil {
-		if err := inst.client.RequireCapability(ctx, acpcompat.AntigravityPersonalAuthCapability); err != nil {
+	if policy := hostUtilityAuthPolicy(ia, command); policy != nil {
+		if err := inst.client.RequireCapability(ctx, acpcompat.AntigravityRuntimeCapability(policy)); err != nil {
 			release()
 			return agents.Command{}, nil, nil, err
 		}
@@ -1342,7 +1512,7 @@ func buildProbeRequest(
 			Env:             agents.RuntimeEnvFor(ia),
 			StripEnv:        agents.StripEnvFor(ia),
 			OperatorDefined: cfg.OperatorDefined,
-			AuthPolicy:      hostUtilityAuthPolicy(ia),
+			AuthPolicy:      hostUtilityAuthPolicy(ia, probeCommand),
 		},
 	}
 }
@@ -1452,12 +1622,16 @@ func managedRuntimeCommandVersion(command agents.Command, spec agents.ManagedNPM
 	return ""
 }
 
-func hostUtilityAuthPolicy(ia agents.InferenceAgent) *acpcompat.AuthPolicy {
+func hostUtilityAuthPolicy(ia agents.InferenceAgent, commands ...agents.Command) *acpcompat.AuthPolicy {
 	ag, ok := ia.(agents.Agent)
 	if !ok || !acpcompat.IsAntigravity(ag.ID()) {
 		return nil
 	}
-	return acpcompat.AntigravityAuthPolicy(false)
+	variant := acpcompat.AntigravityRuntimeStandalone
+	if len(commands) > 0 {
+		variant = acpcompat.AntigravityRuntimeForCommand(commands[0].Args())
+	}
+	return acpcompat.AntigravityAuthPolicyForRuntime(variant, "", false)
 }
 
 func inferenceConfigForHostUtility(ia agents.InferenceAgent) *agents.InferenceConfig {

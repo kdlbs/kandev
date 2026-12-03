@@ -19,6 +19,8 @@ const THIS_TAB_STAMP = "stamp-this";
 const MANAGED_RUNTIME_NPM_FAILURE = "managed_runtime_npm_resolution";
 const NPM_ERROR_CODE_ETARGET = "npm error code ETARGET";
 const BOOTSTRAP_ERROR_MESSAGE = "The agent could not start.";
+const PROCESS_EXIT_MESSAGE = "The agent exited before startup completed.";
+const PROCESS_EXIT_CODE = "process_exited";
 
 describe("readLastAgentError", () => {
   it("reads structured failure fields in snake_case", () => {
@@ -363,6 +365,85 @@ describe("readLastAgentError optional metadata", () => {
   });
 });
 
+describe("process exit agent error causes", () => {
+  it("keeps the recognized reason and numeric exit status", () => {
+    const error = readLastAgentError({
+      last_agent_error: {
+        message: PROCESS_EXIT_MESSAGE,
+        phase: "bootstrap",
+        causes: [
+          {
+            operation: "resume",
+            code: PROCESS_EXIT_CODE,
+            reason: "mise_config_untrusted",
+            exit_code: 1,
+            detail: "raw /private/workspace/mise.toml",
+          },
+        ],
+      },
+    });
+    expect(error?.causes).toEqual([
+      {
+        operation: "resume",
+        code: PROCESS_EXIT_CODE,
+        reason: "mise_config_untrusted",
+        exit_code: 1,
+        detail: PROCESS_EXIT_MESSAGE,
+      },
+    ]);
+  });
+
+  it("degrades unknown reasons, malformed statuses, and hostile detail", () => {
+    const error = readLastAgentError({
+      last_agent_error: {
+        message: PROCESS_EXIT_MESSAGE,
+        causes: [
+          {
+            operation: "start",
+            code: PROCESS_EXIT_CODE,
+            reason: "private_reason",
+            exit_code: 1.5,
+            detail: "/Users/alice/.config/mise.toml",
+          },
+          {
+            operation: "start",
+            code: PROCESS_EXIT_CODE,
+            reason: "mise_config_untrusted",
+            exit_code: 4294967296,
+          },
+        ],
+      },
+    });
+    expect(error?.causes).toHaveLength(2);
+    expect(error?.causes?.[0]).toMatchObject({
+      code: PROCESS_EXIT_CODE,
+      reason: "unclassified",
+      detail: PROCESS_EXIT_MESSAGE,
+    });
+    expect(error?.causes?.[0]?.exit_code).toBeUndefined();
+    expect(error?.causes?.[1]).toMatchObject({
+      code: PROCESS_EXIT_CODE,
+      reason: "mise_config_untrusted",
+      detail: PROCESS_EXIT_MESSAGE,
+    });
+    expect(error?.causes?.[1]?.exit_code).toBeUndefined();
+    expect(JSON.stringify(error)).not.toContain("/Users/alice");
+    expect(JSON.stringify(error)).not.toContain("private_reason");
+  });
+
+  it("keeps exit status zero distinct from a missing status", () => {
+    const error = readLastAgentError({
+      last_agent_error: {
+        message: PROCESS_EXIT_MESSAGE,
+        causes: [
+          { operation: "start", code: PROCESS_EXIT_CODE, reason: "unclassified", exit_code: 0 },
+        ],
+      },
+    });
+    expect(error?.causes?.[0]?.exit_code).toBe(0);
+  });
+});
+
 describe("lastAgentErrorStamp", () => {
   it("combines occurredAt and message so a fresh error invalidates a prior dismissal", () => {
     expect(lastAgentErrorStamp({ message: AGENT_ERROR_MESSAGE, occurredAt: OCCURRED_AT })).toBe(
@@ -421,4 +502,67 @@ describe("setStoredAcknowledgedAgentErrors", () => {
     setStoredAcknowledgedAgentErrors({ "session-a": "stamp-v2" });
     expect(getStoredAcknowledgedAgentErrors()).toEqual({ "session-a": "stamp-v2" });
   });
+});
+
+it("preserves bounded Pi thinking evidence when reading a stored startup failure", () => {
+  const error = readLastAgentError({
+    last_agent_error: {
+      message: "startup failed",
+      occurred_at: OCCURRED_AT,
+      causes: [
+        {
+          operation: "start",
+          code: "thinking_level_mismatch",
+          reason: "effective_mismatch",
+          requested_setting: "medium",
+          effective_setting: "off",
+          setting_config_id: "thought_level",
+          setting_source: "agent_profile",
+          prompt_not_sent: true,
+          requested_mode: "unsafe-alias",
+        },
+      ],
+    },
+  });
+  expect(error?.causes?.[0]).toMatchObject({
+    requested_setting: "medium",
+    effective_setting: "off",
+    setting_config_id: "thought_level",
+    setting_source: "agent_profile",
+    prompt_not_sent: true,
+  });
+  expect(error?.causes?.[0].requested_mode).toBeUndefined();
+});
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+it.each([
+  "agentctl_start_rejected",
+  "agentctl_unreachable",
+  "passthrough_cli_unavailable",
+  "remote_initial_prompt_uncertain",
+  "unclassified",
+])("preserves the allowlisted unknown bootstrap reason %s", (reason) => {
+  const error = readLastAgentError({
+    last_agent_error: {
+      message: BOOTSTRAP_ERROR_MESSAGE,
+      phase: "bootstrap",
+      causes: [{ operation: "start", code: "unknown", reason }],
+    },
+  });
+  expect(error?.causes?.[0]).toMatchObject({
+    operation: "start",
+    code: "unknown",
+    reason,
+  });
+});
+
+it("drops unknown bootstrap reasons outside the closed class list", () => {
+  const error = readLastAgentError({
+    last_agent_error: {
+      message: BOOTSTRAP_ERROR_MESSAGE,
+      phase: "bootstrap",
+      causes: [{ operation: "start", code: "unknown", reason: "private diagnostic" }],
+    },
+  });
+  expect(error?.causes?.[0].reason).toBeUndefined();
 });

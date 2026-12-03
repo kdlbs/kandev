@@ -41,7 +41,7 @@ The workflow has four mutually exclusive operating modes:
 2. Confirm required checks are green on `main` and no release or release PR is active.
 3. Confirm merged PR titles/commits use the conventional categories consumed by `cliff.toml`. The workflow generates `CHANGELOG.md` and release notes.
 4. Verify platform-sensitive launcher, agentctl, container, and desktop changes on affected targets.
-5. Check GitHub/GHCR access, npm trusted publishing, `RELEASE_PR_BYPASS_TOKEN`, signing keys, the Discord webhook secret, and configured desktop signing or notarization secrets.
+5. Check GitHub/GHCR access, npm trusted publishing, `RELEASE_PR_BYPASS_TOKEN`, signing keys, the Discord webhook secret, and configured desktop signing or notarization secrets. A normal Stable dispatch verifies package-scoped npm authentication before release preparation.
 6. Update public docs for behavior that is about to ship.
 
 ## Configure the release PR bypass
@@ -85,6 +85,7 @@ For release automation changes, run:
 
 ```bash
 python3 .github/scripts/release-workflow-contract_test.py
+node --test scripts/release/npm-auth-preflight.test.mjs scripts/release/sdk-diagnostics.test.mjs
 bash scripts/release-desktop.test.sh
 make test-cli
 ```
@@ -117,13 +118,73 @@ repository secret `CLOUDFLARE_API_TOKEN` and repository Actions variable
 A successful dispatch does not prove that the subsequent landing deployment
 succeeded. Inspect the landing workflow separately.
 
+## Early npm authentication
+
+Normal Stable dispatches run `npm-auth-preflight` and `sdk-evidence-preflight`
+jobs before `prepare`.
+
+The authentication job requests a fresh GitHub OIDC identity token for each
+package. It checks the token audience and expiry. It exchanges the token for a
+package-scoped npm token at the public registry, then discards both tokens. The
+gate checks the `kandev` launcher and all five `@kdlbs/runtime-*` packages. If
+`@kdlbs/plugin-sdk` exists, it checks that package too.
+
+The evidence job uploads a probe artifact, then reads it through the same
+artifact-list and download path that the SDK publisher uses. It checks the
+artifact ID, size, digest, one `probe.json` entry, and the current run identity.
+This gate stops `prepare` if GitHub cannot list or download the probe. As a
+result, the workflow creates no release branch or PR, host tag, build, or
+publication.
+
+Both gates run only for normal Stable releases. Dry runs, desktop validation,
+Nightly releases, and existing-tag backfills skip both gates and keep their
+existing validation or repair path. If GitHub artifact storage is temporarily
+unavailable, rerun the failed Stable workflow after service returns.
+
+Each successful HTTP 201 exchange must contain a JSON object with a nonempty
+token string. The preflight ignores `token_type`, `created`, `expires`, and
+unknown response fields. These fields do not prove authentication or token
+lifetime.
+
+A rejected publisher or invalid exchange response stops the run before release
+branch creation, release PR creation, host tagging, or builds. The summary names
+the package, HTTP status, and a fixed failure reason. It does not include
+response bodies or credentials.
+
+An evidence-read error names the failed GitHub read and its HTTP status,
+timeout, or transport failure.
+
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the failed Stable workflow. Read [GitHub's rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+- If a read returns another HTTP 4xx, fix the helper or permission on `main`.
+  Then dispatch a new Stable release. A rerun uses the old workflow revision.
+- If a read returns HTTP 5xx, timeout, or transport failure, wait for GitHub
+  artifact storage to recover. Then rerun the failed Stable workflow.
+
+For an HTTP authentication rejection, check that package's trusted publisher
+configuration and the protected workflow context. For an invalid HTTP 201
+response, inspect the safe reason.
+
+Setup errors name the required context variable and its expected value. They do not show supplied values.
+
+After a fix is merged, dispatch a new Stable run from `main`. Rerunning the failed run uses its original workflow revision and does not pick up the fix.
+
+A confirmed whole-package SDK absence is deferred to the existing first-package bootstrap. A registry read failure or a missing runtime package is an error, never a bootstrap state.
+
+The exchange proves current package-scoped authentication only. It does not
+prove direct-publish or dist-tag permission, and a trusted publisher can lose
+access before publication. The publishing jobs acquire fresh credentials and
+remain responsible for their own authentication and allowed actions.
+
 ## Normal release flow
 
 Normal mode performs these stages:
 
-1. **Preflight and prepare version.** Compute the next version from packages and tags, then verify that the committed public key matches the `release` environment fingerprint before changing release files. Update the CLI package/lock, desktop package and Tauri/Cargo manifests, and `CHANGELOG.md`.
-2. **Merge and tag.** Open a release branch and PR. Use the protected administrator token to squash-merge the exact head without queue or CI latency. Select GitHub's reported merge commit, then revalidate the public key before importing the protected signing key. Verify the signed `vX.Y.Z` tag locally before the push.
-3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all four remote helpers. Windows also gets standard and full ZIP archives. The workflow publishes checksums for every archive and helper asset.
+1. **Verify npm authentication and prepare version.** Verify package-scoped OIDC authentication for the `kandev` launcher, the five `@kdlbs/runtime-*` packages, and the SDK publisher when it exists. Then compute the next version from packages and tags, and verify that the committed public key matches the `release` environment fingerprint before changing release files. Update the CLI package/lock, desktop package and Tauri/Cargo manifests, and `CHANGELOG.md`.
+2. **Merge and tag.** Open a release branch and PR. Use the protected administrator token to squash-merge the exact head without queue or CI latency. If GitHub returns a gateway error, read the same PR state and retry only while it remains open at the expected head and targets `main`, with at most three merge attempts. Select GitHub's reported merge commit, then revalidate the public key before importing the protected signing key. Verify the signed `vX.Y.Z` tag locally before the push.
+3. **Build web and runtimes.** Build the SPA and five runtime targets: Linux x64/arm64, macOS x64/arm64, and Windows x64. Stable standard archives contain `kandev`, host `agentctl`, and `remote-helpers.json`. Stable `-full` archives add all five remote helpers, including `windows/amd64`. Windows also gets standard and full ZIP archives. The workflow publishes checksums for every archive and helper asset.
 4. **Build desktop.** Embed the matching runtime and package the same five platform/architecture targets into macOS, Linux, and Windows installer formats.
 5. **Build containers.** Publish amd64/arm64 base manifests, enforce the universal-image size gate, then publish multi-architecture universal images.
 6. **Publish GitHub Release.** Attach runtime archives, checksums, desktop artifacts, notes, and the updater feed when eligible.
@@ -211,12 +272,72 @@ host record and signed SDK tag, checks the receipt and public archive, and
 rejects inherited local registries, Go proxies, and checksum exemptions before
 using isolated caches. A local archive/proxy smoke test proves packaging only.
 
+### Registry propagation and diagnostics
+
+After one SDK upload or dist-tag mutation, the release observes the public registry for up to ten minutes. It probes immediately and then waits 10, 20, and at most 30 seconds between reads. It retries network timeouts, connection failures, HTTP 429 responses, and HTTP 5xx responses. The release makes a final probe at the deadline. A probe that finishes at or after the deadline serves as that final probe. The release never repeats the write. A version that appears after 309 seconds remains recoverable within this window. A version or channel update that is still absent at the deadline leaves the run incomplete but preserves the signed candidate and version.
+
+Logs and the job summary identify the package, SDK version, phase, observation attempt, elapsed time, and next wait. A visibility timeout after a successful upload or dist-tag command states which write npm accepted. An uncertain command stays uncertain until a registry read confirms the immutable identity. Failures distinguish authentication or authorization, registry read, visibility timeout, identity conflict, and public consumer verification. Captured npm output is sanitized and limited to 64 KiB before it reaches logs or summaries.
+
+If the immutable version is already confirmed, a later dist-tag failure leaves publication confirmed and reports the channel write and promotion state separately. Follow the channel-specific recovery guidance instead of treating the release as an unpublished upload.
+
+### Recover an SDK upload
+
+The protected SDK job stores an upload intent before it runs `npm publish`.
+It stores the command result in a separate artifact. GitHub retains both
+artifacts for 90 days.
+
+An npm `E403` response can mean the version already exists while public
+registry reads are still catching up. It does not prove that npm refused the
+write. Treat it as uncertain and resume observation; a new backfill requires a
+recorded rejection or proof that the upload never started.
+
+- For an accepted, uncertain, or interrupted attempt, rerun the failed SDK job
+  in the same workflow run. The job reads the attempt history and observes the
+  same signed version. It does not upload again.
+- For a confirmed npm authentication rejection or a proven skipped upload, fix
+  the trusted publisher if needed. Then dispatch a new Stable backfill with the
+  same `backfill_tag`. The job requires a new run before it can authorize an
+  upload.
+- If a read returns HTTP 429 or HTTP 403 with an explicit rate limit, wait for
+  GitHub's retry time. Use `Retry-After` or `X-RateLimit-Reset` when present.
+  For a secondary limit without either value, wait at least one minute. Then
+  rerun the SDK job in the same workflow run when it resolves retained history.
+  If the summary says the failure happened before npm started, dispatch a new
+  Stable backfill with the same `backfill_tag` after the rate limit clears.
+- If a failed GitHub read reports another HTTP 4xx, treat the history as
+  unreadable. Fix the helper or its permission on `main`. Then dispatch a
+  Stable backfill with the same `backfill_tag`. A rerun uses the old workflow
+  revision. The backfill can upload only when every retained attempt is
+  `rejected` or `never_started`. A missing result artifact with a skipped
+  publish step also proves `never_started`. Otherwise, the backfill resumes
+  observation of accepted, uncertain, or already-public attempts.
+- If a failed GitHub read reports HTTP 5xx, timeout, or transport failure,
+  wait for GitHub artifact storage to recover. Then rerun the SDK job in the
+  same workflow run when it resolves retained history. If the summary says the
+  failure happened before npm started, dispatch a new same-tag Stable backfill.
+- If the history is missing, expired, or conflicting, do not publish. Keep the
+  attempt artifacts and producer runs. Reconcile the exact public version and
+  signed receipt before you authorize another upload.
+- The job also checks authenticated workflow-run and job-attempt records. If
+  those records show that intent retention succeeded but the intent artifact is
+  missing, the release is unresolved. Do not treat an empty artifact lookup as
+  proof that no upload was attempted.
+
+A release from before attempt recording can finish without attempt artifacts
+when the public npm archive matches its signed receipt. A release with recorded
+publisher attempts requires complete history even when its archive is public.
+An absent version without trusted history requires reconciliation. Never
+rebuild or replace the signed SDK archive.
+
 ### First-package bootstrap
 
 `bootstrap_required` is an incomplete release state. It is returned only after
 confirmed whole-package absence and retained, signed first-release evidence.
 An existing package with a missing version, an authentication failure, malformed
-registry response, or network failure does not qualify.
+registry response, or network failure does not qualify. The normal Stable early
+authentication gate defers its SDK check only after the same confirmed
+whole-package absence; that deferral does not claim ownership, approve
+bootstrap, or complete SDK publication.
 
 The run summary provides exact asset links, SDK version, and integrity. Use
 these links because SDK tag slashes can be URL-encoded. A
@@ -411,6 +532,16 @@ delete it or disable immutability to replace its assets.
 Required web, runtime, and desktop artifact uploads make up to three total attempts. The workflow waits 30 seconds before the second attempt and 60 seconds before the third attempt. Each required upload also fails when an expected file is missing. Desktop targets run independently, so one upload failure does not cancel the other matrix targets. Publication remains blocked until every required target succeeds. If all attempts fail, rerun the failed job in the same workflow run. If the signed tag already exists and the run remains partial, use `backfill_tag=vX.Y.Z` after confirming which channels already succeeded.
 
 If a GHCR build or manifest step returns a recognized registry-throttling response, such as HTTP 403 with a secondary-rate-limit message, HTTP 429, `TOOMANYREQUESTS`, or `too many requests`, treat it as transient registry throttling. The workflow retries these GHCR mutations with bounded 60/120/240-second backoff and publishes the two architectures sequentially. If the job still fails, wait a few minutes for the throttle to clear, then rerun the failed job in the same workflow run. Do not start a new normal version bump after the signed release tag exists. If the run remains partial, use `backfill_tag=vX.Y.Z` for the existing latest tag after confirming which channels already succeeded.
+
+If the release PR merge returns a gateway response, such as HTTP 502, 503, or 504 or GitHub CLI's `non-200 OK status code` diagnostic for the same statuses, the workflow reads the same PR before another attempt. It waits 15 seconds before the second attempt and 30 seconds before the third. A merge that GitHub reports as `MERGED` at the expected head and `main` target proceeds to merge-commit verification. A permanent error, changed head or target, closed PR, unreadable state, or open PR after the third attempt stops the run before tag signing; the failure names the PR and reason.
+
+Before dispatching another run after the retry budget expires, inspect the release PR:
+
+```bash
+gh pr view <release-pr> --json state,headRefOid,baseRefName,mergeCommit
+```
+
+If the PR remains `OPEN`, GitHub did not merge it. A rerun uses the original dispatch SHA, so rerun the failed `prepare` job only when `main` and the release baseline (the latest tag and package versions) have not changed since that dispatch. If `main` advanced, a rerun can generate `CHANGELOG.md` from the older checkout and sign a squash merge that includes newer commits, and a newer tag can change version computation. In that case, do not rerun. When the intended release remains unmerged and untagged, dispatch a new normal release from the current tested `main`. If the PR reports `MERGED` at the expected head, the merge succeeded and the next version is already on `main`. Do not dispatch another normal release, because it would compute the following version. Record the reported merge commit, recreate and verify the tag at that commit with the tag recovery procedure below, then run `backfill_tag` for that tag to publish the remaining channels. A `CLOSED` PR or a changed head or target needs investigation before any further release work.
 
 If both tag push attempts fail after the release PR merges, the workflow logs the exact release merge commit. First confirm that `refs/tags/vX.Y.Z` is absent from the remote. Then, from an audited recovery context authorized by the tag ruleset and using the configured release signing identity, recreate and verify the tag at that exact commit:
 

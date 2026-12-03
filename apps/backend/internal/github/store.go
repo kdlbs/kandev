@@ -175,6 +175,8 @@ const createTablesSQL = `
 		auto_merge_observed_at DATETIME,
 		source TEXT NOT NULL DEFAULT '',
 		workflow_attention TEXT NOT NULL DEFAULT '',
+		inbox_evidence TEXT NOT NULL DEFAULT '',
+		check_summary TEXT NOT NULL DEFAULT '',
 		UNIQUE(task_id, repository_id, pr_number)
 	);
 
@@ -697,7 +699,13 @@ func (s *Store) initSchemaUpgrades() error {
 	if err := s.addTaskPRSourceColumn(); err != nil {
 		return err
 	}
+	if err := s.addTaskPRInboxEvidenceColumn(); err != nil {
+		return err
+	}
 	if err := s.addTaskPRWorkflowAttentionColumn(); err != nil {
+		return err
+	}
+	if err := s.addTaskPRCheckSummaryColumn(); err != nil {
 		return err
 	}
 	return nil
@@ -778,6 +786,25 @@ func (s *Store) addTaskPRWorkflowAttentionColumn() error {
 		`ALTER TABLE github_task_prs ADD COLUMN workflow_attention TEXT NOT NULL DEFAULT ''`, s.db.DriverName(),
 	)); err != nil && !dbutil.IsDuplicateColumnError(err) {
 		return fmt.Errorf("add github_task_prs.workflow_attention: %w", err)
+	}
+	return nil
+}
+
+// addTaskPRCheckSummaryColumn adds the bounded, head-scoped selected check
+// snapshot. Empty is the legacy/unobserved value and is not an assertion that
+// the snapshot was empty.
+func (s *Store) addTaskPRCheckSummaryColumn() error {
+	cols, err := s.tableColumns("github_task_prs")
+	if err != nil {
+		return fmt.Errorf("read github_task_prs columns: %w", err)
+	}
+	if _, ok := cols["check_summary"]; ok {
+		return nil
+	}
+	if _, err := s.db.Exec(schemaSQLForDriver(
+		`ALTER TABLE github_task_prs ADD COLUMN check_summary TEXT NOT NULL DEFAULT ''`, s.db.DriverName(),
+	)); err != nil && !dbutil.IsDuplicateColumnError(err) {
+		return fmt.Errorf("add github_task_prs.check_summary: %w", err)
 	}
 	return nil
 }
@@ -869,6 +896,9 @@ func (s *Store) initSchemaData(legacyUpgrade bool) error {
 	}
 	if err := s.backfillGitHubWorkspaceOwnership(); err != nil {
 		return err
+	}
+	if err := s.migrateWorkspaceRepoScopes(); err != nil {
+		return fmt.Errorf("migrate GitHub workspace repository scopes: %w", err)
 	}
 	if legacyUpgrade {
 		if err := s.seedLegacyWorkspaceConnections(); err != nil {
@@ -1725,6 +1755,8 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			auto_merge_observed_at DATETIME,
 			source TEXT NOT NULL DEFAULT '',
 			workflow_attention TEXT NOT NULL DEFAULT '',
+			inbox_evidence TEXT NOT NULL DEFAULT '',
+			check_summary TEXT NOT NULL DEFAULT '',
 			UNIQUE(task_id, repository_id, pr_number)
 		)`,
 		// The five outcome-attribution columns and source are selected
@@ -1742,7 +1774,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			merge_queue_last_removal_reason, merge_queue_last_removal_before_sha,
 			review_count, pending_review_count, comment_count,
 			additions, deletions, created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
-			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention
+			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary, inbox_evidence
 		) SELECT
  github_host,
 			id, COALESCE(workspace_id, ''), task_id, COALESCE(repository_id, ''), owner, repo, pr_number, pr_url, pr_title,
@@ -1752,7 +1784,7 @@ func (s *Store) migratePRTablesForMultiRepo() error {
 			COALESCE(merge_queue_last_removal_reason, ''), COALESCE(merge_queue_last_removal_before_sha, ''),
 			review_count, pending_review_count, comment_count,
 			additions, deletions, created_at, merged_at, closed_at, last_synced_at, detached_at, updated_at,
-			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention
+			is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at, source, workflow_attention, check_summary, inbox_evidence
 		FROM github_task_prs`,
 	)
 }
@@ -2888,6 +2920,7 @@ func (s *Store) CreateTaskPR(ctx context.Context, tp *TaskPR) error {
 	now := time.Now().UTC()
 	tp.UpdatedAt = now
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
+	tp.CheckSummaryJSON = marshalCheckSummary(tp.CheckSummary)
 	return insertTaskPR(ctx, s.db, tp)
 }
 
@@ -2908,7 +2941,7 @@ const taskPRColumns = `github_host, id, workspace_id, task_id, repository_id, ow
 	is_draft, changed_files, merged_by_login, closed_by_login, auto_merge_observed_at,
 	head_sha, merge_queue_entry_id, merge_queue_entry_head_sha, merge_queue_last_removal_id,
 	merge_queue_last_removed_at, merge_queue_last_removal_reason, merge_queue_last_removal_before_sha,
-	source, workflow_attention`
+	source, workflow_attention, check_summary, inbox_evidence`
 
 // taskPRColumnsQualified is taskPRColumns with each column qualified by the
 // `gtp` alias, for queries that join github_task_prs against another table.
@@ -2921,7 +2954,7 @@ const taskPRColumnsQualified = `gtp.github_host, gtp.id, gtp.workspace_id, gtp.t
 	gtp.is_draft, gtp.changed_files, gtp.merged_by_login, gtp.closed_by_login, gtp.auto_merge_observed_at,
 	gtp.head_sha, gtp.merge_queue_entry_id, gtp.merge_queue_entry_head_sha, gtp.merge_queue_last_removal_id,
 	gtp.merge_queue_last_removed_at, gtp.merge_queue_last_removal_reason, gtp.merge_queue_last_removal_before_sha,
-	gtp.source, gtp.workflow_attention`
+	gtp.source, gtp.workflow_attention, gtp.check_summary, gtp.inbox_evidence`
 
 type taskPRWriter interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -2964,8 +2997,19 @@ func taskPRValues(tp *TaskPR) []any {
 		tp.MergedByLogin, tp.ClosedByLogin, tp.AutoMergeObservedAt, tp.HeadSHA,
 		tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueLastRemovalID,
 		tp.MergeQueueLastRemovedAt, tp.MergeQueueLastRemovalReason, tp.MergeQueueLastRemovalBeforeSHA,
-		tp.Source, marshalWorkflowAttention(tp.WorkflowAttention),
+		tp.Source, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), marshalInboxEvidence(tp.InboxEvidence),
 	}
+}
+
+func marshalCheckSummary(summary *CheckSummary) string {
+	if summary == nil {
+		return ""
+	}
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
 }
 
 func marshalWorkflowAttention(attention *WorkflowAttention) string {
@@ -2977,6 +3021,18 @@ func marshalWorkflowAttention(attention *WorkflowAttention) string {
 		return ""
 	}
 	return string(encoded)
+}
+
+// hydrateTaskPRMetadata decodes every persisted JSON metadata column after a
+// read.
+func hydrateTaskPRMetadata(tp *TaskPR) error {
+	if err := hydrateTaskPRWorkflowAttention(tp); err != nil {
+		return err
+	}
+	if err := hydrateTaskPRInboxEvidence(tp); err != nil {
+		return err
+	}
+	return hydrateTaskPRCheckSummary(tp)
 }
 
 func hydrateTaskPRWorkflowAttention(tp *TaskPR) error {
@@ -2999,10 +3055,29 @@ func hydrateTaskPRWorkflowAttention(tp *TaskPR) error {
 
 func hydrateTaskPRsWorkflowAttention(prs []TaskPR) error {
 	for i := range prs {
-		if err := hydrateTaskPRWorkflowAttention(&prs[i]); err != nil {
+		if err := hydrateTaskPRMetadata(&prs[i]); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// hydrateTaskPRCheckSummary decodes the bounded selected check snapshot.
+// Malformed persisted metadata is treated as unknown rather than failing the
+// read, because it is display-only evidence.
+func hydrateTaskPRCheckSummary(tp *TaskPR) error {
+	if tp == nil || strings.TrimSpace(tp.CheckSummaryJSON) == "" {
+		if tp != nil {
+			tp.CheckSummary = nil
+		}
+		return nil
+	}
+	var summary CheckSummary
+	if err := json.Unmarshal([]byte(tp.CheckSummaryJSON), &summary); err != nil {
+		tp.CheckSummary = nil
+		return nil
+	}
+	tp.CheckSummary = validCheckSummary(&summary, tp.HeadSHA)
 	return nil
 }
 
@@ -3016,7 +3091,7 @@ func (s *Store) GetTaskPR(ctx context.Context, taskID string) (*TaskPR, error) {
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3032,7 +3107,7 @@ func (s *Store) GetTaskPRByID(ctx context.Context, associationID string) (*TaskP
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3045,7 +3120,7 @@ func getTaskPRByIDTx(ctx context.Context, tx *sqlx.Tx, associationID string) (*T
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3056,13 +3131,13 @@ func getTaskPRByRepoAndNumberTx(
 	var tp TaskPR
 	err := tx.GetContext(ctx, &tp, tx.Rebind(
 		`SELECT `+taskPRColumns+` FROM github_task_prs
-		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? LIMIT 1`),
+		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? LIMIT 1`+taskPRRowLockClause(tx)),
 		taskID, repositoryID, prNumber)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3084,7 +3159,7 @@ func (s *Store) GetTaskPRByRepository(ctx context.Context, taskID, repositoryID 
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3104,7 +3179,7 @@ func (s *Store) GetTaskPRByRepoAndNumber(ctx context.Context, taskID, repository
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3122,7 +3197,7 @@ func (s *Store) GetTaskPRByRepoAndNumberIncludingDetached(ctx context.Context, t
 		return nil, nil
 	}
 	if err == nil {
-		err = hydrateTaskPRWorkflowAttention(&tp)
+		err = hydrateTaskPRMetadata(&tp)
 	}
 	return &tp, err
 }
@@ -3230,6 +3305,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		return nil, errors.New("restore task PR: missing PR data")
 	}
 	pr := status.PR
+	ctx = withInboxEvidenceFingerprint(ctx)
 
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -3240,17 +3316,29 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 	var outgoing TaskPR
 	err = tx.GetContext(ctx, &outgoing,
 		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 		taskID, repositoryID, pr.Number)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	if err == nil {
-		if err := hydrateTaskPRWorkflowAttention(&outgoing); err != nil {
+		if err := hydrateTaskPRMetadata(&outgoing); err != nil {
 			return nil, err
 		}
 	}
 
+	if inboxEvidenceRejectsStatus(&outgoing, status) {
+		restoredAt := time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET detached_at = NULL, updated_at = ? WHERE id = ?`), restoredAt, outgoing.ID); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		outgoing.DetachedAt = nil
+		outgoing.UpdatedAt = restoredAt
+		return &outgoing, nil
+	}
 	isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt :=
 		resolveTaskPROutcomeFields(&outgoing, status)
 	queue := resolveTaskPRMergeQueueState(&outgoing, status)
@@ -3259,6 +3347,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		headSHA = pr.HeadSHA
 	}
 	workflowAttention := resolveTaskPRWorkflowAttention(&outgoing, status, headSHA)
+	checkSummary := resolveTaskPRCheckSummary(&outgoing, status, headSHA)
 
 	if _, err := tx.ExecContext(ctx, tx.Rebind(
 		`UPDATE github_task_prs SET owner = ?, repo = ?, pr_url = ?, pr_title = ?,
@@ -3267,7 +3356,7 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 			merge_queue_last_removal_id = ?, merge_queue_last_removed_at = ?, merge_queue_last_removal_reason = ?, merge_queue_last_removal_before_sha = ?,
 			additions = ?, deletions = ?, merged_at = ?, closed_at = ?, detached_at = NULL, updated_at = ?,
 			is_draft = ?, changed_files = ?, merged_by_login = ?, closed_by_login = ?,
-			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?
+			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?, inbox_evidence = ?
 		 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
 		pr.RepoOwner, pr.RepoName, pr.HTMLURL, pr.Title, pr.HeadBranch, pr.BaseBranch, headSHA, pr.AuthorLogin,
 		pr.State, effectivePRMergeableState(pr), observedTaskPRMergeConflict(outgoing.HasMergeConflicts, pr, pr.MergeableState), queue.state, queue.position, queue.entryID, queue.entryHeadSHA, queue.estimate,
@@ -3275,6 +3364,8 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		pr.Additions, pr.Deletions, pr.MergedAt, pr.ClosedAt, time.Now().UTC(),
 		isDraft, changedFiles, mergedByLogin, closedByLogin, autoMergeObservedAt,
 		marshalWorkflowAttention(workflowAttention),
+		marshalCheckSummary(checkSummary),
+		marshalInboxEvidence(resolveTaskPRInboxEvidence(ctx, &outgoing, status, headSHA)),
 		taskID, repositoryID, pr.Number); err != nil {
 		return nil, err
 	}
@@ -3421,6 +3512,7 @@ func groupTaskPRsByTask(prs []TaskPR) map[string][]*TaskPR {
 // the row actually written, since the five resolved outcome fields may
 // differ from what the caller's tp carried in.
 func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus) (*TaskPR, error) {
+	ctx = withInboxEvidenceFingerprint(ctx)
 	if tp.ID == "" {
 		tp.ID = uuid.New().String()
 	}
@@ -3449,6 +3541,10 @@ func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, st
 	if err != nil {
 		return err
 	}
+	if inboxEvidenceRejectsStatus(outgoing, status) {
+		*tp = *outgoing
+		return nil
+	}
 	tp.IsDraft, tp.ChangedFiles, tp.MergedByLogin, tp.ClosedByLogin, tp.AutoMergeObservedAt =
 		resolveTaskPROutcomeFields(outgoing, status)
 	if status != nil && status.PR != nil {
@@ -3469,6 +3565,7 @@ func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, st
 	} else if tp.HeadSHA == "" && outgoing.ID != "" {
 		tp.HeadSHA = outgoing.HeadSHA
 	}
+	tp.InboxEvidence = resolveTaskPRInboxEvidence(ctx, outgoing, status, tp.HeadSHA)
 	tp.WorkflowAttention = resolveTaskPRWorkflowAttention(outgoing, status, tp.HeadSHA)
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
 
@@ -3504,12 +3601,12 @@ func replaceTaskPROutgoingRow(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) (*Ta
 	if tp.RepositoryID != "" {
 		err = tx.GetContext(ctx, &outgoing,
 			tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 			tp.TaskID, tp.RepositoryID, tp.PRNumber)
 	} else {
 		err = tx.GetContext(ctx, &outgoing,
 			tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`),
+			 WHERE task_id = ? AND repository_id = '' AND pr_number = ?`+taskPRRowLockClause(tx)),
 			tp.TaskID, tp.PRNumber)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -3518,7 +3615,7 @@ func replaceTaskPROutgoingRow(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) (*Ta
 	if err != nil {
 		return nil, err
 	}
-	if err := hydrateTaskPRWorkflowAttention(&outgoing); err != nil {
+	if err := hydrateTaskPRMetadata(&outgoing); err != nil {
 		return nil, err
 	}
 	return &outgoing, nil
@@ -3539,41 +3636,38 @@ func (s *Store) UpdateTaskPRWorkflowAttention(
 		// Head-scoped evidence without a head is never authoritative.
 		return nil, false, nil
 	}
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return nil, false, err
+	}
+	ctx = withInboxEvidenceFingerprint(ctx)
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var outgoing TaskPR
-	err = tx.GetContext(ctx, &outgoing,
-		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
-		 WHERE task_id = ? AND repository_id = ? AND pr_number = ? AND detached_at IS NULL LIMIT 1`),
-		taskID, repositoryID, prNumber)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
-	}
-	if err != nil {
+	outgoing, err := getTaskPRWorkflowObservationTx(ctx, tx, taskID, repositoryID, prNumber, expectedHeadSHA)
+	if err != nil || outgoing == nil {
 		return nil, false, err
 	}
-	if err := hydrateTaskPRWorkflowAttention(&outgoing); err != nil {
-		return nil, false, err
-	}
-	if expectedHeadSHA != "" && outgoing.HeadSHA != expectedHeadSHA {
+	if outgoing.WorkflowAttention != nil && attention != nil && attention.ObservedAt.Before(outgoing.WorkflowAttention.ObservedAt) {
 		return nil, false, nil
 	}
-	resolved := resolveTaskPRWorkflowAttention(&outgoing, &PRStatus{
+	status := &PRStatus{
 		PR:                         &PR{HeadSHA: outgoing.HeadSHA},
 		WorkflowAttention:          attention,
 		WorkflowAttentionPopulated: true,
-	}, outgoing.HeadSHA)
-	if workflowAttentionSemanticEqual(outgoing.WorkflowAttention, resolved) {
+	}
+	resolved := resolveTaskPRWorkflowAttention(outgoing, status, outgoing.HeadSHA)
+	nextEvidence := resolveInboxWorkflowEvidence(ctx, outgoing, status, outgoing.HeadSHA)
+	changed := inboxWorkflowObservationChanged(outgoing, resolved, nextEvidence)
+	if !changed && marshalWorkflowAttention(outgoing.WorkflowAttention) == marshalWorkflowAttention(resolved) && marshalInboxEvidence(outgoing.InboxEvidence) == marshalInboxEvidence(nextEvidence) {
 		return nil, false, nil
 	}
 
 	result, err := tx.ExecContext(ctx, tx.Rebind(
-		`UPDATE github_task_prs SET workflow_attention = ? WHERE id = ? AND head_sha = ? AND detached_at IS NULL`),
-		marshalWorkflowAttention(resolved), outgoing.ID, expectedHeadSHA)
+		`UPDATE github_task_prs SET workflow_attention = ?, inbox_evidence = ? WHERE id = ? AND head_sha = ? AND detached_at IS NULL`),
+		marshalWorkflowAttention(resolved), marshalInboxEvidence(nextEvidence), outgoing.ID, expectedHeadSHA)
 	if err != nil {
 		return nil, false, err
 	}
@@ -3591,7 +3685,7 @@ func (s *Store) UpdateTaskPRWorkflowAttention(
 	if err != nil {
 		return nil, true, err
 	}
-	return stored, true, nil
+	return stored, changed, nil
 }
 
 // UpdateTaskPR updates a task-PR association. This is the sync writer's
@@ -3621,6 +3715,9 @@ func (s *Store) UpdateTaskPR(ctx context.Context, tp *TaskPR) error {
 
 // UpdateTaskPRTx writes a reconciled TaskPR inside a caller-owned transaction.
 func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
+	if err := fenceInboxEvidenceUpdate(ctx, tx, tp); err != nil {
+		return err
+	}
 	tp.UpdatedAt = time.Now().UTC()
 	removalAfter := dialect.DurationMs(s.db.DriverName(), "?", "merge_queue_last_removed_at")
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
@@ -3631,7 +3728,7 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 			additions = ?, deletions = ?, pr_title = ?, base_branch = ?,
 			merged_at = ?, closed_at = ?, last_synced_at = ?, updated_at = ?,
 			is_draft = ?, changed_files = ?, merged_by_login = ?, closed_by_login = ?,
-			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?
+			auto_merge_observed_at = COALESCE(auto_merge_observed_at, ?), workflow_attention = ?, check_summary = ?, inbox_evidence = ?
 		WHERE id = ?`),
 		tp.State, tp.ReviewState, tp.ChecksState, tp.MergeableState, tp.HasMergeConflicts, tp.HeadSHA, tp.MergeQueueState, tp.MergeQueuePosition, tp.MergeQueueEntryID, tp.MergeQueueEntryHeadSHA, tp.MergeQueueEstimatedTimeToMergeSeconds,
 		tp.ReviewCount, tp.PendingReviewCount, tp.RequiredReviews, tp.CommentCount,
@@ -3639,7 +3736,7 @@ func (s *Store) UpdateTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) err
 		tp.Additions, tp.Deletions, tp.PRTitle, tp.BaseBranch,
 		tp.MergedAt, tp.ClosedAt, tp.LastSyncedAt, tp.UpdatedAt,
 		tp.IsDraft, tp.ChangedFiles, tp.MergedByLogin, tp.ClosedByLogin,
-		tp.AutoMergeObservedAt, marshalWorkflowAttention(tp.WorkflowAttention), tp.ID); err != nil {
+		tp.AutoMergeObservedAt, marshalWorkflowAttention(tp.WorkflowAttention), marshalCheckSummary(tp.CheckSummary), marshalInboxEvidence(tp.InboxEvidence), tp.ID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
@@ -5710,12 +5807,10 @@ const maxWorkspaceSettingsJSONBytes = 64 * 1024
 
 func normalizeRepoScopeMode(mode string) string {
 	mode = strings.TrimSpace(strings.ToLower(mode))
-	switch mode {
-	case RepoScopeModeOrgs, RepoScopeModeRepos:
-		return mode
-	default:
+	if mode == "" {
 		return RepoScopeModeAll
 	}
+	return mode
 }
 
 func normalizeTaskGitCredentialsMode(mode string) string {
@@ -5733,11 +5828,16 @@ func normalizeWorkspaceSettings(settings *WorkspaceSettings) *WorkspaceSettings 
 	out.WorkspaceID = strings.TrimSpace(out.WorkspaceID)
 	out.TaskGitCredentialsMode = normalizeTaskGitCredentialsMode(out.TaskGitCredentialsMode)
 	out.RepoScopeMode = normalizeRepoScopeMode(out.RepoScopeMode)
-	if out.RepoScopeMode != RepoScopeModeOrgs {
+	switch out.RepoScopeMode {
+	case RepoScopeModeAll:
 		out.RepoScopeOrgs = nil
-	}
-	if out.RepoScopeMode != RepoScopeModeRepos {
 		out.RepoScopeRepos = nil
+	case RepoScopeModeOrgs:
+		out.RepoScopeMode = RepoScopeModeSelected
+		out.RepoScopeRepos = nil
+	case RepoScopeModeRepos:
+		out.RepoScopeMode = RepoScopeModeSelected
+		out.RepoScopeOrgs = nil
 	}
 	orgs := make([]string, 0, len(out.RepoScopeOrgs))
 	seenOrgs := make(map[string]struct{}, len(out.RepoScopeOrgs))
@@ -5922,13 +6022,25 @@ func (s *Store) PatchWorkspaceSettings(ctx context.Context, req *UpdateWorkspace
 	}
 	workspaceID := strings.TrimSpace(req.WorkspaceID)
 	now := time.Now().UTC()
-	if _, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO github_workspace_settings (
 			workspace_id, task_git_credentials_mode, repo_scope_mode, repo_scope_orgs, repo_scope_repos,
 			saved_presets, default_query_presets, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(workspace_id) DO NOTHING`),
 		workspaceID, TaskGitCredentialsModeManaged, RepoScopeModeAll, "[]", "[]", "[]", nil, now, now); err != nil {
+		return nil, err
+	}
+	var currentMode string
+	if err := tx.GetContext(ctx, &currentMode, tx.Rebind(`SELECT repo_scope_mode FROM github_workspace_settings WHERE workspace_id = ?`), workspaceID); err != nil {
+		return nil, err
+	}
+	if err := validateWorkspaceScopePatch(req, currentMode); err != nil {
 		return nil, err
 	}
 
@@ -5949,9 +6061,12 @@ func (s *Store) PatchWorkspaceSettings(ctx context.Context, req *UpdateWorkspace
 		patch.add("updated_at = ?", now)
 		patch.args = append(patch.args, workspaceID)
 		query := "UPDATE github_workspace_settings SET " + strings.Join(patch.sets, ", ") + " WHERE workspace_id = ?"
-		if _, err := s.db.ExecContext(ctx, s.db.Rebind(query), patch.args...); err != nil {
+		if _, err := tx.ExecContext(ctx, tx.Rebind(query), patch.args...); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return s.GetWorkspaceSettings(ctx, workspaceID)
 }
@@ -5967,23 +6082,49 @@ func (p *workspaceSettingsPatch) add(set string, arg any) {
 }
 
 func appendWorkspaceScopePatch(patch *workspaceSettingsPatch, req *UpdateWorkspaceSettingsRequest) error {
-	if err := validateWorkspaceScopePatch(req); err != nil {
-		return err
+	setOrgs := req.RepoScopeOrgs != nil
+	setRepos := req.RepoScopeRepos != nil
+	var orgs []string
+	var repos []RepoFilter
+	if setOrgs {
+		orgs = *req.RepoScopeOrgs
+	}
+	if setRepos {
+		repos = *req.RepoScopeRepos
 	}
 	if req.RepoScopeMode != nil {
-		if err := appendWorkspaceScopeModePatch(patch, *req.RepoScopeMode); err != nil {
-			return err
+		rawMode := strings.ToLower(strings.TrimSpace(*req.RepoScopeMode))
+		mode := rawMode
+		switch rawMode {
+		case RepoScopeModeOrgs:
+			mode = RepoScopeModeSelected
+			setRepos = true
+			repos = []RepoFilter{}
+		case RepoScopeModeRepos:
+			mode = RepoScopeModeSelected
+			setOrgs = true
+			orgs = []string{}
+		case RepoScopeModeAll:
+			setOrgs = true
+			setRepos = true
+			orgs = []string{}
+			repos = []RepoFilter{}
+		case RepoScopeModeSelected:
+			mode = RepoScopeModeSelected
+		default:
+			return fmt.Errorf("%w: invalid repo_scope_mode %q", ErrWorkspaceSettingsValidation, *req.RepoScopeMode)
 		}
+		patch.add("repo_scope_mode = ?", mode)
 	}
-	if req.RepoScopeOrgs != nil {
-		raw, err := marshalNormalizedRepoScopeOrgs(*req.RepoScopeOrgs)
+	if setOrgs {
+		raw, err := marshalNormalizedRepoScopeOrgs(orgs)
 		if err != nil {
 			return err
 		}
 		patch.add("repo_scope_orgs = ?", string(raw))
 	}
-	if req.RepoScopeRepos != nil {
-		raw, err := marshalNormalizedRepoScopeRepos(*req.RepoScopeRepos)
+	if setRepos {
+		raw, err := marshalNormalizedRepoScopeRepos(repos)
 		if err != nil {
 			return err
 		}
@@ -5992,11 +6133,14 @@ func appendWorkspaceScopePatch(patch *workspaceSettingsPatch, req *UpdateWorkspa
 	return nil
 }
 
-func validateWorkspaceScopePatch(req *UpdateWorkspaceSettingsRequest) error {
-	if req.RepoScopeMode == nil {
-		return nil
+func validateWorkspaceScopePatch(req *UpdateWorkspaceSettingsRequest, currentMode string) error {
+	mode := normalizeRepoScopeMode(currentMode)
+	if req.RepoScopeMode != nil {
+		mode = strings.ToLower(strings.TrimSpace(*req.RepoScopeMode))
+		if !isValidRepoScopeMode(mode) {
+			return fmt.Errorf("%w: invalid repo_scope_mode %q", ErrWorkspaceSettingsValidation, *req.RepoScopeMode)
+		}
 	}
-	mode := normalizeRepoScopeMode(*req.RepoScopeMode)
 	hasOrgs := req.RepoScopeOrgs != nil && len(*req.RepoScopeOrgs) > 0
 	hasRepos := req.RepoScopeRepos != nil && len(*req.RepoScopeRepos) > 0
 	if mode == RepoScopeModeAll && (hasOrgs || hasRepos) {
@@ -6007,24 +6151,6 @@ func validateWorkspaceScopePatch(req *UpdateWorkspaceSettingsRequest) error {
 	}
 	if mode == RepoScopeModeRepos && hasOrgs {
 		return fmt.Errorf("%w: repo_scope_mode repos cannot be patched with repo_scope_orgs", ErrWorkspaceSettingsValidation)
-	}
-	return nil
-}
-
-func appendWorkspaceScopeModePatch(patch *workspaceSettingsPatch, rawMode string) error {
-	if !isValidRepoScopeMode(rawMode) {
-		return fmt.Errorf("%w: invalid repo_scope_mode %q", ErrWorkspaceSettingsValidation, rawMode)
-	}
-	mode := normalizeRepoScopeMode(rawMode)
-	patch.add("repo_scope_mode = ?", mode)
-	switch mode {
-	case RepoScopeModeAll:
-		patch.add("repo_scope_orgs = ?", "[]")
-		patch.add("repo_scope_repos = ?", "[]")
-	case RepoScopeModeOrgs:
-		patch.add("repo_scope_repos = ?", "[]")
-	case RepoScopeModeRepos:
-		patch.add("repo_scope_orgs = ?", "[]")
 	}
 	return nil
 }

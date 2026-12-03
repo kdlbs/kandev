@@ -49,8 +49,10 @@ Stable runs entirely in CI via `.github/workflows/release.yml`, triggered by a m
 5. `publish-npm` publishes 5 `@kdlbs/runtime-*` packages + main `kandev` package to npmjs.
 6. `update-homebrew-tap` pushes updated `Formula/kandev.rb` to `kdlbs/homebrew-kandev` via SSH deploy key.
 7. `update-scoop-bucket` pushes updated `bucket/kandev.json` to `kdlbs/scoop-kandev` via its SSH deploy key.
-8. `prepare-plugin-sdk` retains the exact tested archive, receipt, and signature on a `pluginsdk/vS` draft, then creates/verifies the signed SDK tag and finalizes the release with `make_latest=false`. Complete legacy host evidence is reused read-only. `publish-plugin-sdk` requires finalized evidence, uses OIDC without signing secrets, then verifies both public consumers. Both jobs run on backfill.
+8. `prepare-plugin-sdk` retains the exact tested archive, receipt, and signature on a `pluginsdk/vS` draft, then creates/verifies the signed SDK tag and finalizes the release with `make_latest=false`. Complete legacy host evidence is reused read-only. `publish-plugin-sdk` requires finalized evidence, uses OIDC without signing secrets, retains version-scoped upload intent and result artifacts for 90 days, then verifies both public consumers. Both jobs run on backfill.
 9. `stable-complete` and automatic contributor notices require successful SDK verification. `bootstrap_required` is incomplete; maintainers publish only the retained bytes and retry after configuring trusted publishing. Never add a token fallback or overwrite conflicting immutable evidence.
+
+Before retrying an SDK upload, follow the [partial SDK publication recovery guide](../../../docs/public/release-process.md#recover-partial-sdk-publication).
 
 ## Contributor notices
 
@@ -86,6 +88,29 @@ For a partial Stable release, preserve the existing signed tag and rerun with
 complete only after `publish-release`, `publish-npm`, `update-homebrew-tap`, and
 `update-scoop-bucket` each succeed and their artifacts are verified—an aggregate
 green run can hide skipped publication jobs.
+
+For SDK upload history, treat HTTP 429 and HTTP 403 with a rate-limit message
+as temporary. Wait for `Retry-After` or `X-RateLimit-Reset` when present. For a
+secondary limit without either value, wait at least one minute. Then rerun the
+failed SDK job in the same workflow run when it is resolving retained history.
+
+If the summary says the failure happened before npm started, dispatch a new
+same-tag backfill. This path can retain a `never_started` attempt.
+
+For other HTTP 4xx read failures, including HTTP 415 and HTTP 403 without a
+rate-limit signal, fix the helper or permission on `main`. Then dispatch a
+backfill for the same tag. Do not rerun the failed SDK job. It uses the old
+workflow revision.
+
+A backfill can upload only when every retained attempt is `rejected` or
+`never_started`. A missing result artifact with a skipped publish step also
+proves `never_started`. Otherwise, the backfill resumes observation of
+accepted, uncertain, or already-public attempts.
+
+For HTTP 5xx, timeout, or transport failures, wait for GitHub artifact storage
+to recover. Rerun the failed SDK job in the same workflow run when it is
+resolving retained history. If it failed before npm started, use the same-tag
+backfill path above.
 
 Required web, runtime, and desktop artifact uploads attempt up to three times,
 with waits of 30 seconds and 60 seconds between attempts. They fail explicitly

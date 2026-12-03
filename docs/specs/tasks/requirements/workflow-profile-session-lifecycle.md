@@ -109,6 +109,12 @@ starts and ends, so repeated stages use the intended context.
   navigation, and no document-level horizontal overflow.
 
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.14:** If destination validation rejects an automatic transition after a turn completes, the current conversation shall accept another message without cancellation. The workflow step and primary session shall remain unchanged. This recovery shall not stop a newer turn or reopen a terminal session. Desktop and phone shall receive the recovered session state through the existing update channel.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.15:** A replay of one accepted profile-switch entry shall not allocate another destination session after that entry has recorded an allocation, including when the recorded destination is failed, terminal, or has uncertain ownership. A distinct accepted entry may select a fresh destination according to its start setting. This requirement concerns destination allocation; it does not authorize startup or prompt replay.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.16:** When executor admission refuses the destination conversation's executor selection, a manual step move shall fail before the workflow step changes and shall return an error that names the unavailable executor profile as the reason. A deleted executor profile is one such refusal. A switch that fails after it has started shall return the task to its state from before the switch. The task shall never remain in a preparing state without a destination session.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.17:** When a profile switch parks a session whose launch is still in flight, the in-flight launch shall yield: it shall not mark the session or task failed, show a launch failure, release the task workspace, or mark the session's dynamic route for action. The switch shall complete and launch the destination session with the step's profile. Only a parking record that names the launching session as its source shall qualify. If the session remains `WAITING_FOR_INPUT`, a new parking stamp shall supersede a launch that observed an older stamp, even when the session state did not change. A later launch that observed the current stamp shall not be superseded by that same record. Any other unexpected session state shall remain a launch failure.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.19:** When a queued message starts a turn whose `on_turn_start` action moves the task to a step with a different agent profile, and the source step parks its session, Kandev shall park the source session and finish the queued dispatch. The dispatch shall not stall, and the session's queue shall not stay blocked behind it.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-001.18:** When a queued message or queued plan comment starts a turn whose `on_turn_start` action switches the task to another profile session, Kandev shall record and prompt that message exactly once on the session the switch made primary, with its attachments moved the same way as the rest of the queue. It shall not lose or duplicate the message, and it shall not record or prompt it on the departing session. If the switch fails and the source session stays primary, the message shall stay queued on its original session without being recorded or prompted.
+
 
 ### REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-002: Explicit workflow session recipients
 
@@ -174,6 +180,13 @@ requiring its profile to be known when the workflow is authored.
   session options** shall remain a separate behavior. The editor and API shall
   prevent combining it with an explicit session target. Choosing a target shall
   not silently discard existing conditional rules.
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.13:** When the original session fails
+  before its target entry commits a recipient route, such as a worktree setup
+  failure at task creation, automatic retry and **Start fresh session** shall
+  retry that session while the task remains on the same step and workflow entry.
+  The retry shall keep the pending initial prompt and the step instructions.
+  A different session, a later entry, a changed step, or an earlier-step target
+  without its committed route shall still be refused.
 
 ### REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-003: Focus the recipient after a manual step move
 
@@ -194,6 +207,10 @@ requiring its profile to be known when the workflow is authored.
 - [Dynamic workflow completion repair](../../../plans/dynamic-workflow-completion/plan.md)
 
 - [Manual workflow session focus](../../../plans/workflow-session-focus/plan.md)
+
+- [Destination executor admission](../../../plans/workflow-switch-executor-admission/plan.md)
+
+- [Initial-session first-launch retry](../../../plans/initial-session-first-launch-retry/plan.md)
 
 ## Example
 

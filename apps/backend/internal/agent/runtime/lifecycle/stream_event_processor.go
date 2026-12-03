@@ -33,12 +33,18 @@ type streamEventProcessor struct {
 	delivery          AgentDeliveryRepository
 	startupGeneration uint64
 	attempt           *deliveryStartupAttempt
-	events            chan agentctl.AgentEvent
+	progress          *streamProjectionProgress
+	events            chan streamEventAdmission
 	done              chan struct{}
 
 	closeOnce sync.Once
 	errMu     sync.Mutex
 	err       error
+}
+
+type streamEventAdmission struct {
+	event    agentctl.AgentEvent
+	accepted chan struct{}
 }
 
 type streamEventBatch struct {
@@ -67,7 +73,8 @@ func newStreamEventProcessor(
 		delivery:          delivery,
 		startupGeneration: startupGeneration,
 		attempt:           attempt,
-		events:            make(chan agentctl.AgentEvent, streamProjectionQueueSize),
+		progress:          &streamProjectionProgress{tracker: execution.streamProjectionTracker()},
+		events:            make(chan streamEventAdmission, streamProjectionQueueSize),
 		done:              make(chan struct{}),
 	}
 	go processor.run()
@@ -75,8 +82,20 @@ func newStreamEventProcessor(
 }
 
 func (p *streamEventProcessor) enqueue(event agentctl.AgentEvent) bool {
+	admission := streamEventAdmission{event: event, accepted: make(chan struct{})}
 	select {
-	case p.events <- event:
+	case p.events <- admission:
+		p.progress.enqueued()
+		close(admission.accepted)
+		return true
+	case <-p.ctx.Done():
+		return false
+	}
+}
+
+func (p *streamEventProcessor) waitForAdmission(admission streamEventAdmission) bool {
+	select {
+	case <-admission.accepted:
 		return true
 	case <-p.ctx.Done():
 		return false
@@ -113,12 +132,15 @@ func (p *streamEventProcessor) run() {
 	batch := &streamEventBatch{}
 	for {
 		select {
-		case event, ok := <-p.events:
+		case admission, ok := <-p.events:
 			if !ok {
 				p.fail(p.flushBatch(batch))
 				return
 			}
-			if err := p.handleEvent(batch, event); err != nil {
+			if !p.waitForAdmission(admission) {
+				return
+			}
+			if err := p.handleEvent(batch, admission.event); err != nil {
 				p.fail(err)
 				return
 			}
@@ -142,6 +164,7 @@ func (p *streamEventProcessor) handleEvent(batch *streamEventBatch, event agentc
 	}
 	if prepared.duplicate {
 		p.manager.scheduleDurableDeliveryAck(p.execution, p.client, prepared.event)
+		p.progress.completed(1)
 		return nil
 	}
 	if !p.batchable(prepared) {
@@ -149,13 +172,21 @@ func (p *streamEventProcessor) handleEvent(batch *streamEventBatch, event agentc
 			return err
 		}
 		if prepared.receiptDeferred {
-			return p.manager.replayPreparedAgentEventsWithReceipt(
+			err := p.manager.replayPreparedAgentEventsWithReceipt(
 				p.ctx, p.execution, []preparedAgentEvent{prepared}, p.delivery, p.client, p.startupGeneration, p.attempt,
 			)
+			if err == nil {
+				p.progress.completed(1)
+			}
+			return err
 		}
-		return p.manager.processPreparedAgentEvent(
+		err := p.manager.processPreparedAgentEvent(
 			p.ctx, p.execution, p.client, p.delivery, prepared, p.startupGeneration,
 		)
+		if err == nil {
+			p.progress.completed(1)
+		}
+		return err
 	}
 	if p.mustFlushBefore(batch, prepared) {
 		if err := p.flushBatch(batch); err != nil {
@@ -187,9 +218,13 @@ func (p *streamEventProcessor) flushBatch(batch *streamEventBatch) error {
 	if len(batch.items) == 0 {
 		return nil
 	}
+	count := len(batch.items)
 	err := p.manager.commitPreparedAgentEvents(
 		p.ctx, p.execution, batch.items, p.delivery, p.client, p.startupGeneration, p.attempt,
 	)
+	if err == nil {
+		p.progress.completed(uint64(count))
+	}
 	batch.items = nil
 	batch.bytes = 0
 	if batch.timer != nil && !batch.timer.Stop() {
@@ -210,7 +245,8 @@ func (p *streamEventProcessor) batchableEvent(event agentctl.AgentEvent) bool {
 	if _, ok := p.delivery.(canonicalAgentDeliveryBatchReceiver); !ok {
 		return false
 	}
-	return event.Type != streams.EventTypeShellOutputUpdate && event.Type != streams.EventTypeToolCall &&
+	return !event.ReplaceMessageContent &&
+		event.Type != streams.EventTypeShellOutputUpdate && event.Type != streams.EventTypeToolCall &&
 		canonicalAgentDeliveryEvent(event)
 }
 
@@ -248,7 +284,7 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		return nil
 	}
 	if prepared.durableEvent != nil && prepared.durableEvent.Terminal {
-		if err := sm.projectDurableAgentDeliveryEventWithEffect(
+		if _, err := sm.projectDurableAgentDeliveryEventWithEffect(
 			ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
 		); err != nil {
 			return fmt.Errorf("project durable terminal agent event: %w", err)
@@ -256,7 +292,7 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		if !prepared.skipAcknowledgement {
 			sm.scheduleDurableDeliveryAck(execution, client, prepared.event)
 		}
-		if !prepared.skipCallback {
+		if !prepared.skipCallback && !prepared.staleTerminal {
 			sm.notifyAgentEvent(execution, prepared.event, startupGeneration)
 		}
 		return nil
@@ -268,16 +304,63 @@ func (sm *StreamManager) processPreparedAgentEvent(
 	if err != nil {
 		return fmt.Errorf("canonical agent event projection: %w", err)
 	}
+	if prepared.durableEvent == nil || canonicalProjected {
+		if notify && !prepared.skipCallback {
+			sm.notifyAgentEvent(execution, event, startupGeneration)
+		}
+		return nil
+	}
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+		return sm.processCopilotManagedPluginsWarning(
+			ctx, execution, client, delivery, prepared, event, notify, startupGeneration,
+		)
+	}
+	// Ordinary events keep callback-before-projection ordering so recovery can
+	// replay a callback that was never persisted by its owner.
 	if notify && !prepared.skipCallback {
 		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
-	if prepared.durableEvent == nil || canonicalProjected {
-		return nil
-	}
-	if err := sm.projectDurableAgentDeliveryEventWithEffect(
+	if _, err := sm.projectDurableAgentDeliveryEventWithEffect(
 		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
 	); err != nil {
 		return fmt.Errorf("project durable agent event: %w", err)
+	}
+	if !prepared.skipAcknowledgement {
+		sm.scheduleDurableDeliveryAck(execution, client, event)
+	}
+	return nil
+}
+
+func (sm *StreamManager) processCopilotManagedPluginsWarning(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	delivery AgentDeliveryRepository,
+	prepared preparedAgentEvent,
+	event agentctl.AgentEvent,
+	notify bool,
+	startupGeneration uint64,
+) error {
+	projection, err := sm.projectCopilotManagedPluginsWarningEventWithEffect(
+		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
+	)
+	if err != nil {
+		return fmt.Errorf("project Copilot managed plugin warning: %w", err)
+	}
+	if projection.FirstRecorded {
+		if event.Data == nil {
+			event.Data = make(map[string]any)
+		}
+		event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirst] = true
+		if !projection.CommittedAt.IsZero() {
+			event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirstAt] =
+				projection.CommittedAt.UTC().Format(time.RFC3339Nano)
+		}
+	}
+	event.PromptGeneration = 0
+	event.DeliverySubmissionID = ""
+	if notify && !prepared.skipCallback {
+		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
 	if !prepared.skipAcknowledgement {
 		sm.scheduleDurableDeliveryAck(execution, client, event)

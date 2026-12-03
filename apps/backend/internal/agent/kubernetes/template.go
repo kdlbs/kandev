@@ -20,8 +20,14 @@ const (
 	RuntimeMountPath       = "/opt/kandev"
 	AuthMountPath          = "/run/kandev"
 	WorkspaceMountPath     = "/workspace"
+	StateMountPath         = "/var/lib/kandev"
 	AgentctlContainerPort  = "kandev-agentctl"
 	podTemplateFieldPrefix = "config.pod_template_yaml"
+)
+
+const (
+	WorkspaceContentSubPath = "workspace"
+	StateContentSubPath     = "state"
 )
 
 var reservedLabelKeys = map[string]bool{
@@ -168,7 +174,7 @@ func validateTemplateContainers(spec *corev1.PodSpec, mainContainer string) erro
 			}
 		}
 		if container.Name != mainContainer {
-			checked, _, err := companionWithoutWorkspaceGrant(container)
+			checked, _, err := companionWithoutWorkspaceGrant(container, false)
 			if err != nil {
 				return fieldError(podTemplateFieldPrefix+path+".volumeMounts", err.Error())
 			}
@@ -291,7 +297,8 @@ func isReservedMountPath(path string) bool {
 	cleaned := pathpkg.Clean(path)
 	return isPathAtOrBelow(cleaned, RuntimeMountPath) ||
 		isPathAtOrBelow(cleaned, AuthMountPath) ||
-		isPathAtOrBelow(cleaned, WorkspaceMountPath)
+		isPathAtOrBelow(cleaned, WorkspaceMountPath) ||
+		isPathAtOrBelow(cleaned, StateMountPath)
 }
 
 func isPathAtOrBelow(candidate, root string) bool {

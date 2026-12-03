@@ -19,12 +19,15 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
+	agentctlconfig "github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	agentruntime "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/passthroughconfig"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/githubauth"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -226,6 +229,9 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	requiredEnv []string,
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return nil, err
+	}
 	env := execution.RuntimeEnvironment()
 	hasRuntimeSnapshot := env != nil
 	if env == nil {
@@ -237,8 +243,16 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	if !hasRuntimeSnapshot {
 		var err error
-		if profileInfo != nil {
-			err = m.mergeAgentProfileEnvFromInfoWithPartial(ctx, profileInfo, env, false)
+		mergeProfileInfo := profileInfo
+		if execution.AgentAuthMode == authmode.Executor {
+			mergeProfileInfo = executorModeProfileInfoByKeys(
+				profileInfo,
+				providerKeySet(execution.AgentProviderEnvKeys),
+				execution.AgentProviderEnvKeyPrefixes,
+			)
+		}
+		if mergeProfileInfo != nil {
+			err = m.mergeAgentProfileEnvFromInfoWithPartial(ctx, mergeProfileInfo, env, false)
 		} else {
 			err = m.mergeAgentProfileEnvForExecution(ctx, execution, env)
 		}
@@ -246,7 +260,7 @@ func (m *Manager) buildPassthroughEnvForProfile(
 			return nil, fmt.Errorf("resolve passthrough profile environment: %w", err)
 		}
 	}
-	if m.credsMgr != nil && !isSSHPassthrough(execution) {
+	if m.credsMgr != nil && !isSSHPassthrough(execution) && execution.AgentAuthMode != authmode.Executor {
 		for _, credKey := range requiredEnv {
 			if value, err := m.credsMgr.GetCredentialValue(ctx, credKey); err == nil && value != "" {
 				env[credKey] = value
@@ -254,7 +268,13 @@ func (m *Manager) buildPassthroughEnvForProfile(
 		}
 	}
 	if isSSHPassthrough(execution) {
-		env = sshRemoteAgentEnv(&ExecutorCreateRequest{Env: env, ApprovedSecretEnvKeys: execution.sshApprovedEnvKeys})
+		passthroughRequest := &ExecutorCreateRequest{
+			Env:                   env,
+			ApprovedSecretEnvKeys: execution.sshApprovedEnvKeys,
+			AgentAuthMode:         execution.AgentAuthMode,
+			AgentProviderEnvKeys:  execution.AgentProviderEnvKeys,
+		}
+		env = sshRemoteAgentEnv(passthroughRequest)
 		if env == nil {
 			env = make(map[string]string)
 		}
@@ -267,6 +287,20 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	// OPENCODE_CONFIG). Set during command building in applyPassthroughMCP.
 	for key, value := range getPassthroughMCPEnv(execution) {
 		env[key] = value
+	}
+	if execution.AgentAuthMode == authmode.Executor {
+		keys := append([]string(nil), execution.AgentProviderEnvKeys...)
+		if execution.AgentID == copilotAgentID {
+			keys = append(keys, ghTokenKey, gitHubTokenKey)
+		}
+		filterProviderEnvByKeys(env, keys, execution.AgentProviderEnvKeyPrefixes)
+		if execution.AgentID == copilotAgentID {
+			agentctlconfig.DeactivateManagedGitTools(
+				env,
+				env[githubauth.CredentialCLIShimDirEnv],
+				env[githubauth.CredentialCLIBashEnvEnv],
+			)
+		}
 	}
 	return env, nil
 }
@@ -501,7 +535,7 @@ func (m *Manager) applyPassthroughMCPWithPreparation(
 	if err != nil {
 		return preparedPassthroughMCP{}, fmt.Errorf("build passthrough MCP config: %w", err)
 	}
-	if err := m.writePassthroughMCPFiles(ctx, execution, artifacts.Files); err != nil {
+	if _, err := m.writePassthroughMCPFiles(ctx, execution, artifacts.Files); err != nil {
 		return preparedPassthroughMCP{}, err
 	}
 	setPassthroughMCPEnv(execution, artifacts.Env)
@@ -535,7 +569,16 @@ func (m *Manager) passthroughMCPServers(
 			return nil, err
 		}
 	}
-	return builtinPassthroughMCPServers(execution, m.agentMCPURL(execution, port, builtinCoreMCPPath), operation.servers)
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	defer releaseClient()
+	if client == nil {
+		return nil, fmt.Errorf("agent helper is unavailable for passthrough MCP delivery")
+	}
+	coreURL, err := m.agentMCPURL(execution, client, port, builtinCoreMCPPath)
+	if err != nil {
+		return nil, fmt.Errorf("build passthrough MCP endpoint: %w", err)
+	}
+	return builtinPassthroughMCPServers(execution, client, coreURL, operation.servers)
 }
 
 // passthroughMCPPaths computes the filesystem locations a strategy may use: a
@@ -560,16 +603,23 @@ func (m *Manager) passthroughMCPPaths(execution *AgentExecution) mcpconfig.Passt
 // a fingerprint claim for every file kandev owns. An existing MergeKey file is
 // owned only when its bytes match a known Kandev generation; otherwise it is a
 // user/unknown file and teardown leaves it alone.
-func (m *Manager) writePassthroughMCPFiles(ctx context.Context, execution *AgentExecution, files []mcpconfig.PassthroughConfigFile) error {
+//
+// It reports whether every generated file was actually materialized by this
+// call. A merge can leave a malformed or unreadable user file untouched, so a
+// nil error alone is not proof that the host entries reached the file.
+func (m *Manager) writePassthroughMCPFiles(ctx context.Context, execution *AgentExecution, files []mcpconfig.PassthroughConfigFile) (bool, error) {
 	written := getPassthroughMCPFiles(execution)
+	generated, materialized := 0, true
 	for _, f := range files {
 		if f.Path == "" {
 			continue
 		}
-		ok, err := m.materializePassthroughFile(ctx, execution, f)
+		generated++
+		ok, wrote, err := m.materializePassthroughFile(ctx, execution, f)
 		if err != nil {
-			return err
+			return false, err
 		}
+		materialized = materialized && wrote
 		if ok {
 			written = appendUnique(written, f.Path)
 		} else {
@@ -585,20 +635,20 @@ func (m *Manager) writePassthroughMCPFiles(ctx context.Context, execution *Agent
 			m.persistExecutorRunning(context.WithoutCancel(context.Background()), execution)
 		}
 	}
-	return nil
+	return generated > 0 && materialized, nil
 }
 
 // materializePassthroughFile writes one config file and reports whether kandev
-// owns the result (true = track for cleanup). It refuses to write through an
-// existing symlink (a malicious repo could point it outside the worktree),
-// guards against a symlinked parent escaping the worktree, and creates new files
-// with O_EXCL. For an existing MergeKey file, Kandev preserves the user's
-// entries and records ownership only when the existing bytes match a known
-// Kandev generation.
-func (m *Manager) materializePassthroughFile(ctx context.Context, execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, error) {
+// owns the result (true = track for cleanup) and whether this call actually
+// wrote it. It refuses to write through an existing symlink (a malicious repo
+// could point it outside the worktree), guards against a symlinked parent
+// escaping the worktree, and creates new files with O_EXCL. For an existing
+// MergeKey file, Kandev preserves the user's entries and records ownership only
+// when the existing bytes match a known Kandev generation.
+func (m *Manager) materializePassthroughFile(ctx context.Context, execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, bool, error) {
 	lockFile, err := acquirePassthroughMCPFileLock(ctx, f.Path)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	defer func() {
 		if releaseErr := releasePassthroughMCPFileLock(lockFile); releaseErr != nil {
@@ -611,14 +661,14 @@ func (m *Manager) materializePassthroughFile(ctx context.Context, execution *Age
 	return m.materializePassthroughFileLocked(execution, f)
 }
 
-func (m *Manager) materializePassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, error) {
+func (m *Manager) materializePassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, bool, error) {
 	if escapes, err := workspacePathEscapes(execution.WorkspacePath, f.Path); err != nil {
-		return false, fmt.Errorf("validate passthrough MCP config path: %w", err)
+		return false, false, fmt.Errorf("validate passthrough MCP config path: %w", err)
 	} else if escapes {
 		m.logger.Warn("passthrough MCP config path escapes workspace via symlink; skipping",
 			zap.String("path", f.Path))
 		m.forgetPassthroughMCPClaimLocked(execution, f.Path)
-		return false, nil
+		return false, false, nil
 	}
 
 	info, statErr := os.Lstat(f.Path)
@@ -629,60 +679,61 @@ func (m *Manager) materializePassthroughFileLocked(execution *AgentExecution, f 
 		m.logger.Warn("passthrough MCP config is a symlink; leaving it untouched",
 			zap.String("path", f.Path))
 		m.forgetPassthroughMCPClaimLocked(execution, f.Path)
-		return false, nil
+		return false, false, nil
 	case statErr == nil && f.MergeKey != "":
 		return m.materializeExistingMergeFileLocked(execution, f)
 	case statErr == nil:
 		return m.overwritePassthroughFileLocked(execution, f)
 	case !os.IsNotExist(statErr):
-		return false, fmt.Errorf("lstat passthrough MCP config: %w", statErr)
+		return false, false, fmt.Errorf("lstat passthrough MCP config: %w", statErr)
 	default:
 		return m.createPassthroughFileLocked(execution, f)
 	}
 }
 
-func (m *Manager) materializeExistingMergeFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, error) {
+func (m *Manager) materializeExistingMergeFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, bool, error) {
 	content, readErr := os.ReadFile(f.Path)
 	knownOwned := readErr == nil && m.knownPassthroughMCPGenerationLocked(f.Path, passthroughMCPFingerprint(content))
-	if err := m.mergePassthroughConfig(f); err != nil {
-		return false, err
+	wrote, err := m.mergePassthroughConfig(f)
+	if err != nil {
+		return false, false, err
 	}
 	if !knownOwned {
 		// An existing MergeKey file with no matching Kandev generation is
 		// user/unknown owned. It may contain a stale Kandev entry, but its
 		// teardown ownership remains with the user.
 		m.forgetPassthroughMCPClaimLocked(execution, f.Path)
-		return false, nil
+		return false, wrote, nil
 	}
 	merged, err := os.ReadFile(f.Path)
 	if err != nil {
-		return false, fmt.Errorf("read merged passthrough MCP config: %w", err)
+		return false, false, fmt.Errorf("read merged passthrough MCP config: %w", err)
 	}
 	fingerprint := passthroughMCPFingerprint(merged)
 	m.adoptPassthroughMCPGenerationLocked(f.Path, fingerprint)
 	m.recordPassthroughMCPClaimLocked(execution, passthroughMCPFileClaim{
 		Path: f.Path, Fingerprint: fingerprint, Owned: true,
 	})
-	return true, nil
+	return true, wrote, nil
 }
 
-func (m *Manager) overwritePassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, error) {
+func (m *Manager) overwritePassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, bool, error) {
 	if err := os.WriteFile(f.Path, f.Content, 0o600); err != nil {
-		return false, fmt.Errorf("write passthrough MCP config: %w", err)
+		return false, false, fmt.Errorf("write passthrough MCP config: %w", err)
 	}
 	m.recordPassthroughMCPClaimLocked(execution, passthroughMCPFileClaim{
 		Path: f.Path, Fingerprint: passthroughMCPFingerprint(f.Content), Owned: true,
 	})
-	return true, nil
+	return true, true, nil
 }
 
-func (m *Manager) createPassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, error) {
+func (m *Manager) createPassthroughFileLocked(execution *AgentExecution, f mcpconfig.PassthroughConfigFile) (bool, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
-		return false, fmt.Errorf("create passthrough MCP config dir: %w", err)
+		return false, false, fmt.Errorf("create passthrough MCP config dir: %w", err)
 	}
 	owned, err := m.writeFileNoFollow(f.Path, f.Content)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if owned {
 		m.recordPassthroughMCPClaimLocked(execution, passthroughMCPFileClaim{
@@ -691,31 +742,31 @@ func (m *Manager) createPassthroughFileLocked(execution *AgentExecution, f mcpco
 	} else {
 		m.forgetPassthroughMCPClaimLocked(execution, f.Path)
 	}
-	return owned, nil
+	return owned, owned, nil
 }
 
 // mergePassthroughConfig merges kandev's servers (f.Content's f.MergeKey object)
 // into the existing regular file at f.Path, preserving the user's other entries.
 // A malformed or unreadable existing file is left untouched (logged), never
 // clobbered. The file is confirmed to be a regular file (not a symlink) by the
-// caller before this runs.
-func (m *Manager) mergePassthroughConfig(f mcpconfig.PassthroughConfigFile) error {
+// caller before this runs. It reports whether the merged bytes were written.
+func (m *Manager) mergePassthroughConfig(f mcpconfig.PassthroughConfigFile) (bool, error) {
 	existing, err := os.ReadFile(f.Path)
 	if err != nil {
 		m.logger.Warn("cannot read existing MCP config to merge; leaving it untouched",
 			zap.String("path", f.Path), zap.Error(err))
-		return nil
+		return false, nil
 	}
 	merged, err := mcpconfig.MergeJSONUnderKey(existing, f.Content, f.MergeKey)
 	if err != nil {
 		m.logger.Warn("cannot merge into existing MCP config; leaving it untouched",
 			zap.String("path", f.Path), zap.Error(err))
-		return nil
+		return false, nil
 	}
 	if err := os.WriteFile(f.Path, merged, 0o600); err != nil {
-		return fmt.Errorf("write merged passthrough MCP config: %w", err)
+		return false, fmt.Errorf("write merged passthrough MCP config: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 // writeFileNoFollow creates path with O_EXCL so it never follows or overwrites
@@ -741,6 +792,9 @@ func (m *Manager) cleanupPassthroughMCPConfig(execution *AgentExecution) {
 }
 
 func (m *Manager) cleanupPassthroughMCPConfigWithContext(ctx context.Context, execution *AgentExecution) {
+	if execution != nil {
+		defer execution.clearProjectMCPDelivery()
+	}
 	if isSSHPassthrough(execution) {
 		m.cleanupSSHPassthroughConfig(ctx, execution)
 		return
@@ -852,7 +906,8 @@ func setPassthroughMCPEnv(execution *AgentExecution, env map[string]string) {
 // passthroughCommand keeps the wrapper snapshot with the command it belongs to.
 type passthroughCommand struct {
 	agents.Command
-	wrapper launchwrapper.Spec
+	wrapper       launchwrapper.Spec
+	initialPrompt string
 }
 
 // passthroughAgentCommand validates passthrough support and builds the command for a passthrough session.
@@ -875,7 +930,10 @@ func (m *Manager) passthroughAgentCommandWithPreparation(ctx context.Context, ex
 
 	pt := ptAgent.PassthroughConfig()
 	rt := agentConfig.Runtime()
-	taskDescription := getTaskDescriptionFromMetadata(execution)
+	taskDescription, err := m.preparePassthroughCommentPrompt(ctx, execution, getTaskDescriptionFromMetadata(execution))
+	if err != nil {
+		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, err
+	}
 	promptForCmd := promptForPassthroughCommand(pt, taskDescription)
 	flags, prefix, err := m.resolveProfileLaunchTokens(profileInfo)
 	if err != nil {
@@ -909,7 +967,7 @@ func (m *Manager) passthroughAgentCommandWithPreparation(ctx context.Context, ex
 	if cmd.IsEmpty() {
 		return nil, agents.PassthroughConfig{}, nil, passthroughCommand{}, nil, fmt.Errorf("passthrough command is empty for agent %s", agentConfig.ID())
 	}
-	return ptAgent, pt, rt, passthroughCommand{Command: cmd, wrapper: launchwrapper.Profile(prefix)}, mcpArgs.operation, nil
+	return ptAgent, pt, rt, passthroughCommand{Command: cmd, wrapper: launchwrapper.Profile(prefix), initialPrompt: taskDescription}, mcpArgs.operation, nil
 }
 
 // buildInteractiveStartRequest builds the InteractiveStartRequest for a passthrough session.
@@ -952,7 +1010,7 @@ func (m *Manager) startInteractiveProcess(ctx context.Context, execution *AgentE
 	// until the session leaves STARTING, but the process never starts without a resize.
 	// This matches ResumePassthroughSession and restartPassthroughProcess.
 	startReq := buildInteractiveStartRequest(execution.SessionID, execution, pt, env, cmd, stripEnv, true)
-	startReq.InitialPromptChunks = passthroughInitialPromptChunks(execution, pt)
+	startReq.InitialPromptChunks = passthroughInitialPromptChunks(passthroughPromptText(execution, cmd.initialPrompt), pt)
 
 	processInfo, err := m.startPassthroughWithMCP(ctx, execution, interactiveRunner, startReq, operation)
 	if err != nil {
@@ -962,11 +1020,18 @@ func (m *Manager) startInteractiveProcess(ctx context.Context, execution *AgentE
 	return processInfo, nil
 }
 
-func passthroughInitialPromptChunks(execution *AgentExecution, pt agents.PassthroughConfig) int {
-	if !requiresPassthroughInitialPrompt(execution, pt) {
+func passthroughPromptText(execution *AgentExecution, prepared ...string) string {
+	if len(prepared) > 0 && prepared[0] != "" {
+		return prepared[0]
+	}
+	return getTaskDescriptionFromMetadata(execution)
+}
+
+func passthroughInitialPromptChunks(prompt string, pt agents.PassthroughConfig) int {
+	if !pt.PromptFlag.IsEmpty() || prompt == "" {
 		return 0
 	}
-	return len(agents.PlanPassthroughStdinChunks(getTaskDescriptionFromMetadata(execution), pt))
+	return len(agents.PlanPassthroughStdinChunks(prompt, pt))
 }
 
 // startPassthroughSession starts an agent in passthrough mode (direct terminal interaction).
@@ -974,6 +1039,9 @@ func passthroughInitialPromptChunks(execution *AgentExecution, pt agents.Passthr
 func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentExecution, profileInfo *AgentProfileInfo) error {
 	if m.passthroughRunnerForExecution(execution) == nil {
 		return fmt.Errorf("interactive runner not available for passthrough mode")
+	}
+	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+		return err
 	}
 	execution.remoteInstanceLifecycleMu.Lock()
 	defer execution.remoteInstanceLifecycleMu.Unlock()
@@ -1048,7 +1116,7 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 
 	m.connectPassthroughMCPStream(execution)
 
-	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID)
+	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID, cmd.initialPrompt)
 
 	return nil
 }
@@ -1285,6 +1353,11 @@ func (m *Manager) resumePassthroughExecution(ctx context.Context, execution *Age
 	if err := m.ensureLaunchSessionStillActive(ctx, sessionID, executionAdmissionAgent); err != nil {
 		return err
 	}
+	// A retained passthrough worker must satisfy its selected runtime before a
+	// terminal process is reused or restarted.
+	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+		return err
+	}
 
 	execution.remoteInstanceLifecycleMu.Lock()
 	defer execution.remoteInstanceLifecycleMu.Unlock()
@@ -1323,6 +1396,11 @@ func (m *Manager) resumePassthroughExecution(ctx context.Context, execution *Age
 
 // launchResumedPassthroughProcess requires both process lifecycle locks.
 func (m *Manager) launchResumedPassthroughProcess(ctx context.Context, execution *AgentExecution) error {
+	release, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer release()
 	sessionID := execution.SessionID
 	resolved, err := m.resolvePassthroughAgent(ctx, execution)
 	if err != nil {
@@ -1628,8 +1706,15 @@ func (m *Manager) attemptResumeFallbackForProcess(execution *AgentExecution, run
 		m.notifyFallbackInfrastructureFailure(runner, sessionID, "prepare copilot profile plugins", err)
 		return
 	}
+	if pt.PromptFlag.IsEmpty() {
+		cmd.initialPrompt, err = m.preparePassthroughCommentPrompt(ctx, execution, getTaskDescriptionFromMetadata(execution))
+		if err != nil {
+			m.notifyFallbackInfrastructureFailure(runner, sessionID, "prepare initial comment files", err)
+			return
+		}
+	}
 	startReq := buildInteractiveStartRequest(sessionID, execution, pt, env, cmd, rt.StripEnv, true)
-	startReq.InitialPromptChunks = passthroughInitialPromptChunks(execution, pt)
+	startReq.InitialPromptChunks = passthroughInitialPromptChunks(passthroughPromptText(execution, cmd.initialPrompt), pt)
 
 	processInfo, err := m.startPassthroughWithMCP(ctx, execution, runner, startReq, resolved.mcpOperation)
 	if err != nil {
@@ -1663,7 +1748,7 @@ func (m *Manager) attemptResumeFallbackForProcess(execution *AgentExecution, run
 	m.connectPassthroughServices(ctx, execution)
 
 	// Fallback path is a fresh session (no --resume) — re-inject the prompt.
-	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID)
+	go m.autoInjectInitialPrompt(execution, pt, processInfo.ID, cmd.initialPrompt)
 }
 
 func (m *Manager) connectPassthroughServices(ctx context.Context, execution *AgentExecution) {
@@ -1855,22 +1940,22 @@ func clearPassthroughInitialPrompt(execution *AgentExecution, processID string) 
 // passthrough agent without a PromptFlag is idle (ready for input). Called from
 // startPassthroughSession and attemptResumeFallback only — never from
 // ResumePassthroughSession (would duplicate the prompt in agent history).
-func (m *Manager) autoInjectInitialPrompt(execution *AgentExecution, pt agents.PassthroughConfig, processID string) {
+func (m *Manager) autoInjectInitialPrompt(execution *AgentExecution, pt agents.PassthroughConfig, processID string, prompt ...string) {
 	runner := m.passthroughRunnerForExecution(execution)
 	if runner == nil {
 		return
 	}
 	if remote, ok := runner.(*remotePassthroughRunner); ok {
-		count := len(agents.PlanPassthroughStdinChunks(getTaskDescriptionFromMetadata(execution), pt))
-		m.autoInjectInitialPromptWith(&remoteInitialPromptRunner{remotePassthroughRunner: remote, manager: m, count: count}, execution, pt, processID)
+		count := passthroughInitialPromptChunks(passthroughPromptText(execution, prompt...), pt)
+		m.autoInjectInitialPromptWith(&remoteInitialPromptRunner{remotePassthroughRunner: remote, manager: m, count: count}, execution, pt, processID, prompt...)
 		return
 	}
-	m.autoInjectInitialPromptWith(runner, execution, pt, processID)
+	m.autoInjectInitialPromptWith(runner, execution, pt, processID, prompt...)
 }
 
 // autoInjectInitialPromptWith is the testable inner of autoInjectInitialPrompt,
 // taking a runner seam so unit tests can avoid spawning a real PTY.
-func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID string) {
+func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID string, prompt ...string) {
 	if !pt.PromptFlag.IsEmpty() {
 		// The agent already received the prompt as a CLI flag — no stdin
 		// delivery. This mirrors promptForPassthroughCommand, which only
@@ -1879,7 +1964,7 @@ func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, executio
 		// and custom TUI agents) both land here for stdin delivery.
 		return
 	}
-	description := getTaskDescriptionFromMetadata(execution)
+	description := passthroughPromptText(execution, prompt...)
 	if description == "" {
 		// Nothing to inject (e.g. a non-LLM TUI tool with no task
 		// description). Generic passthrough tools launched without a task

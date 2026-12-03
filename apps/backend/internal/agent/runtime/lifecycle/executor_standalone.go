@@ -19,6 +19,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/subproc"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -53,6 +54,7 @@ type UnstoppableSessionRecorder interface {
 // StandaloneExecutor implements Runtime for standalone agentctl execution.
 // In this mode, a single agentctl control server manages multiple agent instances.
 type StandaloneExecutor struct {
+	executionPolicy     *policy.Policy
 	ctl                 *agentctl.ControlClient
 	runtimeOwner        *agentctl.RuntimeOwner
 	host                string
@@ -277,6 +279,7 @@ func buildStandaloneCreateInstanceRequest(
 ) *agentctl.CreateInstanceRequest {
 	return &agentctl.CreateInstanceRequest{
 		ID:                    req.InstanceID,
+		ScopedMCPRoutes:       true,
 		WorkspacePath:         req.WorkspacePath,
 		AgentCommand:          "", // Agent command set via Configure endpoint
 		Protocol:              req.Protocol,
@@ -287,31 +290,39 @@ func buildStandaloneCreateInstanceRequest(
 			req.AutoApprovePermissions,
 			req.AutoApprovePermissionsOverride,
 		),
-		AutoStart:                  false,
-		McpServers:                 req.McpServers,
-		SessionID:                  req.SessionID,
-		TaskID:                     req.TaskID,
-		DisableAskQuestion:         disableAskQuestion,
-		AssumeMcpSse:               assumeMcpSse,
-		AssumeMcpHttp:              assumeMcpHttp,
-		McpMode:                    req.McpMode,
-		PromptSuggestions:          req.PromptSuggestions,
-		McpProviders:               req.McpProviders,
-		McpProfile:                 req.McpProfile,
-		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
-		RequiresProcessKill:        requiresProcessKill,
-		StripEnv:                   stripEnv,
-		ProviderGatewayAuth:        req.ProviderGatewayAuth,
-		AuthPolicy:                 req.AuthPolicy,
-		BaseBranches:               getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
-		RemoteContributions:        req.RemoteContributions,
-		ContributionDestinations:   req.ContributionDestinations,
-		ComparisonTargets:          req.ComparisonTargets,
-		DeliveryStreamID:           req.DeliveryStreamID,
-		DeliveryIncarnationID:      req.DeliveryIncarnationID,
-		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
-		WorkspaceSourceRoots:       req.WorkspaceSourceRoots,
-		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
+		AutoStart:                   false,
+		McpServers:                  req.McpServers,
+		SessionID:                   req.SessionID,
+		TaskID:                      req.TaskID,
+		DisableAskQuestion:          disableAskQuestion,
+		AssumeMcpSse:                assumeMcpSse,
+		AssumeMcpHttp:               assumeMcpHttp,
+		McpMode:                     req.McpMode,
+		PromptSuggestions:           req.PromptSuggestions,
+		CopilotNativeSessionEvents:  req.CopilotNativeSessionEvents,
+		McpProviders:                req.McpProviders,
+		McpProfile:                  req.McpProfile,
+		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromReq(req),
+		RequiresProcessKill:         requiresProcessKill,
+		OfflineBudgetMinutes:        offlineBudgetFromMetadata(req.Metadata),
+		StripEnv:                    stripEnv,
+		AgentAuthMode:               string(executorAgentAuthMode(req)),
+		AgentAuthModeExplicit:       executorAgentAuthModeExplicit(req),
+		AgentProviderEnvKeys:        agentProviderEnvKeysForChild(req),
+		AgentProviderEnvKeyPrefixes: agentProviderEnvKeyPrefixesForChild(req),
+		ProviderGatewayAuth:         req.ProviderGatewayAuth,
+		AuthPolicy:                  req.AuthPolicy,
+		BaseBranches:                getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
+		RemoteContributions:         req.RemoteContributions,
+		ContributionDestinations:    req.ContributionDestinations,
+		ComparisonTargets:           req.ComparisonTargets,
+		DeliveryStreamID:            req.DeliveryStreamID,
+		DeliveryIncarnationID:       req.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:   req.DeliveryHarnessGeneration,
+		WorkspaceSourceRoots:        req.WorkspaceSourceRoots,
+		WorkspaceExcludedRoots:      req.WorkspaceExcludedRoots,
+		TaskWorkspaceRoot:           req.TaskWorkspaceRoot,
+		OpenCodePluginRuntime:       req.OpenCodePluginRuntime,
 	}
 }
 
@@ -319,7 +330,29 @@ func effectiveEnv(overrides map[string]string) []string {
 	return acpcompat.MergeEnvMap(os.Environ(), overrides)
 }
 
+func buildStandaloneInstanceMetadata(req *ExecutorCreateRequest, port int) map[string]interface{} {
+	metadata := make(map[string]interface{})
+	metadata["standalone_port"] = port
+	worktreeID := getMetadataString(req.Metadata, MetadataKeyWorktreeID)
+	if worktreeID != "" {
+		metadata["worktree_id"] = worktreeID
+		worktreePath := getMetadataString(req.Metadata, MetadataKeyWorktreePath)
+		if worktreePath == "" {
+			worktreePath = req.WorkspacePath
+		}
+		metadata[MetadataKeyWorktreePath] = worktreePath
+		metadata["worktree_branch"] = getMetadataString(req.Metadata, MetadataKeyWorktreeBranch)
+	}
+	return metadata
+}
+
 func (r *StandaloneExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
+	if err := r.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
+	if err := r.executionPolicy.Check(getMetadataString(req.Metadata, MetadataKeyExecutorType)); err != nil {
+		return nil, err
+	}
 	if err := r.waitForReady(ctx); err != nil {
 		return nil, err
 	}
@@ -388,6 +421,22 @@ func (r *StandaloneExecutor) CreateInstance(ctx context.Context, req *ExecutorCr
 		return nil, err
 	}
 	defer releaseControl()
+	if createReq.DurableJournalPath != "" {
+		adopted, resolveErr := r.reconcileRetainedStandaloneOwner(controlCtx, control, lease, req)
+		if resolveErr != nil {
+			return nil, fmt.Errorf("reconcile retained standalone journal owner: %w", resolveErr)
+		}
+		if adopted != nil {
+			r.logger.Info("adopted retained standalone agent instance",
+				zap.String("requested_instance_id", req.InstanceID),
+				zap.String("retained_instance_id", adopted.StandaloneInstanceID),
+				zap.Int("port", adopted.StandalonePort))
+			return adopted, nil
+		}
+	}
+	if err := checkStandaloneOwnerLease(lease); err != nil {
+		return nil, fmt.Errorf("standalone instance creation blocked before journal open: %w", err)
+	}
 	resp, err := control.CreateInstance(controlCtx, createReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create standalone instance: %w", err)
@@ -402,30 +451,18 @@ func (r *StandaloneExecutor) CreateInstance(ctx context.Context, req *ExecutorCr
 	var client *agentctl.Client
 	if lease != nil {
 		client = lease.NewBoundInstanceClient(resp.Port, r.logger,
-			agentctl.WithExecutionID(req.InstanceID), agentctl.WithSessionID(req.SessionID))
+			agentctl.WithExecutionID(resp.ID), agentctl.WithSessionID(req.SessionID),
+			agentctl.WithBuiltinMCPScopedRoutes(resp.ScopedMCPRoutes))
 	} else {
 		client = agentctl.NewClient(r.host, resp.Port, r.logger,
-			agentctl.WithExecutionID(req.InstanceID),
+			agentctl.WithExecutionID(resp.ID),
 			agentctl.WithSessionID(req.SessionID),
-			agentctl.WithAuthToken(r.authToken))
+			agentctl.WithAuthToken(r.authToken),
+			agentctl.WithBuiltinMCPScopedRoutes(resp.ScopedMCPRoutes))
 	}
-
-	// Extract runtime-specific values from metadata
-	worktreeID := getMetadataString(req.Metadata, MetadataKeyWorktreeID)
-	worktreeBranch := getMetadataString(req.Metadata, MetadataKeyWorktreeBranch)
 
 	// Build metadata
-	metadata := make(map[string]interface{})
-	metadata["standalone_port"] = resp.Port
-	if worktreeID != "" {
-		metadata["worktree_id"] = worktreeID
-		worktreePath := getMetadataString(req.Metadata, MetadataKeyWorktreePath)
-		if worktreePath == "" {
-			worktreePath = req.WorkspacePath
-		}
-		metadata[MetadataKeyWorktreePath] = worktreePath
-		metadata["worktree_branch"] = worktreeBranch
-	}
+	metadata := buildStandaloneInstanceMetadata(req, resp.Port)
 
 	r.logger.Debug("standalone instance created",
 		zap.String("instance_id", req.InstanceID),
@@ -433,7 +470,7 @@ func (r *StandaloneExecutor) CreateInstance(ctx context.Context, req *ExecutorCr
 		zap.String("workspace", req.WorkspacePath))
 
 	return &ExecutorInstance{
-		InstanceID:           req.InstanceID,
+		InstanceID:           resp.ID,
 		TaskID:               req.TaskID,
 		SessionID:            req.SessionID,
 		RuntimeName:          r.Name(),
@@ -450,14 +487,22 @@ func (r *StandaloneExecutor) StopInstance(ctx context.Context, instance *Executo
 		return nil // No standalone instance to stop
 	}
 
-	control, controlCtx, release, _, err := r.acquireControl(ctx)
+	control, controlCtx, release, lease, err := r.acquireControl(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
 	if instance.Client != nil && instance.Client.RuntimeEpoch() != 0 && r.runtimeOwner != nil &&
-		!r.runtimeOwner.IsEpochCurrent(instance.Client.RuntimeEpoch()) {
+		(lease.Epoch() != instance.Client.RuntimeEpoch() || !r.runtimeOwner.IsEpochCurrent(lease.Epoch())) {
 		return errors.Join(agentctl.ErrRuntimeStopUnconfirmed, agentctl.ErrRuntimeLeaseRetired)
+	}
+	if instance.StopReason == stopReasonTerminalRuntimeReclaim {
+		return control.ReclaimIdleInstanceForOwner(
+			controlCtx,
+			instance.StandaloneInstanceID,
+			instance.SessionID,
+			instance.TaskID,
+		)
 	}
 	if err := control.DeleteInstance(controlCtx, instance.StandaloneInstanceID); err != nil {
 		return fmt.Errorf("failed to stop standalone instance: %w", err)
@@ -855,12 +900,16 @@ func (r *StandaloneExecutor) buildRecoveredInstancesWithLease(
 		var client *agentctl.Client
 		if lease != nil {
 			client = lease.NewBoundInstanceClient(inst.Port, r.logger,
-				agentctl.WithExecutionID(inst.ID), agentctl.WithSessionID(sessionID))
+				agentctl.WithExecutionID(inst.ID), agentctl.WithSessionID(sessionID),
+				agentctl.WithBuiltinMCPScopedRoutes(inst.ScopedMCPRoutes),
+				agentctl.WithACPProtocolVersion(inst.ACPProtocolVersion))
 		} else {
 			client = agentctl.NewClient(r.host, inst.Port, r.logger,
 				agentctl.WithExecutionID(inst.ID),
 				agentctl.WithSessionID(sessionID),
-				agentctl.WithAuthToken(r.authToken))
+				agentctl.WithAuthToken(r.authToken),
+				agentctl.WithBuiltinMCPScopedRoutes(inst.ScopedMCPRoutes),
+				agentctl.WithACPProtocolVersion(inst.ACPProtocolVersion))
 		}
 		deliveryStatus, legacyEvidence, deliveryErr := r.discoverDeliveryStatus(ctx, client)
 
@@ -887,28 +936,42 @@ func (r *StandaloneExecutor) buildRecoveredInstancesWithLease(
 		}
 
 		recovered = append(recovered, &ExecutorInstance{
-			InstanceID:             inst.ID,
-			TaskID:                 taskID,
-			SessionID:              sessionID,
-			AgentProfileID:         agentProfileID,
-			RuntimeName:            r.Name(),
-			Client:                 client,
-			StandaloneInstanceID:   inst.ID,
-			StandalonePort:         inst.Port,
-			WorkspacePath:          workspacePath,
-			Metadata:               metadata,
-			Env:                    inst.Env,
-			WorkspaceSourceRoots:   inst.WorkspaceSourceRoots,
-			ProviderSessionID:      inst.ProviderSessionID,
-			DeliveryStatus:         deliveryStatus,
-			DeliveryLegacyEvidence: legacyEvidence,
-			DeliveryRecoveryError:  deliveryErr,
+			InstanceID:                 inst.ID,
+			TaskID:                     taskID,
+			SessionID:                  sessionID,
+			AgentProfileID:             agentProfileID,
+			RuntimeName:                r.Name(),
+			Client:                     client,
+			StandaloneInstanceID:       inst.ID,
+			StandalonePort:             inst.Port,
+			WorkspacePath:              workspacePath,
+			Metadata:                   metadata,
+			Env:                        inst.Env,
+			WorkspaceSourceRoots:       inst.WorkspaceSourceRoots,
+			ProviderSessionID:          inst.ProviderSessionID,
+			CopilotNativeSessionEvents: inst.CopilotNativeSessionEvents,
+			DeliveryStatus:             deliveryStatus,
+			DeliveryLegacyEvidence:     legacyEvidence,
+			DeliveryRecoveryError:      deliveryErr,
 		})
 	}
 	return recovered
 }
 
 const durableDeliveryCapabilityName = "agent-delivery.v1"
+
+// SupportsCopilotNativeSessionEvents reports whether this runtime can collect
+// Copilot native events. A fresh standalone launch uses the same agentctl build,
+// while an adopted retained peer must advertise the optional capability.
+func (r *StandaloneExecutor) SupportsCopilotNativeSessionEvents() bool {
+	if r == nil {
+		return false
+	}
+	if !r.peerCapabilitiesSet {
+		return true
+	}
+	return r.peerHasCapability(acpcompat.CopilotNativeCompactionCapability)
+}
 
 func (r *StandaloneExecutor) peerHasCapability(name string) bool {
 	for _, capability := range r.peerCapabilities {

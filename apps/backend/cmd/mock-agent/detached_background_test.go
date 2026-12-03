@@ -14,11 +14,15 @@ func detachedCompletions(updater *capturingUpdater, sessionID acp.SessionId) int
 	defer updater.mu.Unlock()
 	count := 0
 	for _, note := range updater.notes {
-		if note.SessionId != sessionID || note.Update.UsageUpdate == nil {
+		if note.SessionId != sessionID || note.Update.ToolCallUpdate == nil {
 			continue
 		}
-		origin, _ := note.Update.UsageUpdate.Meta[claudeOriginMetaKey].(map[string]any)
-		if origin["kind"] == claudeOriginTaskNotification {
+		update := note.Update.ToolCallUpdate
+		if update.Status == nil || *update.Status != acp.ToolCallStatusCompleted {
+			continue
+		}
+		raw, ok := update.RawOutput.(map[string]any)
+		if _, hasExit := raw["exit_code"]; ok && hasExit {
 			count++
 		}
 	}

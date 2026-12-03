@@ -19,21 +19,21 @@ import type { ResolvedDestination } from "@/lib/navigation/types";
 import type { ShortcutCatalogEntry } from "@/lib/sidebar/shortcut-catalog";
 import type { ShortcutActivityReader } from "@/hooks/domains/sidebar/use-shortcut-activity";
 import { ShortcutSection } from "@/components/app-sidebar/shortcut-section";
-import {
-  ShortcutRows,
-  type ShortcutActivation,
-} from "@/components/app-sidebar/shortcut-section-actions";
+import type { ShortcutActivation } from "@/components/app-sidebar/shortcut-section-actions";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import {
-  selectNeedsYouInboxCount,
-  selectNeedsYouInboxHasMore,
-} from "@/lib/state/slices/needs-you-inbox/selectors";
+  formatAttentionCountLabel,
+  selectAttentionCount,
+  selectAttentionIncomplete,
+  selectAttentionTruncated,
+} from "@/lib/needs-you-inbox/attention-count";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
 import { MobileSidebarCustomization } from "./mobile-sidebar-customization";
 import { MobileNewTaskRow } from "./mobile-new-task-row";
 import { DestinationRows } from "./destination-rows";
 import { MobileAutomationsSection } from "./mobile-automations-section";
+import { MobileAutomationRow } from "./mobile-automation-row";
 import { MobileCoordinatorsSection } from "./mobile-coordinators-section";
 import { MobileCanvasesSection } from "./mobile-canvases-section";
 import { MobileIntegrationsSection } from "@/components/integrations/integrations-menu";
@@ -187,25 +187,32 @@ function MobileInboxRow({
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
   const mode = useOfficeModeState();
   const enabled = useFeature("needsYouInbox");
-  const count = useAppStore(selectNeedsYouInboxCount);
-  const hasMore = useAppStore(selectNeedsYouInboxHasMore);
+  const count = useAppStore(selectAttentionCount);
+  const attentionIncomplete = useAppStore(selectAttentionIncomplete);
+  const attentionTruncated = useAppStore(selectAttentionTruncated);
   const officeCount = useAppStore(selectOfficeInboxCount);
   const office = kind === "office";
   if (office && mode !== "office") return null;
   if (!office && (!enabled || !workspaceId)) return null;
   const label = !office && mode === "office" ? t("sidebar:needsYouInbox") : t("sidebar:inbox");
   const badge = office ? officeCount : count;
-  const suffix = !office && hasMore ? "+" : "";
+  const incomplete = !office && attentionIncomplete;
+  const truncated = !office && attentionTruncated;
+  const badgeLabel = formatAttentionCountLabel(badge, incomplete, truncated);
   return (
     <Button
       asChild
       variant="outline"
       className="h-11 w-full cursor-pointer justify-start gap-3 px-3"
     >
-      <Link href={office ? "/office/inbox" : NEEDS_YOU_INBOX_HREF} onClick={onNavigate}>
+      <Link
+        href={office ? "/office/inbox" : NEEDS_YOU_INBOX_HREF}
+        onClick={onNavigate}
+        aria-description={incomplete ? t("needsYouInbox:pr.statusUnavailable") : undefined}
+      >
         <IconInbox className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left">{label}</span>
-        {badge > 0 && <Badge>{`${badge}${suffix}`}</Badge>}
+        {badgeLabel && <Badge>{badgeLabel}</Badge>}
       </Link>
     </Button>
   );
@@ -249,12 +256,16 @@ function SavedMobileAutomationRows({
         </div>
       )}
       {!catalog.loading && !catalog.error && (
-        <ShortcutRows
-          shortcuts={resourceShortcuts(node, entries, []).shortcuts}
-          activity={getActivity}
-          mobile
-          onNavigate={onNavigate}
-        />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          {resourceShortcuts(node, entries, []).shortcuts.map((shortcut) => (
+            <MobileAutomationRow
+              key={shortcut.id}
+              shortcut={shortcut}
+              activity={getActivity(shortcut.target.id)}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
       )}
       <Button asChild variant="outline" className="h-11 w-full cursor-pointer justify-start px-3">
         <Link href={workspaceSettingsHref(workspaceId!, "automations")} onClick={onNavigate}>

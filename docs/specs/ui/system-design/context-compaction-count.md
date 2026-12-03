@@ -15,7 +15,8 @@ The existing requirement remains canonical. This bounded repair creates no paral
 
 The agent runtime owns execution identity and provider observations.
 Task storage owns the session row and atomic metadata updates.
-The frontend consumes the persisted count without implementing provider policy.
+The frontend consumes the persisted count and reporting metadata without implementing provider policy.
+The [Copilot native design](../../agents/system-design/copilot-native-compaction.md) owns the additional explicit counter and root-usage path.
 The [ACP session-events design](../../agents/system-design/acp-session-events.md) owns explicit compaction timeline entries.
 
 ## Requirement mapping
@@ -53,7 +54,8 @@ The handler stores this boolean in the context-window sample.
 | `context_compaction_count` | Non-negative session lifetime count. Absence means zero |
 
 The `source` field retains `acp` or `api`; it does not encode provider identity or eligibility.
-No table, repository interface signature, HTTP route, or raw agentctl journal schema changes.
+The existing usage-inference path needs no table, repository interface, or HTTP route changes.
+The native provider path defines its additional ledger and normalized events in its owning design.
 
 ## Control flow
 
@@ -106,21 +108,41 @@ Existing session-scoped logs remain the diagnostic surface. No metric or provide
 
 ## Presentation
 
-The frontend continues to consume `compactionCount` through its current parser and session-runtime store.
-It does not need to expose or interpret the exclusion marker.
+The frontend consumes `compactionCount` and optional `context_compaction_reporting` through its parser and session-runtime store.
+Missing reporting metadata preserves legacy inference help. Native reporting comes from the provider-owned backend projection.
+It does not interpret the exclusion marker as proof that all counting is unavailable.
+Native reporting availability and coverage select the explanation and any partial/unavailable status.
+The native provider design defines those states and keeps old inferred totals intact.
 The existing count row and accessible info control retain their composition.
 
-Update `common:contextCompactionCountHelp` to explain excluded streams and approximate counts.
-Suggested English: "Kandev infers this count from context usage drops. Copilot ACP usage is excluded because it can mix parent and subagent contexts. Missing samples or provider resets can affect accuracy."
+### Generic help and provider details
 
-Update all seven supported languages, generate Traditional Chinese catalogs, and regenerate pseudo.
-The component continues to call `t()` at render time.
-Desktop pointer/keyboard access and the current phone tap-pinned surface retain their existing behavior.
-The closest mobile exemplar is `mobile-context-window-source.spec.ts`; this repair changes content and data only.
+The generic explanation satisfies criteria `.14` and `.15` under `REQ-UI-CONTEXT-COMPACTION-COUNT-001`.
+`compactionHelpKey` in `apps/web/components/task/chat/token-usage-display.tsx` already separates inferred and native reporting.
+Missing reporting metadata and `source: "usage_drop"` select `common:contextCompactionCountHelp`.
+Keep that dispatch and its render-time `t()` call.
+The shared explanation requires no agent-profile lookup or new provider check in React.
 
-During implementation, update the context-window paragraph of `docs/public/sessions-and-review.md`.
-Explain missed genuine Copilot compactions and retained historical counts.
-Replace its blanket claim that ACP has no compaction events with the narrower statement that this counter uses usage inference.
+The generic key explains inference and accuracy without the Copilot exclusion sentence.
+Its English text is: "Kandev infers this count from context usage drops. Missing samples or provider resets can affect accuracy."
+The exclusion remains counting policy, documented in this design and the public session guide.
+
+Native Copilot reporting retains the existing `contextCompactionCountHelpNative`, `contextCompactionCountHelpPartial`, and `contextCompactionCountHelpUnavailable` keys.
+Their source, coverage, and retained-history explanations remain unchanged.
+The existing status selection and count row also remain unchanged.
+
+Update the generic key in `en`, `pt-pt`, `zh-cn`, `ja`, and `ko`.
+Generate `zh-tw` and `zh-hk` with `i18n:zh-hant`, then regenerate `pseudo` with `i18n:pseudo`.
+Only the equivalent Copilot sentence leaves each catalog value.
+Review generator output for unrelated changes.
+
+Desktop pointer/keyboard access and the phone tap-pinned surface retain their existing behavior.
+The closest mobile exemplar is `mobile-context-window-source.spec.ts`.
+This content-only correction uses the same count row and help region on both viewports.
+It introduces no new control, overlay, scroll owner, or responsive branch.
+
+The context-window paragraph in `docs/public/sessions-and-review.md` already explains the provider policies and retained history accurately.
+It does not quote the generic help, so this copy correction needs no public documentation change.
 
 ## Verification boundaries
 
@@ -130,7 +152,14 @@ Repository tests separately cover eligibility transitions, persisted restart bas
 
 Browser tests use the established context-window fixture to prove zero/non-zero count display and the revised explanation.
 Those fixture tests prove presentation, not backend inference.
-Both the real backend regression and desktop/mobile presentation checks are required.
+The inference-policy correction requires both the real backend regression and desktop/mobile presentation checks.
+
+For the generic-help correction, update the existing component assertions before changing the catalogs.
+Cover missing reporting metadata and explicit `usage_drop` reporting without Copilot text.
+Retain the inference disclosure, accuracy limits, zero/non-zero totals, and all native coverage-state assertions.
+The desktop and mobile source-help scenarios assert the revised translated explanation after hover or tap.
+The phone scenario retains its second-tap dismissal and horizontal-overflow assertions.
+Existing backend inference tests remain authoritative; this copy-only package does not change or rerun those unrelated paths.
 
 ## Related decisions and plans
 
@@ -138,3 +167,16 @@ Both the real backend regression and desktop/mobile presentation checks are requ
 - [Executor and session ownership](../../../decisions/0003-executors-running-as-execution-id-source-of-truth.md).
 - [Original implementation](../../../plans/context-compaction-count/plan.md).
 - [Copilot inference correction](../../../plans/copilot-compaction-inference/plan.md).
+- [Generic compaction help](../../../plans/generic-compaction-help/plan.md).
+
+## Native-event follow-up
+
+The [native counting package](../../../plans/copilot-native-compaction-count/plan.md) extends this presentation contract.
+It preserves the existing `UpdateSessionContextWindow` guards and adds confirmed increments through canonical projection.
+A first gauge reading must retain any explicit increments already stored before it arrived.
+An explicit count-only patch updates adjacent reporting/count state without inventing a zero-token gauge sample.
+The same parser/hook merge behavior applies to live metadata, page hydration, and recovery.
+
+Lifetime counts merge monotonically when a delayed gauge patch or HTTP snapshot follows a newer explicit increment.
+Native reporting revisions prevent older availability/coverage patches from replacing newer reporting state.
+These consumer freshness rules do not move authoritative increments into the browser.

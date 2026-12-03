@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentProfileId as toAgentProfileId } from "@/lib/types/ids";
+import { useFeature } from "@/hooks/domains/features/use-feature";
+import { moveTierCandidate, removeTierCandidate, toggleTierJoin } from "./ordered-dynamic-tiers";
 import { DYNAMIC_UNCLASSIFIED_MIN_THRESHOLD } from "./dynamic-agent-unclassified-policy-editor";
 import type { AgentProfile } from "@/lib/types/http";
 import type {
@@ -35,6 +37,7 @@ export type DynamicAgentProfileEditorDraft = {
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
+  toggleJoin: (index: number) => void;
   updateCandidate: (index: number, patch: Partial<DynamicAgentCandidate>) => void;
   updateCandidatePolicy: (
     index: number,
@@ -75,6 +78,7 @@ export function useDynamicAgentProfileEditorDraft({
   profile,
   onDraftChange,
 }: DynamicAgentProfileEditorDraftProps): DynamicAgentProfileEditorDraft {
+  const tiersEnabled = useFeature("dynamicProfileTiers");
   const [name, setName] = useState(profile.name);
   const [candidates, setCandidates] = useState<DynamicAgentCandidate[]>(
     profile.dynamic?.candidates ?? [],
@@ -137,6 +141,11 @@ export function useDynamicAgentProfileEditorDraft({
 
   const moveCandidate = (index: number, direction: -1 | 1) => {
     setCandidates((current) => {
+      if (tiersEnabled) {
+        const next = moveTierCandidate(current, index, direction);
+        notifyDraft(name, next);
+        return next;
+      }
       const target = index + direction;
       if (target < 0 || target >= current.length) return current;
       const next = [...current];
@@ -149,6 +158,11 @@ export function useDynamicAgentProfileEditorDraft({
 
   const removeCandidate = (index: number) => {
     setCandidates((current) => {
+      if (tiersEnabled) {
+        const next = removeTierCandidate(current, index);
+        notifyDraft(name, next);
+        return next;
+      }
       const next = current
         .filter((_, candidateIndex) => candidateIndex !== index)
         .map((candidate, position) => ({ ...candidate, position }));
@@ -162,6 +176,15 @@ export function useDynamicAgentProfileEditorDraft({
       const next = current.map((candidate, candidateIndex) =>
         candidateIndex === index ? { ...candidate, ...patch } : candidate,
       );
+      notifyDraft(name, next);
+      return next;
+    });
+  };
+
+  const toggleJoin = (index: number) => {
+    if (!tiersEnabled) return;
+    setCandidates((current) => {
+      const next = toggleTierJoin(current, index);
       notifyDraft(name, next);
       return next;
     });
@@ -250,7 +273,11 @@ export function useDynamicAgentProfileEditorDraft({
 
   const acceptProfileSaveResponse = useCallback(
     (nextProfile: AgentProfile, submitted: AgentProfile) => {
-      if (!isProfileRevisionNewer(nextProfile, savedProfileRef.current)) {
+      const saved = savedProfileRef.current;
+      // The WebSocket can deliver this exact revision before the PATCH response.
+      const alreadyObserved =
+        nextProfile.updatedAt === saved.updatedAt && sameEditableProfile(nextProfile, saved);
+      if (!alreadyObserved && !isProfileRevisionNewer(nextProfile, saved)) {
         submittedProfileRef.current = null;
         return;
       }
@@ -301,6 +328,7 @@ export function useDynamicAgentProfileEditorDraft({
     addCandidate,
     moveCandidate,
     removeCandidate,
+    toggleJoin,
     updateCandidate,
     updateCandidatePolicy,
     updateCandidateUnclassified,

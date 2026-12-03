@@ -1,9 +1,13 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path"
 	"regexp"
@@ -20,6 +24,11 @@ import (
 )
 
 var kubernetesSafePathComponent = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+const (
+	kubernetesRemoteFileMissingMarker = "\x00KANDEV_FILE_V1:missing\x00"
+	kubernetesRemoteFilePresentMarker = "\x00KANDEV_FILE_V1:present\x00"
+)
 
 type kubernetesPodFileUploader struct {
 	streams   *kubeexecutor.StreamOperations
@@ -40,6 +49,64 @@ func (u kubernetesPodFileUploader) WriteFile(
 	return kubernetesWriteFile(ctx, u.streams, u.pod, u.container, destination, data, mode)
 }
 
+func (u kubernetesPodFileUploader) ReadFile(ctx context.Context, source string) ([]byte, error) {
+	source = strings.ReplaceAll(source, "\\", "/")
+	if !kubernetesSafeAbsolutePath(source) {
+		return nil, fmt.Errorf("unsafe Kubernetes read source %q", source)
+	}
+	var output bytes.Buffer
+	if err := u.streams.Exec(ctx, kubeexecutor.ExecRequest{
+		Namespace: u.pod.Namespace, Pod: u.pod.Name, PodUID: u.pod.UID, Container: u.container,
+		Command: []string{"sh", "-c", kubernetesReadFileCommand(source)},
+		Stdout:  &output, Stderr: io.Discard,
+	}); err != nil {
+		return nil, fmt.Errorf("read Kubernetes remote file: %w", err)
+	}
+	data := output.Bytes()
+	switch {
+	case bytes.HasPrefix(data, []byte(kubernetesRemoteFileMissingMarker)):
+		if len(data) != len(kubernetesRemoteFileMissingMarker) {
+			return nil, errors.New("kubernetes file reader returned data for a missing file")
+		}
+		return nil, fs.ErrNotExist
+	case bytes.HasPrefix(data, []byte(kubernetesRemoteFilePresentMarker)):
+		return append([]byte(nil), data[len(kubernetesRemoteFilePresentMarker):]...), nil
+	default:
+		return nil, errors.New("kubernetes file reader returned an invalid response")
+	}
+}
+
+func kubernetesReadFileCommand(source string) string {
+	directory := path.Dir(source)
+	return fmt.Sprintf(`set -efu
+directory=%s
+source=%s
+current=
+old_ifs=$IFS
+IFS=/
+set -- $directory
+IFS=$old_ifs
+for component in "$@"; do
+  [ -n "$component" ] || continue
+  current="$current/$component"
+  [ ! -L "$current" ] || exit 73
+  if [ -e "$current" ]; then
+    [ -d "$current" ] || exit 73
+  else
+    printf '\000KANDEV_FILE_V1:missing\000'
+    exit 0
+  fi
+done
+[ ! -L "$source" ] || exit 73
+if [ ! -e "$source" ]; then
+  printf '\000KANDEV_FILE_V1:missing\000'
+  exit 0
+fi
+[ -f "$source" ] || exit 73
+printf '\000KANDEV_FILE_V1:present\000'
+cat -- "$source"`, shellQuote(directory), shellQuote(source))
+}
+
 func (r *KubernetesExecutor) materializeKubernetesRemoteFiles(
 	ctx context.Context,
 	runtimeClient *kubernetesRuntimeClient,
@@ -51,10 +118,51 @@ func (r *KubernetesExecutor) materializeKubernetesRemoteFiles(
 	if err := r.materializeKubernetesCredentials(ctx, uploader, runtimeClient, req, pod, container); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize agent configuration: %w", err)
 	}
+	home, err := r.kubernetesEffectiveBundleHome(ctx, runtimeClient, req, pod, container)
+	if err != nil {
+		return err
+	}
+	if req.AgentConfig != nil {
+		warnings := UploadPortableConfigBundles(
+			ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,
+		)
+		reportPortableConfigWarnings(req.OnProgress, warnings)
+	}
+	if err := r.materializeKubernetesAgentStateConfig(ctx, uploader, req, home); err != nil {
+		return err
+	}
 	if err := materializeKubernetesSkillManifest(ctx, uploader, req.Metadata); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: materialize skill manifest: %w", err)
 	}
 	return nil
+}
+
+// kubernetesEffectiveBundleHome returns the home that receives selected
+// non-auth bundles. Executor mode uses the Pod's own home; managed mode keeps
+// the generated session home.
+func (r *KubernetesExecutor) kubernetesEffectiveBundleHome(
+	ctx context.Context,
+	runtimeClient *kubernetesRuntimeClient,
+	req *ExecutorCreateRequest,
+	pod *corev1.Pod,
+	container string,
+) (string, error) {
+	if !executorOwnsAgentAuth(req) {
+		return kubernetesSessionHome(req), nil
+	}
+	var output strings.Builder
+	if err := runtimeClient.streams.Exec(ctx, kubeexecutor.ExecRequest{
+		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Command: []string{"sh", "-c", `printf %s "$HOME"`},
+		Stdout:  &output, Stderr: io.Discard,
+	}); err != nil {
+		return "", fmt.Errorf("resolve destination home for portable bundles: %w", err)
+	}
+	home := strings.TrimSpace(output.String())
+	if home == "" {
+		return "", errors.New("destination home for portable bundles is empty")
+	}
+	return home, nil
 }
 
 func (r *KubernetesExecutor) materializeKubernetesCredentials(
@@ -65,22 +173,18 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 	pod *corev1.Pod,
 	container string,
 ) error {
-	if req.AgentConfig == nil {
+	if req.AgentConfig == nil || executorOwnsAgentAuth(req) {
 		return nil
 	}
 	home := kubernetesSessionHome(req)
 	catalog := remoteauth.BuildCatalogForHost([]agents.Agent{req.AgentConfig}, runtime.GOOS, mustUserHome())
-	selectedMethods, err := kubernetesSelectedCredentialMethods(req.Metadata, catalog)
+	selectedMethods, err := kubernetesSelectedCredentialMethods(req, catalog)
 	if err != nil {
 		return err
 	}
 	if err := UploadCredentialFiles(ctx, uploader, selectedMethods, home, r.logger); err != nil {
 		return err
 	}
-	warnings := UploadPortableConfigBundles(
-		ctx, uploader, req.AgentConfig, selectedPortableConfigBundleIDs(req.Metadata), home, r.logger,
-	)
-	reportPortableConfigWarnings(req.OnProgress, warnings)
 	for _, spec := range catalog.Specs {
 		for _, method := range spec.Methods {
 			if method.Type != authMethodTypeEnv || method.EnvVar == "" || method.SetupScript == "" || req.Env[method.EnvVar] == "" {
@@ -89,7 +193,7 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 			command := "set -eu; export HOME=" + shellQuote(home) +
 				"; set -a; . " + shellQuote(kubernetesSessionAuthPath(req)) + "; set +a; " + method.SetupScript
 			if execErr := runtimeClient.streams.Exec(ctx, kubeexecutor.ExecRequest{
-				Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+				Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 				Command: []string{"sh", "-c", command},
 			}); execErr != nil {
 				r.logger.Warn("Kubernetes agent auth setup script failed",
@@ -101,16 +205,12 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 }
 
 func kubernetesSelectedCredentialMethods(
-	metadata map[string]interface{},
+	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
 ) ([]remoteauth.Method, error) {
-	raw := getMetadataString(metadata, "remote_credentials")
-	if strings.TrimSpace(raw) == "" {
-		return nil, nil
-	}
-	var ids []string
-	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
-		return nil, fmt.Errorf("parse remote_credentials: %w", err)
+	ids, err := selectedCredentialFiles(req)
+	if err != nil {
+		return nil, err
 	}
 	methods := make([]remoteauth.Method, 0, len(ids))
 	for _, id := range ids {
