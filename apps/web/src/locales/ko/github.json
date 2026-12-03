@@ -675,5 +675,16 @@
   "organizationOutsideWorkspaceScope": "워크스페이스 리포지토리 범위에서 이 조직을 허용하지 않습니다.",
   "noOrganizationsFound": "조직을 찾을 수 없습니다.",
   "couldNotLoadOrganizations": "조직을 불러오지 못했습니다: {{message}}",
-  "refreshOrganizations": "조직 새로 고침"
+  "refreshOrganizations": "조직 새로 고침",
+  "autoApproveCI": "CI 자동 승인",
+  "autoApproveCIOn": "켜짐",
+  "autoApproveCIOnVia": "{{workflow}}에서 켜짐",
+  "autoApproveCIOff": "꺼짐",
+  "automationNoneEnabled": "활성화 없음",
+  "automationEnabled_one": "{{count}}개 활성화",
+  "automationEnabled_other": "{{count}}개 활성화",
+  "forkCIApprovalErrorPermission": "GitHub 연결에 Actions 실행 승인 권한이 없습니다. Actions 쓰기 권한을 확인하세요.",
+  "forkCIApprovalErrorAmbiguous": "이 실행이 어떤 풀 리퀘스트의 것인지 확인할 수 없습니다. GitHub에서 직접 승인하세요.",
+  "forkCIApprovalErrorRejected": "GitHub이 승인 요청을 거부했습니다. GitHub에서 직접 승인하세요.",
+  "forkCIApprovalErrorUnavailable": "이 실행을 확인할 수 없습니다. GitHub에서 직접 승인하세요."
 }

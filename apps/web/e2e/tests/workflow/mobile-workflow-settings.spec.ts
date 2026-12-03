@@ -382,4 +382,36 @@ test.describe("Workflow settings on mobile", () => {
       caption: "WIP feeder guidance stays open in a readable touch drawer.",
     });
   });
+
+  test("saves fork CI approval with a touch-sized control", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(
+      seedData.workspaceId,
+      "Mobile Fork CI Approval",
+    );
+
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Mobile Fork CI Approval", { waitForName: true });
+    await expect(card).toBeVisible();
+    await card.getByTestId("workflow-advanced-settings-trigger").tap();
+    const target = card.getByTestId("workflow-auto-approve-fork-ci-target");
+    const box = await target.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    await target.tap();
+    await expect(toggle).toBeChecked();
+
+    await page.saveChanges(true);
+    const saved = (await apiClient.listWorkflows(seedData.workspaceId)) as {
+      workflows: Array<{ id: string; auto_approve_fork_ci?: boolean }>;
+    };
+    expect(saved.workflows.find((item) => item.id === workflow.id)?.auto_approve_fork_ci).toBe(
+      true,
+    );
+  });
 });

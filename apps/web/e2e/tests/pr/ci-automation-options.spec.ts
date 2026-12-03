@@ -79,6 +79,10 @@ async function openPromptDialog(session: SessionPage) {
   await session.hoverPRTopbar();
   const popover = session.prTopbarPopover();
   await popover.hover();
+  const automation = popover.getByTestId("pr-ci-automation-trigger");
+  if ((await automation.getAttribute("aria-expanded")) !== "true") {
+    await automation.click();
+  }
   const editButton = popover.getByLabel("Edit auto-fix prompt for this task");
   await expect(editButton).toBeVisible();
   await editButton.click({ force: true });
@@ -215,6 +219,7 @@ test.describe("PR CI automation options", () => {
     const popover = session.prTopbarPopover();
 
     await expect(popover.getByTestId("pr-ci-automation-controls")).toBeVisible();
+    await popover.getByTestId("pr-ci-automation-trigger").click();
     await expect(
       popover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
@@ -299,6 +304,7 @@ test.describe("PR CI automation options", () => {
       .toMatchObject({ auto_fix_prompt_override: null });
 
     const reloaded = await openTask(testPage, taskId);
+    await reloaded.prTopbarPopover().getByTestId("pr-ci-automation-trigger").click();
     await expect(
       reloaded.prTopbarPopover().getByRole("switch", {
         name: "Auto-fix CI and address comments",
@@ -332,6 +338,7 @@ test.describe("PR CI automation options", () => {
     await session.prTopbarPopover().hover();
     const popover = session.prTopbarPopover();
     await expect(popover.getByTestId("pr-ci-automation-controls")).toBeVisible();
+    await popover.getByTestId("pr-ci-automation-trigger").click();
     await popover.getByLabel("Explain CI automation options").hover();
     const help = testPage.getByRole("tooltip");
     await expect(help).toContainText(
@@ -462,6 +469,7 @@ test.describe("PR CI automation options", () => {
     // "worst status" data and can otherwise flip between clicks as
     // background PR sync updates check status.
     await popover.getByRole("tab", { name: `${REPO} #${PR_NUMBER}` }).click();
+    await popover.getByTestId("pr-ci-automation-trigger").click();
     await expect(
       popover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
@@ -487,6 +495,7 @@ test.describe("PR CI automation options", () => {
 
     // The second PR's tab must show its own, independently off, state.
     await popover.getByRole("tab", { name: `${REPO} #${secondPRNumber}` }).click();
+    await popover.getByTestId("pr-ci-automation-trigger").click();
     await expect(
       popover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).not.toBeChecked();
@@ -501,6 +510,7 @@ test.describe("PR CI automation options", () => {
     const reloaded = await openTask(testPage, taskId);
     const reloadedPopover = reloaded.prTopbarPopover();
     await reloadedPopover.getByRole("tab", { name: `${REPO} #${PR_NUMBER}` }).click();
+    await reloadedPopover.getByTestId("pr-ci-automation-trigger").click();
     await expect(
       reloadedPopover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeChecked();
@@ -508,6 +518,7 @@ test.describe("PR CI automation options", () => {
       reloadedPopover.getByRole("switch", { name: "Auto-merge or requeue when ready" }),
     ).toBeChecked();
     await reloadedPopover.getByRole("tab", { name: `${REPO} #${secondPRNumber}` }).click();
+    await reloadedPopover.getByTestId("pr-ci-automation-trigger").click();
     await expect(
       reloadedPopover.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).not.toBeChecked();
@@ -526,6 +537,7 @@ test.describe("PR CI automation options", () => {
 
     const session = await openTask(testPage, taskId);
     const popover = session.prTopbarPopover();
+    await popover.getByTestId("pr-ci-automation-trigger").click();
     await popover.getByTestId("ci-review-follow-up-trigger").click();
     await expect(popover.getByRole("switch", { name: "Your review is requested" })).toBeVisible();
     await expect(popover.getByRole("alert")).toContainText(
@@ -641,6 +653,7 @@ test.describe("PR CI automation options", () => {
 
     const session = await openTask(testPage, taskId);
     const popover = session.prTopbarPopover();
+    await popover.getByTestId("pr-ci-automation-trigger").click();
     await expect(popover.getByText("Merge queue automation")).toBeVisible();
     await expect(popover.getByText("PR #144 is in the merge queue")).toBeVisible();
     await expect(popover.getByTestId("ci-merge-queue-recovery-status")).toContainText(
