@@ -11,7 +11,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -219,9 +221,18 @@ func (g *GitOperator) getOriginRemoteURL(ctx context.Context) (string, error) {
 }
 
 func (g *GitOperator) runRepositoryCommand(ctx context.Context, name string, args ...string) (string, string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	env := filterGitEnv(g.environmentValues())
+	executable := name
+	if name == "gh" {
+		var err error
+		executable, err = repositoryGHExecutable(env)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = g.workDir
-	cmd.Env = filterGitEnv(g.environmentValues())
+	cmd.Env = env
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -255,6 +266,28 @@ func (g *GitOperator) runRepositoryCommand(ctx context.Context, name string, arg
 		return stdoutOutput, stderrOutput, fmt.Errorf("%w: %s", err, combined)
 	}
 	return stdoutOutput, stderrOutput, nil
+}
+
+// Resolve gh before constructing the command so the task's managed shim can
+// supply repository credentials.
+func repositoryGHExecutable(env []string) (string, error) {
+	searchPath := os.Getenv("PATH")
+	for i := len(env) - 1; i >= 0; i-- {
+		key, value, found := strings.Cut(env[i], "=")
+		if found && (key == "PATH" || runtime.GOOS == "windows" && strings.EqualFold(key, "PATH")) {
+			searchPath = value
+			break
+		}
+	}
+	for _, directory := range filepath.SplitList(searchPath) {
+		if !filepath.IsAbs(directory) {
+			continue
+		}
+		if executable, err := exec.LookPath(filepath.Join(directory, "gh")); err == nil {
+			return executable, nil
+		}
+	}
+	return "", &exec.Error{Name: "gh", Err: exec.ErrNotFound}
 }
 
 func (g *GitOperator) createGitHubPR(
