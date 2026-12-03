@@ -1,7 +1,11 @@
 package sandbox
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	contract "github.com/kandev/kandev/internal/common/sandbox"
@@ -38,10 +42,18 @@ func testTypedPolicyAttempt(t *testing.T, database *sqlx.DB) {
 	require.NoError(t, err)
 	attempt, err = reloaded.TransitionAttempt(ctx, "org", attempt.ID, attempt.Version, AttemptStarting, nil)
 	require.NoError(t, err)
-	_, err = reloaded.TransitionAttempt(ctx, "org", attempt.ID, attempt.Version, AttemptRunning,
+	attempt, err = reloaded.TransitionAttempt(ctx, "org", attempt.ID, attempt.Version, AttemptRunning,
 		&AttemptOwner{SupervisorPID: 100, SupervisorBirth: "supervisor-birth", ChildPID: 101,
 			ChildBirth: "child-birth", ProviderSessionID: "provider-session", AgentctlIdentity: "runtime"})
 	require.NoError(t, err)
+	operation := ApprovalOperation{RequestID: "typed-write", ProviderSessionID: "provider-session", ChildPID: 101, Access: filesystemWrite, Target: file}
+	_, err = reloaded.RecordApproval(ctx, "org", attempt.ID, operation, strings.Repeat("a", 64), time.Now().Add(30*time.Second))
+	require.NoError(t, err)
+	operation.RequestID = "outside-envelope"
+	operation.Target = filepath.Join(request.WorkDir, "sibling")
+	require.NoError(t, os.WriteFile(operation.Target, []byte("sibling"), 0600))
+	_, err = reloaded.RecordApproval(ctx, "org", attempt.ID, operation, strings.Repeat("a", 64), time.Now().Add(30*time.Second))
+	require.ErrorIs(t, err, contract.ErrOutsideCeiling, "executor headroom does not create schema 2 approval eligibility")
 }
 
 func typedPolicyCaptureFixture(t *testing.T, database *sqlx.DB) (*Service, CaptureRequest, string) {

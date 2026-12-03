@@ -46,7 +46,12 @@ func (s *Service) initSchema() error {
  );
  CREATE UNIQUE INDEX IF NOT EXISTS sandbox_attempts_active_execution ON sandbox_attempts(org_id,execution_id)
  WHERE state IN ('prepared','starting','running','recovery_required');
-`)
+ CREATE TABLE IF NOT EXISTS sandbox_approval_requests (
+ org_id TEXT NOT NULL, attempt_id TEXT NOT NULL, request_id TEXT NOT NULL,
+ version BIGINT NOT NULL, state TEXT NOT NULL, operator_id TEXT NOT NULL,
+ expires_at_ms BIGINT NOT NULL, session_id TEXT NOT NULL, snapshot_json TEXT NOT NULL,
+ PRIMARY KEY (org_id,attempt_id,request_id)
+ );`)
 	if err != nil {
 		return err
 	}
