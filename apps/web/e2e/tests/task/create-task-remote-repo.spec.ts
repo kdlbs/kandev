@@ -206,7 +206,13 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
 
     const popover = testPage.getByTestId("remote-repo-popover-content");
     const input = testPage.getByTestId("remote-repo-input");
-    await expect(testPage.getByTestId("remote-repo-picker-loading")).toBeVisible();
+    // Plugin-provided repositories can populate the list before the gated
+    // built-in request resolves, so the empty-list loading indicator is not
+    // guaranteed. Assert the gated repository is still absent instead.
+    const alphaOption = testPage
+      .getByTestId("remote-repo-option")
+      .filter({ hasText: "mock-user/alpha" });
+    await expect(alphaOption).toHaveCount(0);
     // Measure the loading state after the finite popover entrance animation.
     // Otherwise its scale transform makes the first box a few pixels smaller
     // than the loaded-state box even though the layout itself never shifts.
@@ -221,9 +227,7 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     ]);
 
     releaseRepos();
-    await expect(
-      testPage.getByTestId("remote-repo-option").filter({ hasText: "mock-user/alpha" }),
-    ).toBeVisible();
+    await expect(alphaOption).toBeVisible();
     const [loadedPopoverBox, loadedInputBox] = await Promise.all([
       popover.boundingBox(),
       input.boundingBox(),
