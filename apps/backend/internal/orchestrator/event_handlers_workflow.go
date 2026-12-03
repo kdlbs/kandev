@@ -6638,14 +6638,17 @@ func (s *Service) injectAutoStartRuntimeContext(
 	requiresSignal := state.step != nil && state.step.AutoAdvanceRequiresSignal
 	referenceContext := EntityReferenceContext(state.references)
 	if isOfficeTask {
+		officeOptions := sysprompt.OfficeContextOptions{
+			RequiresCompletionSignal: requiresSignal,
+			IncludePostMessageTool:   s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
+			BuiltinPackages:          preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
+		}
 		return sysprompt.InjectOfficeContextWithPackages(
-				state.taskID, state.sessionID, recordedPrompt, requiresSignal,
-				preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
+				state.taskID, state.sessionID, recordedPrompt, officeOptions,
 				referenceContext, pullRequestTargetContext, state.promptReferenceContext,
 			),
 			sysprompt.InjectOfficeContextWithPackages(
-				state.taskID, state.sessionID, dispatchPrompt, requiresSignal,
-				preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
+				state.taskID, state.sessionID, dispatchPrompt, officeOptions,
 				referenceContext, pullRequestTargetContext, state.promptReferenceContext,
 			)
 	}
@@ -6659,6 +6662,7 @@ func (s *Service) injectAutoStartRuntimeContext(
 		Autopilot:                      taskForPrompt != nil && taskForPrompt.Autopilot,
 		IncludeUserQuestionTool:        taskForPrompt == nil || !taskForPrompt.Autopilot,
 		IncludeParentQuestionTool:      taskForPrompt != nil && taskForPrompt.Autopilot && taskForPrompt.ParentID != "",
+		IncludePostMessageTool:         s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
 	}
 	return sysprompt.InjectKandevContextWithOptions(
 			state.taskID, state.sessionID, recordedPrompt, options,

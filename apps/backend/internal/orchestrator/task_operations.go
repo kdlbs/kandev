@@ -1352,9 +1352,11 @@ func (s *Service) wrapCreatedSessionPrompt(
 		return prompt
 	case isOfficeTask:
 		return sysprompt.InjectOfficeContextWithPackages(
-			taskID, sessionID, prompt,
-			s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
-			preparedBuiltinPackages(ctx, taskID, sessionID),
+			taskID, sessionID, prompt, sysprompt.OfficeContextOptions{
+				RequiresCompletionSignal: s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
+				IncludePostMessageTool:   s.postMessageGuidance(ctx, taskID, sessionID),
+				BuiltinPackages:          preparedBuiltinPackages(ctx, taskID, sessionID),
+			},
 			referenceContext, promptReferenceContext, pullRequestTargetContext,
 		)
 	case dbTask.Origin == models.TaskOriginCoordinator:
@@ -1370,6 +1372,7 @@ func (s *Service) wrapCreatedSessionPrompt(
 			Autopilot:                      dbTask.Autopilot,
 			IncludeUserQuestionTool:        !dbTask.Autopilot && !session.IsPassthrough,
 			IncludeParentQuestionTool:      dbTask.Autopilot && dbTask.ParentID != "",
+			IncludePostMessageTool:         s.postMessageGuidance(ctx, taskID, sessionID),
 		}, referenceContext, promptReferenceContext, pullRequestTargetContext)
 	}
 }
@@ -2425,9 +2428,11 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 	prompt, spawnContext := applySpawnOriginContext(p.prompt, p.spawnOrigin)
 	if p.isOfficeTask {
 		return sysprompt.InjectOfficeContextWithPackages(
-			p.taskID, p.sessionID, prompt,
-			s.StepRequiresCompletionSignal(ctx, p.taskID),
-			preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+			p.taskID, p.sessionID, prompt, sysprompt.OfficeContextOptions{
+				RequiresCompletionSignal: s.StepRequiresCompletionSignal(ctx, p.taskID),
+				IncludePostMessageTool:   s.postMessageGuidance(ctx, p.taskID, p.sessionID),
+				BuiltinPackages:          preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+			},
 			p.referenceContext, spawnContext, pullRequestTargetContext,
 		)
 	}
@@ -2441,6 +2446,7 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 		Autopilot:                      p.autopilot,
 		IncludeUserQuestionTool:        !p.autopilot && !p.isPassthrough,
 		IncludeParentQuestionTool:      p.autopilot && p.includeParentQuestionTool,
+		IncludePostMessageTool:         s.postMessageGuidance(ctx, p.taskID, p.sessionID),
 	}, p.referenceContext, spawnContext, pullRequestTargetContext)
 }
 
@@ -5452,6 +5458,9 @@ func (s *Service) autoResumeEligibility(
 ) (bool, string) {
 	if session == nil || task == nil {
 		return false, autoResumeBlockedOwnershipUnavailable
+	}
+	if s.stoppedSandboxRequiresActivation(ctx, session) {
+		return false, autoResumeBlockedStoppedSandbox
 	}
 	if task.Origin == models.TaskOriginCoordinator {
 		return false, autoResumeBlockedCoordinatorMessageOnly
@@ -11862,6 +11871,10 @@ func (s *Service) sessionHasCancellableWork(ctx context.Context, sessionID strin
 	if err != nil || turnID != "" {
 		return true
 	}
+	return s.sessionHasCancellableWorkBeyondTurn(ctx, sessionID)
+}
+
+func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessionID string) bool {
 	if _, active := s.activeTurns.Load(sessionID); active || s.reservedPromptTurnID(sessionID) != "" {
 		return true
 	}

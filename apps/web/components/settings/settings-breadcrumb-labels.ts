@@ -62,6 +62,7 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   units: "settings:navUnits",
   executors: "common:executors",
   "external-mcp": "common:externalMcp",
+  "executor-policy": "system:executorPolicyTitle",
   "feature-toggles": "system:navFeatureToggles",
   organizations: "orgs:navOrganizations",
   integrations: "common:integrations",

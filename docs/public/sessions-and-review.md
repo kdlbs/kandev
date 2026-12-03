@@ -13,11 +13,17 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 2. Watch chat and tool activity; answer clarification or permission requests.
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
+When you reopen a task, its previous conversation may appear while Kandev checks
+for new messages. **Updating conversation…** stays visible during a slow refresh.
+If the refresh fails, select **Retry** in the conversation pane.
+
 ## Find pull requests that need attention
 
-The deployment must enable the `features.needsYouInbox` runtime feature flag, which is disabled by default (`KANDEV_FEATURES_NEEDS_YOU_INBOX=true`).
+> [!EXPERIMENTAL]
+> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
 
-Open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace. Pull requests are grouped by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
+If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
 
 An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
 
@@ -654,6 +660,14 @@ precedence. On a phone, recording a combination requires an attached keyboard.
 Tab and Shift+Tab remain available for moving keyboard focus, including while
 recording an integration shortcut. Ctrl/Cmd+Shift+P remains reserved for the
 command panel.
+
+Canvases use your saved Kandev shortcuts for actions available in the current
+view. The default **Cmd+K** or **Ctrl+K** opens the Command Panel while you
+type in a canvas. Printable and editing keys require Ctrl, Cmd, or Alt to
+trigger a shortcut while a canvas field has focus. You can also use
+workbench shortcuts such as file search from a canvas in a task panel. Editor
+and terminal shortcuts apply when those controls have focus. A phone with a
+hardware keyboard supports the shortcuts available in the phone UI.
 
 ![Settings > Preferences > Keyboard Shortcuts showing chat input and command panel bindings.](../screenshots/settings-keyboard-shortcuts.png)
 

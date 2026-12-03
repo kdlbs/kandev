@@ -6,11 +6,18 @@
     {
       "engine": "sqlite3",
       "file": "sqlite.sql",
-      "sha256": "f7ded10548899b0a815d0003242b493b1048e7ee351ab2e735a045a0ec933f24",
+      "sha256": "aadd961874c5bd26e507d41cf56eecc1f22a7ed21cc2af62aa81baf4f71b9535",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-sqlite-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"route_id": "<nil>", "history_profile_id": "<nil>", "selection_ordinal": "<nil>"}
+        },
         {
           "owner": "prompts",
           "table": "custom_prompts",
@@ -48,6 +55,13 @@
         }
       ],
       "owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"logical_profile_id": "fixture-logical", "execution_profile_id": "fixture-candidate", "route_generation": "2"}
+        },
         {
           "owner": "schema-meta",
           "table": "kandev_meta",
@@ -221,11 +235,18 @@
     {
       "engine": "pgx",
       "file": "postgres.sql",
-      "sha256": "0fb18aaa825a0a8f890cea597f4195e27d768059e0c4defe530b1c69ab4fce71",
+      "sha256": "6f0ff0a8dd9679282eaa356ed881992d6ea4d43256b5b9bca45e7457bfba4cbb",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-postgres-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"route_id": "<nil>", "history_profile_id": "<nil>", "selection_ordinal": "<nil>"}
+        },
         {
           "owner": "prompts",
           "table": "custom_prompts",
@@ -263,6 +284,13 @@
         }
       ],
       "owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"logical_profile_id": "fixture-logical", "execution_profile_id": "fixture-candidate", "route_generation": "2"}
+        },
         {
           "owner": "schema-meta",
           "table": "kandev_meta",
