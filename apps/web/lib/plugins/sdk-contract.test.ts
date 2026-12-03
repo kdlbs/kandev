@@ -46,6 +46,7 @@ import type {
   PluginActionProps,
   PluginNavSection,
   PluginRegistry,
+  NavItem,
   PluginSessionMessagesQuery,
   PluginSessionMessagesState,
   PluginSessionTurnsState,
@@ -145,6 +146,17 @@ const legacyTaskPanelRegistration: PublicTaskPanelRegistration = {
   id: "legacy",
   title: "Legacy",
   Component: () => null,
+};
+
+const legacyNavItem: Parameters<PublicPluginRegistry["registerNavItem"]>[0] = {
+  id: "legacy",
+  label: "Legacy",
+  path: "/legacy",
+};
+const linkedNavItem: Parameters<PublicPluginRegistry["registerNavItem"]>[0] = {
+  ...legacyNavItem,
+  section: "integrations",
+  integrationId: "legacy-integration",
 };
 
 function publicHostContract(value: PluginHostApi): PublicPluginHostApi {
@@ -249,6 +261,19 @@ describe("public plugin SDK", () => {
     expect(legacyTaskPanelRegistration.title).toBe("Legacy");
     expect(publicHostContract).toBeTypeOf("function");
     expect(publicRegistryContract).toBeTypeOf("function");
+  });
+});
+
+describe("plugin nav item SDK contract", () => {
+  it("accepts an optional integration link on a nav item", () => {
+    const navItemIsCanonical: SameType<
+      NavItem,
+      Parameters<PublicPluginRegistry["registerNavItem"]>[0]
+    > = true;
+    const linkedNavItemIsHostNavItem: NavItem = linkedNavItem;
+    expect(navItemIsCanonical).toBe(true);
+    expect(linkedNavItemIsHostNavItem.integrationId).toBe("legacy-integration");
+    expect(legacyNavItem.integrationId).toBeUndefined();
   });
 });
 

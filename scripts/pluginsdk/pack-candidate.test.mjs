@@ -71,8 +71,22 @@ test("packs one standalone artifact with a verified byte integrity and complete 
       }),
       /npm 0.0.0/,
     );
-    const result = await checkPackedConsumer(candidate);
+    const linkedConsumerSource = [
+      "import type { PluginRegistry } from '@kdlbs/plugin-sdk';",
+      "declare const registry: PluginRegistry;",
+      "registry.registerNavItem({ id: 'linked', label: 'Linked', path: '/linked', section: 'integrations', integrationId: 'linked' });",
+      "",
+    ].join("\n");
+    const result = await checkPackedConsumer(candidate, undefined, {
+      additionalConsumers: [
+        { fileName: "linked-consumer.ts", source: linkedConsumerSource },
+      ],
+    });
     assert.deepEqual(result.modes, ["NodeNext", "Bundler"]);
+    assert.deepEqual(result.consumerFiles, [
+      "consumer.ts",
+      "linked-consumer.ts",
+    ]);
   } finally {
     await rm(output, { recursive: true, force: true });
   }

@@ -1527,6 +1527,12 @@ export interface PluginRegistry {
     path: string;
     icon?: PluginIcon;
     section?: PluginNavSection;
+    /**
+     * Optional integration registration id owned by this plugin. Applies only
+     * to an `"integrations"` item, and lets Kandev follow the registration's
+     * per-workspace enabled state when the user hides disabled integrations.
+     */
+    integrationId?: string;
   }): void;
   registerSettingsRoute(path: string, component: Component): void;
   registerComponent<Props = { slotProps?: unknown }>(

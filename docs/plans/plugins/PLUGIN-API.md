@@ -761,6 +761,30 @@ const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
 });
 ```
 
+To make that publication control a navigation link, pass the same id as
+`integrationId` on `registerNavItem`. The link applies only to an item in the
+`"integrations"` section, and only when the integration registration belongs to
+the same plugin. When the user turns on **Hide disabled integrations from left
+panel navigation**, the host omits the linked item while the plugin publishes
+`false` for the active workspace. An unlinked item, an unknown publication, an
+id owned by another plugin, or an item in another section stays eligible.
+
+```ts
+registry.registerIntegrationSettings({
+  id: "acme",
+  label: "Acme",
+  description: "Configure Acme.",
+  Component: AcmeSettings,
+});
+registry.registerNavItem({
+  id: "acme",
+  label: "Acme",
+  path: "/plugins/acme",
+  section: "integrations",
+  integrationId: "acme",
+});
+```
+
 `host.useSettingsSaveContributor` connects plugin drafts to the native save
 bar. Contributor ids are local to the plugin because the host adds the
 `plugin:<pluginId>:` namespace before registration. Save and discard remain
@@ -1078,6 +1102,12 @@ interface NavItem {
   path: string;
   icon?: PluginIcon;
   section?: PluginNavSection;
+  // Optional link to a registerIntegrationSettings id owned by this plugin.
+  // Only an "integrations" item follows that registration's per-workspace
+  // enabled state when the user turns on "Hide disabled integrations from left
+  // panel navigation". Other sections, unknown ids, and ids owned by another
+  // plugin stay unlinked.
+  integrationId?: string;
 }
 
 interface PluginTaskStatusSnapshot {

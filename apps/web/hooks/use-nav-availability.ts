@@ -39,10 +39,25 @@ export function getGitHubIntegrationStatus(status: GitHubStatus | null, loading:
   return { ready: false, label: getStatusLabel(loading) };
 }
 
+export type NavAvailability = {
+  /** First-party integration availability for the current workspace. */
+  availability: AvailabilityMap;
+  /** The user's "hide disabled integrations from left panel navigation" setting. */
+  hideDisabled: boolean;
+  /**
+   * The active workspace id only while it resolves to a known workspace.
+   * A stale id has no workspace to scope plugin publications to.
+   */
+  scopedWorkspaceId: string | null;
+};
+
 /**
- * Availability map the navigation manifest filters on
- * (`lib/navigation/`) — currently which integrations are
- * configured. Extend here when a destination gains a gate.
+ * Integration availability plus the policy inputs that use it.
+ *
+ * Returns the first-party availability map the navigation manifest filters on
+ * (`lib/navigation/`) — currently which integrations are configured — together
+ * with the hide-disabled preference and the validated active workspace for
+ * plugin-owned integration links.
  *
  * Extracted from `useConfiguredIntegrationLinks` so the sidebar link list and the
  * mobile menu gate on one implementation instead of each calling the five domain
@@ -73,7 +88,7 @@ export function getGitHubIntegrationStatus(status: GitHubStatus | null, loading:
  * Not to be confused with `hooks/domains/integrations/use-integration-availability`,
  * which is the generic per-integration primitive these hooks are built on.
  */
-export function useNavAvailability(): AvailabilityMap {
+export function useNavAvailability(): NavAvailability {
   // Jira and Linear are per-workspace integrations, so their availability must
   // be checked against the active workspace. Omitting the id makes the backend
   // fall back to a legacy default-workspace resolver that can point at the
@@ -115,9 +130,13 @@ export function useNavAvailability(): AvailabilityMap {
     configured && (!hideDisabled || enabled);
 
   return {
-    github: visible(githubConfigured, githubEnabled),
-    gitlab: visible(gitlabConfigured, gitlabEnabled),
-    jira: visible(jiraConfigured, jiraEnabled),
-    linear: visible(linearConfigured, linearEnabled),
+    availability: {
+      github: visible(githubConfigured, githubEnabled),
+      gitlab: visible(gitlabConfigured, gitlabEnabled),
+      jira: visible(jiraConfigured, jiraEnabled),
+      linear: visible(linearConfigured, linearEnabled),
+    },
+    hideDisabled,
+    scopedWorkspaceId,
   };
 }

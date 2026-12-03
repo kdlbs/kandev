@@ -56,6 +56,32 @@ export function pluginDestinations(items: PluginNavRegistration[]): Destination[
     }));
 }
 
+export type PluginIntegrationAvailability = {
+  hideDisabled: boolean;
+  /** Validated active workspace; null when the active id is stale or missing. */
+  workspaceId: string | null;
+  getIntegrationOwner: (integrationId: string) => string | undefined;
+  getIntegrationEnabled: (integrationId: string, workspaceId: string) => boolean | undefined;
+};
+
+/**
+ * Whether a plugin nav item is offered on the current navigation surfaces.
+ *
+ * Only an `"integrations"` item whose `integrationId` resolves to a
+ * registration owned by the same plugin can be gated. A missing publication
+ * (`undefined`) means the plugin has not reported state yet, so the item stays
+ * eligible; only an explicit `false` in the active workspace hides it.
+ */
+export function isPluginNavItemEligible(
+  item: PluginNavRegistration,
+  integration: PluginIntegrationAvailability,
+): boolean {
+  if (!integration.hideDisabled || !integration.workspaceId) return true;
+  if ((item.section ?? "main") !== "integrations" || !item.integrationId) return true;
+  if (integration.getIntegrationOwner(item.integrationId) !== item.pluginId) return true;
+  return integration.getIntegrationEnabled(item.integrationId, integration.workspaceId) !== false;
+}
+
 /**
  * `"integrations"` keeps its own manifest section; `"sidebar-footer"` (the
  * plugin-facing vocabulary) maps to the host's internal `"insights"` section.
