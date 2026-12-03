@@ -29,6 +29,7 @@ import (
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/entityrefs"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/org"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"go.uber.org/zap"
@@ -438,6 +439,11 @@ func startServices( //nolint:cyclop
 		addCleanup(c)
 	}
 
+	executionPolicy, err := policy.Load(ctx, repos.SystemSettings, cfg.Executors.DisabledTypes)
+	if err != nil {
+		log.Error("Failed to load executor policy", zap.Error(err))
+		return false
+	}
 	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
 		return false
@@ -449,6 +455,7 @@ func startServices( //nolint:cyclop
 		return false
 	}
 
+	agentRegistry.SetExecutionPolicy(executionPolicy)
 	services, agentSettingsController, err := provideServices(ctx, cfg, log, repos, dbPool, eventBus, agentRegistry, Version)
 	if err != nil {
 		log.Error("Failed to initialize services", zap.Error(err))
@@ -468,6 +475,8 @@ func startServices( //nolint:cyclop
 	if services.GitLabCleanup != nil {
 		addCleanup(services.GitLabCleanup)
 	}
+	services.ExecutionPolicy = executionPolicy
+	agentSettingsController.SetExecutionPolicy(executionPolicy)
 	services.RuntimeFlags = runtimeflags.NewService(
 		repos.RuntimeFlags,
 		runtimeflags.RuntimeOptionsFromAppliedConfig(runtimeFlagDefaults, cfg),
@@ -718,6 +727,7 @@ func startAgentInfrastructure(
 		log.Error("Failed to initialize agent manager", zap.Error(err))
 		return false
 	}
+	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
 	if services.DynamicProfileResolver != nil {
 		lifecycleMgr.SetResourceCircuitKeyResolver(services.DynamicProfileResolver.ResourceCircuitKeyForProfile)
@@ -1295,6 +1305,7 @@ func startGatewayAndServe(
 	// probes, on-demand refresh via settings, and sessionless utility prompts
 	// (e.g. "enhance prompt" before a task/session exists).
 	hostUtilityMgr := hostutility.NewManager(agentRegistry, "", 0, nil, log)
+	hostUtilityMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	hostUtilityMgr.SetRuntimeOwner(agentRuntimeAvailability)
 	pluginProfileResolver := profilebinding.New(repos.AgentSettings, func(agentID string) bool {
 		_, ok := agentRegistry.GetInferenceAgent(agentID)
@@ -1518,6 +1529,16 @@ func startGatewayAndServe(
 		})
 	}
 
+	var usageAdapter *usageProviderAdapter
+	var tierUsage *tierUsageSnapshot
+	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
+	// start reading DynamicProfileResolver concurrently.
+	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		tierUsage = newTierUsageSnapshot(usageAdapter)
+		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
+	}
+
 	// ============================================
 	// SESSION RECOVERY (Watcher + Lifecycle Manager)
 	// ============================================
@@ -1529,6 +1550,12 @@ func startGatewayAndServe(
 	}
 	if err := orchestratorSvc.PrepareStartup(ctx); err != nil {
 		log.Error("Failed to prepare startup housekeeping", zap.Error(err))
+		closeBoundListeners(server, listeners, log)
+		return false
+	}
+	if err := reconcileStartupExecutorPolicy(ctx, services.ExecutionPolicy, lifecycleMgr.DrainExecutionPolicy); err != nil {
+		_ = orchestratorSvc.StopEventWatcher()
+		log.Error("Failed to reconcile disabled executor types", zap.Error(err))
 		closeBoundListeners(server, listeners, log)
 		return false
 	}
@@ -1619,8 +1646,30 @@ func startGatewayAndServe(
 	// /agents/:id/utilization endpoint can fetch live utilization data.
 	// Skipped when the Office feature flag is off (services.OfficeSvcs is nil).
 	if services.OfficeSvcs != nil && services.OfficeSvcs.Agents != nil {
-		usageAdapter := newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		if usageAdapter == nil {
+			usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		}
 		services.OfficeSvcs.Agents.SetUsageProvider(usageAdapter)
+	}
+	// Start the pace-tier refresher after startup readiness and register its
+	// stop hook for shutdown and DB restore quiesce.
+	if tierUsage != nil {
+		tierUsageCtx, tierUsageCancel := context.WithCancel(ctx)
+		var tierUsageWG sync.WaitGroup
+		startup.AfterReady(ctx, func() {
+			tierUsageWG.Add(1)
+			go func() {
+				defer tierUsageWG.Done()
+				tierUsage.Run(tierUsageCtx, log.Zap())
+			}()
+		})
+		stopTierUsage := func() error {
+			tierUsageCancel()
+			tierUsageWG.Wait()
+			return nil
+		}
+		addCleanup(stopTierUsage)
+		restoreCleanups = append(restoreCleanups, stopTierUsage)
 	}
 
 	startTaskBackgroundWorkers(ctx, services.Task, cfg.Tasks.StallDetectionThreshold)
@@ -3133,6 +3182,7 @@ func buildOfficeDashboardService(
 ) *officedashboard.DashboardService {
 	dashboardSvc := officedashboard.NewDashboardService(repo, log, activity, agentSvc, costSvc)
 	dashboardSvc.SetTaskStateWriter(taskRepo)
+	dashboardSvc.SetTaskStatusSummaryReader(taskRepo)
 	dashboardSvc.SetProjectBudgetEvaluator(costSvc)
 	dashboardSvc.SetGovernanceStore(repo)
 	dashboardSvc.SetSkillLister(skillSvc)
@@ -3310,6 +3360,15 @@ func buildHTTPServer(
 		}
 		return err
 	})
+	loginMgr.SetExecutionPolicy(services.ExecutionPolicy)
+	registerExecutorPolicyRoutes(router, services.ExecutionPolicy, cfg.Features.MultiTenancy, services.Plugins, log,
+		func(drainCtx context.Context) error {
+			var hostErr error
+			if services.ExecutionPolicy.Check("local") != nil {
+				hostErr = errors.Join(loginMgr.StopAll(), hostUtilityMgr.DrainLocalLogin(drainCtx))
+			}
+			return errors.Join(hostErr, lifecycleMgr.DrainExecutionPolicy(drainCtx))
+		})
 	registerRoutes(routeParams{
 		ctx:                           ctx,
 		router:                        router,
@@ -3361,6 +3420,7 @@ func buildHTTPServer(
 		planCoalesceWindow:            time.Duration(cfg.Planning.CoalesceWindowMs) * time.Millisecond,
 		planCoalesceWindowConfigured:  true,
 		homeDir:                       cfg.ResolvedHomeDir(),
+		dataDir:                       cfg.ResolvedDataDir(),
 		interimSettingsInterlockToken: interimSettingsInterlockToken,
 		sshReachabilityPoller:         sshReachabilityPoller,
 		log:                           log,

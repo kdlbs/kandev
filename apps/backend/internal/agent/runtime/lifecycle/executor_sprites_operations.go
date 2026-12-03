@@ -502,7 +502,7 @@ func (r *SpritesExecutor) createAgentInstance(
 }
 
 func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) agentctl.CreateInstanceRequest {
-	return agentctl.CreateInstanceRequest{
+	request := agentctl.CreateInstanceRequest{
 		ID:                    req.InstanceID,
 		ScopedMCPRoutes:       true,
 		WorkspacePath:         workspacePath,
@@ -536,6 +536,8 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		Env:                        selectedCheckoutAgentEnv(req.Env, req.Metadata),
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
+	applyAgentAuthPolicyToCreateRequest(&request, req)
+	return request
 }
 
 type spriteReconnectInstanceControl interface {

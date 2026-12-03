@@ -26,16 +26,35 @@ import (
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
+	commonopencodeplugin "github.com/kandev/kandev/internal/common/opencodeplugin"
 	"github.com/kandev/kandev/pkg/agent"
 )
 
 // TestOpenCodePluginPackagedShellOutcome proves the complete agentctl path with
-// the real OpenCode 2.2.0 CLI: automatic plugin supply, native subscription,
-// ACP launch claim, private callback, commit-before-ack, and one journaled
-// workload observation. It is opt-in because it installs the exact package.
+// the real OpenCode CLI at the supported minimum and the managed default:
+// automatic plugin supply, native subscription, ACP launch claim, private
+// callback, commit-before-ack, and one journaled workload observation. It is
+// opt-in because it installs the exact packages.
 func TestOpenCodePluginPackagedShellOutcome(t *testing.T) {
 	requireOpenCodeRealE2EOptIn(t)
-	binary := installPluginConformanceCLI(t)
+	minimum := commonopencodeplugin.MinimumRuntimeVersion
+	managedDefault, err := agents.DefaultManagedNPMRuntimeVersion(managedruntime.OpenCodeV2Package)
+	if err != nil {
+		t.Fatalf("resolve managed OpenCode v2 default: %v", err)
+	}
+	versions := []string{minimum}
+	if managedDefault != minimum {
+		versions = append(versions, managedDefault)
+	}
+	for _, version := range versions {
+		t.Run("v"+version, func(t *testing.T) {
+			runOpenCodePluginPackagedShellOutcome(t, version)
+		})
+	}
+}
+
+func runOpenCodePluginPackagedShellOutcome(t *testing.T, version string) {
+	binary := installPluginConformanceCLI(t, version)
 	provider := newOpenCodeShellOutcomeProvider(t)
 	root := t.TempDir()
 	workspace := filepath.Join(root, "workspace")
@@ -49,7 +68,7 @@ func TestOpenCodePluginPackagedShellOutcome(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	manager := startOpenCodePluginManager(t, ctx, binary, workspace, home, root, env)
+	manager := startOpenCodePluginManager(t, ctx, binary, version, workspace, home, root, env)
 	adpt := manager.GetAdapter()
 	if err := adpt.Initialize(ctx); err != nil {
 		t.Fatalf("OpenCode v2 initialize failed: %v", err)
@@ -175,17 +194,18 @@ func writeOpenCodeToolCall(writer http.ResponseWriter, stream bool, model string
 	})
 }
 
-// installPluginConformanceCLI installs the exact version proved by the
-// packaged conformance harness, independent of the repository's default
-// managed v2 version.
-func installPluginConformanceCLI(t *testing.T) string {
+// installPluginConformanceCLI installs one package version proved by the
+// packaged conformance harness. Callers select the supported minimum and the
+// managed default independently of the repository's current default.
+func installPluginConformanceCLI(t *testing.T, version string) string {
 	t.Helper()
 	root := t.TempDir()
-	cmd := exec.Command("npm", "install", "--prefix", root, "--no-audit", "--no-fund", "@opencode/cli@2.2.0")
+	packageSpec := "@opencode/cli@" + version
+	cmd := exec.Command("npm", "install", "--prefix", root, "--no-audit", "--no-fund", packageSpec)
 	cmd.Env = isolatedOpenCodeE2EEnv(filepath.Join(root, "home"), "", "")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		_ = output
-		t.Fatalf("npm could not install @opencode/cli@2.2.0: %v", err)
+		t.Fatalf("npm could not install %s: %v", packageSpec, err)
 	}
 	binary := filepath.Join(root, "node_modules", ".bin", "opencode")
 	if _, err := os.Stat(binary); err != nil {
@@ -197,7 +217,7 @@ func installPluginConformanceCLI(t *testing.T) string {
 func startOpenCodePluginManager(
 	t *testing.T,
 	ctx context.Context,
-	binary, workspace, home, root string,
+	binary, version, workspace, home, root string,
 	env []string,
 ) *process.Manager {
 	t.Helper()
@@ -226,7 +246,7 @@ func startOpenCodePluginManager(
 		OpenCodePluginEnabled:      true,
 		AgentBackgroundWorkEnabled: true,
 		OpenCodePluginRuntime: &agentctltypes.OpenCodePluginRuntime{
-			Family: "v2", Source: "managed", Version: "2.2.0",
+			Family: "v2", Source: "managed", Version: version,
 		},
 		DurableJournalPath:        journalPath,
 		DeliveryStreamID:          "plugin-stream",

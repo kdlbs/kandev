@@ -13,6 +13,10 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 2. Watch chat and tool activity; answer clarification or permission requests.
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
+When you reopen a task, its previous conversation may appear while Kandev checks
+for new messages. **Updating conversation…** stays visible during a slow refresh.
+If the refresh fails, select **Retry** in the conversation pane.
+
 ## Answer clarification questions
 
 After Copilot resumes a session with an interrupted tool call, Kandev adds a
@@ -638,6 +642,14 @@ precedence. On a phone, recording a combination requires an attached keyboard.
 Tab and Shift+Tab remain available for moving keyboard focus, including while
 recording an integration shortcut. Ctrl/Cmd+Shift+P remains reserved for the
 command panel.
+
+Canvases use your saved Kandev shortcuts for actions available in the current
+view. The default **Cmd+K** or **Ctrl+K** opens the Command Panel while you
+type in a canvas. Printable and editing keys require Ctrl, Cmd, or Alt to
+trigger a shortcut while a canvas field has focus. You can also use
+workbench shortcuts such as file search from a canvas in a task panel. Editor
+and terminal shortcuts apply when those controls have focus. A phone with a
+hardware keyboard supports the shortcuts available in the phone UI.
 
 ![Settings > Preferences > Keyboard Shortcuts showing chat input and command panel bindings.](../screenshots/settings-keyboard-shortcuts.png)
 

@@ -67,6 +67,8 @@ const exactRespondPermissionMethod = "RespondPermissionExact"
 const exactAnswerClarificationMethod = "AnswerClarificationExact"
 const exactSourceIssueCommentMethod = "CommentSourceIssueExact"
 const exactSourceIssueTransitionMethod = "TransitionSourceIssueExact"
+const exactSourceIssueLinkMethod = "LinkTaskSourceIssueExact"
+const exactSourceIssueWorklogMethod = "LogSourceIssueWorkExact"
 
 var exactHostMethods = []exactMethod{
 	{method: "GetCapabilityContext", description: "Read supported exact Host methods and their workspace grants"},
@@ -107,8 +109,10 @@ var exactHostMethods = []exactMethod{
 	{method: requestHumanResponseMethod, capability: humanResponsesCapability, description: "Mint a single-use response receipt for a linked Kandev user with session control"},
 	{method: exactTaskDirectiveIssueMethod, capability: exactTaskDirectiveCapability, description: "Record one short-lived task directive"},
 	{method: exactTaskDirectiveResolveMethod, capability: exactTaskDirectiveCapability, description: "Resolve one pending task directive"},
-	{method: exactSourceIssueCommentMethod, capability: "host.v2.write:source_issues", description: "Comment on the task's existing linked Jira or Linear issue"},
-	{method: exactSourceIssueTransitionMethod, capability: "host.v2.write:source_issues", description: "Transition the task's existing linked Jira or Linear issue"},
+	{method: exactSourceIssueLinkMethod, capability: "host.v2.write:source_issues", description: "Link a task to one issue owned by this plugin's provider"},
+	{method: exactSourceIssueCommentMethod, capability: "host.v2.write:source_issues", description: "Comment on the task's existing linked issue"},
+	{method: exactSourceIssueTransitionMethod, capability: "host.v2.write:source_issues", description: "Transition the task's existing linked issue"},
+	{method: exactSourceIssueWorklogMethod, capability: "host.v2.write:source_issue_worklogs", description: "Record session work on the task's existing linked issue"},
 	{method: "EnsureManagedAgentConversationExact", capability: "host.v2.write:managed_agent_conversations", description: "Ensure or update one installation-owned conversation"},
 	{method: "GetManagedAgentConversationStatusExact", capability: "host.v2.read:managed_agent_conversations", description: "Read one installation-owned conversation"},
 	{method: "ListManagedAgentConversationsExact", capability: "host.v2.read:managed_agent_conversations", description: "List installation-owned conversations in a workspace"},
@@ -328,7 +332,7 @@ func exactTaskWriterUnavailableReason(method string, host *pluginHost, commandSt
 
 func exactExternalMutationUnavailableReason(method string, host *pluginHost, commandStoreAvailable bool) string {
 	switch method {
-	case exactSourceIssueCommentMethod, exactSourceIssueTransitionMethod:
+	case exactSourceIssueLinkMethod, exactSourceIssueCommentMethod, exactSourceIssueTransitionMethod, exactSourceIssueWorklogMethod:
 		if host.sourceIssueController == nil {
 			return "source_issue_controller_unavailable"
 		}

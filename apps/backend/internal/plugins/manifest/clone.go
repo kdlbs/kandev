@@ -15,6 +15,7 @@ func (m Manifest) Clone() Manifest {
 	clone.SidebarGroupings = append([]SidebarGrouping(nil), m.SidebarGroupings...)
 	clone.RepositoryProviders = cloneStrings(m.RepositoryProviders)
 	clone.ExecutorProviders = cloneExecutorProviders(m.ExecutorProviders)
+	clone.SourceIssueProviders = cloneStrings(m.SourceIssueProviders)
 	clone.ReferenceSources = cloneReferenceSources(m.ReferenceSources)
 	clone.AuthProviders = cloneAuthProviders(m.AuthProviders)
 	clone.ConfigSchema = cloneMap(m.ConfigSchema)

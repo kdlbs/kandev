@@ -262,18 +262,21 @@ func run(cfg *config.Config, log *logger.Logger) {
 		mcpNamePresentationOption := mcpserver.WithMCPToolNamespacingByServer(instCfg.NamespacesMCPToolsByServer)
 		mcpNativeRouteOption := mcpserver.WithNativeRoutePrefix(instCfg.NativeMCPRoutePrefix)
 		mcpSSEBaseURLOption := mcpserver.WithSSEBaseURL(config.MCPServerBaseURL(instCfg.MCPHost, instCfg.Port))
+		mcpPostedMessageOption := mcpserver.WithPostedMessagePublisher(procMgr)
 		if instCfg.McpProfile != nil {
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption, mcpPostedMessageOption)
 		} else {
 			legacyProfile := mcpprofile.Legacy(instCfg.McpMode, instCfg.DisableAskQuestion, instCfg.McpProviders)
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption, mcpPostedMessageOption)
 		}
 		mcpSrv.SetAttachmentReporter(procMgr.PublishMCPAttachment)
 		instLog.Info("MCP server enabled (channel-based)",
 			zap.String("session_id", instCfg.SessionID))
 
 		srv := api.NewServer(instCfg, procMgr, mcpSrv, mcpBackendClient, instLog)
-		if cfg.AuthToken != "" {
+		if instCfg.ScopedInstanceAuth {
+			srv.SetCredentialSource(controlServer.ScopedInstanceCredentialSource(instCfg.InstanceID))
+		} else if cfg.AuthToken != "" {
 			srv.SetCredentialSource(controlServer.CredentialSource())
 		}
 		return srv.Router()

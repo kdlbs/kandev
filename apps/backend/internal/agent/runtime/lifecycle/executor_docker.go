@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -218,8 +219,10 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 		return nil, fmt.Errorf("%w: existing Docker workspace could not be attached", models.ErrWorkspaceReuseUnsafe)
 	}
 
-	if err := r.seedSessionDir(baseCtx, req); err != nil {
-		return nil, fmt.Errorf("prepare agent session configuration: %w", err)
+	if !executorOwnsAgentAuth(req) {
+		if err := r.seedSessionDir(baseCtx, req); err != nil {
+			return nil, fmt.Errorf("prepare agent session configuration: %w", err)
+		}
 	}
 
 	containerCfg, err := r.buildContainerLaunchConfig(req)
@@ -235,6 +238,13 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 	result, err := containerMgr.LaunchContainer(ctx, containerCfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to launch container: %w", err)
+	}
+	if err := r.deliverExecutorModeBundles(ctx, dockerClient, result.ContainerID, req); err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		_ = dockerClient.StopContainer(cleanupCtx, result.ContainerID, 10*time.Second)
+		_ = dockerClient.RemoveContainer(cleanupCtx, result.ContainerID, true)
+		cancel()
+		return nil, err
 	}
 
 	containerIP, _ := dockerClient.GetContainerIP(baseCtx, result.ContainerID)
@@ -396,6 +406,78 @@ func (r *DockerExecutor) buildCreatedInstance(req *ExecutorCreateRequest, result
 	}
 }
 
+const defaultAgentHomePath = "/root"
+
+// deliverExecutorModeBundles keeps explicitly selected non-auth portable
+// bundles in executor mode without restoring the managed auth session mount.
+func (r *DockerExecutor) deliverExecutorModeBundles(
+	ctx context.Context,
+	dockerClient *docker.Client,
+	containerID string,
+	req *ExecutorCreateRequest,
+) error {
+	if !executorOwnsAgentAuth(req) || req.AgentConfig == nil || dockerClient == nil {
+		return nil
+	}
+	selected := selectedPortableConfigBundleIDs(req.Metadata)
+	if len(selected) == 0 {
+		return nil
+	}
+	target := req.AgentConfig.Runtime().SessionConfig.SessionDirTarget
+	home := defaultAgentHomePath
+	if target != "" {
+		resolved, err := containerHomeForSession(req.AgentConfig, target)
+		if err != nil {
+			return fmt.Errorf("resolve portable bundle destination: %w", err)
+		}
+		home = resolved
+	}
+	up := newTarFileUploader()
+	warnings := UploadPortableConfigBundles(ctx, up, req.AgentConfig, selected, home, r.logger)
+	reportPortableConfigWarnings(req.OnProgress, warnings)
+	if err := up.Err(); err != nil {
+		return fmt.Errorf("build portable bundle archive: %w", err)
+	}
+	if up.IsEmpty() {
+		return nil
+	}
+	if err := dockerClient.CopyToContainer(ctx, containerID, "/", up.Archive()); err != nil {
+		return fmt.Errorf("deliver portable bundles: %w", err)
+	}
+	return nil
+}
+
+func (r *DockerExecutor) validateRetainedDockerAuthMode(info *docker.ContainerInfo, req *ExecutorCreateRequest) error {
+	current := string(executorAgentAuthMode(req))
+	if current == "" || info == nil {
+		return nil
+	}
+	recorded := info.Labels["kandev.agent_auth_mode"]
+	if recorded != "" && recorded != current {
+		return fmt.Errorf("%w: retained Docker container was created under the %s authentication mode and cannot move to %s",
+			models.ErrWorkspaceReuseUnsafe, recorded, current)
+	}
+	if recorded == "" && current == string(authmode.Executor) && r.hasManagedSessionMount(info) {
+		return fmt.Errorf("%w: retained Docker container has a managed authentication mount and cannot switch to executor mode",
+			models.ErrWorkspaceReuseUnsafe)
+	}
+	return nil
+}
+
+func (r *DockerExecutor) hasManagedSessionMount(info *docker.ContainerInfo) bool {
+	root := AgentSessionsRoot(r.kandevHomeDir)
+	if root == "" {
+		return false
+	}
+	for _, source := range info.Mounts {
+		rel, err := filepath.Rel(root, filepath.Clean(source))
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
 // reconnectToContainer attempts to reconnect to an existing Docker container
 // from a previous execution. Returns the reconnected instance if successful.
 func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient *docker.Client, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
@@ -403,8 +485,16 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 	if err != nil {
 		return nil, err
 	}
+	if retained, inspectErr := dockerClient.GetContainerInfo(ctx, containerRef); inspectErr == nil {
+		if err := r.validateRetainedDockerAuthMode(retained, req); err != nil {
+			return nil, err
+		}
+	}
 	info, containerIP, err := r.ensureContainerRunning(ctx, dockerClient, containerRef)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.validateRetainedDockerAuthMode(info, req); err != nil {
 		return nil, err
 	}
 	if err := verifyReconnectedDurableState(ctx, dockerClient, info, req); err != nil {
@@ -785,6 +875,7 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 			createReq.DurableJournalPath = path
 		}
 	}
+	applyAgentAuthPolicyToCreateRequest(createReq, req)
 	return createReq
 }
 
@@ -911,6 +1002,9 @@ func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorIns
 	cleanupCtx, cancel := dockerCleanupContext(ctx, instance.AgentStopFailed)
 	defer cancel()
 
+	if instance.StopReason == stopReasonExecutorPolicy {
+		return dockerClient.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout)
+	}
 	if force {
 		if killErr := dockerClient.KillContainer(cleanupCtx, instance.ContainerID, "SIGKILL"); killErr != nil {
 			r.logger.Warn("failed to kill docker container before forced removal",

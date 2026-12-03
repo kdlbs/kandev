@@ -151,17 +151,21 @@ func claudeWindows(raw claudeUsageResponse, now time.Time) []UtilizationWindow {
 	}
 	windows := make([]UtilizationWindow, 0, 2)
 	if raw.FiveHour != nil {
+		resetAt, synthetic := parseResetAt(raw.FiveHour.ResetsAt, now, 5*time.Hour)
 		windows = append(windows, UtilizationWindow{
-			Label:          claudeLabel5Hour,
-			UtilizationPct: raw.FiveHour.Utilization,
-			ResetAt:        parseResetAt(raw.FiveHour.ResetsAt, now, 5*time.Hour),
+			Label:            claudeLabel5Hour,
+			UtilizationPct:   raw.FiveHour.Utilization,
+			ResetAt:          resetAt,
+			ResetAtSynthetic: synthetic,
 		})
 	}
 	if raw.SevenDay != nil {
+		resetAt, synthetic := parseResetAt(raw.SevenDay.ResetsAt, now, 7*24*time.Hour)
 		windows = append(windows, UtilizationWindow{
-			Label:          claudeLabel7Day,
-			UtilizationPct: raw.SevenDay.Utilization,
-			ResetAt:        parseResetAt(raw.SevenDay.ResetsAt, now, 7*24*time.Hour),
+			Label:            claudeLabel7Day,
+			UtilizationPct:   raw.SevenDay.Utilization,
+			ResetAt:          resetAt,
+			ResetAtSynthetic: synthetic,
 		})
 	}
 	return windows
@@ -316,12 +320,13 @@ func (c *ClaudeUsageClient) refreshToken(ctx context.Context, refreshToken strin
 	}, nil
 }
 
-// parseResetAt parses an ISO timestamp or falls back to now+duration.
-func parseResetAt(raw string, now time.Time, windowDuration time.Duration) time.Time {
+// parseResetAt parses an ISO timestamp or falls back to now+duration, reporting
+// whether the returned reset time was synthesized locally.
+func parseResetAt(raw string, now time.Time, windowDuration time.Duration) (time.Time, bool) {
 	if raw != "" {
 		if t, err := time.Parse(time.RFC3339, raw); err == nil {
-			return t
+			return t, false
 		}
 	}
-	return now.Add(windowDuration)
+	return now.Add(windowDuration), true
 }

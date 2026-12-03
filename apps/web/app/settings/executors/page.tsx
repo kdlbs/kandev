@@ -3,7 +3,10 @@
 import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconPlus, IconTrash, IconShieldLock } from "@tabler/icons-react";
+import Link from "@/components/routing/app-link";
+import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
+import { EXECUTOR_POLICY_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
@@ -237,6 +240,27 @@ function DeleteProfileDialog({
   );
 }
 
+function ExecutorsHeader() {
+  const { t } = useTranslation();
+  const canManagePolicy = useExecutorAvailability()?.can_manage;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="text-2xl font-bold">{t("common:executors")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t("executors:hubDescription")}</p>
+      </div>
+      {canManagePolicy && (
+        <Button asChild variant="outline" className={settingsActionClassName()}>
+          <Link href={EXECUTOR_POLICY_SETTINGS_HREF} data-testid="executor-policy-link">
+            <IconShieldLock aria-hidden="true" className="size-4" />
+            {t("system:executorPolicyTitle")}
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function ExecutorsHubPage() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -277,10 +301,7 @@ export default function ExecutorsHubPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h2 className="text-2xl font-bold">{t("common:executors")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("executors:hubDescription")}</p>
-      </div>
+      <ExecutorsHeader />
       <Separator />
       {!canManageKubernetes && <KubernetesReadOnlyNotice />}
       {builtInProfiles.length > 0 && (

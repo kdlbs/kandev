@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Ķàńďēv: ƥōśţēď ḿēśśàĝē",
   "workspaceSourcePlacementUnchanged": "Ŵōŕķĩńĝ ďĩŕēćţōŕŷ, àĝēńţ śēśśĩōń, àńď ŕũńńĩńĝ ƥŕōćēśśēś śţàŷ ũńćĥàńĝēď.",
   "repositorySetsSaveDuplicateRows_one": "{{count}} àďďĩţĩōńàĺ ŕōŵ ĩś ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
   "repositorySetsSaveDuplicateRows_other": "{{count}} àďďĩţĩōńàĺ ŕōŵś àŕē ńōţ ĩńćĺũďēď. Ōńĺŷ ţĥē ƒĩŕśţ ŕōŵ ƒōŕ ēàćĥ ŕēƥōśĩţōŕŷ ĩś śàvēď, ĩńćĺũďĩńĝ ĩţś ƀàśē ćĥōĩćē.",
@@ -1012,6 +1013,7 @@
   "loadingCommandOutput": "Ĺōàďĩńĝ ćōḿḿàńď ōũţƥũţ...",
   "loadingCommit": "Ĺōàďĩńĝ ćōḿḿĩţ...",
   "loadingConversation": "Ĺōàďĩńĝ ćōńvēŕśàţĩōń...",
+  "updatingConversation": "Ũƥďàţĩńĝ ćōńvēŕśàţĩōń…",
   "loadingDependencies": "Ĺōàďĩńĝ ďēƥēńďēńćĩēś...",
   "loadingEditor": "Ĺōàďĩńĝ ēďĩţōŕ...",
   "loadingFile": "Ĺōàďĩńĝ ƒĩĺē...",
@@ -3467,5 +3469,16 @@
   "workspaceMoveErrorInvalid": "Ţĥē ḿōvē ŕēqũēśţ ŵàś ńōţ àććēƥţēď.",
   "workspaceMoveRestoreUnverifiable": "À ḿōvē ƒŕōḿ ƀēƒōŕē ţĥĩś ƥàĝē ŵàś ŕēĺōàďēď ćàńńōţ ƀē ćĥēćķēď ƒŕōḿ ţĥĩś ƀŕōŵśēŕ. Ţĥĩś ďōēś ńōţ ḿēàń ĩţ ƒàĩĺēď; ćĥēćķ ţĥē ţàśķ'ś ćũŕŕēńţ ƥĺàćēḿēńţ.",
   "workspaceMoveStorageUnavailable": "Ţĥĩś ţàƀ ćàńńōţ śàvē à ḿōvē ŕēćōŕď, śō ḿōvēś àŕē ţũŕńēď ōƒƒ ĥēŕē. Àĺĺōŵ śĩţē ďàţà ōŕ ƒŕēē ũƥ śţōŕàĝē ƒōŕ ţĥĩś śĩţē, ţĥēń ŕēĺōàď ţĥē ƥàĝē.",
-  "repositorySelectionInsecureHTTP": "Ţĥĩś ƥĺũĝĩń ŕēƥōśĩţōŕŷ ŕēɋũĩŕēś ĤŢŢƥŚ. Ēńàƀĺē ĩńśēćũŕē ĤŢŢƥ ƒōŕ ţĥē ƥĺũĝĩń ĩń Śēţţĩńĝś > Ƥĺũĝĩńś ţō àĺĺōŵ ĩţ."
+  "repositorySelectionInsecureHTTP": "Ţĥĩś ƥĺũĝĩń ŕēƥōśĩţōŕŷ ŕēqũĩŕēś ĤŢŢƤŚ. Ēńàƀĺē ĩńśēćũŕē ĤŢŢƤ ƒōŕ ţĥē ƥĺũĝĩń ĩń Śēţţĩńĝś > Ƥĺũĝĩńś ţō àĺĺōŵ ĩţ.",
+  "commentRunAwaitingActivity": "Ŵàĩţĩńĝ ƒōŕ àĝēńţ àćţĩvĩţŷ",
+  "commentRunDetailsUnavailable": "Ćōūļđ ńōţ ļōàđ ŕūń đēţàĩļš.",
+  "commentRunDisconnected": "Ĺĩvē ũƥďàţēś ďĩśćōńńēćţēď",
+  "commentRunLastActivity": "Ĺàśţ àćţĩvĩţŷ {{age}}",
+  "commentRunNoEvents": "Ķàńďēv ĥàś ńōţ ŕēćōŕďēď àćţĩvĩţŷ ƒōŕ ţĥĩś ŕũń ŷēţ.",
+  "commentRunClaimed": "Ŕũń ćĺàĩḿēď",
+  "commentRunLaunchRequested": "Àĝēńţ ĺàũńćĥ ŕēqũēśţēď",
+  "commentRunActionRecorded": "Àĝēńţ àćţĩōń ŕēćōŕďēď",
+  "commentRunTurnRecorded": "Àĝēńţ ŕēƥĺŷ ŕēćōŕďēď",
+  "commentRunWaitingForWorkspace": "Ŵàĩţĩńĝ ƒōŕ ŵōŕķśƥàćē",
+  "commentRunView": "Vĩēŵ ŕũń"
 }

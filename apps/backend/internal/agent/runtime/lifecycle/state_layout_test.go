@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -68,6 +69,53 @@ func TestSessionStateLayoutWindowsSSHStaysEphemeral(t *testing.T) {
 	require.NoError(t, resolveSSHStateLayout(context.Background(), req,
 		SSHRemotePlatform{GOOS: "windows", GOARCH: "amd64"}))
 	require.Equal(t, string(models.TaskSessionStateLayoutEphemeralHomeOnly), req.StateLayout)
+}
+
+func TestSessionStateLayoutExecutorAuthModeKeepsDestinationHome(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ssh", func(t *testing.T) {
+		req := stateLayoutRequest(models.ExecutorTypeSSH, agents.NewCodexACP())
+		req.AgentAuthMode = authmode.Executor
+		require.NoError(t, resolveSSHStateLayout(context.Background(), req,
+			SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}))
+		require.Equal(t, string(models.TaskSessionStateLayoutEphemeralHomeOnly), req.StateLayout)
+		require.Empty(t, req.Env["CODEX_HOME"])
+	})
+
+	for _, executorType := range []models.ExecutorType{
+		models.ExecutorTypeLocalDocker,
+		models.ExecutorTypeRemoteDocker,
+		models.ExecutorTypeSprites,
+	} {
+		t.Run(string(executorType), func(t *testing.T) {
+			req := stateLayoutRequest(executorType, agents.NewCodexACP())
+			req.AgentAuthMode = authmode.Executor
+			require.NoError(t, resolveAndPersistStateLayout(context.Background(), req))
+			require.Equal(t, string(models.TaskSessionStateLayoutEphemeralHomeOnly), req.StateLayout)
+			require.Empty(t, req.Env["CODEX_HOME"])
+		})
+	}
+
+	t.Run("kubernetes", func(t *testing.T) {
+		req := stateLayoutRequest(models.ExecutorTypeKubernetes, agents.NewCodexACP())
+		req.AgentAuthMode = authmode.Executor
+		req.Metadata[MetadataKeyKubernetesStorageLayout] = string(kubeexecutor.StorageLayoutSplitV1)
+		plan, durable, err := kubernetesResolveSessionAgentState(req)
+		require.NoError(t, err)
+		require.False(t, durable)
+		require.Empty(t, plan.Dir)
+	})
+}
+
+func TestSessionStateLayoutPinnedDurableRejectsExecutorAuthMode(t *testing.T) {
+	req := stateLayoutRequest(models.ExecutorTypeSSH, agents.NewCodexACP())
+	req.AgentAuthMode = authmode.Executor
+	req.StateLayout = string(models.TaskSessionStateLayoutDurableStateV1)
+	req.StateLayoutKnown = true
+
+	require.ErrorContains(t, resolveSSHStateLayout(context.Background(), req,
+		SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}), "incompatible with the current credentials")
 }
 
 func TestSessionStateLayoutPinnedDurableRejectsUnqualifiedCredentials(t *testing.T) {

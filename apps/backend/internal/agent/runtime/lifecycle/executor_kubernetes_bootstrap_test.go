@@ -224,7 +224,7 @@ func TestKubernetesBootstrapOwnsControlEnvironmentAndPreservesOfficeEnvironment(
 func TestKubernetesAuthEnvironmentOmitsCallerPortWhenNonceContainsPort(t *testing.T) {
 	authData, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(map[string]string{
 		"AGENTCTL_PORT": "9999",
-	}, "nonce-containing-9999"))
+	}, "nonce-containing-9999", false))
 
 	require.NoError(t, err)
 	require.Contains(t, string(authData), "AGENTCTL_BOOTSTRAP_NONCE='nonce-containing-9999'")
@@ -363,7 +363,7 @@ func TestKubernetesControlEnvironmentKeepsDurableStateRootAndOwner(t *testing.T)
 		"AGENTCTL_DURABLE_STATE_ROOT":  "/caller/override",
 		"AGENTCTL_DURABLE_STATE_OWNER": "caller-owner",
 		"AGENTCTL_AUTH_TOKEN":          "must-not-leak",
-	}, "nonce")
+	}, "nonce", false)
 	mergeKubernetesDurableControlEnv(env, &ExecutorCreateRequest{
 		TaskEnvironmentID: "environment-1",
 		StateLayout:       "durable_state_v1",

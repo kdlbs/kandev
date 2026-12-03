@@ -11,7 +11,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
-	"github.com/kandev/kandev/internal/task/models"
 )
 
 // prepareSpritesStateLayout creates the private per-session state root inside
@@ -22,8 +21,7 @@ func (r *SpritesExecutor) prepareSpritesStateLayout(
 	req *ExecutorCreateRequest,
 	reconnect bool,
 ) error {
-	if req == nil || sprite == nil ||
-		req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+	if sprite == nil || !durableStateLayoutActive(req) {
 		return nil
 	}
 	if req.AgentConfig == nil {
@@ -67,7 +65,7 @@ func (r *SpritesExecutor) prepareSpritesStateLayout(
 // script starts agentctl, because the long-lived process reads its
 // environment at startup.
 func spritesDurableStateEnv(req *ExecutorCreateRequest) string {
-	if req == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+	if !durableStateLayoutActive(req) {
 		return ""
 	}
 	owner := req.TaskEnvironmentID
@@ -85,7 +83,7 @@ func (r *SpritesExecutor) reconcileSpritesDurableState(
 	sprite *sprites.Sprite,
 	req *ExecutorCreateRequest,
 ) {
-	if req == nil || sprite == nil || req.StateLayout != string(models.TaskSessionStateLayoutDurableStateV1) {
+	if sprite == nil || !durableStateLayoutActive(req) {
 		return
 	}
 	token := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)

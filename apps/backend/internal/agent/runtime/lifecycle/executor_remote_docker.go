@@ -634,7 +634,7 @@ func (r *RemoteDockerExecutor) StopInstance(ctx context.Context, instance *Execu
 	// through a fresh connection from the persisted target.
 	defer r.releaseSession(instance.InstanceID)
 	defer r.forgetTarget(instance.InstanceID)
-	teardown := force || shouldTeardownDockerContainer(instance.StopReason) ||
+	teardown := instance.StopReason == stopReasonExecutorPolicy || force || shouldTeardownDockerContainer(instance.StopReason) ||
 		(instance.AgentStopFailed && !shouldPreserveRemoteDockerStopReason(instance.StopReason))
 
 	r.removeLegacySessionDir(ctx, instance)
@@ -660,6 +660,11 @@ func (r *RemoteDockerExecutor) StopInstance(ctx context.Context, instance *Execu
 		return r.stopOverNewConnection(ctx, instance, force)
 	}
 
+	if instance.StopReason == stopReasonExecutorPolicy {
+		cleanupCtx, cancel := dockerCleanupContext(ctx, instance.AgentStopFailed)
+		defer cancel()
+		return session.dockerClient.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout)
+	}
 	return stopDockerContainer(ctx, session.dockerClient, session.containerMgr, instance, force, r.logger)
 }
 
@@ -693,6 +698,11 @@ func (r *RemoteDockerExecutor) stopOverNewConnection(ctx context.Context, instan
 				zap.String("instance_id", instance.InstanceID), zap.Error(closeErr))
 		}
 	}()
+	if instance.StopReason == stopReasonExecutorPolicy {
+		cleanupCtx, cancel := dockerCleanupContext(ctx, instance.AgentStopFailed)
+		defer cancel()
+		return session.dockerClient.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout)
+	}
 	return stopDockerContainer(ctx, session.dockerClient, session.containerMgr, instance, force, r.logger)
 }
 

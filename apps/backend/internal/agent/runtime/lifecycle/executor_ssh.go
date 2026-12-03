@@ -1802,6 +1802,9 @@ func (r *SSHExecutor) maybeUploadCredentials(
 	platform SSHRemotePlatform,
 ) error {
 	if err := r.uploadCredentials(ctx, client, req, platform); err != nil {
+		if errors.Is(err, ErrSelectedAuthUnavailable) {
+			return err
+		}
 		r.logger.Warn(
 			"ssh executor: credential upload failed; launch will proceed but agent may not authenticate",
 			zap.String("task_id", req.TaskID),

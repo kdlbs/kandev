@@ -24,6 +24,7 @@ import (
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -48,6 +49,10 @@ type ContainerConfig struct {
 	// OpenAI-compatible gateway right after initialize.
 	ProviderGatewayAuth            *acpprovider.GatewayAuth
 	AgentConfig                    agents.Agent
+	AgentAuthMode                  authmode.Mode
+	AgentAuthModeExplicit          bool
+	AgentProviderEnvKeys           []string
+	AgentProviderEnvKeyPrefixes    []string
 	WorkspacePath                  string // If empty, workspace is not mounted (will clone inside container)
 	TaskID                         string
 	TaskTitle                      string
@@ -154,32 +159,36 @@ func buildContainerCreateInstanceRequest(
 			config.AutoApprovePermissions,
 			config.AutoApprovePermissionsOverride,
 		),
-		AutoStart:                  false,
-		McpServers:                 config.McpServers,
-		SessionID:                  config.SessionID,
-		TaskID:                     config.TaskID,
-		DisableAskQuestion:         disableAskQuestion,
-		AssumeMcpSse:               assumeMcpSse,
-		AssumeMcpHttp:              assumeMcpHttp,
-		McpMode:                    config.McpMode,
-		PromptSuggestions:          config.PromptSuggestions,
-		CopilotNativeSessionEvents: config.CopilotNativeSessionEvents,
-		McpProviders:               config.McpProviders,
-		McpProfile:                 config.McpProfile,
-		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromAgent(config.AgentConfig),
-		RequiresProcessKill:        requiresProcessKill,
-		OfflineBudgetMinutes:       offlineBudgetFromMetadata(config.Metadata),
-		StripEnv:                   stripEnv,
-		ProviderGatewayAuth:        config.ProviderGatewayAuth,
-		BaseBranches:               config.BaseBranches,
-		RemoteContributions:        config.RemoteContributions,
-		ContributionDestinations:   config.ContributionDestinations,
-		ComparisonTargets:          config.ComparisonTargets,
-		DurableJournalPath:         config.DurableJournalContainerPath,
-		DeliveryStreamID:           config.DeliveryStreamID,
-		DeliveryIncarnationID:      config.DeliveryIncarnationID,
-		DeliveryHarnessGeneration:  config.DeliveryHarnessGeneration,
-		OpenCodePluginRuntime:      config.OpenCodePluginRuntime,
+		AutoStart:                   false,
+		McpServers:                  config.McpServers,
+		SessionID:                   config.SessionID,
+		TaskID:                      config.TaskID,
+		DisableAskQuestion:          disableAskQuestion,
+		AssumeMcpSse:                assumeMcpSse,
+		AssumeMcpHttp:               assumeMcpHttp,
+		McpMode:                     config.McpMode,
+		PromptSuggestions:           config.PromptSuggestions,
+		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
+		McpProviders:                config.McpProviders,
+		McpProfile:                  config.McpProfile,
+		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromAgent(config.AgentConfig),
+		RequiresProcessKill:         requiresProcessKill,
+		OfflineBudgetMinutes:        offlineBudgetFromMetadata(config.Metadata),
+		StripEnv:                    stripEnv,
+		AgentAuthMode:               string(config.AgentAuthMode),
+		AgentAuthModeExplicit:       config.AgentAuthModeExplicit,
+		AgentProviderEnvKeys:        config.AgentProviderEnvKeys,
+		AgentProviderEnvKeyPrefixes: config.AgentProviderEnvKeyPrefixes,
+		ProviderGatewayAuth:         config.ProviderGatewayAuth,
+		BaseBranches:                config.BaseBranches,
+		RemoteContributions:         config.RemoteContributions,
+		ContributionDestinations:    config.ContributionDestinations,
+		ComparisonTargets:           config.ComparisonTargets,
+		DurableJournalPath:          config.DurableJournalContainerPath,
+		DeliveryStreamID:            config.DeliveryStreamID,
+		DeliveryIncarnationID:       config.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:   config.DeliveryHarnessGeneration,
+		OpenCodePluginRuntime:       config.OpenCodePluginRuntime,
 	}
 }
 
@@ -697,6 +706,7 @@ func buildContainerLabels(imageName string, config ContainerConfig) map[string]s
 		"kandev.task_environment_id": config.TaskEnvironmentID,
 		"kandev.home_dir":            homeDir(),
 		"com.kandev.image":           imageName,
+		"kandev.agent_auth_mode":     string(config.AgentAuthMode),
 	}
 	if scope := os.Getenv(e2eDockerScopeEnv); scope != "" {
 		labels[e2eDockerScopeLabel] = scope
@@ -764,7 +774,7 @@ exec /usr/local/bin/agentctl`,
 func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config ContainerConfig) ([]docker.MountConfig, error) {
 	ag := config.AgentConfig
 	rt := ag.Runtime()
-	mounts, err := cm.expandMounts(rt.Mounts, config.WorkspacePath, ag, config.InstanceID)
+	mounts, err := cm.expandMounts(rt.Mounts, config.WorkspacePath, ag, config.InstanceID, config.AgentAuthMode)
 	if err != nil {
 		return nil, err
 	}
@@ -903,7 +913,7 @@ func newDockerPortBinding(containerPort int) docker.PortBindingConfig {
 // auth files from the host beforehand, so every agent gets a fresh, isolated
 // session dir per launch — host state DBs and session caches that contain
 // absolute host paths (e.g. codex's state.db) stay out of the container.
-func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, workspacePath string, ag agents.Agent, instanceID string) ([]docker.MountConfig, error) {
+func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, workspacePath string, ag agents.Agent, instanceID string, agentAuthMode authmode.Mode) ([]docker.MountConfig, error) {
 	mounts := make([]docker.MountConfig, 0, len(templates)+1) // +1 for potential session dir
 
 	for _, mt := range templates {
@@ -922,10 +932,15 @@ func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, works
 		})
 	}
 
-	// Add session directory mount from SessionConfig
+	// Add session directory mount from SessionConfig. Executor mode keeps the
+	// image's own login store visible, so the managed session dir must not
+	// shadow it.
 	sessionDirSource, sessionDirTarget, err := cm.hostFiles().SessionDir(ag, instanceID)
 	if err != nil {
 		return nil, err
+	}
+	if agentAuthMode == authmode.Executor {
+		sessionDirSource, sessionDirTarget = "", ""
 	}
 	if sessionDirSource != "" && sessionDirTarget != "" {
 		mounts = append(mounts, docker.MountConfig{

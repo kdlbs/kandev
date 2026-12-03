@@ -137,8 +137,21 @@ func historicalStateLayout(req *ExecutorCreateRequest) models.TaskSessionStateLa
 	}
 }
 
+// durableStateLayoutActive reports whether the request has an active durable
+// state layout and the destination does not own agent authentication.
+func durableStateLayoutActive(req *ExecutorCreateRequest) bool {
+	return req != nil &&
+		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) &&
+		!executorOwnsAgentAuth(req)
+}
+
 func durableStateEligible(req *ExecutorCreateRequest) bool {
 	if req == nil || req.AgentConfig == nil || req.IsPassthrough {
+		return false
+	}
+	// The destination owns agent authentication in executor mode. Relocating
+	// native state would strand that login and shadow the host's own home.
+	if executorOwnsAgentAuth(req) {
 		return false
 	}
 	if !executorSupportsDurableStateLayout(models.ExecutorType(req.ExecutorType)) ||
@@ -223,7 +236,8 @@ func agentRunsDurableStateProtocol(req *ExecutorCreateRequest) bool {
 // whose state root is known before launch. SSH resolves its remote home per
 // host and sets the variable inside its own create path.
 func applyStateLayoutEnvironment(req *ExecutorCreateRequest, layout models.TaskSessionStateLayout) {
-	if req == nil || layout != models.TaskSessionStateLayoutDurableStateV1 || req.AgentConfig == nil {
+	if req == nil || layout != models.TaskSessionStateLayoutDurableStateV1 || req.AgentConfig == nil ||
+		executorOwnsAgentAuth(req) {
 		return
 	}
 	spec := agents.StateSpecFor(req.AgentConfig)
@@ -277,7 +291,7 @@ func dockerStateVolumeLabelsFor(environmentID string) map[string]string {
 // the credential-store overlay inside the container, where the environment
 // volume is mounted. It runs before the agent process starts.
 func dockerStatePrepareScript(req *ExecutorCreateRequest) string {
-	if req == nil || req.AgentConfig == nil {
+	if req == nil || req.AgentConfig == nil || executorOwnsAgentAuth(req) {
 		return ""
 	}
 	spec := agents.StateSpecFor(req.AgentConfig)
