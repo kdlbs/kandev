@@ -317,22 +317,28 @@ test.describe("Mobile GitLab parity", () => {
     await expectTouchTarget(taskActions, "task actions button");
     await taskActions.click();
 
-    const linkTrigger = testPage.getByRole("menuitem", { name: "Link", exact: true });
+    const linkTrigger = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Link", exact: true });
     await expect(linkTrigger).toBeVisible();
     await linkTrigger.click();
 
-    const gitLabItem = testPage.getByRole("menuitem", { name: "GitLab Merge Request" });
+    const gitLabItem = testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "GitLab Merge Request" });
     await expect(gitLabItem).toBeVisible();
     await expect(gitLabItem).toHaveCSS("min-height", "48px");
     await expectTouchTarget(gitLabItem, "GitLab merge request link action");
-    const nestedMenu = gitLabItem.locator("xpath=ancestor::*[@role='menu'][1]");
-    await nestedMenu.evaluate((element) =>
-      Promise.all(
-        element
-          .getAnimations({ subtree: true })
-          .map((animation) => animation.finished.catch(() => undefined)),
-      ),
-    );
+    const nestedMenu = testPage.getByTestId("sidebar-task-action-panel");
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .evaluate((element) =>
+        Promise.all(
+          element
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => undefined)),
+        ),
+      );
     const menuBox = await nestedMenu.boundingBox();
     const viewport = testPage.viewportSize();
     if (!menuBox || !viewport) throw new Error("mobile GitLab link menu has no layout box");

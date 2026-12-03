@@ -56,10 +56,12 @@ function ArchiveAwareRow({ archiveConfirmation }: { archiveConfirmation?: ReactN
 it("keeps phone rows intact while archive hands off from the menu to a sheet", async () => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
   const { onArchiveTask } = renderWithDragHandle();
-  await openContextMenu();
-  fireEvent.click(screen.getByRole("menuitem", { name: /archive/i }));
+  fireEvent.contextMenu(screen.getByTestId("task-row"));
+  const actions = await screen.findByTestId("sidebar-task-action-sheet");
+  expect(onArchiveTask).not.toHaveBeenCalled();
+  fireEvent.click(within(actions).getByRole("button", { name: /archive/i }));
   await screen.findByRole("dialog", { name: /Archive task/ });
-  expect(screen.queryByRole("menu")).toBeNull();
+  expect(screen.queryByTestId("sidebar-task-action-sheet")).toBeNull();
   expect(screen.getByTestId("task-row").getAttribute("data-inline-confirmation")).toBe("false");
   expect(onArchiveTask).not.toHaveBeenCalled();
 });
