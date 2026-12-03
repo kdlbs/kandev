@@ -71,11 +71,15 @@ func TestCreateExecutorProfileRoundTripsEveryField(t *testing.T) {
 
 	before := time.Now().UTC().Add(-time.Second)
 	want := &models.ExecutorProfile{
-		ID:            "profile-full",
-		ExecutorID:    "executor-profile-full",
-		Name:          "Full profile",
-		McpPolicy:     "allow_all",
-		Config:        map[string]string{"docker_host": "unix:///var/run/docker.sock", "cpus": "4"},
+		ID:         "profile-full",
+		ExecutorID: "executor-profile-full",
+		Name:       "Full profile",
+		McpPolicy:  "allow_all",
+		Config: map[string]string{
+			"docker_host": "unix:///var/run/docker.sock",
+			"cpus":        "4",
+			"auth_mode":   "executor",
+		},
 		PrepareScript: "pnpm install --frozen-lockfile",
 		CleanupScript: "rm -rf node_modules",
 		EnvVars: []models.ProfileEnvVar{
@@ -500,5 +504,66 @@ func TestExecutorProfileMethodsPropagateBackendErrors(t *testing.T) {
 	}
 	if _, err := repo.ListAllExecutorProfiles(ctx); err == nil {
 		t.Error("ListAllExecutorProfiles on a closed database returned nil")
+	}
+}
+
+func TestUpdateExecutorProfilePreservesOmittedAuthModeAcrossConcurrentSave(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedExecutorForProfiles(t, repo, "executor-concurrent")
+
+	profile := &models.ExecutorProfile{
+		ID:         "profile-concurrent",
+		ExecutorID: "executor-concurrent",
+		Name:       "Concurrent",
+		Config:     map[string]string{"auth_mode": "managed", "cpus": "2"},
+	}
+	if err := repo.CreateExecutorProfile(ctx, profile); err != nil {
+		t.Fatalf("CreateExecutorProfile: %v", err)
+	}
+	// Simulate a concurrent save that selected the other mode after the caller
+	// read its copy of the profile.
+	concurrent := *profile
+	concurrent.Config = map[string]string{"auth_mode": "executor", "cpus": "2"}
+	concurrent.UpdatedAt = profile.UpdatedAt
+	if err := repo.UpdateExecutorProfile(ctx, &concurrent); err != nil {
+		t.Fatalf("concurrent UpdateExecutorProfile: %v", err)
+	}
+
+	stale := *profile
+	stale.Name = "Renamed"
+	stale.Config = map[string]string{"cpus": "4"}
+	if err := repo.UpdateExecutorProfileWithScriptIntent(ctx, &stale, models.ExecutorProfileScriptIntent{}); err != nil {
+		t.Fatalf("UpdateExecutorProfileWithScriptIntent: %v", err)
+	}
+
+	got, err := repo.GetExecutorProfile(ctx, profile.ID)
+	if err != nil {
+		t.Fatalf("GetExecutorProfile: %v", err)
+	}
+	if got.Config["auth_mode"] != "executor" {
+		t.Fatalf("auth_mode = %q, want the concurrently saved executor choice", got.Config["auth_mode"])
+	}
+	if got.Name != "Renamed" || got.Config["cpus"] != "4" {
+		t.Fatalf("other replacement fields did not apply: name=%q cpus=%q", got.Name, got.Config["cpus"])
+	}
+
+	// A config-omitted update carries the previously read config in memory but
+	// must still not overwrite a concurrent explicit mode change.
+	stale.Config = map[string]string{"auth_mode": "managed", "cpus": "4"}
+	stale.ConfigOmitted = true
+	stale.Name = "Renamed again"
+	if err := repo.UpdateExecutorProfileWithScriptIntent(ctx, &stale, models.ExecutorProfileScriptIntent{}); err != nil {
+		t.Fatalf("UpdateExecutorProfileWithScriptIntent with omitted config: %v", err)
+	}
+	got, err = repo.GetExecutorProfile(ctx, profile.ID)
+	if err != nil {
+		t.Fatalf("GetExecutorProfile: %v", err)
+	}
+	if got.Config["auth_mode"] != "executor" {
+		t.Fatalf("omitted config update overwrote the concurrent auth_mode: %q", got.Config["auth_mode"])
+	}
+	if stale.Config["auth_mode"] != "executor" {
+		t.Fatalf("returned profile config = %q, want the committed executor choice", stale.Config["auth_mode"])
 	}
 }

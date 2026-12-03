@@ -21,6 +21,8 @@ import (
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/task/models"
 	pkgagent "github.com/kandev/kandev/pkg/agent"
 )
 
@@ -64,6 +66,27 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 	return kubernetesAgentStatePlan{Spec: spec, Dir: dir, Delivery: delivery}, true
 }
 
+func kubernetesRecordedAuthModeCompatible(req *ExecutorCreateRequest, policy string) error {
+	recordedMode := getMetadataString(req.Metadata, metadataKubernetesAgentAuthMode)
+	currentMode := string(executorAgentAuthMode(req))
+	if policy != string(agents.StatePolicyEphemeralHomeOnly) || currentMode == "" {
+		return nil
+	}
+	incompatible := (currentMode == string(authmode.Executor) && recordedMode != string(authmode.Executor)) ||
+		(currentMode == string(authmode.Managed) && recordedMode == string(authmode.Executor))
+	if !incompatible {
+		return nil
+	}
+	displayRecorded := recordedMode
+	if displayRecorded == "" {
+		displayRecorded = string(authmode.Managed)
+	}
+	return fmt.Errorf(
+		"%w: recorded native agent state was created under the %s authentication mode and cannot move to %s",
+		models.ErrWorkspaceReuseUnsafe, displayRecorded, currentMode,
+	)
+}
+
 // kubernetesAgentStateEnvOverridden reports whether an explicit profile,
 // wrapper, or template setting points the state env var somewhere other than
 // the computed durable directory. A wrapper can redirect the CLI even when the
@@ -83,6 +106,8 @@ func kubernetesAgentStateEnvOverridden(
 	return configured
 }
 
+const metadataKubernetesAgentAuthMode = "kubernetes_agent_auth_mode"
+
 // kubernetesResolveSessionAgentState pins the first launch's state location.
 // Credential or runtime changes must fail explicitly instead of silently
 // moving a session into a different CLI home and stranding native state.
@@ -90,6 +115,23 @@ func kubernetesResolveSessionAgentState(
 	req *ExecutorCreateRequest,
 ) (kubernetesAgentStatePlan, bool, error) {
 	policy, home, recorded := kubernetesRecordedAgentState(req)
+	if recorded {
+		if err := kubernetesRecordedAuthModeCompatible(req, policy); err != nil {
+			return kubernetesAgentStatePlan{}, false, err
+		}
+	} else if req.PreviousExecutionID != "" {
+		// A retained session without a recorded policy used the managed session
+		// home under the legacy layout. Treat it as ephemeral managed state so an
+		// executor-mode switch fails before the pod home is used.
+		if err := kubernetesRecordedAuthModeCompatible(req, string(agents.StatePolicyEphemeralHomeOnly)); err != nil {
+			return kubernetesAgentStatePlan{}, false, err
+		}
+	}
+	if req.Metadata != nil {
+		if mode := string(executorAgentAuthMode(req)); mode != "" {
+			req.Metadata[metadataKubernetesAgentAuthMode] = mode
+		}
+	}
 	if recorded {
 		switch policy {
 		case string(agents.StatePolicyEphemeralHomeOnly):
@@ -266,7 +308,7 @@ func kubernetesAgentUsesFileCredential(req *ExecutorCreateRequest) bool {
 	catalog := remoteauth.BuildCatalogForHost(
 		[]agents.Agent{req.AgentConfig}, goruntime.GOOS, mustUserHome(),
 	)
-	methods, err := kubernetesSelectedCredentialMethods(req.Metadata, catalog)
+	methods, err := kubernetesSelectedCredentialMethods(req, catalog)
 	if err != nil {
 		return true
 	}
@@ -403,6 +445,9 @@ func (r *KubernetesExecutor) materializeKubernetesAgentStateConfig(
 	req *ExecutorCreateRequest,
 	home string,
 ) error {
+	if executorOwnsAgentAuth(req) {
+		return nil
+	}
 	plan, ok := kubernetesSessionAgentStatePlan(req)
 	if !ok || plan.Spec.StateConfigRelPath == "" || plan.Spec.EphemeralStoreConfig == nil {
 		return nil

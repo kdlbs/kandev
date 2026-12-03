@@ -34,6 +34,7 @@ in force for records without the new proof.
 | `REQ-EXECUTORS-SSH-EXECUTOR-001`                                          | [Migrated source detail](#migrated-source-detail)                   |
 | `AC-EXECUTORS-SSH-EXECUTOR-001.11` and `AC-EXECUTORS-SSH-EXECUTOR-001.12` | [Credential-file conflict policy](#credential-file-conflict-policy) |
 | `AC-EXECUTORS-SSH-EXECUTOR-001.13` through `AC-EXECUTORS-SSH-EXECUTOR-001.17` | [Orphaned agentctl sweep](#orphaned-agentctl-sweep) |
+| `AC-EXECUTORS-SSH-EXECUTOR-001.25` through `AC-EXECUTORS-SSH-EXECUTOR-001.28` | [Git object format during preparation](#git-object-format-during-preparation) |
 
 ## Migrated source detail
 
@@ -141,6 +142,32 @@ Multiple sessions in the _same_ task share the same worktree on disk (same files
   reclamation is never part of the stop path; terminal cleanup hooks may still run there. Built-in
   reclamation is an opt-in phase of the durable task-resource cleanup job, specified in
   [Remote task-directory reclamation](requirements/remote-task-directory-reclamation.md).
+
+#### Git object format during preparation
+
+The repair uses the remote's exact base ref to select the format before
+in-place initialization. On the SSH host, `git ls-remote --exit-code --refs`
+uses the same credential context as the fetch. Only a single matching ref with
+a full 40- or 64-digit hexadecimal object ID selects SHA-1 or SHA-256.
+
+The managed scripts initialize SHA-256 explicitly. For SHA-1 they set
+`GIT_DEFAULT_HASH=sha1` for initialization only, which also works with older
+SHA-1 Git. A contribution uses the target base for initialization. Its required
+source fetch still verifies the provider head and sets the source upstream.
+
+Retained workspaces check origin identity and fetch as before. After a fetch
+failure, the scripts can query the exact ref and compare its format with
+`git rev-parse --show-object-format`. A confirmed target mismatch stops
+preparation with both formats and a fresh-workspace recovery path. A
+contribution source mismatch reports both formats without that path because a
+fresh task selects the same target format. Managed messages flow through
+existing prepare progress. Native Git probe and fetch output stays inside the
+remote process.
+
+Before placeholder substitution, the resolver recognizes the prior built-in
+script by its normalized checksum. Normalization trims outer whitespace and
+applies the existing refspec repair. A match selects the current built-in
+script for the target shell.
 
 ### agentctl binary upload with content-hash cache
 

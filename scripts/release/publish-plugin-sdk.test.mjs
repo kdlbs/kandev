@@ -917,6 +917,43 @@ test("upload records a failure before npm starts as never_started", async () => 
   }
 });
 
+test("pre-upload evidence read failures point to same-tag backfill recovery", async () => {
+  const f = fixture({ tagged: true });
+  const readFailure = Object.assign(
+    new Error(
+      "SDK upload history for 0.1.0 is unreadable: artifact_download failed with HTTP 503",
+    ),
+    {
+      code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+      category: "upload_history",
+      reason: "unreadable",
+      readName: "artifact_download",
+      readStatus: "HTTP 503",
+    },
+  );
+  let recordedOutcome;
+  const runner = await makeReleaseRunner(f, {
+    uploadAttempts: {
+      verifyRetainedIntent: async () => {
+        throw readFailure;
+      },
+      writeResult: async (_source, _candidate, _workflow, _id, outcome) => {
+        recordedOutcome = outcome;
+      },
+    },
+  });
+  try {
+    await assert.rejects(runner.run("upload"), (error) => {
+      assert.equal(error.recoveryStage, "pre_upload");
+      return true;
+    });
+    assert.equal(recordedOutcome, "never_started");
+    assert.match(runner.summaries[0].recovery_action, /same-tag.*backfill/i);
+  } finally {
+    await rm(runner.directory, { recursive: true, force: true });
+  }
+});
+
 test("complete preserves a visible accepted attempt before checking OIDC provenance", async () => {
   const f = fixture({ tagged: true, published: true });
   f.state.registry.version.provenance = false;
