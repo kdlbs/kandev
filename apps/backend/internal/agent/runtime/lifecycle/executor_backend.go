@@ -22,6 +22,7 @@ import (
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 	agenttypes "github.com/kandev/kandev/pkg/agent"
@@ -373,6 +374,14 @@ const (
 	// the only durable evidence that survives session-directory loss, so it
 	// must be cleared by every replacement/reset path rather than merged.
 	MetadataKeySSHLaunchReceipt = sshlaunch.MetadataKey
+	// MetadataKeyAgentAuthMode carries the resolved agent authentication mode
+	// independently of the parent Kubernetes executor's "auth_mode" cluster
+	// connection setting. It is server-owned recovery evidence only.
+	MetadataKeyAgentAuthMode = "agent_auth_mode"
+	// MetadataKeyAgentAuthModeExplicit carries whether the resolved mode came
+	// from an explicit profile selection. It is server-owned recovery evidence
+	// only; absent means the legacy implicit default.
+	MetadataKeyAgentAuthModeExplicit = "agent_auth_mode_explicit"
 )
 
 // persistentMetadataKeys lists metadata keys carried forward from a previous
@@ -415,6 +424,9 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeySSHReclaimTaskDir:       true,
 	MetadataKeyOfflineBudgetMinutes:    true,
 	MetadataKeySSHLaunchReceipt:        true,
+	MetadataKeyAgentAuthMode:           true,
+	MetadataKeyAgentAuthModeExplicit:   true,
+	metadataKubernetesAgentAuthMode:    true,
 
 	// Remote Docker adopted agentctl identity.
 	MetadataKeyRemoteDockerAgentctlInstanceID: true,
@@ -734,13 +746,30 @@ type ExecutorCreateRequest struct {
 	IsPassthrough bool
 	// ExecutorType is retained in execution metadata so recovered sessions can
 	// safely re-check host-local filesystem eligibility.
-	ExecutorType      string
-	TaskID            string
-	TaskTitle         string
-	SessionID         string
-	TaskEnvironmentID string // Env this execution belongs to (shared across sessions in same task)
-	WorkspaceID       string
-	RepositoryIDs     []string
+	ExecutorType string
+	// AgentAuthMode is the resolved agent authentication policy for this
+	// launch. Empty preserves legacy managed behavior.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit profile selection.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the selected agent's declared provider
+	// authentication keys, used by the agentctl subprocess policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
+	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
+	AgentProviderEnvKeyPrefixes []string
+	// ExecutorProfileConfig is the authorized executor profile config that
+	// selected credential methods and non-auth bundles.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that the config came from an authorized
+	// profile.
+	ExecutorProfileResolved bool
+	TaskID                  string
+	TaskTitle               string
+	SessionID               string
+	TaskEnvironmentID       string // Env this execution belongs to (shared across sessions in same task)
+	WorkspaceID             string
+	RepositoryIDs           []string
 	// WorkspaceReuseRequired means this runtime must attach to the supplied
 	// environment handle and must never fall back to provisioning a replacement.
 	WorkspaceReuseRequired bool
@@ -947,6 +976,10 @@ type ExecutorInstance struct {
 	agentSessionAssociation  *agentctl.AgentSessionAssociation
 	expectedDeliveryStreamID string
 
+	// AgentAuthMode is the resolved authentication policy reported by the
+	// runtime that created this instance.
+	AgentAuthMode authmode.Mode
+
 	// AgentProfileID is a recovery-only carrier for
 	// AC-EXECUTORS-SURVIVAL-002.14's "agent profile identity" row: the
 	// recovery-inventory record's execution-profile column, read by
@@ -1051,6 +1084,29 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		}
 	}
 	historyEnabled = historyEnabled || req.ForceContextContinuation
+	authMode := req.AgentAuthMode
+	authModeExplicit := req.AgentAuthModeExplicit
+	if authMode == "" {
+		authMode = ri.AgentAuthMode
+	}
+	if authMode == "" {
+		if raw, ok := metadata[MetadataKeyAgentAuthMode].(string); ok && raw != "" {
+			authMode, _ = authmode.Parse(raw)
+		}
+	}
+	if !authModeExplicit {
+		if raw, ok := metadata[MetadataKeyAgentAuthModeExplicit].(bool); ok {
+			authModeExplicit = raw
+		}
+	}
+	providerEnvKeys := append([]string(nil), req.AgentProviderEnvKeys...)
+	if len(providerEnvKeys) == 0 {
+		providerEnvKeys = agentProviderEnvKeysForAgent(req.AgentConfig, authMode, nil)
+	}
+	providerEnvKeyPrefixes := append([]string(nil), req.AgentProviderEnvKeyPrefixes...)
+	if len(providerEnvKeyPrefixes) == 0 {
+		providerEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(req.AgentConfig, authMode)
+	}
 
 	execution := &AgentExecution{
 		startupDisposition:               startupDispositionFromMetadata(metadata),
@@ -1058,6 +1114,10 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		CausingRunID:                     causingRunID,
 		TerminalCausingRunID:             terminalCausingRunID,
 		ExecutorType:                     executorType,
+		AgentAuthMode:                    authMode,
+		AgentAuthModeExplicit:            authModeExplicit,
+		AgentProviderEnvKeys:             providerEnvKeys,
+		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixes,
 		RunID:                            req.Env["KANDEV_RUN_ID"],
 		TaskID:                           req.TaskID,
 		SessionID:                        req.SessionID,

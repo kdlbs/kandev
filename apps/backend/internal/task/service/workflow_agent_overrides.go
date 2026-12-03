@@ -153,6 +153,7 @@ func (s *Service) validateWorkflowAgentOverrides(ctx context.Context, req *Creat
 	if s.agentProfileExecutorValidator == nil {
 		return fmt.Errorf("%w: executor compatibility validation unavailable", models.ErrInvalidWorkflowAgentOverrides)
 	}
+	ctx = models.WithExecutorWorkspace(ctx, req.WorkspaceID)
 	if err := s.validateWorkflowAgentOverrideProfiles(ctx, normalized, executor, executorProfile); err != nil {
 		return err
 	}
