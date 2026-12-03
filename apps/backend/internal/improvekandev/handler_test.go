@@ -75,8 +75,16 @@ func TestResolveGitHubAccessForWorkspaceUsesCanonicalIDForReadyFork(t *testing.T
 			Status: github.ContributionForkStatusReady, ActorLogin: "alice",
 			Repository: &github.GitHubRepository{ID: 200},
 			Destination: &taskmodels.ContributionDestination{
-				SourceRepository: taskmodels.ContributionDestinationRepository{ProviderID: "100"},
-				TargetRepository: taskmodels.ContributionDestinationRepository{ProviderID: "200"},
+				Version:  taskmodels.ContributionDestinationVersion,
+				Provider: taskmodels.ContributionDestinationProviderGitHub,
+				SourceRepository: taskmodels.ContributionDestinationRepository{
+					Host: "github.com", Path: "kdlbs/kandev", ProviderID: "100",
+					RemoteURL: "https://github.com/kdlbs/kandev.git",
+				},
+				TargetRepository: taskmodels.ContributionDestinationRepository{
+					Host: "github.com", Path: "alice/kandev", ProviderID: "200",
+					RemoteURL: "https://github.com/alice/kandev.git",
+				},
 			},
 		},
 	}

@@ -17,11 +17,13 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/system/logbundle"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
@@ -594,20 +596,89 @@ func (h *Handler) ensureKandevProviderRepoID(
 	access githubAccess,
 ) error {
 	providerRepoID := strings.TrimSpace(access.providerRepoID)
+	legacyForkRepoID := strings.TrimSpace(access.legacyForkRepoID)
 	if repo == nil || providerRepoID == "" {
 		return nil
 	}
-	if repo.ProviderRepoID != "" && repo.ProviderRepoID != providerRepoID && repo.ProviderRepoID != access.legacyForkRepoID {
+	if currentID := strings.TrimSpace(repo.ProviderRepoID); currentID != "" &&
+		currentID != providerRepoID && currentID != legacyForkRepoID {
 		return errors.New("kdlbs/kandev provider identity changed; refusing to reuse the repository row")
 	}
-	if repo.ProviderRepoID == providerRepoID {
+	if strings.TrimSpace(repo.ProviderRepoID) == providerRepoID {
 		return nil
 	}
-	if _, err := h.taskSvc.UpdateRepository(ctx, repo.ID, &taskservice.UpdateRepositoryRequest{ProviderRepoID: &providerRepoID}); err != nil {
+	updated, err := h.taskSvc.UpdateRepository(ctx, repo.ID, &taskservice.UpdateRepositoryRequest{
+		ProviderRepoID:    &providerRepoID,
+		ExpectedUpdatedAt: &repo.UpdatedAt,
+	})
+	if errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+		return h.retryKandevProviderRepoIDUpdate(ctx, repo, providerRepoID, legacyForkRepoID)
+	}
+	if err != nil {
 		return fmt.Errorf("backfill kdlbs/kandev provider ID: %w", err)
 	}
-	repo.ProviderRepoID = providerRepoID
+	*repo = *updated
 	return nil
+}
+
+func (h *Handler) retryKandevProviderRepoIDUpdate(
+	ctx context.Context,
+	repo *taskmodels.Repository,
+	providerRepoID, legacyForkRepoID string,
+) error {
+	latest, err := h.taskSvc.GetRepository(ctx, repo.ID)
+	if err != nil {
+		return fmt.Errorf("re-read kdlbs/kandev repository after identity update conflict: %w", err)
+	}
+	if latest == nil {
+		return errors.New("kdlbs/kandev repository disappeared during identity update")
+	}
+	if strings.TrimSpace(latest.ProviderRepoID) == providerRepoID {
+		*repo = *latest
+		return nil
+	}
+	if !matchesKandevRepositoryIdentity(latest, repo) {
+		return errors.New("kdlbs/kandev repository identity changed during provider ID update")
+	}
+	if currentID := strings.TrimSpace(latest.ProviderRepoID); currentID != "" &&
+		currentID != providerRepoID && currentID != legacyForkRepoID {
+		return errors.New("kdlbs/kandev provider identity changed; refusing to reuse the repository row")
+	}
+	updated, err := h.taskSvc.UpdateRepository(ctx, repo.ID, &taskservice.UpdateRepositoryRequest{
+		ProviderRepoID:    &providerRepoID,
+		ExpectedUpdatedAt: &latest.UpdatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("backfill kdlbs/kandev provider ID after concurrent edit: %w", err)
+	}
+	*repo = *updated
+	return nil
+}
+
+func matchesKandevRepositoryIdentity(repo, expected *taskmodels.Repository) bool {
+	if !hasCompatibleKandevRepositoryMetadata(repo) || !matchesKandevRepositorySnapshot(repo, expected) {
+		return false
+	}
+	if repo.ProviderHost == "" {
+		return true
+	}
+	host, err := githubhost.Parse(repo.ProviderHost)
+	return err == nil && host.IsPublic()
+}
+
+func hasCompatibleKandevRepositoryMetadata(repo *taskmodels.Repository) bool {
+	return repo != nil &&
+		(repo.Provider == "" || repo.Provider == repoProvider) &&
+		(repo.ProviderOwner == "" || strings.EqualFold(repo.ProviderOwner, repoOwner)) &&
+		(repo.ProviderName == "" || strings.EqualFold(repo.ProviderName, repoName))
+}
+
+func matchesKandevRepositorySnapshot(repo, expected *taskmodels.Repository) bool {
+	return repo != nil && expected != nil &&
+		repo.WorkspaceID == expected.WorkspaceID && repo.Provider == expected.Provider &&
+		strings.EqualFold(repo.ProviderHost, expected.ProviderHost) &&
+		strings.EqualFold(repo.ProviderOwner, expected.ProviderOwner) &&
+		strings.EqualFold(repo.ProviderName, expected.ProviderName)
 }
 
 // githubAccess is the resolved bootstrap GitHub state.
@@ -690,16 +761,18 @@ func (h *Handler) resolveGitHubAccessForWorkspace(ctx context.Context, workspace
 		providerRepoID: providerRepositoryID(result.Repository),
 	}
 	if result.Status == github.ContributionForkStatusReady {
-		out.providerRepoID = ""
-		if result.Destination != nil {
-			out.providerRepoID = result.Destination.SourceRepository.ProviderID
+		if !isCanonicalImproveKandevDestination(result.Destination) {
+			out.providerRepoID = ""
+			out.forkReasonCode = string(ForkReasonForkConflict)
+			return out
 		}
+		out.providerRepoID = result.Destination.SourceRepository.ProviderID
 	}
 	if err != nil {
 		out.forkReasonCode = string(managedForkErrorReasonCode(err))
 		return out
 	}
-	if result.Status == github.ContributionForkStatusReady && result.Destination != nil {
+	if result.Status == github.ContributionForkStatusReady {
 		out.legacyForkRepoID = result.Destination.TargetRepository.ProviderID
 	}
 	switch result.Status {
@@ -714,6 +787,19 @@ func (h *Handler) resolveGitHubAccessForWorkspace(ctx context.Context, workspace
 		out.forkReasonCode = string(managedForkErrorReasonCode(errors.New("managed GitHub fork capability is blocked")))
 	}
 	return out
+}
+
+func isCanonicalImproveKandevDestination(destination *taskmodels.ContributionDestination) bool {
+	if destination == nil || destination.Validate() != nil ||
+		!strings.EqualFold(destination.SourceRepository.Path, repoOwner+"/"+repoName) {
+		return false
+	}
+	sourceHost, err := githubhost.Parse(destination.SourceRepository.Host)
+	if err != nil || !sourceHost.IsPublic() {
+		return false
+	}
+	targetHost, err := githubhost.Parse(destination.TargetRepository.Host)
+	return err == nil && targetHost.IsPublic() && sourceHost == targetHost
 }
 
 type ForkReasonCode string
