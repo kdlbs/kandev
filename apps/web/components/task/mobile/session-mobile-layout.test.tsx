@@ -46,7 +46,10 @@ vi.mock("../review-item-selector", () => ({
 vi.mock("@/components/state-provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/state-provider")>()),
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ tasks: { activeTaskId: "task-1", activeSessionId: "session-1" } }),
+    selector({
+      tasks: { activeTaskId: "task-1", activeSessionId: "session-1" },
+      taskOverview: { byId: { "task-1": { workspaceId: "workspace-mobile" } } },
+    }),
 }));
 
 vi.mock("../review-detail-panel", async () => {
@@ -520,10 +523,15 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
   });
 
   it("renders the plugin's Component with mobile presentation when selected", () => {
-    function Notes(props: { panelId: string; taskId: string; presentation: string }) {
+    function Notes(props: {
+      panelId: string;
+      taskId: string;
+      workspaceId: string;
+      presentation: string;
+    }) {
       return (
         <div data-testid="notes-mobile-body">
-          {props.panelId}|{props.taskId}|{props.presentation}
+          {props.panelId}|{props.taskId}|{props.workspaceId}|{props.presentation}
         </div>
       );
     }
@@ -534,7 +542,7 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
     renderMobilePanel("plugin:kandev-plugin-notes:notes");
 
     expect(screen.getByTestId("notes-mobile-body").textContent).toBe(
-      "plugin:kandev-plugin-notes:notes|task-1|mobile",
+      "plugin:kandev-plugin-notes:notes|task-1|workspace-mobile|mobile",
     );
   });
 

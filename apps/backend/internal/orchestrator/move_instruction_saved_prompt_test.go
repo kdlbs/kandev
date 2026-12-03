@@ -121,7 +121,7 @@ func testMoveInstructionSavedPromptQueuedHandoff(t *testing.T, persistedPassthro
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
 
 	agentMgr := &mockAgentManager{isAgentRunning: true, promptDone: make(chan struct{})}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), agentMgr)
 	svc.messageQueue = newSQLiteQueueForTaskRepo(t, repo)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	svc.promptExpander = prompts
