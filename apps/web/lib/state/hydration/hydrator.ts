@@ -190,11 +190,20 @@ function hydrateRepositoryInventory(
 ): void {
   if (!repositories) return;
   const { revisionByWorkspaceId, ...snapshot } = repositories;
-  const stale = Object.entries(revisionByWorkspaceId ?? {}).some(
-    ([workspaceId, revision]) =>
-      (draft.repositories.revisionByWorkspaceId?.[workspaceId] ?? 0) !== revision,
-  );
-  if (!stale) deepMerge(draft.repositories, snapshot);
+  function currentEntries<T>(entries: Record<string, T> | undefined): Record<string, T> {
+    return Object.fromEntries(
+      Object.entries(entries ?? {}).filter(
+        ([workspaceId]) =>
+          (draft.repositories.revisionByWorkspaceId?.[workspaceId] ?? 0) ===
+          (revisionByWorkspaceId?.[workspaceId] ?? 0),
+      ),
+    );
+  }
+  deepMerge(draft.repositories, {
+    itemsByWorkspaceId: currentEntries(snapshot.itemsByWorkspaceId),
+    loadingByWorkspaceId: currentEntries(snapshot.loadingByWorkspaceId),
+    loadedByWorkspaceId: currentEntries(snapshot.loadedByWorkspaceId),
+  });
 }
 
 /** Hydrate kanban and workspace slices. */

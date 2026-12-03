@@ -21,12 +21,12 @@ Use the proposed amendment to `docs/specs/workspaces/system-design/local-reposit
 
 1. A successful local create or edit publishes the canonical record by persisted workspace and repository IDs. Failed metadata writes and unsaved draft cards publish nothing. A script write error keeps its existing retry state and does not erase the accepted metadata.
 2. A late list response started before the mutation cannot remove or regress the accepted record. Complete current reads still establish cold inventory, and other workspaces preserve their inventory.
-3. In a single page instance, a user can open the warm picker, save a repository in Settings, return through in-app navigation, select the saved row, and reach a valid task submission on desktop and phone without refresh.
+3. In a single page instance, a user can open the warm picker, save a repository in Settings, return through in-app navigation, select the saved row, and enable Start task on desktop and phone without refresh.
 
 ## Steps and likely files
 
 1. Extend `apps/web/e2e/tests/settings/repository-add-local-helpers.ts` and its desktop/mobile callers. Warm the task picker before saving. Use SPA links in both directions. Assert the canonical new option and enabled Start task after a valid prompt before the existing reload persistence assertion. Configure the normal mobile project and assert its interactive picker. Prevent the test from warming the picker through a full navigation immediately before saving. Preserve the existing disposable fixture and validate canonical path coverage.
-2. Extend `apps/web/app/settings/workspace/workspace-repositories-save.test.tsx` for publication on acknowledged save and failure behavior. Extend `apps/web/lib/state/slices/workspace/workspace-slice.test.ts` and a focused repository hook case for a delayed list and cold-list recovery. Implement the authorized write in `workspace-repositories-client.tsx` with `workspace-repositories-save.ts` if needed. Reuse `upsertRepository` and the existing shared read fencing pattern. Protect complete-list publishers in `use-repositories.ts`, `spa-routes.tsx`, `kanban-route.tsx`, and task-route hydration. Improve Kandev bootstrap owns a dedicated immutable workspace that Settings cannot edit.
+2. Extend `apps/web/app/settings/workspace/workspace-repositories-save.test.tsx` for publication on acknowledged save and failure behavior. Extend `apps/web/lib/state/slices/workspace/workspace-slice.test.ts` and a focused repository hook case for a delayed list and cold-list recovery. Implement the authorized write in `workspace-repositories-client.tsx` with `workspace-repositories-save.ts` if needed. Reuse `upsertRepository` and the existing shared read fencing pattern. Protect complete-list publishers in `use-repositories.ts`, `spa-routes.tsx`, `kanban-route.tsx`, and task-route hydration.
 3. Apply the approved amendments and record exact results. Publish the PR after authorized implementation and verification.
 
 ## ASCII UI preview
@@ -65,9 +65,9 @@ git diff --check
 
 The isolated browser walkthrough reproduced the stale picker twice. Before the
 corresponding fixes, three Settings publication cases, the deferred list
-case, and the task hydration case failed on the missing or stale inventory.
+case, and the task hydration cases failed on the missing or stale inventory.
 
-The scoped eight-suite Vitest run passed all 136 tests. Web typecheck,
+The scoped eight-suite Vitest run passed all 137 tests. Web typecheck,
 targeted Oxlint, specification catalog validation, specification lint, and
 `git diff --check` passed. One Chromium test and one Pixel 5
 `mobile-chrome` test passed. Both tests opened the picker after a same-page

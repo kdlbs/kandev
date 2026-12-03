@@ -32,6 +32,7 @@ discovered repository into a saved repository grant.
 | REQ-WORKSPACES-LOCAL-REPOSITORIES-002 | Runtime policy, Desktop folder selection, Home scan exclusions, Persistence and state, Upgrade behavior |
 | REQ-WORKSPACES-LOCAL-REPOSITORIES-003 | Discovery flow, User interface, Persistence and state |
 | REQ-WORKSPACES-LOCAL-REPOSITORIES-004 | Workspace polling, Diagnostics, Failure handling |
+| REQ-WORKSPACES-REPOSITORY-SAVE-001 | Published local repository saves |
 
 ## Goals
 
@@ -502,12 +503,10 @@ repository trust](../../../decisions/2026-08-28-explicit-submodule-repository-tr
 
 ### Published local repository saves
 
-AC-WORKSPACES-REPOSITORY-SAVE-001.5 uses the canonical metadata acknowledged
-by Settings. Publish it by workspace and repository ID while preserving list
-readiness. Scope the write to its originating client context. A full inventory
-read carries its starting revision. Discard older task hydration and retry
-older live inventory reads after an intervening save. Desktop and phone use
-the same inventory.
+Publish acknowledged local repositories by workspace and repository ID.
+Preserve readiness and scope the write to its original client context.
+Apply hydration only at the current workspace revision. Unversioned
+snapshots can seed revision zero. Retry live reads superseded by a save.
 
 ### Settings manual validation ownership
 

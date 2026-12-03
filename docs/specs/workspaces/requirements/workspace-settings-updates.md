@@ -215,9 +215,9 @@ Repository Save covers acknowledgement reconciliation and same-client publicatio
 and backend updates.
 
 - New fields, transport capabilities, revision tokens, schema changes, settings
-  controls, or hierarchy/runtime behavior. Client-store changes beyond the
-  settings and Add Workspace acknowledgement publication in requirements 002
-  and 003 are excluded.
+  controls, or hierarchy/runtime behavior. Client-store changes are limited to
+  the settings, Add Workspace, and repository-save acknowledgements specified
+  above.
 - Changes to reach policy, authentication, legacy visibility, or task numbering.
 - Universal serialization with unrelated workspace writers.
 - Global event order, target-settings revision arbitration, guaranteed response
