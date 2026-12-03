@@ -80,6 +80,7 @@ func officeParamScopeResolvers(repo *officesqlite.Repository) map[string]officeW
 		"routine-triggers/:triggerId": repo.WorkspaceIDForRoutineTrigger,
 		"routine-triggers/:publicId":  repo.WorkspaceIDForRoutineTriggerPublicID,
 		"projects/:id":                repo.WorkspaceIDForProject,
+		"project-access/:projectId":   repo.WorkspaceIDForProject,
 		"skills/:id":                  repo.WorkspaceIDForSkill,
 		"budgets/:id":                 repo.WorkspaceIDForBudget,
 		"approvals/:id":               repo.WorkspaceIDForApproval,
@@ -241,6 +242,8 @@ func requiresOfficeWorkspaceManage(c *gin.Context) bool {
 	case http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/chat-status",
 		http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat",
 		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat",
+		http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat/project-access",
+		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat/project-access/:projectId",
 		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/pause",
 		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/resume",
 		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/routing/author-exclusion":

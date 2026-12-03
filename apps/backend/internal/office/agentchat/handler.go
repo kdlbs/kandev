@@ -23,6 +23,8 @@ func RegisterRoutes(router *gin.RouterGroup, repo *sqlite.Repository, sched *sch
 	chat := router.Group("/workspaces/:wsId/agents/:id/chat", requireUser, h.checkAgent)
 	chat.GET("", h.history)
 	chat.POST("", h.send)
+	chat.GET("/project-access", h.projectAccess)
+	chat.PUT("/project-access/:projectId", h.setProjectAccess)
 }
 
 func requireUser(c *gin.Context) {

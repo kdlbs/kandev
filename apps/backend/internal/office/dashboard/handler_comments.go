@@ -68,7 +68,19 @@ func (h *Handler) listCommentsForAgent(c *gin.Context, taskID string, claims *ag
 
 	var window *taskservice.CommentWindow
 	var err error
-	if strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "" {
+	var chatProject string
+	if resolver, ok := h.svc.repo.(interface {
+		AgentChatReadProject(ctx context.Context, runID, agentID, workspaceID, chatID, targetID string) (string, error)
+	}); ok {
+		chatProject, err = resolver.AgentChatReadProject(ctx, claims.RunID, claims.AgentProfileID, claims.WorkspaceID, claims.TaskID, taskID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "could not check chat project access"})
+			return
+		}
+	}
+	if chatProject != "" {
+		window, err = h.handoff.ListCommentsForProject(ctx, claims.WorkspaceID, chatProject, taskID, limit)
+	} else if strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "" {
 		window, err = h.handoff.ListCommentsForTasklessRun(ctx, claims.WorkspaceID, taskID, limit)
 	} else {
 		window, err = h.handoff.ListCommentsForCaller(ctx, claims.TaskID, taskID, limit)

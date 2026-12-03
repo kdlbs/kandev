@@ -694,6 +694,11 @@ func (r *Repository) createChannelTables() error {
 	_, err := r.db.Exec(`
 	CREATE TABLE IF NOT EXISTS office_agent_chat_message_projects (comment_id TEXT PRIMARY KEY, project_id TEXT NOT NULL);
 	CREATE TABLE IF NOT EXISTS office_agent_chat_deliveries (comment_id TEXT PRIMARY KEY);
+	CREATE TABLE IF NOT EXISTS office_agent_chat_project_access (
+		project_id TEXT NOT NULL REFERENCES office_projects(id) ON DELETE CASCADE,
+		agent_profile_id TEXT NOT NULL REFERENCES agent_profiles(id) ON DELETE CASCADE,
+		PRIMARY KEY (project_id, agent_profile_id)
+	);
 	CREATE TABLE IF NOT EXISTS office_agent_chats (
 		workspace_id TEXT NOT NULL,
 		agent_profile_id TEXT NOT NULL,

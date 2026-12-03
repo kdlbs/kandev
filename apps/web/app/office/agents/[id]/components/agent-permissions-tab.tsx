@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { ChatProjectAccess } from "./chat-project-access";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Switch } from "@kandev/ui/switch";
 import { Label } from "@kandev/ui/label";
@@ -83,6 +84,7 @@ export function AgentPermissionsTab({ agent }: AgentPermissionsTabProps) {
           ))}
         </CardContent>
       </Card>
+      <ChatProjectAccess key={agent.id} agent={agent} />
       {dirty && (
         <div className="flex justify-end">
           <Button onClick={handleSave} disabled={saving} className="cursor-pointer">

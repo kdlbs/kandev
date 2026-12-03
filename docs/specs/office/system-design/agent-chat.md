@@ -36,6 +36,8 @@ Enforce access on the backing task, its comments, sessions, and runs as well as 
 
 For the first visual slice, reconcile through the authorized chat read endpoint while a reply is outstanding and after reconnect. Keep initial delivery independent of a new WebSocket subscription contract. Reuse existing server events only where they are already scoped to authorized recipients. If a chat-related task event would expose content through a workspace-wide subscription, keep the payload out of that feed.
 
+Project chat access is stored separately from agent-editable settings. Resolve the persisted chat project and active run on every evidence read or delegated action. Permit evidence reads on the current runner's own assignments or across the selected project with an explicit grant. Delegation requires that grant and the live Assign tasks permission. Target the existing runner of a nonterminal, ordinary task. Keep task mutations and workflow decisions under their existing authorization rules.
+
 ## Send and execution
 
 On send, check that the execution profile can return durable text before storing the message. Structured reply profiles use the existing saved-turn bridge. A terminal-only profile reports an unsupported state and creates no message or wakeup. Do not select another provider automatically. Persist one comment for the authenticated actor and submission ID, scoped to the conversation. Reuse the stored comment ID as the Office wakeup deduplication key. When the same actor repeats a submission with the same text, return the recorded outcome or retry missing admission. A changed payload for that key conflicts. Validate text length through the existing Office limit or the existing channel ingress bound where the comment path has no limit.

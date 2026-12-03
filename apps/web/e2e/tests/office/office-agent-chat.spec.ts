@@ -164,3 +164,30 @@ test("expand the latest activity for this chat message", async ({
     `/office/agents/${agentId}/runs/${runId}`,
   );
 });
+
+test("workspace managers can grant and revoke project access in chat", async ({
+  testPage,
+  officeSeed,
+  chatAgentId,
+  backend,
+}) => {
+  const projectResponse = await testPage.request.post(
+    backend.baseUrl + "/api/v1/office/workspaces/" + officeSeed.workspaceId + "/projects",
+    { data: { name: "Chat coordination project" } },
+  );
+  expect(projectResponse.ok()).toBe(true);
+  await testPage.goto(
+    "/office/agents/" + chatAgentId + "/permissions?workspaceId=" + officeSeed.workspaceId,
+  );
+  const allow = testPage.getByRole("switch", { name: "Chat coordination project", exact: true });
+  await expect(allow).toBeEnabled();
+  await expect(allow).not.toBeChecked();
+  await allow.click();
+  await expect(allow).toBeChecked();
+  await testPage.reload();
+  await expect(allow).toBeChecked();
+  await allow.click();
+  await expect(allow).not.toBeChecked();
+  await testPage.reload();
+  await expect(allow).not.toBeChecked();
+});

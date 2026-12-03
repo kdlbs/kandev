@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -433,6 +434,21 @@ func (a *Actions) authorizeTaskWorkspace(ctx context.Context, runCtx RunContext,
 
 // Chat annotations require a current project assignment. Ordinary task runs
 // annotate their own task; taskless runs must resolve the target workspace.
+type chatTaskDelegation interface {
+	AgentChatCanDelegateTask(ctx context.Context, runID, agentID, workspaceID, chatID, targetID, recipientID string) (bool, error)
+}
+
+func (a *Actions) canDelegateChatTask(ctx context.Context, runCtx RunContext, taskID, recipientID string) (bool, error) {
+	if runCtx.Capabilities.ChatProjectID == "" || !runCtx.Capabilities.Allows(CapabilitySpawnAgentRun) {
+		return false, nil
+	}
+	reader, ok := a.deps.ChatProjects.(chatTaskDelegation)
+	if !ok {
+		return false, nil
+	}
+	return reader.AgentChatCanDelegateTask(ctx, runCtx.RunID, runCtx.AgentID, runCtx.WorkspaceID, runCtx.TaskID, taskID, recipientID)
+}
+
 func (a *Actions) canAnnotateTask(ctx context.Context, runCtx RunContext, taskID string) error {
 	if taskID == WildcardTaskScope {
 		return ErrTaskOutOfScope
@@ -473,7 +489,16 @@ func (a *Actions) PostComment(ctx context.Context, runCtx RunContext, taskID, bo
 	}
 	taskID = strings.TrimSpace(taskID)
 	if err := a.canAnnotateTask(ctx, runCtx, taskID); err != nil {
-		return err
+		if !errors.Is(err, ErrTaskOutOfScope) {
+			return err
+		}
+		allowed, accessErr := a.canDelegateChatTask(ctx, runCtx, taskID, "")
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return err
+		}
 	}
 	if a.deps.Comments == nil {
 		return fmt.Errorf("%w: comments", ErrRuntimeDependencyMissing)
@@ -726,7 +751,20 @@ func (a *Actions) SpawnAgentRun(
 		payloadMap = map[string]interface{}{}
 	}
 	if err := a.validateChatTaskTarget(ctx, runCtx, payloadMap); err != nil {
-		return err
+		// Cross-card dispatch uses the existing task's assigned runner and the
+		// normal assignment wake, without arbitrary reason or payload fields.
+		taskID, _ := payloadMap["task_id"].(string)
+		if !errors.Is(err, ErrTaskOutOfScope) || taskID == "" ||
+			input.Reason != shared.RunReasonTaskAssigned || len(payloadMap) != 1 {
+			return err
+		}
+		allowed, accessErr := a.canDelegateChatTask(ctx, runCtx, taskID, target.ID)
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return err
+		}
 	}
 	payload, err := json.Marshal(payloadMap)
 	if err != nil {

@@ -550,7 +550,7 @@ func TestLatestRunForAgent_NoRunsReturnsNilNil(t *testing.T) {
 }
 
 func TestOfficeAgentChatRunsExcludedFromSharedActivity(t *testing.T) {
-	repo := newTestRepo(t)
+	repo := newSearchTestRepo(t)
 	ctx := t.Context()
 	if err := repo.CreateAgentInstance(ctx, fullAgentInstance("ws-agent", "ws", "Agent")); err != nil {
 		t.Fatal(err)

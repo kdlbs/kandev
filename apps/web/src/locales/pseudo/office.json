@@ -1036,5 +1036,8 @@
   "authorExclusionStepsDescription": "Ķēēƥ à śţēƥ'ś ŕēvĩēŵēŕ ōŕ àƥƥŕōvēŕ ōƒƒ ţĥē ƥŕōvĩďēŕ ţĥàţ ďĩď ţĥē ţàśķ'ś ŵōŕķ, śō ţĥē ŕēvĩēŵ ĩś àń ĩńďēƥēńďēńţ ćĥēćķ. Ĩƒ ńō ōţĥēŕ ƥŕōvĩďēŕ ĩś àvàĩĺàƀĺē, ţĥē ŕēvĩēŵ ŵàĩţś ũńţĩĺ ŷōũ àćţ. Ńēēďś Àũţōḿàţĩć ƥŕōvĩďēŕ ƒàĺĺƀàćķ àńď àţ ĺēàśţ ţŵō ƥŕōvĩďēŕś. Àĝēńţś ŵĩţĥ ţĥēĩŕ ōŵń ēxēćũţĩōń ƥŕōƒĩĺē àŕē ńōţ ćōvēŕēď.",
   "authorExclusionStepsEmpty": "Ńō ŵōŕķƒĺōŵ ĩń ţĥĩś ŵōŕķśƥàćē ĥàś à ŕēvĩēŵēŕ ōŕ àƥƥŕōvēŕ śţēƥ.",
   "authorExclusionStepLabel": "{{workflow}} ŵōŕķƒĺōŵ, {{step}} śţēƥ",
-  "authorExclusionStepSwitchLabel": "Ŕēvĩēŵ ōń à ďĩƒƒēŕēńţ ƥŕōvĩďēŕ ƒōŕ {{workflow}} ŵōŕķƒĺōŵ, {{step}} śţēƥ ({{role}})"
+  "authorExclusionStepSwitchLabel": "Ŕēvĩēŵ ōń à ďĩƒƒēŕēńţ ƥŕōvĩďēŕ ƒōŕ {{workflow}} ŵōŕķƒĺōŵ, {{step}} śţēƥ ({{role}})",
+  "chatProjectAccess": "Ƥŕōĵēćţ àććēśś ĩń ćĥàţ",
+  "chatProjectAccessDescription": "Ŕēàď ƥŕōĵēćţ ēvĩďēńćē ƒŕōḿ ćĥàţ. Ďēĺēĝàţĩńĝ ēxĩśţĩńĝ ŵōŕķ àĺśō ŕēqũĩŕēś Àśśĩĝń ţàśķś.",
+  "chatProjectAccessLoadFailed": "Ćōũĺď ńōţ ĺōàď ƥŕōĵēćţ àććēśś."
 }

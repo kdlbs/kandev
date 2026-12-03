@@ -1036,5 +1036,8 @@
   "authorExclusionStepsDescription": "Mantenha o revisor ou aprovador de um passo fora do fornecedor que fez o trabalho da tarefa, para que a revisão seja uma verificação independente. Se não houver outro fornecedor disponível, a revisão fica à espera até agir. Requer o Recurso automático a outro fornecedor e pelo menos dois fornecedores. Os agentes com o seu próprio perfil de execução não são abrangidos.",
   "authorExclusionStepsEmpty": "Nenhum fluxo de trabalho deste espaço de trabalho tem um passo de revisor ou aprovador.",
   "authorExclusionStepLabel": "Fluxo de trabalho {{workflow}}, passo {{step}}",
-  "authorExclusionStepSwitchLabel": "Revisão noutro fornecedor para o fluxo de trabalho {{workflow}}, passo {{step}} ({{role}})"
+  "authorExclusionStepSwitchLabel": "Revisão noutro fornecedor para o fluxo de trabalho {{workflow}}, passo {{step}} ({{role}})",
+  "chatProjectAccess": "Acesso a projetos na conversa",
+  "chatProjectAccessDescription": "Consulta os registos do projeto na conversa. Delegar trabalho existente também requer a permissão de atribuir tarefas.",
+  "chatProjectAccessLoadFailed": "Não foi possível carregar o acesso aos projetos."
 }

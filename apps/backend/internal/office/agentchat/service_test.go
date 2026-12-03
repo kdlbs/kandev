@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/office/scheduler"
 	"github.com/kandev/kandev/internal/runs/commentkeys"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
+	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
 type recordingChatScheduler struct {
@@ -103,6 +104,8 @@ func newAgentChatRepository(t *testing.T) (*officesqlite.Repository, *sqlx.DB) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	_, _, err = settingsstore.Provide(db, db, nil)
+	require.NoError(t, err)
+	_, err = tasksqlite.NewWithDB(db, db, nil)
 	require.NoError(t, err)
 	repo, err := officesqlite.NewWithDB(db, db, nil)
 	require.NoError(t, err)
