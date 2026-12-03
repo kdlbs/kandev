@@ -880,7 +880,7 @@ func (e *Executor) reelectFailedTaskEnvironmentForLaunch(
 // taskEnvironmentHasWorkspaceResources reports physical workspace evidence on
 // an environment: a workspace path, container, sandbox, or live repository row.
 func taskEnvironmentHasWorkspaceResources(env *models.TaskEnvironment) bool {
-	if env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {
+	if env.WorktreePreparationRoot != "" || env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {
 		return true
 	}
 	for _, repo := range env.Repos {
@@ -2499,7 +2499,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		}
 
 		// Call the AgentManager to launch the container
-		resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+		resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		if err != nil || resp == nil {
 			if err == nil {
 				err = errors.New("agent launch returned no response")

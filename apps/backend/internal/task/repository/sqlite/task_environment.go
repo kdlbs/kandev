@@ -116,14 +116,14 @@ func (r *Repository) GetTaskEnvironment(ctx context.Context, id string) (*models
 			control_port, status, materialization_session_id,
 			workspace_path, workspace_layout,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), sandbox_id, COALESCE(task_dir_name, ''),
-			retired_at, created_at, updated_at
+			retired_at, created_at, updated_at, COALESCE(worktree_preparation_root, '')
 		FROM task_environments WHERE id = ?
 	`), id).Scan(
 		&env.ID, &env.TaskID, &env.OwnershipGeneration, &env.ExecutorType, &env.ExecutorID, &env.ExecutorProfileID,
 		&env.ControlPort, &status, &env.MaterializationSessionID,
 		&env.WorkspacePath, &env.WorkspaceLayout,
 		&env.ContainerID, &env.ContainerBootstrapNonceSecretID, &env.ContainerControlAuthTokenSecretID, &env.SandboxID, &env.TaskDirName,
-		&retiredAt, &env.CreatedAt, &env.UpdatedAt,
+		&retiredAt, &env.CreatedAt, &env.UpdatedAt, &env.WorktreePreparationRoot,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("%w: %s", ErrTaskEnvironmentNotFound, id)
@@ -156,14 +156,14 @@ func (r *Repository) GetTaskEnvironmentByTaskID(ctx context.Context, taskID stri
 			control_port, status, materialization_session_id,
 			workspace_path, workspace_layout,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), sandbox_id, COALESCE(task_dir_name, ''),
-			retired_at, created_at, updated_at
+			retired_at, created_at, updated_at, COALESCE(worktree_preparation_root, '')
 		FROM task_environments WHERE task_id = ? AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1
 	`), taskID).Scan(
 		&env.ID, &env.TaskID, &env.OwnershipGeneration, &env.ExecutorType, &env.ExecutorID, &env.ExecutorProfileID,
 		&env.ControlPort, &status, &env.MaterializationSessionID,
 		&env.WorkspacePath, &env.WorkspaceLayout,
 		&env.ContainerID, &env.ContainerBootstrapNonceSecretID, &env.ContainerControlAuthTokenSecretID, &env.SandboxID, &env.TaskDirName,
-		&retiredAt, &env.CreatedAt, &env.UpdatedAt,
+		&retiredAt, &env.CreatedAt, &env.UpdatedAt, &env.WorktreePreparationRoot,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil // No environment yet — not an error
@@ -341,15 +341,17 @@ func (r *Repository) FinalizeTaskEnvironmentMaterialization(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, env.ID); err != nil {
-		return err
-	}
-
 	var taskID string
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT task_id FROM task_environments WHERE id = ?`), env.ID).Scan(&taskID); err != nil {
 		return fmt.Errorf("finalize task environment: resolve owner: %w", err)
 	}
 	if err := r.taskCleanupBarrierLocked(ctx, tx, taskID); err != nil {
+		return err
+	}
+	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, env.ID); err != nil {
+		return err
+	}
+	if err := r.validateWorktreePreparationPublication(ctx, tx, env, repos, materializationSessionID); err != nil {
 		return err
 	}
 	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, env.ID); err != nil {
@@ -389,7 +391,7 @@ func (r *Repository) FinalizeTaskEnvironmentMaterialization(
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_environments SET
 			executor_type = ?, executor_id = ?, executor_profile_id = ?,
-			control_port = ?, status = ?, materialization_session_id = '',
+			control_port = ?, status = ?, materialization_session_id = '', worktree_preparation_root = NULL,
 			workspace_path = ?, workspace_layout = COALESCE(NULLIF(?, ''), workspace_layout), container_id = ?,
 			container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?,
 			sandbox_id = ?, task_dir_name = COALESCE(NULLIF(task_dir_name, ''), NULLIF(?, ''), task_dir_name), updated_at = ?
@@ -428,6 +430,7 @@ const reelectTaskEnvironmentMaterializationSQL = `
 		updated_at = ?
 	WHERE id = ? AND retired_at IS NULL AND status = ? AND COALESCE(materialization_session_id, '') = ?
 	  AND COALESCE(workspace_path, '') = ''
+	  AND COALESCE(worktree_preparation_root, '') = ''
 	  AND COALESCE(container_id, '') = ''
 	  AND COALESCE(sandbox_id, '') = ''
 	  AND NOT EXISTS (
@@ -515,9 +518,6 @@ func (r *Repository) ReelectFailedTaskEnvironmentMaterialization(
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, environmentID); err != nil {
-		return false, err
-	}
 
 	var taskID string
 	err = tx.QueryRowContext(ctx, r.db.Rebind(`SELECT task_id FROM task_environments WHERE id = ?`), environmentID).Scan(&taskID)
@@ -528,6 +528,9 @@ func (r *Repository) ReelectFailedTaskEnvironmentMaterialization(
 		return false, fmt.Errorf("load failed task environment owner: %w", err)
 	}
 	if err := r.taskCleanupBarrierLocked(ctx, tx, taskID); err != nil {
+		return false, err
+	}
+	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, environmentID); err != nil {
 		return false, err
 	}
 	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
@@ -569,10 +572,10 @@ func (r *Repository) FailTaskEnvironmentMaterialization(ctx context.Context, ses
 	if err != nil {
 		return false, fmt.Errorf("load owned task environment materialization: %w", err)
 	}
-	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, environmentID); err != nil {
+	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
 		return false, err
 	}
-	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
+	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, environmentID); err != nil {
 		return false, err
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`

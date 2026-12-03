@@ -287,9 +287,6 @@ func (m *Manager) evictRolledBackWorktree(wt *Worktree) {
 			delete(m.worktrees, key)
 		}
 	}
-	if wt.SessionID != "" {
-		delete(m.worktrees, cacheKey(wt.SessionID, wt.RepositoryID, wt.BranchSlug))
-	}
 }
 
 // removeWorktree performs the actual removal of a worktree.

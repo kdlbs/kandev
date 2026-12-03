@@ -6,11 +6,18 @@
     {
       "engine": "sqlite3",
       "file": "sqlite.sql",
-      "sha256": "aadd961874c5bd26e507d41cf56eecc1f22a7ed21cc2af62aa81baf4f71b9535",
+      "sha256": "cb6f32e023667f9e0375e71894d7c79a3dbed1bb2a8fdebcdca9cddce2b4a502",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-sqlite-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {
+          "owner": "task",
+          "table": "task_environments",
+          "key_column": "id",
+          "key_value": "fixture-v0930-worktree-preparation",
+          "values": {"worktree_preparation_root": "<nil>", "task_dir_name": "legacy-root"}
+        },
         {
           "owner": "task",
           "table": "dynamic_route_attempts",
@@ -235,11 +242,18 @@
     {
       "engine": "pgx",
       "file": "postgres.sql",
-      "sha256": "6f0ff0a8dd9679282eaa356ed881992d6ea4d43256b5b9bca45e7457bfba4cbb",
+      "sha256": "8efaa54d493228b430c78e95df7478cdc934ef9ed00f6365815724ab3f023cbb",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-postgres-sentinel"
       },
       "post_upgrade_owner_rows": [
+        {
+          "owner": "task",
+          "table": "task_environments",
+          "key_column": "id",
+          "key_value": "fixture-v0930-worktree-preparation",
+          "values": {"worktree_preparation_root": "<nil>", "task_dir_name": "legacy-root"}
+        },
         {
           "owner": "task",
           "table": "dynamic_route_attempts",

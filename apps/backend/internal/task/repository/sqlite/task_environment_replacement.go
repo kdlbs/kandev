@@ -21,10 +21,10 @@ func (r *Repository) replacementEnvironmentIdentityTx(ctx context.Context, tx *s
 	var retired sql.NullTime
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT id, task_id, ownership_generation, status, COALESCE(materialization_session_id, ''),
-		       COALESCE(task_dir_name, ''), COALESCE(executor_type, ''), updated_at, retired_at
+		       COALESCE(task_dir_name, ''), COALESCE(executor_type, ''), updated_at, retired_at, COALESCE(worktree_preparation_root, '')
 		FROM task_environments WHERE id = ?
 	`), id).Scan(&env.ID, &env.TaskID, &env.OwnershipGeneration, &env.Status,
-		&env.MaterializationSessionID, &env.TaskDirName, &env.ExecutorType, &env.UpdatedAt, &retired)
+		&env.MaterializationSessionID, &env.TaskDirName, &env.ExecutorType, &env.UpdatedAt, &retired, &env.WorktreePreparationRoot)
 	if retired.Valid {
 		env.RetiredAt = &retired.Time
 	}
@@ -73,6 +73,26 @@ func (r *Repository) failedEnvironmentHasConsumersTx(ctx context.Context, tx *sq
 	)`), id, id, models.ExecutorRunningStatusFailed, models.ExecutorRunningStatusStopped,
 		models.ExecutorRunningStatusComplete).Scan(&live)
 	return live, err
+}
+
+func (r *Repository) selectSettledInitialWorkspaceTx(
+	ctx context.Context, tx *sqlx.Tx, outcome materializationClaimOutcome,
+	preparationRoot, environmentID, sessionID string, candidate *models.TaskEnvironment,
+) (string, error) {
+	switch outcome {
+	case materializationClaimTakenOver:
+		return environmentID, nil
+	case materializationClaimFailed:
+		if preparationRoot != "" && candidate.ExecutorType == string(models.ExecutorTypeWorktree) {
+			return r.bindFailedWorkspaceEnvironmentTx(ctx, tx, environmentID, sessionID, candidate)
+		}
+		if err := tx.Commit(); err != nil {
+			return "", fmt.Errorf("persist abandoned workspace materialization failure: %w", err)
+		}
+		return "", fmt.Errorf("%w: the initial workspace materialization did not complete", models.ErrWorkspaceReuseUnsafe)
+	default:
+		return "", &models.WorkspacePreparingError{EnvironmentID: environmentID, Reason: "retry after the initial workspace launch completes"}
+	}
 }
 
 func (r *Repository) bindFailedWorkspaceEnvironmentTx(ctx context.Context, tx *sqlx.Tx, id, sessionID string, candidate *models.TaskEnvironment) (string, error) {
@@ -275,6 +295,9 @@ func (r *Repository) electReplacementEnvironmentTx(ctx context.Context, tx *sqlx
 		return nil, models.ErrTaskEnvironmentResetRequired
 	}
 	if !current.IsRetired() {
+		if err := r.settleInterruptedReplacementTx(ctx, tx, current, sessionID); err != nil {
+			return nil, err
+		}
 		retired, err := r.retireFailedEnvironmentTx(ctx, tx, expected)
 		if err != nil {
 			return nil, err
@@ -302,6 +325,27 @@ func (r *Repository) electReplacementEnvironmentTx(ctx context.Context, tx *sqlx
 		return nil, err
 	}
 	return r.adoptReplacementReservationTx(ctx, tx, active, candidate, sessionID)
+}
+
+func (r *Repository) settleInterruptedReplacementTx(
+	ctx context.Context, tx *sqlx.Tx, current *models.TaskEnvironment, sessionID string,
+) error {
+	if current.Status != models.TaskEnvironmentStatusCreating || current.WorktreePreparationRoot == "" {
+		return nil
+	}
+	if err := r.guardReplacementMaterializerStartTx(ctx, tx, current); err != nil {
+		return err
+	}
+	outcome, err := r.settleWorkspaceMaterializationClaim(
+		ctx, tx, current.ID, current.MaterializationSessionID, current.UpdatedAt, sessionID,
+	)
+	if err != nil {
+		return err
+	}
+	if outcome != materializationClaimFailed {
+		return &models.WorkspacePreparingError{EnvironmentID: current.ID, Reason: replacementPreparingReason}
+	}
+	return nil
 }
 
 func (r *Repository) lockedActiveReplacementEnvironmentTx(ctx context.Context, tx *sqlx.Tx, activeID, taskID, executorType string) (*models.TaskEnvironment, error) {
@@ -337,7 +381,7 @@ func (r *Repository) adoptReplacementReservationTx(ctx context.Context, tx *sqlx
 	case models.TaskEnvironmentStatusReady, models.TaskEnvironmentStatusStopped:
 		return active, nil
 	case models.TaskEnvironmentStatusCreating:
-		if active.MaterializationSessionID == sessionID {
+		if active.MaterializationSessionID == sessionID && active.WorktreePreparationRoot == "" {
 			return active, nil
 		}
 		if err := r.guardReplacementMaterializerStartTx(ctx, tx, active); err != nil {

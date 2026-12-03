@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-08-19
-updated: 2026-11-25
+updated: 2026-12-03
 owners:
   - cfl12
 ---
@@ -123,8 +123,8 @@ Terms used below:
   timeout plus the allowance that the orphaned-session reconciliation uses.
 - *Live owner*: an owner session in `STARTING` or `RUNNING` with a durable
   runtime record.
-- *Physical evidence*: a workspace path, container, sandbox, or non-deleted
-  repository inventory row on the environment.
+- *Physical evidence*: a workspace path, recorded Worktree preparation root,
+  container, sandbox, or non-deleted repository inventory row on the environment.
 
 - **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.1:** When a start or launch whose
   session owns a `creating` environment returns an error before the environment
@@ -194,6 +194,27 @@ Terms used below:
   materialization owner shall continue its authorized launch. The workspace
   request shall leave claim settlement to the launch.
 
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.13:** For a host Worktree checkout,
+  Kandev shall limit optional submodule initialization to 90 seconds per
+  repository, plus bounded process cleanup. At expiry, Kandev shall terminate
+  the Git command and its managed descendants. The repository lock shall be
+  released when checkout preparation returns. An otherwise valid checkout can
+  continue to registration after this warning. A caller that stops waiting
+  shall leave an authorized shared launch free to continue.
+
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.14:** When a canceled or failed registration
+  leaves a new checkout during task-local Worktree launch, a later authorized
+  start shall be able to prepare the task again. Kandev shall reuse
+  committed inventory when it is valid. Kandev shall preserve existing files
+  and branches when checkout ownership or the write outcome is uncertain.
+
+- **AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.15:** When the backend stops
+  before the first task-local Worktree launch publishes inventory, a later
+  authorized start shall preserve any recorded preparation root. Once the
+  existing abandonment and consumer checks permit replacement, that start
+  shall use a different root. A root without recorded preparation authority
+  shall retain the existing preservation and repair rules.
+
 ## Out of scope
 
 - A background poller for all repository defaults.
@@ -207,3 +228,4 @@ Terms used below:
 ## System design
 
 - [Task Launch Failure Recovery System Design](../system-design/task-launch-failure-recovery.md)
+- [Worktree Launch Recovery System Design](../system-design/worktree-launch-recovery.md)
