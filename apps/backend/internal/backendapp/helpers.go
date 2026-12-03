@@ -2722,6 +2722,9 @@ func registerMCPAndDebugRoutes(
 	// surface only). p.taskRepo already implements ClarificationBundleLister
 	// (ListUnresolvedClarificationBundles, FindMessagesByPendingID).
 	mcpHandlers.SetClarificationResolver(clarificationResolver, p.taskRepo)
+	if p.features.NeedsYouInbox && p.taskRepo != nil {
+		mcpHandlers.SetUnansweredClarificationBundleLister(p.taskRepo)
+	}
 	if p.systemSvc != nil && p.systemSvc.LogBundles != nil {
 		mcpHandlers.SetDiagnosticBundleServices(p.systemSvc.LogBundles, p.lifecycleMgr)
 	}
