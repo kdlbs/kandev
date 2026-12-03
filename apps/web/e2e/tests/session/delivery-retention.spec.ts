@@ -5,6 +5,7 @@ import {
 import { expect, test } from "../../fixtures/test-base";
 import {
   assertRetentionRecoveryControls,
+  deleteRetentionTaskAfterTest,
   pruneSavedDelivery,
 } from "../../helpers/delivery-retention";
 
@@ -48,7 +49,7 @@ test("preserves saved history and state-only recovery after actual delivery clea
       touch: false,
     });
   } finally {
-    if (taskId) await apiClient.deleteTask(taskId, { discardWorktreeChanges: true });
+    if (taskId) await deleteRetentionTaskAfterTest(apiClient, backend, taskId);
     await apiClient.deleteAgentProfile(capacity.profileId, true);
     await backend.restart();
   }
