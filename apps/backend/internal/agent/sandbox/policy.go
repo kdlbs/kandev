@@ -49,6 +49,8 @@ type Revision struct {
 }
 
 type Service struct {
+	attemptChanges     attemptChangeNotifier
+	authorizeSession   func(context.Context, string) error
 	availabilityCheck  func(context.Context, *Resolved) error
 	providerCatalog    func(context.Context) ([]ProviderView, error)
 	db                 *sqlx.DB

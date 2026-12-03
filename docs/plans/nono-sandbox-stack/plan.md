@@ -24,6 +24,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [Host provider dispatch](task-02-provider.md)
 - [x] [Persist policy revisions and authority](task-03-policy.md)
 - [x] [Own sandboxed processes in agentctl](task-04-agentctl.md)
+- [x] [Persist immutable sandbox attempts](task-05-attempt-state.md)
 
 The next layers cover managed runtime
 and user-facing execution evidence, scoped connectivity, filesystem approvals,
