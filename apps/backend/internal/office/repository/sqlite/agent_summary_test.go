@@ -467,7 +467,7 @@ func TestRecentRunCostsForAgent_RespectsLimit(t *testing.T) {
 }
 
 func TestLatestRunForAgent(t *testing.T) {
-	repo := newTestRepo(t)
+	repo := newSearchTestRepo(t)
 	ctx := context.Background()
 
 	seedSummaryRun(t, repo, "lr-old", "agent-a", "finished",
@@ -538,7 +538,7 @@ func TestLatestRunForAgent(t *testing.T) {
 }
 
 func TestLatestRunForAgent_NoRunsReturnsNilNil(t *testing.T) {
-	repo := newTestRepo(t)
+	repo := newSearchTestRepo(t)
 
 	got, err := repo.LatestRunForAgent(context.Background(), "agent-without-runs")
 	if err != nil {
