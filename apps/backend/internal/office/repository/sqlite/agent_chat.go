@@ -73,25 +73,8 @@ func (r *Repository) SaveAgentChatMessage(ctx context.Context, workspaceID, agen
 	if err != nil {
 		return nil, err
 	}
-	if created == 1 && projectID != "" {
-		var project string
-		if err := tx.GetContext(ctx, &project, tx.Rebind("SELECT id FROM office_projects WHERE id=? AND workspace_id=? AND status!='archived'"), projectID, workspaceID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, ErrInvalidChatProject
-			}
-			return nil, err
-		}
-		if _, err := tx.ExecContext(ctx, tx.Rebind("INSERT INTO office_agent_chat_message_projects (comment_id,project_id) VALUES (?,?)"), id, projectID); err != nil {
-			return nil, err
-		}
-	} else if created == 0 {
-		var original string
-		if err := tx.GetContext(ctx, &original, tx.Rebind("SELECT COALESCE((SELECT project_id FROM office_agent_chat_message_projects WHERE comment_id=?),'')"), id); err != nil {
-			return nil, err
-		}
-		if original != projectID {
-			return nil, ErrChatMessageConflict
-		}
+	if err := bindChatMessageProject(ctx, tx, workspaceID, id, projectID, created == 1); err != nil {
+		return nil, err
 	}
 	var msg models.TaskComment
 	err = tx.GetContext(ctx, &msg, tx.Rebind("SELECT * FROM task_comments WHERE task_id=? AND id=?"), taskID, id)

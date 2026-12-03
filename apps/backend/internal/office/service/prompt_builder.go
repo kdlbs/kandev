@@ -133,11 +133,12 @@ func BuildPrompt(pc *PromptContext) string {
 	case RunReasonTaskChangesRequested:
 		prompt = buildReworkPrompt(pc)
 	case RunReasonTaskComment:
-		if pc.AgentChat {
+		switch {
+		case pc.AgentChat:
 			prompt = "You are in your ongoing Office chat. Answer the message directly. Your final reply appears in the conversation. Use your existing Office tools when the user requests work.\n\n" + pc.ChatHistory + "Current message:\n" + pc.CommentBody
-		} else if isReviewOrApprovalStage(pc.StageType) {
+		case isReviewOrApprovalStage(pc.StageType):
 			prompt = buildGateCommentPrompt(pc)
-		} else {
+		default:
 			prompt = buildTaskCommentPrompt(pc)
 		}
 	case RunReasonHandoffCompleted:

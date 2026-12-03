@@ -4,9 +4,38 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/jmoiron/sqlx"
 )
 
 var ErrChatProjectDenied = errors.New("chat run or selected project is no longer active")
+
+// A retry must keep the original project, even if it has since been archived.
+func bindChatMessageProject(ctx context.Context, tx *sqlx.Tx, workspaceID, messageID, projectID string, created bool) error {
+	if !created {
+		var original string
+		if err := tx.GetContext(ctx, &original, tx.Rebind("SELECT COALESCE((SELECT project_id FROM office_agent_chat_message_projects WHERE comment_id=?),'')"), messageID); err != nil {
+			return err
+		}
+		if original != projectID {
+			return ErrChatMessageConflict
+		}
+		return nil
+	}
+	if projectID == "" {
+		return nil
+	}
+	result, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO office_agent_chat_message_projects (comment_id,project_id)
+ SELECT ?,id FROM office_projects WHERE id=? AND workspace_id=? AND status!='archived'`), messageID, projectID, workspaceID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrInvalidChatProject
+	}
+	return err
+}
 
 // Only an active run for the original manager-authored chat message gets its
 // project context. A project ID in a prompt or a scheduler payload grants nothing.

@@ -933,7 +933,7 @@ func (s *DashboardService) CreateComment(ctx context.Context, comment *models.Ta
 		return err
 	}
 	if recipient != "" {
-		if comment.AuthorType != "agent" || comment.AuthorID != recipient {
+		if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
 			return errChatCommentForbidden
 		}
 		return s.repo.CreateTaskComment(ctx, comment)
