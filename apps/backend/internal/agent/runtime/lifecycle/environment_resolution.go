@@ -13,6 +13,8 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agent/runtime/envmetrics"
+	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -39,17 +41,44 @@ func (m *Manager) resolveStrictEnvironment(
 	}
 	appendMapDefinitions(&definitions, requestEnv, runtimeenv.OriginManagedRuntime)
 	appendAgentProfileDefinitions(&definitions, profileInfo)
+	if models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
+		if err != nil {
+			return nil, err
+		}
+		definitions = append(definitions, selectedDefinitions...)
+	}
 
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
-	appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
+	if req.AgentAuthMode != authmode.Executor {
+		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
+	}
+	if req.AgentAuthMode == authmode.Executor {
+		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
+	} else if req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
+	}
+	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
+	if credentialErr != nil {
+		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
+	}
+	definitions = credentialDefinitions
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{
 			Key: "GOCACHE", Literal: req.managedGoCachePath, Origin: runtimeenv.OriginManagedRuntime,
 		})
 	}
 
-	resolved, records, err := runtimeenv.Resolve(ctx, definitions, m.resolveEnvironmentDefinition)
+	use := secrets.WorkspaceSecretUse{
+		TaskID:          req.TaskID,
+		SessionID:       req.SessionID,
+		AutomationRunID: automationRunIDForLaunch(req),
+		ActorUserID:     launchActorUserID(ctx),
+	}
+	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
+	})
 	if err != nil {
 		var secretErr *runtimeenv.SecretError
 		if errors.As(err, &secretErr) && secretErr.Origin == runtimeenv.OriginAgentProfile && profileInfo != nil && profileInfo.ProfileName != "" {
@@ -244,20 +273,79 @@ func approvedSecretEnvironmentKeys(definitions []runtimeenv.Definition) []string
 }
 
 func (m *Manager) resolveEnvironmentDefinition(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+	return m.resolveEnvironmentDefinitionForUse(ctx, definition, secrets.WorkspaceSecretUse{})
+}
+
+func (m *Manager) resolveEnvironmentDefinitionForUse(
+	ctx context.Context,
+	definition runtimeenv.Definition,
+	use secrets.WorkspaceSecretUse,
+) (string, error) {
 	if definition.SecretID == "" {
 		return definition.Literal, nil
 	}
-	if m.secretStore == nil {
+	var (
+		value string
+		err   error
+	)
+	switch {
+	case definition.WorkspaceID != "" && m.secretRuntimeResolver != nil:
+		use.EnvKey = definition.Key
+		value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, definition.SecretID, definition.WorkspaceID)
+	case m.secretStore == nil:
 		return "", errors.New("secret store unavailable")
-	}
-	if definition.WorkspaceID != "" {
+	case definition.WorkspaceID != "":
 		scoped, ok := m.secretStore.(secrets.ScopedSecretStore)
 		if !ok {
 			return "", errors.New("workspace-scoped secret storage is unavailable")
 		}
-		return scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+		value, err = scoped.RevealForWorkspace(ctx, definition.SecretID, definition.WorkspaceID)
+	default:
+		value, err = revealGlobalSecret(ctx, m.secretStore, definition.SecretID)
 	}
-	return revealGlobalSecret(ctx, m.secretStore, definition.SecretID)
+	if err != nil {
+		if definition.Origin == runtimeenv.OriginManagedCredentials {
+			return "", fmt.Errorf("%w: %w", ErrSelectedAuthUnavailable, err)
+		}
+		return "", err
+	}
+	if strings.TrimSpace(value) == "" || strings.Contains(value, "\x00") {
+		if definition.Origin == runtimeenv.OriginManagedCredentials {
+			return "", fmt.Errorf("%w: secret value is empty or invalid", ErrSelectedAuthUnavailable)
+		}
+		return "", errors.New("secret value is empty or invalid")
+	}
+	return value, nil
+}
+
+// launchActorUserID returns the authenticated account that initiated this
+// launch. A synthetic identity (authentication disabled) or a background
+// caller with no identity yields an empty value; Shared-secret eligibility is
+// then resolved by the secrets service without inventing an account.
+func launchActorUserID(ctx context.Context) string {
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.Synthetic {
+		return ""
+	}
+	return identity.UserID
+}
+
+// automationRunIDForLaunch returns the automation run that caused this launch,
+// when the launch metadata identifies one.
+func automationRunIDForLaunch(req *LaunchRequest) string {
+	if req == nil {
+		return ""
+	}
+	if runID, ok := req.Metadata["automation_run_id"].(string); ok && runID != "" {
+		return runID
+	}
+	if req.CausingRunID != "" {
+		return req.CausingRunID
+	}
+	if req.Owner.Kind == ExecutionOwnerRun {
+		return req.Owner.RunID
+	}
+	return ""
 }
 
 func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, workspaceID string) ([]runtimeenv.Definition, error) {
@@ -294,6 +382,7 @@ func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, 
 			}
 			definitions = append(definitions, runtimeenv.Definition{
 				Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
+				RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
 			})
 		}
 	}
@@ -308,8 +397,12 @@ func (m *Manager) executorProfileEnvironmentDefinitions(ctx context.Context, pro
 	if err != nil {
 		return nil, fmt.Errorf("load executor profile: %w", err)
 	}
+	return executorProfileEnvironmentDefinitionsFromProfile(profile), nil
+}
+
+func executorProfileEnvironmentDefinitionsFromProfile(profile *models.ExecutorProfile) []runtimeenv.Definition {
 	if profile == nil {
-		return nil, nil
+		return nil
 	}
 	definitions := make([]runtimeenv.Definition, 0, len(profile.EnvVars))
 	for _, value := range profile.EnvVars {
@@ -323,5 +416,5 @@ func (m *Manager) executorProfileEnvironmentDefinitions(ctx context.Context, pro
 			Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: runtimeenv.OriginExecutorProfile,
 		})
 	}
-	return definitions, nil
+	return definitions
 }

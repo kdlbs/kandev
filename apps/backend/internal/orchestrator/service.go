@@ -74,10 +74,6 @@ type ServiceConfig struct {
 	// conversation forks. It is restart-required, matching agentctl transport
 	// composition and the feature's runtime flag.
 	CodexAppServerEnabled bool
-
-	// SessionMemoryGuardEnabled holds launches that would add an agent process
-	// while the host is low on available memory or above its commit ceiling.
-	SessionMemoryGuardEnabled bool
 	// SessionCapacity is the effective instance-wide limit for automatic
 	// session launches. Zero disables the ceiling.
 	SessionCapacity               int
@@ -87,6 +83,10 @@ type ServiceConfig struct {
 	// turn for an agent that advertised prompt queueing. Independent of
 	// ClaudeBackgroundPromptHandoff, which covers the foreground-idle handoff.
 	ClaudeMidTurnSteering bool
+
+	// SessionMemoryGuardEnabled holds launches that would add an agent process
+	// while the host is low on available memory or above its commit ceiling.
+	SessionMemoryGuardEnabled bool
 }
 
 // AttachmentReader is the narrow attachment-store seam needed when the
@@ -504,6 +504,10 @@ type sessionExecutorStore interface {
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	SetSessionPrimary(ctx context.Context, sessionID string) error
 	SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error)
+	SetSessionPrimaryIfAutomaticCandidate(
+		ctx context.Context, taskID, sessionID string,
+		activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
+	) (bool, error)
 	RenameTaskSession(ctx context.Context, id, name string) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
@@ -528,6 +532,7 @@ type sessionExecutorStore interface {
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	SetSessionMetadataKeyIfAbsent(ctx context.Context, sessionID, key string, value interface{}) (bool, error)
 	UpdateSessionContextWindow(ctx context.Context, sessionID string, contextWindow map[string]interface{}) (int64, error)
+	RecordTaskSessionCopilotManagedPluginsWarning(ctx context.Context, sessionID string, at time.Time) (time.Time, bool, error)
 	SetSessionACPSessionID(ctx context.Context, sessionID, acpSessionID string) (bool, error)
 	// Executor running state
 	ListExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error)
@@ -977,6 +982,8 @@ type Service struct {
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
+	// candidateAgents reports which agent a concrete candidate profile runs.
+	candidateAgents candidateAgentResolver
 
 	// mcpSelectionWriter persists task-session MCP selections at the launch
 	// boundary. It is optional so focused orchestrator tests and older callers
@@ -1301,6 +1308,7 @@ type Service struct {
 	// Nil-safe like idleReaper: callers that don't need it leave it nil and
 	// startCeilingSweeper / stopCeilingSweeper no-op. See ceiling_sweep.go.
 	ceilingSweeper *ceilingSweeper
+	idleQueueDrain idleQueueDrainBackoff
 
 	// launchCredentialReminter re-mints short-lived Office runtime
 	// credentials immediately before a launch that carries Office run
@@ -1772,7 +1780,9 @@ func (s *Service) SetRouteActionHandler(handler func(context.Context, RouteActio
 func (s *Service) SetProfileExecutionResolver(resolver *agentruntime.ProfileExecutionResolver) {
 	s.profileExecutionResolver = resolver
 	s.wireAdmissionGrade(resolver)
+	s.candidateAgents = nil
 	if resolver != nil {
+		s.candidateAgents = resolver
 		resolver.SetKeywordContextEnabled(s.config.ProviderKeywordContext)
 	}
 }
@@ -1795,6 +1805,9 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 	releaseRouteAction := s.acquireRouteActionOperationLock(request.SessionID)
 	defer releaseRouteAction()
 	if err := s.rejectRouteActionDuringActiveTurn(ctx, request.SessionID); err != nil {
+		return nil, err
+	}
+	if err := s.prepareFailedDynamicRouteRetry(ctx, request); err != nil {
 		return nil, err
 	}
 	return s.routeActionHandler(ctx, request)
@@ -2075,13 +2088,15 @@ func NewService(
 
 	// Create the watcher with event handlers that wire everything together
 	handlers := watcher.EventHandlers{
-		OnTaskDeleted:          s.handleTaskDeleted,
-		OnTaskStateChanged:     s.handleTaskStateChanged,
-		OnAgentRunning:         s.handleAgentRunning,
-		OnAgentBootReady:       s.handleAgentBootReady,
-		OnAgentReady:           s.handleAgentReady,
-		OnAgentCompleted:       s.handleAgentCompleted,
-		OnAgentFailed:          s.handleAgentFailed,
+		OnTaskDeleted:      s.handleTaskDeleted,
+		OnTaskStateChanged: s.handleTaskStateChanged,
+		OnAgentRunning:     s.handleAgentRunning,
+		OnAgentBootReady:   s.handleAgentBootReady,
+		OnAgentReady:       s.handleAgentReady,
+		OnAgentCompleted:   s.handleAgentCompleted,
+		OnAgentFailed: func(ctx context.Context, data watcher.AgentEventData) {
+			s.handleAgentFailed(ctx, data)
+		},
 		OnAgentTurnFailed:      s.handleAgentTurnFailed,
 		OnAgentStalled:         s.handleAgentStalled,
 		OnAgentStopped:         s.handleAgentStopped,
@@ -2338,6 +2353,12 @@ func (s *Service) SetAgentctlBinaryPath(path string) {
 // SetTaskGitCredentialPolicyResolver configures non-secret workspace policy lookup.
 func (s *Service) SetTaskGitCredentialPolicyResolver(resolver executor.TaskGitCredentialPolicyResolver) {
 	s.executor.SetTaskGitCredentialPolicyResolver(resolver)
+}
+
+// SetPluginInsecureHTTPPolicy forwards the live plugin transport policy to the
+// executor so helper injection and identity resolution observe one authority.
+func (s *Service) SetPluginInsecureHTTPPolicy(policy func(string) bool) {
+	s.executor.SetPluginInsecureHTTPPolicy(policy)
 }
 
 // SetTurnService sets the turn service for tracking conversation turns.
@@ -4253,6 +4274,13 @@ func isTaskSessionNotFound(err error) bool {
 // Returns true if the session should be skipped (no further processing needed).
 func (s *Service) handleTerminalSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, previousState models.TaskSessionState, report *startupCleanupReport, scope interface{}) bool {
 	sessionID := session.ID
+	if running.Runtime == runtimekind.RuntimeStandalone && previousState == models.TaskSessionStateCancelled {
+		// Keep the inventory visible to startup correlation and its recovery
+		// guards. The reaper will check this owner, pending work and recovery
+		// evidence before stopping it after startup.
+		s.reconcileAbsentTerminalRuntime(ctx, running, scope)
+		return true
+	}
 	switch previousState {
 	case models.TaskSessionStateCompleted, models.TaskSessionStateCancelled:
 		s.logger.Info("session in terminal state; stopping runtime before cleaning up executor record",
@@ -4301,8 +4329,14 @@ func (s *Service) preserveRemoteWorkspaceOnStartup(running *models.ExecutorRunni
 // handleFailedSessionOnStartup handles a failed session during startup recovery.
 func (s *Service) handleFailedSessionOnStartup(ctx context.Context, session *models.TaskSession, running *models.ExecutorRunning, report *startupCleanupReport, scope interface{}) {
 	sessionID := session.ID
-	s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
+	if running.Runtime != runtimekind.RuntimeStandalone {
+		s.abandonOpenTurnsOnStartup(ctx, sessionID, "failed session cleanup")
+	}
 	s.ensureFailedTaskReviewOnStartup(ctx, session)
+	if running.Runtime == runtimekind.RuntimeStandalone {
+		s.reconcileAbsentTerminalRuntime(ctx, running, scope)
+		return
+	}
 	if canResumeRunning(running) {
 		s.logger.Info("preserving executor record for resumable failed session",
 			zap.String("session_id", sessionID),

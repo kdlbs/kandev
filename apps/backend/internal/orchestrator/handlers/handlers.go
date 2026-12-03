@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/dto"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -42,6 +43,7 @@ func (h *Handlers) RegisterHandlers(d *ws.Dispatcher) {
 	d.RegisterFunc(ws.ActionPermissionRespond, h.wsRespondToPermission)
 	d.RegisterFunc(ws.ActionTaskSessionStatus, h.wsGetTaskSessionStatus)
 	d.RegisterFunc(ws.ActionAgentCancel, h.wsCancelAgent)
+	d.RegisterFunc(ws.ActionAgentCancelTurn, h.wsCancelTurn)
 	d.RegisterFunc(ws.ActionSessionLaunch, h.wsLaunchSession)
 	d.RegisterFunc(ws.ActionSessionFork, h.wsForkConversation)
 	d.RegisterFunc(ws.ActionSessionEnsure, h.wsEnsureSession)
@@ -149,6 +151,9 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 
 	resp, err := h.service.LaunchSession(ctx, &req)
 	if err != nil {
+		if code := policy.ErrorCode(err); code != "" {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, policy.DescribeDenial(err).Message, map[string]interface{}{"error_code": code})
+		}
 		if orchestrator.IsWorkflowSwitchLaunchSuperseded(err) {
 			return ws.NewResponse(msg.ID, msg.Action, &orchestrator.LaunchSessionResponse{
 				Success:               true,

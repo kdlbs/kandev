@@ -56,6 +56,7 @@ type ProcessHandlers struct {
 	cursorMCPRecovery          cursorMCPRecoveryManager
 	terminalSvc                cursorMCPRecoveryTerminalService
 	cursorMCPRecoveryMu        sync.Mutex
+	sessionAdmissionFence      func(context.Context, string) (func(), bool)
 	logger                     *logger.Logger
 }
 
@@ -105,6 +106,15 @@ func RegisterProcessRoutes(
 	session.POST("/mcp/retry", handlers.httpRetryCursorMCP)
 	session.POST("/html-previews", handlers.httpPublishWorkspacePreview)
 	return handlers
+}
+
+// SetSessionAdmissionFence wires the per-session lifecycle fence that idle
+// runtime reclaim holds. Process start admission takes it so a command cannot
+// start between reclaim's workspace-process check and its instance stop.
+// acquire reports false when the request context ends before the fence is
+// held, so a canceled start stops waiting behind a slow reclaim.
+func (h *ProcessHandlers) SetSessionAdmissionFence(acquire func(context.Context, string) (func(), bool)) {
+	h.sessionAdmissionFence = acquire
 }
 
 // SetTerminalService wires first-class ordinary task terminals used by native
@@ -162,16 +172,7 @@ func (h *ProcessHandlers) httpStartProcess(c *gin.Context) {
 		return
 	}
 
-	if !h.ensureAgentctlReady(c, session, sessionID) {
-		return
-	}
-
-	workingDir, ok := h.resolveWorkingDirForStart(c, sessionID, target.workingDir)
-	if !ok {
-		return
-	}
-
-	h.startSessionProcess(c, sessionID, repoID, target.kind, target.scriptName, command, workingDir, portEnv)
+	h.startPreparedSessionProcess(c, session, sessionID, repoID, *target, command, portEnv)
 }
 
 // resolvedScript holds the resolved script command and metadata for a process start request.
@@ -325,7 +326,33 @@ func (h *ProcessHandlers) getRunningDevProcess(ctx context.Context, sessionID st
 	return nil
 }
 
-// startLocalProcess handles starting a process on a local/worktree/docker executor.
+func (h *ProcessHandlers) startPreparedSessionProcess(
+	c *gin.Context,
+	session *models.TaskSession,
+	sessionID, repoID string,
+	target resolvedScript,
+	command string,
+	portEnv map[string]string,
+) {
+	if h.sessionAdmissionFence != nil {
+		release, ok := h.sessionAdmissionFence(c.Request.Context(), sessionID)
+		if !ok {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "process start was canceled while waiting for the session runtime"})
+			return
+		}
+		defer release()
+	}
+	if !h.ensureAgentctlReady(c, session, sessionID) {
+		return
+	}
+	workingDir, ok := h.resolveWorkingDirForStart(c, sessionID, target.workingDir)
+	if !ok {
+		return
+	}
+	h.startSessionProcess(c, sessionID, repoID, target.kind, target.scriptName, command, workingDir, portEnv)
+}
+
+// startSessionProcess handles starting a process on a local/worktree/docker executor.
 // It deduplicates running dev processes and starts the new process via the lifecycle manager.
 func (h *ProcessHandlers) startSessionProcess(
 	c *gin.Context,
@@ -620,6 +647,25 @@ func (h *ProcessHandlers) applyIfSessionReady(
 	return result, true, nil
 }
 
+func (h *ProcessHandlers) sessionRuntimeConfigOwner(
+	ctx context.Context,
+	sessionID string,
+) (models.SessionRuntimeConfigOwner, error) {
+	session, err := h.service.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return models.SessionRuntimeConfigOwner{}, err
+	}
+	return models.SessionRuntimeConfigOwner{
+		ExecutionProfileID: session.ExecutionProfileID,
+		RouteGeneration:    session.RouteGeneration,
+	}, nil
+}
+
+func isSessionRuntimeConfigConflict(err error) bool {
+	return errors.Is(err, service.ErrSessionRuntimeConfigRouteChanged) ||
+		errors.Is(err, service.ErrSessionRuntimeConfigChanged)
+}
+
 // httpSetSessionMode applies the session mode now or records it for the next launch.
 func (h *ProcessHandlers) httpSetSessionMode(c *gin.Context) {
 	sessionID := c.Param("id")
@@ -631,6 +677,13 @@ func (h *ProcessHandlers) httpSetSessionMode(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, gin.H{"error": "invalid request: " + err.Error()})
+		return
+	}
+	owner, err := h.sessionRuntimeConfigOwner(c.Request.Context(), sessionID)
+	if err != nil {
+		h.logger.Error("failed to load session route for mode update",
+			zap.String("session_id", sessionID), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load session runtime configuration"})
 		return
 	}
 	result, live, err := h.applyIfSessionReady(sessionID, false, func() (lifecycle.SessionConfigurationResult, error) {
@@ -650,11 +703,16 @@ func (h *ProcessHandlers) httpSetSessionMode(c *gin.Context) {
 	}
 	feedback := newSessionConfigurationFeedback("mode", req.ModeID, result, live)
 	writeCtx := context.WithoutCancel(c.Request.Context())
-	if err := h.service.PersistSessionRuntimeMode(writeCtx, sessionID, req.ModeID); err != nil {
+	if err := h.service.PersistSessionRuntimeMode(writeCtx, sessionID, req.ModeID, owner); err != nil {
 		h.logger.Error("failed to persist session mode",
 			zap.String("session_id", sessionID),
 			zap.String("mode_id", req.ModeID),
 			zap.Error(err))
+		if isSessionRuntimeConfigConflict(err) {
+			feedback.Status = sessionConfigurationStatusUnconfirmed
+			c.JSON(http.StatusConflict, gin.H{"error": "session changed while applying configuration; retry the update", "configuration_result": feedback})
+			return
+		}
 		feedback.Status = sessionConfigurationStatusPersistenceFailed
 		c.JSON(500, gin.H{"error": "failed to persist session runtime config", "configuration_result": feedback})
 		return
@@ -675,6 +733,13 @@ func (h *ProcessHandlers) httpSetSessionModel(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "invalid request: " + err.Error()})
 		return
 	}
+	owner, err := h.sessionRuntimeConfigOwner(c.Request.Context(), sessionID)
+	if err != nil {
+		h.logger.Error("failed to load session route for model update",
+			zap.String("session_id", sessionID), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load session runtime configuration"})
+		return
+	}
 	result, live, err := h.applyIfSessionReady(sessionID, true, func() (lifecycle.SessionConfigurationResult, error) {
 		return h.lifecycleMgr.SetSessionModelBySessionIDWithResult(c.Request.Context(), sessionID, req.ModelID)
 	})
@@ -692,11 +757,16 @@ func (h *ProcessHandlers) httpSetSessionModel(c *gin.Context) {
 	}
 	feedback := newSessionConfigurationFeedback("model", req.ModelID, result, live)
 	writeCtx := context.WithoutCancel(c.Request.Context())
-	if err := h.service.PersistSessionRuntimeModel(writeCtx, sessionID, req.ModelID); err != nil {
+	if err := h.service.PersistSessionRuntimeModel(writeCtx, sessionID, req.ModelID, owner); err != nil {
 		h.logger.Error("failed to persist session model",
 			zap.String("session_id", sessionID),
 			zap.String("model_id", req.ModelID),
 			zap.Error(err))
+		if isSessionRuntimeConfigConflict(err) {
+			feedback.Status = sessionConfigurationStatusUnconfirmed
+			c.JSON(http.StatusConflict, gin.H{"error": "session changed while applying configuration; retry the update", "configuration_result": feedback})
+			return
+		}
 		feedback.Status = sessionConfigurationStatusPersistenceFailed
 		c.JSON(500, gin.H{"error": "failed to persist session runtime config", "configuration_result": feedback})
 		return
@@ -757,6 +827,13 @@ func (h *ProcessHandlers) httpSetSessionConfigOption(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "invalid request: " + err.Error()})
 		return
 	}
+	owner, err := h.sessionRuntimeConfigOwner(c.Request.Context(), sessionID)
+	if err != nil {
+		h.logger.Error("failed to load session route for config option update",
+			zap.String("session_id", sessionID), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load session runtime configuration"})
+		return
+	}
 	result, live, err := h.applyIfSessionReady(sessionID, false, func() (lifecycle.SessionConfigurationResult, error) {
 		if req.ExpectedModelID != "" {
 			return h.lifecycleMgr.SetSessionConfigOptionBySessionIDWithExpectedModelWithResult(
@@ -786,11 +863,16 @@ func (h *ProcessHandlers) httpSetSessionConfigOption(c *gin.Context) {
 	}
 	feedback := newSessionConfigurationFeedback(req.ConfigID, req.Value, result, live)
 	writeCtx := context.WithoutCancel(c.Request.Context())
-	if err := h.service.PersistSessionRuntimeConfigOption(writeCtx, sessionID, req.ConfigID, req.Value); err != nil {
+	if err := h.service.PersistSessionRuntimeConfigOption(writeCtx, sessionID, req.ConfigID, req.Value, owner); err != nil {
 		h.logger.Error("failed to persist session config option",
 			zap.String("session_id", sessionID),
 			zap.String("config_id", req.ConfigID),
 			zap.Error(err))
+		if isSessionRuntimeConfigConflict(err) {
+			feedback.Status = sessionConfigurationStatusUnconfirmed
+			c.JSON(http.StatusConflict, gin.H{"error": "session changed while applying configuration; retry the update", "configuration_result": feedback})
+			return
+		}
 		feedback.Status = sessionConfigurationStatusPersistenceFailed
 		c.JSON(500, gin.H{"error": "failed to persist session runtime config", "configuration_result": feedback})
 		return

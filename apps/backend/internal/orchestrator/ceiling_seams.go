@@ -150,6 +150,9 @@ func (s *Service) SetLaunchCredentialReminter(r LaunchCredentialReminter) {
 // durable record from the recorded Office run identity; it must not launch,
 // retry, or otherwise replace the ceiling's single launch.
 type CeilingDeferredLaunchSettler interface {
+	// CeilingDeferredLaunchSessionPrepared binds a replayed Office run to its
+	// prepared session before the launch can dispatch its first prompt.
+	CeilingDeferredLaunchSessionPrepared(ctx context.Context, taskID, causingRunID, sessionID string) error
 	// CeilingDeferredLaunchReplayed reports that the ceiling replay admitted
 	// the launch. sessionID and turnID are empty when the replayed kind does
 	// not create them.
@@ -216,6 +219,9 @@ func seam1StartPayload(
 	}
 	if opts.CausingRunID != "" {
 		payload[ceilingPayloadCausingRunIDKey] = opts.CausingRunID
+	}
+	if opts.AgentRequested {
+		payload["agent_requested"] = true
 	}
 	return payload
 }

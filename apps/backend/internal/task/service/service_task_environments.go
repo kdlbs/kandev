@@ -409,6 +409,13 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 	if resetJobID != "" {
 		cleanupCtx = recoveryclaim.WithTaskCleanupJob(cleanupCtx, recoveryclaim.TaskCleanupJob{ID: resetJobID, TaskID: taskID})
 	}
+	if retained, err := s.resetRetainedKubernetesSandbox(cleanupCtx, env); err != nil {
+		releaseReset(models.TaskResourceCleanupStateFailed, err)
+		return err
+	} else if retained {
+		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
+		return nil
+	}
 	if err := s.teardownEnvironmentResources(cleanupCtx, env); err != nil {
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
 		return err

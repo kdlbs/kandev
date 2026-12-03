@@ -356,6 +356,7 @@ async function selectConversationAcrossMove(
         .getByRole("button", { name: "Task actions", exact: true })
         .tap();
       await page.getByTestId("task-context-move-to").tap();
+      await page.getByTestId("task-context-move-step").tap();
       await page.getByTestId(`task-context-step-${destination.id}`).tap();
     } else {
       await page.getByTestId(`workflow-step-${destination.name}`).hover();

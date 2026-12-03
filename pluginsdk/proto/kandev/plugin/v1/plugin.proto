@@ -44,6 +44,11 @@ service Plugin {
   rpc InspectExecutorEnvironment(InspectExecutorEnvironmentRequest) returns (InspectExecutorEnvironmentResponse);
   rpc ResolveExecutorConnection(ResolveExecutorConnectionRequest) returns (ResolveExecutorConnectionResponse);
   rpc DestroyExecutorEnvironment(DestroyExecutorEnvironmentRequest) returns (DestroyExecutorEnvironmentResponse);
+
+  // Optional source-issue provider extension. A provider must implement both
+  // methods before the Host dispatches either one.
+  rpc GetSourceIssueProviderCapabilities(SourceIssueProviderCapabilitiesRequest) returns (SourceIssueProviderCapabilitiesResponse);
+  rpc ApplySourceIssueProviderWriteback(SourceIssueProviderWritebackRequest) returns (SourceIssueProviderWritebackResponse);
 }
 
 message NotificationTaskContext {
@@ -149,9 +154,11 @@ service Host {
   rpc SetTaskCompletionCriteriaExact(SetTaskCompletionCriteriaExactRequest) returns (TaskCompletionGateExactResponse);
   rpc VerifyTaskCompletionCriterionExact(VerifyTaskCompletionCriterionExactRequest) returns (TaskCompletionGateExactResponse);
   rpc ApplyWorkspaceAdministrationExact(ApplyWorkspaceAdministrationExactRequest) returns (WorkspaceAdministrationExactResponse);
+  rpc LinkTaskSourceIssueExact(LinkTaskSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc GetSourceIssueCapabilitiesExact(GetSourceIssueCapabilitiesExactRequest) returns (GetSourceIssueCapabilitiesExactResponse);
   rpc CommentSourceIssueExact(CommentSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc TransitionSourceIssueExact(TransitionSourceIssueExactRequest) returns (SourceIssueWritebackExactResponse);
+  rpc LogSourceIssueWorkExact(LogSourceIssueWorkExactRequest) returns (SourceIssueWritebackExactResponse);
   rpc EnsureManagedAgentConversationExact(EnsureManagedAgentConversationExactRequest) returns (EnsureManagedAgentConversationExactResponse);
   rpc GetManagedAgentConversationStatusExact(GetManagedAgentConversationStatusExactRequest) returns (GetManagedAgentConversationStatusExactResponse);
   rpc ListManagedAgentConversationsExact(ListManagedAgentConversationsExactRequest) returns (ListManagedAgentConversationsExactResponse);
@@ -222,6 +229,9 @@ service Host {
   rpc ListAutomationDefinitionsExact(ListAutomationDefinitionsExactRequest) returns (ListAutomationDefinitionsExactResponse);
   rpc ListAutomationRunsExact(ListAutomationRunsExactRequest) returns (ListAutomationRunsExactResponse);
   rpc GetAutomationRunExact(GetAutomationRunExactRequest) returns (GetAutomationRunExactResponse);
+  // Workspace-authorized retained agent turn timing. The request selects exactly
+  // one task or session and uses the shared bounded exact-read snapshot.
+  rpc ListSessionTurnsExact(ListSessionTurnsExactRequest) returns (ListSessionTurnsExactResponse);
 
   rpc GetState(GetStateRequest) returns (GetStateResponse);
   rpc SetState(SetStateRequest) returns (SetStateResponse);
@@ -866,6 +876,10 @@ message ExactSourceIssueCapabilities {
   string resource_version = 11;
   string observed_at = 12;
   string workspace_id = 13;
+  // Supported operations use comment, transition, and optionally worklog.
+  repeated string operations = 14;
+  // Tracker revision token used for provider conditional writes.
+  string revision = 15;
 }
 message GetSourceIssueCapabilitiesExactRequest {
   string request_id = 1;
@@ -919,6 +933,73 @@ message TransitionSourceIssueExactRequest {
 message SourceIssueWritebackExactResponse {
   HostCommandResult result = 1;
   SourceIssueWritebackReceipt receipt = 2;
+}
+message LinkTaskSourceIssueExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string task_id = 3;
+  string idempotency_key = 4;
+  string expected_task_resource_version = 5;
+  string provider = 6;
+  string source_id = 7;
+  string source_url = 8;
+  uint64 approval_revision = 9;
+  string manifest_digest = 10;
+}
+message LogSourceIssueWorkExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  string task_id = 3;
+  string session_id = 4;
+  string idempotency_key = 5;
+  string expected_task_resource_version = 6;
+  string expected_source_resource_version = 7;
+  int32 duration_seconds = 8;
+  string started_at = 9;
+  string comment = 10;
+  uint64 approval_revision = 11;
+  string manifest_digest = 12;
+}
+
+// Optional adapter between the Host and a plugin-owned tracker.
+message SourceIssueProviderContext {
+  string workspace_id = 1;
+  string task_id = 2;
+  string plugin_id = 3;
+  string installation_id = 4;
+  string provider_id = 5;
+}
+message SourceIssueProviderCapabilitiesRequest {
+  string request_id = 1;
+  SourceIssueProviderContext context = 2;
+  string source_id = 3;
+}
+message SourceIssueProviderCapabilitiesResponse {
+  string source_id = 1;
+  string identifier = 2;
+  string url = 3;
+  string title = 4;
+  string status_id = 5;
+  string status_name = 6;
+  repeated SourceIssueTransition transitions = 7;
+  repeated string operations = 8;
+  string revision = 9;
+}
+message SourceIssueProviderWritebackRequest {
+  string request_id = 1;
+  SourceIssueProviderContext context = 2;
+  string source_id = 3;
+  string operation_id = 4;
+  string operation = 5;
+  string expected_revision = 6;
+  string body = 7;
+  string target_id = 8;
+  int32 duration_seconds = 9;
+  string started_at = 10;
+  string comment = 11;
+}
+message SourceIssueProviderWritebackResponse {
+  string receipt_id = 1;
 }
 
 // IssueTaskDirectiveExact records a short-lived, version-bound directive. Its
@@ -2949,4 +3030,25 @@ message GetAutomationRunExactRequest {
 message GetAutomationRunExactResponse {
   AutomationRunObservation item = 1;
   HostReadReceipt receipt = 2;
+}
+message SessionTurnObservation {
+  string turn_id = 1;
+  string session_id = 2;
+  string started_at = 3;
+  optional string completed_at = 4;
+}
+message ListSessionTurnsExactRequest {
+  string request_id = 1;
+  string workspace_id = 2;
+  // Exactly one of task_id or session_id selects the retained turn scope.
+  string task_id = 3;
+  string session_id = 4;
+  // started_from is inclusive; started_before is exclusive. UTC RFC3339.
+  optional string started_from = 5;
+  optional string started_before = 6;
+  ExactReadPage page = 7;
+}
+message ListSessionTurnsExactResponse {
+  repeated SessionTurnObservation items = 1;
+  ExactReadPageInfo page_info = 2;
 }

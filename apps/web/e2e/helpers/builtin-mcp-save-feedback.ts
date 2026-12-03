@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { SessionPage } from "../pages/session-page";
@@ -207,7 +207,7 @@ export async function checkBuiltinInheritance(
   };
   await expect.poll(getChoice).toBe("on");
   await page.getByTestId(touch ? "mcp-server-explorer" : "builtin-mcp-packages").screenshot({
-    path: `../../artifacts/mcp-switches/list-task-override-${touch ? "phone" : "desktop"}.png`,
+    path: test.info().outputPath(`list-task-override-${touch ? "phone" : "desktop"}.png`),
   });
   const inherit = page.getByTestId("builtin-mcp-inherit-diagnostics");
   if (touch) await inherit.tap();
@@ -223,6 +223,6 @@ export async function checkBuiltinInheritance(
   await expect.poll(getChoice).toBeUndefined();
   await expect(page.getByTestId("settings-floating-save")).toHaveCount(0);
   await page.getByTestId(touch ? "mcp-server-explorer" : "builtin-mcp-packages").screenshot({
-    path: `../../artifacts/mcp-switches/list-task-inherited-${touch ? "phone" : "desktop"}.png`,
+    path: test.info().outputPath(`list-task-inherited-${touch ? "phone" : "desktop"}.png`),
   });
 }

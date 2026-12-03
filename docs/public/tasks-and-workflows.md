@@ -136,7 +136,7 @@ Normal **Move here** and next-step actions use the destination step's saved defa
 | **Instructions**     | Adds one instruction block after the destination prompt.                                                                       |
 | **Skip step prompt** | Suppresses the destination prompt and task-description fallback. Without instructions, the task moves without starting a turn. |
 
-For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
+For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
 
 Moves keep the normal reachability, authorization, WIP, archive, workspace, and active-session rules. A move waits for a running agent to finish, and its options survive queueing and backend restarts. Instructions require an active target session or a destination that auto-starts an agent. Pull-request draft and review status use the PR step's automation. For the agent tool contract, see [Automation and MCP](automation-and-mcp.md#task-mcp).
 
@@ -145,10 +145,23 @@ new conversation. A conversation search you opened while that move was pending
 can finish after the move succeeds. A move with an actual session recipient
 keeps its explicit destination-focus behavior.
 
+## Move a task to a step, workflow, or workspace
+
+A single task's card, sidebar, task actions, preview, Threads, and command-palette
+menus group movement under **Move to**:
+
+- **Workflow step** moves the task within its current workflow, with the step's
+  normal entry options.
+- **Different workflow...** opens the workflow change form described below.
+- **Different workspace...** moves the task to another workspace you own.
+
+A multi-task selection keeps its plural step and workflow actions; it cannot move
+tasks to another workspace.
+
 ## Change a task's workflow
 
-Choose **Change workflow...** from a single task's card, sidebar, task actions,
-or command-palette menu. Select a destination workflow and the step where this
+Choose **Move to** > **Different workflow...** from a single task's card, sidebar,
+task actions, or command-palette menu. Select a destination workflow and the step where this
 task will enter. The form previews the destination's session and settings before
 you submit. The task keeps its identity, description, repositories, and existing
 conversations.
@@ -184,6 +197,49 @@ The response lists the task's recorded moves oldest first. Each item has `id`, t
 
 The read needs the same workspace access as opening the task; an unknown or inaccessible task returns `404`. History starts when Kandev began recording step transitions and is never reconstructed for older moves.
 
+## Move a task to another workspace
+
+Choose **Move to** > **Different workspace...** for one task. The form shows the
+task's current workspace, workflow, and step. Choose a destination workspace,
+then a workflow, then a step; changing a workspace clears the workflow and step,
+and changing a workflow clears the step. Steps whose settings differ from the
+current step are greyed out, and so are workflows with no such step. A list
+left with only one option you can pick is filled in for you, so with a single
+other workspace the form opens with it selected. Browsing destinations does
+not switch your active workspace. On a phone, the form opens in a bottom
+drawer.
+
+The same task moves with its history, plan, sessions, repositories, and pull
+requests, including an agent turn that is still running. A workspace move does
+not enter the step as a new move, so the step's entry actions do not run.
+
+Kandev accepts a workspace move only when it is safe to keep everything intact:
+
+- You need permission to edit tasks in both workspaces, and both workspaces must
+  have the same owner.
+- The destination step must have the same saved settings as the current step,
+  including its prompt, events, agent profile, and limits. Its name can differ,
+  and it can be in a different workflow. Steps that move tasks to other steps
+  match when the target steps have the same names.
+- Workspace-owned associations such as labels, a project, or a workspace group,
+  workspace-specific agent profiles, and a queued move without a matching
+  destination step block the move until you resolve them.
+
+If the move is rejected, the form explains why and keeps your choices. After a
+successful move from a board or list, the listing stays where it is and offers
+**Open task**. A task that is already open stays open with its selected session
+and follows its new workspace.
+
+If the result of a move is not confirmed, for example after a network error,
+the form keeps the submitted choices and offers **Check result**. Checking
+repeats the same request and never creates a second move. If your current access
+cannot check the result, the same request is kept until you can check again.
+When the check reports that the move did not happen, refresh the task and review
+its placement before moving it again.
+
+Agents and integrations use the same audited transfer through the
+[MCP transfer tool](automation-and-mcp.md#task-mcp).
+
 ## Find a task from its conversation
 
 Open `Cmd/Ctrl+K` and enter a phrase from a user message or an assistant reply.
@@ -208,7 +264,8 @@ description search remain available if conversation search is unavailable.
 
 While a task is open, `Cmd/Ctrl+K` offers the task actions available from its sidebar
 menu, including Pin/Unpin, Color, Priority, Edit, Rename, Create subtask, Nest under,
-Link, Move to, Change workflow..., Archive, and Delete. Detach and plugin actions
+Link, Move to (a workflow step, a different workflow, or a different workspace),
+Archive, and Delete. Detach and plugin actions
 appear when applicable. These commands target the open task, even when the search
 also shows other tasks. Duplicate remains disabled.
 
@@ -266,6 +323,9 @@ the workspace list before trying again because the copy may already exist.
 ## Create a task
 
 Use **New Task** in the sidebar. In an open task, the **Task** split button also opens task creation.
+
+From a task in a regular workspace, press `Cmd/Ctrl+K` and select **Create New Task**.
+On a phone, open the navigation menu, tap **Search tasks**, then select **Commands** and **Create New Task**.
 
 IME composition confirmation keeps your text in the creation dialog. When ready,
 use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
@@ -706,9 +766,11 @@ shell output, controls, or an exit status in this view.
 
 The overview has two tabs. **Active** lists running and waiting jobs. **History**
 lists completed, failed, interrupted, ended, and unknown jobs. Each tab shows its
-count before you search, and search filters the selected tab. Long commands
-truncate in the list, while the detail view shows the complete command and wraps
-it inside the available width.
+count before you search, and search filters the selected tab. Select anywhere
+in a job row to open its details. The row says **No output** when there is no
+output to show, or **Output unavailable** when the source provides no readable
+output. Long commands truncate in the list. The detail view shows the complete
+command and wraps it inside the available width.
 
 Background Work stays reachable without the chip. On desktop, open it from the
 **+** panel menu. On a phone in a managed session, open it from **Panels**;
@@ -750,12 +812,12 @@ When Kandev verifies that the owning agent process has ended, its jobs stop
 contributing to the active count. Their history stays reachable when you
 restart the session.
 
-For OpenCode v2 2.2.0, the optional **OpenCode integration plugin** can settle a
-detached shell job from the native exit event. A job can therefore move from
-unknown to completed, failed, or interrupted after the foreground prompt ends.
-The plugin is off by default; see
+For a stable OpenCode v2 release at or above 2.2.0, the optional **OpenCode
+integration plugin** can settle a detached shell job from the native exit event.
+A job can therefore move from unknown to completed, failed, or interrupted
+after the foreground prompt ends. The plugin is off by default; see
 [Agents and profiles](agents-and-profiles.md#opencode-terminal-outcomes) for
-activation and compatibility. Without the plugin, or on an unsupported runtime,
+activation and compatibility. Without the plugin, or on an ineligible runtime,
 the job keeps the unknown fallback.
 
 Controls appear only when the runtime advertises them and the job is currently
@@ -1218,7 +1280,7 @@ limits apply to each selected value, not to the combined selection.
 
 On desktop and tablet, drag a card up or down within its column to reorder it relative to the other cards in that step. You can also focus a card and press **Space** or **Enter** to pick it up, **Arrow Up**/**Arrow Down** to move it, **Space**/**Enter** again to drop it, or **Escape** to cancel. The new order is saved immediately and shown to other viewers of the same board.
 
-On phones, Kanban focuses one workflow and one step at a time. The board navigator always names both; open it to choose either level, or use the previous/next controls and horizontal swipe to move between steps. Choosing a workflow makes it the active workflow for board actions and task creation. Tap a card to open that task directly. Its **More options** menu opens as a touch-sized bottom surface; **Move to** changes the task's workflow or step. **Edit** can still rename a task after work starts, while its original prompt remains locked.
+On phones, Kanban focuses one workflow and one step at a time. The board navigator always names both; open it to choose either level, or use the previous/next controls and horizontal swipe to move between steps. Choosing a workflow makes it the active workflow for board actions and task creation. Tap a card to open that task directly. Its **More options** menu opens as a touch-sized bottom surface; **Move to** changes the task's step, workflow, or workspace. **Edit** can still rename a task after work starts, while its original prompt remains locked.
 
 ### Color several tasks
 
@@ -1418,7 +1480,7 @@ to review an action and return to your list.
 **Archive**
 
 - Kandev removes archived tasks from active views. Saved views that include archived tasks still show them.
-- While the request is pending, the task stays visible with a spinner and an **Archiving in progress** toast. On failure, it returns to its normal state.
+- While the request is pending, the task shows a spinner and **Archiving in progress** appears in the page corner. A dialog can cover that corner while the archive continues. If the archive fails, the task returns to its normal state.
 - Several archives can be pending at once. Each row keeps its own spinner and ignores repeated archive requests until its own request settles, and Kandev does not switch you to a task that is also being archived.
 - Runtime stop and cleanup run in the background with a 60-second timeout. Cleanup failure does not undo the archive. Kandev preserves a runtime or environment when it cannot stop a nonterminal session, or while another active task uses a shared environment or worktree.
 

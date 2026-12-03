@@ -22,9 +22,21 @@ type recordedCeilingDrop struct {
 
 type recordingCeilingSettler struct {
 	mu       sync.Mutex
+	prepared []recordedCeilingReplay
 	replayed []recordedCeilingReplay
 	dropped  []recordedCeilingDrop
+	events   []string
 	dropErr  error
+}
+
+func (r *recordingCeilingSettler) CeilingDeferredLaunchSessionPrepared(
+	_ context.Context, taskID, causingRunID, sessionID string,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.prepared = append(r.prepared, recordedCeilingReplay{taskID: taskID, causingRunID: causingRunID, sessionID: sessionID})
+	r.events = append(r.events, "prepared")
+	return nil
 }
 
 func (r *recordingCeilingSettler) CeilingDeferredLaunchReplayed(
@@ -33,6 +45,7 @@ func (r *recordingCeilingSettler) CeilingDeferredLaunchReplayed(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.replayed = append(r.replayed, recordedCeilingReplay{taskID, causingRunID, sessionID, turnID})
+	r.events = append(r.events, "replayed")
 	return nil
 }
 
@@ -43,6 +56,12 @@ func (r *recordingCeilingSettler) CeilingDeferredLaunchDropped(
 	defer r.mu.Unlock()
 	r.dropped = append(r.dropped, recordedCeilingDrop{taskID, causingRunID, reasonCode, detail})
 	return r.dropErr
+}
+
+func (r *recordingCeilingSettler) recordEvent(event string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, event)
 }
 
 func TestSeam1StartPayloadCarriesCausingRunID(t *testing.T) {
@@ -84,6 +103,7 @@ func TestCeilingReplayRestoresCausingRunIDAndSettlesIt(t *testing.T) {
 	var captured string
 	manager := f.svc.agentManager.(*mockAgentManager)
 	manager.launchAgentFunc = func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		settler.recordEvent("launch")
 		captured = req.CausingRunID
 		return &executor.LaunchAgentResponse{AgentExecutionID: "exec-" + req.SessionID}, nil
 	}
@@ -92,6 +112,10 @@ func TestCeilingReplayRestoresCausingRunIDAndSettlesIt(t *testing.T) {
 
 	require.Equal(t, "office-run-1", captured)
 	require.False(t, f.ceilingDeferred(t))
+	require.Len(t, settler.prepared, 1)
+	require.Equal(t, "office-run-1", settler.prepared[0].causingRunID)
+	require.NotEmpty(t, settler.prepared[0].sessionID)
+	require.Equal(t, []string{"prepared", "launch", "replayed"}, settler.events)
 	require.Len(t, settler.replayed, 1)
 	require.Equal(t, "office-run-1", settler.replayed[0].causingRunID)
 	require.NotEmpty(t, settler.replayed[0].sessionID)

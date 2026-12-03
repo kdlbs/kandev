@@ -176,6 +176,10 @@ Use `thread/fork` with the selected native `lastTurnId`; never simulate a fork b
 
 Add optional `ForkableSession` capability and a task-owned fork service operation.
 Check task access, feature availability, native profile, executor compatibility, turn identity, and source quiescence before RPC.
+Read `agent_name` from the saved profile snapshot to identify `codex-app-server` during turn-ID capture and fork admission.
+The snapshot stores the agent row UUID in `agent_id`.
+On a native `turn_started` event, store its `OperationID` as `codex_native_turn_id` on the active Kandev turn.
+Use the saved ID from the selected completed turn as `lastTurnId`.
 Create an idempotency record before RPC with pending/succeeded/uncertain/failed state.
 On success, atomically persist the destination session, native thread ID, source session, and source turn.
 If persistence fails, clean up only the newly created native fork when its identity is known.

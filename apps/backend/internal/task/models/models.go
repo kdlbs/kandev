@@ -160,7 +160,9 @@ const (
 	// repository-free execution cannot silently reuse the old task.
 	MetaKeyAutomationTaskMode       = "automation_task_mode"
 	MetaKeyAutomationRepositoryMode = "automation_repository_mode"
-	MetaKeyDeferredLaunch           = "deferred_launch"
+	// MetaKeyAutomationRunID links a task to its run before the run stores task_id.
+	MetaKeyAutomationRunID = "automation_run_id"
+	MetaKeyDeferredLaunch  = "deferred_launch"
 	// MetaKeyAutomationStartOwned marks a task whose initial agent start is
 	// owned by the automation run that created it. It is stamped at create
 	// time, before the feeder pull can publish task.moved, so the workflow
@@ -2039,10 +2041,11 @@ func (w *Workspace) IsImproveKandev() bool {
 
 // Workspace represents a workspace
 type Workspace struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	OwnerID     string `json:"owner_id"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Description       string `json:"description"`
+	OwnerID           string `json:"owner_id"`
+	OwnershipRevision int64  `json:"ownership_revision"`
 	// OrgID is the owning tenant. Empty means organizations are off or the
 	// tenancy migration has not run.
 	OrgID string `json:"org_id,omitempty"`
@@ -2438,6 +2441,10 @@ type Message struct {
 	PayloadSize int64 `json:"-"`
 }
 
+// WorkflowReviewNoChangesMessageIDPrefix reserves server-generated IDs for
+// automatic workflow review skip notices.
+const WorkflowReviewNoChangesMessageIDPrefix = "workflow-review-no-changes:"
+
 // ToAPI converts internal Message to API type.
 // Only true system-injected content (wrapped in <kandev-system> tags) is stripped
 // from the visible content sent to the UI.
@@ -2669,6 +2676,11 @@ type TaskSession struct {
 	// the divider before overwriting it.
 	LastReadMessageID string `json:"last_read_message_id,omitempty"`
 
+	// CopilotManagedPluginsWarningAt is the first committed non-blocking
+	// Copilot managed-plugin refresh warning for this session. Nil means the
+	// warning has not been observed. See REQ-AGENTS-ACP-SESSION-EVENTS-008.
+	CopilotManagedPluginsWarningAt *time.Time `json:"copilot_managed_plugins_warning_at,omitempty"`
+
 	// Usage/cost rollup columns (docs/specs/task-cost-ledger/spec.md AC-28,
 	// AC-29). task_usage_events is the source of truth; these are the
 	// running totals internal/task/usage's writer maintains transactionally
@@ -2677,6 +2689,13 @@ type TaskSession struct {
 	TokensIn       int64 `json:"tokens_in"`
 	TokensCachedIn int64 `json:"tokens_cached_in"`
 	TokensOut      int64 `json:"tokens_out"`
+}
+
+// SessionRuntimeConfigOwner identifies the concrete route that owns runtime
+// configuration requests for a session.
+type SessionRuntimeConfigOwner struct {
+	ExecutionProfileID string
+	RouteGeneration    int64
 }
 
 // WorkspaceRecoveryErrorObservation is the session and environment identity
@@ -2807,7 +2826,7 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		result["completed_at"] = s.CompletedAt
 	}
 	if s.Metadata != nil {
-		result["metadata"] = s.Metadata
+		result["metadata"] = PublicSessionMetadata(s.Metadata)
 	}
 	if s.AgentProfileSnapshot != nil {
 		result["agent_profile_snapshot"] = s.AgentProfileSnapshot
@@ -2834,6 +2853,9 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 	}
 	if s.LastReadMessageID != "" {
 		result["last_read_message_id"] = s.LastReadMessageID
+	}
+	if s.CopilotManagedPluginsWarningAt != nil {
+		result["copilot_managed_plugins_warning_at"] = s.CopilotManagedPluginsWarningAt
 	}
 	return result
 }
@@ -3052,6 +3074,7 @@ type ExecutorType string
 
 const (
 	ExecutorTypeLocal        ExecutorType = "local"
+	ExecutorTypeLocalPC      ExecutorType = "local_pc"
 	ExecutorTypeWorktree     ExecutorType = "worktree"
 	ExecutorTypeLocalDocker  ExecutorType = "local_docker"
 	ExecutorTypeRemoteDocker ExecutorType = "remote_docker"
@@ -3081,7 +3104,7 @@ func IsRemoteExecutorType(t ExecutorType) bool {
 // when adding a new ExecutorType.
 func (t ExecutorType) Runtime() agentruntime.Runtime {
 	switch t {
-	case ExecutorTypeLocal, ExecutorType("local_pc"), ExecutorTypeWorktree, ExecutorTypeMockRemote:
+	case ExecutorTypeLocal, ExecutorTypeLocalPC, ExecutorTypeWorktree, ExecutorTypeMockRemote:
 		return agentruntime.RuntimeStandalone
 	case ExecutorTypeLocalDocker:
 		return agentruntime.RuntimeDocker
@@ -3212,11 +3235,14 @@ type ExecutorProfile struct {
 	Name            string                   `json:"name"`
 	McpPolicy       string                   `json:"mcp_policy,omitempty"`
 	Config          map[string]string        `json:"config,omitempty"`
-	PrepareScript   string                   `json:"prepare_script,omitempty"`
-	CleanupScript   string                   `json:"cleanup_script,omitempty"`
-	EnvVars         []ProfileEnvVar          `json:"env_vars,omitempty"`
-	CreatedAt       time.Time                `json:"created_at"`
-	UpdatedAt       time.Time                `json:"updated_at"`
+	// ConfigOmitted reports that the caller did not replace the config. The
+	// repository uses it to preserve a concurrently saved agent auth mode.
+	ConfigOmitted bool            `json:"-"`
+	PrepareScript string          `json:"prepare_script,omitempty"`
+	CleanupScript string          `json:"cleanup_script,omitempty"`
+	EnvVars       []ProfileEnvVar `json:"env_vars,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // EnvironmentKind represents the runtime type for environments.

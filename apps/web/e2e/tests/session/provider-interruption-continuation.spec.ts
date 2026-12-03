@@ -104,11 +104,12 @@ for (const scenario of [
   });
 }
 
-test("desktop: accepted continuation survives reload and can be cancelled", async ({
+test("desktop: confirmed continuation dismisses recovery feedback", async ({
   testPage,
   backend,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   const fixture = await createContinuationFixture(backend, apiClient, seedData, "read-hold");
   const gateway = watchWs(testPage);
@@ -126,12 +127,11 @@ test("desktop: accepted continuation survives reload and can be cancelled", asyn
       fixture.sessionId,
       (message) => message.metadata?.recovery_activity_confirmed === true,
     );
-    await expect(session.transientRetryCard()).toHaveCount(1);
-    await expect(session.transientRetryCard()).toContainText("Agent resumed");
-    await expect(session.transientRetryCard()).not.toContainText("Continuing");
-    await expect(session.transientRetryCard()).not.toContainText("Agent connection lost");
-    await expect(session.transientRetryCard()).not.toContainText("Attempt 1 of 5");
-    await expect(session.recoveryCancelRetryButton()).toBeVisible();
+    await expect(session.activeChat()).toContainText("Mock continuation accepted:");
+    await expect(session.agentStatus()).toBeVisible();
+    await expect(session.transientRetryCard()).toHaveCount(0);
+    await expect(session.recoveryCancelRetryButton()).toHaveCount(0);
+    await expect(session.cancelAgentButton()).toBeVisible();
     await expect(session.activeChat().getByText("continue", { exact: true })).toHaveCount(0);
     assertNativeContinuationTrace(fixture.tracePath, "read-hold");
     const screenshot = path.join(backend.tmpDir, "provider-interruption-continuation-desktop.png");
@@ -140,10 +140,16 @@ test("desktop: accepted continuation survives reload and can be cancelled", asyn
       path: screenshot,
       contentType: "image/png",
     });
+    await prCapture.screenshot("desktop-confirmed-continuation-dismissed", {
+      caption: "Desktop Task Chat after the confirmed continuation notice is dismissed.",
+    });
     await testPage.reload();
     await session.waitForLoad();
-    await expect(session.transientRetryCard()).toHaveCount(1);
-    await expect(session.transientRetryCard()).toContainText("Agent resumed");
+    await expect(session.activeChat()).toContainText("Mock continuation accepted:");
+    await expect(session.agentStatus()).toBeVisible();
+    await expect(session.transientRetryCard()).toHaveCount(0);
+    await expect(session.recoveryCancelRetryButton()).toHaveCount(0);
+    await expect(session.cancelAgentButton()).toBeVisible();
     const after = await waitForContinuationMessage(
       apiClient,
       fixture.sessionId,
@@ -165,34 +171,22 @@ test("desktop: accepted continuation survives reload and can be cancelled", asyn
       await viewer.goto(`/t/${fixture.taskId}`);
       const second = new SessionPage(viewer);
       await second.waitForLoad();
-      await expect(second.transientRetryCard()).toHaveCount(1);
-      await expect(second.transientRetryCard()).toContainText("Agent resumed");
-      await expect(second.transientRetryCard()).not.toContainText("Attempt 1 of 5");
+      await expect(second.activeChat()).toContainText("Mock continuation accepted:");
+      await expect(second.agentStatus()).toBeVisible();
+      await expect(second.transientRetryCard()).toHaveCount(0);
+      await expect(second.recoveryCancelRetryButton()).toHaveCount(0);
+      await expect(second.cancelAgentButton()).toBeVisible();
       await expect(second.activeChat().getByText("continue", { exact: true })).toHaveCount(0);
       assertNativeContinuationTrace(fixture.tracePath, "read-hold");
     } finally {
       await viewer.close();
     }
-    const cancelResponse = gateway.waitForResponse("session.recover", {
+    const cancelResponse = gateway.waitForResponse("agent.cancel", {
       timeout: 35_000,
-      requestWhere: (payload) =>
-        payload.action === "cancel_retry" &&
-        payload.task_id === fixture.taskId &&
-        payload.session_id === fixture.sessionId,
+      requestWhere: (payload) => payload.session_id === fixture.sessionId,
     });
-    await session.recoveryCancelRetryButton().click();
-    expect((await cancelResponse).payload.cancelled).toBe(true);
-    const cancelled = await waitForContinuationMessage(
-      apiClient,
-      fixture.sessionId,
-      (message) => message.metadata?.recovery_disposition === "cancelled",
-    );
-    expect(cancelled.metadata?.attempts_started).toBe(1);
-    expect(cancelled.metadata?.runtime_retained).toBe(true);
-    await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
-    await expect(session.transientRetryCard()).toBeHidden();
-    await expect(testPage.getByTestId("session-recovery-card")).toHaveCount(0);
+    await session.cancelAgentButton().click();
+    await cancelResponse;
     await expect
       .poll(
         async () =>
@@ -201,6 +195,9 @@ test("desktop: accepted continuation survives reload and can be cancelled", asyn
           )?.state,
       )
       .toBe("WAITING_FOR_INPUT");
+    await session.waitForDirectInput();
+    await expect(session.transientRetryCard()).toHaveCount(0);
+    await expect(session.agentStatus()).not.toBeVisible();
     assertNativeContinuationTrace(fixture.tracePath, "read-hold");
     await session.sendMessage("continue");
     await waitForContinuationMessage(
@@ -221,6 +218,18 @@ test("desktop: accepted continuation survives reload and can be cancelled", asyn
         message.author_type === "agent" &&
         message.content?.includes('completed the analysis of your request: "continue"') === true,
     );
+    await session.sendMessageViaButton("/continuation-output");
+    await waitForContinuationMessage(
+      apiClient,
+      fixture.sessionId,
+      (message) =>
+        message.metadata?.retrying === true &&
+        message.metadata?.recovery_phase === "waiting" &&
+        message.metadata?.recovery_activity_confirmed !== true,
+    );
+    await expect(session.transientRetryCard()).toContainText("Continuing in", { timeout: 30_000 });
+    await expect(session.transientRetryCard()).not.toContainText("Agent resumed");
+    await expect(session.recoveryCancelRetryButton()).toBeVisible();
   } catch (error) {
     console.warn(
       JSON.stringify(

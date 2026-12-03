@@ -13,7 +13,9 @@ import (
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/instanceauth"
 	"github.com/kandev/kandev/internal/common/logger"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 )
 
 var errKubernetesInstanceModeRead = errors.New("kubernetes lifecycle: retained agentctl route mode could not be read")
@@ -29,18 +31,29 @@ func (r *KubernetesExecutor) reconnect(
 		return nil, err
 	}
 	req = kubernetesRequestWithRecordedIdentity(req, identity)
-	pod, err := runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
-	if err != nil {
+	var pod *corev1.Pod
+	switch {
+	case isSandboxEnvironment(req.Metadata):
+		waitCtx, cancel := kubernetesRequestContext(ctx, executorConfig.RequestTimeoutSeconds)
+		defer cancel()
+		pod, err = r.resumeSandboxPod(waitCtx, runtime, req, recorded, identity)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		pod, err = runtime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
 		if apierrors.IsNotFound(err) {
 			return r.recreateMissingKubernetesPod(ctx, runtime, req, executorConfig, recorded, identity)
 		}
-		return nil, fmt.Errorf("kubernetes lifecycle: inspect recorded Pod: %w", err)
-	}
-	if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
-		return nil, err
-	}
-	if err := verifyKubernetesRecordedPVC(ctx, runtime.resources, recorded, identity); err != nil {
-		return nil, err
+		if err != nil {
+			return nil, fmt.Errorf("kubernetes lifecycle: inspect recorded Pod: %w", err)
+		}
+		if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
+			return nil, err
+		}
+		if err := verifyKubernetesRecordedPVC(ctx, runtime.resources, recorded, identity); err != nil {
+			return nil, err
+		}
 	}
 
 	client, forward, token, remotePort, err := r.reconnectKubernetesAgentctl(ctx, runtime, req, pod, recorded)
@@ -77,8 +90,10 @@ type kubernetesRecordedState struct {
 	mainContainer             string
 	mainContainerRestartCount int32
 	workspaceMode             kubeexecutor.WorkspaceMode
+	storageLayout             kubeexecutor.StorageLayout
 	pvcName                   string
 	pvcUID                    types.UID
+	controllerManaged         bool
 	pvcCreated                bool
 	remotePort                int
 	agentctlInstanceID        string
@@ -129,12 +144,14 @@ func decodeKubernetesRecordedState(metadata map[string]interface{}) (kubernetesR
 
 func decodeKubernetesRecordedStateBase(metadata map[string]interface{}) kubernetesRecordedState {
 	return kubernetesRecordedState{
+		controllerManaged:  isSandboxEnvironment(metadata),
 		inventoryState:     getMetadataString(metadata, MetadataKeyKubernetesInventoryState),
 		namespace:          getMetadataString(metadata, MetadataKeyKubernetesNamespace),
 		podName:            getMetadataString(metadata, MetadataKeyKubernetesPodName),
 		podUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPodUID)),
 		mainContainer:      getMetadataString(metadata, MetadataKeyKubernetesMainContainer),
 		workspaceMode:      kubeexecutor.WorkspaceMode(getMetadataString(metadata, MetadataKeyKubernetesRuntimeWorkspaceMode)),
+		storageLayout:      kubeexecutor.StorageLayout(getMetadataString(metadata, MetadataKeyKubernetesStorageLayout)),
 		pvcName:            getMetadataString(metadata, MetadataKeyKubernetesPVCName),
 		pvcUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPVCUID)),
 		pvcCreated:         getMetadataBool(metadata, MetadataKeyKubernetesPVCCreated),
@@ -199,6 +216,7 @@ func kubernetesRequestWithRecordedIdentity(
 	identity kubeexecutor.ResourceIdentity,
 ) *ExecutorCreateRequest {
 	recorded := *req
+	recorded.Metadata = cloneKubernetesMetadata(req.Metadata)
 	recorded.TaskID = identity.TaskID
 	if !getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		recorded.SessionID = identity.SessionID
@@ -219,6 +237,15 @@ func validateKubernetesRecordedPod(
 }
 
 func validateKubernetesRecordedWorkspace(recorded kubernetesRecordedState) error {
+	switch recorded.storageLayout {
+	case kubeexecutor.StorageLayoutLegacy:
+	case kubeexecutor.StorageLayoutSplitV1:
+		if recorded.workspaceMode != kubeexecutor.WorkspaceModeManagedPVC {
+			return errors.New("kubernetes lifecycle: split-v1 storage requires a managed PVC")
+		}
+	default:
+		return errors.New("kubernetes lifecycle: recorded storage layout is invalid")
+	}
 	switch recorded.workspaceMode {
 	case kubeexecutor.WorkspaceModeEmptyDir:
 		if recorded.pvcName != "" || recorded.pvcUID != "" || recorded.pvcCreated {
@@ -228,7 +255,7 @@ func validateKubernetesRecordedWorkspace(recorded kubernetesRecordedState) error
 		if recorded.pvcName == "" || recorded.pvcUID == "" {
 			return errors.New("kubernetes lifecycle: recorded PVC inventory is incomplete")
 		}
-		if recorded.workspaceMode == kubeexecutor.WorkspaceModeManagedPVC && !recorded.pvcCreated {
+		if recorded.workspaceMode == kubeexecutor.WorkspaceModeManagedPVC && !recorded.pvcCreated && !recorded.controllerManaged {
 			return errors.New("kubernetes lifecycle: managed PVC inventory does not record ownership")
 		}
 		if recorded.workspaceMode == kubeexecutor.WorkspaceModeExistingClaim && recorded.pvcCreated {
@@ -246,7 +273,7 @@ func verifyKubernetesRecordedPVC(
 	recorded kubernetesRecordedState,
 	identity kubeexecutor.ResourceIdentity,
 ) error {
-	if recorded.workspaceMode == kubeexecutor.WorkspaceModeEmptyDir {
+	if recorded.workspaceMode == kubeexecutor.WorkspaceModeEmptyDir || recorded.controllerManaged {
 		return nil
 	}
 	pvc, err := resources.GetPersistentVolumeClaim(ctx, recorded.namespace, recorded.pvcName)
@@ -341,7 +368,28 @@ func (r *KubernetesExecutor) reattachKubernetesAgentctl(
 		_ = forward.Close()
 		return nil, nil, fmt.Errorf("kubernetes lifecycle: recorded instance health: %w", healthErr)
 	}
+	if err := retainKubernetesBuiltinBinding(req); err != nil {
+		client.Close()
+		_ = forward.Close()
+		return nil, nil, fmt.Errorf("%w: %w", errKubernetesInstanceModeRead, err)
+	}
 	return client, forward, nil
+}
+
+// Only an authenticated, retained helper keeps its original authority. New
+// helpers receive the current profile through their creation request.
+func retainKubernetesBuiltinBinding(req *ExecutorCreateRequest) error {
+	if req.RetainedBuiltinBinding == nil {
+		return nil
+	}
+	profile, err := mcpprofile.ParseBuiltinBindingMetadata(req.RetainedBuiltinBinding)
+	if err != nil {
+		return fmt.Errorf("invalid retained built-in MCP binding: %w", err)
+	}
+	req.Metadata[mcpprofile.BuiltinBindingMetadataKey] = req.RetainedBuiltinBinding
+	// Active helper recreation must use the same admitted authority as its metadata.
+	req.McpProfile = profile
+	return nil
 }
 
 func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
@@ -385,6 +433,14 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 	return client, forward, token, response.Port, nil
 }
 
+func kubernetesUsesScopedInstanceAuth(metadata map[string]interface{}) bool {
+	if isSandboxEnvironment(metadata) {
+		return true
+	}
+	return getMetadataString(metadata, MetadataKeyKubernetesPodUID) == "" &&
+		getMetadataString(metadata, MetadataKeyKubernetesWorkloadType) == string(kubeexecutor.WorkloadTypeSandbox)
+}
+
 func newKubernetesAgentctlClient(
 	log *logger.Logger,
 	req *ExecutorCreateRequest,
@@ -392,6 +448,9 @@ func newKubernetesAgentctlClient(
 	localPort uint16,
 	scopedMCPRoutes bool,
 ) *agentctl.Client {
+	if token != "" && kubernetesUsesScopedInstanceAuth(req.Metadata) {
+		token = instanceauth.Derive(token, remoteInstanceID)
+	}
 	return agentctl.NewClient(kubernetesControlHost, int(localPort), log,
 		agentctl.WithExecutionID(remoteInstanceID), agentctl.WithSessionID(req.SessionID), agentctl.WithAuthToken(token),
 		agentctl.WithBuiltinMCPScopedRoutes(scopedMCPRoutes))
@@ -437,6 +496,7 @@ func (r *KubernetesExecutor) recreateMissingKubernetesPod(
 	}
 	desired, err := composeKubernetesLifecyclePod(
 		profile, identity, recorded.podName, recorded.namespace, recorded.pvcName,
+		recorded.storageLayout,
 	)
 	if err != nil {
 		return nil, err

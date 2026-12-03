@@ -228,10 +228,18 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 			return "", err
 		}
 	}
-	if err := client.ConfigureAgentRuntimeWithProjectDelivery(
+	if err := hydrateExecutionAgentAuthPolicy(execution); err != nil {
+		return "", err
+	}
+	if err := client.ConfigureAgentRuntimeWithAuthPolicy(
 		ctx, execution.AgentCommand, execution.AgentArgs, env,
-		execution.ContinueCommand, execution.ContinueArgs, delivery, execution.OpenCodeRuntime, execution.LaunchWrapper,
+		execution.ContinueCommand, execution.ContinueArgs, delivery, nil,
+		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
+		string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
 	); err != nil {
+		if execution.AgentAuthMode != "" {
+			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)
+		}
 		return "", fmt.Errorf("configure agent after Kubernetes restart: %w", err)
 	}
 	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {
@@ -384,7 +392,7 @@ func (m *Manager) persistActiveKubernetesRefresh(
 	if err := m.secretStore.Update(ctx, authID, &secrets.UpdateSecretRequest{Value: &instance.AuthToken}); err != nil {
 		return nil, fmt.Errorf("rotate Kubernetes auth token: %w", err)
 	}
-	rollbackMetadata := execution.mergeMetadataWithRollback(instance.Metadata)
+	rollbackMetadata := execution.mergeMetadataWithRollback(kubernetesRefreshMetadata(instance.Metadata))
 	if err := m.persistExecutorRunningResult(ctx, execution); err != nil {
 		rollbackMetadata()
 		restoreErr := m.secretStore.Update(ctx, authID, &secrets.UpdateSecretRequest{Value: &oldToken})
@@ -401,6 +409,24 @@ func (m *Manager) persistActiveKubernetesRefresh(
 		return errors.Join(secretErr, rowErr)
 	}
 	return rollback, nil
+}
+
+func kubernetesRefreshMetadata(metadata map[string]interface{}) map[string]interface{} {
+	keys := append([]string(nil), kubernetesConnectionMetadataKeys[:]...)
+	keys = append(keys,
+		MetadataKeyKubernetesExecutorConfigHash,
+		MetadataKeyKubernetesAgentctlRemotePort,
+		MetadataKeyKubernetesContainerRestartCount,
+		MetadataKeyKubernetesInventoryState,
+		MetadataKeyIsRemote,
+	)
+	refreshed := make(map[string]interface{}, len(keys))
+	for _, key := range keys {
+		if value, exists := metadata[key]; exists {
+			refreshed[key] = value
+		}
+	}
+	return refreshed
 }
 
 // prepareRestartedProjectMCP rebuilds Pi's project file on the staged helper

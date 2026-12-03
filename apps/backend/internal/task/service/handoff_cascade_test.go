@@ -2024,6 +2024,12 @@ func (r *fakeReparentErrRepo) ReparentDirectChildrenInWorkspace(
 	return errors.New("simulated DB failure")
 }
 
+func (r *fakeReparentErrRepo) ReparentDirectChildrenInWorkspaceReturningIDs(
+	_ context.Context, _, _, _ string, _ []string,
+) ([]string, error) {
+	return nil, errors.New("simulated DB failure")
+}
+
 // TestDeleteTaskTree_NoCascade_ReparentsDirectChildren verifies the
 // orphaning step: when the user deletes a parent without cascade, the
 // direct subtasks have their parent_id cleared so the deleted-row

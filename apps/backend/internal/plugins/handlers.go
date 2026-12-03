@@ -133,6 +133,7 @@ func RegisterRoutes(
 	api.DELETE("/:id/identity-links/:link_id", ctrl.revokeIdentityLink)
 	api.PATCH("/:id", authn.RequireAdmin(), ctrl.updateConfig)
 	api.PUT("/:id/auto-update", authn.RequireAdmin(), ctrl.setAutoUpdate)
+	api.PUT("/:id/insecure-http", authn.RequireAdmin(), ctrl.setAllowInsecureHTTP)
 	api.DELETE("/:id", authn.RequireAdmin(), ctrl.uninstall)
 	api.POST("/:id/enable", authn.RequireAdmin(), ctrl.enable)
 	api.POST("/:id/disable", authn.RequireAdmin(), ctrl.disable)
@@ -379,6 +380,27 @@ func (c *Controller) setAutoUpdate(ctx *gin.Context) {
 		return
 	}
 	rec, err := c.svc.SetPluginAutoUpdate(ctx.Param("id"), req.AutoUpdate)
+	if err != nil {
+		c.writeLookupError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, rec)
+}
+
+// setAllowInsecureHTTP serves PUT /api/plugins/:id/insecure-http. The policy is
+// instance-level and admin-only because it lowers a transport security boundary
+// for every user of the plugin's repositories.
+func (c *Controller) setAllowInsecureHTTP(ctx *gin.Context) {
+	var req SetAllowInsecureHTTPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil || req.AllowInsecureHTTP == nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	rec, err := c.svc.SetPluginAllowInsecureHTTP(ctx.Param("id"), *req.AllowInsecureHTTP)
+	if errors.Is(err, ErrPluginNotRepositoryProvider) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.writeLookupError(ctx, err)
 		return

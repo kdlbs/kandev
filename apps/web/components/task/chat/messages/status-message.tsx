@@ -20,6 +20,7 @@ import {
   PickerConfigurationStatus,
 } from "./configuration-feedback-status";
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
+import { CopilotManagedPluginsWarningMessage } from "./copilot-managed-plugins-warning-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -176,11 +177,23 @@ function detachedEpisodeNotice(kind: string | undefined): string | null {
   return null;
 }
 
+function isWorkflowReviewNoChangesNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_review_skipped" && metadata.reason === "review_no_changes";
+}
+
+function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
+  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  return detachedEpisodeNotice(metadata?.kind);
+}
+
 function getStatusMessage(
   comment: Message,
   metadata: ErrorMetadata | undefined,
   statusLine: string | undefined,
 ): string {
+  if (isWorkflowReviewNoChangesNotice(metadata)) {
+    return t("review:noChangesToReviewYet");
+  }
   if (metadata?.variant === "resume_settings_provider_restored") {
     const confirmedModelId =
       metadata.effective_model_known === true
@@ -193,9 +206,8 @@ function getStatusMessage(
       ? t("task:providerRestoredResumeSuccessWithModel", { model })
       : t("task:providerRestoredResumeSuccess");
   }
-  if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
-  const episodeNotice = detachedEpisodeNotice(metadata?.kind);
-  if (episodeNotice) return episodeNotice;
+  const statusNotice = getStatusNoticeMessage(metadata);
+  if (statusNotice) return statusNotice;
   return metadata?.message || comment.content || statusLine || t("task:statusUpdate");
 }
 
@@ -465,6 +477,9 @@ type SpecialStatusArguments = {
 };
 
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "copilot_managed_plugins_warning") {
+    return <CopilotManagedPluginsWarningMessage />;
+  }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }
 

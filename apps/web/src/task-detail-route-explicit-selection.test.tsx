@@ -11,8 +11,10 @@ import { sessionId, taskId, workflowId, workspaceId } from "@/lib/types/ids";
 import { captureTaskSessionHydrationEpochs } from "@/lib/state/slices/session/hydration-epochs";
 import { registerTaskSessionHandlers } from "@/lib/ws/handlers/agent-session";
 import { listTaskSessions, fetchTaskSession } from "@/lib/api/domains/session-api";
+import * as kanbanApi from "@/lib/api/domains/kanban-api";
 import { ApiError } from "@/lib/api/client";
 import { registerTasksHandlers } from "@/lib/ws/handlers/tasks";
+import { taskMembershipSettled } from "@/lib/ws/handlers/task-transfer";
 import { makeTask, makeMessage } from "@/lib/ws/handlers/tasks.test-helpers";
 import type * as SessionApi from "@/lib/api/domains/session-api";
 import { TaskDetailRoute } from "./task-detail-route";
@@ -434,6 +436,7 @@ it("keeps a held explicit shell behind a scoped predecessor 404 without a remova
   const data = identity(false);
   data.task.primary_session_id = sessionId(TARGET);
   data.task.archived_at = undefined;
+  vi.spyOn(kanbanApi, "fetchTask").mockResolvedValueOnce(data.task);
   const initial = taskRouteSelectionState(TASK, TARGET, data.allSessionsResponse.sessions);
   initial.kanban = { workflowId: WORKFLOW, steps: [], tasks: [] };
   initial.workspaces = { activeId: "workspace-1", items: [] } as AppState["workspaces"];
@@ -456,9 +459,10 @@ it("keeps a held explicit shell behind a scoped predecessor 404 without a remova
     </StateProvider>,
   );
   await waitFor(() => expect(mocks.load).toHaveBeenCalled());
-  act(() =>
-    registerTasksHandlers(store)["task.updated"]!(makeMessage(makeTask(TASK, TARGET, WORKFLOW))),
-  );
+  await act(async () => {
+    registerTasksHandlers(store)["task.updated"]!(makeMessage(makeTask(TASK, TARGET, WORKFLOW)));
+    await taskMembershipSettled(store, TASK);
+  });
   await act(async () => identityRead.resolve(data));
   await waitFor(() => expect(mocks.shellBuilt).toHaveBeenCalled());
   act(() =>

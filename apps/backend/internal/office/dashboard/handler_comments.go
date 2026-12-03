@@ -44,6 +44,7 @@ func (h *Handler) listComments(c *gin.Context) {
 		dto := commentToDTO(cm)
 		if r, ok := runByComment[cm.ID]; ok {
 			dto.RunID = r.RunID
+			dto.RunAgentID = r.AgentID
 			dto.RunStatus = r.Status
 			dto.RunError = r.ErrorMessage
 		}
