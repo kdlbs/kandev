@@ -233,6 +233,9 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		// reachability record — that record can predate this dial by a full
 		// probe interval and would misattribute a stale cause to a fresh
 		// failure (see task-05-launch-non-gating.md).
+		if target != nil {
+			return nil, fmt.Errorf("ssh: connect to %s: %s: %w", target.Host, ClassifyDialError(err), err)
+		}
 		return nil, fmt.Errorf("ssh: connect: %s: %w", ClassifyDialError(err), err)
 	}
 	var runtimeAPITunnel *sshRuntimeAPITunnel

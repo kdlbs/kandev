@@ -34,7 +34,7 @@ for (const [label, kind, preflightCode] of [
       expect(diagnostic.ready).toBe(false);
     }
     await expect(trustAndTestSSHRoute(backend.baseUrl, route)).rejects.toThrow(
-      preflightCode ? "ssh_credential_unavailable" : "ssh_authentication_rejected",
+      preflightCode ?? "ssh_authentication_rejected",
     );
   });
 }

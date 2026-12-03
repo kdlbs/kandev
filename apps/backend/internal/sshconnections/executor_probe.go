@@ -57,13 +57,13 @@ func (s *Service) openProbe(ctx context.Context, dial func(context.Context, Rout
 			return err
 		})
 	})
+	c := route.Destination
+	target := &sshtransport.SSHTarget{Host: c.Host, Port: c.Port, User: c.User, PinnedFingerprint: c.Fingerprint}
 	client, err := dial(ctx, route)
 	if err != nil {
 		release()
-		return nil, nil, empty, transportFailure(err)
+		return nil, target, empty, transportFailure(err)
 	}
-	c := route.Destination
-	target := &sshtransport.SSHTarget{Host: c.Host, Port: c.Port, User: c.User, PinnedFingerprint: c.Fingerprint}
 	cleanup := sync.OnceFunc(func() { _ = client.Close(); release() })
 	return client, target, cleanup, nil
 }

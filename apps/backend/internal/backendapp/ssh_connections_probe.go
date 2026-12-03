@@ -37,6 +37,10 @@ func managedSSHProbe(services *Services) reachabilitypkg.ManagedProbe {
 		if errors.Is(err, sshconnections.ErrInvalidRoute) || errors.Is(err, sshconnections.ErrCredential) || errors.Is(err, sshconnections.ErrDisabled) {
 			reason = agentruntime.SSHReachabilityReasonConfig
 		}
-		return agentruntime.SSHProbeOutcome{Reason: reason, Message: agentruntime.SanitizeSSHReachabilityMessage(err)}
+		outcome := agentruntime.SSHProbeOutcome{Reason: reason, Message: agentruntime.SanitizeSSHReachabilityMessage(err)}
+		if target != nil {
+			outcome.Host = target.Host
+		}
+		return outcome
 	}
 }

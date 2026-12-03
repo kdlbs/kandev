@@ -92,9 +92,10 @@ test("managed key enrollment survives restart and launches a reusable SSH execut
       prepare_script: "",
       cleanup_script: "",
     });
+    const taskName = "managed SSH launch";
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
-      "managed SSH launch",
+      taskName,
       seedData.agentProfileId,
       {
         description: "/e2e:simple-message",
@@ -104,15 +105,14 @@ test("managed key enrollment survives restart and launches a reusable SSH execut
         executor_profile_id: profile.id,
       },
     );
-    await waitForLatestSessionDone(apiClient, task.id, 1, "Managed SSH launch");
+    await waitForLatestSessionDone(apiClient, task.id, 1, taskName);
     await testPage.goto(`/settings/executors/ssh-connections?tab=identities&id=${key.id}`);
     await expect(
       testPage.getByRole("button", { name: "Delete identity", exact: true }),
     ).toBeDisabled();
-    await expect(
-      testPage.getByRole("link", { name: `Session: ${task.session_id}`, exact: true }),
-    ).toHaveAttribute("href", `/t/${task.id}?sessionId=${task.session_id}`);
-    await testPage.getByRole("link", { name: `Session: ${task.session_id}`, exact: true }).click();
+    const sessionLink = testPage.getByRole("link", { name: `Session: ${taskName}`, exact: true });
+    await expect(sessionLink).toHaveAttribute("href", `/t/${task.id}?sessionId=${task.session_id}`);
+    await sessionLink.click();
     await expect(testPage).toHaveURL(`/t/${task.id}?sessionId=${task.session_id}`);
 
     const before = (await apiClient.listSSHSessions(executor.id)).find(

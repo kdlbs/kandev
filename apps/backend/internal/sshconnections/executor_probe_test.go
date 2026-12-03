@@ -67,6 +67,12 @@ func TestExecutorConnectionHoldsRouteUntilCleanup(t *testing.T) {
 	}
 	cleanup()
 	cleanup()
+	host.rejectKey.Store(true)
+	client, target, cleanup, err = s.OpenExecutorProbe(ctx, "executor")
+	cleanup()
+	if err == nil || client != nil || target == nil || target.Host != route.Destination.Host {
+		t.Fatalf("failed reachability probe lost its destination: target=%v err=%v", target, err)
+	}
 	if _, err = s.store.SaveConnection(ctx, changed, changed.Version); err != nil {
 		t.Fatal(err)
 	}

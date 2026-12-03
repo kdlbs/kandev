@@ -45,3 +45,16 @@ func TestSSHExecutorCreateInstanceDialErrorNamesHostAndReason(t *testing.T) {
 		t.Fatalf("error = %q, want it to carry the classified reason %q", err.Error(), SSHReachabilityReasonHostKey)
 	}
 }
+
+func TestManagedSSHLaunchTimeoutNamesSavedHost(t *testing.T) {
+	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	exec.SetManagedConnections(&managedSSHTestResolver{dialErr: context.DeadlineExceeded})
+	_, err := exec.CreateInstance(context.Background(), &ExecutorCreateRequest{
+		InstanceID: "instance-1",
+		Metadata:   map[string]interface{}{MetadataKeySSHHost: "obsolete.example"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "saved.example") ||
+		!strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "obsolete.example") {
+		t.Fatalf("managed SSH timeout must name the saved destination: %v", err)
+	}
+}

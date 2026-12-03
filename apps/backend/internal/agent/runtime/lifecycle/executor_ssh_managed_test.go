@@ -162,7 +162,7 @@ func newRetainedWireSSHTestExecutor(log *logger.Logger) *SSHExecutor {
 }
 
 type launchWireSSHTestResolver struct {
-	*sshconnections.Service
+	retainedWireSSHTestResolver
 	target sshtransport.SSHTarget
 }
 
@@ -216,14 +216,25 @@ func (r launchWireSSHTestResolver) DialRuntime(ctx context.Context, _ sshconnect
 	return DialSSH(ctx, &r.target)
 }
 
+func (r launchWireSSHTestResolver) AdmitRuntime(ctx context.Context, sessionID, id, stamp string) (sshconnections.RuntimeSnapshot, error) {
+	snapshot, err := r.AdmitSavedRuntime(ctx, sessionID)
+	if id != snapshot.Destination.ID || stamp != snapshot.Stamp {
+		return sshconnections.RuntimeSnapshot{}, sshconnections.ErrConflict
+	}
+	return snapshot, err
+}
+
 func wireSavedSSHLaunch(executor *SSHExecutor, metadata map[string]interface{}) {
 	port, _ := strconv.Atoi(getMetadataString(metadata, MetadataKeySSHPort))
-	executor.SetManagedConnections(launchWireSSHTestResolver{target: sshtransport.SSHTarget{
-		Host: getMetadataString(metadata, MetadataKeySSHHost), Port: port, User: getMetadataString(metadata, MetadataKeySSHUser),
-		PinnedFingerprint: getMetadataString(metadata, MetadataKeySSHHostFingerprint),
-		IdentitySource:    SSHIdentitySource(getMetadataString(metadata, MetadataKeySSHIdentitySource)),
-		IdentityFile:      getMetadataString(metadata, MetadataKeySSHIdentityFile),
-	}})
+	executor.SetManagedConnections(launchWireSSHTestResolver{
+		retainedWireSSHTestResolver: retainedWireSSHTestResolver{Service: sshconnections.NewService(true, nil, nil)},
+		target: sshtransport.SSHTarget{
+			Host: getMetadataString(metadata, MetadataKeySSHHost), Port: port, User: getMetadataString(metadata, MetadataKeySSHUser),
+			PinnedFingerprint: getMetadataString(metadata, MetadataKeySSHHostFingerprint),
+			IdentitySource:    SSHIdentitySource(getMetadataString(metadata, MetadataKeySSHIdentitySource)),
+			IdentityFile:      getMetadataString(metadata, MetadataKeySSHIdentityFile),
+		},
+	})
 }
 
 func TestRetainedSSHMetadataKeepsOriginalBinding(t *testing.T) {
