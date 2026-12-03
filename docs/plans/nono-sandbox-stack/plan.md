@@ -39,6 +39,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [Integrate sandboxed task and utility launches](task-10-launch-adapters.md)
 - [x] [Activate managed sandbox execution on the host](task-11-host-activation.md)
 - [x] [Expose sandbox and command-wrapper settings](task-12-settings.md)
+- [x] [Expose session evidence and operator decisions](task-13-execution-review.md)
 
 The remaining layers add settings and operator review surfaces. Each layer
 owns its tests.
