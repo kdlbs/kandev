@@ -11,6 +11,8 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
+const chatProjectShareLock = " FOR SHARE"
+
 // checkChatTaskWrites runs inside the task write transaction with the workspace
 // lock held. Step and task locks keep the runner projection stable until commit.
 func (r *Repository) checkChatTaskWrites(ctx context.Context, tx *sql.Tx, scope models.ChatTaskWriteScope, ids []string) error {
@@ -19,7 +21,7 @@ func (r *Repository) checkChatTaskWrites(ctx context.Context, tx *sql.Tx, scope 
 	}
 	query := "SELECT id FROM office_projects WHERE id = ? AND workspace_id = ? AND status <> 'archived'"
 	if dialect.IsPostgres(r.db.DriverName()) {
-		query += " FOR SHARE"
+		query += chatProjectShareLock
 	}
 	var project string
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(query), scope.ProjectID, scope.WorkspaceID).Scan(&project); err != nil {
