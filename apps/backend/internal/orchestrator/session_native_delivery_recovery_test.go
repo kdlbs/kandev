@@ -582,15 +582,26 @@ func TestNativeResumeLoadsPastStaleBackendWorkButRefusesActiveDispatch(t *testin
 			_, err := repo.PrepareAgentDeliverySubmission(context.Background(), &live)
 			require.NoError(t, err)
 			manager.acknowledge = func(context.Context, string) error {
-				return reasonedDeliveryRefusal{reason: agentruntime.DeliveryRecoveryRefusalLiveWork, cause: errors.New("dispatch in flight")}
+				if state == models.DeliverySubmissionDispatching {
+					return reasonedDeliveryRefusal{reason: agentruntime.DeliveryRecoveryRefusalLiveWork, cause: errors.New("dispatch in flight")}
+				}
+				return nil
 			}
 			_, err = service.RecoverSession(context.Background(), "task1", submission.SessionID, "resume")
-			require.Error(t, err)
-			require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork, deliveryRecoveryRefusalReason(err))
+			if state == models.DeliverySubmissionDispatching {
+				require.Error(t, err)
+				require.Equal(t, agentruntime.DeliveryRecoveryRefusalLiveWork, deliveryRecoveryRefusalReason(err))
+			} else {
+				require.NoError(t, err, "stale non-dispatching work must settle")
+			}
 			require.NotNil(t, *launched, "stale SQL work must not block the native load")
 			stored, err := repo.GetSessionRecoveryBlock(context.Background(), block.ID)
 			require.NoError(t, err)
-			require.Equal(t, models.RecoveryBlockOpen, stored.State)
+			expectedState := models.RecoveryBlockResolved
+			if state == models.DeliverySubmissionDispatching {
+				expectedState = models.RecoveryBlockOpen
+			}
+			require.Equal(t, expectedState, stored.State)
 		})
 	}
 }

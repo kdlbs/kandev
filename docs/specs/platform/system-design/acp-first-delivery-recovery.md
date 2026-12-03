@@ -174,7 +174,9 @@ sessions:
      failed.
    - Reuse existing localized keys (`task:resume`,
      `task:deliveryRecoveryLegacyResume`, existing recovery status copy) across
-     all supported locales without adding em dashes.
+     all supported locales without adding em dashes. When a `Resume` action is
+     available, its guidance takes precedence over the missing-record cause;
+     the cause remains available through the existing recovery diagnostics.
    - **Mobile parity:** Reuse the existing `RecoveryActions` /
      `SessionStoppedBanner` inline composer surface (`apps/web/components/task/recovery-actions.tsx`),
      keeping desktop's horizontal action row and phone's full-width stacked
