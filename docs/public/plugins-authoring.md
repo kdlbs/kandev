@@ -4113,8 +4113,10 @@ Both surfaces also receive `workspaceId` for the displayed task. Use it for the
 task's workspace settings; do not use the globally active workspace. The host
 waits until that ID is known before it evaluates `visible` or renders the
 component, and an accepted workspace transfer refreshes the context without a
-page reload. This field is additive; declare a `min_kandev_version` that
-includes it when your panel reads it.
+page reload. This field is required on the context and props types; existing
+registrations stay compatible because the host supplies it, and plugin tests
+that construct the context or props directly must include it. Declare a
+`min_kandev_version` that includes it when your panel reads it.
 The same registration and panel identity drive both viewports, so a panel remains
 selected through a slow or failed reload and is closed only after a ready
 generation omits it or the plugin is explicitly disabled/uninstalled.

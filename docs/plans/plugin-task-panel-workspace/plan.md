@@ -48,7 +48,9 @@ Per-workspace integration navigation has its own issue.
 3. Use that context in desktop discovery, phone discovery, and the mounted
    panel. Reuse the current predicate check, fallback, and panel IDs.
 4. Update the plugin API reference and authoring guide with the host behavior.
-   Record the field as an additive SDK change for plugin consumers.
+   Record the field as a required context addition: existing registrations stay
+   compatible because the host supplies it, but plugin tests that construct the
+   context or props directly must add it.
 
 See the [plugin system design](../../specs/plugins/system-design/plugins-03.md#task-panel-workspace-context)
 and [transfer reconciliation design](../../specs/tasks/system-design/cross-workspace-task-transfer.md#client-reconciliation).

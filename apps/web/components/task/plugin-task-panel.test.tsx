@@ -469,7 +469,7 @@ describe("PluginTaskPanel workspace deferral", () => {
     });
 
     render(
-      <TaskPanelLayoutProvider taskId="another-task" workspaceId="workspace-layout">
+      <TaskPanelLayoutProvider taskId="task_1" workspaceId={null}>
         <PluginTaskPanel
           pluginId={PLUGIN_ID}
           panelKey="notes"

@@ -1918,9 +1918,11 @@ task is opened from another workspace. The host waits until it knows that
 workspace before it calls `visible` or renders the component; a mounted panel
 uses the unavailable state during that wait. An accepted workspace transfer
 updates the value without a page reload, re-evaluates visibility, and updates
-a component that still qualifies. This is an additive SDK field: registrations
-that do not read it and panels that omit `visible` keep working. Declare a
-`min_kandev_version` that includes the field when the plugin reads it.
+a component that still qualifies. This field is required on the context and
+props types. Existing registrations that do not read it and panels that omit
+`visible` keep working because the host supplies it; plugin tests that construct
+the context or props directly must include it. Declare a `min_kandev_version`
+that includes the field when the plugin reads it.
 
 Disabling or uninstalling a plugin closes any of its open panels in the
 current session and removes its add-panel-menu row; a panel your Component

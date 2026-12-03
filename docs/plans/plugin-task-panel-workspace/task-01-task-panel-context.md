@@ -97,11 +97,13 @@ Extend the existing packed-consumer fixture to read `workspaceId` as a
 component references only older props.
 
 ~~~bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps && pnpm --filter @kandev/web exec vitest run \
   components/task/plugin-task-panel.test.tsx \
   components/task/dockview-add-panel-items.test.tsx \
   components/task/mobile/session-mobile-bottom-nav.test.tsx \
   components/task/mobile/plugin-panel-picker.test.tsx \
+  components/task/mobile/session-mobile-layout.test.tsx \
   lib/plugins/sdk-contract.test.ts \
   lib/ws/handlers/task-transfer.test.ts)
 (cd apps && pnpm --filter @kdlbs/plugin-sdk typecheck)
@@ -157,8 +159,9 @@ integration settings.
 
 ## Results
 
-Implemented the additive `workspaceId` field on `PluginTaskPanelContext` and
-`PluginTaskPanelProps`. A shared `task-panel-context.tsx` provider and hook
+Implemented the required `workspaceId` field on `PluginTaskPanelContext` and
+`PluginTaskPanelProps`; existing registrations remain compatible because the
+host supplies it, while direct context or props construction adds it. A shared `task-panel-context.tsx` provider and hook
 resolve the displayed task's workspace from the live `taskOverview.byId` record
 first, then from the matching `TaskLayout` pair, and defer while it is unknown.
 A layout that names a different task defers before either workspace source is
