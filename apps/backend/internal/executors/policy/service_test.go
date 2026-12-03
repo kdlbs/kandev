@@ -121,3 +121,29 @@ func TestPluginProviderRestrictions(t *testing.T) {
 		t.Fatalf("malformed provider ID: %v", err)
 	}
 }
+
+func TestDisableLocalCancelsRunningJobBeforeDrain(t *testing.T) {
+	p, err := Load(t.Context(), &memorySettings{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, finish, err := p.AdmitLocalJob(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	go func() { <-job.Done(); finish() }()
+	err = p.Save(ctx, Settings{Disabled: []string{"local"}}, func(context.Context) error {
+		if job.Err() == nil {
+			return errors.New("job still active")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.AdmitLocalJob(ctx); !errors.Is(err, ErrHostDisabled) {
+		t.Fatalf("job admission: %v", err)
+	}
+}

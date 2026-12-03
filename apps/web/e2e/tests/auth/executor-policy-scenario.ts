@@ -27,7 +27,9 @@ export function testExecutorPolicySettings(phone = false) {
       if (phone) expect((await page.viewportSize())?.width).toBe(393);
       await page.goto("/settings/system/executor-policy");
       const worktree = page.getByTestId("executor-policy-worktree");
-      const save = page.getByTestId("executor-policy-save");
+      const save = page
+        .getByTestId("settings-floating-save")
+        .getByRole("button", { name: "Save changes" });
       await expect(page.getByTestId("executor-policy-ssh")).toBeDisabled();
       await worktree.click();
       const response = page.waitForResponse(
@@ -37,7 +39,7 @@ export function testExecutorPolicySettings(phone = false) {
       );
       await save.click();
       await expect((await response).ok()).toBe(true);
-      await expect(save).toBeDisabled();
+      await expect(save).toBeHidden();
       await page.reload();
       await expect(worktree).toHaveAttribute("aria-checked", "true");
       await expect(page.getByTestId("executor-policy-local")).toHaveAttribute(
@@ -52,7 +54,7 @@ export function testExecutorPolicySettings(phone = false) {
       );
       await save.click();
       await expect((await reversal).ok()).toBe(true);
-      await expect(save).toBeDisabled();
+      await expect(save).toBeHidden();
       await page.reload();
       await expect(worktree).toHaveAttribute("aria-checked", "false");
       const shellPath = `${backend.baseUrl}/api/v1/host-shell/start`;
@@ -120,7 +122,7 @@ export function testExecutorPolicySettings(phone = false) {
       await expect(page.getByText("Disabled by deployment")).toBeVisible();
       const providerSwitch = page.getByTestId(`executor-policy-${provider.id}`);
       await expect(providerSwitch).toHaveAccessibleName(`Disable ${provider.name}`);
-      const row = page.getByRole("listitem").filter({ has: providerSwitch });
+      const row = page.locator("[data-settings-row]").filter({ has: providerSwitch });
       const content = page.getByTestId("executor-policy-page");
       const rowBox = await row.boundingBox();
       const contentBox = await content.boundingBox();
@@ -141,9 +143,14 @@ export function testExecutorPolicySettings(phone = false) {
       await expect(providerSwitch).toBeEnabled();
       const worktree = page.getByTestId("executor-policy-worktree");
       await expect(
-        page.getByRole("listitem").filter({ has: worktree }).locator("svg.tabler-icon-folders"),
+        page
+          .locator("[data-settings-row]")
+          .filter({ has: worktree })
+          .locator("svg.tabler-icon-folders"),
       ).toBeVisible();
-      const save = page.getByTestId("executor-policy-save");
+      const save = page
+        .getByTestId("settings-floating-save")
+        .getByRole("button", { name: "Save changes" });
       for (const checked of [true, false]) {
         await worktree.click();
         await providerSwitch.click();
@@ -154,7 +161,7 @@ export function testExecutorPolicySettings(phone = false) {
         );
         await save.click();
         expect((await saved).ok()).toBe(true);
-        await expect(save).toBeDisabled();
+        await expect(save).toBeHidden();
         await page.reload();
         await expect(worktree).toHaveAttribute("aria-checked", String(checked));
         await expect(providerSwitch).toHaveAttribute("aria-checked", String(checked));

@@ -137,6 +137,11 @@ func (p *Policy) reconcile(ctx context.Context, drain func(context.Context) erro
 func (p *Policy) waitForAffectedAdmissions(ctx context.Context) error {
 	for {
 		p.gate.Lock()
+		if p.Check("local") != nil {
+			for cancel := range p.localJobs {
+				(*cancel)()
+			}
+		}
 		busy := false
 		for kind := range p.users {
 			if p.Check(kind) != nil {

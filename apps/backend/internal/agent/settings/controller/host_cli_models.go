@@ -158,7 +158,7 @@ func (c *Controller) hostCLIInstallSucceeded(agentName string) {
 
 // refreshHostCLIModels runs one discovery and stores its outcome.
 func (c *Controller) refreshHostCLIModels(ctx context.Context, agentName string) hostCLIModelEntry {
-	release, err := c.executionPolicy.Admit("local")
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return hostCLIModelEntry{status: hostCLIModelStatusSkipped}
 	}

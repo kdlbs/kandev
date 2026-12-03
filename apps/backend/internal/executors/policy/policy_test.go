@@ -35,3 +35,21 @@ func TestWorktreeDoesNotDisableLocal(t *testing.T) {
 		t.Fatal("worktree should only restrict its own type")
 	}
 }
+
+func TestReleaseAdmissionOnce(t *testing.T) {
+	p := New(nil, Settings{})
+	release, err := p.Admit("standalone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := p.Admit("local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second()
+	release()
+	release()
+	if len(p.users) != 1 || p.users["local"] != 1 {
+		t.Fatalf("releasing one admission must preserve the other: %v", p.users)
+	}
+}

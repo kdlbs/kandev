@@ -564,7 +564,7 @@ func (m *Manager) eligibleAgents() []agents.InferenceAgent {
 // initial probe. Failures are recorded in the cache with the appropriate
 // status so the UI can surface them.
 func (m *Manager) bootstrapAgent(ctx context.Context, ia agents.InferenceAgent) {
-	release, err := m.executionPolicy.Admit("local")
+	ctx, release, err := m.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return
 	}
@@ -664,7 +664,7 @@ var safeAgentTypeName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // createInstance asks the control client to create a new workspace-only
 // agentctl instance in a tmp subdirectory dedicated to this agent type.
 func (m *Manager) createInstance(ctx context.Context, agentType string) (*instance, error) {
-	release, err := m.executionPolicy.Admit("local")
+	ctx, release, err := m.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -994,7 +994,7 @@ func (m *Manager) probeWithOverrides(
 	env map[string]string,
 	stripEnv []string,
 ) AgentCapabilities {
-	release, err := m.executionPolicy.Admit("local")
+	ctx, release, err := m.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return probeFailureCapabilities(inst.agentType, StatusFailed, err.Error(), 0, time.Now())
 	}

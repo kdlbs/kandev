@@ -205,7 +205,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
     </SystemRouteShell>
   ),
   "/settings/system/executor-policy": () => <SettingsRedirect to={EXECUTOR_POLICY_SETTINGS_HREF} />,
-  [EXECUTOR_POLICY_SETTINGS_HREF]: () => <ExecutorPolicySettings />,
+  "/settings/executors/executor-policy": () => <ExecutorPolicySettings />,
   "/settings/system/feature-toggles": () => (
     <SystemRouteShell
       titleKey="system:navFeatureToggles"

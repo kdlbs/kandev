@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"io"
 	"os"
 	"os/exec"
@@ -77,9 +78,11 @@ func defaultStreamingInstallRunner(
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	cleanup, err := startContainedCommand(cmd)
+	if err != nil {
 		return err
 	}
+	defer cleanup()
 
 	errCh := make(chan error, 2)
 	var wg sync.WaitGroup
@@ -119,14 +122,15 @@ func pumpLines(r io.Reader, onChunk func(string), wg *sync.WaitGroup, errCh chan
 
 // JobStore owns active and recently-completed install jobs.
 type JobStore struct {
-	mu          sync.Mutex
-	jobs        map[string]*InstallJob // by job_id
-	activeByAgt map[string]*InstallJob // by agent name (current/queued)
-	semaphore   chan struct{}          // bounded concurrency
-	hub         JobBroadcaster
-	log         *zap.Logger
-	onSuccess   func(agentName string) // invoked when a job succeeds (used to invalidate discovery)
-	maintenance *maintenanceCoordinator
+	executionPolicy *policy.Policy
+	mu              sync.Mutex
+	jobs            map[string]*InstallJob // by job_id
+	activeByAgt     map[string]*InstallJob // by agent name (current/queued)
+	semaphore       chan struct{}          // bounded concurrency
+	hub             JobBroadcaster
+	log             *zap.Logger
+	onSuccess       func(agentName string) // invoked when a job succeeds (used to invalidate discovery)
+	maintenance     *maintenanceCoordinator
 }
 
 // JobBroadcaster is the subset of the gateway Broadcaster we need.
@@ -247,7 +251,7 @@ func (s *JobStore) run(job *InstallJob, action InstallAction, ref MaintenanceJob
 	flusher := newOutputFlusher(s, job)
 	defer flusher.flush()
 
-	err := action(ctx, flusher.append)
+	err := s.runLocalInstall(ctx, action, flusher.append)
 	flusher.flush()
 
 	s.mu.Lock()
@@ -288,6 +292,15 @@ func (s *JobStore) run(job *InstallJob, action InstallAction, ref MaintenanceJob
 		delete(s.jobs, jobID)
 		s.mu.Unlock()
 	})
+}
+
+func (s *JobStore) runLocalInstall(ctx context.Context, action InstallAction, output func(string)) error {
+	ctx, release, err := s.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return action(ctx, output)
 }
 
 func (s *JobStore) broadcast(action string, payload dto.InstallJobDTO) {

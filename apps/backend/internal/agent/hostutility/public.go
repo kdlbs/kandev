@@ -25,7 +25,7 @@ import (
 // and executes it through the host utility instance. A missing or ineligible
 // profile fails before dispatch; no agent/model fallback is used.
 func (m *Manager) ExecuteProfilePrompt(ctx context.Context, profileID, prompt string) (*PromptResult, error) {
-	admit, err := m.executionPolicy.Admit("local")
+	ctx, admit, err := m.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -460,7 +460,7 @@ func (m *Manager) ExecutePromptWithMCP(
 	agentType, model, mode, prompt string,
 	mcpServers []agentctlutil.MCPServerDTO,
 ) (*PromptResult, error) {
-	admit, err := m.executionPolicy.Admit("local")
+	ctx, admit, err := m.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return nil, err
 	}

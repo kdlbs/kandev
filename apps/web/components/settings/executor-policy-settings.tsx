@@ -7,6 +7,8 @@ import {
   settingsActionClassName,
   SETTINGS_SWITCH_CLASS_NAME,
 } from "@/components/settings/settings-control";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
+import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { useExecutorPolicy } from "@/hooks/domains/system/use-executor-policy";
 import { getExecutorIcon, getExecutorLabel } from "@/lib/executor-icons";
@@ -45,7 +47,9 @@ function ExecutorPolicyContent() {
     <ExecutorPolicyForm
       key={view.revision}
       policy={view}
-      save={(disabled) => save.mutate({ revision: view.revision, disabled })}
+      save={async (disabled) => {
+        await save.mutateAsync({ revision: view.revision, disabled });
+      }}
       saving={save.isPending}
       error={save.error}
     />
@@ -74,24 +78,35 @@ function PolicyTypeRow({
   const { t } = useTranslation();
   const Icon = getExecutorIcon(provider ? "plugin_remote" : type);
   return (
-    <li className="flex min-h-12 items-center gap-3 px-3 py-2 md:px-4">
-      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <label htmlFor={`executor-policy-${type}`} className="break-words text-sm font-medium">
+    <SettingsRow
+      className="min-h-12 flex-row items-center gap-3 px-3 py-2 md:px-4"
+      controlId={`executor-policy-${type}`}
+      controlWrapperClassName="max-md:w-auto"
+      label={
+        <span className="flex items-center gap-3">
+          <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           {t("system:executorPolicyDisableType", { type: label })}
-        </label>
-        {identity && <p className="break-all text-xs text-muted-foreground">{identity}</p>}
-        {reason && <p className="text-xs text-muted-foreground">{reason}</p>}
-      </div>
-      <Switch
-        className={SETTINGS_SWITCH_CLASS_NAME}
-        id={`executor-policy-${type}`}
-        data-testid={`executor-policy-${type}`}
-        checked={selected || Boolean(reason)}
-        disabled={busy || Boolean(reason)}
-        onCheckedChange={() => toggle(type)}
-      />
-    </li>
+        </span>
+      }
+      description={
+        identity || reason ? (
+          <div className="pl-7">
+            {identity && <p className="break-all">{identity}</p>}
+            {reason && <p>{reason}</p>}
+          </div>
+        ) : undefined
+      }
+      control={
+        <Switch
+          className={SETTINGS_SWITCH_CLASS_NAME}
+          id={`executor-policy-${type}`}
+          data-testid={`executor-policy-${type}`}
+          checked={selected || Boolean(reason)}
+          disabled={busy || Boolean(reason)}
+          onCheckedChange={() => toggle(type)}
+        />
+      }
+    />
   );
 }
 
@@ -139,7 +154,11 @@ function PolicyRows({
     return undefined;
   }
   return (
-    <ul className="divide-y rounded-md border">
+    <SettingsGroup
+      title={null}
+      aria-label={t("system:executorPolicyTitle")}
+      contentClassName="px-0 py-0"
+    >
       {ordered.map((type) => (
         <PolicyTypeRow
           key={type}
@@ -153,7 +172,7 @@ function PolicyRows({
           toggle={toggle}
         />
       ))}
-    </ul>
+    </SettingsGroup>
   );
 }
 
@@ -164,7 +183,7 @@ function ExecutorPolicyForm({
   error,
 }: {
   policy: ExecutorPolicy;
-  save: (disabled: string[]) => void;
+  save: (disabled: string[]) => Promise<void>;
   saving: boolean;
   error: Error | null;
 }) {
@@ -175,6 +194,14 @@ function ExecutorPolicyForm({
   const changed =
     selected.length !== policy.disabled.length ||
     selected.some((type) => !policy.disabled.includes(type));
+  useSettingsSaveContributor({
+    id: "executor-policy",
+    revision: JSON.stringify([policy.revision, selected]),
+    isDirty: changed,
+    canSave: !busy,
+    save: () => save(selected),
+    discard: () => setSelected(policy.disabled),
+  });
   function toggle(type: string) {
     setSelected((current) =>
       current.includes(type) ? current.filter((value) => value !== type) : [...current, type],
@@ -212,18 +239,15 @@ function ExecutorPolicyForm({
           </AlertDescription>
         </Alert>
       )}
-      <Button
-        data-testid="executor-policy-save"
-        className={settingsActionClassName("w-full md:w-auto")}
-        disabled={busy || (!changed && policy.status !== "cleanup_failed")}
-        onClick={() => save(selected)}
-      >
-        {t(
-          !changed && policy.status === "cleanup_failed"
-            ? "system:executorPolicyRetry"
-            : "system:executorPolicySave",
-        )}
-      </Button>
+      {policy.status === "cleanup_failed" && !changed && (
+        <Button
+          className={settingsActionClassName("w-full md:w-auto")}
+          disabled={busy}
+          onClick={() => void save(selected).catch(() => undefined)}
+        >
+          {t("system:executorPolicyRetry")}
+        </Button>
+      )}
     </div>
   );
 }

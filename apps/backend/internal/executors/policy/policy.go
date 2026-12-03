@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -43,12 +44,13 @@ type View struct {
 }
 
 type Policy struct {
-	gate     sync.Mutex
-	update   sync.Mutex
-	view     atomic.Pointer[View]
-	store    settingsStore
-	users    map[string]int
-	released chan struct{}
+	gate      sync.Mutex
+	update    sync.Mutex
+	view      atomic.Pointer[View]
+	store     settingsStore
+	localJobs map[*context.CancelFunc]struct{}
+	users     map[string]int
+	released  chan struct{}
 }
 
 func ParseTypes(input string) ([]string, error) {
@@ -72,7 +74,7 @@ func normalizeTypes(input []string) ([]string, error) {
 }
 
 func New(locked []string, settings Settings) *Policy {
-	p := &Policy{users: make(map[string]int), released: make(chan struct{})}
+	p := &Policy{localJobs: make(map[*context.CancelFunc]struct{}), users: make(map[string]int), released: make(chan struct{})}
 	p.view.Store(newView(locked, settings, "applying"))
 	return p
 }
@@ -102,17 +104,21 @@ func (p *Policy) Check(kind string) error {
 	if p == nil {
 		return nil
 	}
-	return check(p.view.Load(), kind)
+	return check(p.view.Load(), canonicalKind(kind))
+}
+
+func canonicalKind(kind string) string {
+	switch kind = strings.TrimSpace(kind); kind {
+	case "", "local_pc", "standalone", string(models.ExecutorTypeMockRemote):
+		return string(models.ExecutorTypeLocal)
+	default:
+		return kind
+	}
 }
 
 func check(view *View, kind string) error {
 	if view.Status == "unavailable" {
 		return ErrCleanup
-	}
-	kind = strings.TrimSpace(kind)
-	switch kind {
-	case "", "local_pc", "standalone", string(models.ExecutorTypeMockRemote):
-		kind = string(models.ExecutorTypeLocal)
 	}
 	if view.Effective["local"] != "" && (kind == "local" || kind == "worktree") {
 		return ErrHostDisabled
@@ -143,20 +149,44 @@ func (p *Policy) Admit(kind string) (func(), error) {
 	}
 	p.gate.Lock()
 	defer p.gate.Unlock()
-	if err := p.Check(kind); err != nil {
+	kind = canonicalKind(kind)
+	if err := check(p.view.Load(), kind); err != nil {
 		return nil, err
 	}
+	return p.trackLocked(kind, nil), nil
+}
+
+// AdmitLocalJob cancels active host work when Local is disabled and waits for its release.
+func (p *Policy) AdmitLocalJob(ctx context.Context) (context.Context, func(), error) {
+	if p == nil {
+		return ctx, func() {}, nil
+	}
+	p.gate.Lock()
+	defer p.gate.Unlock()
+	if err := p.Check("local"); err != nil {
+		return ctx, nil, err
+	}
+	jobCtx, cancel := context.WithCancel(ctx)
+	p.localJobs[&cancel] = struct{}{}
+	return jobCtx, p.trackLocked("local", &cancel), nil
+}
+
+func (p *Policy) trackLocked(kind string, cancel *context.CancelFunc) func() {
 	p.users[kind]++
-	return func() {
+	return sync.OnceFunc(func() {
 		p.gate.Lock()
 		defer p.gate.Unlock()
+		if cancel != nil {
+			(*cancel)()
+			delete(p.localJobs, cancel)
+		}
 		p.users[kind]--
 		if p.users[kind] == 0 {
 			delete(p.users, kind)
 		}
 		close(p.released)
 		p.released = make(chan struct{})
-	}, nil
+	})
 }
 
 func ErrorCode(err error) string {

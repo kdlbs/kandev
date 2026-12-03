@@ -41,7 +41,7 @@ func (c *Controller) DiscoverCopilotPlugins(
 	agentID string,
 	req dto.CopilotPluginDiscoveryRequest,
 ) (*dto.CopilotPluginDiscoveryResponse, error) {
-	release, err := c.executionPolicy.Admit("local")
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return nil, err
 	}

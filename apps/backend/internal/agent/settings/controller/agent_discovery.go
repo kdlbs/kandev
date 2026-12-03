@@ -373,7 +373,7 @@ func (c *Controller) buildModelConfigFromHostUtility(ctx context.Context, agentI
 }
 
 func (c *Controller) localRuntimeVariant(ctx context.Context, agentID string) string {
-	release, err := c.executionPolicy.Admit("local")
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return ""
 	}
@@ -703,7 +703,7 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 // avoids the 15-second detectAll timeout under CPU contention and prevents
 // the "seedData fixture timeout: listAgents returned 0 agents" flake.
 func (c *Controller) detectAgents(ctx context.Context) ([]discovery.Availability, error) {
-	release, err := c.executionPolicy.Admit("local")
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return nil, nil
 	}

@@ -395,6 +395,7 @@ func (c *Controller) SetJobBroadcaster(hub JobBroadcaster) {
 		c.hostCLIInstallSucceeded(agentName)
 		c.logger.Info("install succeeded", zap.String("agent", agentName))
 	}, c.maintenance)
+	c.jobStore.executionPolicy = c.executionPolicy
 	c.initializeUpdateJobStore()
 }
 
@@ -521,6 +522,7 @@ func (c *Controller) initializeUpdateJobStore() {
 		c.BroadcastAvailableAgents,
 		c.managedRuntimeSelections,
 	)
+	c.updateJobStore.executionPolicy = c.executionPolicy
 	c.updateJobStore.SetStatusInvalidator(c.invalidateRuntimeUpdateStatusForJob)
 	if reader, ok := c.managedRuntimeSelections.(managedruntime.OpenCodeSelectionReader); ok {
 		c.updateJobStore.SetOpenCodeSelectionReader(reader)
@@ -558,4 +560,10 @@ func (c *Controller) BroadcastAvailableAgents() {
 
 func (m *Controller) SetExecutionPolicy(p *policy.Policy) {
 	m.executionPolicy = p
+	if m.jobStore != nil {
+		m.jobStore.executionPolicy = p
+	}
+	if m.updateJobStore != nil {
+		m.updateJobStore.executionPolicy = p
+	}
 }
