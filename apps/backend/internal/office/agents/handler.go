@@ -638,10 +638,10 @@ func checkAgentPermission(c *gin.Context, permKey string) error {
 }
 
 // checkNoEscalation verifies an agent caller is not granting permissions it
-// does not itself hold. No-op for UI requests or empty permission strings.
+// does not itself hold. Only applies to agent requests.
 func checkNoEscalation(c *gin.Context, permsJSON string) error {
 	caller := agentCallerFromCtx(c)
-	if caller == nil || permsJSON == "" || permsJSON == "{}" {
+	if caller == nil {
 		return nil
 	}
 	callerPerms := shared.ResolvePermissions(shared.AgentRole(caller.Role), caller.Permissions)

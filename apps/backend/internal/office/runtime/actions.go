@@ -302,6 +302,7 @@ type SkillManager interface {
 type ActionDependencies struct {
 	Comments      CommentWriter
 	Tasks         TaskCreator
+	TaskEditor    TaskEditor
 	TaskStatus    TaskStatusUpdater
 	Agents        AgentCreator
 	Projects      ProjectManager
@@ -607,6 +608,13 @@ func (a *Actions) CreateAgent(
 		BudgetMonthlyCents:    input.BudgetMonthlyCents,
 		MaxConcurrentSessions: input.MaxConcurrentSessions,
 	}
+	newCaps := FromAgent(agent)
+	if newCaps.CanUpdateTasks && !runCtx.Capabilities.CanUpdateTasks {
+		return nil, ErrCapabilityDenied
+	}
+	if caller != nil && !FromAgent(caller).CanUpdateTaskStatus && newCaps.CanUpdateTaskStatus {
+		return nil, ErrCapabilityDenied
+	}
 	if err := a.deps.Agents.CreateAgentInstanceWithCaller(ctx, agent, caller, input.Reason); err != nil {
 		return nil, err
 	}
@@ -769,11 +777,15 @@ func (a *Actions) ModifyAgent(
 	if agent.WorkspaceID != runCtx.WorkspaceID {
 		return nil, ErrWorkspaceOutOfScope
 	}
-	applyAgentPatch(agent, input)
-	if err := a.deps.AgentModifier.UpdateAgentInstance(ctx, agent); err != nil {
+	updated := *agent
+	applyAgentPatch(&updated, input)
+	if err := checkTaskUpdateGrant(runCtx.Capabilities, FromAgent(agent), FromAgent(&updated)); err != nil {
 		return nil, err
 	}
-	return agent, nil
+	if err := a.deps.AgentModifier.UpdateAgentInstance(ctx, &updated); err != nil {
+		return nil, err
+	}
+	return &updated, nil
 }
 
 // DeleteSkill removes a skill from the current workspace.

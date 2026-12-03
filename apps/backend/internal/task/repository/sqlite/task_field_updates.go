@@ -27,14 +27,27 @@ func (r *Repository) UpdateTaskFieldsWithParentAdmissionAndCompletionAdmission(c
 }
 
 func (r *Repository) updateTaskFieldsWithParentAdmission(ctx context.Context, id string, update models.TaskFieldUpdate, validate hierarchy.TaskParentValidator, admission *completion.Admission) (*models.TaskFieldUpdateResult, error) {
-	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
+	fieldTx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return nil, err
 	}
+	tx := fieldTx.Tx
 	defer func() { _ = tx.Rollback() }()
+	detached := false
+	if update.OfficeEditScope != nil && update.ParentID != nil && *update.ParentID == "" {
+		detached, err = r.detachTaskTx(ctx, fieldTx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
 	task, err := r.lockTaskFieldUpdate(ctx, tx, id, update)
 	if err != nil {
 		return nil, err
+	}
+	if scope := update.OfficeEditScope; scope != nil {
+		if err := r.checkOfficeEditScope(ctx, tx, scope, task, update.ParentID); err != nil {
+			return nil, err
+		}
 	}
 	if update.ParentID != nil {
 		if err := validate(ctx, taskHierarchyReader{r, tx}, task, *update.ParentID); err != nil {
@@ -72,6 +85,7 @@ func (r *Repository) updateTaskFieldsWithParentAdmission(ctx context.Context, id
 		return nil, err
 	}
 	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, entry, marker)
+	result.ParentChanged = result.ParentChanged || detached
 	return result, nil
 }
 

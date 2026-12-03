@@ -1,0 +1,127 @@
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { promisify } from "node:util";
+import { test, expect } from "../../fixtures/office-fixture";
+
+const runFile = promisify(execFile);
+
+test("the signed CLI renames and reparents a card atomically", async ({
+  apiClient,
+  officeApi,
+  officeSeed,
+  backend,
+}) => {
+  const agent = await officeApi.createAgent(officeSeed.workspaceId, {
+    name: "Task editor",
+    role: "worker",
+  });
+  const agentId = String(agent.id);
+  await officeApi.updateAgent(agentId, {
+    permissions: JSON.stringify({
+      can_update_tasks: true,
+    }),
+  });
+  const makeCard = (title: string) =>
+    apiClient.createTask(officeSeed.workspaceId, title, { workflow_id: officeSeed.workflowId });
+  const card = await makeCard("Original");
+  const parent = await makeCard("Milestone");
+  const run = await apiClient.seedRun({
+    agentProfileId: agentId,
+    status: "claimed",
+    reason: "task_assigned",
+    taskId: card.id,
+  });
+  const { token } = await apiClient.mintRuntimeToken({
+    workspaceId: officeSeed.workspaceId,
+    agentProfileId: agentId,
+    runId: run.run_id,
+    taskId: card.id,
+    capabilities: JSON.stringify({
+      update_task_status: true,
+      allowed_task_ids: [card.id],
+    }),
+  });
+  const bin = path.resolve(
+    __dirname,
+    "../../../../../apps/backend/bin",
+    process.platform === "win32" ? "agentctl.exe" : "agentctl",
+  );
+  const cmd = (...args: string[]) =>
+    runFile(bin, ["kandev", "task", "update", ...args], {
+      env: {
+        ...process.env,
+        KANDEV_API_URL: backend.baseUrl,
+        KANDEV_API_KEY: token,
+        KANDEV_TASK_ID: card.id,
+        KANDEV_RUN_ID: run.run_id,
+      },
+      windowsHide: true,
+    });
+  const read = async () => (await officeApi.getTask(card.id)).task as Record<string, unknown>;
+  await cmd("--title", "First playable", "--parent", parent.id);
+  const expected = { title: "First playable", parentId: parent.id };
+  expect(await read()).toMatchObject(expected);
+  await expect(cmd("--title", "Invalid move", "--parent", card.id)).rejects.toThrow();
+  expect(await read()).toMatchObject(expected);
+  await cmd("--parent", "");
+  expect((await read()).parentId ?? "").toBe("");
+  expect((await read()).title).toBe(expected.title);
+});
+
+test("a saved task update permission controls a scoped run and survives reload", async ({
+  testPage,
+  apiClient,
+  backend,
+  officeSeed,
+}) => {
+  const task = await apiClient.createTask(officeSeed.workspaceId, "Before update", {
+    workflow_id: officeSeed.workflowId,
+  });
+  const { token } = await apiClient.mintRuntimeToken({
+    workspaceId: officeSeed.workspaceId,
+    agentProfileId: officeSeed.agentId,
+    runId: "permission-round-trip",
+    taskId: task.id,
+  });
+  const edit = () =>
+    fetch(`${backend.baseUrl}/api/v1/office/runtime/tasks/${task.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Updated from the run" }),
+    });
+  const path = `/office/agents/${officeSeed.agentId}/permissions`;
+  await testPage.goto(path);
+  const control = testPage.getByRole("combobox", { name: "Update tasks" });
+  await expect(control).toHaveText("Status only");
+  const save = async (value: string) => {
+    await control.click();
+    await testPage.getByRole("option", { name: value, exact: true }).click();
+    const button = testPage.getByRole("button", { name: "Save Permissions" });
+    await button.click();
+    await expect(button).toBeHidden();
+  };
+  try {
+    expect((await edit()).status).toBe(403);
+    await save("Status and properties");
+    const result = await edit();
+    expect(result.status, await result.text()).toBe(200);
+    await testPage.goto(`/office/tasks/${task.id}`);
+    await expect(testPage.getByText("Updated from the run", { exact: true }).first()).toBeVisible();
+    await testPage.goto(path);
+    await expect(control).toHaveText("Status and properties");
+    await save("Off");
+    const dashboard = await fetch(`${backend.baseUrl}/api/v1/office/tasks/${task.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "in_review" }),
+    });
+    expect(dashboard.status).toBe(403);
+    expect((await edit()).status).toBe(403);
+    expect((await apiClient.runtimeUpdateTaskStatus(token, task.id, "in_review")).status).toBe(403);
+  } finally {
+    await testPage.goto(path);
+    if ((await control.textContent()) !== "Status only") await save("Status only");
+  }
+  expect((await edit()).status).toBe(403);
+  expect((await apiClient.runtimeUpdateTaskStatus(token, task.id, "in_review")).status).toBe(200);
+});

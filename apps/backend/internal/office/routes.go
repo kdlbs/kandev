@@ -49,6 +49,7 @@ func RegisterAllRoutes(
 			Comments:      svcs.Dashboard,
 			Tasks:         svcs.Workspaces,
 			TaskStatus:    svcs.Dashboard,
+			TaskEditor:    runtimeTaskEditor{svcs},
 			Agents:        svcs.Agents,
 			Projects:      svcs.Projects,
 			Approvals:     svcs.Approvals,

@@ -3231,16 +3231,23 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	changed, err := r.detachTaskTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return changed, tx.Commit()
+}
+
+func (r *Repository) detachTaskTx(ctx context.Context, tx *sqlx.Tx, taskID string) (bool, error) {
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{taskID}); err != nil {
 		return false, err
 	}
-
 	parentID, groupID, err := r.loadDetachmentState(ctx, tx, taskID)
 	if err != nil {
 		return false, err
 	}
 	if parentID == "" {
-		return false, tx.Commit()
+		return false, nil
 	}
 	lockedTaskIDs := []string{parentID, taskID}
 	sort.Strings(lockedTaskIDs)
@@ -3278,7 +3285,7 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 			}
 		}
 	}
-	return true, tx.Commit()
+	return true, nil
 }
 
 func (r *Repository) loadDetachmentState(ctx context.Context, tx *sqlx.Tx, taskID string) (string, string, error) {

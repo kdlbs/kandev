@@ -7,6 +7,7 @@ import (
 
 // Permission key constants used across features.
 const (
+	PermCanUpdateTasks     = "can_update_tasks"
 	PermCanCreateTasks     = "can_create_tasks"
 	PermCanAssignTasks     = "can_assign_tasks"
 	PermCanCreateAgents    = "can_create_agents"
@@ -26,6 +27,7 @@ var ErrForbidden = fmt.Errorf("forbidden: insufficient permissions")
 func AllPermissionKeys() []string {
 	return []string{
 		PermCanCreateTasks,
+		PermCanUpdateTasks,
 		PermCanAssignTasks,
 		PermCanCreateAgents,
 		PermCanCreateProjects,
@@ -156,12 +158,15 @@ func HasPermission(perms map[string]interface{}, key string) bool {
 // ValidateNoEscalation ensures the requested permissions do not grant
 // anything the caller itself does not have.
 func ValidateNoEscalation(callerPerms map[string]interface{}, requestedJSON string) error {
-	if requestedJSON == "" || requestedJSON == "{}" {
-		return nil
-	}
 	var requested map[string]interface{}
-	if err := json.Unmarshal([]byte(requestedJSON), &requested); err != nil {
-		return fmt.Errorf("invalid permissions JSON: %w", err)
+	if requestedJSON != "" {
+		if err := json.Unmarshal([]byte(requestedJSON), &requested); err != nil {
+			return fmt.Errorf("invalid permissions JSON: %w", err)
+		}
+	}
+	// Omitting the override restores Status only. An agent set to Off cannot grant that access.
+	if _, supplied := requested[PermCanUpdateTasks]; !supplied && callerPerms[PermCanUpdateTasks] == false {
+		return fmt.Errorf("%w: cannot grant %q", ErrForbidden, PermCanUpdateTasks)
 	}
 	for key, val := range requested {
 		if !callerHasAtLeast(callerPerms, key, val) {
