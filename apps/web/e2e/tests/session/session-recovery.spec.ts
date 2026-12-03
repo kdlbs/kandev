@@ -326,14 +326,25 @@ test.describe("Session recovery", () => {
     seedData,
   }) => {
     const session = await seedTaskWithSession(testPage, apiClient, seedData, "Reset Context Test");
+    const resetButton = session.resetContextButton().filter({ visible: true });
+    const expandToolbar = session.activeChat().getByRole("button", {
+      name: "More toolbar actions",
+      exact: true,
+    });
+    const revealResetButton = async () => {
+      await expect(resetButton.or(expandToolbar).first()).toBeVisible();
+      if (!(await resetButton.isVisible())) {
+        await expandToolbar.click();
+      }
+    };
 
     await seedStaleContextWindow(testPage);
     const contextRing = testPage.getByRole("button", { name: "Context window: 95% used" });
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    // Click reset context button — confirmation dialog should appear
-    await session.resetContextButton().click();
+    await revealResetButton();
+    await resetButton.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
     // Confirm the reset
@@ -344,7 +355,8 @@ test.describe("Session recovery", () => {
 
     // Agent should restart and become idle again
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(session.resetContextButton()).toBeVisible();
+    await revealResetButton();
+    await expect(resetButton).toBeVisible();
     await expect(contextIndicators).toHaveCount(0, { timeout: 30_000 });
 
     // The ring should return only after the agent reports fresh usage.
