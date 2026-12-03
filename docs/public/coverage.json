@@ -560,7 +560,8 @@
       ],
       "settingsRoutes": [
         "/settings/executor/new",
-        "/settings/executors"
+        "/settings/executors",
+        "/settings/executors/executor-policy"
       ],
       "mcpTools": [
         "create_executor_profile_kandev",
@@ -1196,6 +1197,10 @@
       {
         "route": "/settings/system",
         "reason": "Redirect to System status."
+      },
+      {
+        "route": "/settings/system/executor-policy",
+        "reason": "Legacy redirect to Executors > Executor policy."
       },
       {
         "route": "/settings/system/message-queue",

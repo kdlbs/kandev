@@ -3,6 +3,8 @@ import { GENERAL_SETTINGS_TARGETS } from "./preferences";
 
 export const EXECUTORS_SETTINGS_HREF = "/settings/executors";
 
+export const EXECUTOR_POLICY_SETTINGS_HREF = `${EXECUTORS_SETTINGS_HREF}/executor-policy`;
+
 export const EXECUTOR_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
   {
     id: "executors",
@@ -12,6 +14,16 @@ export const EXECUTOR_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
     groupId: "agents",
     href: EXECUTORS_SETTINGS_HREF,
     order: 400,
+  },
+  {
+    id: "executor-policy",
+    kind: "page",
+    labelKey: "system:executorPolicyTitle",
+    parentId: "executors",
+    groupId: "agents",
+    href: EXECUTOR_POLICY_SETTINGS_HREF,
+    requires: "executor-policy",
+    order: 405,
   },
   // Sprites.dev config lives on the Executors page: it configures that backend.
   {

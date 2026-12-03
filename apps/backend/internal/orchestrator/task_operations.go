@@ -5459,6 +5459,9 @@ func (s *Service) autoResumeEligibility(
 	if session == nil || task == nil {
 		return false, autoResumeBlockedOwnershipUnavailable
 	}
+	if s.stoppedSandboxRequiresActivation(ctx, session) {
+		return false, autoResumeBlockedStoppedSandbox
+	}
 	if task.Origin == models.TaskOriginCoordinator {
 		return false, autoResumeBlockedCoordinatorMessageOnly
 	}

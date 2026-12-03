@@ -305,6 +305,40 @@ func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 	require.NotNil(t, status.NextDueAt)
 }
 
+func TestReduceCleanupJobSkipsRowRemovedBeforeSizeRead(t *testing.T) {
+	s, d := testService(t, Options{})
+	r := record{Status: Status{Operation: &Operation{Results: map[string]*TargetResult{}}}}
+	r.Progress.Job = "removed"
+
+	deferred, err := s.reduceCleanupJob(context.Background(), d, &r, &batch{started: time.Now()})
+	require.NoError(t, err)
+	require.False(t, deferred)
+	require.EqualValues(t, 1, r.Operation.Results[TargetCleanupSnapshots].Skipped[skipChanged])
+	require.Equal(t, "removed", r.Progress.JobAfter)
+	require.Empty(t, r.Progress.Job)
+}
+
+func TestFailActiveLogsWhenFailureCannotBeSaved(t *testing.T) {
+	var logged []error
+	s, d := testService(t, Options{Log: func(_ context.Context, _ string, err error) { logged = append(logged, err) }})
+	r := defaultRecord()
+	r.Operation = &Operation{ID: "op", Kind: kindAnalysis, State: stateRunning, Results: map[string]*TargetResult{}}
+	r.Progress = progress{Started: true, Phase: TargetCleanupSnapshots}
+	encoded, err := json.Marshal(r)
+	require.NoError(t, err)
+	_, err = d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, string(encoded))
+	require.NoError(t, err)
+	_, err = d.Exec(`CREATE TRIGGER retention_write_failure BEFORE UPDATE ON settings
+	 WHEN OLD.key='archived_data_retention' BEGIN SELECT RAISE(ABORT,'write blocked'); END`)
+	require.NoError(t, err)
+
+	cause := errors.New("scan failed")
+	s.failActive(context.Background(), "op", cause)
+	require.Len(t, logged, 1)
+	require.ErrorIs(t, logged[0], cause)
+	require.Contains(t, logged[0].Error(), "write blocked")
+}
+
 func TestAnalysisMeasuresDisabledTargetWithoutWriting(t *testing.T) {
 	s, d := testService(t, Options{})
 	original := `{` + retentionSnapshotEvidence("task-a", "job-a") + `,"progress":"` + strings.Repeat("x", 2048) + `"}`

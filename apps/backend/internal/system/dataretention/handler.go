@@ -166,11 +166,11 @@ func respond(c *gin.Context, status int, result any, err error, log HTTPLogger) 
 	case "unsupported":
 		status = http.StatusNotImplemented
 	default:
-		status = http.StatusInternalServerError
-		code = "internal_error"
 		if log != nil {
 			log(c.Request.Context(), "archived data retention request failed", err)
 		}
+		status = http.StatusInternalServerError
+		code = "internal_error"
 	}
 	c.JSON(status, gin.H{"code": code})
 }

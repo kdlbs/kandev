@@ -7,6 +7,7 @@ import {
   IconFolders,
   IconPackage,
   IconPackageOff,
+  IconPuzzle,
   IconServer,
   IconServerOff,
   IconTerminal2,
@@ -22,6 +23,7 @@ export const EXECUTOR_ICON_MAP: Record<string, typeof IconFolder> = {
   sprites: IconCloud,
   ssh: IconTerminal2,
   k8s: IconPackage,
+  plugin_remote: IconPuzzle,
 };
 
 export function getExecutorIcon(type: string): typeof IconFolder {
@@ -42,6 +44,7 @@ const EXECUTOR_BRAND_LABEL_MAP: Record<string, string> = {
 // the label follows a locale switch. Assigning t() here would freeze it at the
 // boot locale.
 const EXECUTOR_LABEL_KEY_MAP: Record<string, string> = {
+  plugin_remote: "executors:pluginProviders",
   local: "executors:typeLocal",
   worktree: "executors:typeWorktree",
   local_docker: "executors:localDocker",

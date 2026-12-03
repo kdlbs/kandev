@@ -45,6 +45,8 @@ export type MessageListProps = {
   messagesLoading: boolean;
   /** Latest-session history is still reconciling while cached rows remain visible. */
   historyRefreshPending?: boolean;
+  /** Undefined when the caller has no cached transcript or uses inline feedback. */
+  cachedHistoryRefreshPending?: boolean;
   historyStatus?: MessageHistoryStatus;
   historyError?: unknown;
   onRetryHistory?: () => void;

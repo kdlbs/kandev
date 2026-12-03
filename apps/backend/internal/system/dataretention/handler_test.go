@@ -20,8 +20,9 @@ import (
 const archivedRetentionPath = "/api/v1/system/database/archived-data-retention"
 
 type dataRetentionHandlerFake struct {
-	calls []string
-	err   error
+	calls  []string
+	err    error
+	logged []error
 }
 
 func (s *dataRetentionHandlerFake) Get(context.Context) (Status, error) {
@@ -70,6 +71,9 @@ func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *lo
 	RegisterRoutes(read, admin, service, func(ctx context.Context, message string, err error) {
 		if log != nil {
 			log.WithContext(ctx).WithError(err).Error(message)
+		}
+		if fake, ok := service.(*dataRetentionHandlerFake); ok {
+			fake.logged = append(fake.logged, err)
 		}
 	})
 	return router
@@ -156,6 +160,12 @@ func TestHandlerMapsOperationErrors(t *testing.T) {
 				code = "internal_error"
 			}
 			require.JSONEq(t, `{"code":"`+code+`"}`, response.Body.String())
+			if tc.status == http.StatusInternalServerError {
+				require.Len(t, service.logged, 1)
+				require.EqualError(t, service.logged[0], tc.code)
+			} else {
+				require.Empty(t, service.logged)
+			}
 		})
 	}
 }
@@ -213,6 +223,7 @@ func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
 		}
 	}
 }
+
 func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body, call string

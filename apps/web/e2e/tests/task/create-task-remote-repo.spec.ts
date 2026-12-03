@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import { KanbanPage } from "../../pages/kanban-page";
+import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 
 // E2E coverage for the multi-row chip-based Remote tab in the create-task
 // dialog. Tests cover: picker selection, paste URL, mixed picker+paste
@@ -177,6 +178,8 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     apiClient,
     seedData,
   }) => {
+    // The empty-list spinner requires every repository source to be empty while GitHub loads.
+    await uninstallFixturePlugin(apiClient);
     await seedAccessibleRepos(apiClient);
     let releaseRepos = () => undefined;
     let notifyReposRequestStarted = () => undefined;
@@ -186,7 +189,7 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     const reposRequestStarted = new Promise<void>((resolve) => {
       notifyReposRequestStarted = resolve;
     });
-    await testPage.route("**/api/v1/github/repos?*", async (route) => {
+    await testPage.route(/\/api\/v1\/github\/repos(?:\?.*)?$/, async (route) => {
       notifyReposRequestStarted();
       await reposGate;
       await route.continue();
@@ -212,6 +215,7 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     const popover = testPage.getByTestId("remote-repo-popover-content");
     const input = testPage.getByTestId("remote-repo-input");
     await reposRequestStarted;
+    await expect(input).toBeVisible();
     const refresh = testPage.getByTestId("remote-repo-refresh");
     await expect(refresh).toBeDisabled();
     const alphaOption = testPage

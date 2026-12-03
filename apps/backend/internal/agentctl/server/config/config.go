@@ -279,7 +279,8 @@ type InstanceConfig struct {
 	InstanceID string
 
 	// ScopedMCPRoutes binds native built-in MCP endpoints to this helper ID.
-	ScopedMCPRoutes bool
+	ScopedMCPRoutes    bool
+	ScopedInstanceAuth bool
 
 	// NativeMCPRoutePrefix is the validated prefix shared by native routes and
 	// transports for this helper.
@@ -312,6 +313,29 @@ type InstanceConfig struct {
 
 	// AgentEnv is the environment variables to pass to the agent
 	AgentEnv []string
+	// AgentAuthMode is the resolved managed vs executor policy for this
+	// instance's agent child environment.
+	AgentAuthMode string
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
+	// AgentProviderEnvKeys are the agent-declared provider auth keys governed
+	// by the policy.
+	AgentProviderEnvKeys []string
+	// AgentProviderEnvKeyPrefixes are provider key prefixes governed by the
+	// policy.
+	AgentProviderEnvKeyPrefixes []string
+	// ControllerEnvKeys are the keys the launch request supplied. Executor
+	// mode uses them to distinguish controller values from destination env.
+	ControllerEnvKeys []string
+	// ControllerEnv carries the create-time controller values so a destination
+	// value that differs from them can be preserved.
+	ControllerEnv map[string]string
+	// DestinationEnv is the destination process environment captured at
+	// creation, before any controller overlay.
+	DestinationEnv []string
+	// CopilotGitIsolated removes Kandev's managed gh shim from this child.
+	CopilotGitIsolated bool
 
 	// AutoStart starts the agent automatically
 	AutoStart bool
@@ -808,6 +832,7 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 		cfg.InstanceID = overrides.InstanceID
 	}
 	cfg.ScopedMCPRoutes = overrides.ScopedMCPRoutes
+	cfg.ScopedInstanceAuth = overrides.ScopedInstanceAuth
 	if overrides.Protocol != "" {
 		cfg.Protocol = overrides.Protocol
 	}
@@ -825,6 +850,19 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.AgentType != "" {
 		cfg.AgentType = overrides.AgentType
 	}
+	if overrides.AgentAuthMode != "" {
+		cfg.AgentAuthMode = overrides.AgentAuthMode
+	}
+	cfg.AgentAuthModeExplicit = overrides.AgentAuthModeExplicit
+	cfg.AgentProviderEnvKeys = append([]string(nil), overrides.AgentProviderEnvKeys...)
+	cfg.AgentProviderEnvKeyPrefixes = append([]string(nil), overrides.AgentProviderEnvKeyPrefixes...)
+	cfg.ControllerEnvKeys = append([]string(nil), overrides.ControllerEnvKeys...)
+	cfg.ControllerEnv = make(map[string]string, len(overrides.ControllerEnv))
+	for key, value := range overrides.ControllerEnv {
+		cfg.ControllerEnv[key] = value
+	}
+	cfg.DestinationEnv = append([]string(nil), overrides.DestinationEnv...)
+	cfg.CopilotGitIsolated = overrides.CopilotGitIsolated
 	if len(overrides.McpServers) > 0 {
 		cfg.McpServers = overrides.McpServers
 	}
@@ -933,11 +971,20 @@ func applyApprovalOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 type InstanceOverrides struct {
 	InstanceID                   string
 	ScopedMCPRoutes              bool
+	ScopedInstanceAuth           bool
 	Protocol                     agent.Protocol
 	AgentCommand                 string
 	WorkDir                      string
 	AutoStart                    *bool
 	Env                          []string
+	AgentAuthMode                string
+	AgentAuthModeExplicit        bool
+	AgentProviderEnvKeys         []string
+	AgentProviderEnvKeyPrefixes  []string
+	ControllerEnvKeys            []string
+	ControllerEnv                map[string]string
+	DestinationEnv               []string
+	CopilotGitIsolated           bool
 	AutoApprovePermissions       *bool
 	AgentType                    string
 	McpServers                   []McpServerConfig
@@ -1052,11 +1099,24 @@ func CollectAgentEnvWithError(additional map[string]string) ([]string, error) {
 }
 
 func collectAgentEnvWithError(additional map[string]string, instance bool) ([]string, error) {
-	envMap := make(map[string]string)
+	return collectAgentEnvWithPolicy(additional, instance, InstanceAgentEnvPolicy{})
+}
 
-	// Start with current environment, excluding AGENTCTL_* and npm_config_* vars.
-	// npm_config_* vars from the parent pnpm process cause "Unknown env config"
-	// warnings when the agent is launched via npx.
+// CollectDestinationAgentEnv returns the destination process environment
+// without agentctl-owned, npm, or debug settings. It is captured once at
+// instance creation so a policy switch can recompose from the destination
+// instead of treating a previous managed overlay as destination input.
+func CollectDestinationAgentEnv() []string {
+	envMap := destinationEnvMap()
+	env := make([]string, 0, len(envMap))
+	for key, value := range envMap {
+		env = append(env, key+"="+value)
+	}
+	return env
+}
+
+func destinationEnvMap() map[string]string {
+	envMap := make(map[string]string)
 	for _, e := range os.Environ() {
 		if idx := strings.Index(e, "="); idx > 0 {
 			key := e[:idx]
@@ -1066,6 +1126,11 @@ func collectAgentEnvWithError(additional map[string]string, instance bool) ([]st
 			}
 		}
 	}
+	return envMap
+}
+
+func collectAgentEnvWithPolicy(additional map[string]string, instance bool, policy InstanceAgentEnvPolicy) ([]string, error) {
+	envMap := destinationEnvMap()
 
 	if instance {
 		var err error
@@ -1074,6 +1139,7 @@ func collectAgentEnvWithError(additional map[string]string, instance bool) ([]st
 			return nil, err
 		}
 	}
+	additional = applyInstanceAgentEnvAuthPolicy(envMap, additional, policy)
 
 	// Merge additional env vars. Git's indexed configuration environment is a
 	// single ordered protocol, so it must not be overlaid key by key.
