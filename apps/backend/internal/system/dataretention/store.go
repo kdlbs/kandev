@@ -17,6 +17,12 @@ type queryerContextWithRebind interface {
 	Rebind(string) string
 }
 
+// readRecord returns the stored record, or the default record when none is
+// stored. A stored record this code cannot read (malformed JSON, an older
+// shape, or a state no code path writes) also yields the default record, with
+// StoredPolicyReset set: a retention setting that cannot be read must remove
+// nothing and must stay replaceable by a new save, instead of failing every
+// read and save.
 func readRecord(ctx context.Context, q queryerContextWithRebind) (record, error) {
 	var raw string
 	err := sqlx.GetContext(ctx, q, &raw, q.Rebind(`SELECT value FROM settings WHERE key=?`), settingsKey)
@@ -26,6 +32,15 @@ func readRecord(ctx context.Context, q queryerContextWithRebind) (record, error)
 	if err != nil {
 		return record{}, err
 	}
+	r, err := decodeRecord(raw)
+	if err != nil {
+		r = defaultRecord()
+		r.StoredPolicyReset = true
+	}
+	return r, nil
+}
+
+func decodeRecord(raw string) (record, error) {
 	var stored struct {
 		Policy json.RawMessage `json:"policy"`
 	}
@@ -36,6 +51,7 @@ func readRecord(ctx context.Context, q queryerContextWithRebind) (record, error)
 	if json.Unmarshal([]byte(raw), &r) != nil || r.Version != recordVersion || r.Policy.Revision < 0 {
 		return record{}, errors.New("invalid_stored_policy")
 	}
+	var err error
 	r.Policy, err = decodeStoredPolicy(stored.Policy)
 	if err != nil || r.Policy.Revision < 0 {
 		return record{}, errors.New("invalid_stored_policy")
@@ -161,6 +177,8 @@ func (s *Service) change(ctx context.Context, fn func(*record, *sqlx.Tx) error) 
 		return r, err
 	}
 	r.Active = approved(&r)
+	// A written record is readable, so it replaces any unreadable one.
+	r.StoredPolicyReset = false
 	if err = writeRecord(ctx, tx, r); err != nil {
 		return r, err
 	}

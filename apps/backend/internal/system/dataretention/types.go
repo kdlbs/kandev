@@ -100,6 +100,10 @@ type Status struct {
 	// Active reports whether the saved policy is armed: some target is enabled
 	// and the backup-or-skip preparation for this revision succeeded.
 	Active bool `json:"active"`
+	// StoredPolicyReset reports that the stored record could not be read and
+	// the defaults (every target off) are shown in its place. The next save
+	// replaces the unreadable record. It is never written back.
+	StoredPolicyReset bool `json:"stored_policy_reset,omitempty"`
 }
 
 // Update is a draft policy. For a save, Revision must match the stored revision.

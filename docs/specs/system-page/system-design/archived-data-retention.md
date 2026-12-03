@@ -141,3 +141,20 @@ Bodies are decoded strictly (unknown fields rejected, one JSON value, 1 MiB).
 Errors map to `invalid_age`, `invalid_backup_choice`, `backup_choice_required`
 (400), `conflict`, `busy`, `preparation_required`, `not_found` (409), and
 `unsupported` (501).
+
+## Unreadable stored record
+
+`readRecord` returns `defaultRecord()` with `stored_policy_reset: true` when the
+settings row exists but `decodeRecord` rejects it: malformed JSON, an unknown
+`version`, an older policy shape, an invalid window, or a preparation or
+operation state that no code path writes. A retention setting that cannot be
+read defaults to removing nothing, and reads, saves, and the worker keep working
+instead of failing with `invalid_stored_policy`. Old values are never migrated
+into the new policy, because a guessed policy could remove data the
+administrator did not choose.
+
+The unreadable row stays in place until a write. The worker writes nothing for
+the default record (no target is enabled, so no pass is due). `change()` clears
+the flag before `writeRecord`, so the next save, or an analysis, replaces the row
+with a readable record. The flag is never persisted. Database errors other than
+a missing row are still returned.

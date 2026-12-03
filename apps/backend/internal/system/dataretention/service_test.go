@@ -103,24 +103,22 @@ func TestReadRecordDefaultsMissingCleanupSnapshotTarget(t *testing.T) {
 	require.Equal(t, defaultCleanupSnapshotDays, status.Policy.CleanupSnapshots.Age.Days)
 }
 
-func TestReadRecordRejectsNullCleanupSnapshotTarget(t *testing.T) {
+func TestReadRecordResetsNullCleanupSnapshotTarget(t *testing.T) {
 	s, d := testService(t, Options{})
 	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
 		`{"version":1,"policy":{"cleanup_snapshots":null,"revision":0},"preparation":{"state":"none"}}`)
 	require.NoError(t, err)
 
-	_, err = s.Get(context.Background())
-	require.EqualError(t, err, "invalid_stored_policy")
+	requireStoredPolicyReset(t, s)
 }
 
-func TestReadRecordDoesNotDefaultFieldsInsideStoredTarget(t *testing.T) {
+func TestReadRecordResetsPartialStoredTarget(t *testing.T) {
 	s, d := testService(t, Options{})
 	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
 		`{"version":1,"policy":{"cleanup_snapshots":{"enabled":false},"revision":0},"preparation":{"state":"none"}}`)
 	require.NoError(t, err)
 
-	_, err = s.Get(context.Background())
-	require.EqualError(t, err, "invalid_stored_policy")
+	requireStoredPolicyReset(t, s)
 }
 
 func TestPreparationReportsTerminalBeforeCleanupOperation(t *testing.T) {

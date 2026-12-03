@@ -87,6 +87,10 @@ trust, each with its own window, so that I can adopt them one at a time.
   available to readers of the system settings; saving, analyzing, running, and
   cancelling shall require administrator admission. Engines other than SQLite
   shall report the policy as unsupported.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001.10:** A stored setting the system
+  cannot read shall be treated as the default policy, with every target off, so
+  nothing is reduced. The status shall report that the stored setting was reset,
+  and the next save shall replace it.
 
 ### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002: Succeeded cleanup-job snapshots
 

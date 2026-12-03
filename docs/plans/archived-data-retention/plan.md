@@ -46,6 +46,7 @@ and results.
 ## Work orders
 
 - [x] [Task 01: Shared policy and cleanup-snapshot target](task-01-shared-policy-and-cleanup-snapshots.md)
+- [x] [Task 04: Unreadable stored record resets to defaults](task-04-unreadable-stored-record.md)
 
 ## Changed-path coverage
 
@@ -55,3 +56,7 @@ Task 01 owns `apps/backend/internal/system/dataretention/**`,
 `apps/backend/internal/task/repository/sqlite/archived_data_retention_scan*.go`,
 `apps/backend/internal/db/sqlguard/exemptions.json`, and the archived data
 retention specs and plan package.
+
+Task 04 owns `apps/backend/internal/system/dataretention/store*.go`,
+`apps/backend/internal/system/dataretention/types.go`, and the matching
+archived data retention spec and plan entries.
