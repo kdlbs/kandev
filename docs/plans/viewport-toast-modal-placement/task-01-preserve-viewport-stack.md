@@ -104,3 +104,8 @@ pnpm e2e:run --no-build --project mobile-chrome tests/task/mobile-sidebar-immedi
   passed. The managed runner stopped its test backends. On the Nix host, the
   runner needed the installed Playwright libraries and a shell without the
   inherited service configuration.
+- CI shard 8 failed twice when the packaged plugin fixture supplied a
+  repository to the remote picker before GitHub loaded. Installing the
+  fixture locally reproduced the missing empty-list spinner. The picker
+  test now removes the fixture during setup. It passed with the fixture
+  installed before setup, and all nine remote picker tests passed locally.
