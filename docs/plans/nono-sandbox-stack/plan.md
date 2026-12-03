@@ -6,6 +6,8 @@ requirements:
   - REQ-PLUGINS-SANDBOX-002
   - REQ-AGENTS-SANDBOX-002
   - REQ-AGENTS-SANDBOX-003
+  - REQ-AGENTS-SANDBOX-004
+  - REQ-AGENTS-SANDBOX-010
 system_design:
   - ../../specs/plugins/system-design/sandbox-provider-v2.md
   - ../../specs/agents/system-design/sandbox-policies.md
@@ -26,6 +28,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [Own sandboxed processes in agentctl](task-04-agentctl.md)
 - [x] [Persist immutable sandbox attempts](task-05-attempt-state.md)
 - [x] [Authenticate filesystem approval decisions](task-06-approvals.md)
+- [x] [Persist denial reports and explicit policy learning](task-07-reports.md)
 
 The next layers cover managed runtime
 and user-facing execution evidence, scoped connectivity, filesystem approvals,
