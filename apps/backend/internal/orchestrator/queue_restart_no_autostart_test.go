@@ -65,7 +65,7 @@ func TestQueueRestartResumeReadinessDeliversEachEntryOnce(t *testing.T) {
 	setSessionWaiting(t, repo, "session-1")
 
 	agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	completed := make(chan struct{}, 2)
 	svc.onQueuedMessageExecutionComplete = func() { completed <- struct{}{} }

@@ -280,6 +280,61 @@ func TestHandleFileUpdate_Rejections(t *testing.T) {
 	}
 }
 
+func TestWorkspaceFileMutationsRejectAfterAdmissionCloses(t *testing.T) {
+	srv, workDir := newWorkspaceFileServer(t)
+	srv.procMgr.CloseAdmission()
+
+	cases := []struct {
+		name string
+		path string
+		body any
+	}{
+		{
+			name: "update",
+			path: "/api/v1/workspace/file/content",
+			body: streams.FileUpdateRequest{
+				Path: "one.txt",
+				Diff: "--- one.txt\n+++ one.txt\n@@ -1 +1 @@\n-one\n+changed\n",
+			},
+		},
+		{name: "create", path: "/api/v1/workspace/file/create", body: streams.FileCreateRequest{Path: "created.txt"}},
+		{name: "delete", path: "/api/v1/workspace/file?path=nested/two.txt", body: nil},
+		{name: "rename", path: "/api/v1/workspace/file/rename", body: streams.FileRenameRequest{OldPath: "one.txt", NewPath: "renamed.txt"}},
+	}
+	methods := map[string]string{
+		"update": http.MethodPost,
+		"create": http.MethodPost,
+		"delete": http.MethodDelete,
+		"rename": http.MethodPost,
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := workspaceRequest(t, srv, methods[tc.name], tc.path, tc.body)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503 (body %s)", rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	for _, path := range []string{"one.txt", "nested/two.txt"} {
+		if _, err := os.Stat(filepath.Join(workDir, path)); err != nil {
+			t.Errorf("original %s is missing after rejected writes: %v", path, err)
+		}
+	}
+	for _, path := range []string{"created.txt", "renamed.txt"} {
+		if _, err := os.Stat(filepath.Join(workDir, path)); !os.IsNotExist(err) {
+			t.Errorf("%s exists after rejected writes (stat error %v)", path, err)
+		}
+	}
+	content, err := os.ReadFile(filepath.Join(workDir, "one.txt"))
+	if err != nil {
+		t.Fatalf("read one.txt: %v", err)
+	}
+	if string(content) != "one\n" {
+		t.Errorf("one.txt = %q after rejected update, want original content", content)
+	}
+}
+
 // TestHandleFileCreate_CreatesEmptyFile asserts the created file exists and is
 // empty, and that creating over an existing path is refused.
 func TestHandleFileCreate_CreatesEmptyFile(t *testing.T) {
