@@ -51,6 +51,8 @@ type Revision struct {
 }
 
 type Service struct {
+	auditChanges       attemptChangeNotifier
+	enqueueAudit       func(context.Context, string, string, AuditVerificationRequest) (*AuditVerification, error)
 	compileLearning    LearningCompiler
 	refreshReport      func(context.Context, string, string) (*Report, error)
 	approvalChanges    approvalChangeNotifier
