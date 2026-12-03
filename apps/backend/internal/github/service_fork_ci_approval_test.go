@@ -476,3 +476,32 @@ func TestForkCIApprovalRequiresActionsWriteForAppInstallations(t *testing.T) {
 		t.Fatalf("app capability error = %v, want ErrGitHubCapabilityDenied", err)
 	}
 }
+
+func TestForkCIApprovalFeedbackTracksLatestFailedRunPerPR(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	svc := &Service{store: store, logger: testLogger(t)}
+	pr := newForkCITestPR()
+	first := WorkflowAttentionRun{
+		RunID: 100, RunAttempt: 1, Name: "CI", Reason: workflowAttentionApprovalRequiredReason,
+	}
+	second := WorkflowAttentionRun{
+		RunID: 101, RunAttempt: 1, Name: "Lint", Reason: workflowAttentionApprovalRequiredReason,
+	}
+	if err := svc.RecordTaskCIForkCIApprovalError(ctx, TaskCIForkCIApprovalError{
+		TaskID: pr.TaskID, RepositoryID: pr.RepositoryID, PRNumber: pr.PRNumber,
+		RunID: first.RunID, RunAttempt: first.RunAttempt, HeadSHA: pr.HeadSHA,
+		Code: ForkCIApprovalErrorRejected,
+	}); err != nil {
+		t.Fatalf("record first failure: %v", err)
+	}
+	_ = svc.recordForkCIApprovalFailure(ctx, pr, ForkCIApprovalErrorRejected, second, errors.New("rejected"))
+	state, err := store.GetTaskCIPRState(ctx, pr.TaskID, pr.RepositoryID, pr.PRNumber)
+	if err != nil || state == nil {
+		t.Fatalf("load CI state: state=%v err=%v", state, err)
+	}
+	if state.ForkCIApprovalRunID != second.RunID || state.ForkCIApprovalRunAttempt != second.RunAttempt {
+		t.Fatalf("feedback run = %d/%d, want %d/%d",
+			state.ForkCIApprovalRunID, state.ForkCIApprovalRunAttempt, second.RunID, second.RunAttempt)
+	}
+}

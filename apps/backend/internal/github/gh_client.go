@@ -983,6 +983,9 @@ func (c *GHClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, 
 // ApproveForkWorkflowRun allows one held Actions run for a public fork pull
 // request to start. The gh CLI request names the exact run ID.
 func (c *GHClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
 	_, err := c.run(ctx, "api", "-X", "POST",
 		fmt.Sprintf("repos/%s/%s/actions/runs/%d/approve", owner, repo, runID))
 	if err == nil {

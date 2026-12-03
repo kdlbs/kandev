@@ -6,6 +6,7 @@ import {
   findCIAutomationStateForPR,
   findPRAutomationOptionsForPR,
   forkCIApprovalErrorKey,
+  forkCIApprovalErrorMatch,
   normalizeAutoFixMaxRounds,
 } from "./ci-automation";
 import type {
@@ -80,6 +81,11 @@ describe("CI automation helpers", () => {
     } as TaskCIPRAutomationState;
 
     expect(forkCIApprovalErrorKey(attention, state)).toBe("github:forkCIApprovalErrorRejected");
+    expect(forkCIApprovalErrorMatch(attention, state)).toEqual({
+      key: "github:forkCIApprovalErrorRejected",
+      runID: 100,
+      runAttempt: 2,
+    });
     expect(forkCIApprovalErrorKey({ ...attention, head_sha: "head-b" }, state)).toBeNull();
     expect(
       forkCIApprovalErrorKey(attention, { ...state, fork_ci_approval_run_attempt: 1 }),

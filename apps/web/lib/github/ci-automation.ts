@@ -273,12 +273,18 @@ export function findCIAutomationStateForPR(
   );
 }
 
-// forkCIApprovalErrorKey resolves the localized approval error only while the
-// stored failure still belongs to a run on the current attention head.
-export function forkCIApprovalErrorKey(
+export type ForkCIApprovalErrorMatch = {
+  key: string;
+  runID: number;
+  runAttempt: number;
+};
+
+// forkCIApprovalErrorMatch resolves the localized approval error only while
+// the stored failure still belongs to a run on the current attention head.
+export function forkCIApprovalErrorMatch(
   attention: WorkflowAttention | null | undefined,
   state: TaskCIPRAutomationState | undefined,
-): string | null {
+): ForkCIApprovalErrorMatch | null {
   if (!attention || !state?.fork_ci_approval_error_code) return null;
   if (state.fork_ci_approval_head_sha !== attention.head_sha) return null;
   const run = attention.runs.find(
@@ -287,7 +293,22 @@ export function forkCIApprovalErrorKey(
       candidate.run_attempt === (state.fork_ci_approval_run_attempt ?? 1),
   );
   if (!run) return null;
-  switch (state.fork_ci_approval_error_code) {
+  return {
+    key: forkCIApprovalErrorKeyForCode(state.fork_ci_approval_error_code),
+    runID: run.run_id,
+    runAttempt: run.run_attempt,
+  };
+}
+
+export function forkCIApprovalErrorKey(
+  attention: WorkflowAttention | null | undefined,
+  state: TaskCIPRAutomationState | undefined,
+): string | null {
+  return forkCIApprovalErrorMatch(attention, state)?.key ?? null;
+}
+
+function forkCIApprovalErrorKeyForCode(code: string): string {
+  switch (code) {
     case "permission":
       return "github:forkCIApprovalErrorPermission";
     case "ambiguous":

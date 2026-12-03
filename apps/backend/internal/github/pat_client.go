@@ -726,6 +726,9 @@ func (c *PATClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo stri
 	c.setGitHubHeaders(req)
 	resp, err := doGitHubRequest(c.httpClient, req)
 	if err != nil {
+		if errors.Is(err, ErrGitHubOperationFence) {
+			return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+		}
 		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
 	}
 	defer func() { _ = resp.Body.Close() }()

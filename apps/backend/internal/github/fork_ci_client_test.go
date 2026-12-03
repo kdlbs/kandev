@@ -157,3 +157,15 @@ func TestPATClientListPRsByHeadAllStatesError(t *testing.T) {
 		t.Fatalf("prs = %#v complete = %v err = %v, want an error", prs, complete, err)
 	}
 }
+
+func TestForkCIClientApprovalDefersOnStaleOperationFence(t *testing.T) {
+	ctx := withGitHubOperationFence(context.Background(), &Service{}, "ws-1", &resolvedServiceClient{
+		Principal: AuthPrincipal{GitHubHost: "github.enterprise.test"},
+	})
+	if err := NewGHClient().ApproveForkWorkflowRun(ctx, "acme", "widget", 100); !errors.Is(err, ErrForkCIApprovalDeferred) {
+		t.Fatalf("gh approval error = %v, want ErrForkCIApprovalDeferred", err)
+	}
+	if err := NewPATClient("token").ApproveForkWorkflowRun(ctx, "acme", "widget", 100); !errors.Is(err, ErrForkCIApprovalDeferred) {
+		t.Fatalf("pat approval error = %v, want ErrForkCIApprovalDeferred", err)
+	}
+}

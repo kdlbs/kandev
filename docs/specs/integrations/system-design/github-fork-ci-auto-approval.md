@@ -78,8 +78,10 @@ permission or ambiguous ownership is detected before the claim and can be
 retried after the connection or evidence changes. In every case, manual
 approval remains available in GitHub. Use the existing PR automation feedback
 to show a short error beside the run link while GitHub still reports the same
-hold. After success, invalidate the Actions cache and let normal PR sync show
-the actual CI status.
+hold. The PR automation feedback keeps one approval-error slot per PR; the
+most recent failed run attempt owns it while that run remains in attention.
+After success, invalidate the Actions cache and let normal PR sync show the
+actual CI status.
 
 ## PR disclosure
 
