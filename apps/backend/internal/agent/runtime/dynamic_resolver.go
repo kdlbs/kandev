@@ -541,9 +541,8 @@ const (
 	RouteActionAutoRetry = "auto_retry"
 	// RouteReasonAutoFailedRouteRetry is the route reason of that retry.
 	RouteReasonAutoFailedRouteRetry = "auto_failed_route_retry"
-	// routeReasonManualRetry is the route reason of a person's Retry that
-	// reselects a route left waiting without an eligible candidate.
-	routeReasonManualRetry = "manual_retry"
+	// routeReasonManualRetry identifies a person restarting a waiting route.
+	routeReasonManualRetry = dynamic.ReasonManualRetry
 )
 
 // ResolveRouteAction applies a manual route action to the durable route
@@ -662,7 +661,8 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 			return r.resolveWithReason(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, reason)
 		}
 		return ProfileExecution{}, dynamic.ErrRecoveryPending
-	case state.Status == dynamicRouteStatusWaiting && state.ExecutionProfileID == "":
+	case state.ExecutionProfileID == "" && (state.Status == dynamicRouteStatusWaiting ||
+		(reason == "" && r.engine.OrderedTiersEnabled())):
 		return r.reselectWaitingRoute(ctx, sessionID, profileID, expectedGeneration, reason)
 	}
 	decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)

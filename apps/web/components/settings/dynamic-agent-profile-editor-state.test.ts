@@ -1,5 +1,7 @@
+import { createElement } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
 import {
   normalizeAgentProfile,
   toAgentProfilePayload,
@@ -12,10 +14,6 @@ import {
   isValidFailedRouteAutoRetryMax,
   type DynamicRoutingSettingsDraft,
 } from "./dynamic-agent-profile-routing-settings";
-
-vi.mock("@/hooks/domains/features/use-feature", () => ({
-  useFeature: () => false,
-}));
 
 describe("dynamic profile editor save payload", () => {
   it("retains API-configured unclassified policy values", () => {
@@ -157,8 +155,9 @@ describe("dynamic profile route recovery draft", () => {
       kind: "dynamic",
       dynamic: { version: 1, candidates: [] },
     });
-    const { result } = renderHook(() =>
-      useDynamicAgentProfileEditorDraft({ profile, onDraftChange }),
+    const { result } = renderHook(
+      () => useDynamicAgentProfileEditorDraft({ profile, onDraftChange }),
+      { wrapper: ({ children }) => createElement(StateProvider, { children }) },
     );
     expect(result.current.routingSettings).toEqual(routingSettings());
 

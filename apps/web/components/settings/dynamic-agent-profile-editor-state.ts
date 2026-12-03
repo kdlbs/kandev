@@ -126,6 +126,10 @@ export function dynamicProfilePayload(
   };
 }
 
+function hasDraftSaveInputs(draft: ReturnType<typeof useDynamicAgentProfileEditorDraft>): boolean {
+  return Boolean(draft.name.trim()) && draft.candidates.length > 0 && !draft.hasExternalConflict;
+}
+
 // eslint-disable-next-line max-lines-per-function -- coordinates persistence and the shared save surface.
 export function useDynamicAgentProfileEditorState({
   agent,
@@ -178,10 +182,8 @@ export function useDynamicAgentProfileEditorState({
   const save = async () => {
     if (
       !routingEnabled ||
-      !draft.name.trim() ||
-      draft.candidates.length === 0 ||
+      !hasDraftSaveInputs(draft) ||
       !profile.dynamic ||
-      draft.hasExternalConflict ||
       !failedRouteAutoRetryMaxValid
     ) {
       return;
@@ -272,9 +274,7 @@ export function useDynamicAgentProfileEditorState({
     canSave:
       routingEnabled &&
       !saving &&
-      !draft.hasExternalConflict &&
-      Boolean(draft.name.trim()) &&
-      draft.candidates.length > 0 &&
+      hasDraftSaveInputs(draft) &&
       policiesValid &&
       failedRouteAutoRetryMaxValid,
     invalidReason,
