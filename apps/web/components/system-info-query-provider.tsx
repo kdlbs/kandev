@@ -11,10 +11,6 @@ import {
   SYSTEM_INFO_QUERY_KEY_PREFIX,
   useSystemInfoQueryIdentity,
 } from "@/hooks/domains/system/system-info-query";
-import {
-  ExecutorAvailabilityContext,
-  useExecutorAvailabilityQuery,
-} from "@/hooks/domains/system/use-executor-policy";
 import { SystemDiskUsageQueryBridge } from "@/components/system-disk-usage-query-bridge";
 
 const SystemInfoBootIdContext = createContext<string | undefined>(undefined);
@@ -80,16 +76,7 @@ function ScopedQueryClient({
   return (
     <QueryClientProvider client={queryClient}>
       <SystemDiskUsageQueryBridge bootId={bootId} />
-      <ExecutorAvailabilityProvider>{children}</ExecutorAvailabilityProvider>
-    </QueryClientProvider>
-  );
-}
-
-function ExecutorAvailabilityProvider({ children }: { children: ReactNode }) {
-  const availability = useExecutorAvailabilityQuery();
-  return (
-    <ExecutorAvailabilityContext.Provider value={availability}>
       {children}
-    </ExecutorAvailabilityContext.Provider>
+    </QueryClientProvider>
   );
 }

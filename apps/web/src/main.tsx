@@ -1,3 +1,4 @@
+import { ExecutorAvailabilityProvider } from "@/hooks/domains/system/use-executor-policy";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "katex/dist/katex.min.css";
@@ -58,14 +59,14 @@ function AppBody({ payload }: { payload: BootPayload }) {
   }
   return (
     <SystemInfoQueryProvider bootId={payload.runtime?.bootId}>
-      <>
+      <ExecutorAvailabilityProvider>
         <PluginBootBridge plugins={payload.plugins} sidebarGroupings={payload.sidebarGroupings} />
         <AppShell>
           <RouteErrorBoundary>
             <SpaRoutes routeData={payload.routeData} />
           </RouteErrorBoundary>
         </AppShell>
-      </>
+      </ExecutorAvailabilityProvider>
     </SystemInfoQueryProvider>
   );
 }

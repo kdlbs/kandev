@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import {
   type ExecutorAvailability,
   fetchExecutorAvailability,
@@ -10,15 +10,13 @@ import {
 const availabilityKey = ["executor-availability"];
 const policyKey = ["executor-policy"];
 
-export const ExecutorAvailabilityContext = createContext<ExecutorAvailability | undefined>(
-  undefined,
-);
+const ExecutorAvailabilityContext = createContext<ExecutorAvailability | undefined>(undefined);
 
 export function useExecutorAvailability() {
   return useContext(ExecutorAvailabilityContext);
 }
 
-export function useExecutorAvailabilityQuery() {
+function useExecutorAvailabilityQuery() {
   return useQuery({
     queryKey: availabilityKey,
     queryFn: ({ signal }) => fetchExecutorAvailability({ init: { signal } }),
@@ -47,4 +45,13 @@ export function useExecutorPolicy() {
     },
   });
   return { policy, save };
+}
+
+export function ExecutorAvailabilityProvider({ children }: { children: ReactNode }) {
+  const availability = useExecutorAvailabilityQuery();
+  return (
+    <ExecutorAvailabilityContext.Provider value={availability}>
+      {children}
+    </ExecutorAvailabilityContext.Provider>
+  );
 }
