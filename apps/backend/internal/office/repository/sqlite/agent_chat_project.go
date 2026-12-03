@@ -59,10 +59,12 @@ func (r *Repository) AgentChatRunProject(ctx context.Context, runID, agentID, wo
 	return id, err
 }
 
+const agentChatOpenTask = "t.state NOT IN ('COMPLETED','FAILED','CANCELLED')"
+
 func (r *Repository) AgentChatProjectRunnerTasks(ctx context.Context, workspaceID, projectID, agentID string, limit int) ([]string, error) {
 	var ids []string
 	err := r.ro.SelectContext(ctx, &ids, r.ro.Rebind(`SELECT t.id FROM tasks t
- WHERE t.workspace_id=? AND t.project_id=? AND t.archived_at IS NULL AND t.state IN ('CREATED','TODO','IN_PROGRESS')
+ WHERE t.workspace_id=? AND t.project_id=? AND t.archived_at IS NULL AND `+agentChatOpenTask+`
  AND `+RunnerProjection("t")+`=?`+andNotAutomationOriginT+" ORDER BY t.updated_at DESC, t.id DESC LIMIT ?"), workspaceID, projectID, agentID, limit)
 	return ids, err
 }
@@ -72,7 +74,7 @@ func (r *Repository) AgentChatProjectCanRunTask(ctx context.Context, workspaceID
 	err := r.ro.GetContext(ctx, &allowed, r.ro.Rebind(`SELECT EXISTS(
  SELECT 1 FROM tasks t JOIN office_projects p ON p.id=t.project_id AND p.workspace_id=t.workspace_id
  WHERE t.id=? AND t.workspace_id=? AND t.project_id=? AND p.status!='archived'
- AND t.archived_at IS NULL AND t.state IN ('CREATED','TODO','IN_PROGRESS')
+ AND t.archived_at IS NULL AND `+agentChatOpenTask+`
  AND `+RunnerProjection("t")+`=?`+andNotAutomationOriginT+`
 )`), taskID, workspaceID, projectID, agentID)
 	return allowed, err

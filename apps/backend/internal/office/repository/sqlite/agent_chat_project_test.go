@@ -33,6 +33,11 @@ func TestChatProjectAuthority(t *testing.T) {
 		{"new-owned", "qa", "CREATED"},
 		{"new-unassigned", "", "CREATED"},
 		{"blocked-owned", "qa", "BLOCKED"},
+		{"review-owned", "qa", "REVIEW"},
+		{"review-other", "worker", "REVIEW"},
+		{"done-owned", "qa", "COMPLETED"},
+		{"failed-owned", "qa", "FAILED"},
+		{"cancelled-owned", "qa", "CANCELLED"},
 	} {
 		insertRunnerSetTask(t, repo, ctx, tc.id, "w", tc.runner, tc.state, "2026-01-01 10:00:00")
 		exec("UPDATE tasks SET project_id='project' WHERE id=?", tc.id)
@@ -52,10 +57,24 @@ func TestChatProjectAuthority(t *testing.T) {
 	require.Error(t, err)
 	scope, err := repo.AgentChatProjectRunnerTasks(ctx, "w", "project", "qa", 10)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{"parent", "work", "new-owned"}, scope)
+	require.ElementsMatch(t, []string{"parent", "work", "new-owned", "review-owned", "blocked-owned"}, scope)
 	limited, err := repo.AgentChatProjectRunnerTasks(ctx, "w", "project", "qa", 1)
 	require.NoError(t, err)
 	require.Equal(t, []string{"work"}, limited)
+	for _, taskID := range []string{"review-owned", "blocked-owned"} {
+		allowed, err := repo.AgentChatProjectCanRunTask(ctx, "w", "project", "qa", taskID)
+		require.NoError(t, err)
+		require.True(t, allowed, taskID)
+	}
+	for _, taskID := range []string{"review-other", "outside", "done-owned", "failed-owned", "cancelled-owned"} {
+		allowed, err := repo.AgentChatProjectCanRunTask(ctx, "w", "project", "qa", taskID)
+		require.NoError(t, err)
+		require.False(t, allowed, taskID)
+	}
+	exec("UPDATE tasks SET state='COMPLETED' WHERE id='review-owned'")
+	allowed, err := repo.AgentChatProjectCanRunTask(ctx, "w", "project", "qa", "review-owned")
+	require.NoError(t, err)
+	require.False(t, allowed)
 	p, err := repo.AgentChatRunProject(ctx, "worker", "worker", "w", worker.TaskID)
 	require.NoError(t, err)
 	require.Equal(t, "project", p)

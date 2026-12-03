@@ -28,7 +28,7 @@ CEO agents are top-level and cannot report to another agent. Other reporting rel
 
 Select the chat bubble beside an agent in the **Agents** sidebar, or open the agent profile and select **Chat**. Workspace managers share one conversation per agent. Opening it shows the history. Sending a message asks Office to run that agent with its configured permissions, provider routing, and budget.
 
-Choose a project in the chat to work with its board. The chat uses the employee's configured permissions. Its task scope includes up to 500 of the employee's most recently updated assignments in the selected project, including newly created cards, to-do cards and work in progress. An employee who can delegate in Office can also request another employee's help from chat. The recipient runs with their own permissions.
+Choose a project in the chat to work with its board. The chat uses the employee's configured permissions. Its task scope includes up to 500 of the employee's most recently updated unfinished assignments in the selected project. Cards in review and blocked cards stay in scope. An employee who can delegate in Office can also request another employee's help from chat. The recipient runs with their own permissions.
 
 The chat bubble turns amber while the latest message is queued or awaiting a retry, cyan while the agent is working on it, and red if delivery fails. A blue dot marks a new reply until you view the chat in this browser. Hover over the bubble for its status. Open the chat to see the next retry time when Office has scheduled one. If Office saved a message but could not queue it, select **Retry** after the blocking condition clears. Existing task discussions stay on their original cards.
 
