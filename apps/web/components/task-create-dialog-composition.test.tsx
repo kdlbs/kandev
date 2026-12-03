@@ -1,5 +1,8 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultAuthState } from "@/lib/state/slices/auth/auth-slice";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import type { TaskCreateDialogProps } from "./task-create-dialog";
 import type { MCPSelectionResponse, MCPSelectionScope } from "@/lib/types/http-mcp";
 
@@ -51,6 +54,10 @@ vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => ({ getState: () => ({}) }),
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
+      features: defaultFeatureFlags,
+      auth: defaultAuthState.auth,
+      agentProfiles: { items: [] },
+      executors: { items: [] },
       userSettings: { agentGeneratedTaskTitles: false, autoFocusNewTasks: false },
       repositoryBranches: { itemsByRepositoryId: {}, loadedByRepositoryId: {} },
       setActiveDocument: vi.fn(),
@@ -152,6 +159,15 @@ function TaskCreateInput() {
   return <input aria-label="Task title" defaultValue={TITLE} onKeyDown={setup.handleKeyDown} />;
 }
 
+function renderTaskInput() {
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <TaskCreateInput />
+    </QueryClientProvider>,
+  );
+}
+
 async function dispatch(input: HTMLElement, init: KeyboardEventInit = {}) {
   const event = new KeyboardEvent("keydown", {
     key: "Enter",
@@ -183,7 +199,7 @@ describe("Task Create composition with real setup and submit wiring", () => {
     { isComposing: true, keyCode: 13 },
     { isComposing: false, keyCode: 229 },
   ])("does not create for %j, then creates once for an ordinary chord", async (signal) => {
-    render(<TaskCreateInput />);
+    renderTaskInput();
     const input = screen.getByRole("textbox");
     const propagated = vi.fn();
     document.addEventListener("keydown", propagated);
@@ -215,7 +231,7 @@ describe("Task Create composition with real setup and submit wiring", () => {
 
   it("does not create for plain Enter or a compatibility-blocked ordinary chord", async () => {
     mocks.blocked = true;
-    render(<TaskCreateInput />);
+    renderTaskInput();
     const input = screen.getByRole("textbox");
     const plain = await dispatch(input, { ctrlKey: false });
     expect(plain.defaultPrevented).toBe(false);
@@ -226,7 +242,7 @@ describe("Task Create composition with real setup and submit wiring", () => {
   });
 
   it("creates once through the real submit boundary for an eligible ordinary chord", async () => {
-    render(<TaskCreateInput />);
+    renderTaskInput();
     await dispatch(screen.getByRole("textbox"));
     expect(mocks.createTask).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

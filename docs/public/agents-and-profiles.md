@@ -1159,7 +1159,11 @@ Some older profiles contain compatibility fields such as Auggie's `allow_indexin
 
 ### Command prefixes
 
-**Command prefix** wraps structured agent sessions, ACP model discovery and utility prompts, and native terminal passthrough. Basic wrapping requires no provider-specific plugin. Kandev parses the prefix into structured argv rather than running a shell: quote a path containing spaces, for example `"/opt/launchers/safe wrapper" --`. The resulting argv is prefixed to the agent command, so shell features such as pipes, redirects, variable expansion, and command substitution are not evaluated.
+Open an agent profile in **Settings > Agents** and find **Command wrapper** in **Execution**. The same field applies to structured sessions and native terminal profiles. It preserves the existing `command_prefix` value and works without plugins.
+
+The wrapper applies to agent sessions, ACP model discovery, and utility prompts. Kandev parses it into structured argv rather than running a shell: quote a path containing spaces, for example `"/opt/launchers/safe wrapper" --`. The resulting argv is prefixed to the agent command, so shell features such as pipes, redirects, variable expansion, and command substitution are not evaluated.
+
+Expand **Command Preview** to inspect the composition. It shows command names and symbolic runtime references. It omits opaque arguments, environment values, and executable directory paths. The preview is not a shell command to copy and run.
 
 The prefix must contain a nonempty first argv element that is not flag-like. Malformed quotes, a trailing escape, an empty launcher, or a prefix beginning with `-` is rejected when you save or preview it. If an older persisted profile contains an invalid prefix, Kandev fails the launch rather than silently running the agent without its configured launcher. Check the command preview after changing a prefix.
 
@@ -1178,7 +1182,16 @@ Wrapped ACP probes require an authenticated agentctl control connection. Agentct
 
 SSH native terminal passthrough does not yet carry wrapper settings. Kandev refuses a wrapped SSH terminal launch before starting the remote agent. Local native terminal wrapping and compatible remote ACP execution remain supported.
 
-Wrapping alone does not establish a sandbox policy. The wrapper owns its access rules and platform support. Rich sandbox configuration through plugins is not implemented.
+Wrapping alone does not establish a sandbox policy. The wrapper owns its access rules and platform support. Structured sandbox policies are experimental and disabled by default. Their provider installation checks do not prove that an agent is confined.
+
+When an operator enables structured policies, use an authenticated administrator account:
+
+1. Open a Local or Worktree executor profile in **Settings > Executors**. Select the provider, ceiling, eligible revisions, and default. These settings apply to all profiles of that executor.
+2. Use **Create policy** to publish an immutable revision with explicit filesystem, network, environment-name, and Kandev MCP grants. The form grants no access by default. Publication does not select the revision.
+3. Set an agent default in its **Execution** section, or select a revision in a workflow step or existing task's edit dialog. An empty selection inherits. Task choices take precedence over workflow, agent, and executor defaults.
+4. Save the selection. Use **Check availability** for a bounded provider/runtime check. This does not launch an agent or prove confinement.
+
+Choose preview context when a profile or workflow can use different agents or executors. Context choices do not change their assignment. Started-task editing requires an explicit preview agent. Policy changes apply to future launches. Task **Update** saves its policy draft, while **Cancel** discards it. A failed policy save prevents launch and keeps the editor open.
 
 </details>
 
