@@ -37,9 +37,10 @@ a terminal task state. Root cause and file anchors are in [plan.md](plan.md).
   `prepareWorkflowStepSession`, `resolveWorkflowMovePreflightProfile`, and the
   primary-session candidate profile reader.
 - Write `SCHEDULING` in
-  `switchSessionForStepWithPoliciesAndCandidateAndRoute` only for a
-  nonterminal task.
-- Record results and set this work order and `plan.md` to complete.
+  `switchSessionForStepWithPoliciesAndCandidateAndRoute` only through a
+  state-conditional write for a nonterminal task.
+- Record results and set this work order to `done` and `plan.md` to
+  `implemented`.
 
 ## Out of scope
 
@@ -51,8 +52,7 @@ repair of existing tasks.
 
 1. Entering a qualifying completing step leaves the task `COMPLETED`. The
    current session stays primary and is not retired, and no session is created.
-   This holds on the engine-transition path, and on the manual-move path when
-   that is cheaply reachable.
+   This holds on the engine-transition path and on the manual-move path.
 2. Steps with an explicit profile, steps with on-enter actions, and
    non-completing final steps still switch as before. Preflight does not
    evaluate the default profile for qualifying steps.
@@ -63,8 +63,8 @@ repair of existing tasks.
 
 ```bash
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run '^TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion$' -count=1)
-(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'CompletingStep|TestPrepareWorkflowStepSession|TestPreflightWorkflowStepCredentials|TestProcessOnEnter|TestSwitchSessionForStep|TestResolveStepAgentProfile|TerminalStep|WorkflowCompletion' -count=1)
-bash scripts/lint-go-changed apps/backend/internal/orchestrator/event_handlers_workflow.go apps/backend/internal/orchestrator/workflow_completing_step_session_test.go
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'CompletingStep|TestEffectiveWorkflowProfileForTask|TestHandleTaskMoved|TestPrepareWorkflowStepSession|TestPreflightWorkflowStepCredentials|TestProcessOnEnter|TestSwitchSessionForStep|TestResolveStepAgentProfile|TerminalStep|WorkflowCompletion' -count=1)
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/event_handlers_workflow.go apps/backend/internal/orchestrator/primary_session_candidate.go apps/backend/internal/orchestrator/workflow_completing_step_session_test.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -90,10 +90,12 @@ None.
 Implemented `completingEntryKeepsCurrentSession` and applied it to session
 preparation, move preflight, and the primary-session candidate profile reader.
 Entering a completing step without agent work now resolves no profile, keeps
-the current session, and never retires it. A profile switch writes `SCHEDULING`
-only for a nonterminal task, and a failed nonterminal switch still restores the
-prior state. Primary ranking no longer treats a stale workflow-default session
-as compatible ahead of the kept profile.
+the current session, and never retires it. The `SCHEDULING` write is
+state-conditional for a nonterminal task, and a failed nonterminal switch still
+restores the prior state. A finality lookup failure aborts the entry instead of
+falling back to the workflow default. Primary ranking no longer treats a stale
+workflow-default session as compatible ahead of the kept profile, and the
+manual move handler has direct regression coverage.
 
 Verification passed:
 
@@ -102,8 +104,8 @@ Verification passed:
 - `TestEffectiveWorkflowProfileForTask_CompletingStepKeepsNoConstraint` failed
   before the review follow-up because the completing step still resolved the
   workflow default; it passes after the shared resolver was applied.
-- The other new regressions pass, covering routing boundaries, terminal task
-  states, failure restoration, and preflight.
+- The new manual move and lookup-failure regressions pass, along with routing
+  boundaries, terminal task states, failure restoration, and preflight.
 - The focused race run and the full `internal/orchestrator` package pass.
 - Changed-file Go lint, specification validation and lint, and
   `git diff --check` pass.

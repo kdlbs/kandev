@@ -3,6 +3,8 @@ package orchestrator
 import (
 	"context"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -73,7 +75,15 @@ func (s *Service) effectiveWorkflowProfileForTask(ctx context.Context, task *mod
 	if err != nil || step == nil {
 		return ""
 	}
-	return s.resolveWorkflowStepProfileForTask(ctx, task, step)
+	profile, err := s.resolveWorkflowStepProfileForTask(ctx, task, step)
+	if err != nil {
+		s.logger.Warn("failed to resolve workflow profile for primary selection",
+			zap.String("task_id", task.ID),
+			zap.String("step_id", step.ID),
+			zap.Error(err))
+		return ""
+	}
+	return profile
 }
 
 // bestPrimarySessionCandidate returns the highest-ranked eligible session.

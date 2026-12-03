@@ -1,6 +1,6 @@
 ---
 created: 2026-12-03
-status: complete
+status: implemented
 requirements:
   - REQ-TASKS-COMPLETION-001
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
@@ -146,17 +146,19 @@ and real repository task and session rows.
 | --- | --- | --- |
 | `TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion` | Default P0 ≠ session P1, final step without profile/actions: task stays `COMPLETED`, the same session stays primary, no session is created, the source is not retired. RED before the fix. | COMPLETION-001.2, PROFILE-SESSIONS-001.18 |
 | `TestPrepareWorkflowStepSession_CompletingStepRoutingBoundaries` | Table: an explicit step profile, an on-enter action, or a non-completing final step still switches to the resolved profile. | PROFILE-SESSIONS-001.18 (non-regression) |
-| `TestSwitchSessionForStep_TerminalTaskStateUnchanged` | Table: a switch with the task `COMPLETED`, `FAILED`, or `CANCELLED` leaves the state unchanged. A nonterminal task still goes to `SCHEDULING`, and its failure restore still works. | PROFILE-SESSIONS-001.19, 001.16 |
+| `TestSwitchSessionForStep_TerminalTaskStateUnchanged` | Table: a switch with the task `COMPLETED`, `FAILED`, or `CANCELLED` leaves the state unchanged. A nonterminal task still goes to `SCHEDULING`, its failure restore still works, and a completion committed during preflight is not overwritten. | PROFILE-SESSIONS-001.19, 001.16 |
 | `TestEffectiveWorkflowProfileForTask_CompletingStepKeepsNoConstraint` | A completing step without agent work resolves no expected profile, and primary ranking keeps the expected recipient ahead of a stale workflow-default session. | PROFILE-SESSIONS-001.18 |
+| `TestHandleTaskMoved_CompletingStepKeepsSessionAndCompletion` | The manual move handler completes the task and keeps the current session as primary without creating or retiring a session. | COMPLETION-001.12, PROFILE-SESSIONS-001.18 |
+| `TestPrepareWorkflowStepSession_CompletingStepLookupFailureAbortsEntry` | A failed completing-step finality lookup aborts the entry instead of falling back to the workflow default profile. | PROFILE-SESSIONS-001.18 |
 | `TestPreflightWorkflowStepCredentials_CompletingStepIgnoresDefaultProfile` | Preflight for the qualifying step does not check the default profile's credentials or executor admission. | PROFILE-SESSIONS-001.18 |
 
-If an existing fixture can reach `handleTaskMoved` cheaply, add a manual-move
-case to the first test. Otherwise the shared `processOnEnter` path is the
-evidence for AC-TASKS-COMPLETION-001.12.
+The manual move handler is exercised directly; the shared `processOnEnter`
+test is not its only evidence.
 
-No E2E test is planned. The defect is backend state and routing with no UI
-change. The service tests exercise the same entry functions that the
-automated and manual paths call.
+No E2E test is planned: the defect is backend state and routing with no UI or
+device-specific surface. Physical-device validation is unavailable in this
+environment, so issue closure relies on the service regressions and CI; any
+physical-device sign-off remains an external release gate.
 
 ## Work orders
 
@@ -168,8 +170,8 @@ Run from the repository root:
 
 ```bash
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run '^TestProcessOnEnter_CompletingStepKeepsSessionAndCompletion$' -count=1)
-(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'CompletingStep|TestPrepareWorkflowStepSession|TestPreflightWorkflowStepCredentials|TestProcessOnEnter|TestSwitchSessionForStep|TestResolveStepAgentProfile|TerminalStep|WorkflowCompletion' -count=1)
-bash scripts/lint-go-changed apps/backend/internal/orchestrator/event_handlers_workflow.go apps/backend/internal/orchestrator/workflow_completing_step_session_test.go
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'CompletingStep|TestEffectiveWorkflowProfileForTask|TestHandleTaskMoved|TestPrepareWorkflowStepSession|TestPreflightWorkflowStepCredentials|TestProcessOnEnter|TestSwitchSessionForStep|TestResolveStepAgentProfile|TerminalStep|WorkflowCompletion' -count=1)
+bash scripts/lint-go-changed apps/backend/internal/orchestrator/event_handlers_workflow.go apps/backend/internal/orchestrator/primary_session_candidate.go apps/backend/internal/orchestrator/workflow_completing_step_session_test.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -183,11 +185,17 @@ preparing state and allocated a workflow-default session. After the fix, all
 regressions pass. A review follow-up found the primary-session reader still
 resolved the workflow default; it now shares the same predicate, so a stale
 default-profile session is no longer ranked ahead of the kept profile. The
-focused race run for completing steps, profile session preparation, preflight,
-switch, process-on-enter, terminal, workflow-completion and primary-selection
-tests passes. The full `internal/orchestrator` package passes. Changed-file Go
-lint reports no issues. Specification and decision validation, specification
-lint, and `git diff --check` pass.
+fixup also made the `SCHEDULING` write state-conditional, so a completion that
+commits during preflight is not overwritten, and made a completing-step
+finality lookup failure abort the entry instead of falling back to the default
+profile. Manual move coverage now exercises `handleTaskMoved` directly.
+
+The focused race run for completing steps, profile session preparation,
+preflight, switch, process-on-enter, manual move, terminal,
+workflow-completion and primary-selection tests passes. The full
+`internal/orchestrator` package passes. Changed-file Go lint reports no issues.
+Specification and decision validation, specification lint, and `git diff
+--check` pass.
 
 ## Risks
 

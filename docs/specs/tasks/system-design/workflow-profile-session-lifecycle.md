@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
@@ -98,11 +98,11 @@ consumed tombstone remains durable.
 2. Resolve the destination step's effective profile. A completing step with
    no target, own or replacement profile, or on-enter action resolves none;
    preparation, preflight, and primary selection share that predicate.
-3. For a profile-only step, if the normalized start policy is `reuse` and the
-   profile is empty or matches the active session, preserve the current
-   session. If the policy is `new`, create a fresh conversation even when the
-   profile matches the active session. For an explicit target, use the explicit
-   routing flow below, including same-profile fresh sessions.
+3. For a profile-only step, an empty effective profile always keeps the
+   current session. Otherwise preserve it when the start policy is `reuse` and
+   the profile matches the active session; with `new`, create a fresh
+   conversation even when the profile matches. For an explicit target, use the
+   explicit routing flow below, including same-profile fresh sessions.
 4. Normalize the destination start setting and the source end setting.
 5. If the start setting is `reuse`, select the newest eligible nonterminal
    matching session. Exclude the source session.
