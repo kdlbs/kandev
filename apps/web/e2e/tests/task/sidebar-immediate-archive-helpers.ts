@@ -1,8 +1,9 @@
-import { expect, type Page, type Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { SessionPage } from "../../pages/session-page";
+import { AppSidebarPage } from "../../pages/app-sidebar-page";
 
 // @covers AC-TASKS-REMOVAL-NAVIGATION-003.1, AC-TASKS-REMOVAL-NAVIGATION-003.2, AC-TASKS-REMOVAL-NAVIGATION-003.3, AC-TASKS-REMOVAL-NAVIGATION-004.1, AC-TASKS-REMOVAL-NAVIGATION-004.2, AC-TASKS-REMOVAL-NAVIGATION-004.3
 export async function checkImmediateArchive(options: {
@@ -96,7 +97,8 @@ export async function checkImmediateArchive(options: {
         fullPage: true,
       },
     );
-    if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+    await checkProgressWithModal(page, progressToast(), sheet, mobile, options.prCapture);
+    if (mobile) await openPicker();
     await expect(targetRow()).toBeVisible();
     await expect(targetRow()).toHaveAttribute("aria-busy", "true");
     await expect(targetRow()).toHaveClass(/opacity-60/);
@@ -142,4 +144,69 @@ export async function checkImmediateArchive(options: {
     await page.unroute(path, handler);
     await api.saveUserSettings({ confirm_task_archive: baseline });
   }
+}
+
+// @covers AC-UI-TOAST-INTERACTION-001.3, AC-UI-TOAST-INTERACTION-001.6
+async function checkProgressWithModal(
+  page: Page,
+  toast: Locator,
+  sheet: Locator,
+  mobile: boolean,
+  prCapture: PrAssetCapture,
+) {
+  const before = await toast.boundingBox();
+  expect(before).not.toBeNull();
+  const picker = page.getByTestId("mobile-task-picker-trigger");
+  if (mobile) {
+    await picker.tap();
+  } else {
+    await new AppSidebarPage(page).expandNavigationIfCollapsed();
+    await page.getByTestId("create-task-button").first().click();
+  }
+  const modal = mobile ? sheet : page.getByTestId("create-task-dialog");
+  const closeOrNew = mobile
+    ? modal.getByRole("button", { name: "New", exact: true })
+    : modal.getByTestId("submit-cancel");
+  await expect(modal).toBeVisible();
+  await expect(
+    modal.getByTestId("toast-message").filter({ hasText: "Archiving in progress" }),
+  ).toHaveCount(0);
+  await expect(toast).toHaveCount(1);
+  await expect.poll(() => toast.boundingBox()).toEqual(before);
+  const overlay = page.locator(`[data-slot="${mobile ? "drawer" : "dialog"}-overlay"]:visible`);
+  const viewportStack = toast.locator("xpath=ancestor::div[@inert][1]");
+  const [toastLayer, overlayLayer] = await Promise.all(
+    [viewportStack, overlay].map((layer) =>
+      layer.evaluate((element) => Number(getComputedStyle(element).zIndex)),
+    ),
+  );
+  expect(toastLayer).toBeLessThan(overlayLayer);
+  const dismiss = toast.locator("button");
+  await dismiss.evaluate((button) => button.focus());
+  await expect(dismiss).not.toBeFocused();
+  await closeOrNew.click({ trial: true });
+  await prCapture.screenshot(
+    mobile ? "archive-toast-under-task-picker" : "archive-toast-at-page-corner",
+    {
+      caption: mobile
+        ? "The phone Tasks drawer keeps its controls while the archive toast stays behind it."
+        : "The archive toast stays in the page corner when Start Task opens.",
+      fullPage: true,
+    },
+  );
+  if (mobile) {
+    const box = await modal.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+    await page.keyboard.press("Escape");
+  } else {
+    await closeOrNew.click();
+  }
+  await expect(modal).toBeHidden();
+  await expect
+    .poll(() => dismiss.evaluate((button) => button.closest("[inert]") !== null))
+    .toBe(false);
+  await dismiss.click({ trial: true });
 }

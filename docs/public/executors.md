@@ -156,7 +156,7 @@ An automation creator can choose a personal Global secret for a supported secret
 
 The MCP editor checks only that the value is a JSON object. Its presets cover stdio, HTTP, and SSE transport allowances, server allowlists, and URL rewrites. Test restrictive policies with the actual MCP servers the agent needs; see [Automation and MCP](automation-and-mcp.md).
 
-Profile edits apply when Kandev provisions a launch, but a Docker container or Sprite resume can reconnect to the already provisioned process, image, environment, credentials, and files. Kubernetes records a separate workload snapshot for each session; changing its profile affects new sessions, while an existing session and any replacement Pod keep that snapshot. Use **Reset Environment** or explicitly destroy the resource when a change must take effect on a fresh environment. Deleting or editing a profile does not tear down an already-running resource.
+Profile edits apply when Kandev provisions a launch, but a Docker container or Sprite resume can reconnect to the already provisioned process, image, environment, credentials, and files. Kubernetes Pod sessions keep their recorded workload snapshot when a Pod needs replacement. A Kubernetes Sandbox keeps its workload snapshot for the life of the task environment. Sessions that join or resume that environment use the recorded snapshot, including after reset. To apply a changed Sandbox profile, launch a task in a new environment. For executors that replace their environment on reset, use **Reset Environment** to apply configuration changes. Deleting or editing a profile does not tear down an already-running resource.
 
 An ordinary partial API save keeps each omitted prepare or cleanup script,
 including a newer value saved concurrently. Supplying a script replaces it;
@@ -327,6 +327,8 @@ Do not treat the two script fields as universal hooks:
 | SSH              | Runs on the target before `agentctl`, with the common preparation limit. An empty profile script uses the SSH default, which materializes the primary repository at the task-workspace root, reuses a matching checkout, runs repository setup, and selects the Kandev branch. A non-zero exit, timeout, missing checkout, or conflicting origin aborts the launch. | Runs on the target, with a 60-second limit, only for task/session archive or delete stops. Failure is logged but does not prevent controller teardown. Plain Stop and backend restart preserve the task workspace and skip cleanup.                                     |
 
 Keep working prepare scripts noninteractive and idempotent. Kandev resolves supported placeholders and appends its managed branch checkout for Docker, Kubernetes, Sprites, and SSH after the user script. A profile cleanup script must never remove paths outside the environment it owns.
+
+The SSH default checkout matches the target branch's Git object format before it initializes the task workspace, so SHA-256 repositories also work on hosts whose Git defaults to SHA-1 and the reverse. The host Git client must support the repository's format. Kandev also recognizes an earlier built-in SSH default saved in a profile and applies the current one. If a retained task workspace uses a different format from the target branch, preparation stops with both formats and leaves the checkout and its local work unchanged; start a fresh task to recover.
 
 The common preparation limit is configured through
 `KANDEV_TASK_PREPARATION_TIMEOUT`; see [Configuration](configuration.md#setup-and-launch-timing)
@@ -577,9 +579,9 @@ Never remove a journal or force-remove a container as a routine recovery action.
 
 ## Kubernetes
 
-> **Cluster authority:** A Kubernetes profile is an administrator-authored Pod template. It can request powerful workload settings, and every injected task credential is available to the main container. Use admission policy, a dedicated namespace, a narrowly scoped API identity, and a separate workload service account.
+> **Cluster authority:** A Kubernetes profile uses an administrator-authored Pod or Sandbox configuration. A Sandbox can also use an operator-owned template or warm pool. These workloads can request powerful settings, and every injected task credential is available to the main container. Use admission policy, a dedicated namespace, a narrowly scoped API identity, and a separate workload service account.
 
-Kubernetes maps one task to one namespaced Pod, with an independent agentctl instance for each session, and reaches the injected `agentctl` through a process-local `127.0.0.1` port-forward. The backend can authenticate from an absolute kubeconfig path on the Kandev host or from its own in-cluster service account. It never falls back to a local executor when cluster configuration, admission, exec, or port-forward fails.
+Kubernetes maps each task to a namespaced Pod or Sandbox. A paused Sandbox retains its workspace while its Pod is absent. Each session has an independent agentctl instance, and Kandev reaches it through a process-local loopback connection. The backend can authenticate from an absolute kubeconfig path on the Kandev host or from its own in-cluster service account. It never falls back to a local executor when cluster configuration, admission, exec, or port-forward fails.
 
 The current experimental matrix validates API and `agentctl` connectivity on Kubernetes 1.34.8 and 1.36.1 and runs the full lifecycle suite on 1.36.1. Other server versions have not yet been validated.
 
@@ -589,7 +591,7 @@ Opening a saved Kubernetes profile puts the shared cluster connection editor, co
 
 Kubernetes Pod glyphs on Kanban cards and in task lists hydrate from the exact task/session status when they render, before any hover. While the page is visible, mounted indicators refresh automatically every 90 seconds and retry failed reads. Fine-pointer hover or keyboard focus shows a compact structured Pod summary; touch opens the same summary in a bottom Drawer without activating the task row. Duplicate indicators for the same session share the current read instead of issuing parallel requests.
 
-Each executor fixes one namespace and connection configuration. Each profile supplies one strict `core/v1` `PodTemplate`, a main-container name, `linux/amd64` or `linux/arm64`, and one workspace mode:
+Each executor fixes one namespace and connection configuration. Each Pod profile supplies one strict `core/v1` `PodTemplate`, a main-container name, `linux/amd64` or `linux/arm64`, and one workspace mode:
 
 | Workspace mode | Persistence and ownership |
 |---|---|
@@ -607,7 +609,7 @@ an immutable registry digest. The current Kind evidence covers Linux `amd64`
 only. These files are profile inputs, not standalone Pod manifests; Kandev
 continues to own bootstrap, credentials, runtime mounts, and the workspace.
 
-Stop, including force-stop, removes only the selected agentctl instance. Other sessions and the task workspace remain available. Agent, main-container, and backend restarts preserve the Pod and workspace. Resume verifies the recorded name, UID, and complete ownership-label identity, creates a new local port-forward, and reconnects. Every managed create also carries a fresh 256-bit request nonce so an ambiguous API response cannot make Kandev adopt or delete a copied-label object. Task archive/delete cleanup deletes only the exact recorded Pod and, for managed storage, the exact Kandev-created PVC. A same-name object with another UID, ownership identity, or create nonce is left untouched and cleanup fails closed.
+On a Pod profile, Stop, including force-stop, removes only the selected agentctl instance. Other sessions and the task workspace remain available. Agent, main-container, and backend restarts preserve the Pod and workspace. Resume verifies the recorded name, UID, and complete ownership-label identity, creates a new local port-forward, and reconnects. Every managed create also carries a fresh 256-bit request nonce so an ambiguous API response cannot make Kandev adopt or delete a copied-label object. Task archive/delete cleanup deletes only the exact recorded Pod and, for managed storage, the exact Kandev-created PVC. A same-name object with another UID, ownership identity, or create nonce is left untouched and cleanup fails closed.
 
 Saved executor connection settings are different from the recorded workload snapshot. Current kubeconfig/in-cluster credentials, context, and timeout are used to reach an existing session; changing them can restore or break reconnect and cleanup. Existing sessions continue to target their recorded namespace even if the saved namespace changes, and the saved namespace affects new task Pods only. Current Pod template, image, platform, main container, and storage settings also affect new task Pods only; additional sessions reuse the task's recorded workload. If Kandev must replace a missing Pod, it uses the recorded namespace and workload snapshot rather than the edited profile.
 
@@ -621,6 +623,19 @@ cost. Stop preserves a resumable Kandev-managed workspace; Archive or Delete
 can remove it. Kandev does not delete an operator-owned existing claim.
 
 All sessions in a task share one credential trust boundary. Same-UID agents can read sibling credentials even when their profiles differ. Operators must trust every attached agent and revoke or rotate exposed credentials after compromise. See [Kubernetes](k8s.md#configure-the-kubernetes-executor) for the trust boundary, kubeconfig and in-cluster setup, the opt-in namespaced RBAC manifest, exact ownership labels, diagnostics, template rules, and recovery guidance.
+
+### Run tasks with Agent Sandbox
+
+Select **Sandbox** as the workload type to release compute when the last session stops. The existing **Pod** option works on clusters without the Agent Sandbox APIs.
+
+1. Install the core Agent Sandbox v1beta1 API and controller in the cluster. Template and pool references also require the extensions API. Kandev targets release v1.0.12. [Upstream installation](https://github.com/kubernetes-sigs/agent-sandbox/releases/tag/v1.0.12)
+2. In the Kubernetes profile, select an inline Sandbox or SandboxTemplate, a template name, or a warm pool name. Named resources must exist in the executor namespace. A direct template must permit unmanaged network policy. For a direct workload, select a managed PVC or an existing claim. Pools require a private managed workspace.
+3. Run **Test connection** with the executor credentials. The identity needs Pod inspection and exec access. The port-forward transport also requires access to the Pod port-forward subresource. Direct mode requires get, create, patch and delete on `sandboxes.agents.x-k8s.io`. Template references need get on `sandboxtemplates.extensions.agents.x-k8s.io`. Pool mode needs get on the pool and template, get/create/delete on claims, and get/patch on bound Sandboxes. Allow get on the workspace PVC. For Sandbox profiles, the check verifies reconciliation and permissions. Live transport remains unconfirmed because streaming requests cannot require the verified Pod UID. Inline SandboxTemplate manifests must set `networkPolicyManagement: Unmanaged`.
+4. Start a task. Stop releases the selected agent session. After the last session stops, the controller removes the Pod. The **Paused** state confirms suspension. An open terminal stays disconnected while the Sandbox is paused. Use **Resume** or create a new terminal to start compute for the same workspace. **Active sessions** lists each task by title. After the first successful launch, Reset replaces compute and retains the Sandbox workspace. Archive and delete remove the task-owned workload and its managed storage. Kandev runs the configured cleanup script when it verifies a running worker. A paused Sandbox stays paused until deletion.
+
+To configure a pool, start with a direct Sandbox that successfully launched on the same Kandev release. Copy its `spec.podTemplate.spec` into the operator-owned SandboxTemplate. Keep the main container command, arguments, ports and runtime mounts. For the pool layout, remove `subPath` from the `/workspace` mount and remove the `/var/lib/kandev` mount. Remove the task-specific workspace volume from the Pod spec. Copy its workspace entry from `spec.volumeClaimTemplates` with just the template name and storage spec. Omit task identity labels and annotations. Give the pool its own network policy and reference the template by name.
+
+A pool can supply its own private workspace claim template. A claim that requests its own volume claim template cold-starts. **Unknown** status means Kandev could not verify the workload. Check access and controller conditions before retrying.
 
 ## Sprites.dev
 
@@ -886,7 +901,7 @@ The task environment reports `creating`, `ready`, `stopped`, or `failed`; indivi
 
 If an initial launch fails or its owner disappears before creating workspace resources, the next explicit start or new session can prepare that same task or shared workspace again. A live launch retains its claim, and Kandev does not retry in the background. A failed environment with a recorded worktree, container, sandbox, repository inventory, or Kubernetes workload metadata requires **Reset Environment**. A child task that inherits a failed parent environment cannot reset or re-materialize it through a child launch; recover the owning parent environment first.
 
-Use a task's **Reset Environment** action when you need a clean materialization. Kandev blocks reset while a task session is starting or running, can optionally push the current branch, and requests teardown of the recorded worktree, container, Pod/managed PVC, or sandbox. It normally keeps the environment record when teardown returns an error. Kubernetes keeps an existing claim and refuses deletion when recorded UID or ownership identity is ambiguous. The current Sprites credential-context limitation described above can instead report success while leaving the provider sandbox, so check it separately. SSH reset leaves the remote task directory; reclamation runs only after terminal archive or delete when the profile option is enabled.
+Use a task's **Reset Environment** action when you need a clean materialization. Kandev blocks reset while a task session is starting or running, can optionally push the current branch, and requests teardown of the recorded worktree, container, Pod/managed PVC, or sandbox. It normally keeps the environment record when teardown returns an error. For a Kubernetes Agent Sandbox, reset suspends compute and keeps the workspace volume. The next launch starts a new Pod on that volume. For Pod workloads, Kubernetes keeps an externally supplied claim. An ambiguous UID or owner blocks deletion. The current Sprites credential-context limitation described above can instead report success while leaving the provider sandbox, so check it separately. SSH reset leaves the remote task directory; reclamation runs only after terminal archive or delete when the profile option is enabled.
 
 Before deleting any environment, push or otherwise preserve uncommitted work. Profile deletion and provider/daemon-side deletion can bypass normal lifecycle safeguards.
 
@@ -906,3 +921,12 @@ Before deleting any environment, push or otherwise preserve uncommitted work. Pr
 - **Disk usage grows:** inspect **Settings > System > Disk usage**, Docker containers, provider sandboxes, host worktrees, and SSH task directories that remain after cleanup.
 
 Related guides: [Docker](docker.md), [Git Operations](git-operations.md), [Operations](operations.md), and [Windows Support](windows-support.md).
+
+## Restrict executor availability
+
+Instance administrators can disable executor types under **Settings > Executors >
+Executor policy**. Plugin providers appear by name and can be restricted independently. **Remote Executor Providers** controls all present and future plugin providers. Disabling Worktree applies to Worktree tasks. Disabling
+Local also disables Worktree, host terminals, agent login terminals, and
+utilities that invoke agent CLIs on the backend host. Set up worker credentials
+in the selected SSH, Remote Docker, Kubernetes, Sprites.dev or plugin executor profile before launching there. See
+[Disable executor types](configuration.md#disable-executor-types).

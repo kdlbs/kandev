@@ -68,7 +68,7 @@ func TestUnreadableStoredRecordResetsToDefaults(t *testing.T) {
 func TestUnreadableStoredRecordKeepsWorkerIdleUntilSaved(t *testing.T) {
 	ctx := context.Background()
 	s, d := testService(t, Options{})
-	snapshot := `{` + evidence + `,"progress":"` + strings.Repeat("x", 4096) + `"}`
+	snapshot := `{` + retentionSnapshotEvidence("task-a", "job-a") + `,"progress":"` + strings.Repeat("x", 4096) + `"}`
 	insertJob(t, d, "job-a", "task-a", "succeeded", oldTime, snapshot, "cleanup")
 	storeRaw(t, d, olderShapeRecord)
 

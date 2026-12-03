@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterRoutes keeps status readable while all work requires admin admission.
 type HTTPLogger func(context.Context, string, error)
 
+// RegisterRoutes keeps status readable while all work requires admin admission.
 func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPLogger) {
 	const base = "/database/archived-data-retention"
 	read.GET(base, func(c *gin.Context) {
@@ -77,12 +77,27 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
 		respond(c, http.StatusOK, status, err, log)
 	})
+	admin.POST(base+"/cancel-preparation", func(c *gin.Context) {
+		var req struct {
+			Revision *int64 `json:"revision"`
+		}
+		if !decodeBody(c, &req) {
+			return
+		}
+		if req.Revision == nil || *req.Revision < 0 {
+			badRequest(c)
+			return
+		}
+		status, err := service.CancelPreparation(c.Request.Context(), *req.Revision)
+		respond(c, http.StatusOK, status, err, log)
+	})
 }
 
 // policyRequest requires every target to be present, so a client that does not
 // know a target cannot silently reset it.
 type policyRequest struct {
 	CleanupSnapshots *targetPolicyRequest `json:"cleanup_snapshots"`
+	Messages         *targetPolicyRequest `json:"message_metadata"`
 	Revision         *int64               `json:"revision"`
 	BackupChoice     string               `json:"backup_choice,omitempty"`
 }
@@ -108,10 +123,14 @@ func (r *policyRequest) allowMissingRevision() {
 
 func (r *policyRequest) policy() (Policy, bool) {
 	cleanupSnapshots, ok := r.CleanupSnapshots.policy()
+	if !ok {
+		return Policy{}, false
+	}
+	messages, ok := r.Messages.policy()
 	if !ok || r.Revision == nil || *r.Revision < 0 {
 		return Policy{}, false
 	}
-	return Policy{CleanupSnapshots: cleanupSnapshots, Revision: *r.Revision}, true
+	return Policy{CleanupSnapshots: cleanupSnapshots, Messages: messages, Revision: *r.Revision}, true
 }
 
 func decodeBody(c *gin.Context, target any) bool {

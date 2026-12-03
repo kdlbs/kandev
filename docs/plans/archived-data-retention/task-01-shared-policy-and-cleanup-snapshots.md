@@ -37,8 +37,8 @@ target: succeeded cleanup-job snapshots reduced to their archive source evidence
 
 ## In scope
 
-- `internal/system/dataretention`: policy, record store, preparation, scheduler,
-  bounded batches, per-target results, and HTTP routes.
+- `internal/system/dataretention`: shared policy, record store, preparation,
+  scheduler, bounded batches, per-target results, and cleanup-snapshot target.
 - `internal/task/models/cleanup_snapshot_retention.go`: the snapshot reducer.
 - `internal/task/repository/sqlite/archived_data_retention_scan.go`: cursor,
   eligibility, measured-size body read, and compare-and-swap write.
@@ -58,6 +58,7 @@ The message metadata target, the web settings card, and public documentation.
 (cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')
 (cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)
 (cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')
+(cd apps/backend && go run ./cmd/sqlguard ./internal)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -65,13 +66,12 @@ git diff --check
 
 ## Results
 
-- `go test -tags fts5 -trimpath -p 2 ./internal/system/dataretention/` — passed.
-- `go test -tags fts5 -trimpath -p 2 ./internal/task/models/ -run CleanupSnapshot` — passed.
-- `go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup'` — passed.
-- `go test -tags fts5 -trimpath -p 2 ./internal/system/` — passed.
-- `go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$'` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/dataretention/)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/models/ -run CleanupSnapshot)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/repository/sqlite/ -run 'CleanupJob|CleanupSnapshot|SucceededCleanup')` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/task/service/ -run '^TestManagedDeletionAdmissionOwnershipRecovery$')` — passed.
+- `(cd apps/backend && go run ./cmd/sqlguard ./internal)` — passed.
 - `python3 scripts/list-docs.py validate` — passed.
 - `python3 scripts/lint-spec-files.py --all` — passed.
 - `git diff --check` — passed.
-- Changed Go package lint — passed in the commit hook.
-- PR CI at `9bbbc654129adc873a19fad557449ced85da026c` — incomplete after the 45-minute waiter: 7 passed, 8 skipped, 1 failed, and 7 pending. The failed walkthrough generation step was cancelled; the pending required checks still need a terminal result.

@@ -438,21 +438,14 @@ export async function failedResumeTail(
 export function waitForFailedResume(
   watcher: WsWatcher,
   seeded: FailingResumeTask,
-): Promise<WsFrame[]> {
-  return Promise.all([
-    watcher.waitForEvent("session.state_changed", {
-      timeout: 60_000,
-      where: (payload) =>
-        payload.task_id === seeded.taskId &&
-        payload.session_id === seeded.failingSessionId &&
-        payload.new_state === "FAILED",
-    }),
-    watcher.waitForEvent("task.updated", {
-      timeout: 60_000,
-      where: (payload) =>
-        payload.task_id === seeded.taskId && payload.primary_session_id === seeded.siblingSessionId,
-    }),
-  ]);
+): Promise<WsFrame> {
+  return watcher.waitForEvent("session.state_changed", {
+    timeout: 60_000,
+    where: (payload) =>
+      payload.task_id === seeded.taskId &&
+      payload.session_id === seeded.failingSessionId &&
+      payload.new_state === "FAILED",
+  });
 }
 
 /** The authoritative (backend-projected) unread session IDs for a task, sorted. */

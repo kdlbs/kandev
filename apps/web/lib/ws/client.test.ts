@@ -741,6 +741,47 @@ describe("session subscription reconnect recovery", () => {
   });
 });
 
+describe("run subscription readiness", () => {
+  it("notifies observers after the subscribe acknowledgement on mount and reconnect", async () => {
+    vi.useFakeTimers();
+    const { client, socket } = connectClient({ enabled: true, initialDelay: 0, maxAttempts: 1 });
+    const onReady = vi.fn();
+    const unsubscribe = client.subscribeRun("run-1", onReady);
+
+    const firstRequest = socket.sent.find((message) => message.action === "run.subscribe");
+    if (!firstRequest) throw new Error("No initial run.subscribe request was sent");
+    expect(onReady).not.toHaveBeenCalled();
+    socket.receive({
+      id: firstRequest.id,
+      type: "response",
+      payload: { success: true, run_id: "run-1" },
+    });
+    await Promise.resolve();
+    expect(onReady).toHaveBeenCalledOnce();
+
+    socket.close();
+    await vi.advanceTimersByTimeAsync(0);
+    const reconnectedSocket = FakeWebSocket.latest();
+    reconnectedSocket.open();
+
+    const reconnectRequest = reconnectedSocket.sent.find(
+      (message) => message.action === "run.subscribe",
+    );
+    if (!reconnectRequest) throw new Error("No reconnect run.subscribe request was sent");
+    expect(onReady).toHaveBeenCalledOnce();
+    reconnectedSocket.receive({
+      id: reconnectRequest.id,
+      type: "response",
+      payload: { success: true, run_id: "run-1" },
+    });
+    await Promise.resolve();
+    expect(onReady).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    client.disconnect();
+  });
+});
+
 describe("ordered core session validation", () => {
   it("runs poison recovery for a session.event-shaped frame that fails the strict envelope check", async () => {
     const { client, socket } = connectClient();
