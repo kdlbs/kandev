@@ -150,6 +150,10 @@ func (a *environmentDestroyerAdapter) DestroyKubernetesEnvironment(ctx context.C
 	return a.lifecycle.DestroyKubernetesEnvironment(ctx, env)
 }
 
+func (a *environmentDestroyerAdapter) ResetKubernetesSandbox(ctx context.Context, env *models.TaskEnvironment) error {
+	return a.lifecycle.ResetKubernetesSandbox(ctx, env)
+}
+
 func (a *environmentDestroyerAdapter) DestroyPluginExecutorEnvironment(ctx context.Context, env *models.TaskEnvironment) error {
 	return a.lifecycle.DestroyPluginExecutorEnvironment(ctx, env)
 }

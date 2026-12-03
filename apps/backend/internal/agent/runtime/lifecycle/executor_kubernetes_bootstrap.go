@@ -153,7 +153,7 @@ set +a
 sh /opt/kandev/prepare.sh
 : > /opt/kandev/prepared`
 	err := streams.Exec(prepareCtx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdout: output, Stderr: output,
 	})
 	if err == nil {
@@ -181,6 +181,8 @@ func kubernetesRuntimeEnvironment(req *ExecutorCreateRequest) map[string]string 
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
 		values[kubernetesEnvInstanceID] = req.TaskEnvironmentID
+		// The shared control file contains only the control nonce and HOME.
+		values[kubeexecutor.SharedControlEnvironmentKey] = "1"
 		delete(values, kubernetesEnvSessionID)
 		delete(values, kubernetesEnvAgentProfile)
 		delete(values, kubernetesEnvExecutionProfile)
@@ -212,6 +214,7 @@ func isKubernetesOwnedControlEnvironmentKey(key string) bool {
 	}
 	switch key {
 	case kubernetesEnvInstanceID,
+		kubeexecutor.SharedControlEnvironmentKey,
 		"KANDEV_EXECUTION_ID",
 		kubernetesEnvTaskID,
 		kubernetesEnvSessionID,
@@ -239,7 +242,7 @@ func kubernetesWriteFile(
 		stdin = bytes.NewReader(data)
 	}
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdin: stdin,
 		Stdout: io.Discard, Stderr: io.Discard,
 	})
@@ -297,7 +300,7 @@ func kubernetesWriteBootstrapFiles(
 	)
 	data := append(append(make([]byte, 0, len(runtimeEnv)+len(prepare)), runtimeEnv...), prepare...)
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
-		Namespace: pod.Namespace, Pod: pod.Name, Container: container,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command}, Stdin: bytes.NewReader(data),
 		Stdout: io.Discard, Stderr: io.Discard,
 	})
