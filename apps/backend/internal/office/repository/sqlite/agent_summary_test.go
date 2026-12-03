@@ -557,7 +557,11 @@ func TestOfficeAgentChatRunsExcludedFromSharedActivity(t *testing.T) {
 	}
 	execRaw(t, repo, `INSERT INTO office_agent_chats (workspace_id, agent_profile_id, task_id) VALUES ('ws','ws-agent','chat')`)
 	seedSummaryRun(t, repo, "ws-run", "ws-agent", "finished", "2026-01-01 09:00:00", "", "", `{}`)
-	seedSummaryRun(t, repo, "private", "ws-agent", "finished", "2026-01-02 09:00:00", "", "", `{"task_id":"chat","body":"private"}`)
+	seedSummaryRun(t, repo, "private", "ws-agent", "failed", "2026-01-02 09:00:00", "", "", `{"task_id":"chat","body":"private"}`)
+	inbox, err := repo.ListFailedRunsForInbox(ctx, "ws", "reader")
+	if err != nil || len(inbox) != 0 {
+		t.Fatalf("shared inbox = %+v, error %v", inbox, err)
+	}
 	latest, err := repo.LatestRunForAgent(ctx, "ws-agent")
 	if err != nil || latest == nil || latest.ID != "ws-run" {
 		t.Fatalf("latest shared run = %+v, error %v", latest, err)

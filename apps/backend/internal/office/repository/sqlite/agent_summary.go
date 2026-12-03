@@ -317,14 +317,14 @@ func (r *Repository) RecentRunCostsForAgent(
 
 // Board activity is shared with workspace readers. Chat runs are available only
 // through the manager-scoped chat, including their input, error and output.
-func (r *Repository) sharedRunFilter() string {
-	taskID := dialect.JSONExtract(r.ro.DriverName(), "NULLIF(runs.payload, '')", "task_id")
+func (r *Repository) sharedRunFilter(payloadColumn string) string {
+	taskID := dialect.JSONExtract(r.ro.DriverName(), "NULLIF("+payloadColumn+", '')", "task_id")
 	return "NOT EXISTS (SELECT 1 FROM office_agent_chats chat WHERE chat.task_id = " + taskID + ")"
 }
 
 func (r *Repository) ListSharedRuns(ctx context.Context, workspaceID string) ([]*runmodels.Run, error) {
 	query := `SELECT runs.* FROM runs JOIN agent_profiles a ON a.id = runs.agent_profile_id
-		WHERE a.workspace_id = ? AND ` + r.sharedRunFilter() + ` ORDER BY runs.requested_at DESC`
+		WHERE a.workspace_id = ? AND ` + r.sharedRunFilter("runs.payload") + ` ORDER BY runs.requested_at DESC`
 	rows := []*runmodels.Run{}
 	err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), workspaceID)
 	return rows, err
@@ -334,7 +334,7 @@ func (r *Repository) ListSharedRunsForAgentPaged(ctx context.Context, agentID st
 	if limit <= 0 {
 		limit = 25
 	}
-	query := "SELECT * FROM runs WHERE agent_profile_id = ? AND " + r.sharedRunFilter()
+	query := "SELECT * FROM runs WHERE agent_profile_id = ? AND " + r.sharedRunFilter("runs.payload")
 	args := []any{agentID}
 	if !cursor.IsZero() {
 		query += " AND (requested_at < ? OR (requested_at = ? AND id < ?))"
@@ -365,7 +365,7 @@ func (r *Repository) LatestRunForAgent(ctx context.Context, agentID string) (*Ru
 		       claimed_at,
 		       finished_at
 		FROM runs
-		WHERE agent_profile_id = ? AND `+r.sharedRunFilter()+`
+		WHERE agent_profile_id = ? AND `+r.sharedRunFilter("runs.payload")+`
 		ORDER BY requested_at DESC, id DESC
 		LIMIT 1
 	`), agentID).StructScan(&row)
