@@ -71,6 +71,13 @@ export interface NavItem {
    * accepted but rendered on no surface.
    */
   section?: PluginSDK.PluginNavSection;
+  /**
+   * Optional link to an integration this plugin registers. Only an
+   * `"integrations"` item with an owner-matched id follows the integration's
+   * per-workspace enabled state; other sections, unknown ids, and foreign ids
+   * stay unlinked.
+   */
+  integrationId?: string;
 }
 
 /**

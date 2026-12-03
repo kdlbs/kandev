@@ -13,7 +13,11 @@ vi.mock("@/components/state-provider", () => ({
     }),
 }));
 vi.mock("@/hooks/use-nav-availability", () => ({
-  useNavAvailability: () => ({ github }),
+  useNavAvailability: () => ({
+    availability: { github },
+    hideDisabled: false,
+    scopedWorkspaceId: workspaceId,
+  }),
 }));
 vi.mock("@/lib/routing/client-router", () => ({ usePathname: () => "/" }));
 afterEach(cleanup);
