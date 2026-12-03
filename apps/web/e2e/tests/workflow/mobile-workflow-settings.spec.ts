@@ -399,6 +399,7 @@ test.describe("Workflow settings on mobile", () => {
     const card = await page.findWorkflowCard("Mobile Fork CI Approval", { waitForName: true });
     await expect(card).toBeVisible();
     await card.getByTestId("workflow-advanced-settings-trigger").tap();
+    const toggle = card.getByTestId("workflow-auto-approve-fork-ci");
     const target = card.getByTestId("workflow-auto-approve-fork-ci-target");
     const box = await target.boundingBox();
     expect(box).not.toBeNull();
