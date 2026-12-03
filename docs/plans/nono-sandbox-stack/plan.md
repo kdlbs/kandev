@@ -1,0 +1,25 @@
+---
+created: 2026-12-03
+status: in_progress
+requirements:
+  - REQ-PLUGINS-SANDBOX-001
+  - REQ-PLUGINS-SANDBOX-002
+system_design:
+  - ../../specs/plugins/system-design/sandbox-provider-v2.md
+legacy_specs: []
+---
+
+# Sandbox host review stack
+
+Reconstruct the approved sandbox design in reviewable layers. Host draft
+[#4769](https://github.com/kdlbs/kandev/pull/4769) retains the combined reference.
+The Nono provider remains in its dedicated repository.
+
+## Work orders
+
+- [x] [SDK wire contract](task-01-sdk.md)
+
+The next layers cover host plugin dispatch, policy authority, managed runtime
+and user-facing execution evidence, scoped connectivity, filesystem approvals,
+denial review and learning, and audit verification. Each layer owns its tests.
+The complete stack retains the original product acceptance requirements.
