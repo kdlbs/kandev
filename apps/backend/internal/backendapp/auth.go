@@ -113,7 +113,7 @@ func gatewayAuthPolicy(
 ) gateways.AuthPolicy {
 	var chatWorkspace func(context.Context, string, bool) (string, error)
 	if officeRepo != nil {
-		chatWorkspace = officeRepo.AgentChatWorkspace
+		chatWorkspace = cachedChatWorkspace(officeRepo.AgentChatWorkspace)
 	}
 	return gateways.AuthPolicy{
 		OfficeChatWorkspace:   chatWorkspace,
@@ -202,6 +202,38 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 // ownerCacheTTL bounds staleness of broadcast routing after an ownership
 // change (only the setup wizard's claim changes owners in practice).
 const ownerCacheTTL = 30 * time.Second
+
+// Streaming events often repeat the same task and run IDs. Cache successful
+// classifications briefly and bound the number of records kept by the gateway.
+func cachedChatWorkspace(resolve func(context.Context, string, bool) (string, error)) func(context.Context, string, bool) (string, error) {
+	type resource struct {
+		id  string
+		run bool
+	}
+	var mu sync.Mutex
+	entries := make(map[resource]string)
+	expires := time.Now().Add(ownerCacheTTL)
+	return func(ctx context.Context, id string, run bool) (string, error) {
+		key := resource{id, run}
+		mu.Lock()
+		if time.Now().After(expires) || len(entries) >= 1024 {
+			clear(entries)
+			expires = time.Now().Add(ownerCacheTTL)
+		}
+		workspace, found := entries[key]
+		mu.Unlock()
+		if found {
+			return workspace, nil
+		}
+		workspace, err := resolve(ctx, id, run)
+		if err == nil {
+			mu.Lock()
+			entries[key] = workspace
+			mu.Unlock()
+		}
+		return workspace, err
+	}
+}
 
 func newWorkspaceOwnerResolver(taskRepo *sqliterepo.Repository) gateways.WorkspaceOwnerResolver {
 	type cacheEntry struct {

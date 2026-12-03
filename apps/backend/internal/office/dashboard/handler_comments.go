@@ -136,6 +136,10 @@ func (h *Handler) createComment(c *gin.Context) {
 		Source:     userSentinel,
 	}
 	if err := h.svc.CreateComment(c.Request.Context(), comment); err != nil {
+		if errors.Is(err, errChatCommentForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

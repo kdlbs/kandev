@@ -58,11 +58,8 @@ type taskScanColumn struct {
 	selectExpr func(alias string) string
 }
 
-// Automation runs are hidden from the board and from task lists by their
-// provenance, not by ephemerality: their tasks are ordinary persistent tasks
-// that keep their worktree and stay repliable, they just have their own
-// destination (docs/specs/office/requirements/automations-settings.md). is_ephemeral keeps
-// its original quick-chat meaning, so every board read pairs the two.
+// Automation runs and Office chat tasks live outside the delivery board.
+// Their origin is independent of the quick-chat is_ephemeral flag.
 const (
 	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
 	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
@@ -980,7 +977,7 @@ func (r *Repository) assignArrivalPosition(ctx context.Context, tx *sql.Tx, task
 
 // isHiddenArrival reports whether task is excluded from the arrival-position
 // guarantee (REQ-TASKS-KANBAN-TASK-REORDERING-001.28's "non-hidden"
-// qualifier): ephemeral (quick chat) or automation-run tasks are never shown
+// qualifier): ephemeral, automation-run, or Office chat tasks are never shown
 // in a step list, so locking a step to compute their position would be
 // unobservable overhead. Archived is not checked here — nothing arrives
 // pre-archived.

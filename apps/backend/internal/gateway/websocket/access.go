@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
@@ -218,15 +219,18 @@ func (h *Hub) officeChatEvent(ctx context.Context, data interface{}) bool {
 	if !h.workspaceScopeEnforced() || h.authPolicy.OfficeChatWorkspace == nil {
 		return false
 	}
-	id := extractTaskID(data)
-	run := false
-	if id == "" {
-		id = extractStringField(data, "run_id")
-		run = true
-	}
+	return h.privateChatResource(ctx, extractTaskID(data), false) ||
+		h.privateChatResource(ctx, extractStringField(data, "run_id"), true)
+}
+
+func (h *Hub) privateChatResource(ctx context.Context, id string, run bool) bool {
 	if id == "" {
 		return false
 	}
-	ws, err := h.authPolicy.OfficeChatWorkspace(ctx, id, run)
-	return err != nil || ws != ""
+	workspace, err := h.authPolicy.OfficeChatWorkspace(ctx, id, run)
+	if err != nil {
+		h.logger.Warn("dropping event with unknown Office chat visibility", zap.String("resource_id", id), zap.Bool("run", run), zap.Error(err))
+		return true
+	}
+	return workspace != ""
 }

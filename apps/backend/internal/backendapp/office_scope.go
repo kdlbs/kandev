@@ -189,7 +189,12 @@ func officeWorkspaceScopeMiddleware(
 	return func(c *gin.Context) {
 		if officeRepo != nil && (officeagents.CallerFromContext(c) != nil || (authSvc != nil && authSvc.Mode() != auth.ModeDisabled)) {
 			if err := authorizeAgentChatResource(c, taskSvc, officeRepo); err != nil {
-				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "resource not found"})
+				if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || taskservice.IsForbidden(err) {
+					c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "resource not found"})
+				} else {
+					_ = c.Error(err)
+					c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "could not check chat access"})
+				}
 				return
 			}
 		}
@@ -587,11 +592,7 @@ func authorizeAgentChatResource(c *gin.Context, tasks *taskservice.Service, repo
 		if ws == "" {
 			continue
 		}
-		if caller := officeagents.CallerFromContext(c); caller != nil {
-			claims := officeagents.ClaimsFromContext(c)
-			if isAgentCommentRead(c) && claims != nil && claims.TaskID == id && claims.WorkspaceID == ws {
-				continue
-			}
+		if officeagents.CallerFromContext(c) != nil {
 			return repoerrors.ErrWorkspaceNotFound
 		}
 		if err := tasks.AuthorizeWorkspaceScope(c.Request.Context(), ws, authz.ScopeWorkspaceManage); err != nil {

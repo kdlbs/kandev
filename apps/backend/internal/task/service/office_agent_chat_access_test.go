@@ -24,7 +24,7 @@ func TestOfficeAgentChatTaskAndSessionAccess(t *testing.T) {
 		allowed bool
 	}{{"user-ana", true}, {"user-bruno", false}} {
 		ctx := ctxAsRole(tc.id, authn.RoleMember)
-		for _, err := range []error{svc.AuthorizeTaskAccess(ctx, task.ID), svc.AuthorizeSessionAccess(ctx, "session-chat"), svc.AuthorizeTaskPromptScope(ctx, task.ID)} {
+		for _, err := range []error{svc.AuthorizeTaskAccess(ctx, task.ID), svc.AuthorizeSessionAccess(ctx, "session-chat"), svc.AuthorizeTaskSessionPromptAccess(ctx, task.ID, "session-chat")} {
 			if (err == nil) != tc.allowed {
 				t.Errorf("%s: allowed=%v, error=%v", tc.id, tc.allowed, err)
 			}

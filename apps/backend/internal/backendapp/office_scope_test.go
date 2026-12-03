@@ -934,3 +934,42 @@ func TestOfficeScopeDeniesIDsFromDifferentWorkspaces(t *testing.T) {
 		})
 	}
 }
+
+func TestOfficeAgentChatScopeLookupFailure(t *testing.T) {
+	h := newOfficeScopeHarness(t)
+	if _, err := h.officeRepo.ExecRaw(t.Context(), `DROP TABLE office_agent_chats`); err != nil {
+		t.Fatal(err)
+	}
+	var reached string
+	engine := officeScopeEngine(h, officeScopeUserA, &reached)
+	response := officeScopeRequest(t, engine, officeScopeCase{method: http.MethodGet}, "/api/v1/office/runs/run-user-a/attempts")
+	if response.Code != http.StatusInternalServerError || reached != "" || strings.Contains(response.Body.String(), "no such table") {
+		t.Fatalf("scope lookup failure: status %d, reached %q, body %s", response.Code, reached, response.Body.String())
+	}
+}
+
+func TestOfficeAgentChatEventCache(t *testing.T) {
+	calls := 0
+	resolve := cachedChatWorkspace(func(_ context.Context, id string, run bool) (string, error) {
+		calls++
+		if calls == 1 {
+			return "", context.DeadlineExceeded
+		}
+		if run {
+			return "private", nil
+		}
+		return "", nil
+	})
+	if _, err := resolve(t.Context(), "same-id", false); err == nil {
+		t.Fatal("missing lookup error")
+	}
+	for _, run := range []bool{false, true, false, true} {
+		workspace, err := resolve(t.Context(), "same-id", run)
+		if err != nil || (workspace != "") != run {
+			t.Fatalf("run=%v, workspace=%q, err=%v", run, workspace, err)
+		}
+	}
+	if calls != 3 {
+		t.Fatalf("lookups=%d, want one retry and separate task/run keys", calls)
+	}
+}
