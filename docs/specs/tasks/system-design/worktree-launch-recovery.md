@@ -16,7 +16,7 @@ owners:
 This design covers abandoned materialization claims and interrupted Worktree
 launches. It extends the [launch failure recovery design](task-launch-failure-recovery.md).
 
-## Abandoned materialization recovery amendment (2026-10-12, draft)
+## Abandoned materialization recovery amendment (2026-10-12)
 
 REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004 maps to this section. Delivery:
 [environment failure recovery package](../../../plans/upstream-environment-failure-recovery/plan.md).
@@ -205,7 +205,7 @@ finalization. `ErrEnvironmentNotResolved` can defer canonical registration until
 durable registration authority.
 
 For the worktree store path, keep the exact fresh checkout identity until the
-write outcome is known. On interruption, use a short independent context for
+write outcome is known. On interruption, use an independent 10-second context for
 readback and any compensation. Use the existing repository and target-path
 lock order. Read the selected slot by environment, repository, and branch key. Compare
 the stored worktree ID with the attempt ID. If the registration committed, preserve its checkout. If readback

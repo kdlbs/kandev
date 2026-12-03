@@ -10,6 +10,11 @@ import (
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
 )
 
+const worktreePreparationRootUniqueIndexSQL = `
+		CREATE UNIQUE INDEX IF NOT EXISTS uniq_task_environments_worktree_preparation_root
+		ON task_environments (LOWER(worktree_preparation_root))
+		WHERE worktree_preparation_root IS NOT NULL`
+
 func (r *Repository) ReserveWorktreePreparationRoot(
 	ctx context.Context, expected *models.TaskEnvironment, sessionID, dirName, root string,
 ) error {

@@ -362,7 +362,7 @@ func (a *lifecycleAdapter) WorktreePreparationRoot(taskDirName string) (string, 
 	if manager == nil {
 		return "", fmt.Errorf("worktree manager is unavailable")
 	}
-	return manager.TaskRoot(taskDirName)
+	return manager.PreparationRoot(taskDirName)
 }
 
 func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {

@@ -162,7 +162,7 @@ The `ready` and `stopped` states require a non-empty worktree path.
 
 After a materialization error, the materialization owner clears its claim and
 stores the `failed` state. This update remains valid when no worktree path exists.
-The [abandoned materialization recovery amendment](#abandoned-materialization-recovery-amendment-2026-10-12-draft)
+The [abandoned materialization recovery amendment](#abandoned-materialization-recovery-amendment-2026-10-12)
 extends this rule to every early exit of the owner and defines when a later
 start can elect a new owner.
 
@@ -376,7 +376,7 @@ Automatic recovery considers task-owned errors and this session's active error.
 A sibling session's error does not block this conversation. Rejecting a late
 response for a tombstoned conversation preserves any pending selection request.
 
-## Abandoned materialization recovery amendment (2026-10-12, draft)
+## Abandoned materialization recovery amendment (2026-10-12)
 
 See the [Worktree launch recovery design](worktree-launch-recovery.md) for
 materialization claims, failed launches, and retry.

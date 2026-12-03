@@ -105,7 +105,7 @@ Draft amendment, 2026-10-02. Delivery: [Setup recovery UX](../../../plans/setup-
 
 ### REQ-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004: Abandoned workspace materialization recovery
 
-Draft amendment, 2026-10-12. Delivery: [Environment failure recovery](../../../plans/upstream-environment-failure-recovery/plan.md).
+Amendment, 2026-10-12. Delivery: [Environment failure recovery](../../../plans/upstream-environment-failure-recovery/plan.md).
 
 **Intent:** A task whose first workspace materialization was abandoned or failed
 before it created anything physical can start again, while a workspace that

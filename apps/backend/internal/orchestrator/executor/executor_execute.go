@@ -877,7 +877,8 @@ func (e *Executor) reelectFailedTaskEnvironmentForLaunch(
 	return nil, notAttachable
 }
 
-// taskEnvironmentHasWorkspaceResources reports physical workspace evidence on
+// taskEnvironmentHasWorkspaceResources includes a recorded preparation root
+// when checking physical workspace evidence on
 // an environment: a workspace path, container, sandbox, or live repository row.
 func taskEnvironmentHasWorkspaceResources(env *models.TaskEnvironment) bool {
 	if env.WorktreePreparationRoot != "" || env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {

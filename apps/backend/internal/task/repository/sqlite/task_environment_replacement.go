@@ -84,7 +84,11 @@ func (r *Repository) selectSettledInitialWorkspaceTx(
 		return environmentID, nil
 	case materializationClaimFailed:
 		if preparationRoot != "" && candidate.ExecutorType == string(models.ExecutorTypeWorktree) {
-			return r.bindFailedWorkspaceEnvironmentTx(ctx, tx, environmentID, sessionID, candidate)
+			selected, err := r.bindFailedWorkspaceEnvironmentTx(ctx, tx, environmentID, sessionID, candidate)
+			if errors.Is(err, models.ErrTaskEnvironmentResetRequired) {
+				return "", errors.Join(err, tx.Commit())
+			}
+			return selected, err
 		}
 		if err := tx.Commit(); err != nil {
 			return "", fmt.Errorf("persist abandoned workspace materialization failure: %w", err)

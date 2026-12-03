@@ -572,10 +572,10 @@ func (r *Repository) FailTaskEnvironmentMaterialization(ctx context.Context, ses
 	if err != nil {
 		return false, fmt.Errorf("load owned task environment materialization: %w", err)
 	}
-	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
+	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, environmentID); err != nil {
 		return false, err
 	}
-	if err := r.lockTaskEnvironmentMaterializationTx(ctx, tx, environmentID); err != nil {
+	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
 		return false, err
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`

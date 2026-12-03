@@ -263,10 +263,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// explicit column list and supplies the legacy empty default for this field.
 	_ = r.migrate.Apply("task_environments.workspace_layout", `ALTER TABLE task_environments ADD COLUMN workspace_layout TEXT NOT NULL DEFAULT ''`)
 	_ = r.migrate.Apply("task_environments.retired_at", `ALTER TABLE task_environments ADD COLUMN retired_at TIMESTAMP`)
-	if err := r.migrate.Apply("task_environments.worktree_preparation_root_unique", `
-		CREATE UNIQUE INDEX IF NOT EXISTS uniq_task_environments_worktree_preparation_root
-		ON task_environments (LOWER(worktree_preparation_root))
-		WHERE worktree_preparation_root IS NOT NULL`); err != nil {
+	if err := r.migrate.Apply("task_environments.worktree_preparation_root_unique", worktreePreparationRootUniqueIndexSQL); err != nil {
 		return err
 	}
 	if err := r.migrateTaskEnvironmentReposAllowMultiBranch(); err != nil {

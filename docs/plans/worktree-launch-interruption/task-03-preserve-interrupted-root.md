@@ -73,9 +73,9 @@ variants under the existing advisory-lock test harness. Add
 rows under workspace maintenance. Keep the legacy inventory repair tests.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator/executor -run '^Test(LaunchPreparedSession_RetriesInterruptedWorktreeRoot|PersistTaskEnvironment_.*|LaunchPreparedSessionAutoRepairsZeroInventoryFromPriorEnvironmentRuntime|WorkspaceInventoryRepairSessionRejectsPriorRuntimeFromDifferentEnvironment)$' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite -run '^Test(WorktreePreparationRoot.*|WorkspaceBindingReelectsFailedEnvironmentWithoutEvidence|ReplacementRetrySettlesAbandonedSuccessorClaim|TaskEnvironmentRetiredAtIsAddedByRunMigrations)$' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/backendapp -run '^Test(StorageInventoryProtectsInterruptedWorktreeRoot|WorkspaceInventoryOnlyProtectsActiveTaskEnvironments)$' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/orchestrator/executor -run '^Test(LaunchPreparedSession_RetriesInterruptedWorktreeRoot|PersistTaskEnvironment_.*|LaunchPreparedSessionAutoRepairsZeroInventoryFromPriorEnvironmentRuntime|WorkspaceInventoryRepairSessionRejectsPriorRuntimeFromDifferentEnvironment)$' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/task/repository/sqlite -run '^Test(WorktreePreparationRoot.*|Cutover_HybridNormalizedEnvironmentWithLegacySessionWorktrees|WorkspaceBindingReelectsFailedEnvironmentWithoutEvidence|ReplacementRetrySettlesAbandonedSuccessorClaim|TaskEnvironmentRetiredAtIsAddedByRunMigrations)$' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/backendapp -run '^Test(StorageInventoryProtectsInterruptedWorktreeRoot|WorkspaceInventoryOnlyProtectsActiveTaskEnvironments)$' -count=1)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 (cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 node scripts/validate-public-docs.mjs
@@ -84,10 +84,11 @@ python3 scripts/lint-spec-files.py --all
 ```
 
 Use a disposable PostgreSQL instance and its connection string in
-`KANDEV_TEST_POSTGRES_DSN`. Repeat the conformance command with that setting.
+`KANDEV_TEST_POSTGRES_DSN`. Run both commands with that setting.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite -run '^TestPostgres(WorktreePreparationRoot.*|ReplacementElectsOneReservationAndRetainsInventory|ReplacementRefusesConsumerAfterLockWait)$' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/task/repository/sqlite -run '^TestPostgres(WorktreePreparationRoot.*|ReplacementElectsOneReservationAndRetainsInventory|ReplacementRefusesConsumerAfterLockWait|CutoverHybridNormalizedEnvironmentWithLegacySessionWorktrees)$' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 ```
 
 Update the schema upgrade fixture and its manifest for the new field. Reuse
@@ -132,3 +133,6 @@ committed environment before choosing a retry path.
   `-race`. Store conformance passed for SQLite and PostgreSQL, including the
   previous stable upgrade fixture.
 - SQL guard, the published docs validator, and both specification checks passed.
+
+The hybrid ownership cutover regression checks that the later table rebuild
+keeps the preparation root. The release fixture stays byte-for-byte identical.

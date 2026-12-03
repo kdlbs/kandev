@@ -1471,8 +1471,6 @@ INSERT INTO workspaces (id, name, description, created_at, updated_at)
 VALUES ('fixture-v0930-task-workspace', 'Fixture Task Workspace', 'preserved task workspace', '2024-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
 INSERT INTO tasks (id, workspace_id, title, description, created_at, updated_at)
 VALUES ('fixture-v0930-task', 'fixture-v0930-task-workspace', 'Fixture Task', 'preserved task row', '2024-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
-INSERT INTO task_environments (id, task_id, executor_type, status, task_dir_name, created_at, updated_at)
-VALUES ('fixture-v0930-worktree-preparation', 'fixture-v0930-task', 'worktree', 'creating', 'legacy-root', '2024-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
 INSERT INTO task_sessions (id, task_id, state, started_at, updated_at)
 VALUES ('fixture-v0930-route-session', 'fixture-v0930-task', 'COMPLETED', '2024-01-02 03:04:05+00:00', '2024-01-02 03:04:05+00:00');
 INSERT INTO dynamic_route_attempts (id, session_id, logical_profile_id, execution_profile_id, route_generation, profile_version, reason, created_at)

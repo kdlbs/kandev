@@ -24,7 +24,7 @@ compensation on the stored outcome and the exact checkout this attempt created.
 ## In scope
 
 - Separate the bounded registration readback and compensation context from
-  request cancellation. Use a proposed 10-second budget for both operations.
+  request cancellation. Use a 10-second budget for both operations.
 - Serialize readback and any removal with the existing repository and
   target-path locks. Keep the existing lock order. Refuse ambiguous readback,
   path replacement, changed branch or HEAD, and dirty checkouts.
@@ -58,8 +58,8 @@ write, committed write, replaced path, and modified checkout cases. Keep the
 existing retained-checkout and multi-repository rollback cases.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/worktree -run '^(TestCreate_Registration|TestCreate_RetainedCheckout)' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^TestWorktreePreparer_MultiRepo_Rollback' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/worktree -run '^(TestCreate_Registration|TestCreate_RetainedCheckout)' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/agent/runtime/lifecycle -run '^TestWorktreePreparer_MultiRepo_Rollback' -count=1)
 ```
 
 ## Files likely touched

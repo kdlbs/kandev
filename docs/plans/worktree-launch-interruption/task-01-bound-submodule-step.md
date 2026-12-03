@@ -56,15 +56,16 @@ Windows Job Object test in the Windows backend suite. The diagnostic run only
 verified the Linux process group.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/worktree -run '^(TestCreate_SubmoduleDeadlineReleasesRepository|TestInitSubmodules_|TestNewSubmoduleUpdateCmd_|TestCreateWorktree_GitCrypt|TestUnlockGitCryptAndCheckout_)' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/common/subproc -run '^Test(GitHelperCancellationReleasesSlot|GitDescendantPipeCleanup)' -count=1)
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^Test(ShortDeadlineLeaderDoesNotAbortLiveCoalescedWaiter|CoalescedExecutionStopsWithManager)$' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/worktree -run '^(TestCreate_SubmoduleDeadlineReleasesRepository|TestInitSubmodules_|TestNewSubmoduleUpdateCmd_|TestCreateWorktree_GitCrypt|TestUnlockGitCryptAndCheckout_)' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/common/subproc -run '^Test(GitHelperCancellationReleasesSlot|GitDescendantPipeCleanup)' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/agent/runtime/lifecycle -run '^Test(ShortDeadlineLeaderDoesNotAbortLiveCoalescedWaiter|CoalescedExecutionStopsWithManager)$' -count=1)
 ```
 
+The Windows native CI job runs the Job Object test as a PR closure gate.
 On Windows, run from `apps/backend`:
 
 ```powershell
-go test -trimpath -tags fts5 ./internal/common/subproc -run '^TestWindowsManagedGitJobCleanup$' -count=1
+go test -trimpath -race -tags fts5 ./internal/common/subproc -run '^TestWindowsManagedGitJobCleanup$' -count=1
 ```
 
 ## Files likely touched

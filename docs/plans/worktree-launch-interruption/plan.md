@@ -101,3 +101,8 @@ Keep the checkout, refs, and contents while that authority is investigated.
 - PostgreSQL 18 replacement checks, SQLite and PostgreSQL store conformance,
   SQL guard, changed-file Go lint, and documentation checks passed. The Windows Git runner tests
   cross-compiled.
+
+## Pull request closure gate
+
+The Windows native CI job must pass the managed Git Job Object test.
+The Linux host cross-compiled its test binary.
