@@ -9,13 +9,14 @@ import (
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
+	"github.com/kandev/kandev/internal/executors/launchclass"
 )
 
 // ErrProviderMisconfigured marks an OpenAI-compatible provider profile that
 // cannot be launched: the agent does not support a gateway provider, the base
 // URL is invalid, or the API-key secret could not be revealed. The launch is
 // aborted rather than letting the agent fall back to its vendor endpoint.
-var ErrProviderMisconfigured = errors.New("PROVIDER_MISCONFIGURED")
+var ErrProviderMisconfigured = launchclass.ErrProviderMisconfigured
 
 // ResolveProviderGatewayAuth resolves a profile for a standalone utility
 // call. Host utility prompts do not have a task execution from which to get a

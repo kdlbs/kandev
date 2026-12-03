@@ -1,4 +1,5 @@
 {
+  "postMessageTool": "Kandev：已發佈的訊息",
   "workspaceSourcePlacementUnchanged": "工作目錄、代理工作階段和正在執行的程序保持不變。",
   "repositorySetsSaveDuplicateRows_one": "不包含另外 {{count}} 行。每個儲存庫只儲存第一行及其基準分支選擇。",
   "repositorySetsSaveDuplicateRows_other": "不包含另外 {{count}} 行。每個儲存庫只儲存第一行及其基準分支選擇。",
@@ -958,6 +959,7 @@
   "loadingCommandOutput": "正在載入命令輸出…",
   "loadingCommit": "正在載入提交…",
   "loadingConversation": "正在載入對話…",
+  "updatingConversation": "正在更新對話…",
   "loadingDependencies": "正在載入依賴關係…",
   "loadingEditor": "正在載入編輯器…",
   "loadingFile": "正在載入檔案…",
@@ -3467,5 +3469,16 @@
   "workspaceMoveErrorInvalid": "移動請求未被接受。",
   "workspaceMoveRestoreUnverifiable": "無法在此瀏覽器中檢查頁面重新載入前的移動。這並不表示移動失敗；請查看任務的目前位置。",
   "workspaceMoveStorageUnavailable": "此標籤頁無法儲存移動記錄，因此此處已停用移動。請允許網站數據或為此網站釋放存儲空間，然後重新載入頁面。",
-  "repositorySelectionInsecureHTTP": "此外掛程式儲存庫需要 HTTPS。如要允許，請在設定 > 外掛程式中為此外掛程式啟用不安全 HTTP。"
+  "repositorySelectionInsecureHTTP": "此外掛程式儲存庫需要 HTTPS。如要允許，請在設定 > 外掛程式中為此外掛程式啟用不安全 HTTP。",
+  "commentRunAwaitingActivity": "正在等待代理活動",
+  "commentRunDetailsUnavailable": "無法載入執行詳情。",
+  "commentRunDisconnected": "實時更新已斷開",
+  "commentRunLastActivity": "最近活動 {{age}}",
+  "commentRunNoEvents": "Kandev 尚未記錄此次執行的活動。",
+  "commentRunClaimed": "執行已被領取",
+  "commentRunLaunchRequested": "已請求啓動代理",
+  "commentRunActionRecorded": "已記錄代理操作",
+  "commentRunTurnRecorded": "已記錄代理回覆",
+  "commentRunWaitingForWorkspace": "正在等待工作區",
+  "commentRunView": "查看執行"
 }

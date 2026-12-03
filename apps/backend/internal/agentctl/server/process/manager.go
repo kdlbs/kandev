@@ -128,6 +128,9 @@ const processStderrDrainTimeout = time.Second
 
 // Manager manages the agent subprocess
 type Manager struct {
+	// postedMessages pairs post_message_kandev calls with committed tool calls.
+	postedMessages            postedMessageBarrier
+	postedMessageClaimTimeout time.Duration
 	filePreviewOnce           sync.Once
 	filePreviews              *filePreviewPool
 	processManagerID          string
@@ -314,8 +317,9 @@ type Manager struct {
 	// editor-buffer HTML previews. It is closed with the agentctl instance.
 	workspacePreview *WorkspacePreviewManager
 
-	// Embedded shell session (auto-created when agent starts)
-	shell *shell.Session
+	// Embedded shell session (auto-created when agent starts). Keep reads
+	// independent of the teardown mutex and comparison-target admission.
+	shell atomic.Pointer[shell.Session]
 
 	// Per-terminal shell sessions for remote executor support
 	shellMgr *shell.Manager
@@ -484,6 +488,45 @@ func (m *Manager) CloseAdmission() {
 	}
 	if m.shellMgr != nil {
 		m.shellMgr.BeginStop()
+	}
+}
+
+// CloseAdmissionIfIdle closes starts only when no workspace process owns the instance.
+func (m *Manager) CloseAdmissionIfIdle() bool {
+	m.admissionMu.Lock()
+	defer m.admissionMu.Unlock()
+	if m.stopping || m.admissionCount != 0 || m.passthrough.Live() ||
+		(m.shellMgr != nil && m.shellMgr.HasRunningTerminals()) {
+		return false
+	}
+	if shell := m.Shell(); shell != nil && shell.HasUserWork() {
+		return false
+	}
+	if m.hasWorkspaceEditor() || m.workspacePreview.hasOpenRoots() {
+		return false
+	}
+	for _, process := range m.ListProcesses("") {
+		switch process.Status {
+		case types.ProcessStatusExited, types.ProcessStatusFailed, types.ProcessStatusStopped:
+		default:
+			return false
+		}
+	}
+	m.stopping = true
+	return true
+}
+
+func (m *Manager) hasWorkspaceEditor() bool {
+	m.vscodeMu.Lock()
+	defer m.vscodeMu.Unlock()
+	if m.vscode == nil {
+		return false
+	}
+	switch m.vscode.Info().Status {
+	case VscodeStatusRunning, VscodeStatusStarting, VscodeStatusInstalling:
+		return true
+	default:
+		return m.vscode.HasUnreapedOwnership()
 	}
 }
 
@@ -2139,6 +2182,11 @@ func (m *Manager) PublishWorkspacePreview(req WorkspacePreviewRequest) (Workspac
 	if m.workspacePreview == nil {
 		return WorkspacePreviewResponse{}, ErrWorkspacePreviewUnavailable
 	}
+	release, err := m.admitStart()
+	if err != nil {
+		return WorkspacePreviewResponse{}, ErrWorkspacePreviewUnavailable
+	}
+	defer release()
 	root, err := m.resolveWorkspacePreviewRoot(req.Repo)
 	if err != nil {
 		return WorkspacePreviewResponse{}, err
@@ -2952,7 +3000,7 @@ func (m *Manager) closeStderrPipe() error {
 // startAgentShell auto-creates a shell session when ShellEnabled is configured.
 // Failure is non-fatal: the agent can still work without a shell session.
 func (m *Manager) startAgentShell() {
-	if !m.cfg.ShellEnabled || m.shell != nil {
+	if !m.cfg.ShellEnabled || m.shell.Load() != nil {
 		return
 	}
 	// Start calls this while holding startMu. Copy AgentEnv directly instead of
@@ -2967,7 +3015,7 @@ func (m *Manager) startAgentShell() {
 		m.logger.Warn("failed to create shell session", zap.Error(err))
 		return
 	}
-	m.shell = shellSession
+	m.shell.Store(shellSession)
 	m.logger.Info("shell session auto-created")
 }
 
@@ -3067,8 +3115,154 @@ func (m *Manager) ConfigureRuntime(command string, agentArgs []string, agentArgs
 }
 
 func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent bool, env map[string]string, continueCommand string, continueArgs []string, continueArgsPresent, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
+	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
+		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
+}
+
+// ConfigureRuntimeWithAuthPolicy applies the resolved child authentication
+// policy atomically with the configuration change.
+func (m *Manager) ConfigureRuntimeWithAuthPolicy(
+	command string,
+	agentArgs []string,
+	agentArgsPresent bool,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	continueArgsPresent, replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper launchwrapper.Spec,
+	authMode string,
+	authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
+	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
+		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
+}
+
+func configuredAgentArgs(command string, agentArgs []string, present bool) ([]string, error) {
+	args := agentArgs
+	if !present {
+		args = config.ParseCommand(command)
+	}
+	if err := config.ValidateCommandArgs(args); err != nil {
+		return nil, err
+	}
+	return args, nil
+}
+
+type agentAuthPolicySnapshot struct {
+	mode     string
+	explicit bool
+	keys     []string
+	prefixes []string
+	copilot  bool
+}
+
+func snapshotAgentAuthPolicy(cfg *config.InstanceConfig) agentAuthPolicySnapshot {
+	return agentAuthPolicySnapshot{
+		mode:     cfg.AgentAuthMode,
+		explicit: cfg.AgentAuthModeExplicit,
+		keys:     append([]string(nil), cfg.AgentProviderEnvKeys...),
+		prefixes: append([]string(nil), cfg.AgentProviderEnvKeyPrefixes...),
+		copilot:  cfg.CopilotGitIsolated,
+	}
+}
+
+func restoreAgentAuthPolicy(cfg *config.InstanceConfig, policy agentAuthPolicySnapshot) {
+	cfg.AgentAuthMode = policy.mode
+	cfg.AgentAuthModeExplicit = policy.explicit
+	cfg.AgentProviderEnvKeys = policy.keys
+	cfg.AgentProviderEnvKeyPrefixes = policy.prefixes
+	cfg.CopilotGitIsolated = policy.copilot
+}
+
+type configuredAgentState struct {
+	command             string
+	args                []string
+	openCodeRuntime     opencode.Runtime
+	preferACPV2         bool
+	spec                launchwrapper.Spec
+	acceptedDelivery    *types.ProjectMCPDelivery
+	continueCommand     string
+	continueArgs        []string
+	continueArgsPresent bool
+	mergedEnv           []string
+	installContext      *types.ManagedRuntimeInstallContext
+}
+
+func (m *Manager) commitConfiguredAgentState(state configuredAgentState) {
+	if !sameManagedCommand(m.cfg.AgentArgs, state.args) || !sameManagedCommand(m.cfg.LaunchWrapper.Argv, state.spec.Argv) {
+		m.invalidateManagedStartupEvidence()
+		m.managedRuntimeCommand = nil
+	}
+	m.cfg.AgentCommand = state.command
+	m.cfg.AgentCommandConfigured = true
+	m.cfg.AgentArgs = state.args
+	m.cfg.OpenCodeRuntime = state.openCodeRuntime
+	m.cfg.PreferACPV2 = state.preferACPV2
+	m.cfg.LaunchWrapper = launchwrapper.Profile(state.spec.Argv)
+	m.cfg.LaunchWrapperRequired = !state.spec.IsZero()
+	m.cfg.ProjectMCPDelivery = state.acceptedDelivery
+	if state.continueArgsPresent || state.continueCommand != "" {
+		m.cfg.ContinueCommand = state.continueCommand
+		m.cfg.ContinueArgs = state.continueArgs
+	}
+	m.cfg.AgentEnv = state.mergedEnv
+	m.cfg.ManagedRuntimeInstallContext = state.installContext.Clone()
+	if m.adapterCfg != nil && m.adapterCfg.OneShotConfig != nil {
+		m.adapterCfg.OneShotConfig.Env = append([]string(nil), m.cfg.AgentEnv...)
+	}
+	m.setTrackerGitEnvironment(m.cfg.AgentEnv)
+}
+
+func (m *Manager) applyAgentAuthPolicy(authMode string, authModeExplicit bool, providerEnvKeys, providerEnvKeyPrefixes []string) {
+	if authMode == "" {
+		return
+	}
+	m.cfg.AgentAuthMode = authMode
+	m.cfg.AgentAuthModeExplicit = authModeExplicit
+	m.cfg.CopilotGitIsolated = authMode == agentAuthModeExecutor && m.cfg.AgentType == "copilot-acp"
+	m.cfg.AgentProviderEnvKeys = append([]string(nil), providerEnvKeys...)
+	if len(providerEnvKeyPrefixes) == 0 && m.cfg.AgentType == "antigravity-acp" {
+		providerEnvKeyPrefixes = []string{"GOOGLE_CLOUD_"}
+	}
+	m.cfg.AgentProviderEnvKeyPrefixes = append([]string(nil), providerEnvKeyPrefixes...)
+}
+
+func (m *Manager) configureWithAuthPolicy(
+	command string,
+	agentArgs []string,
+	agentArgsPresent bool,
+	env map[string]string,
+	continueCommand string,
+	continueArgs []string,
+	continueArgsPresent, replaceEnv, preferACPV2 bool,
+	delivery *types.ProjectMCPDelivery,
+	installContext *types.ManagedRuntimeInstallContext,
+	runtime opencode.Runtime,
+	wrapper []launchwrapper.Spec,
+	authMode string,
+	authModeExplicit bool,
+	providerEnvKeys []string,
+	providerEnvKeyPrefixes []string,
+) error {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
+	previousPolicy := snapshotAgentAuthPolicy(m.cfg)
+	policyCommitted := false
+	defer func() {
+		if !policyCommitted {
+			restoreAgentAuthPolicy(m.cfg, previousPolicy)
+		}
+	}()
+	if authMode != "" && authMode != agentAuthModeManaged && authMode != agentAuthModeExecutor {
+		return errors.New("invalid agent auth mode")
+	}
+	m.applyAgentAuthPolicy(authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
 	if m.credentialImport {
 		return errors.New("OpenCode credential import is in progress")
 	}
@@ -3081,11 +3275,8 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 	if err != nil {
 		return err
 	}
-	args := agentArgs
-	if !agentArgsPresent {
-		args = config.ParseCommand(command)
-	}
-	if err := config.ValidateCommandArgs(args); err != nil {
+	args, err := configuredAgentArgs(command, agentArgs, agentArgsPresent)
+	if err != nil {
 		return err
 	}
 	continueArgs, err = configuredContinueArgs(continueArgs, continueArgsPresent, continueCommand)
@@ -3095,10 +3286,12 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 
 	// Compose the environment before changing any other configuration so a
 	// malformed indexed Git block leaves the instance fully unchanged.
-	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(m.cfg.AgentEnv, env, replaceEnv, m.managedGitTools)
+	env = filterConfiguredAgentAuthOverlay(env, m.cfg)
+	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(configuredAgentAuthBase(m.cfg, previousPolicy.mode), env, replaceEnv, m.managedGitTools)
 	if err != nil {
 		return fmt.Errorf("compose configured agent environment: %w", err)
 	}
+	mergedEnv = isolateConfiguredAgentGitPolicy(mergedEnv, m.cfg)
 	// Delivery evidence is validated before any accepted state changes. An
 	// invalid explicit record fails configuration instead of replacing it.
 	acceptedDelivery, err := m.acceptProjectMCPDelivery(delivery)
@@ -3106,35 +3299,24 @@ func (m *Manager) configure(command string, agentArgs []string, agentArgsPresent
 		return err
 	}
 
-	if !sameManagedCommand(m.cfg.AgentArgs, args) || !sameManagedCommand(m.cfg.LaunchWrapper.Argv, spec.Argv) {
-		m.invalidateManagedStartupEvidence()
-		m.managedRuntimeCommand = nil
-	}
-	m.cfg.AgentCommand = command
-	m.cfg.AgentCommandConfigured = true
-	m.cfg.AgentArgs = args
-	m.cfg.OpenCodeRuntime = runtime
-	m.cfg.PreferACPV2 = preferACPV2
-	m.cfg.LaunchWrapper = launchwrapper.Profile(spec.Argv)
-	m.cfg.LaunchWrapperRequired = !spec.IsZero()
-	m.cfg.ProjectMCPDelivery = acceptedDelivery
-
-	// Store continue command for one-shot adapters
-	if continueArgsPresent || continueCommand != "" {
-		m.cfg.ContinueCommand = continueCommand
-		m.cfg.ContinueArgs = continueArgs
-	}
-
-	m.cfg.AgentEnv = mergedEnv
-	m.cfg.ManagedRuntimeInstallContext = installContext.Clone()
-	if m.adapterCfg != nil && m.adapterCfg.OneShotConfig != nil {
-		m.adapterCfg.OneShotConfig.Env = append([]string(nil), m.cfg.AgentEnv...)
-	}
-	m.setTrackerGitEnvironment(m.cfg.AgentEnv)
+	m.commitConfiguredAgentState(configuredAgentState{
+		command:             command,
+		args:                args,
+		openCodeRuntime:     runtime,
+		preferACPV2:         preferACPV2,
+		spec:                spec,
+		acceptedDelivery:    acceptedDelivery,
+		continueCommand:     continueCommand,
+		continueArgs:        continueArgs,
+		continueArgsPresent: continueArgsPresent,
+		mergedEnv:           mergedEnv,
+		installContext:      installContext,
+	})
 
 	m.configRevision++
 	m.logger.Info("agent configured", zap.Int("env_count", len(env)), zap.Bool("wrapped", !spec.IsZero()))
 
+	policyCommitted = true
 	return nil
 }
 
@@ -3368,6 +3550,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 		if update.Type == "" {
 			continue
 		}
+		m.postedMessages.observe(update)
 		m.recordTerminalOutcome(&update)
 		if update.DeliverySequence > 0 && m.deliveryJournalAvailable() {
 			m.signalDeliveryWakeup()
@@ -3954,12 +4137,12 @@ func (m *Manager) stopShellAndProcesses(ctx context.Context) error {
 	m.logger.Debug("vscode server stopped")
 
 	m.logger.Debug("stopping shell session")
-	if m.shell != nil {
-		if err := m.shell.Stop(); err != nil {
+	if session := m.shell.Load(); session != nil {
+		if err := session.Stop(); err != nil {
 			m.logger.Debug("failed to stop shell session", zap.Error(err))
 			errs = append(errs, err)
 		} else {
-			m.shell = nil
+			m.shell.CompareAndSwap(session, nil)
 		}
 	}
 	m.logger.Debug("shell session stopped")
@@ -5178,9 +5361,21 @@ func (m *Manager) CancelPendingPermissions() {
 
 // Shell returns the embedded shell session, or nil if not available
 func (m *Manager) Shell() *shell.Session {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.shell
+	return m.shell.Load()
+}
+
+// WriteWorkspaceShellInput serializes user input with idle instance reclaim.
+func (m *Manager) WriteWorkspaceShellInput(data []byte) (int, error) {
+	release, err := m.admitStart()
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	session := m.Shell()
+	if session == nil {
+		return 0, errors.New("shell not available")
+	}
+	return session.Write(data)
 }
 
 // ShellManager returns the per-terminal shell session manager.
@@ -5204,7 +5399,7 @@ func (m *Manager) StartShell() error {
 	defer m.mu.Unlock()
 
 	// Already running
-	if m.shell != nil {
+	if m.shell.Load() != nil {
 		return nil
 	}
 
@@ -5221,7 +5416,7 @@ func (m *Manager) StartShell() error {
 		return fmt.Errorf("failed to create shell session: %w", err)
 	}
 
-	m.shell = shellSession
+	m.shell.Store(shellSession)
 	m.logger.Info("shell session started independently")
 	return nil
 }

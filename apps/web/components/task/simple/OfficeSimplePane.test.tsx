@@ -24,12 +24,15 @@ const TITLE_INPUT_TESTID = "office-task-title-input";
 const DESCRIPTION_READ_TESTID = "office-task-description";
 const DESCRIPTION_TEXTAREA_TESTID = "office-task-description-textarea";
 const SOME_DESCRIPTION = "Some description";
+const TODO_STATUS: Task["status"] = "todo";
 
-const { CHAT_EDITABLE, CHAT_READONLY, CHAT_READONLY_TEST_ID } = vi.hoisted(() => ({
-  CHAT_EDITABLE: "editable",
-  CHAT_READONLY: "readonly",
-  CHAT_READONLY_TEST_ID: "chat-readonly",
-}));
+const { CHAT_EDITABLE, CHAT_READONLY, CHAT_READONLY_TEST_ID, EXECUTION_INDICATOR_TEST_ID } =
+  vi.hoisted(() => ({
+    CHAT_EDITABLE: "editable",
+    CHAT_READONLY: "readonly",
+    CHAT_READONLY_TEST_ID: "chat-readonly",
+    EXECUTION_INDICATOR_TEST_ID: "execution-indicator",
+  }));
 
 vi.mock("@/components/routing/app-link", () => ({
   default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
@@ -46,8 +49,10 @@ vi.mock("@kandev/ui/tooltip", () => ({
 }));
 
 vi.mock("@/app/office/components/execution-indicator", () => ({
-  ExecutionIndicator: ({ status }: { status: string }) => (
-    <div data-testid="execution-indicator">{status}</div>
+  ExecutionIndicator: ({ status, isRunning }: { status: string; isRunning: boolean }) => (
+    <div data-testid={EXECUTION_INDICATOR_TEST_ID} data-running={isRunning}>
+      {status}
+    </div>
   ),
 }));
 
@@ -116,7 +121,7 @@ const baseTask: Task = {
   workspaceId: "workspace-1",
   identifier: "E2E-1",
   title: "Projectless office task",
-  status: "todo",
+  status: TODO_STATUS,
   priority: "medium",
   labels: [],
   assigneeAgentProfileId: "agent-1",
@@ -215,26 +220,49 @@ describe("OfficeSimplePane comment composer", () => {
 });
 
 describe("OfficeSimplePane ExecutionIndicator wiring", () => {
-  // Regression: the detail page's store-seeded task must feed ExecutionIndicator
-  // the raw backend status, not the normalized canonical one, so it still tells
-  // SCHEDULING (live) apart from WAITING_FOR_INPUT (not live) — the same
-  // distinction task-row.tsx already preserves for the board/list views.
-  it("prefers rawStatus over status so a SCHEDULING task still shows Live", () => {
-    renderPane({ ...baseTask, status: "todo", rawStatus: "SCHEDULING" }, []);
+  it("uses canonical status and exact-task activity when raw status is a substate", () => {
+    renderPane(
+      {
+        ...baseTask,
+        status: TODO_STATUS,
+        rawStatus: "SCHEDULING",
+        statusSummary: {
+          revision: 1,
+          updated_at: "2026-12-01T00:00:01Z",
+          has_running_session: true,
+        },
+      },
+      [],
+    );
 
-    expect(screen.getByTestId("execution-indicator").textContent).toBe("SCHEDULING");
+    expect(screen.getByTestId(EXECUTION_INDICATOR_TEST_ID).textContent).toBe(TODO_STATUS);
+    expect(screen.getByTestId(EXECUTION_INDICATOR_TEST_ID).dataset.running).toBe("true");
   });
 
-  it("prefers rawStatus over status so a WAITING_FOR_INPUT task does not falsely show Live", () => {
-    renderPane({ ...baseTask, status: "in_progress", rawStatus: "WAITING_FOR_INPUT" }, []);
+  it("keeps a waiting task idle when its summary says no session is running", () => {
+    renderPane(
+      {
+        ...baseTask,
+        status: "in_progress",
+        rawStatus: "WAITING_FOR_INPUT",
+        statusSummary: {
+          revision: 2,
+          updated_at: "2026-12-01T00:00:02Z",
+          has_running_session: false,
+        },
+      },
+      [],
+    );
 
-    expect(screen.getByTestId("execution-indicator").textContent).toBe("WAITING_FOR_INPUT");
+    expect(screen.getByTestId(EXECUTION_INDICATOR_TEST_ID).textContent).toBe("in_progress");
+    expect(screen.getByTestId(EXECUTION_INDICATOR_TEST_ID).dataset.running).toBe("false");
   });
 
-  it("falls back to status when rawStatus is absent", () => {
-    renderPane({ ...baseTask, status: "in_progress" }, []);
+  it("passes the canonical review status when raw status is an alias", () => {
+    renderPane({ ...baseTask, status: "in_review", rawStatus: "REVIEW" }, []);
 
-    expect(screen.getByTestId("execution-indicator").textContent).toBe("in_progress");
+    expect(screen.getByTestId(EXECUTION_INDICATOR_TEST_ID).textContent).toBe("in_review");
+    expect(screen.getByTestId(EXECUTION_INDICATOR_TEST_ID).dataset.running).toBe("false");
   });
 });
 

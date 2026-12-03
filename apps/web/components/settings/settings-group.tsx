@@ -217,14 +217,16 @@ export function SettingsGroup({
               </details>
             ) : (
               <>
-                <SettingsGroupHeader
-                  title={title}
-                  description={description}
-                  action={action}
-                  titleTestId={titleTestId}
-                  titleAccessory={titleAccessory}
-                  dirty={groupIsDirty}
-                />
+                {(title || description || action || titleAccessory) && (
+                  <SettingsGroupHeader
+                    title={title}
+                    description={description}
+                    action={action}
+                    titleTestId={titleTestId}
+                    titleAccessory={titleAccessory}
+                    dirty={groupIsDirty}
+                  />
+                )}
                 {groupContent}
               </>
             )}

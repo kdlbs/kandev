@@ -40,7 +40,6 @@
   "agentCreated": "智能体已创建",
   "agentCreatedSkillsMustBeApproved": "智能体创建的技能须经批准后才能启用",
   "agentError": "智能体错误",
-  "agentFinishedWorkspaceReadyForReview": "智能体已完成；工作区可供审阅",
   "agentIsActivelyWorkingOnThis": "智能体正在处理此任务",
   "agentIsWorkingMessageWillBe": "智能体工作中…消息将排队",
   "agentName": "智能体名称",

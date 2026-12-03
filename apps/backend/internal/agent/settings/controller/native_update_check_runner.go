@@ -171,35 +171,12 @@ func (r execNativeUpdateCheckRunner) resolveLaunchPaths(command agents.Command) 
 // never outlive the check. waitErr reports a Wait failure other than a
 // non-zero exit, which means output capture was incomplete.
 func runContainedCommand(cmd *exec.Cmd) (exitCode int, started bool, waitErr error) {
-	var (
-		treeMu sync.Mutex
-		tree   proctree.Tree
-	)
-	cmd.Cancel = func() error {
-		treeMu.Lock()
-		current := tree
-		treeMu.Unlock()
-		current.Kill(cmd)
-		return nil
-	}
-	proctree.Prepare(cmd)
-	if err := cmd.Start(); err != nil {
-		return -1, false, nil
-	}
-	captured, err := proctree.Capture(cmd)
+	cleanup, err := startContainedCommand(cmd)
 	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
 		return -1, false, nil
 	}
-	treeMu.Lock()
-	tree = captured
-	treeMu.Unlock()
 	err = cmd.Wait()
-	treeMu.Lock()
-	committed := tree
-	treeMu.Unlock()
-	committed.Kill(cmd)
+	cleanup()
 	var exitErr *exec.ExitError
 	if err != nil && !errors.As(err, &exitErr) {
 		waitErr = err
@@ -208,6 +185,33 @@ func runContainedCommand(cmd *exec.Cmd) (exitCode int, started bool, waitErr err
 		return -1, true, waitErr
 	}
 	return cmd.ProcessState.ExitCode(), true, waitErr
+}
+
+// startContainedCommand serializes process-tree capture with cancellation.
+func startContainedCommand(cmd *exec.Cmd) (func(), error) {
+	var mu sync.Mutex
+	var tree proctree.Tree
+	cleanup := sync.OnceFunc(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		tree.Kill(cmd)
+	})
+	cmd.Cancel = func() error { cleanup(); return nil }
+	proctree.Prepare(cmd)
+	mu.Lock()
+	err := cmd.Start()
+	if err != nil {
+		mu.Unlock()
+		return nil, err
+	}
+	tree, err = proctree.Capture(cmd)
+	mu.Unlock()
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	return cleanup, nil
 }
 
 // nativeCheckOutputBudget is shared by stdout and stderr. The first write
