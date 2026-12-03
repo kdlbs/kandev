@@ -216,6 +216,11 @@ This design preserves the technical source detail for `REQ-INTEGRATIONS-GITHUB-A
   disclosure is opened, **THEN** both show the same credential policy, method, actor truth, and
   transport without horizontal overflow.
 
+For native GitHub PR creation, agentctl resolves the executable before building
+the subprocess command. It uses the task PATH and passes the same environment
+to the selected executable. The managed shim can then redeem the task lease
+for the GitHub repository. See `AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23`.
+
 ## Success Criteria
 
 - No runtime, callback, webhook, cache, broker, or status path resolves a GitHub App without both
