@@ -143,6 +143,11 @@ describe("Kubernetes profile config parsing", () => {
         "workspace.storage_class": "fast",
       }),
     ).toEqual({
+      workloadType: "pod",
+      sandboxSource: "inline",
+      sandboxManifestYaml: "",
+      sandboxTemplateName: "",
+      sandboxWarmPoolName: "",
       platform: "linux/arm64",
       mainContainer: "worker",
       podTemplateYaml: "template-yaml\n",
@@ -306,5 +311,75 @@ describe("Kubernetes settings baselines and validation", () => {
         claimName: " ",
       }),
     ).toBe("claim_name_required");
+  });
+});
+
+describe("Kubernetes Sandbox profile sources", () => {
+  it.each([
+    ["inline", "sandbox_manifest_yaml", "apiVersion: agents.x-k8s.io/v1beta1\nkind: Sandbox"],
+    [
+      "inline",
+      "sandbox_manifest_yaml",
+      "apiVersion: extensions.agents.x-k8s.io/v1beta1\nkind: SandboxTemplate",
+    ],
+    ["template", "sandbox_template_name", "agent-template"],
+    ["warm_pool", "sandbox_warm_pool_name", "agent-pool"],
+  ] as const)("round-trips only the %s source", (source, key, value) => {
+    const baseline = parseKubernetesProfileConfig({ workload_type: " sandbox ", [key]: value });
+    expect(baseline.sandboxSource).toBe(source);
+    expect(getKubernetesProfileValidationError(baseline)).toBeNull();
+    const result = replaceKubernetesProfileConfig(
+      { pod_template_yaml: "stale", sandbox_warm_pool_name: "stale" },
+      baseline,
+    );
+    expect(result).not.toHaveProperty("pod_template_yaml");
+    expect(Object.keys(result).filter((key) => key.startsWith("sandbox_"))).toEqual([key]);
+    expect(result).toMatchObject({ workload_type: "sandbox", [key]: value });
+  });
+
+  it("rejects invalid YAML and incompatible Sandbox workspaces", () => {
+    const sandbox = parseKubernetesProfileConfig({
+      workload_type: "sandbox",
+      sandbox_warm_pool_name: "team-pool",
+    });
+    expect(getKubernetesProfileValidationError({ ...sandbox, workspaceMode: "empty_dir" })).toBe(
+      "sandbox_persistent_workspace_required",
+    );
+    expect(
+      getKubernetesProfileValidationError({ ...sandbox, workspaceMode: "existing_claim" }),
+    ).toBe("sandbox_managed_workspace_required");
+    expect(getKubernetesProfileValidationError({ ...sandbox, accessModes: ["ReadOnlyMany"] })).toBe(
+      "sandbox_writable_workspace_required",
+    );
+    expect(
+      getKubernetesProfileValidationError({
+        ...sandbox,
+        accessModes: ["ReadOnlyMany", "ReadWriteMany"],
+      }),
+    ).toBeNull();
+    expect(
+      getKubernetesProfileValidationError({ ...sandbox, sandboxWarmPoolName: "other/pool" }),
+    ).toBe("sandbox_name_invalid");
+    expect(
+      getKubernetesProfileValidationError({
+        ...sandbox,
+        sandboxSource: "inline",
+        sandboxManifestYaml: "kind: PodTemplate",
+      }),
+    ).toBe("sandbox_manifest_invalid");
+  });
+
+  it("validates the selected source independently of retained draft values", () => {
+    const inline = parseKubernetesProfileConfig({
+      workload_type: "sandbox",
+      sandbox_manifest_yaml:
+        "apiVersion: extensions.agents.x-k8s.io/v1beta1\nkind: SandboxTemplate",
+    });
+    expect(getKubernetesProfileValidationError({ ...inline, sandboxSource: "warm_pool" })).toBe(
+      "sandbox_name_required",
+    );
+    expect(getKubernetesProfileValidationError({ ...inline, sandboxManifestYaml: "" })).toBe(
+      "sandbox_manifest_required",
+    );
   });
 });

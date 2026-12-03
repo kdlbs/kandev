@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 )
 
 var (
@@ -410,20 +412,30 @@ type directCommandExecutor interface {
 	Stream(ctx context.Context, command agents.Command, onChunk func(string)) error
 }
 
-type execDirectCommandExecutor struct{}
+type execDirectCommandExecutor struct{ policy *policy.Policy }
 
-func (execDirectCommandExecutor) Output(
+func (e execDirectCommandExecutor) Output(
 	ctx context.Context,
 	command agents.Command,
 ) (string, error) {
+	ctx, finish, err := e.policy.AdmitLocalJob(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer finish()
 	return runDirectCommandOutput(ctx, command)
 }
 
-func (execDirectCommandExecutor) Stream(
+func (e execDirectCommandExecutor) Stream(
 	ctx context.Context,
 	command agents.Command,
 	onChunk func(string),
 ) error {
+	ctx, finish, err := e.policy.AdmitLocalJob(ctx)
+	if err != nil {
+		return err
+	}
+	defer finish()
 	return runDirectCommand(ctx, command, onChunk)
 }
 
@@ -548,11 +560,17 @@ func runDirectCommandOutput(ctx context.Context, command agents.Command) (string
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = env
-	output, err := cmd.Output()
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	cleanup, err := startContainedCommand(cmd)
 	if err != nil {
 		return "", err
 	}
-	return string(output), nil
+	defer cleanup()
+	if err := cmd.Wait(); err != nil {
+		return "", err
+	}
+	return output.String(), nil
 }
 
 func (u *hostRuntimeUpdater) RunUpdate(
@@ -655,9 +673,11 @@ func runDirectCommand(ctx context.Context, command agents.Command, onChunk func(
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	cleanup, err := startContainedCommand(cmd)
+	if err != nil {
 		return err
 	}
+	defer cleanup()
 
 	errCh := make(chan error, 2)
 	var wg sync.WaitGroup
@@ -733,6 +753,9 @@ func (c *Controller) enqueueAgentUpdate(
 	targetVersion string,
 	useDefault bool,
 ) (*dto.AgentUpdateJobDTO, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	if c.updateJobStore == nil || c.runtimeUpdater == nil {
 		return nil, ErrRuntimeUpdaterUnavailable
 	}
@@ -802,6 +825,11 @@ func (c *Controller) validateAgentUpdateTarget(
 	if !ok {
 		return nil
 	}
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	metadata, err := resolver.ResolveVersions(ctx, spec.Package)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrRuntimeUpdatePreviewFailed, err)

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-02
-status: in_progress
+status: done
 requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002

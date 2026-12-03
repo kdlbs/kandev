@@ -11,7 +11,7 @@ import (
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
-func captureJobUpper(ctx context.Context, q sqlx.QueryerContext, p *progress) error {
+func captureJobUpper(ctx context.Context, q queryerContextWithRebind, p *progress) error {
 	upper, err := tasksqlite.SucceededCleanupUpperJobID(ctx, q)
 	if err != nil {
 		return err
@@ -22,7 +22,7 @@ func captureJobUpper(ctx context.Context, q sqlx.QueryerContext, p *progress) er
 
 // scanJobBatch reduces succeeded cleanup-job snapshots until the batch is full
 // or no job remains below the captured upper cursor.
-func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) scanJobBatch(ctx context.Context, q queryerContextWithRebind, r *record, b *batch) (bool, error) {
 	p := &r.Progress
 	cutoff := r.Operation.Cutoffs[TargetCleanupSnapshots]
 	for !b.full() {
@@ -49,7 +49,7 @@ func (s *Service) scanJobBatch(ctx context.Context, q sqlx.QueryerContext, r *re
 
 // reduceCleanupJob keeps only the archive source evidence of the current job
 // and reports whether the job was deferred to the next batch by the byte budget.
-func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r *record, b *batch) (bool, error) {
+func (s *Service) reduceCleanupJob(ctx context.Context, q queryerContextWithRebind, r *record, b *batch) (bool, error) {
 	jobID := r.Progress.Job
 	result := r.Operation.result(TargetCleanupSnapshots)
 	size, err := tasksqlite.CleanupJobSnapshotBytes(ctx, q, jobID)
@@ -80,53 +80,47 @@ func (s *Service) reduceCleanupJob(ctx context.Context, q sqlx.QueryerContext, r
 	result.Rows++
 	result.TotalBytes += size
 	finishCleanupJob(&r.Progress)
+	return false, s.reduceCleanupSnapshot(ctx, q, r, b, jobID, size)
+}
+
+func (s *Service) reduceCleanupSnapshot(ctx context.Context, q queryerContextWithRebind, r *record, b *batch, jobID string, size int64) error {
+	result := r.Operation.result(TargetCleanupSnapshots)
 	snapshot, err := tasksqlite.CleanupJobSnapshotBody(ctx, q, jobID, size)
 	if errors.Is(err, sql.ErrNoRows) {
 		result.Skipped[skipChanged]++
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
-	return s.reduceCleanupJobSnapshot(ctx, q, r, b, jobID, snapshot, result)
-}
-
-func (s *Service) reduceCleanupJobSnapshot(
-	ctx context.Context,
-	q sqlx.QueryerContext,
-	r *record,
-	b *batch,
-	jobID, snapshot string,
-	result *TargetResult,
-) (bool, error) {
 	eligible, err := s.cleanupJobEligible(ctx, q, r, jobID)
 	if err != nil || !eligible {
-		return false, err
+		return err
 	}
 	reduced, err := models.ReduceCleanupSnapshot(snapshot, r.Operation.StartedAt)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if reduced.Reason != "" {
 		result.Skipped[reduced.Reason]++
-		return false, nil
+		return nil
 	}
 	result.Eligible++
 	if !b.mutate {
 		result.Bytes += reduced.RemovedBytes
-		return false, nil
+		return nil
 	}
 	tx, ok := q.(*sqlx.Tx)
 	if !ok {
-		return false, errWriterRequired
+		return errWriterRequired
 	}
 	if err := tasksqlite.WriteReducedCleanupSnapshot(ctx, tx, jobID, snapshot, reduced.Snapshot); err != nil {
-		return false, err
+		return err
 	}
 	result.Bytes += reduced.RemovedBytes
 	result.Reduced++
 	r.FirstMutation = true
-	return false, nil
+	return nil
 }
 
 func skipChangedCleanupJob(r *record, b *batch) {
@@ -139,7 +133,7 @@ func skipChangedCleanupJob(r *record, b *batch) {
 
 // cleanupJobEligible decides whether a job may be reduced and records why it is
 // kept. A budget timeout is a skip, not a failed batch.
-func (s *Service) cleanupJobEligible(ctx context.Context, q sqlx.QueryerContext, r *record, jobID string) (bool, error) {
+func (s *Service) cleanupJobEligible(ctx context.Context, q queryerContextWithRebind, r *record, jobID string) (bool, error) {
 	result := r.Operation.result(TargetCleanupSnapshots)
 	eligible, err := tasksqlite.SucceededCleanupJobEligible(ctx, q, s.driverName(), jobID, r.Operation.Cutoffs[TargetCleanupSnapshots])
 	if errors.Is(err, tasksqlite.ErrCleanupSnapshotEligibilityBudget) {

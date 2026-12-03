@@ -122,8 +122,8 @@ func (s *Service) finishPreparation(ctx context.Context, prepared record, receip
 // preparationDetailLimit bounds the raw failure text before JSON encoding.
 const preparationDetailLimit = 1024
 
-// limitPreparationDetail normalizes invalid UTF-8 and cuts on a rune boundary.
-// JSON escaping can make the stored representation longer than the raw limit.
+// limitPreparationDetail bounds the normalized raw string in UTF-8 bytes and
+// cuts on a rune boundary. JSON encoding can use more bytes than this limit.
 func limitPreparationDetail(message string) string {
 	message = strings.ToValidUTF8(message, "�")
 	if len(message) <= preparationDetailLimit {

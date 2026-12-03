@@ -77,6 +77,7 @@ function mapCommentResponse(c: TaskCommentResponse): TaskComment {
     source: c.source,
     createdAt: c.createdAt,
     runId: c.runId,
+    runAgentId: c.runAgentId,
     runStatus: c.runStatus,
     runError: c.runError,
   };

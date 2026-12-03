@@ -20,8 +20,9 @@ import (
 const archivedRetentionPath = "/api/v1/system/database/archived-data-retention"
 
 type dataRetentionHandlerFake struct {
-	calls []string
-	err   error
+	calls  []string
+	err    error
+	logged []error
 }
 
 func (s *dataRetentionHandlerFake) Get(context.Context) (Status, error) {
@@ -50,10 +51,24 @@ func (s *dataRetentionHandlerFake) Cancel(context.Context, string) (Status, erro
 }
 
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
-	return dataRetentionRouterWithLogger(service, role, nil)
+	return dataRetentionRouterWithHTTPLogger(service, role, func(_ context.Context, _ string, err error) {
+		if fake, ok := service.(*dataRetentionHandlerFake); ok {
+			fake.logged = append(fake.logged, err)
+		}
+	})
 }
 
 func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *logger.Logger) *gin.Engine {
+	var requestLogger HTTPLogger
+	if log != nil {
+		requestLogger = func(ctx context.Context, message string, err error) {
+			log.WithContext(ctx).WithError(err).Error(message)
+		}
+	}
+	return dataRetentionRouterWithHTTPLogger(service, role, requestLogger)
+}
+
+func dataRetentionRouterWithHTTPLogger(service HTTPService, role authn.Role, log HTTPLogger) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -137,6 +152,12 @@ func TestHandlerMapsOperationErrors(t *testing.T) {
 				code = "internal_error"
 			}
 			require.JSONEq(t, `{"code":"`+code+`"}`, response.Body.String())
+			if tc.status == http.StatusInternalServerError {
+				require.Len(t, service.logged, 1)
+				require.EqualError(t, service.logged[0], tc.code)
+			} else {
+				require.Empty(t, service.logged)
+			}
 		})
 	}
 }
