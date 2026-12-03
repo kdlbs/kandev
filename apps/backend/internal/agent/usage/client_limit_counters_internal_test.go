@@ -115,3 +115,21 @@ func TestLimitCatalogLoadsAndClassifiesFreeModels(t *testing.T) {
 		t.Fatalf("openrouter defaults = %+v", defaults)
 	}
 }
+
+func TestLimitCatalogHasLLMGatewayTierDefaults(t *testing.T) {
+	free := DefaultTierLimits("llmgateway", TierFree, "", false)
+	if free.RequestsPerMinute == nil || *free.RequestsPerMinute != 20 || !free.RequestsPerModel || free.Provenance["requests_per_minute"] != ProvenanceMeasured {
+		t.Fatalf("llmgateway free defaults = %+v", free)
+	}
+	sub := DefaultTierLimits("llmgateway", TierSubscription, "", false)
+	if sub.RequestsPerMinute == nil || *sub.RequestsPerMinute != 120 || sub.MaxConcurrentTurns == nil || *sub.MaxConcurrentTurns != 50 {
+		t.Fatalf("llmgateway subscription defaults = %+v", sub)
+	}
+	paid := DefaultTierLimits("llmgateway", TierPaid, "", false)
+	if paid.RequestsPerMinute == nil || *paid.RequestsPerMinute != 600 || paid.MaxConcurrentTurns == nil || *paid.MaxConcurrentTurns != 100 || len(paid.Windows) != 2 {
+		t.Fatalf("llmgateway paid defaults = %+v", paid)
+	}
+	if paid.Windows[0].Unit != "usd" || paid.Windows[0].Value == nil || *paid.Windows[0].Value != 25 || paid.Provenance["windows"] != ProvenancePublished {
+		t.Fatalf("llmgateway paid windows = %+v", paid.Windows)
+	}
+}

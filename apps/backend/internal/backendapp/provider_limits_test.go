@@ -194,6 +194,18 @@ func TestOpenCodeUsageBindingKeepsGoAndZenAccountsSeparate(t *testing.T) {
 	}
 }
 
+func TestOpenCodeUsageBindingNamesTheLLMGatewayAccount(t *testing.T) {
+	path := "/home/user/.local/share/opencode/auth.json"
+	gateway := openCodeUsageBinding(path, "llmgateway/glm-4.6")
+	identity := accountIdentityFor(gateway.accountKey)
+	if identity.ID != accountPrefixLLMGateway || identity.Kind != accountKindLLMGateway || gateway.client != nil {
+		t.Fatalf("llmgateway binding = %+v, identity = %+v", gateway, identity)
+	}
+	if gateway.accountKey == openCodeUsageBinding(path, "openrouter/x").accountKey {
+		t.Fatal("llmgateway and openrouter must stay separate accounts")
+	}
+}
+
 // namedAgentSettings serves profiles of one named agent type.
 type namedAgentSettings struct {
 	limitSettings

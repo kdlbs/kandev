@@ -21,6 +21,7 @@ const (
 	accountPrefixOpenCodeZen = "opencode-zen"
 	accountPrefixOpenCodeGo  = "opencode-go"
 	accountPrefixOpenRouter  = "openrouter"
+	accountPrefixLLMGateway  = "llmgateway"
 	accountPrefixProfile     = "profile"
 
 	accountKindUnknown    = "unknown"
@@ -29,6 +30,7 @@ const (
 	accountKindOpenCode   = "opencode_zen"
 	accountKindOpenCodeGo = "opencode_go"
 	accountKindOpenRouter = "openrouter"
+	accountKindLLMGateway = "llmgateway"
 	accountKindProfile    = "profile"
 )
 
@@ -63,6 +65,8 @@ func accountIdentityFor(accountKey string) accountIdentity {
 		return accountIdentity{ID: accountPrefixOpenCodeGo, Kind: accountKindOpenCodeGo}
 	case accountPrefixOpenRouter:
 		return accountIdentity{ID: accountPrefixOpenRouter, Kind: accountKindOpenRouter}
+	case accountPrefixLLMGateway:
+		return accountIdentity{ID: accountPrefixLLMGateway, Kind: accountKindLLMGateway}
 	case accountPrefixProfile:
 		return accountIdentity{ID: accountKey, Kind: accountKindProfile}
 	}

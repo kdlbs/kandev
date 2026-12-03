@@ -13,6 +13,41 @@
       }
     },
     {
+      "providers": ["llmgateway"],
+      "tier": "free",
+      "requests_per_model": true,
+      "requests_per_minute": 20,
+      "provenance": {
+        "requests_per_minute": "measured",
+        "requests_per_model": "measured"
+      }
+    },
+    {
+      "providers": ["llmgateway"],
+      "tier": "subscription",
+      "requests_per_minute": 120,
+      "max_concurrent_turns": 50,
+      "provenance": {
+        "requests_per_minute": "measured",
+        "max_concurrent_turns": "measured"
+      }
+    },
+    {
+      "providers": ["llmgateway"],
+      "tier": "paid",
+      "requests_per_minute": 600,
+      "max_concurrent_turns": 100,
+      "windows": [
+        { "window": "day", "unit": "usd", "value": 25, "reset": "utc" },
+        { "window": "month", "unit": "usd", "value": 250, "reset": "utc" }
+      ],
+      "provenance": {
+        "requests_per_minute": "published",
+        "max_concurrent_turns": "published",
+        "windows": "published"
+      }
+    },
+    {
       "providers": ["opencode", "opencode-zen"],
       "tier": "free",
       "daily_reset": "00:00 UTC",
