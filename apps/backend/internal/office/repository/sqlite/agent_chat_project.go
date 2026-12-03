@@ -57,7 +57,7 @@ func (r *Repository) AgentChatRunProject(ctx context.Context, runID, agentID, wo
 	var id string
 	err := r.ro.GetContext(ctx, &id, r.ro.Rebind(q), runID, agentID, workspaceID, chatID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return r.chatHandoffRunProject(ctx, runID, agentID, workspaceID, chatID)
 	}
 	if err == nil && id == "" {
 		return "", ErrChatProjectDenied

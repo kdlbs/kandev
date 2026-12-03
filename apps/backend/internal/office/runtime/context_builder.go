@@ -158,7 +158,7 @@ func (b *ContextBuilder) build(ctx context.Context, run *runsmodels.Run) (RunCon
 		Capabilities:     caps,
 		AvailableActions: availableActions,
 	}
-	if b.ChatProjects != nil && run.Reason == shared.RunReasonTaskComment && taskID != "" {
+	if b.ChatProjects != nil && taskID != "" && (run.Reason == shared.RunReasonTaskComment || run.Reason == shared.RunReasonHandoffCompleted) {
 		if err := runCtx.bindChatProject(ctx, b.ChatProjects, agent); err != nil {
 			return RunContext{}, scopeDerivation{}, err
 		}

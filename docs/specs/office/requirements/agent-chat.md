@@ -39,3 +39,5 @@ An Office workspace manager can talk to an agent from the Agents sidebar, return
 One conversation per Office agent per workspace, shared by that workspace's authorized managers. Existing task conversations remain available at their existing links. Connecting a messaging service, importing card history, changing delegation policy, and group chat are follow-up work.
 
 [System design](../system-design/agent-chat.md) · [Issue #5655](https://github.com/kdlbs/kandev/issues/5655)
+
+A project-authorized agent that sends a task message to another card’s current runner can finish its chat turn. After both runs finish, Office must wake that agent once to report the result in the originating conversation, including when the card remains open. A different worker, card or ordinary comment cannot satisfy the handoff.

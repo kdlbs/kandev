@@ -1,0 +1,36 @@
+package service
+
+import (
+	"context"
+	"errors"
+
+	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	runsmodels "github.com/kandev/kandev/internal/runs/models"
+	runsservice "github.com/kandev/kandev/internal/runs/service"
+)
+
+func (s *Service) replayChatHandoffs(ctx context.Context) error {
+	items, err := s.repo.ReadyChatHandoffs(ctx)
+	if err != nil {
+		return err
+	}
+	var deliveryErrors []error
+	for _, item := range items {
+		if err := s.queueChatHandoff(ctx, item); err != nil {
+			deliveryErrors = append(deliveryErrors, err)
+		}
+	}
+	return errors.Join(deliveryErrors...)
+}
+
+func (s *Service) queueChatHandoff(ctx context.Context, item sqlite.ChatHandoffResult) error {
+	payload := mustJSON(map[string]string{"task_id": item.ChatID, "delivery_task_id": item.TaskID, "delivery_state": item.Outcome})
+	outcome, err := s.QueueRunWithActor(ctx, item.AgentID, RunReasonHandoffCompleted, payload, "chat_handoff:"+item.CommentID, runsmodels.ActorKindSystem, "", item.WorkerRunID)
+	if err != nil {
+		return err
+	}
+	if outcome == runsservice.QueueOutcomeQueued || outcome == runsservice.QueueOutcomeDeduped {
+		return s.repo.MarkChatHandoffQueued(ctx, item.CommentID)
+	}
+	return nil
+}

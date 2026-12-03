@@ -55,3 +55,5 @@ Show the agent name, chronological message stream, and a single composer. Store 
 ## Future channel binding
 
 A future connector maps a verified external account and thread to the stable conversation. It resolves a Kandev principal with current workspace permission, translates a provider message ID to a stable submission key, and calls the same admission path. The destination mapping and platform delivery status belong to the connector. Replies reuse stored conversation messages. Credentials, webhooks, provider SDKs, and an outbound relay are outside this slice. Linking Slack later does not require migrating browser messages into another transcript.
+
+Persist the outbound comment and its authenticated chat return address in one transaction. Match the Office comment-triggered worker run by owner, card and message identity. Recovery admits a handoff-completed run with a stable key after both runs terminate. Recheck project access before reading evidence or returning a result. The ordinary chat reply bridge delivers the new turn.

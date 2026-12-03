@@ -488,6 +488,7 @@ func (a *Actions) PostComment(ctx context.Context, runCtx RunContext, taskID, bo
 		return ErrCommentBodyRequired
 	}
 	taskID = strings.TrimSpace(taskID)
+	var chatSourceRunID string
 	if err := a.canAnnotateTask(ctx, runCtx, taskID); err != nil {
 		if !errors.Is(err, ErrTaskOutOfScope) {
 			return err
@@ -499,11 +500,13 @@ func (a *Actions) PostComment(ctx context.Context, runCtx RunContext, taskID, bo
 		if !allowed {
 			return err
 		}
+		chatSourceRunID = runCtx.RunID
 	}
 	if a.deps.Comments == nil {
 		return fmt.Errorf("%w: comments", ErrRuntimeDependencyMissing)
 	}
 	comment := &models.TaskComment{
+		ChatSourceRunID: chatSourceRunID,
 		ID:         uuid.New().String(),
 		TaskID:     taskID,
 		AuthorType: "agent",

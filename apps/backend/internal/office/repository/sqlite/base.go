@@ -777,6 +777,14 @@ func (r *Repository) createTaskExtensionTables() error {
 	);
 	CREATE INDEX IF NOT EXISTS idx_task_comments_task_created ON task_comments(task_id, created_at);
 
+	CREATE TABLE IF NOT EXISTS office_agent_chat_handoffs (
+        comment_id TEXT PRIMARY KEY REFERENCES task_comments(id) ON DELETE CASCADE,
+        source_run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        chat_id TEXT NOT NULL, project_id TEXT NOT NULL, worker_id TEXT NOT NULL,
+        queued BOOLEAN NOT NULL DEFAULT FALSE
+    );
+    CREATE INDEX IF NOT EXISTS idx_chat_handoffs_pending ON office_agent_chat_handoffs(queued) WHERE queued=FALSE;
+
 	-- office_task_participants was removed in ADR 0005 Wave C. Reviewer
 	-- and approver rows are now stored in workflow_step_participants
 	-- (dual-scoped on task_id + step_id). The migration that copies any
