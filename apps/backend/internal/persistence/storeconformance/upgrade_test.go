@@ -19,6 +19,7 @@ import (
 const previousStableTag = "v0.93.0"
 
 type upgradeManifest struct {
+	PostUpgradeRequiredColumns map[string][]string `json:"post_upgrade_required_columns"`
 	Tag                        string              `json:"tag"`
 	SourceCommit               string              `json:"source_commit"`
 	Fixtures                   []upgradeFixture    `json:"fixtures"`
@@ -177,6 +178,23 @@ func TestPreviousStableUpgrade(t *testing.T) {
 			}
 			if err := runCurrentInitialization(database); err != nil {
 				t.Fatalf("current initialization: %v", err)
+			}
+			for table, columns := range manifest.PostUpgradeRequiredColumns {
+				if !validUpgradeIdentifier(table) {
+					t.Fatalf("invalid required table %q", table)
+				}
+				for _, column := range columns {
+					if !validUpgradeIdentifier(column) {
+						t.Fatalf("invalid required column %q", column)
+					}
+					rows, err := database.DB.Query(`SELECT ` + column + ` FROM ` + table + ` LIMIT 0`)
+					if err != nil {
+						t.Fatalf("post-upgrade column %s.%s: %v", table, column, err)
+					}
+					if err = rows.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
 			}
 			fixture.OwnerRows = append(fixture.OwnerRows, fixture.PostUpgradeOwnerRows...)
 			if err := checkSentinels(database, fixture); err != nil {

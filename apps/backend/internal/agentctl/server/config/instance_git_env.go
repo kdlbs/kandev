@@ -14,6 +14,47 @@ func CollectInstanceAgentEnvWithError(additional map[string]string) ([]string, e
 	return collectAgentEnvWithError(additional, true)
 }
 
+// InstanceAgentEnvPolicy is the bounded child-process authentication policy.
+// It carries key names and the resolved mode only, never values.
+type InstanceAgentEnvPolicy struct {
+	AuthMode               string
+	AuthModeExplicit       bool
+	AgentType              string
+	ProviderEnvKeys        []string
+	ProviderEnvKeyPrefixes []string
+	ControllerEnvKeys      []string
+	ControllerEnv          map[string]string
+	CopilotGitIsolated     bool
+}
+
+// CollectInstanceAgentEnvWithPolicy composes the child environment under an
+// explicit agent authentication policy. Managed mode clears inherited
+// provider keys before applying resolved values; executor mode preserves the
+// destination's provider environment and drops controller-supplied values.
+func CollectInstanceAgentEnvWithPolicy(additional map[string]string, policy InstanceAgentEnvPolicy) ([]string, error) {
+	if err := validateInstanceAgentAuthMode(policy.AuthMode); err != nil {
+		return nil, err
+	}
+	return collectAgentEnvWithPolicy(additional, true, policy)
+}
+
+// CollectAgentEnvWithPolicy applies the same policy to a non-instance child.
+func CollectAgentEnvWithPolicy(additional map[string]string, policy InstanceAgentEnvPolicy) ([]string, error) {
+	if err := validateInstanceAgentAuthMode(policy.AuthMode); err != nil {
+		return nil, err
+	}
+	return collectAgentEnvWithPolicy(additional, false, policy)
+}
+
+func validateInstanceAgentAuthMode(mode string) error {
+	switch mode {
+	case "", "managed", "executor":
+		return nil
+	default:
+		return errors.New("invalid agent auth mode")
+	}
+}
+
 // InstalledGitCredentialHelperPath captures runtime-installed tooling separately
 // from session authorization. Agentctl itself implements the helper command.
 func InstalledGitCredentialHelperPath() string {

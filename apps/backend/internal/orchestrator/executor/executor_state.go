@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -130,8 +131,20 @@ type executorConfig struct {
 	SetupScript       string                 // Setup script from profile
 	CleanupScript     string                 // Cleanup script from profile (terminal teardown)
 	ProfileEnvVars    []models.ProfileEnvVar // Source definitions resolved at launch checkpoint.
-	Resumable         bool                   // Whether the executor supports session resume
-	RuntimeName       string                 // Runtime name from the executor type (e.g. "local_pc")
+	// ProfileConfig is the authorized executor profile config. Agent auth mode
+	// is resolved from it at the final launch boundary.
+	ProfileConfig map[string]string
+	// ProfileResolved reports that an authorized executor profile supplied the
+	// auth inputs. An empty config from a resolved profile is authoritative and
+	// must not fall back to recovery evidence.
+	ProfileResolved bool
+	// AgentAuthMode is the provisional auth mode resolved from executor type
+	// and stored profile config before agent-specific declarations are known.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit reports an explicit config.auth_mode selection.
+	AgentAuthModeExplicit bool
+	Resumable             bool   // Whether the executor supports session resume
+	RuntimeName           string // Runtime name from the executor type (e.g. "local_pc")
 	// ResolutionErr records a failed concrete executor/profile lookup. The
 	// resulting config must never be treated as an unspecified selection.
 	ResolutionErr error
@@ -154,6 +167,9 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 	// caller-writable through POST/PATCH /api/v1/tasks and task.create /
 	// task.update, none of which filter keys.
 	clearAuthoritativeMetadataKeys(metadata)
+	// Agent auth mode is server-owned. A task or session cannot select it.
+	delete(metadata, lifecycle.MetadataKeyAgentAuthMode)
+	delete(metadata, lifecycle.MetadataKeyAgentAuthModeExplicit)
 
 	resolved := executorID
 	profileFound := false
@@ -167,6 +183,9 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 		profileFound = found
 		if handled {
 			cfg.ResolutionErr = err
+			if cfg.AgentAuthMode == "" {
+				cfg.AgentAuthMode = defaultAgentAuthModeWithMetadata(cfg.ExecutorType, metadata)
+			}
 			return cfg
 		}
 		resolved, defaultExecutorErr = e.defaultExecutorID(ctx, workspaceID)
@@ -183,6 +202,7 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 			if defaultExecutorErr == nil && !metadataHasExecutorSelection(metadata) {
 				cfg.ImplicitSelection = true
 			}
+			cfg.AgentAuthMode = defaultAgentAuthModeWithMetadata(cfg.ExecutorType, metadata)
 			return cfg
 		}
 		if !profileFound {
@@ -198,6 +218,9 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 		if err := e.applyProfile(ctx, profileID, &cfg, metadata); err != nil {
 			cfg.ResolutionErr = err
 		}
+		if cfg.AgentAuthMode == "" {
+			cfg.AgentAuthMode = defaultAgentAuthModeWithMetadata(cfg.ExecutorType, metadata)
+		}
 		return cfg
 	}
 
@@ -210,9 +233,10 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 			// alias in the executor-ID field. The mapped runtime is known and
 			// needs no saved executor row.
 			return executorConfig{
-				ExecutorType: string(legacyType),
-				Metadata:     metadata,
-				RuntimeName:  string(legacyType),
+				ExecutorType:  string(legacyType),
+				Metadata:      metadata,
+				RuntimeName:   string(legacyType),
+				AgentAuthMode: defaultAgentAuthMode(string(legacyType)),
 			}
 		}
 		return executorConfig{
@@ -237,6 +261,9 @@ func (e *Executor) resolveExecutorConfig(ctx context.Context, executorID, worksp
 		if err := e.applyProfile(ctx, profileID, &cfg, metadata); err != nil {
 			cfg.ResolutionErr = err
 		}
+	}
+	if cfg.AgentAuthMode == "" {
+		cfg.AgentAuthMode = defaultAgentAuthModeWithMetadata(cfg.ExecutorType, metadata)
 	}
 
 	return cfg
@@ -376,6 +403,20 @@ func (e *Executor) applyProfile(ctx context.Context, profileID string, cfg *exec
 		metadata["executor_mcp_policy"] = policyJSON
 	}
 	applyProfileConfigToMetadata(cfg.ExecutorType, profile.Config, metadata)
+	cfg.ProfileConfig = cloneStringMap(profile.Config)
+	cfg.ProfileResolved = true
+	if !models.IsRemoteExecutorType(models.ExecutorType(cfg.ExecutorType)) {
+		return nil
+	}
+	mode, explicit, err := authmode.ResolveDetails(authmode.Input{
+		ExecutorType: cfg.ExecutorType,
+		Config:       profile.Config,
+	})
+	if err != nil {
+		return fmt.Errorf("executor profile %q has an invalid agent authentication mode: %w", profileID, err)
+	}
+	cfg.AgentAuthMode = mode
+	cfg.AgentAuthModeExplicit = explicit
 	return nil
 }
 

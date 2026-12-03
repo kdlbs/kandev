@@ -2327,6 +2327,11 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if err := validateOfflineBudgetConfig(req.Config); err != nil {
 		return nil, err
 	}
+	if executor.Type != models.ExecutorTypePluginRemote {
+		if err := s.validateExecutorProfileAuthConfig(ctx, req.Config); err != nil {
+			return nil, err
+		}
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
@@ -2390,11 +2395,17 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	intent.ExpectedParentOwnerUserID = &executor.OwnerUserID
 	profile.OwnershipIntent = intent
 	if executorProfileOwnershipOnly(req) {
+		profile.ConfigOmitted = true
 		return s.saveExecutorProfileOwnership(ctx, profile, req)
 	}
 	if req.Config != nil {
 		if err := validateOfflineBudgetConfig(req.Config); err != nil {
 			return nil, err
+		}
+		if executor.Type != models.ExecutorTypePluginRemote {
+			if err := s.validateExecutorProfileAuthConfig(ctx, req.Config); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {
@@ -2417,6 +2428,8 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	}
 	if req.Config != nil {
 		profile.Config = req.Config
+	} else {
+		profile.ConfigOmitted = true
 	}
 	if req.PrepareScript != nil {
 		profile.PrepareScript = *req.PrepareScript

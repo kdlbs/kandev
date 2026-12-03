@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"github.com/kandev/kandev/internal/secrets"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -73,6 +74,7 @@ var (
 )
 
 type Controller struct {
+	executionPolicy                *policy.Policy
 	repo                           store.Repository
 	accountBlockReleaser           AccountBlockReleaser
 	routingCircuitReader           RoutingCircuitReader
@@ -128,6 +130,7 @@ type Controller struct {
 	runtimeAutoUpdateMu        sync.Mutex
 	runtimeUpdatePassMu        sync.Mutex
 	dynamicAgentRoutingEnabled bool
+	dynamicProfileTiersEnabled bool
 
 	hostCLIMu         sync.Mutex
 	hostCLIRunner     hostcli.Runner
@@ -340,7 +343,7 @@ func (c *Controller) SetHostUtility(h *hostutility.Manager) {
 	}
 	c.SetRuntimeUpdater(&hostRuntimeUpdater{
 		host:     h,
-		executor: execDirectCommandExecutor{},
+		executor: execDirectCommandExecutor{policy: c.executionPolicy},
 		logger:   c.logger,
 	})
 }
@@ -393,6 +396,7 @@ func (c *Controller) SetJobBroadcaster(hub JobBroadcaster) {
 		c.hostCLIInstallSucceeded(agentName)
 		c.logger.Info("install succeeded", zap.String("agent", agentName))
 	}, c.maintenance)
+	c.jobStore.executionPolicy = c.executionPolicy
 	c.initializeUpdateJobStore()
 }
 
@@ -519,6 +523,7 @@ func (c *Controller) initializeUpdateJobStore() {
 		c.BroadcastAvailableAgents,
 		c.managedRuntimeSelections,
 	)
+	c.updateJobStore.executionPolicy = c.executionPolicy
 	c.updateJobStore.SetStatusInvalidator(c.invalidateRuntimeUpdateStatusForJob)
 	if reader, ok := c.managedRuntimeSelections.(managedruntime.OpenCodeSelectionReader); ok {
 		c.updateJobStore.SetOpenCodeSelectionReader(reader)
@@ -552,4 +557,14 @@ func (c *Controller) BroadcastAvailableAgents() {
 		return
 	}
 	c.hub.Broadcast(msg)
+}
+
+func (m *Controller) SetExecutionPolicy(p *policy.Policy) {
+	m.executionPolicy = p
+	if m.jobStore != nil {
+		m.jobStore.executionPolicy = p
+	}
+	if m.updateJobStore != nil {
+		m.updateJobStore.executionPolicy = p
+	}
 }

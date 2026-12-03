@@ -10,7 +10,7 @@ owners:
 
 ## Overview
 
-Kandev supplies one integration plugin when it launches a supported OpenCode v2
+Kandev supplies one integration plugin when it launches an eligible OpenCode v2
 runtime. Users do not install or start this plugin separately. The first behavior
 reports native shell outcomes that OpenCode does not publish through ACP.
 
@@ -29,8 +29,10 @@ through explicit modules with their own contracts.
 - **Launch lease:** the integration identity for one Kandev-owned agent process.
 - **Claim:** Kandev's association between a confirmed background launch and a
   native session, shell, and origin turn.
-- **Supported runtime:** an OpenCode v2 runtime with recorded plugin compatibility
-  evidence. A major version alone does not establish support.
+- **Eligible runtime:** a managed or native OpenCode v2 runtime with a verified
+  stable version of at least 2.2.0.
+- **Supported runtime:** an eligible runtime where the plugin completes its
+  startup handshake and confirms the requested behavior.
 
 ## Requirements
 
@@ -38,13 +40,13 @@ through explicit modules with their own contracts.
 
 **Intent:** Supply the integration with the runtime that owns the conversation.
 
-- **AC-AGENTS-OPENCODE-PLUGIN-001.1:** When the integration is enabled, Kandev shall supply and load it for supported OpenCode v2 task sessions over ACP.
+- **AC-AGENTS-OPENCODE-PLUGIN-001.1:** When the integration is enabled, Kandev shall supply and load it for eligible OpenCode v2 task sessions over ACP.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.2:** When Kandev supplies the integration, users shall not need a separate plugin installation, npm command, or start action.
-- **AC-AGENTS-OPENCODE-PLUGIN-001.3:** When a supported session starts on another executor, that executor shall supply the same reviewed integration artifact and launch contract.
+- **AC-AGENTS-OPENCODE-PLUGIN-001.3:** When an eligible session starts on another executor, that executor shall supply the same reviewed integration artifact and launch contract.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.4:** When Kandev supplies the integration, existing user plugins, configuration precedence, credentials, and MCP configuration shall retain their meanings.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.5:** When a session starts again, Kandev shall supply one integration instance for its new process. Repeated preparation shall not duplicate plugin entries.
 - **AC-AGENTS-OPENCODE-PLUGIN-001.6:** When Kandev adopts a retained process, it shall retain that process's integration ownership. It shall not install another plugin into the live process.
-- **AC-AGENTS-OPENCODE-PLUGIN-001.7:** When v1, unsupported runtimes, probes, utilities, or CLI passthrough start, Kandev shall preserve their current launch without this integration.
+- **AC-AGENTS-OPENCODE-PLUGIN-001.7:** When v1, an ineligible runtime, a probe, a utility, or CLI passthrough starts, Kandev shall preserve its current launch without this integration.
 
 ### REQ-AGENTS-OPENCODE-PLUGIN-002: Explicit behavior modules
 
@@ -79,6 +81,9 @@ through explicit modules with their own contracts.
 - **AC-AGENTS-OPENCODE-PLUGIN-004.4:** When the selected runtime is incompatible, the integration shall not migrate, upgrade, replace, or downgrade OpenCode automatically.
 - **AC-AGENTS-OPENCODE-PLUGIN-004.5:** When shared background-work support is disabled, the shell-outcomes behavior shall not claim jobs or publish workload observations.
 - **AC-AGENTS-OPENCODE-PLUGIN-004.6:** When equivalent upstream capability becomes available, Kandev shall select one proven observation source for each behavior. It shall not publish duplicate results from two sources.
+- **AC-AGENTS-OPENCODE-PLUGIN-004.7:** When the integration is enabled, Kandev shall attempt plugin startup on each new eligible task launch.
+- **AC-AGENTS-OPENCODE-PLUGIN-004.8:** When a process is eligible, Kandev shall enable a plugin behavior only after that process starts its event subscription and confirms the behavior contract.
+- **AC-AGENTS-OPENCODE-PLUGIN-004.9:** When Kandev evaluates an enabled integration launch, diagnostics shall distinguish version eligibility from plugin readiness and identify the reason for a skip or startup error.
 
 ## Initial behavior and related requirements
 
@@ -96,3 +101,4 @@ command service. Future behaviors require explicit requirements and evidence.
 
 - [System design](../system-design/opencode-kandev-plugin.md)
 - [Implementation package](../../../plans/opencode-kandev-plugin/plan.md)
+- [Version compatibility update](../../../plans/opencode-plugin-compatibility/plan.md)

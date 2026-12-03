@@ -9,6 +9,7 @@ import {
   canvasHref,
   enableCanvasFeature,
   expectCanvasFrameFillsHost,
+  expectCanvasSearchShortcut,
   listCanvasReleases,
   readCanvasFeature,
   removeCanvas,
@@ -175,6 +176,10 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
     let workspacePreview: Awaited<ReturnType<typeof seedCanvasWorkspacePreview>> | undefined;
     try {
       workspacePreview = await seedCanvasWorkspacePreview(apiClient, seedData);
+      await testPage.goto(`/t/${workspacePreview.workspaceTaskId}`);
+      await expect(
+        testPage.getByText("E2E Canvas Workspace Preview Task", { exact: true }).first(),
+      ).toBeVisible();
       const seeded = await seedTaskCanvas(testPage, apiClient, seedData, false, {
         foreignWorkspaceId: workspacePreview.foreignWorkspaceId,
       });
@@ -299,6 +304,11 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
       await testPage.keyboard.press("Escape");
       const fixture = testPage.frameLocator('iframe[title="E2E Plugin Canvas"]');
       await expect(fixture.getByTestId("canvas-fixture-script")).toHaveText("inline-ready");
+      await expectCanvasSearchShortcut(testPage, fixture, "Meta+k");
+      await expectCanvasSearchShortcut(testPage, fixture, "Meta+p");
+      await fixture.getByRole("textbox", { name: "Note" }).press("Meta+Shift+k");
+      await expect(testPage.getByPlaceholder("Search for files...")).toBeFocused();
+      await testPage.keyboard.press("Escape");
       await expect(fixture.getByTestId("canvas-fixture-appearance-mode")).toHaveText("light");
       await expect(fixture.getByTestId("canvas-fixture-appearance-color-scheme")).toHaveText(
         "light",
@@ -405,6 +415,24 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
       await expect
         .poll(() => fixture.getByTestId("canvas-fixture-appearance-background").textContent())
         .not.toBe(lightBackground);
+
+      // @covers AC-CANVASES-KEYBOARD-002.4
+      const holdModifier = process.platform === "darwin" ? "Meta" : "Control";
+      await fixture.getByRole("textbox", { name: "Note" }).focus();
+      await testPage.keyboard.down(holdModifier);
+      await testPage.keyboard.press("Space");
+      const switcher = testPage.getByTestId("recent-task-switcher");
+      await expect(switcher).toBeVisible();
+      await expect(switcher.locator(":focus")).toHaveCount(1);
+      const priorTask = switcher.getByTestId(
+        `recent-task-switcher-item-${workspacePreview.workspaceTaskId}`,
+      );
+      await expect(priorTask).toHaveAttribute("data-selected", "true");
+      await testPage.keyboard.up(holdModifier);
+      await expect(switcher).toBeHidden();
+      await expect(testPage).toHaveURL(
+        new RegExp(`/t/${workspacePreview.workspaceTaskId}(?:[?]|$)`),
+      );
     } finally {
       if (canvasId) await removeCanvas(apiClient, canvasId);
       await workspacePreview?.cleanup();
