@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -21,6 +22,8 @@ const (
 
 // Handler provides HTTP handlers for inference operations.
 type Handler struct {
+	sandboxMu            sync.Mutex
+	sandboxes            map[string]*utilitySandboxGate
 	acpExecutor          inferenceExecutor
 	codexExecutor        inferenceExecutor
 	logger               *zap.Logger
@@ -60,6 +63,9 @@ func (h *Handler) RegisterRoutes(api *gin.RouterGroup) {
 	aux := api.Group("/inference")
 	aux.POST("/prompt", h.handlePrompt)
 	aux.POST("/probe", h.handleProbe)
+	aux.GET("/sandbox/:attemptID/owner", h.handleSandboxOwner)
+	aux.GET("/sandbox/:attemptID/receipt", h.handleSandboxReceipt)
+	aux.PUT("/sandbox/:attemptID/owner", h.handleSandboxOwnerAck)
 }
 
 // handleProbe handles POST /api/v1/inference/probe
@@ -84,6 +90,11 @@ func (h *Handler) handleProbe(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusForbidden, ProbeResponse{Success: false, Error: "authenticated installer provenance is required for reusable repairs"})
 		return
 	}
+	finish, admitted := h.reserveSandbox(c, req.InferenceConfig)
+	if !admitted {
+		return
+	}
+	defer finish()
 
 	ctx, release, err := h.probes.begin(c.Request.Context())
 	if err != nil {
@@ -96,8 +107,9 @@ func (h *Handler) handleProbe(c *gin.Context) {
 		h.logger.Error("inference probe failed",
 			append(h.probeExecutionFailureFields(err), zap.Error(err))...)
 		c.JSON(http.StatusInternalServerError, ProbeResponse{
-			Success: false,
-			Error:   "probe execution failed",
+			Success:        false,
+			Error:          "probe execution failed",
+			SandboxReceipt: utilitySandboxReceipt(req.InferenceConfig),
 		})
 		return
 	}
@@ -112,6 +124,7 @@ func (h *Handler) handleProbe(c *gin.Context) {
 			zap.Int("modes", len(resp.Modes)))
 	}
 
+	resp.SandboxReceipt = utilitySandboxReceipt(req.InferenceConfig)
 	c.JSON(http.StatusOK, resp)
 }
 
@@ -129,6 +142,11 @@ func (h *Handler) handlePrompt(c *gin.Context) {
 	if !h.admitWrapper(c, req.InferenceConfig) {
 		return
 	}
+	finish, admitted := h.reserveSandbox(c, req.InferenceConfig)
+	if !admitted {
+		return
+	}
+	defer finish()
 
 	h.logger.Info("executing inference prompt",
 		zap.String("agent_id", req.AgentID),
@@ -139,8 +157,9 @@ func (h *Handler) handlePrompt(c *gin.Context) {
 	if err != nil {
 		h.logger.Error("inference prompt failed", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, PromptResponse{
-			Success: false,
-			Error:   "inference execution failed",
+			Success:        false,
+			Error:          "inference execution failed",
+			SandboxReceipt: utilitySandboxReceipt(req.InferenceConfig),
 		})
 		return
 	}
@@ -151,6 +170,7 @@ func (h *Handler) handlePrompt(c *gin.Context) {
 		h.logger.Info("inference prompt completed", zap.Int("duration_ms", resp.DurationMs))
 	}
 
+	resp.SandboxReceipt = utilitySandboxReceipt(req.InferenceConfig)
 	c.JSON(http.StatusOK, resp)
 }
 
@@ -243,15 +263,15 @@ func (h *Handler) SetControlAuthorization(authenticated func(*gin.Context) bool)
 }
 
 func (h *Handler) admitWrapper(c *gin.Context, cfg *InferenceConfigDTO) bool {
-	if cfg == nil || cfg.LaunchWrapper.IsZero() {
+	if cfg == nil || (cfg.LaunchWrapper.IsZero() && cfg.Sandbox == nil) {
 		return true
 	}
 	if h.authenticatedControl == nil || !h.authenticatedControl(c) {
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, inferenceErrorKey: "authenticated control is required for launch wrappers"})
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, inferenceErrorKey: "authenticated control is required for execution settings"})
 		return false
 	}
-	if cfg.LaunchWrapper.Validate() != nil || len(cfg.CommandPrefix) != 0 {
-		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"success": false, inferenceErrorKey: "invalid launch wrapper configuration"})
+	if (!cfg.LaunchWrapper.IsZero() && (cfg.LaunchWrapper.Validate() != nil || len(cfg.CommandPrefix) != 0)) || (cfg.Sandbox != nil && cfg.Sandbox.Validate() != nil) {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"success": false, inferenceErrorKey: "invalid execution configuration"})
 		return false
 	}
 	return true

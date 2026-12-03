@@ -5,6 +5,7 @@ requirements:
   - REQ-PLUGINS-SANDBOX-001
   - REQ-PLUGINS-SANDBOX-002
   - REQ-AGENTS-SANDBOX-002
+  - REQ-AGENTS-SANDBOX-003
 system_design:
   - ../../specs/plugins/system-design/sandbox-provider-v2.md
   - ../../specs/agents/system-design/sandbox-policies.md
@@ -22,6 +23,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [SDK wire contract](task-01-sdk.md)
 - [x] [Host provider dispatch](task-02-provider.md)
 - [x] [Persist policy revisions and authority](task-03-policy.md)
+- [x] [Own sandboxed processes in agentctl](task-04-agentctl.md)
 
 The next layers cover managed runtime
 and user-facing execution evidence, scoped connectivity, filesystem approvals,

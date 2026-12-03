@@ -143,7 +143,7 @@ func (m *Manager) validateManagedRuntimePreparationDirective(
 	if !matchesManagedPreparationEvidence(currentGeneration, evidence, directive) {
 		return managedRuntimeStartupSnapshot{}, errors.New("managed runtime preparation evidence is stale")
 	}
-	if m.cfg.LaunchWrapperRequired || !m.cfg.LaunchWrapper.IsZero() {
+	if m.cfg.SandboxRequired || m.cfg.Sandbox != nil || m.cfg.LaunchWrapperRequired || !m.cfg.LaunchWrapper.IsZero() {
 		return managedRuntimeStartupSnapshot{}, errors.New("wrapped managed runtime commands cannot use private preparation")
 	}
 	command := m.managedRuntimeCommand

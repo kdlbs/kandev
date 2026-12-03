@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
-	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/mcp/profile"
 )
@@ -48,13 +47,13 @@ func (m *Manager) canonicalManagedMCPServers() []types.McpServer {
 		wantURL := ""
 		switch server.Type {
 		case managedMCPHTTPTransport:
-			wantURL, _ = config.MCPServerURLForInstance(m.cfg.MCPHost, m.cfg.Port, m.cfg.InstanceID, m.cfg.ScopedMCPRoutes, "/mcp")
+			wantURL = canonicalKandevMCPURL(m.cfg, "http")
 		case "sse":
-			wantURL, _ = config.MCPServerURLForInstance(m.cfg.MCPHost, m.cfg.Port, m.cfg.InstanceID, m.cfg.ScopedMCPRoutes, "/sse")
+			wantURL = canonicalKandevMCPURL(m.cfg, "sse")
 		default:
 			continue
 		}
-		if server.URL != wantURL {
+		if server.URL != wantURL || wantURL == "" {
 			continue
 		}
 		servers = append(servers, types.McpServer{Name: injectedKandevMCPServerName, Type: server.Type, URL: wantURL})
