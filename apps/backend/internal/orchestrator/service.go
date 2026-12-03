@@ -69,11 +69,6 @@ type ServiceConfig struct {
 	Scheduler              scheduler.SchedulerConfig
 	QueueSize              int
 	QueueGroup             string
-
-	AutoStartPendingWork    bool
-	AutoContinueFromHistory bool
-	AutoRetryUnsentRequests bool
-
 	// CodexAppServerEnabled controls native-only lifecycle actions such as
 	// conversation forks. It is restart-required, matching agentctl transport
 	// composition and the feature's runtime flag.
@@ -82,6 +77,10 @@ type ServiceConfig struct {
 	// session launches. Zero disables the ceiling.
 	SessionCapacity               int
 	ClaudeBackgroundPromptHandoff bool
+
+	AutoStartPendingWork    bool
+	AutoContinueFromHistory bool
+	AutoRetryUnsentRequests bool
 
 	// ClaudeMidTurnSteering enables delivering a prompt into a still-generating
 	// turn for an agent that advertised prompt queueing. Independent of
