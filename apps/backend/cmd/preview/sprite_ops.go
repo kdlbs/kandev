@@ -20,6 +20,8 @@ const (
 	spriteUploadRetries  = 3
 	spriteBackoffInit    = 700 * time.Millisecond
 	spriteRetryMaxDelay  = 30 * time.Second
+	spriteBundlePartSize = 16 << 20
+	spriteBundlePartPath = "/tmp/kandev-preview.tar.gz.part%03d"
 )
 
 func newSpriteClient(token string) *sprites.Client {
@@ -137,36 +139,73 @@ func retrySpriteControl(ctx context.Context, operation string, action func(conte
 }
 
 // uploadBundle uploads the bundle tarball to the sprite via the Filesystem API.
-// Retries up to spriteUploadRetries times on transient errors with context-aware backoff.
+// The archive is split into bounded parts because the filesystem endpoint
+// rejects large request bodies. Retries each part on transient errors.
 func uploadBundle(ctx context.Context, sprite *sprites.Sprite, tarPath string) error {
 	data, err := os.ReadFile(tarPath)
 	if err != nil {
 		return fmt.Errorf("read bundle: %w", err)
 	}
-
+	if err := clearBundleParts(ctx, sprite); err != nil {
+		return err
+	}
+	parts := splitBundleParts(data, spriteBundlePartSize)
 	uploadCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
 	defer cancel()
+	for index, part := range parts {
+		path := fmt.Sprintf(spriteBundlePartPath, index)
+		if err := uploadBundlePart(uploadCtx, sprite, path, part); err != nil {
+			return fmt.Errorf("upload bundle part %d/%d: %w", index+1, len(parts), err)
+		}
+	}
+	return nil
+}
 
+func splitBundleParts(data []byte, partSize int) [][]byte {
+	if partSize <= 0 || len(data) == 0 {
+		return [][]byte{data}
+	}
+	parts := make([][]byte, 0, (len(data)+partSize-1)/partSize)
+	for start := 0; start < len(data); start += partSize {
+		end := start + partSize
+		if end > len(data) {
+			end = len(data)
+		}
+		parts = append(parts, data[start:end])
+	}
+	return parts
+}
+
+func uploadBundlePart(ctx context.Context, sprite *sprites.Sprite, path string, data []byte) error {
 	backoff := spriteBackoffInit
 	var lastErr error
 	for attempt := 1; attempt <= spriteUploadRetries; attempt++ {
-		err := sprite.Filesystem().WriteFileContext(uploadCtx, "/tmp/kandev-preview.tar.gz", data, 0o644)
+		err := sprite.Filesystem().WriteFileContext(ctx, path, data, 0o644)
 		if err == nil {
 			return nil
 		}
 		lastErr = err
-		if attempt == spriteUploadRetries || uploadCtx.Err() != nil {
+		if attempt == spriteUploadRetries || ctx.Err() != nil {
 			break
 		}
-		fmt.Fprintf(os.Stderr, "  upload attempt %d failed (%v), retrying in %v...\n", attempt, err, backoff)
+		fmt.Fprintf(os.Stderr, "  upload attempt %d failed (%v), retrying in %v...\n", attempt, lastErr, backoff)
 		select {
-		case <-uploadCtx.Done():
-			return uploadCtx.Err()
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-time.After(backoff):
 		}
 		backoff *= 2
 	}
-	return fmt.Errorf("upload bundle after %d attempts: %w", spriteUploadRetries, lastErr)
+	return lastErr
+}
+
+func clearBundleParts(ctx context.Context, sprite *sprites.Sprite) error {
+	stepCtx, cancel := context.WithTimeout(ctx, spriteStepTimeout)
+	defer cancel()
+	if _, err := sprite.CommandContext(stepCtx, "bash", "-c", "rm -f /tmp/kandev-preview.tar.gz.part*").CombinedOutput(); err != nil {
+		return fmt.Errorf("clear previous bundle parts: %w", err)
+	}
+	return nil
 }
 
 // extractBundle extracts the bundle tarball and writes the startup script.
@@ -187,6 +226,8 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int) error 
 
 func buildExtractScript(backendPort int) string {
 	return fmt.Sprintf(`set -e
+cat /tmp/kandev-preview.tar.gz.part* > /tmp/kandev-preview.tar.gz
+rm -f /tmp/kandev-preview.tar.gz.part*
 tar -xzf /tmp/kandev-preview.tar.gz -C /
 chmod +x /app/apps/backend/bin/kandev \
          /app/apps/backend/bin/agentctl \
