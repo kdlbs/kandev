@@ -10,6 +10,9 @@ const (
 	// TargetCleanupSnapshots reduces the snapshot of a succeeded resource-cleanup
 	// job to its archive source evidence.
 	TargetCleanupSnapshots = "cleanup_snapshots"
+	// TargetMessages removes tool payload detail from message metadata of
+	// finished or archived tasks, including incremental shell output.
+	TargetMessages = "message_metadata"
 )
 
 // Age is a retention window expressed in whole days.
@@ -32,7 +35,10 @@ func (a Age) Cutoff(now time.Time) time.Time {
 	return now.UTC().AddDate(0, 0, -a.Days)
 }
 
-const defaultCleanupSnapshotDays = 7
+const (
+	defaultCleanupSnapshotDays = 7
+	defaultMessageDays         = 14
+)
 
 // TargetPolicy is one target's own switch and window. Every target is disabled
 // by default and is enabled, shortened, or disabled without touching the others.
@@ -45,12 +51,14 @@ type TargetPolicy struct {
 // stale concurrent save a conflict rather than an overwrite.
 type Policy struct {
 	CleanupSnapshots TargetPolicy `json:"cleanup_snapshots"`
+	Messages         TargetPolicy `json:"message_metadata"`
 	Revision         int64        `json:"revision"`
 }
 
 func DefaultPolicy() Policy {
 	return Policy{
 		CleanupSnapshots: TargetPolicy{Age: Age{Days: defaultCleanupSnapshotDays}},
+		Messages:         TargetPolicy{Age: Age{Days: defaultMessageDays}},
 	}
 }
 
@@ -64,6 +72,7 @@ type namedTarget struct {
 func (p Policy) targets() []namedTarget {
 	return []namedTarget{
 		{name: TargetCleanupSnapshots, policy: p.CleanupSnapshots},
+		{name: TargetMessages, policy: p.Messages},
 	}
 }
 
