@@ -1,5 +1,6 @@
 "use client";
 
+import { isEditableKeydownTarget } from "@/lib/keyboard/utils";
 import { managedConversationBlocksQueueDelivery } from "@/lib/plugins/retained-managed-conversation";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useCallback, useState } from "react";
@@ -382,12 +383,7 @@ export function useChatPanelHandlers(
     getShortcut("FOCUS_INPUT", keyboardShortcuts),
     useCallback(
       (event: KeyboardEvent) => {
-        const el = document.activeElement;
-        const isTyping =
-          el instanceof HTMLInputElement ||
-          el instanceof HTMLTextAreaElement ||
-          (el instanceof HTMLElement && el.isContentEditable);
-        if (isTyping) return;
+        if (isEditableKeydownTarget(event)) return;
         const inputHandle = chatInputRef.current;
         if (inputHandle) {
           event.preventDefault();

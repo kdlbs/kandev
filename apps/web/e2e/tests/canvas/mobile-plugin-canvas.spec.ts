@@ -11,6 +11,7 @@ import {
   type CanvasRecord,
   enableCanvasFeature,
   expectCanvasFrameFillsHost,
+  expectCanvasSearchShortcut,
   getCanvas,
   publishTaskCanvas,
   readCanvasFeature,
@@ -491,6 +492,8 @@ test.describe("Plugin-backed canvases on mobile", () => {
     test.setTimeout(180_000);
 
     const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    const { settings } = await apiClient.getUserSettings();
+    const keyboardShortcuts = (settings.keyboard_shortcuts ?? {}) as Record<string, unknown>;
     const canvasIds: string[] = [];
     let workspacePreview: Awaited<ReturnType<typeof seedCanvasWorkspacePreview>> | undefined;
     try {
@@ -508,6 +511,13 @@ test.describe("Plugin-backed canvases on mobile", () => {
 
       await expect(testPage.getByTestId("dockview-task-layout")).toHaveCount(0);
 
+      await apiClient.saveUserSettings({
+        keyboard_shortcuts: {
+          ...keyboardShortcuts,
+          SEARCH: { key: "" },
+          COMMAND_PANEL: { key: "u", modifiers: { ctrl: true } },
+        },
+      });
       await testPage.goto(canvasHref(activeCanvas.id));
       await expect(testPage.getByTestId("canvas-host-route")).toBeVisible({ timeout: 20_000 });
       await expect(testPage.getByTestId("dockview-task-layout")).toHaveCount(0);
@@ -519,6 +529,13 @@ test.describe("Plugin-backed canvases on mobile", () => {
       await expectCanvasFrameFillsHost(testPage);
       const fixture = testPage.frameLocator('iframe[title="E2E Plugin Canvas"]');
       await expect(fixture.getByTestId("canvas-fixture-script")).toHaveText("inline-ready");
+      // @covers AC-CANVASES-KEYBOARD-002.2, AC-CANVASES-KEYBOARD-002.5
+      const note = fixture.getByRole("textbox", { name: "Note" });
+      await note.press("Control+k");
+      await note.press("Control+p");
+      await note.press("Control+Shift+k");
+      await expect(testPage.getByRole("dialog").getByRole("combobox")).toHaveCount(0);
+      await expectCanvasSearchShortcut(testPage, fixture, "Control+u");
       await expect(fixture.getByTestId("canvas-fixture-appearance-mode")).toHaveText("light");
       await expect(fixture.getByTestId("canvas-fixture-appearance-color-scheme")).toHaveText(
         "light",
@@ -639,6 +656,7 @@ test.describe("Plugin-backed canvases on mobile", () => {
         testPage.getByRole("button", { name: "Releases and permissions", exact: true }),
       ).toBeVisible();
     } finally {
+      await apiClient.saveUserSettings({ keyboard_shortcuts: keyboardShortcuts });
       await Promise.all(canvasIds.map((canvasId) => removeCanvas(apiClient, canvasId)));
       await workspacePreview?.cleanup();
       await releaseFeature();
