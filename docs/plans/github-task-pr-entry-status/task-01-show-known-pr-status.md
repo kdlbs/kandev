@@ -65,7 +65,7 @@ Run the commands from the repository root.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run components/github/pr-entry-status.test.tsx components/github/pr-topbar-button.ci-state.test.tsx components/github/pr-status-chip.test.tsx hooks/domains/github/task-pr-sync-resource.test.ts)
+(cd apps/web && pnpm exec vitest run components/github/pr-entry-status.test.tsx components/github/pr-topbar-button.ci-state.test.tsx components/github/pr-status-chip.test.tsx hooks/domains/github/task-pr-sync-resource.test.ts components/task/chat/pr-archive-banners.test.tsx)
 (cd apps/web && pnpm e2e:run --project chromium tests/pr/pr-sidebar-background-refresh.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/pr/mobile-pr-sidebar-background-refresh.spec.ts)
 python3 scripts/list-docs.py validate
@@ -140,8 +140,8 @@ Implemented on 2026-12-03.
 Evidence:
 
 ```text
-Focused Vitest: 5 files, 103 tests passed.
-PR/chat/passthrough regression Vitest: 124 files, 1215 tests passed.
+Focused Vitest: 5 files, 104 tests passed.
+PR/chat/passthrough regression Vitest: 124 files, 1216 tests passed.
 Chromium pr-sidebar-background-refresh: 2 tests passed.
 Mobile pr-sidebar-background-refresh: 2 tests passed.
 Mobile terminal-notice full-record E2E: 1 test passed.
@@ -150,3 +150,7 @@ Mobile mobile-pr-ci-chip: 11 tests passed.
 Typecheck, oxlint, documentation catalog validation, spec lint, and
 `git diff --check` passed.
 ```
+
+Phone evidence uses Chromium Pixel 5 emulation. Physical-device validation was
+not available in this environment and remains a follow-up closure gate for
+device-specific touch behavior.

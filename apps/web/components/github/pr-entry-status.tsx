@@ -8,6 +8,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useScopedTaskPRResult } from "@/hooks/domains/github/scoped-task-pr-context";
 import { taskPRInfoFromSummary, type TaskPRInfo } from "@/lib/task-pr-info";
 import type { AppState } from "@/lib/state/store";
+import { selectTaskStatusSummary } from "@/lib/task-status-summary";
 import type { TaskPR } from "@/lib/types/github";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import { cn } from "@/lib/utils";
@@ -72,7 +73,9 @@ export function taskPREntryStatus(
  * Selects the selected task's summary for the compact entry indicator. The
  * summary must belong to the active workspace; a deletion tombstone from the
  * same workspace and generation suppresses it until the full list settles.
- * Returns the stored summary reference so subscriptions stay stable.
+ * The canonical task record and the independently retained summary projection
+ * are merged by revision, and one of their stored references is returned so
+ * subscriptions stay stable.
  */
 export function selectTaskPREntrySummary(
   state: AppState,
@@ -83,7 +86,9 @@ export function selectTaskPREntrySummary(
   if (!task || task.isArchived) return undefined;
   if (task.workspaceId !== state.workspaces.activeId) return undefined;
   if (hasTaskPRDeletion(state, taskId)) return undefined;
-  return task.statusSummary;
+  return selectTaskStatusSummary(task.statusSummary, [
+    state.taskOverview.statusSummariesById[taskId],
+  ]);
 }
 
 /**

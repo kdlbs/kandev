@@ -26,11 +26,11 @@ and [shared PR sync](github-task-pr-sync-coordination.md)
 
 The suffixes refer to `AC-INTEGRATIONS-GITHUB-TASK-PR-ENTRY-001`.
 
-| Criteria | Design |
-| --- | --- |
-| .1, .2 | Summary selection and indicator presentation |
-| .3 | Indicator presentation and detail handoff |
-| .4 | Summary selection and detail handoff |
+| Criteria | Design                                       |
+| -------- | -------------------------------------------- |
+| .1, .2   | Summary selection and indicator presentation |
+| .3       | Indicator presentation and detail handoff    |
+| .4       | Summary selection and detail handoff         |
 
 ## Summary selection
 
@@ -39,11 +39,13 @@ Use the task ID from the rendered task. Pass the top bar's task ID from
 composers already pass an explicit task ID to `PRStatusChip`.
 
 Share a selector for both consumers. Read the selected task from
-`taskOverview.byId` and require that its workspace matches the active
-workspace. The overview store resets its scope on workspace context and
-authentication changes. Its revision comparison applies to both sidebar
-snapshots and live `task.status_summary.updated` events. Embedded tasks with
-a separate `ScopedTaskPRProvider` use the scoped detail result.
+`taskOverview.byId`, merge its summary with the independently retained
+`taskOverview.statusSummariesById` projection by revision, and require that the
+task's workspace matches the active workspace. The overview store resets its
+scope on workspace context and authentication changes. Its revision comparison
+applies to both sidebar snapshots and live `task.status_summary.updated`
+events. Embedded tasks with a separate `ScopedTaskPRProvider` use the scoped
+detail result.
 
 The initial indicator uses the current overview summary when `useTaskPR`
 has an empty list and `loaded` is false. Use `taskPRInfoFromSummary` to

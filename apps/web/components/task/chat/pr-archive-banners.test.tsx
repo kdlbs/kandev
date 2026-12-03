@@ -48,6 +48,7 @@ const mockState = {
       string,
       { id: string; workspaceId: string; statusSummary: MockStatusSummary }
     >,
+    statusSummariesById: {} as Record<string, MockStatusSummary>,
   },
   taskPRs: {
     workspaceId: "workspace-1",

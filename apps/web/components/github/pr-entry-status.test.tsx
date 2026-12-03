@@ -193,6 +193,17 @@ describe("selectTaskPREntrySummary", () => {
     expect(selectEntryStatus(state)?.info.number).toBe(42);
   });
 
+  it("uses the freshest retained summary projection", () => {
+    const state = makeState({
+      summary: { ...makeSummary({ number: 42, state: "open", open_count: 1 }), revision: 1 },
+    }) as AppState;
+    state.taskOverview.statusSummariesById[TASK_ID] = {
+      ...makeSummary({ number: 77, state: "open", open_count: 1 }),
+      revision: 2,
+    };
+    expect(selectEntryStatus(state)?.info.number).toBe(77);
+  });
+
   it("requires the summary to belong to the active workspace", () => {
     const state = makeState({ taskWorkspaceId: OTHER_WORKSPACE_ID }) as AppState;
     expect(selectTaskPREntrySummary(state, TASK_ID)).toBeUndefined();
@@ -408,12 +419,13 @@ describe("PRStatusChip entry status", () => {
 
   it("follows the newly rendered task", () => {
     const state = makeState();
-    state.kanban!.tasks.push(
-      overviewTask(makeSummary({ number: 77, state: "open", open_count: 1 }), {
-        id: OTHER_TASK_ID,
-        title: "Other task",
-      }),
-    );
+    const otherSummary = makeSummary({ number: 77, state: "open", open_count: 1 });
+    const otherTask = overviewTask(otherSummary, {
+      id: OTHER_TASK_ID,
+      title: "Other task",
+    });
+    state.kanban!.tasks.push(otherTask);
+    state.taskOverview!.byId[OTHER_TASK_ID] = otherTask;
     const { rerender } = renderWithStore(state, <PRStatusChip taskId={TASK_ID} />);
     expect(screen.getByTestId(CHIP_TESTID).getAttribute(ATTR_PR_NUMBER)).toBe("42");
     rerender(
