@@ -350,6 +350,14 @@ test.describe("Mobile GitLab parity", () => {
     expect(menuBox.y).toBeGreaterThanOrEqual(0);
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
     expect(viewport.height - (menuBox.y + menuBox.height)).toBeGreaterThanOrEqual(8);
+    const scrollBody = testPage.getByTestId("sidebar-task-action-scroll");
+    const [scrollBox, rowBox] = await Promise.all([
+      scrollBody.boundingBox(),
+      gitLabItem.boundingBox(),
+    ]);
+    if (!scrollBox || !rowBox) throw new Error("mobile GitLab choice has no layout box");
+    expect(rowBox.x).toBeGreaterThanOrEqual(scrollBox.x);
+    expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(scrollBox.x + scrollBox.width);
     await assertNoDocumentHorizontalOverflow(testPage, "mobile GitLab task link menu");
 
     await gitLabItem.click();

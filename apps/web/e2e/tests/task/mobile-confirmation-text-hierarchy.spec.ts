@@ -41,7 +41,8 @@ async function openDeleteDialog(page: Page, title: string) {
   await expect(taskRow).toBeVisible();
   await taskRow.locator("button.mobile-task-actions-button").tap();
 
-  const menu = page.getByTestId("sidebar-task-action-sheet").last();
+  const menu = page.getByTestId("sidebar-task-action-sheet");
+  await expect(menu).toHaveCount(1);
   await expect(menu).toBeVisible();
   const deleteItem = menu.locator("button:has(svg.tabler-icon-trash)");
   await expect(deleteItem).toHaveCount(1);
@@ -256,7 +257,8 @@ test.describe("Mobile confirmation text hierarchy", () => {
     const taskRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: title });
     await expect(taskRow).toBeVisible();
     await taskRow.locator("button.mobile-task-actions-button").tap();
-    const menu = testPage.getByTestId("sidebar-task-action-sheet").last();
+    const menu = testPage.getByTestId("sidebar-task-action-sheet");
+    await expect(menu).toHaveCount(1);
     await menu.getByRole("button", { name: "Archive", exact: true }).tap();
 
     const confirmation = drawer.getByTestId("mobile-action-confirmation");
