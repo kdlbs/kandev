@@ -66,3 +66,14 @@ func (r *Repository) AgentChatProjectRunnerTasks(ctx context.Context, workspaceI
  AND `+RunnerProjection("t")+`=?`+andNotAutomationOriginT+" ORDER BY t.updated_at DESC, t.id DESC LIMIT ?"), workspaceID, projectID, agentID, limit)
 	return ids, err
 }
+
+func (r *Repository) AgentChatProjectCanRunTask(ctx context.Context, workspaceID, projectID, agentID, taskID string) (bool, error) {
+	var allowed bool
+	err := r.ro.GetContext(ctx, &allowed, r.ro.Rebind(`SELECT EXISTS(
+ SELECT 1 FROM tasks t JOIN office_projects p ON p.id=t.project_id AND p.workspace_id=t.workspace_id
+ WHERE t.id=? AND t.workspace_id=? AND t.project_id=? AND p.status!='archived'
+ AND t.archived_at IS NULL AND t.state IN ('CREATED','TODO','IN_PROGRESS')
+ AND `+RunnerProjection("t")+`=?`+andNotAutomationOriginT+`
+)`), taskID, workspaceID, projectID, agentID)
+	return allowed, err
+}

@@ -9,7 +9,11 @@ import { useAppStore } from "@/components/state-provider";
 import { CommentRunActivityRow } from "@/components/task/simple/components/comment-run-activity-row";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
 import { useAgentChat } from "@/hooks/domains/office/use-agent-chat";
-import { agentChatPath, type ChatDelivery } from "@/lib/api/domains/office-agent-chat";
+import {
+  agentChatPath,
+  isOwnChatMessage,
+  type ChatDelivery,
+} from "@/lib/api/domains/office-agent-chat";
 import {
   selectOfficeAgentProfile,
   selectOfficeProjects,
@@ -80,6 +84,23 @@ function Delivery({
         {t("office:retry")}
       </Button>
     );
+  if (state.status === "paused" && state.outcome === "workspace_paused") {
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+        {t("office:workspacePausedTitle")}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          disabled={disabled}
+          onClick={onRetry}
+        >
+          {t("office:retry")}
+        </Button>
+      </div>
+    );
+  }
   if ((state.status === "claimed" || state.status === "running") && state.run_id) {
     return (
       <CommentRunActivityRow
@@ -140,8 +161,10 @@ function Conversation({
 }) {
   const { t } = useTranslation();
   const projects = useAppStore(selectOfficeProjects).filter((p) => p.status !== "archived");
+  const currentUserId = useAppStore((s) => s.auth.user?.id ?? "");
   const chat = useAgentChat(path, projects);
   const follow = useRef(true);
+  const canReply = chat.history?.can_reply !== false;
   return (
     <section
       aria-label={`${name} · ${t("task:chat")}`}
@@ -174,10 +197,38 @@ function Conversation({
           {name}
         </Link>
       </header>
-      <ConversationHistory chat={chat} name={name} agentId={agentId} follow={follow} />
+      <ConversationHistory
+        chat={chat}
+        name={name}
+        agentId={agentId}
+        currentUserId={currentUserId}
+        follow={follow}
+      />
+      <ChatComposer chat={chat} canReply={canReply} follow={follow} />
+    </section>
+  );
+}
+
+function ChatComposer({
+  chat,
+  canReply,
+  follow,
+}: {
+  chat: ReturnType<typeof useAgentChat>;
+  canReply: boolean;
+  follow: React.RefObject<boolean>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
       {(chat.sendError || chat.tooLong) && (
         <p role="alert" className="mb-1 text-sm text-destructive">
           {t(chat.tooLong ? "office:chatMessageTooLong" : chat.sendError)}
+        </p>
+      )}
+      {chat.history && !canReply && (
+        <p role="status" className="mb-1 text-sm text-muted-foreground">
+          {t("office:chatUnsupportedExecutor")}
         </p>
       )}
       <form
@@ -191,7 +242,7 @@ function Conversation({
         <textarea
           rows={2}
           value={chat.draft}
-          disabled={!chat.history || chat.sending}
+          disabled={!chat.history || !canReply || chat.sending}
           aria-label={t("office:sendAMessage")}
           placeholder={t("office:sendAMessage")}
           className="min-w-0 flex-1 resize-none bg-transparent p-1 text-sm outline-none"
@@ -207,13 +258,15 @@ function Conversation({
           type="submit"
           size="icon"
           aria-label={t("task:send")}
-          disabled={!chat.history || chat.sending || chat.tooLong || !chat.draft.trim()}
+          disabled={
+            !chat.history || !canReply || chat.sending || chat.tooLong || !chat.draft.trim()
+          }
           className="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-w-11"
         >
           <IconArrowUp size={16} />
         </Button>
       </form>
-    </section>
+    </>
   );
 }
 
@@ -221,11 +274,13 @@ function ConversationHistory({
   chat,
   name,
   agentId,
+  currentUserId,
   follow,
 }: {
   chat: ReturnType<typeof useAgentChat>;
   name: string;
   agentId: string;
+  currentUserId: string;
   follow: React.RefObject<boolean>;
 }) {
   const { t } = useTranslation();
@@ -277,31 +332,36 @@ function ConversationHistory({
           </p>
         )}
         <ol className="space-y-4">
-          {chat.history?.messages.map((m) => (
-            <li
-              key={m.id}
-              className={
-                m.author_type === "user"
-                  ? "ml-auto w-fit max-w-[90%] rounded-lg bg-muted px-3 py-2"
-                  : "mr-auto max-w-full px-1"
-              }
-            >
-              <span className="text-xs font-medium text-muted-foreground">
-                {m.author_type === "user" ? t("common:you") : name}
-              </span>
-              <div className="markdown-body min-w-0 max-w-none break-words text-sm">
-                <MemoizedMarkdown content={m.body} />
-              </div>
-              {m.author_type === "user" && (
-                <Delivery
-                  agentId={agentId}
-                  state={chat.history?.delivery[m.id]}
-                  disabled={chat.sending}
-                  onRetry={() => void chat.send(m.id)}
-                />
-              )}
-            </li>
-          ))}
+          {chat.history?.messages.map((m) => {
+            const isUserMessage = m.author_type === "user";
+            const isOwnMessage = isOwnChatMessage(m, currentUserId);
+            let authorLabel = name;
+            if (isUserMessage) authorLabel = m.author_id || t("common:unknown");
+            if (isOwnMessage) authorLabel = t("common:you");
+            return (
+              <li
+                key={m.id}
+                className={
+                  isUserMessage
+                    ? "ml-auto w-fit max-w-[90%] rounded-lg bg-muted px-3 py-2"
+                    : "mr-auto max-w-full px-1"
+                }
+              >
+                <span className="text-xs font-medium text-muted-foreground">{authorLabel}</span>
+                <div className="markdown-body min-w-0 max-w-none break-words text-sm">
+                  <MemoizedMarkdown content={m.body} />
+                </div>
+                {isUserMessage && isOwnMessage && (
+                  <Delivery
+                    agentId={agentId}
+                    state={chat.history?.delivery[m.id]}
+                    disabled={chat.sending}
+                    onRetry={() => void chat.send(m.id)}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ol>
       </div>
     </>

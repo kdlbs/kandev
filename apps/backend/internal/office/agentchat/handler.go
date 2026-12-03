@@ -45,6 +45,7 @@ func (h *handler) checkAgent(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "agent unavailable"})
 		return
 	}
+	c.Set("agentChatCanReply", chatReplyAvailable(agent))
 	c.Next()
 }
 
@@ -77,17 +78,27 @@ func (h *handler) history(c *gin.Context) {
 	}
 	delivery := make(map[string]deliveryStatus, len(states))
 	for id, state := range states {
-		delivery[id] = deliveryStatus{Status: state.Status, RunID: state.RunID, Error: state.ErrorMessage, RetryAt: state.RetryAt, Activity: state.Activity}
+		delivery[id] = projectDelivery(state)
 	}
-	c.JSON(http.StatusOK, gin.H{"messages": page.Messages, "before": page.Before, "delivery": delivery})
+	canReply, _ := c.Get("agentChatCanReply")
+	c.JSON(http.StatusOK, gin.H{"messages": page.Messages, "before": page.Before, "delivery": delivery, "can_reply": canReply})
 }
 
 type deliveryStatus struct {
 	Activity *sqlite.ChatActivity `json:"activity,omitempty"`
 	RunID    string               `json:"run_id,omitempty"`
+	Outcome  string               `json:"outcome,omitempty"`
 	RetryAt  *time.Time           `json:"retry_at,omitempty"`
 	Status   string               `json:"status"`
 	Error    string               `json:"error,omitempty"`
+}
+
+func projectDelivery(state sqlite.ChatDelivery) deliveryStatus {
+	status := state.Status
+	if retryUnlaunchedPause(state) {
+		status = "paused"
+	}
+	return deliveryStatus{Status: status, Outcome: state.Outcome, RunID: state.RunID, Error: state.ErrorMessage, RetryAt: state.RetryAt, Activity: state.Activity}
 }
 
 func (h *handler) send(c *gin.Context) {
@@ -127,10 +138,12 @@ func sendErrorStatus(err error) (int, string) {
 		return http.StatusBadRequest, "invalid_project"
 	case errors.Is(err, errMessageNotFound):
 		return http.StatusNotFound, "message_not_found"
+	case errors.Is(err, errUnsupportedExecutor):
+		return http.StatusConflict, "unsupported_executor"
 	case errors.Is(err, sqlite.ErrChatMessageConflict):
 		return http.StatusConflict, "submission_conflict"
 	case errors.Is(err, shared.ErrWorkspacePaused):
-		return http.StatusConflict, "workspace_paused"
+		return http.StatusConflict, workspacePausedOutcome
 	case errors.As(err, &agent):
 		return http.StatusConflict, "agent_" + string(agent.Status)
 	case errors.Is(err, errAdmissionRefused):

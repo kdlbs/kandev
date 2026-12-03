@@ -133,6 +133,7 @@
   "chatMessageSaved": "A mensagem foi guardada. Volte a tentar o envio a partir da conversa.",
   "chatMessageTooLong": "Reduza a mensagem para um máximo de 32 000 bytes.",
   "chatProjectUnavailable": "Escolha um projeto disponível e tente novamente.",
+  "chatUnsupportedExecutor": "Este tipo de execução não consegue devolver uma resposta guardada na conversa do Office.",
   "cached": "Em cache:",
   "cachedTokens": "Tokens em cache",
   "cancelReasonAssigneeChanged": "o responsável mudou",

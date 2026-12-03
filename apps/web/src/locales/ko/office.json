@@ -129,6 +129,7 @@
   "chatMessageSaved": "메시지를 저장했습니다. 대화에서 전송을 다시 시도하세요.",
   "chatMessageTooLong": "메시지를 32,000바이트 이하로 줄이세요.",
   "chatProjectUnavailable": "사용 가능한 프로젝트를 선택하고 다시 시도하세요.",
+  "chatUnsupportedExecutor": "이 실행 유형은 Office 채팅에 저장된 답변을 반환할 수 없습니다.",
   "cached": "캐시됨:",
   "cachedTokens": "캐시된 토큰",
   "cancelReasonAssigneeChanged": "담당자 변경됨",

@@ -15,6 +15,7 @@ function submissionError(error: unknown) {
   const code = body && typeof body === "object" && "code" in body ? body.code : "";
   if (code === "invalid_project") return { saved, label: "office:chatProjectUnavailable" };
   if (code === "workspace_paused") return { saved, label: "office:workspacePausedTitle" };
+  if (code === "unsupported_executor") return { saved, label: "office:chatUnsupportedExecutor" };
   if (code === "agent_pending_approval") return { saved, label: "office:pendingApproval" };
   if (code === "agent_paused" || code === "agent_stopped")
     return { saved, label: "office:chatAgentUnavailable" };

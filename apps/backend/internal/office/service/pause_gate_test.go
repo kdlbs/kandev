@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/service"
 	"github.com/kandev/kandev/internal/office/shared"
+	"github.com/kandev/kandev/internal/runs/commentkeys"
 )
 
 // fakePauseGate is a scripted shared.PauseGate double with pop-front
@@ -244,6 +245,49 @@ func TestSchedulerIntegration_PrepareAndLaunch_BlockedByPause_ReleasesCheckoutAn
 	}
 	if checkoutAgentID != nil {
 		t.Fatalf("checkout_agent_id = %q, want released (nil)", *checkoutAgentID)
+	}
+}
+
+func TestOfficeAgentChatPauseBeforeLaunchProjectsPausedAndCanBeRetried(t *testing.T) {
+	mock := &mockTaskStarter{}
+	svc := newTestService(t, service.ServiceOptions{TaskStarter: mock})
+	ctx := context.Background()
+	agent := makeAgent("worker-chat-launch-paused", models.AgentRoleWorker)
+	agent.ExecutorPreference = `{"type":"local_pc"}`
+	if err := svc.CreateAgentInstance(ctx, agent); err != nil {
+		t.Fatalf("create agent: %v", err)
+	}
+	if _, err := svc.RepoForTest().ExecRaw(ctx, `UPDATE workspaces SET office_workflow_id='office-flow' WHERE id='ws-1'`); err != nil {
+		t.Fatalf("set Office workflow: %v", err)
+	}
+	message, err := svc.RepoForTest().SaveAgentChatMessage(ctx, "ws-1", agent.ID, "owner", "pause-before-launch", "Please continue", "")
+	if err != nil {
+		t.Fatalf("save chat message: %v", err)
+	}
+	if _, err := svc.QueueRun(ctx, agent.ID, service.RunReasonTaskComment,
+		`{"task_id":"`+message.TaskID+`","comment_id":"`+message.ID+`","office_agent_chat":true}`,
+		commentkeys.TaskComment(message.ID)); err != nil {
+		t.Fatalf("queue chat run: %v", err)
+	}
+	run, err := svc.ClaimNextRun(ctx)
+	if err != nil || run == nil {
+		t.Fatalf("claim chat run: run=%+v err=%v", run, err)
+	}
+	svc.SetPauseGate(&fakePauseGate{active: []*models.WorkspacePause{
+		nil,
+		{ID: "pause-before-launch", WorkspaceID: "ws-1"},
+	}})
+	service.ProcessRunForTest(svc, ctx, run)
+	if mock.callCount() != 0 {
+		t.Fatalf("StartTask calls = %d, want 0", mock.callCount())
+	}
+
+	delivery, err := svc.RepoForTest().AgentChatDelivery(ctx, []string{message.ID})
+	if err != nil {
+		t.Fatalf("read chat delivery: %v", err)
+	}
+	if got := delivery[message.ID]; got.Status != "finished" || got.Outcome != service.RunOutcomeWorkspacePaused {
+		t.Fatalf("chat delivery = %+v, want finished workspace_paused outcome", got)
 	}
 }
 

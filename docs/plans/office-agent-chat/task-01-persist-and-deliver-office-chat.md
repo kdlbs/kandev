@@ -12,12 +12,14 @@ acceptance_criteria:
   - AC-OFFICE-AGENT-CHAT-001.1
   - AC-OFFICE-AGENT-CHAT-001.2
   - AC-OFFICE-AGENT-CHAT-001.3
+  - AC-OFFICE-AGENT-CHAT-001.5
   - AC-OFFICE-AGENT-CHAT-002.1
   - AC-OFFICE-AGENT-CHAT-002.2
   - AC-OFFICE-AGENT-CHAT-002.3
   - AC-OFFICE-AGENT-CHAT-002.4
   - AC-OFFICE-AGENT-CHAT-002.6
   - AC-OFFICE-AGENT-CHAT-002.8
+  - AC-OFFICE-AGENT-CHAT-002.9
 system_design:
   - ../../specs/office/system-design/agent-chat.md
 ---
@@ -28,9 +30,10 @@ Connect the dedicated Office conversation to the existing scheduler and runtime 
 
 ## Acceptance
 
-1. A manager can get an empty chat with no run or stored backing state. The first send creates one reusable conversation and records a reply from the selected mock agent.
-2. A repeated submission, concurrent initial send, pause, or interruption between save and queue leaves a consistent transcript. Restart and retry use the same stored message and never duplicate its wakeup.
-3. Task lists and search omit chat backing rows. A read-only or foreign workspace principal cannot get chat content through the chat route, generic task, session or run reads, or live events. The agent's ordinary task scope continues to govern delegation.
+1. A manager can get an empty chat with no run or stored backing state. The first send creates one reusable conversation and records a reply from the selected mock agent. A terminal-only execution profile reports unsupported and stores no message.
+2. A repeated submission, concurrent initial send, pause, or interruption between save and queue leaves a consistent transcript. A pause before launch appears as paused and retry queues the same message with a key tied to the unlaunched run. Restart and retry never duplicate a wakeup.
+3. Task lists and search omit chat backing rows. A read-only or foreign workspace principal cannot get chat content through the chat route, generic task, session or run reads, private run events, dashboard summaries, or live events. The agent's ordinary task scope continues to govern delegation, with the selected project and assignment checked again before task-targeted enqueue.
+4. Only the original sender sees a retry action. Ordinary task deletion preserves the Office-owned backing task, while workspace cleanup removes the conversation mapping.
 
 ## Implementation and verification
 

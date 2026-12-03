@@ -64,6 +64,9 @@ func (selectedChatProject) AgentChatRunProject(context.Context, string, string, 
 func (selectedChatProject) AgentChatProjectRunnerTasks(context.Context, string, string, string, int) ([]string, error) {
 	return []string{"assigned"}, nil
 }
+func (selectedChatProject) AgentChatProjectCanRunTask(_ context.Context, _, projectID, agentID, taskID string) (bool, error) {
+	return projectID == "project" && agentID == "employee" && taskID == "assigned", nil
+}
 
 func TestProjectChatUsesEmployeePermissionsForDelegation(t *testing.T) {
 	for _, allow := range []bool{false, true} {
@@ -86,7 +89,11 @@ func TestProjectChatUsesEmployeePermissionsForDelegation(t *testing.T) {
 			t.Fatalf("unexpected chat permissions: %+v", caps)
 		}
 		runs := &recordingRunSpawner{}
-		actions := NewActions(ActionDependencies{Runs: runs, AgentModifier: &recordingAgentModifier{agents: map[string]*models.AgentInstance{"recipient": {ID: "recipient", WorkspaceID: "ws"}}}})
+		actions := NewActions(ActionDependencies{
+			Runs:          runs,
+			AgentModifier: &recordingAgentModifier{agents: map[string]*models.AgentInstance{"recipient": {ID: "recipient", WorkspaceID: "ws"}}},
+			ChatProjects:  selectedChatProject{},
+		})
 		err = actions.SpawnAgentRun(t.Context(), current, SpawnAgentRunInput{AgentID: "recipient", Reason: "heartbeat"})
 		if !allow {
 			if !errors.Is(err, ErrCapabilityDenied) || len(runs.calls) != 0 {
@@ -94,6 +101,21 @@ func TestProjectChatUsesEmployeePermissionsForDelegation(t *testing.T) {
 			}
 		} else if err != nil || len(runs.calls) != 1 || runs.calls[0].AgentID != "recipient" {
 			t.Fatalf("authorized delegation failed: %v", err)
+		}
+		if !allow {
+			continue
+		}
+		err = actions.SpawnAgentRun(t.Context(), current, SpawnAgentRunInput{
+			AgentID: "recipient", Reason: "heartbeat", Payload: map[string]interface{}{"task_id": "assigned"},
+		})
+		if err != nil || len(runs.calls) != 2 {
+			t.Fatalf("eligible task delegation failed: calls=%d err=%v", len(runs.calls), err)
+		}
+		err = actions.SpawnAgentRun(t.Context(), current, SpawnAgentRunInput{
+			AgentID: "recipient", Reason: "heartbeat", Payload: map[string]interface{}{"task_id": "other-card"},
+		})
+		if !errors.Is(err, ErrTaskOutOfScope) || len(runs.calls) != 2 {
+			t.Fatalf("out-of-scope task delegation: calls=%d err=%v", len(runs.calls), err)
 		}
 	}
 }

@@ -28,7 +28,8 @@ func TestChatSendErrors(t *testing.T) {
 		{sqlite.ErrInvalidChatProject, "", http.StatusBadRequest, "invalid_project"},
 		{errMessageNotFound, "", http.StatusNotFound, "message_not_found"},
 		{sqlite.ErrChatMessageConflict, "", http.StatusConflict, "submission_conflict"},
-		{shared.ErrWorkspacePaused, "saved", http.StatusConflict, "workspace_paused"},
+		{errUnsupportedExecutor, "", http.StatusConflict, "unsupported_executor"},
+		{shared.ErrWorkspacePaused, "saved", http.StatusConflict, workspacePausedOutcome},
 		{&scheduler.AgentUnavailableError{Status: models.AgentStatusPaused}, "saved", http.StatusConflict, "agent_paused"},
 		{&scheduler.AgentUnavailableError{Status: models.AgentStatusStopped}, "saved", http.StatusConflict, "agent_stopped"},
 		{&scheduler.AgentUnavailableError{Status: models.AgentStatusPendingApproval}, "saved", http.StatusConflict, "agent_pending_approval"},
@@ -52,6 +53,39 @@ func TestChatSendErrors(t *testing.T) {
 			}
 			if tc.status == http.StatusServiceUnavailable {
 				require.Equal(t, "chat service unavailable", body["error"])
+			}
+		})
+	}
+}
+
+func TestProjectDeliveryShowsPausedOutcomeAsRetryable(t *testing.T) {
+	state := sqlite.ChatDelivery{CommentRunStatus: sqlite.CommentRunStatus{
+		Status: "finished", Outcome: workspacePausedOutcome, RunID: "run-1",
+	}}
+	got := projectDelivery(state)
+	if got.Status != "paused" || got.Outcome != workspacePausedOutcome || got.RunID != "run-1" {
+		t.Fatalf("projectDelivery() = %+v, want paused workspace outcome", got)
+	}
+
+	state.Outcome = "processed"
+	if got := projectDelivery(state); got.Status != "finished" {
+		t.Fatalf("processed run status = %q, want finished", got.Status)
+	}
+}
+
+func TestChatReplyAvailabilityRequiresDurableStructuredOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		profile   *models.AgentInstance
+		available bool
+	}{
+		{name: "structured reply", profile: &models.AgentInstance{}, available: true},
+		{name: "terminal only", profile: &models.AgentInstance{CLIPassthrough: true}, available: false},
+		{name: "missing profile", profile: nil, available: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := chatReplyAvailable(tc.profile); got != tc.available {
+				t.Fatalf("chatReplyAvailable() = %v, want %v", got, tc.available)
 			}
 		})
 	}

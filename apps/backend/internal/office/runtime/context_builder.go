@@ -89,6 +89,7 @@ type DecisionSeatResolver interface {
 type ChatProjectReader interface {
 	AgentChatRunProject(context.Context, string, string, string, string) (string, error)
 	AgentChatProjectRunnerTasks(context.Context, string, string, string, int) ([]string, error)
+	AgentChatProjectCanRunTask(context.Context, string, string, string, string) (bool, error)
 }
 
 // ContextBuilder builds the runtime context for a claimed run.

@@ -129,6 +129,7 @@
   "chatMessageSaved": "メッセージを保存しました。会話から配信を再試行してください。",
   "chatMessageTooLong": "メッセージを32,000バイト以内にしてください。",
   "chatProjectUnavailable": "利用可能なプロジェクトを選んで、もう一度お試しください。",
+  "chatUnsupportedExecutor": "この実行方式はOfficeチャットに保存済みの返信を返せません。",
   "cached": "キャッシュ済み:",
   "cachedTokens": "キャッシュ済みトークン",
   "cancelReasonAssigneeChanged": "担当者が変更されました",

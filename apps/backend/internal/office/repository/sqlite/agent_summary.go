@@ -365,7 +365,13 @@ func (r *Repository) LatestRunForAgent(ctx context.Context, agentID string) (*Ru
 		       claimed_at,
 		       finished_at
 		FROM runs
-		WHERE agent_profile_id = ? AND `+r.sharedRunFilter("runs.payload")+`
+		WHERE agent_profile_id = ?
+		  AND `+r.sharedRunFilter("runs.payload")+`
+		  AND NOT EXISTS (
+		    SELECT 1 FROM tasks t
+		    WHERE t.id = `+dialect.JSONExtract(r.ro.DriverName(), "runs.payload", "task_id")+`
+		      AND t.origin = 'office_agent_chat'
+		  )
 		ORDER BY requested_at DESC, id DESC
 		LIMIT 1
 	`), agentID).StructScan(&row)

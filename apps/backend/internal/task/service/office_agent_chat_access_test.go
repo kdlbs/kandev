@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -29,5 +30,28 @@ func TestOfficeAgentChatTaskAndSessionAccess(t *testing.T) {
 				t.Errorf("%s: allowed=%v, error=%v", tc.id, tc.allowed, err)
 			}
 		}
+	}
+}
+
+func TestOrdinaryTaskDeletionCannotDeleteOfficeAgentChat(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	seedTeamWorkspace(t, repo, true)
+	task := &models.Task{ID: "chat-delete", WorkspaceID: "ws-team", Title: "Agent chat", Origin: models.TaskOriginOfficeAgentChat, State: v1.TaskStateCreated, Priority: "medium"}
+	if err := repo.CreateTask(context.Background(), task); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.DeleteTask(ctxAsRole("user-ana", authn.RoleMember), task.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("DeleteTask Office agent chat = %v, want forbidden", err)
+	}
+	if _, err := repo.GetTask(context.Background(), task.ID); err != nil {
+		t.Fatalf("backing chat task was deleted: %v", err)
+	}
+	handoff := NewHandoffService(repo, repo, nil, nil, nil, nil)
+	if _, err := handoff.DeleteTaskTree(context.Background(), task.ID, false); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("DeleteTaskTree Office agent chat = %v, want forbidden", err)
+	}
+	if _, err := repo.GetTask(context.Background(), task.ID); err != nil {
+		t.Fatalf("cascade delete removed backing chat task: %v", err)
 	}
 }

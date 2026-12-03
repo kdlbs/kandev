@@ -133,6 +133,7 @@
   "chatMessageSaved": "消息已保存。请在对话中重试发送。",
   "chatMessageTooLong": "请将消息缩短至 32,000 字节以内。",
   "chatProjectUnavailable": "请选择一个可用的项目后重试。",
+  "chatUnsupportedExecutor": "此执行类型无法在 Office 聊天中返回已保存的回复。",
   "cached": "已缓存：",
   "cachedTokens": "缓存令牌",
   "cancelReasonAssigneeChanged": "负责人已更改",

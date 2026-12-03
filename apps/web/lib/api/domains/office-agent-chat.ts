@@ -1,8 +1,15 @@
 import { fetchJson } from "../client";
 
-export type ChatMessage = { id: string; author_type: string; body: string; created_at: string };
+export type ChatMessage = {
+  id: string;
+  author_type: string;
+  author_id?: string;
+  body: string;
+  created_at: string;
+};
 export type ChatDelivery = {
   status: string;
+  outcome?: string;
   run_id?: string;
   retry_at?: string;
   error?: string;
@@ -12,7 +19,18 @@ export type ChatHistory = {
   messages: ChatMessage[];
   before: string;
   delivery: Record<string, ChatDelivery>;
+  can_reply?: boolean;
 };
+
+export function isOwnChatMessage(
+  message: Pick<ChatMessage, "author_type" | "author_id">,
+  currentUserId: string,
+) {
+  return (
+    message.author_type === "user" && Boolean(currentUserId) && message.author_id === currentUserId
+  );
+}
+
 export type ChatSubmission =
   | { submission_id: string; body: string; project_id?: string }
   | { retry_id: string };

@@ -725,6 +725,9 @@ func (a *Actions) SpawnAgentRun(
 	if payloadMap == nil {
 		payloadMap = map[string]interface{}{}
 	}
+	if err := a.validateChatTaskTarget(ctx, runCtx, payloadMap); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(payloadMap)
 	if err != nil {
 		return err
@@ -741,6 +744,34 @@ func (a *Actions) SpawnAgentRun(
 	_, err = a.deps.Runs.QueueRunWithActor(ctx, target.ID, input.Reason, string(payload),
 		key, runsmodels.ActorKindAgent, runCtx.AgentID, runCtx.RunID)
 	return err
+}
+
+func (a *Actions) validateChatTaskTarget(ctx context.Context, runCtx RunContext, payload map[string]interface{}) error {
+	projectID := runCtx.Capabilities.ChatProjectID
+	if projectID == "" {
+		return nil
+	}
+	rawTaskID, present := payload["task_id"]
+	if !present {
+		return nil
+	}
+	taskID, ok := rawTaskID.(string)
+	if !ok || taskID == "" || !runCtx.CanMutateTask(taskID) {
+		return ErrTaskOutOfScope
+	}
+	if a.deps.ChatProjects == nil {
+		return fmt.Errorf("%w: chat projects", ErrRuntimeDependencyMissing)
+	}
+	allowed, err := a.deps.ChatProjects.AgentChatProjectCanRunTask(
+		ctx, runCtx.WorkspaceID, projectID, runCtx.AgentID, taskID,
+	)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrTaskOutOfScope
+	}
+	return nil
 }
 
 // ModifyAgentInput contains agent fields an authorized runtime may update.

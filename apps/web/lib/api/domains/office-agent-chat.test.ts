@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { fetchJson } from "../client";
-import { agentChatPath, readAgentChat, sendAgentChat } from "./office-agent-chat";
+import { agentChatPath, isOwnChatMessage, readAgentChat, sendAgentChat } from "./office-agent-chat";
 vi.mock("../client", () => ({ fetchJson: vi.fn() }));
 it("scopes reads and retry requests to the encoded conversation URL", async () => {
   const path = agentChatPath("space & co", "lead/qa");
@@ -14,4 +14,11 @@ it("scopes reads and retry requests to the encoded conversation URL", async () =
   expect(fetchJson).toHaveBeenCalledWith(path, {
     init: { method: "POST", body: '{"retry_id":"saved"}' },
   });
+});
+
+it("identifies only the original user sender as eligible to retry", () => {
+  expect(isOwnChatMessage({ author_type: "user", author_id: "user-1" }, "user-1")).toBe(true);
+  expect(isOwnChatMessage({ author_type: "user", author_id: "user-2" }, "user-1")).toBe(false);
+  expect(isOwnChatMessage({ author_type: "agent", author_id: "user-1" }, "user-1")).toBe(false);
+  expect(isOwnChatMessage({ author_type: "user", author_id: "user-1" }, "")).toBe(false);
 });

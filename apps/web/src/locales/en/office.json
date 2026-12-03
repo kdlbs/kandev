@@ -133,6 +133,7 @@
   "chatMessageSaved": "Message saved. Retry delivery from the conversation.",
   "chatMessageTooLong": "Shorten the message to 32,000 bytes or fewer.",
   "chatProjectUnavailable": "Choose an available project and try again.",
+  "chatUnsupportedExecutor": "This execution type cannot return a saved reply in Office chat.",
   "cached": "Cached:",
   "cachedTokens": "Cached tokens",
   "cancelReasonAssigneeChanged": "assignee changed",
