@@ -804,7 +804,12 @@ test.describe("Seed protection", () => {
     expect(newCount).toBe(baselineCount);
   });
 
-  test("saves fork CI approval on one workflow only", async ({ testPage, apiClient, seedData }) => {
+  test("saves fork CI approval on one workflow only", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
     const first = await apiClient.createWorkflow(seedData.workspaceId, "Fork CI Approval");
     await apiClient.createWorkflow(seedData.workspaceId, "Fork CI Approval Other");
 
