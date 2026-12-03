@@ -1,7 +1,7 @@
 ---
 id: "02-open-agent-chat-from-sidebar"
 title: "Open agent chat from the sidebar"
-status: in_progress
+status: done
 wave: 2
 depends_on:
   - "01-persist-and-deliver-office-chat"
@@ -66,4 +66,4 @@ pnpm run i18n:parity
 pnpm exec playwright test tests/office/office-agent-chat.spec.ts tests/office/mobile-office-agent-chat.spec.ts --config=e2e/playwright.config.ts --workers=1 --project=chromium --project=mobile-chrome
 ```
 
-The Chromium integration test restarts the backend and verifies the original sent message and agent reply. The phone test opens the conversation from the agent profile and sends a message.
+Five desktop and mobile Playwright cases passed against the built backend. They covered sending and reopening a conversation after a backend restart, failed-send recovery, agent navigation, progress details and the touch target. In a Windows Office workspace, an agent used its signed chat session to update one of its own newly created cards and replied with the saved assignment. The existing task conversation was still readable after restart.
