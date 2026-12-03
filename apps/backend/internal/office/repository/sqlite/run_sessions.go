@@ -12,6 +12,11 @@ import (
 	"github.com/kandev/kandev/internal/office/models"
 )
 
+// Keep RunSession scans independent of columns outside the model.
+const runSessionColumns = `id, workspace_id, agent_profile_id, run_id, attempt, state,
+	execution_id, execution_profile_id, adapter, model, acp_session_id,
+	created_at, started_at, finished_at, cancel_requested_at, error_message, version`
+
 // ReserveRunSession atomically inserts a fresh run-owned session attempt and
 // binds the run's first session ID while the run is claimed. A duplicate
 // (run_id, attempt) is a lost reservation and leaves the predecessor row
@@ -124,7 +129,7 @@ func (r *Repository) bindReservedRunSession(
 // GetRunSession returns one run-owned session by durable identity.
 func (r *Repository) GetRunSession(ctx context.Context, sessionID string) (*models.RunSession, error) {
 	var session models.RunSession
-	err := r.ro.GetContext(ctx, &session, r.ro.Rebind(`SELECT * FROM office_run_sessions WHERE id = ?`), sessionID)
+	err := r.ro.GetContext(ctx, &session, r.ro.Rebind(`SELECT `+runSessionColumns+` FROM office_run_sessions WHERE id = ?`), sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -138,7 +143,7 @@ func (r *Repository) GetRunSession(ctx context.Context, sessionID string) (*mode
 func (r *Repository) ListRunSessions(ctx context.Context, runID string) ([]models.RunSession, error) {
 	var sessions []models.RunSession
 	err := r.ro.SelectContext(ctx, &sessions, r.ro.Rebind(`
-		SELECT * FROM office_run_sessions WHERE run_id = ? ORDER BY attempt ASC
+		SELECT `+runSessionColumns+` FROM office_run_sessions WHERE run_id = ? ORDER BY attempt ASC
 	`), runID)
 	if err != nil {
 		return nil, fmt.Errorf("list run sessions: %w", err)
@@ -155,7 +160,7 @@ func (r *Repository) ListRunSessions(ctx context.Context, runID string) ([]model
 func (r *Repository) ListLiveRunSessionsForWorkspace(ctx context.Context, workspaceID string) ([]models.RunSession, error) {
 	var sessions []models.RunSession
 	err := r.ro.SelectContext(ctx, &sessions, r.ro.Rebind(`
-		SELECT * FROM office_run_sessions
+		SELECT `+runSessionColumns+` FROM office_run_sessions
 		WHERE workspace_id = ? AND COALESCE(execution_id, '') <> '' AND state IN (?, ?)
 		ORDER BY created_at ASC
 	`), workspaceID, models.RunSessionStatePreparing, models.RunSessionStateRunning)
@@ -200,7 +205,7 @@ func (r *Repository) BindRunSessionExecution(
 func (r *Repository) ListUnfinishedRunSessions(ctx context.Context) ([]models.RunSession, error) {
 	var sessions []models.RunSession
 	err := r.ro.SelectContext(ctx, &sessions, r.ro.Rebind(`
-		SELECT * FROM office_run_sessions
+		SELECT `+runSessionColumns+` FROM office_run_sessions
 		WHERE state IN (?, ?)
 		ORDER BY created_at ASC
 	`), models.RunSessionStatePreparing, models.RunSessionStateRunning)
