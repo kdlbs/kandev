@@ -299,8 +299,13 @@ type CommandOptions struct {
 	// install-wide OpenCode choice into command construction.
 	ManagedRuntimeFamily managedruntime.OpenCodeFamily
 	ManagedRuntimeSource managedruntime.OpenCodeSource
-	// NativeRuntimeVersion is the observed version of a native OpenCode binary.
+	// NativeRuntimeVersion is the version used to build a native OpenCode
+	// command. A tolerated probe failure may substitute the selected version.
 	NativeRuntimeVersion string
+	// NativeRuntimeVersionEvidence is set only when the native binary version
+	// was actually observed. Plugin eligibility uses this field, never the
+	// command fallback.
+	NativeRuntimeVersionEvidence string
 }
 
 // PassthroughOptions are passed to BuildPassthroughCommand.

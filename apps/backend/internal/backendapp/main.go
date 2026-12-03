@@ -3133,6 +3133,7 @@ func buildOfficeDashboardService(
 ) *officedashboard.DashboardService {
 	dashboardSvc := officedashboard.NewDashboardService(repo, log, activity, agentSvc, costSvc)
 	dashboardSvc.SetTaskStateWriter(taskRepo)
+	dashboardSvc.SetTaskStatusSummaryReader(taskRepo)
 	dashboardSvc.SetProjectBudgetEvaluator(costSvc)
 	dashboardSvc.SetGovernanceStore(repo)
 	dashboardSvc.SetSkillLister(skillSvc)
@@ -3361,6 +3362,7 @@ func buildHTTPServer(
 		planCoalesceWindow:            time.Duration(cfg.Planning.CoalesceWindowMs) * time.Millisecond,
 		planCoalesceWindowConfigured:  true,
 		homeDir:                       cfg.ResolvedHomeDir(),
+		dataDir:                       cfg.ResolvedDataDir(),
 		interimSettingsInterlockToken: interimSettingsInterlockToken,
 		sshReachabilityPoller:         sshReachabilityPoller,
 		log:                           log,

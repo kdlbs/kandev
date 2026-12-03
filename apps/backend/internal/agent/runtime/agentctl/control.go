@@ -61,6 +61,7 @@ type McpServerConfig struct {
 type CreateInstanceRequest struct {
 	ID                         string              `json:"id,omitempty"`
 	ScopedMCPRoutes            bool                `json:"scoped_mcp_routes,omitempty"`
+	ScopedInstanceAuth         bool                `json:"scoped_instance_auth,omitempty"`
 	WorkspacePath              string              `json:"workspace_path"`
 	AgentCommand               string              `json:"agent_command,omitempty"`
 	Protocol                   string              `json:"protocol,omitempty"` // Protocol adapter to use (currently "acp")
@@ -161,9 +162,10 @@ type CreateInstanceRequest struct {
 
 // CreateInstanceResponse contains the result of creating a new agent instance.
 type CreateInstanceResponse struct {
-	ID              string `json:"id"`
-	Port            int    `json:"port"`
-	ScopedMCPRoutes bool   `json:"scoped_mcp_routes"`
+	ID                 string `json:"id"`
+	Port               int    `json:"port"`
+	ScopedMCPRoutes    bool   `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool   `json:"scoped_instance_auth,omitempty"`
 }
 
 // InstanceInfo contains information about an agent instance.
@@ -171,6 +173,7 @@ type InstanceInfo struct {
 	ACPProtocolVersion uint16            `json:"acp_protocol_version,omitempty"`
 	ID                 string            `json:"id"`
 	ScopedMCPRoutes    bool              `json:"scoped_mcp_routes"`
+	ScopedInstanceAuth bool              `json:"scoped_instance_auth,omitempty"`
 	Port               int               `json:"port"`
 	LeaseGeneration    uint64            `json:"lease_generation"`
 	ListenerActive     bool              `json:"listener_active"`

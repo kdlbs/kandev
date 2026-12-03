@@ -181,6 +181,7 @@ func (r *KubernetesExecutor) runKubernetesTerminalCleanupScript(
 	err := streams.Exec(cleanupCtx, kubeexecutor.ExecRequest{
 		Namespace: recorded.namespace,
 		Pod:       recorded.podName,
+		PodUID:    recorded.podUID,
 		Container: recorded.mainContainer,
 		Command:   []string{"sh", "-c", resolved},
 		Stdout:    io.Discard,

@@ -112,6 +112,8 @@ func (m *Manager) GetOrEnsureExecution(ctx context.Context, sessionID string) (*
 	// Join the session operation before reading cached state so cleanup can retire it.
 	// Use ensureWorkspaceExecutionLocked (not EnsureWorkspaceExecutionForSession)
 	// to avoid recursing into the same singleflight slot we already hold.
+	// Generic workspace access can recover running compute. Activation has its own entry points.
+	ctx = agentruntime.WithPassiveSandboxAccess(ctx)
 	value, err := m.doCoalescedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
 		// Workspace access can reuse retained terminal infrastructure after admission.
 		if execution, err := m.cachedWorkspaceExecution(sharedCtx, sessionID, ""); execution != nil || err != nil {
@@ -271,6 +273,10 @@ func (m *Manager) doCoalescedExecution(
 ) (interface{}, error) {
 	for {
 		value, err := m.submitExecutionOperation(ctx, key, operation)
+		// An explicit activation may have joined a passive workspace lookup.
+		if errors.Is(err, ErrSandboxPaused) && !agentruntime.IsPassiveSandboxAccess(ctx) && ctx.Err() == nil {
+			continue
+		}
 		if _, serialized := value.(*serializedExecutionResult); !serialized || err != nil {
 			return value, err
 		}
@@ -1316,6 +1322,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	if err != nil {
 		return nil, err
 	}
+	openCodePluginRuntime, pluginSkipReason := openCodePluginRuntimeFor(
+		agentConfig, managedRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+	)
+	logOpenCodePluginEligibility(m.logger, pluginSkipReason, managedRuntimeOptions)
 	launchWrapper := launchwrapper.Spec{}
 	if agentConfig != nil {
 		launchWrapper = m.profileLaunchWrapper(profileInfo, agentConfig.ID())
@@ -1381,7 +1391,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			ManagedRuntimeFamily:             managedRuntimeOptions.ManagedRuntimeFamily,
 			ManagedRuntimeSource:             managedRuntimeOptions.ManagedRuntimeSource,
 			NativeRuntimeVersion:             managedRuntimeOptions.NativeRuntimeVersion,
-			OpenCodePluginRuntime:            openCodePluginRuntimeFor(agentConfig, managedRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled),
+			OpenCodePluginRuntime:            openCodePluginRuntime,
 			ComparisonTargets:                workspace.ComparisonTargets,
 			RetainedBuiltinBinding:           workspace.RetainedBuiltinBinding,
 			RetainedResourceCircuitIdentity:  workspace.RetainedResourceCircuitIdentity,

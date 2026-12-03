@@ -256,6 +256,10 @@ const (
 	MetadataKeyKubernetesProfilePlatform       = "platform"
 	MetadataKeyKubernetesProfileMainContainer  = "main_container"
 	MetadataKeyKubernetesPodTemplateYAML       = "pod_template_yaml"
+	MetadataKeyKubernetesWorkloadType          = "workload_type"
+	MetadataKeyKubernetesSandboxManifestYAML   = "sandbox_manifest_yaml"
+	MetadataKeyKubernetesSandboxTemplateName   = "sandbox_template_name"
+	MetadataKeyKubernetesSandboxWarmPoolName   = "sandbox_warm_pool_name"
 	MetadataKeyKubernetesWorkspaceMode         = "workspace.mode"
 	MetadataKeyKubernetesWorkspaceSize         = "workspace.size"
 	MetadataKeyKubernetesWorkspaceStorageClass = "workspace.storage_class"
@@ -463,6 +467,17 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
 
+	MetadataKeyKubernetesSandboxRootKind:           true,
+	MetadataKeyKubernetesSandboxRootName:           true,
+	MetadataKeyKubernetesSandboxRootUID:            true,
+	MetadataKeyKubernetesSandboxName:               true,
+	MetadataKeyKubernetesSandboxUID:                true,
+	MetadataKeyKubernetesSandboxCreateNonce:        true,
+	MetadataKeyKubernetesSandboxSnapshot:           true,
+	MetadataKeyKubernetesSandboxSourceUID:          true,
+	agentkubernetes.MetadataKeySandboxSourceKind:   true,
+	agentkubernetes.MetadataKeySandboxPVCInventory: true,
+
 	// Executor type marker
 	MetadataKeyExecutorType:      true,
 	MetadataKeyTaskEnvironmentID: true,
@@ -579,6 +594,17 @@ var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyKubernetesTemplateHash:           true,
 	MetadataKeyKubernetesProfileSnapshot:        true,
 	MetadataKeyKubernetesInventoryState:         true,
+
+	MetadataKeyKubernetesSandboxRootKind:           true,
+	MetadataKeyKubernetesSandboxRootName:           true,
+	MetadataKeyKubernetesSandboxRootUID:            true,
+	MetadataKeyKubernetesSandboxName:               true,
+	MetadataKeyKubernetesSandboxUID:                true,
+	MetadataKeyKubernetesSandboxCreateNonce:        true,
+	MetadataKeyKubernetesSandboxSnapshot:           true,
+	MetadataKeyKubernetesSandboxSourceUID:          true,
+	agentkubernetes.MetadataKeySandboxSourceKind:   true,
+	agentkubernetes.MetadataKeySandboxPVCInventory: true,
 }
 
 // ShouldPersistMetadataKey returns true if the given metadata key should
