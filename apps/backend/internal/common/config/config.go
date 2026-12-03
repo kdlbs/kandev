@@ -93,6 +93,7 @@ type CredentialsConfig struct {
 
 // ExecutorsConfig contains executor-related startup settings.
 type ExecutorsConfig struct {
+	DisabledTypes string `mapstructure:"disabledTypes"`
 	// SSHReachabilityIntervalSeconds is the raw configured value, not yet
 	// clamped into the reachability package's own 15-3600 bound: 0 disables
 	// the poller, and reachability.ClampInterval owns the rest of the

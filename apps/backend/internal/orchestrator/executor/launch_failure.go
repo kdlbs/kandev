@@ -9,6 +9,7 @@ import (
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -147,6 +148,9 @@ type launchFailureClassification struct {
 }
 
 func classifyLaunchFailure(err error) launchFailureClassification {
+	if code := policy.ErrorCode(err); code != "" {
+		return launchFailureClassification{code: code, message: policy.DescribeDenial(err).Message, noRetry: true}
+	}
 	var relocationErr *worktree.ManagedCloneRelocationRequiredError
 	if errors.As(err, &relocationErr) {
 		return launchFailureClassification{
@@ -289,6 +293,9 @@ func (e *Executor) buildBootstrapLastAgentError(
 		code:    models.LaunchErrorCategoryGenericLaunchFailure,
 		message: "The agent could not start.",
 	}
+	if policy.ErrorCode(launchErr) != "" {
+		classification = classifyLaunchFailure(launchErr)
+	}
 	markReviewDone := false
 	if e.launchFailureReviewEligibility != nil {
 		eligible, err := e.launchFailureReviewEligibility(ctx, taskID)
@@ -322,6 +329,10 @@ func (e *Executor) buildBootstrapLastAgentError(
 	if contextAttemptID := ResumeAttemptIDFromContext(ctx); contextAttemptID != "" {
 		attemptID = contextAttemptID
 	}
+	var actions []string
+	if !classification.noRetry {
+		actions = launchFailureRecoveryActions(classification.code, taskRepositoryID, markReviewDone)
+	}
 	return models.LastAgentError{
 		Message:          classification.message,
 		OccurredAt:       occurredAt,
@@ -333,7 +344,7 @@ func (e *Executor) buildBootstrapLastAgentError(
 		Causes:           causes,
 		Code:             classification.code,
 		Details:          details,
-		RecoveryActions:  launchFailureRecoveryActions(classification.code, taskRepositoryID, markReviewDone),
+		RecoveryActions:  actions,
 		TaskRepositoryID: taskRepositoryID,
 		StampValue: models.StableLaunchErrorStamp(
 			taskID, sessionID, agentExecutionID, attemptID,
