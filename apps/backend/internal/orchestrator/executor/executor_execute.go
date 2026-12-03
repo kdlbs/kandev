@@ -4264,7 +4264,7 @@ func environmentReposForLaunch(req *LaunchAgentRequest, resp *LaunchAgentRespons
 	if branchSlug == "" {
 		branchSlug = req.BranchSlug
 	}
-	if branchSlug == "" {
+	if branchSlug == "" && topLevelBranchIdentityTracked(req) {
 		branchSlug = topLevelBranchIdentitySlug(req)
 	}
 	worktreeID, worktreePath, worktreeBranch := "", "", ""

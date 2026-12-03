@@ -110,12 +110,17 @@ export function buildResumeRequest(
   };
 }
 
-export function buildRestoreWorkspaceRequest(taskId: string, sessionId: string): BuildResult {
+export function buildRestoreWorkspaceRequest(
+  taskId: string,
+  sessionId: string,
+  activationSource?: LaunchActivationSource,
+): BuildResult {
   return {
     request: {
       task_id: taskId,
       intent: "restore_workspace",
       session_id: sessionId,
+      ...(activationSource ? { activation_source: activationSource } : {}),
     },
     layout: "default",
   };

@@ -401,7 +401,7 @@ export class SDKUploadAttempts {
               "api",
               `repos/${repositoryName}/actions/artifacts/${id}/zip`,
               "-H",
-              "Accept: application/octet-stream",
+              "Accept: application/vnd.github+json",
             ],
             true,
           )

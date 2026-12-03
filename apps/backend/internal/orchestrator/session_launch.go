@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskdto "github.com/kandev/kandev/internal/task/dto"
@@ -545,6 +546,9 @@ func (s *Service) dispatchLaunchIntent(
 	req *LaunchSessionRequest,
 	intent SessionIntent,
 ) (*LaunchSessionResponse, error) {
+	if req.ActivationSource == LaunchActivationSourceSessionOpen || req.ActivationSource == LaunchActivationSourceSessionFocus {
+		ctx = runtimekind.WithPassiveSandboxAccess(ctx)
+	}
 	var response *LaunchSessionResponse
 	var err error
 	switch intent {
@@ -959,7 +963,10 @@ func (s *Service) passiveLaunchResponse(
 		return nil
 	}
 	switch intent {
-	case IntentPrepare, IntentRestoreWorkspace, IntentWorkflowStep:
+	case IntentPrepare, IntentWorkflowStep:
+		return nil
+	}
+	if req.SessionID == "" && intent == IntentRestoreWorkspace {
 		return nil
 	}
 	if req.SessionID == "" {
@@ -980,7 +987,7 @@ func (s *Service) passiveLaunchResponse(
 		}
 	}
 	allowed, reason := s.autoResumeEligibility(ctx, task, session)
-	if allowed {
+	if allowed || (intent == IntentRestoreWorkspace && reason != autoResumeBlockedStoppedSandbox) {
 		return nil
 	}
 	disposition := activationDispositionSuppressed

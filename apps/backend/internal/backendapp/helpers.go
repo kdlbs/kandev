@@ -1187,6 +1187,7 @@ type routeParams struct {
 	planCoalesceWindow            time.Duration
 	planCoalesceWindowConfigured  bool
 	homeDir                       string
+	dataDir                       string
 	interimSettingsInterlockToken string
 	sshReachabilityPoller         *reachabilitypkg.Poller
 	log                           *logger.Logger
@@ -2032,13 +2033,15 @@ func registerSecondaryRoutes(
 	}
 
 	if p.taskRepo != nil {
-		kuberneteshandlers.RegisterRoutes(
+		p.addCleanup(kuberneteshandlers.RegisterRoutes(
+			p.ctx,
 			p.router,
 			p.gateway.Dispatcher,
 			p.taskRepo,
 			p.services.Task,
+			p.dataDir,
 			p.log,
-		)
+		))
 		p.log.Debug("Registered Kubernetes handlers (HTTP + WebSocket)")
 
 		// A nil *reachabilitypkg.Poller must not be passed directly as the
