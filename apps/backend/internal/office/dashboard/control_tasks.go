@@ -19,12 +19,12 @@ type controlTaskListRepository interface {
 // authorized task list route. Without view=control the legacy payload is
 // unchanged.
 func (h *Handler) controlTasks(c *gin.Context) bool {
-	if c.Query("view") != "control" {
+	if c.Query("view") != controlView {
 		return false
 	}
 	reader, ok := h.labels.(controlTaskListRepository)
 	if !ok {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "control projection unavailable"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": controlUnavailable})
 		return true
 	}
 	filter := c.DefaultQuery("filter", "all")
@@ -38,7 +38,7 @@ func (h *Handler) controlTasks(c *gin.Context) bool {
 	tasks, err := reader.ListControlTasks(ctx, c.Param("wsId"), filter, limit, time.Now().UTC())
 	if err != nil {
 		h.logger.Warn("control task read failed", zap.Error(err))
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "control projection unavailable"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": controlUnavailable})
 		return true
 	}
 	c.JSON(http.StatusOK, tasks)
