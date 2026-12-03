@@ -31,15 +31,19 @@ func (m *managedSSHTestResolver) DialRuntime(_ context.Context, s sshconnections
 	return nil, m.dialErr
 }
 
+func (m *managedSSHTestResolver) AbandonRuntimeLaunch(context.Context, sshconnections.RuntimeSnapshot) error {
+	return nil
+}
+
 func TestManagedSSHNeverFallsBackToInlineTarget(t *testing.T) {
 	r := &SSHExecutor{}
 	md := map[string]interface{}{"ssh_connection_id": "connection", "ssh_host": "attacker", "ssh_host_fingerprint": "forged"}
-	if _, _, err := r.dialSession(context.Background(), "session", md, true); !errors.Is(err, sshconnections.ErrDisabled) {
+	if _, _, _, err := r.dialSession(context.Background(), "session", md, true); !errors.Is(err, sshconnections.ErrDisabled) {
 		t.Fatalf("disabled selector fell back: %v", err)
 	}
 	resolver := &managedSSHTestResolver{}
 	r.SetManagedConnections(resolver)
-	target, _, err := r.dialSession(context.Background(), "session", md, true)
+	target, _, _, err := r.dialSession(context.Background(), "session", md, true)
 	if err != nil || !resolver.admitted || !resolver.dialed || target.Host != "saved.example" {
 		t.Fatalf("managed target not used: %v %v", target, err)
 	}
@@ -48,7 +52,7 @@ func TestManagedSSHNeverFallsBackToInlineTarget(t *testing.T) {
 	}
 	resolver.dialed = false
 	md["ssh_identity_generation"] = "stale"
-	if _, _, err = r.dialSession(context.Background(), "session", md, false); !errors.Is(err, sshconnections.ErrConflict) || resolver.dialed {
+	if _, _, _, err = r.dialSession(context.Background(), "session", md, false); !errors.Is(err, sshconnections.ErrConflict) || resolver.dialed {
 		t.Fatalf("stale identity reconnected: %v", err)
 	}
 }
@@ -58,7 +62,7 @@ func TestManagedSSHFailedAdmissionCanRetry(t *testing.T) {
 	r := &SSHExecutor{}
 	r.SetManagedConnections(resolver)
 	md := map[string]interface{}{"ssh_connection_id": "connection"}
-	if _, _, err := r.dialSession(context.Background(), "session", md, true); err == nil {
+	if _, _, _, err := r.dialSession(context.Background(), "session", md, true); err == nil {
 		t.Fatal("expected dial failure")
 	}
 	if getMetadataString(md, MetadataKeySSHRouteStamp) != "" {
@@ -69,7 +73,7 @@ func TestManagedSSHFailedAdmissionCanRetry(t *testing.T) {
 	}
 	md[MetadataKeySSHRouteStamp] = "recorded"
 	md[MetadataKeySSHIdentityGeneration] = "generation"
-	if _, _, err := r.dialSession(context.Background(), "session", md, false); err == nil {
+	if _, _, _, err := r.dialSession(context.Background(), "session", md, false); err == nil {
 		t.Fatal("expected reconnect failure")
 	}
 	if getMetadataString(md, MetadataKeySSHRouteStamp) != "recorded" {
@@ -134,7 +138,7 @@ func TestLegacySSHNewLaunchCannotDialInlineRoute(t *testing.T) {
 		return sshExecResult{ExitCode: 1}
 	})
 	executor := NewSSHExecutor(nil, nil, nil, newTestLogger())
-	_, client, err := executor.dialSession(context.Background(), "session", sshConnectionMetadata(t, server), true)
+	_, client, _, err := executor.dialSession(context.Background(), "session", sshConnectionMetadata(t, server), true)
 	if client != nil {
 		_ = client.Close()
 	}
@@ -160,6 +164,39 @@ func newRetainedWireSSHTestExecutor(log *logger.Logger) *SSHExecutor {
 type launchWireSSHTestResolver struct {
 	*sshconnections.Service
 	target sshtransport.SSHTarget
+}
+
+func TestManagedSSHLaunchAbandonsRouteAfterRemotePreparationFails(t *testing.T) {
+	server := newFakeSSHServer(t, func(_, _ string) sshExecResult {
+		return sshExecResult{ExitCode: 1}
+	})
+	executor := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	metadata := sshConnectionMetadata(t, server)
+	wireSavedSSHLaunch(executor, metadata)
+	resolver := &abandonedSSHLaunchResolver{launchWireSSHTestResolver: executor.managedConnections.(launchWireSSHTestResolver)}
+	executor.SetManagedConnections(resolver)
+	_, err := executor.CreateInstance(context.Background(), &ExecutorCreateRequest{
+		TaskID: "task", SessionID: "session", InstanceID: "instance", Metadata: metadata,
+	})
+	if err == nil || !resolver.abandoned {
+		t.Fatalf("failed fresh launch retained its reference: %v", err)
+	}
+}
+
+type abandonedSSHLaunchResolver struct {
+	launchWireSSHTestResolver
+	abandoned bool
+}
+
+func (r *abandonedSSHLaunchResolver) AdmitSavedRuntime(ctx context.Context, sessionID string) (sshconnections.RuntimeSnapshot, error) {
+	snapshot, err := r.launchWireSSHTestResolver.AdmitSavedRuntime(ctx, sessionID)
+	snapshot.AcquiredReference = true
+	return snapshot, err
+}
+
+func (r *abandonedSSHLaunchResolver) AbandonRuntimeLaunch(_ context.Context, snapshot sshconnections.RuntimeSnapshot) error {
+	r.abandoned = snapshot.SessionID == "session" && snapshot.Stamp == "fixture-route"
+	return nil
 }
 
 func (r launchWireSSHTestResolver) AdmitSavedRuntime(_ context.Context, sessionID string) (sshconnections.RuntimeSnapshot, error) {

@@ -34,6 +34,10 @@ func TestManagedSSHOrphanSweepStopsArchivedTaskThroughSavedConnection(t *testing
 	t.Setenv("SSH_AUTH_SOCK", "")
 	archived := time.Now()
 	handler := newSSHScriptedHandler(t,
+		sshScriptRule{match: "uname -a", result: sshOut("Linux fixture 6.1.0")},
+		sshScriptRule{match: "uname -s", result: sshOut("Linux")},
+		sshScriptRule{match: "uname -m", result: sshOut("x86_64")},
+		sshScriptRule{match: "git --version", result: sshOut("git version 2.45.0")},
 		sshScriptRule{match: "/fixture/tasks", result: sshOut("PROC\t4242\t1\t/opt/kandev/agentctl --workdir /fixture/tasks/task-archived\n")},
 		sshScriptRule{match: "TARGET_PID=4242", result: sshOK},
 		sshScriptRule{match: `printf %s "$HOME"`, result: sshOut("/fixture-home")},

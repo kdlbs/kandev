@@ -223,7 +223,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		return nil, fmt.Errorf("ssh: validate contribution destinations: %w", err)
 	}
 
-	target, client, err := r.dialSession(baseCtx, req.SessionID, req.Metadata, true)
+	target, client, abandon, err := r.dialSession(baseCtx, req.SessionID, req.Metadata, true)
 	if err != nil {
 		var migrationFailure *sshconnections.ProbeFailure
 		if errors.As(err, &migrationFailure) {
@@ -241,6 +241,11 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		if !released {
 			_ = client.Close()
 			_ = runtimeAPITunnel.Close()
+			if abandon != nil {
+				if err := abandon(baseCtx); err != nil {
+					r.logger.Warn("failed to release abandoned SSH runtime route", zap.String("session_id", req.SessionID), zap.Error(err))
+				}
+			}
 		}
 	}()
 	r.report(req.OnProgress, "Connecting to SSH host", PrepareStepCompleted, "")
@@ -317,6 +322,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	port, controlPort, pid, fwd, authToken := launch.instancePort, launch.controlPort, launch.pid, launch.forwarder, launch.authToken
 	instance := r.buildInstance(req, target, fwd, taskDir, sessionDir, port, controlPort, pid, workdir, authToken,
 		launch.receipt, launch.createResponse)
+	instance.ReleaseRuntimeInventory = abandon
 	if platform.isKnown() {
 		instance.Metadata[MetadataKeySSHRemotePlatform] = platform.String()
 	}
@@ -1038,7 +1044,7 @@ func (r *SSHExecutor) stopPersistedRemoteAgentctl(ctx context.Context, instance 
 	}
 	cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
 	defer cancel()
-	_, client, err := r.dialSession(cleanupCtx, instance.SessionID, instance.Metadata, false)
+	_, client, _, err := r.dialSession(cleanupCtx, instance.SessionID, instance.Metadata, false)
 	if err != nil {
 		return fmt.Errorf("ssh: dial persisted target for instance %q: %w", instance.InstanceID, err)
 	}
@@ -1186,7 +1192,7 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 	}
 	r.mu.Unlock()
 
-	target, client, err := r.dialSession(ctx, req.SessionID, req.Metadata, false)
+	target, client, _, err := r.dialSession(ctx, req.SessionID, req.Metadata, false)
 	if err != nil {
 		return fmt.Errorf("ssh resume: connect: %w", err)
 	}
@@ -1442,7 +1448,7 @@ func (r *SSHExecutor) resetManagedBrokerResume(
 		return r.resetTrackedManagedBrokerResume(ctx, req, state, receipt, brokerPreflight, stopRemote)
 	}
 
-	_, client, err := r.dialSession(ctx, req.SessionID, req.Metadata, false)
+	_, client, _, err := r.dialSession(ctx, req.SessionID, req.Metadata, false)
 	if err != nil {
 		return fmt.Errorf("ssh resume: connect for broker refresh: %w", err)
 	}

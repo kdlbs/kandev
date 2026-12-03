@@ -19,22 +19,24 @@ type ManagedSSHConnections interface {
 	AdmitSavedRuntime(context.Context, string) (sshconnections.RuntimeSnapshot, error)
 	AdmitRuntime(context.Context, string, string, string) (sshconnections.RuntimeSnapshot, error)
 	DialRuntime(context.Context, sshconnections.RuntimeSnapshot) (*ssh.Client, error)
+	AbandonRuntimeLaunch(context.Context, sshconnections.RuntimeSnapshot) error
 }
 
 func (r *SSHExecutor) SetManagedConnections(resolver ManagedSSHConnections) {
 	r.managedConnections = resolver
 }
 
-func (r *SSHExecutor) dialSession(ctx context.Context, sessionID string, md map[string]interface{}, allowAdmission bool) (*SSHTarget, *ssh.Client, error) {
+func (r *SSHExecutor) dialSession(ctx context.Context, sessionID string, md map[string]interface{}, allowAdmission bool) (*SSHTarget, *ssh.Client, func(context.Context) error, error) {
 	id := getMetadataString(md, MetadataKeySSHConnectionID)
 	if !allowAdmission && id == "" {
-		return r.dialRetainedLegacySession(ctx, sessionID, md)
+		target, client, err := r.dialRetainedLegacySession(ctx, sessionID, md)
+		return target, client, nil, err
 	}
 	if r.managedConnections == nil {
 		if id == "" {
-			return nil, nil, sshconnections.ErrInvalidRoute
+			return nil, nil, nil, sshconnections.ErrInvalidRoute
 		}
-		return nil, nil, sshconnections.ErrDisabled
+		return nil, nil, nil, sshconnections.ErrDisabled
 	}
 	stamp := getMetadataString(md, MetadataKeySSHRouteStamp)
 	var snapshot sshconnections.RuntimeSnapshot
@@ -44,15 +46,15 @@ func (r *SSHExecutor) dialSession(ctx context.Context, sessionID string, md map[
 		snapshot, err = r.managedConnections.AdmitSavedRuntime(ctx, sessionID)
 	} else {
 		if stamp == "" {
-			return nil, nil, sshconnections.ErrConflict
+			return nil, nil, nil, sshconnections.ErrConflict
 		}
 		snapshot, err = r.managedConnections.AdmitRuntime(ctx, sessionID, id, stamp)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if stamp != "" && (getMetadataString(md, MetadataKeySSHIdentityGeneration) != snapshot.IdentityGeneration || getMetadataString(md, MetadataKeySSHBastionIdentityGeneration) != snapshot.BastionIdentityGeneration) {
-		return nil, nil, sshconnections.ErrConflict
+		return nil, nil, nil, sshconnections.ErrConflict
 	}
 	md[MetadataKeySSHConnectionID] = snapshot.Destination.ID
 	md[MetadataKeySSHRouteStamp] = snapshot.Stamp
@@ -66,7 +68,12 @@ func (r *SSHExecutor) dialSession(ctx context.Context, sessionID string, md map[
 		delete(md, MetadataKeySSHIdentityGeneration)
 		delete(md, MetadataKeySSHBastionIdentityGeneration)
 	}
-	return target, client, err
+	if err != nil || !snapshot.AcquiredReference {
+		return target, client, nil, err
+	}
+	return target, client, func(ctx context.Context) error {
+		return r.managedConnections.AbandonRuntimeLaunch(ctx, snapshot)
+	}, nil
 }
 
 type retainedLegacySSHConnections interface {

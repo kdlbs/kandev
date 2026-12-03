@@ -33,10 +33,15 @@ if [ ! -e "$keys" ]; then (set -C; : > "$keys") || exit 12; fi
 [ -f "$keys" ] && check_owner_mode "$keys" || exit 12
 # Compare key blobs even when options or comments precede/follow the key.
 # An existing restricted entry must never gain an unrestricted duplicate.
-if awk -v algorithm="$algorithm" -v blob="$blob" '
+match=$(awk -v algorithm="$algorithm" -v blob="$blob" '
  /^[[:space:]]*#/ {next}
  {for (i=1;i<NF;i++) if ($i==algorithm && $(i+1)==blob) found=1}
- END {exit !found}
-' "$keys"; then exit 0; fi
+ END {print (found ? "present" : "absent")}
+' "$keys") || exit 12
+case "$match" in
+ present) exit 0 ;;
+ absent) ;;
+ *) exit 12 ;;
+esac
 if [ -s "$keys" ] && [ -n "$(tail -c 1 "$keys")" ]; then printf '\n' >> "$keys"; fi
 printf '%s\n' "$public_key" >> "$keys"

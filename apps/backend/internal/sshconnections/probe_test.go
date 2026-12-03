@@ -1,15 +1,73 @@
 package sshconnections
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 	"golang.org/x/crypto/ssh"
 	"net"
+	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
 )
+
+func TestProbeReportsUnavailableCredentialAtItsHop(t *testing.T) {
+	for _, hop := range []string{hopDestination, hopBastion} {
+		t.Run(hop, func(t *testing.T) {
+			s, ctx := identityService(t)
+			id, err := s.CreateIdentity(ctx, CreateIdentityRequest{
+				RequestID: uuid.NewString(), Label: "agent", Kind: "agent",
+				Reference: filepath.Join(t.TempDir(), "missing-agent.sock"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			connection := Connection{ID: "destination", Host: "destination.invalid", User: "fixture", Port: 22, IdentityID: id.ID}
+			if hop == hopBastion {
+				connection.BastionID = savePinnedProbeTestRoute(t, s, ctx, Connection{
+					ID: "bastion", Host: "bastion.invalid", User: "fixture", Port: 22, IdentityID: id.ID,
+				}).Destination.ID
+			}
+			route := savePinnedProbeTestRoute(t, s, ctx, connection)
+			_, err = s.TestConnection(ctx, connection.ID, route.Stamp)
+			var failure *ProbeFailure
+			if !errors.As(err, &failure) || failure.Code != codeAgentUnavailable || failure.Hop != hop {
+				t.Fatalf("expected unavailable agent at %s, got %+v (%v)", hop, failure, err)
+			}
+		})
+	}
+}
+
+func savePinnedProbeTestRoute(t *testing.T, s *Service, ctx context.Context, connection Connection) Route {
+	t.Helper()
+	connection, err := s.store.SaveConnection(ctx, connection, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.write(ctx, func(tx *sqlx.Tx) error {
+		connection.Fingerprint = "SHA256:fixture-" + connection.ID
+		if err := putConnection(ctx, tx, connection); err != nil {
+			return err
+		}
+		route, err := routeIn(ctx, tx, connection.ID)
+		if err != nil {
+			return err
+		}
+		connection.VerifiedRoute = route.Stamp
+		return putConnection(ctx, tx, connection)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	route, err := s.GetConnection(ctx, connection.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return route
+}
 
 func TestObserveTrustAndAuthenticateManagedIdentity(t *testing.T) {
 	service, ctx := identityService(t)

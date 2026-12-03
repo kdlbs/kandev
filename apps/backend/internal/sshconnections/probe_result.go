@@ -38,18 +38,27 @@ func transportFailure(err error) *ProbeFailure {
 	}
 	return out
 }
+
+func probeSetupFailure(err, fallback error, hop string) *ProbeFailure {
+	var credential *CredentialFailure
+	if errors.As(err, &credential) {
+		return &ProbeFailure{Code: credential.Code, Hop: hop}
+	}
+	return &ProbeFailure{Code: fallback.Error(), Hop: hop}
+}
+
 func (s *Service) authenticateRoute(ctx context.Context, route Route) error {
 	if route.Destination.Fingerprint == "" {
 		return &ProbeFailure{Code: ErrTrust.Error(), Hop: hopDestination}
 	}
 	b, cleanup, err := s.bastionHop(ctx, route)
 	if err != nil {
-		return &ProbeFailure{Code: ErrBastionNotReady.Error(), Hop: hopBastion}
+		return probeSetupFailure(err, ErrBastionNotReady, hopBastion)
 	}
 	defer cleanup()
 	d, cleanup, err := s.hop(ctx, route.Destination)
 	if err != nil {
-		return &ProbeFailure{Code: ErrCredential.Error(), Hop: hopDestination}
+		return probeSetupFailure(err, ErrCredential, hopDestination)
 	}
 	defer cleanup()
 	client, err := sshtransport.DialRoute(ctx, d, b)

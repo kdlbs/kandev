@@ -190,7 +190,7 @@ func TestMigrationRequiresRepairAndRetriesMissingAlias(t *testing.T) {
 		t.Fatal(err)
 	}
 	explicitSocket := filepath.Join(home, "restored-agent.sock")
-	aliasConfig := "Host unconfigured-migration-fixture\n HostName restored.invalid\n User restored\n Port 2200\n IdentityAgent " + explicitSocket + "\n"
+	aliasConfig := "Host unconfigured-migration-fixture\n HostName restored.invalid\n User restored\n Port 2200\n ProxyJump none\n IdentityAgent " + explicitSocket + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(aliasConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}

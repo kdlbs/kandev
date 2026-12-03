@@ -1,6 +1,7 @@
 package sshconnections
 
 import (
+	"context"
 	"errors"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -9,7 +10,7 @@ import (
 
 func TestRuntimeAdmissionPinsRouteAndRequiresSavedBinding(t *testing.T) {
 	s, ctx := identityService(t)
-	for _, q := range []string{`CREATE TABLE executors(id TEXT PRIMARY KEY, config TEXT, deleted_at TIMESTAMP,type TEXT DEFAULT 'ssh')`, `CREATE TABLE task_sessions(id TEXT PRIMARY KEY,executor_id TEXT)`, `INSERT INTO executors(id,config) VALUES ('executor','{"ssh_connection_id":"target"}')`, `INSERT INTO task_sessions(id,executor_id) VALUES ('session','executor')`} {
+	for _, q := range []string{`CREATE TABLE executors(id TEXT PRIMARY KEY, config TEXT, deleted_at TIMESTAMP,type TEXT DEFAULT 'ssh')`, `CREATE TABLE task_sessions(id TEXT PRIMARY KEY,executor_id TEXT)`, `CREATE TABLE executors_running(session_id TEXT PRIMARY KEY)`, `INSERT INTO executors(id,config) VALUES ('executor','{"ssh_connection_id":"target"}')`, `INSERT INTO task_sessions(id,executor_id) VALUES ('session','executor')`} {
 		if _, err := s.store.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -62,6 +63,38 @@ func TestRuntimeAdmissionPinsRouteAndRequiresSavedBinding(t *testing.T) {
 	}
 	if _, err = s.AdmitRuntime(ctx, "session", "target", snapshot.Stamp); err != nil {
 		t.Fatal(err)
+	}
+	if _, err = s.AdmitSavedRuntime(ctx, "session"); !errors.Is(err, ErrInUse) {
+		t.Fatalf("another fresh launch acquired the pending reference: %v", err)
+	}
+
+	t.Run("abandon only an unretained reference", func(t *testing.T) {
+		checkAbandonedRuntimeLaunch(t, s, ctx, snapshot)
+	})
+}
+
+func checkAbandonedRuntimeLaunch(t *testing.T, s *Service, ctx context.Context, snapshot RuntimeSnapshot) {
+	t.Helper()
+	if err := s.confirmRuntime(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.db.Exec(`INSERT INTO executors_running VALUES ('session')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AbandonRuntimeLaunch(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdmitRuntime(ctx, "session", "target", snapshot.Stamp); err != nil {
+		t.Fatalf("retained route was lost: %v", err)
+	}
+	if _, err := s.store.db.Exec(`DELETE FROM executors_running WHERE session_id='session'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AbandonRuntimeLaunch(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdmitSavedRuntime(ctx, "session"); err != nil {
+		t.Fatalf("failed launch prevented retry: %v", err)
 	}
 }
 

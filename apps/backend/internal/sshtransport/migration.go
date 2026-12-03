@@ -31,7 +31,7 @@ func ResolveMigrationTargets(cfg SSHConnConfig) (target, bastion *SSHTarget, err
 	if err != nil || target.ProxyJump == "" {
 		return target, nil, err
 	}
-	if strings.Contains(target.ProxyJump, ",") || strings.EqualFold(target.ProxyJump, "none") {
+	if strings.Contains(target.ProxyJump, ",") {
 		return target, nil, ErrMigrationRoute
 	}
 	if _, _, _, literal := parseLiteralProxyJump(target.ProxyJump); !literal && strings.ContainsAny(target.ProxyJump, "@:") {
@@ -55,6 +55,9 @@ func resolveMigrationTarget(config effectiveSSHConfig, cfg SSHConnConfig) (*SSHT
 			target.IdentitySource = ""
 			return target, err
 		}
+	}
+	if strings.EqualFold(target.ProxyJump, "none") {
+		target.ProxyJump = ""
 	}
 	if target.IdentitySource != SSHIdentitySourceFile {
 		switch target.IdentityAgent {

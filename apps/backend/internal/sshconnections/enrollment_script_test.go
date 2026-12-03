@@ -85,6 +85,31 @@ func TestEnrollmentScriptRejectsSymlinksAndUnsafePermissions(t *testing.T) {
 	}
 }
 
+func TestEnrollmentScriptPreservesFileWhenScanFails(t *testing.T) {
+	home := t.TempDir()
+	sshDir := filepath.Join(home, ".ssh")
+	if err := os.Mkdir(sshDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const existing = "# existing authorization file\n"
+	keys := filepath.Join(sshDir, "authorized_keys")
+	if err := os.WriteFile(keys, []byte(existing), 0600); err != nil {
+		t.Fatal(err)
+	}
+	utilities := t.TempDir()
+	if err := os.WriteFile(filepath.Join(utilities, "awk"), []byte("#!/bin/sh\nexit 2\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", utilities+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := runEnrollmentScript(t, home); err == nil {
+		t.Fatal("enrollment accepted an incomplete key scan")
+	}
+	contents, err := os.ReadFile(keys)
+	if err != nil || string(contents) != existing {
+		t.Fatalf("failed scan changed the authorization file: %v", err)
+	}
+}
+
 func setupUnsafeEnrollment(t *testing.T, scenario, dir, outside string) {
 	t.Helper()
 	if scenario == "directory_symlink" {

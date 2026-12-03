@@ -13,6 +13,7 @@ type RuntimeSnapshot struct {
 	Route
 	IdentityGeneration        string
 	BastionIdentityGeneration string
+	AcquiredReference         bool
 }
 
 // AdmitSavedRuntime selects the current executor binding owned by an
@@ -56,27 +57,49 @@ func (s *Service) AdmitRuntime(ctx context.Context, sessionID, id, stamp string)
 		if stamp != "" && stamp != route.Stamp {
 			return ErrConflict
 		}
-		var refs []struct {
-			ConnectionID string `db:"connection_id"`
-			Stamp        string `db:"route_stamp"`
-		}
-		if err = tx.SelectContext(ctx, &refs, tx.Rebind(`SELECT connection_id,route_stamp FROM ssh_connection_refs WHERE owner_type IN ('runtime','runtime_pending') AND owner_id=?`), sessionID); err != nil {
+		acquired, err := acquireRuntimeReferenceIn(ctx, tx, sessionID, stamp, route)
+		if err != nil {
 			return err
 		}
-		if len(refs) > 0 && (refs[0].ConnectionID != id || refs[0].Stamp != route.Stamp) {
-			return ErrConflict
-		}
-		if len(refs) == 0 {
-			if err = admitRuntimeReferenceIn(ctx, tx, sessionID, id, stamp, route); err != nil {
-				return err
-			}
-		}
-
 		snapshot, err = runtimeSnapshotIn(ctx, tx, sessionID, route)
+		snapshot.AcquiredReference = acquired
 		return err
 	})
 	return snapshot, err
 }
+
+func acquireRuntimeReferenceIn(ctx context.Context, tx *sqlx.Tx, sessionID, stamp string, route Route) (bool, error) {
+	var refs []struct {
+		ConnectionID string `db:"connection_id"`
+		Stamp        string `db:"route_stamp"`
+	}
+	if err := tx.SelectContext(ctx, &refs, tx.Rebind(`SELECT connection_id,route_stamp FROM ssh_connection_refs WHERE owner_type IN ('runtime','runtime_pending') AND owner_id=?`), sessionID); err != nil {
+		return false, err
+	}
+	if len(refs) == 0 {
+		err := admitRuntimeReferenceIn(ctx, tx, sessionID, route.Destination.ID, stamp, route)
+		return err == nil, err
+	}
+	if refs[0].ConnectionID != route.Destination.ID || refs[0].Stamp != route.Stamp {
+		return false, ErrConflict
+	}
+	if stamp == "" {
+		return false, ensureRuntimeReferenceRetained(ctx, tx, sessionID)
+	}
+	return false, nil
+}
+
+func ensureRuntimeReferenceRetained(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
+	var retained int
+	if err := tx.GetContext(ctx, &retained, tx.Rebind(`SELECT COUNT(*) FROM executors_running WHERE session_id=?`), sessionID); err != nil {
+		return err
+	}
+	if retained == 0 {
+		return ErrInUse
+	}
+	return nil
+}
+
 func validateRuntimeBinding(ctx context.Context, tx *sqlx.Tx, sessionID, id string, route Route) error {
 	var data string
 	if err := tx.GetContext(ctx, &data, tx.Rebind(`SELECT e.config FROM executors e JOIN task_sessions s ON s.executor_id=e.id WHERE s.id=? AND e.type='ssh' AND e.deleted_at IS NULL`), sessionID); err != nil {
@@ -120,9 +143,11 @@ func runtimeSnapshotIn(ctx context.Context, tx *sqlx.Tx, sessionID string, route
 func (s *Service) DialRuntime(ctx context.Context, snapshot RuntimeSnapshot) (*ssh.Client, error) {
 	current, err := s.AdmitRuntime(ctx, snapshot.SessionID, snapshot.Destination.ID, snapshot.Stamp)
 	if err != nil {
+		s.releasePendingRuntime(ctx, snapshot)
 		return nil, err
 	}
 	if current.IdentityGeneration != snapshot.IdentityGeneration || current.BastionIdentityGeneration != snapshot.BastionIdentityGeneration {
+		s.releasePendingRuntime(ctx, snapshot)
 		return nil, ErrConflict
 	}
 	client, err := s.dialProtectedRoute(ctx, current.Route)
@@ -136,6 +161,23 @@ func (s *Service) DialRuntime(ctx context.Context, snapshot RuntimeSnapshot) (*s
 		return nil, err
 	}
 	return client, nil
+}
+
+// AbandonRuntimeLaunch releases only a reference acquired by this launch.
+// A durable runtime record keeps its route available for retry and cleanup.
+func (s *Service) AbandonRuntimeLaunch(ctx context.Context, snapshot RuntimeSnapshot) error {
+	if !snapshot.AcquiredReference {
+		return nil
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return s.store.write(cleanupCtx, func(tx *sqlx.Tx) error {
+		_, err := tx.ExecContext(cleanupCtx, tx.Rebind(`DELETE FROM ssh_connection_refs
+			WHERE owner_type IN ('runtime', 'runtime_pending') AND owner_id=? AND connection_id=? AND route_stamp=?
+			AND NOT EXISTS (SELECT 1 FROM executors_running WHERE session_id=?)`),
+			snapshot.SessionID, snapshot.Destination.ID, snapshot.Stamp, snapshot.SessionID)
+		return err
+	})
 }
 
 // ReleaseRuntimeIn accompanies deletion of the retained executor record. A
@@ -228,6 +270,9 @@ func (s *Service) confirmRuntime(ctx context.Context, snapshot RuntimeSnapshot) 
 }
 
 func (s *Service) releasePendingRuntime(ctx context.Context, snapshot RuntimeSnapshot) {
+	if !snapshot.AcquiredReference {
+		return
+	}
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_ = s.store.write(cleanupCtx, func(tx *sqlx.Tx) error {

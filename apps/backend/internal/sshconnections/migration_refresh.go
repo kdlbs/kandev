@@ -12,35 +12,35 @@ import (
 // refreshSSHMigration retries local resolution for selectors which were
 // unavailable at upgrade. It only fills facts absent from the imported route.
 func (s *Service) refreshSSHMigration(ctx context.Context, executorID string) error {
-	shouldRetry, err := retryableMigrationIn(ctx, s.store.db, executorID)
-	if err != nil || !shouldRetry {
+	expected, err := migrationIn(ctx, s.store.db, executorID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil || !retryableMigration(expected) {
 		return err
+	}
+	plan := resolveMigration(expected)
+	if plan.reason != "" {
+		return nil
 	}
 	return s.store.write(ctx, func(tx *sqlx.Tx) error {
 		migration, err := migrationIn(ctx, tx, executorID)
 		if err != nil {
 			return err
 		}
-		if !retryableMigration(migration) {
+		if !retryableMigration(migration) || migration.SourceDigest != expected.SourceDigest ||
+			migration.ConnectionID != expected.ConnectionID || migration.RouteStamp != expected.RouteStamp {
 			return nil
 		}
-		return refreshMigrationIn(ctx, tx, executorID, migration)
+		return refreshMigrationIn(ctx, tx, executorID, migration, plan)
 	})
-}
-
-func retryableMigrationIn(ctx context.Context, db *sqlx.DB, executorID string) (bool, error) {
-	migration, err := migrationIn(ctx, db, executorID)
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
-	}
-	return err == nil && retryableMigration(migration), err
 }
 
 func retryableMigration(migration sshMigration) bool {
 	return !migration.Verified && (migration.Reason == migrationAlias || migration.Reason == migrationIdentity)
 }
 
-func refreshMigrationIn(ctx context.Context, tx *sqlx.Tx, executorID string, migration sshMigration) error {
+func refreshMigrationIn(ctx context.Context, tx *sqlx.Tx, executorID string, migration sshMigration, plan migrationPlan) error {
 	executor, err := migrationExecutorIn(ctx, tx, executorID)
 	if err != nil {
 		return err
@@ -54,10 +54,6 @@ func refreshMigrationIn(ctx context.Context, tx *sqlx.Tx, executorID string, mig
 		return err
 	}
 	if route.Stamp != stamp || !route.Destination.ImportedPending || route.Destination.VerifiedRoute != "" {
-		return nil
-	}
-	plan := resolveMigration(migration)
-	if plan.reason != "" {
 		return nil
 	}
 	if !migrationRouteUnchanged(ctx, tx, route, plan) {
