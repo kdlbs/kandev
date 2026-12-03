@@ -118,7 +118,7 @@ The publisher job name includes the exact host tag so a recovery run can disting
 Require the canonical API workflow path `.github/workflows/release.yml`, the expected repository, `workflow_dispatch` event, `main` branch, and matching workflow SHA.
 Use a small read-only helper within `scripts/release` to resolve records.
 Validate the artifact ID and digest, bounded JSON payload, and its producer metadata.
-Download an archive through `GET /repos/{owner}/{repo}/actions/artifacts/{id}/zip` with the default `gh api` JSON media type.
+Download an archive through `GET /repos/{owner}/{repo}/actions/artifacts/{id}/zip` with `Accept: application/vnd.github+json`.
 That endpoint redirects to the archive bytes and rejects `Accept: application/octet-stream` with HTTP 415.
 Release-asset downloads are different: they require `Accept: application/octet-stream`.
 Keep one archive download method; history resolution and the early probe both call it.

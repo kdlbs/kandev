@@ -3,8 +3,7 @@ id: "02-evidence-read-diagnostics"
 title: "Report unreadable GitHub evidence"
 status: done
 wave: 2
-depends_on:
-  - "01-artifact-download-media-type"
+depends_on: []
 plan: "plan.md"
 requirements:
   - REQ-RELEASE-NPM-PUBLICATION-002
@@ -50,7 +49,7 @@ Distinguish an unreadable history from missing or conflicting evidence and give 
 
 ## TDD cases
 
-Start with `an unreadable artifact download names the read and HTTP status`, using the task 01 fake 415.
+Start with `an unreadable artifact download names the read and HTTP status`, using an injected 415 read failure in the fake.
 Observe the current generic `could not be downloaded` message before the change.
 Add one table test over 415, 403, timeout, and transport stderr fixtures.
 Include a stderr fixture with a bearer token and a signed blob URL; assert neither appears.
@@ -79,7 +78,7 @@ Passed on 2026-12-02: 103 tests passed across the targeted SDK upload, diagnosti
 
 ## Dependencies
 
-Task 01 supplies the 415 fake.
+None. #5664 supplies the corrected download.
 
 ## Risks
 

@@ -4,7 +4,6 @@ title: "Probe attempt evidence before Stable preparation"
 status: done
 wave: 3
 depends_on:
-  - "01-artifact-download-media-type"
   - "02-evidence-read-diagnostics"
 plan: "plan.md"
 requirements:

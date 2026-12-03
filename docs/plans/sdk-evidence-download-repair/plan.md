@@ -3,7 +3,6 @@ created: 2026-12-02
 status: complete
 requirements:
   - REQ-RELEASE-NPM-PUBLICATION-002
-  - REQ-RELEASE-NPM-PUBLICATION-004
   - REQ-RELEASE-NPM-PUBLICATION-005
 system_design:
   - ../../specs/release/system-design/npm-publication-reliability.md
@@ -14,7 +13,8 @@ legacy_specs: []
 
 ## Overview
 
-Repair the SDK publisher's artifact download so the retained upload intent can be verified.
+[#5664](https://github.com/kdlbs/kandev/pull/5664) repaired the artifact download media type, and the `v0.106.0` backfill completed.
+This package hardens the same path.
 Report the GitHub read failure precisely.
 Exercise the same download path before a normal Stable release creates its tag.
 Document the recovery path for a defect in the publisher helper itself.
@@ -42,8 +42,6 @@ The late discovery motivates `REQ-RELEASE-NPM-PUBLICATION-005`.
 
 ### In scope
 
-- Remove the custom media type from the artifact archive download.
-- Make the test `gh` fake reject `Accept: application/octet-stream` on artifact archive endpoints.
 - Report the GitHub read name and HTTP status for evidence read failures.
 - Classify GitHub read failures without including response bodies, credentials, or signed URLs.
 - Give unreadable history status-specific recovery actions: repair permanent HTTP 4xx defects, wait and retry rate limits, and retry transient HTTP 5xx, timeout, or transport failures.
@@ -54,6 +52,7 @@ The late discovery motivates `REQ-RELEASE-NPM-PUBLICATION-005`.
 
 ### Out of scope
 
+- The media-type correction and its exact-argument regression, delivered by #5664.
 - Release-asset downloads in `sdk-assets.mjs`, which correctly use `application/octet-stream`.
 - Changes to attempt-record schema, trust rules, retention, or authorization outcomes.
 - A PR-triggered live API smoke workflow. The pre-tag probe covers the same failure before any publication.
@@ -62,12 +61,10 @@ The late discovery motivates `REQ-RELEASE-NPM-PUBLICATION-005`.
 
 ## Technical approach
 
-### Wave 1: Correct the download
+### Delivered separately: Correct the download
 
-Drop the `-H Accept: application/octet-stream` pair from the artifact archive call.
-`gh api` sends its JSON media type and follows the redirect to the archive bytes.
-In the test fake, return a rejected command for that header on `/actions/artifacts/<id>/zip`.
-Existing history tests then fail before the correction for the production reason.
+#5664 sends `Accept: application/vnd.github+json` on the artifact archive call and asserts the exact arguments in tests.
+The shared download method in wave 3 keeps that header.
 
 ### Wave 2: Readable failures
 
@@ -102,34 +99,29 @@ Mirror the recovery rule in `.agents/skills/release/SKILL.md`.
 
 ## Tests
 
-| Criteria         | Evidence                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `004.1`, `004.3` | Header-strict fake: retained-intent verification and history resolution download archives without the rejected header.                                              |
+| Criteria         | Evidence                                                                                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `002.6`          | 415, rate-limited 403/429, ordinary 403, 5xx, timeout, and transport cases retain the read status and get stage-specific guidance; bodies, tokens, and redirect URLs stay out of the message. |
-| `005.1`, `005.4` | Probe tests cover success, ID/digest/size mismatch, extra entries, HTTP 415, and identity mismatch; probe names do not match attempt names.                         |
-| `005.2`, `005.3` | Workflow contract: probe permissions, mode conditions, uploaded artifact ID/digest/name arguments, `prepare` dependency, and blocked preparation on probe failure. |
+| `005.1`, `005.4` | Probe tests cover success, ID/digest/size mismatch, extra entries, HTTP 415, and identity mismatch; probe names do not match attempt names.                                                   |
+| `005.2`, `005.3` | Workflow contract: probe permissions, mode conditions, uploaded artifact ID/digest/name arguments, `prepare` dependency, and blocked preparation on probe failure.                            |
 
 All numbers refer to `AC-RELEASE-NPM-PUBLICATION-<number>`.
 
 ## Work orders
 
-- [x] [Task 01: Download artifact archives with the default media type](task-01-artifact-download-media-type.md).
 - [x] [Task 02: Report unreadable GitHub evidence](task-02-evidence-read-diagnostics.md).
 - [x] [Task 03: Probe attempt evidence before Stable preparation](task-03-evidence-preflight.md).
 - [x] [Task 04: Document helper-defect recovery](task-04-recovery-docs.md).
 
-Sequential implementation in order. Task 03 depends on tasks 01 and 02. Task 04 depends on task 03.
+Sequential implementation in order. Task 03 depends on task 02. Task 04 depends on task 03.
+Task 01 was dropped because #5664 delivered the same correction.
 
-## Post-merge recovery of v0.106.0
+## Recovery of v0.106.0
 
-These maintainer steps follow the merged repair. They are not work orders.
-
-1. Dispatch **Release** on `main` with `channel=stable` and `backfill_tag=v0.106.0`.
-   Do not rerun run 46874378726; it reuses workflow revision `cb29729` with the defect.
-2. For the recorded `v0.106.0` `never_started` result, the backfill reads the intent and authorizes one upload of the signed `0.6.0` archive. Accepted or uncertain results resume observation.
-3. Confirm `npm view @kdlbs/plugin-sdk@0.6.0` and that "Verify Stable publication completion" succeeds.
-4. Run **Announce Discord release** for `v0.106.0` in preview mode, then `create` after checking the channel.
-5. Run **Notify release contributors** for `v0.106.0` if notices are wanted.
+Completed after #5664 merged.
+[Release 46993815408](https://github.com/kdlbs/kandev/actions/runs/46993815408) backfilled `v0.106.0`.
+Its SDK publication and Stable completion jobs succeeded, and the npm registry lists `@kdlbs/plugin-sdk` `latest` as `0.6.0`.
+Discord announcement and contributor notices remain manual maintainer choices.
 
 ## Verification results
 
