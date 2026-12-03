@@ -491,7 +491,8 @@
     "prompt-sync",
     "office-config-sync",
     "automation",
-    "coordinator"
+    "coordinator",
+    "sandbox-policies"
   ],
   "known_missing_required_tables": {
     "task": [
@@ -520,7 +521,10 @@
       "turn_change_sets",
       "turn_file_changes",
       "turn_repository_changes",
-      "workspace_collaboration_grants"
+      "workspace_collaboration_grants",
+      "agent_execution_snapshots",
+      "agent_execution_observer",
+      "agent_execution_observations"
     ],
     "secrets": ["shared_secret_uses"]
   }

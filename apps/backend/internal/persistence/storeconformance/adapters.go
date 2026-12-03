@@ -84,6 +84,7 @@ func adapterFor(descriptor requiredstores.Descriptor) testconformance.Adapter {
 }
 
 var schemaInitializers = map[string]testconformance.Scenario{
+	sandboxStoreID:              sandboxSchema,
 	"schema-meta":               schemaMeta,
 	"task":                      taskSchema,
 	"workflow":                  workflowSchema,

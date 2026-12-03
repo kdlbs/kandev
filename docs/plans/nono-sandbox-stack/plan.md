@@ -36,8 +36,8 @@ The Nono provider remains in its dedicated repository.
 - [x] [Bind audit verification to stored artifacts and trust](task-08-audit.md)
 - [x] [Coordinate managed sandbox runtime and scoped connectivity](task-09-runtime.md)
 - [x] [Integrate sandboxed task and utility launches](task-10-launch-adapters.md)
+- [x] [Activate managed sandbox execution on the host](task-11-host-activation.md)
 
-The next layers cover managed runtime
-and user-facing execution evidence, scoped connectivity, filesystem approvals,
-denial review and learning, and audit verification. Each layer owns its tests.
+The remaining layers add settings and operator review surfaces. Each layer
+owns its tests.
 The complete stack retains the original product acceptance requirements.
