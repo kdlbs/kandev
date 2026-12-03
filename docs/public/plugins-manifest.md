@@ -352,6 +352,11 @@ unaffected.
 | `sidebar_groupings[].label_key` | no | string | Optional translation key, at most 256 bytes; `label` is the fallback. |
 | `sidebar_groupings[].action` | yes\* | string | Names a declared workspace-scoped action with authenticated access, not an admin action or public webhook. See [complete saved-sidebar groupings](plugins-authoring.md#complete-saved-sidebar-groupings) for the bounded snapshot contract. |
 | `repository_providers`             | no                                   | string[]                              | Provider IDs this plugin owns while active. An active provider can register native repository discovery/URL inspection and may supply transient Git credentials. Native first-use task creation requires a workspace-scoped `repositories.inspect` action; Kandev invokes the active owner on the server and validates its descriptor before persistence. Plugin-originated task creation must use the authenticated plugin task-create path so the plugin reauthorizes the descriptor before Host Tasks.Create. Duplicate ownership is rejected.                                                                                                                                |
+| `capabilities.sandbox_provider` | required with `sandbox_providers` | bool | Enables the optional sandbox policy contract. Requires a managed API v2 plugin and the complete SDK interface. Host dispatch is gated by `features.sandboxPolicies`. |
+| `sandbox_providers[]` | no | object[] | One to sixteen sandbox providers. Requires `capabilities.sandbox_provider: true`. Unknown declaration fields are rejected. |
+| `sandbox_providers[].key` | yes* | string | Unique key matching `^[a-z][a-z0-9_-]{0,63}$`. |
+| `sandbox_providers[].display_name` | yes* | string | Plain-text label with 1 to 100 characters. |
+| `sandbox_providers[].protocol_major` | yes* | int | `1` for the original policy contract or `2` for typed operations/evidence. The host pins the declared major; unknown majors and automatic downgrade are rejected. |
 | `source_issue_providers`           | no                                   | string[]                              | Tracker provider IDs this plugin owns while active. Each ID is a lowercase identifier of at most 64 characters. `jira` and `linear` are reserved for the native integrations, and duplicate active ownership is rejected. Requires `runtime.type: binary`, `capabilities.api_read: ["source_issues"]`, `capabilities.api_write: ["source_issues"]`, and `min_kandev_version: "0.106.0"` or later. An owning plugin links a task to one of its issues with `LinkTaskSourceIssueExact`; the Host then dispatches capability reads, comments, transitions, and optional worklogs to that installation. See [source-issue providers](plugins-authoring.md#plugin-owned-source-issue-providers). |
 | `executor_providers[]`             | no                                   | object[]                              | Declares a remote executor provider implemented by the complete optional Go SDK interface. Requires `capabilities.executor_provider: true` and `runtime.type: binary`. See "Remote executor providers" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `executor_providers[].key`         | yes\*                                | string                                | Unique lowercase provider key, matching `^[a-z][a-z0-9_-]{0,63}$`. Kandev forms the provider identity as `plugin:<plugin-id>:<key>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -485,6 +490,18 @@ binary`), so a legacy manifest can never actually be installed via `POST
 /api/plugins/install` or a filesystem sideload. The remote tier is
 effectively removed in practice, even though the manifest schema still
 recognizes its shape.
+
+## Sandbox providers
+
+A sandbox provider translates validated policy and runtime evidence. It does
+not provision an executor or own the agent process. Declare the capability and
+provider together, then implement the complete `pluginsdk.SandboxProviderPlugin`
+interface. See the [authoring recipe](plugins-authoring.md#contribute-a-sandbox-provider)
+for a minimal declaration and maintained fixture.
+
+The feature is experimental and off by default. Disabled, unavailable, or
+incompatible providers cannot accept calls. Removing a provider must not turn
+a required policy into an ordinary unwrapped launch.
 
 ## Remote executor providers
 
