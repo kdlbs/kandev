@@ -19,7 +19,27 @@ vi.mock("@/lib/api/domains/coordinator-api", () => ({ listCoordinators: api.coor
 vi.mock("@/lib/api/domains/office-extended-api", () => ({
   getWorkspaceAggregate: api.aggregate,
 }));
-vi.mock("@/lib/api/domains/control-native-api", () => ({ readNativeDashboard: api.native }));
+vi.mock("@/lib/api/domains/control-native-api", async (original) => ({
+  ...(await original<typeof import("@/lib/api/domains/control-native-api")>()),
+  readNativeDashboard: api.native,
+  readNativeTasks: async () => ({
+    kind: "tasks",
+    filter: "all",
+    total: 0,
+    truncated: false,
+    generated_at: "2026-11-09T12:00:00Z",
+    tasks: [],
+  }),
+  readNativeHistory: async (workspaceId: string) => ({
+    workspace_id: workspaceId,
+    generated_at: "2026-11-09T12:00:00Z",
+    since: "2026-11-08T12:00:00Z",
+    coverage: "partial",
+    truncated: false,
+    sources: {},
+    events: [],
+  }),
+}));
 vi.mock("@/lib/ws/connection", () => ({ useWebSocketClient: () => null }));
 
 const workspace = { id: "alpha", name: "Alpha", scopes: ["workspace.read"] };
