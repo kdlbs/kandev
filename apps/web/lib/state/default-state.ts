@@ -1,3 +1,4 @@
+import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
   defaultKanbanState,
@@ -97,6 +98,7 @@ export const defaultState = {
   walkthroughs: defaultSessionState.walkthroughs,
   taskReview: defaultReviewState.taskReview,
   needsYouInbox: defaultNeedsYouInboxState.needsYouInbox,
+  prAttention: defaultPRAttentionState.prAttention,
   failedInbox: defaultFailedInboxState.failedInbox,
   previewFeedback: defaultPreviewFeedbackState.previewFeedback,
   inboxHistory: defaultInboxHistoryState.inboxHistory,
@@ -568,6 +570,7 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     },
     office: { ...defaultState.office, ...initialState.office },
     needsYouInbox: { ...defaultState.needsYouInbox, ...initialState.needsYouInbox },
+    prAttention: { ...defaultState.prAttention, ...initialState.prAttention },
     failedInbox: {
       ...defaultState.failedInbox,
       ...initialState.failedInbox,
