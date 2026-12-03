@@ -144,9 +144,12 @@ type sessionCeilingController struct {
 	// a delayed callback cannot release the wrong ticket.
 	turnReservations map[string]*messageTurnReservation
 	lister           admittedSessionLister
-	logger           *zap.Logger
-	now              func() time.Time
-	newKey           func() string
+	// external adds live executions that have no task session row, such as
+	// taskless Office run sessions.
+	external AdmittedExecutionSource
+	logger   *zap.Logger
+	now      func() time.Time
+	newKey   func() string
 }
 
 func newSessionCeilingController(ceiling int, lister admittedSessionLister, logger *zap.Logger) *sessionCeilingController {
@@ -279,16 +282,24 @@ func (s *Service) SessionCapacity() int {
 // decision time rather than kept as a running tally, so a restart, a panic or a
 // missed release cannot leak capacity permanently.
 func (c *sessionCeilingController) countedRowsLocked(ctx context.Context) (map[string]struct{}, error) {
-	if c.lister == nil {
-		return map[string]struct{}{}, nil
+	var ids []string
+	if c.lister != nil {
+		var err error
+		ids, err = c.lister.ListAdmittedSessionIDs(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
-	ids, err := c.lister.ListAdmittedSessionIDs(ctx)
+	external, err := c.externalExecutionsLocked(ctx)
 	if err != nil {
 		return nil, err
 	}
-	counted := make(map[string]struct{}, len(ids))
+	counted := make(map[string]struct{}, len(ids)+len(external))
 	for _, id := range ids {
 		counted[id] = struct{}{}
+	}
+	for _, row := range external {
+		counted[row.ID] = struct{}{}
 	}
 	return counted, nil
 }

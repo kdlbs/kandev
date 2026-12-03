@@ -54,6 +54,11 @@ func (c *sessionCeilingController) readGradedPopulationLocked(ctx context.Contex
 	if err != nil {
 		return population, err
 	}
+	external, err := c.externalExecutionsLocked(ctx)
+	if err != nil {
+		return population, err
+	}
+	rows = append(rows, external...)
 	seenGradeSessions := make(map[string]struct{}, len(rows)+len(c.reservations))
 	for _, row := range rows {
 		population.counted[row.ID] = struct{}{}

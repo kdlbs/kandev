@@ -127,6 +127,13 @@ bounded instance capacity, so that one installation does not overload its host.
   `spawn_session`, and follow-up resumes keep their existing admission policy.
   A user's own start keeps the manual override. Delivery is recorded in the
   [agent origin package](../../../plans/agent-origin-ceiling-admission/plan.md).
+- **AC-AGENTS-SESSION-CEILING-001.14:** The admitted population shall include
+  each taskless Office run session in `preparing` or `running` state once,
+  read at decision time like task sessions. Under the all-execution policy its
+  grade shall be the Office agent's explicit logical grade, and an unreadable
+  grade shall be unknown. This counts existing work only; it does not change
+  how Office claims or launches its own runs. Delivery is recorded in the
+  [Office run capacity package](../../../plans/office-run-capacity-population/plan.md).
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity
 
