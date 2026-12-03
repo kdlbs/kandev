@@ -47,3 +47,16 @@ records the supervisor birth identity. Unsupported containment fails launch.
 Startup receipts are attempt-scoped. Public output omits private launch
 arguments and callback addresses. The helper keeps its existing credential
 policy checks and generic wrapper path.
+
+## Attempt records
+
+Capture the effective policy and its ceiling, provider package and runtime
+digests, working directory, generation, and owned environment before dispatch.
+Recheck revision and binding authority during insertion. Later transitions
+change only lifecycle evidence. A restart either retains the captured
+configuration or records an explicit operator review of the new selection.
+
+Grant a private child state directory only when the captured policy allows it.
+Scope state and cleanup to the session, profile, and provider. Preserve
+sibling state. Refuse cleanup when a live or unverifiable attempt still owns
+the state.

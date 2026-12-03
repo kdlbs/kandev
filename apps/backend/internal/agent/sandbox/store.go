@@ -38,8 +38,19 @@ func (s *Service) initSchema() error {
 		org_id TEXT NOT NULL, task_id TEXT NOT NULL, version BIGINT NOT NULL,
 		content_json TEXT NOT NULL, PRIMARY KEY (org_id,task_id)
 	);
+ CREATE TABLE IF NOT EXISTS sandbox_attempts (
+ org_id TEXT NOT NULL, attempt_id TEXT NOT NULL, execution_id TEXT NOT NULL,
+ generation BIGINT NOT NULL, version BIGINT NOT NULL, state TEXT NOT NULL,
+ snapshot_json TEXT NOT NULL, owner_json TEXT NOT NULL, updated_at TEXT NOT NULL,
+ PRIMARY KEY (org_id,attempt_id), UNIQUE (org_id,execution_id,generation)
+ );
+ CREATE UNIQUE INDEX IF NOT EXISTS sandbox_attempts_active_execution ON sandbox_attempts(org_id,execution_id)
+ WHERE state IN ('prepared','starting','running','recovery_required');
 `)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.initAttemptSessions()
 }
 
 func (s *Service) Publish(ctx context.Context, policy Policy, expected int64) (*Revision, error) {
