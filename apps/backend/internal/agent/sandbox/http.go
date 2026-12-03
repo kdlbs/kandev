@@ -16,6 +16,7 @@ func (s *Service) RegisterRoutes(router *gin.Engine) {
 		return
 	}
 	group := router.Group("/api/v1/sandbox", authn.RequireRealIdentity())
+	s.registerApprovalRoutes(group)
 	s.registerCatalogRoutes(group)
 	s.registerMigrationRoutes(group)
 	group.POST("/policies", s.publishHTTP)

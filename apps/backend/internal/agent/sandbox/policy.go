@@ -49,6 +49,8 @@ type Revision struct {
 }
 
 type Service struct {
+	approvalChanges    approvalChangeNotifier
+	approvalGuard      func(context.Context, *Attempt, *Approval) error
 	attemptChanges     attemptChangeNotifier
 	authorizeSession   func(context.Context, string) error
 	availabilityCheck  func(context.Context, *Resolved) error
