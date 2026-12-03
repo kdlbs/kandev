@@ -257,9 +257,7 @@ func TestOfficeAgentChatPauseBeforeLaunchProjectsPausedAndCanBeRetried(t *testin
 	if err := svc.CreateAgentInstance(ctx, agent); err != nil {
 		t.Fatalf("create agent: %v", err)
 	}
-	if _, err := svc.RepoForTest().ExecRaw(ctx, `UPDATE workspaces SET office_workflow_id='office-flow' WHERE id='ws-1'`); err != nil {
-		t.Fatalf("set Office workflow: %v", err)
-	}
+	svc.ExecSQL(t, "INSERT INTO workspaces(id,office_workflow_id) VALUES('ws-1','office-flow')")
 	message, err := svc.RepoForTest().SaveAgentChatMessage(ctx, "ws-1", agent.ID, "owner", "pause-before-launch", "Please continue", "")
 	if err != nil {
 		t.Fatalf("save chat message: %v", err)
