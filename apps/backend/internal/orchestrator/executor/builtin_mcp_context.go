@@ -53,7 +53,7 @@ func (e *Executor) PrepareMCPContinuation(ctx context.Context, taskID string, se
 	if session == nil || session.ID == "" || session.TaskID != taskID {
 		return nil, errors.New("matching session is required for MCP continuation")
 	}
-	profile, err := e.resolveTaskSessionMCPProfile(ctx, taskID, session, false)
+	profile, err := e.resolveSessionMCPProfile(ctx, taskID, session, false)
 	if err != nil {
 		return nil, err
 	}
@@ -88,4 +88,27 @@ func (e *Executor) retainedBuiltinProfile(ctx context.Context, taskID, sessionID
 		return p.Context{}, errors.New("retained built-in MCP binding belongs to another owner")
 	}
 	return *profile, nil
+}
+
+// PromptOffersPostMessage reports whether the session's launch offers
+// post_message_kandev, so prompt guidance matches the tools the agent sees. A
+// retained continuation binding is authoritative; a fresh prepared profile is
+// reconciled with the session's current agent, as the launch will be.
+func (e *Executor) PromptOffersPostMessage(ctx context.Context, taskID string, session *models.TaskSession) (bool, error) {
+	if session == nil {
+		return false, nil
+	}
+	if value, ok := ctx.Value(preparedMCPContextKey{}).(preparedMCPContext); ok &&
+		value.taskID == taskID && value.sessionID == session.ID {
+		profile := value.profile
+		if !value.continuation {
+			profile = reconcilePostMessageCapability(profile, session)
+		}
+		return profile.HasCapability(p.CapabilityPostMessage), nil
+	}
+	profile, err := e.ResolveTaskSessionMCPProfile(ctx, taskID, session, true)
+	if err != nil {
+		return false, err
+	}
+	return profile.HasCapability(p.CapabilityPostMessage), nil
 }

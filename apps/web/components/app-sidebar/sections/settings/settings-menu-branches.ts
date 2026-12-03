@@ -1,7 +1,11 @@
+import { IconShieldLock } from "@tabler/icons-react";
 import type { ComponentType } from "react";
 import { getExecutorIcon } from "@/lib/executor-icons";
 import { AGENTS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
-import { EXECUTORS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/executors";
+import {
+  EXECUTORS_SETTINGS_HREF,
+  EXECUTOR_POLICY_SETTINGS_HREF,
+} from "@/lib/settings-discovery/catalog/executors";
 import { WORKSPACE_INTEGRATIONS } from "@/lib/settings-discovery/catalog/integrations";
 import { WORKSPACES_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/workspaces";
 import { INTEGRATION_ICONS } from "@/lib/settings/integration-icons";
@@ -327,8 +331,11 @@ export function buildAgentsBranch(
  * Its standalone connection route remains reachable only when there is no
  * profile to recover through.
  */
-export function buildExecutorsBranch(executors: ReadonlyArray<BranchExecutor>): SettingsMenuNode[] {
-  return executors.map((executor) => {
+export function buildExecutorsBranch(
+  executors: ReadonlyArray<BranchExecutor>,
+  canManagePolicy = false,
+): SettingsMenuNode[] {
+  const nodes: SettingsMenuNode[] = executors.map((executor) => {
     const profiles = executor.profiles ?? [];
     const executorHref =
       executor.type === "k8s" && profiles.length > 0
@@ -348,6 +355,15 @@ export function buildExecutorsBranch(executors: ReadonlyArray<BranchExecutor>): 
       })),
     };
   });
+  if (canManagePolicy) {
+    nodes.unshift({
+      key: "executor-policy",
+      href: EXECUTOR_POLICY_SETTINGS_HREF,
+      label: { key: "system:executorPolicyTitle" },
+      icon: IconShieldLock,
+    });
+  }
+  return nodes;
 }
 
 /** True when `pathname` is this node's page or lives underneath it. */

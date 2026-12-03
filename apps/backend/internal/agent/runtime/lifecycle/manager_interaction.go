@@ -1632,12 +1632,19 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		defer cancelAgentctlStop()
 		stopAgentctlForce = false
 	}
+	if reason == stopReasonExecutorPolicy && !stopAgentctlForce {
+		client, release := execution.AcquireAgentCtlClient()
+		release()
+		if client == nil {
+			return fmt.Errorf("confirm policy stop for execution %q: agentctl is unavailable", executionID)
+		}
+	}
 	agentStopFailed := m.stopExecutionAgentctl(agentctlStopCtx, executionID, execution, stopAgentctlForce)
 	// A preserved runtime must not fall through to the executor's
 	// AgentStopFailed cleanup, which stops the container and can turn a
 	// recoverable failure into loss of the workspace. Keep the execution and
 	// its cleanup ownership tracked so a later attempt can finish the stop.
-	if agentStopFailed && preserveRuntime {
+	if agentStopFailed && (preserveRuntime || reason == stopReasonExecutorPolicy) {
 		return fmt.Errorf("stop agent process for execution %q: %w", executionID, errRecoverableStopUnconfirmed)
 	}
 	if reason == StopReasonAgentBootstrapFailed && !agentStopFailed {
@@ -1886,6 +1893,12 @@ func (m *Manager) restartAgentProcess(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+
+	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer releaseAdmission()
 
 	// Passthrough agents: kill PTY and relaunch fresh (no --resume).
 	if execution.PassthroughProcessID != "" {
@@ -3572,6 +3585,11 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 		StopReason:           reason,
 		AgentStopFailed:      agentStopFailed,
 	}
+	if execution.RuntimeName == executor.NameStandalone {
+		client, release := execution.AcquireAgentCtlClient()
+		runtimeInstance.Client = client
+		release()
+	}
 	if execution.RuntimeName == executor.NameKubernetes {
 		metadata, resolveErr := m.currentKubernetesConnectionMetadata(ctx, runtimeInstance.Metadata)
 		if resolveErr != nil {
@@ -3684,11 +3702,12 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 		// Runtime is "standalone" / "docker" / "sprites" — MockAgent
 		// reads this to pick a bare name (container PATH lookup) vs.
 		// an absolute host path.
-		Runtime:               execution.RuntimeName,
-		ManagedRuntimeVersion: managedRuntimeOptions.ManagedRuntimeVersion,
-		ManagedRuntimeFamily:  managedRuntimeOptions.ManagedRuntimeFamily,
-		ManagedRuntimeSource:  managedRuntimeOptions.ManagedRuntimeSource,
-		NativeRuntimeVersion:  managedRuntimeOptions.NativeRuntimeVersion,
+		Runtime:                      execution.RuntimeName,
+		ManagedRuntimeVersion:        managedRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         managedRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         managedRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:         managedRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: managedRuntimeOptions.NativeRuntimeVersionEvidence,
 	}
 	args := m.commandBuilder.BuildCommandArgs(agentConfig, opts)
 	continueArgs := m.commandBuilder.BuildContinueCommandArgs(agentConfig, opts)

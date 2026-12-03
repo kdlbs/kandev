@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentProfile } from "@/lib/state/slices/office/types";
 import { agentProfileId, workspaceId } from "@/lib/types/ids";
@@ -215,17 +215,24 @@ describe("AgentsSection workspace scoping", () => {
 });
 
 describe("AgentsSection error badge", () => {
-  const renderWithFailedRuns = (failedRuns: number) => {
+  const renderWithAgentsAndFailedRuns = (
+    agents: Array<{ id: string; name: string; count: number }>,
+  ) => {
     state.office.agentProfilesByWorkspaceId = {
-      [defaultWorkspaceId]: [
-        createAgentProfile({ id: "agent-1", workspace: defaultWorkspaceId, name: "Alfa" }),
-      ],
+      [defaultWorkspaceId]: agents.map(({ id, name }) =>
+        createAgentProfile({ id, workspace: defaultWorkspaceId, name }),
+      ),
     };
     state.office.inboxItemsByWorkspaceId = {
-      [defaultWorkspaceId]: Array.from({ length: failedRuns }, () => ({
-        type: "agent_run_failed",
-        payload: { agent_profile_id: agentProfileId("agent-1") },
-      })),
+      [defaultWorkspaceId]: agents.flatMap(({ id, name, count }) =>
+        Array.from({ length: count }, (_, index) => ({
+          id: `${id}-failure-${index}`,
+          type: "agent_run_failed",
+          title: `${name} failure ${index + 1}`,
+          description: `${name} failure ${index + 1}`,
+          payload: { agent_profile_id: agentProfileId(id), run_id: `${id}-run-${index}` },
+        })),
+      ),
     };
     render(<AgentsSection collapsed={false} />);
   };
@@ -233,14 +240,67 @@ describe("AgentsSection error badge", () => {
   // The badge used to concatenate an English "s" at the call site, which is
   // untranslatable — it must go through a `count` plural instead.
   it("uses the singular form for one failed run", () => {
-    renderWithFailedRuns(1);
+    renderWithAgentsAndFailedRuns([{ id: "agent-1", name: "Alfa", count: 1 }]);
 
     expect(screen.getByText("1 error")).toBeTruthy();
   });
 
   it("uses the plural form for several failed runs", () => {
-    renderWithFailedRuns(3);
+    renderWithAgentsAndFailedRuns([{ id: "agent-1", name: "Alfa", count: 3 }]);
 
     expect(screen.getByText("3 errors")).toBeTruthy();
+  });
+
+  it("includes each agent name in one-error link names", () => {
+    renderWithAgentsAndFailedRuns([
+      { id: "agent-1", name: "Alfa", count: 1 },
+      { id: "agent-2", name: "Bravo", count: 1 },
+    ]);
+
+    expect(screen.getByRole("link", { name: "Alfa 1 error" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Bravo 1 error" })).toBeTruthy();
+  });
+
+  it("includes each agent name in multiple-error button names", () => {
+    renderWithAgentsAndFailedRuns([
+      { id: "agent-1", name: "Alfa", count: 2 },
+      { id: "agent-2", name: "Bravo", count: 2 },
+    ]);
+
+    expect(screen.getByRole("button", { name: "Alfa 2 errors" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bravo 2 errors" })).toBeTruthy();
+  });
+
+  it("omits an empty short ID from a failed-run menu item", () => {
+    state.office.agentProfilesByWorkspaceId = {
+      [defaultWorkspaceId]: [
+        createAgentProfile({ id: "agent-1", workspace: defaultWorkspaceId, name: "Alfa" }),
+      ],
+    };
+    state.office.inboxItemsByWorkspaceId = {
+      [defaultWorkspaceId]: [
+        {
+          id: "failure-without-run",
+          type: "agent_run_failed",
+          title: "Missing run ID",
+          payload: { agent_profile_id: agentProfileId("agent-1") },
+        },
+        {
+          id: "failure-with-run",
+          type: "agent_run_failed",
+          title: "Known run ID",
+          payload: { agent_profile_id: agentProfileId("agent-1"), run_id: "run-12345678" },
+        },
+      ],
+    };
+    render(<AgentsSection collapsed={false} />);
+
+    fireEvent.pointerDown(screen.getByText("2 errors"), { button: 0, ctrlKey: false });
+
+    const menu = screen.getByRole("menu");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Missing run ID" }).getAttribute("href"),
+    ).toBe("/office/agents/agent-1/runs");
+    expect(menu.querySelectorAll(".font-mono")).toHaveLength(1);
   });
 });

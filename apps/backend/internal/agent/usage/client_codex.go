@@ -144,10 +144,12 @@ func parseCodexUsage(body []byte, now time.Time) (*ProviderUsage, error) {
 		if w == nil {
 			continue
 		}
+		resetAt, synthetic := codexResetAt(w, now)
 		windows = append(windows, UtilizationWindow{
-			Label:          codexWindowLabel(w.LimitWindowSeconds),
-			UtilizationPct: w.UsedPercent,
-			ResetAt:        codexResetAt(w, now),
+			Label:            codexWindowLabel(w.LimitWindowSeconds),
+			UtilizationPct:   w.UsedPercent,
+			ResetAt:          resetAt,
+			ResetAtSynthetic: synthetic,
 		})
 	}
 	return &ProviderUsage{
@@ -172,11 +174,14 @@ func codexWindowLabel(seconds int64) string {
 	}
 }
 
-func codexResetAt(w *codexWindow, now time.Time) time.Time {
+func codexResetAt(w *codexWindow, now time.Time) (time.Time, bool) {
 	if w.ResetAt > 0 {
-		return time.Unix(w.ResetAt, 0)
+		return time.Unix(w.ResetAt, 0), false
 	}
-	return now.Add(time.Duration(w.ResetAfterSeconds) * time.Second)
+	if w.ResetAfterSeconds > 0 {
+		return now.Add(time.Duration(w.ResetAfterSeconds) * time.Second), false
+	}
+	return now, true
 }
 
 func (c *CodexUsageClient) readAuth() (*codexAuthJSON, error) {

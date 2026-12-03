@@ -9,6 +9,11 @@ import (
 
 const officeRichOutputSection = `- show_rich_output_kandev: For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now. Compose version=2,catalog_version=1,spec.root/spec.elements from the discovered catalog (Stack,Group,Text,Chart,Table,StatusList,Callout,Metrics,FilePreview). Inline and workspace CSV charts and tables are supported. Get exact properties through tool discovery. No ASCII/SVG/HTML/separate app. Otherwise prose or small Markdown tables. Kandev owns axes, legends, tooltips, layout, and styling. Label series with units. Use Table for structured comparisons, StatusList for recorded checks, and Callout for key findings.`
 const richOutputInstruction = "For charts, previews, or metrics with data, call show_rich_output_kandev with its discovered schema."
+
+// officePostMessageTool lists post_message_kandev for Office sessions whose
+// launch offers it, ahead of the template's ask_user_question_kandev entry.
+const officePostMessageTool = "- post_message_kandev: Post Markdown the user must read to this chat as an agent message, verbatim. Send the explanation a question depends on here, wait for its result, then call ask_user_question_kandev with no prose in between. Not for progress updates. Required: content.\n"
+
 const walkthroughSection = "- show_walkthrough_kandev, get_walkthrough_kandev, delete_walkthrough_kandev."
 
 func resolveBuiltinPrompt(name string, values map[string]string, manifest *p.BuiltinManifest) string {
@@ -68,16 +73,33 @@ func AppendBuiltinBindingGuidance(prompt string, manifest *p.BuiltinManifest) st
 	return prompt + "\n\n<kandev-system>" + builtinPackageGuidance(manifest) + "</kandev-system>"
 }
 
-// FormatOfficeContextWithPackages retains Office lifecycle rules while reflecting
-// the manifest prepared for this execution.
-func FormatOfficeContextWithPackages(taskID, sessionID string, requiresSignal bool, manifest *p.BuiltinManifest) string {
-	instruction := ""
-	if requiresSignal {
-		instruction = officeStepCompleteInstruction
-	}
-	return resolveBuiltinPrompt("office-context", map[string]string{"task_id": taskID, "session_id": sessionID, "step_complete_instruction": instruction}, manifest)
+// OfficeContextOptions selects the optional parts of the Office context.
+type OfficeContextOptions struct {
+	// RequiresCompletionSignal adds the step-completion instruction.
+	RequiresCompletionSignal bool
+	// IncludePostMessageTool lists post_message_kandev when the launch offers it.
+	IncludePostMessageTool bool
+	// BuiltinPackages is the manifest prepared for this execution.
+	BuiltinPackages *p.BuiltinManifest
 }
 
-func InjectOfficeContextWithPackages(taskID, sessionID, prompt string, requiresSignal bool, manifest *p.BuiltinManifest, trustedContents ...string) string {
-	return canonicalizeKandevContext(FormatOfficeContextWithPackages(taskID, sessionID, requiresSignal, manifest), prompt, trustedContextContents(sessionID, trustedContents...))
+// FormatOfficeContextWithPackages retains Office lifecycle rules while reflecting
+// the manifest prepared for this execution.
+func FormatOfficeContextWithPackages(taskID, sessionID string, opts OfficeContextOptions) string {
+	instruction := ""
+	if opts.RequiresCompletionSignal {
+		instruction = officeStepCompleteInstruction
+	}
+	postMessageTool := ""
+	if opts.IncludePostMessageTool {
+		postMessageTool = officePostMessageTool
+	}
+	return resolveBuiltinPrompt("office-context", map[string]string{
+		"task_id": taskID, "session_id": sessionID, "step_complete_instruction": instruction,
+		"office_post_message_tool": postMessageTool,
+	}, opts.BuiltinPackages)
+}
+
+func InjectOfficeContextWithPackages(taskID, sessionID, prompt string, opts OfficeContextOptions, trustedContents ...string) string {
+	return canonicalizeKandevContext(FormatOfficeContextWithPackages(taskID, sessionID, opts), prompt, trustedContextContents(sessionID, trustedContents...))
 }

@@ -47,6 +47,23 @@ afterEach(() => {
   document.documentElement.style.cssText = "";
 });
 
+it("keeps the document attached when the callback changes", () => {
+  const first = vi.fn();
+  const next = vi.fn();
+  const view = render(
+    <WebAppFrame runtimeUrl="about:blank" title="Canvas" onDocumentChange={first} />,
+  );
+  const frame = screen.getByTitle("Canvas") as HTMLIFrameElement;
+  fireEvent.load(frame);
+  expect(first).toHaveBeenCalledWith(frame.contentDocument);
+
+  view.rerender(<WebAppFrame runtimeUrl="about:blank" title="Canvas" onDocumentChange={next} />);
+  expect(screen.getByTitle("Canvas")).toBe(frame);
+  expect(first).not.toHaveBeenCalledWith(null);
+  view.unmount();
+  expect(next).toHaveBeenCalledWith(null);
+});
+
 describe("WebAppFrame startup", () => {
   it("uses the trusted same-origin sandbox without adding host permissions", () => {
     render(

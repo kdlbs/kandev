@@ -389,6 +389,25 @@ describe(SUITE_NAME, () => {
     expect(h.editor.name).toBe(EDITED_NAME);
     expect(h.editor.hasExternalConflict).toBe(true);
   });
+
+  it("settles a save when its new routing version arrives over WebSocket first", async () => {
+    const h = mountEditor();
+    const { saving } = await h.beginSave();
+    const wire = dynamicWire();
+    const response = {
+      ...wire,
+      name: EDITED_NAME,
+      updated_at: responseRevision,
+      dynamic: { ...wire.dynamic!, version: 2 },
+    };
+    h.event(PROFILE_UPDATED, response);
+
+    await h.finishSave(saving, response);
+
+    expect(h.editor.hasExternalConflict).toBe(false);
+    expect(h.coordinator.hasDirty).toBe(false);
+    expect(profileState(h, TARGET).profile?.dynamic?.version).toBe(2);
+  });
 });
 
 describe(SUITE_NAME, () => {

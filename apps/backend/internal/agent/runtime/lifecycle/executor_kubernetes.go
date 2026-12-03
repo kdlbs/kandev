@@ -119,6 +119,9 @@ func (r *KubernetesExecutor) CreateInstance(ctx context.Context, req *ExecutorCr
 	if req != nil && r.environmentStore != nil && req.TaskEnvironmentID != "" {
 		return r.createTaskInstance(ctx, req)
 	}
+	if req != nil && isSandboxEnvironment(req.Metadata) {
+		return nil, fmt.Errorf("%w: Sandbox runtime requires canonical task inventory", models.ErrWorkspaceReuseUnsafe)
+	}
 	return r.createSessionInstance(ctx, req)
 }
 
@@ -133,10 +136,14 @@ func (r *KubernetesExecutor) createSessionInstance(ctx context.Context, req *Exe
 	if err != nil {
 		return nil, err
 	}
-	reconnect := getMetadataString(req.Metadata, MetadataKeyKubernetesPodName) != ""
+	reconnect := getMetadataString(req.Metadata, MetadataKeyKubernetesPodName) != "" && !hasProvisionalKubernetesSandbox(req.Metadata)
 	var profile kubeexecutor.ProfileConfig
 	if !reconnect {
-		profile, err = kubernetesProfileConfigFromMetadata(req.Metadata)
+		if hasProvisionalKubernetesSandbox(req.Metadata) {
+			profile, err = kubernetesProfileFromRecordedSnapshot(req.Metadata)
+		} else {
+			profile, err = kubernetesProfileConfigFromMetadata(req.Metadata)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -180,6 +187,9 @@ func (r *KubernetesExecutor) createFresh(
 		returnedErr = launch.rollbackAfterFailure(ctx, returnedErr)
 	}()
 	if err := timing.runStage("storage", func() error {
+		if profile.EffectiveWorkloadType() == kubeexecutor.WorkloadTypeSandbox {
+			return nil
+		}
 		return launch.provisionWorkspace(ctx)
 	}); err != nil {
 		return nil, err
@@ -187,7 +197,11 @@ func (r *KubernetesExecutor) createFresh(
 	var runningPod *corev1.Pod
 	if err := timing.runStage("pod_ready", func() error {
 		var stageErr error
-		runningPod, stageErr = launch.createRunningPod(ctx)
+		if profile.EffectiveWorkloadType() == kubeexecutor.WorkloadTypeSandbox {
+			runningPod, stageErr = launch.provisionSandbox(ctx)
+		} else {
+			runningPod, stageErr = launch.createRunningPod(ctx)
+		}
 		return stageErr
 	}); err != nil {
 		return nil, err
@@ -203,6 +217,11 @@ func (r *KubernetesExecutor) createFresh(
 		binary, stageErr = r.resolveBinary(ctx, req, profile.Platform)
 		if stageErr != nil {
 			return fmt.Errorf("kubernetes lifecycle: resolve agentctl for %s: %w", profile.Platform, stageErr)
+		}
+		if profile.EffectiveWorkloadType() == kubeexecutor.WorkloadTypeSandbox {
+			if err := launch.checkpoint(ctx, kubernetesInventoryStateSandboxBootstrapping, runningPod, launch.workspace.claim, false, 0); err != nil {
+				return err
+			}
 		}
 		return r.bootstrapPod(ctx, runtime, req, runningPod, profile, nonce, binary)
 	}); err != nil {
@@ -229,17 +248,18 @@ func (r *KubernetesExecutor) createFresh(
 }
 
 type kubernetesFreshLaunch struct {
-	executor       *KubernetesExecutor
-	runtime        *kubernetesRuntimeClient
-	req            *ExecutorCreateRequest
-	executorConfig kubeexecutor.ExecutorConfig
-	profile        kubeexecutor.ProfileConfig
-	identity       kubeexecutor.ResourceIdentity
-	podName        string
-	pvcName        string
-	storageLayout  kubeexecutor.StorageLayout
-	workspace      kubernetesWorkspaceProvision
-	createdPod     *corev1.Pod
+	executor        *KubernetesExecutor
+	runtime         *kubernetesRuntimeClient
+	req             *ExecutorCreateRequest
+	executorConfig  kubeexecutor.ExecutorConfig
+	profile         kubeexecutor.ProfileConfig
+	identity        kubeexecutor.ResourceIdentity
+	podName         string
+	pvcName         string
+	workspace       kubernetesWorkspaceProvision
+	createdPod      *corev1.Pod
+	sandboxMetadata map[string]interface{}
+	storageLayout   kubeexecutor.StorageLayout
 }
 
 func newKubernetesFreshLaunch(
@@ -252,6 +272,12 @@ func newKubernetesFreshLaunch(
 	identity, err := kubernetesIdentity(req)
 	if err != nil {
 		return nil, err
+	}
+	if hasProvisionalKubernetesSandbox(req.Metadata) {
+		identity, err = kubernetesRecordedResourceIdentity(req, true)
+		if err != nil {
+			return nil, err
+		}
 	}
 	layout, err := kubeexecutor.ParseStorageLayout(getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout))
 	if err != nil {
@@ -276,6 +302,7 @@ func (l *kubernetesFreshLaunch) checkpoint(
 	metadata := kubernetesRuntimeMetadataAtState(
 		l.executorConfig, l.profile, l.identity, pod, pvc, pvcCreated, remotePort, state,
 	)
+	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
 	return checkpointKubernetesRuntimeInventory(ctx, l.req, metadata)
 }
@@ -331,6 +358,7 @@ func (l *kubernetesFreshLaunch) complete(
 		l.executorConfig, l.profile, l.identity, runningPod, l.workspace.claim,
 		l.workspace.createdClaim != nil, remotePort, KubernetesInventoryStateReady,
 	)
+	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
 	metadata[MetadataKeyKubernetesAgentctlInstanceID] = l.req.InstanceID
 	// A fresh lifecycle-managed launch already has provisional Pod/PVC inventory.
@@ -338,7 +366,7 @@ func (l *kubernetesFreshLaunch) complete(
 	// references are durable, avoiding a restart-visible ready row that cannot
 	// reconnect. Standalone callers without a release callback keep the direct
 	// ready checkpoint behavior.
-	if l.req.ReleaseRuntimeInventory == nil {
+	if l.req.ReleaseRuntimeInventory == nil && l.sandboxMetadata == nil {
 		if err := checkpointKubernetesRuntimeInventory(ctx, l.req, metadata); err != nil {
 			client.Close()
 			_ = forward.Close()
@@ -359,8 +387,8 @@ func (l *kubernetesFreshLaunch) complete(
 }
 
 func (l *kubernetesFreshLaunch) rollbackAfterFailure(ctx context.Context, launchErr error) error {
-	if launchErr == nil {
-		return nil
+	if launchErr == nil || l.profile.EffectiveWorkloadType() == kubeexecutor.WorkloadTypeSandbox {
+		return launchErr
 	}
 	rollbackCtx, cancel := kubernetesDetachedRequestContext(ctx, l.executorConfig.RequestTimeoutSeconds)
 	defer cancel()
@@ -422,6 +450,7 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: nonce handshake: %w", err)
 	}
 	createRequest := buildReconnectCreateInstanceRequest(req, req.InstanceID)
+	createRequest.ScopedInstanceAuth = kubernetesUsesScopedInstanceAuth(req.Metadata)
 	applyKubernetesDurableJournalPath(createRequest, req)
 	createResponse, err := createOrReconcileKubernetesAgentctlInstance(ctx, control, createRequest)
 	if err != nil {
@@ -434,9 +463,7 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
-	client := agentctl.NewClient(kubernetesControlHost, int(forward.LocalPort()), r.logger,
-		agentctl.WithExecutionID(createResponse.ID), agentctl.WithSessionID(req.SessionID), agentctl.WithAuthToken(token),
-		agentctl.WithBuiltinMCPScopedRoutes(createResponse.ScopedMCPRoutes))
+	client := newKubernetesAgentctlClient(r.logger, req, createResponse.ID, token, forward.LocalPort(), createResponse.ScopedMCPRoutes)
 	if err := client.Health(ctx); err != nil {
 		client.Close()
 		_ = forward.Close()
@@ -497,7 +524,7 @@ func createOrReconcileKubernetesAgentctlInstance(
 	if reconcileErr != nil {
 		return nil, errors.Join(createErr, fmt.Errorf("reconcile ambiguous agentctl create: %w", reconcileErr))
 	}
-	response = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
+	response = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes, ScopedInstanceAuth: info.ScopedInstanceAuth}
 	if err := validateKubernetesAgentctlInstanceResponse(response, request); err != nil {
 		return nil, errors.Join(createErr, fmt.Errorf("reconcile ambiguous agentctl create: %w", err))
 	}
@@ -515,6 +542,9 @@ func validateKubernetesAgentctlInstanceResponse(
 ) error {
 	if response == nil || request == nil || response.ID != request.ID {
 		return errors.New("kubernetes lifecycle: agentctl instance identity does not match request")
+	}
+	if response.ScopedInstanceAuth != request.ScopedInstanceAuth {
+		return errors.New("kubernetes lifecycle: agentctl instance authentication mode does not match request")
 	}
 	if response.Port < 1 || response.Port > 65535 {
 		return fmt.Errorf("kubernetes lifecycle: invalid agentctl instance port %d", response.Port)
@@ -628,7 +658,7 @@ func startKubernetesForward(
 	remotePort uint16,
 ) (kubeexecutor.PortForwardSession, error) {
 	request := kubeexecutor.PortForwardRequest{
-		Namespace: pod.Namespace, Pod: pod.Name,
+		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID,
 		LocalAddress: kubernetesControlHost, LocalPort: 0, RemotePort: remotePort,
 	}
 	// The exec transport runs the bridge from the uploaded agentctl, so it
@@ -669,6 +699,10 @@ func kubernetesProfileConfigFromMetadata(metadata map[string]interface{}) (kubee
 		MetadataKeyKubernetesProfilePlatform:       getMetadataString(metadata, MetadataKeyKubernetesProfilePlatform),
 		MetadataKeyKubernetesProfileMainContainer:  getMetadataString(metadata, MetadataKeyKubernetesProfileMainContainer),
 		MetadataKeyKubernetesPodTemplateYAML:       getMetadataString(metadata, MetadataKeyKubernetesPodTemplateYAML),
+		MetadataKeyKubernetesWorkloadType:          getMetadataString(metadata, MetadataKeyKubernetesWorkloadType),
+		MetadataKeyKubernetesSandboxManifestYAML:   getMetadataString(metadata, MetadataKeyKubernetesSandboxManifestYAML),
+		MetadataKeyKubernetesSandboxTemplateName:   getMetadataString(metadata, MetadataKeyKubernetesSandboxTemplateName),
+		MetadataKeyKubernetesSandboxWarmPoolName:   getMetadataString(metadata, MetadataKeyKubernetesSandboxWarmPoolName),
 		MetadataKeyKubernetesWorkspaceMode:         getMetadataString(metadata, MetadataKeyKubernetesWorkspaceMode),
 		MetadataKeyKubernetesWorkspaceSize:         getMetadataString(metadata, MetadataKeyKubernetesWorkspaceSize),
 		MetadataKeyKubernetesWorkspaceStorageClass: getMetadataString(metadata, MetadataKeyKubernetesWorkspaceStorageClass),
@@ -888,16 +922,5 @@ func cloneKubernetesCreateRequest(req *ExecutorCreateRequest) *ExecutorCreateReq
 }
 
 func kubernetesBootstrapCommand() string {
-	return `set -eu
-while [ ! -f /opt/kandev/start ]; do sleep 1; done
-set -a
-. /opt/kandev/runtime.env
-. /run/kandev/auth.env
-set +a
-[ -f /opt/kandev/prepared ] || { echo 'kubernetes preparation marker is missing' >&2; exit 70; }
-if [ "${` + selectedCheckoutMarker + `:-}" = "1" ]; then
-  ` + selectedCheckoutCredentialScrubCommands + `
-  rm -f /run/kandev/auth.env 2>/dev/null || true
-fi
-exec /opt/kandev/agentctl`
+	return kubeexecutor.WorkerBootstrapCommand()
 }
