@@ -152,6 +152,9 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateSourceIssueProviders()...)
 	errs = append(errs, m.validateReferenceSources()...)
 	errs = append(errs, m.validateAgentTools()...)
+	if err := m.validateProviderUsage(); err != nil {
+		errs = append(errs, err)
+	}
 	errs = append(errs, m.validateDistribution()...)
 	return errors.Join(errs...)
 }

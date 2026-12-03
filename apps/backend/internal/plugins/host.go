@@ -29,6 +29,8 @@ import (
 // (§5) only names state and secrets (api_read/api_write reserved for
 // future); event emission has no boolean capability to gate on.
 type pluginHost struct {
+	processToken   string
+	usageProviders []string
 	// UnimplementedHostData is embedded so pluginHost satisfies
 	// pluginsdk.Host even when one of the data-source fields below is nil
 	// (e.g. a test pluginHost built without SetDataSources' wiring, or a

@@ -1,0 +1,187 @@
+package lifecycle
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+type usageExecutorReader interface {
+	GetExecutor(context.Context, string) (*models.Executor, error)
+}
+
+// UsesDefaultHostAuth establishes whether the selected launch uses the host's
+// default login files. Missing executor or credential-selection evidence leaves
+// admission to the regular failure circuit.
+func (m *Manager) UsesDefaultHostAuth(ctx context.Context, sessionID string, agent agents.Agent, home string, overrideKeys []string) bool {
+	repo := m.executorProfileReader
+	executors, ok := repo.(usageExecutorReader)
+	if !ok {
+		return false
+	}
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return false
+	}
+	task, err := repo.GetTask(ctx, session.TaskID)
+	if err != nil || task == nil || getMetadataString(task.Metadata, models.MetaKeyAutomationRunID) != "" {
+		return false
+	}
+	id, cfg := usageExecutorSelection(ctx, repo, session)
+	if id == "" || !usageAuthConfiguration(cfg, task.Metadata) {
+		return false
+	}
+	if !m.usageHasDefaultEnvironment(ctx, agent, task, sessionID, home, overrideKeys) {
+		return false
+	}
+	kind := models.ExecutorType(id)
+	if executor, err := executors.GetExecutor(ctx, id); err == nil && executor != nil && executor.DeletedAt == nil {
+		kind = executor.Type
+	}
+	return usesHostAuthFiles(kind, agent, home, cfg)
+}
+
+// A missing ID signals that no default executor selection was established.
+func usageExecutorSelection(ctx context.Context, repo ExecutorProfileReader, session *models.TaskSession) (string, map[string]interface{}) {
+	id := session.ExecutorID
+	cfg := make(map[string]interface{})
+	if session.ExecutorProfileID == "" {
+		return id, cfg
+	}
+	profile, err := repo.GetExecutorProfile(ctx, session.ExecutorProfileID)
+	if err != nil || profile == nil || len(profile.EnvVars) != 0 || profile.PrepareScript != "" {
+		return "", nil
+	}
+	if id != "" && id != profile.ExecutorID {
+		return "", nil
+	}
+	for key, value := range profile.Config {
+		cfg[key] = value
+	}
+	return profile.ExecutorID, cfg
+}
+
+func usageAuthConfiguration(cfg, metadata map[string]interface{}) bool {
+	for _, key := range []string{"remote_credentials", "remote_auth_secrets", "remote_auth_target_home", "agent_config_bundles"} {
+		if getMetadataString(cfg, key) == "" {
+			cfg[key] = getMetadataString(metadata, key)
+		}
+	}
+	return getMetadataString(cfg, "remote_auth_secrets") == "" &&
+		getMetadataString(cfg, "remote_auth_target_home") == "" &&
+		getMetadataString(cfg, "agent_config_bundles") == ""
+}
+
+func (m *Manager) usageHasDefaultEnvironment(ctx context.Context, agent agents.Agent, task *models.Task, sessionID, home string, keys []string) bool {
+	keys, ok := m.usageCredentialOverrideKeys(ctx, agent, keys)
+	if !ok {
+		return false
+	}
+	definitions, err := m.repositoryEnvironmentDefinitions(ctx, task.ID, task.WorkspaceID)
+	if err != nil {
+		return false
+	}
+	for _, definition := range definitions {
+		if slices.Contains(keys, definition.Key) || definition.Key == "HOME" || definition.Key == "USERPROFILE" {
+			return false
+		}
+	}
+	for _, key := range keys {
+		if _, found := os.LookupEnv(key); found || key == "" {
+			return false
+		}
+	}
+	if execution, ok := m.GetExecutionBySessionID(sessionID); ok && execution != nil {
+		if !execution.LaunchWrapper.IsZero() {
+			return false
+		}
+		for key := range execution.RuntimeEnvironment() {
+			if slices.Contains(keys, key) {
+				return false
+			}
+		}
+	}
+	return filepath.IsAbs(home)
+}
+
+// Managed environment credentials take precedence over copied login files.
+func (m *Manager) usageCredentialOverrideKeys(ctx context.Context, agent agents.Agent, keys []string) ([]string, bool) {
+	keys = append(slices.Clone(keys), "XDG_CONFIG_HOME", "XDG_DATA_HOME", "OPENCODE_CONFIG",
+		"OPENCODE_CONFIG_CONTENT", "OPENCODE_AUTH_CONTENT", "OPENCODE_API_KEY", "OPENCODE_GO_API_KEY",
+		"OPENROUTER_API_KEY", "LLM_GATEWAY_API_KEY", "LLMGATEWAY_API_KEY")
+	if auth := agent.RemoteAuth(); auth != nil {
+		for _, method := range auth.Methods {
+			if method.EnvVar != "" {
+				keys = append(keys, method.EnvVar)
+			}
+		}
+	}
+	rt := agent.Runtime()
+	if rt == nil {
+		return keys, true
+	}
+	keys = append(keys, rt.RequiredEnv...)
+	if m.credsMgr == nil {
+		return keys, true
+	}
+	for _, key := range rt.RequiredEnv {
+		value, err := m.credsMgr.GetCredentialValue(ctx, key)
+		if err != nil || value != "" {
+			return nil, false
+		}
+	}
+	return keys, true
+}
+
+func usesHostAuthFiles(kind models.ExecutorType, agent agents.Agent, home string, config map[string]interface{}) bool {
+	auth := agent.RemoteAuth()
+	if auth == nil {
+		return false
+	}
+	switch kind {
+	case models.ExecutorTypeLocal, models.ExecutorTypeLocalPC, models.ExecutorTypeWorktree, models.ExecutorTypeLocalDocker, models.ExecutorTypeRemoteDocker:
+		for _, method := range authMethodsForHost(auth.Methods, runtime.GOOS) {
+			if usageSourceFileExists(home, method.SourceFiles) {
+				return true
+			}
+		}
+	case models.ExecutorTypeSSH, models.ExecutorTypeSprites, models.ExecutorTypeKubernetes:
+		if kind == models.ExecutorTypeKubernetes {
+			template, main := kubernetesPinnedPodTemplate(config)
+			if template == nil {
+				return false
+			}
+			for _, container := range template.Template.Spec.Containers {
+				if container.Name == main && (len(container.Env) > 0 || len(container.EnvFrom) > 0) {
+					return false
+				}
+			}
+		}
+		catalog := remoteauth.BuildCatalogForHost([]agents.Agent{agent}, runtime.GOOS, home)
+		methods, err := kubernetesSelectedCredentialMethods(config, catalog)
+		if err != nil {
+			return false
+		}
+		for _, method := range methods {
+			if usageSourceFileExists(home, method.SourceFiles) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func usageSourceFileExists(home string, files []string) bool {
+	for _, file := range files {
+		if info, err := os.Stat(filepath.Join(home, file)); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return true
+		}
+	}
+	return false
+}

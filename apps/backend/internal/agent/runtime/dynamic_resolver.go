@@ -43,6 +43,7 @@ type ProfileExecution struct {
 // It intentionally returns a route decision rather than launching an agent;
 // the conductor/lifecycle layer owns downstream ACP sessions.
 type ProfileExecutionResolver struct {
+	providerUsageAdmission ProviderUsageAdmission
 	profiles               store.Repository
 	dynamic                store.DynamicProfileRepository
 	engine                 *dynamic.Engine
@@ -907,6 +908,9 @@ func (r *ProfileExecutionResolver) loadDynamicProfile(ctx context.Context, profi
 			)
 		}
 		r.populateKeywordCandidate(ctx, sessionID, concrete, &candidate)
+		if candidate.Enabled && sessionID != "" && r.providerUsageAdmission != nil {
+			candidate.ProviderUsageUntil = r.providerUsageAdmission(ctx, sessionID, concrete)
+		}
 		profile.Candidates = append(profile.Candidates, candidate)
 	}
 	return profile, nil

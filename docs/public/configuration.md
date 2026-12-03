@@ -884,3 +884,11 @@ reports a cleanup failure, check the backend logs, resolve the reported runtime
 problem, and select **Retry cleanup**. At startup Kandev checks for surviving
 execution before reporting ready. If startup cleanup fails, resolve the error
 in the backend log and restart. Re-enabling an executor allows future starts.
+
+
+### Provider usage reporting
+
+Set `features.providerUsageLimits` in System Feature Toggles or set
+`KANDEV_FEATURES_PROVIDER_USAGE_LIMITS=true` and restart Kandev to allow
+installed plugins to report current provider usage. The feature defaults to
+off. Provider credentials and refreshing are managed by the reporting plugin.

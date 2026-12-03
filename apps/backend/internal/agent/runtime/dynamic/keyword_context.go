@@ -14,17 +14,20 @@ func (e *Engine) acquireCandidateProbes(candidate Candidate, sessionID string, g
 	}
 	var leases []ProbeLease
 	for _, key := range keys {
-		if key == "" || !e.circuits.IsOpen(key, now) {
-			continue
+		var usageUntil time.Time
+		if key == candidate.BindingKey && candidate.ProviderUsageUntil != nil {
+			usageUntil = candidate.ProviderUsageUntil(now)
 		}
-		lease, ok := e.circuits.AcquireProbe(key, probeLeaseDuration)
+		lease, ok := e.circuits.admitResource(key, now, usageUntil)
 		if !ok {
 			for _, acquired := range leases {
 				e.circuits.ReleaseProbe(acquired, false, 0)
 			}
 			return false
 		}
-		leases = append(leases, lease)
+		if lease.Key != "" {
+			leases = append(leases, lease)
+		}
 	}
 	if len(leases) > 0 {
 		e.probes[probeKey(sessionID, generation, candidate.ID)] = leases

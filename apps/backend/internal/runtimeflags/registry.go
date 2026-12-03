@@ -131,6 +131,22 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:             "features.providerUsageLimits",
+			EnvVar:          "KANDEV_FEATURES_PROVIDER_USAGE_LIMITS",
+			Kind:            KindFeature,
+			Label:           "Provider usage limits",
+			Description:     "Accepts provider quota observations from installed plugins.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskLow,
+			RiskDescription: "Enabled plugins can supply observations for their declared providers.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ProviderUsageLimits },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ProviderUsageLimits = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.needsYouInbox",
 			EnvVar:      "KANDEV_FEATURES_NEEDS_YOU_INBOX",
 			Kind:        KindFeature,

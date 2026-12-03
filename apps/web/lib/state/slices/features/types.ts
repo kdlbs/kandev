@@ -6,6 +6,7 @@
 
 export const defaultFeatureFlags = {
   providerKeywordContext: false,
+  providerUsageLimits: false,
   // New release toggles start disabled in every frontend state. The SSR layer
   // overwrites this with the backend's effective values after startup.
   office: false,
