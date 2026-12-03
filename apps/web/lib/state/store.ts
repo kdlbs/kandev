@@ -1,4 +1,5 @@
 import { buildExecutionConnectionActions } from "./execution-connection";
+import { createPRAttentionSlice } from "./slices/pr-attention/pr-attention-slice";
 import { invalidateExecutorCatalogue } from "@/lib/api/executor-catalogue";
 import { createStore } from "zustand/vanilla";
 import { immer } from "zustand/middleware/immer";
@@ -76,6 +77,7 @@ export function createAppStore(initialState?: HydrationState) {
         ...createPluginsSlice(set, get),
         ...createReviewSlice(set),
         ...createNeedsYouInboxSlice(set),
+        ...createPRAttentionSlice(set, get),
         ...createFailedInboxSlice(set, get),
         ...createPreviewFeedbackSlice(set),
         ...createInboxHistorySlice(set),
