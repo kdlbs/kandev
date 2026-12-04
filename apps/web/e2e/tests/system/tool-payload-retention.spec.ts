@@ -75,7 +75,9 @@ test.describe("Tool payload retention", () => {
         const label = await page.getByText("Automatic compaction", { exact: true }).boundingBox();
         expect(label!.x - toggle!.x - toggle!.width).toBeLessThanOrEqual(12);
         await expect(
-          page.getByText("Checks every 24 hours while Kandev is running."),
+          page
+            .getByTestId("tool-payload-retention-card")
+            .getByText("Checks every 24 hours while Kandev is running."),
         ).toBeVisible();
         await expect(page.getByTestId("tool-payload-run")).toBeDisabled();
         await analyzeRetention(page);

@@ -258,6 +258,9 @@ type UpdateWorkflowRequest struct {
 	Description       *string    `json:"description,omitempty"`
 	Prompt            *string    `json:"prompt,omitempty"`
 	AgentProfileID    *string    `json:"agent_profile_id,omitempty"`
+	// AutoApproveForkCI grants this workflow's GitHub Actions fork-run
+	// approval authority. Nil preserves the stored value.
+	AutoApproveForkCI *bool `json:"auto_approve_fork_ci,omitempty"`
 }
 
 // CreateWorkspaceRequest contains the data for creating a new workspace

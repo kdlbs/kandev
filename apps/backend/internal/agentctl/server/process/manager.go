@@ -1025,6 +1025,14 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 		update.Type == streams.EventTypeCopilotManagedPluginsWarning {
 		return ""
 	}
+	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
+		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
+		return ""
+	}
+	if update.Type == streams.EventTypeComplete &&
+		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
+		return ""
+	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()
 	defer m.deliveryPromptMu.Unlock()
@@ -1071,11 +1079,10 @@ func (m *Manager) RetireDeliverySubmission(ctx context.Context, id string, recov
 	}
 	sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()
 	if submission.SessionID != sessionID || submission.IncarnationID != incarnationID ||
-		generation != recoveryGeneration || submission.HarnessGeneration > generation ||
-		(submission.HarnessGeneration == generation && !journal.HasUnprovenOutcome(submission)) {
+		generation != recoveryGeneration || submission.HarnessGeneration > generation {
 		return journal.ErrOwnerMismatch
 	}
-	_, err = deliveryJournal.RetireSubmission(ctx, id, recoveryGeneration)
+	_, err = deliveryJournal.RetireStaleSubmission(ctx, id, recoveryGeneration)
 	return err
 }
 

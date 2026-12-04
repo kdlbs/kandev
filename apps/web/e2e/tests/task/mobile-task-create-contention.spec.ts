@@ -69,10 +69,15 @@ test("phone creates while another task streams and keeps the other task's saved 
   );
   await expect(activeRow).toBeVisible();
   await activeRow.getByRole("button", { name: "Task actions" }).tap();
-  const colorMenu = testPage.getByRole("menuitem", { name: /color/i });
+  const colorMenu = testPage
+    .getByTestId("sidebar-task-action-sheet")
+    .getByRole("button", { name: /color/i });
   await expect(colorMenu).toBeVisible();
   await colorMenu.tap();
-  await testPage.getByRole("menuitemradio", { name: "Purple", exact: true }).tap();
+  await testPage
+    .getByTestId("sidebar-task-action-sheet")
+    .getByRole("button", { name: "Purple", exact: true })
+    .tap();
 
   const marker = activeRow.getByTestId("task-item-color-marker");
   await expect(marker).toHaveAttribute("data-color-token", "purple");

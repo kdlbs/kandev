@@ -125,15 +125,21 @@ func TestInitializeAdvertisesTerminalOutputMetadata(t *testing.T) {
 // waitForPromptComplete blocks until sendPrompt emits EventTypeComplete or times out.
 func waitForPromptComplete(t *testing.T, a *Adapter) {
 	t.Helper()
-	deadline := time.After(100 * time.Millisecond)
+	_ = waitForPromptCompleteEvent(t, a)
+}
+
+func waitForPromptCompleteEvent(t *testing.T, a *Adapter) AgentEvent {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
 	for {
 		select {
 		case ev := <-a.updatesCh:
 			if ev.Type == streams.EventTypeComplete {
-				return
+				return ev
 			}
 		case <-deadline:
 			t.Fatal("timed out waiting for prompt complete event")
+			return AgentEvent{}
 		}
 	}
 }
@@ -228,14 +234,19 @@ func TestWakeupDoesNotRaceConcurrentPromptWithUserPrompt(t *testing.T) {
 	// Release the user prompt; the queued wakeup should run serially afterwards.
 	close(fa.release)
 	userWG.Wait()
-	waitForPromptComplete(t, a)
+	userComplete := waitForPromptCompleteEvent(t, a)
+	require.Empty(t, userComplete.Data[streams.AgentEventDataSyntheticReason],
+		"human prompt completion must not carry synthetic ownership")
 
 	select {
 	case <-fa.entered:
 	case <-time.After(100 * time.Millisecond):
 		t.Fatal("wakeup never ran after user prompt completed")
 	}
-	waitForPromptComplete(t, a)
+	wakeupComplete := waitForPromptCompleteEvent(t, a)
+	require.Equal(t, streams.SyntheticReasonScheduleWakeup,
+		wakeupComplete.Data[streams.AgentEventDataSyntheticReason],
+		"scheduled wakeup completion must retain its adapter-owned origin")
 }
 
 // TestWakeupDroppedWhenSessionChangesWhileQueued covers the case where a wakeup

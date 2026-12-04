@@ -91,13 +91,25 @@ export function hasNewerWorkflowMetadata(current: Workflow, savedFrom: Workflow)
     current.name !== savedFrom.name ||
     (current.description ?? "") !== (savedFrom.description ?? "") ||
     (current.prompt ?? "") !== (savedFrom.prompt ?? "") ||
-    (current.agent_profile_id ?? "") !== (savedFrom.agent_profile_id ?? "")
+    (current.agent_profile_id ?? "") !== (savedFrom.agent_profile_id ?? "") ||
+    Boolean(current.auto_approve_fork_ci) !== Boolean(savedFrom.auto_approve_fork_ci)
   );
 }
 
 function mergeSavedWorkflow(current: Workflow, submitted: Workflow, saved: Workflow): Workflow {
   if (!hasNewerWorkflowMetadata(current, submitted)) return saved;
-  return { ...current, id: saved.id, workflow_template_id: saved.workflow_template_id };
+  const keepForkCIDraft =
+    current.auto_approve_fork_ci_touched === true &&
+    Boolean(current.auto_approve_fork_ci) !== Boolean(saved.auto_approve_fork_ci);
+  return {
+    ...current,
+    id: saved.id,
+    workflow_template_id: saved.workflow_template_id,
+    auto_approve_fork_ci: keepForkCIDraft
+      ? current.auto_approve_fork_ci
+      : saved.auto_approve_fork_ci,
+    auto_approve_fork_ci_touched: keepForkCIDraft,
+  };
 }
 
 function useWorkflowActions({
@@ -123,6 +135,8 @@ function useWorkflowActions({
       description?: string;
       prompt?: string;
       agent_profile_id?: string;
+      auto_approve_fork_ci?: boolean;
+      auto_approve_fork_ci_touched?: boolean;
     },
   ) => {
     setWorkflowItems((prev) =>

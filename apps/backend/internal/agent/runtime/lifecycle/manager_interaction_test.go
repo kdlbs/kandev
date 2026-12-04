@@ -1038,13 +1038,21 @@ func TestPromptAgentWithDispatchCallbackTracksExecutionActivityUntilCompletion(t
 
 	dispatched := make(chan struct{})
 	done := make(chan error, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	go func() {
 		_, err := mgr.PromptAgentWithDispatchCallback(
-			context.Background(), execution.ID, "hello", nil, false, func() { close(dispatched) },
+			ctx, execution.ID, "hello", nil, false, func() { close(dispatched) },
 		)
 		done <- err
 	}()
-	<-dispatched
+	select {
+	case <-dispatched:
+	case err := <-done:
+		t.Fatalf("prompt returned before dispatch: %v", err)
+	case <-ctx.Done():
+		t.Fatal("prompt dispatch did not complete")
+	}
 
 	maintenance, _, err := coordinator.TryAcquireMaintenance(context.Background(), 0)
 	if maintenance != nil {
@@ -1054,7 +1062,9 @@ func TestPromptAgentWithDispatchCallbackTracksExecutionActivityUntilCompletion(t
 		t.Fatalf("maintenance while callback prompt is running: %v, want activity.ErrBusy", err)
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "end_turn"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "end_turn", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	if err := <-done; err != nil {
 		t.Fatalf("PromptAgentWithDispatchCallback: %v", err)
 	}

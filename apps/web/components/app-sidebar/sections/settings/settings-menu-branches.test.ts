@@ -504,3 +504,21 @@ describe("key path helpers", () => {
     expect(findSubtreeKeys(workspaces, "workspace:deleted")).toEqual([]);
   });
 });
+
+// @covers AC-EXECUTORS-SSH-CONNECTIONS-004.6
+it("offers SSH management before profiles even with no executor records", () => {
+  const [ssh] = buildExecutorsBranch([], { sshEligible: true });
+  expect(ssh).toMatchObject({
+    href: "/settings/executors/ssh-connections",
+    label: { key: "settings:sshManager.title" },
+  });
+  expect(ssh.children).toBeUndefined();
+  expect(buildExecutorsBranch([])).toEqual([]);
+  const [sshEntry, policy, executor] = buildExecutorsBranch(EXECUTORS, {
+    sshEligible: true,
+    canManagePolicy: true,
+  });
+  expect(sshEntry).toEqual(ssh);
+  expect(policy.href).toBe("/settings/executors/executor-policy");
+  expect(executor).toEqual(buildExecutorsBranch(EXECUTORS)[0]);
+});
