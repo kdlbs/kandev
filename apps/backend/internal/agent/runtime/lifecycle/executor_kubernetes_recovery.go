@@ -55,7 +55,7 @@ func (r *KubernetesExecutor) recoverKubernetesRecord(
 	if outcome != "" {
 		return nil, outcome
 	}
-	controlForward, control, outcome := r.openKubernetesRecoveryControl(attemptCtx, target)
+	controlForward, control, outcome := r.openKubernetesRecoveryControl(attemptCtx, req, target)
 	if outcome != "" {
 		return nil, outcome
 	}
@@ -146,8 +146,18 @@ func (r *KubernetesExecutor) prepareKubernetesRecoveryTarget(
 
 func (r *KubernetesExecutor) openKubernetesRecoveryControl(
 	ctx context.Context,
+	req *ExecutorCreateRequest,
 	target *kubernetesRecoveryTarget,
 ) (kubeexecutor.PortForwardSession, *agentctl.ControlClient, RecoveryCandidateOutcome) {
+	restarted := kubernetesMainContainerRestartCount(target.pod, target.recorded.mainContainer) !=
+		target.recorded.mainContainerRestartCount
+	if restarted {
+		if err := r.restoreKubernetesAuthVolume(
+			ctx, target.runtime, req, target.pod, target.recorded.mainContainer,
+		); err != nil {
+			return nil, nil, RecoveryOutcomeUnknown
+		}
+	}
 	forward, control, err := r.connectHealthyKubernetesControl(ctx, target.runtime, target.pod)
 	if err != nil {
 		return nil, nil, RecoveryOutcomeUnknown

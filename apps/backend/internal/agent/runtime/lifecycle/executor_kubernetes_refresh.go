@@ -200,11 +200,11 @@ func (r *KubernetesExecutor) connectKubernetesRefresh(
 	inspection kubernetesRefreshInspection,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID)
+		return r.connectSharedKubernetesAgentctl(ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID, inspection.restarted)
 	}
 	if inspection.restarted {
 		return r.connectRestartedKubernetesAgentctl(
-			ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID,
+			ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID, true,
 		)
 	}
 	client, forward, err := r.reattachKubernetesAgentctl(

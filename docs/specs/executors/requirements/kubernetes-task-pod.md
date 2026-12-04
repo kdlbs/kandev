@@ -92,6 +92,14 @@ It implements the user's explicit one-pod-per-task expectation.
   `split-v1` layout, `agentctl` shall store durable delivery journals under
   `/var/lib/kandev/agentctl-journals/<ownerID>/delivery.bbolt` rather than
   inside `/workspace/.kandev/agentctl-journals/`.
+- **AC-EXECUTORS-KUBERNETES-TASK-POD-001.14:** When a retained task Pod restarts
+  without losing its managed workspace claim, session resume shall re-establish
+  the Pod's control credential and the session home before the worker starts, and
+  shall preserve the recorded Pod, container, workspace, and agent state. The
+  worker shall wait for that credential rather than crash-loop while recovery is
+  in progress. If the credential cannot be reconstructed, attachment shall fail
+  with a recoverable error and shall not present a fresh workspace or silently
+  replace the Pod.
 
 ## Implementation plans
 

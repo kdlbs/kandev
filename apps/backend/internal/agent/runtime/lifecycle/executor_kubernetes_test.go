@@ -285,7 +285,14 @@ func TestKubernetesCreateInstanceRehandshakesAfterMainContainerRestart(t *testin
 	require.Equal(t, []uint16{uint16(kubeexecutor.DefaultAgentctlPort), 41002}, forwards.remotePorts())
 	require.True(t, forwards.sessions[0].isClosed(), "the temporary control forward must close")
 	require.False(t, forwards.sessions[1].isClosed(), "the rotated instance forward must remain live")
-	require.Empty(t, execs.requests, "a container restart reuses Pod-scoped bootstrap files")
+	// The disk-backed runtime volume survives, but the memory-backed auth volume
+	// is re-created empty and must be restored before agentctl can start.
+	requireKubernetesRestoredAuthEnv(t, execs, created.BootstrapNonce)
+	for _, recorded := range execs.requests {
+		command := strings.Join(recorded.request.Command, " ")
+		require.NotContains(t, command, kubernetesAgentctlPath, "a container restart reuses the Pod runtime binary")
+		require.NotContains(t, command, kubernetesPreparePath, "a container restart must not re-run preparation")
+	}
 }
 
 func TestKubernetesCreateInstanceUsesCurrentConnectionConfigOnReconnect(t *testing.T) {

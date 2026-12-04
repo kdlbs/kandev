@@ -104,10 +104,12 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 			req := &ExecutorCreateRequest{
 				InstanceID: "execution-1", TaskID: "task-1", SessionID: "session-1",
 				AuthToken: "recovery-token", BootstrapNonce: "unused-nonce",
-				Metadata: map[string]interface{}{},
+				Metadata: map[string]interface{}{MetadataKeyKubernetesMainContainer: "kandev-agent"},
 			}
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
-			recorded := kubernetesRecordedState{remotePort: 41001, agentctlInstanceID: "helper-1"}
+			recorded := kubernetesRecordedState{
+				remotePort: 41001, agentctlInstanceID: "helper-1", mainContainer: "kandev-agent",
+			}
 
 			client, forward, token, port, err := executor.reconnectKubernetesAgentctl(context.Background(), runtime, req, pod, recorded)
 
@@ -154,10 +156,13 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 		runtime := &kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(&recordingKubernetesExec{}, forwards)}
 		req := &ExecutorCreateRequest{
 			InstanceID: "execution-1", TaskID: "task-1", SessionID: "session-1",
-			AuthToken: "recovery-token", BootstrapNonce: "restart-nonce", Metadata: map[string]interface{}{},
+			AuthToken: "recovery-token", BootstrapNonce: "restart-nonce",
+			Metadata: map[string]interface{}{MetadataKeyKubernetesMainContainer: "kandev-agent"},
 		}
 		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
-		recorded := kubernetesRecordedState{remotePort: 41001, agentctlInstanceID: "helper-1"}
+		recorded := kubernetesRecordedState{
+			remotePort: 41001, agentctlInstanceID: "helper-1", mainContainer: "kandev-agent",
+		}
 
 		client, forward, token, port, err := executor.reconnectKubernetesAgentctl(context.Background(), runtime, req, pod, recorded)
 
@@ -193,10 +198,13 @@ func TestBuiltinMCPInstanceRecovery(t *testing.T) {
 			runtime := &kubernetesRuntimeClient{streams: kubeexecutor.NewStreamOperations(&recordingKubernetesExec{}, forwards)}
 			req := &ExecutorCreateRequest{
 				InstanceID: "execution-1", TaskID: "task-1", SessionID: "session-1",
-				AuthToken: "recovery-token", BootstrapNonce: "must-not-be-used", Metadata: map[string]interface{}{},
+				AuthToken: "recovery-token", BootstrapNonce: "must-not-be-used",
+				Metadata: map[string]interface{}{MetadataKeyKubernetesMainContainer: "kandev-agent"},
 			}
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "kandev-agents", Name: "agent-pod"}}
-			recorded := kubernetesRecordedState{remotePort: 41001, agentctlInstanceID: "helper-1"}
+			recorded := kubernetesRecordedState{
+				remotePort: 41001, agentctlInstanceID: "helper-1", mainContainer: "kandev-agent",
+			}
 
 			_, _, _, _, err := executor.reconnectKubernetesAgentctl(context.Background(), runtime, req, pod, recorded)
 

@@ -160,6 +160,60 @@ and conversation state stay in the memory-backed session home unless a qualified
 agent opts into the durable state plane below. Legacy
 session-owned pods keep their current environment.
 
+## Auth volume recovery after Pod restart
+
+`kandev-auth` stays a memory-backed `emptyDir` so credentials never reach
+persistent storage (see
+[the split-storage ADR](../../../decisions/2026-11-30-kubernetes-split-pvc-storage.md)).
+A node reboot or container restart therefore empties `/run/kandev` while the
+Pod, the disk-backed `kandev-runtime` volume at `/opt/kandev`, and the managed
+workspace claim survive. Recovery cannot wait for a new Pod and must not move
+the credential onto disk.
+
+- **Single auth-file source (`executor_kubernetes_bootstrap.go`):**
+  `kubernetesPodAuthEnvironment` resolves the credential written to
+  `/run/kandev/auth.env` for both initial bootstrapping and recovery. Task-owned
+  Pods receive only `AGENTCTL_BOOTSTRAP_NONCE` because the shared control server
+  must not inherit a session environment; legacy session-owned Pods keep their
+  full session environment.
+- **Credential restoration (`executor_kubernetes_auth_recovery.go`):**
+  `restoreKubernetesAuthVolume` writes the serialized environment to
+  `/run/kandev/auth.env` with mode `0600` through `kubernetesWriteFile`, then
+  `kubernetesEnsureHomeDirectory` re-creates `kubernetesSessionHome(req)` with
+  mode `0700`. Restoration is idempotent, runs only when the observed main
+  container restart count differs from the recorded count, and never re-runs
+  preparation scripts or replaces the image-provided runtime binary.
+- **Worker wait (`internal/agent/kubernetes/worker_bootstrap.go`):**
+  `WorkerBootstrapCommand` waits for `/opt/kandev/start`, then waits for
+  `/run/kandev/auth.env` when it is absent before sourcing it. Without this wait
+  a restarted container crash-loops on the missing file and increments the
+  restart count again.
+- **Restart-aware attachment paths:** `kubernetesMainContainerRestartCount` is
+  compared with `recorded.mainContainerRestartCount` on every attachment path:
+  the shared task-Pod control connection (`connectSharedKubernetesAgentctl` via
+  `prepareSharedKubernetesReconnect`), the session-owned restart path
+  (`connectRestartedKubernetesAgentctl`), the refresh path
+  (`connectKubernetesRefresh`), and backend-restart recovery
+  (`openKubernetesRecoveryControl`). Each restores the auth volume before it
+  opens the control connection.
+- **Shared Pod ordering:** a task-owned Pod restores the shared credential, then
+  refreshes the attaching session's credentials through
+  `prepareSharedKubernetesCredentials`. The restored file contains only the
+  bootstrap nonce, so it cannot leak a sibling session's agent identity.
+- **Failure behavior:** a missing bootstrap nonce returns a recoverable
+  attachment error; recovery reports `RecoveryOutcomeUnknown` and leaves the
+  recorded Pod and claim intact. No path creates a fresh workspace or adopts a
+  replacement Pod because the credential was lost.
+- **Security:** the restored files remain on tmpfs with `0600`/`0700`
+  permissions. Recovery reuses the encrypted bootstrap-nonce record and does not
+  persist plaintext credentials in backend storage.
+- **Verification:** `TestWorkerBootstrapWaitsForRecoveredAuthVolume`;
+  `TestKubernetesTaskPodContainerRestartRestoresAuthVolume`;
+  `TestKubernetesRefreshRemoteInstanceRestoresAuthVolumeAfterRestart`;
+  `TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart`; plus the
+  existing restart, refresh, and recovery suites in
+  `internal/agent/runtime/lifecycle`.
+
 ## Durable state storage (`split-v1`)
 
 Newly provisioned `managed_pvc` task environments record

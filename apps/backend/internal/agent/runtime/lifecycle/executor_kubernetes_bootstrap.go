@@ -78,7 +78,7 @@ func (r *KubernetesExecutor) bootstrapPod(
 		return err
 	}
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		controlEnv, err := kubernetesSerializeEnvironment(kubernetesAuthEnvironment(nil, nonce, true))
+		controlEnv, err := kubernetesSerializeEnvironment(kubernetesPodAuthEnvironment(req, nonce))
 		if err != nil {
 			return err
 		}
@@ -208,6 +208,17 @@ func kubernetesAuthEnvironment(input map[string]string, nonce string, retainHome
 		values[githubauth.CredentialHelperPathEnv] = kubernetesAgentctlPath
 	}
 	return values
+}
+
+// kubernetesPodAuthEnvironment resolves the file the managed entrypoint sources
+// before it starts agentctl. Task-owned Pods run one shared control server that
+// must not inherit a session environment, so they receive only the bootstrap
+// nonce; legacy session Pods keep their full session environment.
+func kubernetesPodAuthEnvironment(req *ExecutorCreateRequest, nonce string) map[string]string {
+	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
+		return kubernetesAuthEnvironment(nil, nonce, true)
+	}
+	return kubernetesAuthEnvironment(req.Env, nonce, executorOwnsAgentAuth(req))
 }
 
 func isKubernetesOwnedControlEnvironmentKey(key string) bool {

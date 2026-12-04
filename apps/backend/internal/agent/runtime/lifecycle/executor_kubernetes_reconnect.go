@@ -303,7 +303,9 @@ func (r *KubernetesExecutor) reconnectKubernetesAgentctl(
 	recorded kubernetesRecordedState,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, recorded.agentctlInstanceID)
+		restarted := kubernetesMainContainerRestartCount(pod, recorded.mainContainer) !=
+			recorded.mainContainerRestartCount
+		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, recorded.agentctlInstanceID, restarted)
 	}
 	if kubernetesMainContainerRestartCount(pod, recorded.mainContainer) != recorded.mainContainerRestartCount {
 		return r.reconnectKubernetesAgentctlAfterRestart(ctx, runtime, req, pod, recorded.agentctlInstanceID)
@@ -334,7 +336,7 @@ func (r *KubernetesExecutor) reconnectKubernetesAgentctlAfterRestart(
 	if req.BootstrapNonce == "" {
 		return nil, nil, "", 0, errors.New("kubernetes lifecycle: agentctl restart detected but bootstrap nonce is unavailable")
 	}
-	return r.connectRestartedKubernetesAgentctl(ctx, runtime, req, pod, agentctlInstanceID)
+	return r.connectRestartedKubernetesAgentctl(ctx, runtime, req, pod, agentctlInstanceID, true)
 }
 
 func (r *KubernetesExecutor) reattachKubernetesAgentctl(
@@ -398,9 +400,16 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 	req *ExecutorCreateRequest,
 	pod *corev1.Pod,
 	remoteInstanceID string,
+	restarted bool,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, remoteInstanceID)
+		return r.connectSharedKubernetesAgentctl(ctx, runtime, req, pod, remoteInstanceID, restarted)
+	}
+	if restarted {
+		container := getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)
+		if err := r.restoreKubernetesAuthVolume(ctx, runtime, req, pod, container); err != nil {
+			return nil, nil, "", 0, err
+		}
 	}
 	controlForward, control, err := r.connectHealthyKubernetesControl(ctx, runtime, pod)
 	if err != nil {
@@ -532,7 +541,7 @@ func (r *KubernetesExecutor) recreateMissingKubernetesPod(
 		return nil, err
 	}
 	client, forward, token, remotePort, err := r.connectRestartedKubernetesAgentctl(
-		ctx, runtime, req, pod, recorded.agentctlInstanceID,
+		ctx, runtime, req, pod, recorded.agentctlInstanceID, false,
 	)
 	if err != nil {
 		return nil, err
