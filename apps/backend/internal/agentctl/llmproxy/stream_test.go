@@ -84,17 +84,17 @@ func TestLLMProxyDirectStreaming(t *testing.T) {
 			got <- line
 		}()
 		select {
+		case <-firstChunk:
+		case <-time.After(2 * time.Second):
+			t.Fatal("upstream did not send the first chunk")
+		}
+		select {
 		case line := <-got:
 			if line != "data: one\n" {
 				t.Fatalf("first line = %q", line)
 			}
 		case <-time.After(2 * time.Second):
 			t.Fatal("first SSE chunk did not flush")
-		}
-		select {
-		case <-firstChunk:
-		default:
-			t.Fatal("upstream did not send the first chunk")
 		}
 		releaseStream()
 		rest, _ := io.ReadAll(reader)
