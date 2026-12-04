@@ -45,7 +45,10 @@ export async function checkImmediateArchive(options: {
     await openPicker();
     if (mobile) {
       await targetRow().getByRole("button", { name: "Task actions" }).tap();
-      await page.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+      await page
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Archive", exact: true })
+        .tap();
       await expect(sheet).toBeHidden();
     } else {
       await session.openSidebarMenuAndClick("Archive immediately", "Archive");

@@ -364,5 +364,8 @@
   "authorExclusionCheckFailedFixHere": "Recarregue a página para tentar novamente.",
   "authorExclusionCheckFailedFixElsewhere": "Abra Escritório > Encaminhamento para verificar.",
   "importReviewTitle": "Rever fluxos de trabalho importados",
-  "importReviewDescription": "Verifique estes avisos antes de os fluxos de trabalho serem criados."
+  "importReviewDescription": "Verifique estes avisos antes de os fluxos de trabalho serem criados.",
+  "advancedSettings": "Definições avançadas",
+  "autoApproveForkCI": "Aprovar CI de fork automaticamente",
+  "autoApproveForkCIHelp": "Inicia execuções do GitHub Actions para PRs de fork vinculados quando o GitHub exige aprovação do mantenedor."
 }

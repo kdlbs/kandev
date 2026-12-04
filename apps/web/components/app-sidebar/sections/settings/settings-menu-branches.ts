@@ -1,5 +1,6 @@
-import { IconShieldLock } from "@tabler/icons-react";
 import type { ComponentType } from "react";
+import { IconKey, IconShieldLock } from "@tabler/icons-react";
+import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
 import { getExecutorIcon } from "@/lib/executor-icons";
 import { AGENTS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import {
@@ -333,7 +334,13 @@ export function buildAgentsBranch(
  */
 export function buildExecutorsBranch(
   executors: ReadonlyArray<BranchExecutor>,
-  canManagePolicy = false,
+  {
+    sshEligible = false,
+    canManagePolicy = false,
+  }: {
+    sshEligible?: boolean;
+    canManagePolicy?: boolean;
+  } = {},
 ): SettingsMenuNode[] {
   const nodes: SettingsMenuNode[] = executors.map((executor) => {
     const profiles = executor.profiles ?? [];
@@ -361,6 +368,14 @@ export function buildExecutorsBranch(
       href: EXECUTOR_POLICY_SETTINGS_HREF,
       label: { key: "system:executorPolicyTitle" },
       icon: IconShieldLock,
+    });
+  }
+  if (sshEligible) {
+    nodes.unshift({
+      key: "executors:ssh-connections",
+      href: SSH_CONNECTIONS_SETTINGS_HREF,
+      label: { key: "settings:sshManager.title" },
+      icon: IconKey,
     });
   }
   return nodes;

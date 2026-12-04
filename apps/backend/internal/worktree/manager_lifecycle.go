@@ -1005,6 +1005,8 @@ func (m *Manager) createInTaskDir(ctx context.Context, req CreateRequest, baseRe
 	}
 
 	if err := m.persistAndCacheWorktree(ctx, wt, req, worktreePath); err != nil {
+		_, statErr := os.Lstat(worktreePath)
+		nestedExclusionCommitted = !errors.Is(statErr, os.ErrNotExist)
 		return nil, err
 	}
 	nestedExclusionCommitted = true
@@ -1073,6 +1075,8 @@ func (m *Manager) createContributionInTaskDir(
 	wt := m.buildWorktreeRecord(worktreeID, req, worktreePath, branchName)
 	wt.BranchOwner = BranchOwnerExternal
 	if err := m.persistAndCacheWorktree(ctx, wt, req, worktreePath); err != nil {
+		_, statErr := os.Lstat(worktreePath)
+		nestedExclusionCommitted = !errors.Is(statErr, os.ErrNotExist)
 		return nil, err
 	}
 	nestedExclusionCommitted = true

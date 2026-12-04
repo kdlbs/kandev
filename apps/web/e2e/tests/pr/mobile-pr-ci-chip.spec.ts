@@ -346,12 +346,17 @@ test.describe("mobile PR CI chip drawer", () => {
 
     await session.tapPRStatusChip();
     const drawer = session.prStatusChipDrawer();
+    await drawer.getByTestId("pr-ci-automation-trigger").tap();
     await expect(
       drawer.getByRole("switch", { name: "Auto-fix CI and address comments" }),
     ).toBeVisible();
     await expect(
       drawer.getByRole("switch", { name: "Auto-merge or requeue when ready" }),
     ).toBeVisible();
+    const reviewFollowUp = drawer.getByTestId("ci-review-follow-up-trigger");
+    if ((await reviewFollowUp.getAttribute("aria-expanded")) !== "true") {
+      await reviewFollowUp.tap();
+    }
     await expect(drawer.getByRole("switch", { name: "Your review is requested" })).toBeVisible();
     await expect(drawer.getByRole("switch", { name: "PR merged" })).toBeVisible();
     await expect(drawer.getByRole("switch", { name: "PR closed without merging" })).toBeVisible();

@@ -152,3 +152,30 @@ readable.
 - **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003.6:** Open conversations shall be
   told which messages a committed batch rewrote, through the same notification the
   tool payload policy uses.
+
+### REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004: Settings card
+
+**Intent:** Let administrators see, analyze, and change each target from Data &
+Logs without the API.
+
+**User story:** As an administrator, I want one card that shows every target's
+switch, window, estimate, and last result, so that I can adopt targets one at a
+time.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.1:** Data & Logs > Database shall
+  show a History retention card, reachable from settings search, with one switch
+  and one day field per target. Opening the page shall not start an analysis,
+  backup, or cleanup.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.2:** The card shall ask for the
+  backup or skip choice exactly when the server rule requires it, and shall not
+  save while that choice or a valid window is missing. Enabled targets that are
+  not armed shall be explained, and saving them again with a choice shall retry.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.3:** Analysis and run results
+  shall be shown per target, including whether a target was part of the run, its
+  cutoff, and its skipped-row reasons. An estimate shall be marked stale after a
+  day, a saved policy change, or a draft window change.
+- **AC-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004.4:** The card shall use the same
+  status, polling, mutation, and backup-list refresh lifecycle as the history
+  compaction card, and non-administrators shall see the policy read-only.

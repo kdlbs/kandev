@@ -32,8 +32,8 @@ test.describe("New session Advanced settings", () => {
   }, testInfo) => {
     const { task, session, definitions } = await seedAdvancedSession(testPage, apiClient, seedData);
     await session.openNewSessionDialog();
-    const dialog = session.sessionLaunchDialog();
     const advanced = session.newSessionDialogPage.advancedTrigger();
+    const dialog = testPage.locator('[data-slot="dialog-content"]').filter({ has: advanced });
     const trigger = session.newSessionDialogPage.mcpTrigger();
     const picker = session.newSessionDialogPage.mcpPicker();
     await expect(advanced).toHaveAttribute("aria-expanded", "false");
@@ -105,8 +105,7 @@ test.describe("New session Advanced settings", () => {
       task.session_id!,
       definitions[1].id,
     );
-    const activeDialog = dialog.and(testPage.locator(':not([data-state="closed"])'));
-    await expect(activeDialog, "New session dialog should close after start").toHaveCount(0);
+    await expect(dialog, "New session dialog should close after start").toBeHidden();
     const messages = (await apiClient.listSessionMessages(created.id)).messages;
     expect(
       messages.find((message) => message.author_type === "user")?.metadata?.attachments,

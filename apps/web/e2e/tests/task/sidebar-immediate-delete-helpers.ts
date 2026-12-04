@@ -40,7 +40,10 @@ export async function checkImmediateDelete(options: {
     await expect(targetRow()).toHaveCount(1);
     if (mobile) {
       await targetRow().getByRole("button", { name: "Task actions" }).tap();
-      await page.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+      await page
+        .getByTestId("sidebar-task-action-sheet")
+        .getByRole("button", { name: "Delete", exact: true })
+        .tap();
       await expect(sheet).toBeHidden();
     } else {
       await targetRow().click({ button: "right" });

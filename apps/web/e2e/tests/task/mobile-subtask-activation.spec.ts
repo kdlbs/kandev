@@ -58,7 +58,7 @@ test.describe("Mobile subtask activation", () => {
     const parentRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
     await expect(parentRow).toBeVisible();
     await parentRow.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Create Subtask", exact: true }).tap();
+    await testPage.getByRole("button", { name: "Create Subtask", exact: true }).tap();
 
     const dialog = testPage.getByTestId("new-subtask-dialog");
     const promptInput = dialog.getByTestId("subtask-prompt-input");

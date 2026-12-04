@@ -292,6 +292,7 @@ export type WorkflowsState = {
     agent_profile_id?: string;
     source?: string;
     source_path?: string;
+    auto_approve_fork_ci?: boolean;
     hidden?: boolean;
     /**
      * Phase 2 (ADR-0004) UX hint. Read by `<TaskMetaRail>` to choose the

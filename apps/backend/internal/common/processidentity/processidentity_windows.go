@@ -12,7 +12,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/winproc"
 	"golang.org/x/sys/windows"
 )
@@ -181,14 +180,6 @@ func windowsOriginalOwnerGone(state State) bool {
 	return state == StateExited || state == StateReused
 }
 
-func validWindowsJobName(name string) bool {
-	if !strings.HasPrefix(name, WindowsJobNamePrefix) {
-		return false
-	}
-	_, err := uuid.Parse(strings.TrimPrefix(name, WindowsJobNamePrefix))
-	return err == nil
-}
-
 func openWindowsOwnedJob(name string, access uint32) (windows.Handle, error) {
 	if !validWindowsJobName(name) {
 		return 0, ErrUnverifiableIdentity
@@ -227,6 +218,14 @@ func processInWindowsOwnedJob(process windows.Handle, name string) bool {
 	var member int32
 	ok, _, _ := isProcessInJob.Call(uintptr(process), uintptr(job), uintptr(unsafe.Pointer(&member)))
 	return ok != 0 && member != 0
+}
+
+// originalOwnerDescendantsAlive applies Windows Job Object containment to a
+// proven-exited historical root. Legacy identities without a job name cannot
+// name descendants; Inspect already proved the recorded owner is gone.
+func originalOwnerDescendantsAlive(identity Identity) (bool, error) {
+	return originalOwnerDescendantsAliveFromJob(identity, windowsOwnedJobActiveProcesses,
+		func(err error) bool { return errors.Is(err, windows.ERROR_FILE_NOT_FOUND) })
 }
 
 // BirthBootMatches fails closed where no kernel boot identity is available.
