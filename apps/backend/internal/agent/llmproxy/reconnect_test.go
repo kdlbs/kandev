@@ -53,9 +53,7 @@ func TestLLMProxyHairpinWatchdogReturnsGatewayTimeout(t *testing.T) {
 		t.Fatalf("start tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/ready")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusNoContent
+		return scenario.probeStatus("/openai/ready") == http.StatusNoContent
 	})
 
 	resp := scenario.request(t, "/openai/stall")
@@ -77,15 +75,11 @@ func TestLLMProxyHairpinReconnectsAfterTransportLoss(t *testing.T) {
 		t.Fatalf("start tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/ready")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusOK
+		return scenario.probeStatus("/openai/ready") == http.StatusOK
 	})
 	dropActiveTunnel(t, scenario)
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/reconnected")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusOK
+		return scenario.probeStatus("/openai/reconnected") == http.StatusOK
 	})
 	if got := dialer.calls.Load(); got < 2 {
 		t.Fatalf("tunnel dials = %d, want at least 2", got)
@@ -103,9 +97,7 @@ func TestLLMProxyHairpinStopDuringReconnect(t *testing.T) {
 		t.Fatalf("start tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/ready")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusOK
+		return scenario.probeStatus("/openai/ready") == http.StatusOK
 	})
 
 	dropActiveTunnel(t, scenario)

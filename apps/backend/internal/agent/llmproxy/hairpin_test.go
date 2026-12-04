@@ -86,9 +86,7 @@ func TestLLMProxyHairpinStreaming(t *testing.T) {
 	}
 
 	waitFor(t, func() bool {
-		probe := request("/openai/ready")
-		defer func() { _ = probe.Body.Close() }()
-		return probe.StatusCode == http.StatusOK
+		return probeLLMProxyStatus(helper.Endpoint(), nonce, "/openai/ready") == http.StatusOK
 	})
 	resp := request("/openai/hello")
 	body, _ := io.ReadAll(resp.Body)
@@ -133,9 +131,7 @@ func TestLLMProxyHairpinStreaming(t *testing.T) {
 	// A control disconnect before response headers is retryable 503, not 401.
 	fixture.broker.StopTunnel(fixture.owner)
 	waitFor(t, func() bool {
-		resp := request("/openai/after-disconnect")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusServiceUnavailable
+		return probeLLMProxyStatus(helper.Endpoint(), nonce, "/openai/after-disconnect") == http.StatusServiceUnavailable
 	})
 
 	// A restored control tunnel serves the next request with the same nonce.
@@ -143,9 +139,7 @@ func TestLLMProxyHairpinStreaming(t *testing.T) {
 		t.Fatalf("restart tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		probe := request("/openai/ready")
-		defer func() { _ = probe.Body.Close() }()
-		return probe.StatusCode == http.StatusOK
+		return probeLLMProxyStatus(helper.Endpoint(), nonce, "/openai/ready") == http.StatusOK
 	})
 	resp = request("/openai/restored")
 	body, _ = io.ReadAll(resp.Body)
@@ -215,6 +209,22 @@ func tunnelClientForURL(t *testing.T, rawURL string) *agentctl.Client {
 	return agentctl.NewClient(parsed.Hostname(), port, logger.Default())
 }
 
+func probeLLMProxyStatus(endpoint, nonce, path string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+path, nil)
+	if err != nil {
+		return 0
+	}
+	req.Header.Set("Authorization", "Bearer "+nonce)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return resp.StatusCode
+}
+
 func waitFor(t *testing.T, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -263,6 +273,10 @@ func newHairpinScenarioWithLimits(t *testing.T, upstreamURL string, limits agent
 	}
 }
 
+func (s *hairpinScenario) probeStatus(path string) int {
+	return probeLLMProxyStatus(s.helper.Endpoint(), s.nonce, path)
+}
+
 func (s *hairpinScenario) request(t *testing.T, path string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, s.helper.Endpoint()+path, nil)
@@ -287,9 +301,7 @@ func TestLLMProxyHairpinRestart(t *testing.T) {
 		t.Fatalf("start tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/ready")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusOK
+		return scenario.probeStatus("/openai/ready") == http.StatusOK
 	})
 	resp := scenario.request(t, "/openai/first")
 	_ = resp.Body.Close()
@@ -298,17 +310,13 @@ func TestLLMProxyHairpinRestart(t *testing.T) {
 	}
 	scenario.fixture.broker.StopTunnel(scenario.fixture.owner)
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/offline")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusServiceUnavailable
+		return scenario.probeStatus("/openai/offline") == http.StatusServiceUnavailable
 	})
 	if err := scenario.fixture.broker.StartTunnel(context.Background(), scenario.fixture.evidence(), scenario.client); err != nil {
 		t.Fatalf("restart tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/ready")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusOK
+		return scenario.probeStatus("/openai/ready") == http.StatusOK
 	})
 	resp = scenario.request(t, "/openai/restored")
 	_ = resp.Body.Close()
@@ -333,9 +341,8 @@ func TestLLMProxyHairpinRevoke(t *testing.T) {
 		t.Fatalf("resolve error = %v, want auth_required", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/revoked")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusUnauthorized
+		status := scenario.probeStatus("/openai/revoked")
+		return status == http.StatusServiceUnavailable || status == http.StatusUnauthorized
 	})
 }
 
@@ -368,9 +375,7 @@ func TestLLMProxyHairpinChunkedAndDisconnect(t *testing.T) {
 		t.Fatalf("start tunnel: %v", err)
 	}
 	waitFor(t, func() bool {
-		resp := scenario.request(t, "/openai/ready")
-		defer func() { _ = resp.Body.Close() }()
-		return resp.StatusCode == http.StatusOK
+		return scenario.probeStatus("/openai/ready") == http.StatusOK
 	})
 
 	credentialQuery := scenario.request(t, "/openai/chunked?api_key=leak")
@@ -387,6 +392,7 @@ func TestLLMProxyHairpinChunkedAndDisconnect(t *testing.T) {
 	}
 
 	sse := scenario.request(t, "/openai/sse")
+	t.Cleanup(func() { _ = sse.Body.Close() })
 	reader := bufio.NewReader(sse.Body)
 	line, err := reader.ReadString('\n')
 	if err != nil || line != "data: open\n" {
