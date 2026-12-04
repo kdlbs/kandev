@@ -2579,6 +2579,7 @@ func (m *Manager) startConfiguredProcess() (uint64, error) {
 
 	// Assemble final command (does not start the process yet)
 	if err := m.buildFinalCommand(); err != nil {
+		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		m.closeOpenCodePlugin(context.Background())
 		return 0, err

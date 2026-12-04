@@ -357,6 +357,10 @@ func validateInstallRecord(record Record, evidence PeerEvidence, generation uint
 	if record.Installed && record.Generation > generation {
 		return fmt.Errorf("%w: installed generation is newer", ErrConflict)
 	}
+	if record.Installed && record.Generation == generation &&
+		(record.ActorUserID != evidence.ActorUserID || record.ActorSynthetic != evidence.ActorSynthetic) {
+		return fmt.Errorf("%w: generation is bound to another actor", ErrConflict)
+	}
 	return nil
 }
 

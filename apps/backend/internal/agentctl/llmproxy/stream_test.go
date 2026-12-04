@@ -147,6 +147,9 @@ func TestLLMProxyLimits(t *testing.T) {
 	release := make(chan struct{})
 	firstStarted := make(chan struct{})
 	var startedOnce sync.Once
+	var releaseOnce sync.Once
+	releaseStreams := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseStreams)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		startedOnce.Do(func() { close(firstStarted) })
 		<-release
@@ -187,7 +190,7 @@ func TestLLMProxyLimits(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("stream cap status = %d, want 429", resp.StatusCode)
 	}
-	close(release)
+	releaseStreams()
 	<-firstDone
 
 	headerProxy, headerNonce, _ := testProxy(t, upstream, Limits{MaxHeaderBytes: 128})

@@ -5,6 +5,7 @@ package llmproxy
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"sync"
@@ -148,11 +149,23 @@ func validateEntry(entry RegistryEntry) (Route, error) {
 	if !entry.Provider.Valid() {
 		return Route{}, fmt.Errorf("route %q has an unsupported provider", entry.ID)
 	}
+	var authErr error
+	entry, authErr = normalizeAuthKinds(entry)
+	if authErr != nil {
+		return Route{}, authErr
+	}
+	if err := validatePinnedAddresses(entry); err != nil {
+		return Route{}, err
+	}
+	return Route{Entry: entry, Upstream: upstream}, nil
+}
+
+func normalizeAuthKinds(entry RegistryEntry) (RegistryEntry, error) {
 	if entry.DefaultAuthKind == "" {
 		entry.DefaultAuthKind = defaultAuthKind(entry.Provider)
 	}
 	if !entry.DefaultAuthKind.Valid() {
-		return Route{}, fmt.Errorf("route %q has an unsupported default auth kind", entry.ID)
+		return entry, fmt.Errorf("route %q has an unsupported default auth kind", entry.ID)
 	}
 	if len(entry.AllowedAuthKinds) == 0 {
 		entry.AllowedAuthKinds = []llmproxy.AuthKind{entry.DefaultAuthKind}
@@ -160,14 +173,23 @@ func validateEntry(entry RegistryEntry) (Route, error) {
 	allowed := make(map[llmproxy.AuthKind]struct{}, len(entry.AllowedAuthKinds))
 	for _, kind := range entry.AllowedAuthKinds {
 		if !kind.Valid() {
-			return Route{}, fmt.Errorf("route %q has an unsupported auth kind", entry.ID)
+			return entry, fmt.Errorf("route %q has an unsupported auth kind", entry.ID)
 		}
 		allowed[kind] = struct{}{}
 	}
 	if _, ok := allowed[entry.DefaultAuthKind]; !ok {
-		return Route{}, fmt.Errorf("route %q default auth kind is not allowed", entry.ID)
+		return entry, fmt.Errorf("route %q default auth kind is not allowed", entry.ID)
 	}
-	return Route{Entry: entry, Upstream: upstream}, nil
+	return entry, nil
+}
+
+func validatePinnedAddresses(entry RegistryEntry) error {
+	for _, pinned := range entry.PinnedAddresses {
+		if ip := net.ParseIP(pinned); ip == nil {
+			return fmt.Errorf("route %q has an invalid pinned address", entry.ID)
+		}
+	}
+	return nil
 }
 
 // Lookup resolves a route ID and selected auth kind. An empty kind selects
