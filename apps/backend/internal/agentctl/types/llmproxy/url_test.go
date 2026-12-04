@@ -25,6 +25,19 @@ func TestJoinUpstreamURLKeepsGatewayBasePath(t *testing.T) {
 	}
 }
 
+func TestValidateEncodedPath(t *testing.T) {
+	for _, path := range []string{"/openai/models%2Ffoo", "/openai/models%5cfoo"} {
+		if err := ValidateEncodedPath(path); err == nil {
+			t.Fatalf("encoded separator %q was accepted", path)
+		}
+	}
+	for _, path := range []string{"/openai/models", "/openai/100%25"} {
+		if err := ValidateEncodedPath(path); err != nil {
+			t.Fatalf("ordinary path %q rejected: %v", path, err)
+		}
+	}
+}
+
 func TestRejectCredentialQuery(t *testing.T) {
 	for _, query := range []string{"api_key=x", "token=x", "api-version=1&x-goog-api-key=x"} {
 		if err := RejectCredentialQuery(query); err == nil {

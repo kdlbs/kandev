@@ -370,6 +370,10 @@ func (b *Broker) authorizeTunnelRequest(
 		writeTunnelError(stream, http.StatusBadRequest, "denied")
 		return nil, false
 	}
+	if err := llmproxy.ValidateEncodedPath(request.URL.EscapedPath()); err != nil {
+		writeTunnelError(stream, http.StatusNotFound, "denied")
+		return nil, false
+	}
 	route, _, ok := b.routes.MatchPath(request.URL.Path)
 	if !ok {
 		writeTunnelError(stream, http.StatusNotFound, "denied")

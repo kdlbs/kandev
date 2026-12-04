@@ -7,6 +7,16 @@ import (
 	"strings"
 )
 
+// ValidateEncodedPath rejects encoded path separators before URL.Path
+// decoding can turn them into ordinary separators.
+func ValidateEncodedPath(escapedPath string) error {
+	lower := strings.ToLower(escapedPath)
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
+		return errors.New("route path contains an encoded path separator")
+	}
+	return nil
+}
+
 // ValidateRouteSuffix rejects path forms that could escape or reinterpret the
 // registered upstream prefix.
 func ValidateRouteSuffix(suffix string) error {

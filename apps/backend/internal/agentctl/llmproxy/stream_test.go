@@ -345,6 +345,25 @@ func TestLLMProxyA1ExpiryEndsOpenStream(t *testing.T) {
 	}
 }
 
+func TestLLMProxyUpstreamHeaderTimeoutReturns504(t *testing.T) {
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	proxy, nonce, _ := testProxy(t, upstream, Limits{ResponseHeaderTimeout: 50 * time.Millisecond})
+	req, _ := http.NewRequest(http.MethodGet, proxy.Endpoint()+"/openai/models", nil)
+	req.Header.Set("Authorization", "Bearer "+nonce)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d, want 504", resp.StatusCode)
+	}
+}
+
 func TestLLMProxyDirectRejectsCredentialQuery(t *testing.T) {
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

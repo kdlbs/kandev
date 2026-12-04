@@ -557,6 +557,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "credential query parameters are not allowed", http.StatusBadRequest)
 		return
 	}
+	if err := llmproxy.ValidateEncodedPath(r.URL.EscapedPath()); err != nil {
+		http.NotFound(w, r)
+		return
+	}
 	binding, installedAt, route, suffix, streamCtx, release, status := s.beginRequest(r)
 	if status != 0 {
 		switch status {
