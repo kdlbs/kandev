@@ -490,6 +490,10 @@ When a native OpenCode installation is present on the host, its vendor update gu
 
 Managed runtime startup can retry once when npm reports a strict `ETARGET` for
 the selected exact package or a recognized temporary network or cache error.
+A cache-preferred launch can also retry if npm reports an unresolved stable
+exact dependency version and startup evidence identifies the failed process.
+Prerelease versions and version ranges do not qualify. An already online
+command reports this dependency failure without another retry.
 The `ETARGET` retry prefers an online lookup. Kandev can also retry an ordinary
 process exit before ACP initialization when complete, generation-matched
 startup evidence confirms that stderr was empty. It can also recover an npm
@@ -1610,7 +1614,7 @@ Only custom TUI agents can be deleted from the agent list. Built-in definitions 
 - **Login required:** use the agent card's login terminal or sign in under Kandev's operating-system user; signing in as another user does not help the service.
 - **Model, mode, or command probe fails:** authenticate first, refresh discovery, and choose a value advertised by the installed version.
 - **Launch fails after editing flags:** inspect the command preview, remove stale arguments, and correct unmatched quotes or trailing escapes. If a queued automatic launch has an invalid built agent or continue command, Kandev drops that launch instead of retrying it. Correct the profile before starting the task again. Temporary provider or environment failures are not command-validation failures.
-- **Managed npm runtime cannot start:** Retry covers strict exact-package `ETARGET`, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.
+- **Managed npm runtime cannot start:** Retry covers strict `ETARGET` for the exact package or a verified exact dependency, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.
 - **Environment value is absent:** confirm the secret still exists, the key is not reserved, and an executor/runtime variable is not already taking precedence.
 - **MCP selection cannot save:** the previous saved selection remains in
   effect. A forbidden response explains that the current connection cannot save
@@ -1644,10 +1648,10 @@ Related: [Executors](executors.md), [Automation and MCP](automation-and-mcp.md),
 
 Kandev recognizes provider diagnostic envelopes for exhausted usage, missing
 models or endpoints, host capacity, connection failures and upstream timeouts.
-OpenCode Free and Go usage-limit notices use the existing quota action of the
-selected candidate. Quoted errors in an agent's explanation do not activate the
-new catalog signatures. A classified quota notice does not itself establish
-an account's remaining allowance or reset time.
+OpenCode Free and Go usage-limit notices use the selected candidate's quota
+policy. Kandev can also apply that policy when an ACP agent finishes a prompt
+with only a recognized quota notice. A valid reset date or duration supplies a
+reset time. Quoted errors in an agent's explanation stay ordinary output.
 
 Request compatibility failures keep their normal recovery behavior. Only a
 complete provider diagnostic received before any answer or tool effect can

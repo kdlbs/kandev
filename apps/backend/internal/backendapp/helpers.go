@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -1774,6 +1775,11 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 		p.log.Warn("prompt attachment routes disabled: attachment service is unavailable")
 	}
 	taskhandlers.RegisterWorkspaceRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
+	if p.features.IntegratedControl {
+		taskhandlers.RegisterWorkspaceOverviewCountsRoute(
+			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
+		)
+	}
 	if p.features.WorkspaceCollaboration {
 		taskhandlers.RegisterWorkspaceCollaborationRoutes(p.router, p.gateway.Dispatcher, p.taskSvc)
 	}
@@ -2065,7 +2071,9 @@ func registerSecondaryRoutes(
 			p.log,
 			p.taskRepo,
 			reachabilityPoller,
+			managedSSHManagement(p.services),
 		)
+		sshconnections.RegisterRoutes(p.router, p.services.SSHConnections)
 		p.log.Debug("Registered SSH handlers (HTTP + WebSocket)")
 
 		// The remote Docker connection test rides the same SSH transport, so
@@ -2768,6 +2776,9 @@ func registerMCPAndDebugRoutes(
 	// workspace-group state stays consistent across both surfaces.
 	if handoffSvc != nil {
 		mcpHandlers.SetHandoffService(handoffSvc)
+	}
+	if p.services.OfficeSvcs != nil {
+		mcpHandlers.SetChatProjectReadAuthorizer(p.services.OfficeSvcs.Repo)
 	}
 	// Native code review. The runner owns background review passes, so it is
 	// started here and drained on shutdown; the orchestrator gets it too, which

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -40,4 +41,18 @@ func TestGenericWrapperWindowsPrepareSelectsNpmCommandShim(t *testing.T) {
 	got, err := Prepare(Profile([]string{wrapper}), []string{"npx", "--version"}, Context{WorkDir: dir, Env: []string{"PATH=" + dir, "PATHEXT=.CMD"}})
 	require.NoError(t, err)
 	require.Equal(t, []string{wrapper, filepath.Join(dir, "npx.CMD"), "--version"}, got)
+}
+
+func TestFindExecutableUsesTaskPATHEXTOnWindows(t *testing.T) {
+	if runtime.GOOS != windowsOS {
+		t.Skip("native Windows execution-host resolution")
+	}
+	dir := t.TempDir()
+	ghPath := filepath.Join(dir, "gh.exe")
+	require.NoError(t, os.WriteFile(ghPath, []byte("task gh"), 0600))
+	t.Setenv("PATHEXT", ".CMD")
+
+	got, err := FindExecutable("gh", []string{"PATH=" + dir, "PATHEXT=.EXE;.CMD"})
+	require.NoError(t, err)
+	require.True(t, strings.EqualFold(ghPath, got), "resolved path = %q, want %q", got, ghPath)
 }

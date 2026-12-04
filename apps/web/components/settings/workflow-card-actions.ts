@@ -256,6 +256,11 @@ type PersistWorkflowDraftParams = {
   progress: WorkflowDraftSaveProgress;
 };
 
+function forkCIPolicyPatch(workflow: Workflow) {
+  if (!workflow.auto_approve_fork_ci_touched) return {};
+  return { auto_approve_fork_ci: Boolean(workflow.auto_approve_fork_ci) };
+}
+
 export async function persistWorkflowDraft({
   workflow,
   draftSteps,
@@ -269,6 +274,7 @@ export async function persistWorkflowDraft({
     description: workflow.description ?? "",
     prompt: workflow.prompt ?? "",
     agent_profile_id: workflow.agent_profile_id ?? "",
+    ...forkCIPolicyPatch(workflow),
   });
   progress.workflow = updatedWorkflow;
   await reconcileTemplateSteps({ workflow, draftSteps, updatedWorkflow, progress, isNewWorkflow });

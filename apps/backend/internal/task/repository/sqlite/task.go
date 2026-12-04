@@ -58,14 +58,11 @@ type taskScanColumn struct {
 	selectExpr func(alias string) string
 }
 
-// Automation runs are hidden from the board and from task lists by their
-// provenance, not by ephemerality: their tasks are ordinary persistent tasks
-// that keep their worktree and stay repliable, they just have their own
-// destination (docs/specs/office/requirements/automations-settings.md). is_ephemeral keeps
-// its original quick-chat meaning, so every board read pairs the two.
+// Automation runs and Office chat tasks live outside the delivery board.
+// Their origin is independent of the quick-chat is_ephemeral flag.
 const (
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + models.TaskOriginAutomationRun + `'`
-	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') != '` + models.TaskOriginAutomationRun + `'`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
 )
 
 var taskScanColumns = []taskScanColumn{
@@ -980,12 +977,12 @@ func (r *Repository) assignArrivalPosition(ctx context.Context, tx *sql.Tx, task
 
 // isHiddenArrival reports whether task is excluded from the arrival-position
 // guarantee (REQ-TASKS-KANBAN-TASK-REORDERING-001.28's "non-hidden"
-// qualifier): ephemeral (quick chat) or automation-run tasks are never shown
+// qualifier): ephemeral, automation-run, or Office chat tasks are never shown
 // in a step list, so locking a step to compute their position would be
 // unobservable overhead. Archived is not checked here — nothing arrives
 // pre-archived.
 func isHiddenArrival(task *models.Task) bool {
-	return task.IsEphemeral || task.Origin == models.TaskOriginAutomationRun
+	return task.IsEphemeral || task.Origin == models.TaskOriginAutomationRun || task.Origin == models.TaskOriginOfficeAgentChat
 }
 
 // upsertRunnerInTx writes (or replaces) a 'runner' participant row for
@@ -3231,16 +3228,23 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	changed, err := r.detachTaskTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return changed, tx.Commit()
+}
+
+func (r *Repository) detachTaskTx(ctx context.Context, tx *sqlx.Tx, taskID string) (bool, error) {
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{taskID}); err != nil {
 		return false, err
 	}
-
 	parentID, groupID, err := r.loadDetachmentState(ctx, tx, taskID)
 	if err != nil {
 		return false, err
 	}
 	if parentID == "" {
-		return false, tx.Commit()
+		return false, nil
 	}
 	lockedTaskIDs := []string{parentID, taskID}
 	sort.Strings(lockedTaskIDs)
@@ -3271,14 +3275,14 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 	if rows != 1 {
 		return false, fmt.Errorf("detach task %s: hierarchy changed concurrently", taskID)
 	}
-	if groupID != "" {
-		if err := r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID); err != nil {
-			if !errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
-				return false, err
-			}
-		}
+	if groupID == "" {
+		return true, nil
 	}
-	return true, tx.Commit()
+	err = r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID)
+	if errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
+		err = nil
+	}
+	return err == nil, err
 }
 
 func (r *Repository) loadDetachmentState(ctx context.Context, tx *sqlx.Tx, taskID string) (string, string, error) {
@@ -5608,6 +5612,13 @@ func (r *Repository) purgeTaskQueueInTx(
 	sessions []string,
 	deleteTask bool,
 ) error {
+	if deleteTask {
+		for _, sessionID := range sessions {
+			if err := r.releaseRuntimeReferenceIn(ctx, tx, sessionID); err != nil {
+				return err
+			}
+		}
+	}
 	r.notifyTaskQueuePurging(ctx, taskID)
 	if dialect.IsPostgres(r.db.DriverName()) {
 		return r.purgeTaskQueuePostgres(ctx, tx, taskID, sessions, deleteTask)

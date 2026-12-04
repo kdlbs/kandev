@@ -520,7 +520,7 @@ export type PermissionMeta = {
   key: string;
   label: string;
   description: string;
-  type: "bool" | "int";
+  type: "bool" | "int" | "task_update";
 };
 
 export type OfficeMeta = {

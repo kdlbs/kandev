@@ -721,6 +721,7 @@ func startAgentInfrastructure(
 		services.Task,
 		repos.Task,
 		startupRecoveryGuard,
+		managedSSHRuntime(services),
 		services.Auth,
 	)
 	if err != nil {
@@ -738,6 +739,7 @@ func startAgentInfrastructure(
 	// ============================================
 	log.Info("Initializing Worktree Manager...")
 
+	services.Task.SetSSHTaskDirReclaimer(newSSHTaskDirReclaimerAdapter(log, services.SSHConnections))
 	worktreeMgr, worktreeCleanup, err := provideWorktreeManager(dbPool, cfg, log, lifecycleMgr, services.Task)
 	if err != nil {
 		log.Error("Failed to initialize worktree manager", zap.Error(err))
@@ -994,6 +996,7 @@ func startAgentInfrastructure(
 		services.GitHub.SetTaskDeleter(&taskDeleterAdapter{svc: services.Task})
 		taskStoreAdapter := githubTaskIssueStoreAdapter{svc: services.Task}
 		services.GitHub.SetTaskIssueStore(taskStoreAdapter)
+		services.GitHub.SetWorkflowPolicyReader(repos.Task)
 		services.GitHub.SetTaskRepositoryBaseBranchUpdater(taskStoreAdapter)
 		services.GitHub.SetTaskSessionChecker(&taskSessionCheckerAdapter{repo: repos.Task})
 		services.GitHub.SetWorkspaceGroupOwnerResolver(repos.Task)
@@ -1091,6 +1094,7 @@ func startAgentInfrastructure(
 		log,
 		reachabilitypkg.NewPublisher(eventBus, log),
 		addRuntimeCleanup,
+		managedSSHProbe(services),
 	)
 	services.Task.SetExecutorSaveObserver(reachabilitypkg.NewSaveObserver(sshReachabilityPoller))
 
@@ -1102,7 +1106,7 @@ func startAgentInfrastructure(
 	// poller publishes, plus its own slow interval backstop.
 	startSSHOrphanSweepScheduler(
 		ctx, repos.Task, eventBus, log, addRuntimeCleanup,
-		lifecycleMgr.AcquireSSHOrphanSweepFence,
+		lifecycleMgr.AcquireSSHOrphanSweepFence, managedSSHExecutor(services),
 	)
 
 	// Launch-time session.launch.warning producer (task 05): repos.Task
@@ -2098,6 +2102,9 @@ func wireOfficeSvcsDependencies(
 	services.OfficeSvcs.Dashboard.SetTerminalShapeRecorder(services.Office)
 	// Wire the office service as the task canceller for status→cancelled hard-cancels.
 	services.OfficeSvcs.Dashboard.SetTaskCanceller(services.Office)
+	if services.Task != nil {
+		services.OfficeSvcs.TaskWriter = services.Task
+	}
 	// Route the Office "No parent" mutation through the canonical task detach
 	// operation so inherited workspace sharing remains valid.
 	services.OfficeSvcs.Dashboard.SetTaskDetacher(services.Task)
@@ -3077,6 +3084,7 @@ func buildOfficeFeatureServices(
 		skillSvc, routineSvc, approvalSvc,
 		cfgLoader, cfgWriter,
 	)
+	dashboardSvc.SetWorkspaceLister(services.Task)
 	documentSvc := taskservice.NewDocumentService(taskRepo, log)
 	onboardingSvc := officeonboarding.NewOnboardingService(
 		repo, cfgLoader, cfgWriter, log,
@@ -3286,6 +3294,7 @@ func buildHTTPServer(
 		addCleanup,
 	)
 
+	systemSvc.RegisterRestoreRecoveryRoutes(router)
 	var requiredHealth *requiredstores.Health
 	if len(persistenceHealth) > 0 {
 		requiredHealth = persistenceHealth[0]

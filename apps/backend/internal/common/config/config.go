@@ -537,6 +537,7 @@ type FeaturesConfig struct {
 	// IntegratedControl gates the cross-workspace navigation and existing-conversation surface.
 	IntegratedControl bool `mapstructure:"integrated_control" json:"integratedControl"`
 
+	SSHConnectionManager bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
 	// Office gates the autonomous-agent feature: backend service construction,
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`

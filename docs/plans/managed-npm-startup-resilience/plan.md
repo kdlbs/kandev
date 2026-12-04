@@ -82,7 +82,8 @@ and [decision](../../decisions/2026-10-02-bounded-managed-npm-startup-retry.md) 
 5. Existing generation fences suppress obsolete exits. Final failure passes through the existing recovery pipeline once.
 
 Existing peers without new evidence retain strict ETARGET handling, but no heuristic early-exit fallback.
-Match both offline- and online-preferred trusted command shapes for the new classification; do not reject a valid managed command solely because it already prefers online.
+A cache-preferred task launch can also retry a stable exact dependency ETARGET when complete npm evidence matches the failed process generation. Prerelease versions and version ranges do not qualify.
+Classify both offline- and online-preferred trusted command shapes. Only an offline-preferred command can admit the automatic online dependency retry.
 Never derive a command, package, path, or registry from stderr.
 
 | Provider/transport/executor | Behavior | Verification |

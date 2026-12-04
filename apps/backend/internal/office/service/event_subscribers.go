@@ -390,19 +390,20 @@ type AgentTurnMessageData struct {
 
 // handleAgentTurnMessageSaved auto-bridges an agent session response to a
 // task comment so it appears in the office chat thread.
-// Only runs for office tasks (tasks that have an assignee agent instance).
-// Deduplicates: if a comment with source="session" already exists for this
-// task, no new comment is created.
+// Assigned tasks use the current workflow seat; direct chat replies use the
+// conversation's registered recipient and deduplicate by turn.
 func (s *Service) handleAgentTurnMessageSaved(ctx context.Context, event *bus.Event) error {
 	data, err := decodeEventData[AgentTurnMessageData](event)
 	if err != nil || data.TaskID == "" {
 		return nil
 	}
 
-	// Only bridge for office tasks (those with an assignee agent instance).
 	fields, err := s.repo.GetTaskExecutionFields(ctx, data.TaskID)
-	if err != nil || fields.AssigneeAgentProfileID == "" {
+	if err != nil {
 		return nil
+	}
+	if fields.AssigneeAgentProfileID == "" {
+		return s.bridgeAgentChatReply(ctx, data)
 	}
 
 	// For streaming agents, Data.Text is empty because chunks were already

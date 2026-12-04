@@ -1662,7 +1662,8 @@ const (
 	TaskOriginAutomationTask = "automation_task"
 	// TaskOriginCoordinator marks a coordinator's conversation task, created
 	// on popover open and archived/deleted alongside the coordinator.
-	TaskOriginCoordinator = "coordinator"
+	TaskOriginCoordinator     = "coordinator"
+	TaskOriginOfficeAgentChat = "office_agent_chat"
 )
 
 // IsAutomationTaskOrigin reports whether origin identifies work whose turn
@@ -2031,9 +2032,13 @@ type Workflow struct {
 	// values fall back to "kanban" via the schema default. Backend code
 	// MUST NOT branch on this field — it is a presentation hint, not a
 	// behavioural invariant.
-	Style     string    `json:"style,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Style string `json:"style,omitempty"`
+	// AutoApproveForkCI lets this workflow authorize GitHub Actions runs for
+	// linked public fork pull requests when GitHub requires maintainer
+	// approval. Off by default; only the workflow editor grants it.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // WorkspaceNameImproveKandev is the exact name of the dedicated Improve Kandev
@@ -3316,7 +3321,10 @@ type TaskEnvironment struct {
 	// Physical worktree identity lives on Repos, never on the environment row.
 	WorkspacePath   string `json:"workspace_path,omitempty"`
 	WorkspaceLayout string `json:"workspace_layout,omitempty"`
-	ContainerID     string `json:"container_id,omitempty"`
+	// WorktreePreparationRoot protects checkout files before inventory publication.
+	WorktreePreparationRoot string `json:"-"`
+
+	ContainerID string `json:"container_id,omitempty"`
 	// ContainerBootstrapNonceSecretID is an environment-scoped encrypted secret
 	// reference used only to establish a new agentctl control connection to an
 	// already-owned Docker container. It is deliberately not exposed in API

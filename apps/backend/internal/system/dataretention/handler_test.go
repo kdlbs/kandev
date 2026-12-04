@@ -233,6 +233,7 @@ func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
 		}
 	}
 }
+
 func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body, call string

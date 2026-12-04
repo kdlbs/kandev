@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
   activateRetention,
   analyzeRetention,
@@ -11,7 +12,6 @@ import {
   resetRetention,
   seedRetentionAnalysis,
   RETENTION_ROUTE,
-  runRetention,
   seedRetentionTask,
   TOOL_COMMAND,
 } from "../../helpers/tool-payload-retention";
@@ -97,7 +97,6 @@ test.describe("Tool payload retention on phones", () => {
         await activateRetention(page, "skip", true);
         await expect(page.getByTestId("tool-payload-age")).toHaveValue("26");
         await expectTouchTarget(page.getByTestId("tool-payload-run"));
-        await runRetention(page, true);
         const reduced = readRetentionMessage(backend.tmpDir, old.messageId);
         expect(reduced.metadata.payload_retention.version).toBe(1);
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stdout");
@@ -112,10 +111,12 @@ test.describe("Tool payload retention on phones", () => {
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
           .toBe(true);
-        await page.goto(`/t/${old.taskId}`);
+        await page.goto(`/t/${old.taskId}?sessionId=${old.sessionId}`);
+        await waitForActiveTaskSession(page, old.taskId, old.sessionId);
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await page.reload();
+        await waitForActiveTaskSession(page, old.taskId, old.sessionId);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
       } finally {
         await resetRetention(page);
