@@ -4,6 +4,7 @@ package lifecycle
 
 import (
 	"context"
+	contract "github.com/kandev/kandev/internal/common/sandbox"
 	"io"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	policy "github.com/kandev/kandev/internal/agent/sandbox"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -46,6 +48,13 @@ type AgentExecution struct {
 	// produced only after a successful write and never persisted.
 	projectMCP                   projectMCPDeliveryState
 	builtinDispatch              *builtinDispatchState
+	SandboxSelection             *policy.SelectionContext `json:"-"`
+	sandboxMu                    sync.Mutex
+	sandboxAttempt               SandboxAttempt
+	sandboxConfigHome            string
+	sandboxPreviousAttempt       string
+	sandboxGeneration            uint64
+	sandboxDispatched            bool
 	RequiredNativeConversationID string
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
@@ -1771,6 +1780,8 @@ type RouteOverride struct {
 
 // LaunchRequest contains parameters for launching an agent
 type LaunchRequest struct {
+	SandboxRestartReview *contract.RestartPolicyReview `json:"-"`
+	SandboxSelection     *policy.SelectionContext      `json:"-"`
 	// ResumePassthrough preserves provider resume intent after runtime cleanup.
 	ResumePassthrough            bool
 	RequiredNativeConversationID string

@@ -40,6 +40,7 @@ type recoveryOutcomeSummary struct {
 	notRetrackedEnvironment        int
 	notRetrackedAgent              int
 	notRetrackedTurnStatus         int
+	notRetrackedSandbox            int
 	notRetrackedDuplicate          int
 }
 
@@ -55,7 +56,7 @@ func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
 	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
-		s.notRetrackedDuplicate
+		s.notRetrackedDuplicate + s.notRetrackedSandbox
 }
 
 func (s recoveryOutcomeSummary) unknownNotRetrackedCount() int {
@@ -80,6 +81,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("not_retracked_task_environment", s.notRetrackedEnvironment),
 		zap.Int("not_retracked_agent_identity", s.notRetrackedAgent),
 		zap.Int("not_retracked_turn_status", s.notRetrackedTurnStatus),
+		zap.Int("not_retracked_sandbox", s.notRetrackedSandbox),
 		zap.Int("not_retracked_duplicate_execution", s.notRetrackedDuplicate),
 		zap.Int("not_retracked_unknown", s.unknownNotRetrackedCount()),
 	}
@@ -232,7 +234,10 @@ func (m *Manager) Start(ctx context.Context) error {
 		}
 	}
 
-	const recoveryOutcomeRetracked = "retracked"
+	const (
+		recoveryOutcomeRetracked = "retracked"
+		recoveryOutcomeSandbox   = "sandbox"
+	)
 
 	recordOutcomes := make(map[string]string)
 	for _, rec := range records {
@@ -369,6 +374,13 @@ func (m *Manager) Start(ctx context.Context) error {
 				setCandidateOutcome(ri.SessionID, "task_identity")
 				m.dispatchUnreconstructableStop(&stopWG, ri)
 				progress.resolveAfterStop(ri.SessionID)
+				continue
+			}
+			if err := m.admitSandboxRecovery(recoveryCtx, execution); err != nil {
+				m.logger.Warn("sandbox execution requires recovery before adoption", zap.String("instance_id", execution.ID), zap.String("session_id", execution.SessionID))
+				setCandidateOutcome(ri.SessionID, recoveryOutcomeSandbox)
+				m.dispatchUnreconstructableStop(&stopWG, ri)
+				startup.Advance(ctx, startup.StepSessionsRecovery, 1)
 				continue
 			}
 			// A recovered instance is resuming a live provider session (its
@@ -676,6 +688,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.notRetrackedEnvironment++
 		case "agent_identity":
 			recoveryOutcome.notRetrackedAgent++
+		case recoveryOutcomeSandbox:
+			recoveryOutcome.notRetrackedSandbox++
 		case "turn_status":
 			recoveryOutcome.notRetrackedTurnStatus++
 		case "duplicate":

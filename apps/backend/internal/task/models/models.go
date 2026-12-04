@@ -2726,6 +2726,8 @@ type TaskSession struct {
 	UpdatedAt                   time.Time              `json:"updated_at"`
 	AdmittedExecutionGrade      string                 `json:"admitted_execution_grade"`
 	AdmittedExecutionGradeKnown bool                   `json:"admitted_execution_grade_known"`
+	ExecutionSnapshot           *ExecutionSnapshot     `json:"execution_snapshot"`
+	ExecutionObservation        *ExecutionObservation  `json:"execution_observation"`
 
 	// Environment reference
 	TaskEnvironmentID string `json:"task_environment_id,omitempty"` // FK to task_environments for shared env
@@ -2852,6 +2854,8 @@ func (s *TaskSession) ToAPI() map[string]interface{} {
 		"updated_at":                     s.UpdatedAt,
 		"admitted_execution_grade":       s.AdmittedExecutionGrade,
 		"admitted_execution_grade_known": s.AdmittedExecutionGradeKnown,
+		"execution_snapshot":             s.ExecutionSnapshot,
+		"execution_observation":          s.ExecutionObservation,
 	}
 	if adapterVersion := ACPAdapterVersionForNativeSession(s.Metadata, s.DownstreamACPSessionID); adapterVersion != "" {
 		result["runtime_adapter_version"] = adapterVersion

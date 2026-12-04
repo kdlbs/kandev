@@ -219,6 +219,9 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 	if execution.AgentCommand == "" {
 		return "", fmt.Errorf("execution %q has no recorded agent command for Kubernetes restart", execution.ID)
 	}
+	if err := m.captureExecutionSnapshot(ctx, execution, "chat", execution.AgentArgs, execution.LaunchWrapper, nil); err != nil {
+		return "", fmt.Errorf("capture execution snapshot before Kubernetes restart: %w", err)
+	}
 	delivery, err := m.prepareRestartedProjectMCP(ctx, execution, refresh, client)
 	if err != nil {
 		return "", fmt.Errorf("prepare project MCP after Kubernetes restart: %w", err)

@@ -2133,6 +2133,11 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 			return nil, err
 		}
 	}
+	if m.sandboxAdmission != nil {
+		if err := m.sandboxAdmission(ctx, req); err != nil {
+			return nil, err
+		}
+	}
 	if err := m.validateManagedToolPolicyAdmission(ctx, req); err != nil {
 		return nil, err
 	}
@@ -2347,6 +2352,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if profileInfo != nil {
 			execution.CopilotSelectedPlugins = append([]string{}, profileInfo.CopilotSelectedPlugins...)
 		}
+		execution.SandboxSelection = req.SandboxSelection
 		if req.ACPSessionID != "" && execution.ACPSessionID == "" {
 			execution.ACPSessionID = req.ACPSessionID
 		}
@@ -2916,6 +2922,7 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.AgentArgs = cmds.args
 	execution.ContinueArgs = cmds.continueArgs
 	execution.LaunchWrapper = cmds.wrapper
+	execution.SandboxSelection = req.SandboxSelection
 	execution.OpenCodeRuntime = cmds.openCodeRuntime
 	execution.LocalRuntimeSelection = req.LocalRuntimeSelection
 	execution.LocalRuntimeEnv = cloneStringMap(req.LocalRuntimeEnv)
@@ -3644,6 +3651,15 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		if err := client.RequireCapability(ctx, acpcompat.AntigravityRuntimeCapability(execution.AuthPolicy)); err != nil {
 			return "", err
 		}
+	}
+	if execution.SandboxSelection != nil {
+		if preparation != nil {
+			return "", fmt.Errorf("managed runtime preparation is unavailable for this sandbox launch")
+		}
+		return m.configureAndStartPreparedProcess(ctx, execution, client, configureEnv, agentArgs)
+	}
+	if err := m.captureExecutionSnapshot(ctx, execution, "chat", agentArgs, execution.LaunchWrapper, nil); err != nil {
+		return "", err
 	}
 	delivery, err := execution.mcpProjectDeliveryFor(client)
 	if err != nil {
