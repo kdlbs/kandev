@@ -321,7 +321,7 @@ func safeDirectDialContext(
 		}
 		for _, candidate := range addresses {
 			_, pinnedAddress := allowed[candidate.IP.String()]
-			if privateDirectDestination(candidate.IP) && (!allowPrivate || !pinnedAddress) {
+			if llmproxy.ForbiddenDestination(candidate.IP) && (!allowPrivate || !pinnedAddress) {
 				continue
 			}
 			var conn net.Conn
@@ -337,18 +337,6 @@ func safeDirectDialContext(
 		}
 		return nil, fmt.Errorf("no permitted destination address for %s", host)
 	}
-}
-
-func privateDirectDestination(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() ||
-		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsInterfaceLocalMulticast() || ip.IsPrivate() {
-		return true
-	}
-	return false
 }
 
 func stripInboundProxyHeaders(header http.Header) {

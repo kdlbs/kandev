@@ -2,7 +2,6 @@ package llmproxy
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -651,7 +650,7 @@ func safeDialContext(dialer *net.Dialer, allowPrivate bool, pinned []string) fun
 		}
 		for _, candidate := range addresses {
 			_, pinnedAddress := allowed[candidate.IP.String()]
-			if forbiddenDestination(candidate.IP) && (!allowPrivate || !pinnedAddress) {
+			if llmproxy.ForbiddenDestination(candidate.IP) && (!allowPrivate || !pinnedAddress) {
 				lastErr = fmt.Errorf("destination %s is not permitted", candidate.IP)
 				continue
 			}
@@ -666,40 +665,6 @@ func safeDialContext(dialer *net.Dialer, allowPrivate bool, pinned []string) fun
 		}
 		return nil, lastErr
 	}
-}
-
-func forbiddenDestination(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() ||
-		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsInterfaceLocalMulticast() || ip.IsPrivate() {
-		return true
-	}
-	ip4 := ip.To4()
-	return ip4 != nil && forbiddenIPv4(ip4)
-}
-
-var forbiddenIPv4Ranges = []struct {
-	low  [4]byte
-	high [4]byte
-}{
-	{low: [4]byte{100, 64, 0, 0}, high: [4]byte{100, 127, 255, 255}},
-	{low: [4]byte{192, 0, 0, 0}, high: [4]byte{192, 0, 0, 255}},
-	{low: [4]byte{198, 18, 0, 0}, high: [4]byte{198, 19, 255, 255}},
-	{low: [4]byte{198, 51, 100, 0}, high: [4]byte{198, 51, 100, 255}},
-	{low: [4]byte{203, 0, 113, 0}, high: [4]byte{203, 0, 113, 255}},
-	{low: [4]byte{240, 0, 0, 0}, high: [4]byte{255, 255, 255, 255}},
-}
-
-func forbiddenIPv4(ip4 net.IP) bool {
-	for _, candidate := range forbiddenIPv4Ranges {
-		if bytes.Compare(ip4, candidate.low[:]) >= 0 && bytes.Compare(ip4, candidate.high[:]) <= 0 {
-			return true
-		}
-	}
-	return false
 }
 
 func writeTunnelError(stream net.Conn, status int, code string) {
