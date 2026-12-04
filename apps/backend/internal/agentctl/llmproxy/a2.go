@@ -206,6 +206,10 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 		return
 	}
 	defer func() { _ = response.Body.Close() }()
+	if ctx.Err() != nil {
+		s.writeHairpinRoundTripError(w, clientCtx, ctx, ctx.Err())
+		return
+	}
 	if response.StatusCode == http.StatusSwitchingProtocols {
 		s.serveHairpinUpgrade(w, response, route.Provider, lastActivity, s.now)
 		return
@@ -228,7 +232,7 @@ func (s *Server) writeHairpinRoundTripError(w http.ResponseWriter, clientCtx, re
 		http.Error(w, "upstream timeout", http.StatusGatewayTimeout)
 		return
 	}
-	if errors.Is(err, context.Canceled) {
+	if requestCtx.Err() != nil || errors.Is(err, context.Canceled) {
 		writeAuthRequired(w)
 		return
 	}
