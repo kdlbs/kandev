@@ -12,9 +12,9 @@ owners:
 
 ## Purpose and boundaries
 
-The Tauri shell decides whether operating-system drag events reach the owned
-WebView. The web composers own drop handling, file filtering, and upload. This
-design keeps the shell out of that path.
+The Tauri shell forwards operating-system drag events to the owned WebView and
+blocks navigation to local files. The web composers own drop handling, file
+filtering, and upload.
 
 ## Requirement mapping
 
@@ -26,8 +26,9 @@ design keeps the shell out of that path.
 
 `apps/desktop/src-tauri/tauri.conf.json` sets `dragDropEnabled: false` on the
 main window. `WebviewWindowBuilder::from_config` maps that key to
-`disable_drag_drop_handler()`. The desktop smoke test asserts the setting.
-Packaged native drop checks are recorded in the work order.
+`disable_drag_drop_handler()`. The main window builder also rejects navigation
+to URLs with the `file:` scheme. The desktop smoke test asserts the drag-drop
+setting. Packaged native drop checks are recorded in the work order.
 
 ## WebView drop delivery
 
@@ -43,3 +44,7 @@ Disable the handler in the main window configuration. Do not add a native
 listener or a path bridge. The existing composer `onDrop` handlers read
 `DataTransfer.files` and reuse the attachment upload flow. Internal HTML5
 drags, such as file tree moves, also stay inside the WebView.
+
+If the page does not accept a dropped file, macOS WebKit can treat the drop as
+a navigation to the local file. The main window navigation callback cancels
+`file:` URLs so a missed drop cannot replace the Kandev page with the file.

@@ -35,6 +35,8 @@ composer and attach it, as in the browser.
   receives them.
 - **AC-DESKTOP-FILE-DROP-001.4:** Paste, the attachment picker, and browser or
   phone drops shall keep their existing behavior.
+- **AC-DESKTOP-FILE-DROP-001.5:** The desktop shell shall cancel navigation to
+  URLs with the `file:` scheme.
 
 ## Out of scope
 
