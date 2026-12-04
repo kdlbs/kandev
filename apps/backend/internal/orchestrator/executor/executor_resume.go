@@ -1451,7 +1451,7 @@ func (e *Executor) resumeSession(
 
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
-	resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 	if err != nil && isAgentAlreadyRunningError(err) && options.RequiredNativeConversationID == "" {
 		// A registered execution may be live or stale. Only clean up a live-state
 		// session after checking liveness; terminal sessions already passed cleanup.
@@ -1495,7 +1495,7 @@ func (e *Executor) resumeSession(
 				zap.Error(cleanupErr))
 			err = newResumeCleanupFailure(cleanupErr, nil)
 		} else {
-			resp, err = e.agentManager.LaunchAgent(launchCtx, req)
+			resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		}
 	}
 	if err != nil && isCancellableResumeContext(launchCtx) && launchCtx.Err() != nil {

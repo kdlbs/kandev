@@ -744,14 +744,14 @@ func (r *Repository) createTaskSessionWithWorkspaceBinding(
 		return err
 	}
 
-	var envID, status, materializationSessionID string
+	var envID, status, materializationSessionID, preparationRoot string
 	var claimUpdatedAt time.Time
 	if err := r.lockTaskMaterializationForBindingTx(ctx, tx, session.TaskID); err != nil {
 		return err
 	}
 	err = tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT id, status, materialization_session_id, updated_at FROM task_environments WHERE task_id = ? AND retired_at IS NULL
-	`), session.TaskID).Scan(&envID, &status, &materializationSessionID, &claimUpdatedAt)
+		SELECT id, status, materialization_session_id, updated_at, COALESCE(worktree_preparation_root, '') FROM task_environments WHERE task_id = ? AND retired_at IS NULL
+	`), session.TaskID).Scan(&envID, &status, &materializationSessionID, &claimUpdatedAt, &preparationRoot)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if err := r.reserveInitialWorkspaceEnvironmentTx(ctx, tx, candidate, session.ID); err != nil {
@@ -765,16 +765,11 @@ func (r *Repository) createTaskSessionWithWorkspaceBinding(
 		if err != nil {
 			return err
 		}
-		if outcome == materializationClaimFailed {
-			if err := tx.Commit(); err != nil {
-				return fmt.Errorf("persist abandoned workspace materialization failure: %w", err)
-			}
-			return fmt.Errorf("%w: the initial workspace materialization did not complete", models.ErrWorkspaceReuseUnsafe)
+		selected, err := r.selectSettledInitialWorkspaceTx(ctx, tx, outcome, preparationRoot, envID, session.ID, candidate)
+		if err != nil {
+			return err
 		}
-		if outcome != materializationClaimTakenOver {
-			return &models.WorkspacePreparingError{EnvironmentID: envID, Reason: "retry after the initial workspace launch completes"}
-		}
-		session.TaskEnvironmentID = envID
+		session.TaskEnvironmentID = selected
 	case models.TaskEnvironmentStatus(status) == models.TaskEnvironmentStatusReady || models.TaskEnvironmentStatus(status) == models.TaskEnvironmentStatusStopped:
 		session.TaskEnvironmentID = envID
 	case models.TaskEnvironmentStatus(status) == models.TaskEnvironmentStatusFailed:

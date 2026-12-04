@@ -31,12 +31,14 @@ func (e *Executor) replaceFailedEnvironmentForResume(ctx context.Context, task *
 		return nil, nil
 	}
 	if !expected.IsRetired() && expected.Status == models.TaskEnvironmentStatusCreating &&
-		expected.MaterializationSessionID == session.ID {
+		expected.MaterializationSessionID == session.ID && expected.WorktreePreparationRoot == "" {
 		bindSessionToTaskEnvironment(session, expected)
 		session.Worktrees = expected.Repos
 		return expected, nil
 	}
-	if !expected.IsRetired() && (expected.Status != models.TaskEnvironmentStatusFailed || !taskEnvironmentHasWorkspaceResources(expected)) {
+	interrupted := expected.Status == models.TaskEnvironmentStatusCreating && expected.WorktreePreparationRoot != ""
+	failed := expected.Status == models.TaskEnvironmentStatusFailed && taskEnvironmentHasWorkspaceResources(expected)
+	if !expected.IsRetired() && !interrupted && !failed {
 		return nil, nil
 	}
 	candidate := &models.TaskEnvironment{
