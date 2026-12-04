@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+
+	"github.com/kandev/kandev/internal/agentctl/types/replayfixtures"
 )
 
 func TestStreamDiagnosticCandidateMatchesFullClassification(t *testing.T) {
@@ -72,6 +74,7 @@ func BenchmarkStreamDiagnosticCandidate(b *testing.B) {
 }
 
 func TestStreamDiagnosticCandidateDerivesStatusLiterals(t *testing.T) {
+	resetInjection()
 	for _, tc := range []struct{ pattern, status string }{
 		{claudeRateLimitSignature, "429"},
 		{`(?im)^\s*(?:418\b|new-quota-marker)`, "418"},
@@ -86,5 +89,54 @@ func TestStreamDiagnosticCandidateDerivesStatusLiterals(t *testing.T) {
 	}
 	if !IsStreamDiagnosticCandidate("claude-acp", "429") {
 		t.Fatal("bare textual 429 must retain its candidate marker")
+	}
+}
+
+func TestStreamDiagnosticCandidateMatchesReplayCatalogue(t *testing.T) {
+	resetInjection()
+	fixtures := replayfixtures.MustLoad()
+	providers := map[string]struct{}{"unknown": {}}
+	for provider := range providerRules {
+		providers[provider] = struct{}{}
+	}
+	for _, fixture := range fixtures {
+		providers[fixture.AgentID] = struct{}{}
+	}
+	for _, fixture := range fixtures {
+		for _, frame := range fixture.Frames {
+			for _, text := range []string{frame.Text, frame.Message} {
+				if text == "" {
+					continue
+				}
+				for provider := range providers {
+					full := Classify(Input{Phase: PhasePromptSend, ProviderID: provider, Stderr: text})
+					want := full.Confidence == ConfHigh && full.FallbackAllowed &&
+						full.ClassifierRule != RuleRelativeQuotaNotice
+					if got := IsStreamDiagnosticCandidate(provider, text); got != want {
+						t.Errorf("%s provider=%s got=%v want=%v (%s)", fixture.FileName, provider, got, want, full.ClassifierRule)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestStreamDiagnosticCandidateDerivesConservativeLiterals(t *testing.T) {
+	for _, tc := range []struct {
+		name, expression string
+		want             []string
+	}{
+		{"optional prefix", `(?i)^(?:unused-prefix\s+)?requiredguard$`, []string{"requiredguard"}},
+		{"positive repeat", `(?i)^(?:retrymarker[0-9]){2,4}$`, []string{"retrymarker"}},
+		{"optional repeat", `(?i)^(?:retrymarker[0-9]){0,4}$`, nil},
+		{"uncovered alternate", `(?i)^(?:quotamarker|[0-9]+)$`, nil},
+		{"no usable literal", `^[A-Z0-9]{3,}$`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := patternGateTokens(regexp.MustCompile(tc.expression))
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("gate tokens = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

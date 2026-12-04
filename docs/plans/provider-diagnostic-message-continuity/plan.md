@@ -179,6 +179,7 @@ also checks document containment. This proves `.20` and the visible part of
 
 - [x] [Task 01: Separate output evidence from transcript buffering](task-01-separate-evidence-and-transcript.md)
 - [x] [Task 02: Prove desktop and phone continuity through ACP](task-02-prove-chat-continuity.md)
+- [x] [Task 03: Skip provable non-matches in ACP assistant chunks](task-03-prefilter-assistant-chunks.md)
 
 Both run sequentially. Task 02 depends on Task 01. Each work order owns its
 exact commands; no extra broad audit is scheduled.

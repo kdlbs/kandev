@@ -33,3 +33,8 @@ Four candidate microbenchmark repetitions yielded median component times of
 56.0 to 17.1 us per mixed chunk. The Korean predicate allocated zero times.
 These are component measurements. The preceding three-mode experiment and
 its method are recorded in the [#5314 benchmark comment](https://github.com/kdlbs/kandev/pull/5314#issuecomment-7403485995).
+
+The follow-up compares the gated result with the full stream classification
+policy for every text-bearing frame in the shared ACP replay corpus across
+catalogued providers. Relative quota notices remain turn-level evidence.
+Optional, repeated, and uncovered regexp branches have dedicated cases.
