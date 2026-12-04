@@ -537,6 +537,10 @@ func (h *Handler) respondRuntimeError(
 	targetID string,
 	err error,
 ) {
+	if errors.Is(err, shared.ErrAgentPermissionsChanged) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
 	if errors.Is(err, ErrInvalidTaskEdit) || errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
 		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
 		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||

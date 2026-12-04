@@ -40,8 +40,9 @@ func TestSignedTaskEditRevocation(t *testing.T) {
 	}
 	grant := func(value string) {
 		t.Helper()
+		expectedPermissions := agent.Permissions
 		agent.Permissions = value
-		if err := h.repository.UpdateAgentInstance(context.Background(), agent); err != nil {
+		if err := h.repository.UpdateAgentInstancePatch(context.Background(), agent, &expectedPermissions); err != nil {
 			t.Fatal(err)
 		}
 	}

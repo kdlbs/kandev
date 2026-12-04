@@ -235,6 +235,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 			return
 		}
 	}
+	var expectedPermissions *string
+	if req.Permissions != nil {
+		current := agent.Permissions
+		expectedPermissions = &current
+	}
 	if req.Routing != nil {
 		if err := h.applyRoutingOverride(c, agent, *req.Routing); err != nil {
 			return
@@ -247,7 +252,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 		}
 	}
 	applyAgentUpdates(agent, req)
-	if err := h.svc.UpdateAgentInstance(ctx, agent); err != nil {
+	if err := h.svc.UpdateAgentInstancePatch(ctx, agent, expectedPermissions); err != nil {
+		if errors.Is(err, ErrAgentPermissionsChanged) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		if code := agentValidationErrorCode(err); code != "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": code})
 			return

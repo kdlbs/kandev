@@ -132,9 +132,24 @@ function PermissionRow({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="false">{t("office:taskUpdateOff")}</SelectItem>
-          <SelectItem value="inherit">{t("office:taskUpdateStatusOnly")}</SelectItem>
-          <SelectItem value="true">{t("office:taskUpdateProperties")}</SelectItem>
+          <SelectItem
+            value="false"
+            className="max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
+          >
+            {t("office:taskUpdateOff")}
+          </SelectItem>
+          <SelectItem
+            value="inherit"
+            className="max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
+          >
+            {t("office:taskUpdateStatusOnly")}
+          </SelectItem>
+          <SelectItem
+            value="true"
+            className="max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
+          >
+            {t("office:taskUpdateProperties")}
+          </SelectItem>
         </SelectContent>
       </Select>
     );

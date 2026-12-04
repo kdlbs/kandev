@@ -289,7 +289,7 @@ type RunSpawner interface {
 // AgentModifier is the agent update dependency used by runtime actions.
 type AgentModifier interface {
 	GetAgentInstance(ctx context.Context, idOrName string) (*models.AgentInstance, error)
-	UpdateAgentInstance(ctx context.Context, agent *models.AgentInstance) error
+	UpdateAgentInstancePatch(ctx context.Context, agent *models.AgentInstance, expectedPermissions *string) error
 }
 
 // SkillManager is the skill mutation dependency used by runtime actions.
@@ -785,12 +785,17 @@ func (a *Actions) ModifyAgent(
 			return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
 		}
 	}
+	var expectedPermissions *string
+	if input.Permissions != nil {
+		current := agent.Permissions
+		expectedPermissions = &current
+	}
 	updated := *agent
 	applyAgentPatch(&updated, input)
 	if err := checkTaskUpdateGrant(runCtx.Capabilities, FromAgent(agent), FromAgent(&updated)); err != nil {
 		return nil, err
 	}
-	if err := a.deps.AgentModifier.UpdateAgentInstance(ctx, &updated); err != nil {
+	if err := a.deps.AgentModifier.UpdateAgentInstancePatch(ctx, &updated, expectedPermissions); err != nil {
 		return nil, err
 	}
 	return &updated, nil

@@ -1530,8 +1530,9 @@ func (r *recordingRunSpawner) QueueRunWithActor(
 }
 
 type recordingAgentModifier struct {
-	agents  map[string]*models.AgentInstance
-	updated []*models.AgentInstance
+	agents                  map[string]*models.AgentInstance
+	updated                 []*models.AgentInstance
+	permissionPreconditions []*string
 }
 
 func (r *recordingAgentModifier) GetAgentInstance(
@@ -1550,6 +1551,19 @@ func (r *recordingAgentModifier) UpdateAgentInstance(
 ) error {
 	r.updated = append(r.updated, agent)
 	return nil
+}
+
+func (r *recordingAgentModifier) UpdateAgentInstancePatch(
+	ctx context.Context,
+	agent *models.AgentInstance,
+	expectedPermissions *string,
+) error {
+	if expectedPermissions != nil {
+		copy := *expectedPermissions
+		expectedPermissions = &copy
+	}
+	r.permissionPreconditions = append(r.permissionPreconditions, expectedPermissions)
+	return r.UpdateAgentInstance(ctx, agent)
 }
 
 type recordingSkillManager struct {

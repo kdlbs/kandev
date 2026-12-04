@@ -56,6 +56,8 @@ Open **Permissions** and review the values inherited from the agent's role. Cont
 
 **Update tasks** defaults to **Status only**. Choose **Status and properties** to let an agent rename or reparent a task in its run scope. The destination parent must also be in scope and in the same project. For example, `kandev task update --id <task> --title "Playtest" --parent <milestone>` saves both changes together. An empty parent detaches the task. **Off** disables both status and property updates. Changes apply on the next signed request.
 
+A task-bound run has only its assigned task in scope. It can rename or detach that task, but it cannot move it beneath a different task. A taskless run can include multiple eligible tasks assigned to the agent when the run starts. It can reparent between those tasks when they are in the same project. Later task assignments do not expand an existing run's scope.
+
 Office permissions govern coordination actions, such as creating subtasks, creating or modifying agents, changing task status, spawning runs, and working with skills or memory. Provider permission settings and executor access remain separate: Office permissions do not sandbox a local shell or remove filesystem access granted to the provider process.
 
 Open **Preferences** in the Office sidebar to set workspace approval requirements for new agents, task completion, and skill changes. Those approvals appear in **Inbox** when an action requires a human decision. Review [Office operations](office-operations.md) before broadening an unattended team's permissions.
