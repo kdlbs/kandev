@@ -1,3 +1,5 @@
+import { WorkspaceOverview } from "./workspace-overview";
+import { INTEGRATED_CONTROL_HREF } from "@/lib/navigation/integrated-control";
 import { useTranslation } from "react-i18next";
 import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -15,6 +17,12 @@ import type { ControlWorkspace } from "@/hooks/domains/coordinator/use-integrate
 import type { Coordinator } from "@/lib/api/domains/coordinator-api";
 
 export function IntegratedControlPage() {
+  const pathname = usePathname();
+  if (pathname.replace(/\/$/, "") === INTEGRATED_CONTROL_HREF) return <WorkspaceOverview />;
+  return <LegacyControlPage />;
+}
+
+function LegacyControlPage() {
   const { t } = useTranslation();
   const control = useIntegratedControl();
   const { isMobile } = useResponsiveBreakpoint();

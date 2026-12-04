@@ -10,20 +10,14 @@ import (
 // ControlTask is one recorded task row of the per-task control read.
 // WaitReason names the recorded reason an unfinished, non-running task is not
 // executing. It is omitted when the task is finished, running, or when no
-// recorded field explains the wait; the reason is never derived from task or
-// step names. StepName, SessionID (the primary session) and Running (all
-// running sessions of the task) are display fields for the control task board.
+// recorded field explains the wait; task and step names are never read.
 type ControlTask struct {
 	ID           string    `json:"task_id" db:"id"`
 	Title        string    `json:"title" db:"title"`
 	State        string    `json:"state" db:"state"`
-	WorkspaceID  string    `json:"workspace_id" db:"workspace_id"`
 	StepID       string    `json:"step_id" db:"step_id"`
-	StepName     string    `json:"step_name" db:"step_name"`
 	StageType    string    `json:"stage_type" db:"stage_type"`
-	SessionID    string    `json:"session_id" db:"session_id"`
 	SessionState string    `json:"session_state" db:"session_state"`
-	Running      int       `json:"running_sessions" db:"running_sessions"`
 	WaitReason   *string   `json:"wait_reason,omitempty" db:"-"`
 	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
 }
@@ -61,9 +55,8 @@ const controlWaitReasonSQL = `CASE
 // "all" or "waiting" (only tasks with a recorded wait reason). The count and
 // the page are separate reads on the read pool, anchored by generatedAt.
 func (r *Repository) ListControlTasks(ctx context.Context, wsID, filter string, limit int, now time.Time) (*ControlTaskList, error) {
-	inner := `SELECT t.id,t.workspace_id,COALESCE(t.title,'') AS title,COALESCE(t.state,'') AS state,COALESCE(w.id,'') AS step_id,
-	 COALESCE(w.name,'') AS step_name,COALESCE(w.stage_type,'') AS stage_type,COALESCE(` + controlPrimarySession + `,'') AS session_id,
-	 ` + controlPrimaryState + ` AS session_state,(SELECT COUNT(*) FROM task_sessions r WHERE r.task_id=t.id AND r.state='RUNNING') AS running_sessions,t.updated_at,
+	inner := `SELECT t.id,COALESCE(t.title,'') AS title,COALESCE(t.state,'') AS state,COALESCE(w.id,'') AS step_id,
+	 COALESCE(w.stage_type,'') AS stage_type,` + controlPrimaryState + ` AS session_state,t.updated_at,
 	 ` + controlWaitReasonSQL + ` AS reason` + controlTaskFrom + `WHERE ` + controlTaskScope +
 		` AND t.archived_at IS NULL AND ` + dialect.ExcludeConfigModePredicate(r.ro.DriverName(), "t.metadata")
 	where := ""

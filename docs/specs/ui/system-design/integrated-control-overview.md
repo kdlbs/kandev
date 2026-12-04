@@ -8,36 +8,20 @@ owners:
   - kandev
 ---
 
-# Integrated Control Overview System Design
+# Workspace Overview System Design
 
 ## Purpose and boundaries
 
-Browser views on top of the control reads of
-`docs/specs/office/system-design/control-wait-reasons.md` plus one new read-only
-history projection. Existing workspace routes own authorization; nothing is
-written.
+The overview starts at the existing control landing route. The workspace picker shares the entry on desktop and mobile. Existing control subroutes remain available.
 
 ## Requirement mapping
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-UI-INTEGRATED-CONTROL-OVERVIEW-001` | Components, data and contracts, failure handling |
+| `REQ-UI-INTEGRATED-CONTROL-OVERVIEW-001` | Data and failure handling |
 
-## Components and responsibilities
+## Data and failure handling
 
-- `apps/backend/internal/office/repository/sqlite/control_history.go`: `ReadControlHistory` reads six sources (tasks, step transitions, session starts, session finishes, `office_activity_log`, automation runs) one query each, capped per source, merged and sorted in Go.
-- `apps/backend/internal/office/dashboard/control_history.go`: serves `view=control` on the existing `GET /workspaces/:wsId/activity` handler.
-- `apps/backend/internal/office/repository/sqlite/control_tasks.go`: the control task row also carries `workspace_id`, `step_name`, the primary `session_id`, and `running_sessions` for display.
-- `apps/web/lib/control-ui/native-control.ts`: strict validators for the history and task list payloads; a payload that fails is reported as an unsupported read.
-- `apps/web/components/integrated-control/use-control-signals.ts`: one hook that reads dashboard, task rows and history per visible workspace and derives figures, task signals, repeated moves and attention rows.
-- `control-overview.tsx`, `control-task-board.tsx`, `control-history.tsx`: the overview, activity and history sections mounted by `integrated-control-dashboards.tsx` when Office is enabled.
+The existing workspace list provides the account's visible workspace IDs, enforcing organization and workspace access on the server. A fresh list on the overview determines whether per-workspace reads run. The existing dashboard projection from #4628 and waiting task projection from #5636 each recheck workspace access. The overview requests only the waiting filter and reuses existing task links.
 
-## Data and contracts
-
-- Task signal: `running` when any session runs; otherwise the server `wait_reason` maps to `failed`, `held` (hold, approval, blocked), `queued` (wip_queue, queued_messages) or `waiting` (waiting_input); otherwise `noSession` or `other`. A repeat (10 moves in 60 minutes in the history) ranks first on unfinished work.
-- Task rows are read with `filter=all&limit=500`; `truncated` is shown.
-
-## Failure handling
-
-- Each workspace read fails on its own; the views keep other workspaces and the last values of a failed one with its read time.
-- A history source that fails reports `unavailable` with `source_read_failed`; a cancelled request fails the read.
+Reads are scoped to the current account and abort on scope changes or navigation. Failed reads produce Partial results and contribute no values to totals. The existing feature flag controls entry and routing.

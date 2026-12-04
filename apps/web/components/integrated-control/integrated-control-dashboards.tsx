@@ -8,8 +8,6 @@ import { ControlAggregateOverview } from "./control-aggregate-overview";
 import { ControlGroupedHistory } from "./control-grouped-history";
 import { ControlNativeComparison } from "./control-native-comparison";
 import { ControlProviderCircuits } from "./control-provider-circuits";
-import { ControlActivityBoard, ControlOverview } from "./control-overview";
-import { ControlHistory } from "./control-history";
 
 function selectWorkspaces<T extends { id: string }>(workspaces: T[], workspaceId?: string) {
   return workspaceId ? workspaces.filter((workspace) => workspace.id === workspaceId) : workspaces;
@@ -36,11 +34,6 @@ export function IntegratedControlDashboard({
       data-testid={`control-dashboard-${view}`}
     >
       {view === "providers" && workspaces.length > 0 && <ControlProviderCircuits />}
-      <ControlSignalView
-        view={view}
-        workspaceId={workspaceId}
-        hasWorkspaces={workspaces.length > 0}
-      />
       {view === "overview" && (
         <div className="grid gap-3 sm:grid-cols-3">
           <Fact label={t("sidebar:integratedControl.workspaces")} value={workspaces.length} />
@@ -95,24 +88,6 @@ export function IntegratedControlDashboard({
       )}
     </div>
   );
-}
-
-/** The recorded-signal section a view adds above its existing dashboards. */
-function ControlSignalView({
-  view,
-  workspaceId,
-  hasWorkspaces,
-}: {
-  view: ControlView;
-  workspaceId?: string;
-  hasWorkspaces: boolean;
-}) {
-  const officeEnabled = useIntegratedControl()?.officeEnabled;
-  if (!officeEnabled || !hasWorkspaces) return null;
-  if (view === "overview") return <ControlOverview workspaceId={workspaceId} />;
-  if (view === "activity") return <ControlActivityBoard workspaceId={workspaceId} />;
-  if (view === "history") return <ControlHistory workspaceId={workspaceId} />;
-  return null;
 }
 
 function Fact({ label, value }: { label: string; value: number | string }) {

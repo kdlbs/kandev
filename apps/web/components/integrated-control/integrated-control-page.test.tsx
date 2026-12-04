@@ -10,11 +10,13 @@ const api = vi.hoisted(() => ({
   coordinators: vi.fn(),
   aggregate: vi.fn(),
   native: vi.fn(),
+  waiting: vi.fn(),
 }));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   listWorkspaces: api.workspaces,
 }));
+vi.mock("@/lib/api/domains/workspace-api", () => ({ listWorkspaces: api.workspaces }));
 vi.mock("@/lib/api/domains/coordinator-api", () => ({ listCoordinators: api.coordinators }));
 vi.mock("@/lib/api/domains/office-extended-api", () => ({
   getWorkspaceAggregate: api.aggregate,
@@ -22,23 +24,7 @@ vi.mock("@/lib/api/domains/office-extended-api", () => ({
 vi.mock("@/lib/api/domains/control-native-api", async (original) => ({
   ...(await original<typeof import("@/lib/api/domains/control-native-api")>()),
   readNativeDashboard: api.native,
-  readNativeTasks: async () => ({
-    kind: "tasks",
-    filter: "all",
-    total: 0,
-    truncated: false,
-    generated_at: "2026-11-09T12:00:00Z",
-    tasks: [],
-  }),
-  readNativeHistory: async (workspaceId: string) => ({
-    workspace_id: workspaceId,
-    generated_at: "2026-11-09T12:00:00Z",
-    since: "2026-11-08T12:00:00Z",
-    coverage: "partial",
-    truncated: false,
-    sources: {},
-    events: [],
-  }),
+  readNativeWaitingTasks: api.waiting,
 }));
 vi.mock("@/lib/ws/connection", () => ({ useWebSocketClient: () => null }));
 
@@ -64,6 +50,7 @@ beforeEach(() => {
   api.workspaces.mockReset().mockResolvedValue({ workspaces: [workspace, secondWorkspace] });
   api.coordinators.mockReset().mockResolvedValue({ coordinators: [] });
   api.aggregate.mockReset().mockResolvedValue({ workspaces: [], recent_activity: [] });
+  api.waiting.mockReset().mockResolvedValue({ tasks: [] });
   api.native.mockReset().mockImplementation(async (workspaceId: string) => ({
     ...nativeDashboard,
     workspace_id: workspaceId,
@@ -115,4 +102,36 @@ it("keeps an unknown workspace selection unavailable", async () => {
     await screen.findByText("This conversation is unavailable or no longer accessible."),
   ).toBeTruthy();
   expect(screen.queryByTestId("control-native-comparison")).toBeNull();
+});
+
+it("lists only accessible workspaces and marks totals partial when a read fails", async () => {
+  window.history.replaceState({}, "", "/control");
+  api.native.mockResolvedValueOnce({ ...nativeDashboard, waiting_input_tasks: 3 });
+  api.native.mockRejectedValueOnce(new Error("unavailable"));
+  api.waiting.mockResolvedValueOnce({
+    tasks: [{ task_id: "task-a", title: "Check the result", wait_reason: "waiting_input" }],
+  });
+  renderPage();
+
+  expect(await screen.findByText("Partial")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Check the result" }).getAttribute("href")).toBe(
+    "/t/task-a",
+  );
+  expect(screen.getByText("Waiting for input")).toBeTruthy();
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Alpha",
+    "Check the result",
+    "Beta",
+  ]);
+  expect(api.native.mock.calls.map(([id]) => id)).toEqual(["alpha", "beta"]);
+  expect(api.aggregate).not.toHaveBeenCalled();
+});
+
+it("does not request counts when the caller can only access one workspace", async () => {
+  window.history.replaceState({}, "", "/control");
+  api.workspaces.mockResolvedValue({ workspaces: [workspace] });
+  renderPage();
+  expect(await screen.findByText(/at least two workspaces/)).toBeTruthy();
+  expect(api.native).not.toHaveBeenCalled();
+  expect(api.waiting).not.toHaveBeenCalled();
 });

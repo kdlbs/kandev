@@ -1,10 +1,7 @@
+import { listWorkspaces } from "@/lib/api/domains/workspace-api";
 import { useCallback } from "react";
 import type { ApiRequestOptions } from "@/lib/api/client";
-import {
-  readNativeDashboard,
-  readNativeHistory,
-  readNativeTasks,
-} from "@/lib/api/domains/control-native-api";
+import { readNativeDashboard, readNativeWaitingTasks } from "@/lib/api/domains/control-native-api";
 import { useControlResource, controlReadFailure, retainControlRows } from "./use-control-resource";
 
 function useWorkspaceReads<T>(
@@ -34,10 +31,13 @@ function useWorkspaceReads<T>(
 }
 export const useNativeDashboards = (ids: string[], revision: object | undefined) =>
   useWorkspaceReads(ids, revision, readNativeDashboard);
-export const useNativeHistory = (ids: string[], revision: object | undefined) =>
-  useWorkspaceReads(ids, revision, readNativeHistory);
-const readAllTasks = (id: string, options: ApiRequestOptions) =>
-  readNativeTasks(id, "all", options);
-/** Every unarchived task per workspace, for views that rank tasks across workspaces. */
-export const useNativeTaskRows = (ids: string[], revision: object | undefined) =>
-  useWorkspaceReads(ids, revision, readAllTasks);
+
+export const useNativeWaitingTasks = (ids: string[], revision: object | undefined) =>
+  useWorkspaceReads(ids, revision, readNativeWaitingTasks);
+
+async function readOverviewWorkspaces(signal: AbortSignal) {
+  return (await listWorkspaces({ cache: "no-store", init: { signal } })).workspaces;
+}
+
+export const useOverviewWorkspaces = (revision: object) =>
+  useControlResource(readOverviewWorkspaces, revision);
