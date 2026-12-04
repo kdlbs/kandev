@@ -290,6 +290,12 @@ func openTunnelStream(session *yamux.Session, timeout time.Duration) (net.Conn, 
 	defer timer.Stop()
 	drain := func() {
 		result := <-resultCh
+		if stream, ok := result.stream.(*yamux.Stream); ok {
+			if stream != nil {
+				_ = stream.Close()
+			}
+			return
+		}
 		if result.stream != nil {
 			_ = result.stream.Close()
 		}
