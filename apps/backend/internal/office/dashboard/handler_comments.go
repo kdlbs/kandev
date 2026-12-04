@@ -78,11 +78,12 @@ func (h *Handler) listCommentsForAgent(c *gin.Context, taskID string, claims *ag
 			return
 		}
 	}
-	if chatProject != "" {
+	switch {
+	case chatProject != "":
 		window, err = h.handoff.ListCommentsForProject(ctx, claims.WorkspaceID, chatProject, taskID, limit)
-	} else if strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "" {
+	case strings.TrimSpace(claims.TaskID) == "" && claims.RunID != "" && strings.TrimSpace(claims.WorkspaceID) != "":
 		window, err = h.handoff.ListCommentsForTasklessRun(ctx, claims.WorkspaceID, taskID, limit)
-	} else {
+	default:
 		window, err = h.handoff.ListCommentsForCaller(ctx, claims.TaskID, taskID, limit)
 	}
 	if err != nil {
