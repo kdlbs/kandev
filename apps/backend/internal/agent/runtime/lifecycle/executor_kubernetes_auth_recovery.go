@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -45,8 +46,11 @@ func kubernetesEnsureHomeDirectory(
 	container, home string,
 ) error {
 	command := "set -eu; umask 077; mkdir -p " + shellQuote(home) + "; chmod 0700 " + shellQuote(home)
+	// The Kubernetes exec subresource rejects requests that carry no stream,
+	// so wire discard writers even though the output is ignored.
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
 		Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 		Command: []string{"sh", "-c", command},
+		Stdout:  io.Discard, Stderr: io.Discard,
 	})
 }

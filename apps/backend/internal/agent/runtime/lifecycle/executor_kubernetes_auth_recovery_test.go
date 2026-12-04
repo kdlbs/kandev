@@ -33,6 +33,27 @@ func requireKubernetesRestoredAuthEnv(t *testing.T, execs *recordingKubernetesEx
 	t.Fatalf("restored auth volume was not written; execs = %#v", execs.requests)
 }
 
+func requireKubernetesRestoredAuthHome(t *testing.T, execs *recordingKubernetesExec) {
+	t.Helper()
+	execs.mu.Lock()
+	defer execs.mu.Unlock()
+	for _, recorded := range execs.requests {
+		command := strings.Join(recorded.request.Command, " ")
+		if !strings.Contains(command, "mkdir -p") || !strings.Contains(command, "chmod 0700") {
+			continue
+		}
+		// The Kubernetes exec subresource rejects requests that carry no
+		// stream, so the home restore must wire stdout/stderr even when it
+		// ignores their output.
+		require.NotNil(t, recorded.request.Stdout,
+			"home restore exec carries no stdout: kubernetes exec requires at least one stream")
+		require.NotNil(t, recorded.request.Stderr,
+			"home restore exec carries no stderr: kubernetes exec requires at least one stream")
+		return
+	}
+	t.Fatalf("session home restore exec was not issued; execs = %#v", execs.requests)
+}
+
 func TestKubernetesTaskPodContainerRestartRestoresAuthVolume(t *testing.T) {
 	f := newTaskPodFixture(t)
 	a := f.launch(t, 1)
@@ -50,6 +71,7 @@ func TestKubernetesTaskPodContainerRestartRestoresAuthVolume(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, refreshed)
 	requireKubernetesRestoredAuthEnv(t, f.execs, a.BootstrapNonce)
+	requireKubernetesRestoredAuthHome(t, f.execs)
 	require.NoError(t, refreshed.Commit(nil))
 }
 
@@ -85,6 +107,7 @@ func TestKubernetesRefreshRemoteInstanceRestoresAuthVolumeAfterRestart(t *testin
 	require.NoError(t, err)
 	require.NotNil(t, refresh)
 	requireKubernetesRestoredAuthEnv(t, execs, created.BootstrapNonce)
+	requireKubernetesRestoredAuthHome(t, execs)
 }
 
 func TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart(t *testing.T) {
@@ -100,4 +123,5 @@ func TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart(t *testing.T)
 	require.Len(t, instances, 1)
 	require.Empty(t, outcomes)
 	requireKubernetesRestoredAuthEnv(t, fixture.recoveryExecs, fixture.created.BootstrapNonce)
+	requireKubernetesRestoredAuthHome(t, fixture.recoveryExecs)
 }

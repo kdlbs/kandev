@@ -137,3 +137,25 @@ boundary before recording results here.
 - `python3 scripts/list-docs.py validate` — 481 decisions, 2215 specifications, valid.
 - `python3 scripts/lint-spec-files.py --all` — pass.
 - `git diff --check` — clean.
+
+- Live-cluster verification (k3s v1.37.2, real task Pod, managed PVC):
+  - The first resume attempt against a restarted Pod exposed a defect the
+    unit fakes could not catch: `kubernetesEnsureHomeDirectory` issued its
+    exec with no streams and the Kubernetes exec subresource rejected it
+    (`you must specify at least 1 of stdin, stdout, stderr`), failing the
+    whole resume. RED: a new assertion
+    (`requireKubernetesRestoredAuthHome`) requires the home-restore exec to
+    carry stdout/stderr and fails on the unfixed code for all three focused
+    lifecycle tests. GREEN: the exec now wires `io.Discard` writers; the
+    three focused tests, the full `./internal/agent/runtime/lifecycle` and
+    `./internal/agent/kubernetes` suites, the `-race -run Kubernetes`
+    subset, `lint-go-changed`, and `git diff --check` all pass.
+  - Reproduction on the cluster: killed the main container's agentctl
+    (container restart, RestartCount 0→1) and emptied `/run/kandev` to
+    simulate the lost tmpfs. Resuming the session restored
+    `/run/kandev/auth.env` (0600, same bootstrap nonce) and the task-owned
+    session home `/run/kandev/sessions/<hash>/home` (0700); the waiting
+    entrypoint sourced the restored credential, agentctl re-registered with
+    the same nonce fingerprint, the agent session was loaded, and a queued
+    follow-up prompt was delivered and answered — all on the original Pod
+    UID and workspace claim, with no replacement Pod or fresh workspace.
