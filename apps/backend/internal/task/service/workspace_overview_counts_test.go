@@ -80,6 +80,8 @@ func (b *workspaceOverviewCollaborationTestBoundary) Authorize(_ context.Context
 func newWorkspaceOverviewCountsTestService(t *testing.T) (*Service, *sqlite.Repository, *workspaceOverviewCountTestRepo) {
 	t.Helper()
 	svc, _, repo := createTestService(t)
+	// Join the fixture's cleanup worker before tests replace repository dependencies.
+	svc.StopTaskResourceCleanupWorker()
 	counter := &workspaceOverviewCountTestRepo{TaskRepository: repo}
 	svc.tasks = counter
 	return svc, repo, counter

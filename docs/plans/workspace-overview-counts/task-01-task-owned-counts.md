@@ -43,7 +43,8 @@ Task 02 owns the #4628 scope cleanup. The task-level attention read stays in #56
 ## Verification
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite ./internal/task/service -run '^TestWorkspaceOverviewCounts' -count=1)
+(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run '^TestWorkspaceOverviewCounts' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/task/service -run '^TestWorkspaceOverviewCounts' -count=1)
 (cd apps/backend && go test -trimpath ./internal/backendapp -run '^TestWorkspaceOverviewRoutes' -count=1)
 ```
 
@@ -72,3 +73,7 @@ only for IDs from the authorized set.
   The tests cover the feature gate, workspace scope, rejected agent credentials,
   and the generic HTTP 503 for a failed lookup.
 - `go run ./cmd/sqlguard ./internal` passed.
+- The service fixture joins the cleanup worker before replacing its task
+  repository. The focused service tests passed 20 runs with `-race`.
+- The full task-service package passed with `-race -timeout=15m` and coverage
+  on a local merge with `main` at `407f0ad88d92`.
