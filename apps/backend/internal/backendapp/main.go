@@ -3235,6 +3235,7 @@ func buildHTTPServer(
 		addCleanup,
 	)
 
+	systemSvc.RegisterRestoreRecoveryRoutes(router)
 	var requiredHealth *requiredstores.Health
 	if len(persistenceHealth) > 0 {
 		requiredHealth = persistenceHealth[0]

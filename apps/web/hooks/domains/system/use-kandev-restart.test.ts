@@ -145,3 +145,19 @@ describe("useKandevRestart", () => {
     expect(mocks.requestRestart).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("restart after restore", () => {
+  it("starts a restore restart without asking the closed backend for its boot ID", async () => {
+    mocks.fetchSystemInfo.mockResolvedValue({ boot_id: "boot-2" });
+    const restart = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useKandevRestart({ recovery: { bootID: "boot-1", restart } }),
+    );
+
+    await act(async () => result.current.start());
+
+    expect(restart).toHaveBeenCalledOnce();
+    expect(mocks.requestRestart).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.phase).toBe("done"));
+  });
+});
