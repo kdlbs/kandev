@@ -248,6 +248,7 @@ func (a *Adapter) sendPrompt(
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
+		a.flushPromptQuotaNotice(turn, false)
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -407,6 +408,11 @@ func (a *Adapter) sendPrompt(
 			},
 		})
 		return nil
+	}
+
+	acceptQuotaNotice := notificationsDrained && stopReason == string(acp.StopReasonEndTurn) && context.Cause(traceCtx) == nil
+	if diagnostic := a.flushPromptQuotaNotice(turn, acceptQuotaNotice); diagnostic != nil {
+		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic)
 	}
 
 	// Emit complete event via the stream, including the StopReason from the agent.
@@ -721,6 +727,9 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
+	if turn := a.currentPromptTurn(); turn != nil {
+		turn.quotaNoticeCancelled.Store(true)
+	}
 	a.prepareSessionCancel(sessionID)
 	name, version := a.connectedAgentIdentity()
 	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
@@ -865,6 +874,9 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 func (a *Adapter) protectActiveBackgroundWorkForHandoff(sessionID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if sessionID != "" && a.sessionID == sessionID {
+		a.quotaNoticeAmbiguousSessionID = sessionID
+	}
 
 	for toolCallID, payload := range a.activeToolCalls {
 		if payload != nil && payload.IsActiveBackgroundWork() {

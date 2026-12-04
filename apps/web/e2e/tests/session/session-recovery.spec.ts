@@ -340,10 +340,7 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    const resetContext = session.resetContextButton();
-    const moreActions = session.activeChat().getByRole("button", { name: "More toolbar actions" });
-    await expect(resetContext.or(moreActions)).toBeVisible();
-    if (await moreActions.isVisible()) await moreActions.click();
+    const resetContext = await session.showResetContextButton();
     await resetContext.click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
@@ -355,7 +352,7 @@ test.describe("Session recovery", () => {
 
     // Agent should restart and become idle again
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(session.resetContextButton()).toBeVisible();
+    await session.showResetContextButton();
     await expect(contextIndicators).toHaveCount(0, { timeout: 30_000 });
 
     // The ring should return only after the agent reports fresh usage.
