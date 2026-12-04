@@ -221,8 +221,9 @@ test.describe("Mobile subtask re-parenting by drag and drop", () => {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
 
-    const color = menuContent.getByRole("button", { name: /color/i });
     await waitForFiniteAnimations(menuContent);
+    await expect(menuContent.getByRole("heading", { name: "Task actions" })).toBeVisible();
+    const color = menuContent.getByRole("button", { name: /color/i });
     const colorBox = await color.boundingBox();
     if (!colorBox) throw new Error("Color action has no bounding box");
     await cdp.send("Input.dispatchTouchEvent", {

@@ -304,7 +304,7 @@ export function TaskItemWithContextMenu(props: ContextMenuProps) {
     archive.handleMenuCloseAutoFocus,
     archive.archiveAnchorRef,
   );
-  const { handleOpenChange, triggerProps } = useMenuTouchDragCancel((open) => {
+  const { handleOpenChange, triggerProps } = useMenuTouchDragCancel(isMobile, (open) => {
     if (isMobile && open) handoff.preparePhoneOpen();
     handleContextOpenChange(open);
     prUnlinkMenu.onOpenChange(open);

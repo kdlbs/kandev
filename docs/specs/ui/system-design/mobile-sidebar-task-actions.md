@@ -27,7 +27,7 @@ Use the existing Drawer and the layout of `TaskManagementSheet` in `task-managem
 
 Keep the header outside the body. Bound the sheet by dynamic viewport height and bottom safe area. Use a single `min-h-0` vertical scroller with contained overscroll. Pin a pointer-transparent overflow cue to the bottom of the scroll region while content remains below it. Recalculate the cue when the viewport, page, or action list size changes. Keep the cue clear of the last row when the list reaches its end.
 
-The sortable activator starts a drag only when the event target is within the row's DOM subtree. A portal does not remove a surface from its React ancestry. This boundary lets sheet touches reach the overlay's scroll machinery without arming a row drag. The topmost active sheet owns touch and dismissal while the originating drawer retains its scroll position. There is one action-sheet backdrop across all its pages.
+The sortable activator starts a drag only when the event target is within the row's DOM subtree. A portal does not remove a surface from its React ancestry. This boundary lets sheet touches reach the overlay's scroll machinery without arming a row drag. When a held touch opens the phone sheet, the row cancels that touch's release event so the browser cannot turn it into a click on the new content. The topmost active sheet owns touch and dismissal while the originating drawer retains its scroll position. There is one action-sheet backdrop across all its pages.
 
 ## Page navigation
 

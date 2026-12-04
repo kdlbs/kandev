@@ -500,6 +500,28 @@ describe("TaskItemWithContextMenu — touch drag cancellation", () => {
 });
 
 describe("TaskItemWithContextMenu — touch drag cancellation identifier lifecycle", () => {
+  it("consumes only the touch that opened the phone action sheet", async () => {
+    stubTouchEvent();
+    vi.stubGlobal("innerWidth", 390);
+
+    try {
+      renderWithDragHandle();
+      const row = screen.getByTestId("task-row");
+      fireEvent.touchStart(row, { touches: [{ identifier: 1 }] });
+      fireEvent.contextMenu(row);
+      const sheet = await screen.findByTestId("sidebar-task-action-sheet");
+
+      expect(fireEvent.touchEnd(row, { changedTouches: [{ identifier: 2 }] })).toBe(true);
+      expect(fireEvent.touchEnd(row, { changedTouches: [{ identifier: 1 }] })).toBe(false);
+      expect(fireEvent.touchEnd(row, { changedTouches: [{ identifier: 1 }] })).toBe(true);
+
+      fireEvent.click(within(sheet).getByRole("button", { name: /color/i }));
+      expect(within(sheet).getByRole("button", { name: "Back" })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("a non-primary touchcancel leaves the tracked drag target live", async () => {
     // Same rule on the touchcancel path: finger 2's cancel must not clear
     // finger 1's tracked target.
