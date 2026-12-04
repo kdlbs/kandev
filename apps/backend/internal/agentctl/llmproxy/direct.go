@@ -81,6 +81,7 @@ func (s *Server) serveDirect(
 	suffix string,
 	binding llmproxy.Binding,
 	installedAt time.Time,
+	clientCtx context.Context,
 ) {
 	credential, ok := credentialForRoute(binding, route.ID)
 	if !ok {
@@ -113,7 +114,7 @@ func (s *Server) serveDirect(
 	transport := s.directTransport(lastActivity, route.Provider, upgrade, route.AllowPrivateDestination, route.PinnedAddresses)
 	defer transport.CloseIdleConnections()
 	tracker := &responseTracker{ResponseWriter: w}
-	proxy := s.buildDirectProxy(tracker, target, route, authKind, credential, lastActivity, transport, upgrade, r.Context())
+	proxy := s.buildDirectProxy(tracker, target, route, authKind, credential, lastActivity, transport, upgrade, clientCtx)
 	if r.Body != nil && !upgrade {
 		r.Body = &countingReadCloser{
 			ReadCloser: r.Body,

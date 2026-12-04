@@ -496,3 +496,24 @@ func TestLLMProxyDirectDeniesUnapprovedPrivateDestination(t *testing.T) {
 		t.Fatal("unapproved private destination was reached")
 	}
 }
+
+func TestLLMProxyRejectsEncodedRouteSeparatorOnWire(t *testing.T) {
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	proxy, nonce, _ := testProxy(t, upstream, Limits{})
+	req, err := http.NewRequest(http.MethodGet, proxy.Endpoint()+"/openai/models%2Ffoo", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+nonce)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", resp.StatusCode)
+	}
+}

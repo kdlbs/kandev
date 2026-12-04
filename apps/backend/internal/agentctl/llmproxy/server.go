@@ -561,6 +561,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	clientCtx := r.Context()
 	binding, installedAt, route, suffix, streamCtx, release, status := s.beginRequest(r)
 	if status != 0 {
 		switch status {
@@ -581,10 +582,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, s.limits.MaxBodyBytes)
 	if binding.Mode == llmproxy.ModeA2 {
-		s.serveHairpin(w, r, route)
+		s.serveHairpin(w, r, route, clientCtx)
 		return
 	}
-	s.serveDirect(w, r, route, suffix, binding, installedAt)
+	s.serveDirect(w, r, route, suffix, binding, installedAt, clientCtx)
 }
 
 func (s *Server) beginRequest(r *http.Request) (

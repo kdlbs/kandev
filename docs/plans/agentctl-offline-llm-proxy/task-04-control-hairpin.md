@@ -180,7 +180,9 @@ Verification:
   nonce.
 - `TestLLMProxyMetrics` checks the three metric families, the closed label
   sets, and the absence of session IDs or secrets.
-- `TestLLMProxyHairpinRestart` is covered by the reconnect branch of
-  `TestLLMProxyHairpinStreaming`; Kubernetes and plugin exec forwarding reuse
-  the same `Client.dialWebSocket` transport path covered by existing executor
-  transport tests.
+- `TestLLMProxyHairpinRestart` is a standalone test in `hairpin_test.go`.
+- Kubernetes and plugin exec forwarding reuse the same `Client.dialWebSocket`
+  transport path as `TestKubernetesCreateInstanceReachesAgentctlOverExecTransport`.
+  That existing test covers instance creation over exec forwarding, not a
+  dedicated tunnel-over-exec fixture; the dedicated tunnel integration remains
+  a follow-up for the executor transport matrix.

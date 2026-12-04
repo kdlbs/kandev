@@ -187,7 +187,7 @@ func (s *Server) closeTunnelLocked() {
 }
 
 // serveHairpin forwards one local request through the current tunnel.
-func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmproxy.Route) {
+func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmproxy.Route, clientCtx context.Context) {
 	tunnel := s.currentTunnel()
 	if tunnel == nil {
 		writeRetryableUnavailable(w)
@@ -203,7 +203,7 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 	response, err := roundTripTunnel(ctx, tunnel, r, s.limits, lastActivity, s.now)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			if r.Context().Err() == nil {
+			if clientCtx.Err() == nil {
 				writeAuthRequired(w)
 			}
 			return
