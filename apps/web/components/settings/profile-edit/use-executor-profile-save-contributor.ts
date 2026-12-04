@@ -6,6 +6,12 @@ import type { ProfileEnvVar } from "@/lib/types/http";
 import { saveWithKubernetesSessionConfirmation } from "../kubernetes-save-confirmation";
 import { useSettingsSaveContributor } from "../settings-save-provider";
 import { serializeSettingsRevision } from "../settings-save-revision";
+import {
+  payloadAuthMode,
+  stripAuthModeFromPayload,
+  useAuthModeSaveContribution,
+  type AuthModeDraft,
+} from "./use-auth-mode-save-contribution";
 
 export type ExecutorProfileSavePayload = {
   name: string;
@@ -21,6 +27,7 @@ type ExecutorProfileSaveContributorOptions = {
   executorId: string;
   profileId: string;
   payload: ExecutorProfileSavePayload;
+  authMode?: AuthModeDraft;
   isRemote: boolean;
   gitIdentityLoaded: boolean;
   isKubernetes: boolean;
@@ -35,6 +42,7 @@ export function useExecutorProfileSaveContributor({
   executorId,
   profileId,
   payload,
+  authMode,
   isRemote,
   gitIdentityLoaded,
   isKubernetes,
@@ -44,15 +52,20 @@ export function useExecutorProfileSaveContributor({
   discard,
 }: ExecutorProfileSaveContributorOptions): boolean {
   const sessionImpact = useKubernetesSessionImpact(executorId, enabled && isKubernetes);
-  const revision = serializeSettingsRevision(payload);
-  const [savedRevision, setSavedRevision] = useState(revision);
+  const auth = useAuthModeSaveContribution(authMode);
+  const payloadRevision = serializeSettingsRevision(stripAuthModeFromPayload(payload));
+  const revision = serializeSettingsRevision({
+    payloadRevision,
+    authMode: auth.pending ? authMode?.draft : null,
+  });
+  const [savedRevision, setSavedRevision] = useState(payloadRevision);
   const [baselineReady, setBaselineReady] = useState(!isRemote);
   useEffect(() => {
     if (!baselineReady && gitIdentityLoaded) {
-      setSavedRevision(revision);
+      setSavedRevision(payloadRevision);
       setBaselineReady(true);
     }
-  }, [baselineReady, gitIdentityLoaded, revision]);
+  }, [baselineReady, gitIdentityLoaded, payloadRevision]);
 
   const handleSave = async () => {
     if (!isKubernetes) {
@@ -64,13 +77,15 @@ export function useExecutorProfileSaveContributor({
         save: () => save(payload),
       });
     }
-    setSavedRevision(revision);
+    setSavedRevision(payloadRevision);
+    auth.markSaved(payloadAuthMode(payload) ?? authMode?.baseline ?? null);
   };
   const allowed = !isKubernetes || canManageKubernetes;
+  const isDirty = payloadRevision !== savedRevision || auth.pending;
   useSettingsSaveContributor({
     id: `executor-profile:${profileId}`,
     revision,
-    isDirty: enabled && baselineReady && allowed && revision !== savedRevision,
+    isDirty: enabled && baselineReady && allowed && isDirty,
     canSave: enabled && baselineReady && allowed && !invalidReason,
     invalidReason,
     save: handleSave,

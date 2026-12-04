@@ -552,5 +552,17 @@
   "ownershipMe": "Only me",
   "ownershipDescription": "Only the owner and administrators can view or use private compute. Shared access preserves existing permissions.",
   "ownershipInherited": "The executor is private. Its owner and administrators retain access even when this profile is shared.",
-  "ownershipUnavailable": "This executor profile is unavailable. Choose an accessible profile before starting."
+  "ownershipUnavailable": "This executor profile is unavailable. Choose an accessible profile before starting.",
+  "authenticationMode": "Authentication mode",
+  "authModeManaged": "Kandev managed",
+  "authModeManagedDescription": "Supply selected credential methods.",
+  "authModeExecutor": "Use remote host credentials",
+  "authModeExecutorDescription": "Use the existing login.",
+  "authModeExecutorNotice": "Kandev reuses existing logins and authentication dotfiles.",
+  "authModeAutomaticManaged": "No saved mode. Kandev managed is the default for this profile.",
+  "authModeAutomaticExecutor": "No saved mode. Remote host credentials apply unless the selected agent's provider environment resolves to Kandev managed.",
+  "authModeAutomaticManagedSelected": "No saved mode. Selected managed credentials make Kandev managed effective.",
+  "authModeAutomaticAgentNote": "The selected agent's provider environment can change the effective mode at launch.",
+  "authModeInvalidPrompt": "The saved authentication mode is invalid. Select a valid mode.",
+  "selectAValidAuthMode": "Select a valid authentication mode."
 }
