@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -587,5 +588,22 @@ func TestHandleTransientFailure_AttemptCounterIncrements(t *testing.T) {
 	entry, _ := v.(*transientRetryEntry)
 	if entry.attempt != 2 {
 		t.Errorf("attempt = %d, want 2 after two transient failures", entry.attempt)
+	}
+}
+
+func TestHandleTransientFailure_NativeRetryExhaustedBypassesLegacyLadder(t *testing.T) {
+	for _, status := range []int{429, 503} {
+		svc, messages := newTransientTestService(t)
+		t.Cleanup(svc.cancelAllTransientRetries)
+		armTransientPromptEvidence(svc)
+		diagnostic := &streams.ProviderError{
+			Source:     streams.ProviderErrorSourceNativeRetryExhausted,
+			HTTPStatus: status, Message: "Provider retry wait expired", OccurredAt: time.Now().UTC(),
+		}
+		require.False(t, svc.handleTransientFailure(context.Background(), watcher.AgentEventData{
+			TaskID: "t1", SessionID: "s1", AgentExecutionID: "execution-1", AgentID: "opencode-acp",
+			PromptGeneration: 7, ErrorMessage: diagnostic.Message, ProviderError: diagnostic,
+		}))
+		require.Empty(t, messages.sessionMessages)
 	}
 }

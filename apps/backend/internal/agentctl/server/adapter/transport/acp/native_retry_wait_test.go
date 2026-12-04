@@ -10,6 +10,7 @@ import (
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
 )
@@ -137,4 +138,74 @@ func TestNativeRetryUsesProviderHintInsteadOfAgentScheduledAttempt(t *testing.T)
 	event.SessionMeta["opencode/retry"] = nil
 	_, ok = openCodeNativeRetry(event, now)
 	require.False(t, ok)
+}
+
+func TestNativeRetryRecognizesConvertedAssistantProgress(t *testing.T) {
+	a := newTestAdapterForAgent(openCodeAgentID)
+	content := sdk.ContentBlock{Text: &sdk.ContentBlockText{Text: "The request resumed."}}
+	assistant := a.convertMessageChunkWithProtocolID(openCodeCapacitySessionID, content, acpAssistantRole, "")
+	require.NotNil(t, assistant)
+	require.Empty(t, assistant.Role)
+	require.True(t, nativeRetryProgress(*assistant))
+	user := a.convertMessageChunkWithProtocolID(openCodeCapacitySessionID, content, acpUserRole, "")
+	require.False(t, nativeRetryProgress(*user))
+	assistant.ProviderDiagnosticCandidate = true
+	require.False(t, nativeRetryProgress(*assistant))
+}
+
+func TestNativeRetryPrefersUserCancellationWhenRPCHasSettled(t *testing.T) {
+	testCtx, stop := context.WithCancel(context.Background())
+	defer stop()
+	_, turn := newPromptTurnState(testCtx, 41, false)
+	close(turn.abortCh)
+	close(turn.rpcDone)
+	a := newTestAdapterForAgent(openCodeAgentID)
+	seen, err := a.settleNativeRetry(testCtx, nil, openCodeCapacitySessionID, turn, nativeRetryNotice{status: 429})
+	require.NoError(t, err)
+	require.Nil(t, seen)
+	require.True(t, turn.nativeRetryUserCancelled())
+}
+
+func TestNativeRetryPreservesQuotaAndCooldownForRecovery(t *testing.T) {
+	a := newTestAdapterForAgent(openCodeAgentID)
+	now := time.Now().UTC()
+	reset := now.Add(2 * time.Hour)
+	for _, tc := range []struct {
+		status int
+		quota  bool
+		code   routingerr.Code
+	}{
+		{429, true, routingerr.CodeQuotaLimited},
+		{429, false, routingerr.CodeRateLimited},
+		{503, false, routingerr.CodeProviderUnavailable},
+	} {
+		n := nativeRetryNotice{status: tc.status, message: "Provider retry wait expired", confirmedQuota: tc.quota, at: now, notBefore: reset}
+		var state nativeRetryState
+		state.observe(n, 20*time.Minute)
+		n.notBefore = time.Time{}
+		state.observe(n, 20*time.Minute)
+		e := a.newNativeRetryFailure(state.latest)
+		got := routingerr.Classify(e.RoutingInput(routingerr.PhasePromptSend, openCodeAgentID, ""))
+		require.Equal(t, tc.code, got.Code)
+		require.NotNil(t, got.ResetHint)
+		require.Equal(t, reset, *got.ResetHint)
+	}
+}
+
+func TestNativeRetryUnconfirmedCancelFencesOnlyItsSession(t *testing.T) {
+	a := newTestAdapterForAgent(openCodeAgentID)
+	r1, w1 := io.Pipe()
+	r2, w2 := io.Pipe()
+	f := &nativeRetryAgent{done: make(chan struct{}), status: 503, kind: "provider.internal", recover: true}
+	require.NoError(t, a.Connect(w1, r2))
+	f.conn = sdk.NewAgentSideConnection(f, w2, r1)
+	t.Cleanup(func() { _ = a.Close(); _ = w1.Close(); _ = w2.Close() })
+	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	defer stop()
+	require.NoError(t, a.Initialize(ctx))
+	_, err := a.NewSession(ctx, nil)
+	require.NoError(t, err)
+	a.fenceNativeRetrySession(a.acpConn, openCodeCapacitySessionID)
+	require.ErrorIs(t, a.Prompt(ctx, "do not send", nil, 42), errNativeRetrySessionFenced)
+	require.Zero(t, f.prompts.Load())
 }

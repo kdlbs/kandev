@@ -903,6 +903,8 @@ supplies these for HTTP 429 and 503. Repeated notices do not extend the
 deadline. Confirmed quota exhaustion or an explicit provider wait that
 extends beyond the deadline ends the wait early. Normal output or a new tool
 call clears the retry episode. After the agent acknowledges cancellation,
-the existing recovery policy decides the next route. This setting does not
-enable model switching, replay completed tools, or change the no-events
+the existing recovery policy decides the next route. If the agent does not
+acknowledge the cancel, the same ACP connection and session will not accept
+another prompt; recover it through a fresh connection or session. This setting
+does not enable model switching, replay completed tools, or change the no-events
 watchdog.

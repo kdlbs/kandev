@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 
 const nativeRetryWaitEnv = "KANDEV_AGENT_NATIVE_RETRY_WAIT"
 const defaultNativeRetryWait = 20 * time.Minute
+
+var errNativeRetrySessionFenced = errors.New("ACP session needs reconnection after unconfirmed native retry cancellation")
 
 // Native retry notices never dispatch another prompt. One foreground RPC owns
 // the wait and may ask that exact, still-current RPC to stop at the deadline.
@@ -51,14 +54,12 @@ func (s *nativeRetryState) observe(n nativeRetryNotice, budget time.Duration) {
 		}
 		n.confirmedQuota = true
 	}
-	// Never shorten a provider-imposed cooldown if a subsequent update omits it.
-	if s.latest.status == 429 && s.latest.notBefore.After(n.notBefore) {
-		if n.status != 429 && (s.latest.confirmedQuota || s.latest.notBefore.After(s.first.Add(budget))) {
-			return
-		}
-		if n.status == 429 {
-			n.notBefore = s.latest.notBefore
-		}
+	// Keep a provider cooldown across repeated notices of the same kind of failure.
+	if s.latest.status == n.status && s.latest.notBefore.After(n.notBefore) {
+		n.notBefore = s.latest.notBefore
+	}
+	if s.latest.status != n.status && s.latest.notBefore.After(s.first.Add(budget)) && !n.confirmedQuota {
+		return
 	}
 	s.latest = n
 }
@@ -138,7 +139,7 @@ func nativeRetryNumber(value any) float64 {
 func nativeRetryProgress(e AgentEvent) bool {
 	switch e.Type {
 	case streams.EventTypeMessageChunk:
-		return e.Role == acpAssistantRole && e.Text != "" && !e.ProviderDiagnosticCandidate
+		return (e.Role == "" || e.Role == acpAssistantRole) && e.Text != "" && !e.ProviderDiagnosticCandidate
 	case streams.EventTypeReasoning:
 		return e.ReasoningText != ""
 	case streams.EventTypeToolCall:
@@ -202,6 +203,9 @@ func (a *Adapter) settleNativeRetry(ctx context.Context, conn *sdk.ClientSideCon
 	}
 	select {
 	case <-turn.rpcDone:
+		if turn.nativeRetryUserCancelled() {
+			return nil, nil
+		}
 		return &notice, nil
 	case <-turn.abortCh:
 		return nil, a.waitForPromptRPCAfterCancel(turn)
@@ -213,7 +217,10 @@ func (a *Adapter) settleNativeRetry(ctx context.Context, conn *sdk.ClientSideCon
 func (a *Adapter) newNativeRetryFailure(n nativeRetryNotice) *streams.ProviderError {
 	provider, model := a.ProviderErrorContext()
 	e := &streams.ProviderError{Source: streams.ProviderErrorSourceNativeRetryExhausted, ProviderID: provider, ModelID: model, Message: n.message, HTTPStatus: n.status, OccurredAt: n.at}
-	if n.status == 429 && !n.notBefore.IsZero() {
+	if n.confirmedQuota && n.status == 429 {
+		e.ErrorKind = routingerr.OpenCodeNativeQuotaErrorKind
+	}
+	if !n.notBefore.IsZero() {
 		e.ResetAt = &n.notBefore
 	}
 	return e
@@ -245,4 +252,25 @@ func nativeRetryCancellationAcknowledged(err error, stopReason string) bool {
 	}
 	remote, ok := remotePromptRequestError(err)
 	return ok && remote.Code == sdk.NewRequestCancelled(nil).Code
+}
+
+func (t *promptTurnState) nativeRetryUserCancelled() bool {
+	if t.quotaNoticeCancelled.Load() {
+		return true
+	}
+	select {
+	case <-t.abortCh:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *Adapter) fenceNativeRetrySession(conn *sdk.ClientSideConnection, sessionID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.acpConn == conn && a.sessionID == sessionID {
+		a.nativeRetryFencedConn = conn
+		a.nativeRetryFencedSessionID = sessionID
+	}
 }

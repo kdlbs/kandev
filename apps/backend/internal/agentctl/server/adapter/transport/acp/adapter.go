@@ -185,6 +185,9 @@ type Adapter struct {
 	sessionID string
 	// A handed-off or abandoned RPC can still emit unowned assistant text.
 	quotaNoticeAmbiguousSessionID string
+	// An unacknowledged native cancellation fences only its ACP session and connection.
+	nativeRetryFencedConn      *acp.ClientSideConnection
+	nativeRetryFencedSessionID string
 
 	// Agent info (populated after Initialize)
 	agentInfo    *AgentInfo
