@@ -40,3 +40,7 @@ cd web
 pnpm e2e:run --host --project chromium -- tests/system/restore-reconnect.spec.ts
 pnpm e2e:run --host --project mobile-chrome -- tests/system/mobile-restore-reconnect.spec.ts
 ```
+
+Review verification covers a lost reply after restart submission. The client
+checks for a new boot before reporting failure. It reports an unconfirmed
+restart after three minutes if it cannot observe a new boot.
