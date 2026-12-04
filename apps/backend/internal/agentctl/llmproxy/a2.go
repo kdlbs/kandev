@@ -221,14 +221,14 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 }
 
 func (s *Server) writeHairpinRoundTripError(w http.ResponseWriter, clientCtx, requestCtx context.Context, err error) {
+	if clientCtx.Err() != nil {
+		return
+	}
+	if errors.Is(context.Cause(requestCtx), errProxyWatchdog) {
+		http.Error(w, "upstream timeout", http.StatusGatewayTimeout)
+		return
+	}
 	if errors.Is(err, context.Canceled) {
-		if clientCtx.Err() != nil {
-			return
-		}
-		if errors.Is(context.Cause(requestCtx), errProxyWatchdog) {
-			http.Error(w, "upstream timeout", http.StatusGatewayTimeout)
-			return
-		}
 		writeAuthRequired(w)
 		return
 	}

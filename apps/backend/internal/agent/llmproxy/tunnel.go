@@ -137,6 +137,22 @@ func (t *brokerTunnel) release(stream net.Conn) {
 	t.active--
 }
 
+// stop requests termination and wakes the reconnect loop. close alone only
+// tears down the current transport, because a dropped tunnel may reconnect.
+func (t *brokerTunnel) stop() {
+	t.stopRequested.Store(true)
+	t.mu.Lock()
+	if t.stopCh != nil {
+		select {
+		case <-t.stopCh:
+		default:
+			close(t.stopCh)
+		}
+	}
+	t.mu.Unlock()
+	t.close()
+}
+
 func (t *brokerTunnel) close() {
 	t.mu.Lock()
 	if t.closed {
@@ -153,15 +169,6 @@ func (t *brokerTunnel) close() {
 	if cancel != nil {
 		cancel()
 	}
-	t.mu.Lock()
-	if t.stopCh != nil {
-		select {
-		case <-t.stopCh:
-		default:
-			close(t.stopCh)
-		}
-	}
-	t.mu.Unlock()
 	_ = t.session.Close()
 	_ = t.conn.Close()
 	for _, stream := range streams {
@@ -189,6 +196,15 @@ func (b *Broker) StartTunnel(
 	ctx context.Context,
 	evidence PeerEvidence,
 	dialer TunnelDialer,
+) error {
+	return b.startTunnel(ctx, evidence, dialer, nil)
+}
+
+func (b *Broker) startTunnel(
+	ctx context.Context,
+	evidence PeerEvidence,
+	dialer TunnelDialer,
+	fence *brokerTunnel,
 ) error {
 	if dialer == nil {
 		return fmt.Errorf("%w: tunnel dialer is unavailable", ErrUnavailable)
@@ -235,9 +251,15 @@ func (b *Broker) StartTunnel(
 	tunnel.dialer = dialer
 	tunnel.evidence = evidence
 	b.tunnelsMu.Lock()
+	if fence != nil && fence.stopRequested.Load() {
+		b.tunnelsMu.Unlock()
+		_ = session.Close()
+		_ = conn.Close()
+		return nil
+	}
 	if previous := b.tunnels[evidence.Owner]; previous != nil {
 		previous.stopRequested.Store(true)
-		previous.close()
+		previous.stop()
 	}
 	b.tunnels[evidence.Owner] = tunnel
 	b.tunnelsMu.Unlock()
@@ -268,14 +290,17 @@ func (b *Broker) acceptTunnelStreams(ctx context.Context, tunnel *brokerTunnel) 
 		go b.serveTunnelStream(ctx, tunnel, stream)
 	}
 	tunnel.close()
-	b.tunnelsMu.Lock()
-	if b.tunnels[tunnel.owner] == tunnel {
-		delete(b.tunnels, tunnel.owner)
+	if tunnel.stopRequested.Load() {
+		b.tunnelsMu.Lock()
+		if b.tunnels[tunnel.owner] == tunnel {
+			delete(b.tunnels, tunnel.owner)
+		}
+		b.tunnelsMu.Unlock()
+		return
 	}
-	b.tunnelsMu.Unlock()
-	if !tunnel.stopRequested.Load() {
-		go b.reconnectTunnel(tunnel)
-	}
+	// Keep the dropped tunnel registered during backoff so StopTunnel can
+	// signal the reconnect loop. StartTunnel replaces it after a successful dial.
+	go b.reconnectTunnel(tunnel)
 }
 
 func (b *Broker) reconnectTunnel(tunnel *brokerTunnel) {
@@ -291,7 +316,7 @@ func (b *Broker) reconnectTunnel(tunnel *brokerTunnel) {
 			return
 		case <-timer.C:
 		}
-		err := b.StartTunnel(context.Background(), tunnel.evidence, tunnel.dialer)
+		err := b.startTunnel(context.Background(), tunnel.evidence, tunnel.dialer, tunnel)
 		if err == nil {
 			return
 		}
@@ -316,11 +341,13 @@ func (b *Broker) StopTunnel(owner llmproxy.Owner) {
 func (b *Broker) closeTunnel(owner llmproxy.Owner) {
 	b.tunnelsMu.Lock()
 	tunnel := b.tunnels[owner]
-	delete(b.tunnels, owner)
-	b.tunnelsMu.Unlock()
 	if tunnel != nil {
 		tunnel.stopRequested.Store(true)
-		tunnel.close()
+		delete(b.tunnels, owner)
+	}
+	b.tunnelsMu.Unlock()
+	if tunnel != nil {
+		tunnel.stop()
 	}
 }
 

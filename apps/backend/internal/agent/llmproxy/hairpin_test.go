@@ -166,7 +166,17 @@ func newHairpinHelper(t *testing.T, owner llmproxy.Owner) (*agentctlproxy.Server
 
 func newHairpinHelperWithRoutes(t *testing.T, owner llmproxy.Owner, routes []llmproxy.Route) (*agentctlproxy.Server, string) {
 	t.Helper()
-	helper := agentctlproxy.New(agentctlproxy.Config{Logger: logger.Default()})
+	return newHairpinHelperConfigured(t, owner, routes, agentctlproxy.Limits{})
+}
+
+func newHairpinHelperConfigured(
+	t *testing.T,
+	owner llmproxy.Owner,
+	routes []llmproxy.Route,
+	limits agentctlproxy.Limits,
+) (*agentctlproxy.Server, string) {
+	t.Helper()
+	helper := agentctlproxy.New(agentctlproxy.Config{Logger: logger.Default(), Limits: limits})
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -227,11 +237,20 @@ type hairpinScenario struct {
 
 func newHairpinScenario(t *testing.T, upstreamURL string) *hairpinScenario {
 	t.Helper()
+	return newHairpinScenarioWithLimits(t, upstreamURL, agentctlproxy.Limits{})
+}
+
+func newHairpinScenarioWithLimits(t *testing.T, upstreamURL string, limits agentctlproxy.Limits) *hairpinScenario {
+	t.Helper()
 	fixture := newBrokerFixture(t)
 	fixture.broker.routes = testRegistry(t, upstreamURL)
 	fixture.broker.SetTunnelConfig(TunnelConfig{TLSConfig: &tls.Config{InsecureSkipVerify: true}})
 	fixture.install(t, 1, llmproxy.ModeA2)
-	helper, nonce := newHairpinHelper(t, fixture.owner)
+	helper, nonce := newHairpinHelperConfigured(t, fixture.owner, []llmproxy.Route{{
+		ID:       "/openai",
+		Provider: llmproxy.ProviderOpenAI,
+		AuthKind: llmproxy.AuthBearer,
+	}}, limits)
 	tunnelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		helper.ServeTunnel(w, r)
 	}))

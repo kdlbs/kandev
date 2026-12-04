@@ -216,14 +216,19 @@ func (s *Server) buildDirectProxy(
 			return nil
 		},
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
+			if clientCtx.Err() != nil {
+				return
+			}
+			if errors.Is(context.Cause(requestCtx), errProxyWatchdog) {
+				if !tracker.started {
+					rw.Header().Set("Content-Type", "application/json")
+					rw.WriteHeader(http.StatusGatewayTimeout)
+					_, _ = io.WriteString(rw, `{"code":"upstream_timeout"}`)
+				}
+				return
+			}
 			if errors.Is(proxyErr, context.Canceled) {
-				if clientCtx.Err() == nil && !tracker.started {
-					if errors.Is(context.Cause(requestCtx), errProxyWatchdog) {
-						rw.Header().Set("Content-Type", "application/json")
-						rw.WriteHeader(http.StatusGatewayTimeout)
-						_, _ = io.WriteString(rw, `{"code":"upstream_timeout"}`)
-						return
-					}
+				if !tracker.started {
 					writeAuthRequired(rw)
 				}
 				return
