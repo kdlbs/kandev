@@ -490,8 +490,10 @@ When a native OpenCode installation is present on the host, its vendor update gu
 
 Managed runtime startup can retry once when npm reports a strict `ETARGET` for
 the selected exact package or a recognized temporary network or cache error.
-A cache-preferred launch can also retry if npm reports an unresolved exact
-dependency and startup evidence identifies the failed process.
+A cache-preferred launch can also retry if npm reports an unresolved stable
+exact dependency version and startup evidence identifies the failed process.
+Prerelease versions and version ranges do not qualify. An already online
+command reports this dependency failure without another retry.
 The `ETARGET` retry prefers an online lookup. Kandev can also retry an ordinary
 process exit before ACP initialization when complete, generation-matched
 startup evidence confirms that stderr was empty. It can also recover an npm

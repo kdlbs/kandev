@@ -24,6 +24,8 @@ import (
 
 const managedRuntimeStartupStderrTimeout = 2 * time.Second
 
+const managedRuntimeDependencyETargetRule = "managed_runtime_npm.dependency_etarget.v1"
+
 const managedRuntimeStartupSettleDelay = 500 * time.Millisecond
 
 const (
@@ -77,7 +79,7 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 	execution *AgentExecution,
 	initErr error,
 	packageSpec string,
-	allowDependencyResolution bool,
+	allowDependencyClassification bool,
 ) *routingerr.Error {
 	if execution == nil || initErr == nil || client == nil {
 		return nil
@@ -92,11 +94,12 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 	combined := strings.TrimSpace(evidence + "\n" + initErr.Error())
 	if !routingerr.ManagedRuntimeNpmResolutionMatchesPackage(combined, packageSpec) &&
 		!routingerr.ManagedRuntimeNpmReleaseAgePolicyMatchesPackage(combined, packageSpec) {
-		if allowDependencyResolution && hasManagedNpmDependencyNotarget(lines) {
+		if allowDependencyClassification && hasManagedNpmDependencyNotarget(lines, packageSpec) {
 			return &routingerr.Error{
-				Code:       routingerr.CodeManagedRuntimeNpmResolution,
-				Confidence: routingerr.ConfHigh,
-				RawExcerpt: "npm could not resolve an exact dependency version for the selected managed runtime",
+				Code:           routingerr.CodeManagedRuntimeNpmResolution,
+				Confidence:     routingerr.ConfHigh,
+				ClassifierRule: managedRuntimeDependencyETargetRule,
+				RawExcerpt:     "npm could not resolve an exact dependency version for the selected managed runtime",
 			}
 		}
 		return nil
@@ -111,22 +114,13 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 
 // hasManagedNpmDependencyNotarget reads the canonical stderr projection of
 // the failed managed npx process. Stderr never supplies launch arguments.
-func hasManagedNpmDependencyNotarget(lines []string) bool {
-	const prefix = "npm error notarget No matching version found for "
-	found := false
-	for _, line := range lines {
-		spec, ok := strings.CutPrefix(line, prefix)
-		if !ok {
-			continue
-		}
-		if strings.Contains(spec, " with a date before ") {
-			return false
-		}
-		if managedruntime.ValidateExactPackageSpec(strings.TrimSuffix(spec, ".")) == nil {
-			found = true
+func hasManagedNpmDependencyNotarget(lines []string, packageSpec string) bool {
+	for _, dependencySpec := range npmresolution.NotargetPackageSpecs(strings.Join(lines, "\n")) {
+		if dependencySpec != packageSpec && managedruntime.ValidateExactPackageSpec(dependencySpec) == nil {
+			return true
 		}
 	}
-	return found
+	return false
 }
 
 func managedRuntimeRecoveryAborted(ctx context.Context, m *Manager) error {
@@ -298,6 +292,15 @@ func managedRuntimeStartupRetryForEvidence(
 		if classification == nil || classification.Code != routingerr.CodeManagedRuntimeNpmResolution {
 			return nil
 		}
+		if classification.ClassifierRule == managedRuntimeDependencyETargetRule && slices.Equal(originalArgs, preferOnlineArgs) {
+			return &managedRuntimeStartupRetry{
+				failureCode:     classification.Code,
+				failureReason:   "npm_resolution",
+				failureNPMCode:  "ETARGET",
+				failureEvidence: classification.RawExcerpt,
+				terminal:        true,
+			}
+		}
 		return &managedRuntimeStartupRetry{
 			retryArgs:       preferOnlineArgs,
 			failureCode:     classification.Code,
@@ -370,7 +373,7 @@ func (m *Manager) prepareManagedRuntimeStartupRetry(
 	}
 	defer release()
 	var initializeErr *agentctl.InitializeError
-	allowDependencyResolution := false
+	allowDependencyClassification := false
 	if errors.As(initErr, &initializeErr) && initializeErr.StartupEvidence != nil {
 		evidence := initializeErr.StartupEvidence
 		if evidence.ProcessGeneration == 0 || evidence.ProcessGeneration != client.ProcessGeneration() ||
@@ -387,10 +390,9 @@ func (m *Manager) prepareManagedRuntimeStartupRetry(
 				terminal:        true,
 			}, true
 		}
-		allowDependencyResolution = evidence.NPMCode == "ETARGET" &&
-			managedStartupEvidenceAllowsClassification(evidence) && !slices.Equal(execution.AgentArgs, preferOnlineArgs)
+		allowDependencyClassification = evidence.NPMCode == "ETARGET" && managedStartupEvidenceAllowsClassification(evidence)
 	}
-	classification := m.managedRuntimeNpmStartupFailure(ctx, client, execution, initErr, packageSpec, allowDependencyResolution)
+	classification := m.managedRuntimeNpmStartupFailure(ctx, client, execution, initErr, packageSpec, allowDependencyClassification)
 	if classification != nil && classification.Code == routingerr.CodeManagedRuntimeNpmPolicy {
 		return &managedRuntimeStartupRetry{
 			failureCode:     classification.Code,

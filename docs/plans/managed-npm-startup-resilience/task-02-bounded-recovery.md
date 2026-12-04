@@ -37,7 +37,7 @@ Remove shared-tree deletion from automatic task and capability-probe recovery.
 
 - Typed phase/evidence eligibility, one replacement budget, randomized delay, and bounded deadline.
 - Non-destructive ETARGET/transient retry and unchanged-command early-exit retry.
-- One online retry for an exact dependency ETARGET from a matching, cache-preferred managed startup. Release-age policy diagnostics remain ineligible.
+- One online retry for a stable exact dependency ETARGET from a matching, cache-preferred managed startup. Prerelease versions, version ranges, and release-age policy diagnostics remain ineligible.
 - Startup-event fencing, cancellation, same session identity, final typed cause, and single prompt delivery.
 - Host-probe ETARGET recovery without deletion; preserve existing probe eligibility and admission ordering.
 

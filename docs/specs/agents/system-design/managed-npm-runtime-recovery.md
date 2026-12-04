@@ -293,12 +293,13 @@ EACCES, EPERM, ENOSPC, EROFS, E401, E403, E404, EAUTH, ENEEDAUTH, EBADENGINE,
 release-age policy, invalid command/configuration, and structured auth refusal.
 Retain exact top-level package matching for legacy evidence and capability
 probes. At startup, complete generation-matched npm evidence can also qualify
-an exact dependency version failure when the original managed `npx` command
-preferred cached metadata. Match an ordinary version-resolution line in the
-agentctl stderr projection and exclude date-qualified policy failures. Use
-the original runtime command with online-preferred metadata and consume the
-same retry budget. A dependency name from stderr never becomes a command
-argument or cache target.
+a stable exact dependency version failure when the original managed `npx`
+command preferred cached metadata. Prerelease versions and version ranges do
+not qualify. Match an ordinary version-resolution line in the agentctl stderr
+projection and exclude date-qualified policy failures. Use the original runtime
+command with online-preferred metadata and consume the same retry budget. An
+already online command reports the dependency failure without another retry.
+A dependency name from stderr never becomes a command argument or cache target.
 
 Without npm evidence, allow one retry only for an observed non-intentional
 ordinary process exit during the typed initialize phase when stderr collection
