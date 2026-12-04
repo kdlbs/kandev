@@ -89,6 +89,46 @@ function hasValue(value: unknown): boolean {
   return value !== undefined && value !== null;
 }
 
+// MCP transports can report a failed call with ACP status "completed" and put
+// the failure in the raw envelope. Detect those markers before extractMcpResult
+// unwraps the content block that carries them.
+export function hasExplicitMcpError(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return parsedStringHasExplicitError(value);
+  if (Array.isArray(value)) return contentHasExplicitError(value);
+  if (typeof value !== "object") return false;
+  return recordHasExplicitError(value as Record<string, unknown>);
+}
+
+function parsedStringHasExplicitError(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const parsed = tryParseJson(trimmed);
+  return parsed !== value && hasExplicitMcpError(parsed);
+}
+
+function contentHasExplicitError(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  const unwrapped = unwrapContentBlocks(value);
+  return unwrapped !== value && hasExplicitMcpError(unwrapped);
+}
+
+function recordHasExplicitError(obj: Record<string, unknown>): boolean {
+  if (obj.isError === true || obj.is_error === true) return true;
+  if (hasErrorMarker(obj.error)) return true;
+  if (hasValue(obj.structuredContent)) return hasExplicitMcpError(obj.structuredContent);
+  if (hasValue(obj.structured_content)) return hasExplicitMcpError(obj.structured_content);
+  if (typeof obj.output === "string") return hasExplicitMcpError(obj.output);
+  if (obj.result !== undefined) return hasExplicitMcpError(obj.result);
+  return contentHasExplicitError(obj.content);
+}
+
+function hasErrorMarker(value: unknown): boolean {
+  if (value === null || value === undefined || value === false) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  return true;
+}
+
 // extractMcpResult walks the various shapes the ACP/MCP transport can emit and
 // returns the structured payload. Returns null if the value is empty/missing.
 export function extractMcpResult(value: unknown): unknown {
