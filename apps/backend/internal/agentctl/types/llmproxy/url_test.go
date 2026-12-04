@@ -49,6 +49,28 @@ func TestRejectCredentialQuery(t *testing.T) {
 	}
 }
 
+func TestBindingRejectsUnparsablePinnedAddress(t *testing.T) {
+	route := Route{
+		ID: "/openai", Provider: ProviderOpenAI, AuthKind: AuthBearer,
+		UpstreamURL: "https://api.openai.com", PinnedAddresses: []string{"not-an-ip"},
+	}
+	binding := Binding{
+		Mode: ModeA1Static, Owner: Owner{SessionID: "s", ExecutionID: "e", HarnessGeneration: 1}, Generation: 1,
+		Routes: []Route{route},
+		Credentials: []RouteCredential{{
+			Route: route, Credential: Credential{Value: "token"},
+		}},
+	}
+	if err := binding.Validate(); err == nil {
+		t.Fatal("binding accepted an unparsable pinned address")
+	}
+	binding.Routes[0].PinnedAddresses = []string{"10.0.0.1", "2001:db8::1"}
+	binding.Credentials[0].Route = binding.Routes[0]
+	if err := binding.Validate(); err != nil {
+		t.Fatalf("valid pinned addresses rejected: %v", err)
+	}
+}
+
 func TestBindingRequiresExpiryForModeA1(t *testing.T) {
 	route := Route{ID: "/openai", Provider: ProviderOpenAI, AuthKind: AuthBearer, UpstreamURL: "https://api.openai.com"}
 	binding := Binding{

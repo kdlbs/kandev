@@ -5,6 +5,7 @@ package llmproxy
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -158,6 +159,11 @@ func (r Route) Validate() error {
 	}
 	if r.AuthKind != "" && !r.AuthKind.Valid() {
 		return fmt.Errorf("unsupported auth kind %q", r.AuthKind)
+	}
+	for _, pinned := range r.PinnedAddresses {
+		if net.ParseIP(pinned) == nil {
+			return fmt.Errorf("invalid pinned address %q", pinned)
+		}
 	}
 	return nil
 }

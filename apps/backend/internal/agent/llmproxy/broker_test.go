@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -610,6 +611,33 @@ func TestLLMProxyReconcileAfterPeerReplacement(t *testing.T) {
 	}
 	if _, err := fixture.broker.Reconcile(context.Background(), fixture.evidence(), fixture.peer); !errors.Is(err, ErrAuthRequired) {
 		t.Fatalf("reconcile after revoke error = %v, want auth_required", err)
+	}
+}
+
+func TestLLMProxyReconcileTerminalSessionSkipsCredentialResolution(t *testing.T) {
+	fixture := newBrokerFixture(t)
+	ctx := context.Background()
+	fixture.install(t, 1, llmproxy.ModeA2)
+	session, err := fixture.repo.GetTaskSession(ctx, fixture.owner.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.State = models.TaskSessionStateCompleted
+	if err := fixture.repo.UpdateTaskSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+
+	var resolveCalls atomic.Int32
+	resolve := fixture.broker.resolve
+	fixture.broker.resolve = func(ctx context.Context, req ResolveRequest) (llmproxy.Credential, error) {
+		resolveCalls.Add(1)
+		return resolve(ctx, req)
+	}
+	if _, err := fixture.broker.Reconcile(ctx, fixture.evidence(), fixture.peer); !errors.Is(err, ErrDenied) {
+		t.Fatalf("terminal reconcile error = %v, want denied", err)
+	}
+	if got := resolveCalls.Load(); got != 0 {
+		t.Fatalf("credential resolutions = %d, want 0", got)
 	}
 }
 

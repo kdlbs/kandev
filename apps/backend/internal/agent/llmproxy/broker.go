@@ -671,6 +671,9 @@ func (b *Broker) Reconcile(
 	if record.Owner != evidence.Owner || record.InstanceID != evidence.InstanceID {
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding is not installed for this peer", ErrAuthRequired)
 	}
+	if _, _, err := b.Authorize(ctx, evidence, false); err != nil {
+		return llmproxy.BindingStatus{}, err
+	}
 	opts := InstallOptions{
 		Mode:        record.Mode,
 		Generation:  record.Generation,

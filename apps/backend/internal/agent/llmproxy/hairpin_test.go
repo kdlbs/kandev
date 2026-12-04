@@ -334,15 +334,17 @@ func TestLLMProxyHairpinRevoke(t *testing.T) {
 	if err := scenario.fixture.broker.StartTunnel(context.Background(), scenario.fixture.evidence(), scenario.client); err != nil {
 		t.Fatalf("start tunnel: %v", err)
 	}
+	if _, err := scenario.helper.Revoke(llmproxy.RevokeRequest{Owner: scenario.fixture.owner, Generation: 1}); err != nil {
+		t.Fatalf("helper revoke: %v", err)
+	}
 	if _, _, err := scenario.fixture.broker.Revoke(context.Background(), scenario.fixture.evidence(), scenario.fixture.peer, 2); err != nil {
-		t.Fatalf("revoke: %v", err)
+		t.Fatalf("broker revoke: %v", err)
 	}
 	if _, err := scenario.fixture.broker.ResolveStream(context.Background(), scenario.fixture.evidence(), "/openai"); !errors.Is(err, ErrAuthRequired) {
 		t.Fatalf("resolve error = %v, want auth_required", err)
 	}
 	waitFor(t, func() bool {
-		status := scenario.probeStatus("/openai/revoked")
-		return status == http.StatusServiceUnavailable || status == http.StatusUnauthorized
+		return scenario.probeStatus("/openai/revoked") == http.StatusUnauthorized
 	})
 }
 

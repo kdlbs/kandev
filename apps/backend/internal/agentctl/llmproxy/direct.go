@@ -314,7 +314,7 @@ func safeDirectDialContext(
 		if err != nil {
 			return nil, err
 		}
-		if allowPrivate && len(allowed) == 0 {
+		if allowPrivate && len(pinnedAddresses) == 0 {
 			if literal := net.ParseIP(host); literal != nil {
 				allowed[literal.String()] = struct{}{}
 			}
