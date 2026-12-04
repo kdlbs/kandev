@@ -13,7 +13,6 @@ import { useAppStoreApi } from "@/components/state-provider";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import {
   createExecutorProfile,
-  fetchLocalGitIdentity,
   fetchDefaultScripts,
   listScriptPlaceholders,
 } from "@/lib/api/domains/settings-api";
@@ -46,12 +45,11 @@ import { buildProfileConfig } from "@/components/settings/profile-edit/build-cre
 import { dockerNetworksInvalidReasonKey } from "@/components/settings/profile-edit/build-docker-network-config";
 import { useDockerNetworksFormState } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { NetworkPoliciesCard } from "@/components/settings/profile-edit/sprites-sections";
+import { RemoteCredentialsCard } from "@/components/settings/profile-edit/remote-credentials-card";
 import {
-  RemoteCredentialsCard,
-  type GitIdentityMode,
-  type GitIdentityState,
-} from "@/components/settings/profile-edit/remote-credentials-card";
-import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
+  remoteCredentialsCardProps,
+  useCreateRemoteCredentials,
+} from "@/components/settings/profile-edit/use-create-remote-credentials";
 import type { ExecutorType, ProfileEnvVar } from "@/lib/types/http";
 
 import { EXECUTOR_TYPE_MAP, executorTypeLabel, type ExecutorTypeInfo } from "./executor-types";
@@ -159,70 +157,6 @@ function useCreateRemoteFlags(executorType: ExecutorType) {
   };
 }
 
-function useCreateRemoteAuthState() {
-  const [remoteCredentials, setRemoteCredentials] = useState<string[]>([]);
-  const [configBundleIds, setConfigBundleIds] = useState<string[]>([]);
-  const [agentEnvVars, setAgentEnvVars] = useState<Record<string, string | null>>({});
-  const [networkPolicyRules, setNetworkPolicyRules] = useState<NetworkPolicyRule[]>([]);
-
-  const handleAgentEnvVarChange = useCallback((agentId: string, secretId: string | null) => {
-    setAgentEnvVars((prev) => ({ ...prev, [agentId]: secretId }));
-  }, []);
-
-  return {
-    remoteCredentials,
-    setRemoteCredentials,
-    configBundleIds,
-    setConfigBundleIds,
-    agentEnvVars,
-    handleAgentEnvVarChange,
-    networkPolicyRules,
-    setNetworkPolicyRules,
-  };
-}
-
-function useCreateGitIdentityState(isRemote: boolean) {
-  const [localGitIdentity, setLocalGitIdentity] = useState<GitIdentityState>({
-    userName: "",
-    userEmail: "",
-    detected: false,
-  });
-  const [gitIdentityMode, setGitIdentityMode] = useState<GitIdentityMode>("override");
-  const [gitUserName, setGitUserName] = useState("");
-  const [gitUserEmail, setGitUserEmail] = useState("");
-
-  useEffect(() => {
-    if (!isRemote) return;
-    fetchLocalGitIdentity()
-      .then((identity) => {
-        const resolved: GitIdentityState = {
-          userName: identity.user_name ?? "",
-          userEmail: identity.user_email ?? "",
-          detected: Boolean(identity.detected),
-        };
-        setLocalGitIdentity(resolved);
-        if (resolved.detected) {
-          setGitIdentityMode("local");
-          setGitUserName(resolved.userName);
-          setGitUserEmail(resolved.userEmail);
-        } else {
-          setGitIdentityMode("override");
-        }
-      })
-      .catch(() => {});
-  }, [isRemote]);
-
-  return {
-    localGitIdentity,
-    gitIdentityMode,
-    setGitIdentityMode,
-    gitUserName,
-    setGitUserName,
-    gitUserEmail,
-    setGitUserEmail,
-  };
-}
-
 function useCreateProfileFormState(executorType: ExecutorType) {
   const { t } = useTranslation();
   const [name, setName] = useState(() => (executorType === "local_docker" ? "Docker" : ""));
@@ -233,14 +167,13 @@ function useCreateProfileFormState(executorType: ExecutorType) {
   const { envVarRows, addEnvVar, removeEnvVar, updateEnvVar } = useEnvVarRows([]);
   const [placeholders, setPlaceholders] = useState<ScriptPlaceholder[]>([]);
   const [spritesSecretId, setSpritesSecretId] = useState<string | null>(null);
-  const remoteAuth = useCreateRemoteAuthState();
+  const flags = useCreateRemoteFlags(executorType);
+  const remote = useCreateRemoteCredentials(executorType);
   const [dockerfile, setDockerfile] = useState("");
   const [imageTag, setImageTag] = useState("");
   const [allowUserNamespaces, setAllowUserNamespaces] = useState(false);
   const dockerNetworks = useDockerNetworksFormState(undefined);
   const [builtDockerImage, setBuiltDockerImage] = useState<DockerBuildSuccess | null>(null);
-  const flags = useCreateRemoteFlags(executorType);
-  const gitIdentity = useCreateGitIdentityState(flags.isRemote);
   const mcpPolicyErrorKey = useMemo(() => validateMcpPolicy(mcpPolicy), [mcpPolicy]);
 
   useEffect(() => {
@@ -292,17 +225,20 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     placeholders,
     spritesSecretId,
     setSpritesSecretId,
-    networkPolicyRules: remoteAuth.networkPolicyRules,
-    setNetworkPolicyRules: remoteAuth.setNetworkPolicyRules,
-    remoteCredentials: remoteAuth.remoteCredentials,
-    setRemoteCredentials: remoteAuth.setRemoteCredentials,
-    configBundleIds: remoteAuth.configBundleIds,
-    setConfigBundleIds: remoteAuth.setConfigBundleIds,
-    agentEnvVars: remoteAuth.agentEnvVars,
-    handleAgentEnvVarChange: remoteAuth.handleAgentEnvVarChange,
-    localGitIdentity: gitIdentity.localGitIdentity,
-    gitIdentityMode: gitIdentity.gitIdentityMode,
-    setGitIdentityMode: gitIdentity.setGitIdentityMode,
+    remote,
+    authMode: remote.authMode,
+    setAuthMode: remote.setAuthMode,
+    networkPolicyRules: remote.networkPolicyRules,
+    setNetworkPolicyRules: remote.setNetworkPolicyRules,
+    remoteCredentials: remote.remoteCredentials,
+    setRemoteCredentials: remote.setRemoteCredentials,
+    configBundleIds: remote.configBundleIds,
+    setConfigBundleIds: remote.setConfigBundleIds,
+    agentEnvVars: remote.agentEnvVars,
+    handleAgentEnvVarChange: remote.handleAgentEnvVarChange,
+    localGitIdentity: remote.localGitIdentity,
+    gitIdentityMode: remote.gitIdentityMode,
+    setGitIdentityMode: remote.setGitIdentityMode,
     dockerfile,
     setDockerfile,
     imageTag,
@@ -312,10 +248,10 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     ...dockerNetworks,
     recordDockerBuildSuccess,
     dockerImageBuilt,
-    gitUserName: gitIdentity.gitUserName,
-    setGitUserName: gitIdentity.setGitUserName,
-    gitUserEmail: gitIdentity.gitUserEmail,
-    setGitUserEmail: gitIdentity.setGitUserEmail,
+    gitUserName: remote.gitUserName,
+    setGitUserName: remote.setGitUserName,
+    gitUserEmail: remote.gitUserEmail,
+    setGitUserEmail: remote.setGitUserEmail,
     isRemote: flags.isRemote,
     isDocker: flags.isDocker,
     isLocalDocker: flags.isLocalDocker,
@@ -472,27 +408,8 @@ function CreateRemoteCredentialsSection({
   if (!form.isRemote) return null;
   return (
     <RemoteCredentialsCard
-      isRemote
-      selectedIds={form.remoteCredentials}
-      baselineSelectedIds={[]}
-      onChange={form.setRemoteCredentials}
-      configBundleIds={form.configBundleIds}
-      onConfigBundleChange={form.setConfigBundleIds}
-      isSSH={executorType === "ssh"}
-      agentEnvVars={form.agentEnvVars}
-      baselineAgentEnvVars={{}}
-      onAgentEnvVarChange={form.handleAgentEnvVarChange}
+      {...remoteCredentialsCardProps(executorType, form.remote)}
       secrets={secrets}
-      gitIdentityMode={form.gitIdentityMode}
-      baselineGitIdentityMode="override"
-      onGitIdentityModeChange={form.setGitIdentityMode}
-      gitUserName={form.gitUserName}
-      gitUserEmail={form.gitUserEmail}
-      baselineGitUserName=""
-      baselineGitUserEmail=""
-      onGitUserNameChange={form.setGitUserName}
-      onGitUserEmailChange={form.setGitUserEmail}
-      localGitIdentity={form.localGitIdentity}
     />
   );
 }
@@ -526,6 +443,7 @@ function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormS
       isSprites: form.isSprites,
       isDocker: form.isDocker,
       isLocalDocker: form.isLocalDocker,
+      authMode: form.authMode,
       networkPolicyRules: form.networkPolicyRules,
       remoteCredentials: form.remoteCredentials,
       configBundleIds: form.configBundleIds,
@@ -569,7 +487,10 @@ function CreateProfileForm({
     canSave: !disabledReasonKey,
     invalidReason: disabledReasonKey ? t(disabledReasonKey) : undefined,
     save: () => handleSave(savePayload),
-    discard: () => form.setOwner(""),
+    discard: () => {
+      form.setOwner("");
+      form.remote.reset();
+    },
   });
 
   return (

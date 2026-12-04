@@ -2,7 +2,12 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SettingsSaveContributor } from "../settings-save-provider";
-import { createDefaultKubernetesExecutorForm } from "../kubernetes-config";
+import {
+  createDefaultKubernetesExecutorForm,
+  type KubernetesExecutorForm,
+} from "../kubernetes-config";
+import type { ExecutorProfileSavePayload } from "./use-executor-profile-save-contributor";
+import type { AuthModeDraft } from "./use-auth-mode-save-contribution";
 
 const mocks = vi.hoisted(() => ({
   loadActiveSessionCount: vi.fn(),
@@ -152,8 +157,10 @@ describe("Kubernetes profile page save timing", () => {
     rerender({ connectionLoaded: true });
     expect(result.current).toBe(true);
   });
+});
 
-  it("saves the newest workload payload when it changes during the connection save", async () => {
+describe("Kubernetes profile auth mode save timing", () => {
+  it("saves the newest workload payload and acknowledges only the mode it sent", async () => {
     let releaseConnection: (() => void) | undefined;
     const saveConnection = vi.fn(
       () =>
@@ -162,8 +169,22 @@ describe("Kubernetes profile page save timing", () => {
         }),
     );
     const saveProfile = vi.fn().mockResolvedValue(undefined);
+    const savedManagedProfile: ExecutorProfileSavePayload = {
+      ...initialProfile,
+      config: { auth_mode: "managed" },
+    };
+    const managedMode: AuthModeDraft = { draft: "managed", baseline: "managed" };
+    const executorMode: AuthModeDraft = { draft: "executor", baseline: "managed" };
     const { rerender } = renderHook(
-      ({ connection, profile }) =>
+      ({
+        connection,
+        profile,
+        authMode,
+      }: {
+        connection: KubernetesExecutorForm;
+        profile: ExecutorProfileSavePayload;
+        authMode: AuthModeDraft;
+      }) =>
         useKubernetesProfilePageSaveContributor({
           enabled: true,
           executorId: EXECUTOR_ID,
@@ -171,6 +192,7 @@ describe("Kubernetes profile page save timing", () => {
           connectionForm: connection,
           connectionBaseline: initialConnection,
           profilePayload: profile,
+          authMode,
           isRemote: false,
           gitIdentityLoaded: true,
           connectionLoaded: true,
@@ -183,13 +205,15 @@ describe("Kubernetes profile page save timing", () => {
       {
         initialProps: {
           connection: initialConnection,
-          profile: initialProfile,
+          profile: savedManagedProfile,
+          authMode: managedMode,
         },
       },
     );
     rerender({
       connection: { ...initialConnection, namespace: "production" },
-      profile: { ...initialProfile, prepare_script: "echo first" },
+      profile: { ...savedManagedProfile, prepare_script: "echo first" },
+      authMode: executorMode,
     });
     const contributor = mocks.registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
     let pending: Promise<void> | undefined;
@@ -197,14 +221,30 @@ describe("Kubernetes profile page save timing", () => {
       pending = Promise.resolve(contributor.save(contributor.revision));
     });
     await waitFor(() => expect(saveConnection).toHaveBeenCalledOnce());
+    // Revert to the saved managed mode while the connection save is blocked.
     rerender({
       connection: { ...initialConnection, namespace: "production" },
       profile: { ...initialProfile, prepare_script: "echo newest" },
+      authMode: managedMode,
     });
 
     act(() => releaseConnection?.());
     await act(async () => pending);
 
-    expect(saveProfile).toHaveBeenCalledWith({ ...initialProfile, prepare_script: "echo newest" });
+    const savedPayload = saveProfile.mock.calls.at(-1)?.[0] as {
+      config?: Record<string, string>;
+    };
+    expect(savedPayload.config?.auth_mode).toBeUndefined();
+    expect(savedPayload).toMatchObject({ prepare_script: "echo newest" });
+
+    // The acknowledged mode is the omitted managed baseline, so choosing
+    // executor again must be dirty.
+    rerender({
+      connection: { ...initialConnection, namespace: "production" },
+      profile: { ...initialProfile, prepare_script: "echo newest" },
+      authMode: executorMode,
+    });
+    const afterSave = mocks.registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
+    expect(afterSave.isDirty).toBe(true);
   });
 });

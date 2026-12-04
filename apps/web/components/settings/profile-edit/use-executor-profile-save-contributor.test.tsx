@@ -25,7 +25,11 @@ vi.mock("../settings-save-provider", async (importOriginal) => {
   };
 });
 
-import { useExecutorProfileSaveContributor } from "./use-executor-profile-save-contributor";
+import {
+  useExecutorProfileSaveContributor,
+  type ExecutorProfileSavePayload,
+} from "./use-executor-profile-save-contributor";
+import type { AuthModeDraft } from "./use-auth-mode-save-contribution";
 
 beforeEach(() => {
   discard.mockReset();
@@ -37,6 +41,51 @@ beforeEach(() => {
     "confirm",
     vi.fn(() => true),
   );
+});
+
+describe("executor profile auth mode save contribution", () => {
+  const basePayload = {
+    name: "Default",
+    config: { auth_mode: "executor" },
+    prepare_script: "",
+    cleanup_script: "",
+    env_vars: [],
+  };
+  const pendingAuthMode: AuthModeDraft = { draft: "executor", baseline: null };
+  const savedAuthMode: AuthModeDraft = { draft: "executor", baseline: "executor" };
+
+  it("tracks a pending mode and settles without a second dirty state after save", async () => {
+    const view = renderHook(
+      ({ authMode, payload }: { authMode: AuthModeDraft; payload: ExecutorProfileSavePayload }) =>
+        useExecutorProfileSaveContributor({
+          executorId: "executor-1",
+          profileId: "profile-1",
+          payload,
+          authMode,
+          isRemote: true,
+          gitIdentityLoaded: true,
+          isKubernetes: false,
+          canManageKubernetes: true,
+          save,
+          discard,
+        }),
+      {
+        initialProps: { authMode: pendingAuthMode, payload: basePayload },
+      },
+    );
+
+    let contributor = registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
+    expect(contributor.isDirty).toBe(true);
+
+    await act(async () => contributor.save(contributor.revision));
+    view.rerender({ authMode: pendingAuthMode, payload: basePayload });
+    contributor = registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
+    expect(contributor.isDirty).toBe(false);
+
+    view.rerender({ authMode: savedAuthMode, payload: basePayload });
+    contributor = registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
+    expect(contributor.isDirty).toBe(false);
+  });
 });
 
 describe("Kubernetes executor profile save contribution", () => {

@@ -1,0 +1,169 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchLocalGitIdentity } from "@/lib/api/domains/settings-api";
+import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
+import type { ExecutorType } from "@/lib/types/http";
+import {
+  defaultAuthMode,
+  type AgentAuthMode,
+} from "@/components/settings/profile-edit/executor-profile-baselines";
+import type {
+  GitIdentityMode,
+  GitIdentityState,
+} from "@/components/settings/profile-edit/remote-credentials-card";
+
+/**
+ * Create-flow draft for the Remote Credentials card. Credential methods,
+ * portable bundles, provider secrets, and Git identity stay independent, and
+ * the auth mode starts at the shared per-type default.
+ */
+export function useCreateRemoteCredentials(executorType: ExecutorType) {
+  const [authMode, setAuthMode] = useState<AgentAuthMode>(() => defaultAuthMode(executorType));
+  const [remoteCredentials, setRemoteCredentials] = useState<string[]>([]);
+  const [configBundleIds, setConfigBundleIds] = useState<string[]>([]);
+  const [agentEnvVars, setAgentEnvVars] = useState<Record<string, string | null>>({});
+  const [networkPolicyRules, setNetworkPolicyRules] = useState<NetworkPolicyRule[]>([]);
+  const gitIdentity = useCreateGitIdentityState(isRemoteExecutorType(executorType));
+
+  const handleAgentEnvVarChange = useCallback((agentId: string, secretId: string | null) => {
+    setAgentEnvVars((previous) => ({ ...previous, [agentId]: secretId }));
+  }, []);
+
+  const reset = useCallback(() => {
+    setAuthMode(defaultAuthMode(executorType));
+    setRemoteCredentials([]);
+    setConfigBundleIds([]);
+    setAgentEnvVars({});
+    setNetworkPolicyRules([]);
+    gitIdentity.resetGitIdentity();
+  }, [executorType, gitIdentity]);
+
+  return {
+    authMode,
+    setAuthMode,
+    remoteCredentials,
+    setRemoteCredentials,
+    configBundleIds,
+    setConfigBundleIds,
+    agentEnvVars,
+    handleAgentEnvVarChange,
+    networkPolicyRules,
+    setNetworkPolicyRules,
+    reset,
+    ...gitIdentity,
+  };
+}
+
+export type CreateRemoteCredentialsState = ReturnType<typeof useCreateRemoteCredentials>;
+
+function isRemoteExecutorType(executorType: ExecutorType): boolean {
+  return (
+    executorType === "local_docker" ||
+    executorType === "remote_docker" ||
+    executorType === "sprites" ||
+    executorType === "ssh" ||
+    executorType === "k8s"
+  );
+}
+
+function useCreateGitIdentityState(enabled: boolean) {
+  const [localGitIdentity, setLocalGitIdentity] = useState<GitIdentityState>({
+    userName: "",
+    userEmail: "",
+    detected: false,
+  });
+  const [gitIdentityMode, setModeState] = useState<GitIdentityMode>("override");
+  const [gitUserName, setNameState] = useState("");
+  const [gitUserEmail, setEmailState] = useState("");
+  const editedRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    fetchLocalGitIdentity()
+      .then((identity) => {
+        const resolved: GitIdentityState = {
+          userName: identity.user_name ?? "",
+          userEmail: identity.user_email ?? "",
+          detected: Boolean(identity.detected),
+        };
+        setLocalGitIdentity(resolved);
+        // A delayed controller lookup must not overwrite identity fields the
+        // operator already typed.
+        if (editedRef.current) return;
+        if (resolved.detected) {
+          setModeState("local");
+          setNameState(resolved.userName);
+          setEmailState(resolved.userEmail);
+        } else {
+          setModeState("override");
+        }
+      })
+      .catch(() => {});
+  }, [enabled]);
+
+  const setMode = useCallback((mode: GitIdentityMode) => {
+    editedRef.current = true;
+    setModeState(mode);
+  }, []);
+  const setName = useCallback((value: string) => {
+    editedRef.current = true;
+    setNameState(value);
+  }, []);
+  const setEmail = useCallback((value: string) => {
+    editedRef.current = true;
+    setEmailState(value);
+  }, []);
+
+  const reset = useCallback(() => {
+    editedRef.current = false;
+    setModeState(localGitIdentity.detected ? "local" : "override");
+    setNameState(localGitIdentity.detected ? localGitIdentity.userName : "");
+    setEmailState(localGitIdentity.detected ? localGitIdentity.userEmail : "");
+  }, [localGitIdentity]);
+
+  return {
+    localGitIdentity,
+    gitIdentityMode,
+    setGitIdentityMode: setMode,
+    gitUserName,
+    setGitUserName: setName,
+    gitUserEmail,
+    setGitUserEmail: setEmail,
+    resetGitIdentity: reset,
+  };
+}
+
+/** Wires a create draft into the shared Remote Credentials card. */
+export function remoteCredentialsCardProps(
+  executorType: ExecutorType,
+  draft: CreateRemoteCredentialsState,
+) {
+  return {
+    isRemote: true,
+    authMode: draft.authMode,
+    baselineAuthMode: defaultAuthMode(executorType),
+    executorType,
+    onAuthModeChange: draft.setAuthMode,
+    selectedIds: draft.remoteCredentials,
+    baselineSelectedIds: [],
+    onChange: draft.setRemoteCredentials,
+    configBundleIds: draft.configBundleIds,
+    baselineConfigBundleIds: [],
+    onConfigBundleChange: draft.setConfigBundleIds,
+    isSSH: executorType === "ssh",
+    agentEnvVars: draft.agentEnvVars,
+    baselineAgentEnvVars: {},
+    onAgentEnvVarChange: draft.handleAgentEnvVarChange,
+    gitIdentityMode: draft.gitIdentityMode,
+    baselineGitIdentityMode: "override" as const,
+    onGitIdentityModeChange: draft.setGitIdentityMode,
+    gitUserName: draft.gitUserName,
+    gitUserEmail: draft.gitUserEmail,
+    baselineGitUserName: "",
+    baselineGitUserEmail: "",
+    onGitUserNameChange: draft.setGitUserName,
+    onGitUserEmailChange: draft.setGitUserEmail,
+    localGitIdentity: draft.localGitIdentity,
+  };
+}

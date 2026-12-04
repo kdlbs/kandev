@@ -552,5 +552,17 @@
   "ownershipMe": "나만",
   "ownershipDescription": "소유자와 관리자만 비공개 실행 환경을 보거나 사용할 수 있습니다. 공유 접근은 기존 권한을 유지합니다.",
   "ownershipInherited": "실행기가 비공개입니다. 이 프로필을 공유해도 실행기 소유자와 관리자만 접근할 수 있습니다.",
-  "ownershipUnavailable": "이 실행기 프로필을 사용할 수 없습니다. 시작하기 전에 접근 가능한 프로필을 선택하세요."
+  "ownershipUnavailable": "이 실행기 프로필을 사용할 수 없습니다. 시작하기 전에 접근 가능한 프로필을 선택하세요.",
+  "authenticationMode": "인증 모드",
+  "authModeManaged": "Kandev 관리",
+  "authModeManagedDescription": "선택한 자격 증명 방법을 제공합니다.",
+  "authModeExecutor": "원격 호스트 자격 증명 사용",
+  "authModeExecutorDescription": "기존 로그인을 사용합니다.",
+  "authModeExecutorNotice": "Kandev는 기존 로그인과 인증 dotfile을 재사용합니다.",
+  "authModeAutomaticManaged": "저장된 모드가 없습니다. 이 프로필의 기본값은 Kandev 관리입니다.",
+  "authModeAutomaticExecutor": "저장된 모드가 없습니다. 이 프로필의 기본값은 원격 호스트 자격 증명입니다.",
+  "authModeAutomaticManagedSelected": "저장된 모드가 없습니다. 관리형 자격 증명이 선택되어 Kandev 관리가 적용됩니다.",
+  "authModeAutomaticAgentNote": "선택한 에이전트의 공급자 환경에 따라 실행 시 적용되는 모드가 달라질 수 있습니다.",
+  "authModeInvalidPrompt": "저장된 인증 모드가 유효하지 않습니다. 유효한 모드를 선택하세요.",
+  "selectAValidAuthMode": "유효한 인증 모드를 선택하세요."
 }

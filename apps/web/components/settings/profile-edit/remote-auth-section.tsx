@@ -12,6 +12,7 @@ import type { RemoteAuthMethod, RemoteAuthSpec } from "@/lib/api/domains/setting
 import type { AgentConfigBundle } from "@/lib/api/domains/agent-config-api";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { AgentConfigOptions } from "./portable-config-bundles";
+import type { AgentAuthMode } from "./executor-profile-baselines";
 
 const OPTION_LABEL_BASE =
   "flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-md border p-3 text-left transition-colors";
@@ -25,6 +26,7 @@ export function getSpecMethods(spec: RemoteAuthSpec): RemoteAuthMethod[] {
 
 type AuthSectionProps = {
   spec: RemoteAuthSpec;
+  authMode: AgentAuthMode | null;
   selectedIds: Set<string>;
   baselineSelectedIds: Set<string>;
   onCredentialsChange: (ids: string[]) => void;
@@ -41,6 +43,7 @@ type AuthSectionProps = {
 
 export function AuthSection({
   spec,
+  authMode,
   selectedIds,
   baselineSelectedIds,
   onCredentialsChange,
@@ -87,34 +90,46 @@ export function AuthSection({
     onCredentialsChange([...nextSelectedIds]);
   };
 
+  // Explicit executor mode reuses the destination login, so upload and secret
+  // rows are misleading. Portable bundles are independent and stay available.
+  const showAuthControls = authMode !== "executor";
+  if (!showAuthControls && configBundles.length === 0) return null;
+
   return (
-    <AccordionItem value={spec.id} data-settings-dirty={isDirty || configIsDirty}>
+    <AccordionItem
+      value={spec.id}
+      data-settings-dirty={showAuthControls ? isDirty || configIsDirty : configIsDirty}
+    >
       <AccordionTrigger>
         <div className="flex items-center gap-2 flex-1">
           {AGENT_LOGO_IDS.has(spec.id) && <AgentLogo agentName={spec.id} size={18} />}
           <span className="font-medium text-sm">{spec.display_name}</span>
-          <AuthStatusBadge
-            fileSelected={fileSelected}
-            envSelected={anyEnvSelected}
-            hasSecret={anyEnvHasSecret}
-          />
+          {showAuthControls && (
+            <AuthStatusBadge
+              fileSelected={fileSelected}
+              envSelected={anyEnvSelected}
+              hasSecret={anyEnvHasSecret}
+            />
+          )}
         </div>
       </AccordionTrigger>
       <AccordionContent className="h-auto">
         <div className="space-y-3 text-sm">
-          <AuthOptions
-            fileMethod={fileMethod}
-            envMethods={envMethods}
-            fileSelected={fileSelected}
-            baselineFileSelected={baselineFileSelected}
-            agentEnvVars={agentEnvVars}
-            baselineAgentEnvVars={baselineAgentEnvVars}
-            selectedIds={selectedIds}
-            baselineSelectedIds={baselineSelectedIds}
-            onMethodToggle={handleMethodToggle}
-            onSecretIdChange={(methodId, sid) => onMethodSecretChange(methodId, sid)}
-            secrets={secrets}
-          />
+          {showAuthControls && (
+            <AuthOptions
+              fileMethod={fileMethod}
+              envMethods={envMethods}
+              fileSelected={fileSelected}
+              baselineFileSelected={baselineFileSelected}
+              agentEnvVars={agentEnvVars}
+              baselineAgentEnvVars={baselineAgentEnvVars}
+              selectedIds={selectedIds}
+              baselineSelectedIds={baselineSelectedIds}
+              onMethodToggle={handleMethodToggle}
+              onSecretIdChange={(methodId, sid) => onMethodSecretChange(methodId, sid)}
+              secrets={secrets}
+            />
+          )}
           {configBundles.length > 0 && (
             <AgentConfigOptions
               agentId={spec.id}
