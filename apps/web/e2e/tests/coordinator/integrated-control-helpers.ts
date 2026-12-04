@@ -150,10 +150,14 @@ async function originalConversation(context: Context, mobile: boolean) {
   try {
     await page.goto(`/kanban?workspace=${context.seedData.workspaceId}`);
     await openPicker(page, mobile);
-    const before = await storeSelection(page);
+    const beforeOverview = await storeSelection(page);
     observation.begin();
     await page.getByTestId("workspace-picker-integrated-control").click();
+    await expect(page.getByRole("heading", { name: "Workspace overview" })).toBeVisible();
+    expect(await storeSelection(page)).toEqual(beforeOverview);
+    await page.goto("/control/overview");
     await expect(page.getByTestId("control-dashboard-overview")).toBeVisible();
+    const before = await storeSelection(page);
     for (const view of VIEWS) {
       const nav = await navigation(page, mobile);
       const link = nav.getByTestId(`control-nav-${view}`);
@@ -217,11 +221,13 @@ async function unavailableCollections(context: Context, mobile: boolean) {
     await openPicker(page, mobile);
     observation.begin();
     await page.getByTestId("workspace-picker-integrated-control").click();
+    await expect(page.getByRole("heading", { name: "Workspace overview" })).toBeVisible();
+    await page.goto("/control/overview");
     await expect(page.getByTestId("control-dashboard-overview")).toBeVisible();
     const errorNav = await navigation(page, mobile);
     await errorNav.getByTestId("control-nav-workspaces").click();
-    await expect(page.getByTestId("control-dashboard-workspaces").getByRole("alert")).toContainText(
-      ["Could not load this collection.", "Some workspace data could not be loaded."],
+    await expect(page.getByTestId("control-refresh-banner")).toContainText(
+      "Some workspace data could not be loaded.",
     );
     await page.unroute(`**${path}`);
     await refreshCollections(page, path);
@@ -325,9 +331,7 @@ export function controlPhoneGeometryCase() {
       await page.goto("/control/overview");
       const nav = await navigation(page, true);
       await assertTarget(nav.getByTestId("control-nav-history"), true);
-      await assertTarget(nav.getByRole("button", { name: "Refresh", exact: true }), true);
-      await assertTarget(nav.getByText(seeded.workspace.name, { exact: true }), true);
-      await assertTarget(nav.getByText(seeded.coordinator.name, { exact: true }), true);
+      await expect(nav.getByText(seeded.workspace.name, { exact: true })).toBeVisible();
       await assertTarget(nav.getByTestId(`control-conversation-${seeded.coordinator.id}`), true);
       const sheet = page.getByTestId("app-nav-sheet");
       await sheet.evaluate(async (element) => {

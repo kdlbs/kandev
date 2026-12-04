@@ -131,7 +131,7 @@ export function AppSidebarWorkspacePicker({
   const activeWorkspace = workspaces.items.find((w) => w.id === workspaces.activeId);
   const activeId = activeWorkspace?.id ?? null;
   const activeName = inControl
-    ? t("sidebar:integratedControl.title")
+    ? t(controlPickerTitle(pathname))
     : (activeWorkspace?.name ?? t("sidebar:workspaceFallback"));
   const menuFocus = useControlledMenuFocus(controlledOpen);
 
@@ -211,11 +211,18 @@ export function AppSidebarWorkspacePicker({
   );
 }
 
+function controlPickerTitle(pathname: string) {
+  return pathname.replace(/\/$/, "") === INTEGRATED_CONTROL_HREF
+    ? "sidebar:workspaceOverview.title"
+    : "sidebar:integratedControl.title";
+}
+
 function IntegratedControlPickerEntry({ onSelected }: { onSelected: () => void }) {
   const { t } = useTranslation();
   const enabled = useFeature("integratedControl");
+  const visible = useAppStore((s) => s.workspaces.items.length >= 2);
   const router = useRouter();
-  if (!enabled) return null;
+  if (!enabled || !visible) return null;
   return (
     <>
       <DropdownMenuItem
@@ -229,7 +236,7 @@ function IntegratedControlPickerEntry({ onSelected }: { onSelected: () => void }
         className="cursor-pointer gap-2"
       >
         <IconLayoutDashboard className="size-3.5" aria-hidden />
-        {t("sidebar:integratedControl.title")}
+        {t("sidebar:workspaceOverview.title")}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
     </>
