@@ -166,10 +166,12 @@ Live updates and replay use the same stored message shape and parser.
 ## Failure and recovery
 
 Malformed JSON text remains plain text. An explicit MCP failure marker
-(`isError: true` or a non-empty `error`) overrides an ACP `complete` status
-before a row chooses a summary or completion fallback. An unrecognized or
-foreign tool keeps the generic activity path. Each registered renderer handles
-an unavailable payload within its own row.
+(`isError: true`, `is_error: true`, or a non-empty `error` value, including
+markers nested in `structuredContent`, `structured_content`, `output`, or
+`result` envelopes) overrides an ACP `complete` status before a row chooses a
+summary or completion fallback. An unrecognized or foreign tool keeps the
+generic activity path. Each registered renderer handles an unavailable payload
+within its own row.
 
 The repair must preserve non-null structured results and historic wrapper
 support. These paths protect rich-output results and older persisted messages.

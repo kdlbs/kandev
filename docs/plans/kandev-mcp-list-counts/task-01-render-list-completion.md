@@ -67,6 +67,7 @@ Run the first command before and after the renderer change. Run the remaining
 commands after the renderer and browser tests are complete.
 
 ```bash
+pnpm --dir apps install --frozen-lockfile
 (cd apps/web && pnpm run test components/task/chat/messages/kandev-tool-message-list-counts.test.tsx components/task/chat/messages/kandev-tool-message.test.tsx components/task/chat/messages/kandev/parse.test.ts)
 (cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat/messages/kandev/list-renderers.tsx components/task/chat/messages/kandev/shared.tsx components/task/chat/messages/kandev-tool-message-list-counts.test.tsx e2e/tests/chat/mcp-list-counts-helpers.ts e2e/tests/chat/mcp-list-counts.spec.ts e2e/tests/chat/mobile-mcp-list-counts.spec.ts)
 (cd apps/web && pnpm run typecheck)

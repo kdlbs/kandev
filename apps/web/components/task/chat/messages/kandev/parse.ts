@@ -118,8 +118,8 @@ function recordHasExplicitError(obj: Record<string, unknown>): boolean {
   if (hasErrorMarker(obj.error)) return true;
   if (hasValue(obj.structuredContent)) return hasExplicitMcpError(obj.structuredContent);
   if (hasValue(obj.structured_content)) return hasExplicitMcpError(obj.structured_content);
-  if (typeof obj.output === "string") return hasExplicitMcpError(obj.output);
-  if (obj.result !== undefined) return hasExplicitMcpError(obj.result);
+  if (typeof obj.output === "string" && hasExplicitMcpError(obj.output)) return true;
+  if (obj.result !== undefined && hasExplicitMcpError(obj.result)) return true;
   return contentHasExplicitError(obj.content);
 }
 

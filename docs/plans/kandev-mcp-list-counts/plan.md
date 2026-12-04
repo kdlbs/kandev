@@ -119,8 +119,8 @@ cover `.3` through `.5` and use the persisted activity shape from the report.
 - Explicit MCP failure markers (`isError: true` or a non-empty `error`) override
   an ACP `complete` status before the completion choice, so raw mock-agent
   failures and standard MCP error envelopes use the existing error presentation.
-- `pnpm exec vitest run components/task/chat/messages` passed 74 files and 776
-  tests. The focused parser/renderer run passed 95 tests, including the new
+- `pnpm exec vitest run components/task/chat/messages` passed 74 files and 777
+  tests. The focused parser/renderer run passed 96 tests, including the new
   count, raw-error, and `isError` envelope regressions.
 - `pnpm run typecheck`, `pnpm run lint`, specification validation and lint, and
   the i18n key check passed.
@@ -130,6 +130,9 @@ cover `.3` through `.5` and use the persisted activity shape from the report.
 - The E2E helper waits for `session.subscribe` and
   `session.conversation.subscribe` acknowledgements before seeding live
   messages.
+- Review hardening checks `content` after empty `output` and `result`
+  envelopes, documents all accepted failure-marker envelopes, and asserts the
+  separator appears between the workspace chip and the count.
 
 ## Risks
 

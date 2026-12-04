@@ -175,9 +175,12 @@ describe("KandevToolMessage discovery list counts", () => {
       },
     });
 
-    expect(html).toContain(`title="${WORKSPACE_ID}"`);
-    expect(html).toContain("2 workflows");
-    expect(html).toContain("·");
+    const workspaceIndex = html.indexOf(`title="${WORKSPACE_ID}"`);
+    const separatorIndex = html.indexOf("·", workspaceIndex);
+    const countIndex = html.indexOf("2 workflows", separatorIndex);
+    expect(workspaceIndex).toBeGreaterThanOrEqual(0);
+    expect(separatorIndex).toBeGreaterThan(workspaceIndex);
+    expect(countIndex).toBeGreaterThan(separatorIndex);
   });
 
   it("keeps workspace context without a separator when the count is unknown", () => {

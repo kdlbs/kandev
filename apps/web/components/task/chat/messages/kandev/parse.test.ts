@@ -226,6 +226,12 @@ describe("hasExplicitMcpError", () => {
     expect(hasExplicitMcpError({ success: true })).toBe(false);
     expect(hasExplicitMcpError({ content: [{ type: "text", text: "hello" }] })).toBe(false);
   });
+
+  it("checks content after empty output and result envelopes", () => {
+    const content = [{ type: "text", text: '{"error":"MCP error: denied"}' }];
+    expect(hasExplicitMcpError({ output: "", content })).toBe(true);
+    expect(hasExplicitMcpError({ result: null, content })).toBe(true);
+  });
 });
 
 describe("shortId", () => {
