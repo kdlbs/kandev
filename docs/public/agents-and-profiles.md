@@ -1644,10 +1644,10 @@ Related: [Executors](executors.md), [Automation and MCP](automation-and-mcp.md),
 
 Kandev recognizes provider diagnostic envelopes for exhausted usage, missing
 models or endpoints, host capacity, connection failures and upstream timeouts.
-OpenCode Free and Go usage-limit notices use the existing quota action of the
-selected candidate. Quoted errors in an agent's explanation do not activate the
-new catalog signatures. A classified quota notice does not itself establish
-an account's remaining allowance or reset time.
+OpenCode Free and Go usage-limit notices use the selected candidate's quota
+policy. Kandev can also apply that policy when an ACP agent finishes a prompt
+with only a recognized quota notice. A valid reset date or duration supplies a
+reset time. Quoted errors in an agent's explanation stay ordinary output.
 
 Request compatibility failures keep their normal recovery behavior. Only a
 complete provider diagnostic received before any answer or tool effect can

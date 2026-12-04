@@ -500,7 +500,7 @@ func (a *Adapter) handleACPUpdate(
 		if shellSnapshotEligible(n, event) {
 			a.sendShellSnapshot(*event, promptGeneration)
 		} else {
-			a.sendUpdate(*event)
+			a.sendUpdateWithQuotaNotice(*event, a.quotaNoticePrompt(*event, liveSessionOwned))
 		}
 		a.maybeScheduleAsyncTurnComplete(*event)
 	} else if !handled {
@@ -1028,12 +1028,12 @@ func (a *Adapter) convertMessageChunkWithProtocolID(
 		}
 		event.Text = text
 		classified := routingerr.Classify(routingerr.Input{Phase: routingerr.PhasePromptSend, ProviderID: a.agentID, Stderr: text})
-		// Only an assistant chunk may carry the diagnostic-candidate marker: the
-		// downstream clearing rule only reads an unmarked assistant/thought
-		// chunk, so a marked user chunk would never be cleared by the ordinary-
-		// output path.
+		// Relative notices require the full turn's output. Legacy diagnostic
+		// candidates still correlate with a separate terminal provider error.
 		event.ProviderDiagnosticCandidate = role == acpAssistantRole &&
-			classified.Confidence == routingerr.ConfHigh && classified.FallbackAllowed
+			classified.Confidence == routingerr.ConfHigh && classified.FallbackAllowed &&
+			classified.ClassifierRule != routingerr.RuleRelativeQuotaNotice &&
+			!routingerr.ContainsRelativeQuotaNotice(text)
 		return event
 	}
 

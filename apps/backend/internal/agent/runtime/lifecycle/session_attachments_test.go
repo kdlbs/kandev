@@ -57,6 +57,9 @@ func TestDispatchInitialPromptReportsDeliveryFailure(t *testing.T) {
 		if failure.Err == nil || !strings.Contains(failure.Err.Error(), wantErr) {
 			t.Fatalf("initial prompt error = %v, want %q", failure.Err, wantErr)
 		}
+		if failure.InitialPromptReservation == 0 {
+			t.Fatal("initial prompt failure did not retain its reservation identity")
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for initial prompt failure callback")
 	}

@@ -76,6 +76,11 @@ carries HTTP 429; a 429 without a matching rule remains `rate_limited`. Recovery
 must not depend on whether the chunk or the terminal failure is delivered
 first.
 
+For a [relative quota notice on normal return](../../agents/system-design/provider-failure-signal-gaps.md#agent-quota-notice),
+the ACP adapter assembles one diagnostic from the opening text. It emits the
+diagnostic and the terminal error in order after the prompt response and update
+drain. The same text correlation and effect check apply to this error.
+
 This is a correlation rule, not broad error-text suppression. A changed code
 (for example, a 529 diagnostic followed by a 500 failure), a stale generation,
 an unclassified or low-confidence signature, or any later progress leaves the

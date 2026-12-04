@@ -84,7 +84,9 @@ func runLegacyConfirmedModeStart(
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "auggie", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("auggie"), Protocol: agent.ProtocolACP,

@@ -301,6 +301,13 @@ export type Workflow = {
    */
   source?: string;
   source_path?: string;
+  /**
+   * Workflow-scoped opt-in that starts GitHub Actions runs for linked public
+   * fork PRs when GitHub requires maintainer approval.
+   */
+  auto_approve_fork_ci?: boolean;
+  /** Client-only marker: the switch was changed in this draft. */
+  auto_approve_fork_ci_touched?: boolean;
   created_at: string;
   updated_at: string;
 };

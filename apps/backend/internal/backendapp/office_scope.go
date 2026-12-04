@@ -224,8 +224,45 @@ func officeWorkspaceScopeMiddleware(
 				return
 			}
 		}
+		if officeagents.CallerFromContext(c) == nil && !authorizeAgentPermissionMapMutation(c, taskSvc, officeRepo) {
+			return
+		}
 		c.Next()
 	}
+}
+
+func authorizeAgentPermissionMapMutation(
+	c *gin.Context, taskSvc *taskservice.Service, officeRepo *officesqlite.Repository,
+) bool {
+	workspaceID, required, err := agentPermissionManageTarget(c, officeRepo)
+	if err != nil {
+		abortAgentPermissionTargetError(c, err)
+		return false
+	}
+	if !required {
+		return true
+	}
+	if err := taskSvc.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, authz.ScopeWorkspaceManage); err != nil {
+		abortWorkspaceManageError(c, err)
+		return false
+	}
+	return true
+}
+
+func abortAgentPermissionTargetError(c *gin.Context, err error) {
+	if errors.Is(err, errOfficeScopeBodyTooLarge) {
+		c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+		return
+	}
+	c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+}
+
+func abortWorkspaceManageError(c *gin.Context, err error) {
+	if taskservice.IsForbidden(err) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+	c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
 }
 
 // requiresOfficeWorkspaceManage identifies the workspace-pause mutation routes
@@ -251,6 +288,44 @@ func requiresOfficeWorkspaceManage(c *gin.Context) bool {
 	default:
 		return false
 	}
+}
+
+// agentPermissionManageTarget returns the workspace that owns a human
+// permission-map replacement. The map is a whole-value write, so changing
+// any grant requires workspace.manage. Agent callers keep their runtime
+// capability and no-escalation checks in the handler.
+func agentPermissionManageTarget(
+	c *gin.Context, officeRepo *officesqlite.Repository,
+) (string, bool, error) {
+	route := c.Request.Method + " " + c.FullPath()
+	if route != http.MethodPost+" "+officeRoutePrefix+"/workspaces/:wsId/agents" &&
+		route != http.MethodPatch+" "+officeRoutePrefix+"/agents/:id" {
+		return "", false, nil
+	}
+	body, err := bufferRequestBody(c)
+	if err != nil {
+		return "", false, err
+	}
+	var fields struct {
+		Permissions json.RawMessage `json:"permissions"`
+	}
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return "", false, nil // The route handler returns the request's JSON error.
+	}
+	if fields.Permissions == nil {
+		return "", false, nil
+	}
+	if c.Param("wsId") != "" {
+		return c.Param("wsId"), true, nil
+	}
+	if officeRepo == nil {
+		return "", true, repoerrors.ErrWorkspaceNotFound
+	}
+	workspaceID, err := officeRepo.WorkspaceIDForAgent(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		return "", true, err
+	}
+	return workspaceID, true, nil
 }
 
 func isAgentCommentRead(c *gin.Context) bool {

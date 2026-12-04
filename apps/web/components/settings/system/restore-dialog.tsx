@@ -14,7 +14,13 @@ import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Spinner } from "@kandev/ui/spinner";
 import { IconAlertTriangle, IconCircleCheck } from "@tabler/icons-react";
-import { restoreBackup } from "@/lib/api/domains/system-api";
+import {
+  restoreBackup,
+  restartAfterRestore,
+  type RestoreAcceptance,
+  type RestoreRecoveryStatus,
+} from "@/lib/api/domains/system-api";
+import { useRestoreRecovery } from "@/hooks/domains/system/use-restore-recovery";
 import { useSystemJob } from "@/hooks/domains/system/use-system-jobs";
 import { useKandevRestart } from "@/hooks/domains/system/use-kandev-restart";
 import { RestartProgressDialog } from "./restart-progress-dialog";
@@ -126,9 +132,22 @@ function ConfirmView({
   );
 }
 
-function SuccessView({ name }: { name: string }) {
+function SuccessView({
+  name,
+  submission,
+  status,
+}: {
+  name: string;
+  submission: RestoreAcceptance | null;
+  status: RestoreRecoveryStatus | undefined;
+}) {
   const { t } = useTranslation();
-  const restart = useKandevRestart();
+  const proof = submission?.recovery_proof;
+  const recovery =
+    status && proof && submission
+      ? { bootID: status.boot_id, restart: () => restartAfterRestore(submission.job_id, proof) }
+      : undefined;
+  const restart = useKandevRestart({ recovery });
   return (
     <>
       <DialogHeader>
@@ -146,16 +165,18 @@ function SuccessView({ name }: { name: string }) {
           </span>
         </DialogDescription>
       </DialogHeader>
-      <DialogFooter>
-        <Button
-          onClick={() => void restart.start()}
-          disabled={restart.isRestarting}
-          className="w-full cursor-pointer sm:w-auto"
-          data-testid="system-restore-restart"
-        >
-          {t("system:agentRuntimeUnavailableRestart")}
-        </Button>
-      </DialogFooter>
+      {status?.restart_supported !== false && (
+        <DialogFooter>
+          <Button
+            onClick={() => void restart.start()}
+            disabled={restart.isRestarting}
+            className="w-full cursor-pointer sm:w-auto"
+            data-testid="system-restore-restart"
+          >
+            {t("system:agentRuntimeUnavailableRestart")}
+          </Button>
+        </DialogFooter>
+      )}
       <RestartProgressDialog
         phase={restart.phase}
         errorMessage={restart.errorMessage}
@@ -165,28 +186,83 @@ function SuccessView({ name }: { name: string }) {
   );
 }
 
+function restorePresentation({
+  pending,
+  submitted,
+  state,
+  expired,
+  typed,
+}: {
+  pending: boolean;
+  submitted: boolean;
+  state?: string;
+  expired?: boolean;
+  typed: string;
+}) {
+  const succeeded = state === "succeeded";
+  const failed = state === "failed";
+  const submitting = pending || (submitted && !succeeded && !failed && !expired);
+  return {
+    succeeded,
+    failed,
+    submitting,
+    enabled: typed === CONFIRM_TOKEN && !submitting && !succeeded && !expired,
+  };
+}
+
+function restoreError({
+  requestError,
+  expired,
+  failed,
+  jobMessage,
+  fallback,
+  manualHint,
+}: {
+  requestError: string | null;
+  expired?: boolean;
+  failed: boolean;
+  jobMessage?: string;
+  fallback: string;
+  manualHint: string;
+}) {
+  if (expired) return manualHint;
+  if (requestError !== null) return requestError;
+  return failed ? (jobMessage ?? fallback) : null;
+}
+
 export function RestoreDialog({ open, onOpenChange, name }: Props) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState("");
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [submission, setSubmission] = useState<RestoreAcceptance | null>(null);
   const [requestPending, setRequestPending] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
 
-  const job = useSystemJob(jobId);
-  const succeeded = job?.state === "succeeded";
-  const failed = job?.state === "failed";
-  // submitting spans both the HTTP roundtrip and the in-flight backend job.
-  const submitting = requestPending || (jobId !== null && !succeeded && !failed);
-  // `job.message` is the backend's own diagnostic text and stays as sent.
-  const error = requestError ?? (failed ? (job?.message ?? t("system:restoreFailed")) : null);
-  const enabled = typed === CONFIRM_TOKEN && !submitting && !succeeded;
+  const recovery = useRestoreRecovery(submission);
+  const proof = submission?.recovery_proof;
+  const oldJob = useSystemJob(proof ? null : submission?.job_id);
+  const job = proof ? recovery.status?.job : oldJob;
+  const { succeeded, failed, submitting, enabled } = restorePresentation({
+    pending: requestPending,
+    submitted: !!submission,
+    state: job?.state,
+    expired: recovery.expired,
+    typed,
+  });
+  const error = restoreError({
+    requestError,
+    expired: recovery.expired,
+    failed,
+    jobMessage: job?.message,
+    fallback: t("system:restoreFailed"),
+    manualHint: t("system:restartManualHint"),
+  });
 
   const handleClose = (next: boolean) => {
     if (submitting || succeeded) return;
     if (!next) {
       setTyped("");
       setRequestError(null);
-      setJobId(null);
+      setSubmission(null);
     }
     onOpenChange(next);
   };
@@ -194,10 +270,10 @@ export function RestoreDialog({ open, onOpenChange, name }: Props) {
   const onConfirm = async () => {
     setRequestPending(true);
     setRequestError(null);
-    setJobId(null);
+    setSubmission(null);
     try {
       const res = await restoreBackup(name, CONFIRM_TOKEN);
-      setJobId(res.job_id);
+      setSubmission(res);
     } catch (err) {
       setRequestError(err instanceof Error ? err.message : t("system:restoreRequestFailed"));
     } finally {
@@ -209,7 +285,7 @@ export function RestoreDialog({ open, onOpenChange, name }: Props) {
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent data-testid="system-restore-dialog">
         {succeeded ? (
-          <SuccessView name={name} />
+          <SuccessView name={name} submission={submission} status={recovery.status} />
         ) : (
           <ConfirmView
             name={name}

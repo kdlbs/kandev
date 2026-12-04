@@ -675,5 +675,16 @@
   "organizationOutsideWorkspaceScope": "O âmbito dos repositórios do espaço de trabalho não permite esta organização.",
   "noOrganizationsFound": "Nenhuma organização encontrada.",
   "couldNotLoadOrganizations": "Não foi possível carregar as organizações: {{message}}",
-  "refreshOrganizations": "Atualizar organizações"
+  "refreshOrganizations": "Atualizar organizações",
+  "autoApproveCI": "Aprovar CI automaticamente",
+  "autoApproveCIOn": "Ativado",
+  "autoApproveCIOnVia": "Ativado via {{workflow}}",
+  "autoApproveCIOff": "Desativado",
+  "automationNoneEnabled": "Nenhuma ativada",
+  "automationEnabled_one": "{{count}} ativada",
+  "automationEnabled_other": "{{count}} ativadas",
+  "forkCIApprovalErrorPermission": "A ligação GitHub não pode aprovar execuções do Actions. Verifique a permissão de escrita do Actions.",
+  "forkCIApprovalErrorAmbiguous": "O Kandev não conseguiu verificar a que pull request pertence esta execução. Aprove manualmente no GitHub.",
+  "forkCIApprovalErrorRejected": "O GitHub rejeitou o pedido de aprovação. Aprove manualmente no GitHub.",
+  "forkCIApprovalErrorUnavailable": "O Kandev não conseguiu verificar esta execução. Aprove manualmente no GitHub."
 }

@@ -299,7 +299,7 @@ type RunSpawner interface {
 // AgentModifier is the agent update dependency used by runtime actions.
 type AgentModifier interface {
 	GetAgentInstance(ctx context.Context, idOrName string) (*models.AgentInstance, error)
-	UpdateAgentInstance(ctx context.Context, agent *models.AgentInstance) error
+	UpdateAgentInstancePatch(ctx context.Context, agent *models.AgentInstance, expectedPermissions *string) error
 }
 
 // SkillManager is the skill mutation dependency used by runtime actions.
@@ -313,6 +313,7 @@ type ActionDependencies struct {
 	ChatProjects  ChatProjectReader
 	Comments      CommentWriter
 	Tasks         TaskCreator
+	TaskEditor    TaskEditor
 	TaskStatus    TaskStatusUpdater
 	Agents        AgentCreator
 	Projects      ProjectManager
@@ -507,13 +508,13 @@ func (a *Actions) PostComment(ctx context.Context, runCtx RunContext, taskID, bo
 	}
 	comment := &models.TaskComment{
 		ChatSourceRunID: chatSourceRunID,
-		ID:         uuid.New().String(),
-		TaskID:     taskID,
-		AuthorType: "agent",
-		AuthorID:   runCtx.AgentID,
-		Body:       body,
-		Source:     "agent",
-		CreatedAt:  time.Now().UTC(),
+		ID:              uuid.New().String(),
+		TaskID:          taskID,
+		AuthorType:      "agent",
+		AuthorID:        runCtx.AgentID,
+		Body:            body,
+		Source:          "agent",
+		CreatedAt:       time.Now().UTC(),
 	}
 	return a.deps.Comments.CreateComment(ctx, comment)
 }
@@ -626,6 +627,9 @@ func (a *Actions) CreateAgent(
 	if a.deps.Agents == nil {
 		return nil, fmt.Errorf("%w: agents", ErrRuntimeDependencyMissing)
 	}
+	if _, err := shared.ParsePermissionOverrides(input.Permissions); err != nil {
+		return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
+	}
 	reportsTo := input.ReportsTo
 	if reportsTo == "" {
 		reportsTo = runCtx.AgentID
@@ -640,6 +644,13 @@ func (a *Actions) CreateAgent(
 		ExecutorPreference:    input.ExecutorPreference,
 		BudgetMonthlyCents:    input.BudgetMonthlyCents,
 		MaxConcurrentSessions: input.MaxConcurrentSessions,
+	}
+	newCaps := FromAgent(agent)
+	if newCaps.CanUpdateTasks && !runCtx.Capabilities.CanUpdateTasks {
+		return nil, ErrCapabilityDenied
+	}
+	if !runCtx.Capabilities.CanUpdateTaskStatus && newCaps.CanUpdateTaskStatus {
+		return nil, ErrCapabilityDenied
 	}
 	if err := a.deps.Agents.CreateAgentInstanceWithCaller(ctx, agent, caller, input.Reason); err != nil {
 		return nil, err
@@ -847,11 +858,25 @@ func (a *Actions) ModifyAgent(
 	if agent.WorkspaceID != runCtx.WorkspaceID {
 		return nil, ErrWorkspaceOutOfScope
 	}
-	applyAgentPatch(agent, input)
-	if err := a.deps.AgentModifier.UpdateAgentInstance(ctx, agent); err != nil {
+	if input.Permissions != nil {
+		if _, err := shared.ParsePermissionOverrides(*input.Permissions); err != nil {
+			return nil, fmt.Errorf("%w: %w", shared.ErrForbidden, err)
+		}
+	}
+	var expectedPermissions *string
+	if input.Permissions != nil {
+		current := agent.Permissions
+		expectedPermissions = &current
+	}
+	updated := *agent
+	applyAgentPatch(&updated, input)
+	if err := checkTaskUpdateGrant(runCtx.Capabilities, FromAgent(agent), FromAgent(&updated)); err != nil {
 		return nil, err
 	}
-	return agent, nil
+	if err := a.deps.AgentModifier.UpdateAgentInstancePatch(ctx, &updated, expectedPermissions); err != nil {
+		return nil, err
+	}
+	return &updated, nil
 }
 
 // DeleteSkill removes a skill from the current workspace.
