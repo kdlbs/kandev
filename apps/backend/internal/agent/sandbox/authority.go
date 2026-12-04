@@ -29,6 +29,17 @@ func (s *Service) SetWorkspaceAuthorizer(authorize func(context.Context, string)
 	s.authorizeWorkspace = authorize
 }
 
+func (s *Service) SetSessionAuthorizer(authorize func(context.Context, string) error) {
+	s.authorizeSession = authorize
+}
+
+func (s *Service) sessionAccess(ctx context.Context, sessionID string) error {
+	if sessionID == "" || s.authorizeSession == nil || s.authorizeSession(ctx, sessionID) != nil {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Service) workspaceAccess(ctx context.Context, workspaceID string) error {
 	if workspaceID == "" {
 		return nil
