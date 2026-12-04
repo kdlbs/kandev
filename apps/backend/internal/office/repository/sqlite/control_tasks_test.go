@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"database/sql/driver"
 	"testing"
 	"time"
 )
@@ -93,5 +94,41 @@ func TestControlWaitReasonsAndWipWaitingCount(t *testing.T) {
 		if task.WaitReason == nil {
 			t.Errorf("waiting filter returned task %s without a reason", task.ID)
 		}
+	}
+
+	empty, err := repo.ListControlTasks(ctx, "workspace-empty", "waiting", 2, now)
+	if err != nil {
+		t.Fatalf("ListControlTasks empty workspace: %v", err)
+	}
+	if empty.Total != 0 || empty.Tasks == nil || len(empty.Tasks) != 0 || empty.Truncated {
+		t.Fatalf("empty workspace = %+v, want zero total and an empty task list", empty)
+	}
+}
+
+func TestListControlTasksKeepsCountAndPageInOneSnapshot(t *testing.T) {
+	counter := &taskQueryCounter{}
+	repo := newCountingTaskReadRepo(t, counter)
+	db := repo.ReaderDB()
+	createControlMetricsTables(t, db)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+
+	insertControlTask(t, db, "blocked-task", "workspace-a", "BLOCKED", "", false, "manual", "")
+	secondRead := counter.load() + 2
+	counter.beforeQuery = func(ctx context.Context, execer driver.ExecerContext, readNumber int32) error {
+		if readNumber != secondRead {
+			return nil
+		}
+		// Simulate a state change after the first statement sees the blocked task.
+		_, err := execer.ExecContext(ctx, `UPDATE tasks SET state = 'TODO' WHERE id = 'blocked-task'`, nil)
+		return err
+	}
+
+	got, err := repo.ListControlTasks(ctx, "workspace-a", "waiting", 1, now)
+	if err != nil {
+		t.Fatalf("ListControlTasks: %v", err)
+	}
+	if got.Total != 1 || got.Truncated || len(got.Tasks) != 1 || got.Tasks[0].ID != "blocked-task" {
+		t.Fatalf("ListControlTasks = %+v, want the same snapshot for total and blocked task", got)
 	}
 }

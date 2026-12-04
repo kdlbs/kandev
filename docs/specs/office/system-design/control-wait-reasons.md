@@ -25,7 +25,7 @@ owns the reads. Existing routes own authorization. Nothing is written.
 ## Components and responsibilities
 
 - `apps/backend/internal/office/repository/sqlite/control_metrics.go` adds `WipWaitingTasks` to `ControlMetrics`. The count uses the queued band already used by the WIP queue (`queued_for_step_id = workflow_step_id AND wip_admitted = 0`) and the shared config-mode exclusion.
-- `apps/backend/internal/office/repository/sqlite/control_tasks.go` adds `ListControlTasks`. One SQL `CASE` derives the wait reason from the task row, its workflow step stage type, the deterministic primary session, any running session, unreleased tree-hold membership in the same workspace, the WIP queued band, and queued messages. The count and the page are two reads that share one derived subquery.
+- `apps/backend/internal/office/repository/sqlite/control_tasks.go` adds `ListControlTasks`. One SQL `CASE` derives the wait reason from the task row, its workflow step stage type, the deterministic primary session, any running session, unreleased tree-hold membership in the same workspace, the WIP queued band, and queued messages. The page and its filtered total come from one database snapshot.
 - `apps/backend/internal/office/dashboard/control_tasks.go` serves `view=control` on the existing `GET /workspaces/:wsId/tasks` handler after the agent-reader rejection, so the workspace route guard and the agent rule are unchanged.
 
 ## Data and contracts

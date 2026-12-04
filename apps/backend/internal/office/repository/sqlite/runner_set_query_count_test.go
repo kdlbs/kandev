@@ -15,71 +15,69 @@ import (
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
 
-// runnerSetQueryCounter counts how many times a query matching
-// isRunnerSetQuery reaches the driver. It has no synchronization needs (no
-// concurrency scenario, unlike commentWindowDriver) — just a counter plus
-// the last matched query text, so a test can assert not only how many
-// queries matched but that the surviving one is still the right shape.
-type runnerSetQueryCounter struct {
-	count    int32
-	lastText string
+// taskQueryCounter observes reads of the tasks table at the driver boundary.
+type taskQueryCounter struct {
+	count       int32
+	lastText    string
+	beforeQuery func(context.Context, driver.ExecerContext, int32) error
 }
 
-func (c *runnerSetQueryCounter) inc(query string) {
-	atomic.AddInt32(&c.count, 1)
+func (c *taskQueryCounter) inc(query string) int32 {
 	c.lastText = query
+	return atomic.AddInt32(&c.count, 1)
 }
-func (c *runnerSetQueryCounter) load() int32 { return atomic.LoadInt32(&c.count) }
+func (c *taskQueryCounter) load() int32 { return atomic.LoadInt32(&c.count) }
 
-// isRunnerSetQuery matches any query against the tasks table, not just the
-// exact expected shape — a regression that adds a second, differently
-// shaped query (e.g. a separate pre-count) must be caught too, not only a
-// wholesale removal of the `COUNT(*) OVER()` clause.
-func isRunnerSetQuery(query string) bool {
+func isTaskQuery(query string) bool {
 	return strings.Contains(strings.ToUpper(query), "FROM TASKS")
 }
 
-var runnerSetCounterGlobal struct {
+var taskQueryCounterGlobal struct {
 	mu      sync.Mutex
-	counter *runnerSetQueryCounter
+	counter *taskQueryCounter
 }
 
 func init() {
-	sql.Register("sqlite3_runner_set_count_test", runnerSetCountDriver{})
+	sql.Register("sqlite3_task_query_count_test", taskQueryCountDriver{})
 }
 
-type runnerSetCountDriver struct{}
+type taskQueryCountDriver struct{}
 
-func (runnerSetCountDriver) Open(name string) (driver.Conn, error) {
+func (taskQueryCountDriver) Open(name string) (driver.Conn, error) {
 	conn, err := (&sqlite3.SQLiteDriver{}).Open(name)
 	if err != nil {
 		return nil, err
 	}
-	runnerSetCounterGlobal.mu.Lock()
-	counter := runnerSetCounterGlobal.counter
-	runnerSetCounterGlobal.mu.Unlock()
-	return &runnerSetCountConn{Conn: conn, counter: counter}, nil
+	taskQueryCounterGlobal.mu.Lock()
+	counter := taskQueryCounterGlobal.counter
+	taskQueryCounterGlobal.mu.Unlock()
+	return &taskQueryCountConn{Conn: conn, counter: counter}, nil
 }
 
-type runnerSetCountConn struct {
+type taskQueryCountConn struct {
 	driver.Conn
-	counter *runnerSetQueryCounter
+	counter *taskQueryCounter
 }
 
-func (c *runnerSetCountConn) QueryContext(
+func (c *taskQueryCountConn) QueryContext(
 	ctx context.Context, query string, args []driver.NamedValue,
 ) (driver.Rows, error) {
 	queryer, ok := c.Conn.(driver.QueryerContext)
 	if !ok {
 		return nil, driver.ErrSkip
 	}
-	if c.counter != nil && isRunnerSetQuery(query) {
-		c.counter.inc(query)
+	if c.counter != nil && isTaskQuery(query) {
+		readNumber := c.counter.inc(query)
+		if beforeQuery := c.counter.beforeQuery; beforeQuery != nil {
+			if err := beforeQuery(ctx, c, readNumber); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return queryer.QueryContext(ctx, query, args)
 }
 
-func (c *runnerSetCountConn) ExecContext(
+func (c *taskQueryCountConn) ExecContext(
 	ctx context.Context, query string, args []driver.NamedValue,
 ) (driver.Result, error) {
 	execer, ok := c.Conn.(driver.ExecerContext)
@@ -89,18 +87,18 @@ func (c *runnerSetCountConn) ExecContext(
 	return execer.ExecContext(ctx, query, args)
 }
 
-func newCountingRunnerSetRepo(t *testing.T, counter *runnerSetQueryCounter) *sqlite.Repository {
+func newCountingTaskReadRepo(t *testing.T, counter *taskQueryCounter) *sqlite.Repository {
 	t.Helper()
-	runnerSetCounterGlobal.mu.Lock()
-	runnerSetCounterGlobal.counter = counter
-	runnerSetCounterGlobal.mu.Unlock()
+	taskQueryCounterGlobal.mu.Lock()
+	taskQueryCounterGlobal.counter = counter
+	taskQueryCounterGlobal.mu.Unlock()
 	t.Cleanup(func() {
-		runnerSetCounterGlobal.mu.Lock()
-		runnerSetCounterGlobal.counter = nil
-		runnerSetCounterGlobal.mu.Unlock()
+		taskQueryCounterGlobal.mu.Lock()
+		taskQueryCounterGlobal.counter = nil
+		taskQueryCounterGlobal.mu.Unlock()
 	})
 
-	db, err := sqlx.Open("sqlite3_runner_set_count_test", ":memory:")
+	db, err := sqlx.Open("sqlite3_task_query_count_test", ":memory:")
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -114,7 +112,6 @@ func newCountingRunnerSetRepo(t *testing.T, counter *runnerSetQueryCounter) *sql
 	if err != nil {
 		t.Fatalf("new repo: %v", err)
 	}
-	createSearchTestSchema(t, repo)
 	return repo
 }
 
@@ -124,8 +121,9 @@ func newCountingRunnerSetRepo(t *testing.T, counter *runnerSetQueryCounter) *sql
 // set can't change between the two reads; nothing pinned that shape, so a
 // regression back to two queries would ship silently.
 func TestListRunnerSetTaskIDs_IssuesExactlyOneQuery(t *testing.T) {
-	counter := &runnerSetQueryCounter{}
-	repo := newCountingRunnerSetRepo(t, counter)
+	counter := &taskQueryCounter{}
+	repo := newCountingTaskReadRepo(t, counter)
+	createSearchTestSchema(t, repo)
 	ctx := context.Background()
 
 	insertRunnerSetTask(t, repo, ctx, "task-a", "ws-1", "agent-1", "TODO", "2025-01-01 00:00:00")

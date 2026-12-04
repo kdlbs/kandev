@@ -52,8 +52,8 @@ const controlWaitReasonSQL = `CASE
  ELSE '' END`
 
 // ListControlTasks lists unarchived visible tasks, newest first. filter is
-// "all" or "waiting" (only tasks with a recorded wait reason). The count and
-// the page are separate reads on the read pool, anchored by generatedAt.
+// "all" or "waiting" (only tasks with a recorded wait reason). The total and
+// page share one database snapshot.
 func (r *Repository) ListControlTasks(ctx context.Context, wsID, filter string, limit int, now time.Time) (*ControlTaskList, error) {
 	inner := `SELECT t.id,COALESCE(t.title,'') AS title,COALESCE(t.state,'') AS state,COALESCE(w.id,'') AS step_id,
 	 COALESCE(w.stage_type,'') AS stage_type,` + controlPrimaryState + ` AS session_state,t.updated_at,
@@ -63,17 +63,19 @@ func (r *Repository) ListControlTasks(ctx context.Context, wsID, filter string, 
 	if filter == "waiting" {
 		where = " WHERE x.reason<>''"
 	}
-	out := &ControlTaskList{Kind: "tasks", Filter: filter, GeneratedAt: now, Tasks: []ControlTask{}}
-	if err := r.ro.GetContext(ctx, &out.Total, r.ro.Rebind("SELECT COUNT(*) FROM ("+inner+") x"+where), wsID); err != nil {
-		return nil, err
-	}
 	rows := []struct {
 		ControlTask
 		Reason string `db:"reason"`
+		Total  int    `db:"total"`
 	}{}
-	query := "SELECT * FROM (" + inner + ") x" + where + " ORDER BY x.updated_at DESC,x.id DESC LIMIT ?"
+	query := "SELECT x.*, COUNT(*) OVER() AS total FROM (" + inner + ") x" + where +
+		" ORDER BY x.updated_at DESC, x.id DESC LIMIT ?"
 	if err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), wsID, limit); err != nil {
 		return nil, err
+	}
+	out := &ControlTaskList{Kind: "tasks", Filter: filter, GeneratedAt: now, Tasks: make([]ControlTask, 0, len(rows))}
+	if len(rows) > 0 {
+		out.Total = rows[0].Total
 	}
 	for _, row := range rows {
 		task := row.ControlTask
