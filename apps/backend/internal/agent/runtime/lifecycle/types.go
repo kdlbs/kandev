@@ -1824,6 +1824,14 @@ type LaunchRequest struct {
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
 	Env                       map[string]string   // Additional env vars
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows whose column predates layout pinning. Persist
+	// records a newly resolved layout before native state may be created.
+	StateLayout              string
+	StateLayoutKnown         bool
+	PersistStateLayout       func(context.Context, string) error `json:"-"`
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error) `json:"-"`
 	// AuthPolicy is the internal child-process authentication contract for
 	// eligible host-local providers. Nil preserves existing behavior.
 	AuthPolicy *acpcompat.AuthPolicy

@@ -1425,6 +1425,7 @@ const sessionWorktreeSchemaDDL = `
 		route_state TEXT NOT NULL DEFAULT '',
 		route_reason TEXT NOT NULL DEFAULT '',
 		downstream_acp_session_id TEXT NOT NULL DEFAULT '',
+		state_layout TEXT,
 		executor_id TEXT DEFAULT '',
 		executor_profile_id TEXT DEFAULT '',
 		environment_id TEXT DEFAULT '',

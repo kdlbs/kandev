@@ -2,6 +2,8 @@ package executor
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -3065,6 +3067,96 @@ func assignLaunchTaskEnvironmentID(session *models.TaskSession, existingEnv *mod
 	}
 }
 
+// persistStateLayoutForSession records the resolved layout before a launch may
+// create native state. The closure reads the start-attempt identity from the
+// live session because the launch claims it after this request is built.
+func (e *Executor) persistStateLayoutForSession(session *models.TaskSession) func(context.Context, string) error {
+	if session == nil {
+		return nil
+	}
+	return func(ctx context.Context, layout string) error {
+		// Re-read immediately before the write so the fence uses the current
+		// start attempt and environment binding rather than a snapshot the
+		// launch may have advanced while credentials or the workspace resolved.
+		current, err := e.repo.GetTaskSession(ctx, session.ID)
+		if err != nil {
+			return err
+		}
+		attemptID, _ := session.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		if attemptID == "" {
+			attemptID, _ = current.Metadata[models.SessionMetaKeyAgentStartAttemptID].(string)
+		}
+		pin := models.TaskSessionStateLayoutPin{
+			SessionID:      current.ID,
+			Layout:         models.TaskSessionStateLayout(layout),
+			ExpectedState:  current.State,
+			StartAttemptID: attemptID,
+			EnvironmentID:  current.TaskEnvironmentID,
+			IncarnationID:  current.QueueIncarnationID,
+		}
+		if pinner, ok := e.repo.(interface {
+			PinTaskSessionStateLayoutIfCurrentAttempt(context.Context, models.TaskSessionStateLayoutPin) (bool, error)
+		}); ok {
+			pinned, err := pinner.PinTaskSessionStateLayoutIfCurrentAttempt(ctx, pin)
+			if err != nil {
+				return err
+			}
+			if !pinned {
+				return fmt.Errorf("%w: session %s state layout was not recorded", models.ErrTaskSessionStateLayoutStale, session.ID)
+			}
+		} else {
+			// Legacy test stores predate the conditional pin. Preserve the
+			// in-memory field so launch tests can still exercise selection.
+			session.StateLayout = models.TaskSessionStateLayout(layout)
+			session.StateLayoutKnown = true
+		}
+		session.StateLayout = models.TaskSessionStateLayout(layout)
+		session.StateLayoutKnown = true
+		return nil
+	}
+}
+
+// durableStateKeepHashes returns every non-deleted session that shares the
+// physical state root. A read failure returns nil so the executor skips the
+// sweep instead of treating an incomplete set as authoritative.
+func (e *Executor) durableStateKeepHashes(ctx context.Context, session *models.TaskSession) []string {
+	if session == nil {
+		return nil
+	}
+	sessions, err := e.repo.ListTaskSessions(ctx, session.TaskID)
+	if err != nil || sessions == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(sessions))
+	hashes := make([]string, 0, len(sessions))
+	add := func(candidates []*models.TaskSession) {
+		for _, candidate := range candidates {
+			if candidate == nil || candidate.ID == "" {
+				continue
+			}
+			if _, ok := seen[candidate.ID]; ok {
+				continue
+			}
+			seen[candidate.ID] = struct{}{}
+			sum := sha256.Sum256([]byte(candidate.ID))
+			hashes = append(hashes, hex.EncodeToString(sum[:16]))
+		}
+	}
+	add(sessions)
+	if session.TaskEnvironmentID != "" {
+		if lister, ok := e.repo.(interface {
+			ListTaskSessionsByTaskEnvironment(context.Context, string) ([]*models.TaskSession, error)
+		}); ok {
+			if envSessions, err := lister.ListTaskSessionsByTaskEnvironment(ctx, session.TaskEnvironmentID); err == nil {
+				add(envSessions)
+			} else {
+				return nil
+			}
+		}
+	}
+	return hashes
+}
+
 // buildLaunchAgentRequest constructs a LaunchAgentRequest for a new session launch,
 // applying executor config, repository/worktree settings, and remote docker URL as needed.
 // allRepos carries every repository for the task in Position order; for single-repo
@@ -3094,6 +3186,15 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		WorkspaceLayout:        task.InitialWorkspaceLayout,
 		WorkspaceReuseRequired: workspaceReuseRequired,
 		McpProviders:           deriveMCPProviders(allRepos),
+		StateLayout:            string(session.StateLayout),
+		StateLayoutKnown:       session.StateLayoutKnown,
+	}
+	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
+		return nil, executorConfig{}, fmt.Errorf("session %s has invalid state layout %q", session.ID, session.StateLayout)
+	}
+	req.PersistStateLayout = e.persistStateLayoutForSession(session)
+	req.DurableStateKeepHashesFn = func(keepCtx context.Context) ([]string, error) {
+		return e.durableStateKeepHashes(keepCtx, session), nil
 	}
 	if err := e.applyDeliveryIdentity(ctx, req, session); err != nil {
 		return nil, executorConfig{}, err

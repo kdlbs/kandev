@@ -1,5 +1,7 @@
 package agents
 
+import "strings"
+
 // StatePolicy describes whether an agent may use an executor's private durable
 // state plane for its native conversation state.
 type StatePolicy string
@@ -29,23 +31,60 @@ type AgentStateSpec struct {
 	// DurableSafeDeliveries lists credential deliveries that were qualified
 	// against the minimum CLI version.
 	DurableSafeDeliveries []string
+	// CredentialEnvVars lists environment variables whose presence proves a
+	// direct API-key delivery for this agent. Empty means the agent has no
+	// env-key route.
+	CredentialEnvVars []string
+	// ConflictingEnvVars lists routes that write credentials into the native
+	// state directory (OAuth setup scripts, stored login). Any one present
+	// disqualifies durable state even when a direct key is also set.
+	ConflictingEnvVars []string
+	// Qualified records that a credentialed turn, filesystem audit, and
+	// process-replacement resume established this declaration. Declarations
+	// without it stay ineligible.
+	Qualified bool
 	// StateConfigRelPath is the configuration file below StateSubdir that
 	// EphemeralStoreConfig updates, for example "config.toml". Empty disables
 	// the config overlay.
 	StateConfigRelPath string
+	// StateConfigKey and StateConfigValue name the single setting the overlay
+	// enforces. They let a shell materializer merge into a retained file.
+	StateConfigKey   string
+	StateConfigValue string
 	// EphemeralStoreConfig applies the CLI-specific setting that keeps
 	// credentials out of the durable directory. It receives the existing
 	// configuration bytes, which may be empty, and must fail cleanly when they
 	// are malformed.
 	EphemeralStoreConfig func(existing []byte) ([]byte, error)
-	// RuntimePackage and MinRuntimeVersion identify the managed ACP runtime floor
-	// used for qualification. Any version at or above the floor qualifies. An
-	// empty package or minimum disables the runtime-version gate.
+	// RuntimePackage and MinRuntimeVersion pin the inclusive runtime floor used
+	// for qualification. A non-empty package must select that managed npm
+	// package; an empty package qualifies the native binary observed in
+	// ExecutorCreateRequest.NativeRuntimeVersion. An empty minimum never
+	// qualifies: declarations without verified runtime evidence stay ineligible.
 	RuntimePackage    string
 	MinRuntimeVersion string
 	// BinaryOverrideEnvVar names an environment variable that makes the adapter
 	// use an external CLI binary instead of the qualified packaged runtime.
 	BinaryOverrideEnvVar string
+}
+
+// CredentialDelivery classifies the effective credential route from the
+// resolved launch environment. A gateway takes precedence because it replaces
+// any provider key with a per-process nonce. File deliveries never reach this
+// helper: callers reject them before asking for a state plan.
+func (s *AgentStateSpec) CredentialDelivery(env map[string]string, gateway bool) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	if gateway {
+		return StateDeliveryGateway, true
+	}
+	for _, key := range s.CredentialEnvVars {
+		if strings.TrimSpace(env[key]) != "" {
+			return StateDeliveryAPIKey, true
+		}
+	}
+	return "", false
 }
 
 // DurableSafe reports whether the delivery was qualified for this state spec.

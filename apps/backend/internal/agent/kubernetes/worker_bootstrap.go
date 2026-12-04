@@ -17,5 +17,8 @@ if [ "${` + gitcheckout.SelectedPullRequestMarker + `:-}" = "1" ]; then
   ` + gitcheckout.SelectedPullRequestCredentialScrubCommands + `
   [ "${` + SharedControlEnvironmentKey + `:-}" = "1" ] || rm -f /run/kandev/auth.env 2>/dev/null || true
 fi
+if [ -n "${AGENTCTL_DURABLE_STATE_ROOT:-}" ]; then
+  umask 077
+fi
 exec /opt/kandev/agentctl`
 }
