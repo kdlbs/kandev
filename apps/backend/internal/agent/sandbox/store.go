@@ -55,7 +55,13 @@ func (s *Service) initSchema() error {
 	if err != nil {
 		return err
 	}
-	return s.initAttemptSessions()
+	if err = s.initAttemptSessions(); err != nil {
+		return err
+	}
+	if err = s.initReports(); err != nil {
+		return err
+	}
+	return s.initLearning()
 }
 
 func (s *Service) Publish(ctx context.Context, policy Policy, expected int64) (*Revision, error) {
