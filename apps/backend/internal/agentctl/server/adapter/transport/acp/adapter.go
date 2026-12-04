@@ -185,6 +185,9 @@ type Adapter struct {
 	sessionID string
 	// A handed-off or abandoned RPC can still emit unowned assistant text.
 	quotaNoticeAmbiguousSessionID string
+	// An unacknowledged native cancellation fences only its ACP session and connection.
+	nativeRetryFencedConn      *acp.ClientSideConnection
+	nativeRetryFencedSessionID string
 
 	// Agent info (populated after Initialize)
 	agentInfo    *AgentInfo
@@ -493,6 +496,9 @@ type Adapter struct {
 
 // promptTurnState holds synchronization for one in-flight session/prompt RPC.
 type promptTurnState struct {
+	nativeRetry                  nativeRetryState
+	nativeRetryChanged           chan struct{}
+	nativeRetryWait              time.Duration
 	endTurn                      context.CancelCauseFunc
 	rpcDone                      chan struct{}
 	abortCh                      chan struct{}
