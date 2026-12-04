@@ -7,6 +7,7 @@ import (
 
 func init() {
 	backgroundlaunch.Register(claudeBackgroundLaunchRecognizer{})
+	backgroundlaunch.Register(mockBackgroundLaunchRecognizer{})
 }
 
 // claudeBackgroundLaunchRecognizer implements backgroundlaunch.Recognizer
@@ -19,5 +20,16 @@ type claudeBackgroundLaunchRecognizer struct{}
 func (claudeBackgroundLaunchRecognizer) AgentID() string { return claudeAgentID }
 
 func (claudeBackgroundLaunchRecognizer) RecognizesDetachedLaunch(payload *streams.NormalizedPayload) bool {
+	return payload != nil && payload.ShellExec() != nil && payload.ShellExec().Background
+}
+
+// mockBackgroundLaunchRecognizer gives the controlled mock agent the same
+// detached-shell shape it simulates for Claude. E2E fixtures use it for work
+// that must outlive the foreground prompt.
+type mockBackgroundLaunchRecognizer struct{}
+
+func (mockBackgroundLaunchRecognizer) AgentID() string { return mockAgentID }
+
+func (mockBackgroundLaunchRecognizer) RecognizesDetachedLaunch(payload *streams.NormalizedPayload) bool {
 	return payload != nil && payload.ShellExec() != nil && payload.ShellExec().Background
 }

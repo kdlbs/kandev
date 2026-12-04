@@ -13,9 +13,12 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agent/settings/profileconfig"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -30,6 +33,8 @@ const (
 	freshSessionModelStatePoll      = 10 * time.Millisecond
 	resetAgentContextRequestTimeout = 10 * time.Second
 )
+
+var ErrSessionConfigurationModelChanged = errors.New("session model changed before configuration retry")
 
 // WasSessionInitialized reports whether the execution completed ACP session setup.
 // Returns false if the execution is not found or init hasn't completed.
@@ -161,6 +166,11 @@ func (m *Manager) PromptAgentWithDispatchCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	// A new prompt is an authenticated effect on the retained worker. Refuse it
+	// when the recorded runtime cannot satisfy the selection.
+	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+		return nil, err
+	}
 	if m.isIdleSettledRetiredLocalExecution(execution) {
 		m.retireStaleLocalExecution(execution)
 		return nil, fmt.Errorf("retired idle execution %q requires native restore: %w", executionID, ErrExecutionNotFound)
@@ -227,6 +237,9 @@ func (m *Manager) PromptAgentWithAdmissionCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+		return nil, err
+	}
 	lease, err := m.acquireActivity(ctx, activity.KindExecutionRunning)
 	if err != nil {
 		return nil, err
@@ -261,6 +274,9 @@ func (m *Manager) SteerAgentWithDispatchCallback(ctx context.Context, executionI
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+		return nil, err
 	}
 	if err := m.runtimeReplacementRecoveryError(execution); err != nil {
 		return nil, err
@@ -338,6 +354,8 @@ func (m *Manager) CancelAgentForPrompt(
 func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExecution) error {
 	executionID := execution.ID
 
+	// Hold this lease through escalation and durable submission settlement so a
+	// queued Stop cannot close the transport while cancellation still owns it.
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
@@ -388,7 +406,7 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 				zap.String("execution_id", executionID),
 				zap.Error(cancelErr))
 		}
-		return m.cancelDispatchOnlyPrompt(ctx, execution, snapshot, immediate)
+		return m.cancelDispatchOnlyPrompt(ctx, execution, snapshot, immediate, client)
 	}
 
 	// Teardown may close the stream immediately before an explicit cancel (for
@@ -415,7 +433,7 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 	m.logger.Info("agent cancel sent, waiting for turn completion",
 		zap.String("execution_id", executionID))
 
-	return m.waitForPromptFinishedAfterCancel(ctx, execution, snapshot)
+	return m.waitForPromptFinishedAfterCancel(ctx, execution, snapshot, client)
 }
 
 // escalateStuckCancel unblocks a SendPrompt that is stuck waiting for a completion
@@ -424,6 +442,12 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 // exit and close promptFinished, and marks the execution ready so the workflow
 // leaves the running state. Returns ErrCancelEscalated so callers know the ACP
 // cancel did not get a clean acknowledgement.
+//
+// The client is the lease already held by cancelAgentExecution. Callers must
+// pass it through rather than acquiring the lease again: a queued stop writer
+// blocks new readers, so a nested read would deadlock the cancellation that
+// still owns the outer lease. A nil client is valid only for transport-free
+// fixtures; durable settlement is skipped in that case.
 //
 // The ready-event publish below is dispatched asynchronously (asyncPublish=true
 // on markReadyEventWithContext), not inline: every caller that can reach this
@@ -440,16 +464,8 @@ func (m *Manager) escalateStuckCancel(
 	ctx context.Context,
 	execution *AgentExecution,
 	ch <-chan struct{},
-	clients ...*agentctlclient.Client,
+	client *agentctlclient.Client,
 ) error {
-	var client *agentctlclient.Client
-	if len(clients) > 0 {
-		client = clients[0]
-	} else {
-		var release func()
-		client, release = execution.AcquireAgentCtlClient()
-		defer release()
-	}
 	promptGeneration := execution.promptGenerationSnapshot()
 	if promptGeneration != 0 {
 		// The agentctl stream can close after the local cancellation release.
@@ -529,38 +545,80 @@ func (m *Manager) escalateStuckCancel(
 // Always uses the execution's current ACPSessionID rather than the caller's copy,
 // which may be stale during startup/restart when the session is being re-initialized.
 func (m *Manager) SetSessionMode(ctx context.Context, executionID, _ string, modeID string) error {
+	_, err := m.SetSessionModeWithResult(ctx, executionID, modeID)
+	return err
+}
+
+// SessionConfigurationResult is scoped to the execution that handled the live
+// mutation. Confirmed is true only when the setter's correlated result carried
+// an effective value.
+type SessionConfigurationResult struct {
+	ConfigID    string `json:"config_id,omitempty"`
+	Requested   string `json:"requested"`
+	Effective   string `json:"effective,omitempty"`
+	Confirmed   bool   `json:"confirmed"`
+	ExecutionID string `json:"execution_id,omitempty"`
+}
+
+func configurationResultForExecution(
+	executionID string,
+	result agentctlclient.ConfigurationResult,
+) SessionConfigurationResult {
+	return SessionConfigurationResult{
+		ConfigID: result.ConfigID, Requested: result.Requested, Effective: result.Effective,
+		Confirmed: result.Confirmed, ExecutionID: executionID,
+	}
+}
+
+func (m *Manager) SetSessionModeWithResult(
+	ctx context.Context,
+	executionID string,
+	modeID string,
+) (SessionConfigurationResult, error) {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
-		return fmt.Errorf("execution %q not found", executionID)
+		return SessionConfigurationResult{ConfigID: "mode", Requested: modeID}, fmt.Errorf("execution %q not found", executionID)
 	}
+	unknown := SessionConfigurationResult{ConfigID: "mode", Requested: modeID, ExecutionID: execution.ID}
 	operationRelease, err := execution.acquireContextResetOperation(ctx)
 	if err != nil {
-		return err
+		return unknown, err
 	}
 	defer operationRelease()
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return fmt.Errorf("execution %q has no agentctl client", executionID)
+		return unknown, fmt.Errorf("execution %q has no agentctl client", execution.ID)
 	}
 	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
-		return fmt.Errorf("execution %q ACP session is not ready", executionID)
+		return unknown, fmt.Errorf("execution %q ACP session is not ready", execution.ID)
 	}
 	result, err := client.SetMode(ctx, execution.ACPSessionID, modeID)
 	if err != nil {
-		return err
+		return unknown, err
 	}
 	m.reportModeOutcome(execution, result)
-	return nil
+	return SessionConfigurationResult{
+		ConfigID: "mode", Requested: result.Requested, Effective: result.Effective,
+		Confirmed: result.Confirmed, ExecutionID: execution.ID,
+	}, nil
 }
 
 // SetSessionModeBySessionID changes the session mode for a running agent by session ID.
 func (m *Manager) SetSessionModeBySessionID(ctx context.Context, sessionID, modeID string) error {
+	_, err := m.SetSessionModeBySessionIDWithResult(ctx, sessionID, modeID)
+	return err
+}
+
+func (m *Manager) SetSessionModeBySessionIDWithResult(
+	ctx context.Context,
+	sessionID, modeID string,
+) (SessionConfigurationResult, error) {
 	execution, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
-		return fmt.Errorf("no agent running for session %q", sessionID)
+		return SessionConfigurationResult{ConfigID: "mode", Requested: modeID}, fmt.Errorf("no agent running for session %q", sessionID)
 	}
-	return m.SetSessionMode(ctx, execution.ID, execution.ACPSessionID, modeID)
+	return m.SetSessionModeWithResult(ctx, execution.ID, modeID)
 }
 
 // ForkSessionBySessionID forks a completed provider turn in the live native
@@ -588,13 +646,24 @@ func (m *Manager) ForkSessionBySessionID(ctx context.Context, sessionID, provide
 // baked into the launch — so the override is persisted on the execution and
 // the PTY is relaunched so the next process picks up the new --model.
 func (m *Manager) SetSessionModel(ctx context.Context, executionID, modelID string) error {
+	_, err := m.SetSessionModelWithResult(ctx, executionID, modelID)
+	return err
+}
+
+func (m *Manager) SetSessionModelWithResult(
+	ctx context.Context,
+	executionID, modelID string,
+) (SessionConfigurationResult, error) {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
-		return fmt.Errorf("execution %q not found", executionID)
+		return SessionConfigurationResult{ConfigID: "model", Requested: modelID}, fmt.Errorf("execution %q not found", executionID)
 	}
+	execution.sessionConfigurationMu.Lock()
+	defer execution.sessionConfigurationMu.Unlock()
+	unknown := SessionConfigurationResult{ConfigID: "model", Requested: modelID, ExecutionID: execution.ID}
 	operationRelease, err := execution.acquireContextResetOperation(ctx)
 	if err != nil {
-		return err
+		return unknown, err
 	}
 
 	if execution.PassthroughProcessID != "" {
@@ -602,28 +671,40 @@ func (m *Manager) SetSessionModel(ctx context.Context, executionID, modelID stri
 			exec.setMetadataValue(MetadataKeyModelOverride, modelID)
 		}); err != nil {
 			operationRelease()
-			return fmt.Errorf("failed to persist model override for execution %q: %w", executionID, err)
+			return unknown, fmt.Errorf("failed to persist model override for execution %q: %w", executionID, err)
 		}
 		operationRelease()
-		return m.RestartAgentProcess(ctx, executionID)
+		return unknown, m.RestartAgentProcess(ctx, executionID)
 	}
 	defer operationRelease()
 
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return fmt.Errorf("execution %q has no agentctl client", executionID)
+		return unknown, fmt.Errorf("execution %q has no agentctl client", executionID)
 	}
-	return client.SetModel(ctx, modelID)
+	result, err := client.SetModelWithResult(ctx, modelID)
+	if err != nil {
+		return unknown, err
+	}
+	return configurationResultForExecution(execution.ID, result), nil
 }
 
 // SetSessionModelBySessionID changes the session model for a running agent by session ID.
 func (m *Manager) SetSessionModelBySessionID(ctx context.Context, sessionID, modelID string) error {
+	_, err := m.SetSessionModelBySessionIDWithResult(ctx, sessionID, modelID)
+	return err
+}
+
+func (m *Manager) SetSessionModelBySessionIDWithResult(
+	ctx context.Context,
+	sessionID, modelID string,
+) (SessionConfigurationResult, error) {
 	execution, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
-		return fmt.Errorf("no agent running for session %q", sessionID)
+		return SessionConfigurationResult{ConfigID: "model", Requested: modelID}, fmt.Errorf("no agent running for session %q", sessionID)
 	}
-	return m.SetSessionModel(ctx, execution.ID, modelID)
+	return m.SetSessionModelWithResult(ctx, execution.ID, modelID)
 }
 
 // SetSessionConfigOption changes an ACP session config option for a running agent.
@@ -632,20 +713,65 @@ func (m *Manager) SetSessionConfigOption(ctx context.Context, executionID, confi
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
 	}
+	_, err := m.applySessionConfigOption(ctx, execution, configID, value, false, "")
+	return err
+}
+
+func (m *Manager) SetSessionConfigOptionWithResult(
+	ctx context.Context,
+	executionID, configID, value string,
+) (SessionConfigurationResult, error) {
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return SessionConfigurationResult{ConfigID: configID, Requested: value}, fmt.Errorf("execution %q not found", executionID)
+	}
+	return m.applySessionConfigOption(ctx, execution, configID, value, true, "")
+}
+
+func (m *Manager) applySessionConfigOption(
+	ctx context.Context,
+	execution *AgentExecution,
+	configID, value string,
+	includeResult bool,
+	expectedModelID string,
+) (SessionConfigurationResult, error) {
+	execution.sessionConfigurationMu.Lock()
+	defer execution.sessionConfigurationMu.Unlock()
+	unknown := SessionConfigurationResult{ConfigID: configID, Requested: value, ExecutionID: execution.ID}
 	operationRelease, err := execution.acquireContextResetOperation(ctx)
 	if err != nil {
-		return err
+		return unknown, err
 	}
 	defer operationRelease()
+	if expectedModelID != "" {
+		modelState := execution.GetModelState()
+		if modelState == nil || modelState.CurrentModelID != expectedModelID {
+			actual := ""
+			if modelState != nil {
+				actual = modelState.CurrentModelID
+			}
+			return unknown, fmt.Errorf("%w: expected %q, found %q", ErrSessionConfigurationModelChanged, expectedModelID, actual)
+		}
+	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return fmt.Errorf("execution %q has no agentctl client", executionID)
+		return unknown, fmt.Errorf("execution %q has no agentctl client", execution.ID)
 	}
 	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
-		return fmt.Errorf("execution %q ACP session is not ready", executionID)
+		return unknown, fmt.Errorf("execution %q ACP session is not ready", execution.ID)
 	}
-	return client.SetConfigOption(ctx, configID, value)
+	if includeResult {
+		result, err := client.SetConfigOptionWithResult(ctx, configID, value)
+		if err != nil {
+			return unknown, err
+		}
+		return configurationResultForExecution(execution.ID, result), nil
+	}
+	if err := client.SetConfigOption(ctx, configID, value); err != nil {
+		return unknown, err
+	}
+	return unknown, nil
 }
 
 // SetSessionConfigOptionBySessionID changes an ACP session config option by task session ID.
@@ -654,7 +780,30 @@ func (m *Manager) SetSessionConfigOptionBySessionID(ctx context.Context, session
 	if !exists {
 		return fmt.Errorf("no agent running for session %q", sessionID)
 	}
-	return m.SetSessionConfigOption(ctx, execution.ID, configID, value)
+	_, err := m.applySessionConfigOption(ctx, execution, configID, value, false, "")
+	return err
+}
+
+func (m *Manager) SetSessionConfigOptionBySessionIDWithResult(
+	ctx context.Context,
+	sessionID, configID, value string,
+) (SessionConfigurationResult, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists {
+		return SessionConfigurationResult{ConfigID: configID, Requested: value}, fmt.Errorf("no agent running for session %q", sessionID)
+	}
+	return m.applySessionConfigOption(ctx, execution, configID, value, true, "")
+}
+
+func (m *Manager) SetSessionConfigOptionBySessionIDWithExpectedModelWithResult(
+	ctx context.Context,
+	sessionID, configID, value, expectedModelID string,
+) (SessionConfigurationResult, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists {
+		return SessionConfigurationResult{ConfigID: configID, Requested: value}, fmt.Errorf("no agent running for session %q", sessionID)
+	}
+	return m.applySessionConfigOption(ctx, execution, configID, value, true, expectedModelID)
 }
 
 // AuthenticateBySessionID triggers authentication for a given auth method on the agent.
@@ -662,6 +811,10 @@ func (m *Manager) AuthenticateBySessionID(ctx context.Context, sessionID, method
 	execution, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
 		return fmt.Errorf("no agent running for session %q", sessionID)
+	}
+	if acpcompat.IsAntigravity(execution.AgentID) && execution.AuthPolicy != nil &&
+		execution.AuthPolicy.RuntimeVariant == acpcompat.AntigravityRuntimeCLI {
+		return acpcompat.ErrTaskAuthenticationDenied
 	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
@@ -839,12 +992,7 @@ func sessionModelStateFromClient(client *agentctlclient.Client) (*CachedModelSta
 	if state == nil {
 		return nil, false
 	}
-	cached := &CachedModelState{
-		CurrentModelID:       state.CurrentModelID,
-		Models:               state.Models,
-		ConfigOptions:        state.ConfigOptions,
-		ConfigOptionsSettled: state.ConfigOptionsSettled,
-	}
+	cached := cachedModelStateFromStream(state)
 	if !freshSessionModelCatalogReady(cached) {
 		return nil, false
 	}
@@ -1067,6 +1215,9 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	}
 	if err := m.reapplySessionModelAfterResetWithClient(ctx, execution, client, sessionID, config.Model); err != nil {
 		return fmt.Errorf("restore session runtime model: %w", err)
+	}
+	if execution.AgentID == acpcompat.PiAgentID {
+		config.Mode, config.ConfigOptions = profileconfig.PiThinkingIntent(config.Mode, config.ConfigOptions, piThinkingConfigID(execution.GetModelState()))
 	}
 	if err := m.applySessionModeAfterResetWithClient(ctx, execution, client, sessionID, config.Mode); err != nil {
 		return fmt.Errorf("restore session runtime mode: %w", err)
@@ -1331,6 +1482,10 @@ func (m *Manager) StopAgent(ctx context.Context, executionID string, force bool)
 
 // StopAgentWithReason stops an agent execution and passes a semantic reason to runtime teardown.
 func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, reason string, force bool) error {
+	stopWatch := newStopWaitWatch(30*time.Second, func(phase stopWaitPhase) {
+		reportStopWaitDiagnostic(m.logger, executionID, phase)
+	})
+	defer stopWatch.finish()
 	var pendingRecovery *remoteRecoveryRetry
 	var attemptDone <-chan struct{}
 	if reason == StopReasonBackendShutdown || reason == StopReasonRecoverableAgentFailure {
@@ -1355,7 +1510,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 				return errors.New("pending remote recovery is already being reconciled")
 			}
 			defer m.finishRemoteRecoveryAttempt(pendingRecovery)
-			stopped, err := m.stopPendingRemoteRecovery(ctx, pendingRecovery, reason, force)
+			stopped, err := m.stopPendingRemoteRecovery(ctx, pendingRecovery, reason, force, stopWatch)
 			if err != nil {
 				return err
 			}
@@ -1364,16 +1519,32 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 			}
 			return nil
 		}
-		if handled, err := m.stopPersistedKubernetesExecution(ctx, executionID, reason, force); handled {
+		stopWatch.advance(stopWaitPersistence)
+		if handled, err := m.stopPersistedKubernetesExecution(ctx, executionID, reason, force, stopWatch); handled {
 			return err
 		}
-		if handled, err := m.stopPersistedSSHExecution(ctx, executionID, reason, force); handled {
+		if handled, err := m.stopPersistedSSHExecution(ctx, executionID, reason, force, stopWatch); handled {
+			return err
+		}
+		if handled, err := m.stopPersistedStandaloneExecution(ctx, executionID, reason, force, stopWatch); handled {
 			return err
 		}
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
 	execution.cancelStartupRecovery()
-	execution.remoteInstanceLifecycleMu.Lock()
+	stopCtx := ctx
+	preserveRuntime := shouldPreserveRecoverableRuntime(execution, reason)
+	preserveAdoptedPeer := adoptionPreservesPeer(nil, execution) && !execution.isSessionInitialized() &&
+		(reason == StopReasonRecoverableAgentFailure || reason == StopReasonAgentBootstrapFailed)
+	if force || preserveRuntime {
+		var cancelStop context.CancelFunc
+		stopCtx, cancelStop = kubernetesDurableContext(ctx)
+		defer cancelStop()
+	}
+	stopWatch.advance(stopWaitRemoteLock)
+	if err := execution.remoteInstanceLifecycleMu.LockContext(stopCtx); err != nil {
+		return err
+	}
 	defer execution.remoteInstanceLifecycleMu.Unlock()
 	if current, currentExists := m.executionStore.Get(executionID); !currentExists || current != execution {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
@@ -1384,15 +1555,21 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	if m.streamManager != nil {
 		m.streamManager.cancelDeliveryReconciliation(executionID)
 	}
+	if preserveAdoptedPeer {
+		// A failed adoption owns only its attempt-local transport. Keep the
+		// selected peer process, journal handle, durable inventory, and MCP
+		// claims for the next authenticated attempt. This is a nonterminal
+		// detach: no status/finished mark, row repair, removal, or agent.stopped
+		// event. An explicit user Stop still runs the normal termination path.
+		stopWatch.advance(stopWaitDetachClient)
+		releaseAdoptedPeerTransport(execution)
+		return m.detachAgentExecution(executionID, execution, stopWatch)
+	}
 	backendForce := force
-	stopCtx := ctx
-	preserveRuntime := shouldPreserveRecoverableRuntime(execution, reason)
 	if preserveRuntime {
 		backendForce = false
-		var cancelStop context.CancelFunc
-		stopCtx, cancelStop = kubernetesDurableContext(ctx)
-		defer cancelStop()
 	}
+	stopWatch.advance(stopWaitActivity)
 	activityLease, err := m.acquireActivity(stopCtx, activity.KindExecutionStopping)
 	if err != nil {
 		return err
@@ -1416,11 +1593,11 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// detaching would leave an executors_running row claiming a live agent
 	// with no agent.stopped published. See isPassthroughExecution.
 	if reason == StopReasonBackendShutdown && isRemoteRecoveryBackendShutdown(execution.RuntimeName) {
-		return m.detachAgentExecution(executionID, execution)
+		return m.detachAgentExecution(executionID, execution, stopWatch)
 	}
 	if m.agentSurvivalEnabled && reason == StopReasonBackendShutdown &&
 		execution.RuntimeName == executor.NameStandalone && !isPassthroughExecution(execution) {
-		return m.detachAgentExecution(executionID, execution)
+		return m.detachAgentExecution(executionID, execution, stopWatch)
 	}
 
 	m.logger.Info("stopping agent",
@@ -1434,28 +1611,80 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// A retained runtime gets a bounded non-cancelled opportunity to
 	// stop the failed process before its environment is preserved for another retry.
 	if reason != StopReasonBackendShutdown {
-		m.preserveTurnChangesBeforeStop(stopCtx, execution, reason)
+		stopWatch.advance(stopWaitCheckpoint)
+		if err := m.preserveTurnChangesBeforeStop(stopCtx, execution, reason); err != nil {
+			if m.streamManager != nil {
+				m.streamManager.restoreDeliveryReconciliation(executionID)
+			}
+			return fmt.Errorf("preserve turn changes for execution %q: %w", executionID, err)
+		}
 	}
-	agentStopFailed := m.stopExecutionAgentctl(stopCtx, executionID, execution, backendForce)
+	stopWatch.advance(stopWaitAgentctl)
+	agentctlStopCtx := stopCtx
+	stopAgentctlForce := backendForce
+	if reason == StopReasonAgentBootstrapFailed && execution.replacesPredecessorGeneration() &&
+		execution.DeliveryHarnessGeneration >= 2 && m.streamManager != nil {
+		// The bootstrap stream can be abandoned only after its process has
+		// stopped. Bound the stop request so a forced runtime teardown remains
+		// available if the agentctl endpoint does not respond.
+		var cancelAgentctlStop context.CancelFunc
+		agentctlStopCtx, cancelAgentctlStop = context.WithTimeout(stopCtx, 5*time.Second)
+		defer cancelAgentctlStop()
+		stopAgentctlForce = false
+	}
+	if reason == stopReasonExecutorPolicy && !stopAgentctlForce {
+		client, release := execution.AcquireAgentCtlClient()
+		release()
+		if client == nil {
+			return fmt.Errorf("confirm policy stop for execution %q: agentctl is unavailable", executionID)
+		}
+	}
+	agentStopFailed := m.stopExecutionAgentctl(agentctlStopCtx, executionID, execution, stopAgentctlForce)
 	// A preserved runtime must not fall through to the executor's
 	// AgentStopFailed cleanup, which stops the container and can turn a
 	// recoverable failure into loss of the workspace. Keep the execution and
 	// its cleanup ownership tracked so a later attempt can finish the stop.
-	if agentStopFailed && preserveRuntime {
+	if agentStopFailed && (preserveRuntime || reason == stopReasonExecutorPolicy) {
 		return fmt.Errorf("stop agent process for execution %q: %w", executionID, errRecoverableStopUnconfirmed)
+	}
+	if reason == StopReasonAgentBootstrapFailed && !agentStopFailed {
+		cleanupCtx, cancelCleanup := context.WithTimeout(stopCtx, 5*time.Second)
+		if err := m.abandonFailedSuccessorBootstrapStream(cleanupCtx, execution); err != nil {
+			m.logger.Warn("failed to abandon uncommitted successor delivery stream after bootstrap failure",
+				zap.String("execution_id", execution.ID),
+				zap.String("session_id", execution.SessionID),
+				zap.Error(err))
+		}
+		cancelCleanup()
 	}
 	// Backend shutdown retains interrupted delivery outcomes. Its terminal
 	// checkpoint follows confirmed process termination, before runtime cleanup.
 	if reason == StopReasonBackendShutdown && !backendForce && !agentStopFailed {
-		m.preserveTurnChangesBeforeStop(stopCtx, execution, reason)
+		stopWatch.advance(stopWaitCheckpoint)
+		if err := m.preserveTurnChangesBeforeStop(stopCtx, execution, reason); err != nil {
+			return fmt.Errorf("preserve shutdown turn changes for execution %q: %w", executionID, err)
+		}
+	}
+
+	// Release remote project-file claims while the helper is still reachable.
+	// A failed release keeps the execution and client retryable rather than
+	// orphaning the files behind a torn-down runtime.
+	stopWatch.advance(stopWaitFileCleanup)
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	cleanupErr := m.cleanupProjectMCPFiles(ctx, execution, client)
+	releaseClient()
+	if cleanupErr != nil {
+		return fmt.Errorf("release project MCP files for execution %q: %w", executionID, cleanupErr)
 	}
 
 	// Stop the agent execution via the runtime that created it. A failed stop
 	// must remain tracked: removing it here would turn a retryable cleanup into
 	// an unobservable orphan process.
+	stopWatch.advance(stopWaitRuntime)
 	if err := m.stopAgentViaBackend(stopCtx, executionID, execution, reason, backendForce, agentStopFailed); err != nil {
 		return fmt.Errorf("stop runtime for execution %q: %w", executionID, err)
 	}
+	stopWatch.advance(stopWaitRuntimeCleanup)
 	if execution.RuntimeName == executor.NameKubernetes && (backendForce || shouldRunExecutorCleanup(reason)) {
 		cleanupCtx, cancelCleanup := kubernetesDurableContext(ctx)
 		err := m.deleteKubernetesRuntimeSecrets(cleanupCtx, execution.MetadataSnapshot())
@@ -1469,6 +1698,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// section before any cleanup or event snapshot can acquire prompt state.
 	// Failed runtime stops intentionally retain the closed-but-reusable client so
 	// a later retry can issue the agentctl stop request again.
+	stopWatch.advance(stopWaitDetachClient)
 	execution.agentctlLifecycleMu.Lock()
 	execution.detachAgentctlClient()
 	execution.agentctlLifecycleMu.Unlock()
@@ -1485,6 +1715,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// environment recovery cannot mistake a stopped resumable session for a
 	// live consumer. A passthrough TUI also needs its stopped execution ID to
 	// resume the same conversation after a graceful backend restart.
+	stopWatch.advance(stopWaitPersistence)
 	if execution.Owner.Kind == ExecutionOwnerRun || preservePassthroughConversation {
 		if err := m.persistExecutorRunningResult(ctx, execution); err != nil {
 			return err
@@ -1493,6 +1724,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// End session trace span
 	execution.EndSessionSpan()
 
+	stopWatch.advance(stopWaitRemove)
 	m.RemoveExecution(executionID)
 	if execution.Owner.Kind != ExecutionOwnerRun && !preservePassthroughConversation {
 		m.deleteExecutorRunning(ctx, executionInventorySessionID(execution), execution.ID)
@@ -1507,6 +1739,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		zap.String("task_id", execution.TaskID))
 
 	// Publish stopped event
+	stopWatch.advance(stopWaitPublish)
 	m.eventPublisher.PublishAgentEvent(ctx, events.AgentStopped, execution)
 
 	return nil
@@ -1540,11 +1773,13 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 // local reference lets this backend's process exit (moments later, in the
 // same shutdown) reclaim the socket without disturbing the still-running
 // agentctl instance or its live stream.
-func (m *Manager) detachAgentExecution(executionID string, execution *AgentExecution) error {
+func (m *Manager) detachAgentExecution(executionID string, execution *AgentExecution, stopWatch *stopWaitWatch) error {
+	stopWatch.advance(stopWaitDetachClient)
 	execution.agentctlLifecycleMu.Lock()
 	execution.detachAgentctlClient()
 	execution.agentctlLifecycleMu.Unlock()
 
+	stopWatch.advance(stopWaitRemove)
 	execution.EndSessionSpan()
 	m.RemoveExecution(executionID)
 	m.clearRemoteStatus(execution.SessionID)
@@ -1556,6 +1791,20 @@ func (m *Manager) detachAgentExecution(executionID string, execution *AgentExecu
 		zap.Stringer("runtime", execution.RuntimeName))
 
 	return nil
+}
+
+// releaseAdoptedPeerTransport closes only the client this attempt opened. It
+// never sends Stop, so the selected peer keeps its process, journal, and MCP
+// claims for the next authenticated attempt or an explicit Stop.
+func releaseAdoptedPeerTransport(execution *AgentExecution) {
+	if execution == nil {
+		return
+	}
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	if client != nil {
+		client.Close()
+	}
+	releaseClient()
 }
 
 func (m *Manager) stopExecutionAgentctl(
@@ -1596,6 +1845,9 @@ func (m *Manager) StopBySessionID(ctx context.Context, sessionID string, force b
 	}
 	execution, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
+		if row := m.liveStandaloneExecutionRow(ctx, sessionID); row != nil {
+			return m.StopAgent(ctx, row.AgentExecutionID, force)
+		}
 		return fmt.Errorf("no agent running for session %q", sessionID)
 	}
 
@@ -1641,6 +1893,12 @@ func (m *Manager) restartAgentProcess(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+
+	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer releaseAdmission()
 
 	// Passthrough agents: kill PTY and relaunch fresh (no --resume).
 	if execution.PassthroughProcessID != "" {
@@ -1876,6 +2134,7 @@ func (m *Manager) resetAgentRestartState(executionID string, preparation agentRe
 		exec.AgentArgs = commands.args
 		exec.ContinueArgs = commands.continueArgs
 		exec.LaunchWrapper = commands.wrapper
+		exec.OpenCodeRuntime = commands.openCodeRuntime
 		if preparation.copilotPluginArgsPrepared {
 			exec.setRuntimeEnvironment(preparation.runtimeEnvironment)
 		}
@@ -2472,12 +2731,16 @@ func (m *Manager) OwnsPromptActivity(
 // active prompt for sessionID. Orchestrator cancellation uses this together
 // with the execution and turn IDs to reject stale terminal events while the
 // lifecycle manager waits for an acknowledged cancel to settle.
-func (m *Manager) GetPromptGenerationForSession(_ context.Context, sessionID string) (uint64, error) {
+func (m *Manager) GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error) {
 	execution, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
 		return 0, fmt.Errorf("%w: %s", ErrNoExecutionForSession, sessionID)
 	}
-	return execution.promptGenerationSnapshot(), nil
+	if err := execution.promptLifecycleMu.LockContext(ctx); err != nil {
+		return 0, err
+	}
+	defer execution.promptLifecycleMu.Unlock()
+	return execution.promptGeneration, nil
 }
 
 // AcknowledgeRetainedPromptFailure releases successor admission only after the
@@ -3322,6 +3585,11 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 		StopReason:           reason,
 		AgentStopFailed:      agentStopFailed,
 	}
+	if execution.RuntimeName == executor.NameStandalone {
+		client, release := execution.AcquireAgentCtlClient()
+		runtimeInstance.Client = client
+		release()
+	}
 	if execution.RuntimeName == executor.NameKubernetes {
 		metadata, resolveErr := m.currentKubernetesConnectionMetadata(ctx, runtimeInstance.Metadata)
 		if resolveErr != nil {
@@ -3416,7 +3684,7 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 	// Preserve the profile's cli_flags and command_prefix across restarts. A
 	// context reset that dropped the launcher prefix would relaunch a
 	// configured agent unwrapped.
-	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo)
+	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo, agentConfig.ID())
 	if err != nil {
 		return agentCommands{}, err
 	}
@@ -3434,18 +3702,43 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 		// Runtime is "standalone" / "docker" / "sprites" — MockAgent
 		// reads this to pick a bare name (container PATH lookup) vs.
 		// an absolute host path.
-		Runtime:               execution.RuntimeName,
-		ManagedRuntimeVersion: managedRuntimeOptions.ManagedRuntimeVersion,
-		ManagedRuntimeFamily:  managedRuntimeOptions.ManagedRuntimeFamily,
-		ManagedRuntimeSource:  managedRuntimeOptions.ManagedRuntimeSource,
-		NativeRuntimeVersion:  managedRuntimeOptions.NativeRuntimeVersion,
+		Runtime:                      execution.RuntimeName,
+		ManagedRuntimeVersion:        managedRuntimeOptions.ManagedRuntimeVersion,
+		ManagedRuntimeFamily:         managedRuntimeOptions.ManagedRuntimeFamily,
+		ManagedRuntimeSource:         managedRuntimeOptions.ManagedRuntimeSource,
+		NativeRuntimeVersion:         managedRuntimeOptions.NativeRuntimeVersion,
+		NativeRuntimeVersionEvidence: managedRuntimeOptions.NativeRuntimeVersionEvidence,
 	}
 	args := m.commandBuilder.BuildCommandArgs(agentConfig, opts)
 	continueArgs := m.commandBuilder.BuildContinueCommandArgs(agentConfig, opts)
+	if acpcompat.IsAntigravity(agentConfig.ID()) {
+		launchRequest := &LaunchRequest{
+			LocalRuntimeSelection: execution.LocalRuntimeSelection,
+			McpProfile:            execution.McpProfile,
+		}
+		savedAdapterVersion := ""
+		if execution.AuthPolicy != nil {
+			savedAdapterVersion = execution.AuthPolicy.AdapterVersion
+		}
+		authPolicy, localEnv, resolvedArgs, resolvedContinueArgs, err := m.applyLocalRuntimeCommand(
+			ctx, launchRequest, agentConfig, execution.RuntimeName, args, continueArgs,
+			savedAdapterVersion, execution.AuthPolicy != nil,
+		)
+		if err != nil {
+			return agentCommands{}, err
+		}
+		args, continueArgs = resolvedArgs, resolvedContinueArgs
+		execution.AuthPolicy = authPolicy
+		execution.LocalRuntimeSelection = launchRequest.LocalRuntimeSelection
+		execution.LocalRuntimeEnv = localEnv
+	}
 	if err := validateBuiltAgentCommands(args, continueArgs); err != nil {
 		return agentCommands{}, err
 	}
 	commands := newAgentCommands(args, continueArgs)
+	commands.openCodeRuntime = managedruntime.OpenCodeRuntime{
+		Family: opts.ManagedRuntimeFamily, Source: opts.ManagedRuntimeSource, Version: opts.ManagedRuntimeVersion,
+	}
 	commands.wrapper = launchwrapper.Profile(commandPrefixTokens)
 	return commands, nil
 }

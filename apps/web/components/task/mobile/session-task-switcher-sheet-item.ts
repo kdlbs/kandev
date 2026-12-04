@@ -5,6 +5,7 @@ import {
   type TaskState,
 } from "@/lib/types/http";
 import type { KanbanState } from "@/lib/state/slices";
+import { resolveWaitReason } from "@/lib/ui/waiting-reason";
 import {
   statusSummaryRowErrorPreview,
   statusSummaryTurnError,
@@ -71,6 +72,18 @@ function sheetHasRunningSession(task: KanbanState["tasks"][number]) {
   return task.statusSummary?.has_running_session;
 }
 
+function sheetWaitStatus(task: KanbanState["tasks"][number]) {
+  return {
+    quotaWait: task.statusSummary?.quota_wait,
+    waitReason: resolveWaitReason({
+      wipAdmitted: task.wipAdmitted,
+      queuedForStepId: task.queuedForStepId,
+      launchQueue: sheetLaunchQueue(task),
+      quotaWait: task.statusSummary?.quota_wait,
+    }),
+  };
+}
+
 function sheetStatus(task: KanbanState["tasks"][number], ctx: SheetItemCtx) {
   const summary = task.statusSummary;
   const hasSummary = summary != null;
@@ -133,6 +146,7 @@ export function toSheetItem(
     ...status,
     interrupted: task.interrupted,
     description: task.description,
+    flagNote: task.flagNote,
     workflowId: task._workflowId,
     workflowName: ctx.workflowNameById.get(task._workflowId),
     workflowStepId: task.workflowStepId,
@@ -155,6 +169,7 @@ export function toSheetItem(
     effectiveColorToken: color.effectiveColorToken,
     queuedCount: task.statusSummary?.queued_prompt_count,
     launchQueue: sheetLaunchQueue(task),
+    ...sheetWaitStatus(task),
     wipQueue: ctx.wipQueueByTaskId?.get(task.id),
   };
 }

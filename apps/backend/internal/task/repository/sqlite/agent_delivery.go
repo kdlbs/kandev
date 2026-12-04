@@ -524,89 +524,171 @@ func (r *Repository) ListUnprojectedAgentDeliveryEvents(ctx context.Context, str
 }
 
 func (r *Repository) ProjectAgentDeliveryEvent(ctx context.Context, event *models.AgentDeliveryEvent, effect *models.AgentDeliveryEffect) (bool, error) {
+	projected, _, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projected, err
+}
+
+// ProjectCopilotManagedPluginsWarningEvent projects one warning and reports
+// whether this transaction committed the session's first warning timestamp.
+func (r *Repository) ProjectCopilotManagedPluginsWarningEvent(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	_, projection, err := r.projectAgentDeliveryEvent(ctx, event, effect)
+	return projection, err
+}
+
+func (r *Repository) projectAgentDeliveryEvent(
+	ctx context.Context,
+	event *models.AgentDeliveryEvent,
+	effect *models.AgentDeliveryEffect,
+) (bool, models.CopilotManagedPluginsWarningProjection, error) {
+	var warningProjection models.CopilotManagedPluginsWarningProjection
 	if event == nil {
-		return false, fmt.Errorf("event is required")
+		return false, warningProjection, fmt.Errorf("event is required")
 	}
 	if err := r.prepareAgentDeliveryReceiptStatement(ctx); err != nil {
-		return false, err
+		return false, warningProjection, err
 	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, warningProjection, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), event.SessionID); err != nil {
-		return false, err
-	}
-	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{event.SessionID}, []string{event.StreamID}); err != nil {
-		return false, err
-	}
-	stored, projectedAt, err := r.loadAgentDeliveryEventTx(ctx, tx, event.StreamID, event.Sequence)
+	stored, projectedAt, terminalEffect, err := r.lockAndLoadAgentDeliveryEventTx(ctx, tx, event)
 	if err != nil {
-		return false, err
-	}
-	matches, err := sameAgentDeliveryEvent(&stored, event)
-	if err != nil {
-		return false, err
-	}
-	if !matches {
-		return false, repoerrors.ErrAgentDeliveryEventConflict
-	}
-	terminalEffect, err := deliveryTerminalSettlementEffect(&stored)
-	if err != nil {
-		return false, err
+		return false, warningProjection, err
 	}
 	if projectedAt.Valid {
-		return false, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
+		return false, warningProjection, commitProjectedTerminalEffect(ctx, tx, r.db.Rebind, terminalEffect)
 	}
 	var projectedSequence int64
 	var boundary sql.NullInt64
 	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`
 		SELECT projected_sequence, message_segment_boundary_sequence
 		FROM agent_delivery_cursors WHERE stream_id = ?`), event.StreamID).Scan(&projectedSequence, &boundary); err != nil {
-		return false, err
+		return false, warningProjection, err
 	}
 	boundarySequence := projectedSequence
 	if boundary.Valid {
 		boundarySequence = boundary.Int64
 	}
-	topLevelToolStart := false
-	if stored.EventType == streams.EventTypeToolCall {
-		var agentEvent streams.AgentEvent
-		if err := json.Unmarshal(stored.Payload, &agentEvent); err != nil {
-			return false, fmt.Errorf("decode agent tool boundary event: %w", err)
-		}
-		topLevelToolStart = agentEvent.Type == streams.EventTypeToolCall && agentEvent.ParentToolCallID == ""
-	}
-	if topLevelToolStart {
-		if stored.Sequence != projectedSequence+1 {
-			return false, fmt.Errorf("top-level tool boundary sequence gap: expected %d, got %d", projectedSequence+1, stored.Sequence)
-		}
-		boundarySequence = stored.Sequence
+	boundarySequence, err = r.projectionBoundarySequence(ctx, tx, stored, projectedSequence, boundarySequence)
+	if err != nil {
+		return false, warningProjection, err
 	}
 	if err := insertProjectionEffects(ctx, tx, r.db.Rebind, effect, terminalEffect); err != nil {
-		return false, err
+		return false, warningProjection, err
+	}
+	warningProjection, err = r.copilotManagedPluginsWarningProjectionTx(ctx, tx, stored)
+	if err != nil {
+		return false, warningProjection, err
 	}
 	now := r.nowUTC()
+	if err := r.markAgentDeliveryProjectedTx(ctx, tx, event, boundarySequence, now); err != nil {
+		return false, warningProjection, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, warningProjection, err
+	}
+	r.refreshAgentDeliveryLag(ctx)
+	return true, warningProjection, nil
+}
+
+func (r *Repository) lockAndLoadAgentDeliveryEventTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+) (models.AgentDeliveryEvent, sql.NullTime, *models.AgentDeliveryEffect, error) {
+	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), event.SessionID); err != nil {
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
+	}
+	if err := lockAgentDeliveryWrites(ctx, tx, r.db.DriverName(), []string{event.SessionID}, []string{event.StreamID}); err != nil {
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
+	}
+	stored, projectedAt, err := r.loadAgentDeliveryEventTx(ctx, tx, event.StreamID, event.Sequence)
+	if err != nil {
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
+	}
+	matches, err := sameAgentDeliveryEvent(&stored, event)
+	if err != nil {
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
+	}
+	if !matches {
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, repoerrors.ErrAgentDeliveryEventConflict
+	}
+	terminalEffect, err := deliveryTerminalSettlementEffect(&stored)
+	if err != nil {
+		return models.AgentDeliveryEvent{}, sql.NullTime{}, nil, err
+	}
+	return stored, projectedAt, terminalEffect, nil
+}
+
+func (r *Repository) projectionBoundarySequence(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	stored models.AgentDeliveryEvent,
+	projectedSequence, boundarySequence int64,
+) (int64, error) {
+	if stored.EventType != streams.EventTypeToolCall {
+		return boundarySequence, nil
+	}
+	var agentEvent streams.AgentEvent
+	if err := json.Unmarshal(stored.Payload, &agentEvent); err != nil {
+		return 0, fmt.Errorf("decode agent tool boundary event: %w", err)
+	}
+	if agentEvent.Type != streams.EventTypeToolCall || agentEvent.ParentToolCallID != "" {
+		return boundarySequence, nil
+	}
+	if stored.Sequence != projectedSequence+1 {
+		return 0, fmt.Errorf("top-level tool boundary sequence gap: expected %d, got %d", projectedSequence+1, stored.Sequence)
+	}
+	return stored.Sequence, nil
+}
+
+func (r *Repository) copilotManagedPluginsWarningProjectionTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	stored models.AgentDeliveryEvent,
+) (models.CopilotManagedPluginsWarningProjection, error) {
+	var projection models.CopilotManagedPluginsWarningProjection
+	if stored.EventType != streams.EventTypeCopilotManagedPluginsWarning {
+		return projection, nil
+	}
+	first, err := recordTaskSessionCopilotManagedPluginsWarningTx(
+		ctx, tx, r.db.Rebind, stored.SessionID, stored.ReceivedAt,
+	)
+	if err != nil {
+		return projection, err
+	}
+	if first {
+		projection.FirstRecorded = true
+		projection.CommittedAt = stored.ReceivedAt.UTC()
+	}
+	return projection, nil
+}
+
+func (r *Repository) markAgentDeliveryProjectedTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	boundarySequence int64,
+	now time.Time,
+) error {
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_inbox SET projected_at = ? WHERE stream_id = ? AND sequence = ?`),
 		now, event.StreamID, event.Sequence); err != nil {
-		return false, err
+		return err
 	}
 	if err := advanceProjectedCursorTx(ctx, tx, r.db.Rebind, event.StreamID, now); err != nil {
-		return false, err
+		return err
 	}
-	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_cursors
 		SET message_segment_boundary_sequence = ?, updated_at = ?
-		WHERE stream_id = ?`), boundarySequence, now, event.StreamID); err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	r.refreshAgentDeliveryLag(ctx)
-	return true, nil
+		WHERE stream_id = ?`), boundarySequence, now, event.StreamID)
+	return err
 }
 
 func commitProjectedTerminalEffect(
@@ -653,7 +735,7 @@ func (r *Repository) findAgentDeliveryEventTx(ctx context.Context, tx *sqlx.Tx, 
 	}
 	err = row.Scan(
 		&stored.SessionID, &stored.IncarnationID, &stored.HarnessGeneration,
-		&stored.SubmissionID, &stored.EventType, &stored.Payload, &terminal, &projectedAt,
+		&stored.SubmissionID, &stored.EventType, &stored.Payload, &terminal, &stored.ReceivedAt, &projectedAt,
 		&stored.ContentHash, &stored.HashVersion, &payloadPrunedAt, &stored.PayloadBytes,
 		&stored.CanonicalMessageID)
 	if err == sql.ErrNoRows {
@@ -777,6 +859,49 @@ func (r *Repository) GetAgentDeliveryEffect(ctx context.Context, effectKey strin
 		effect.CompletedAt = &t
 	}
 	return &effect, nil
+}
+
+func (r *Repository) GetAgentDeliveryTerminalEffectBySubmission(
+	ctx context.Context,
+	submissionID string,
+) (*models.AgentDeliveryEffect, error) {
+	if submissionID == "" {
+		return nil, fmt.Errorf("submission ID is required")
+	}
+	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
+		SELECT effect_key, stream_id, sequence, effect_type, state, created_at, completed_at,
+		       session_id, incarnation_id, harness_generation, submission_id, turn_id, outcome
+		FROM agent_delivery_effects WHERE submission_id = ? AND effect_type = ?
+		ORDER BY sequence`), submissionID, models.DeliveryTerminalEffectType)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var effect *models.AgentDeliveryEffect
+	for rows.Next() {
+		if effect != nil {
+			return nil, repoerrors.ErrAgentDeliveryEffectConflict
+		}
+		var candidate models.AgentDeliveryEffect
+		var completedAt sql.NullTime
+		if err := rows.Scan(&candidate.EffectKey, &candidate.StreamID, &candidate.Sequence, &candidate.EffectType,
+			&candidate.State, &candidate.CreatedAt, &completedAt, &candidate.SessionID, &candidate.IncarnationID,
+			&candidate.HarnessGeneration, &candidate.SubmissionID, &candidate.TurnID, &candidate.Outcome); err != nil {
+			return nil, err
+		}
+		if completedAt.Valid {
+			completed := completedAt.Time
+			candidate.CompletedAt = &completed
+		}
+		effect = &candidate
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if effect == nil {
+		return nil, repoerrors.ErrAgentDeliveryEffectNotFound
+	}
+	return effect, nil
 }
 
 type deliveryEffectTx interface {

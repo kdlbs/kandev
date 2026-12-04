@@ -15,6 +15,7 @@ events instead of inferring them from text or usage changes. Kandev users can se
 when an agent compacts its context and can tell provider warnings apart from the
 agent's reply. The agents system owns this contract because it interprets provider
 wire behavior. Task storage and chat consume the normalized result.
+Copilot can also report an interrupted tool call as text when a session resumes.
 
 ## Terminology
 
@@ -74,8 +75,7 @@ the conversation, so that I can explain a change in the agent's retained context
 - **AC-AGENTS-ACP-SESSION-EVENTS-002.7:** When a page is refreshed or the backend
   restarts, a persisted entry shall retain its last reported state. An entry still in
   progress after its turn ends shall not appear active.
-- **AC-AGENTS-ACP-SESSION-EVENTS-002.8:** The existing compaction count and its
-  usage-drop derivation shall not change.
+- **AC-AGENTS-ACP-SESSION-EVENTS-002.8:** Standard ACP timeline events alone shall not mutate the compaction count. Provider-specific counting shall require its own validated evidence contract.
 - **AC-AGENTS-ACP-SESSION-EVENTS-002.9:** Agents that report compaction as ordinary
   text or tool output shall keep their existing presentation.
 - **AC-AGENTS-ACP-SESSION-EVENTS-002.10:** The entry shall be readable and its summary
@@ -129,11 +129,75 @@ temporary wire proxy.
   advertises a model config option, `acpdbg` shall select the model through that option.
   Otherwise it shall use the legacy model request.
 
+### REQ-AGENTS-ACP-SESSION-EVENTS-006: Copilot interrupted-call recovery
+
+After a restart, users need to know whether a pending question was interrupted
+or whether a tool may have changed their workspace.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-006.1:** When Copilot sends a recognized
+  interrupted-call warning after resume, chat shall show one compact, muted
+  status row before the assistant reply. The summary text shall meet 4.5:1 contrast.
+- **AC-AGENTS-ACP-SESSION-EVENTS-006.2:** When verified evidence identifies the
+  only interrupted call as a Kandev clarification, the summary shall say the
+  pending question was interrupted and the conversation can continue.
+- **AC-AGENTS-ACP-SESSION-EVENTS-006.3:** When the warning covers any other call,
+  multiple calls, or a call of uncertain identity, the summary shall advise
+  users to check the tool's effects before retrying.
+- **AC-AGENTS-ACP-SESSION-EVENTS-006.4:** The status shall offer the original
+  Copilot warning in a collapsed plain-text disclosure. The disclosure shall
+  be readable and operable by keyboard or touch on desktop and phone.
+- **AC-AGENTS-ACP-SESSION-EVENTS-006.5:** After Copilot successfully resumes
+  a conversation, the user shall be able to skip the saved question and receive
+  a reply in that conversation. The interruption notice shall be informational,
+  with the composer available under the usual turn rules.
+- **AC-AGENTS-ACP-SESSION-EVENTS-006.6:** A recognized warning shall appear once
+  in the same transcript after reconnect or reload. Ordinary assistant messages
+  and unrecognized warning frames shall keep their regular chat presentation.
+
+### REQ-AGENTS-ACP-SESSION-EVENTS-007: Routine Copilot organization plugin notices
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-007.1:** Chat shall omit a Copilot assistant text chunk without a message ID when its text equals
+  `Info: Plugins required by your organization admin are ready.` or starts with
+  `Info: Updating plugins required by your organization admin:`.
+- **AC-AGENTS-ACP-SESSION-EVENTS-007.2:** All other chunks shall keep their existing handling. This includes identical text with a message ID,
+  other agents' output, and plugin warnings and errors outside requirement 008.
+- **AC-AGENTS-ACP-SESSION-EVENTS-007.3:** A routine notice before a qualified interruption warning shall preserve the warning's classification.
+
+### REQ-AGENTS-ACP-SESSION-EVENTS-008: Copilot managed plugin refresh warnings
+
+**Intent:** Users can see that Copilot continues with its current plugin setup
+when a marketplace refresh fails.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.1:** The first recognized non-blocking
+  Copilot marketplace refresh warning in a live session shall appear as one
+  compact status row with muted text and at least 4.5:1 contrast.
+  The row shall wrap within the chat transcript on phone and desktop.
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.2:** The session shall show one occurrence
+  of that warning across retries, session reconnects, page reloads, and backend
+  restarts. The row shall retain the position of the first occurrence.
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.3:** The first warning and subsequent retries
+  shall bypass turn creation and completion, unread badges, the unread divider,
+  and user notifications. This applies while the session is idle or has an active turn.
+- **AC-AGENTS-ACP-SESSION-EVENTS-008.4:** Ordinary assistant replies, requests for
+  input, blocking failures, and unrecognized warning text shall follow their usual paths.
+
 ## Out of scope
 
 - Native child sessions, inter-session messages, client-supplied system prompts, and MCP
   over ACP. No pinned agent supports them in a usable way.
 - Compaction or notice presentation outside the chat timeline, such as toasts or task
   list badges.
-- Parsing provider text to synthesize compaction or notice entries.
+- Provider text inference beyond qualified Copilot recovery and managed plugin warnings.
+- Reclassifying assistant messages and turns from earlier deliveries.
 - Starting a compaction from the Kandev UI.
+
+## Provider-specific evidence
+
+[Copilot native compaction](copilot-native-compaction.md) defines the separate vendor subscription, counter evidence, and root usage.
+Its normalized timeline entries reuse this presentation without giving generic ACP entries counting authority.

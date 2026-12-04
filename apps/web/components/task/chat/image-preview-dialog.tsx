@@ -5,15 +5,22 @@ import { Button } from "@kandev/ui/button";
 import { IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { useRef, useState } from "react";
+import { useRef, useState, type ImgHTMLAttributes } from "react";
+
+type ImageThumbnailProps = Omit<
+  ImgHTMLAttributes<HTMLImageElement>,
+  "src" | "alt" | "className" | "draggable"
+>;
 
 type ImagePreviewDialogProps = {
   src: string;
   alt: string;
   thumbnailClassName?: string;
+  thumbnailProps?: ImageThumbnailProps;
   interactive?: boolean;
   /** Keeps question-panel keyboard shortcuts from acting behind the viewer. */
   stopShortcutPropagation?: boolean;
+  aboveAttachmentPicker?: boolean;
 };
 
 export const IMAGE_PREVIEW_DIALOG_CONTENT_CLASSNAME =
@@ -112,12 +119,22 @@ export function ImagePreviewDialog({
   src,
   alt,
   thumbnailClassName,
+  thumbnailProps,
   interactive = true,
   stopShortcutPropagation = false,
+  aboveAttachmentPicker = false,
 }: ImagePreviewDialogProps) {
   const { t } = useTranslation();
   if (!interactive) {
-    return <img src={src} alt={alt} draggable={false} className={thumbnailClassName} />;
+    return (
+      <img
+        {...thumbnailProps}
+        src={src}
+        alt={alt}
+        draggable={false}
+        className={thumbnailClassName}
+      />
+    );
   }
 
   return (
@@ -129,6 +146,7 @@ export function ImagePreviewDialog({
           className="inline-flex max-w-full cursor-pointer items-center justify-center rounded-md focus:outline-none focus:ring-2 focus:ring-primary max-md:min-h-12 max-md:min-w-12 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12"
         >
           <img
+            {...thumbnailProps}
             src={src}
             alt=""
             draggable={false}
@@ -139,10 +157,12 @@ export function ImagePreviewDialog({
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
+        overlayClassName={aboveAttachmentPicker ? "z-[80]" : undefined}
         onEscapeKeyDown={stopShortcutPropagation ? (event) => event.stopPropagation() : undefined}
         onKeyDown={stopShortcutPropagation ? (event) => event.stopPropagation() : undefined}
         className={cn(
           IMAGE_PREVIEW_DIALOG_CONTENT_CLASSNAME,
+          aboveAttachmentPicker && "z-[80]",
           "motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100",
         )}
       >

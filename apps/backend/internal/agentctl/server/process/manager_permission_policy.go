@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/mcp/plugintools"
 	"github.com/kandev/kandev/internal/mcp/profile"
 	"go.uber.org/zap"
 )
@@ -25,12 +26,20 @@ const injectedKandevMCPServerName = "kandev"
 // AGENTCTL_AUTO_APPROVE_PERMISSIONS
 // (docs/specs/coordinator/system-design/permissions.md#auto-approval): the
 // names bound at conversation open, or the phase-1 seven when the session has
-// no binding. An instance without a coordinator profile approves nothing.
+// no binding, plus the derived MCP names of its exact instance-read plugin
+// references. An instance without a coordinator profile approves nothing.
 func (m *Manager) coordinatorAutoApprovedNames() []string {
 	if m.cfg == nil || m.cfg.McpProfile == nil || m.cfg.McpProfile.Surface != profile.SurfaceCoordinator {
 		return nil
 	}
-	return profile.BoundCoordinatorToolNames(*m.cfg.McpProfile)
+	names := profile.BoundCoordinatorToolNames(*m.cfg.McpProfile)
+	if policy := m.cfg.McpProfile.CoordinatorToolPolicy; policy != nil &&
+		policy.Version == profile.CoordinatorToolPolicyVersionV2 {
+		for _, tool := range policy.PluginTools {
+			names = append(names, plugintools.ExposedName(tool.PluginID, tool.LocalName))
+		}
+	}
+	return names
 }
 
 // classifyHumanInputPermission reports whether req is a provider-native
@@ -96,14 +105,29 @@ func (m *Manager) resolveInjectedKandevPermission(req *adapter.PermissionRequest
 	}
 	server, tool, parsed := types.ParseQualifiedMCPToolName(*req.ToolName)
 	if !parsed {
+		server, tool, parsed = m.resolveAntigravityMCPToolAlias(*req.ToolName)
+	}
+	if !parsed {
 		return "", "", adapter.PermissionOption{}, false
+	}
+	if server == injectedKandevMCPServerName && m.usesAntigravityCLI() {
+		nativeNames, inventoryKnown := m.antigravityMCPInventorySnapshot()
+		flattenedName := "mcp_" + server + "_" + tool
+		if !inventoryKnown || !m.antigravityMCPRegistrationIsUnambiguous(flattenedName, nativeNames) {
+			return "", "", adapter.PermissionOption{}, false
+		}
 	}
 	if m.cfg.McpProfile != nil && m.cfg.McpProfile.BuiltinPackages != nil {
 		if !m.builtinPermissionAllowed(server, tool) {
 			return "", "", adapter.PermissionOption{}, false
 		}
-	} else if server != injectedKandevMCPServerName {
-		return "", "", adapter.PermissionOption{}, false
+	} else {
+		if server != injectedKandevMCPServerName {
+			return "", "", adapter.PermissionOption{}, false
+		}
+		if m.cfg.AgentType == acpcompat.AntigravityAgentID && !slices.Contains(m.liveCoreToolNames(), tool) {
+			return "", "", adapter.PermissionOption{}, false
+		}
 	}
 	option, ok = injectedKandevPermissionOption(req.Options)
 	if !ok {
@@ -112,23 +136,34 @@ func (m *Manager) resolveInjectedKandevPermission(req *adapter.PermissionRequest
 	return server, tool, option, true
 }
 
+func (m *Manager) usesAntigravityCLI() bool {
+	return m != nil && m.cfg != nil && m.cfg.AgentType == acpcompat.AntigravityAgentID &&
+		m.cfg.AuthPolicy != nil && m.cfg.AuthPolicy.RuntimeVariant == acpcompat.AntigravityRuntimeCLI
+}
+
 func injectedKandevMCPConfigured(cfg *config.InstanceConfig) bool {
 	for _, server := range cfg.McpServers {
-		if server.Name != injectedKandevMCPServerName || server.Command != "" || len(server.Args) != 0 || len(server.Env) != 0 || len(server.Headers) != 0 {
-			continue
-		}
-		switch server.Type {
-		case "http":
-			if server.URL == config.MCPServerURL(cfg.MCPHost, cfg.Port, "/mcp") {
-				return true
-			}
-		case "sse":
-			if server.URL == config.MCPServerURL(cfg.MCPHost, cfg.Port, "/sse") {
-				return true
-			}
+		if injectedKandevMCPServerMatches(cfg, server) {
+			return true
 		}
 	}
 	return false
+}
+
+func injectedKandevMCPServerMatches(cfg *config.InstanceConfig, server config.McpServerConfig) bool {
+	if cfg == nil || server.Name != injectedKandevMCPServerName || !builtinEndpointOnly(server) {
+		return false
+	}
+	switch server.Type {
+	case "http":
+		wantURL, err := config.MCPServerURLForInstance(cfg.MCPHost, cfg.Port, cfg.InstanceID, cfg.ScopedMCPRoutes, "/mcp")
+		return err == nil && server.URL == wantURL
+	case "sse":
+		wantURL, err := config.MCPServerURLForInstance(cfg.MCPHost, cfg.Port, cfg.InstanceID, cfg.ScopedMCPRoutes, "/sse")
+		return err == nil && server.URL == wantURL
+	default:
+		return false
+	}
 }
 
 func injectedKandevPermissionOption(options []adapter.PermissionOption) (adapter.PermissionOption, bool) {

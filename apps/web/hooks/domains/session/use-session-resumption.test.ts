@@ -70,6 +70,8 @@ const STARTED_AT = "2026-01-01T00:00:00.000Z";
 const LATER_AT = "2026-01-02T00:00:00.000Z";
 const RESUME_TRANSPORT_ERROR = "Resume transport failed";
 const WORKSPACE_RESTORE_ERROR = "Workspace restore failed";
+// A successful restore_workspace response names the execution it activated.
+const RESTORE_EXECUTION_ID = "exec-restore";
 
 afterEach(() => {
   cleanup();
@@ -320,6 +322,7 @@ describe("resumeWithSilentFallback", () => {
         task_id: TASK_ID,
         session_id: SESSION_ID,
         state: FAILED_STATE,
+        agent_execution_id: RESTORE_EXECUTION_ID,
         worktree_path: "/wt/foo",
       });
     const { setters, calls } = createSetters();
@@ -336,7 +339,7 @@ describe("resumeWithSilentFallback", () => {
     expect(mockRequest).toHaveBeenNthCalledWith(
       2,
       LAUNCH_ACTION,
-      expect.objectContaining({ intent: "restore_workspace" }),
+      expect.objectContaining({ intent: "restore_workspace", activation_source: "session_open" }),
       expect.any(Number),
     );
     // Final state is "resumed" (from successful restore), no error surfaced.
@@ -349,12 +352,39 @@ describe("resumeWithSilentFallback", () => {
     });
   });
 
+  it("clears a suppressed passive restore without reporting a restored workspace", async () => {
+    mockRequest
+      .mockResolvedValueOnce({ success: false, task_id: TASK_ID, state: FAILED_STATE })
+      .mockResolvedValueOnce({ success: true, activation_disposition: "suppressed" });
+    const { setters, calls } = createSetters();
+    const attempt = {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      environmentId: "sandbox-environment",
+      revision: 1,
+      status: "pending" as const,
+    };
+    const clear = vi.fn(() => true);
+    setters.workspaceRestoration = {
+      begin: () => attempt,
+      complete: vi.fn(() => true),
+      fail: vi.fn(() => true),
+      clear,
+    };
+
+    expect(await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters)).toBe(false);
+    expect(clear).toHaveBeenCalledWith(attempt);
+    expect(calls.resumptionStates.at(-1)).toBe("idle");
+    expect(calls.notices.at(-1)).toBeNull();
+  });
+
   it("falls back to restore_workspace silently when resume throws", async () => {
     mockRequest.mockRejectedValueOnce(new Error("ws timeout")).mockResolvedValueOnce({
       success: true,
       task_id: TASK_ID,
       session_id: SESSION_ID,
       state: FAILED_STATE,
+      agent_execution_id: RESTORE_EXECUTION_ID,
     });
     const { setters, calls } = createSetters();
 
@@ -385,7 +415,9 @@ describe("resumeWithSilentFallback", () => {
           task_id: TASK_ID,
           session_id: SESSION_ID,
           state: FAILED_STATE,
-          ...(restored ? {} : { error: WORKSPACE_RESTORE_ERROR }),
+          ...(restored
+            ? { agent_execution_id: RESTORE_EXECUTION_ID }
+            : { error: WORKSPACE_RESTORE_ERROR }),
         });
       const { setters, calls } = createSetters();
       await resumeWithSilentFallback(TASK_ID, SESSION_ID, null, setters);

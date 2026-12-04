@@ -20,8 +20,10 @@ import (
 
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kandev/kandev/internal/agentctl/types/instanceauth"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -42,6 +44,48 @@ func TestAgentctlAuthenticationModes(t *testing.T) {
 	t.Run("authenticated", func(t *testing.T) {
 		verifyAgentctlAuthenticationMode(t, mockAgent, true)
 	})
+}
+
+func TestAgentctlScopedInstanceAuthentication(t *testing.T) {
+	mockAgent := buildAuthenticationModesMockAgent(t)
+	server := startAuthenticationModesServer(t, t.TempDir(), mockAgent, freeTCPPort(t), freeTCPPortRange(t, 3), true)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	controlToken, err := server.control.Handshake(ctx, agentctlAuthTestNonce)
+	require.NoError(t, err)
+
+	first := createScopedAuthenticationModesInstance(t, ctx, server, mockAgent)
+	second := createScopedAuthenticationModesInstance(t, ctx, server, mockAgent)
+	assertAuthenticationModesUnauthorized(t, first.Port, "/api/v1/status", "Bearer "+controlToken, first.ID)
+	assertAuthenticationModesUnauthorized(t, first.Port, "/api/v1/status",
+		"Bearer "+instanceauth.Derive(controlToken, second.ID), first.ID)
+	firstToken := instanceauth.Derive(controlToken, first.ID)
+	client := newAuthenticationModesInstanceClientWithToken(t, server, first.ID, first.Port, firstToken)
+	_, err = client.GetStatus(ctx)
+	require.NoError(t, err)
+
+	rotation, err := server.control.RotateCredential(ctx)
+	require.NoError(t, err)
+	server.control.SetAuthToken(rotation.Credential)
+	assertAuthenticationModesUnauthorized(t, first.Port, "/api/v1/status", "Bearer "+firstToken, first.ID)
+	client = newAuthenticationModesInstanceClientWithToken(t, server, first.ID, first.Port,
+		instanceauth.Derive(rotation.Credential, first.ID))
+	_, err = client.GetStatus(ctx)
+	require.NoError(t, err)
+}
+
+func createScopedAuthenticationModesInstance(t *testing.T, ctx context.Context, server *authenticationModesServer, mockAgent string) *agentctlclient.CreateInstanceResponse {
+	t.Helper()
+	created, err := server.control.CreateInstance(ctx, &agentctlclient.CreateInstanceRequest{
+		WorkspacePath: t.TempDir(), AgentCommand: mockAgent, AgentType: "mock-agent", Protocol: "acp", ScopedInstanceAuth: true,
+	})
+	require.NoError(t, err)
+	server.instances = append(server.instances, created.ID)
+	require.True(t, created.ScopedInstanceAuth)
+	info, err := server.control.GetInstance(ctx, created.ID)
+	require.NoError(t, err)
+	require.True(t, info.ScopedInstanceAuth)
+	return created
 }
 
 // TestAgentctlAuthenticationModesHelperProcess enters the production server

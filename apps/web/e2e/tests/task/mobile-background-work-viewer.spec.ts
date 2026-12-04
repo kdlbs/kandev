@@ -1,8 +1,19 @@
 // Filename starts with "mobile-" so this runs on the mobile-chrome project.
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
+import { assertVerticalCentersAligned } from "../../helpers/layout-assertions";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { expectLiveJobSurvivesSnapshot } from "./background-work-snapshot.helpers";
+
+test("a live background job survives an older empty snapshot on a phone", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await expectLiveJobSurvivesSnapshot(testPage, apiClient, seedData);
+});
 
 const RUNNING_ID = "bg-running";
 const WAITING_ID = "bg-waiting";
@@ -83,6 +94,7 @@ test.describe("Background work viewer on a phone", () => {
 
     const overview = testPage.getByTestId("background-work-mobile-overview");
     await expect(overview).toBeVisible();
+    await expect(overview.getByText("Background Work", { exact: true })).toBeVisible();
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
       "active",
@@ -96,7 +108,8 @@ test.describe("Background work viewer on a phone", () => {
 
     // The complete command remains available in the focused detail, with one
     // vertical scroller and no horizontal overflow.
-    await testPage.getByTestId(`open-workload-${UNKNOWN_ID}`).click();
+    const row = overview.getByTestId(`background-workload-card-${UNKNOWN_ID}`);
+    await row.getByTestId(`background-workload-title-${UNKNOWN_ID}`).tap();
     const detail = testPage.getByTestId("background-work-drawer-detail");
     await expect(detail).toBeVisible();
     await expect(testPage.getByTestId("background-work-detail-command")).toContainText(
@@ -126,6 +139,7 @@ test.describe("Background work viewer on a phone", () => {
     expect(backBox!.width).toBeGreaterThanOrEqual(44);
     await back.click();
     await expect(overview).toBeVisible();
+    await expect(row.getByRole("button")).toBeFocused();
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
       "active",
@@ -170,8 +184,8 @@ test.describe("Background work viewer on a phone", () => {
       apiClient,
       sessionId,
       [
-        { work_id: RUNNING_ID, title: LONG_COMMAND, state: "running" },
-        { work_id: WAITING_ID, title: "Waiting subagent", kind: "subagent", state: "waiting" },
+        { work_id: RUNNING_ID, title: "", state: "running" },
+        { work_id: WAITING_ID, title: LONG_COMMAND, state: "waiting" },
         { work_id: UNKNOWN_ID, title: "Unknown poller", state: "unknown" },
       ],
       ws,
@@ -196,11 +210,22 @@ test.describe("Background work viewer on a phone", () => {
     await expect(overview).toBeVisible();
     await expect(testPage.getByTestId("background-work-tab-active")).toContainText("Active (2)");
     await expect(testPage.getByTestId("background-work-tab-history")).toContainText("History (1)");
+    await waitForFiniteAnimations(drawer);
+    const running = overview.getByTestId(`background-workload-card-${RUNNING_ID}`);
+    const badge = running.getByTestId(`background-work-state-${RUNNING_ID}`);
+    await expect(badge).toHaveText("Running");
+    await expect(running.getByText("Output unavailable", { exact: true })).toBeVisible();
+    await assertVerticalCentersAligned(
+      running.getByText("Shell", { exact: true }),
+      badge,
+      "Shell and status",
+    );
     const drawerBox = await drawer.boundingBox();
     expect(drawerBox).not.toBeNull();
     expect(drawerBox!.height).toBeGreaterThanOrEqual((testPage.viewportSize()?.height ?? 0) * 0.85);
     await prCapture.screenshot("mobile-background-work-overview", {
-      caption: "Phone running summary expands to the full-height tabbed overview",
+      caption:
+        "Phone Background Work overview with tappable rows and an output availability notice",
     });
 
     await testPage.getByTestId("background-work-tab-history").tap();
@@ -208,10 +233,13 @@ test.describe("Background work viewer on a phone", () => {
     await testPage.getByTestId("background-work-tab-active").tap();
     await expect(testPage.getByTestId(`background-work-state-${WAITING_ID}`)).toHaveText("Waiting");
 
-    // Even at the narrowest supported phone width the list keeps status and
-    // Open visible without horizontal scrolling.
+    // Keep the full row touchable at the narrowest supported phone width.
     await testPage.setViewportSize({ width: 320, height: 720 });
-    await expect(testPage.getByTestId(`open-workload-${RUNNING_ID}`)).toBeVisible();
+    const waiting = overview.getByTestId(`background-workload-card-${WAITING_ID}`);
+    await expect(waiting.getByRole("button")).toBeVisible();
+    await expect(waiting.getByTestId(`background-work-state-${WAITING_ID}`)).toBeVisible();
+    const rowBox = await waiting.getByRole("button").boundingBox();
+    expect(rowBox!.height).toBeGreaterThanOrEqual(44);
     const narrowOverflow = await testPage.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -224,7 +252,7 @@ test.describe("Background work viewer on a phone", () => {
       work_id: RUNNING_ID,
       run_id: RUNNING_ID,
       kind: "shell",
-      title: LONG_COMMAND,
+      title: "",
       state: "completed",
       exit_code: 0,
       revision: 11,

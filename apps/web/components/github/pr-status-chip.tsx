@@ -30,8 +30,12 @@ import {
   isPRQueued,
   isPRWaitingOnBranchProtection,
   pickDefaultPR,
+  hasAnyPRMergeConflict,
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
+import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
+import { aggregatePRCIState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -176,7 +180,8 @@ function useChipPopoverInteractions() {
  */
 export function PRStatusChip({ taskId }: { taskId: string | null }) {
   const workspaceId = useTaskWorkspaceId(taskId);
-  const { prs, refresh, unlink } = useTaskPR(taskId);
+  const { prs, refresh, unlink, loaded } = useTaskPR(taskId);
+  const entryStatus = useTaskPREntryStatus(taskId, prs, loaded);
   const { options: automationOptions } = useTaskCIAutomationOptions(taskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [restoreFocusAfterCollapse, setRestoreFocusAfterCollapse] = useState(false);
@@ -201,7 +206,10 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   // single PR that's just the PR itself); the remaining PRs in a multi-PR
   // task warm when the popover opens.
   usePRFeedbackBackgroundSync(workspaceId, pickDefaultPR(openPRs));
-  if (allPRs.length === 0 || (allPRs.length === 1 && openPRs.length === 0)) return null;
+  if (allPRs.length === 0) {
+    return entryStatus?.showComposerChip ? <PRComposerEntryChip status={entryStatus} /> : null;
+  }
+  if (allPRs.length === 1 && openPRs.length === 0) return null;
   const removePR = async (pr: TaskPR) => {
     const collapsesToSinglePR = allPRs.length === 2;
     if (collapsesToSinglePR) setRestoreFocusAfterCollapse(true);
@@ -279,7 +287,7 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
         <PopoverAnchor asChild>
           <ChangeRequestStatusChip ref={ref} {...chipButtonAttrs(pr, status, automation, t)}>
             <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-            <ChipStatusGlyph status={status} />
+            <ChipStatusGlyph status={status} prs={[pr]} />
             <AutomationFlagBadges automation={automation} />
           </ChangeRequestStatusChip>
         </PopoverAnchor>
@@ -345,7 +353,7 @@ function MultiChipGlyph({
   return (
     <>
       <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-      <ChipStatusGlyph status={status} />
+      <ChipStatusGlyph status={status} prs={prs} />
       <span className="text-[9px] font-semibold leading-none tabular-nums">{prs.length}</span>
       <AutomationFlagBadges automation={automation} />
     </>
@@ -454,7 +462,7 @@ function PRStatusChipDrawer({ pr, automation, refreshTaskPR, triggerRef }: Singl
           {...chipButtonAttrs(pr, status, automation, t)}
         >
           <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-          <ChipStatusGlyph status={status} />
+          <ChipStatusGlyph status={status} prs={[pr]} />
           <AutomationFlagBadges automation={automation} />
         </ChangeRequestStatusChip>
       </DrawerTrigger>
@@ -472,7 +480,16 @@ function PRStatusChipDrawer({ pr, automation, refreshTaskPR, triggerRef }: Singl
   );
 }
 
-function ChipStatusGlyph({ status }: { status: ChipStatus }) {
+function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] }) {
+  if (status === "draft") {
+    return (
+      <PRStatusGlyph
+        colorClassName="text-muted-foreground"
+        ciState={aggregatePRCIState(prs).state}
+        hasMergeConflicts={hasAnyPRMergeConflict(prs)}
+      />
+    );
+  }
   switch (status) {
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
@@ -490,8 +507,6 @@ function ChipStatusGlyph({ status }: { status: ChipStatus }) {
           aria-hidden="true"
         />
       );
-    case "draft":
-      return <IconPointFilled className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
     case "blocked":
       return (
         <IconShield

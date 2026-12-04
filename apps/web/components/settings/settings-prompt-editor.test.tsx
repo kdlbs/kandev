@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -60,6 +60,7 @@ describe("SettingsPromptEditor", () => {
         excludedPromptIds={["review"]}
         minLines={5}
         isDirty
+        tabFocusMode
         ariaLabel="Prompt editor"
         testId="prompt-editor"
       />,
@@ -69,6 +70,7 @@ describe("SettingsPromptEditor", () => {
     expect(props.placeholders).toBe(placeholders);
     expect(props.mentionPrompts).toEqual([mocks.promptState.prompts[1]]);
     expect(props.height).toBe("20px");
+    expect(props.tabFocusMode).toBe(true);
     expect(props.ariaLabel).toBe("Prompt editor");
     expect(props.testId).toBe("prompt-editor-editor");
     expect(document.body.textContent).toContain("settings:promptEditorBothHint");
@@ -116,5 +118,24 @@ describe("SettingsPromptEditor", () => {
     render(<SettingsPromptEditor value="Review @" onChange={() => undefined} promptReferences />);
 
     expect(document.body.textContent).toContain("settings:promptEditorPromptReferenceHint");
+  });
+
+  // @covers AC-INTEGRATIONS-PROMPT-SYNC-004.3
+  it("marks a read-only editor and dashes its frame so it reads as read-only", () => {
+    const { container } = render(
+      <SettingsPromptEditor value="Repo" onChange={() => undefined} readOnly testId="ro" />,
+    );
+    expect(container.querySelector(".settings-prompt-editor")?.getAttribute("data-read-only")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("ro").className).toContain("border-dashed");
+    cleanup();
+    const editable = render(
+      <SettingsPromptEditor value="Mine" onChange={() => undefined} testId="rw" />,
+    );
+    expect(
+      editable.container.querySelector(".settings-prompt-editor")?.hasAttribute("data-read-only"),
+    ).toBe(false);
+    expect(screen.getByTestId("rw").className).not.toContain("border-dashed");
   });
 });

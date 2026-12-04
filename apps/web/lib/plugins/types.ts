@@ -24,6 +24,7 @@ export type {
   IntegrationSettingsActionSurface,
   ChatTopBarSlotProps,
   PluginComposerCapability,
+  PluginComposerInterruptResult,
   PluginComposerSlotProps,
   PluginComposerSubmitResult,
   PluginComposerSurface,
@@ -35,11 +36,18 @@ export type {
   PluginTaskCreatedIdentity,
   PluginUIApi,
   RegisterPluginTaskCreatedHandler,
+  NotificationFormatterBinding,
+  NotificationFormatterChoice,
+  NotificationFormatterSlotProps,
 } from "@kdlbs/plugin-sdk";
 export type { PluginIcon } from "@kdlbs/plugin-sdk";
 
 /** Entry in the boot payload's `plugins` array (backend `ActivePlugin`). */
+export type FileViewerRegistration = PluginSDK.FileViewerRegistration;
+export type FileViewerProps = PluginSDK.FileViewerProps;
+
 export interface ActivePlugin {
+  fileViewers?: import("@/lib/types/plugins").PluginFileViewerDeclaration[];
   id: string;
   name: string;
   bundleUrl: string;
@@ -63,6 +71,13 @@ export interface NavItem {
    * accepted but rendered on no surface.
    */
   section?: PluginSDK.PluginNavSection;
+  /**
+   * Optional link to an integration this plugin registers. Only an
+   * `"integrations"` item with an owner-matched id follows the integration's
+   * per-workspace enabled state; other sections, unknown ids, and foreign ids
+   * stay unlinked.
+   */
+  integrationId?: string;
 }
 
 /**

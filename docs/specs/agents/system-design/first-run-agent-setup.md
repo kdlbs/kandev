@@ -22,6 +22,10 @@ authoritative for launch context, authorization, cache identity, generations,
 secrets, and provider failures. The [first-run availability design](../../ui/system-design/first-run-dialog-availability.md)
 remains authoritative for the phone exclusion and completion marker.
 
+When discovery returns only unavailable agents, show the Settings install-catalog
+link above the command list if the caller can manage installations and the catalog
+has an installable agent. Following the link leaves the completion marker unset.
+
 ## Requirement mapping
 
 | Requirement | Design sections |
@@ -49,8 +53,8 @@ remains authoritative for the phone exclusion and completion marker.
   parser reproduction using `/opt/homebrew/bin/opencode` 2.0.20 exits 1 with
   `acp --print-logs --log-level ERROR`; `acp --print-logs --log-level error` and
   `acp --print-logs` both exit 0 with closed stdin. No prompt was sent.
-- The reviewed managed default remains `opencode-ai@1.18.32`. Its
-  [upstream parser](https://github.com/anomalyco/opencode/blob/v1.18.32/packages/opencode/src/index.ts)
+- The reviewed managed default remains `opencode-ai@1.19.5`. Its
+  [upstream parser](https://github.com/anomalyco/opencode/blob/v1.19.5/packages/opencode/src/index.ts)
   accepts uppercase log-level choices. A universal lowercase replacement would
   break that runtime. The reproduction proves argument parsing, not a complete
   authenticated model-list handshake.

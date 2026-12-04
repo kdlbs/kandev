@@ -11,6 +11,9 @@ type NativeResumeDeliveryEvidence struct {
 	StreamID          string
 	Cursor            *AgentDeliveryCursor
 	Submissions       []NativeResumeSubmissionEvidence
+	// ACPFirst marks a settlement that trusts the loaded native conversation and
+	// an idle runtime instead of a complete journal/SQL inventory.
+	ACPFirst bool
 }
 
 type NativeResumeSubmissionEvidence struct {
@@ -23,4 +26,11 @@ type NativeResumeSubmissionEvidence struct {
 	PayloadHash       string
 	TerminalStreamID  string
 	TerminalSequence  int64
+	// UnprovenCompletion marks a historical SQL completion label that has no
+	// terminal proof. Admission must revalidate the full predicate under locks;
+	// the label itself is never terminal authority.
+	UnprovenCompletion bool
+	// Cursor pins the historical stream receipt/projection watermark for an
+	// unproven completion. The locked inventory check must re-read it exactly.
+	Cursor *AgentDeliveryCursor
 }

@@ -68,6 +68,37 @@ func TestResolveGitHubAccessForWorkspaceUsesManagedForkCapability(t *testing.T) 
 	}
 }
 
+func TestResolveGitHubAccessForWorkspaceUsesCanonicalIDForReadyFork(t *testing.T) {
+	managed := &fakeManagedGitHub{
+		policy: github.TaskGitCredentialPolicy{Mode: github.TaskGitCredentialsModeManaged},
+		result: github.ContributionForkResolution{
+			Status: github.ContributionForkStatusReady, ActorLogin: "alice",
+			Repository: &github.GitHubRepository{ID: 200},
+			Destination: &taskmodels.ContributionDestination{
+				Version:  taskmodels.ContributionDestinationVersion,
+				Provider: taskmodels.ContributionDestinationProviderGitHub,
+				SourceRepository: taskmodels.ContributionDestinationRepository{
+					Host: "github.com", Path: "kdlbs/kandev", ProviderID: "100",
+					RemoteURL: "https://github.com/kdlbs/kandev.git",
+				},
+				TargetRepository: taskmodels.ContributionDestinationRepository{
+					Host: "github.com", Path: "alice/kandev", ProviderID: "200",
+					RemoteURL: "https://github.com/alice/kandev.git",
+				},
+			},
+		},
+	}
+	handler := newTestHandler(&fakeGitHubInfo{})
+	handler.SetManagedGitHubForkProber(managed)
+	access := handler.resolveGitHubAccessForWorkspace(context.Background(), "workspace-1")
+	if access.forkStatus != ForkStatusReady || access.providerRepoID != "100" {
+		t.Fatalf("managed access = %+v, want ready with canonical ID 100", access)
+	}
+	if managed.result.Destination.TargetRepository.ProviderID != "200" {
+		t.Fatal("contribution fork destination changed")
+	}
+}
+
 func TestResolveGitHubAccessForWorkspaceBlocksManagedErrorsWithoutAmbientFallback(t *testing.T) {
 	managed := &fakeManagedGitHub{
 		policy:    github.TaskGitCredentialPolicy{Mode: github.TaskGitCredentialsModeManaged},
@@ -337,6 +368,16 @@ func TestFindKandevRepoByLocalRemote_NilResolver(t *testing.T) {
 	repos := []*taskmodels.Repository{{ID: "x", LocalPath: "/p"}}
 	if got := findKandevRepoByLocalRemote(repos, nil); got != nil {
 		t.Errorf("nil resolver must return nil, got %v", got)
+	}
+}
+
+func TestRepositoryCheckoutExistsSupportsGitFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: ../.git/worktrees/repo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !repositoryCheckoutExists(root) {
+		t.Fatal("repository checkout with a .git file was not recognized")
 	}
 }
 

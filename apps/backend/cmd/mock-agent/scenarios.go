@@ -22,64 +22,69 @@ const (
 
 // scenarioRegistry maps scenario names to their handler functions.
 var scenarioRegistry = map[string]func(e *emitter){
-	"simple-message":                   scenarioSimpleMessage,
-	"read-and-edit":                    scenarioReadAndEdit,
-	"permission-flow":                  scenarioPermissionFlow,
-	toolKeyError:                       scenarioError,
-	"subagent":                         scenarioSubagent,
-	"subagent-resume-setup":            scenarioSubagentResumeSetup,
-	"subagent-resume":                  scenarioSubagentResume,
-	"all-tools":                        scenarioAllTools,
-	"multi-turn":                       scenarioMultiTurn,
-	"diff-expansion-setup":             scenarioDiffExpansionSetup,
-	"diff-update-setup":                scenarioDiffUpdateSetup,
-	"diff-update-modify":               scenarioDiffUpdateModify,
-	"diff-update-streaming":            scenarioDiffUpdateStreaming,
-	"multi-file-setup":                 scenarioMultiFileSetup,
-	"multi-file-modify":                scenarioMultiFileModify,
-	"untracked-file-setup":             scenarioUntrackedFileSetup,
-	"untracked-file-modify":            scenarioUntrackedFileModify,
-	"clarification":                    scenarioClarification,
-	"clarification-files":              scenarioClarificationAttachments,
-	"clarification-files-choice":       scenarioClarificationAttachmentsChoiceOnly,
-	"clarification-no-other":           scenarioClarificationNoOther,
-	"clarification-markdown":           scenarioClarificationMarkdown,
-	"clarification-context-paragraphs": scenarioClarificationContextParagraphs,
-	"clarification-multi":              scenarioClarificationMulti,
-	"clarification-timeout":            scenarioClarificationTimeout,
-	"multi-permission":                 scenarioMultiPermission,
-	"kandev-mcp-permission":            scenarioKandevMCPPermission,
-	"subagent-controls":                scenarioSubagentControls,
-	"review-cumulative-setup":          scenarioReviewCumulativeSetup,
-	"walkthrough-setup":                scenarioWalkthroughSetup,
-	"walkthrough-basic":                scenarioWalkthroughBasic,
-	"walkthrough-reemit":               scenarioWalkthroughReemit,
-	"walkthrough-reemit-second":        scenarioWalkthroughReemitSecond,
-	"symlink-file-setup":               scenarioSymlinkFileSetup,
-	"markdown-table":                   scenarioMarkdownTable,
-	"empty-turn":                       scenarioEmptyTurn,
-	"push-current-branch":              scenarioPushCurrentBranch,
-	"steer-fold-setup":                 scenarioSteerFoldSetup,
-	"steer-defer-setup":                scenarioSteerDeferSetup,
-	"saved-prompt-delivery":            scenarioSavedPromptDelivery,
-	"response-retry":                   scenarioResponseRetry,
-	"goal-active":                      scenarioGoalActive,
-	"goal-complete":                    scenarioGoalComplete,
-	"goal-clear":                       scenarioGoalClear,
-	"goal-long":                        scenarioGoalLong,
-	"git-commit-permission":            scenarioGitCommitPermission,
-	"large-search":                     scenarioLargeSearch,
-	"large-search-overflow":            scenarioLargeSearchOverflow,
-	"oversized-output":                 scenarioOversizedOutput,
-	"oversized-output-hold":            scenarioOversizedOutputHold,
-	"turn-history-integrity":           scenarioTurnHistoryIntegrity,
-	"turn-history-conflict":            scenarioTurnHistoryConflict,
-	"turn-history-conflict-setup":      scenarioTurnHistoryConflictSetup,
-	"turn-title-rename-only":           scenarioTurnTitleRenameOnly,
-	"turn-title-rename-edit":           scenarioTurnTitleRenameEdit,
-	"turn-title-rename-switch":         scenarioTurnTitleRenameSwitch,
-	"async-followup":                   scenarioAsyncFollowup,
-	"compaction":                       scenarioContextCompaction,
+	"simple-message":                       scenarioSimpleMessage,
+	"read-and-edit":                        scenarioReadAndEdit,
+	"permission-flow":                      scenarioPermissionFlow,
+	toolKeyError:                           scenarioError,
+	"subagent":                             scenarioSubagent,
+	"subagent-resume-setup":                scenarioSubagentResumeSetup,
+	"subagent-resume":                      scenarioSubagentResume,
+	"all-tools":                            scenarioAllTools,
+	"multi-turn":                           scenarioMultiTurn,
+	"diff-expansion-setup":                 scenarioDiffExpansionSetup,
+	"diff-update-setup":                    scenarioDiffUpdateSetup,
+	"diff-update-modify":                   scenarioDiffUpdateModify,
+	"diff-update-streaming":                scenarioDiffUpdateStreaming,
+	"multi-file-setup":                     scenarioMultiFileSetup,
+	"multi-file-modify":                    scenarioMultiFileModify,
+	"untracked-file-setup":                 scenarioUntrackedFileSetup,
+	"untracked-file-modify":                scenarioUntrackedFileModify,
+	"clarification":                        scenarioClarification,
+	"clarification-files":                  scenarioClarificationAttachments,
+	"clarification-files-choice":           scenarioClarificationAttachmentsChoiceOnly,
+	"clarification-no-other":               scenarioClarificationNoOther,
+	"clarification-markdown":               scenarioClarificationMarkdown,
+	"clarification-context-paragraphs":     scenarioClarificationContextParagraphs,
+	"clarification-multi":                  scenarioClarificationMulti,
+	"clarification-timeout":                scenarioClarificationTimeout,
+	"clarification-posted-context":         scenarioClarificationPostedContext,
+	"multi-permission":                     scenarioMultiPermission,
+	"kandev-mcp-permission":                scenarioKandevMCPPermission,
+	"subagent-controls":                    scenarioSubagentControls,
+	"review-cumulative-setup":              scenarioReviewCumulativeSetup,
+	"walkthrough-setup":                    scenarioWalkthroughSetup,
+	"walkthrough-first-range":              scenarioWalkthroughFirstRange,
+	"walkthrough-basic":                    scenarioWalkthroughBasic,
+	"walkthrough-reemit":                   scenarioWalkthroughReemit,
+	"walkthrough-reemit-second":            scenarioWalkthroughReemitSecond,
+	"symlink-file-setup":                   scenarioSymlinkFileSetup,
+	"markdown-table":                       scenarioMarkdownTable,
+	"empty-turn":                           scenarioEmptyTurn,
+	"push-current-branch":                  scenarioPushCurrentBranch,
+	"steer-fold-setup":                     scenarioSteerFoldSetup,
+	"steer-defer-setup":                    scenarioSteerDeferSetup,
+	"saved-prompt-delivery":                scenarioSavedPromptDelivery,
+	"response-retry":                       scenarioResponseRetry,
+	"goal-active":                          scenarioGoalActive,
+	"goal-complete":                        scenarioGoalComplete,
+	"goal-clear":                           scenarioGoalClear,
+	"goal-long":                            scenarioGoalLong,
+	"git-commit-permission":                scenarioGitCommitPermission,
+	"large-search":                         scenarioLargeSearch,
+	"large-search-overflow":                scenarioLargeSearchOverflow,
+	"oversized-output":                     scenarioOversizedOutput,
+	"oversized-output-hold":                scenarioOversizedOutputHold,
+	"turn-history-integrity":               scenarioTurnHistoryIntegrity,
+	"turn-history-conflict":                scenarioTurnHistoryConflict,
+	"turn-history-conflict-setup":          scenarioTurnHistoryConflictSetup,
+	"turn-title-rename-only":               scenarioTurnTitleRenameOnly,
+	"turn-title-rename-edit":               scenarioTurnTitleRenameEdit,
+	"turn-title-rename-switch":             scenarioTurnTitleRenameSwitch,
+	"async-followup":                       scenarioAsyncFollowup,
+	"compaction":                           scenarioContextCompaction,
+	liveRepositoryAttachmentScenarioPrefix: scenarioLiveRepositoryAttachment,
+	"agent-worktree-unreported":            scenarioAgentWorktreeUnreported,
+	"agent-worktree-reported":              scenarioAgentWorktreeReported,
 }
 
 // steerSetupHoldMillis is how long steer-fold-setup and steer-defer-setup
@@ -744,6 +749,9 @@ func walkthroughDemoArgs() map[string]interface{} {
 // writeWalkthroughFile writes content and commits it, then (when changed is
 // non-empty) leaves an uncommitted modification so the file appears in review.
 func writeWalkthroughFile(e *emitter, runGitCmd func(args ...string) error, prefix, path, base, changed string) bool {
+	if changed == "" && walkthroughFileIsClean(runGitCmd, path, base) {
+		return true
+	}
 	if err := os.WriteFile(path, []byte(base), 0o644); err != nil {
 		e.text(prefix + ": write base failed: " + err.Error())
 		return false
@@ -788,7 +796,7 @@ func setupWalkthroughFiles(e *emitter, prefix string) bool {
 	ok = ok && writeWalkthroughFile(e, runGitCmd, prefix, "walkthrough_c.txt",
 		"line 1: C\nline 2: BASE\n", "line 1: C\nline 2: WALKTHROUGH_CHANGE_C\n")
 	const baseContent = "line 1: WALKTHROUGH_UNCHANGED\nline 2: seeded on main\n"
-	if !walkthroughBaseIsClean(runGitCmd, baseContent) {
+	if !walkthroughFileIsClean(runGitCmd, "walkthrough_base.txt", baseContent) {
 		_ = runGitCmd("rm", "--force", "walkthrough_base.txt")
 		_ = runGitCmd("commit", "-m", "cleanup walkthrough base fixture")
 		ok = ok && writeWalkthroughFile(e, runGitCmd, prefix, "walkthrough_base.txt", baseContent, "")
@@ -796,13 +804,13 @@ func setupWalkthroughFiles(e *emitter, prefix string) bool {
 	return ok
 }
 
-func walkthroughBaseIsClean(runGitCmd func(args ...string) error, expectedContent string) bool {
-	content, err := os.ReadFile("walkthrough_base.txt")
+func walkthroughFileIsClean(runGitCmd func(args ...string) error, path, expectedContent string) bool {
+	content, err := os.ReadFile(path)
 	return err == nil &&
 		string(content) == expectedContent &&
-		runGitCmd("ls-files", "--error-unmatch", "walkthrough_base.txt") == nil &&
-		runGitCmd("diff", "--quiet", "--", "walkthrough_base.txt") == nil &&
-		runGitCmd("diff", "--cached", "--quiet", "--", "walkthrough_base.txt") == nil
+		runGitCmd("ls-files", "--error-unmatch", path) == nil &&
+		runGitCmd("diff", "--quiet", "--", path) == nil &&
+		runGitCmd("diff", "--cached", "--quiet", "--", path) == nil
 }
 
 func emitWalkthroughTour(e *emitter, doneText string) {
@@ -837,6 +845,29 @@ func scenarioWalkthroughSetup(e *emitter) {
 // by the Changes-panel Walkthrough button.
 func scenarioWalkthroughRequested(e *emitter) {
 	emitWalkthroughTour(e, "walkthrough-request complete: 5-step tour emitted")
+}
+
+func scenarioWalkthroughFirstRange(e *emitter) {
+	const path = "walkthrough_range.txt"
+	const prefix = "walkthrough-first-range"
+	wd, err := os.Getwd()
+	if err != nil {
+		e.text(prefix + ": getwd failed: " + err.Error())
+		return
+	}
+	content := strings.Repeat("Context line\n", 152) + "First anchor\nSecond anchor\n" +
+		strings.Repeat("Context line\n", 100)
+	if !writeWalkthroughFile(e, makeGitRunner(wd), prefix, path, content, "") {
+		return
+	}
+	if _, err := e.callMCPTool("kandev-walkthroughs", "show_walkthrough_kandev", wtArgs("Editor range tour",
+		wtStep("First range", path, "Read the two anchors.", 153, 154),
+		wtStep("File start", path, "Read the file start.", 1, 2),
+	)); err != nil {
+		e.text(prefix + ": emit failed: " + err.Error())
+		return
+	}
+	e.text(prefix + " complete")
 }
 
 // scenarioWalkthroughBasic creates changed files, then emits a 5-step code

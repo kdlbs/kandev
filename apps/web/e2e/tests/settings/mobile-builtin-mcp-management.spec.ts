@@ -1,9 +1,11 @@
 import {
   checkBuiltinCreation,
   checkBuiltinCreationBack,
+  checkBuiltinCreationLoading,
 } from "../../helpers/builtin-mcp-management";
 import { expect, test } from "../../fixtures/test-base";
 import {
+  checkBuiltinInheritance,
   checkBuiltinPendingAddition,
   checkBuiltinPackageDetail,
   checkBuiltinUnavailableAcceptance,
@@ -26,6 +28,12 @@ test("opts in and prunes packages in the phone explorer", async ({
 test("records explicit Configuration consent at task creation", async ({ testPage, apiClient }) => {
   test.setTimeout(120_000);
   await checkBuiltinCreation(testPage, apiClient, true);
+});
+
+test("keeps built-in choices available while additional servers load on a phone", async ({
+  testPage,
+}) => {
+  await checkBuiltinCreationLoading(testPage, true);
 });
 
 test("keeps translated detail usable across phone and touch widths", async ({
@@ -67,8 +75,8 @@ test("keeps translated detail usable across phone and touch widths", async ({
   }
 });
 
-test("Back from package detail does not submit a new task", async ({ testPage }) => {
-  await checkBuiltinCreationBack(testPage, true);
+test("Back from package detail does not submit a new task", async ({ testPage, prCapture }) => {
+  await checkBuiltinCreationBack(testPage, true, prCapture);
 });
 
 test("shows a saved package addition separately from current connections on a phone", async ({
@@ -105,4 +113,13 @@ test("keeps a saved package visible without current acceptance", async ({
   await testPage
     .getByTestId("mcp-server-explorer")
     .screenshot({ path: testInfo.outputPath("configuration-saved-unknown.png") });
+});
+
+// @covers AC-AGENTS-BUILTIN-MCP-005.2
+test("restores inheritance when the effective switch value stays on", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await checkBuiltinInheritance(testPage, apiClient, seedData, true);
 });

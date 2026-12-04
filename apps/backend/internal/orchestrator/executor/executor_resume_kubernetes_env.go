@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -14,6 +15,10 @@ import (
 func (e *Executor) restoreKubernetesProfileEnvironment(
 	ctx context.Context, config *executorConfig, recorded map[string]interface{},
 ) error {
+	if config.Metadata != nil {
+		config.Metadata[profileKeyRemoteAuthSecrets] = ""
+		config.Metadata[profileKeyRemoteCredentials] = ""
+	}
 	profileID, _ := recorded["executor_profile_id"].(string)
 	if profileID == "" {
 		return nil
@@ -31,6 +36,24 @@ func (e *Executor) restoreKubernetesProfileEnvironment(
 	if profile.ExecutorID != config.ExecutorID {
 		return errors.New("resume Kubernetes executor: recorded profile belongs to a different executor")
 	}
+	if err := validateStoredExecutorProfileLaunchPolicy(profile.Config); err != nil {
+		return fmt.Errorf("resume Kubernetes executor: recorded profile is not launchable: %w", err)
+	}
 	config.ProfileEnvVars = append([]models.ProfileEnvVar(nil), profile.EnvVars...)
+	config.ProfileConfig = cloneStringMap(profile.Config)
+	config.ProfileResolved = true
+	mode, explicit, err := authmode.ResolveDetails(authmode.Input{
+		ExecutorType: config.ExecutorType,
+		Config:       profile.Config,
+	})
+	if err != nil {
+		return fmt.Errorf("resume Kubernetes executor: recorded profile has an invalid agent authentication mode: %w", err)
+	}
+	config.AgentAuthMode = mode
+	config.AgentAuthModeExplicit = explicit
+	if config.Metadata != nil {
+		config.Metadata[profileKeyRemoteAuthSecrets] = profile.Config[profileKeyRemoteAuthSecrets]
+		config.Metadata[profileKeyRemoteCredentials] = profile.Config[profileKeyRemoteCredentials]
+	}
 	return nil
 }

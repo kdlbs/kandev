@@ -16,6 +16,8 @@ import {
   type SessionRecoveryActions,
 } from "@/hooks/domains/session/use-session-recovery-actions";
 import { ManagedCloneRelocationConfirmation } from "./managed-clone-relocation-confirmation";
+import { addHistoryContinuationChoice } from "./messages/action-message-recovery";
+import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
 
 export type SessionStoppedBannerMode = "recoverable" | "completed";
 export type SessionStoppedBannerProps = {
@@ -31,6 +33,7 @@ export type SessionStoppedBannerProps = {
   resumingLabel?: string;
   uncertainDelivery?: boolean;
   deliveryRecoveryPhase?: "reconnecting" | "uncertain";
+  workspaceRestorable?: boolean;
   recoveryActions?: SessionRecoveryActions;
 };
 
@@ -55,15 +58,31 @@ function managedCloneRecoveryChoice(onRelocateRequested: () => void, t: Recovery
 
 function uncertainDeliveryRecoveryChoices(
   props: StoppedRecoveryProps,
+  profileExists: boolean,
   t: RecoveryTranslator,
 ): RecoveryChoice[] {
   if (!props.taskId || !props.sessionId) return [];
   const choices: RecoveryChoice[] = [];
+  const relocationRequired =
+    props.actions.managedCloneRecoveryStamp || props.actions.workspaceRecoveryMatchesCurrentFailure;
+  addHistoryContinuationChoice(
+    choices,
+    Boolean(props.actions.continuationDetails) &&
+      !relocationRequired &&
+      props.actions.recoveryNoticeKind !== "inspection_busy",
+    () => void props.actions.handleContinueFromHistory(),
+    t("task:continueFromHistory"),
+    {
+      disclosure: t("task:continueFromHistoryDisclosure"),
+      disabled: !profileExists,
+    },
+  );
   if (props.actions.deliveryHistoryGap || props.actions.deliveryResumeAvailable) {
     choices.push({
       kind: "resume",
       label: t("task:resume"),
       testId: "recovery-resume-button",
+      disabled: !profileExists,
       onClick: () => void props.actions.handleRecover("resume"),
     });
   }
@@ -120,9 +139,10 @@ function sessionRecoveryChoices(
 function addOptionalRecoveryChoices(
   choices: RecoveryChoice[],
   actions: SessionRecoveryActions,
+  workspaceRestorable: boolean | undefined,
   t: RecoveryTranslator,
 ) {
-  if (actions.recoveryError && !actions.guardDetails) {
+  if (workspaceRestorable !== false && actions.recoveryError && !actions.guardDetails) {
     choices.push({
       kind: "restore",
       label: t("task:restoreReadOnlyWorkspace"),
@@ -155,7 +175,7 @@ function useStoppedRecoveryChoices(
 ): RecoveryChoice[] {
   const { t } = useTranslation();
   if (props.uncertainDelivery && props.mode !== "completed") {
-    return uncertainDeliveryRecoveryChoices(props, t);
+    return uncertainDeliveryRecoveryChoices(props, profileExists, t);
   }
 
   if (props.actions.recoveryNoticeKind === "inspection_busy") {
@@ -177,7 +197,7 @@ function useStoppedRecoveryChoices(
     return [managedCloneRecoveryChoice(onRelocateRequested, t)];
   }
   const choices = sessionRecoveryChoices(props, profileExists, t);
-  addOptionalRecoveryChoices(choices, props.actions, t);
+  addOptionalRecoveryChoices(choices, props.actions, props.workspaceRestorable, t);
   return choices;
 }
 
@@ -219,6 +239,11 @@ function UncertainDeliveryActions({
         busy={busyAction !== null}
         busyAction={busyAction}
         blocked={blocked}
+        preferred={
+          actions.some((action) => action.kind === "continue_from_history")
+            ? "continue_from_history"
+            : undefined
+        }
         trailingActions={
           <Button
             type="button"
@@ -267,10 +292,7 @@ function stoppedRecoveryCause(
   const message = actions.guardDetails
     ? sanitizeSessionErrorDetails(actions.recoveryError?.message, 240)
     : "";
-  const fallback =
-    actions.manualRecoveryFailure?.operation === "restore_workspace"
-      ? t("task:failedToRestoreWorkspace")
-      : t("task:failedToResumeSession");
+  const fallback = sessionRecoveryFailureLabel(actions.manualRecoveryFailure?.operation, t);
   return message || fallback;
 }
 
@@ -329,6 +351,15 @@ function StoppedSessionMessages({
       )}
       {props.sessionId && !profileExists && (
         <p className="mt-1 text-xs text-muted-foreground">{t("task:agentProfileNoLongerExists")}</p>
+      )}
+      {props.workspaceRestorable === false && (
+        <p
+          role="status"
+          data-testid="workspace-restore-unavailable"
+          className="mt-1 text-xs text-muted-foreground"
+        >
+          {t("task:workspaceRestoreUnavailable")}
+        </p>
       )}
       {recoveryErrorMessage && (
         <p

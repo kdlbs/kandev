@@ -4,6 +4,7 @@ import {
   autoSelectBranch,
   buildCreateTaskPayload,
   buildRepositoriesPayload,
+  computeIsTaskStarted,
   computeRunnerEditable,
   computeRunnerIneligibleReason,
   findUnresolvedProviderRemote,
@@ -116,6 +117,13 @@ describe("autoSelectBranch", () => {
     autoSelectBranch([], setBranch, { lastUsedBranch: "main", userSettingsLoaded: true });
 
     expect(setBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe("computeIsTaskStarted", () => {
+  it("keeps the Start action for a watched review waiting in an active workflow step", () => {
+    expect(computeIsTaskStarted(true, { state: "REVIEW", manualStartRequired: true })).toBe(false);
+    expect(computeIsTaskStarted(true, { state: "REVIEW" })).toBe(true);
   });
 });
 
@@ -321,6 +329,15 @@ describe("buildCreateTaskPayload dependencies", () => {
   it("omits blocked_by when nothing is selected", () => {
     expect(buildCreateTaskPayload({ ...base, blockedBy: [] }).blocked_by).toBeUndefined();
     expect(buildCreateTaskPayload(base).blocked_by).toBeUndefined();
+  });
+
+  it("sends related task selections as related_task_ids", () => {
+    expect(
+      buildCreateTaskPayload({ ...base, relatedTaskIds: ["task-c", "task-d"] }).related_task_ids,
+    ).toEqual(["task-c", "task-d"]);
+    expect(
+      buildCreateTaskPayload({ ...base, relatedTaskIds: [] }).related_task_ids,
+    ).toBeUndefined();
   });
 });
 

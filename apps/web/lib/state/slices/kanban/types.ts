@@ -110,6 +110,7 @@ export type KanbanState = {
     /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
     identifier?: string;
     description?: string;
+    flagNote?: string;
     autopilot?: boolean;
     priority?: TaskPriority;
     origin?: TaskOrigin | string;
@@ -208,6 +209,8 @@ export type KanbanState = {
     dependsOn?: TaskDependencyRef[];
     /** Direct dependents — the tasks waiting on this one. Not transitive. */
     blocks?: TaskDependencyRef[];
+    /** Symmetric non-blocking relationships. */
+    related?: TaskDependencyRef[];
     /** A launch intent is waiting on dependency resolution. */
     startWhenUnblocked?: boolean;
     isPRReview?: boolean;

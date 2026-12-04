@@ -125,15 +125,17 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       expect(selectorBox.height).toBeGreaterThanOrEqual(44);
 
       await selector.tap();
-      const replacementOption = testPage.getByRole("option", {
+      const picker = testPage.getByRole("dialog", { name: "Implement, PR", exact: true });
+      await expect(picker).toBeVisible();
+      const replacementOption = picker.getByRole("option", {
         name: new RegExp(fixture.profileB.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
       });
       await expect(replacementOption).toBeVisible();
       await replacementOption.tap();
       await expect(selector).toContainText(fixture.profileB.name);
 
-      await dialog.getByTestId("task-create-workflow-agent-overrides-reset").tap();
-      await expect(selector).toContainText("Use workflow profile");
+      await row.getByRole("button", { name: "Use default", exact: true }).tap();
+      await expect(selector).toContainText(`${fixture.profileA.name} (default)`);
       await selector.tap();
       await testPage
         .getByRole("option", {
@@ -222,10 +224,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await expect
         .poll(() => apiClient.getTask(runtimeTask.id).then((task) => task.primary_session_id))
         .toBe(replacementSessionId);
-      // Reuse must follow the bound session and its current model, not its profile default.
-      await apiClient.setSessionModel(replacementSessionId, "mock-smart");
       await waitForWorkflowMoveLifecycle(apiClient, runtimeTask.id);
-      // Confirm the replacement runtime model before parking its session.
+      // Finish the initial launch before changing the bound session's model.
       await expect
         .poll(async () => {
           const { session } = await apiClient.getTaskSession(replacementSessionId);
@@ -233,6 +233,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
           return { state: session.state, model: runtime?.model };
         })
         .toEqual({ state: "WAITING_FOR_INPUT", model: "mock-slow" });
+      // Reuse must follow the bound session and its current model, not its profile default.
+      await apiClient.setSessionModel(replacementSessionId, "mock-smart");
       await apiClient.moveTask(runtimeTask.id, fixture.workflow.id, fixture.reviewStep.id);
       await waitForWorkflowStep(apiClient, runtimeTask.id, fixture.reviewStep.id);
       await expect
@@ -354,8 +356,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
         .getByRole("option", { name: new RegExp(escapeRegExp(fixture.profileB.name)) })
         .tap();
       await expect(selector).toContainText(fixture.profileB.name);
-      await overrides.getByTestId("task-create-workflow-agent-overrides-reset").tap();
-      await expect(selector).toContainText("Use workflow profile");
+      await row.getByRole("button", { name: "Use default", exact: true }).tap();
+      await expect(selector).toContainText(`${fixture.profileA.name} (default)`);
       await selector.tap();
       await testPage
         .getByRole("option", { name: new RegExp(escapeRegExp(fixture.profileB.name)) })

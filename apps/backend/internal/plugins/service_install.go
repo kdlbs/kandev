@@ -78,6 +78,9 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	lock := s.lifecycleLocks.lockFor(result.Manifest.ID)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(result.Manifest.ID)
+	captureLock.Lock()
+	defer captureLock.Unlock()
 	oldRec, hadOldRec := s.registry.Get(result.Manifest.ID)
 	if (hadOldRec && len(oldRec.ExecutorProviders) > 0) || len(result.Manifest.ExecutorProviders) > 0 {
 		s.closeExecutorProviderAdmission(result.Manifest.ID)
@@ -130,6 +133,13 @@ func (s *Service) Install(ctx context.Context, r io.Reader) (*store.Record, erro
 	if hadOldRec {
 		rec.InstallationID = oldRec.InstallationID
 		rec.AutoUpdate = oldRec.AutoUpdate
+		// Transport policy is a host-managed operator choice, carried forward
+		// only while the upgraded manifest still declares repository providers.
+		// Dropping the capability resets the opt-in so it cannot silently
+		// reappear if a later version re-adds repository providers.
+		if len(rec.RepositoryProviders) > 0 {
+			rec.AllowInsecureHTTP = oldRec.AllowInsecureHTTP
+		}
 	}
 	if rec.InstallationID == "" {
 		rec.InstallationID = uuid.NewString()
@@ -314,7 +324,7 @@ func (s *Service) rollbackFailedInstall(freshInstallPath string, oldRec *store.R
 	}
 	startCtx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 	defer cancel()
-	if err := s.runtime.Start(startCtx, oldRec, s.hostForPlugin); err != nil {
+	if err := s.runtime.Start(startCtx, oldRec, s.hostForPluginForProcess); err != nil {
 		s.log.Warn("plugins: failed to restart previous version after a failed upgrade",
 			zap.String("plugin_id", oldRec.ID), zap.Error(err))
 	}
@@ -406,10 +416,14 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 	lock := s.lifecycleLocks.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	captureLock := s.formatterLifecycleLock(id)
+	captureLock.Lock()
+	defer captureLock.Unlock()
 	rec, err := s.Get(id)
 	if err != nil {
 		return err
 	}
+	s.filePreviewGrantStore().revokeInstallation(rec.InstallationID)
 	if len(rec.ExecutorProviders) > 0 {
 		s.closeExecutorProviderAdmission(id)
 		defer s.reopenExecutorProviderAdmissionIfActive(id)
@@ -450,6 +464,10 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 		s.reconcileAbortedUninstall(id, wasRunning)
 		return fmt.Errorf("plugins: uninstall aborted, could not purge plugin user state: %w", err)
 	}
+	if err := s.deleteInstallationIdentityLinks(ctx, rec.InstallationID); err != nil {
+		s.reconcileAbortedUninstall(id, wasRunning)
+		return fmt.Errorf("plugins: uninstall aborted, could not remove linked accounts: %w", err)
+	}
 	if err := s.deletePluginAgentConversations(ctx, id); err != nil {
 		s.reconcileAbortedUninstall(id, wasRunning)
 		return fmt.Errorf("plugins: uninstall aborted, could not purge plugin agent conversations: %w", err)
@@ -469,6 +487,8 @@ func (s *Service) Uninstall(ctx context.Context, id string) error {
 		return err
 	}
 	s.registry.Remove(id)
+	s.clearProcessToken(id)
+	s.notifySidebarGroupingCatalog(id)
 	s.deletePluginState(id)
 	s.notifyDeliverer()
 	s.notifyAgentToolCatalogChanged()

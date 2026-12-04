@@ -216,9 +216,13 @@ func (r *PluginRemoteExecutor) uploadPluginExecutorAgentCredentials(ctx context.
 	}
 	uploader := agentctlFileUploader{client: client, sessionID: req.SessionID}
 	catalog := remoteauth.BuildCatalogForHost([]agents.Agent{req.AgentConfig}, runtime.GOOS, mustUserHome())
-	methods, err := kubernetesSelectedCredentialMethods(req.Metadata, catalog)
 	bundleIDs := selectedPortableConfigBundleIDs(req.Metadata)
-	setupMethods := selectedSetupScriptMethods(catalog, req.Env)
+	var methods, setupMethods []remoteauth.Method
+	var err error
+	if !executorOwnsAgentAuth(req) {
+		methods, err = kubernetesSelectedCredentialMethods(req, catalog)
+		setupMethods = selectedSetupScriptMethods(catalog, req.Env)
+	}
 	if err != nil || (len(methods) == 0 && len(bundleIDs) == 0 && len(setupMethods) == 0) {
 		if err != nil {
 			r.logger.Warn("plugin executor agent credentials are misconfigured", zap.Error(err))

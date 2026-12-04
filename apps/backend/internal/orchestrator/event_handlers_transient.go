@@ -247,7 +247,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 			zap.Uint64("prompt_generation", data.PromptGeneration))
 		return false
 	}
-	classified := classifyKanbanFailure(data)
+	classified := s.classifyKanbanFailure(data)
 	if routingerr.Decide(routingerr.ContextKanban, classified, time.Now().UTC()) != routingerr.DecisionShortRetry {
 		noticeState.mu.Unlock()
 		releaseNoticeState()
@@ -321,7 +321,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 	if mode == recoveryModeContinue {
 		if err := s.settleContinuationInterruption(ctx, data); err != nil {
 			if entry != nil {
-				cleanup := s.settleContinuationFailureLocked(ctx, data, entry)
+				cleanup, _ := s.settleContinuationFailureLocked(ctx, data, entry)
 				go cleanup(context.WithoutCancel(ctx))
 			}
 			return true

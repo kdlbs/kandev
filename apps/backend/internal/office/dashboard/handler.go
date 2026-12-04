@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/task/statussummary"
 
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
@@ -101,6 +102,7 @@ func RegisterRoutes(api *gin.RouterGroup, svc *DashboardService, labelRepo label
 	api.GET("/workspaces/:wsId/runs", h.listRuns)
 	api.GET("/workspaces/:wsId/tasks/search", h.searchTasks)
 	api.GET("/workspaces/:wsId/tasks", h.listTasks)
+	api.GET("/workspaces/:wsId/tasks/by-identifier/:identifier", h.resolveTaskIdentifier)
 	api.GET("/workspaces/:wsId/settings", h.getWorkspaceSettings)
 	api.PATCH("/workspaces/:wsId/settings", h.updateWorkspaceSettings)
 	api.GET("/tasks/:id", h.getTask)
@@ -127,6 +129,7 @@ func RegisterRoutes(api *gin.RouterGroup, svc *DashboardService, labelRepo label
 	// Provider routing endpoints (office-provider-routing).
 	api.GET("/workspaces/:wsId/routing", h.getWorkspaceRouting)
 	api.PUT("/workspaces/:wsId/routing", h.updateWorkspaceRouting)
+	api.PUT("/workspaces/:wsId/routing/author-exclusion", h.updateSeatAuthorExclusion)
 	api.POST("/workspaces/:wsId/routing/retry", h.retryWorkspaceProvider)
 	api.GET("/workspaces/:wsId/routing/health", h.listWorkspaceRoutingHealth)
 	api.GET("/workspaces/:wsId/routing/preview", h.getWorkspaceRoutingPreview)
@@ -341,9 +344,11 @@ func (h *Handler) searchTasks(c *gin.Context) {
 		return
 	}
 
+	summaries := h.taskStatusSummaries(c.Request.Context(), taskRowIDs(results))
 	tasks := make([]*TaskSearchResultDTO, len(results))
 	for i, r := range results {
 		tasks[i] = &TaskSearchResultDTO{
+			StatusSummary:          summaries[r.ID],
 			ID:                     r.ID,
 			WorkspaceID:            r.WorkspaceID,
 			Identifier:             r.Identifier,
@@ -405,7 +410,7 @@ func (h *Handler) listTasks(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	dtos := h.attachLabelsToTasks(ctx, tasks)
+	dtos := h.taskListDTOs(ctx, tasks)
 	c.JSON(http.StatusOK, TaskListResponse{Tasks: dtos})
 }
 
@@ -462,7 +467,7 @@ func (h *Handler) listTasksFiltered(c *gin.Context, wsID string) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	dtos := h.attachLabelsToTasks(ctx, page.Tasks)
+	dtos := h.taskListDTOs(ctx, page.Tasks)
 	c.JSON(http.StatusOK, gin.H{
 		"tasks":       dtos,
 		"next_cursor": page.NextCursor,
@@ -470,22 +475,60 @@ func (h *Handler) listTasksFiltered(c *gin.Context, wsID string) {
 	})
 }
 
-// attachLabelsToTasks runs a single batched ListLabelsForTasks call for
-// the supplied rows and projects them into TaskDTOs.
-func (h *Handler) attachLabelsToTasks(ctx context.Context, tasks []*sqlite.TaskRow) []*TaskDTO {
-	labelMap := map[string][]*sqlite.Label{}
-	if h.labels != nil && len(tasks) > 0 {
-		taskIDs := make([]string, len(tasks))
-		for i, t := range tasks {
-			taskIDs[i] = t.ID
-		}
-		labelMap, _ = h.labels.ListLabelsForTasks(ctx, taskIDs)
+// taskListDTOs combines task rows with their batched list projections.
+func (h *Handler) taskListDTOs(ctx context.Context, tasks []*sqlite.TaskRow) []*TaskDTO {
+	ids := taskRowIDs(tasks)
+	var labelMap map[string][]*sqlite.Label
+	if h.labels != nil && len(ids) > 0 {
+		labelMap, _ = h.labels.ListLabelsForTasks(ctx, ids)
 	}
+	summaries := h.taskStatusSummaries(ctx, ids)
 	dtos := make([]*TaskDTO, len(tasks))
 	for i, t := range tasks {
 		dtos[i] = taskRowToDTO(t, labelMap[t.ID])
+		dtos[i].StatusSummary = summaries[t.ID]
 	}
 	return dtos
+}
+
+func taskRowIDs(tasks []*sqlite.TaskRow) []string {
+	ids := make([]string, len(tasks))
+	for i, task := range tasks {
+		ids[i] = task.ID
+	}
+	return ids
+}
+
+func (h *Handler) taskStatusSummaries(ctx context.Context, ids []string) map[string]*statussummary.TaskStatusSummary {
+	if h.svc.taskStatusSummaries == nil || len(ids) == 0 {
+		return nil
+	}
+	summaries, err := h.svc.taskStatusSummaries.LoadTaskStatusSummaries(ctx, ids)
+	if err != nil {
+		h.logger.Warn("load Office task activity", zap.Error(err))
+		return nil
+	}
+	return summaries
+}
+
+const errTaskNotFound = "task not found"
+
+// resolveTaskIdentifier maps a workspace-scoped task identifier (e.g. "KAN-11")
+// to the task id so the UI can redirect to the canonical /office/tasks/<id> URL.
+func (h *Handler) resolveTaskIdentifier(c *gin.Context) {
+	if rejectAgentTaskReader(c) {
+		return
+	}
+	id, err := h.svc.ResolveTaskIdentifier(c.Request.Context(), c.Param("wsId"), c.Param("identifier"))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if id == "" {
+		c.JSON(http.StatusNotFound, gin.H{"error": errTaskNotFound})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"id": id})
 }
 
 func (h *Handler) getTask(c *gin.Context) {
@@ -496,7 +539,7 @@ func (h *Handler) getTask(c *gin.Context) {
 		return
 	}
 	if task == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "task not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": errTaskNotFound})
 		return
 	}
 
@@ -661,7 +704,17 @@ func (h *Handler) updateTask(c *gin.Context) {
 	taskID := c.Param("id")
 	actorAgentID := agentIDFromCtx(c)
 
-	if !h.applyTaskMutations(c, taskID, actorAgentID, &req) {
+	moved, ok := h.applyTaskMutations(c, taskID, actorAgentID, &req)
+	if !ok {
+		return
+	}
+	if moved != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"ok":            true,
+			"status":        moved.Status,
+			"queued":        moved.Queued,
+			"workflow_step": gin.H{"id": moved.StepID, "name": moved.StepName},
+		})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -669,63 +722,88 @@ func (h *Handler) updateTask(c *gin.Context) {
 
 // applyTaskMutations runs each mutation in the canonical order and reports
 // whether all writes succeeded. When a mutation fails the handler responds
-// with the appropriate status code and applyTaskMutations returns false.
+// with the appropriate status code and applyTaskMutations returns false. A
+// human Done request that moved the task to its final step returns the move
+// result.
 //
 // Order: assignee (agent, then human) → priority → project → parent → status.
 // Status is last because it triggers the reactivity pipeline.
-func (h *Handler) applyTaskMutations(c *gin.Context, taskID, actorAgentID string, req *UpdateTaskRequest) bool {
+func (h *Handler) applyTaskMutations(
+	c *gin.Context, taskID, actorAgentID string, req *UpdateTaskRequest,
+) (*FinalStepMoveResult, bool) {
 	ctx := c.Request.Context()
 	if req.AssigneeAgentProfileID != nil {
 		if err := h.svc.SetTaskAssigneeAsAgent(ctx, actorAgentID, taskID, *req.AssigneeAgentProfileID); err != nil {
 			respondMutationError(c, err)
-			return false
+			return nil, false
 		}
 	}
 	if req.AssigneeUserID != nil {
 		if err := h.svc.SetTaskAssigneeUser(ctx, taskID, *req.AssigneeUserID); err != nil {
 			respondMutationError(c, err)
-			return false
+			return nil, false
 		}
 	}
 	if req.Priority != nil {
 		if err := h.svc.UpdateTaskPriority(ctx, taskID, *req.Priority); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return false
+			return nil, false
 		}
 	}
 	if req.ProjectID != nil {
 		if err := h.svc.UpdateTaskProjectID(ctx, taskID, *req.ProjectID); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return false
+			return nil, false
 		}
 	}
 	if req.ParentID != nil {
 		if err := h.svc.UpdateTaskParentID(ctx, taskID, *req.ParentID); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return false
+			return nil, false
 		}
 	}
-	if req.Status != "" {
-		err := h.svc.UpdateTaskStatus(ctx, TaskStatusUpdateRequest{
-			TaskID:       taskID,
-			NewStatus:    req.Status,
-			Comment:      req.Comment,
-			ActorAgentID: actorAgentID,
-			ReopenIntent: req.Reopen || req.Resume,
-			ResumeIntent: req.Resume,
-		})
-		if err != nil {
-			h.respondStatusUpdateError(c, err)
-			return false
-		}
+	if req.Status == "" {
+		return nil, true
 	}
-	return true
+	statusReq := TaskStatusUpdateRequest{
+		TaskID:       taskID,
+		NewStatus:    req.Status,
+		Comment:      req.Comment,
+		ActorAgentID: actorAgentID,
+		ReopenIntent: req.Reopen || req.Resume,
+		ResumeIntent: req.Resume,
+	}
+	var moved *FinalStepMoveResult
+	var err error
+	if actorAgentID == "" {
+		moved, err = h.svc.UpdateTaskStatusAsHuman(ctx, statusReq)
+	} else {
+		err = h.svc.UpdateTaskStatus(ctx, statusReq)
+	}
+	if err != nil {
+		h.respondStatusUpdateError(c, err)
+		return nil, false
+	}
+	return moved, true
 }
 
 // respondStatusUpdateError translates UpdateTaskStatus errors into HTTP
 // responses. Gate errors return 409 with a stable reason, pending approvers,
-// and the redirected status. Everything else returns 400.
+// and the redirected status. A refused final-step move returns 409 without a
+// status, because nothing changed. Everything else returns 400.
 func (h *Handler) respondStatusUpdateError(c *gin.Context, err error) {
+	var refused *FinalStepMoveRefusedError
+	if errors.As(err, &refused) {
+		body := gin.H{"error": err.Error(), "reason": refused.Reason}
+		if refused.Code != "" {
+			body["code"] = refused.Code
+		}
+		if len(refused.Pending) > 0 {
+			body["pending_approvers"] = refused.Pending
+		}
+		c.JSON(http.StatusConflict, body)
+		return
+	}
 	var pending *ApprovalsPendingError
 	if errors.As(err, &pending) {
 		c.JSON(http.StatusConflict, gin.H{

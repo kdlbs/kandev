@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, renderHook, act, screen } from "@testing-library/react";
 import { useState } from "react";
 import type { OpenFileTab } from "@/lib/types/backend";
+import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import type { ReviewItemSummary } from "@/lib/plugins/types";
+import { ROOT_ACTIVATE_EVENT, ROOT_FOCUS_EVENT } from "../root-context-menu";
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
@@ -41,9 +43,13 @@ vi.mock("../review-item-selector", () => ({
   ),
 }));
 
-vi.mock("@/components/state-provider", () => ({
+vi.mock("@/components/state-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/state-provider")>()),
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ tasks: { activeTaskId: "task-1", activeSessionId: "session-1" } }),
+    selector({
+      tasks: { activeTaskId: "task-1", activeSessionId: "session-1" },
+      taskOverview: { byId: { "task-1": { workspaceId: "workspace-mobile" } } },
+    }),
 }));
 
 vi.mock("../review-detail-panel", async () => {
@@ -114,7 +120,12 @@ describe("mobilePanelTopPadding", () => {
 function renderHandlers(initialSid: string | null = "s1") {
   const handlePanelChange = vi.fn();
   const view = renderHook(
-    ({ sid }) => useMobilePanelHandlers({ effectiveSessionId: sid, handlePanelChange }),
+    ({ sid }) =>
+      useMobilePanelHandlers({
+        effectiveSessionId: sid,
+        handlePanelChange,
+        activePanel: "chat",
+      }),
     { initialProps: { sid: initialSid } },
   );
   return { handlePanelChange, ...view };
@@ -193,6 +204,44 @@ describe("useMobilePanelHandlers", () => {
 
     expect(fetchAndOpenFileMock).not.toHaveBeenCalled();
     expect(result.current.selectedFile).toBeNull();
+  });
+
+  it("activates the destination panel before revealing the root", () => {
+    const handlePanelChange = vi.fn();
+    const view = renderHook(
+      ({ panel }: { panel: MobileSessionPanel }) =>
+        useMobilePanelHandlers({
+          effectiveSessionId: "s1",
+          handlePanelChange,
+          activePanel: panel,
+        }),
+      { initialProps: { panel: "chat" as MobileSessionPanel } },
+    );
+    const focus = vi.fn();
+    window.addEventListener(ROOT_FOCUS_EVENT, focus);
+    try {
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent(ROOT_ACTIVATE_EVENT, {
+            detail: {
+              surface: "files",
+              trackerName: ".claude/worktrees/fix-b",
+              repositoryName: "kandev",
+              path: ".claude/worktrees/fix-b",
+            },
+          }),
+        );
+      });
+      expect(handlePanelChange).toHaveBeenCalledWith("files");
+      expect(focus).not.toHaveBeenCalled();
+
+      act(() => view.rerender({ panel: "files" }));
+      expect(focus).toHaveBeenCalledTimes(1);
+      const focusEvent = focus.mock.calls[0]?.[0] as CustomEvent | undefined;
+      expect(focusEvent?.detail.surface).toBe("files");
+    } finally {
+      window.removeEventListener(ROOT_FOCUS_EVENT, focus);
+    }
   });
 });
 
@@ -474,10 +523,15 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
   });
 
   it("renders the plugin's Component with mobile presentation when selected", () => {
-    function Notes(props: { panelId: string; taskId: string; presentation: string }) {
+    function Notes(props: {
+      panelId: string;
+      taskId: string;
+      workspaceId: string;
+      presentation: string;
+    }) {
       return (
         <div data-testid="notes-mobile-body">
-          {props.panelId}|{props.taskId}|{props.presentation}
+          {props.panelId}|{props.taskId}|{props.workspaceId}|{props.presentation}
         </div>
       );
     }
@@ -488,7 +542,7 @@ describe("MobilePanelArea — plugin task panel (AC7)", () => {
     renderMobilePanel("plugin:kandev-plugin-notes:notes");
 
     expect(screen.getByTestId("notes-mobile-body").textContent).toBe(
-      "plugin:kandev-plugin-notes:notes|task-1|mobile",
+      "plugin:kandev-plugin-notes:notes|task-1|workspace-mobile|mobile",
     );
   });
 

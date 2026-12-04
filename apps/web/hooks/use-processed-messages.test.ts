@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { renderHook } from "@testing-library/react";
 import {
   sessionId as toSessionId,
   taskId as toTaskId,
@@ -17,10 +18,12 @@ import {
   messageListMapsEqual,
   messageMapsEqualByIdentity,
   reconcileRenderItems,
+  useProcessedMessages,
   type RenderItem,
 } from "./use-processed-messages";
 
 const PROVISIONAL_ERROR_MESSAGE = "peer disconnected before response";
+const COPILOT_WARNING_ID = "copilot-warning";
 const ERROR_OCCURRED_AT = "2026-06-14T10:05:00Z";
 
 function makeMessage(
@@ -103,6 +106,119 @@ describe("isAgentBootResumeMessage", () => {
     const msg = makeMessage("x", "script_execution");
     expect(isAgentBootResumeMessage(msg)).toBe(false);
   });
+});
+
+describe("useProcessedMessages passthrough mode", () => {
+  it("retracts an earlier empty-turn notice when only session mode hydrates", () => {
+    const notice = makeMessage("empty-turn", "status", { empty_turn: true });
+    notice.turn_id = "turn-empty";
+    const prompt = makeMessage("prompt", "message", undefined, "Please inspect the project.");
+    prompt.author_type = "user";
+    const error = makeMessage("error", "status", { error_terminated: true }, "Command failed.");
+    error.turn_id = "turn-error";
+    const messages = [notice, prompt, error];
+    const render = ({ isPassthrough }: { isPassthrough: boolean }) =>
+      useProcessedMessages(messages, "t1", "s1", "", {
+        isPassthrough,
+      } as unknown as Parameters<typeof useProcessedMessages>[4]);
+    const { result, rerender } = renderHook(render, { initialProps: { isPassthrough: false } });
+
+    expect(result.current.visibleMessages.map((message) => message.id)).toContain("empty-turn");
+
+    rerender({ isPassthrough: true });
+
+    expect(result.current.visibleMessages.map((message) => message.id)).toEqual([
+      "prompt",
+      "error",
+    ]);
+  });
+});
+
+it("places a local status row between turns without including it in persisted message counts", () => {
+  const prior = {
+    ...makeMessage("reply", "message"),
+    created_at: "2026-11-21T10:00:00Z",
+  };
+  const next = {
+    ...makeMessage("prompt", "message"),
+    author_type: "user" as const,
+    created_at: "2026-11-21T10:02:00Z",
+  };
+  const feedback = {
+    ...makeMessage("settings", "status"),
+    created_at: "2026-11-21T10:01:00Z",
+  };
+  const { result } = renderHook(() =>
+    useProcessedMessages([prior, next], "t1", "s1", null, { localStatusMessages: [feedback] }),
+  );
+
+  expect(
+    result.current.groupedItems.flatMap((item) =>
+      item.type === "message" ? [item.message.id] : [],
+    ),
+  ).toEqual(["reply", "settings", "prompt"]);
+  expect(result.current.allMessages.map((message) => message.id)).toEqual(["reply", "prompt"]);
+  expect(result.current.agentMessageCount).toBe(1);
+});
+
+it("keeps a local status row between same-turn activity on both sides", () => {
+  const firstTool = {
+    ...makeMessage("tool-1", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:00:00Z",
+  };
+  const warning = {
+    ...makeMessage(COPILOT_WARNING_ID, "status"),
+    metadata: { kind: "copilot_managed_plugins_warning" },
+    created_at: "2026-11-21T10:02:00Z",
+  };
+  const secondTool = {
+    ...makeMessage("tool-2", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:04:00Z",
+  };
+  const { result } = renderHook(() =>
+    useProcessedMessages([firstTool, secondTool], "t1", "s1", null, {
+      localStatusMessages: [warning],
+    }),
+  );
+
+  const renderedIds = result.current.groupedItems.flatMap((item) => {
+    if (item.type === "message") return [item.message.id];
+    if (item.type === "turn_group") return item.messages.map((message) => message.id);
+    return [];
+  });
+  expect(renderedIds).toEqual(["tool-1", "copilot-warning", "tool-2"]);
+  expect(result.current.allMessages.map((message) => message.id)).toEqual(["tool-1", "tool-2"]);
+});
+
+it("keeps preparation progress after the task-description anchor when the warning is earlier", () => {
+  const tool = {
+    ...makeMessage("tool-1", "tool_read"),
+    turn_id: "turn-1",
+    created_at: "2026-11-21T10:04:00Z",
+  };
+  const warning = {
+    ...makeMessage(COPILOT_WARNING_ID, "status"),
+    metadata: { kind: "copilot_managed_plugins_warning" },
+    created_at: "2026-11-21T10:02:00Z",
+  };
+  const { result } = renderHook(() =>
+    useProcessedMessages([tool], "t1", "s1", "Initial task description", {
+      historyInitialized: true,
+      hasOlderMessages: false,
+      localStatusMessages: [warning],
+    }),
+  );
+
+  const types = result.current.groupedItems.map((item) => item.type);
+  const prepareIndex = types.indexOf("prepare_progress");
+  const warningIndex = result.current.groupedItems.findIndex(
+    (item) => item.type === "message" && item.message.id === COPILOT_WARNING_ID,
+  );
+  const taskDescriptionIndex = types.indexOf("message");
+  expect(taskDescriptionIndex).toBeLessThan(prepareIndex);
+  expect(prepareIndex).toBeLessThan(warningIndex);
 });
 
 describe("isSetupScriptMessage", () => {

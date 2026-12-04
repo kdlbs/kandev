@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: agents
 created: 2026-10-22
 requirements:
@@ -7,6 +7,7 @@ requirements:
   - REQ-AGENTS-BUILTIN-MCP-002
   - REQ-AGENTS-BUILTIN-MCP-003
   - REQ-AGENTS-BUILTIN-MCP-004
+  - REQ-AGENTS-BUILTIN-MCP-005
 owners:
   - kandev
 ---
@@ -19,7 +20,7 @@ Agents owns package membership, selection, and delivery. Platform's
 [session observability](../../platform/system-design/mcp-session-observability.md)
 continues to own connection/tool observations. The
 [proposed decision](../../../decisions/2026-10-22-builtin-mcp-tool-policy.md)
-records alternatives. This revised draft replaces workspace-only group pruning
+records alternatives. This design replaces workspace-only group pruning
 with the selectable native packages requested on 2026-10-24.
 
 The historical source baseline is parent #3293 merge
@@ -45,6 +46,9 @@ Backend paths are relative to `apps/backend`; web paths are relative to `apps/we
 | REQ-AGENTS-BUILTIN-MCP-002 | Membership; Selection; Dispatch; Guidance |
 | REQ-AGENTS-BUILTIN-MCP-003 | Persistence; Binding; Compatibility |
 | REQ-AGENTS-BUILTIN-MCP-004 | Evidence; Desktop and phone |
+| REQ-AGENTS-BUILTIN-MCP-005 | Desktop and phone composition |
+
+[Automation extension](../../office/system-design/automation-mcp-selection.md).
 
 ## Packages and defaults
 
@@ -65,9 +69,8 @@ option to block Configuration in regular tasks. That option must be labelled
 "Allow Configuration for regular tasks", not "Disable Configuration". Existing
 authorization still determines who can start and use a configuration chat.
 Office can change Rich output using the same workspace/task policy. No other
-Office grants expand. External, Automation, Coordinator, and managed-plugin
-surfaces retain their current exact catalogs and legacy host routing. They do
-not become user-selectable packages or accept task package preferences.
+Office grants expand. External, Coordinator, and managed-plugin surfaces retain
+fixed catalogs. Automation uses explicit grants under the linked extension.
 
 Keep existing optional task capabilities enabled by default for both existing
 and new workspaces. Configuration is never workspace-default-on for a regular
@@ -191,8 +194,8 @@ limits/defaults. Neither Reset changes third-party server selections.
 
 Agent profiles have no package preference in this release. Reusing one profile
 across workspaces cannot copy a package grant. Session overrides and workflow
-presets are deferred. Task duplication, agent-created children, automation-created
-tasks, and profile changes do not copy explicit Configuration grants. A human
+presets are deferred. Task duplication, agent-created children, and profile
+changes do not copy explicit Configuration grants. A human
 creating a task can explicitly choose Configuration in the same authorized create
 flow; a default duplicate uses inherited optional defaults. Record actor and
 revision for explicit task choices. Existing sessions are not retroactively
@@ -273,13 +276,14 @@ generation through the trusted launch metadata builder. A digest is
 an integrity comparison, not proof of caller authority. The backend must resolve
 it from authenticated execution state rather than trust an agent-supplied digest.
 
-Build package-specific MCP server views from the catalog. Core retains `/mcp`,
+Build package-specific MCP server views from the catalog. Core uses `/mcp`,
 `/sse`, and `/message`. Optional packages use `/mcp/packages/{id}`,
 `/sse/packages/{id}`, and `/message/packages/{id}`. SSE message routing/session IDs
-must stay within the same package; a Core transport session cannot call an
+must stay within the same package; a Core session cannot call an
 optional route. Disabled/unknown package routes have no handler and return a
 neutral unavailable result. Preserve the existing external endpoint unchanged.
-Do not leave an aggregate in-session route that exposes disabled tools.
+Never expose disabled tools through an aggregate route. Scoped routes use
+`/i/{helper-id}`; legacy routes stay bare.
 
 All server views share the execution backend client and lifecycle, but retain
 separate transport sessions and tool registries. A small package host owns atomic
@@ -328,42 +332,42 @@ qualified name, not assume every tool belongs to `mcp__kandev__...`.
 
 ## Execution binding and compatibility
 
-Prepare one manifest before new prompt admission and runtime launch. Send the
-same prepared value to injection, all package registries, backend dispatch, and
-prompt generation. `Normalize`, clone/equality, `SetMode`, `SetProfile`, JSON
-round trips, every executor DTO, and helper recovery must preserve and validate
-it. Publish bound state only after successful process-start acceptance for that
-execution generation; a launch attempt is not accepted evidence.
+Before prompt admission or launch, freeze one manifest for injection, package
+registries, dispatch authorization, and guidance. Preserve and validate it through
+`Normalize`, clone/equality, `SetMode`, `SetProfile`, JSON round trips, executor
+DTOs, and helper recovery. Publish bound state only after accepted process start
+for that execution generation; a launch attempt is not accepted evidence.
 
-An unused workspace helper can precede the agent process. Before configuring its
-agent command, the backend binds its prepared profile through authenticated
-`PUT /api/v1/mcp/builtin-binding`. The helper serializes this operation with
-process start. It accepts one binding and an identical retry; it rejects a
-changed binding, an explicitly configured command, or prior process use.
-The prepared-workspace start path must bind packages even when the backend has
-already built the command and skips a second launch. An inherited helper default
-command does not establish explicit configuration. A new
-workspace helper drops the previous process binding and binds the prepared
-selection before launch; a retained helper verifies its original binding. Optional
-routes become available only after binding. The response must confirm the exact
-canonical profile. This preparation does not claim accepted process evidence.
-Persist an unavailable marker before a remote binding or capability update.
-Persist the confirmed value only after helper success. Use an execution-ID CAS
-that changes only the binding metadata key. Status snapshots preserve that key
-for an existing execution, so delayed status writes cannot restore an old grant.
+Before configuring an unused workspace helper's command, bind its prepared
+profile through authenticated `PUT /api/v1/mcp/builtin-binding`, serialized with
+process start. Accept one binding and identical retries; reject changed bindings,
+explicitly configured commands, or prior process use. Prepared-workspace starts
+must bind packages even when their command was built before launch. An inherited
+default command is not explicit configuration. New workspace helpers drop the
+previous process binding and bind the prepared selection before launch; retained
+helpers verify their original binding. Optional routes require a binding, and
+the response must confirm its exact canonical profile. Preparation alone is not
+accepted process evidence.
 
-If policy R+1 is saved while a start uses R, the accepted manifest remains R and
-R+1 is pending. Failed or superseded starts cannot replace accepted state. Compare
-resolved package content and provenance; a revision-only no-op does not require
-a false pending badge. Profile capability changes may narrow eligible tools
-inside a selected package under existing contracts but cannot resurrect an
-excluded package. Required title and question transitions retain their guards.
+Persist an unavailable marker before remote binding or capability updates, then
+the confirmed value after helper success. Use an execution-ID CAS that changes
+only binding metadata. Existing execution status snapshots preserve that key,
+preventing delayed writes from restoring an old grant.
 
-Saving changes only desired state. Same-process reconnect, idle, continuation,
-context reset, and backend adoption retain the bound manifest. A fresh process
-resolves current policy. Workspace/task rebind cannot reuse another owner's
-manifest; reject or require the normal restart boundary. Multi-session tasks
-can therefore show different bound packages, correctly labelled per execution.
+A start accepted with policy R keeps R when R+1 is saved concurrently; R+1 is
+pending. Failed or superseded starts cannot replace accepted state. Compare
+resolved content and provenance: revision-only no-ops need no pending badge.
+Capability changes may narrow eligible tools within selected packages but cannot
+restore excluded packages. Title and question transitions retain their guards.
+
+Desired policy does not change admitted authority. Reconnect, idle, continuation,
+context reset, and backend adoption retain the bound manifest. Kubernetes
+restores the saved binding and creation profile only for authenticated helpers
+with matching task/session identity. Shared Pod/PVC inventory carries no session
+binding. Active refresh and container restart derive both values from the current
+execution, never a historical launch request. A normal new process resolves
+current policy. Rebinding to another owner rejects or requires the normal restart
+boundary; multi-session tasks label bound packages per execution.
 
 Use an agentctl capability `builtin-mcp-packages-v1`, with backend catalog-version
 agreement. A fresh package-mode launch on an old helper or unsupported injection
@@ -381,11 +385,12 @@ package-capable start.
 
 | Path | Intended support and evidence | Unsupported behavior |
 | --- | --- | --- |
-| Structured ACP/native adapter | Multiple exact injected entries, transport negotiation, per-package observations; wire/adapter tests | Refuse package-mode start if entries cannot be represented |
+| Structured adapter | ACP or [prepared project delivery](builtin-mcp-project-delivery.md); per-package evidence | Refuse any undelivered selected package |
 | CLI passthrough | Extend each supported config builder, quoting and reserved-name handling; config-generation tests | No synthetic connected badge; missing injection strategy is unsupported |
 | Local/worktree and remote executors | Shared manifest plus each launch carrier; round-trip and helper negotiation tests | Old helper fails before fresh start |
 | Retained monolithic agent | Existing routes/catalog and honest legacy evidence | No hot migration or automatic restart |
-| External/Automation/Coordinator/managed conversation | Existing exact catalogs, gates, and routes | No user package grants |
+| External/Coordinator/managed conversation | Existing catalogs and gates | No user package grants |
+| Automation | Linked extension | Task preference fallback; agent-authored grants |
 
 Mock wire tests do not certify installed provider connectivity. Record provider
 and transport coverage precisely; do not claim all providers from a shared code path.
@@ -454,52 +459,52 @@ Third-party pending-change acknowledgments cannot clear package pending state.
 
 ## Desktop and phone composition
 
-UI-01 workspace: Configured > Built-in package row > detail. Desktop uses the
-existing settings editor replacement and shared Save/Discard contributor. Detail
-order is purpose/ownership, tools and eligible contexts, task policy, fixed
-required context, then application timing. Core shows reasons rather than a
-misleading disabled toggle. Package defaults use explicit labelled choices.
+REQ-AGENTS-BUILTIN-MCP-005 extends the existing management controls. Delivery is
+tracked in [the switch plan](../../../plans/builtin-mcp-switches/plan.md).
+`BuiltinPackageDetail` serves workspace settings, `TaskCreateBuiltinPackages`,
+and task `BuiltinPackageSelector`. Preserve list/detail navigation and tool help.
 
-UI-02 task: MCP plug > Customize > Built-in packages. Each optional row shows
-Inherit/On/Off, effective value, and workspace limit. Core shows Required.
-Configuration starts Inherit (Off); details explain authority before save.
-Existing authorized task creation can save these choices before the first start.
-Session Connections lists actual package entries; selecting one shows desired,
-bound, and observed state with an authorized Manage action.
+Task rows and details share `@kandev/ui/switch`, checked from desired state in
+`builtinPackageChoice`. A change writes `on` or `off` through `editor.setChoice`.
+Show Inherited from workspace: On/Off when the choice is `inherit`. Otherwise
+show Set for this task and Workspace default: On/Off. A separate visible button
+writes `inherit`. Equal effective values do not erase explicit overrides.
+Rows place switches beside a separate detail button, with source/reset below.
+Never nest controls inside navigation buttons. Keep discard and reset-all separate.
 
-Connections also shows a separate next-process-start change list for desired
-packages that differ from a valid accepted manifest. Each addition or removal
-names the package and opens its existing Customize detail. A pending addition
-does not create an attachment row, health state, or observed tool count. Unknown
-or foreign acceptance cannot produce a claimed comparison. Show owned saved
-selections with current-agent Unknown, without attachment rows or health.
-Customize shows effective choices and inheritance. Detail uses Built-in package,
-Back to packages, a compact choice card, one timing notice, and collapsed tools
-and ownership. Show exclusion help only for inherited servers or saved exclusions;
-keep dormant restore controls. Exclusion policy does not change.
+Workspace lists and details share permission and On by default switches.
+Map blocked to false/false, available to true/false, and default to true/true.
+Disallow writes blocked. Allow writes available, without restoring an earlier
+hidden default. Default changes map to default/available only while allowed.
+Derive workspace state from the draft, not the saved policy, so unblocking works
+before Save. Configuration has only the permission switch and explicit-opt-in help.
+Core shows Required. Workspace has no inheritance source.
 
-Task package editing reuses the settings change-aware treatment: changed fields
-and their framed group carry the shared dirty attributes, and one compact save
-surface appears only while edits remain unsaved. Its Reset discards local edits;
-reset-to-default stages a separate draft. Successful saves clear dirty styling
-and refresh next-start feedback, while failed saves retain the draft. In an
-explorer the save surface belongs to that panel, outside its content scroller,
-and never portals into an unrelated configuration-chat save host.
+Task eligibility and blocks still constrain effective state. A blocked saved On
+shows Off with the block reason and retained override note. Permit restoration
+of inheritance but disable enabling. Missing data remains loading/error.
+Read-only and pending editors disable mutations. Configuration authority help
+remains visible before opt-in. No API, grant, persistence, or runtime change.
 
-Phone uses one full-height detail in the existing settings shell or explorer
-drawer, with list > package detail > tool detail in the same surface. Back returns
-one level and Close returns focus to the invoker. Fixed navigation/save controls
-surround one `min-h-0` scrolling body with safe-area clearance; no nested drawer.
-Use the shipped touch-tablet drawer. Maintain one domain controller and draft
-across responsive branches and viewport changes.
+New Task keeps Advanced settings > MCP servers, one package heading, and one
+scroller. Form-owned drafts survive closure and reset on new task/workspace.
+Task Customize retains dirty attributes and its panel-owned Save/Discard outside
+the scroller. Failed saves retain drafts; conflicts offer reload. Reset discards
+local edits, while reset-to-default stages a distinct draft. Saves never restart.
 
-Use `controlSizingClassName`: at least 44px phone/coarse targets, nominal 48px
-header close, 28px ordinary desktop controls. Keep reasons/errors visible without
-hover. Conflict preserves the draft and offers explicit reload; denial remains
-unsaved. Shared stale-page handling stays in the existing API client. All copy
-uses seven locales and generated Traditional Chinese. Reuse neutral surfaces,
-Tabler icons, headings, spacing, and focus rings. Toggles need no new animation;
-any press feedback follows better-ui 0.96/150ms and reduced-motion preferences.
+Connections retains desired/bound/observed evidence and next-process changes.
+Only a valid accepted manifest supports comparison. Pending additions create no
+attachment row or health claim. Unknown acceptance stays Unknown. Package links
+open Customize. Existing server exclusions and dormant restore controls remain.
+
+Phone uses existing full-height settings or explorer/creation drawers. Keep one
+level, one scroll owner, fixed Back/Close/save controls, safe areas, focus return,
+and shared draft/controller across viewport changes. Source and reset appear
+below the switch on phones. Never nest another drawer or require hover.
+Use existing tokens and focus rings, 44px phone/coarse action targets, 48px nominal
+header Close, and 28px desktop action controls. Switch tracks retain library
+geometry with sufficient hit areas. Use seven locales and generated Traditional
+Chinese. No new motion; preserve reduced-motion support.
 
 ## Observability and validation
 

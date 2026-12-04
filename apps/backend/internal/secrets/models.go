@@ -16,6 +16,46 @@ const (
 	ScopeWorkspace SecretScope = "workspace"
 )
 
+// SecretOwnerKind identifies whether a secret belongs to an account or to a
+// workspace. Personal secrets keep the historical per-account behavior; a
+// workspace-owned secret is managed by the workspace's current manager.
+type SecretOwnerKind string
+
+const (
+	// OwnerKindUser is a personal secret managed by its creating account.
+	OwnerKindUser SecretOwnerKind = "user"
+	// OwnerKindWorkspace is a Shared secret managed by the workspace manager.
+	OwnerKindWorkspace SecretOwnerKind = "workspace"
+)
+
+// SharedSecretUsePolicy decides which workspace roles may use a workspace-owned
+// secret at runtime. It never grants management authority.
+type SharedSecretUsePolicy string
+
+const (
+	// UsePolicyOwner allows only the current workspace owner to use the secret.
+	UsePolicyOwner SharedSecretUsePolicy = "owner"
+	// UsePolicyCollaborators allows the owner and collaborators to use the
+	// secret. Viewers are never eligible.
+	UsePolicyCollaborators SharedSecretUsePolicy = "collaborators"
+)
+
+// normalizeOwnerKind maps an empty stored owner kind to the personal default.
+func normalizeOwnerKind(kind SecretOwnerKind) SecretOwnerKind {
+	if kind == "" {
+		return OwnerKindUser
+	}
+	return kind
+}
+
+// normalizeUsePolicy maps an empty stored policy to the owner-only default.
+func normalizeUsePolicy(policy SharedSecretUsePolicy) SharedSecretUsePolicy {
+	if policy == "" {
+		return UsePolicyOwner
+	}
+	return policy
+}
+
 // SecretListOptions controls a metadata-only secret listing.
 type SecretListOptions struct {
 	Scope         SecretScope
@@ -25,12 +65,15 @@ type SecretListOptions struct {
 
 // Secret represents stored secret metadata (without the value).
 type Secret struct {
-	ID          string      `json:"id" db:"id"`
-	Name        string      `json:"name" db:"name"`
-	Scope       SecretScope `json:"scope" db:"scope"`
-	WorkspaceID string      `json:"workspace_id,omitempty" db:"workspace_id"`
-	CreatedAt   time.Time   `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at" db:"updated_at"`
+	ID          string                `json:"id" db:"id"`
+	OwnerUserID string                `json:"-" db:"-"`
+	Name        string                `json:"name" db:"name"`
+	Scope       SecretScope           `json:"scope" db:"scope"`
+	OwnerKind   SecretOwnerKind       `json:"owner_kind" db:"owner_kind"`
+	UsePolicy   SharedSecretUsePolicy `json:"use_policy" db:"use_policy"`
+	WorkspaceID string                `json:"workspace_id,omitempty" db:"workspace_id"`
+	CreatedAt   time.Time             `json:"created_at" db:"created_at"`
+	UpdatedAt   time.Time             `json:"updated_at" db:"updated_at"`
 }
 
 // SecretWithValue is used for create/update operations.
@@ -41,27 +84,51 @@ type SecretWithValue struct {
 
 // SecretListItem is returned by list endpoints — never contains the value.
 type SecretListItem struct {
-	ID          string      `json:"id" db:"id"`
-	Name        string      `json:"name" db:"name"`
-	Scope       SecretScope `json:"scope" db:"scope"`
-	WorkspaceID string      `json:"workspace_id,omitempty" db:"workspace_id"`
-	HasValue    bool        `json:"has_value" db:"has_value"`
-	CreatedAt   time.Time   `json:"created_at" db:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at" db:"updated_at"`
+	ID          string                `json:"id" db:"id"`
+	Name        string                `json:"name" db:"name"`
+	Scope       SecretScope           `json:"scope" db:"scope"`
+	OwnerKind   SecretOwnerKind       `json:"owner_kind" db:"owner_kind"`
+	UsePolicy   SharedSecretUsePolicy `json:"use_policy" db:"use_policy"`
+	WorkspaceID string                `json:"workspace_id,omitempty" db:"workspace_id"`
+	HasValue    bool                  `json:"has_value" db:"has_value"`
+	CanManage   bool                  `json:"can_manage"`
+	CreatedAt   time.Time             `json:"created_at" db:"created_at"`
+	UpdatedAt   time.Time             `json:"updated_at" db:"updated_at"`
 }
 
 // CreateSecretRequest is the request body for creating a secret.
 type CreateSecretRequest struct {
-	Name        string      `json:"name"`
-	Value       string      `json:"value"`
-	Scope       SecretScope `json:"scope,omitempty"`
-	WorkspaceID string      `json:"workspace_id,omitempty"`
+	Name        string                `json:"name"`
+	Value       string                `json:"value"`
+	Scope       SecretScope           `json:"scope,omitempty"`
+	OwnerKind   SecretOwnerKind       `json:"owner_kind,omitempty"`
+	UsePolicy   SharedSecretUsePolicy `json:"use_policy,omitempty"`
+	WorkspaceID string                `json:"workspace_id,omitempty"`
 }
 
-// UpdateSecretRequest is the request body for updating a secret.
+// UpdateSecretRequest is the request body for updating a secret. UsePolicy is
+// valid only for a workspace-owned secret.
 type UpdateSecretRequest struct {
-	Name  *string `json:"name,omitempty"`
-	Value *string `json:"value,omitempty"`
+	Name      *string                `json:"name,omitempty"`
+	Value     *string                `json:"value,omitempty"`
+	UsePolicy *SharedSecretUsePolicy `json:"use_policy,omitempty"`
+}
+
+// SharedSecretUse records one release of a workspace-owned secret value into a
+// task environment. It never contains the value.
+type SharedSecretUse struct {
+	ID              string    `json:"id" db:"id"`
+	SecretID        string    `json:"secret_id" db:"secret_id"`
+	WorkspaceID     string    `json:"workspace_id" db:"workspace_id"`
+	TaskID          string    `json:"task_id" db:"task_id"`
+	SessionID       string    `json:"session_id" db:"session_id"`
+	AutomationRunID string    `json:"automation_run_id,omitempty" db:"automation_run_id"`
+	ActorUserID     string    `json:"actor_user_id" db:"actor_user_id"`
+	ActorName       string    `json:"actor_name,omitempty" db:"-"`
+	EnvKey          string    `json:"env_key" db:"env_key"`
+	GrantAuthorized bool      `json:"grant_authorized,omitempty" db:"grant_authorized"`
+	TaskTitle       string    `json:"task_title,omitempty" db:"-"`
+	UsedAt          time.Time `json:"used_at" db:"used_at"`
 }
 
 // RevealSecretResponse is returned by the reveal endpoint.
