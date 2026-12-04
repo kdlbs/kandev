@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
@@ -12,6 +13,9 @@ export function useSettingsDiscovery() {
   const authEnabled = useFeature("auth");
   const multiTenancyEnabled = useFeature("multiTenancy");
   const coordinatorEnabled = useFeature("coordinator");
+  const sshEnabled = useFeature("sshConnectionManager");
+  const isAdmin = useIsAdmin();
+  const showSSHConnections = sshEnabled && isAdmin;
   const officeEnabled = useFeature("office");
   const authMode = useAppStore((state) => state.auth.mode);
   const role = useAppStore((state) => state.auth.user?.role);
@@ -35,6 +39,7 @@ export function useSettingsDiscovery() {
         showUsers,
         showOrganizations,
         coordinatorEnabled,
+        showSSHConnections,
         officeEnabled,
         workspaces,
         agents,
@@ -48,6 +53,7 @@ export function useSettingsDiscovery() {
       executors,
       showAccount,
       showOrganizations,
+      showSSHConnections,
       showUsers,
       t,
       workspaces,

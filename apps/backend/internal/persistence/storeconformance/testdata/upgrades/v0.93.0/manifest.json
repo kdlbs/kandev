@@ -491,7 +491,8 @@
     "prompt-sync",
     "office-config-sync",
     "automation",
-    "coordinator"
+    "coordinator",
+    "ssh-connections"
   ],
   "known_missing_required_tables": {
     "task": [

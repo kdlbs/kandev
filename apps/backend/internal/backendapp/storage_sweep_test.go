@@ -98,8 +98,8 @@ func TestProvideRepositoriesReportsStoresRepositoriesSweep(t *testing.T) {
 	if snap.Step.Total == nil || *snap.Step.Total != wantServicesTotal {
 		t.Fatalf("Step.Total = %v, want %d", snap.Step.Total, wantServicesTotal)
 	}
-	if wantRepositoriesTotal != 19 {
-		t.Fatalf("stores.repositories catalog total = %d, want 19 (sanity check on the fixture)", wantRepositoriesTotal)
+	if wantRepositoriesTotal != 20 {
+		t.Fatalf("stores.repositories catalog total = %d, want 20 (sanity check on the fixture)", wantRepositoriesTotal)
 	}
 }
 
@@ -113,8 +113,8 @@ func TestProvideRepositoriesReportsStoresRepositoriesSweep(t *testing.T) {
 // window still overlapped theirs, its later recordRequiredStore admissions
 // would silently no-op against a step that had already been ended out from
 // under it, and it would never log "Startup step completed" at all. This
-// asserts the sweep both logs its completion and reaches done == total ==
-// 19, proving every admission after the nested steps still landed.
+// asserts the sweep logs its completion and reaches its catalog total,
+// including admissions after the nested steps.
 func TestProvideRepositoriesStoresRepositoriesSweepReachesFullTotal(t *testing.T) {
 	cfg := &config.Config{
 		HomeDir:  t.TempDir(),
@@ -175,7 +175,7 @@ func TestProvideRepositoriesStoresRepositoriesSweepReachesFullTotal(t *testing.T
 // stores.services still open: were the order reversed, BeginStep would
 // force-close stores.services early and every admission recorded up to that
 // point -- including storage's own -- would be silently lost. This asserts
-// the sweep both logs its completion and reaches done == total == 22 when
+// the sweep logs its completion and reaches its catalog total when
 // admitted in that order, with no interleaving step in between.
 func TestStoresServicesSweepReachesFullTotalAfterStorageAdmission(t *testing.T) {
 	cfg := &config.Config{
