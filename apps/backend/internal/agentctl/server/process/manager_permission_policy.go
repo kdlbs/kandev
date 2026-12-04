@@ -154,16 +154,8 @@ func injectedKandevMCPServerMatches(cfg *config.InstanceConfig, server config.Mc
 	if cfg == nil || server.Name != injectedKandevMCPServerName || !builtinEndpointOnly(server) {
 		return false
 	}
-	switch server.Type {
-	case "http":
-		wantURL, err := config.MCPServerURLForInstance(cfg.MCPHost, cfg.Port, cfg.InstanceID, cfg.ScopedMCPRoutes, "/mcp")
-		return err == nil && server.URL == wantURL
-	case "sse":
-		wantURL, err := config.MCPServerURLForInstance(cfg.MCPHost, cfg.Port, cfg.InstanceID, cfg.ScopedMCPRoutes, "/sse")
-		return err == nil && server.URL == wantURL
-	default:
-		return false
-	}
+	wantURL := canonicalKandevMCPURL(cfg, server.Type)
+	return wantURL != "" && server.URL == wantURL
 }
 
 func injectedKandevPermissionOption(options []adapter.PermissionOption) (adapter.PermissionOption, bool) {

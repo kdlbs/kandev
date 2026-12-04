@@ -31,6 +31,7 @@ import (
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/mcpurl"
 	"github.com/kandev/kandev/internal/common/opencode"
+	"github.com/kandev/kandev/internal/common/sandbox"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
@@ -315,6 +316,8 @@ type InstanceConfig struct {
 	AgentArgs             []string
 	OpenCodeRuntime       opencode.Runtime   `json:"opencode_runtime,omitzero"`
 	LaunchWrapper         launchwrapper.Spec `json:"launch_wrapper,omitzero"`
+	Sandbox               *sandbox.Launch    `json:"sandbox,omitempty"`
+	SandboxRequired       bool               `json:"sandbox_required,omitempty"`
 	LaunchWrapperRequired bool               `json:"launch_wrapper_required,omitempty"`
 
 	// WorkDir is the working directory for the agent process
