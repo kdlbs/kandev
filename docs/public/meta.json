@@ -25,6 +25,7 @@
     "---Configure Kandev---",
     "agents-and-profiles",
     "executors",
+    "ssh-connection-manager",
     "integrations",
     "automation-and-mcp",
     "builtin-mcp-packages",

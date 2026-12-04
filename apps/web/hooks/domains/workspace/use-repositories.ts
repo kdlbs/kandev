@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { Repository } from "@/lib/types/http";
-import { readJourneyRepositories } from "@/hooks/journey-metadata-resources";
+import { readJourneyRepositoryInventory } from "@/hooks/journey-metadata-resources";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 
@@ -54,7 +54,6 @@ export function useRepositories(workspaceId: string | null, enabled = true, forc
   const isLoaded = useAppStore((state) =>
     workspaceId ? (state.repositories.loadedByWorkspaceId[workspaceId] ?? false) : false,
   );
-  const setRepositories = useAppStore((state) => state.setRepositories);
   const setRepositoriesLoading = useAppStore((state) => state.setRepositoriesLoading);
   const forcedRef = useRef<string | null>(null);
 
@@ -62,14 +61,13 @@ export function useRepositories(workspaceId: string | null, enabled = true, forc
     if (!enabled || !workspaceId) return;
     const releaseRequest = beginRepositoryRequest(store, workspaceId, setRepositoriesLoading);
     try {
-      const response = await readJourneyRepositories(store, workspaceId);
-      setRepositories(workspaceId, response.repositories);
+      await readJourneyRepositoryInventory(store, workspaceId);
     } catch {
       // Keep the existing cached repositories when a manual refresh fails.
     } finally {
       releaseRequest();
     }
-  }, [enabled, setRepositories, setRepositoriesLoading, store, workspaceId]);
+  }, [enabled, setRepositoriesLoading, store, workspaceId]);
 
   // Force-refresh: pull a fresh list once per workspace, bypassing the
   // isLoaded cache. forcedRef is set only on success so a failed fetch retries.
@@ -79,11 +77,9 @@ export function useRepositories(workspaceId: string | null, enabled = true, forc
     let cancelled = false;
     const controller = new AbortController();
     const releaseRequest = beginRepositoryRequest(store, workspaceId, setRepositoriesLoading);
-    readJourneyRepositories(store, workspaceId, { signal: controller.signal })
-      .then((response) => {
-        if (cancelled) return;
-        forcedRef.current = workspaceId;
-        setRepositories(workspaceId, response.repositories);
+    readJourneyRepositoryInventory(store, workspaceId, { signal: controller.signal })
+      .then(() => {
+        if (!cancelled) forcedRef.current = workspaceId;
       })
       .catch(() => {
         // Leave forcedRef unset so the next mount retries; keep cached repos.
@@ -94,38 +90,24 @@ export function useRepositories(workspaceId: string | null, enabled = true, forc
       controller.abort();
       releaseRequest();
     };
-  }, [enabled, forceRefresh, workspaceId, setRepositories, setRepositoriesLoading, store]);
+  }, [enabled, forceRefresh, workspaceId, setRepositoriesLoading, store]);
 
   useEffect(() => {
     if (!enabled || !workspaceId || forceRefresh) return;
     if (isLoaded) return;
-    let cancelled = false;
     const controller = new AbortController();
     const releaseRequest = beginRepositoryRequest(store, workspaceId, setRepositoriesLoading);
-    readJourneyRepositories(store, workspaceId, { signal: controller.signal })
-      .then((response) => {
-        if (cancelled) return;
-        setRepositories(workspaceId, response.repositories);
-      })
+    readJourneyRepositoryInventory(store, workspaceId, { signal: controller.signal })
       .catch(() => {
         // Keep the cache unloaded after a failed request. The next dialog
         // mount can retry instead of treating an empty fallback as real.
       })
       .finally(releaseRequest);
     return () => {
-      cancelled = true;
       controller.abort();
       releaseRequest();
     };
-  }, [
-    enabled,
-    forceRefresh,
-    isLoaded,
-    setRepositories,
-    setRepositoriesLoading,
-    store,
-    workspaceId,
-  ]);
+  }, [enabled, forceRefresh, isLoaded, setRepositoriesLoading, store, workspaceId]);
 
   return { repositories, isLoading, refresh };
 }

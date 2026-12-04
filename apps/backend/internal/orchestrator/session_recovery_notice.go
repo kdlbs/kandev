@@ -2,10 +2,12 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
 )
@@ -59,11 +61,16 @@ func (s *Service) publishRecoveryNoticeForPending(
 ) error {
 	source, valid := models.ParseRecoveryNoticeSourceIdentity(pending)
 	if !valid || !recoveryNoticeSourceMatchesSession(source, session) ||
-		source.HarnessGeneration <= 0 || source.SubmissionID == "" {
+		source.HarnessGeneration <= 0 {
 		return errors.New("recovery notice source identity is incomplete")
 	}
-	if err := s.validateRecoveryNoticeSubmission(ctx, session, source); err != nil {
-		return err
+	// ACP-first settlement can restore a conversation whose canonical SQL
+	// submission was missing. The rolled-back settlement would have cleared the
+	// marker, so a committed marker is the durable authority for one notice.
+	if source.SubmissionID != "" {
+		if err := s.validateRecoveryNoticeSubmission(ctx, session, source); err != nil {
+			return err
+		}
 	}
 	if err := s.createRecoveryNoticeMessage(ctx, session, source, pending); err != nil {
 		return err
@@ -98,6 +105,10 @@ func (s *Service) validateRecoveryNoticeSubmission(
 		return errors.New("recovery notice submission reader is unavailable")
 	}
 	submission, err := submissions.GetAgentDeliverySubmission(ctx, source.SubmissionID)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, models.ErrTaskSessionNotFound) ||
+		errors.Is(err, taskrepo.ErrAgentDeliverySubmissionNotFound) {
+		return s.verifyRestoredRecoveryNoticeSource(ctx, session, source)
+	}
 	if err != nil {
 		return err
 	}
@@ -185,4 +196,26 @@ func (s *Service) publishPendingRecoveryNoticeForCandidate(
 		return err
 	}
 	return s.publishPendingRecoveryNotice(owner.ctx, candidate.SessionID)
+}
+
+// verifyRestoredRecoveryNoticeSource accepts a missing canonical submission only
+// when the committed restored snapshot is the exact source of the pending notice.
+func (s *Service) verifyRestoredRecoveryNoticeSource(
+	ctx context.Context,
+	session *models.TaskSession,
+	source models.AgentDeliveryRecovery,
+) error {
+	current, err := s.repo.GetTaskSession(ctx, session.ID)
+	if err != nil {
+		return err
+	}
+	if current == nil {
+		return errors.New("recovery notice session is unavailable")
+	}
+	recovery, exists := models.LoadAgentDeliveryRecovery(current.Metadata)
+	if !exists || recovery.Phase != models.AgentDeliveryRecoveryRestored ||
+		models.RecoveryNoticeSourceIdentity(recovery) != models.RecoveryNoticeSourceIdentity(source) {
+		return errors.New("recovery notice source is not the committed restored snapshot")
+	}
+	return nil
 }

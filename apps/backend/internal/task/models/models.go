@@ -108,6 +108,15 @@ type MessageTurnWindow struct {
 	Coverage *MessageTurnCoverage
 }
 
+// ActiveTurnID returns the turn observed by the same snapshot as the message
+// page, or "" when the read had no turn coverage.
+func (w MessageTurnWindow) ActiveTurnID() string {
+	if w.Coverage == nil {
+		return ""
+	}
+	return w.Coverage.ActiveTurnID
+}
+
 // SearchMessagesOptions defines options for searching a session's messages.
 type SearchMessagesOptions struct {
 	Query string
@@ -3307,7 +3316,10 @@ type TaskEnvironment struct {
 	// Physical worktree identity lives on Repos, never on the environment row.
 	WorkspacePath   string `json:"workspace_path,omitempty"`
 	WorkspaceLayout string `json:"workspace_layout,omitempty"`
-	ContainerID     string `json:"container_id,omitempty"`
+	// WorktreePreparationRoot protects checkout files before inventory publication.
+	WorktreePreparationRoot string `json:"-"`
+
+	ContainerID string `json:"container_id,omitempty"`
 	// ContainerBootstrapNonceSecretID is an environment-scoped encrypted secret
 	// reference used only to establish a new agentctl control connection to an
 	// already-owned Docker container. It is deliberately not exposed in API

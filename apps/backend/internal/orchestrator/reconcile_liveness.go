@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
@@ -46,6 +47,10 @@ type standaloneLivenessScoper interface {
 // adapters that do not expose the richer probe yet.
 type agentRunningProber interface {
 	ProbeAgentRunningForSession(ctx context.Context, sessionID string) (bool, error)
+}
+
+type terminalRuntimeUnavailableConfirmer interface {
+	ConfirmTerminalRuntimeUnavailable(ctx context.Context, expected *models.ExecutorRunning) bool
 }
 
 type startupCleanupDisposition string
@@ -277,30 +282,32 @@ const (
 
 // classifyIdleReclaim is the single decision matrix for the idle-session
 // reclaim primitive. Reclaim is fail-closed: only sessions in an idle-yet-
-// resumable OR terminal shape AND without a live runtime AND without an
-// active turn proceed. Any uncertain signal falls into a skipped
+// resumable shape without a live runtime, or a failed/cancelled session, and
+// without an active turn proceed. Any uncertain signal falls into a skipped
 // disposition and the caller leaves the row untouched.
 //
 // Why include Completed in the allowed set: the subtask terminal collapse
 // in setSessionWaitingForInputIfRequested writes session.state=Completed
 // when the agent's last turn did not request input, and the parent task
-// has no further use for the provider-runtime reservation. Failed and
-// Cancelled are deliberately excluded — those have separate cancellation
-// cleanup paths (handleTerminalSessionOnStartup and the cancel pipelines)
-// that already reconcile executor rows.
+// has no further use for the provider-runtime reservation. A failed or
+// cancelled session can retain its live runtime after the transition; the
+// existing cleanup path releases that owner while preserving the session row.
 func classifyIdleReclaim(
 	sessionState models.TaskSessionState,
 	agentRunning, hasActiveTurn, hasResumeToken bool,
 	rowStatus string,
 ) idleReclaimDisposition {
+	terminal := false
 	switch sessionState {
 	case models.TaskSessionStateWaitingForInput,
 		models.TaskSessionStateIdle,
 		models.TaskSessionStateCompleted:
+	case models.TaskSessionStateFailed, models.TaskSessionStateCancelled:
+		terminal = true
 	default:
 		return idleReclaimDispositionSkippedState
 	}
-	if agentRunning {
+	if agentRunning && !terminal {
 		return idleReclaimDispositionSkippedLive
 	}
 	if hasActiveTurn {
@@ -338,42 +345,124 @@ func (s *Service) reclaimIdleSession(ctx context.Context, sessionID string) erro
 	if sessionID == "" {
 		return nil
 	}
-	releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
+	if s.messageQueue == nil {
+		return s.reclaimIdleSessionAdmitted(ctx, sessionID)
+	}
+	return s.messageQueue.WithSessionAdmission(ctx, sessionID, func(admittedCtx context.Context) error {
+		return s.reclaimIdleSessionAdmitted(admittedCtx, sessionID)
+	})
+}
+
+func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID string) error {
+	releaseLifecycleLock, acquired := s.tryAcquireSessionLifecycleLock(sessionID)
+	if !acquired {
+		return nil
+	}
 	defer releaseLifecycleLock()
 	if s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID) {
 		return nil
 	}
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	session, running, found, err := s.loadIdleReclaimState(ctx, sessionID)
 	if err != nil {
-		if isTaskSessionNotFound(err) {
-			return nil
-		}
-		return fmt.Errorf("load session for idle reclaim: %w", err)
+		return err
 	}
-	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
-	if err != nil {
-		// A missing executor row means there is nothing to release; skip.
-		if errors.Is(err, models.ErrExecutorRunningNotFound) {
-			return nil
-		}
-		return fmt.Errorf("load executor row for idle reclaim: %w", err)
+	if !found {
+		return nil
 	}
-	agentRunning, probeErr := s.probeAgentRunning(ctx, sessionID)
-	if errors.Is(probeErr, runtimeapi.ErrRuntimeLeaseRetired) && s.rowLiveness(running) == models.ProcessLivenessDead {
-		probeErr = nil
-		agentRunning = false
-	}
+	agentRunning, runtimeAbsent, terminal, probeErr := s.inspectIdleReclaimRuntime(ctx, sessionID, session, running)
 	if probeErr != nil {
 		s.logger.Warn("idle reclaim skipped; agent liveness probe failed",
 			zap.String("session_id", sessionID),
 			zap.Error(probeErr))
 		return nil
 	}
+	return s.releaseReclaimableIdleSession(ctx, sessionID, session, running, agentRunning, runtimeAbsent, terminal)
+}
+
+func (s *Service) loadIdleReclaimState(
+	ctx context.Context,
+	sessionID string,
+) (*models.TaskSession, *models.ExecutorRunning, bool, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		if isTaskSessionNotFound(err) {
+			return nil, nil, false, nil
+		}
+		return nil, nil, false, fmt.Errorf("load session for idle reclaim: %w", err)
+	}
+	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil {
+		// A missing executor row means there is nothing to release; skip.
+		if errors.Is(err, models.ErrExecutorRunningNotFound) {
+			return nil, nil, false, nil
+		}
+		return nil, nil, false, fmt.Errorf("load executor row for idle reclaim: %w", err)
+	}
+	return session, running, true, nil
+}
+
+func (s *Service) inspectIdleReclaimRuntime(
+	ctx context.Context,
+	sessionID string,
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+) (bool, bool, bool, error) {
+	runtimeAbsent := false
+	terminal := session.State == models.TaskSessionStateFailed || session.State == models.TaskSessionStateCancelled
+	if terminal && running.Runtime == runtimekind.RuntimeStandalone {
+		if confirmer, ok := s.agentManager.(terminalRuntimeUnavailableConfirmer); ok && confirmer != nil {
+			runtimeAbsent = confirmer.ConfirmTerminalRuntimeUnavailable(ctx, running)
+		}
+	}
+	agentRunning := false
+	var probeErr error
+	if !runtimeAbsent {
+		agentRunning, probeErr = s.probeAgentRunning(ctx, sessionID)
+	}
+	if errors.Is(probeErr, runtimeapi.ErrRuntimeLeaseRetired) && s.rowLiveness(running) == models.ProcessLivenessDead {
+		probeErr = nil
+		agentRunning = false
+	}
+	return agentRunning, runtimeAbsent, terminal, probeErr
+}
+
+func (s *Service) releaseReclaimableIdleSession(
+	ctx context.Context,
+	sessionID string,
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+	agentRunning bool,
+	runtimeAbsent bool,
+	terminal bool,
+) error {
 	hasActiveTurn := s.sessionHasActiveTurn(ctx, sessionID)
 	decision := classifyIdleReclaim(session.State, agentRunning, hasActiveTurn, running.ResumeToken != "", running.Status)
 	if decision != idleReclaimDispositionReclaimed {
 		return nil
 	}
+	if terminal {
+		return s.releaseSettledTerminalRuntime(ctx, running, runtimeAbsent)
+	}
+	return s.releaseIdleRuntime(ctx, running)
+}
+
+func (s *Service) releaseSettledTerminalRuntime(ctx context.Context, running *models.ExecutorRunning, runtimeAbsent bool) error {
+	if s.sessionHasActiveTurn(ctx, running.SessionID) || !s.terminalReclaimHasNoOtherWork(ctx, running, runtimeAbsent) {
+		return nil
+	}
+	if running.Runtime == runtimekind.RuntimeStandalone {
+		// The agent can exit while its instance still owns workspace work.
+		return s.releaseTerminalStandalone(ctx, running)
+	}
+	if s.rowLiveness(running) == models.ProcessLivenessDead {
+		return s.repairDeadRowLiveness(ctx, running)
+	}
+	return nil
+}
+
+// releaseIdleRuntime runs while queue admission and the lifecycle lock are held.
+func (s *Service) releaseIdleRuntime(ctx context.Context, running *models.ExecutorRunning) error {
+	sessionID := running.SessionID
 	var cleanupErr error
 	if cleaner, ok := s.agentManager.(executionIdentityCleaner); ok {
 		cleanupErr = cleaner.CleanupStaleExecutionBySessionIDIfCurrent(
@@ -394,6 +483,12 @@ func (s *Service) reclaimIdleSession(ctx context.Context, sessionID string) erro
 	if err := s.repairDeadRowLiveness(ctx, running); err != nil {
 		return fmt.Errorf("repair executor row after idle reclaim: %w", err)
 	}
+	s.noteIdleRuntimeReleased(ctx, running)
+	return nil
+}
+
+func (s *Service) noteIdleRuntimeReleased(ctx context.Context, running *models.ExecutorRunning) {
+	sessionID := running.SessionID
 	// The released runtime was the only owner of this session's workloads.
 	// The lifecycle lock is already held, so settle without reacquiring it.
 	s.settleBackgroundWorkLocked(ctx, sessionID, running.AgentExecutionID)
@@ -402,7 +497,81 @@ func (s *Service) reclaimIdleSession(ctx context.Context, sessionID string) erro
 		zap.String("task_id", running.TaskID),
 		zap.Bool("has_resume_token", running.ResumeToken != ""),
 		zap.Bool("has_worktree", running.WorktreePath != ""))
+}
+
+func (s *Service) releaseTerminalStandalone(ctx context.Context, running *models.ExecutorRunning) error {
+	cleaner, ok := s.agentManager.(interface {
+		CleanupLiveExecutionIfCurrent(context.Context, string, string, time.Time) (bool, error)
+	})
+	if !ok {
+		return nil
+	}
+	confirmed, err := cleaner.CleanupLiveExecutionIfCurrent(ctx, running.SessionID, running.AgentExecutionID, running.UpdatedAt)
+	if err != nil {
+		s.logger.Warn("idle reclaim: cleanup failed; row preserved",
+			zap.String("session_id", running.SessionID), zap.Error(err))
+		return nil
+	}
+	if confirmed {
+		// Live cleanup already checkpointed the exact stopped row.
+		s.noteIdleRuntimeReleased(ctx, running)
+		return nil
+	}
+	if s.rowLiveness(running) == models.ProcessLivenessDead {
+		return s.repairDeadRowLiveness(ctx, running)
+	}
 	return nil
+}
+
+func (s *Service) terminalReclaimHasNoOtherWork(ctx context.Context, running *models.ExecutorRunning, runtimeAbsent bool) bool {
+	if running.AgentExecutionID == "" || running.UpdatedAt.IsZero() || s.messageQueue == nil {
+		return false
+	}
+	if _, ok := s.repo.(executionIdentityRepairer); !ok {
+		return false
+	}
+	sessionID := running.SessionID
+	block, err := s.GetOpenSessionRecoveryBlock(ctx, sessionID)
+	if err != nil || block != nil || s.sessionHasKnownIdleWorkBeyondTurn(ctx, sessionID, runtimeAbsent) || s.sessionHasCancellableWorkBeyondTurn(ctx, sessionID) {
+		return false
+	}
+	pending, err := s.messageQueue.HasPendingDispatchForSession(ctx, sessionID)
+	return err == nil && !pending
+}
+
+func (s *Service) reconcileAbsentTerminalRuntime(ctx context.Context, running *models.ExecutorRunning, scope interface{}) {
+	if s.rowLivenessScoped(running, scope) != models.ProcessLivenessDead || s.messageQueue == nil {
+		return
+	}
+	err := s.messageQueue.WithSessionAdmission(ctx, running.SessionID, func(admittedCtx context.Context) error {
+		release, acquired := s.tryAcquireSessionLifecycleLock(running.SessionID)
+		if !acquired {
+			return nil
+		}
+		defer release()
+		current, err := s.repo.GetExecutorRunningBySessionID(admittedCtx, running.SessionID)
+		if err != nil {
+			return err
+		}
+		if current == nil || current.AgentExecutionID != running.AgentExecutionID || !current.UpdatedAt.Equal(running.UpdatedAt) {
+			return nil
+		}
+		if !s.terminalReclaimHasNoOtherWork(admittedCtx, current, true) || s.turnService == nil {
+			return nil
+		}
+		// The runtime is proved absent and no dispatch or recovery owns the
+		// previous turn. Close the orphan before recording the exact stop.
+		if err := s.turnService.AbandonOpenTurns(admittedCtx, running.SessionID); err != nil {
+			return fmt.Errorf("abandon orphan turn before terminal repair: %w", err)
+		}
+		if s.sessionHasActiveTurn(admittedCtx, running.SessionID) {
+			return nil
+		}
+		return s.repairDeadRowLiveness(admittedCtx, running)
+	})
+	if err != nil {
+		s.logger.Warn("startup terminal runtime repair failed", zap.String("session_id", running.SessionID), zap.Error(err))
+	}
 }
 
 // sessionHasActiveTurn reports whether the orchestrator has any in-flight

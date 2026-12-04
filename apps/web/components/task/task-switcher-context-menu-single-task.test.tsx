@@ -101,6 +101,26 @@ async function openMoveSubmenu() {
 }
 
 describe("TaskItemWithContextMenu — single-task move options", () => {
+  it("releases the phone sheet before opening local move options", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    try {
+      renderWorkflowMoveMenu();
+      fireEvent.contextMenu(screen.getByTestId("task-row"));
+      fireEvent.click(await screen.findByTestId(MOVE_TO_TEST_ID));
+      fireEvent.click(await screen.findByTestId("task-context-move-step"));
+      const target = await screen.findByTestId(STEP_2_TEST_ID);
+      const options = target.nextElementSibling;
+      if (!(options instanceof HTMLButtonElement)) throw new Error("Missing step options button");
+      fireEvent.click(options);
+      fireEvent.click(await screen.findByTestId("task-context-step-options-step-2"));
+
+      await screen.findByTestId(INSTRUCTIONS_TEST_ID);
+      expect(screen.queryByTestId("sidebar-task-action-sheet")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps the existing direct move as a one-selection action", async () => {
     const onMoveToStep = vi.fn();
     renderWorkflowMoveMenu({ onMoveToStep });

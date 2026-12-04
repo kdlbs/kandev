@@ -433,10 +433,33 @@ test('reads every page of job history with filter all', async () => {
 });
 
 test('fails closed when run history exceeds the API result limit', async () => {
-  const github = fakeGithub({ runs: fillerRuns(1001) });
+  const github = fakeGithub({
+    pull: pullRequest({ created_at: new Date().toISOString() }),
+    runs: fillerRuns(1001),
+  });
 
   await expectAdmissionError(decide(github), REASON.HISTORY_INCOMPLETE);
   assert.equal(github.calls.runs.length, 1);
+});
+
+test('finds an older review without crossing the workflow run limit', async () => {
+  const github = fakeGithub({ jobs: { 113: [startedReviewJob()] } });
+  const requests = [];
+  github.rest.actions.listWorkflowRuns = async ({ created }) => {
+    requests.push(created);
+    if (created.startsWith('>=')) {
+      return { data: { total_count: 1001, workflow_runs: fillerRuns(100) } };
+    }
+    const runs = created.startsWith('2026-11-08..') ? [associatedRun(113)] : [];
+    return { data: { total_count: runs.length, workflow_runs: runs } };
+  };
+
+  const result = await decide(github);
+  assert.equal(result.reason, REASON.PRIOR_ATTEMPT_STARTED);
+  assert.deepEqual(result.runIds, [113]);
+  assert.equal(requests.length, 3);
+  const [, left, right] = requests;
+  assert.equal(Date.parse(right.split('..')[0]) - Date.parse(left.split('..')[1]), 86400000);
 });
 
 test('fails closed when the run page bound is reached without a total', async () => {
