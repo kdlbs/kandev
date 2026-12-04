@@ -119,6 +119,7 @@ a fresh build and reuse that build for the phone run.
 
 ```bash
 pnpm --dir apps --filter @kandev/web exec vitest run \
+  lib/utils/gitlab-repo-url.test.ts \
   hooks/domains/integrations/use-remote-repositories.test.tsx \
   hooks/domains/integrations/use-remote-repositories-github.test.tsx \
   hooks/domains/github/use-branches-by-url.test.ts \
@@ -127,6 +128,7 @@ pnpm --dir apps --filter @kandev/web exec vitest run \
   components/task-create-dialog-remote-repo-chip-url.test.tsx \
   components/task-create-dialog-remote-repo-chips.test.tsx \
   components/workspace-source-picker/workspace-source-state.test.ts \
+  components/task/add-workspace-sources/workspace-source-form.test.tsx \
   app/settings/workspace/workspace-add-remote-repository-dialog.test.tsx
 
 (cd apps/backend && go test -trimpath -tags fts5 \
@@ -197,10 +199,14 @@ Implemented.
   route, resolve and apply the GitLab hint in Add Workspace Sources after a
   declining plugin, and capture the E2E repository before request-body
   assertions.
+- Fixup findings make the server strip a trailing slash before `.git`, map a
+  matching plugin descriptor into the Add Workspace Sources row, assert the
+  paste hint in the E2E flow, and align this work order's verification command
+  with the changed suites.
 - Regression coverage: matcher unit tests, provider and branch hook tests,
   chip and row tests, workspace-source validation, the settings dialog test,
-  the Add Workspace Sources attachment-form test, and desktop/phone Playwright
+  the Add Workspace Sources attachment-form tests, and desktop/phone Playwright
   registration flows.
-- Verification passed: 139 focused Vitest tests, 816 task-create-dialog and
+- Verification passed: 141 focused Vitest tests, 817 task-create-dialog and
   Add Workspace Sources tests, typecheck, changed-file lint, targeted Go tests,
   spec lint, public-doc validation, and both Chromium settings runs.

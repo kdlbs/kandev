@@ -13,6 +13,10 @@ import { getWorkspaceSourceCapabilities } from "@/components/workspace-source-pi
 import { pluginRegistry } from "@/lib/plugins/registry";
 import { SourceForm } from "./workspace-source-form";
 
+const PROJECT_OWNER = "group/subgroup";
+const PROJECT_NAME = "project";
+const PLUGIN_PROVIDER_ID = "matching";
+const PLUGIN_REPOSITORY_ID = "project-42";
 const gitlab = vi.hoisted(() => ({
   host: "https://gitlab.example.test:8443",
   url: "https://gitlab.example.test:8443/group/subgroup/project",
@@ -91,6 +95,71 @@ afterEach(() => {
   pluginRegistry.unregisterPlugin(PLUGIN_ID);
 });
 
+describe("SourceForm registered plugin resolution", () => {
+  it("maps a matching plugin descriptor into the source row", async () => {
+    pluginRegistry.unregisterPlugin(PLUGIN_ID);
+    pluginRegistry.forPlugin(PLUGIN_ID).registerRepositoryProvider({
+      id: PLUGIN_PROVIDER_ID,
+      label: "Matching",
+      listRepositories: async () => [],
+      matchesURL: (url) => url.startsWith(gitlab.host),
+      inspectURL: async () => ({
+        providerId: PLUGIN_PROVIDER_ID,
+        providerHost: gitlab.host,
+        ownerOrProject: PROJECT_OWNER,
+        repositoryId: PLUGIN_REPOSITORY_ID,
+        repositoryName: PROJECT_NAME,
+        cloneUrl: `${gitlab.url}.git`,
+        defaultBranch: "develop",
+      }),
+      listBranches: async () => [],
+    });
+
+    render(
+      <StateProvider>
+        <TooltipProvider>
+          <Harness
+            initialRows={[
+              {
+                key: "remote-1",
+                kind: "repository",
+                sourceType: "remote_repository",
+                remoteUrl: gitlab.url,
+                baseBranch: "",
+              },
+            ]}
+          />
+        </TooltipProvider>
+      </StateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(renderedRows()[0]).toMatchObject({
+        provider: PLUGIN_PROVIDER_ID,
+        providerRepoId: PLUGIN_REPOSITORY_ID,
+        providerOwner: PROJECT_OWNER,
+        providerName: PROJECT_NAME,
+        baseBranch: "develop",
+      });
+    });
+
+    expect(getWorkspaceSourceValidation(renderedRows())).toEqual({});
+    expect(JSON.parse(screen.getByTestId("source-payload").textContent ?? "{}")).toEqual({
+      sources: [
+        {
+          kind: "repository",
+          remote_url: gitlab.url,
+          provider: PLUGIN_PROVIDER_ID,
+          provider_repo_id: PLUGIN_REPOSITORY_ID,
+          provider_owner: PROJECT_OWNER,
+          provider_name: PROJECT_NAME,
+          base_branch: "develop",
+        },
+      ],
+    });
+  });
+});
+
 describe("SourceForm configured GitLab fallback", () => {
   it("applies the configured origin after a declining plugin and keeps the selected branch", async () => {
     render(
@@ -114,8 +183,8 @@ describe("SourceForm configured GitLab fallback", () => {
     await waitFor(() => {
       expect(renderedRows()[0]).toMatchObject({
         provider: "gitlab",
-        providerOwner: "group/subgroup",
-        providerName: "project",
+        providerOwner: PROJECT_OWNER,
+        providerName: PROJECT_NAME,
         baseBranch: "develop",
       });
     });
@@ -128,8 +197,8 @@ describe("SourceForm configured GitLab fallback", () => {
           kind: "repository",
           remote_url: gitlab.url,
           provider: "gitlab",
-          provider_owner: "group/subgroup",
-          provider_name: "project",
+          provider_owner: PROJECT_OWNER,
+          provider_name: PROJECT_NAME,
           base_branch: "develop",
         },
       ],

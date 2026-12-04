@@ -273,7 +273,16 @@ function RemoteRepositoryRow({
   useEffect(() => {
     if (!row.remoteUrl || row.provider) return;
     if (!settled(row.remoteUrl) || inspectionError(row.remoteUrl)) return;
-    if (inspection?.(row.remoteUrl)) return;
+    const inspected = inspection?.(row.remoteUrl);
+    if (inspected) {
+      onUpdate(row.key, {
+        provider: inspected.providerId,
+        providerRepoId: inspected.repositoryId,
+        providerOwner: inspected.ownerOrProject,
+        providerName: inspected.repositoryName,
+      });
+      return;
+    }
     const metadata = configuredGitLabRepositoryMetadata(row.remoteUrl, accessibleRepos.gitlabHost);
     if (!metadata) return;
     onUpdate(row.key, {

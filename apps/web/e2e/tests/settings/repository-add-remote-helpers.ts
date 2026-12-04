@@ -165,6 +165,7 @@ export async function addSelfManagedGitLabRepositoryFromSettings(options: {
     await activate(dialog.getByTestId("remote-repo-chip-trigger"));
     const input = page.getByTestId("remote-repo-input");
     await input.fill(GITLAB_URL);
+    await expect(page.getByText(/press Enter to submit it/i)).toBeVisible();
     const branchResponse = page.waitForResponse(
       (response) =>
         response.url().includes("/api/v1/gitlab/projects/branches") &&

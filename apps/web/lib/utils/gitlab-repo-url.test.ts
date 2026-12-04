@@ -160,6 +160,13 @@ describe("matchGitLabProjectURL", () => {
     });
   });
 
+  it("strips a .git suffix before a trailing slash", () => {
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/${NESTED_PROJECT}.git/`, SELF_MANAGED)).toEqual({
+      projectPath: NESTED_PROJECT,
+      origin: SELF_MANAGED,
+    });
+  });
+
   it("treats a scheme-less locator as HTTPS", () => {
     expect(
       matchGitLabProjectURL("gitlab.example.test:8443/acme/team/project", SELF_MANAGED),

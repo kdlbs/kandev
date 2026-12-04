@@ -1970,7 +1970,7 @@ func parseRemoteRepositoryURL(raw, providerHint string) (provider, owner, name, 
 	}
 	host := strings.ToLower(parsed.Hostname())
 	originHost := strings.ToLower(parsed.Host)
-	parts := strings.Split(strings.Trim(strings.TrimSuffix(parsed.Path, ".git"), "/"), "/")
+	parts := strings.Split(strings.TrimSuffix(strings.Trim(parsed.Path, "/"), ".git"), "/")
 	switch host {
 	case publicGitHubHostname, legacyGitHubHostname:
 		return parseGitHubRemote(host, parts, sshStyle)

@@ -144,8 +144,8 @@ saved repository. These runs cover `001.2` through `001.5` and `001.8`.
 - Targeted backend origin, registration, task creation, and branch route
   tests passed.
 - The matcher, picker, row, settings, branch, and attachment-form suites passed
-  all 139 tests; the task-create-dialog and Add Workspace Sources suites passed
-  816 tests.
+  all 141 tests; the task-create-dialog and Add Workspace Sources suites passed
+  817 tests.
 - The spec catalog, spec lint, public-doc checks, typecheck, and lint passed.
 - Desktop Chromium and phone Chromium settings runs registered the configured
   GitLab project, carried its origin hint and branch, and read it back after
@@ -154,6 +154,10 @@ saved repository. These runs cover `001.2` through `001.5` and `001.8`.
   pastes, keep a connected public GitLab workspace on the existing route,
   resolve the GitLab hint in Add Workspace Sources after a declining plugin,
   and capture the E2E repository before request-body assertions.
+- Fixup findings made the server strip a trailing slash before `.git`, mapped a
+  matching plugin descriptor into the Add Workspace Sources row, asserted the
+  paste hint in the E2E flow, and aligned the plan's verification command with
+  the changed suites.
 
 ## Risks
 
@@ -167,8 +171,8 @@ saved repository. These runs cover `001.2` through `001.5` and `001.8`.
 
 ## Documentation and issue
 
-Clarify the scheme, host, and port rule for pasted self-managed GitLab URLs
-when the repair ships. [Workspace guide](../../public/use-kandev.md)
+Clarified the scheme, host, and port rule for pasted self-managed GitLab URLs
+in the workspace guide. [Workspace guide](../../public/use-kandev.md)
 
 GitHub lists `carlosflorencio` as the assignee on the open issue.
 [GitHub issue #5727](https://github.com/kdlbs/kandev/issues/5727)
