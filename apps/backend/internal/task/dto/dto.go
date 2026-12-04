@@ -30,10 +30,12 @@ type WorkflowDTO struct {
 	Style string `json:"style,omitempty"`
 	// Source records where the workflow definition came from ("manual" |
 	// "github"); SourcePath is the repo-relative file for synced workflows.
-	Source     string    `json:"source,omitempty"`
-	SourcePath string    `json:"source_path,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	Source     string `json:"source,omitempty"`
+	SourcePath string `json:"source_path,omitempty"`
+	// AutoApproveForkCI is the workflow-scoped GitHub Actions approval opt-in.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type WorkspaceDTO struct {
@@ -918,19 +920,20 @@ func FromWorkflow(workflow *models.Workflow) WorkflowDTO {
 	}
 
 	return WorkflowDTO{
-		ID:             workflow.ID,
-		WorkspaceID:    workflow.WorkspaceID,
-		Name:           workflow.Name,
-		Description:    description,
-		Prompt:         prompt,
-		AgentProfileID: workflow.AgentProfileID,
-		SortOrder:      workflow.SortOrder,
-		Hidden:         workflow.Hidden,
-		Style:          workflow.Style,
-		Source:         workflow.Source,
-		SourcePath:     workflow.SourcePath,
-		CreatedAt:      workflow.CreatedAt,
-		UpdatedAt:      workflow.UpdatedAt,
+		ID:                workflow.ID,
+		WorkspaceID:       workflow.WorkspaceID,
+		Name:              workflow.Name,
+		Description:       description,
+		Prompt:            prompt,
+		AgentProfileID:    workflow.AgentProfileID,
+		SortOrder:         workflow.SortOrder,
+		Hidden:            workflow.Hidden,
+		Style:             workflow.Style,
+		Source:            workflow.Source,
+		SourcePath:        workflow.SourcePath,
+		AutoApproveForkCI: workflow.AutoApproveForkCI,
+		CreatedAt:         workflow.CreatedAt,
+		UpdatedAt:         workflow.UpdatedAt,
 	}
 }
 

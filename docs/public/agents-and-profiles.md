@@ -490,6 +490,10 @@ When a native OpenCode installation is present on the host, its vendor update gu
 
 Managed runtime startup can retry once when npm reports a strict `ETARGET` for
 the selected exact package or a recognized temporary network or cache error.
+A cache-preferred launch can also retry if npm reports an unresolved stable
+exact dependency version and startup evidence identifies the failed process.
+Prerelease versions and version ranges do not qualify. An already online
+command reports this dependency failure without another retry.
 The `ETARGET` retry prefers an online lookup. Kandev can also retry an ordinary
 process exit before ACP initialization when complete, generation-matched
 startup evidence confirms that stderr was empty. It can also recover an npm
@@ -813,6 +817,36 @@ and list dynamic profiles. The card is hidden, and dynamic profiles cannot be
 selected for new work, when dynamic routing is disabled. A new profile starts
 with its name and candidates; enable or disable it later from the profile
 editor.
+
+**Candidate tiers.**
+
+Enable **Dynamic profile tiers** in **Settings > System > Feature Toggles** and
+restart Kandev, with dynamic routing enabled. The independent toggle is off by
+default. In the dynamic profile editor, select **=** between adjacent candidates
+to join or split their tier. Move and remove controls retain candidate identity
+and saved selection metadata.
+
+Each tier head offers saved order, round-robin or pace, plus same-tier-next or
+next-tier failure direction. Tier order always takes precedence. Existing
+failure policies still decide retries, waits and whether to continue; fallback
+does not return to an earlier tier or an already tried candidate in the same
+failure chain. If a candidate edit leaves the route unable to locate its
+previous tier, select **Retry** to start a fresh chain. A verified successful
+turn ends the chain. Turning tiers off restores flat routing and retains saved
+groups. Turn tiers back on before saving an edit that splits a saved group.
+
+Round-robin rotates committed choices within a tier after the last choice. Task
+sessions, utility calls and taskless Office runs share that history; review
+calls do not advance it.
+
+Pace prefers the candidate with the most subscription allowance left relative
+to how fast it is being used before its reset. It reads the same subscription
+usage that Kandev shows for Claude and Codex subscription logins, refreshed in
+the background for pace tiers only; selection never waits for a usage request.
+A candidate without a reading keeps its saved position after the measured ones.
+Kandev skips candidates whose allowance is used up. When an eligible candidate
+has remaining allowance and no measured pace, Kandev compares remaining
+percentages across the tier.
 
 Each candidate has a policy for two shared provider-error classes:
 
@@ -1580,7 +1614,7 @@ Only custom TUI agents can be deleted from the agent list. Built-in definitions 
 - **Login required:** use the agent card's login terminal or sign in under Kandev's operating-system user; signing in as another user does not help the service.
 - **Model, mode, or command probe fails:** authenticate first, refresh discovery, and choose a value advertised by the installed version.
 - **Launch fails after editing flags:** inspect the command preview, remove stale arguments, and correct unmatched quotes or trailing escapes. If a queued automatic launch has an invalid built agent or continue command, Kandev drops that launch instead of retrying it. Correct the profile before starting the task again. Temporary provider or environment failures are not command-validation failures.
-- **Managed npm runtime cannot start:** Retry covers strict exact-package `ETARGET`, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.
+- **Managed npm runtime cannot start:** Retry covers strict `ETARGET` for the exact package or a verified exact dependency, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.
 - **Environment value is absent:** confirm the secret still exists, the key is not reserved, and an executor/runtime variable is not already taking precedence.
 - **MCP selection cannot save:** the previous saved selection remains in
   effect. A forbidden response explains that the current connection cannot save
@@ -1614,10 +1648,10 @@ Related: [Executors](executors.md), [Automation and MCP](automation-and-mcp.md),
 
 Kandev recognizes provider diagnostic envelopes for exhausted usage, missing
 models or endpoints, host capacity, connection failures and upstream timeouts.
-OpenCode Free and Go usage-limit notices use the existing quota action of the
-selected candidate. Quoted errors in an agent's explanation do not activate the
-new catalog signatures. A classified quota notice does not itself establish
-an account's remaining allowance or reset time.
+OpenCode Free and Go usage-limit notices use the selected candidate's quota
+policy. Kandev can also apply that policy when an ACP agent finishes a prompt
+with only a recognized quota notice. A valid reset date or duration supplies a
+reset time. Quoted errors in an agent's explanation stay ordinary output.
 
 Request compatibility failures keep their normal recovery behavior. Only a
 complete provider diagnostic received before any answer or tool effect can

@@ -25,6 +25,16 @@ export const FAILURE_GUIDANCE = {
     "Restore readable public registry access, then retry the same release.",
   upload_history:
     "Verify the exact SDK version and retained upload evidence before authorizing another write.",
+  upload_history_unreadable:
+    "For a permanent HTTP 4xx read failure, fix the GitHub evidence helper or permission on main, then dispatch a same-tag backfill because a rerun reuses the failed workflow revision. The backfill may upload only when every retained attempt is rejected or never_started; a missing result artifact with a skipped publish step also proves never_started. Otherwise, it resumes observation.",
+  upload_history_read_transient:
+    "Treat this as a transient GitHub read failure. Wait for GitHub to recover, then rerun the failed SDK job in the same workflow run so it can resolve retained history. If the run recorded never_started, use a same-tag backfill because the same run cannot authorize another upload.",
+  upload_history_read_rate_limited:
+    "Wait until GitHub's rate-limit retry interval or reset time has passed, then rerun the failed SDK job in the same workflow run so it can resolve retained history.",
+  upload_history_read_transient_pre_upload:
+    "Treat this as a transient GitHub read failure. Wait for GitHub to recover, then dispatch a same-tag backfill. This path can retain a never_started attempt; the backfill may upload only when every retained attempt is rejected or never_started, and otherwise resumes observation.",
+  upload_history_read_rate_limited_pre_upload:
+    "Wait until GitHub's rate-limit retry interval or reset time has passed, then dispatch a same-tag backfill. This path can retain a never_started attempt; the backfill may upload only when every retained attempt is rejected or never_started, and otherwise resumes observation.",
   identity_conflict:
     "Stop recovery and investigate the existing immutable tag, receipt, and archive evidence.",
   consumer_verification:
@@ -132,10 +142,36 @@ function failureResult(category, error, secrets = []) {
     error?.message ?? "unknown SDK publication failure",
     { secrets },
   );
+  const unreadableRead =
+    category === "upload_history" && error?.reason === "unreadable";
+  const permanentReadFailure = /^HTTP 4\d\d$/.test(error?.readStatus ?? "");
+  const rateLimitedRead =
+    error?.readRateLimited === true || error?.readStatus === "HTTP 429";
+  const preUploadRead = error?.recoveryStage === "pre_upload";
+  let recoveryAction = FAILURE_GUIDANCE[category];
+  if (unreadableRead) {
+    if (rateLimitedRead) {
+      recoveryAction =
+        FAILURE_GUIDANCE[
+          preUploadRead
+            ? "upload_history_read_rate_limited_pre_upload"
+            : "upload_history_read_rate_limited"
+        ];
+    } else if (permanentReadFailure) {
+      recoveryAction = FAILURE_GUIDANCE.upload_history_unreadable;
+    } else {
+      recoveryAction =
+        FAILURE_GUIDANCE[
+          preUploadRead
+            ? "upload_history_read_transient_pre_upload"
+            : "upload_history_read_transient"
+        ];
+    }
+  }
   return {
     category,
     message: message.text,
-    recovery_action: FAILURE_GUIDANCE[category],
+    recovery_action: recoveryAction,
   };
 }
 

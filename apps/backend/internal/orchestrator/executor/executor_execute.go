@@ -877,10 +877,11 @@ func (e *Executor) reelectFailedTaskEnvironmentForLaunch(
 	return nil, notAttachable
 }
 
-// taskEnvironmentHasWorkspaceResources reports physical workspace evidence on
+// taskEnvironmentHasWorkspaceResources includes a recorded preparation root
+// when checking physical workspace evidence on
 // an environment: a workspace path, container, sandbox, or live repository row.
 func taskEnvironmentHasWorkspaceResources(env *models.TaskEnvironment) bool {
-	if env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {
+	if env.WorktreePreparationRoot != "" || env.WorkspacePath != "" || env.ContainerID != "" || env.SandboxID != "" {
 		return true
 	}
 	for _, repo := range env.Repos {
@@ -2499,7 +2500,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		}
 
 		// Call the AgentManager to launch the container
-		resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+		resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		if err != nil || resp == nil {
 			if err == nil {
 				err = errors.New("agent launch returned no response")
@@ -3124,6 +3125,11 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 		return nil, executorConfig{}, err
 	}
 	req.ExecutorType = execConfig.ExecutorType
+	req.ExecutorProfileConfig = execConfig.ProfileConfig
+	req.ExecutorProfileResolved = execConfig.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
+	req.AgentAuthMode = execConfig.AgentAuthMode
+	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
 	if execConfig.ExecutorID != "" {
 		metadata = execConfig.Metadata
 		req.ExecutorConfig = execConfig.ExecutorCfg
@@ -3150,7 +3156,9 @@ func (e *Executor) buildLaunchAgentRequest(ctx context.Context, task *v1.Task, s
 	// configured profile/secret store rather than from a blanket forward of the
 	// control-plane process env — the SSH executor only forwards req.Env keys.
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
-		e.applyContainerCredentials(ctx, req, metadata)
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, execConfig, err
+		}
 	}
 	e.injectGitLabWorkspaceCredentials(ctx, req)
 	req.WorktreeBranchTicket = worktree.TicketForBranchName(task.Identifier, metadata)
@@ -3247,8 +3255,8 @@ func mergeEnv(req *LaunchAgentRequest, env map[string]string) {
 }
 
 // applyContainerCredentials resolves explicit profile credentials for remote executors.
-func (e *Executor) applyContainerCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) {
-	e.resolveRemoteCredentials(ctx, req, metadata)
+func (e *Executor) applyContainerCredentials(ctx context.Context, req *LaunchAgentRequest, metadata map[string]interface{}) error {
+	return e.resolveRemoteCredentials(ctx, req, metadata)
 }
 
 // buildRepoSpecs converts resolved repoInfos into per-repo launch specs for
@@ -4264,7 +4272,7 @@ func environmentReposForLaunch(req *LaunchAgentRequest, resp *LaunchAgentRespons
 	if branchSlug == "" {
 		branchSlug = req.BranchSlug
 	}
-	if branchSlug == "" && topLevelBranchIdentityTracked(req) {
+	if branchSlug == "" {
 		branchSlug = topLevelBranchIdentitySlug(req)
 	}
 	worktreeID, worktreePath, worktreeBranch := "", "", ""

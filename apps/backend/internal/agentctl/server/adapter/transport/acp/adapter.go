@@ -183,6 +183,8 @@ type Adapter struct {
 	acpClient *acpclient.Client
 	acpConn   *acp.ClientSideConnection
 	sessionID string
+	// A handed-off or abandoned RPC can still emit unowned assistant text.
+	quotaNoticeAmbiguousSessionID string
 
 	// Agent info (populated after Initialize)
 	agentInfo    *AgentInfo
@@ -217,6 +219,7 @@ type Adapter struct {
 	updateEmitMu       sync.Mutex
 	shellSnapshots     shellSnapshotState
 	shellSnapshotTimer *time.Timer
+	pendingQuotaNotice *quotaNotice
 
 	// notifQueue decouples the ACP SDK's notification goroutine from the
 	// per-notification processing we do in handleACPUpdate. The SDK's inbound
@@ -497,6 +500,8 @@ type promptTurnState struct {
 	providerErrorCh              chan openCodeStderrDiagnostic
 	promptGeneration             uint64
 	evidenceMu                   sync.Mutex
+	quotaNoticeClosed            bool // guarded by Adapter.updateEmitMu
+	quotaNoticeCancelled         atomic.Bool
 	configurationCommand         *configurationCommandTracker
 	codexSystemError             bool
 	codexCapacity                bool
@@ -1009,8 +1014,23 @@ func (a *Adapter) SetPermissionHandler(handler PermissionHandler) {
 // context makes the wait cancelable during shutdown. Do not hold a.mu while
 // waiting; Close needs the write lock to cancel the context and unblock us.
 func (a *Adapter) sendUpdate(event AgentEvent) {
+	a.sendUpdateWithQuotaNotice(event, nil)
+}
+
+func (a *Adapter) sendUpdateWithQuotaNotice(event AgentEvent, turn *promptTurnState) {
 	a.updateEmitMu.Lock()
 	defer a.updateEmitMu.Unlock()
+	if turn != nil && a.holdQuotaNoticeLocked(turn, event) {
+		return
+	}
+	if notice := a.pendingQuotaNotice; notice != nil && event.SessionID == notice.event.SessionID &&
+		quotaNoticeBoundary(event.Type) {
+		a.flushQuotaNoticeLocked(false)
+	}
+	a.emitUpdateLocked(event)
+}
+
+func (a *Adapter) emitUpdateLocked(event AgentEvent) {
 	a.flushShellSnapshotLocked()
 	a.shellSnapshots = shellSnapshotState{}
 	if a.sendUpdateNow(event) {

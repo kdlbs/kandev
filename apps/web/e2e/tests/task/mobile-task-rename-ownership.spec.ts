@@ -9,7 +9,7 @@ async function openRename(page: Page, taskId: string) {
   const row = picker.locator(`[data-task-row-id="${taskId}"]`);
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: "Task actions", exact: true }).tap();
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).tap();
+  await page.getByRole("button", { name: "Rename", exact: true }).tap();
   const dialog = page.getByRole("dialog", { name: "Rename task", exact: true });
   await expect(dialog).toBeVisible();
   return dialog;

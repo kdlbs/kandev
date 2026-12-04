@@ -5,6 +5,7 @@ const catalogErrorEnvelope = `(?im)^\s*(?:AI_APICallError|Internal\s+error|API\s
 // Catalog signatures require a provider error envelope or a diagnostic type.
 // A gateway status inside prose is not evidence about the current account.
 var providerCatalogRules = []rule{
+	relativeQuotaNoticeRule,
 	mustRule("provider.catalog.quota_notice.v1",
 		`(?im)^\s*(?:(?:AI_APICallError|Internal\s+error|Error):\s*)?usage\s+limit\s+reached\s+you\s+have\s+reached\s+your\s+current\s+quota\s+for\s+this\s+period\b`,
 		CodeQuotaLimited, ConfHigh),

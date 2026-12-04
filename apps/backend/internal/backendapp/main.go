@@ -721,6 +721,7 @@ func startAgentInfrastructure(
 		services.Task,
 		repos.Task,
 		startupRecoveryGuard,
+		managedSSHRuntime(services),
 		services.Auth,
 	)
 	if err != nil {
@@ -738,6 +739,7 @@ func startAgentInfrastructure(
 	// ============================================
 	log.Info("Initializing Worktree Manager...")
 
+	services.Task.SetSSHTaskDirReclaimer(newSSHTaskDirReclaimerAdapter(log, services.SSHConnections))
 	worktreeMgr, worktreeCleanup, err := provideWorktreeManager(dbPool, cfg, log, lifecycleMgr, services.Task)
 	if err != nil {
 		log.Error("Failed to initialize worktree manager", zap.Error(err))
@@ -990,9 +992,11 @@ func startAgentInfrastructure(
 	if services.GitHub != nil {
 		orchestratorSvc.SetGitHubService(services.GitHub)
 		services.GitHub.SetTaskActivityProvider(&githubTaskActivityAdapter{repo: repos.Task})
+		services.GitHub.SetInboxTaskReader(&githubTaskActivityAdapter{repo: repos.Task})
 		services.GitHub.SetTaskDeleter(&taskDeleterAdapter{svc: services.Task})
 		taskStoreAdapter := githubTaskIssueStoreAdapter{svc: services.Task}
 		services.GitHub.SetTaskIssueStore(taskStoreAdapter)
+		services.GitHub.SetWorkflowPolicyReader(repos.Task)
 		services.GitHub.SetTaskRepositoryBaseBranchUpdater(taskStoreAdapter)
 		services.GitHub.SetTaskSessionChecker(&taskSessionCheckerAdapter{repo: repos.Task})
 		services.GitHub.SetWorkspaceGroupOwnerResolver(repos.Task)
@@ -1090,6 +1094,7 @@ func startAgentInfrastructure(
 		log,
 		reachabilitypkg.NewPublisher(eventBus, log),
 		addRuntimeCleanup,
+		managedSSHProbe(services),
 	)
 	services.Task.SetExecutorSaveObserver(reachabilitypkg.NewSaveObserver(sshReachabilityPoller))
 
@@ -1101,7 +1106,7 @@ func startAgentInfrastructure(
 	// poller publishes, plus its own slow interval backstop.
 	startSSHOrphanSweepScheduler(
 		ctx, repos.Task, eventBus, log, addRuntimeCleanup,
-		lifecycleMgr.AcquireSSHOrphanSweepFence,
+		lifecycleMgr.AcquireSSHOrphanSweepFence, managedSSHExecutor(services),
 	)
 
 	// Launch-time session.launch.warning producer (task 05): repos.Task
@@ -1529,6 +1534,16 @@ func startGatewayAndServe(
 		})
 	}
 
+	var usageAdapter *usageProviderAdapter
+	var tierUsage *tierUsageSnapshot
+	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
+	// start reading DynamicProfileResolver concurrently.
+	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		tierUsage = newTierUsageSnapshot(usageAdapter)
+		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
+	}
+
 	// ============================================
 	// SESSION RECOVERY (Watcher + Lifecycle Manager)
 	// ============================================
@@ -1636,8 +1651,30 @@ func startGatewayAndServe(
 	// /agents/:id/utilization endpoint can fetch live utilization data.
 	// Skipped when the Office feature flag is off (services.OfficeSvcs is nil).
 	if services.OfficeSvcs != nil && services.OfficeSvcs.Agents != nil {
-		usageAdapter := newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		if usageAdapter == nil {
+			usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
+		}
 		services.OfficeSvcs.Agents.SetUsageProvider(usageAdapter)
+	}
+	// Start the pace-tier refresher after startup readiness and register its
+	// stop hook for shutdown and DB restore quiesce.
+	if tierUsage != nil {
+		tierUsageCtx, tierUsageCancel := context.WithCancel(ctx)
+		var tierUsageWG sync.WaitGroup
+		startup.AfterReady(ctx, func() {
+			tierUsageWG.Add(1)
+			go func() {
+				defer tierUsageWG.Done()
+				tierUsage.Run(tierUsageCtx, log.Zap())
+			}()
+		})
+		stopTierUsage := func() error {
+			tierUsageCancel()
+			tierUsageWG.Wait()
+			return nil
+		}
+		addCleanup(stopTierUsage)
+		restoreCleanups = append(restoreCleanups, stopTierUsage)
 	}
 
 	startTaskBackgroundWorkers(ctx, services.Task, cfg.Tasks.StallDetectionThreshold)
@@ -2065,6 +2102,9 @@ func wireOfficeSvcsDependencies(
 	services.OfficeSvcs.Dashboard.SetTerminalShapeRecorder(services.Office)
 	// Wire the office service as the task canceller for status→cancelled hard-cancels.
 	services.OfficeSvcs.Dashboard.SetTaskCanceller(services.Office)
+	if services.Task != nil {
+		services.OfficeSvcs.TaskWriter = services.Task
+	}
 	// Route the Office "No parent" mutation through the canonical task detach
 	// operation so inherited workspace sharing remains valid.
 	services.OfficeSvcs.Dashboard.SetTaskDetacher(services.Task)
@@ -3253,6 +3293,7 @@ func buildHTTPServer(
 		addCleanup,
 	)
 
+	systemSvc.RegisterRestoreRecoveryRoutes(router)
 	var requiredHealth *requiredstores.Health
 	if len(persistenceHealth) > 0 {
 		requiredHealth = persistenceHealth[0]

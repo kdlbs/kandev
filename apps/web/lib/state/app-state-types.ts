@@ -1,3 +1,5 @@
+import type { PRAttentionBootSeed } from "@/lib/types/pr-attention";
+import type { PRAttentionSliceState } from "./slices/pr-attention/types";
 /* eslint-disable max-lines -- AppState keeps the explicit cross-slice store contract in one type. */
 import type { ActiveTurnWindowObservation } from "./slices/session/types";
 import type { HydrationOptions } from "./hydration/hydrator";
@@ -239,6 +241,7 @@ export type AppState = KanbanSlice & {
   // Needs-you Inbox slice (actions merged via NeedsYouInboxSliceActions
   // intersection on AppState)
   needsYouInbox: (typeof defaultNeedsYouInboxState)["needsYouInbox"];
+  prAttention: PRAttentionSliceState["prAttention"];
 
   // Failed Inbox slice (actions merged via FailedInboxSliceActions
   // intersection on AppState)
@@ -806,4 +809,5 @@ export type HydrationState = Omit<
   // alongside (not inside) the `needsYouInbox` slice's own hydration key. See
   // useNeedsYouInboxController's boot-seed effect, the only consumer.
   needsYouInboxBoot?: NeedsYouInboxBootSeed;
+  prAttentionBoot?: PRAttentionBootSeed;
 };

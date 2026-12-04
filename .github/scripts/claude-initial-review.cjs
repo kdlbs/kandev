@@ -20,6 +20,8 @@ const MAX_HISTORY_PAGES = 20;
 // declared total cannot prove which runs were omitted, so admission fails.
 const MAX_WORKFLOW_RUN_RESULTS = 1000;
 const MAX_WORKFLOW_RUN_PAGES = MAX_WORKFLOW_RUN_RESULTS / HISTORY_PAGE_SIZE;
+const MAX_WORKFLOW_DATE_WINDOWS = 31;
+const UTC_DAY_MS = 86_400_000;
 const MAX_REPORTED_RUN_IDS = 5;
 
 // Concurrency admits one run at a time per pull request. A newer push can
@@ -53,6 +55,12 @@ class AdmissionError extends Error {
     super(`initial review admission failed: ${reason}${suffix}`);
     this.name = 'AdmissionError';
     this.reason = reason;
+  }
+}
+
+class WorkflowHistoryLimitError extends AdmissionError {
+  constructor(label, limit) {
+    super(REASON.HISTORY_INCOMPLETE, `${label} exceeds the ${limit}-result API limit`);
   }
 }
 
@@ -134,10 +142,7 @@ async function collectHistoryPages({
       maxResults !== null &&
       total > maxResults
     ) {
-      throw new AdmissionError(
-        REASON.HISTORY_INCOMPLETE,
-        `${label} exceeds the ${maxResults}-result API limit`,
-      );
+      throw new WorkflowHistoryLimitError(label, maxResults);
     }
 
     items.push(...pageItems);
@@ -210,10 +215,8 @@ function isAssociatedWithPullRequest(run, pullNumber) {
   );
 }
 
-/** Read associated workflow runs for a pull request, bounded by the API limit. */
-async function listAssociatedRuns({ github, owner, repo, pullNumber, createdAt }) {
-  const created = `>=${createdAt.slice(0, 10)}`;
-  const runs = await collectHistoryPages({
+function listWorkflowRunWindow({ github, owner, repo }, created) {
+  return collectHistoryPages({
     label: 'workflow runs',
     fetchPage: (page) =>
       github.rest.actions.listWorkflowRuns({
@@ -231,11 +234,48 @@ async function listAssociatedRuns({ github, owner, repo, pullNumber, createdAt }
     maxPages: MAX_WORKFLOW_RUN_PAGES,
     maxResults: MAX_WORKFLOW_RUN_RESULTS,
   });
+}
 
+/** Read the complete history even when one query exceeds GitHub's result cap. */
+async function listAssociatedRuns(context) {
+  const { createdAt, pullNumber } = context;
+  const firstDay = createdAt.slice(0, 10);
+  let runs;
+  try {
+    runs = await listWorkflowRunWindow(context, `>=${firstDay}`);
+  } catch (error) {
+    if (!(error instanceof WorkflowHistoryLimitError)) throw error;
+    runs = await listWorkflowRunsByDayRange(context, firstDay, error);
+  }
   for (const run of runs) {
     validateRun(run);
   }
   return runs.filter((run) => isAssociatedWithPullRequest(run, pullNumber));
+}
+
+async function listWorkflowRunsByDayRange(context, firstDay, overflow) {
+  const start = Date.parse(firstDay) / UTC_DAY_MS;
+  const end = Math.floor(Date.now() / UTC_DAY_MS);
+  if (!Number.isInteger(start) || start >= end) throw overflow;
+
+  const firstMiddle = Math.floor((start + end) / 2);
+  const ranges = [[firstMiddle + 1, end], [start, firstMiddle]];
+  const runs = [];
+  const formatDay = (day) => new Date(day * UTC_DAY_MS).toISOString().slice(0, 10);
+  let windows = 0;
+  while (ranges.length > 0) {
+    const [from, to] = ranges.pop();
+    const middle = Math.floor((from + to) / 2);
+    if (++windows > MAX_WORKFLOW_DATE_WINDOWS) throw overflow;
+    try {
+      runs.push(...await listWorkflowRunWindow(context, `${formatDay(from)}..${formatDay(to)}`));
+    } catch (error) {
+      if (!(error instanceof WorkflowHistoryLimitError) || from === to) throw error;
+      // GitHub date ranges include both endpoints. Start the next range a day later.
+      ranges.push([middle + 1, to], [from, middle]);
+    }
+  }
+  return runs;
 }
 
 /**

@@ -178,7 +178,9 @@ func TestPiThinkingStartupWinningIntent(t *testing.T) {
 			promptDispatched := make(chan struct{}, 1)
 			execution.setInitialPromptDispatchCallbacks(nil, func() {
 				promptDispatched <- struct{}{}
-				execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+				execution.promptDoneCh <- PromptCompletionSignal{
+					StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+				}
 			}, nil)
 			agentConfig := &testAgent{id: "pi-acp", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 				Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,

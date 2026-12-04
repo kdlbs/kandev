@@ -1,3 +1,4 @@
+import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
 import type { SettingsDiscoveryDefinition } from "../types";
 import { GENERAL_SETTINGS_TARGETS } from "./preferences";
 
@@ -6,6 +7,16 @@ export const EXECUTORS_SETTINGS_HREF = "/settings/executors";
 export const EXECUTOR_POLICY_SETTINGS_HREF = `${EXECUTORS_SETTINGS_HREF}/executor-policy`;
 
 export const EXECUTOR_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
+  {
+    id: "ssh-connections",
+    kind: "page",
+    labelKey: "settings:sshManager.title",
+    groupId: "agents",
+    href: SSH_CONNECTIONS_SETTINGS_HREF,
+    parentId: "executors",
+    order: 401,
+    requires: "sshConnections",
+  },
   {
     id: "executors",
     kind: "page",

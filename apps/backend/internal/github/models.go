@@ -282,36 +282,43 @@ const (
 
 // PR represents a GitHub Pull Request.
 type PR struct {
-	GitHubHost          string `json:"github_host,omitempty"`
-	operationFence      *githubOperationFence
-	ID                  int64  `json:"id"`
-	NodeID              string `json:"node_id"`
-	Number              int    `json:"number"`
-	Title               string `json:"title"`
-	URL                 string `json:"url"`
-	HTMLURL             string `json:"html_url"`
-	State               string `json:"state"` // open, closed, merged
-	HeadBranch          string `json:"head_branch"`
-	HeadSHA             string `json:"head_sha"`
-	BaseBranch          string `json:"base_branch"`
-	BaseSHA             string `json:"base_sha,omitempty"`
-	AuthorLogin         string `json:"author_login"`
-	RepoOwner           string `json:"repo_owner"`
-	RepoName            string `json:"repo_name"`
-	HeadRepoID          int64  `json:"head_repo_id,omitempty"`
-	HeadRepoNodeID      string `json:"head_repo_node_id,omitempty"`
-	HeadRepoOwner       string `json:"head_repo_owner,omitempty"`
-	HeadRepoName        string `json:"head_repo_name,omitempty"`
-	HeadRepoCloneURL    string `json:"head_repo_clone_url,omitempty"`
-	BaseRepoID          int64  `json:"base_repo_id,omitempty"`
-	BaseRepoOwner       string `json:"base_repo_owner,omitempty"`
-	BaseRepoName        string `json:"base_repo_name,omitempty"`
-	BaseDefaultBranch   string `json:"base_default_branch,omitempty"`
-	MaintainerCanModify bool   `json:"maintainer_can_modify"`
-	Body                string `json:"body"`
-	Draft               bool   `json:"draft"`
-	Mergeable           bool   `json:"mergeable"`
-	MergeableState      string `json:"mergeable_state"` // clean, blocked, behind, dirty, has_hooks, unstable, draft, unknown, ""
+	// The CLI reads base OID separately from policy/mergeability.
+	baseEvidenceUnavailable bool
+	ObservedAt              time.Time `json:"-"`
+	ReviewDecision          *string   `json:"review_decision,omitempty"`
+	ReviewDecisionObserved  bool      `json:"-"`
+	RequestedReviewCount    *int      `json:"-"`
+	AutoMergeObserved       bool      `json:"-"`
+	GitHubHost              string    `json:"github_host,omitempty"`
+	operationFence          *githubOperationFence
+	ID                      int64  `json:"id"`
+	NodeID                  string `json:"node_id"`
+	Number                  int    `json:"number"`
+	Title                   string `json:"title"`
+	URL                     string `json:"url"`
+	HTMLURL                 string `json:"html_url"`
+	State                   string `json:"state"` // open, closed, merged
+	HeadBranch              string `json:"head_branch"`
+	HeadSHA                 string `json:"head_sha"`
+	BaseBranch              string `json:"base_branch"`
+	BaseSHA                 string `json:"base_sha,omitempty"`
+	AuthorLogin             string `json:"author_login"`
+	RepoOwner               string `json:"repo_owner"`
+	RepoName                string `json:"repo_name"`
+	HeadRepoID              int64  `json:"head_repo_id,omitempty"`
+	HeadRepoNodeID          string `json:"head_repo_node_id,omitempty"`
+	HeadRepoOwner           string `json:"head_repo_owner,omitempty"`
+	HeadRepoName            string `json:"head_repo_name,omitempty"`
+	HeadRepoCloneURL        string `json:"head_repo_clone_url,omitempty"`
+	BaseRepoID              int64  `json:"base_repo_id,omitempty"`
+	BaseRepoOwner           string `json:"base_repo_owner,omitempty"`
+	BaseRepoName            string `json:"base_repo_name,omitempty"`
+	BaseDefaultBranch       string `json:"base_default_branch,omitempty"`
+	MaintainerCanModify     bool   `json:"maintainer_can_modify"`
+	Body                    string `json:"body"`
+	Draft                   bool   `json:"draft"`
+	Mergeable               bool   `json:"mergeable"`
+	MergeableState          string `json:"mergeable_state"` // clean, blocked, behind, dirty, has_hooks, unstable, draft, unknown, ""
 	// HasMergeConflicts is the nullable raw value carried by a status snapshot.
 	HasMergeConflicts *bool `json:"-"`
 	// HasMergeConflictsObserved distinguishes an explicit nil observation from no snapshot override.
@@ -422,6 +429,33 @@ type CheckRun struct {
 	CompletedAt   *time.Time `json:"completed_at,omitempty"`
 }
 
+// Fork CI approval claim states. A claim is durable before the provider
+// request and is never retried for the same run attempt, so a crash or a
+// denied request keeps manual approval available instead of double-submitting.
+const (
+	ForkCIApprovalStateClaimed  = "claimed"
+	ForkCIApprovalStateApproved = "approved"
+	ForkCIApprovalStateFailed   = "failed"
+)
+
+// ForkCIApprovalClaim is the durable attempt record for one workspace, base
+// repository, and Actions run attempt.
+type ForkCIApprovalClaim struct {
+	WorkspaceID  string    `json:"workspace_id"`
+	Owner        string    `json:"owner"`
+	Repo         string    `json:"repo"`
+	RunID        int64     `json:"run_id"`
+	RunAttempt   int       `json:"run_attempt"`
+	HeadSHA      string    `json:"head_sha"`
+	TaskID       string    `json:"task_id"`
+	RepositoryID string    `json:"repository_id"`
+	PRNumber     int       `json:"pr_number"`
+	State        string    `json:"state"`
+	Error        string    `json:"error,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 // WorkflowAttentionState describes an Actions workflow observation that is
 // separate from check-run success and failure. Unknown means the Actions
 // evidence was unavailable or incomplete; none is authoritative absence.
@@ -514,6 +548,9 @@ type PRFeedback struct {
 // PRStatus contains lightweight PR state used by the background poller.
 // Unlike PRFeedback, it skips comments to reduce API calls.
 type PRStatus struct {
+	ObservedAt             time.Time      `json:"-"`
+	ChecksObservedNone     *bool          `json:"-"`
+	InboxEvidence          *InboxEvidence `json:"-"`
 	operationFence         *githubOperationFence
 	PR                     *PR                `json:"pr"`
 	WorkflowAttention      *WorkflowAttention `json:"workflow_attention,omitempty"`
@@ -688,6 +725,10 @@ type TaskPR struct {
 	// TaskPRSourceWatch / TaskPRSourceURLLink. Empty on rows written before
 	// this column existed; never backfilled.
 	Source string `json:"source" db:"source"`
+
+	// InboxEvidence is internal provider provenance used by the Inbox projection.
+	InboxEvidenceJSON string         `json:"-" db:"inbox_evidence"`
+	InboxEvidence     *InboxEvidence `json:"-" db:"-"`
 
 	// WorkflowAttentionJSON is the persisted wire value. WorkflowAttention is
 	// the API-facing decoded form and is hydrated after database reads.
@@ -880,6 +921,9 @@ type TaskCIOptionsResponse struct {
 	UpdatedAt               time.Time                  `json:"updated_at"`
 	PRStates                []*TaskCIPRAutomationState `json:"pr_states"`
 	PROptions               []*TaskPRAutomationOptions `json:"pr_options"`
+	// ForkCIApproval is the effective workflow policy for this task. Absent
+	// when the workflow cannot be read, so the UI omits the policy row.
+	ForkCIApproval *ForkCIApprovalOptions `json:"fork_ci_approval,omitempty"`
 	// WorkspaceID is routing metadata for workspace-scoped WebSocket delivery.
 	// It stays JSON-visible because NATS-backed event buses round-trip payloads.
 	WorkspaceID string `json:"workspace_id,omitempty"`
@@ -896,30 +940,37 @@ func (r *TaskCIOptionsResponse) GetWorkspaceID() string {
 
 // TaskCIPRAutomationState stores per-PR dedupe and error state for CI automation.
 type TaskCIPRAutomationState struct {
-	TaskID                           string                    `json:"task_id" db:"task_id"`
-	RepositoryID                     string                    `json:"repository_id" db:"repository_id"`
-	PRNumber                         int                       `json:"pr_number" db:"pr_number"`
-	LastFixSignature                 string                    `json:"last_fix_signature" db:"last_fix_signature"`
-	LastFixCheckpointJSON            string                    `json:"last_fix_checkpoint_json" db:"last_fix_checkpoint_json"`
-	LastFixEnqueuedAt                *time.Time                `json:"last_fix_enqueued_at,omitempty" db:"last_fix_enqueued_at"`
-	LastFixSessionID                 *string                   `json:"last_fix_session_id,omitempty" db:"last_fix_session_id"`
-	AutoFixRoundCount                int                       `json:"auto_fix_round_count" db:"auto_fix_round_count"`
-	AutoFixExhaustedAt               *time.Time                `json:"auto_fix_exhausted_at" db:"auto_fix_exhausted_at"`
-	LastMergeSignature               string                    `json:"last_merge_signature" db:"last_merge_signature"`
-	LastMergeAttemptAt               *time.Time                `json:"last_merge_attempt_at,omitempty" db:"last_merge_attempt_at"`
-	LastMergeResult                  string                    `json:"last_merge_result" db:"last_merge_result"`
-	MergeRetryPending                bool                      `json:"-" db:"merge_retry_pending"`
-	LastQueueAttemptHeadSHA          string                    `json:"last_queue_attempt_head_sha" db:"last_queue_attempt_head_sha"`
-	LastQueueFixEventID              string                    `json:"last_queue_fix_event_id" db:"last_queue_fix_event_id"`
-	LastQueueRemovalCause            string                    `json:"last_queue_removal_cause" db:"last_queue_removal_cause"`
-	ReviewRequestInitialized         bool                      `json:"review_request_initialized" db:"review_request_initialized"`
-	LastReviewRequested              bool                      `json:"last_review_requested" db:"last_review_requested"`
-	LastObservedPRState              string                    `json:"last_observed_pr_state" db:"last_observed_pr_state"`
-	LastLifecycleEvent               string                    `json:"last_lifecycle_event" db:"last_lifecycle_event"`
-	LastLifecyclePromptAt            *time.Time                `json:"last_lifecycle_prompt_at,omitempty" db:"last_lifecycle_prompt_at"`
-	LastLifecycleSessionID           *string                   `json:"last_lifecycle_session_id,omitempty" db:"last_lifecycle_session_id"`
-	LastError                        *string                   `json:"last_error,omitempty" db:"last_error"`
-	LastErrorKind                    string                    `json:"last_error_kind" db:"last_error_kind"`
+	TaskID                   string     `json:"task_id" db:"task_id"`
+	RepositoryID             string     `json:"repository_id" db:"repository_id"`
+	PRNumber                 int        `json:"pr_number" db:"pr_number"`
+	LastFixSignature         string     `json:"last_fix_signature" db:"last_fix_signature"`
+	LastFixCheckpointJSON    string     `json:"last_fix_checkpoint_json" db:"last_fix_checkpoint_json"`
+	LastFixEnqueuedAt        *time.Time `json:"last_fix_enqueued_at,omitempty" db:"last_fix_enqueued_at"`
+	LastFixSessionID         *string    `json:"last_fix_session_id,omitempty" db:"last_fix_session_id"`
+	AutoFixRoundCount        int        `json:"auto_fix_round_count" db:"auto_fix_round_count"`
+	AutoFixExhaustedAt       *time.Time `json:"auto_fix_exhausted_at" db:"auto_fix_exhausted_at"`
+	LastMergeSignature       string     `json:"last_merge_signature" db:"last_merge_signature"`
+	LastMergeAttemptAt       *time.Time `json:"last_merge_attempt_at,omitempty" db:"last_merge_attempt_at"`
+	LastMergeResult          string     `json:"last_merge_result" db:"last_merge_result"`
+	MergeRetryPending        bool       `json:"-" db:"merge_retry_pending"`
+	LastQueueAttemptHeadSHA  string     `json:"last_queue_attempt_head_sha" db:"last_queue_attempt_head_sha"`
+	LastQueueFixEventID      string     `json:"last_queue_fix_event_id" db:"last_queue_fix_event_id"`
+	LastQueueRemovalCause    string     `json:"last_queue_removal_cause" db:"last_queue_removal_cause"`
+	ReviewRequestInitialized bool       `json:"review_request_initialized" db:"review_request_initialized"`
+	LastReviewRequested      bool       `json:"last_review_requested" db:"last_review_requested"`
+	LastObservedPRState      string     `json:"last_observed_pr_state" db:"last_observed_pr_state"`
+	LastLifecycleEvent       string     `json:"last_lifecycle_event" db:"last_lifecycle_event"`
+	LastLifecyclePromptAt    *time.Time `json:"last_lifecycle_prompt_at,omitempty" db:"last_lifecycle_prompt_at"`
+	LastLifecycleSessionID   *string    `json:"last_lifecycle_session_id,omitempty" db:"last_lifecycle_session_id"`
+	LastError                *string    `json:"last_error,omitempty" db:"last_error"`
+	LastErrorKind            string     `json:"last_error_kind" db:"last_error_kind"`
+	// Fork CI approval feedback is independent of the merge/auto-fix error
+	// slot so simultaneous failures are not lost. The code is a stable
+	// localization key, never a raw provider message.
+	ForkCIApprovalRunID              int64                     `json:"fork_ci_approval_run_id,omitempty" db:"fork_ci_approval_run_id"`
+	ForkCIApprovalRunAttempt         int                       `json:"fork_ci_approval_run_attempt,omitempty" db:"fork_ci_approval_run_attempt"`
+	ForkCIApprovalHeadSHA            string                    `json:"fork_ci_approval_head_sha,omitempty" db:"fork_ci_approval_head_sha"`
+	ForkCIApprovalErrorCode          string                    `json:"fork_ci_approval_error_code,omitempty" db:"fork_ci_approval_error_code"`
 	AutoFixAttemptState              TaskCIAutoFixAttemptState `json:"auto_fix_attempt_state" db:"auto_fix_attempt_state"`
 	AutoFixAttemptQueueEntryID       string                    `json:"auto_fix_attempt_queue_entry_id,omitempty" db:"auto_fix_attempt_queue_entry_id"`
 	AutoFixAttemptSessionID          string                    `json:"auto_fix_attempt_session_id,omitempty" db:"auto_fix_attempt_session_id"`
@@ -941,6 +992,13 @@ const (
 	TaskCIMergeResultAccepted = "accepted"
 	TaskCIErrorKindAutoMerge  = "auto_merge"
 	TaskCIErrorKindAutoFix    = "auto_fix"
+)
+
+const (
+	ForkCIApprovalErrorPermission  = "permission"
+	ForkCIApprovalErrorAmbiguous   = "ambiguous"
+	ForkCIApprovalErrorRejected    = "rejected"
+	ForkCIApprovalErrorUnavailable = "unavailable"
 )
 
 // TaskCIFixAttempt records an auto-fix prompt attempt for a task PR.

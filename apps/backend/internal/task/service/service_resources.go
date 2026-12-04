@@ -836,6 +836,7 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if err != nil {
 		return nil, err
 	}
+	previousAutoApproveForkCI := workflow.AutoApproveForkCI
 	if err := s.AuthorizeWorkflowExecutorMutation(ctx, id); err != nil {
 		return nil, err
 	}
@@ -858,6 +859,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if req.AgentProfileID != nil {
 		workflow.AgentProfileID = strings.TrimSpace(*req.AgentProfileID)
 	}
+	if req.AutoApproveForkCI != nil {
+		workflow.AutoApproveForkCI = *req.AutoApproveForkCI
+	}
 	workflow.UpdatedAt = time.Now().UTC()
 
 	var updateErr error
@@ -869,7 +873,8 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 		updateErr = updater.UpdateWorkflowIfUnchanged(ctx, workflow, *req.ExpectedUpdatedAt)
 	} else {
 		workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{
-			Name: req.Name, Description: req.Description, Prompt: req.Prompt, AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID),
+			Name: req.Name, Description: req.Description, Prompt: req.Prompt,
+			AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID), AutoApproveForkCI: req.AutoApproveForkCI,
 		})
 	}
 	if updateErr != nil {
@@ -877,7 +882,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 		return nil, updateErr
 	}
 
-	s.publishWorkflowEvent(ctx, events.WorkflowUpdated, workflow)
+	s.publishWorkflowEventWithPreviousPolicy(
+		ctx, events.WorkflowUpdated, workflow, &previousAutoApproveForkCI,
+	)
 	s.logger.Info("workflow updated", zap.String("workflow_id", workflow.ID))
 	return workflow, nil
 }
@@ -2333,8 +2340,16 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if err := validateOfflineBudgetConfig(req.Config); err != nil {
 		return nil, err
 	}
+	if executor.Type != models.ExecutorTypePluginRemote {
+		if err := s.validateExecutorProfileAuthConfig(ctx, req.Config); err != nil {
+			return nil, err
+		}
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
+	}
+	if err := validateSSHProfileTransport(executor.Type, req.Config); err != nil {
+		return nil, err
 	}
 	if executor.Type == models.ExecutorTypeKubernetes {
 		if err := validateKubernetesProfileConfig(req.Config); err != nil {
@@ -2396,15 +2411,24 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	intent.ExpectedParentOwnerUserID = &executor.OwnerUserID
 	profile.OwnershipIntent = intent
 	if executorProfileOwnershipOnly(req) {
+		profile.ConfigOmitted = true
 		return s.saveExecutorProfileOwnership(ctx, profile, req)
 	}
 	if req.Config != nil {
 		if err := validateOfflineBudgetConfig(req.Config); err != nil {
 			return nil, err
 		}
+		if executor.Type != models.ExecutorTypePluginRemote {
+			if err := s.validateExecutorProfileAuthConfig(ctx, req.Config); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.updatePluginExecutorProfile(ctx, profile, executor, req)
+	}
+	if err := validateSSHProfileTransport(executor.Type, req.Config); err != nil {
+		return nil, err
 	}
 	if executor.Type == models.ExecutorTypeKubernetes {
 		config := profile.Config
@@ -2423,6 +2447,8 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	}
 	if req.Config != nil {
 		profile.Config = req.Config
+	} else {
+		profile.ConfigOmitted = true
 	}
 	if req.PrepareScript != nil {
 		profile.PrepareScript = *req.PrepareScript

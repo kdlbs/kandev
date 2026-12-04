@@ -1451,7 +1451,7 @@ func (e *Executor) resumeSession(
 
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
-	resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 	if err != nil && isAgentAlreadyRunningError(err) && options.RequiredNativeConversationID == "" {
 		// A registered execution may be live or stale. Only clean up a live-state
 		// session after checking liveness; terminal sessions already passed cleanup.
@@ -1495,7 +1495,7 @@ func (e *Executor) resumeSession(
 				zap.Error(cleanupErr))
 			err = newResumeCleanupFailure(cleanupErr, nil)
 		} else {
-			resp, err = e.agentManager.LaunchAgent(launchCtx, req)
+			resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		}
 	}
 	if err != nil && isCancellableResumeContext(launchCtx) && launchCtx.Err() != nil {
@@ -2158,7 +2158,9 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 		return nil, "", execConfig, existingEnv, existingRunning, err
 	}
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
-		e.applyContainerCredentials(ctx, req, metadata)
+		if err := e.applyContainerCredentials(ctx, req, metadata); err != nil {
+			return nil, "", execConfig, nil, existingRunning, err
+		}
 	}
 	profileEnvVars, profileResolved := e.resolveHostGitHubBridgeProfileEnv(
 		ctx, req.AgentProfileID, execConfig.ProfileEnvVars,
@@ -2479,6 +2481,11 @@ func (e *Executor) applyRecordedKubernetesExecutorConfigToResumeRequest(
 	session.ExecutorProfileID, _ = running.Metadata[lifecycle.MetadataKeyExecutorProfileID].(string)
 	req.ExecutorType = config.ExecutorType
 	req.ExecutorConfig = config.ExecutorCfg
+	req.ExecutorProfileConfig = config.ProfileConfig
+	req.ExecutorProfileResolved = config.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), config.ProfileEnvVars...)
+	req.AgentAuthMode = config.AgentAuthMode
+	req.AgentAuthModeExplicit = config.AgentAuthModeExplicit
 	req.Metadata = metadata
 	return config, nil
 }
@@ -2602,6 +2609,11 @@ func (e *Executor) applyExecutorConfigToResumeRequest(ctx context.Context, req *
 	session.ExecutorID = execConfig.ExecutorID
 	req.ExecutorType = execConfig.ExecutorType
 	req.ExecutorConfig = execConfig.ExecutorCfg
+	req.ExecutorProfileConfig = execConfig.ProfileConfig
+	req.ExecutorProfileResolved = execConfig.ProfileResolved
+	req.ExecutorProfileEnvVars = append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...)
+	req.AgentAuthMode = execConfig.AgentAuthMode
+	req.AgentAuthModeExplicit = execConfig.AgentAuthModeExplicit
 	req.SetupScript = execConfig.SetupScript
 	if executorWasEmpty && session.ExecutorID != "" {
 		session.UpdatedAt = time.Now().UTC()
@@ -2674,6 +2686,13 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		req.PreviousExecutionID = running.AgentExecutionID
 	}
 
+	if running.Runtime == agentruntime.RuntimeSSH {
+		for key := range req.Metadata {
+			if lifecycle.IsSSHRuntimeRouteMetadataKey(key) {
+				delete(req.Metadata, key)
+			}
+		}
+	}
 	// Carry forward only persistent metadata from the previous run.
 	// Keys not in lifecycle.ShouldPersistMetadataKey() are launch-time-only
 	// and are intentionally NOT carried forward (e.g., task_description).

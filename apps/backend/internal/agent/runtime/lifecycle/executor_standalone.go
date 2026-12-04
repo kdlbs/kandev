@@ -290,35 +290,39 @@ func buildStandaloneCreateInstanceRequest(
 			req.AutoApprovePermissions,
 			req.AutoApprovePermissionsOverride,
 		),
-		AutoStart:                  false,
-		McpServers:                 req.McpServers,
-		SessionID:                  req.SessionID,
-		TaskID:                     req.TaskID,
-		DisableAskQuestion:         disableAskQuestion,
-		AssumeMcpSse:               assumeMcpSse,
-		AssumeMcpHttp:              assumeMcpHttp,
-		McpMode:                    req.McpMode,
-		PromptSuggestions:          req.PromptSuggestions,
-		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
-		McpProviders:               req.McpProviders,
-		McpProfile:                 req.McpProfile,
-		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
-		RequiresProcessKill:        requiresProcessKill,
-		OfflineBudgetMinutes:       offlineBudgetFromMetadata(req.Metadata),
-		StripEnv:                   stripEnv,
-		ProviderGatewayAuth:        req.ProviderGatewayAuth,
-		AuthPolicy:                 req.AuthPolicy,
-		BaseBranches:               getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
-		RemoteContributions:        req.RemoteContributions,
-		ContributionDestinations:   req.ContributionDestinations,
-		ComparisonTargets:          req.ComparisonTargets,
-		DeliveryStreamID:           req.DeliveryStreamID,
-		DeliveryIncarnationID:      req.DeliveryIncarnationID,
-		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
-		WorkspaceSourceRoots:       req.WorkspaceSourceRoots,
-		WorkspaceExcludedRoots:     req.WorkspaceExcludedRoots,
-		TaskWorkspaceRoot:          req.TaskWorkspaceRoot,
-		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
+		AutoStart:                   false,
+		McpServers:                  req.McpServers,
+		SessionID:                   req.SessionID,
+		TaskID:                      req.TaskID,
+		DisableAskQuestion:          disableAskQuestion,
+		AssumeMcpSse:                assumeMcpSse,
+		AssumeMcpHttp:               assumeMcpHttp,
+		McpMode:                     req.McpMode,
+		PromptSuggestions:           req.PromptSuggestions,
+		CopilotNativeSessionEvents:  req.CopilotNativeSessionEvents,
+		McpProviders:                req.McpProviders,
+		McpProfile:                  req.McpProfile,
+		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromReq(req),
+		RequiresProcessKill:         requiresProcessKill,
+		OfflineBudgetMinutes:        offlineBudgetFromMetadata(req.Metadata),
+		StripEnv:                    stripEnv,
+		AgentAuthMode:               string(executorAgentAuthMode(req)),
+		AgentAuthModeExplicit:       executorAgentAuthModeExplicit(req),
+		AgentProviderEnvKeys:        agentProviderEnvKeysForChild(req),
+		AgentProviderEnvKeyPrefixes: agentProviderEnvKeyPrefixesForChild(req),
+		ProviderGatewayAuth:         req.ProviderGatewayAuth,
+		AuthPolicy:                  req.AuthPolicy,
+		BaseBranches:                getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
+		RemoteContributions:         req.RemoteContributions,
+		ContributionDestinations:    req.ContributionDestinations,
+		ComparisonTargets:           req.ComparisonTargets,
+		DeliveryStreamID:            req.DeliveryStreamID,
+		DeliveryIncarnationID:       req.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:   req.DeliveryHarnessGeneration,
+		WorkspaceSourceRoots:        req.WorkspaceSourceRoots,
+		WorkspaceExcludedRoots:      req.WorkspaceExcludedRoots,
+		TaskWorkspaceRoot:           req.TaskWorkspaceRoot,
+		OpenCodePluginRuntime:       req.OpenCodePluginRuntime,
 	}
 }
 
@@ -483,14 +487,22 @@ func (r *StandaloneExecutor) StopInstance(ctx context.Context, instance *Executo
 		return nil // No standalone instance to stop
 	}
 
-	control, controlCtx, release, _, err := r.acquireControl(ctx)
+	control, controlCtx, release, lease, err := r.acquireControl(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
 	if instance.Client != nil && instance.Client.RuntimeEpoch() != 0 && r.runtimeOwner != nil &&
-		!r.runtimeOwner.IsEpochCurrent(instance.Client.RuntimeEpoch()) {
+		(lease.Epoch() != instance.Client.RuntimeEpoch() || !r.runtimeOwner.IsEpochCurrent(lease.Epoch())) {
 		return errors.Join(agentctl.ErrRuntimeStopUnconfirmed, agentctl.ErrRuntimeLeaseRetired)
+	}
+	if instance.StopReason == stopReasonTerminalRuntimeReclaim {
+		return control.ReclaimIdleInstanceForOwner(
+			controlCtx,
+			instance.StandaloneInstanceID,
+			instance.SessionID,
+			instance.TaskID,
+		)
 	}
 	if err := control.DeleteInstance(controlCtx, instance.StandaloneInstanceID); err != nil {
 		return fmt.Errorf("failed to stop standalone instance: %w", err)

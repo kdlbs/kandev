@@ -27,14 +27,22 @@ func (r *Repository) UpdateTaskFieldsWithParentAdmissionAndCompletionAdmission(c
 }
 
 func (r *Repository) updateTaskFieldsWithParentAdmission(ctx context.Context, id string, update models.TaskFieldUpdate, validate hierarchy.TaskParentValidator, admission *completion.Admission) (*models.TaskFieldUpdateResult, error) {
-	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
+	fieldTx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return nil, err
 	}
+	tx := fieldTx.Tx
 	defer func() { _ = tx.Rollback() }()
 	task, err := r.lockTaskFieldUpdate(ctx, tx, id, update)
 	if err != nil {
 		return nil, err
+	}
+	detached := false
+	if update.OfficeEditScope != nil {
+		task, detached, err = r.prepareOfficeTaskEdit(ctx, fieldTx, task, update)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if update.ParentID != nil {
 		if err := validate(ctx, taskHierarchyReader{r, tx}, task, *update.ParentID); err != nil {
@@ -72,6 +80,7 @@ func (r *Repository) updateTaskFieldsWithParentAdmission(ctx context.Context, id
 		return nil, err
 	}
 	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, entry, marker)
+	result.ParentChanged = result.ParentChanged || detached
 	return result, nil
 }
 
@@ -90,6 +99,10 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 	if err := r.lockTaskUpdateSteps(ctx, tx, destination); err != nil {
 		return nil, err
 	}
+	return r.readLockedTaskForUpdate(ctx, tx, id)
+}
+
+func (r *Repository) readLockedTaskForUpdate(ctx context.Context, tx *sql.Tx, id string) (*models.Task, error) {
 	query := `SELECT ` + taskSelectColumns("t") + ` FROM tasks t WHERE t.id = ?`
 	if dialect.IsPostgres(r.db.DriverName()) {
 		query += forUpdateClause
