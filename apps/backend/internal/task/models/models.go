@@ -2031,9 +2031,13 @@ type Workflow struct {
 	// values fall back to "kanban" via the schema default. Backend code
 	// MUST NOT branch on this field — it is a presentation hint, not a
 	// behavioural invariant.
-	Style     string    `json:"style,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Style string `json:"style,omitempty"`
+	// AutoApproveForkCI lets this workflow authorize GitHub Actions runs for
+	// linked public fork pull requests when GitHub requires maintainer
+	// approval. Off by default; only the workflow editor grants it.
+	AutoApproveForkCI bool      `json:"auto_approve_fork_ci"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // WorkspaceNameImproveKandev is the exact name of the dedicated Improve Kandev

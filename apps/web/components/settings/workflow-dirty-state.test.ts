@@ -39,6 +39,23 @@ describe("workflow dirty state", () => {
     expect(isWorkflowFieldDirty(draft, workflow, "prompt")).toBe(false);
   });
 
+  it("treats an omitted and explicit false fork CI policy as equal", () => {
+    expect(
+      isWorkflowFieldDirty(
+        { ...workflow, auto_approve_fork_ci: false },
+        { ...workflow, auto_approve_fork_ci: undefined },
+        "auto_approve_fork_ci",
+      ),
+    ).toBe(false);
+    expect(
+      isWorkflowFieldDirty(
+        { ...workflow, auto_approve_fork_ci: true },
+        { ...workflow, auto_approve_fork_ci: false },
+        "auto_approve_fork_ci",
+      ),
+    ).toBe(true);
+  });
+
   it("marks a changed workflow prompt dirty", () => {
     const draft = { ...workflow, prompt: "If the PR is merged or closed, move the Task to Done." };
     expect(isWorkflowFieldDirty(draft, workflow, "prompt")).toBe(true);

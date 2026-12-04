@@ -433,6 +433,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("workflows.source", `ALTER TABLE workflows ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'`)
 	r.migrate.Apply("workflows.source_path", `ALTER TABLE workflows ADD COLUMN source_path TEXT NOT NULL DEFAULT ''`)
 	r.migrate.Apply("workflows.prompt", `ALTER TABLE workflows ADD COLUMN prompt TEXT NOT NULL DEFAULT ''`)
+	// Fork CI approval is a workflow-scoped opt-in. Existing and new rows keep
+	// manual approval until a workspace manager saves the switch on.
+	_ = r.migrate.Apply("workflows.auto_approve_fork_ci", `ALTER TABLE workflows ADD COLUMN auto_approve_fork_ci BOOLEAN NOT NULL DEFAULT FALSE`)
 	if err := r.ensureImproveKandevWorkflowTemplateUniqueness(); err != nil {
 		return err
 	}

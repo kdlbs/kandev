@@ -40,6 +40,34 @@ func (s *Service) subscribeTaskEvents() {
 	} else {
 		s.taskEventSubs = append(s.taskEventSubs, sub)
 	}
+	if sub, err := s.eventBus.Subscribe(events.WorkflowUpdated, s.handleWorkflowUpdated); err != nil {
+		s.logger.Error("failed to subscribe to workflow.updated events", zap.Error(err))
+	} else {
+		s.taskEventSubs = append(s.taskEventSubs, sub)
+	}
+}
+
+// handleWorkflowUpdated refreshes linked PRs when a workflow save changes the
+// fork CI approval switch. Unrelated workflow edits do nothing here.
+func (s *Service) handleWorkflowUpdated(_ context.Context, event *bus.Event) error {
+	if event == nil {
+		return nil
+	}
+	data, ok := event.Data.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	changed, _ := data["auto_approve_fork_ci_changed"].(bool)
+	if !changed {
+		return nil
+	}
+	enabled, _ := data["auto_approve_fork_ci_enabled"].(bool)
+	workflowID, _ := data["id"].(string)
+	if strings.TrimSpace(workflowID) == "" {
+		return nil
+	}
+	s.startForkCIPolicyRefresh(workflowID, enabled)
+	return nil
 }
 
 // unsubscribeTaskEvents releases the subscriptions created in subscribeTaskEvents.
