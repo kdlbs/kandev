@@ -179,28 +179,6 @@ func TestLLMProxyControlAdmission(t *testing.T) {
 		t.Fatalf("wrong owner probe status = %d, want 403", wrongResp.StatusCode)
 	}
 
-	staleBody, _ := json.Marshal(llmproxytypes.InstallRequest{Binding: func() llmproxytypes.Binding {
-		stale := binding
-		stale.Generation = 2
-		return stale
-	}()})
-	staleReq, _ := http.NewRequest(http.MethodPut, server.URL+"/api/v1/llm-proxy/binding", bytes.NewReader(staleBody))
-	staleReq.Header.Set("Authorization", "Bearer control")
-	staleReq.Header.Set("Content-Type", "application/json")
-	for key, values := range llmProxyOwnerHeaders(owner, 2) {
-		for _, value := range values {
-			staleReq.Header.Add(key, value)
-		}
-	}
-	staleResp, err := http.DefaultClient.Do(staleReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = staleResp.Body.Close()
-	if staleResp.StatusCode != http.StatusConflict {
-		t.Fatalf("stale install status = %d, want 409", staleResp.StatusCode)
-	}
-
 	revokeBody, _ := json.Marshal(llmproxytypes.RevokeRequest{Owner: owner, Generation: 2})
 	revokeReq, _ := http.NewRequest(http.MethodPost, server.URL+"/api/v1/llm-proxy/revoke", bytes.NewReader(revokeBody))
 	revokeReq.Header.Set("Authorization", "Bearer control")
@@ -212,6 +190,30 @@ func TestLLMProxyControlAdmission(t *testing.T) {
 	_ = revokeResp.Body.Close()
 	if revokeResp.StatusCode != http.StatusOK {
 		t.Fatalf("revoke status = %d", revokeResp.StatusCode)
+	}
+
+	// The installed binding is gone, so expected_generation 0 matches. Only
+	// the revocation floor rejects a stale generation 1 reinstall.
+	staleBody, _ := json.Marshal(llmproxytypes.InstallRequest{ExpectedGeneration: 0, Binding: func() llmproxytypes.Binding {
+		stale := binding
+		stale.Generation = 1
+		return stale
+	}()})
+	staleReq, _ := http.NewRequest(http.MethodPut, server.URL+"/api/v1/llm-proxy/binding", bytes.NewReader(staleBody))
+	staleReq.Header.Set("Authorization", "Bearer control")
+	staleReq.Header.Set("Content-Type", "application/json")
+	for key, values := range llmProxyOwnerHeaders(owner, 1) {
+		for _, value := range values {
+			staleReq.Header.Add(key, value)
+		}
+	}
+	staleResp, err := http.DefaultClient.Do(staleReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = staleResp.Body.Close()
+	if staleResp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale install status = %d, want 409", staleResp.StatusCode)
 	}
 	if probe := proxyProbe(t, server.URL, owner); probe.Installed {
 		t.Fatalf("revoked binding still installed: %+v", probe)

@@ -1552,9 +1552,6 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	if pendingRecovery != nil && pendingRecovery.record.SessionID != execution.SessionID {
 		return fmt.Errorf("execution %q no longer owns the pending remote recovery", executionID)
 	}
-	if reason != StopReasonBackendShutdown && !preserveRuntime && !preserveAdoptedPeer {
-		m.revokeLLMProxyBinding(stopCtx, execution)
-	}
 	if m.streamManager != nil {
 		m.streamManager.cancelDeliveryReconciliation(executionID)
 	}
@@ -1578,6 +1575,9 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		return err
 	}
 	defer activityLease.Release()
+	if reason != StopReasonBackendShutdown && !preserveRuntime {
+		m.revokeLLMProxyBinding(stopCtx, execution)
+	}
 	// Keep the execution's running activity lease until backend teardown
 	// succeeds. A failed stop remains retryable, so maintenance must not treat
 	// a potentially live runtime as idle. RemoveExecution releases the lease on
