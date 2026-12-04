@@ -8,6 +8,9 @@ requirements:
   - REQ-AGENTS-SANDBOX-003
   - REQ-AGENTS-SANDBOX-004
   - REQ-AGENTS-SANDBOX-010
+  - REQ-AGENTS-SANDBOX-012
+  - REQ-AGENTS-SANDBOX-009
+  - REQ-AGENTS-SANDBOX-005
 system_design:
   - ../../specs/plugins/system-design/sandbox-provider-v2.md
   - ../../specs/agents/system-design/sandbox-policies.md
@@ -30,6 +33,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [Authenticate filesystem approval decisions](task-06-approvals.md)
 - [x] [Persist denial reports and explicit policy learning](task-07-reports.md)
 - [x] [Bind audit verification to stored artifacts and trust](task-08-audit.md)
+- [x] [Coordinate managed sandbox runtime and scoped connectivity](task-09-runtime.md)
 
 The next layers cover managed runtime
 and user-facing execution evidence, scoped connectivity, filesystem approvals,
