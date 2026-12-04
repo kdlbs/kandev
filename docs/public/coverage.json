@@ -502,6 +502,7 @@
       "stability": "stable",
       "docs": [
         "executors",
+        "ssh-connection-manager",
         "automation-and-mcp",
         "coordination",
         "remote-cloud-environment",
@@ -566,6 +567,8 @@
       "settingsRoutes": [
         "/settings/executor/new",
         "/settings/executors",
+        "/settings/ssh-connections",
+        "/settings/executors/ssh-connections",
         "/settings/executors/executor-policy"
       ],
       "mcpTools": [
@@ -739,6 +742,7 @@
         "mobile-remote-access",
         "configuration",
         "executors",
+        "ssh-connection-manager",
         "automation-and-mcp",
         "operations"
       ],
