@@ -25,6 +25,8 @@ var (
 	// ErrLLMProxyBindingAuthRequired preserves the helper's structured
 	// auth_required outcome so lifecycle can route to session auth recovery.
 	ErrLLMProxyBindingAuthRequired = errors.New("llm proxy binding auth required")
+	// ErrLLMProxyOwnerMismatch reports a binding owned by another peer.
+	ErrLLMProxyOwnerMismatch = errors.New("llm proxy owner mismatch")
 )
 
 const llmProxyBindingPath = "/api/v1/llm-proxy/binding"
@@ -83,9 +85,12 @@ func (c *Client) llmProxyRequest(
 		return &AgentctlTransportError{Cause: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
 	if err != nil {
 		return err
+	}
+	if len(responseBody) > 4096 {
+		return fmt.Errorf("llm proxy response exceeds the bounded size")
 	}
 	if err := classifyLLMProxyResponse(resp.StatusCode, responseBody); err != nil {
 		return err
@@ -103,6 +108,9 @@ func classifyLLMProxyResponse(status int, body []byte) error {
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		if strings.Contains(string(body), `"code":"auth_required"`) {
 			return fmt.Errorf("%w: status %d", ErrLLMProxyBindingAuthRequired, status)
+		}
+		if strings.Contains(string(body), `"code":"owner_mismatch"`) {
+			return fmt.Errorf("%w: status %d", ErrLLMProxyOwnerMismatch, status)
 		}
 		return fmt.Errorf("%w: status %d", ErrLLMProxyControlAuthRequired, status)
 	case status == http.StatusNotFound || status == http.StatusServiceUnavailable:

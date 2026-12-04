@@ -32,7 +32,7 @@ func (s *Server) proxyOrUnavailable(c *gin.Context) *llmproxy.Server {
 
 func (s *Server) authorizedLLMProxyOwner(c *gin.Context, owner llmproxytypes.Owner) bool {
 	if s.cfg.LLMProxy == nil || s.cfg.LLMProxy.Owner != owner {
-		c.JSON(http.StatusForbidden, gin.H{"error": "llm proxy owner does not match this instance"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "llm proxy owner does not match this instance", "code": "owner_mismatch"})
 		return false
 	}
 	if invalidated := credentialInvalidatedFromContext(c); invalidated != nil {

@@ -86,6 +86,9 @@ func (m *Manager) admitLLMProxyLaunch(
 		if errors.Is(err, agentctl.ErrLLMProxyBindingAuthRequired) {
 			return fmt.Errorf("%w: llm proxy binding requires authentication: %v", brokerllm.ErrAuthRequired, err)
 		}
+		if errors.Is(err, agentctl.ErrLLMProxyOwnerMismatch) {
+			return fmt.Errorf("llm proxy binding belongs to a different execution owner: %w", err)
+		}
 		if errors.Is(err, agentctl.ErrLLMProxyControlAuthRequired) {
 			return fmt.Errorf(
 				"llm proxy requires positive authenticated instance control; configure a control credential for this execution: %w",
