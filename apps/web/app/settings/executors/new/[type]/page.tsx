@@ -228,6 +228,7 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     remote,
     authMode: remote.authMode,
     setAuthMode: remote.setAuthMode,
+    gitIdentityLoaded: remote.gitIdentityLoaded,
     networkPolicyRules: remote.networkPolicyRules,
     setNetworkPolicyRules: remote.setNetworkPolicyRules,
     remoteCredentials: remote.remoteCredentials,
@@ -422,6 +423,7 @@ function getCreateDisabledReasonKey(
   saving: boolean,
 ) {
   if (saving) return "executors:creatingProfile";
+  if (form.isRemote && !form.gitIdentityLoaded) return "executors:loadingExecutor";
   if (!form.name.trim()) return "executors:enterAProfileName";
   if (form.mcpPolicyErrorKey) return form.mcpPolicyErrorKey;
   if (spritesTokenMissing) return "executors:addASpritesApiKeyBeforeCreating";

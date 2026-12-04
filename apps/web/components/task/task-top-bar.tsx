@@ -317,7 +317,7 @@ function AttentionStatusGroup({
               rows match, so showing both covers GitHub-only, GitLab-only, and
               multi-repo tasks without needing an explicit provider switch. */}
           <GitHubIssueTopbarButton issueUrl={issueUrl} issueNumber={issueNumber} />
-          <PRTopbarButton />
+          <PRTopbarButton taskId={taskId ?? null} />
           <MRTopbarButton />
           <RegisteredChangeRequestStatus
             taskId={taskId ?? null}

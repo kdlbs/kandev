@@ -76,10 +76,23 @@ function useCreateGitIdentityState(enabled: boolean) {
   const [gitIdentityMode, setModeState] = useState<GitIdentityMode>("override");
   const [gitUserName, setNameState] = useState("");
   const [gitUserEmail, setEmailState] = useState("");
+  const [loaded, setLoaded] = useState(!enabled);
+  const loadedRef = useRef(!enabled);
+  const waitersRef = useRef<Array<() => void>>([]);
   const editedRef = useRef(false);
 
+  const markLoaded = useCallback(() => {
+    if (loadedRef.current) return;
+    loadedRef.current = true;
+    setLoaded(true);
+    waitersRef.current.splice(0).forEach((resolve) => resolve());
+  }, []);
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      markLoaded();
+      return;
+    }
     fetchLocalGitIdentity()
       .then((identity) => {
         const resolved: GitIdentityState = {
@@ -99,8 +112,14 @@ function useCreateGitIdentityState(enabled: boolean) {
           setModeState("override");
         }
       })
-      .catch(() => {});
-  }, [enabled]);
+      .catch(() => {})
+      .finally(markLoaded);
+  }, [enabled, markLoaded]);
+
+  const ensureGitIdentityLoaded = useCallback(async () => {
+    if (loadedRef.current) return;
+    await new Promise<void>((resolve) => waitersRef.current.push(resolve));
+  }, []);
 
   const setMode = useCallback((mode: GitIdentityMode) => {
     editedRef.current = true;
@@ -130,6 +149,8 @@ function useCreateGitIdentityState(enabled: boolean) {
     setGitUserName: setName,
     gitUserEmail,
     setGitUserEmail: setEmail,
+    gitIdentityLoaded: loaded,
+    ensureGitIdentityLoaded,
     resetGitIdentity: reset,
   };
 }
@@ -156,12 +177,14 @@ export function remoteCredentialsCardProps(
     baselineAgentEnvVars: {},
     onAgentEnvVarChange: draft.handleAgentEnvVarChange,
     gitIdentityMode: draft.gitIdentityMode,
-    baselineGitIdentityMode: "override" as const,
+    baselineGitIdentityMode: draft.localGitIdentity.detected
+      ? ("local" as const)
+      : ("override" as const),
     onGitIdentityModeChange: draft.setGitIdentityMode,
     gitUserName: draft.gitUserName,
     gitUserEmail: draft.gitUserEmail,
-    baselineGitUserName: "",
-    baselineGitUserEmail: "",
+    baselineGitUserName: draft.localGitIdentity.detected ? draft.localGitIdentity.userName : "",
+    baselineGitUserEmail: draft.localGitIdentity.detected ? draft.localGitIdentity.userEmail : "",
     onGitUserNameChange: draft.setGitUserName,
     onGitUserEmailChange: draft.setGitUserEmail,
     localGitIdentity: draft.localGitIdentity,

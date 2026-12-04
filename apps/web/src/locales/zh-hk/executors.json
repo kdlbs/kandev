@@ -560,7 +560,7 @@
   "authModeExecutorDescription": "使用現有登入。",
   "authModeExecutorNotice": "Kandev 會複用現有登入和驗證點檔案。",
   "authModeAutomaticManaged": "未儲存模式。此設定檔的預設值為 Kandev 託管。",
-  "authModeAutomaticExecutor": "未儲存模式。此設定檔的預設值為遠端主機認證資料。",
+  "authModeAutomaticExecutor": "未儲存模式。除非所選代理程式的提供者環境解析為 Kandev 託管，否則使用遠端主機認證資訊。",
   "authModeAutomaticManagedSelected": "未儲存模式。已選擇的託管認證資料會使 Kandev 託管生效。",
   "authModeAutomaticAgentNote": "所選代理程式的提供者環境可能會在啓動時改變實際生效的模式。",
   "authModeInvalidPrompt": "儲存的驗證模式無效。請選擇有效模式。",

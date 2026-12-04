@@ -62,17 +62,18 @@ test.describe("remote credentials authentication mode on mobile", () => {
     backend,
     testPage,
   }) => {
-    await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
-    const executor = await apiClient.createExecutor("E2E mobile auth mode", "local_docker");
-    const profile = await apiClient.createExecutorProfile(executor.id, {
-      name: "E2E mobile auth mode profile",
-      config: {},
-      prepare_script: "",
-      cleanup_script: "",
-      env_vars: [],
-    });
-
+    let executorId: string | undefined;
     try {
+      await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+      const executor = await apiClient.createExecutor("E2E mobile auth mode", "local_docker");
+      executorId = executor.id;
+      const profile = await apiClient.createExecutorProfile(executor.id, {
+        name: "E2E mobile auth mode profile",
+        config: {},
+        prepare_script: "",
+        cleanup_script: "",
+        env_vars: [],
+      });
       await testPage.goto(`/settings/executors/${profile.id}`);
       await expect(testPage.getByRole("radiogroup", { name: "Authentication mode" })).toBeVisible();
       const group = testPage.getByRole("radiogroup", { name: "Authentication mode" });
@@ -121,7 +122,7 @@ test.describe("remote credentials authentication mode on mobile", () => {
         testPage.getByRole("radio", { name: "Use remote host credentials" }),
       ).toHaveAttribute("aria-checked", "true");
     } finally {
-      await apiClient.deleteExecutor(executor.id).catch(() => {});
+      if (executorId) await apiClient.deleteExecutor(executorId).catch(() => {});
       await backend.restart();
     }
   });

@@ -741,7 +741,7 @@ before submitting the request.
 | Surface                         | Location and input                                                                                                                                                                                                                                                                                     | Manifest requirement                                                   | Cleanup/lifecycle                                                                                                                                                                                               | Small example                                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | registerRoute                   | registry.registerRoute(path, Component, options?); exact SPA path; options.topbar defaults to host chrome or false for full-bleed                                                                                                                                                                      | Active ui.bundle                                                       | Route is removed on disable/uninstall; use destroy for subscriptions                                                                                                                                            | registry.registerRoute("/acme", Page, { topbar: { title: "Acme" } })                                                |
-| registerNavItem                 | { id, label, path, icon?, section? }; section is main, integrations, sidebar-footer (desktop footer utilities menu and phone menu Utilities group, both uncapped), or accepted-but-not-rendered settings                    | Active ui.bundle                                                       | Nav item is revoked and removed from desktop/phone navigation                                                                                                                                                   | registry.registerNavItem({ id: "home", label: "Acme", path: "/acme", icon: "chart" })                               |
+| registerNavItem                 | { id, label, path, icon?, section?, integrationId? }; section is main, integrations, sidebar-footer (desktop footer utilities menu and phone menu Utilities group, both uncapped), or accepted-but-not-rendered settings; integrationId optionally links an integrations item to a plugin-owned registration for hide-disabled navigation | Active ui.bundle                                                       | Nav item is revoked and removed from desktop/phone navigation                                                                                                                                                   | registry.registerNavItem({ id: "home", label: "Acme", path: "/acme", icon: "chart" })                               |
 | registerSettingsRoute           | registerSettingsRoute(fullPath, Component) with an exact path under /settings/plugins/<id>/...; settings shell supplies chrome                                                                                                                                                                         | Active ui.bundle                                                       | Route is removed on disable/uninstall                                                                                                                                                                           | registry.registerSettingsRoute("/settings/plugins/acme/health", HealthPage)                                         |
 | registerComponent               | registerComponent(slot, Component); component receives { slotProps?: unknown }                                                                                                                                                                                                                         | Active ui.bundle                                                       | Every registration is owner-tracked, error-isolated, and bulk-revoked                                                                                                                                           | registry.registerComponent("task-sidebar", Panel)                                                                   |
 | registerWsHandler               | registerWsHandler(action, handler(payload)); receives actions bridged from lib/ws                                                                                                                                                                                                                      | Active ui.bundle                                                       | Handler is removed on disable/uninstall; tolerate duplicate/replayed actions                                                                                                                                    | registry.registerWsHandler("acme.updated", renderUpdate)                                                            |
@@ -751,7 +751,7 @@ before submitting the request.
 | registerRepositoryProvider      | Provider-owned paged/searchable repository list, URL match/inspect, branches, and optional native `createChangeRequest` transport                                                                                                                                                                      | ui.bundle and matching `repository_providers[]` id                     | Registration and in-flight callbacks are result-fenced on unload; host owns native task and Create PR UI                                                                                                        | registry.registerRepositoryProvider({ id: "acme", ...provider })                                                    |
 | registerTaskAction              | Child action inside the task menu's native Link section                                                                                                                                                                                                                                                | Active ui.bundle                                                       | Action is revoked on unload; host supplies current task/workspace and desktop/mobile presentation                                                                                                               | registry.registerTaskAction({ id: "link-pr", placement: "link", ... })                                              |
 | registerReviewProvider          | Normalized task reviews, workspace associations, unlink, and shared Review panel                                                                                                                                                                                                                       | ui.bundle and matching `repository_providers[]` id                     | Snapshots/subscriptions are owner-scoped and revoked on unload; host owns status chrome, indicators, unlink UI, and responsive Review placement                                                                 | registry.registerReviewProvider({ id: "acme", ...reviews })                                                         |
-| registerTaskPanel               | { id, title, titleKey?, icon?, Component, mobileEnabled?, visible?(context) }; adds a row to the task workspace's "+" (add panel) menu; Component receives { panelId, taskId, sessionId, sessionKind, presentation, conversation: { openMessage(messageId), history } }; `titleKey` is a plugin translation key with literal `title` fallback | Active ui.bundle | Panel renders behind its own error boundary with reactive localized titles; a throwing `visible` hides the item; handles are generation-bound and independently scoped, inert after unmount, identity change, disable, reload, or uninstall; `host.conversation` outside a panel returns stable empty state; desktop preserves layout identity on navigation and mobile uses the full-height Chat surface | registry.registerTaskPanel({ id: "notes", title: "Notes", titleKey: "panels.notes", Component: NotesPanel }) |
+| registerTaskPanel               | { id, title, titleKey?, icon?, Component, mobileEnabled?, visible?(context) }; adds a row to the task workspace's "+" (add panel) menu; Component receives { panelId, taskId, workspaceId, sessionId, sessionKind, presentation, conversation: { openMessage(messageId), history } }; `workspaceId` is the displayed task's workspace, never global navigation; `titleKey` is a plugin translation key with literal `title` fallback | Active ui.bundle | Panel renders behind its own error boundary with reactive localized titles; a throwing `visible` hides the item; visibility and rendering wait until the task workspace is known, then follow an accepted transfer without reload; handles are generation-bound and independently scoped, inert after unmount, identity change, disable, reload, or uninstall; `host.conversation` outside a panel returns stable empty state; desktop preserves layout identity on navigation and mobile uses the full-height Chat surface | registry.registerTaskPanel({ id: "notes", title: "Notes", titleKey: "panels.notes", Component: NotesPanel }) |
 | registerTaskMenuAction          | { id, label, icon?, group: "edit" \| "primary", visible?(context), items?(context), run(context) }; "edit" is card-only inside Edit, while "primary" is a top-level item on cards and desktop/mobile task-row menus; a synchronous `items(context)` returning TaskMenuSubItemRegistration[] ({ id, label, icon?, disabled?, run(context) }) renders the action as a submenu of those children instead | Active ui.bundle                                                       | Action is revoked on disable/uninstall; a throwing/rejecting run is caught and logged; an items() that throws or yields nothing usable falls back to the flat item, and unusable children are dropped                                                                                                                           | registry.registerTaskMenuAction({ id: "enhance", label: "Enhance", group: "primary", run: doEnhance })              |
 | registerTaskFilter              | { id, label, getOptions(), matches(context, selected) }; adds a client-side, multi-select filter section to the kanban board's display dropdown, alongside Workflow/Repository                                                                                                                         | Active ui.bundle                                                       | Filter is revoked on disable/uninstall; selections are ephemeral (not persisted); matches is only called for a non-empty selection, and a throw is caught, logged, and treated as non-matching                  | registry.registerTaskFilter({ id: "tags", label: "Tags", getOptions: listTagOptions, matches: taskHasSelectedTag }) |
 | registerTaskListFacet           | { id, label, getValues({ taskId, workspaceId }), subscribe? }; adds Sort and Group choices on `/tasks` after built-ins                                                                                                                                                                                     | Active ui.bundle                                                       | Values apply only to the loaded page; selections use the host `tasks_list_sort` / `tasks_list_group` preference; callbacks are isolated and registrations are revoked on disable/unload                         | registry.registerTaskListFacet({ id: "tags", label: "Tag", getValues: taskTags })                                   |
@@ -3205,12 +3205,17 @@ interface NavItem {
   icon?: PluginIcon;
   // "main" (default): top-level sidebar entry. "integrations": renders inside
   // the sidebar's Integrations section alongside first-party integration links.
-  // Both also render in the phone menu sheet, so plugin pages stay reachable
-  // when the desktop sidebar is hidden.
+  // "sidebar-footer": renders in the desktop footer utilities menu and the
+  // phone menu's Utilities group. All also render in the phone menu sheet, so
+  // plugin pages stay reachable when the desktop sidebar is hidden.
   // "settings" is accepted by the type but not rendered by any sidebar section.
   // Use registerSettingsRoute for plugin administration, or
   // registerIntegrationSettings for service configuration in native Integrations.
-  section?: "main" | "settings" | "integrations";
+  section?: "main" | "settings" | "integrations" | "sidebar-footer";
+  // Optional integration registration id owned by this plugin. Applies only to
+  // an "integrations" item and follows that registration's per-workspace
+  // enabled state when the user hides disabled integrations from navigation.
+  integrationId?: string;
 }
 
 interface IntegrationSettingsRegistration {
@@ -3597,6 +3602,29 @@ function publishEnabled(host, integrationId, enabledByWorkspace) {
 
 const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
   // Refresh durable values for new or removed workspace ids.
+});
+```
+
+To make that publication control a navigation link, register the item with the
+same `integrationId`. The link applies only to an item in the `integrations`
+section, and only when the registration belongs to your plugin. With **Hide
+disabled integrations from left panel navigation** on, Kandev removes the
+linked item while your plugin reports `false` for the active workspace.
+Unlinked items, unknown publications, and items in other sections stay eligible.
+
+```js
+registry.registerIntegrationSettings({
+  id: "acme",
+  label: "Acme",
+  description: "Configure Acme.",
+  Component: AcmeSettings,
+});
+registry.registerNavItem({
+  id: "acme",
+  label: "Acme",
+  path: "/plugins/acme",
+  section: "integrations",
+  integrationId: "acme",
 });
 ```
 
@@ -4109,6 +4137,14 @@ action. The picker uses a touch-sized, internally scrolling sheet with each
 panel's icon and title; selecting a row dismisses the picker and focuses that
 panel as the single full-height mobile surface. The component receives
 `presentation: "mobile"`; desktop dockview receives `presentation: "desktop"`.
+Both surfaces also receive `workspaceId` for the displayed task. Use it for the
+task's workspace settings; do not use the globally active workspace. The host
+waits until that ID is known before it evaluates `visible` or renders the
+component, and an accepted workspace transfer refreshes the context without a
+page reload. This field is required on the context and props types; existing
+registrations stay compatible because the host supplies it, and plugin tests
+that construct the context or props directly must include it. Declare a
+`min_kandev_version` that includes it when your panel reads it.
 The same registration and panel identity drive both viewports, so a panel remains
 selected through a slow or failed reload and is closed only after a ready
 generation omits it or the plugin is explicitly disabled/uninstalled.

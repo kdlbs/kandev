@@ -32,7 +32,10 @@ export function useAuthModeSaveContribution(authMode?: AuthModeDraft) {
     setSavedMode(baseline);
   }, [baseline]);
 
-  const pending = draft !== baseline && draft !== savedMode;
+  // Compare the draft with the last acknowledged server mode. If the operator
+  // changes the mode while a save is in flight, the completed request leaves
+  // that newer draft dirty for a follow-up save.
+  const pending = draft !== savedMode;
   // Acknowledge the mode actually present in the successful request, not the
   // draft captured when Save started.
   const markSaved = useCallback(

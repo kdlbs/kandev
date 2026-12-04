@@ -58,7 +58,9 @@ Executor APIs, trust checks, and plugin profile creation have separate owners.
 ## Acceptance
 
 1. All five create routes expose UI-01 before their existing save action. Each
-   opens with the correct mode, and either choice can be saved on desktop or phone.
+   opens with the correct mode. Desktop coverage saves SSH and Kubernetes with an
+   explicit choice; mobile coverage verifies the shared touch selector and the
+   Kubernetes create/save/reload path.
 2. The create request sets `config.auth_mode` on the profile only. The saved
    edit page opens with that choice after reload. SSH transport trust,
    Kubernetes cluster auth, and existing create validations still apply.
@@ -176,7 +178,9 @@ Verification:
 - Desktop `executor-agent-config.spec.ts` passed its five-create-route default
   check plus the SSH create retry that retains and reconciles a parent whose
   rollback was rejected. Mobile mode selection passed in
-  `mobile-executor-agent-config.spec.ts`. Existing desktop Kubernetes (4),
-  Remote Docker (3), mobile Kubernetes (3), and mobile Remote Docker (2) specs
-  passed without regression. Kubernetes create/reload assertions cover distinct
-  profile `executor` and cluster `kubeconfig` auth modes.
+  `mobile-executor-agent-config.spec.ts`; the mobile Kubernetes create flow
+  saves and reloads an explicit executor profile mode. Existing desktop
+  Kubernetes (4), Remote Docker (3), mobile Kubernetes (3), and mobile Remote
+  Docker (2) specs passed without regression. Kubernetes create/reload
+  assertions cover distinct profile `executor` and cluster `kubeconfig` auth
+  modes.

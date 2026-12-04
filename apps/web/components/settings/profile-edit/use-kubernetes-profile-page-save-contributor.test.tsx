@@ -159,6 +159,8 @@ describe("Kubernetes profile page save timing", () => {
   });
 });
 
+const NEWEST_SCRIPT = "echo newest";
+
 describe("Kubernetes profile auth mode save timing", () => {
   it("saves the newest workload payload and acknowledges only the mode it sent", async () => {
     let releaseConnection: (() => void) | undefined;
@@ -178,10 +180,12 @@ describe("Kubernetes profile auth mode save timing", () => {
     const { rerender } = renderHook(
       ({
         connection,
+        connectionBaseline,
         profile,
         authMode,
       }: {
         connection: KubernetesExecutorForm;
+        connectionBaseline: KubernetesExecutorForm;
         profile: ExecutorProfileSavePayload;
         authMode: AuthModeDraft;
       }) =>
@@ -190,7 +194,7 @@ describe("Kubernetes profile auth mode save timing", () => {
           executorId: EXECUTOR_ID,
           profileId: "profile-1",
           connectionForm: connection,
-          connectionBaseline: initialConnection,
+          connectionBaseline,
           profilePayload: profile,
           authMode,
           isRemote: false,
@@ -205,13 +209,16 @@ describe("Kubernetes profile auth mode save timing", () => {
       {
         initialProps: {
           connection: initialConnection,
+          connectionBaseline: initialConnection,
           profile: savedManagedProfile,
           authMode: managedMode,
         },
       },
     );
+    const savedConnection = { ...initialConnection, namespace: "production" };
     rerender({
-      connection: { ...initialConnection, namespace: "production" },
+      connection: savedConnection,
+      connectionBaseline: initialConnection,
       profile: { ...savedManagedProfile, prepare_script: "echo first" },
       authMode: executorMode,
     });
@@ -223,8 +230,9 @@ describe("Kubernetes profile auth mode save timing", () => {
     await waitFor(() => expect(saveConnection).toHaveBeenCalledOnce());
     // Revert to the saved managed mode while the connection save is blocked.
     rerender({
-      connection: { ...initialConnection, namespace: "production" },
-      profile: { ...initialProfile, prepare_script: "echo newest" },
+      connection: savedConnection,
+      connectionBaseline: initialConnection,
+      profile: { ...initialProfile, prepare_script: NEWEST_SCRIPT },
       authMode: managedMode,
     });
 
@@ -235,13 +243,26 @@ describe("Kubernetes profile auth mode save timing", () => {
       config?: Record<string, string>;
     };
     expect(savedPayload.config?.auth_mode).toBeUndefined();
-    expect(savedPayload).toMatchObject({ prepare_script: "echo newest" });
+    expect(savedPayload).toMatchObject({ prepare_script: NEWEST_SCRIPT });
+
+    // The saved connection and managed baseline leave the contributor clean.
+    rerender({
+      connection: savedConnection,
+      connectionBaseline: savedConnection,
+      profile: { ...initialProfile, prepare_script: NEWEST_SCRIPT },
+      authMode: managedMode,
+    });
+    const cleanAfterSave = mocks.registerContributor.mock.calls.at(
+      -1,
+    )?.[0] as SettingsSaveContributor;
+    expect(cleanAfterSave.isDirty).toBe(false);
 
     // The acknowledged mode is the omitted managed baseline, so choosing
     // executor again must be dirty.
     rerender({
-      connection: { ...initialConnection, namespace: "production" },
-      profile: { ...initialProfile, prepare_script: "echo newest" },
+      connection: savedConnection,
+      connectionBaseline: savedConnection,
+      profile: { ...initialProfile, prepare_script: NEWEST_SCRIPT },
       authMode: executorMode,
     });
     const afterSave = mocks.registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;

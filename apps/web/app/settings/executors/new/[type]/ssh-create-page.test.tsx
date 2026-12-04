@@ -8,17 +8,18 @@ import {
   createExecutor,
   createExecutorProfile,
   deleteExecutor,
+  fetchExecutor,
   fetchLocalGitIdentity,
   listRemoteCredentials,
   updateExecutor,
 } from "@/lib/api/domains/settings-api";
 import { listAgentConfigBundles } from "@/lib/api/domains/agent-config-api";
-import { testSSHConnection } from "@/lib/api/domains/ssh-api";
 
 vi.mock("@/lib/api/domains/settings-api", () => ({
   createExecutor: vi.fn(),
   createExecutorProfile: vi.fn(),
   deleteExecutor: vi.fn(),
+  fetchExecutor: vi.fn(),
   fetchLocalGitIdentity: vi.fn(),
   listRemoteCredentials: vi.fn(),
   updateExecutor: vi.fn(),
@@ -26,8 +27,23 @@ vi.mock("@/lib/api/domains/settings-api", () => ({
 vi.mock("@/lib/api/domains/agent-config-api", () => ({
   listAgentConfigBundles: vi.fn(),
 }));
-vi.mock("@/lib/api/domains/ssh-api", () => ({
-  testSSHConnection: vi.fn(),
+vi.mock("@/components/settings/ssh-connections/executor-editor", () => ({
+  SSHConnectionEditor: ({ onSave }: { onSave: (config: unknown) => Promise<void> }) => (
+    <button
+      type="button"
+      data-testid="ssh-save-button"
+      onClick={() => {
+        void onSave({
+          name: "prod-box",
+          connection_id: "conn-1",
+          connection_stamp: "1",
+          identity_source: "agent",
+        }).catch(() => undefined);
+      }}
+    >
+      Save
+    </button>
+  ),
 }));
 
 const push = vi.fn();
@@ -57,20 +73,7 @@ const PROFILE = {
   updated_at: NOW,
 };
 
-async function testTrustAndSave() {
-  vi.mocked(testSSHConnection).mockResolvedValue({
-    success: true,
-    fingerprint: "SHA256:abc",
-    steps: [{ name: "SSH connection", success: true, duration_ms: 1 }],
-    total_duration_ms: 1,
-  });
-
-  fireEvent.change(screen.getByTestId("ssh-input-name"), { target: { value: "prod-box" } });
-  fireEvent.change(screen.getByTestId("ssh-input-host"), { target: { value: "10.0.0.5" } });
-  fireEvent.click(screen.getAllByTestId("ssh-test-button")[0]);
-
-  await waitFor(() => expect(vi.mocked(testSSHConnection)).toHaveBeenCalled());
-  fireEvent.click(screen.getAllByTestId("ssh-trust-checkbox")[0]);
+function clickSave() {
   fireEvent.click(screen.getAllByTestId("ssh-save-button")[0]);
 }
 
@@ -93,6 +96,7 @@ beforeEach(() => {
   vi.mocked(listRemoteCredentials).mockResolvedValue({ auth_specs: [] });
   vi.mocked(listAgentConfigBundles).mockResolvedValue({ bundles: [] });
   vi.mocked(updateExecutor).mockResolvedValue(undefined);
+  vi.mocked(fetchExecutor).mockResolvedValue(EXECUTOR);
 });
 
 afterEach(() => {
@@ -109,23 +113,42 @@ describe("SSHCreatePage profile rollback", () => {
     vi.mocked(deleteExecutor).mockResolvedValue({ success: false });
 
     renderPage();
-    await testTrustAndSave();
+    clickSave();
 
     await waitFor(() => expect(vi.mocked(createExecutorProfile)).toHaveBeenCalledTimes(1));
-    expect((await screen.findByTestId("ssh-error")).textContent).toContain("profile create failed");
     expect(vi.mocked(createExecutor)).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getAllByTestId("ssh-save-button")[0]);
+    clickSave();
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/settings/executors/profile-1"));
     expect(vi.mocked(createExecutor)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(updateExecutor)).toHaveBeenCalledWith(EXECUTOR_ID, {
       name: "prod-box",
-      config: expect.objectContaining({ ssh_host_fingerprint: "SHA256:abc" }),
+      owner_user_id: null,
+      config: { ssh_connection_id: "conn-1", ssh_connection_stamp: "1" },
     });
     expect(vi.mocked(createExecutorProfile).mock.calls.at(-1)?.[1]).toMatchObject({
       name: "prod-box",
       config: { auth_mode: "executor" },
     });
+  });
+
+  it("creates a new parent when the retained executor no longer exists", async () => {
+    vi.mocked(createExecutor).mockResolvedValue(EXECUTOR);
+    vi.mocked(createExecutorProfile)
+      .mockRejectedValueOnce(new Error("profile create failed"))
+      .mockResolvedValueOnce(PROFILE);
+    vi.mocked(deleteExecutor).mockResolvedValue({ success: false });
+    vi.mocked(fetchExecutor).mockRejectedValue(new Error("executor not found"));
+
+    renderPage();
+    clickSave();
+
+    await waitFor(() => expect(vi.mocked(createExecutorProfile)).toHaveBeenCalledTimes(1));
+    clickSave();
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/settings/executors/profile-1"));
+    expect(vi.mocked(createExecutor)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateExecutor)).not.toHaveBeenCalled();
   });
 });

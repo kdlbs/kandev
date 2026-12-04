@@ -90,7 +90,9 @@ checkout. Verify that every new relative link resolves.
 Run from the repository root.
 
 ```bash
-rg -n 'Remote Credentials|auth_mode|split-v1|CLAUDE_CODE_OAUTH_TOKEN|offline budget' docs/public/executors.md docs/public/docker.md docs/public/k8s.md docs/public/agents-and-profiles.md
+for term in 'Remote Credentials' 'auth_mode' 'split-v1' 'CLAUDE_CODE_OAUTH_TOKEN' 'offline budget' 'Copy auth files' 'claude setup-token' 'ANTHROPIC_API_KEY' 'conversation history' 'Agent lifetime and reconnect'; do
+  rg -n -F "$term" docs/public/executors.md docs/public/docker.md docs/public/k8s.md docs/public/agents-and-profiles.md >/dev/null || { echo "missing required docs term: $term" >&2; exit 1; }
+done
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
@@ -104,6 +106,7 @@ git diff --check
 - [Docker](../../public/docker.md)
 - [Kubernetes](../../public/k8s.md)
 - [Agents and profiles](../../public/agents-and-profiles.md)
+- [Coordinate work](../../public/coordination.md)
 
 ## Dependencies
 

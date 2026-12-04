@@ -582,7 +582,7 @@
   "authModeExecutorDescription": "既存のログインを使用します。",
   "authModeExecutorNotice": "Kandev は既存のログインと認証用ドットファイルを再利用します。",
   "authModeAutomaticManaged": "保存されたモードはありません。このプロファイルの既定は Kandev 管理です。",
-  "authModeAutomaticExecutor": "保存されたモードはありません。このプロファイルの既定はリモートホストの認証情報です。",
+  "authModeAutomaticExecutor": "保存されたモードはありません。選択したエージェントのプロバイダー環境が Kandev 管理に解決されない限り、リモートホストの認証情報が適用されます。",
   "authModeAutomaticManagedSelected": "保存されたモードはありません。管理対象の認証情報が選択されているため Kandev 管理が有効になります。",
   "authModeAutomaticAgentNote": "選択したエージェントのプロバイダー環境により、起動時の有効なモードが変わる場合があります。",
   "authModeInvalidPrompt": "保存された認証モードが無効です。有効なモードを選択してください。",

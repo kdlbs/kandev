@@ -560,7 +560,7 @@
   "authModeExecutorDescription": "使用现有登录。",
   "authModeExecutorNotice": "Kandev 会复用现有登录和认证点文件。",
   "authModeAutomaticManaged": "未保存模式。此配置文件的默认值为 Kandev 托管。",
-  "authModeAutomaticExecutor": "未保存模式。此配置文件的默认值为远程主机凭据。",
+  "authModeAutomaticExecutor": "未保存模式。除非所选智能体的提供商环境解析为 Kandev 托管，否则使用远程主机凭据。",
   "authModeAutomaticManagedSelected": "未保存模式。已选择的托管凭据会使 Kandev 托管生效。",
   "authModeAutomaticAgentNote": "所选智能体的提供商环境可能会在启动时改变实际生效的模式。",
   "authModeInvalidPrompt": "保存的认证模式无效。请选择有效模式。",

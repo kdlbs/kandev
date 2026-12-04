@@ -94,7 +94,9 @@ export function KubernetesCreatePage() {
   const [error, setError] = useState<unknown>(null);
 
   const payload = buildKubernetesCreatePayload(executor, profile, profileName, owner, remote);
-  const invalidReason = createInvalidReason(executor, profileName, profile, canManage, t);
+  const invalidReason = !remote.gitIdentityLoaded
+    ? t("executors:loadingExecutor")
+    : createInvalidReason(executor, profileName, profile, canManage, t);
   const contributorState = getKubernetesCreateContributorState(canManage, invalidReason);
   const revision = serializeSettingsRevision(payload);
 

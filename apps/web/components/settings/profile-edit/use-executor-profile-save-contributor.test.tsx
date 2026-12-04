@@ -86,6 +86,54 @@ describe("executor profile auth mode save contribution", () => {
     contributor = registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
     expect(contributor.isDirty).toBe(false);
   });
+
+  it("keeps a mode change made during an in-flight save dirty", async () => {
+    let resolveSave: (() => void) | undefined;
+    save.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const managedMode: AuthModeDraft = { draft: "managed", baseline: "managed" };
+    const executorMode: AuthModeDraft = { draft: "executor", baseline: "managed" };
+    const executorPayload: ExecutorProfileSavePayload = {
+      ...basePayload,
+      config: { auth_mode: "executor" },
+    };
+    const managedPayload: ExecutorProfileSavePayload = {
+      ...basePayload,
+      config: { auth_mode: "managed" },
+    };
+    const view = renderHook(
+      ({ authMode, payload }: { authMode: AuthModeDraft; payload: ExecutorProfileSavePayload }) =>
+        useExecutorProfileSaveContributor({
+          executorId: "executor-1",
+          profileId: "profile-1",
+          payload,
+          authMode,
+          isRemote: true,
+          gitIdentityLoaded: true,
+          isKubernetes: false,
+          canManageKubernetes: true,
+          save,
+          discard,
+        }),
+      { initialProps: { authMode: managedMode, payload: managedPayload } },
+    );
+    view.rerender({ authMode: executorMode, payload: executorPayload });
+    const contributor = registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = Promise.resolve(contributor.save(contributor.revision));
+    });
+    view.rerender({ authMode: managedMode, payload: managedPayload });
+    act(() => resolveSave?.());
+    await act(async () => pending);
+
+    const afterSave = registerContributor.mock.calls.at(-1)?.[0] as SettingsSaveContributor;
+    expect(afterSave.isDirty).toBe(true);
+  });
 });
 
 describe("Kubernetes executor profile save contribution", () => {

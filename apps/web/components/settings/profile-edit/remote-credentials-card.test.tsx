@@ -297,7 +297,7 @@ describe("RemoteCredentialsCard authentication mode", () => {
         .getAttribute(DATA_STATE_ATTRIBUTE),
     ).toBe(UNCHECKED_STATE);
     expect(screen.getByRole("status").textContent).toContain(
-      "Remote host credentials are the default for this profile",
+      "Remote host credentials apply unless the selected agent's provider environment",
     );
   });
 

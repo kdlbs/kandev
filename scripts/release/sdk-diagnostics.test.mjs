@@ -197,6 +197,137 @@ test("classifies authentication, registry, visibility, identity, and consumer fa
     assert.equal(classifyFailure(error).category, category);
 });
 
+test("unreadable upload history keeps its category and gives helper recovery guidance", () => {
+  const failure = Object.assign(
+    new Error(
+      "SDK upload history for 0.6.0 is unreadable: artifact_download failed with HTTP 415",
+    ),
+    {
+      code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+      category: "upload_history",
+      reason: "unreadable",
+      readStatus: "HTTP 415",
+    },
+  );
+  const diagnostics = new SdkDiagnostics({ hostTag: "v1.2.3", log: null });
+  diagnostics.fail(failure);
+  const summary = diagnostics.summary({ status: "failed", failure });
+
+  assert.equal(summary.failure_category, "upload_history");
+  assert.match(
+    summary.failure_message,
+    /artifact_download failed with HTTP 415/,
+  );
+  assert.match(summary.recovery_action, /fix.*main/i);
+  assert.match(summary.recovery_action, /backfill/i);
+  assert.match(summary.recovery_action, /rerun.*workflow revision/i);
+  assert.match(summary.recovery_action, /rejected.*never_started/i);
+  assert.match(summary.recovery_action, /skipped/i);
+});
+
+test("transient upload-history reads recommend rerunning the failed job", () => {
+  for (const readStatus of ["HTTP 503", "timeout", "transport"]) {
+    const failure = Object.assign(
+      new Error(
+        `SDK upload history for 0.6.0 is unreadable: artifact_list failed with ${readStatus}`,
+      ),
+      {
+        code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+        category: "upload_history",
+        reason: "unreadable",
+        readName: "artifact_list",
+        readStatus,
+      },
+    );
+    const diagnostics = new SdkDiagnostics({ hostTag: "v1.2.3", log: null });
+    diagnostics.fail(failure);
+    const summary = diagnostics.summary({ status: "failed", failure });
+
+    assert.equal(summary.failure_category, "upload_history", readStatus);
+    assert.match(summary.recovery_action, /transient/i, readStatus);
+    assert.match(
+      summary.recovery_action,
+      /rerun.*same workflow run/i,
+      readStatus,
+    );
+  }
+});
+
+test("rate-limited upload-history reads recommend waiting before retry", () => {
+  for (const readStatus of ["HTTP 429", "HTTP 403"]) {
+    const failure = Object.assign(
+      new Error(
+        `SDK upload history for 0.6.0 is unreadable: artifact_list failed with ${readStatus}`,
+      ),
+      {
+        code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+        category: "upload_history",
+        reason: "unreadable",
+        readName: "artifact_list",
+        readStatus,
+        readRateLimited: true,
+      },
+    );
+    const diagnostics = new SdkDiagnostics({ hostTag: "v1.2.3", log: null });
+    diagnostics.fail(failure);
+    const summary = diagnostics.summary({ status: "failed", failure });
+
+    assert.match(summary.recovery_action, /rate[- ]limit/i, readStatus);
+    assert.match(summary.recovery_action, /wait/i, readStatus);
+    assert.match(
+      summary.recovery_action,
+      /rerun.*same workflow run/i,
+      readStatus,
+    );
+  }
+});
+
+test("an HTTP 403 without a rate-limit signal remains a helper failure", () => {
+  const failure = Object.assign(
+    new Error(
+      "SDK upload history is unreadable: artifact_list failed with HTTP 403",
+    ),
+    {
+      code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+      category: "upload_history",
+      reason: "unreadable",
+      readStatus: "HTTP 403",
+      readRateLimited: false,
+    },
+  );
+  const summary = new SdkDiagnostics({ hostTag: "v1.2.3", log: null }).summary({
+    status: "failed",
+    failure,
+  });
+
+  assert.match(summary.recovery_action, /fix.*main/i);
+  assert.match(summary.recovery_action, /backfill/i);
+  assert.doesNotMatch(summary.recovery_action, /rate[- ]limit/i);
+});
+
+test("transient evidence failure before npm starts requires a same-tag backfill", () => {
+  const failure = Object.assign(
+    new Error(
+      "SDK upload history for 0.6.0 is unreadable: artifact_download failed with HTTP 503",
+    ),
+    {
+      code: "SDK_UPLOAD_HISTORY_UNRESOLVED",
+      category: "upload_history",
+      reason: "unreadable",
+      readName: "artifact_download",
+      readStatus: "HTTP 503",
+      recoveryStage: "pre_upload",
+    },
+  );
+  const diagnostics = new SdkDiagnostics({ hostTag: "v1.2.3", log: null });
+  diagnostics.fail(failure);
+  const summary = diagnostics.summary({ status: "failed", failure });
+
+  assert.match(summary.recovery_action, /same-tag.*backfill/i);
+  assert.match(summary.recovery_action, /never_started/i);
+  assert.doesNotMatch(summary.recovery_action, /rerun.*same workflow run/i);
+});
+
 test("accepted upload visibility timeout reports upload success and pending registry state", () => {
   const diagnostics = new SdkDiagnostics({
     hostTag: "v1.2.3",

@@ -77,6 +77,22 @@ describe("create remote credentials draft", () => {
     expect(view.result.current.gitIdentityMode).toBe("override");
   });
 
+  it("uses a detected Git identity as the clean create baseline", async () => {
+    vi.mocked(fetchLocalGitIdentity).mockResolvedValue({
+      user_name: "Detected User",
+      user_email: "detected@example.com",
+      detected: true,
+    });
+    render(<CreateHarness />);
+    await waitFor(() => expect(screen.getByText("Auto-detect")).toBeTruthy());
+
+    const card = () => screen.getByText("Remote Credentials").closest(`[${DIRTY_ATTRIBUTE}]`);
+    expect(card()?.getAttribute(DIRTY_ATTRIBUTE)).toBe("false");
+
+    fireEvent.click(screen.getByText("Reset"));
+    await waitFor(() => expect(card()?.getAttribute(DIRTY_ATTRIBUTE)).toBe("false"));
+  });
+
   it("uses the create default as the auth-mode baseline and Reset clears its dirty marker", async () => {
     vi.mocked(fetchLocalGitIdentity).mockResolvedValue({
       user_name: "",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSSHSetupContinuation } from "@/components/settings/ssh-connections/setup-continuation";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
@@ -15,9 +16,10 @@ import {
   createExecutor,
   createExecutorProfile,
   deleteExecutor,
+  fetchExecutor,
   updateExecutor,
 } from "@/lib/api/domains/settings-api";
-import { SSHConnectionCard } from "@/components/settings/ssh-connection-card";
+import { SSHConnectionEditor } from "@/components/settings/ssh-connections/executor-editor";
 import type { SSHExecutorConfig } from "@/components/settings/ssh-connection-card";
 import { RemoteCredentialsCard } from "@/components/settings/profile-edit/remote-credentials-card";
 import { buildRemoteProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
@@ -32,26 +34,27 @@ import type { Executor } from "@/lib/types/http";
 
 const EXECUTORS_ROUTE = "/settings/executors";
 
+async function retainedExecutorExists(executorId: string): Promise<boolean> {
+  try {
+    await fetchExecutor(executorId, { cache: "no-store" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type CreatedExecutor = Awaited<ReturnType<typeof createExecutor>>;
 
-/**
- * SSH-specific "new executor" flow. Renders just the SSHConnectionCard;
- * Save POSTs to /api/v1/executors with type=ssh and the freshly-pinned
- * fingerprint, then immediately creates a default profile under it (the
- * /settings/executors index lists profiles, so an executor with no
- * profile would otherwise be invisible). Routes to the profile-edit page
- * after both writes succeed — that's where the user picks the shell,
- * probes for installed agents, and tunes per-task config (workdir,
- * prepare script, credentials). The host-level executor page
- * (/settings/executors/ssh/:id) remains reachable for re-trust and
- * sessions inspection.
- */
+/** Creates a shared SSH binding and its default executor profile. */
 export function SSHCreatePage() {
   const router = useRouter();
   const store = useAppStoreApi();
   const { items: secrets } = useSecrets();
   const remote = useCreateRemoteCredentials("ssh");
-  const [owner, setOwner] = useState("");
+  const flow = useSSHSetupContinuation();
+  const [owner, setOwner] = useState(
+    flow.draft?.editor === "/settings/executors/new/ssh" ? flow.draft.ownerUserId : "",
+  );
   // A profile failure deletes its parent. If that rollback is not confirmed,
   // keep the parent so the next Save reconciles it instead of creating an
   // invisible duplicate executor.
@@ -59,8 +62,9 @@ export function SSHCreatePage() {
 
   const handleSave = useCallback(
     async (cfg: SSHExecutorConfig) => {
-      // Snapshot the credentials draft when Save starts so a late edit cannot
-      // split the two writes.
+      // Wait for the controller identity lookup so the profile does not omit a
+      // detected Git identity, then snapshot the draft for both writes.
+      await remote.ensureGitIdentityLoaded();
       const profileConfig = buildRemoteProfileConfig({
         authMode: remote.authMode,
         remoteCredentials: remote.remoteCredentials,
@@ -74,10 +78,15 @@ export function SSHCreatePage() {
       const executorConfig = buildSSHExecutorConfig(cfg);
       const retained = retainedParent.current;
       let created: CreatedExecutor;
-      if (retained) {
-        await updateExecutor(retained.id, { name: cfg.name, config: executorConfig });
+      if (retained && (await retainedExecutorExists(retained.id))) {
+        await updateExecutor(retained.id, {
+          name: cfg.name,
+          owner_user_id: owner || null,
+          config: executorConfig,
+        });
         created = { ...retained, name: cfg.name, config: executorConfig };
       } else {
+        retainedParent.current = null;
         created = await createExecutor({
           name: cfg.name,
           ...(owner ? { owner_user_id: owner } : {}),
@@ -135,7 +144,7 @@ export function SSHCreatePage() {
       <SSHCreateHeader />
       <ExecutorOwnerChoice value={owner} onChange={setOwner} creating baseline="" />
       <RemoteCredentialsCard {...remoteCredentialsCardProps("ssh", remote)} secrets={secrets} />
-      <SSHConnectionCard onSave={handleSave} />
+      <SSHConnectionEditor onSave={handleSave} ownerUserId={owner} />
     </div>
   );
 }

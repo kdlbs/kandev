@@ -58,6 +58,14 @@ func newMockStepGetter() *mockStepGetter {
 	}
 }
 
+func newQueueTestStepGetter(stepIDs ...string) *mockStepGetter {
+	getter := newMockStepGetter()
+	for _, id := range stepIDs {
+		getter.steps[id] = &wfmodels.WorkflowStep{ID: id, WorkflowID: "wf1"}
+	}
+	return getter
+}
+
 func (m *mockStepGetter) GetStep(ctx context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
 	m.getStepMu.Lock()
 	m.getStepCalls++
@@ -970,7 +978,7 @@ func testLogger() *logger.Logger {
 }
 
 func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.Repository {
-	return messagequeue.NewMemoryRepositoryWithAuthority(
+	return messagequeue.NewMemoryRepositoryWithSessionStateAuthority(
 		func(ctx context.Context, taskID, sessionID string) (messagequeue.QueueSessionIdentity, error) {
 			session, err := repo.GetTaskSession(ctx, sessionID)
 			if err != nil {
@@ -984,6 +992,16 @@ func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.
 				SessionID:            sessionID,
 				SessionIncarnationID: session.QueueIncarnationID,
 			}, nil
+		},
+		func(ctx context.Context, taskID, sessionID string) (string, error) {
+			session, err := repo.GetTaskSession(ctx, sessionID)
+			if err != nil {
+				return "", err
+			}
+			if session.TaskID != taskID {
+				return "", messagequeue.ErrSessionIdentityMismatch
+			}
+			return string(session.State), nil
 		},
 	)
 }
@@ -1758,7 +1776,7 @@ func TestExecuteQueuedMessage_RequeuesTransientPromptFailure(t *testing.T) {
 		isAgentRunning: true,
 		promptErr:      errors.New("agent stream disconnected: read tcp [::1]:56463->[::1]:10002: use of closed network connection"),
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages
