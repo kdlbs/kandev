@@ -13,6 +13,7 @@ import (
 	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -104,24 +105,34 @@ func TestLLMProxyLaunchGate(t *testing.T) {
 	})
 }
 
-func TestLLMProxyLaunchExclusion(t *testing.T) {
+func TestLLMProxyLaunchSuppressesRawCredentialsWithoutChangingAuthMode(t *testing.T) {
 	intent := &llmproxy.Intent{
-		Mode:        llmproxy.ModeA1Static,
+		Mode:        llmproxy.ModeA2,
 		Owner:       llmproxy.Owner{SessionID: "session-1", ExecutionID: "exec-1", HarnessGeneration: 1},
 		Routes:      []llmproxy.Route{{ID: "/openai", Provider: llmproxy.ProviderOpenAI}},
 		Credentials: []llmproxy.CredentialRef{{RouteID: "/openai", SecretID: "secret-1"}},
 	}
-	req := &ExecutorCreateRequest{LLMProxy: intent}
-	if !executorOwnsAgentAuth(req) {
-		t.Fatal("llm proxy intent did not select destination-owned legacy auth")
+	req := &ExecutorCreateRequest{AgentAuthMode: authmode.Managed, LLMProxy: intent}
+	if executorOwnsAgentAuth(req) {
+		t.Fatal("llm proxy intent must not make the destination own agent auth")
+	}
+	if !suppressDirectProviderCredentials(req) {
+		t.Fatal("llm proxy intent did not suppress direct provider credentials")
 	}
 	target := &agentctl.CreateInstanceRequest{}
 	applyAgentAuthPolicyToCreateRequest(target, req)
-	if target.AgentAuthMode != "executor" {
-		t.Fatalf("agent auth mode = %q, want executor", target.AgentAuthMode)
+	if target.AgentAuthMode != string(authmode.Managed) {
+		t.Fatalf("agent auth mode = %q, want managed", target.AgentAuthMode)
+	}
+	if !target.AgentAuthModeExplicit {
+		t.Fatal("llm proxy session should retain explicit managed auth")
 	}
 	if target.LLMProxy != intent {
 		t.Fatal("llm proxy intent was not carried to the instance create request")
+	}
+	req.StateLayout = string(models.TaskSessionStateLayoutDurableStateV1)
+	if !durableStateLayoutActive(req) {
+		t.Fatal("llm proxy session lost durable state eligibility")
 	}
 }
 

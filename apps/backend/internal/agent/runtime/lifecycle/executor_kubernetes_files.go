@@ -173,7 +173,7 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 	pod *corev1.Pod,
 	container string,
 ) error {
-	if req.AgentConfig == nil || executorOwnsAgentAuth(req) {
+	if req.AgentConfig == nil || suppressDirectProviderCredentials(req) {
 		return nil
 	}
 	home := kubernetesSessionHome(req)

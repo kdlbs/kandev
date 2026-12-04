@@ -283,7 +283,7 @@ func roundTripTunnel(
 		return nil, fmt.Errorf("read tunnel response: %w", err)
 	}
 	if response.StatusCode == http.StatusSwitchingProtocols {
-		response.Body = &tunnelResponseBody{Reader: reader, stream: stream, response: response}
+		response.Body = &tunnelResponseBody{Reader: reader, stream: stream, response: response, timeout: limits.InactivityTimeout}
 	} else {
 		response.Body = &streamClosingBody{ReadCloser: response.Body, stream: stream, deadline: limits.InactivityTimeout}
 	}
@@ -373,12 +373,13 @@ type tunnelResponseBody struct {
 	Reader   *bufio.Reader
 	stream   net.Conn
 	response *http.Response
+	timeout  time.Duration
 	once     sync.Once
 }
 
 func (b *tunnelResponseBody) Read(data []byte) (int, error) {
 	if b.stream != nil {
-		_ = b.stream.SetReadDeadline(time.Now().Add(2 * time.Minute))
+		_ = b.stream.SetReadDeadline(time.Now().Add(b.timeout))
 	}
 	n, err := b.Reader.Read(data)
 	if err != nil && errors.Is(err, io.EOF) {
@@ -391,7 +392,7 @@ func (b *tunnelResponseBody) Write(data []byte) (int, error) {
 	if b.stream == nil {
 		return 0, io.ErrClosedPipe
 	}
-	_ = b.stream.SetWriteDeadline(time.Now().Add(2 * time.Minute))
+	_ = b.stream.SetWriteDeadline(time.Now().Add(b.timeout))
 	return b.stream.Write(data)
 }
 

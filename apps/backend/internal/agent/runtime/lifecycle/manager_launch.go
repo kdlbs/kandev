@@ -1683,8 +1683,8 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		AgentAuthModeExplicit:            reqWithWorktree.AgentAuthModeExplicit,
 		ExecutorProfileConfig:            reqWithWorktree.ExecutorProfileConfig,
 		ExecutorProfileResolved:          reqWithWorktree.ExecutorProfileResolved,
-		AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, effectiveAgentAuthMode(reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy), remoteauth.ProviderEnvKeys(agentConfig)),
-		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForAgent(agentConfig, effectiveAgentAuthMode(reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy)),
+		AgentProviderEnvKeys:             agentProviderEnvKeysForAgent(agentConfig, reqWithWorktree.AgentAuthMode, remoteauth.ProviderEnvKeys(agentConfig)),
+		AgentProviderEnvKeyPrefixes:      providerEnvKeyPrefixesForMode(agentConfig, reqWithWorktree.AgentAuthMode, reqWithWorktree.LLMProxy),
 		LLMProxy:                         reqWithWorktree.LLMProxy,
 		TaskID:                           reqWithWorktree.TaskID,
 		TaskTitle:                        reqWithWorktree.TaskTitle,
@@ -2341,12 +2341,12 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.OpenCodeRuntime = cmds.openCodeRuntime
 		execution.preferACPV2 = preferACPV2
 		execution.AuthPolicy = req.AuthPolicy
-		effectiveMode := effectiveAgentAuthMode(req.AgentAuthMode, req.LLMProxy)
-		execution.AgentAuthMode = effectiveMode
+		authMode := req.AgentAuthMode
+		execution.AgentAuthMode = authMode
 		execution.AgentAuthModeExplicit = req.AgentAuthModeExplicit || req.LLMProxy != nil
-		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, effectiveMode, remoteauth.ProviderEnvKeys(agentConfig))
-		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, effectiveMode)
-		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(effectiveMode))
+		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, authMode, remoteauth.ProviderEnvKeys(agentConfig))
+		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForMode(agentConfig, authMode, req.LLMProxy)
+		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(authMode))
 		if req.AgentAuthModeExplicit || req.LLMProxy != nil {
 			execution.setMetadataValue(MetadataKeyAgentAuthModeExplicit, true)
 		} else {

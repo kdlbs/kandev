@@ -453,8 +453,30 @@ func startKubernetesAgentctlServerWithToken(
 	instanceRemotePort int,
 	token string,
 ) uint16 {
+	return startKubernetesAgentctlServerConfigured(t, control, instanceRemotePort, token, nil)
+}
+
+func startKubernetesAgentctlServerWithRoutes(
+	t *testing.T,
+	control bool,
+	instanceRemotePort int,
+	configure func(*http.ServeMux),
+) uint16 {
+	return startKubernetesAgentctlServerConfigured(t, control, instanceRemotePort, "handshake-token", configure)
+}
+
+func startKubernetesAgentctlServerConfigured(
+	t *testing.T,
+	control bool,
+	instanceRemotePort int,
+	token string,
+	configure func(*http.ServeMux),
+) uint16 {
 	t.Helper()
 	mux := http.NewServeMux()
+	if configure != nil {
+		configure(mux)
+	}
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	if control {
 		var requestMu sync.Mutex

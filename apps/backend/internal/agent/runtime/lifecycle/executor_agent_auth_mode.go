@@ -47,20 +47,18 @@ func executorAgentAuthModeExplicit(req *ExecutorCreateRequest) bool {
 	return explicit
 }
 
-func effectiveAgentAuthMode(mode authmode.Mode, proxy *llmproxy.Intent) authmode.Mode {
-	if proxy != nil {
-		return authmode.Executor
-	}
-	return mode
+// executorOwnsAgentAuth reports whether the destination owns provider
+// authentication for this request. LLM proxy sessions keep managed auth so
+// durable state and the managed home remain available.
+func executorOwnsAgentAuth(req *ExecutorCreateRequest) bool {
+	return executorAgentAuthMode(req) == authmode.Executor
 }
 
-// executorOwnsAgentAuth reports whether the destination owns provider
-// authentication for this request.
-func executorOwnsAgentAuth(req *ExecutorCreateRequest) bool {
-	if req != nil && req.LLMProxy != nil {
-		return true
-	}
-	return executorAgentAuthMode(req) == authmode.Executor
+// suppressDirectProviderCredentials reports whether controller-delivered
+// provider credentials must not be uploaded or injected. LLM proxy sessions
+// suppress raw provider credentials without changing the agent auth mode.
+func suppressDirectProviderCredentials(req *ExecutorCreateRequest) bool {
+	return req != nil && (req.LLMProxy != nil || executorOwnsAgentAuth(req))
 }
 
 // agentProviderEnvKeysForChild returns the provider env keys governed by the
@@ -70,7 +68,7 @@ func agentProviderEnvKeysForChild(req *ExecutorCreateRequest) []string {
 	if req == nil {
 		return nil
 	}
-	return agentProviderEnvKeysForAgent(req.AgentConfig, effectiveAgentAuthMode(executorAgentAuthMode(req), req.LLMProxy), req.AgentProviderEnvKeys)
+	return agentProviderEnvKeysForAgent(req.AgentConfig, executorAgentAuthMode(req), req.AgentProviderEnvKeys)
 }
 
 func agentProviderEnvKeysForAgent(agentConfig agents.Agent, mode authmode.Mode, base []string) []string {
@@ -91,7 +89,14 @@ func agentProviderEnvKeyPrefixesForChild(req *ExecutorCreateRequest) []string {
 	if req == nil {
 		return nil
 	}
-	return providerEnvKeyPrefixesForAgent(req.AgentConfig, effectiveAgentAuthMode(executorAgentAuthMode(req), req.LLMProxy))
+	return providerEnvKeyPrefixesForMode(req.AgentConfig, executorAgentAuthMode(req), req.LLMProxy)
+}
+
+func providerEnvKeyPrefixesForMode(agentConfig agents.Agent, mode authmode.Mode, proxy *llmproxy.Intent) []string {
+	if proxy != nil {
+		mode = authmode.Executor
+	}
+	return providerEnvKeyPrefixesForAgent(agentConfig, mode)
 }
 
 func providerEnvKeyPrefixesForAgent(agentConfig agents.Agent, mode authmode.Mode) []string {
@@ -108,8 +113,8 @@ func applyAgentAuthPolicyToCreateRequest(target *agentctl.CreateInstanceRequest,
 	if target == nil || source == nil {
 		return
 	}
-	target.AgentAuthMode = string(effectiveAgentAuthMode(executorAgentAuthMode(source), source.LLMProxy))
-	target.AgentAuthModeExplicit = executorAgentAuthModeExplicit(source)
+	target.AgentAuthMode = string(executorAgentAuthMode(source))
+	target.AgentAuthModeExplicit = executorAgentAuthModeExplicit(source) || source.LLMProxy != nil
 	target.AgentProviderEnvKeys = agentProviderEnvKeysForChild(source)
 	target.AgentProviderEnvKeyPrefixes = agentProviderEnvKeyPrefixesForChild(source)
 	target.LLMProxy = source.LLMProxy

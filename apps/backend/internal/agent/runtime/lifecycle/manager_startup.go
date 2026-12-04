@@ -545,7 +545,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		env := cloneStringMap(req.Env)
 		if req.LLMProxy != nil {
 			filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
-				providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor))
+				providerEnvKeyPrefixesForMode(agentConfig, req.AgentAuthMode, req.LLMProxy))
 		}
 		if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 			return nil, err
@@ -645,7 +645,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	}
 	if req.AgentAuthMode == authmode.Executor || req.LLMProxy != nil {
 		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
-			providerEnvKeyPrefixesForAgent(agentConfig, effectiveAgentAuthMode(req.AgentAuthMode, req.LLMProxy)))
+			providerEnvKeyPrefixesForMode(agentConfig, req.AgentAuthMode, req.LLMProxy))
 	}
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath

@@ -332,7 +332,7 @@ func validateInstallOptions(opts InstallOptions) error {
 	if !opts.Mode.Valid() {
 		return fmt.Errorf("%w: unsupported delivery mode", ErrDenied)
 	}
-	return validateRouteSelections(opts.Mode, opts.Routes, opts.Credentials)
+	return validateRouteSelections(opts.Routes, opts.Credentials)
 }
 
 func nextBindingGeneration(record Record) uint64 {
@@ -421,7 +421,7 @@ func (b *Broker) pushBinding(
 	return installed, nil
 }
 
-func validateRouteSelections(mode llmproxy.Mode, routes []RouteSelection, refs []CredentialRef) error {
+func validateRouteSelections(routes []RouteSelection, refs []CredentialRef) error {
 	if len(routes) == 0 {
 		return fmt.Errorf("%w: at least one route is required", ErrDenied)
 	}
@@ -435,7 +435,6 @@ func validateRouteSelections(mode llmproxy.Mode, routes []RouteSelection, refs [
 		}
 		seen[route.RouteID] = struct{}{}
 	}
-	_ = mode
 	if len(refs) != len(routes) {
 		return fmt.Errorf("%w: every route requires one credential reference", ErrDenied)
 	}
