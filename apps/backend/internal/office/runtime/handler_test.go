@@ -223,7 +223,8 @@ func TestRuntimeHandler_WriteAndReadMemoryUsesRuntimeNamespace(t *testing.T) {
 
 func TestRuntimeHandler_CreateAgentBindsSnakeCasePayload(t *testing.T) {
 	h := newRuntimeHandlerHarness(t, Capabilities{
-		CanCreateAgents: true,
+		CanCreateAgents:     true,
+		CanUpdateTaskStatus: true,
 	}.WithTaskScope("task-1"))
 
 	resp := h.request(t, http.MethodPost, "/runtime/agents", map[string]interface{}{
