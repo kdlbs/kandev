@@ -114,7 +114,9 @@ func (s *Server) serveDirect(
 	transport := s.directTransport(lastActivity, route.Provider, upgrade, route.AllowPrivateDestination, route.PinnedAddresses)
 	defer transport.CloseIdleConnections()
 	tracker := &responseTracker{ResponseWriter: w}
-	proxy := s.buildDirectProxy(tracker, target, route, authKind, credential, lastActivity, transport, upgrade, clientCtx)
+	ctx, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
+	proxy := s.buildDirectProxy(tracker, target, route, authKind, credential, lastActivity, transport, upgrade, clientCtx, ctx)
 	if r.Body != nil && !upgrade {
 		r.Body = &countingReadCloser{
 			ReadCloser: r.Body,
@@ -125,17 +127,15 @@ func (s *Server) serveDirect(
 			now:        s.now,
 		}
 	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
 	if credential.Credential.ExpiresAt != nil {
 		delay := time.Until(*credential.Credential.ExpiresAt)
 		if delay <= 0 {
 			s.expireBindingSnapshot(binding.Owner, binding.Generation, installedAt)
-			cancel()
+			cancel(nil)
 		} else {
 			timer := time.AfterFunc(delay, func() {
 				s.expireBindingSnapshot(binding.Owner, binding.Generation, installedAt)
-				cancel()
+				cancel(nil)
 			})
 			defer timer.Stop()
 		}
@@ -184,6 +184,7 @@ func (s *Server) buildDirectProxy(
 	transport *http.Transport,
 	upgrade bool,
 	clientCtx context.Context,
+	requestCtx context.Context,
 ) *httputil.ReverseProxy {
 	secret := credential.Credential.Value
 	return &httputil.ReverseProxy{
@@ -217,6 +218,12 @@ func (s *Server) buildDirectProxy(
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
 			if errors.Is(proxyErr, context.Canceled) {
 				if clientCtx.Err() == nil && !tracker.started {
+					if errors.Is(context.Cause(requestCtx), errProxyWatchdog) {
+						rw.Header().Set("Content-Type", "application/json")
+						rw.WriteHeader(http.StatusGatewayTimeout)
+						_, _ = io.WriteString(rw, `{"code":"upstream_timeout"}`)
+						return
+					}
 					writeAuthRequired(rw)
 				}
 				return
@@ -243,7 +250,9 @@ func (s *Server) buildDirectProxy(
 	}
 }
 
-func (s *Server) watchActivity(ctx context.Context, cancel context.CancelFunc, lastActivity *atomic.Int64) func() {
+var errProxyWatchdog = errors.New("llm proxy inactivity timeout")
+
+func (s *Server) watchActivity(ctx context.Context, cancel context.CancelCauseFunc, lastActivity *atomic.Int64) func() {
 	if lastActivity == nil {
 		return func() {}
 	}
@@ -264,7 +273,7 @@ func (s *Server) watchActivity(ctx context.Context, cancel context.CancelFunc, l
 			case <-ticker.C:
 				last := time.Unix(0, lastActivity.Load())
 				if s.now().Sub(last) >= s.limits.InactivityTimeout {
-					cancel()
+					cancel(errProxyWatchdog)
 					return
 				}
 			}

@@ -193,8 +193,8 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 		writeRetryableUnavailable(w)
 		return
 	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
 	lastActivity := &atomic.Int64{}
 	lastActivity.Store(s.now().UnixNano())
 	stopWatchdog := s.watchActivity(ctx, cancel, lastActivity)
@@ -202,14 +202,7 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 
 	response, err := roundTripTunnel(ctx, tunnel, r, s.limits, lastActivity, s.now)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			if clientCtx.Err() == nil {
-				writeAuthRequired(w)
-			}
-			return
-		}
-		s.log.Debug("llm proxy hairpin request failed", zap.Error(err))
-		writeRetryableUnavailable(w)
+		s.writeHairpinRoundTripError(w, clientCtx, ctx, err)
 		return
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -225,6 +218,22 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 		now:        s.now,
 	}
 	copyResponse(w, response, route.Provider, s.metrics)
+}
+
+func (s *Server) writeHairpinRoundTripError(w http.ResponseWriter, clientCtx, requestCtx context.Context, err error) {
+	if errors.Is(err, context.Canceled) {
+		if clientCtx.Err() != nil {
+			return
+		}
+		if errors.Is(context.Cause(requestCtx), errProxyWatchdog) {
+			http.Error(w, "upstream timeout", http.StatusGatewayTimeout)
+			return
+		}
+		writeAuthRequired(w)
+		return
+	}
+	s.log.Debug("llm proxy hairpin request failed", zap.Error(err))
+	writeRetryableUnavailable(w)
 }
 
 func (s *Server) currentTunnel() *tunnelState {
