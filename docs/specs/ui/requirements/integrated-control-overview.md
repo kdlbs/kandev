@@ -26,3 +26,13 @@ The workspace overview provides read-only triage across the workspaces visible t
 - **AC-UI-INTEGRATED-CONTROL-OVERVIEW-001.4:** Failed workspace reads mark the results Partial. Totals use successful reads only.
 
 The overview does not request provider usage or activity history.
+
+## Follow-up: Recent activity
+
+Keep the first version above unchanged. As a separate follow-up, the overview offers a
+read-only Recent activity list for the selected accessible workspace. It shows the
+last 24 hours of recorded task creations and transitions, session starts and ends,
+Office activity and automation runs. It shows the newest 20 records and lets users
+load older records from the same window; task/session destinations use existing URLs.
+Failure is shown separately from an empty window. Workspace changes clear the prior
+workspace's results. The list never starts a session or modifies a task.

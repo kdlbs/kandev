@@ -438,3 +438,31 @@ export function controlCircuitCases() {
     }
   });
 }
+
+// This case uses a recorded task and the backend's real read-only activity route.
+export function workspaceRecentActivityCase(mobile: boolean) {
+  test("lists a recorded task in the selected workspace's recent activity", async (context) => {
+    const { apiClient, seedData, testPage } = context;
+    const seeded = await setup(context, true);
+    try {
+      const newTask = await apiClient.createTask(seedData.workspaceId, "Recent activity task", {
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      });
+      await testPage.goto(`/kanban?workspace=${seedData.workspaceId}`);
+      await openPicker(testPage, mobile);
+      await testPage.getByTestId("workspace-picker-integrated-control").click();
+      const activity = testPage.getByRole("region", { name: "Recent activity (24 hours)" });
+      await expect(activity).toBeVisible();
+      await activity
+        .getByRole("combobox", { name: "Workspace" })
+        .selectOption(seedData.workspaceId);
+      const link = activity.getByRole("link", { name: "Recent activity task", exact: true });
+      await expect(link).toHaveAttribute("href", `/t/${newTask.id}`);
+      await activity.getByRole("combobox", { name: "Workspace" }).selectOption(seeded.workspace.id);
+      await expect(link).toHaveCount(0);
+    } finally {
+      await seeded.dispose();
+    }
+  });
+}

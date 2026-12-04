@@ -1,3 +1,4 @@
+import { WorkspaceRecentActivity } from "./workspace-recent-activity";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -15,7 +16,7 @@ import { linkToTask, linkToTasks } from "@/lib/links";
 export function WorkspaceOverview() {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const [revision, setRevision] = useState({});
+  const [revision, setRevision] = useState({ sequence: 0 });
   const access = useOverviewWorkspaces(revision);
   const workspaces = access.status === "ready" ? (access.data ?? []) : [];
   const ids = workspaces.length >= 2 ? workspaces.map((workspace) => workspace.id) : [];
@@ -26,7 +27,11 @@ export function WorkspaceOverview() {
       <header className="flex min-h-12 items-center gap-3 border-b px-4">
         {isMobile && <AppNavSheet />}
         <h1 className="flex-1 text-base font-semibold">{t("sidebar:workspaceOverview.title")}</h1>
-        <Button variant="ghost" className="max-md:min-h-11" onClick={() => setRevision({})}>
+        <Button
+          variant="ghost"
+          className="max-md:min-h-11"
+          onClick={() => setRevision((current) => ({ sequence: current.sequence + 1 }))}
+        >
           {t("sidebar:integratedControl.refresh")}
         </Button>
       </header>
@@ -84,6 +89,7 @@ export function WorkspaceOverview() {
                 );
               })}
             </ul>
+            <WorkspaceRecentActivity workspaces={workspaces} revision={revision.sequence} />
           </>
         )}
       </div>

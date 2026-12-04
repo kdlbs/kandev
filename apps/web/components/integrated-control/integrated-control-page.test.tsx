@@ -26,6 +26,9 @@ vi.mock("@/lib/api/domains/control-native-api", async (original) => ({
   readNativeDashboard: api.native,
   readNativeWaitingTasks: api.waiting,
 }));
+vi.mock("@/lib/api/domains/workspace-activity-api", () => ({
+  readWorkspaceActivity: async () => ({ events: [], next_cursor: "" }),
+}));
 vi.mock("@/lib/ws/connection", () => ({ useWebSocketClient: () => null }));
 
 const workspace = { id: "alpha", name: "Alpha", scopes: ["workspace.read"] };
