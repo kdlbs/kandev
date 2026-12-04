@@ -34,7 +34,12 @@ its session-bound targets.
 - `bestPrimarySessionCandidate` in `orchestrator/primary_session_candidate.go`
   chooses the session for an automatic promotion.
 - `maybePromotePrimary` runs when a session reaches a terminal state, and
-  `promoteNextPrimaryAfterRemoval` runs after a session is deleted.
+  `promoteNextPrimaryAfterRemoval` runs after a session is deleted. For a
+  non-terminal transition it calls `maybePromoteNewerLiveSession`
+  (`orchestrator/primary_session_newer_live.go`).
+- `resolveDefaultSessionId` in `apps/web/lib/session/default-session.ts`
+  applies the same dead-versus-live rule when the web app picks the session a
+  task opens on (task route, kanban preview, task selection).
 
 ## Data and contracts
 
@@ -89,6 +94,16 @@ its deferred finish. Accepted, cancelled and finished attempts do not retain
 this suppression. Both automatic paths still use `SetPrimarySession`;
 explicit primary selection and its authorization remain unchanged. No queue
 is moved and no unknown prompt outcome is retried (`001.4`).
+
+`maybePromoteNewerLiveSession` acts only when the transitioning session
+enters RUNNING or WAITING_FOR_INPUT, is not primary, started strictly after
+the current primary, and is healthy: no recorded error
+(`isErrorRecoveryState`), no workflow parking marker, and
+`sessionAwaitsRecoveryAction` false. The primary must be dead: terminal,
+`isErrorRecoveryState` (this includes a launch refused by the restart
+recovery guard), or `sessionAwaitsRecoveryAction`. The write uses
+`SetSessionPrimaryIfAutomaticCandidate` with active-only eligibility, then
+publishes `task.updated` (`001.5`).
 
 ## Failure and recovery
 
