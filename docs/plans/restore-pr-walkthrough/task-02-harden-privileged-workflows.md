@@ -24,7 +24,7 @@ OIDC. The fork label endpoint accepts pull request write permission.
 
 The OpenCode review App key belongs to a dedicated environment. The
 walkthrough already has a repository model credential. Its generation job can
-use that credential directly. [Trusted review design](../../../decisions/2026-07-23-opencode-review-evidence-trust.md)
+use that credential directly. [Trusted review design](../../decisions/2026-07-23-opencode-review-evidence-trust.md)
 
 ## Acceptance
 
