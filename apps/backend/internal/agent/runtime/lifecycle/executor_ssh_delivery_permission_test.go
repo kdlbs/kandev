@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,13 +18,28 @@ import (
 
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.4
 func TestSSHLiveDeliveryRecoveryPreservesPendingPermission(t *testing.T) {
+	t.Run("original agent", func(t *testing.T) {
+		testSSHLiveDeliveryPermissionRecovery(t, false)
+	})
+	t.Run("fresh agent has no original permission", func(t *testing.T) {
+		testSSHLiveDeliveryPermissionRecovery(t, true)
+	})
+}
+
+func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
+	t.Helper()
 	pending := streams.PendingAgentPermission{
 		SessionID: "session-ssh",
 		RequestID: "original-request",
 		PendingID: "original-pending",
 		Status:    streams.PermissionStatusPending,
 	}
-	rt, record, _ := sshDeliveryRecoveryFixtureWithAgentStream(t, sshPendingPermissionStream(t, pending))
+	originalAgent := &sshPermissionAgent{}
+	var currentAgent atomic.Pointer[sshPermissionAgent]
+	currentAgent.Store(originalAgent)
+	rt, record, _ := sshDeliveryRecoveryFixtureWithAgentStream(t, func(w http.ResponseWriter, req *http.Request) {
+		currentAgent.Load().serveStream(t, w, req)
+	})
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
@@ -31,6 +47,9 @@ func TestSSHLiveDeliveryRecoveryPreservesPendingPermission(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, instances, 1)
 	prior := instances[0]
+	openSSHPermissionStream(t, ctx, prior.Client)
+	require.Empty(t, listSSHPendingPermissions(t, ctx, prior.Client))
+	originalAgent.pending.Store(&pending)
 	original := listSSHPendingPermissions(t, ctx, prior.Client)
 	require.Equal(t, []streams.PendingAgentPermission{pending}, original)
 
@@ -41,6 +60,10 @@ func TestSSHLiveDeliveryRecoveryPreservesPendingPermission(t *testing.T) {
 	_, err = prior.Client.GetStatus(ctx)
 	require.Error(t, err)
 
+	if replaceAgent {
+		// A fresh agent can answer on the same endpoint without owning the pending request.
+		currentAgent.Store(&sshPermissionAgent{})
+	}
 	refresh, err := rt.ReconnectDeliveryInstance(ctx, prior)
 	require.NoError(t, err)
 	require.NotNil(t, refresh)
@@ -48,43 +71,59 @@ func TestSSHLiveDeliveryRecoveryPreservesPendingPermission(t *testing.T) {
 	require.NoError(t, refresh.Commit(func() {}))
 	require.False(t, refresh.ProcessRestarted)
 	require.Equal(t, prior.InstanceID, refresh.Instance.InstanceID)
-	require.Equal(t, original, listSSHPendingPermissions(t, ctx, refresh.Instance.Client))
+	openSSHPermissionStream(t, ctx, refresh.Instance.Client)
+	recovered := listSSHPendingPermissions(t, ctx, refresh.Instance.Client)
+	if replaceAgent {
+		require.Empty(t, recovered)
+		return
+	}
+	require.Equal(t, original, recovered)
+}
+
+func openSSHPermissionStream(t *testing.T, ctx context.Context, client *agentctl.Client) {
+	t.Helper()
+	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
+	t.Cleanup(client.CloseUpdatesStream)
 }
 
 func listSSHPendingPermissions(t *testing.T, ctx context.Context, client *agentctl.Client) []streams.PendingAgentPermission {
 	t.Helper()
-	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
-	t.Cleanup(client.CloseUpdatesStream)
 	permissions, err := client.ListPendingPermissions(ctx)
 	require.NoError(t, err)
 	return permissions
 }
 
-func sshPendingPermissionStream(t *testing.T, pending streams.PendingAgentPermission) http.HandlerFunc {
+type sshPermissionAgent struct {
+	pending atomic.Pointer[streams.PendingAgentPermission]
+}
+
+func (a *sshPermissionAgent) serveStream(t *testing.T, w http.ResponseWriter, req *http.Request) {
 	t.Helper()
-	return func(w http.ResponseWriter, req *http.Request) {
-		conn, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
-		if !assert.NoError(t, err) {
+	conn, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
+	if !assert.NoError(t, err) {
+		return
+	}
+	defer func() { _ = conn.Close() }()
+
+	for {
+		var msg ws.Message
+		if err := conn.ReadJSON(&msg); err != nil {
 			return
 		}
-		defer func() { _ = conn.Close() }()
-
-		for {
-			var msg ws.Message
-			if err := conn.ReadJSON(&msg); err != nil {
-				return
-			}
-			if msg.Action != "agent.permissions.list" {
-				t.Errorf("unexpected action on live permission stream: %q", msg.Action)
-				return
-			}
-			resp, err := ws.NewResponse(msg.ID, msg.Action, streams.PermissionListResponse{
-				Permissions: []streams.PendingAgentPermission{pending},
-				Total:       1,
-			})
-			if !assert.NoError(t, err) || !assert.NoError(t, conn.WriteJSON(resp)) {
-				return
-			}
+		if msg.Action != "agent.permissions.list" {
+			t.Errorf("unexpected action on live permission stream: %q", msg.Action)
+			return
+		}
+		var permissions []streams.PendingAgentPermission
+		if pending := a.pending.Load(); pending != nil {
+			permissions = []streams.PendingAgentPermission{*pending}
+		}
+		resp, err := ws.NewResponse(msg.ID, msg.Action, streams.PermissionListResponse{
+			Permissions: permissions,
+			Total:       len(permissions),
+		})
+		if !assert.NoError(t, err) || !assert.NoError(t, conn.WriteJSON(resp)) {
+			return
 		}
 	}
 }
