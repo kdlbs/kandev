@@ -17,6 +17,24 @@ When you reopen a task, its previous conversation may appear while Kandev checks
 for new messages. **Updating conversation…** stays visible during a slow refresh.
 If the refresh fails, select **Retry** in the conversation pane.
 
+## Find pull requests that need attention
+
+> [!EXPERIMENTAL]
+> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
+
+If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
+
+An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
+
+If a new commit cannot yet be checked, earlier actionable context stays visible as stale with its commit ID and a current-status-unknown label. It does not mean the new commit is ready.
+
+The Inbox badge combines question bundles and tasks with actionable PRs. Multiple PRs on one task count once. A task with both a question and actionable PR work contributes to both sections.
+
+If GitHub is disconnected or status cannot be retrieved, **Status incomplete** distinguishes unavailable information from an empty list. Previously observed applicable reasons are labeled **(last known)**. Open **Details** to read the status, follow **Settings** when available, or select **Retry**. Rate limits can delay retry. A successful retry request alone does not establish recovery.
+
+Select **Hide** to hide the explanation for this browser-tab session. The compact status marker remains; select **Details** to reopen it. Questions remain usable while PR status is unavailable.
+
 ## Answer clarification questions
 
 After Copilot resumes a session with an interrupted tool call, Kandev adds a

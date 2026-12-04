@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -1839,6 +1840,9 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 		&orchestratorWrapper{svc: p.orchestratorSvc}, p.log, referenceValidators...,
 	)
 	processHandlers := taskhandlers.RegisterProcessRoutes(p.router, p.taskSvc, p.lifecycleMgr, p.log)
+	if p.orchestratorSvc != nil {
+		processHandlers.SetSessionAdmissionFence(p.orchestratorSvc.AcquireSessionLifecycleFenceContext)
+	}
 	if p.agentSettingsController != nil && p.taskSvc != nil {
 		processHandlers.SetSessionModelConfigResolver(&sessionModelConfigResolver{
 			sessions: p.taskSvc,
@@ -2062,7 +2066,9 @@ func registerSecondaryRoutes(
 			p.log,
 			p.taskRepo,
 			reachabilityPoller,
+			managedSSHManagement(p.services),
 		)
+		sshconnections.RegisterRoutes(p.router, p.services.SSHConnections)
 		p.log.Debug("Registered SSH handlers (HTTP + WebSocket)")
 
 		// The remote Docker connection test rides the same SSH transport, so
@@ -2715,6 +2721,9 @@ func registerMCPAndDebugRoutes(
 	mcpHandlers.SetPromptReader(p.services.Prompts)
 	mcpHandlers.SetPromptWriter(p.services.Prompts, func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
 	mcpHandlers.SetTaskStopper(p.orchestratorSvc)
+	if p.orchestratorSvc != nil {
+		mcpHandlers.SetExternalSessionControl(p.orchestratorSvc)
+	}
 	mcpHandlers.SetAgentPermissionService(p.orchestratorSvc)
 	mcpHandlers.SetTaskTitleBranchRenamer(p.orchestratorSvc)
 	mcpHandlers.SetUserSettingsProvider(p.services.User)

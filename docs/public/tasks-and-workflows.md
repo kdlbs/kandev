@@ -1204,6 +1204,8 @@ When tasks are grouped, expand **Group by** and use **Indent grouped tasks** to 
 
 Expand **Task row** in sidebar filters to choose the details shown below each title and the value on the right. Choose **Nothing** on the right to hide change-request status icons; pull request numbers remain available as a separate detail. The task actions menu remains available.
 
+On a phone, tap the three-dot **Task actions** button beside a sidebar task. The sheet shows the task title. Swipe up in the action list to reach actions such as **Archive**. Choose **Priority**, **Link**, or **Move to** to see its choices. Use **Back** to return to the action list or **Close** to dismiss the sheet.
+
 To flag a task, right-click its sidebar row and choose **Add flag**. Enter a note and choose **Save**. A red flag appears beside the title. Anyone who can see the task can read the note. The limit is 1,024 UTF-16 code units. Most characters count as one unit, and many emoji count as two or more.
 
 To read a saved note, hover over the flag or focus it with the keyboard on desktop. On a phone, tap the flag. Both previews are read-only.

@@ -78,17 +78,22 @@ func (s *Server) registerGetTaskConversationTool() {
 	if s.profile.Surface == mcpprofile.SurfaceKanbanTask || s.profile.Surface == mcpprofile.SurfaceAutomation {
 		description = "Get conversation history for a task. If session_id is omitted, the primary session is used."
 	}
+	options := []mcp.ToolOption{
+		mcp.WithDescription(description),
+		mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID")),
+		mcp.WithString("session_id", mcp.Description("Optional session ID (must belong to task_id)")),
+		mcp.WithNumber("limit", mcp.Description("Optional page size (defaults to backend setting, max backend-capped)")),
+		mcp.WithString("before", mcp.Description("Optional cursor message ID to fetch messages before this ID")),
+		mcp.WithString("after", mcp.Description("Optional cursor message ID to fetch messages after this ID")),
+		mcp.WithString("sort", mcp.Description("Optional sort order: asc or desc")),
+		mcp.WithArray("message_types", mcp.Description("Optional message type filters (e.g. message, tool_call, error)"), mcp.Items(map[string]any{"type": "string"})),
+	}
+	if s.profile.Surface == mcpprofile.SurfaceExternal {
+		options = append(options, mcp.WithBoolean("include_active_turn",
+			mcp.Description("Optional. Requires session_id. When true, include active_turn_id from the same transcript snapshot. The field is omitted when no turn is active.")))
+	}
 	s.mcpServer.AddTool(
-		mcp.NewTool("get_task_conversation_kandev",
-			mcp.WithDescription(description),
-			mcp.WithString("task_id", mcp.Required(), mcp.Description("The task ID")),
-			mcp.WithString("session_id", mcp.Description("Optional session ID (must belong to task_id)")),
-			mcp.WithNumber("limit", mcp.Description("Optional page size (defaults to backend setting, max backend-capped)")),
-			mcp.WithString("before", mcp.Description("Optional cursor message ID to fetch messages before this ID")),
-			mcp.WithString("after", mcp.Description("Optional cursor message ID to fetch messages after this ID")),
-			mcp.WithString("sort", mcp.Description("Optional sort order: asc or desc")),
-			mcp.WithArray("message_types", mcp.Description("Optional message type filters (e.g. message, tool_call, error)"), mcp.Items(map[string]any{"type": "string"})),
-		),
+		mcp.NewTool("get_task_conversation_kandev", options...),
 		s.wrapHandler("get_task_conversation_kandev", s.getTaskConversationHandler()),
 	)
 }

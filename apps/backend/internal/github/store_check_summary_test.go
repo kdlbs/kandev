@@ -222,6 +222,9 @@ func TestStoreCheckSummaryLegacyTableRebuildPreservesValue(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE github_task_prs ADD COLUMN check_summary TEXT NOT NULL DEFAULT ''`); err != nil {
 		t.Fatalf("add check_summary to legacy table: %v", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE github_task_prs ADD COLUMN inbox_evidence TEXT NOT NULL DEFAULT ''`); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	if _, err := db.Exec(db.Rebind(`INSERT INTO tasks (id, workspace_id, archived_at) VALUES (?, ?, NULL)`),
 		"task-rebuild", "ws-check"); err != nil {
@@ -238,6 +241,10 @@ func TestStoreCheckSummaryLegacyTableRebuildPreservesValue(t *testing.T) {
 		t.Fatalf("seed rebuild row: %v", err)
 	}
 
+	_, err = db.Exec(`UPDATE github_task_prs SET inbox_evidence = '{"base_sha":"base-a","reviews":{"head_sha":"head-a","observed_at":"2026-12-02T10:00:00Z","requested_review_count":1}}' WHERE id = 'pr-rebuild'`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := NewStore(db, db)
 	if err != nil {
 		t.Fatalf("NewStore (rebuild): %v", err)
@@ -245,6 +252,9 @@ func TestStoreCheckSummaryLegacyTableRebuildPreservesValue(t *testing.T) {
 	got, err := store.GetTaskPRByID(context.Background(), "pr-rebuild")
 	if err != nil {
 		t.Fatalf("GetTaskPRByID: %v", err)
+	}
+	if got.InboxEvidence == nil || got.InboxEvidence.Reviews == nil || got.InboxEvidence.BaseSHA != "base-a" || got.InboxEvidence.Reviews.HeadSHA != "head-a" || got.InboxEvidence.Reviews.ObservedAt.Format(time.RFC3339) != "2026-12-02T10:00:00Z" {
+		t.Fatalf("rebuild lost evidence/time: %#v", got.InboxEvidence)
 	}
 	if got.CheckSummary == nil || got.CheckSummary.Skipped != 2 {
 		t.Fatalf("rebuilt check summary = %#v, want skipped=2", got.CheckSummary)

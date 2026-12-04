@@ -1,7 +1,11 @@
 import { IconDots } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import type { MouseEventHandler, Ref } from "react";
+import { createContext, useContext, type MouseEventHandler, type Ref } from "react";
+
+export const SidebarActionSheetTrigger = createContext<MouseEventHandler<HTMLButtonElement> | null>(
+  null,
+);
 
 export function TaskMenuButton({
   visible,
@@ -24,6 +28,7 @@ export function TaskMenuButton({
   alwaysVisibleOnTouch?: boolean;
 }) {
   const { t } = useTranslation();
+  const openActionSheet = useContext(SidebarActionSheetTrigger);
   return (
     <div
       className={cn(
@@ -57,6 +62,10 @@ export function TaskMenuButton({
             onOpen(e);
             return;
           }
+          if (openActionSheet) {
+            openActionSheet(e);
+            return;
+          }
           e.currentTarget.dispatchEvent(
             new MouseEvent("contextmenu", {
               bubbles: true,
@@ -66,7 +75,7 @@ export function TaskMenuButton({
           );
         }}
         aria-label={t("task:taskActions")}
-        aria-haspopup={popup}
+        aria-haspopup={openActionSheet ? "dialog" : popup}
         aria-expanded={expanded}
       >
         <IconDots className="h-4 w-4" />

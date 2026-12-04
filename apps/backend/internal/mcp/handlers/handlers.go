@@ -328,6 +328,7 @@ type Handlers struct {
 	walkthroughService     *service.WalkthroughService
 	sessionLauncher        SessionLauncher
 	taskStopper            TaskStopper
+	externalSessionControl ExternalSessionControl
 	titleBranchRenamer     TaskTitleBranchRenamer
 	stopTaskGetter         func(context.Context, string) (*models.Task, error)
 	messageQueue           MessageQueuer
@@ -503,6 +504,12 @@ func (h *Handlers) SetTaskStopper(stopper TaskStopper) {
 	h.taskStopper = stopper
 }
 
+// SetExternalSessionControl wires the orchestrator-owned external follow-up,
+// receipt lookup, and scoped turn cancellation boundary.
+func (h *Handlers) SetExternalSessionControl(control ExternalSessionControl) {
+	h.externalSessionControl = control
+}
+
 // SetAgentPermissionService wires the authorized permission domain service.
 func (h *Handlers) SetAgentPermissionService(svc AgentPermissionService) {
 	h.agentPermissionSvc = svc
@@ -616,6 +623,7 @@ func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPUpdateTaskMRAutomation, h.handleUpdateTaskMRAutomation)
 	d.RegisterFunc(ws.ActionMCPGetTaskConversation, h.handleGetTaskConversation)
 	d.RegisterFunc(ws.ActionMCPGetTaskMessageOperation, h.handleGetTaskMessageOperation)
+	d.RegisterFunc(ws.ActionMCPGetTaskMessageStatus, h.handleExternalGetTaskMessageStatus)
 	d.RegisterFunc(ws.ActionMCPListTaskSessions, h.handleListTaskSessions)
 	d.RegisterFunc(ws.ActionMCPListPendingAgentPermissions, h.handleListPendingAgentPermissions)
 	d.RegisterFunc(ws.ActionMCPResolveAgentPermission, h.handleResolveAgentPermission)
@@ -652,6 +660,8 @@ func (h *Handlers) registerTaskMutationHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPStepComplete, h.handleStepComplete)
 	d.RegisterFunc(ws.ActionMCPMessageTask, h.handleMessageTask)
 	d.RegisterFunc(ws.ActionMCPStopTask, h.handleStopTask)
+	d.RegisterFunc(ws.ActionMCPSendTaskMessage, h.handleExternalSendTaskMessage)
+	d.RegisterFunc(ws.ActionMCPStopTaskSession, h.handleExternalStopTaskSession)
 	d.RegisterFunc(ws.ActionMCPSpawnSession, h.handleSpawnSession)
 }
 
@@ -3338,7 +3348,8 @@ func (h *Handlers) handleGetTaskConversation(ctx context.Context, msg *ws.Messag
 		return errResp, nil
 	}
 
-	messages, hasMore, err := h.taskSvc.ListMessagesPaginated(ctx, service.ListMessagesRequest{
+	window, err := h.taskSvc.ListMessagesWithTurnWindow(ctx, service.ListMessagesRequest{
+		TaskID:        req.TaskID,
 		TaskSessionID: session.ID,
 		Limit:         conversationLimit(req.Limit),
 		Before:        req.Before,
@@ -3349,28 +3360,58 @@ func (h *Handlers) handleGetTaskConversation(ctx context.Context, msg *ws.Messag
 		h.logger.Error("failed to list task conversation", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to list task conversation", nil)
 	}
+	messages := window.Messages
+	hasMore := window.HasMore
 
 	result := filterAndConvertMessages(messages, req.Types)
 	cursor := conversationCursor(messages)
 
-	return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+	response := map[string]interface{}{
 		"task_id":    req.TaskID,
 		"session_id": session.ID,
 		"messages":   result,
 		"total":      len(result),
 		"has_more":   hasMore,
 		"cursor":     cursor,
-	})
+	}
+	if req.IncludeActiveTurn {
+		activeTurnID := window.ActiveTurnID()
+		if activeTurnID == "" && window.Coverage == nil {
+			// Alternates without the turn-window reader keep their existing
+			// behavior; production SQLite always returns coverage.
+			activeTurnID, err = h.activeTurnID(ctx, session.ID)
+			if err != nil {
+				h.logger.Error("failed to read active turn for task conversation", zap.Error(err))
+				return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to read the active turn", nil)
+			}
+		}
+		if activeTurnID != "" {
+			response["active_turn_id"] = activeTurnID
+		}
+	}
+	return ws.NewResponse(msg.ID, msg.Action, response)
+}
+
+func (h *Handlers) activeTurnID(ctx context.Context, sessionID string) (string, error) {
+	turn, err := h.taskSvc.GetActiveTurn(ctx, sessionID)
+	if err != nil {
+		return "", err
+	}
+	if turn == nil {
+		return "", nil
+	}
+	return turn.ID, nil
 }
 
 type taskConversationRequest struct {
-	TaskID    string   `json:"task_id"`
-	SessionID string   `json:"session_id"`
-	Limit     int      `json:"limit"`
-	Before    string   `json:"before"`
-	After     string   `json:"after"`
-	Sort      string   `json:"sort"`
-	Types     []string `json:"message_types"`
+	TaskID            string   `json:"task_id"`
+	SessionID         string   `json:"session_id"`
+	Limit             int      `json:"limit"`
+	Before            string   `json:"before"`
+	After             string   `json:"after"`
+	Sort              string   `json:"sort"`
+	Types             []string `json:"message_types"`
+	IncludeActiveTurn bool     `json:"include_active_turn"`
 }
 
 func parseTaskConversationRequest(msg *ws.Message) (*taskConversationRequest, *ws.Message) {
@@ -3389,6 +3430,9 @@ func parseTaskConversationRequest(msg *ws.Message) (*taskConversationRequest, *w
 	}
 	if req.Limit < 0 {
 		return nil, wsError(msg.ID, msg.Action, ws.ErrorCodeValidation, "limit must be non-negative")
+	}
+	if req.IncludeActiveTurn && req.SessionID == "" {
+		return nil, wsError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required with include_active_turn")
 	}
 	return &req, nil
 }

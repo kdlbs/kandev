@@ -83,6 +83,7 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 // know a target cannot silently reset it.
 type policyRequest struct {
 	CleanupSnapshots *targetPolicyRequest `json:"cleanup_snapshots"`
+	Messages         *targetPolicyRequest `json:"message_metadata"`
 	Revision         *int64               `json:"revision"`
 	BackupChoice     string               `json:"backup_choice,omitempty"`
 }
@@ -108,10 +109,14 @@ func (r *policyRequest) allowMissingRevision() {
 
 func (r *policyRequest) policy() (Policy, bool) {
 	cleanupSnapshots, ok := r.CleanupSnapshots.policy()
+	if !ok {
+		return Policy{}, false
+	}
+	messages, ok := r.Messages.policy()
 	if !ok || r.Revision == nil || *r.Revision < 0 {
 		return Policy{}, false
 	}
-	return Policy{CleanupSnapshots: cleanupSnapshots, Revision: *r.Revision}, true
+	return Policy{CleanupSnapshots: cleanupSnapshots, Messages: messages, Revision: *r.Revision}, true
 }
 
 func decodeBody(c *gin.Context, target any) bool {

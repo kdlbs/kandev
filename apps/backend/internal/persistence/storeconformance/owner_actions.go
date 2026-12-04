@@ -69,6 +69,7 @@ type queueAdmissionStore interface {
 		int,
 		*messagequeue.AdmissionPolicy,
 		*messagequeue.WorkflowEntryIdentity,
+		[]string,
 	) (*messagequeue.QueuedMessage, bool, error)
 	LookupQueueAdmission(
 		context.Context,
@@ -165,6 +166,7 @@ func buildOwnerBehaviors() map[string]ownerBehavior {
 	behaviors["quick-terminal"] = ownerBehavior{actions: []apiAction{quickTerminalAction()}}
 	behaviors["runtime-flags"] = ownerBehavior{actions: []apiAction{runtimeFlagsAction()}}
 	behaviors["auth"] = ownerBehavior{actions: []apiAction{authIdentityAction()}}
+	behaviors["ssh-connections"] = ownerBehavior{actions: []apiAction{sshConnectionAction()}}
 	behaviors["secrets"] = ownerBehavior{actions: []apiAction{secretAction()}}
 	behaviors["system-settings"] = ownerBehavior{actions: []apiAction{systemSettingsAction()}}
 	behaviors["auth-hostnames"] = ownerBehavior{actions: []apiAction{hostnameAction()}}
@@ -1245,7 +1247,7 @@ func messageQueueAction() apiAction {
 			Content: "admitted", Model: "model", QueuedBy: "conformance",
 			Metadata: map[string]interface{}{},
 		}
-		admitted, replay, err := admissions.AdmitQueueMessage(s.Context, identity, admissionID, candidate, nil, 10, nil, nil)
+		admitted, replay, err := admissions.AdmitQueueMessage(s.Context, identity, admissionID, candidate, nil, 10, nil, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("admit identified queue message: %w", err)
 		}
