@@ -1,7 +1,7 @@
 ---
 id: "04-control-hairpin"
 title: "Stream opt-in Mode A2 over control"
-status: completed
+status: in_progress
 wave: 4
 depends_on:
   - "03-direct-egress"
@@ -181,8 +181,10 @@ Verification:
 - `TestLLMProxyMetrics` checks the three metric families, the closed label
   sets, and the absence of session IDs or secrets.
 - `TestLLMProxyHairpinRestart` is a standalone test in `hairpin_test.go`.
-- Kubernetes and plugin exec forwarding reuse the same `Client.dialWebSocket`
-  transport path as `TestKubernetesCreateInstanceReachesAgentctlOverExecTransport`.
-  That existing test covers instance creation over exec forwarding, not a
-  dedicated tunnel-over-exec fixture; the dedicated tunnel integration remains
-  a follow-up for the executor transport matrix.
+- `TestLLMProxyHairpinSlowUploadKeepsFlowing` keeps a multipart upload alive
+  past the inactivity window while bytes continue to flow.
+- Acceptance 3 is not fully met. Kubernetes exec forwarding is covered for
+  instance creation by `TestKubernetesCreateInstanceReachesAgentctlOverExecTransport`,
+  but no test drives a dedicated LLM proxy tunnel over that transport. The
+  tunnel-over-exec fixture remains follow-up work, so this work order stays
+  in progress.

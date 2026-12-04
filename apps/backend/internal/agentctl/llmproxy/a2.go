@@ -258,7 +258,6 @@ func roundTripTunnel(
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { _ = stream.Close() })
-	_ = stream.SetWriteDeadline(time.Now().Add(limits.InactivityTimeout))
 	request := r.Clone(ctx)
 	stripInboundProxyHeaders(request.Header)
 	if request.Body != nil {
@@ -269,11 +268,10 @@ func roundTripTunnel(
 	request.URL.Host = "llm-proxy"
 	request.Host = "llm-proxy"
 	request.Close = true
-	if err := request.Write(stream); err != nil {
+	if err := request.Write(&writeDeadlineConn{Conn: stream, timeout: limits.InactivityTimeout}); err != nil {
 		_ = stream.Close()
 		return nil, fmt.Errorf("write tunnel request: %w", err)
 	}
-	_ = stream.SetWriteDeadline(time.Time{})
 	reader := bufio.NewReader(stream)
 	response, err := http.ReadResponse(reader, request)
 	if err != nil {
@@ -286,6 +284,18 @@ func roundTripTunnel(
 		response.Body = &streamClosingBody{ReadCloser: response.Body, stream: stream, deadline: limits.InactivityTimeout}
 	}
 	return response, nil
+}
+
+// writeDeadlineConn refreshes the write deadline for every chunk so a slow but
+// active upload is not bounded by a single absolute deadline for the request.
+type writeDeadlineConn struct {
+	net.Conn
+	timeout time.Duration
+}
+
+func (c *writeDeadlineConn) Write(data []byte) (int, error) {
+	_ = c.SetWriteDeadline(time.Now().Add(c.timeout))
+	return c.Conn.Write(data)
 }
 
 func openTunnelStream(session *yamux.Session, timeout time.Duration) (net.Conn, error) {

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-03
-status: complete
+status: in_progress
 requirements:
   - REQ-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003
 system_design:
@@ -168,7 +168,7 @@ URL values, gateway IDs, and session IDs out of logs and labels.
 - [x] [Task 01 — Negotiate Mechanism A admission](task-01-proxy-admission.md)
 - [x] [Task 02 — Authorize and revoke broker bindings](task-02-credential-broker.md)
 - [x] [Task 03 — Keep direct loopback egress running offline](task-03-direct-egress.md)
-- [x] [Task 04 — Stream opt-in Mode A2 over control](task-04-control-hairpin.md)
+- [ ] [Task 04 — Stream opt-in Mode A2 over control](task-04-control-hairpin.md)
 
 ## Tests
 
