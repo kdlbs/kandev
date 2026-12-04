@@ -53,9 +53,9 @@ git diff --check
 
 ## Results
 
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/dataretention -count=1)` — passed.
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/repository/sqlite -run 'TestHistory|TestArchivedMessage|TestCleanupJob|TestSucceededCleanup' -count=1)` — passed.
-- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system -count=1)` — passed.
+- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/system/dataretention/)` — passed.
+- `(cd apps/backend && go test -trimpath -tags fts5 -p 2 ./internal/task/repository/sqlite/ -run 'HistoryTask|ArchivedMessage|CleanupJob|SucceededCleanup')` — passed.
+- `(cd apps/backend && go test -tags fts5 -trimpath -p 2 ./internal/system/)` — passed.
 - `python3 scripts/list-docs.py validate` — passed.
 - `python3 scripts/lint-spec-files.py --all` — passed.
 - `git diff --check` — passed.

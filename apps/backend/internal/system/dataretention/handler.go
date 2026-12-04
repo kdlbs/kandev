@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterRoutes keeps status readable while all work requires admin admission.
 type HTTPLogger func(context.Context, string, error)
 
+// RegisterRoutes keeps status readable while all work requires admin admission.
 func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPLogger) {
 	const base = "/database/archived-data-retention"
 	read.GET(base, func(c *gin.Context) {
@@ -75,6 +75,20 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 			return
 		}
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
+		respond(c, http.StatusOK, status, err, log)
+	})
+	admin.POST(base+"/cancel-preparation", func(c *gin.Context) {
+		var req struct {
+			Revision *int64 `json:"revision"`
+		}
+		if !decodeBody(c, &req) {
+			return
+		}
+		if req.Revision == nil || *req.Revision < 0 {
+			badRequest(c)
+			return
+		}
+		status, err := service.CancelPreparation(c.Request.Context(), *req.Revision)
 		respond(c, http.StatusOK, status, err, log)
 	})
 }

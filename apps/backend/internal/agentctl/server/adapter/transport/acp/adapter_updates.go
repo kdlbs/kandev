@@ -500,7 +500,7 @@ func (a *Adapter) handleACPUpdate(
 		if shellSnapshotEligible(n, event) {
 			a.sendShellSnapshot(*event, promptGeneration)
 		} else {
-			a.sendUpdate(*event)
+			a.sendUpdateWithQuotaNotice(*event, a.quotaNoticePrompt(*event, liveSessionOwned))
 		}
 		a.maybeScheduleAsyncTurnComplete(*event)
 	} else if !handled {
@@ -1027,10 +1027,11 @@ func (a *Adapter) convertMessageChunkWithProtocolID(
 			}
 		}
 		event.Text = text
-		// An unmarked assistant chunk may clear tentative evidence downstream;
-		// user text is never a provider diagnostic candidate.
+		// Relative notices require the full turn's output. Legacy diagnostic
+		// candidates still correlate with a separate terminal provider error.
 		event.ProviderDiagnosticCandidate = role == acpAssistantRole &&
-			routingerr.IsStreamDiagnosticCandidate(a.agentID, text)
+			routingerr.IsStreamDiagnosticCandidate(a.agentID, text) &&
+			!routingerr.ContainsRelativeQuotaNotice(text)
 		return event
 	}
 

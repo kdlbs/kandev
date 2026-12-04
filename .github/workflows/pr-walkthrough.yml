@@ -73,7 +73,6 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 37
-    environment: opencode-review-trusted
     permissions:
       contents: read
       pull-requests: read

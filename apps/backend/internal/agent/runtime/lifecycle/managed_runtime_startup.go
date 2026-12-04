@@ -5,11 +5,13 @@ import (
 	"errors"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"math/rand"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
@@ -21,6 +23,8 @@ import (
 )
 
 const managedRuntimeStartupStderrTimeout = 2 * time.Second
+
+const managedRuntimeDependencyETargetRule = "managed_runtime_npm.dependency_etarget.v1"
 
 const managedRuntimeStartupSettleDelay = 500 * time.Millisecond
 
@@ -75,6 +79,7 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 	execution *AgentExecution,
 	initErr error,
 	packageSpec string,
+	allowDependencyClassification bool,
 ) *routingerr.Error {
 	if execution == nil || initErr == nil || client == nil {
 		return nil
@@ -89,6 +94,14 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 	combined := strings.TrimSpace(evidence + "\n" + initErr.Error())
 	if !routingerr.ManagedRuntimeNpmResolutionMatchesPackage(combined, packageSpec) &&
 		!routingerr.ManagedRuntimeNpmReleaseAgePolicyMatchesPackage(combined, packageSpec) {
+		if allowDependencyClassification && hasManagedNpmDependencyNotarget(lines, packageSpec) {
+			return &routingerr.Error{
+				Code:           routingerr.CodeManagedRuntimeNpmResolution,
+				Confidence:     routingerr.ConfHigh,
+				ClassifierRule: managedRuntimeDependencyETargetRule,
+				RawExcerpt:     "npm could not resolve an exact dependency version for the selected managed runtime",
+			}
+		}
 		return nil
 	}
 	return routingerr.Classify(routingerr.Input{
@@ -97,6 +110,17 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 		Stderr:                    combined,
 		ManagedRuntimePackageSpec: packageSpec,
 	})
+}
+
+// hasManagedNpmDependencyNotarget reads the canonical stderr projection of
+// the failed managed npx process. Stderr never supplies launch arguments.
+func hasManagedNpmDependencyNotarget(lines []string, packageSpec string) bool {
+	for _, dependencySpec := range npmresolution.NotargetPackageSpecs(strings.Join(lines, "\n")) {
+		if dependencySpec != packageSpec && managedruntime.ValidateExactPackageSpec(dependencySpec) == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func managedRuntimeRecoveryAborted(ctx context.Context, m *Manager) error {
@@ -268,6 +292,15 @@ func managedRuntimeStartupRetryForEvidence(
 		if classification == nil || classification.Code != routingerr.CodeManagedRuntimeNpmResolution {
 			return nil
 		}
+		if classification.ClassifierRule == managedRuntimeDependencyETargetRule && slices.Equal(originalArgs, preferOnlineArgs) {
+			return &managedRuntimeStartupRetry{
+				failureCode:     classification.Code,
+				failureReason:   "npm_resolution",
+				failureNPMCode:  "ETARGET",
+				failureEvidence: classification.RawExcerpt,
+				terminal:        true,
+			}
+		}
 		return &managedRuntimeStartupRetry{
 			retryArgs:       preferOnlineArgs,
 			failureCode:     classification.Code,
@@ -340,6 +373,7 @@ func (m *Manager) prepareManagedRuntimeStartupRetry(
 	}
 	defer release()
 	var initializeErr *agentctl.InitializeError
+	allowDependencyClassification := false
 	if errors.As(initErr, &initializeErr) && initializeErr.StartupEvidence != nil {
 		evidence := initializeErr.StartupEvidence
 		if evidence.ProcessGeneration == 0 || evidence.ProcessGeneration != client.ProcessGeneration() ||
@@ -356,8 +390,9 @@ func (m *Manager) prepareManagedRuntimeStartupRetry(
 				terminal:        true,
 			}, true
 		}
+		allowDependencyClassification = evidence.NPMCode == "ETARGET" && managedStartupEvidenceAllowsClassification(evidence)
 	}
-	classification := m.managedRuntimeNpmStartupFailure(ctx, client, execution, initErr, packageSpec)
+	classification := m.managedRuntimeNpmStartupFailure(ctx, client, execution, initErr, packageSpec, allowDependencyClassification)
 	if classification != nil && classification.Code == routingerr.CodeManagedRuntimeNpmPolicy {
 		return &managedRuntimeStartupRetry{
 			failureCode:     classification.Code,

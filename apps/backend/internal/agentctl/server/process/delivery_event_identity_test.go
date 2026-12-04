@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 func TestLateTerminalKeepsItsSubmissionDuringSuccessorDispatch(t *testing.T) {
@@ -18,6 +19,47 @@ func TestLateTerminalKeepsItsSubmissionDuringSuccessorDispatch(t *testing.T) {
 	}
 	if manager.deliverySubmissionIDForEvent(adapter.AgentEvent{PromptGeneration: 2}) != "successor" {
 		t.Fatal("late terminal removed successor association")
+	}
+}
+
+func TestAsyncIdleCompletionDoesNotClaimActiveSubmission(t *testing.T) {
+	manager := &Manager{deliveryActiveID: "pending-prompt"}
+	manager.TrackDeliverySubmission("pending-prompt", 1)
+	idle := adapter.AgentEvent{
+		Type: adapter.EventTypeComplete,
+		Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	}
+	if got := manager.deliverySubmissionIDForEvent(idle); got != "" {
+		t.Fatalf("autonomous completion submission = %q, want no prompt attribution", got)
+	}
+	if got := manager.deliverySubmissionIDForEvent(adapter.AgentEvent{
+		Type: adapter.EventTypeComplete, PromptGeneration: 1,
+	}); got != "pending-prompt" {
+		t.Fatalf("prompt completion submission = %q, want pending-prompt", got)
+	}
+}
+
+func TestScheduledWakeupTerminalDoesNotClaimActiveSubmission(t *testing.T) {
+	manager := &Manager{deliveryActiveID: "pending-prompt"}
+	manager.TrackDeliverySubmission("pending-prompt", 1)
+	for _, eventType := range []string{adapter.EventTypeComplete, adapter.EventTypeError} {
+		t.Run(eventType, func(t *testing.T) {
+			wakeup := adapter.AgentEvent{
+				Type:                 eventType,
+				DeliverySubmissionID: "pending-prompt",
+				Data: map[string]any{
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonScheduleWakeup,
+				},
+			}
+			if got := manager.deliverySubmissionIDForEvent(wakeup); got != "" {
+				t.Fatalf("scheduled wakeup submission = %q, want no foreground attribution", got)
+			}
+		})
+	}
+	if got := manager.deliverySubmissionIDForEvent(adapter.AgentEvent{
+		Type: adapter.EventTypeComplete, PromptGeneration: 1,
+	}); got != "pending-prompt" {
+		t.Fatalf("foreground prompt completion submission = %q, want pending-prompt", got)
 	}
 }
 

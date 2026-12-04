@@ -141,6 +141,9 @@ const (
 )
 
 const (
+	AgentEventDataSyntheticReason           = "synthetic_reason"
+	SyntheticReasonAsyncTurnIdle            = "async_turn_idle"
+	SyntheticReasonScheduleWakeup           = "schedule_wakeup"
 	AgentEventDataCopilotInterruptionNotice = "copilot_interruption_notice"
 	CopilotInterruptionClarification        = "clarification"
 	CopilotInterruptionTool                 = "tool"

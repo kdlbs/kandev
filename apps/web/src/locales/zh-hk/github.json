@@ -675,5 +675,16 @@
   "organizationOutsideWorkspaceScope": "工作區儲存庫範圍不允許此組織。",
   "noOrganizationsFound": "未找到組織。",
   "couldNotLoadOrganizations": "無法載入組織：{{message}}",
-  "refreshOrganizations": "刷新組織"
+  "refreshOrganizations": "刷新組織",
+  "autoApproveCI": "自動批准 CI",
+  "autoApproveCIOn": "開啟",
+  "autoApproveCIOnVia": "透過 {{workflow}} 開啟",
+  "autoApproveCIOff": "關閉",
+  "automationNoneEnabled": "未啟用",
+  "automationEnabled_one": "已啟用 {{count}} 項",
+  "automationEnabled_other": "已啟用 {{count}} 項",
+  "forkCIApprovalErrorPermission": "GitHub 連線缺少批准 Actions 執行的權限。請檢查 Actions 寫入權限。",
+  "forkCIApprovalErrorAmbiguous": "Kandev 無法確認此執行屬於哪個拉取請求。請在 GitHub 上手動批准。",
+  "forkCIApprovalErrorRejected": "GitHub 拒絕了批准請求。請在 GitHub 上手動批准。",
+  "forkCIApprovalErrorUnavailable": "Kandev 無法驗證此執行。請在 GitHub 上手動批准。"
 }

@@ -17,7 +17,8 @@ func IsStreamDiagnosticCandidate(providerID, text string) bool {
 		return false
 	}
 	classified := Classify(Input{Phase: PhasePromptSend, ProviderID: providerID, Stderr: text})
-	return classified.Confidence == ConfHigh && classified.FallbackAllowed
+	return classified.Confidence == ConfHigh && classified.FallbackAllowed &&
+		classified.ClassifierRule != RuleRelativeQuotaNotice
 }
 
 func mayClassifyStreamText(providerID, chunk string) bool {

@@ -18,7 +18,14 @@ const (
 	genericProviderErrorMessage = "provider prompt error"
 )
 
-var openCodeResetPattern = regexp.MustCompile(`(?i)\bresets?\s+in\s+(?:(\d+)\s*(?:days?|d)\b)?\s*(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:(\d+)\s*(?:minutes?|mins?|m|min)\b)?`)
+// openCodeResetUnitSeparator joins duration units: spaces, an optional comma
+// and an optional "and", as in "3 days, 4 hours and 19 minutes".
+const openCodeResetUnitSeparator = `\s*,?\s*(?:and\s+)?`
+
+var openCodeResetPattern = regexp.MustCompile(`(?i)\bresets?\s+in\s+(?:(\d+)\s*(?:days?|d)\b)?` +
+	openCodeResetUnitSeparator + `(?:(\d+)\s*(?:hours?|hrs?|h)\b)?` +
+	openCodeResetUnitSeparator + `(?:(\d+)\s*(?:minutes?|mins?|m|min)\b)?` +
+	openCodeResetUnitSeparator + `(?:(\d+)\s*(?:seconds?|secs?|s)\b)?`)
 
 type openCodeStderrDiagnostic struct {
 	SessionID     string
@@ -370,15 +377,17 @@ func safeOpenCodeField(value string) string {
 
 func openCodeResetAt(message string, occurredAt time.Time) *time.Time {
 	matches := openCodeResetPattern.FindStringSubmatch(message)
-	if len(matches) != 4 || (matches[1] == "" && matches[2] == "" && matches[3] == "") {
+	if len(matches) != 5 || (matches[1] == "" && matches[2] == "" && matches[3] == "" && matches[4] == "") {
 		return nil
 	}
 	days, _ := strconv.Atoi(matches[1])
 	hours, _ := strconv.Atoi(matches[2])
 	minutes, _ := strconv.Atoi(matches[3])
-	if days == 0 && hours == 0 && minutes == 0 {
+	seconds, _ := strconv.Atoi(matches[4])
+	if days == 0 && hours == 0 && minutes == 0 && seconds == 0 {
 		return nil
 	}
-	resetAt := occurredAt.Add(time.Duration(days)*24*time.Hour + time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute)
+	resetAt := occurredAt.Add(time.Duration(days)*24*time.Hour + time.Duration(hours)*time.Hour +
+		time.Duration(minutes)*time.Minute + time.Duration(seconds)*time.Second)
 	return &resetAt
 }

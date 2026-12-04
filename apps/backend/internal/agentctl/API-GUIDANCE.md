@@ -46,7 +46,7 @@ to the parent gitlink. The focused contract tests are in
 
 | Remote host | CLI | Notes |
 |-------------|-----|-------|
-| `github.com`, `*.github.com` | `gh pr create` | Requires `gh` on `PATH` (included in the Kandev Docker image). |
+| `github.com`, `*.github.com` | `gh pr create` | Resolves `gh` from the task PATH and uses task PATHEXT on Windows so the managed shim can use the repository-scoped lease. |
 | `gitlab.com`, configured self-managed host | `glab mr create` or REST v4 | `KANDEV_GITLAB_HOST` binds detection/auth to the workspace origin. `GITLAB_TOKEN` is used only for that exact host; the REST fallback resolves the project default branch and reuses an existing open source/target MR on retry. |
 | Other hosts | — | Returns an unsupported-remote error. Plugin-owned providers, such as Azure Repos through `kandev-plugin-azure-devops`, create pull requests through the plugin's `createChangeRequest` callback or agent tools, not agentctl. |
 

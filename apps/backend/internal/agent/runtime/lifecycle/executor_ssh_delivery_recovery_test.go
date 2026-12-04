@@ -59,15 +59,32 @@ func TestSSHLiveDeliveryRecoveryReplacesLostTransport(t *testing.T) {
 
 func sshDeliveryRecoveryFixture(t *testing.T) (*SSHExecutor, *models.ExecutorRunning, *fakeSSHServer) {
 	t.Helper()
-	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	return sshDeliveryRecoveryFixtureWithAgentStreamAndSubmission(
+		t,
+		"native-execution-id",
+		http.NotFound,
+		sshDeliveryRecoveryTerminalSubmission(),
+	)
+}
+
+func sshDeliveryRecoveryFixtureWithAgentStreamAndSubmission(
+	t *testing.T,
+	instanceID string,
+	agentStream http.HandlerFunc,
+	submission journal.Submission,
+) (*SSHExecutor, *models.ExecutorRunning, *fakeSSHServer) {
+	t.Helper()
+	controlHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("Authorization") != "Bearer refreshed-auth-token" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch req.URL.Path {
-		case "/api/v1/instances/native-execution-id":
-			if err := json.NewEncoder(w).Encode(agentctl.InstanceInfo{ID: "native-execution-id", Port: 41234, Status: "running", WorkspacePath: "/remote/task", SessionID: "session-ssh", TaskID: "task-ssh"}); err != nil {
+		case "/api/v1/agent/stream":
+			agentStream(w, req)
+		case "/api/v1/instances/" + instanceID:
+			if err := json.NewEncoder(w).Encode(agentctl.InstanceInfo{ID: instanceID, Port: 41234, Status: "running", WorkspacePath: "/remote/task", SessionID: "session-ssh", TaskID: "task-ssh"}); err != nil {
 				t.Error(err)
 			}
 		case "/api/v1/agent/delivery":
@@ -75,7 +92,7 @@ func sshDeliveryRecoveryFixture(t *testing.T) (*SSHExecutor, *models.ExecutorRun
 				t.Error(err)
 			}
 		case "/api/v1/agent/submissions/prompt-ssh":
-			if err := json.NewEncoder(w).Encode(journal.Submission{ID: "prompt-ssh", SessionID: "session-ssh", IncarnationID: "incarnation-ssh", HarnessGeneration: 1, StreamID: "stream-ssh", State: journal.SubmissionCompleted, TerminalEventRetained: true, TerminalSequence: 1}); err != nil {
+			if err := json.NewEncoder(w).Encode(submission); err != nil {
 				t.Error(err)
 			}
 		case "/api/v1/status":
@@ -96,8 +113,17 @@ func sshDeliveryRecoveryFixture(t *testing.T) (*SSHExecutor, *models.ExecutorRun
 		default:
 			http.NotFound(w, req)
 		}
-	}))
+	})
+	control := httptest.NewServer(controlHandler)
 	t.Cleanup(control.Close)
+	agentAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/v1/agent/stream" {
+			agentStream(w, req)
+			return
+		}
+		controlHandler.ServeHTTP(w, req)
+	}))
+	t.Cleanup(agentAPI.Close)
 	server := newFakeSSHServer(t, func(command, _ string) sshExecResult {
 		switch {
 		case strings.Contains(command, "ps -p 4242 -o command="):
@@ -108,17 +134,34 @@ func sshDeliveryRecoveryFixture(t *testing.T) (*SSHExecutor, *models.ExecutorRun
 			return sshExecResult{Stderr: "unexpected mutation or probe", ExitCode: 127}
 		}
 	})
-	server.forwardTo(control.Listener.Addr().String())
+	server.tcpTarget = func(port uint32) string {
+		switch port {
+		case 41234:
+			return agentAPI.Listener.Addr().String()
+		case 41235:
+			return control.Listener.Addr().String()
+		default:
+			return ""
+		}
+	}
 	metadata := sshConnectionMetadata(t, server)
 	metadata[MetadataKeySSHRemoteAgentctlPID] = "4242"
 	metadata[MetadataKeySSHRemoteAgentctlPort] = "41234"
 	metadata[MetadataKeySSHRemoteControlPort] = "41235"
 	metadata[MetadataKeySSHRemoteSessionDir] = "/remote/session"
 	metadata[MetadataKeySSHRemoteTaskDir] = "/remote/task"
-	metadata[MetadataKeySSHAgentctlInstanceID] = "native-execution-id"
+	metadata[MetadataKeySSHAgentctlInstanceID] = instanceID
 	rt := newRetainedWireSSHTestExecutor(newTestLogger())
 	t.Cleanup(func() { require.NoError(t, rt.Close()) })
 	return rt, &models.ExecutorRunning{ID: "session-ssh", SessionID: "session-ssh", TaskID: "task-ssh", AgentExecutionID: "execution-ssh", Runtime: agentruntime.RuntimeSSH, PID: 4242, TransientAuthToken: "refreshed-auth-token", Metadata: metadata}, server
+}
+
+func sshDeliveryRecoveryTerminalSubmission() journal.Submission {
+	return journal.Submission{
+		ID: "prompt-ssh", SessionID: "session-ssh", IncarnationID: "incarnation-ssh",
+		HarnessGeneration: 1, StreamID: "stream-ssh", State: journal.SubmissionCompleted,
+		TerminalEventRetained: true, TerminalSequence: 1,
+	}
 }
 
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.4

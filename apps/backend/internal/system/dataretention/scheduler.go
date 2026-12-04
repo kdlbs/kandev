@@ -63,19 +63,27 @@ func (s *Service) loop(ctx context.Context) {
 		}
 		if first {
 			if err := s.reconcile(ctx); err != nil {
+				s.logFailure(ctx, "archived data retention startup reconciliation failed", err)
 				timer.Reset(time.Minute)
 				continue
 			}
 			first = false
 		}
 		id, err := s.tick(ctx)
-		if id != failedID {
-			failures, failedID = 0, id
-		}
-		failures = nextFailureCount(failures, err)
-		if failures >= maxConsecutiveFailures {
-			s.failActive(ctx, id, err)
+		if id == "" && err != nil {
+			// An error before the tick identifies an operation cannot be
+			// attributed safely. The tick logs it and the next pass retries.
 			failures = 0
+			failedID = ""
+		} else {
+			if id != failedID {
+				failures, failedID = 0, id
+			}
+			failures = nextFailureCount(failures, err)
+			if failures >= maxConsecutiveFailures {
+				s.failActive(ctx, id, err)
+				failures = 0
+			}
 		}
 		timer.Reset(s.nextDelay(ctx, err, &burst))
 	}
@@ -117,6 +125,7 @@ func (s *Service) nextDelay(ctx context.Context, workErr error, burst *time.Time
 func (s *Service) tick(ctx context.Context) (id string, err error) {
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
+		s.logFailure(ctx, "archived data retention state could not be read", err)
 		return "", err
 	}
 	work, cancel := context.WithCancel(ctx)
@@ -137,7 +146,7 @@ func (s *Service) tick(ctx context.Context) (id string, err error) {
 	}()
 	switch {
 	case r.Preparation.State == statePending:
-		err = s.stepPreparation(work, r.Policy.Revision)
+		err = s.stepPreparation(ctx, work, r.Policy.Revision)
 	case r.Preparation.State == stateRunning:
 		// Ticks are serialized, so a running preparation here has no backup worker.
 		err = s.recoverPreparation(work, r)
@@ -220,6 +229,9 @@ func (s *Service) failActive(ctx context.Context, id string, cause error) {
 		code := "scan_failed"
 		if errors.Is(cause, errBackupVerificationFailed) {
 			code = errBackupVerificationFailed.Error()
+			clearApproval(r)
+			r.Preparation.State = stateFailed
+			r.Preparation.Error = code
 		}
 		finishOperation(r, state, code, s.opts.Now())
 		terminal = r.Operation.clone()

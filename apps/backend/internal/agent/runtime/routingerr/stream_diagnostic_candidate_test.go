@@ -20,7 +20,9 @@ func TestStreamDiagnosticCandidateMatchesFullClassification(t *testing.T) {
 			"Example: Internal error: Dev Plan credit limit reached", "한글 /폴더/테스트",
 		} {
 			full := Classify(Input{Phase: PhasePromptSend, ProviderID: provider, Stderr: text})
-			want := full.Confidence == ConfHigh && full.FallbackAllowed
+			// Relative quota notices are handled only by the turn-level observer.
+			want := full.Confidence == ConfHigh && full.FallbackAllowed &&
+				full.ClassifierRule != RuleRelativeQuotaNotice
 			if got := IsStreamDiagnosticCandidate(provider, text); got != want {
 				t.Errorf("provider=%s chunk=%q got=%v want=%v (%s)", provider, text, got, want, full.ClassifierRule)
 			}

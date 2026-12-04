@@ -686,9 +686,20 @@ export class SessionPage {
     return this.chat.getByTestId("kandev-tool-permission").getByTestId("permission-approve");
   }
 
-  /** Reset context button in the chat input toolbar. */
+  /** Reset Context button in the chat input toolbar. */
   resetContextButton(): Locator {
     return this.page.getByTestId("reset-context-button");
+  }
+
+  /** Reveal Reset Context in the active desktop chat toolbar. */
+  async showResetContextButton(): Promise<Locator> {
+    const toolbar = this.activeChat().getByTestId("chat-input-toolbar");
+    const reset = toolbar.getByTestId("reset-context-button");
+    const expand = toolbar.locator('[data-testid="toolbar-overflow-menu"][aria-expanded="false"]');
+    await expect(reset.or(expand).first()).toBeVisible();
+    if (!(await reset.isVisible())) await expand.click();
+    await expect(reset).toBeVisible();
+    return reset;
   }
 
   /** Confirm button in the reset context alert dialog. */
