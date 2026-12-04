@@ -311,15 +311,110 @@ func (m *Manager) claimPromptCompletion(
 	event *agentctl.AgentEvent,
 	isError bool,
 ) (promptCompletionClaim, bool) {
-	claim := promptCompletionClaim{}
+	return m.claimPromptCompletionWithInitialPromptReservation(execution, event, isError, 0)
+}
+
+func (m *Manager) claimPromptCompletionWithInitialPromptReservation(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	isError bool,
+	initialPromptReservation uint64,
+) (promptCompletionClaim, bool) {
 	if event.PromptGeneration == 0 && event.DeliverySubmissionID == "" {
-		if execution.dispatchedPromptPending.Load() {
-			m.logger.Debug("ignoring unnumbered completion while a dispatched prompt is pending",
-				zap.String("execution_id", execution.ID))
-			return claim, false
-		}
-		return claim, true
+		return m.claimUnnumberedPromptCompletion(execution, event, isError, initialPromptReservation)
 	}
+	return m.claimNumberedPromptCompletion(execution, event, isError)
+}
+
+func (m *Manager) claimUnnumberedPromptCompletion(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	isError bool,
+	initialPromptReservation uint64,
+) (promptCompletionClaim, bool) {
+	execution.promptLifecycleMu.Lock()
+	if unnumberedPromptCompletionBlocked(execution, isError, initialPromptReservation) {
+		execution.promptLifecycleMu.Unlock()
+		m.logger.Debug("ignoring unnumbered completion while a foreground prompt is pending",
+			zap.String("execution_id", execution.ID))
+		return promptCompletionClaim{}, false
+	}
+	if !isError && m.beforeUnnumberedCompletionStoreLock != nil {
+		m.beforeUnnumberedCompletionStoreLock()
+	}
+	claim, completionAllowed, err := m.claimUnnumberedCompletionUnderStoreLock(execution, event, isError)
+	if err != nil || !completionAllowed {
+		execution.promptLifecycleMu.Unlock()
+		return promptCompletionClaim{}, false
+	}
+	if isError {
+		execution.promptLifecycleMu.Unlock()
+	}
+	return claim, true
+}
+
+func unnumberedPromptCompletionBlocked(
+	execution *AgentExecution,
+	isError bool,
+	initialPromptReservation uint64,
+) bool {
+	initialPromptFailure := isError && initialPromptReservation != 0 &&
+		execution.initialPromptPending && execution.initialPromptReservation == initialPromptReservation
+	return execution.dispatchedPromptPending.Load() ||
+		(execution.initialPromptPending && !initialPromptFailure) ||
+		(isError && initialPromptReservation != 0 && !initialPromptFailure)
+}
+
+func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	isError bool,
+) (promptCompletionClaim, bool, error) {
+	var claim promptCompletionClaim
+	completionAllowed := false
+	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+		if current != execution || !unnumberedGenerationAllowsCompletion(current, isError) {
+			return
+		}
+		completionAllowed = true
+		if !isError {
+			claim = claimUnnumberedCompletionState(current, event)
+		}
+	})
+	return claim, completionAllowed, err
+}
+
+func unnumberedGenerationAllowsCompletion(current *AgentExecution, isError bool) bool {
+	if current.promptGeneration == 0 || current.promptCompletionGeneration == current.promptGeneration {
+		return true
+	}
+	return !isError && current.cancelEscalatedPromptGeneration.Load() == current.promptGeneration &&
+		current.deliverySubmissionIDSnapshot() == ""
+}
+
+func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.AgentEvent) promptCompletionClaim {
+	claim := promptCompletionClaim{execution: current, locked: true}
+	if current.Status == v1.AgentStatusReady {
+		claim.publishRunning = true
+		current.Status = v1.AgentStatusRunning
+		claim.runningPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
+		claim.runningPayload.AttemptID = event.AttemptID
+		claim.runningPayload.PromptGeneration = 0
+	}
+	current.Status = v1.AgentStatusReady
+	claim.readyPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
+	claim.readyPayload.AttemptID = event.AttemptID
+	claim.readyPayload.PromptGeneration = 0
+	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
+	return claim
+}
+
+func (m *Manager) claimNumberedPromptCompletion(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	isError bool,
+) (promptCompletionClaim, bool) {
+	claim := promptCompletionClaim{}
 	if deliverySubmissionIdentityMismatch(execution, event.DeliverySubmissionID) {
 		m.logger.Debug("ignoring completion for superseded prompt submission",
 			zap.String("execution_id", execution.ID),
@@ -329,60 +424,9 @@ func (m *Manager) claimPromptCompletion(
 	}
 
 	execution.promptLifecycleMu.Lock()
-	claim.locked = true
 	claimed := false
 	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		if current != execution {
-			return
-		}
-		if event.PromptGeneration == 0 && event.DeliverySubmissionID != "" {
-			if current.deliverySubmissionIDSnapshot() != event.DeliverySubmissionID {
-				return
-			}
-			event.PromptGeneration = current.promptGeneration
-		}
-		if current.recoveredPromptGenerationPending.CompareAndSwap(true, false) {
-			current.promptGeneration = event.PromptGeneration
-			if event.TurnID != "" {
-				if current.promptTurnIDs == nil {
-					current.promptTurnIDs = make(map[uint64]string)
-				}
-				current.promptTurnIDs[event.PromptGeneration] = event.TurnID
-			}
-		}
-		if current.promptGeneration != event.PromptGeneration {
-			return
-		}
-		if current.promptCompletionGeneration == event.PromptGeneration {
-			return
-		}
-		current.promptCompletionGeneration = event.PromptGeneration
-		claimed = true
-		claim.execution = current
-		if isError {
-			return
-		}
-		if current.Status != v1.AgentStatusReady {
-			current.firstActivityOnce.Do(func() {
-				claim.publishRunning = true
-				claim.runningPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
-				claim.runningPayload.AttemptID = event.AttemptID
-			})
-		}
-		current.Status = v1.AgentStatusReady
-		claim.readyPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
-		claim.readyPayload.AttemptID = event.AttemptID
-		copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
-		if !event.Recovered && event.TurnID != "" && event.PromptGeneration != 0 &&
-			event.PromptGeneration == current.promptGeneration && event.ConfigurationCommandResult != nil {
-			result := *event.ConfigurationCommandResult
-			claim.readyPayload.ConfigurationCommandResult = &result
-		}
-		// The Office cause belongs to the launch's first turn. Preserve it on
-		// that completion event, then clear it so later user turns on this
-		// session cannot inherit stale run causation.
-		current.CausingRunID = ""
-		current.deleteMetadataValues(MetadataKeyCausingRunID)
+		claim, claimed = claimNumberedPromptCompletionState(current, execution, event, isError)
 	})
 	if err == nil && claimed {
 		if m.turnChangeCaptureHandler != nil && eligibleTurnChangeExecution(execution) && event.TurnID != "" {
@@ -396,6 +440,66 @@ func (m *Manager) claimPromptCompletion(
 		zap.String("execution_id", execution.ID),
 		zap.Uint64("event_prompt_generation", event.PromptGeneration))
 	return promptCompletionClaim{}, false
+}
+
+func claimNumberedPromptCompletionState(
+	current, execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	isError bool,
+) (promptCompletionClaim, bool) {
+	if current != execution {
+		return promptCompletionClaim{}, false
+	}
+	if event.PromptGeneration == 0 && event.DeliverySubmissionID != "" {
+		if current.deliverySubmissionIDSnapshot() != event.DeliverySubmissionID {
+			return promptCompletionClaim{}, false
+		}
+		event.PromptGeneration = current.promptGeneration
+	}
+	if current.recoveredPromptGenerationPending.CompareAndSwap(true, false) {
+		current.promptGeneration = event.PromptGeneration
+		if event.TurnID != "" {
+			if current.promptTurnIDs == nil {
+				current.promptTurnIDs = make(map[uint64]string)
+			}
+			current.promptTurnIDs[event.PromptGeneration] = event.TurnID
+		}
+	}
+	if current.promptGeneration != event.PromptGeneration ||
+		current.promptCompletionGeneration == event.PromptGeneration {
+		return promptCompletionClaim{}, false
+	}
+	current.promptCompletionGeneration = event.PromptGeneration
+	claim := promptCompletionClaim{execution: current, locked: true}
+	if isError {
+		return claim, true
+	}
+	if current.Status != v1.AgentStatusReady {
+		current.firstActivityOnce.Do(func() {
+			claim.publishRunning = true
+			claim.runningPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
+			claim.runningPayload.AttemptID = event.AttemptID
+		})
+	}
+	current.Status = v1.AgentStatusReady
+	claim.readyPayload = newAgentEventPayloadWithTurnID(current, event.TurnID)
+	claim.readyPayload.AttemptID = event.AttemptID
+	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
+	if isCurrentConfigurationCompletion(current, event) {
+		result := *event.ConfigurationCommandResult
+		claim.readyPayload.ConfigurationCommandResult = &result
+	}
+	// The Office cause belongs to the launch's first turn. Preserve it on
+	// that completion event, then clear it so later user turns on this
+	// session cannot inherit stale run causation.
+	current.CausingRunID = ""
+	current.deleteMetadataValues(MetadataKeyCausingRunID)
+	return claim, true
+}
+
+func isCurrentConfigurationCompletion(current *AgentExecution, event *agentctl.AgentEvent) bool {
+	return !event.Recovered && event.TurnID != "" && event.PromptGeneration != 0 &&
+		event.PromptGeneration == current.promptGeneration && event.ConfigurationCommandResult != nil
 }
 
 func completeEventResult(event *agentctl.AgentEvent) (bool, string) {
@@ -498,7 +602,7 @@ func (m *Manager) finishPromptCompletion(
 		// pass the dispatch barrier after this lifecycle lease ends.
 		execution.dispatchedPromptPending.Store(false)
 	}
-	if event.PromptGeneration == 0 || isError {
+	if !claim.locked || isError {
 		if isError {
 			setProviderError(execution, event.ProviderError)
 		}
@@ -644,6 +748,14 @@ func (m *Manager) handleCompleteEvent(execution *AgentExecution, event *agentctl
 // lease is held by the event dispatcher. Direct test and legacy callers use
 // handleCompleteEvent, which acquires that lease before entering here.
 func (m *Manager) handleCompleteEventLeased(execution *AgentExecution, event *agentctl.AgentEvent) bool {
+	return m.handleCompleteEventLeasedWithInitialPromptReservation(execution, event, 0)
+}
+
+func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	initialPromptReservation uint64,
+) bool {
 	if event.TurnID == "" {
 		// Snapshot before publishing AgentReady. A queued successor may bind a
 		// new turn while the complete stream frame is still crossing the bus.
@@ -658,7 +770,9 @@ func (m *Manager) handleCompleteEventLeased(execution *AgentExecution, event *ag
 			zap.String("execution_id", execution.ID))
 		return true
 	}
-	claim, claimed := m.claimPromptCompletion(execution, event, isError)
+	claim, claimed := m.claimPromptCompletionWithInitialPromptReservation(
+		execution, event, isError, initialPromptReservation,
+	)
 	if !claimed {
 		return false
 	}
@@ -666,20 +780,7 @@ func (m *Manager) handleCompleteEventLeased(execution *AgentExecution, event *ag
 		execution.clearDeliverySubmissionID(event.DeliverySubmissionID)
 		clearInitialDeliverySubmissionID(execution, event.DeliverySubmissionID)
 	}
-	var failureEvidence *PromptAttemptEvidence
-	if isError {
-		evidence := execution.promptAttemptEvidenceSnapshot()
-		if event.ContinuationSafety != nil && event.ContinuationSafety.PromptGeneration == event.PromptGeneration {
-			snapshot := *event.ContinuationSafety
-			evidence.ContinuationSafety = &snapshot
-		}
-		if event.PromptGeneration != 0 && event.CapacityContinuation != nil &&
-			event.CapacityContinuation.PromptGeneration == event.PromptGeneration {
-			snapshot := *event.CapacityContinuation
-			evidence.CapacityContinuation = &snapshot
-		}
-		failureEvidence = &evidence
-	}
+	failureEvidence := promptAttemptFailureEvidence(execution, event, isError)
 	m.finishExecutionWorkspaceActivity(execution, "turn_complete")
 
 	if event.Recovered {
@@ -746,6 +847,27 @@ func (m *Manager) handleCompleteEventLeased(execution *AgentExecution, event *ag
 	return true
 }
 
+func promptAttemptFailureEvidence(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	isError bool,
+) *PromptAttemptEvidence {
+	if !isError {
+		return nil
+	}
+	evidence := execution.promptAttemptEvidenceSnapshot()
+	if event.ContinuationSafety != nil && event.ContinuationSafety.PromptGeneration == event.PromptGeneration {
+		snapshot := *event.ContinuationSafety
+		evidence.ContinuationSafety = &snapshot
+	}
+	if event.PromptGeneration != 0 && event.CapacityContinuation != nil &&
+		event.CapacityContinuation.PromptGeneration == event.PromptGeneration {
+		snapshot := *event.CapacityContinuation
+		evidence.CapacityContinuation = &snapshot
+	}
+	return &evidence
+}
+
 // handleToolCallEvent processes the "tool_call" agent event: flushes the message buffer
 // and stores the tool call in session history.
 // Returns the (possibly updated) event.
@@ -801,13 +923,23 @@ func (m *Manager) handleToolUpdateEvent(execution *AgentExecution, event agentct
 // The raw error event is not published to the frontend stream; the agent failure
 // path (handleAgentFailed) sets session FAILED with the error message.
 func (m *Manager) handleErrorEvent(execution *AgentExecution, event agentctl.AgentEvent) bool {
+	return m.handleErrorEventWithInitialPromptReservation(execution, event, 0)
+}
+
+func (m *Manager) handleErrorEventWithInitialPromptReservation(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+	initialPromptReservation uint64,
+) bool {
 	data := make(map[string]any, len(event.Data)+1)
 	for key, value := range event.Data {
 		data[key] = value
 	}
 	data["is_error"] = true
 	event.Data = data
-	return m.handleCompleteEventLeased(execution, &event)
+	return m.handleCompleteEventLeasedWithInitialPromptReservation(
+		execution, &event, initialPromptReservation,
+	)
 }
 
 // handleContextWindowEvent processes the "context_window" agent event: logs and publishes it.

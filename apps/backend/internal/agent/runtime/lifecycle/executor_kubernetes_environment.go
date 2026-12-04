@@ -314,12 +314,25 @@ func (r *KubernetesExecutor) taskKubernetesCreateRequest(ctx context.Context, or
 	}
 	statePolicy := agents.StatePolicyEphemeralHomeOnly
 	stateHome := ""
+	stateLayout := models.TaskSessionStateLayoutEphemeralHomeOnly
 	if durableState {
 		statePolicy = agents.StatePolicyDurableStateRoot
 		stateHome = statePlan.Dir
+		stateLayout = models.TaskSessionStateLayoutDurableStateV1
+	} else if req.PreviousExecutionID != "" {
+		stateLayout = models.TaskSessionStateLayoutLegacyHome
 	}
 	req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(statePolicy)
 	req.Metadata[MetadataKeyKubernetesAgentStateHome] = stateHome
+	if !req.StateLayoutKnown || req.StateLayout == "" {
+		if req.PersistStateLayout != nil {
+			if err := req.PersistStateLayout(ctx, string(stateLayout)); err != nil {
+				return nil, err
+			}
+		}
+		req.StateLayout = string(stateLayout)
+		req.StateLayoutKnown = true
+	}
 	req.Env = kubernetesSessionEnvironment(req)
 	previousCheckpoint := req.CheckpointRuntimeInventory
 	req.CheckpointRuntimeInventory = func(checkpointCtx context.Context, metadata map[string]interface{}) error {

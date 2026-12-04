@@ -1,10 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { parseGitLabProjectUrl } from "./gitlab-repo-url";
+import type { GitLabStatus } from "@/lib/types/gitlab";
+import {
+  configuredGitLabOrigin,
+  matchGitLabProjectURL,
+  parseGitLabProjectUrl,
+} from "./gitlab-repo-url";
 
 const HOST = "https://gitlab.com";
 const PROJECT = "acme/project";
 const NESTED_PROJECT = "acme/team/project";
 const WORKFLOWS_DIR = ".kandev/workflows";
+const SELF_MANAGED = "https://gitlab.example.test:8443";
+
+function gitLabStatus(overrides: Partial<GitLabStatus> = {}): GitLabStatus {
+  return {
+    authenticated: true,
+    username: "kandev",
+    auth_method: "pat",
+    host: SELF_MANAGED,
+    token_configured: true,
+    required_scopes: [],
+    ...overrides,
+  };
+}
 
 describe("parseGitLabProjectUrl", () => {
   it("parses a plain project URL", () => {
@@ -116,5 +134,115 @@ describe("parseGitLabProjectUrl", () => {
       branch: "main",
       path: "my flows",
     });
+  });
+});
+
+describe("configuredGitLabOrigin", () => {
+  it("returns the host only for a configured authentication method", () => {
+    expect(configuredGitLabOrigin(gitLabStatus())).toBe(SELF_MANAGED);
+    expect(configuredGitLabOrigin(gitLabStatus({ auth_method: "glab_cli" }))).toBe(SELF_MANAGED);
+    expect(configuredGitLabOrigin(gitLabStatus({ auth_method: "none" }))).toBeUndefined();
+    expect(configuredGitLabOrigin(gitLabStatus({ host: "" }))).toBeUndefined();
+    expect(configuredGitLabOrigin(null)).toBeUndefined();
+    expect(configuredGitLabOrigin(undefined)).toBeUndefined();
+  });
+
+  it("keeps the public GitLab origin on the existing public paste route", () => {
+    expect(configuredGitLabOrigin(gitLabStatus({ host: "https://gitlab.com" }))).toBeUndefined();
+  });
+});
+
+describe("matchGitLabProjectURL", () => {
+  it("matches a nested project on the configured origin", () => {
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/${NESTED_PROJECT}.git`, SELF_MANAGED)).toEqual({
+      projectPath: NESTED_PROJECT,
+      origin: SELF_MANAGED,
+    });
+  });
+
+  it("strips a .git suffix before a trailing slash", () => {
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/${NESTED_PROJECT}.git/`, SELF_MANAGED)).toEqual({
+      projectPath: NESTED_PROJECT,
+      origin: SELF_MANAGED,
+    });
+  });
+
+  it("treats a scheme-less locator as HTTPS", () => {
+    expect(
+      matchGitLabProjectURL("gitlab.example.test:8443/acme/team/project", SELF_MANAGED),
+    ).toEqual({ projectPath: NESTED_PROJECT, origin: SELF_MANAGED });
+  });
+
+  it("parses the absolute locator for a single-label authority", () => {
+    const origin = "https://gitlab:8443";
+    expect(matchGitLabProjectURL("gitlab:8443/acme/team/project", origin)).toEqual({
+      projectPath: NESTED_PROJECT,
+      origin,
+    });
+  });
+
+  it("drops a scheme-less locator's query and fragment from the project path", () => {
+    const origin = "https://gitlab.example.test";
+    expect(
+      matchGitLabProjectURL("gitlab.example.test/acme/team/project?ref=main#readme", origin),
+    ).toEqual({ projectPath: NESTED_PROJECT, origin });
+  });
+
+  it("keeps a connected public GitLab workspace on the public route", () => {
+    expect(matchGitLabProjectURL(`${HOST}/${PROJECT}`, HOST)).toBeNull();
+  });
+
+  it("accepts a branch or file link for the project", () => {
+    expect(
+      matchGitLabProjectURL(
+        `${SELF_MANAGED}/${NESTED_PROJECT}/-/tree/main/${WORKFLOWS_DIR}`,
+        SELF_MANAGED,
+      ),
+    ).toEqual({ projectPath: NESTED_PROJECT, origin: SELF_MANAGED });
+  });
+
+  it("preserves an explicit default port on both sides", () => {
+    const origin = "https://gitlab.example.test:443";
+    expect(matchGitLabProjectURL(`${origin}/${PROJECT}`, origin)).toEqual({
+      projectPath: PROJECT,
+      origin,
+    });
+    expect(matchGitLabProjectURL(`https://gitlab.example.test/${PROJECT}`, origin)).toBeNull();
+    expect(matchGitLabProjectURL(`${origin}/${PROJECT}`, "https://gitlab.example.test")).toBeNull();
+  });
+
+  it("rejects a different scheme, port, host, or workspace origin", () => {
+    expect(
+      matchGitLabProjectURL(`http://gitlab.example.test:8443/${PROJECT}`, SELF_MANAGED),
+    ).toBeNull();
+    expect(
+      matchGitLabProjectURL(`https://gitlab.example.test:9443/${PROJECT}`, SELF_MANAGED),
+    ).toBeNull();
+    expect(
+      matchGitLabProjectURL(`https://gitlab.other.example.test:8443/${PROJECT}`, SELF_MANAGED),
+    ).toBeNull();
+  });
+
+  it("rejects credentialed, malformed, and incomplete locators", () => {
+    expect(
+      matchGitLabProjectURL(`https://user:pass@gitlab.example.test:8443/${PROJECT}`, SELF_MANAGED),
+    ).toBeNull();
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/only-namespace`, SELF_MANAGED)).toBeNull();
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/`, SELF_MANAGED)).toBeNull();
+    expect(
+      matchGitLabProjectURL(
+        "https://gitlab.example.test:/acme/project",
+        "https://gitlab.example.test",
+      ),
+    ).toBeNull();
+    expect(matchGitLabProjectURL("not a url :::", SELF_MANAGED)).toBeNull();
+    expect(
+      matchGitLabProjectURL(`git@gitlab.example.test:${PROJECT}.git`, SELF_MANAGED),
+    ).toBeNull();
+  });
+
+  it("rejects every locator without a configured origin", () => {
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/${PROJECT}`, undefined)).toBeNull();
+    expect(matchGitLabProjectURL(`${SELF_MANAGED}/${PROJECT}`, "")).toBeNull();
   });
 });

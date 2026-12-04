@@ -1344,7 +1344,8 @@ CREATE TABLE task_sessions (
     tokens_out bigint DEFAULT 0 NOT NULL,
     workspace_path text DEFAULT ''::text,
     name text DEFAULT ''::text,
-    last_read_message_id text DEFAULT ''::text
+    last_read_message_id text DEFAULT ''::text,
+    state_layout text
 );
 
 

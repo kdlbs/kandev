@@ -375,6 +375,7 @@ func (r *KubernetesExecutor) reattachKubernetesAgentctl(
 		_ = forward.Close()
 		return nil, nil, fmt.Errorf("%w: %w", errKubernetesInstanceModeRead, err)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	return client, forward, nil
 }
 
@@ -429,6 +430,7 @@ func (r *KubernetesExecutor) connectRestartedKubernetesAgentctl(
 	if response.Port < 1 || response.Port > 65535 {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: invalid restarted agentctl port %d", response.Port)
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	forward, err := startKubernetesForward(ctx, runtime.streams, pod, uint16(response.Port))
 	if err != nil {
 		return nil, nil, "", 0, err

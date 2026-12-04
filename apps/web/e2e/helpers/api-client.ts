@@ -4136,6 +4136,7 @@ export class ApiClient {
     taskId?: string;
     sessionId?: string;
     capabilities?: string;
+    deriveScope?: boolean;
   }): Promise<{ token: string }> {
     const payload: Record<string, unknown> = {
       agent_profile_id: opts.agentProfileId,
@@ -4145,6 +4146,7 @@ export class ApiClient {
     if (opts.taskId !== undefined) payload.task_id = opts.taskId;
     if (opts.sessionId !== undefined) payload.session_id = opts.sessionId;
     if (opts.capabilities !== undefined) payload.capabilities = opts.capabilities;
+    if (opts.deriveScope !== undefined) payload.derive_scope = opts.deriveScope;
     return this.request("POST", "/api/v1/_test/runtime-token", payload);
   }
 

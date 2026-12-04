@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -97,22 +98,38 @@ func taskGet(args []string) int {
 	return handleResponse(body, status, err)
 }
 
-// taskUpdate changes task status through the authenticated Office runtime API.
+// taskUpdate changes task status or properties through the authenticated Office runtime API.
 func taskUpdate(args []string) int {
 	fs := flag.NewFlagSet("task update", flag.ContinueOnError)
 	id := fs.String("id", "", "Task ID (defaults to $KANDEV_TASK_ID)")
 	status := fs.String("status", "", "New status")
 	comment := fs.String("comment", "", "Comment to add")
+	fs.String("title", "", "New task title")
+	fs.String("parent", "", "Parent task ID (empty detaches)")
 	if err := fs.Parse(args); err != nil {
 		cliError("parse flags: %v", err)
 		return 1
 	}
 
-	if strings.TrimSpace(*status) == "" {
+	fields := make(map[string]string)
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "title" || f.Name == "parent" {
+			fields[f.Name] = f.Value.String()
+		}
+	})
+	if fs.NArg() != 0 {
+		cliError("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		return 1
+	}
+	if len(fields) != 0 && (*status != "" || *comment != "") {
+		cliError("use --title and --parent separately from --status and --comment")
+		return 1
+	}
+	if len(fields) == 0 && strings.TrimSpace(*status) == "" {
 		if strings.TrimSpace(*comment) != "" {
 			cliError("--status is required; use `kandev tasks message` for comment-only updates")
 		} else {
-			cliError("nothing to update: pass --status")
+			cliError("nothing to update: pass --status, --title or --parent")
 		}
 		return 1
 	}
@@ -127,6 +144,11 @@ func taskUpdate(args []string) int {
 	if taskID == "" {
 		cliError("task ID required: use --id or set KANDEV_TASK_ID")
 		return 1
+	}
+
+	if len(fields) != 0 {
+		body, code, err := client.do(http.MethodPatch, "/api/v1/office/runtime/tasks/"+url.PathEscape(taskID), fields)
+		return handleResponse(body, code, err)
 	}
 
 	payload := map[string]string{"status": *status}

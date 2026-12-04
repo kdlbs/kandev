@@ -172,6 +172,45 @@ rollback-capable replacement, and required restart behavior continue unchanged.
 This is structural SQLite integrity admission, not schema-version compatibility,
 migration validation, or cross-process mutation coordination.
 
+### Restore status during database downtime
+
+This section covers `AC-SYSTEM-PAGE-SYSTEM-PAGE-001.10` and
+`AC-SYSTEM-PAGE-SYSTEM-PAGE-001.11`. Both release rehearsals returned HTTP 503
+from system job polling and restart capability checks after replacing SQLite.
+An existing WebSocket received the completed job. A new WebSocket could not
+connect because the persistence guard rejected its handshake.
+
+Issue a short-lived, opaque restore recovery proof in the existing authorized
+restore response, alongside `job_id`. Bind its digest to that exact restore job
+and backend boot. Send it in a request header and keep it in the active dialog's
+memory across transport reconnects. Exclude it from URLs, persistent browser
+storage, events, and logs. A tab that loses the proof uses manual relaunch.
+Old clients can continue using the existing response fields and notifications.
+
+Register an exact read-only restore status route and an exact POST restart route
+behind the recovery proof check. These routes must operate with SQLite closed.
+The status route reads only the bound job from the in-memory tracker and reports
+whether the supervisor supports restart. Never expose the general job list, the
+general restart endpoint, or new WebSocket handshakes through this access path.
+Require a successful result with `restart_required` before calling the existing
+restart manager. Serialize requests per job and return the existing accepted
+result on a retry after acceptance. An unsupported manager returns the manual
+relaunch outcome. A failed supervisor request can be retried while the proof
+remains valid.
+
+Combine the restore result and restart support in the existing dialog. Poll the
+recovery route until it reports a terminal result, even if a WebSocket event
+arrives first. Preserve the existing restart progress view once the supervisor
+accepts the request. Continue to treat transport failures as unknown. Do not query
+ordinary system routes to confirm success until the backend returns to readiness.
+
+Keep the proof in process memory with bounded expiry and cleanup. Another
+backend boot, expired proof, or a different job cannot use it. Issue proofs only
+after ordinary restore authorization and valid confirmation. Never allow the
+proof to start a restore or read unrelated records. For rejected snapshots,
+preserve the existing pre-quiesce failure path. Do not grant recovery access
+for factory reset or generic persistence failures.
+
 ### Updates poller
 
 A background goroutine in `internal/system/updates/poller.go` starts on backend boot and polls the

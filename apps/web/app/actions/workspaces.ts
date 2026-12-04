@@ -199,6 +199,7 @@ export async function updateWorkflowAction(
     description?: string;
     prompt?: string;
     agent_profile_id?: string;
+    auto_approve_fork_ci?: boolean;
   },
 ) {
   return fetchJson<Workflow>(`${apiBaseUrl}/api/v1/workflows/${id}`, {

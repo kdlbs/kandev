@@ -54,6 +54,10 @@ func (r *Repository) migrateExecutorProfiles() error {
 // migrateTaskSessions adds new columns to task_sessions.
 func (r *Repository) migrateTaskSessions() error {
 	r.migrate.Apply("task_sessions.executor_profile_id", `ALTER TABLE task_sessions ADD COLUMN executor_profile_id TEXT DEFAULT ''`)
+	// NULL marks a historical row created before per-session state layout
+	// pinning existed. New unpinned rows store an explicit empty value, so the
+	// two states stay distinguishable across migration replay.
+	_ = r.migrate.Apply("task_sessions.state_layout", `ALTER TABLE task_sessions ADD COLUMN state_layout TEXT`)
 	return nil
 }
 
@@ -433,6 +437,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("workflows.source", `ALTER TABLE workflows ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'`)
 	r.migrate.Apply("workflows.source_path", `ALTER TABLE workflows ADD COLUMN source_path TEXT NOT NULL DEFAULT ''`)
 	r.migrate.Apply("workflows.prompt", `ALTER TABLE workflows ADD COLUMN prompt TEXT NOT NULL DEFAULT ''`)
+	// Fork CI approval is a workflow-scoped opt-in. Existing and new rows keep
+	// manual approval until a workspace manager saves the switch on.
+	_ = r.migrate.Apply("workflows.auto_approve_fork_ci", `ALTER TABLE workflows ADD COLUMN auto_approve_fork_ci BOOLEAN NOT NULL DEFAULT FALSE`)
 	if err := r.ensureImproveKandevWorkflowTemplateUniqueness(); err != nil {
 		return err
 	}
@@ -1605,6 +1612,7 @@ func (r *Repository) migrateSessionsRemoveAgentExecutionID() error {
 			tokens_cached_in BIGINT NOT NULL DEFAULT 0,
 			tokens_out INTEGER NOT NULL DEFAULT 0,
 			executor_actor_user_id TEXT NOT NULL DEFAULT '',
+			state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		`INSERT INTO task_sessions_new SELECT
@@ -1615,7 +1623,7 @@ func (r *Repository) migrateSessionsRemoveAgentExecutionID() error {
 			state, error_message, metadata, started_at, completed_at, updated_at,
 			is_primary, is_passthrough, review_status,
 			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''),
-			0, 0, 0, 0, executor_actor_user_id
+			0, 0, 0, 0, executor_actor_user_id, state_layout
 		FROM task_sessions`,
 		`DROP TABLE task_sessions`,
 		`ALTER TABLE task_sessions_new RENAME TO task_sessions`,
@@ -1870,6 +1878,7 @@ func (r *Repository) migrateSessionsRemoveWorkflowStepID() error {
 			base_commit_sha TEXT DEFAULT '',
 			task_environment_id TEXT DEFAULT '',
 			executor_actor_user_id TEXT NOT NULL DEFAULT '',
+			state_layout TEXT,
 			FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 		)`,
 		`INSERT INTO task_sessions_new SELECT
@@ -1879,7 +1888,7 @@ func (r *Repository) migrateSessionsRemoveWorkflowStepID() error {
 			agent_profile_snapshot, executor_snapshot, environment_snapshot, repository_snapshot,
 			state, error_message, metadata, started_at, completed_at, updated_at,
 			is_primary, is_passthrough, review_status,
-			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''), executor_actor_user_id
+			COALESCE(base_commit_sha, ''), COALESCE(task_environment_id, ''), executor_actor_user_id, state_layout
 		FROM task_sessions`,
 		`DROP TABLE task_sessions`,
 		`ALTER TABLE task_sessions_new RENAME TO task_sessions`,

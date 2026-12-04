@@ -32,7 +32,7 @@ func (a *Adapter) Prompt(
 	promptGeneration uint64,
 ) error {
 	// A user prompt always targets the current session, so it is not pinned.
-	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, false)
+	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, false, "")
 }
 
 // SupportsSteering reports whether this adapter can deliver a prompt into a turn
@@ -61,7 +61,7 @@ func (a *Adapter) PromptSteer(
 	attachments []v1.MessageAttachment,
 	promptGeneration uint64,
 ) error {
-	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, true)
+	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, true, "")
 }
 
 // sendPrompt serializes session/prompt calls through promptGate and sends one
@@ -79,6 +79,7 @@ func (a *Adapter) sendPrompt(
 	expectSession string,
 	promptGeneration uint64,
 	steer bool,
+	syntheticReason string,
 ) error {
 	// Validate attachments before a steer can transfer the generating turn.
 	contentBlocks, contentErr := a.buildPromptContentBlocks(message, attachments)
@@ -119,8 +120,9 @@ func (a *Adapter) sendPrompt(
 	// must not consume pendingContext reserved for the next user prompt (e.g.
 	// fork_session resume context).
 	drop := expectSession != "" && (closed || sessionID != expectSession)
+	fenced := conn != nil && a.nativeRetryFencedConn == conn && a.nativeRetryFencedSessionID == sessionID
 	var pendingContext string
-	if !drop && expectSession == "" {
+	if !drop && !fenced && expectSession == "" {
 		pendingContext = a.pendingContext
 		a.pendingContext = "" // Clear after use
 	}
@@ -132,6 +134,10 @@ func (a *Adapter) sendPrompt(
 			zap.String("current_session", sessionID),
 			zap.Bool("closed", closed))
 		return nil
+	}
+
+	if fenced {
+		return errNativeRetrySessionFenced
 	}
 
 	if conn == nil {
@@ -214,7 +220,18 @@ func (a *Adapter) sendPrompt(
 		})
 	}()
 
-	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID); waitErr != nil {
+	var nativeRetryTimeout *nativeRetryNotice
+	onRetryTimeout := func(n nativeRetryNotice) error {
+		var waitErr error
+		nativeRetryTimeout, waitErr = a.settleNativeRetry(traceCtx, conn, sessionID, turn, n)
+		return waitErr
+	}
+	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID, onRetryTimeout); waitErr != nil {
+		if errors.Is(waitErr, ErrTurnCancelNotAcknowledged) {
+			a.fenceNativeRetrySession(conn, sessionID)
+			a.markQuotaNoticeSessionAmbiguous(sessionID)
+			turn.endTurn(waitErr)
+		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -241,12 +258,18 @@ func (a *Adapter) sendPrompt(
 			zap.Error(a.promptErrorForTrace(err)))
 		return nil
 	}
+	if nativeRetryTimeout != nil && nativeRetryCancellationAcknowledged(err, stopReason) &&
+		!turn.nativeRetryUserCancelled() {
+		a.emitNativeRetryFailure(conn, sessionID, turn, *nativeRetryTimeout)
+		return nil
+	}
 	if err != nil {
 		// The SDK guarantees that notifications received before this prompt RPC
 		// settles reached enqueueACPUpdate, but our worker processes them
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
+		a.flushPromptQuotaNotice(turn, false)
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -260,6 +283,7 @@ func (a *Adapter) sendPrompt(
 			a.cancelAsyncTurnComplete(sessionID)
 			failure := AgentEvent{Type: streams.EventTypeError, SessionID: sessionID,
 				PromptGeneration: promptGeneration, Error: "peer disconnected before response", ContinuationSafety: snapshot,
+				Data: promptTerminalEventData(syntheticReason, nil),
 			}
 			if snapshot != nil {
 				failure.PromptFailureDisposition = a.promptFailureDisposition(
@@ -273,12 +297,14 @@ func (a *Adapter) sendPrompt(
 		disposition := a.promptFailureDisposition(
 			conn, sessionID, turn, promptGeneration, notificationsDrained,
 		)
-		if a.sendCursorPromptStreamClosedFailure(sessionID, promptGeneration, turn, disposition, normalizedErr) {
+		if a.sendCursorPromptStreamClosedFailure(
+			sessionID, promptGeneration, turn, disposition, normalizedErr, syntheticReason,
+		) {
 			return nil
 		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
 			)
 			return nil
 		}
@@ -294,7 +320,7 @@ func (a *Adapter) sendPrompt(
 				if remote && disposition != "" {
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
-						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError,
+						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
 					)
 					return nil
 				}
@@ -303,7 +329,7 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
 			)
 			return nil
 		}
@@ -356,6 +382,7 @@ func (a *Adapter) sendPrompt(
 				SessionID:          sessionID,
 				PromptGeneration:   promptGeneration,
 				Error:              failure.message,
+				Data:               promptTerminalEventData(syntheticReason, nil),
 				ContinuationSafety: continuationSafety,
 				PromptFailureDisposition: a.promptFailureDisposition(
 					conn, sessionID, turn, promptGeneration, notificationsDrained,
@@ -373,6 +400,7 @@ func (a *Adapter) sendPrompt(
 		disposition := a.promptFailureDisposition(conn, sessionID, turn, promptGeneration, notificationsDrained)
 		a.sendCursorTransportFailure(
 			sessionID, promptGeneration, continuationSafety, disposition, safeMessage, occurredAt, identityComplete,
+			syntheticReason,
 		)
 		return nil
 	}
@@ -388,6 +416,7 @@ func (a *Adapter) sendPrompt(
 			SessionID:            sessionID,
 			PromptGeneration:     promptGeneration,
 			Error:                safeMessage,
+			Data:                 promptTerminalEventData(syntheticReason, nil),
 			CapacityContinuation: capacityContinuation,
 			PromptFailureDisposition: a.promptFailureDisposition(
 				conn, sessionID, turn, promptGeneration, notificationsDrained,
@@ -400,6 +429,11 @@ func (a *Adapter) sendPrompt(
 			},
 		})
 		return nil
+	}
+
+	acceptQuotaNotice := notificationsDrained && stopReason == string(acp.StopReasonEndTurn) && context.Cause(traceCtx) == nil
+	if diagnostic := a.flushPromptQuotaNotice(turn, acceptQuotaNotice); diagnostic != nil {
+		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic)
 	}
 
 	// Emit complete event via the stream, including the StopReason from the agent.
@@ -436,7 +470,7 @@ func (a *Adapter) sendPrompt(
 		Type:                       streams.EventTypeComplete,
 		SessionID:                  sessionID,
 		PromptGeneration:           promptGeneration,
-		Data:                       map[string]any{"stop_reason": stopReason},
+		Data:                       promptTerminalEventData(syntheticReason, map[string]any{"stop_reason": stopReason}),
 		ConfigurationCommandResult: configurationResult,
 		Usage:                      usage,
 	})
@@ -647,7 +681,7 @@ func (a *Adapter) fireWakeup(sessionID, prompt string) {
 		// wakeup waited on the prompt gate, sendPrompt drops it.
 		// Never a steer: a synthetic wakeup must stay serialized behind the owning
 		// prompt and must not consume a handoff meant for a human successor.
-		if err := a.sendPrompt(ctx, prompt, nil, sessionID, 0, false); err != nil {
+		if err := a.sendPrompt(ctx, prompt, nil, sessionID, 0, false, streams.SyntheticReasonScheduleWakeup); err != nil {
 			a.logger.Error("synthetic wakeup prompt failed",
 				zap.String("session_id", sessionID),
 				zap.Error(err))
@@ -714,6 +748,9 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
+	if turn := a.currentPromptTurn(); turn != nil {
+		turn.quotaNoticeCancelled.Store(true)
+	}
 	a.prepareSessionCancel(sessionID)
 	name, version := a.connectedAgentIdentity()
 	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
@@ -858,6 +895,9 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 func (a *Adapter) protectActiveBackgroundWorkForHandoff(sessionID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if sessionID != "" && a.sessionID == sessionID {
+		a.quotaNoticeAmbiguousSessionID = sessionID
+	}
 
 	for toolCallID, payload := range a.activeToolCalls {
 		if payload != nil && payload.IsActiveBackgroundWork() {

@@ -795,6 +795,10 @@ func (s *HandoffService) ListDocumentsForCaller(ctx context.Context, currentTask
 	if !ok {
 		return nil, ErrAccessDenied
 	}
+	return s.listDocumentHeads(ctx, targetTaskID)
+}
+
+func (s *HandoffService) listDocumentHeads(ctx context.Context, targetTaskID string) ([]*models.TaskDocument, error) {
 	docs, err := s.docs.ListDocuments(ctx, targetTaskID)
 	if err != nil {
 		return nil, err

@@ -257,6 +257,11 @@ func e2eNPMRegistryURL() string {
 	return strings.TrimSpace(os.Getenv(e2eNPMRegistryURLEnv))
 }
 
+// RegisterRestoreRecoveryRoutes mounts proof-authorized restore operations.
+func (s *Service) RegisterRestoreRecoveryRoutes(router *gin.Engine) {
+	backups.RegisterRecoveryRoutes(router, s.Backups, s.Restart, s.Info.BootID)
+}
+
 // RegisterRoutes mounts every system endpoint under /api/v1/system.
 // The health endpoint is mounted by internal/health.RegisterRoutes,
 // not here, to keep the existing package's surface unchanged.

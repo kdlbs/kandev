@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -64,6 +65,8 @@ type Service struct {
 	pool         *db.Pool
 	jobs         *jobs.Tracker
 	log          *logger.Logger
+	recoveryMu   sync.Mutex
+	recoveries   map[string]*restoreRecovery
 
 	// PersistenceUnavailable marks required stores unhealthy before restore
 	// closes the pool and leaves the process awaiting restart.
@@ -104,6 +107,7 @@ func NewService(databasePath string, pool *db.Pool, tracker *jobs.Tracker, log *
 		databasePath: databasePath,
 		pool:         pool,
 		jobs:         tracker,
+		recoveries:   make(map[string]*restoreRecovery),
 		log:          log,
 	}
 }

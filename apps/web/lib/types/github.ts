@@ -3,10 +3,12 @@
 import type { GitHubAppRegistration } from "./github-app";
 import type { GitHubPRDiscoveryHealth } from "./github-pr-discovery";
 import type { CheckRun, CheckSummary, WorkflowAttention } from "./github-checks";
+import type { ForkCIApprovalOptions } from "./fork-ci-approval";
 
 export * from "./github-app";
 export * from "./github-pr-discovery";
 export * from "./github-checks";
+export type { ForkCIApprovalOptions } from "./fork-ci-approval";
 
 export type GitHubAuthMethod =
   | "gh_cli"
@@ -353,6 +355,10 @@ export type TaskCIPRAutomationState = {
   last_lifecycle_session_id?: string | null;
   last_error: string | null;
   last_error_kind: string;
+  fork_ci_approval_run_id?: number;
+  fork_ci_approval_run_attempt?: number;
+  fork_ci_approval_head_sha?: string;
+  fork_ci_approval_error_code?: string;
   created_at: string;
   updated_at: string;
 };
@@ -376,6 +382,7 @@ export type TaskPRAutomationOptions = {
 export type TaskCIAutomationOptions = {
   task_id: string;
   workspace_id?: string;
+  fork_ci_approval?: ForkCIApprovalOptions;
   auto_fix_enabled: boolean;
   auto_merge_enabled: boolean;
   auto_fix_prompt_override: string | null;

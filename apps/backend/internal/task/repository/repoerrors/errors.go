@@ -24,6 +24,9 @@ var ErrWorkflowAllocationRecorded = errors.New("workflow entry already has a rec
 // to the task's current workflow step entry.
 var ErrWorkflowAllocationStaleEntry = errors.New("workflow allocation entry is no longer current")
 
+// ErrOfficeTaskEditScope indicates a changed or inaccessible board relationship.
+var ErrOfficeTaskEditScope = errors.New("task or parent is outside the authorized project")
+
 // ErrTaskNotFound reports that no task row matched the supplied id.
 var ErrTaskNotFound = errors.New("task not found")
 
@@ -221,3 +224,6 @@ var ErrRepositoryBranchPolicyNameConflict = errors.New("repository branch policy
 
 // ErrTaskHierarchyConflict means a child arrived before final parent deletion.
 var ErrTaskHierarchyConflict = errors.New("task has children at final deletion; retry the task deletion")
+
+// ErrChatTaskWriteScope reports that an Office chat no longer has write scope for a task.
+var ErrChatTaskWriteScope = errors.New("task out of scope")

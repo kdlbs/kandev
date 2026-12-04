@@ -1,10 +1,12 @@
 package lifecycle
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -56,6 +58,103 @@ func TestNativeAsyncCompletionDoesNotPublishCompletedPromptOwner(t *testing.T) {
 	}
 	require.True(t, ready)
 	require.True(t, complete)
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestNativeAsyncCompletionCannotSettleAdmittedBlockingPrompt(t *testing.T) {
+	manager, bus := createTestManagerWithTracking()
+	execution := createTestExecution("execution", "task", "session")
+	execution.setPromptTurnID("pending-turn")
+	require.NoError(t, manager.executionStore.Add(execution))
+	generation, err := manager.executionStore.BeginPrompt(execution.ID)
+	require.NoError(t, err)
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "complete", SessionID: "session",
+		Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	})
+	require.Equal(t, v1.AgentStatusRunning, execution.Status)
+	select {
+	case signal := <-execution.promptDoneCh:
+		t.Fatalf("unowned completion released foreground prompt: %+v", signal)
+	default:
+	}
+	for _, recorded := range bus.PublishedEvents {
+		require.NotEqual(t, events.AgentReady, recorded.Subject)
+	}
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "complete", SessionID: "session", PromptGeneration: generation,
+	})
+	require.Equal(t, v1.AgentStatusReady, execution.Status)
+	select {
+	case signal := <-execution.promptDoneCh:
+		require.Equal(t, generation, signal.PromptGeneration)
+	default:
+		t.Fatal("owned prompt completion did not signal")
+	}
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestNativeAsyncCompletionCannotSettleInitialPromptBeforeAdmission(t *testing.T) {
+	fixture := setupDispatchCompletionFixture(t, nil, nil)
+	config, ok := newTestRegistry().Get("claude-acp")
+	require.True(t, ok)
+	admissionStarted := make(chan struct{})
+	releaseAdmission := make(chan struct{})
+	fixture.execution.setInitialPromptDispatchCallbacks(
+		func(context.Context, string, []v1.MessageAttachment) error {
+			close(admissionStarted)
+			<-releaseAdmission
+			return nil
+		}, nil, nil,
+	)
+	fixture.manager.sessionManager.dispatchInitialPrompt(
+		context.Background(), fixture.execution, config, "initial prompt", nil, func(string) error {
+			t.Error("initial prompt must not be marked ready before completion")
+			return nil
+		},
+	)
+	select {
+	case <-admissionStarted:
+	case <-time.After(5 * time.Second):
+		close(releaseAdmission)
+		t.Fatal("prompt did not reach admission")
+	}
+	accepted := fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type: "complete", Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	})
+	close(releaseAdmission)
+	if accepted {
+		t.Fatal("unowned completion settled the pending initial prompt")
+	}
+	generation := receiveDispatchPromptGeneration(t, fixture.promptGenerations)
+	require.True(t, fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type: "complete", PromptGeneration: generation,
+	}))
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestBlockingPromptWaiterIgnoresUnownedCompletion(t *testing.T) {
+	sm := NewSessionManager(newTestLogger(), make(chan struct{}))
+	execution := &AgentExecution{ID: "execution", promptDoneCh: make(chan PromptCompletionSignal, 2)}
+	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "autonomous"}
+	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "end_turn", PromptGeneration: 1}
+	result, err := sm.waitForPromptDone(context.Background(), execution, 1)
+	require.NoError(t, err)
+	require.Equal(t, "end_turn", result.StopReason)
+}
+
+func TestInitialPromptReservationSurvivesOlderRelease(t *testing.T) {
+	manager, _ := createTestManagerWithTracking()
+	execution := createTestExecution("execution", "task", "session")
+	require.NoError(t, manager.executionStore.Add(execution))
+	old := execution.reserveInitialPrompt()
+	current := execution.reserveInitialPrompt()
+	execution.releaseInitialPrompt(old)
+	require.False(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{Type: "complete"}))
+	execution.releaseInitialPrompt(current)
+	require.True(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{Type: "complete"}))
 }
 
 func TestRecoveredLiveCompletionKeepsRestoredTurnOwnership(t *testing.T) {

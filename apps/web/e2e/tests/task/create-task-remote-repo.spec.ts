@@ -181,14 +181,11 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     // The empty-list spinner requires every repository source to be empty while GitHub loads.
     await uninstallFixturePlugin(apiClient);
     await seedAccessibleRepos(apiClient);
-    let releaseRepos = () => undefined;
-    const reposGate = new Promise<void>((resolve) => {
-      releaseRepos = resolve;
-    });
-    let reposStarted = false;
+    const reposGate = Promise.withResolvers<void>();
+    const reposRequestStarted = Promise.withResolvers<void>();
     await testPage.route(/\/api\/v1\/github\/repos(?:\?.*)?$/, async (route) => {
-      reposStarted = true;
-      await reposGate;
+      reposRequestStarted.resolve();
+      await reposGate.promise;
       await route.continue();
     });
 
@@ -211,15 +208,7 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
 
     const popover = testPage.getByTestId("remote-repo-popover-content");
     const input = testPage.getByTestId("remote-repo-input");
-    // Another repository provider may already have loaded rows, which hides
-    // the empty-state spinner. Wait for the gated GitHub request itself so the
-    // layout is measured while that source is still in flight.
-    await expect
-      .poll(() => reposStarted, {
-        timeout: 10_000,
-        message: "gated GitHub repository request started",
-      })
-      .toBe(true);
+    await reposRequestStarted.promise;
     await expect(input).toBeVisible();
     const refresh = testPage.getByTestId("remote-repo-refresh");
     await expect(refresh).toBeDisabled();
@@ -240,7 +229,7 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
       input.boundingBox(),
     ]);
 
-    releaseRepos();
+    reposGate.resolve();
     await expect(alphaOption).toBeVisible();
     await expect(refresh).toBeEnabled();
     const [loadedPopoverBox, loadedInputBox] = await Promise.all([

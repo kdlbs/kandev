@@ -204,9 +204,11 @@ type AgentExecution struct {
 	// runtime instance. It is kept in memory only so authorized task-scoped
 	// terminals and passthrough processes can inherit the same credentials and
 	// PATH as the agent subprocess without persisting secrets in metadata.
-	runtimeEnv       map[string]string
-	runtimeEnvMu     sync.RWMutex
-	promptGeneration uint64
+	runtimeEnv               map[string]string
+	runtimeEnvMu             sync.RWMutex
+	promptGeneration         uint64
+	initialPromptReservation uint64
+	initialPromptPending     bool
 	// promptCompletionGeneration prevents duplicate terminal events for the
 	// same prompt from replacing the first terminal outcome or provider error.
 	promptCompletionGeneration uint64
@@ -353,6 +355,9 @@ type AgentExecution struct {
 	// (e.g., after backend restart). Used by StartAgentProcess to route passthrough sessions
 	// to ResumePassthroughSession instead of startPassthroughSession.
 	isResumedSession bool
+	// A scheduled Office wake can restore a conversation and bring a new prompt.
+	// Only the current launch can supply it. Passive recovery must never replay it.
+	officeWakePrompt atomic.Pointer[string]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.
@@ -1819,6 +1824,14 @@ type LaunchRequest struct {
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
 	Env                       map[string]string   // Additional env vars
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows whose column predates layout pinning. Persist
+	// records a newly resolved layout before native state may be created.
+	StateLayout              string
+	StateLayoutKnown         bool
+	PersistStateLayout       func(context.Context, string) error `json:"-"`
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error) `json:"-"`
 	// AuthPolicy is the internal child-process authentication contract for
 	// eligible host-local providers. Nil preserves existing behavior.
 	AuthPolicy *acpcompat.AuthPolicy
