@@ -97,6 +97,8 @@ func (s *Server) upgradeTunnel(w http.ResponseWriter, r *http.Request) (*websock
 }
 
 func (s *Server) replaceTunnel(state *tunnelState, invalidated <-chan struct{}) *tunnelState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if invalidated != nil {
 		select {
 		case <-invalidated:
@@ -106,8 +108,6 @@ func (s *Server) replaceTunnel(state *tunnelState, invalidated <-chan struct{}) 
 		default:
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.binding == nil || s.binding.binding.Mode != llmproxy.ModeA2 ||
 		s.binding.binding.Owner != state.owner ||
 		s.binding.binding.Generation != state.generation {

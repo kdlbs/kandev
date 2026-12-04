@@ -80,13 +80,14 @@ func (s *Server) serveDirect(
 	route llmproxy.Route,
 	suffix string,
 	binding llmproxy.Binding,
+	installedAt time.Time,
 ) {
 	credential, ok := credentialForRoute(binding, route.ID)
 	if !ok {
 		writeAuthRequired(w)
 		return
 	}
-	if s.credentialExpired(credential, binding.Owner, binding.Generation) {
+	if s.credentialExpired(credential, binding.Owner, binding.Generation, installedAt) {
 		writeAuthRequired(w)
 		return
 	}
@@ -139,13 +140,19 @@ func (s *Server) serveDirect(
 	proxy.ServeHTTP(tracker, r.WithContext(ctx))
 }
 
-func (s *Server) credentialExpired(credential llmproxy.RouteCredential, owner llmproxy.Owner, generation uint64) bool {
+func (s *Server) credentialExpired(
+	credential llmproxy.RouteCredential,
+	owner llmproxy.Owner,
+	generation uint64,
+	installedAt time.Time,
+) bool {
 	if credential.Credential.ExpiresAt == nil || s.now().Before(*credential.Credential.ExpiresAt) {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.binding != nil && s.binding.binding.Generation == generation && s.binding.binding.Owner == owner {
+	if s.binding != nil && s.binding.binding.Generation == generation &&
+		s.binding.binding.Owner == owner && s.binding.installedAt.Equal(installedAt) {
 		wipeBinding(s.binding)
 		s.binding = nil
 	}

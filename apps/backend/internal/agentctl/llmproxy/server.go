@@ -557,7 +557,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "credential query parameters are not allowed", http.StatusBadRequest)
 		return
 	}
-	binding, route, suffix, streamCtx, release, status := s.beginRequest(r)
+	binding, installedAt, route, suffix, streamCtx, release, status := s.beginRequest(r)
 	if status != 0 {
 		switch status {
 		case http.StatusUnauthorized:
@@ -580,11 +580,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveHairpin(w, r, route)
 		return
 	}
-	s.serveDirect(w, r, route, suffix, binding)
+	s.serveDirect(w, r, route, suffix, binding, installedAt)
 }
 
 func (s *Server) beginRequest(r *http.Request) (
 	llmproxy.Binding,
+	time.Time,
 	llmproxy.Route,
 	string,
 	context.Context,
@@ -594,7 +595,7 @@ func (s *Server) beginRequest(r *http.Request) (
 	s.mu.Lock()
 	if !s.authenticateLocked(r) || s.binding == nil {
 		s.mu.Unlock()
-		return llmproxy.Binding{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
+		return llmproxy.Binding{}, time.Time{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
 	}
 	if s.binding.expiresAt != nil && !s.now().Before(*s.binding.expiresAt) {
 		expiredOwner := s.binding.binding.Owner
@@ -605,17 +606,18 @@ func (s *Server) beginRequest(r *http.Request) (
 		s.clearBindingLocked()
 		s.cancelStreamsLocked()
 		s.mu.Unlock()
-		return llmproxy.Binding{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
+		return llmproxy.Binding{}, time.Time{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
 	}
 	binding := cloneBinding(s.binding.binding)
+	installedAt := s.binding.installedAt
 	route, suffix, ok := llmproxy.MatchRoute(r.URL.Path, binding.Routes)
 	if !ok {
 		s.mu.Unlock()
-		return llmproxy.Binding{}, llmproxy.Route{}, "", nil, nil, http.StatusNotFound
+		return llmproxy.Binding{}, time.Time{}, llmproxy.Route{}, "", nil, nil, http.StatusNotFound
 	}
 	if len(s.active) >= s.limits.MaxStreams {
 		s.mu.Unlock()
-		return llmproxy.Binding{}, llmproxy.Route{}, "", nil, nil, http.StatusTooManyRequests
+		return llmproxy.Binding{}, time.Time{}, llmproxy.Route{}, "", nil, nil, http.StatusTooManyRequests
 	}
 	streamCtx, cancel := context.WithCancel(r.Context())
 	stream := &activeStream{owner: binding.Owner, cancel: cancel}
@@ -640,7 +642,7 @@ func (s *Server) beginRequest(r *http.Request) (
 		s.mu.Unlock()
 		cancel()
 	}
-	return binding, route, suffix, streamCtx, release, 0
+	return binding, installedAt, route, suffix, streamCtx, release, 0
 }
 
 func keepProxyActivity(ctx context.Context, activity func(), interval time.Duration) {

@@ -348,8 +348,8 @@ func validateInstallRecord(record Record, evidence PeerEvidence, generation uint
 	if record.Installed && record.InstanceID != "" && record.InstanceID != evidence.InstanceID {
 		return fmt.Errorf("%w: another instance holds the current binding", ErrConflict)
 	}
-	if generation < record.RevokedThrough {
-		return fmt.Errorf("%w: generation predates revocation", ErrConflict)
+	if generation <= record.RevokedThrough {
+		return fmt.Errorf("%w: generation is at or below the revocation marker", ErrConflict)
 	}
 	if record.Owner != (llmproxy.Owner{}) && record.Owner != owner && record.Installed {
 		return fmt.Errorf("%w: another owner holds the current binding", ErrConflict)
@@ -358,7 +358,8 @@ func validateInstallRecord(record Record, evidence PeerEvidence, generation uint
 		return fmt.Errorf("%w: installed generation is newer", ErrConflict)
 	}
 	if record.Installed && record.Generation == generation &&
-		(record.ActorUserID != evidence.ActorUserID || record.ActorSynthetic != evidence.ActorSynthetic) {
+		(record.ActorUserID != evidence.ActorUserID || record.ActorRole != evidence.ActorRole ||
+			record.ActorSynthetic != evidence.ActorSynthetic) {
 		return fmt.Errorf("%w: generation is bound to another actor", ErrConflict)
 	}
 	return nil

@@ -330,6 +330,14 @@ func TestLLMProxyBrokerRevoke(t *testing.T) {
 	}
 	if _, err := fixture.broker.Install(ctx, fixture.evidence(), fixture.peer, InstallOptions{
 		Mode:        llmproxy.ModeA1Static,
+		Generation:  2,
+		Routes:      []RouteSelection{{RouteID: "/openai"}},
+		Credentials: []CredentialRef{{RouteID: "/openai", SecretID: "static"}},
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("generation at revocation floor error = %v", err)
+	}
+	if _, err := fixture.broker.Install(ctx, fixture.evidence(), fixture.peer, InstallOptions{
+		Mode:        llmproxy.ModeA1Static,
 		Generation:  3,
 		Routes:      []RouteSelection{{RouteID: "/openai"}},
 		Credentials: []CredentialRef{{RouteID: "/openai", SecretID: "static"}},
