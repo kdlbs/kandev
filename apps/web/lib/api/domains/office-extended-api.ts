@@ -1,4 +1,5 @@
 import { fetchJson, fetchJsonWithRetry, type ApiRequestOptions } from "../client";
+import type { DashboardData } from "@/lib/state/slices/office/types";
 import type { QuorumResponseDTO } from "@/lib/state/slices/office/quorum-types";
 import { normalizeOfficeTask, type OfficeTaskWire } from "./office-task-normalize";
 
@@ -597,7 +598,10 @@ export function removeLabel(
 
 // --- Dashboard ---
 
-export * from "./office-dashboard-api";
+export function getDashboard(workspaceId: string, options?: ApiRequestOptions) {
+  return fetchJson<DashboardData>(`${BASE}/workspaces/${workspaceId}/dashboard`, options);
+}
+
 export * from "./office-runs-api";
 
 // --- Workspace Settings ---

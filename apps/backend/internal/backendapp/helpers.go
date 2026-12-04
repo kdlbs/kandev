@@ -1739,6 +1739,11 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 		p.log.Warn("prompt attachment routes disabled: attachment service is unavailable")
 	}
 	taskhandlers.RegisterWorkspaceRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
+	if p.features.IntegratedControl {
+		taskhandlers.RegisterWorkspaceOverviewCountsRoute(
+			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
+		)
+	}
 	if p.features.WorkspaceCollaboration {
 		taskhandlers.RegisterWorkspaceCollaborationRoutes(p.router, p.gateway.Dispatcher, p.taskSvc)
 	}

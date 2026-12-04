@@ -25,33 +25,30 @@ legacy_specs: []
 
 - `GET /api/v1/office/workspaces/aggregate` in `office/dashboard/aggregate.go`, registered beside the per-workspace dashboard routes.
 - Batched cross-workspace reads in `office/repository/sqlite/aggregate.go`; shared task-state bucketing with `BucketTaskBreakdown`.
-- The owner-aggregate route table and guard in `backendapp/office_scope.go`, ahead of the auth-disabled bypass, and its completeness-test classification.
+- The owner-aggregate route table and guard in `backendapp/office_scope.go`, plus its route-completeness test classification.
 - Workspace lister wiring in `backendapp/main.go`.
-- `getWorkspaceAggregate` and wire types in `apps/web/lib/api/domains/office-extended-api.ts`.
-- Run links in the shared Office `ActivityRow` keep the activity's `workspaceId`.
 
-Out of scope: the standalone `/office/overview` page, its Office store slice, its navigation entry, and its browser tests.
+Out of scope: the standalone `/office/overview` page, Integrated Control UI or navigation, browser UI tests, and workspace-access changes.
 
 ## Acceptance
 
-- Agent tokens are refused in every auth mode; enforced auth requires a real, non-synthetic identity.
-- Only the caller's Office workspaces are returned, sorted by name, with zero counts for empty workspaces.
-- At most 20 activity entries, newest first, labels enriched.
-- 503 without a lister; 500 on any read failure; batches stay under the SQLite parameter limit.
+- The endpoint refuses agent tokens in every auth mode; when authentication is enabled it requires a real, non-synthetic user identity and returns only the caller's Office workspaces, sorted by name.
+- Each workspace reports the defined task, approval, and agent counts, including zeros for empty workspaces; recent activity contains at most 20 entries, newest first, with resolved labels and each entry's source `workspace_id`.
+- The endpoint returns HTTP 503 without a workspace lister and HTTP 500 on any workspace, repository, or agent read failure; reads add no schema and remain below SQLite's parameter limit for any workspace count.
 
 ## Verification
 
 - `cd apps/backend && go test ./internal/office/dashboard ./internal/office/repository/sqlite`
 - `cd apps/backend && go test ./internal/backendapp -run 'TestOfficeScope|TestOfficeRoute|TestOfficeWorkspaceless'`
-- `cd apps/web && pnpm test -- app/office/workspace/activity/activity-row.test.tsx`
 
 ## Current-main reconciliation (2026-10-31)
 
-The normal merge preserves the published aggregate and recorded-control source
-and current main. The one service-struct conflict keeps both dependencies:
+The normal merge preserves the aggregate API and current main. The one
+service-struct conflict keeps both dependencies:
 `workspaceLister` supplies identity-scoped aggregate reads; `taskStateWriter`
 keeps main's task-owned transactional writes and completion guards. Both setters
 and composition-root bindings remain. No read, mutation or authorization policy
-is replaced, and no schema, API, flag or additional control feature is introduced.
-Existing aggregate and scope tests verify this composition; current results and
-normal hooks are recorded at handoff separately from the historical checks.
+is replaced, and no schema, UI projection, feature flag, or control panel is
+introduced. Existing aggregate and scope tests verify this composition; current
+results and normal hooks are recorded at handoff separately from the historical
+checks.
