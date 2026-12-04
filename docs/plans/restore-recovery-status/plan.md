@@ -1,7 +1,10 @@
 ---
-spec: docs/specs/system-page/requirements/system-page.md
 created: 2026-12-03
 status: complete
+requirements:
+  - REQ-SYSTEM-PAGE-SYSTEM-PAGE-001
+system_design:
+  - ../../specs/system-page/system-design/system-page-01.md
 ---
 
 # Restore recovery status

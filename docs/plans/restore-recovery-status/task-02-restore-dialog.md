@@ -5,7 +5,13 @@ status: done
 wave: 2
 depends_on: ["01-restore-recovery-proof"]
 plan: "plan.md"
-spec: "../../specs/system-page/requirements/system-page.md"
+requirements:
+  - REQ-SYSTEM-PAGE-SYSTEM-PAGE-001
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-SYSTEM-PAGE-001.10
+  - AC-SYSTEM-PAGE-SYSTEM-PAGE-001.11
+system_design:
+  - ../../specs/system-page/system-design/system-page-01.md
 ---
 
 # Task 02. Restore dialog and documentation

@@ -5,7 +5,14 @@ status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
-spec: "../../specs/system-page/requirements/system-page.md"
+requirements:
+  - REQ-SYSTEM-PAGE-SYSTEM-PAGE-001
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-SYSTEM-PAGE-001.9
+  - AC-SYSTEM-PAGE-SYSTEM-PAGE-001.10
+  - AC-SYSTEM-PAGE-SYSTEM-PAGE-001.11
+system_design:
+  - ../../specs/system-page/system-design/system-page-01.md
 ---
 
 # Task 01. Restore recovery proof
