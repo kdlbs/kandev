@@ -60,3 +60,15 @@ Grant a private child state directory only when the captured policy allows it.
 Scope state and cleanup to the session, profile, and provider. Preserve
 sibling state. Refuse cleanup when a live or unverifiable attempt still owns
 the state.
+
+## Filesystem approvals
+
+An approval channel belongs to one admitted attempt. On Linux, a supported
+provider uses a private Unix socket. Core checks the caller's kernel peer
+identity and the supervisor's recorded birth identity before reading the
+request. The existing private HTTP transport retains its compatibility path.
+
+Core binds the request to the child, policy, and execution attempt before the
+operator can make a decision. A decision grants one eligible operation.
+Malformed, expired, concurrent, revoked, or unavailable requests cannot grant
+access. Ordinary agent permission settings cannot decide these requests.
