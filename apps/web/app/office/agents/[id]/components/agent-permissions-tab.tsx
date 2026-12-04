@@ -94,7 +94,11 @@ export function AgentPermissionsTab({ agent }: AgentPermissionsTabProps) {
       <ChatProjectAccess access={projectAccess} saving={saving} />
       {(dirty || projectAccess.dirty) && (
         <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={saving} className="cursor-pointer">
+          <Button
+            onClick={handleSave}
+            disabled={saving}
+            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          >
             {saving ? t("office:saving") : t("office:savePermissions")}
           </Button>
         </div>

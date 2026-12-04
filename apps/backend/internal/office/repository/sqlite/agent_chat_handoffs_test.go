@@ -1,15 +1,27 @@
 package sqlite_test
 
 import (
+	"testing"
+
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestDelegatedChatResultWaitsForBothRuns(t *testing.T) {
+	t.Run("SQLite", func(t *testing.T) {
+		testDelegatedChatResult(t, newSearchTestRepo(t))
+	})
+	t.Run("Postgres", func(t *testing.T) {
+		db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+		testDelegatedChatResult(t, newPostgresSearchTestRepo(t, db))
+	})
+}
+
+func testDelegatedChatResult(t *testing.T, repo *sqlite.Repository) {
+	t.Helper()
 	ctx := t.Context()
-	repo := newSearchTestRepo(t)
 	ensureSessionTables(t, repo)
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -17,6 +29,7 @@ func TestDelegatedChatResultWaitsForBothRuns(t *testing.T) {
 		require.NoError(t, err)
 	}
 	exec("INSERT INTO workspaces(id,office_workflow_id) VALUES('w','flow')")
+	exec("INSERT INTO agents(id,name,created_at,updated_at) VALUES('cli-claude','Claude',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
 	for _, id := range []string{"sender", "worker"} {
 		require.NoError(t, repo.CreateAgentInstance(ctx, fullAgentInstance(id, "w", id)))
 	}
@@ -32,23 +45,26 @@ func TestDelegatedChatResultWaitsForBothRuns(t *testing.T) {
 	require.NoError(t, repo.CreateTaskComment(ctx, &models.TaskComment{ID: "handoff", TaskID: "card", AuthorID: "sender", AuthorType: "agent", Source: "agent", Body: "Check the card", ChatSourceRunID: "source"}))
 	exec(`INSERT INTO runs(id,workspace_id,agent_profile_id,reason,status,actor_kind,actor_id,payload,idempotency_key,requested_at)
  VALUES('work','w','worker','task_comment','finished','agent','sender','{"task_id":"card","comment_id":"handoff"}','task_comment:handoff:step',CURRENT_TIMESTAMP)`)
-	ready := func(n int) {
+	ready := func(key string) {
 		t.Helper()
 		rs, err := repo.ReadyChatHandoffs(ctx)
 		require.NoError(t, err)
-		require.Len(t, rs, n)
-		if n > 0 {
-			require.Equal(t, msg.TaskID, rs[0].ChatID)
-			require.Equal(t, "work", rs[0].WorkerRunID)
+		if key == "" {
+			require.Empty(t, rs)
+			return
 		}
+		require.Len(t, rs, 1)
+		require.Equal(t, msg.TaskID, rs[0].ChatID)
+		require.Equal(t, "work", rs[0].WorkerRunID)
+		require.Equal(t, key, rs[0].ReturnKey)
 	}
-	ready(0)
+	ready("")
 	exec("UPDATE runs SET status='finished' WHERE id='source'")
-	ready(1)
+	ready("chat_handoff:handoff")
 	exec("UPDATE runs SET status='claimed' WHERE id='work'")
-	ready(0)
+	ready("")
 	exec("UPDATE runs SET status='finished',agent_profile_id='sender' WHERE id='work'")
-	ready(0)
+	ready("")
 	exec("UPDATE runs SET agent_profile_id='worker' WHERE id='work'")
 	exec(`INSERT INTO runs(id,workspace_id,agent_profile_id,reason,status,actor_kind,idempotency_key,requested_at)
  VALUES('return','w','sender','handoff_completed','claimed','system','chat_handoff:handoff',CURRENT_TIMESTAMP)`)
@@ -56,10 +72,24 @@ func TestDelegatedChatResultWaitsForBothRuns(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "p", project)
 	require.NoError(t, repo.SetAgentChatProjectAccess(ctx, "w", "sender", "p", false))
-	ready(0)
+	ready("")
 	_, err = repo.AgentChatRunProject(ctx, "return", "sender", "w", msg.TaskID)
 	require.ErrorIs(t, err, sqlite.ErrChatProjectDenied)
 	require.NoError(t, repo.SetAgentChatProjectAccess(ctx, "w", "sender", "p", true))
 	require.NoError(t, repo.MarkChatHandoffQueued(ctx, "handoff"))
-	ready(0)
+	ready("")
+	exec("UPDATE runs SET status='finished',outcome='workspace_paused' WHERE id='return'")
+	exec(`INSERT INTO office_workspace_pauses(id,workspace_id,reason,created_by,created_by_kind,created_at)
+ VALUES('pause','w','test','owner','user',CURRENT_TIMESTAMP)`)
+	ready("")
+	exec("UPDATE office_workspace_pauses SET released_at=CURRENT_TIMESTAMP WHERE id='pause'")
+	ready("chat_handoff:handoff:retry:return")
+	exec(`INSERT INTO runs(id,workspace_id,agent_profile_id,reason,status,actor_kind,idempotency_key,requested_at)
+ VALUES('retry','w','sender','handoff_completed','claimed','system','chat_handoff:handoff:retry:return',CURRENT_TIMESTAMP)`)
+	ready("")
+	project, err = repo.AgentChatRunProject(ctx, "retry", "sender", "w", msg.TaskID)
+	require.NoError(t, err)
+	require.Equal(t, "p", project)
+	exec("UPDATE runs SET status='finished',outcome='success' WHERE id='retry'")
+	ready("")
 }

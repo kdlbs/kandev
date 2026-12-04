@@ -45,12 +45,21 @@ func (r *Repository) createChatHandoff(ctx context.Context, comment *models.Task
 
 type ChatHandoffResult struct {
 	CommentID   string `db:"comment_id"`
+	ReturnKey   string `db:"return_key"`
 	AgentID     string `db:"agent_id"`
 	ChatID      string `db:"chat_id"`
 	TaskID      string `db:"task_id"`
 	WorkerRunID string `db:"worker_run_id"`
 	Outcome     string `db:"outcome"`
 	Summary     string `db:"summary"`
+}
+
+const chatHandoffKeySQL = "('chat_handoff:' || h.comment_id)"
+const chatHandoffRetryPrefixSQL = "(" + chatHandoffKeySQL + " || ':retry:')"
+
+func chatHandoffKeyMatches(column string) string {
+	return "(" + column + "=" + chatHandoffKeySQL + " OR substr(" + column + ",1,length(" +
+		chatHandoffRetryPrefixSQL + "))=" + chatHandoffRetryPrefixSQL + ")"
 }
 
 const chatHandoffScope = ` FROM office_agent_chat_handoffs h
@@ -63,14 +72,25 @@ const chatHandoffScope = ` FROM office_agent_chat_handoffs h
 func (r *Repository) ReadyChatHandoffs(ctx context.Context) ([]ChatHandoffResult, error) {
 	var results []ChatHandoffResult
 	driver := r.ro.DriverName()
+	// Each pause-blocked attempt gets one successor key. The absence of that
+	// successor leaves the result recoverable across restarts.
 	err := r.ro.SelectContext(ctx, &results, `SELECT h.comment_id,ch.agent_profile_id AS agent_id,h.chat_id,t.id AS task_id,
- w.id AS worker_run_id, COALESCE(NULLIF(w.outcome,''),w.status) AS outcome, COALESCE(w.output_summary,'') AS summary`+chatHandoffScope+`
+ w.id AS worker_run_id, COALESCE(NULLIF(w.outcome,''),w.status) AS outcome, COALESCE(w.output_summary,'') AS summary,
+ COALESCE(`+chatHandoffRetryPrefixSQL+` || paused.id,`+chatHandoffKeySQL+`) AS return_key`+chatHandoffScope+`
  JOIN runs src ON src.id=h.source_run_id AND src.status IN ('finished','failed','cancelled')
  JOIN runs w ON w.agent_profile_id=h.worker_id AND w.workspace_id=ch.workspace_id AND w.reason='task_comment'
  AND (w.idempotency_key=('task_comment:' || m.id) OR substr(w.idempotency_key,1,length('task_comment:' || m.id || ':'))=('task_comment:' || m.id || ':'))
  AND w.actor_kind='agent' AND w.actor_id=ch.agent_profile_id AND `+dialect.JSONExtract(driver, "w.payload", "comment_id")+`=m.id
  AND `+dialect.JSONExtract(driver, "w.payload", "task_id")+`=t.id
- WHERE h.queued=FALSE AND w.status IN ('finished','failed','cancelled') ORDER BY w.finished_at,h.comment_id`)
+ LEFT JOIN runs paused ON paused.agent_profile_id=ch.agent_profile_id AND paused.workspace_id=ch.workspace_id
+ AND paused.reason='handoff_completed' AND paused.actor_kind='system' AND `+chatHandoffKeyMatches("paused.idempotency_key")+`
+ AND COALESCE(paused.session_id,'')=''
+ AND ((paused.status='finished' AND paused.outcome='workspace_paused') OR
+      (paused.status='cancelled' AND paused.cancel_reason='workspace_paused' AND paused.claimed_at IS NULL))
+ WHERE (h.queued=FALSE OR paused.id IS NOT NULL) AND w.status IN ('finished','failed','cancelled')
+ AND NOT EXISTS (SELECT 1 FROM runs successor WHERE successor.idempotency_key=`+chatHandoffRetryPrefixSQL+` || paused.id)
+ AND NOT EXISTS (SELECT 1 FROM office_workspace_pauses pause WHERE pause.workspace_id=ch.workspace_id AND pause.released_at IS NULL)
+ ORDER BY w.finished_at,h.comment_id`)
 	return results, err
 }
 
@@ -83,7 +103,7 @@ func (r *Repository) MarkChatHandoffQueued(ctx context.Context, id string) error
 func (r *Repository) chatHandoffRunProject(ctx context.Context, runID, agentID, workspaceID, chatID string) (string, error) {
 	var project string
 	err := r.ro.GetContext(ctx, &project, r.ro.Rebind(`SELECT COALESCE((SELECT h.project_id`+chatHandoffScope+`
- WHERE wake.idempotency_key=('chat_handoff:' || h.comment_id) AND ch.agent_profile_id=wake.agent_profile_id
+ WHERE `+chatHandoffKeyMatches("wake.idempotency_key")+` AND ch.agent_profile_id=wake.agent_profile_id
  AND ch.workspace_id=wake.workspace_id AND ch.task_id=?),'') FROM runs wake
  WHERE wake.id=? AND wake.agent_profile_id=? AND wake.workspace_id=? AND wake.reason='handoff_completed'
  AND wake.actor_kind='system' AND wake.status='claimed' AND substr(wake.idempotency_key,1,13)='chat_handoff:'`), chatID, runID, agentID, workspaceID)

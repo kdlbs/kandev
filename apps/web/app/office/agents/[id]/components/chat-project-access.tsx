@@ -30,7 +30,12 @@ export function ChatProjectAccess({ access, saving }: Props) {
         )}
         {projects.map((project) => (
           <div key={project.id} className="flex items-center justify-between gap-4">
-            <Label htmlFor={"chat-project-" + project.id}>{project.name}</Label>
+            <Label
+              htmlFor={"chat-project-" + project.id}
+              className="flex-1 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            >
+              {project.name}
+            </Label>
             <Switch
               id={"chat-project-" + project.id}
               checked={selected?.includes(project.id) ?? false}
