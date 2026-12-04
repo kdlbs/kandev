@@ -313,7 +313,7 @@ func (b *Broker) serveTunnelStream(ctx context.Context, tunnel *brokerTunnel, st
 	defer tunnel.release(stream)
 	defer func() { _ = stream.Close() }()
 
-	request, ok := b.readTunnelRequest(stream, tunnel.limits)
+	request, reader, ok := b.readTunnelRequest(stream, tunnel.limits)
 	if !ok {
 		return
 	}
@@ -327,12 +327,12 @@ func (b *Broker) serveTunnelStream(ctx context.Context, tunnel *brokerTunnel, st
 		writeTunnelError(stream, http.StatusNotFound, "denied")
 		return
 	}
-	b.proxyTunnelRequest(ctx, tunnel, stream, request, resolved, target)
+	b.proxyTunnelRequest(ctx, tunnel, stream, request, resolved, target, reader)
 }
 
 var errTunnelHeaderTooLarge = errors.New("llm proxy tunnel headers too large")
 
-func (b *Broker) readTunnelRequest(stream net.Conn, limits TunnelLimits) (*http.Request, bool) {
+func (b *Broker) readTunnelRequest(stream net.Conn, limits TunnelLimits) (*http.Request, *bufio.Reader, bool) {
 	_ = stream.SetReadDeadline(time.Now().Add(limits.ResponseHeaderTimeout))
 	headerConn := &headerLimitedConn{Conn: stream, limit: limits.MaxHeaderBytes}
 	headerConn.active.Store(true)
@@ -342,22 +342,22 @@ func (b *Broker) readTunnelRequest(stream net.Conn, limits TunnelLimits) (*http.
 		if errors.Is(err, errTunnelHeaderTooLarge) {
 			writeTunnelError(stream, http.StatusRequestHeaderFieldsTooLarge, "limited")
 		}
-		return nil, false
+		return nil, nil, false
 	}
 	headerConn.active.Store(false)
 	_ = stream.SetReadDeadline(time.Time{})
 	if int64(headerBytes(request.Header)) > limits.MaxHeaderBytes {
 		writeTunnelError(stream, http.StatusRequestHeaderFieldsTooLarge, "limited")
-		return nil, false
+		return nil, nil, false
 	}
 	if request.ContentLength > limits.MaxBodyBytes {
 		writeTunnelError(stream, http.StatusRequestEntityTooLarge, "limited")
-		return nil, false
+		return nil, nil, false
 	}
 	if request.Body != nil {
 		request.Body = &limitedReadCloser{ReadCloser: request.Body, remaining: limits.MaxBodyBytes}
 	}
-	return request, true
+	return request, reader, true
 }
 
 func (b *Broker) authorizeTunnelRequest(
@@ -431,10 +431,15 @@ func (b *Broker) proxyTunnelRequest(
 	request *http.Request,
 	resolved *StreamRoute,
 	target *url.URL,
+	reader *bufio.Reader,
 ) {
 	requestCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	context.AfterFunc(requestCtx, func() { _ = stream.Close() })
+	if request.ContentLength == 0 && request.Header.Get("Upgrade") == "" &&
+		(request.Method == http.MethodGet || request.Method == http.MethodHead) {
+		go monitorTunnelStreamClose(requestCtx, reader, cancel)
+	}
 	activity := &atomic.Int64{}
 	activity.Store(b.now().UnixNano())
 	stopWatchdog := watchTunnelActivity(requestCtx, cancel, activity, tunnel.limits.InactivityTimeout, b.now)
@@ -468,6 +473,21 @@ func (b *Broker) proxyTunnelRequest(
 		return
 	}
 	b.writeTunnelResponse(stream, request, response, resolved.Route.Entry.Provider, activity)
+}
+
+func monitorTunnelStreamClose(ctx context.Context, reader *bufio.Reader, cancel context.CancelFunc) {
+	if reader == nil {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	default:
+	}
+	var buffer [1]byte
+	if _, err := reader.Read(buffer[:]); err != nil {
+		cancel()
+	}
 }
 
 func (b *Broker) writeTunnelRoundTripError(ctx context.Context, stream net.Conn, err error) {
