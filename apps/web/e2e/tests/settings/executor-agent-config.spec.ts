@@ -279,82 +279,124 @@ test.describe("remote profile create defaults", () => {
 
 test.describe("SSH profile creation auth mode", () => {
   test("retains the parent after a rejected rollback and saves the managed mode on retry", async ({
-    apiClient,
+    backend,
     testPage,
   }) => {
     const name = `E2E SSH auth mode ${Date.now()}`;
-    const profileBodies: Array<{ config?: Record<string, string> }> = [];
-    await testPage.route("**/api/v1/ssh/test", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
+    const executorId = "pr-auth-executor";
+    const profilePayloads: Array<{ config?: Record<string, string> }> = [];
+    let executorCreates = 0;
+    let executorUpdates = 0;
+    const destination = {
+      id: "pr-auth-ssh-route",
+      name: "PR auth SSH route",
+      host: "fixture.invalid",
+      port: 22,
+      user: "builder",
+      identity_id: "public-fixture",
+      fingerprint: "public-pin",
+      public_key: "",
+      version: 1,
+      revision: 1,
+      verified_route: "pr-auth-stamp",
+    };
+    await testPage.route("**/api/v1/ssh/managed/connections", (route) =>
+      route.fulfill({ json: [{ destination, stamp: "pr-auth-stamp" }] }),
+    );
+    await testPage.route("**/api/v1/ssh/test", (route) =>
+      route.fulfill({
+        json: {
           success: true,
-          fingerprint: "SHA256:e2e-auth-mode",
-          steps: [{ name: "SSH connection", success: true, duration_ms: 1 }],
-          total_duration_ms: 1,
-        }),
+          platform: "linux/amd64",
+          git_version: "git version 2.44.0",
+          agentctl_action: "needs_upload",
+          steps: [],
+        },
+      }),
+    );
+    await testPage.route("**/api/v1/executors", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      executorCreates += 1;
+      return route.fulfill({
+        json: {
+          id: executorId,
+          name,
+          type: "ssh",
+          status: "active",
+          is_system: false,
+          config: { ssh_connection_id: destination.id, ssh_connection_stamp: "pr-auth-stamp" },
+        },
       });
     });
-    await testPage.route(/\/api\/v1\/executors\/[^/]+\/profiles$/, async (route) => {
+    await testPage.route(`**/api/v1/executors/${executorId}`, async (route) => {
+      if (route.request().method() === "GET") {
+        return route.fulfill({
+          json: {
+            id: executorId,
+            name,
+            type: "ssh",
+            status: "active",
+            is_system: false,
+            config: { ssh_connection_id: destination.id, ssh_connection_stamp: "pr-auth-stamp" },
+          },
+        });
+      }
+      if (route.request().method() === "PATCH") {
+        executorUpdates += 1;
+        return route.fulfill({ json: { success: true } });
+      }
+      if (route.request().method() === "DELETE") {
+        return route.fulfill({ json: { success: false } });
+      }
+      return route.fallback();
+    });
+    await testPage.route(`**/api/v1/executors/${executorId}/profiles`, async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
-      profileBodies.push(route.request().postDataJSON());
-      if (profileBodies.length === 1) {
+      profilePayloads.push(route.request().postDataJSON());
+      if (profilePayloads.length === 1) {
         return route.fulfill({
           status: 500,
           contentType: "application/json",
           body: JSON.stringify({ error: "profile create failed" }),
         });
       }
-      return route.fallback();
-    });
-    let rejectedDeletes = 0;
-    await testPage.route(/\/api\/v1\/executors\/[^/]+$/, async (route) => {
-      if (route.request().method() !== "DELETE") return route.fallback();
-      rejectedDeletes += 1;
-      if (rejectedDeletes === 1) {
-        return route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({ success: false }),
-        });
-      }
-      return route.fallback();
+      return route.fulfill({
+        json: {
+          id: "pr-auth-profile",
+          executor_id: executorId,
+          name,
+          config: profilePayloads.at(-1)?.config ?? {},
+          prepare_script: "",
+          cleanup_script: "",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      });
     });
 
-    let parentId: string | undefined;
+    const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
     try {
       await testPage.goto("/settings/executors/new/ssh");
+      await testPage.getByLabel("Name", { exact: true }).fill(name);
+      await testPage.getByLabel("Shared connection", { exact: true }).selectOption(destination.id);
+      await testPage.getByRole("button", { name: "Test executor", exact: true }).click();
+      await expect(
+        testPage
+          .getByRole("status")
+          .filter({ hasText: "SSH login succeeded and the remote platform is supported." }),
+      ).toBeVisible();
       await testPage.getByRole("radio", { name: MANAGED_MODE }).check();
-      await testPage.getByTestId("ssh-input-name").fill(name);
-      await testPage.getByTestId("ssh-input-host").fill("ssh.e2e.invalid");
-      const parentResponse = testPage.waitForResponse(
-        (response) =>
-          response.request().method() === "POST" &&
-          new URL(response.url()).pathname === "/api/v1/executors",
-      );
-      await testPage.getByTestId("ssh-test-button").first().click();
-      await expect(testPage.getByTestId("ssh-test-result-success")).toBeVisible();
-      await testPage.getByTestId("ssh-trust-checkbox").first().click();
-      await testPage.getByTestId("ssh-save-button").first().click();
-      parentId = ((await (await parentResponse).json()) as { id: string }).id;
-      await expect(testPage.getByTestId("ssh-error")).toContainText("profile create failed");
 
-      await testPage.getByTestId("ssh-save-button").first().click();
-      await expect(testPage).toHaveURL(/\/settings\/executors\/[^/]+$/);
-      const profileId = decodeURIComponent(new URL(testPage.url()).pathname.split("/").at(-1)!);
-      expect(profileBodies.at(-1)?.config?.auth_mode).toBe("managed");
-      await expect
-        .poll(async () => (await apiClient.getExecutorProfile(parentId!, profileId)).config)
-        .toMatchObject({ auth_mode: "managed" });
-      const executors = (await apiClient.listExecutors()).executors.filter(
-        (executor) => executor.name === name,
-      );
-      expect(executors).toHaveLength(1);
-      expect(executors[0].id).toBe(parentId);
-      expect((await apiClient.getExecutor(parentId!)).config?.auth_mode).toBeUndefined();
+      await testPage.getByRole("button", { name: "Save", exact: true }).click();
+      await expect.poll(() => profilePayloads.length).toBe(1);
+
+      await testPage.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(testPage).toHaveURL(/\/settings\/executors\/pr-auth-profile$/);
+      expect(executorCreates).toBe(1);
+      expect(executorUpdates).toBe(1);
+      expect(profilePayloads.at(-1)?.config?.auth_mode).toBe("managed");
     } finally {
-      if (parentId) await apiClient.deleteExecutor(parentId).catch(() => undefined);
+      await release();
     }
   });
 });

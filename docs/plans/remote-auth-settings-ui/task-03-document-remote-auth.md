@@ -140,10 +140,16 @@ replaces the stale unimplemented-Remote-Docker statement and distinguishes
 controller, daemon, and container logins. `k8s.md` links agent authentication
 from Kubernetes setup, keeps the `split-v1` details, and qualifies Codex
 subscription and API-key/gateway storage. `agents-and-profiles.md` qualifies the
-agent-profile credential guidance by authentication mode.
+agent-profile credential guidance by authentication mode. `coordination.md` no
+longer says Remote Docker is unimplemented; it names the multi-repository flows
+that do not yet offer that runtime. The plugin executor section distinguishes
+managed authentication uploads from non-auth portable bundles, and the managed
+Kubernetes guidance states that PodTemplate-authored provider variables remain
+in the Pod.
 
 Verification:
 
 - `node --test scripts/validate-public-docs.test.mjs` passed all 63 checks.
 - `node scripts/validate-public-docs.mjs` validated 56 published pages.
-- The credential, mode, recovery, and `split-v1` source grep passed.
+- Each required credential, mode, recovery, and `split-v1` claim matched
+  independently; the command fails when any one term is absent.
