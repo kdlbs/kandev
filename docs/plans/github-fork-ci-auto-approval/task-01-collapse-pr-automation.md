@@ -102,6 +102,7 @@ phone drawer scroll body.
 (cd apps && pnpm --filter @kandev/web test components/github/pr-ci-automation-controls.test.tsx components/github/pr-ci-automation-rows.test.tsx components/github/pr-ci-popover.automation.test.tsx components/github/pr-status-chip.test.tsx components/github/pr-status-chip.auto-fix-rounds.test.tsx)
 ```
 
-Passed. The desktop and mobile Playwright specs were updated to open the
-disclosure before operating the existing controls; the full E2E projects were
-not run in this worktree.
+Passed. `pnpm install --frozen-lockfile` reported the lockfile up to date and
+the five Vitest files passed (70 tests). The Chromium CI automation and
+multi-popover specs passed (17 tests), the mobile CI automation and chip specs
+passed (17 tests), and `git diff --check` is clean.
