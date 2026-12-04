@@ -260,7 +260,7 @@ func (a *Adapter) sendPrompt(
 	}
 	if nativeRetryTimeout != nil && nativeRetryCancellationAcknowledged(err, stopReason) &&
 		!turn.nativeRetryUserCancelled() {
-		a.emitNativeRetryFailure(sessionID, turn, *nativeRetryTimeout)
+		a.emitNativeRetryFailure(conn, sessionID, turn, *nativeRetryTimeout)
 		return nil
 	}
 	if err != nil {

@@ -302,11 +302,11 @@ func (a *Adapter) waitForPromptRPCAfterUserCancel(turn *promptTurnState, session
 	for {
 		select {
 		case <-retryUpdate:
-			timer, timerC = rescheduleNativeRetryTimer(timer, turn.retrySnapshot().deadline)
+			timer, timerC = rescheduleNativeRetryTimer(timer, turn.retrySnapshot().activeDeadline())
 		case <-timerC:
 			timerC = nil
 			retry := turn.retrySnapshot()
-			if !retry.deadline.IsZero() && !time.Now().Before(retry.deadline) {
+			if deadline := retry.activeDeadline(); !deadline.IsZero() && !time.Now().Before(deadline) {
 				return onRetryTimeout[0](retry.latest)
 			}
 		case <-turn.rpcDone:

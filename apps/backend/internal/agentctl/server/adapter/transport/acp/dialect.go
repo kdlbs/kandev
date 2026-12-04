@@ -16,7 +16,7 @@ const (
 // ACP implementation. The Adapter remains responsible for RPC execution,
 // session state, serialization, and event delivery.
 type acpDialect struct {
-	nativeRetry                 func(AgentEvent, time.Time) (nativeRetryNotice, bool)
+	nativeRetry                 func(AgentEvent, time.Time) nativeRetryObservation
 	continuationSupport         streams.ContinuationSupport
 	continuationSupportForError func(error) streams.ContinuationSupport
 	capacityContinuationSupport streams.CapacityContinuationSupport

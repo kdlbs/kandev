@@ -25,9 +25,14 @@ type nativeRetryNotice struct {
 	confirmedQuota bool
 	at, notBefore  time.Time
 }
+type nativeRetryObservation struct {
+	notice  *nativeRetryNotice
+	resumed bool
+}
 type nativeRetryState struct {
 	first, deadline time.Time
 	latest          nativeRetryNotice
+	waiting         bool
 }
 
 func nativeRetryWait(value string) time.Duration {
@@ -39,6 +44,7 @@ func nativeRetryWait(value string) time.Duration {
 }
 
 func (s *nativeRetryState) observe(n nativeRetryNotice, budget time.Duration) {
+	s.waiting = true
 	if s.first.IsZero() {
 		s.first = n.at
 		s.deadline = n.at.Add(budget)
@@ -64,16 +70,32 @@ func (s *nativeRetryState) observe(n nativeRetryNotice, budget time.Duration) {
 	s.latest = n
 }
 
-func openCodeNativeRetry(e AgentEvent, now time.Time) (nativeRetryNotice, bool) {
-	if e.Type != streams.EventTypeSessionInfo {
-		return nativeRetryNotice{}, false
+func (s *nativeRetryState) resume() { s.waiting = false }
+
+func (s nativeRetryState) activeDeadline() time.Time {
+	if !s.waiting {
+		return time.Time{}
 	}
-	v, _ := e.SessionMeta["opencode/retry"].(map[string]any)
+	return s.deadline
+}
+
+func openCodeNativeRetry(e AgentEvent, now time.Time) nativeRetryObservation {
+	if e.Type != streams.EventTypeSessionInfo {
+		return nativeRetryObservation{}
+	}
+	value, exists := e.SessionMeta["opencode/retry"]
+	if !exists {
+		return nativeRetryObservation{}
+	}
+	if value == nil {
+		return nativeRetryObservation{resumed: true}
+	}
+	v, _ := value.(map[string]any)
 	raw, _ := v["error"].(map[string]any)
 	status := nativeRetryNumber(raw["status"])
 	kind, _ := raw["type"].(string)
 	if !openCodeRetryKindSupported(status, kind) {
-		return nativeRetryNotice{}, false
+		return nativeRetryObservation{}
 	}
 	message, _ := raw["message"].(string)
 	n := nativeRetryNotice{status: int(status), message: nativeRetryMessage(message), at: now.UTC()}
@@ -83,7 +105,65 @@ func openCodeNativeRetry(e AgentEvent, now time.Time) (nativeRetryNotice, bool) 
 	if status == 429 {
 		n.applyOpenCodeQuotaEvidence(kind)
 	}
-	return n, true
+	return nativeRetryObservation{notice: &n}
+}
+
+func openCodeSessionInfoMeta(meta map[string]any) map[string]any {
+	retryValue, exists := meta["opencode/retry"]
+	if !exists {
+		return meta
+	}
+	projected := make(map[string]any, len(meta))
+	for key, value := range meta {
+		if key != "opencode/retry" {
+			projected[key] = value
+		}
+	}
+	if safeRetry, ok := openCodeRetryMeta(retryValue); ok {
+		projected["opencode/retry"] = safeRetry
+	}
+	return projected
+}
+
+func openCodeRetryMeta(value any) (any, bool) {
+	if value == nil {
+		return nil, true
+	}
+	retry, ok := value.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	safeRetry := make(map[string]any, 3)
+	if attempt := nativeRetryNumber(retry["attempt"]); attempt > 0 {
+		safeRetry["attempt"] = attempt
+	}
+	if nextRetryAt, ok := retry["nextRetryAt"].(string); ok {
+		safeRetry["nextRetryAt"] = nextRetryAt
+	}
+	if raw, ok := retry["error"].(map[string]any); ok {
+		safeError := openCodeRetryErrorMeta(raw)
+		if len(safeError) > 0 {
+			safeRetry["error"] = safeError
+		}
+	}
+	return safeRetry, len(safeRetry) > 0
+}
+
+func openCodeRetryErrorMeta(raw map[string]any) map[string]any {
+	safeError := make(map[string]any, 4)
+	if status := nativeRetryNumber(raw["status"]); status == 429 || status == 503 {
+		safeError["status"] = status
+	}
+	if kind, ok := raw["type"].(string); ok {
+		safeError["type"] = kind
+	}
+	if message, ok := raw["message"].(string); ok {
+		safeError["message"] = nativeRetryMessage(message)
+	}
+	if retryAfter := nativeRetryNumber(raw["retryAfterMs"]); retryAfter > 0 && retryAfter <= float64((365*24*time.Hour)/time.Millisecond) {
+		safeError["retryAfterMs"] = retryAfter
+	}
+	return safeError
 }
 
 func openCodeRetryKindSupported(status float64, kind string) bool {
@@ -158,16 +238,16 @@ func (a *Adapter) observeNativeRetry(e *AgentEvent, generation uint64, owned boo
 		return
 	}
 	now := time.Now()
-	notice, ok := a.dialect.nativeRetry(*e, now)
+	observation := a.dialect.nativeRetry(*e, now)
 	progress := nativeRetryProgress(*e)
-	if !ok && !progress {
+	if observation.notice == nil && !observation.resumed && !progress {
 		return
 	}
 	t.evidenceMu.Lock()
-	if ok {
-		t.nativeRetry.observe(notice, t.nativeRetryWait)
+	if observation.notice != nil {
+		t.nativeRetry.observe(*observation.notice, t.nativeRetryWait)
 	} else {
-		t.nativeRetry = nativeRetryState{}
+		t.nativeRetry.resume()
 	}
 	t.evidenceMu.Unlock()
 	select {
@@ -183,22 +263,27 @@ func (t *promptTurnState) retrySnapshot() nativeRetryState {
 }
 
 func (a *Adapter) settleNativeRetry(ctx context.Context, conn *sdk.ClientSideConnection, sessionID string, turn *promptTurnState, notice nativeRetryNotice) (*nativeRetryNotice, error) {
-	// Do not convert a user cancellation or an already-settled request.
-	select {
-	case <-turn.abortCh:
-		return nil, a.waitForPromptRPCAfterCancel(turn)
-	case <-turn.rpcDone:
-		return nil, nil
-	case <-ctx.Done():
-		return nil, context.Cause(ctx)
-	default:
-	}
-	if !a.promptFailureTurnMatches(sessionID, turn, turn.promptGeneration) || !a.promptFailureConnectionUsable(conn, sessionID) {
-		return nil, context.Canceled
+	if done, err := a.nativeRetrySettlementState(ctx, conn, sessionID, turn); done {
+		return nil, err
 	}
 	cancelCtx, stop := context.WithTimeout(ctx, a.promptCancelTimeout())
 	defer stop()
-	if err := conn.Cancel(cancelCtx, sdk.CancelNotification{SessionId: sdk.SessionId(sessionID)}); err != nil {
+	if !a.syncNotifQueueThenBounded(cancelCtx, a.promptCancelTimeout(), nil) {
+		return nil, ErrTurnCancelNotAcknowledged
+	}
+	if done, err := a.nativeRetrySettlementState(cancelCtx, conn, sessionID, turn); done {
+		if cancelCtx.Err() != nil {
+			return nil, ErrTurnCancelNotAcknowledged
+		}
+		return nil, err
+	}
+	retry := turn.retrySnapshot()
+	if retry.activeDeadline().IsZero() || time.Now().Before(retry.deadline) {
+		return nil, nil
+	}
+	notice = retry.latest
+
+	if err := a.dispatchNativeRetryCancel(cancelCtx, conn, sessionID); err != nil {
 		return nil, ErrTurnCancelNotAcknowledged
 	}
 	select {
@@ -209,9 +294,52 @@ func (a *Adapter) settleNativeRetry(ctx context.Context, conn *sdk.ClientSideCon
 		return &notice, nil
 	case <-turn.abortCh:
 		return nil, a.waitForPromptRPCAfterCancel(turn)
+	case <-conn.Done():
+		return nil, ErrTurnCancelNotAcknowledged
 	case <-cancelCtx.Done():
 		return nil, ErrTurnCancelNotAcknowledged
 	}
+}
+
+func (a *Adapter) dispatchNativeRetryCancel(
+	ctx context.Context,
+	conn *sdk.ClientSideConnection,
+	sessionID string,
+) error {
+	cancelSent := make(chan error, 1)
+	go func() {
+		cancelSent <- conn.Cancel(ctx, sdk.CancelNotification{SessionId: sdk.SessionId(sessionID)})
+	}()
+	select {
+	case err := <-cancelSent:
+		return err
+	case <-conn.Done():
+		return ErrTurnCancelNotAcknowledged
+	case <-ctx.Done():
+		return ErrTurnCancelNotAcknowledged
+	}
+}
+
+func (a *Adapter) nativeRetrySettlementState(
+	ctx context.Context,
+	conn *sdk.ClientSideConnection,
+	sessionID string,
+	turn *promptTurnState,
+) (bool, error) {
+	if turn.nativeRetryUserCancelled() {
+		return true, a.waitForPromptRPCAfterCancel(turn)
+	}
+	select {
+	case <-turn.rpcDone:
+		return true, nil
+	case <-ctx.Done():
+		return true, context.Cause(ctx)
+	default:
+	}
+	if !a.promptFailureTurnMatches(sessionID, turn, turn.promptGeneration) || !a.promptFailureConnectionUsable(conn, sessionID) {
+		return true, context.Canceled
+	}
+	return false, nil
 }
 
 func (a *Adapter) newNativeRetryFailure(n nativeRetryNotice) *streams.ProviderError {
@@ -228,7 +356,12 @@ func (a *Adapter) newNativeRetryFailure(n nativeRetryNotice) *streams.ProviderEr
 
 func newNativeRetryWait() time.Duration { return nativeRetryWait(os.Getenv(nativeRetryWaitEnv)) }
 
-func (a *Adapter) emitNativeRetryFailure(sessionID string, turn *promptTurnState, n nativeRetryNotice) {
+func (a *Adapter) emitNativeRetryFailure(
+	conn *sdk.ClientSideConnection,
+	sessionID string,
+	turn *promptTurnState,
+	n nativeRetryNotice,
+) {
 	drained := a.syncNotifQueue()
 	a.flushPromptQuotaNotice(turn, false)
 	snapshot := a.continuationSafetySnapshot(turn)
@@ -238,6 +371,9 @@ func (a *Adapter) emitNativeRetryFailure(sessionID string, turn *promptTurnState
 	event := AgentEvent{
 		Type: streams.EventTypeError, SessionID: sessionID, PromptGeneration: turn.promptGeneration,
 		Error: providerError.Message, ProviderError: providerError, ContinuationSafety: snapshot,
+		PromptFailureDisposition: a.promptFailureDisposition(
+			conn, sessionID, turn, turn.promptGeneration, drained,
+		),
 	}
 	if !drained {
 		// A missing notification boundary must not authorize prompt replay.
