@@ -37,7 +37,7 @@ func TestSidebarStatusAdmissionDoesNotBlockOtherPluginMetadata(t *testing.T) {
 	svc.registry.Add(first)
 	barrier := &statusSavedBarrier{Store: fsStore, id: first.ID, saved: make(chan struct{}), inactive: make(chan struct{})}
 	svc.store = barrier
-	svc.executorProviderOpMu.Lock()
+	svc.providerOpMu.Lock()
 	activated := make(chan error, 1)
 	go func() { activated <- svc.setStatus(first.ID, StatusActive) }()
 	<-barrier.saved
@@ -49,7 +49,7 @@ func TestSidebarStatusAdmissionDoesNotBlockOtherPluginMetadata(t *testing.T) {
 	}
 	svc.mu.Unlock()
 	if !released {
-		svc.executorProviderOpMu.Unlock()
+		svc.providerOpMu.Unlock()
 		<-activated
 		t.Fatal("activation retained persistence while waiting for executor admission")
 	}
@@ -69,7 +69,7 @@ func TestSidebarStatusAdmissionDoesNotBlockOtherPluginMetadata(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 		// Observation window: the same plugin cannot overtake pending admission.
 	}
-	svc.executorProviderOpMu.Unlock()
+	svc.providerOpMu.Unlock()
 	require.NoError(t, <-activated)
 	require.NoError(t, <-disabled)
 	require.False(t, committedEarly, "same-plugin status overtook pending activation admission")
