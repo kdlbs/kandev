@@ -345,3 +345,9 @@ fix at head `542ab1d`; the cleanup receipts here are subsequent CI fixup work.
   synchronous tracking test bus.
 - Historical broken records remain broken. No data repair is authorized by this
   package; future response correctness is independently verifiable.
+
+## Follow-up: Stream classification fast path
+
+[Task 03](task-03-prefilter-assistant-chunks.md) skips provable non-matches at
+the existing ACP assistant marker boundary. Recovery policy, transcript
+identity, and terminal classification retain their existing contracts.
