@@ -325,7 +325,6 @@ func (s *Server) EndProcess(nonce string) {
 	}
 	s.nonce = ""
 	s.clearBindingLocked()
-	s.cancelStreamsLocked()
 }
 
 func newNonce() (string, error) {
@@ -344,7 +343,6 @@ func (s *Server) Close(ctx context.Context) error {
 		s.closed = true
 		s.nonce = ""
 		s.clearBindingLocked()
-		s.cancelStreamsLocked()
 		srv := s.http
 		unixSrv := s.unixHTTP
 		unixPath := s.unixPath
@@ -465,12 +463,12 @@ func (s *Server) Revoke(req llmproxy.RevokeRequest) (llmproxy.BindingStatus, err
 		return s.statusForOwnerLocked(req.Owner), nil
 	}
 	if s.binding != nil && s.binding.binding.Owner == req.Owner {
+		s.cancelStreamsLocked()
 		if s.binding.binding.Mode == llmproxy.ModeA2 {
 			s.closeTunnelLocked()
 		}
 		wipeBinding(s.binding)
 		s.binding = nil
-		s.cancelStreamsLocked()
 	}
 	s.revoked[req.Owner] = req.Generation
 	return s.statusForOwnerLocked(req.Owner), nil
@@ -526,6 +524,7 @@ func (s *Server) now() time.Time {
 }
 
 func (s *Server) clearBindingLocked() {
+	s.cancelStreamsLocked()
 	wipeBinding(s.binding)
 	s.binding = nil
 	s.closeTunnelLocked()
@@ -604,7 +603,6 @@ func (s *Server) beginRequest(r *http.Request) (
 	}
 	if s.binding.expiresAt != nil && !s.now().Before(*s.binding.expiresAt) {
 		s.clearBindingLocked()
-		s.cancelStreamsLocked()
 		s.mu.Unlock()
 		return llmproxy.Binding{}, time.Time{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
 	}
