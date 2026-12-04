@@ -220,7 +220,7 @@
   "controlRestore.contractUnavailable": "Ţĥĩś ƀũĩĺď ďōēś ńōţ ƥŕōvĩďē ţĥĩś ōvēŕvĩēŵ. Ţĥēśē vàĺũēś àŕē ũńćōńƒĩŕḿēď.",
   "controlRefresh.retainedAt": "Ŕēƒŕēśĥ ƒàĩĺēď · śĥōŵĩńĝ vàĺũēś ƒŕōḿ {{time}}",
   "workspaceOverview.title": "Ŵōŕķśƥàćē ōvēŕvĩēŵ",
-  "workspaceOverview.partial": "Ƥàŕţĩàĺ",
+  "workspaceOverview.partial": "Šöḿë ŵöŕķšþàçë ďàţà çöüĺď ñöţ þë ĺöàďëď.",
   "workspaceOverview.minimum": "Ŵōŕķśƥàćē ōvēŕvĩēŵ ńēēďś àććēśś ţō àţ ĺēàśţ ţŵō ŵōŕķśƥàćēś.",
   "workspaceOverview.waitingInput": "Ţàśķś ŵàĩţĩńĝ ƒōŕ ĩńƥũţ",
   "workspaceOverview.wipQueue_one": "{{count}} ţàśķ ŵàĩţĩńĝ ƒōŕ à ŴĨƤ śĺōţ",
@@ -234,5 +234,17 @@
   "workspaceOverview.reason.blocked": "Ɓĺōćķēď",
   "workspaceOverview.reason.wip_queue": "Ŵàĩţĩńĝ ƒōŕ à ŴĨƤ śĺōţ",
   "workspaceOverview.reason.waiting_input": "Ŵàĩţĩńĝ ƒōŕ ĩńƥũţ",
-  "workspaceOverview.reason.queued_messages": "Ḿēśśàĝēś qũēũēď"
+  "workspaceOverview.reason.queued_messages": "Ḿēśśàĝēś qũēũēď",
+  "workspaceActivity.title": "[!! Recent activity (24 hours) !!]",
+  "workspaceActivity.empty": "[!! No activity in the past 24 hours. !!]",
+  "workspaceActivity.error": "[!! Activity could not be loaded. !!]",
+  "workspaceActivity.more": "[!! Show more !!]",
+  "workspaceActivity.workspace": "[!! Workspace !!]",
+  "workspaceActivity.kind.task_created": "[!! Task created !!]",
+  "workspaceActivity.kind.task_moved": "[!! Task moved !!]",
+  "workspaceActivity.kind.task_completed": "[!! Task completed !!]",
+  "workspaceActivity.kind.session_started": "[!! Session started !!]",
+  "workspaceActivity.kind.session_finished": "[!! Session ended !!]",
+  "workspaceActivity.kind.office_activity": "[!! Office activity !!]",
+  "workspaceActivity.kind.automation_run": "[!! Automation run !!]"
 }

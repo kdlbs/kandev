@@ -231,7 +231,7 @@
   "controlRestore.contractUnavailable": "Cette compilation ne fournit pas cette vue d'ensemble. Ces valeurs ne sont pas confirmées.",
   "controlRefresh.retainedAt": "Échec de l'actualisation · valeurs affichées depuis {{time}}",
   "workspaceOverview.title": "Vue d'ensemble des espaces de travail",
-  "workspaceOverview.partial": "Partielle",
+  "workspaceOverview.partial": "Certaines données des espaces de travail n’ont pas pu être chargées.",
   "workspaceOverview.minimum": "La vue d'ensemble nécessite l'accès à au moins deux espaces de travail.",
   "workspaceOverview.waitingInput": "Tâches en attente de réponse",
   "workspaceOverview.wipQueue_one": "{{count}} tâche en attente d'un créneau WIP",
@@ -245,5 +245,17 @@
   "workspaceOverview.reason.blocked": "Bloquée",
   "workspaceOverview.reason.wip_queue": "En attente d'un créneau WIP",
   "workspaceOverview.reason.waiting_input": "En attente de réponse",
-  "workspaceOverview.reason.queued_messages": "Messages en attente"
+  "workspaceOverview.reason.queued_messages": "Messages en attente",
+  "workspaceActivity.title": "Activité récente (24 heures)",
+  "workspaceActivity.empty": "Aucune activité au cours des dernières 24 heures.",
+  "workspaceActivity.error": "Impossible de charger l’activité.",
+  "workspaceActivity.more": "Afficher plus",
+  "workspaceActivity.workspace": "Espace de travail",
+  "workspaceActivity.kind.task_created": "Tâche créée",
+  "workspaceActivity.kind.task_moved": "Tâche déplacée",
+  "workspaceActivity.kind.task_completed": "Tâche terminée",
+  "workspaceActivity.kind.session_started": "Session démarrée",
+  "workspaceActivity.kind.session_finished": "Session terminée",
+  "workspaceActivity.kind.office_activity": "Activité du bureau",
+  "workspaceActivity.kind.automation_run": "Exécution automatique"
 }

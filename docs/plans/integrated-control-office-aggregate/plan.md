@@ -29,6 +29,8 @@ batched repository reads, and tests.
 The [Workspace overview counts plan](../workspace-overview-counts/plan.md)
 records the core task count read for the picker in #5682.
 
+The [recent activity work order](task-04-workspace-recent-activity.md) adds the optional selected-workspace history.
+
 ## Verification strategy
 
 - Backend: `go test ./internal/office/dashboard ./internal/office/repository/sqlite` and the `TestOfficeScope*`/`TestOfficeRoute*` cases in `./internal/backendapp`.

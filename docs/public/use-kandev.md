@@ -115,6 +115,14 @@ If model discovery requires authentication, the tour's **Settings** link opens t
 saved agent profile without saving the tour draft or marking it complete. Use the
 profile's authentication controls, then return to the tour.
 
+## See which workspaces need input
+
+Enable **Integrated control** in **Settings > System > Feature Toggles** and restart Kandev. When you can access two or more workspaces, open the workspace picker and choose **Workspace overview**. On a phone, open the navigation menu first.
+
+Workspaces with the most tasks waiting for input appear first. Select a task to open it. If part of the list fails to load, use **Retry** to refresh the overview.
+
+With **Office** enabled, choose a workspace under **Recent activity (24 hours)** to see its latest changes. Select **Show more** for older events from the same day-long window.
+
 ## Browse coordinator conversations across workspaces
 
 Enable **Integrated control** and **Workspace coordinators** in

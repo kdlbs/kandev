@@ -38,3 +38,13 @@ and does not change workspace access.
 - Organization membership and organization-wide access rules.
 - Cross-workspace task or agent changes.
 - Changes to the existing per-workspace dashboard.
+
+## Recent activity
+
+With Office enabled, the workspace overview offers a
+read-only Recent activity list for the selected accessible workspace. It shows the
+last 24 hours of recorded task creations and transitions, session starts and ends,
+Office activity and automation runs. It shows the newest 20 records and lets users
+load older records from the same window; task/session destinations use existing URLs.
+Failure is shown separately from an empty window. Workspace changes clear the prior
+workspace's results. The list never starts a session or modifies a task.

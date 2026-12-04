@@ -72,3 +72,17 @@ workspace set comes only from the task service's identity-scoped
 
 The endpoint uses the existing Office HTTP logging and error reporting. It adds
 no metric or log identity labels.
+
+## Workspace recent activity projection
+
+The existing scoped Office activity read accepts an opt-in `view=recent`. Omission
+retains the existing Office activity response, without a migration or a new writer.
+The read combines existing task, transition, session, Office and automation records,
+and returns only event metadata and in-workspace task/session references. The route
+uses the existing Office workspace authorization. It is not a cross-workspace audit
+export, and does not return transcripts, prompts, or actor secrets.
+
+Pages contain 20 records, ordered by descending event time and then event identity.
+The opaque cursor carries the page boundary and original upper timestamp. Failure
+returns an error, not an empty list. A workspace selection change or explicit refresh
+restarts the read. Consumers use the same scoped endpoint per visible workspace.

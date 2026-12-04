@@ -15,13 +15,18 @@ import { formatNumber } from "@/lib/i18n/formats";
 import { linkToTask, linkToTasks } from "@/lib/links";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
 
+import { WorkspaceRecentActivity } from "./workspace-recent-activity";
+
 const linkClass =
-  "inline-flex cursor-pointer items-center underline-offset-4 hover:underline max-md:min-h-11";
+  "inline-flex cursor-pointer items-center underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current max-md:min-h-11";
 
 export function WorkspaceOverview() {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const [revision, setRevision] = useState(0);
+  const officeEnabled = useFeature("office");
+  const [selectedWorkspace, selectWorkspace] = useState("");
+  const refresh = () => setRevision((value) => value + 1);
   const overview = useWorkspaceOverview(revision);
   return (
     <main className="min-h-0 flex-1 overflow-y-auto" data-testid="workspace-overview">
@@ -35,19 +40,35 @@ export function WorkspaceOverview() {
           size="sm"
           className="max-md:min-h-11"
           disabled={overview.status === "loading"}
-          onClick={() => setRevision((value) => value + 1)}
+          onClick={refresh}
         >
           {t("sidebar:integratedControl.refresh")}
         </Button>
       </header>
       <div className="mx-auto max-w-3xl space-y-4 p-4">
-        <OverviewBody overview={overview} />
+        <OverviewBody overview={overview} refresh={refresh} />
+        {officeEnabled && overview.status === "ready" && overview.rows.length >= 2 && (
+          <WorkspaceRecentActivity
+            workspaces={[...overview.rows]
+              .sort((a, b) => attentionCount(b) - attentionCount(a))
+              .map((row) => ({ id: row.workspace_id, name: row.name }))}
+            selected={selectedWorkspace}
+            onSelect={selectWorkspace}
+            revision={revision}
+          />
+        )}
       </div>
     </main>
   );
 }
 
-function OverviewBody({ overview }: { overview: WorkspaceOverviewState }) {
+function OverviewBody({
+  overview,
+  refresh,
+}: {
+  overview: WorkspaceOverviewState;
+  refresh: () => void;
+}) {
   const { t } = useTranslation();
   if (overview.status === "loading")
     return (
@@ -55,7 +76,8 @@ function OverviewBody({ overview }: { overview: WorkspaceOverviewState }) {
         {t("common:loading")}
       </p>
     );
-  if (overview.status === "unavailable") return <OverviewTotal total={null} partial />;
+  if (overview.status === "unavailable")
+    return <OverviewTotal total={null} partial refresh={refresh} />;
   if (overview.rows.length < 2)
     return (
       <p role="status" className="text-sm text-muted-foreground">
@@ -69,17 +91,35 @@ function OverviewBody({ overview }: { overview: WorkspaceOverviewState }) {
     Object.values(overview.tasks).some((read) => read.status === "unavailable");
   return (
     <>
-      <OverviewTotal total={total} partial={partial} />
+      <OverviewTotal total={total} partial={partial} refresh={refresh} />
       <ul className="divide-y rounded-md border">
-        {overview.rows.map((row) => (
-          <WorkspaceRow key={row.workspace_id} row={row} tasks={overview.tasks[row.workspace_id]} />
-        ))}
+        {[...overview.rows]
+          .sort((a, b) => attentionCount(b) - attentionCount(a))
+          .map((row) => (
+            <WorkspaceRow
+              key={row.workspace_id}
+              row={row}
+              tasks={overview.tasks[row.workspace_id]}
+            />
+          ))}
       </ul>
     </>
   );
 }
 
-function OverviewTotal({ total, partial }: { total: number | null; partial: boolean }) {
+function attentionCount(row: OverviewCountRow) {
+  return row.status === "ready" ? row.waiting_input_tasks : -1;
+}
+
+function OverviewTotal({
+  total,
+  partial,
+  refresh,
+}: {
+  total: number | null;
+  partial: boolean;
+  refresh: () => void;
+}) {
   const { t } = useTranslation();
   // The inbox route only exists when the Needs-you Inbox flag is on.
   const inboxEnabled = useFeature("needsYouInbox");
@@ -106,6 +146,9 @@ function OverviewTotal({ total, partial }: { total: number | null; partial: bool
           data-testid="workspace-overview-partial"
         >
           {t("sidebar:workspaceOverview.partial")}
+          <Button variant="link" size="sm" className="max-md:min-h-11" onClick={refresh}>
+            {t("sidebar:retry")}
+          </Button>
         </span>
       )}
     </div>

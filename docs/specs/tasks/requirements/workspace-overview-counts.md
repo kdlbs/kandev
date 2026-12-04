@@ -30,7 +30,7 @@ workspaces. The task system owns the count because it owns task and session stat
 - **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.2:** A browser caller shall receive rows only for workspaces it can read. With Organizations enabled, rows shall belong to the signed-in account's organization. A workspace access lookup failure shall return an unavailable result. The read shall reject agent callers.
 - **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.3:** Each row shall count eligible unfinished tasks whose recorded primary session waits for input. A successful read with no matching tasks shall return zero. Archived, ephemeral, and automation-run tasks are ineligible.
 - **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.4:** Each overview refresh shall obtain counts for all visible workspaces in one bounded request. The request shall report failed workspace reads as unavailable.
-- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.5:** After a count read finishes, Workspace overview shall show **Partial** if a workspace count is unavailable. The total shall include successful counts only. If all counts are unavailable, Workspace overview shall show **Unknown** for the total.
+- **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.5:** After a count read finishes, Workspace overview shall explain when workspace data could not be loaded and offer a retry if a workspace count is unavailable. The total shall include successful counts only. If all counts are unavailable, Workspace overview shall show **Unknown** for the total.
 - **AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6:** With Integrated Control disabled, the count read and picker entry shall be unavailable. The count read shall use existing state only.
 
 ## Related scope
