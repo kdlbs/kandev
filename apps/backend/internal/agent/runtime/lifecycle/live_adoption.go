@@ -54,6 +54,12 @@ func (m *Manager) adoptExistingAgentSession(
 	if err := m.attachExistingAgentStreams(ctx, execution, client); err != nil {
 		return err
 	}
+	if execution.LLMProxy == nil {
+		execution.LLMProxy = restoreLLMProxyIntent(execution.MetadataSnapshot())
+	}
+	if err := m.reconcileLLMProxyBinding(ctx, execution, client); err != nil {
+		return err
+	}
 	execution.setSessionInitialized(true)
 	return nil
 }

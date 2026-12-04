@@ -1533,6 +1533,9 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	}
 	execution.cancelStartupRecovery()
 	stopCtx := ctx
+	if reason != StopReasonBackendShutdown {
+		m.revokeLLMProxyBinding(stopCtx, execution)
+	}
 	preserveRuntime := shouldPreserveRecoverableRuntime(execution, reason)
 	preserveAdoptedPeer := adoptionPreservesPeer(nil, execution) && !execution.isSessionInitialized() &&
 		(reason == StopReasonRecoverableAgentFailure || reason == StopReasonAgentBootstrapFailed)

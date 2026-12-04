@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	llmproxyserver "github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
@@ -138,6 +139,11 @@ type Manager struct {
 	questionImageOnce         sync.Once
 	questionImageSlots        chan struct{}
 	cfg                       *config.InstanceConfig
+	llmProxyMu                sync.Mutex
+	llmProxy                  *llmproxyserver.Server
+	llmProxyPendingNonce      string
+	llmProxyNonces            map[uint64]string
+	llmProxyEnv               []string
 	antigravityMCPInventoryMu sync.RWMutex
 	antigravityMCPNames       []string
 	antigravityMCPNamesKnown  bool
@@ -2251,6 +2257,88 @@ func (m *Manager) JoinRepoPath(subpath, path string) (string, error) {
 	return filepath.Join(cleaned, path), nil
 }
 
+// SetLLMProxy attaches the per-instance loopback credential proxy that
+// authenticates this manager's agent subprocess.
+func (m *Manager) SetLLMProxy(proxy *llmproxyserver.Server) {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	m.llmProxy = proxy
+}
+
+// LLMProxy returns the attached proxy, if any.
+func (m *Manager) LLMProxy() *llmproxyserver.Server {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	return m.llmProxy
+}
+
+func (m *Manager) attachLLMProxyEnvironment() error {
+	if m.cfg.LLMProxy == nil {
+		m.llmProxyMu.Lock()
+		m.llmProxyEnv = nil
+		m.llmProxyMu.Unlock()
+		return nil
+	}
+	m.llmProxyMu.Lock()
+	proxy := m.llmProxy
+	m.llmProxyMu.Unlock()
+	if proxy == nil {
+		return errors.New("llm proxy is required but not wired")
+	}
+	env, err := proxy.BeginProcess()
+	if err != nil {
+		return err
+	}
+	m.llmProxyMu.Lock()
+	m.llmProxyPendingNonce = env[llmproxyserver.EnvToken]
+	m.llmProxyMu.Unlock()
+	m.llmProxyMu.Lock()
+	m.llmProxyEnv = m.llmProxyEnv[:0]
+	for key, value := range env {
+		m.llmProxyEnv = append(m.llmProxyEnv, key+"="+value)
+	}
+	m.llmProxyMu.Unlock()
+	return nil
+}
+
+func (m *Manager) bindLLMProxyGeneration(generation uint64) {
+	m.llmProxyMu.Lock()
+	defer m.llmProxyMu.Unlock()
+	if m.llmProxyPendingNonce == "" {
+		return
+	}
+	if m.llmProxyNonces == nil {
+		m.llmProxyNonces = make(map[uint64]string)
+	}
+	m.llmProxyNonces[generation] = m.llmProxyPendingNonce
+}
+
+func (m *Manager) clearPendingLLMProxyNonce() {
+	m.llmProxyMu.Lock()
+	nonce := m.llmProxyPendingNonce
+	m.llmProxyPendingNonce = ""
+	m.llmProxyEnv = nil
+	m.llmProxyMu.Unlock()
+	if nonce != "" && m.llmProxy != nil {
+		m.llmProxy.EndProcess(nonce)
+	}
+}
+
+func (m *Manager) endLLMProxyGeneration(generation uint64) {
+	m.llmProxyMu.Lock()
+	nonce := m.llmProxyNonces[generation]
+	delete(m.llmProxyNonces, generation)
+	if m.llmProxyPendingNonce == nonce {
+		m.llmProxyPendingNonce = ""
+		m.llmProxyEnv = nil
+	}
+	proxy := m.llmProxy
+	m.llmProxyMu.Unlock()
+	if nonce != "" && proxy != nil {
+		proxy.EndProcess(nonce)
+	}
+}
+
 // Start starts the agent process
 func (m *Manager) Start(ctx context.Context) error {
 	_, err := m.StartWithGeneration(ctx)
@@ -2550,6 +2638,12 @@ func (m *Manager) detachPreparedRuntimeLocked() {
 }
 
 func (m *Manager) startManagedProcess() (uint64, error) {
+	started := false
+	defer func() {
+		if !started {
+			m.clearPendingLLMProxyNonce()
+		}
+	}()
 	// Set up stdin/stdout/stderr pipes (must happen before process starts)
 	if err := m.startProcessPipes(); err != nil {
 		m.status.Store(StatusError)
@@ -2567,12 +2661,14 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 		return 0, formatAgentStartError(err, m.cfg.AgentEnv)
 	}
 	processGeneration := m.beginManagedStartupGeneration()
+	m.bindLLMProxyGeneration(processGeneration)
 	m.watchOpenCodePluginReadiness()
 	if err := m.closeStderrWriter(); err != nil {
 		m.logger.Debug("failed to close parent stderr pipe", zap.Error(err))
 	}
 	processLifecycle, err := installProcessLifecycle(m.cmd)
 	if err != nil {
+		m.endLLMProxyGeneration(processGeneration)
 		reapErr := killAndWaitStartedCommand(m.cmd)
 		_ = m.closeStderrReader()
 		m.status.Store(StatusError)
@@ -2588,6 +2684,7 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 
 	// Connect adapter to the process stdin/stdout pipes
 	if err := m.adapter.Connect(m.stdin, m.stdout); err != nil {
+		m.endLLMProxyGeneration(processGeneration)
 		reapErr, owned := m.reapMainProcessLifecycle()
 		switch {
 		case !owned:
@@ -2629,6 +2726,7 @@ func (m *Manager) startManagedProcess() (uint64, error) {
 	m.status.Store(StatusRunning)
 	m.logger.Info("agent process started", zap.Int("pid", m.cmd.Process.Pid))
 
+	started = true
 	return processGeneration, nil
 }
 
@@ -2818,6 +2916,15 @@ func (m *Manager) buildFinalCommand() error {
 	cmdArgs = append(cmdArgs, extraArgs...)
 
 	m.cfg.AgentEnv = launchwrapper.StripControlCredentials(m.cfg.AgentEnv)
+	if err := m.attachLLMProxyEnvironment(); err != nil {
+		return err
+	}
+	childEnv := m.cfg.AgentEnv
+	m.llmProxyMu.Lock()
+	if len(m.llmProxyEnv) > 0 {
+		childEnv = append(append([]string(nil), m.cfg.AgentEnv...), m.llmProxyEnv...)
+	}
+	m.llmProxyMu.Unlock()
 	logicalCommand := append([]string{m.cfg.AgentArgs[0]}, cmdArgs...)
 	m.managedRuntimeCommand = append([]string(nil), logicalCommand...)
 	commandArgs, err := m.prepareManagedRuntimeCommand(logicalCommand)
@@ -2843,7 +2950,7 @@ func (m *Manager) buildFinalCommand() error {
 	// the HTTP request context to kill the agent process when the request completes.
 	m.cmd = exec.Command(finalArgs[0], cmdArgs...)
 	m.cmd.Dir = m.cfg.WorkDir
-	m.cmd.Env = m.cfg.AgentEnv
+	m.cmd.Env = childEnv
 	// Create a new process group so we can kill all child processes together.
 	// This is important for agents like OpenCode that spawn child processes
 	// (npx -> sh -> node -> opencode binary).
@@ -4697,6 +4804,7 @@ func (m *Manager) waitForExit(stderrDone <-chan stderrReadResult) {
 func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, generation uint64) {
 	defer m.wg.Done()
 	defer close(m.doneCh)
+	defer m.endLLMProxyGeneration(generation)
 
 	pid := m.agentPID()
 	// The manager owns stderr's read/write pipe, so Wait can reap the process

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
@@ -309,6 +310,14 @@ func bootstrapFailureFor(execution *AgentExecution, err error) *BootstrapFailure
 		}
 	}
 	code := models.AgentErrorCauseCodeUnknown
+	if errors.Is(err, brokerllm.ErrAuthRequired) {
+		return &BootstrapFailure{
+			Operation: bootstrapOperation(execution),
+			Code:      models.AgentErrorCauseCodeAuthenticationRequired,
+			Detail:    bootstrapFailureDetail(models.AgentErrorCauseCodeAuthenticationRequired),
+			Cause:     err,
+		}
+	}
 	if errors.Is(err, agentctl.ErrPassthroughCLIUnavailable) {
 		return &BootstrapFailure{Operation: bootstrapOperation(execution), Code: code, Class: ClassifyUnknownBootstrapError(err), Detail: agentctl.ErrPassthroughCLIUnavailable.Error(), Cause: err}
 	}

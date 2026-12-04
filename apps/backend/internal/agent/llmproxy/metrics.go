@@ -1,0 +1,228 @@
+package llmproxy
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+)
+
+var metricProviders = []llmproxy.Provider{
+	llmproxy.ProviderOpenAI,
+	llmproxy.ProviderAnthropic,
+	llmproxy.ProviderGemini,
+	llmproxy.ProviderGateway,
+	llmproxy.ProviderUnknown,
+}
+
+var metricDeliveries = []llmproxy.Mode{
+	llmproxy.ModeA1,
+	llmproxy.ModeA1Static,
+	llmproxy.ModeA2,
+}
+
+const metricOutcomeUnavailable = "unavailable"
+
+var metricOutcomes = []string{
+	"ok",
+	"denied",
+	"auth_required",
+	"limited",
+	"unavailable",
+	"upstream_error",
+}
+
+// Direction is the bounded byte-counter direction label.
+type Direction string
+
+const (
+	DirectionRequest  Direction = "request"
+	DirectionResponse Direction = "response"
+)
+
+type metricKey struct {
+	provider llmproxy.Provider
+	delivery llmproxy.Mode
+	outcome  string
+}
+
+// Metrics tracks the bounded broker series.
+type Metrics struct {
+	mu       sync.Mutex
+	requests map[metricKey]uint64
+	active   map[llmproxy.Provider]int
+	streams  map[llmproxy.Provider]map[Direction]uint64
+}
+
+// NewMetrics creates an empty broker metric store.
+func NewMetrics() *Metrics {
+	return &Metrics{
+		requests: make(map[metricKey]uint64),
+		active:   make(map[llmproxy.Provider]int),
+		streams:  make(map[llmproxy.Provider]map[Direction]uint64),
+	}
+}
+
+func normalizeProvider(provider llmproxy.Provider) llmproxy.Provider {
+	if provider.Valid() {
+		return provider
+	}
+	return llmproxy.ProviderUnknown
+}
+
+func normalizeDelivery(mode llmproxy.Mode) llmproxy.Mode {
+	if mode.Valid() {
+		return mode
+	}
+	return llmproxy.Mode("unknown")
+}
+
+func normalizeOutcome(outcome string) string {
+	for _, candidate := range metricOutcomes {
+		if candidate == outcome {
+			return outcome
+		}
+	}
+	return metricOutcomeUnavailable
+}
+
+// Request records one broker admission outcome.
+func (m *Metrics) Request(provider llmproxy.Provider, mode llmproxy.Mode, outcome string) {
+	key := metricKey{
+		provider: normalizeProvider(provider),
+		delivery: normalizeDelivery(mode),
+		outcome:  normalizeOutcome(outcome),
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.requests[key]++
+}
+
+// StreamOpened increments the active gauge for a provider.
+func (m *Metrics) StreamOpened(provider llmproxy.Provider) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.active[normalizeProvider(provider)]++
+}
+
+// StreamClosed decrements the active gauge for a provider.
+func (m *Metrics) StreamClosed(provider llmproxy.Provider) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	provider = normalizeProvider(provider)
+	if m.active[provider] > 0 {
+		m.active[provider]--
+	}
+}
+
+// AddBytes records payload bytes for one provider and direction.
+func (m *Metrics) AddBytes(provider llmproxy.Provider, direction Direction, count int) {
+	if count <= 0 {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	provider = normalizeProvider(provider)
+	series, ok := m.streams[provider]
+	if !ok {
+		series = make(map[Direction]uint64)
+		m.streams[provider] = series
+	}
+	series[direction] += uint64(count)
+}
+
+// WritePrometheus writes the bounded broker exposition format.
+func (m *Metrics) WritePrometheus(w io.Writer) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.writeRequests(w) {
+		return
+	}
+	if !m.writeActive(w) {
+		return
+	}
+	m.writeBytes(w)
+}
+
+func (m *Metrics) writeRequests(w io.Writer) bool {
+	if !writeMetricHeader(w, "agent_auth_broker_requests_total",
+		"Broker admission outcomes.", "counter") {
+		return false
+	}
+	deliveries := append([]llmproxy.Mode(nil), metricDeliveries...)
+	deliveries = append(deliveries, llmproxy.Mode("unknown"))
+	for _, provider := range metricProviders {
+		for _, delivery := range deliveries {
+			for _, outcome := range metricOutcomes {
+				value := m.requests[metricKey{provider: provider, delivery: delivery, outcome: outcome}]
+				if _, err := fmt.Fprintf(
+					w,
+					"agent_auth_broker_requests_total{provider=%q,delivery=%q,outcome=%q} %d\n",
+					provider, delivery, outcome, value,
+				); err != nil {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func (m *Metrics) writeActive(w io.Writer) bool {
+	if !writeMetricHeader(w, "agent_proxy_active_streams",
+		"Active hairpin streams by provider.", "gauge") {
+		return false
+	}
+	for _, provider := range metricProviders {
+		if _, err := fmt.Fprintf(w, "agent_proxy_active_streams{provider=%q} %d\n", provider, m.active[provider]); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Metrics) writeBytes(w io.Writer) {
+	if !writeMetricHeader(w, "agent_proxy_stream_bytes_total",
+		"Stream bytes by provider and direction.", "counter") {
+		return
+	}
+	for _, provider := range metricProviders {
+		series := m.streams[provider]
+		for _, direction := range []Direction{DirectionRequest, DirectionResponse} {
+			if _, err := fmt.Fprintf(
+				w,
+				"agent_proxy_stream_bytes_total{provider=%q,direction=%q} %d\n",
+				provider, direction, series[direction],
+			); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func writeMetricHeader(w io.Writer, name, help, kind string) bool {
+	if _, err := fmt.Fprintf(w, "# HELP %s %s\n", name, help); err != nil {
+		return false
+	}
+	if _, err := fmt.Fprintf(w, "# TYPE %s %s\n", name, kind); err != nil {
+		return false
+	}
+	return true
+}
+
+func metricsOutcome(err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, ErrAuthRequired):
+		return "auth_required"
+	case errors.Is(err, ErrDenied):
+		return "denied"
+	case errors.Is(err, ErrConflict):
+		return "limited"
+	default:
+		return metricOutcomeUnavailable
+	}
+}

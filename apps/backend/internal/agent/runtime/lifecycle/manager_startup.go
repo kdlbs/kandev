@@ -543,6 +543,10 @@ func (m *Manager) finalizeBootMessage(execution *AgentExecution, msg *models.Mes
 func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) (map[string]string, error) {
 	if req.EnvironmentFinalized {
 		env := cloneStringMap(req.Env)
+		if req.LLMProxy != nil {
+			filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
+				providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor))
+		}
 		if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 			return nil, err
 		}
@@ -571,7 +575,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	// at session launch (AC-004.1). Required keys (the OpenAI-compatible
 	// provider key) are checked fail-closed upstream in resolveProviderGatewayAuth.
 	mergeProfileInfo := profileInfo
-	if req.AgentAuthMode == authmode.Executor {
+	if req.AgentAuthMode == authmode.Executor || req.LLMProxy != nil {
 		mergeProfileInfo = executorModeProfileInfo(profileInfo, agentConfig)
 	}
 	if mergeProfileInfo != nil {
@@ -587,6 +591,9 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
 	if err != nil {
 		return nil, err
+	}
+	if req.LLMProxy != nil {
+		selectedDefinitions = nil
 	}
 	if len(selectedDefinitions) > 0 {
 		use := secrets.WorkspaceSecretUse{
@@ -628,15 +635,16 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	}
 
 	// Add required credentials from agent config
-	if req.AgentAuthMode != authmode.Executor && m.credsMgr != nil && agentConfig != nil {
+	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil && m.credsMgr != nil && agentConfig != nil {
 		for _, credKey := range agentConfig.Runtime().RequiredEnv {
 			if value, err := m.credsMgr.GetCredentialValue(ctx, credKey); err == nil && value != "" {
 				env[credKey] = value
 			}
 		}
 	}
-	if req.AgentAuthMode == authmode.Executor {
-		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig), providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode))
+	if req.AgentAuthMode == authmode.Executor || req.LLMProxy != nil {
+		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig),
+			providerEnvKeyPrefixesForAgent(agentConfig, effectiveAgentAuthMode(req.AgentAuthMode, req.LLMProxy)))
 	}
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath

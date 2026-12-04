@@ -785,6 +785,10 @@ func startAgentInfrastructure(
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
 	lifecycleMgr.SetExecutorProfileReader(repos.Task)
+	services.LLMProxyBroker = wireLLMProxyBroker(
+		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
+		repos.Task, userSecretStore, cfg.LLMProxy, log,
+	)
 	if services.GitHub != nil {
 		services.GitHub.SetExecutorContext(services.Task.PrepareAutonomousExecutor)
 	}
@@ -3389,6 +3393,7 @@ func buildHTTPServer(
 		analyticsRepo:                 repos.Analytics,
 		orchestratorSvc:               orchestratorSvc,
 		lifecycleMgr:                  lifecycleMgr,
+		llmProxyBroker:                services.LLMProxyBroker,
 		loginMgr:                      loginMgr,
 		quickTerminalSvc:              quickTerminalSvc,
 		hostUtilityMgr:                hostUtilityMgr,

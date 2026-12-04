@@ -17,6 +17,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
@@ -750,6 +751,9 @@ type ExecutorCreateRequest struct {
 	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
 	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
 	AgentProviderEnvKeyPrefixes []string
+	// LLMProxy is the trusted Mechanism A launch intent. Nil uses the legacy
+	// credential delivery policy.
+	LLMProxy *llmproxy.Intent
 	// ExecutorProfileConfig is the authorized executor profile config that
 	// selected credential methods and non-auth bundles.
 	ExecutorProfileConfig map[string]string
@@ -1140,6 +1144,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,
+		LLMProxy:                         req.LLMProxy,
 		ForceContextContinuation:         req.ForceContextContinuation,
 		ReplacesNativeConversation:       req.ReplacesNativeConversation,
 		ManagedRuntimeInstallerEnvDigest: req.ManagedRuntimeInstallerEnvDigest,

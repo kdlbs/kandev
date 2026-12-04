@@ -4,6 +4,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
@@ -46,9 +47,19 @@ func executorAgentAuthModeExplicit(req *ExecutorCreateRequest) bool {
 	return explicit
 }
 
+func effectiveAgentAuthMode(mode authmode.Mode, proxy *llmproxy.Intent) authmode.Mode {
+	if proxy != nil {
+		return authmode.Executor
+	}
+	return mode
+}
+
 // executorOwnsAgentAuth reports whether the destination owns provider
 // authentication for this request.
 func executorOwnsAgentAuth(req *ExecutorCreateRequest) bool {
+	if req != nil && req.LLMProxy != nil {
+		return true
+	}
 	return executorAgentAuthMode(req) == authmode.Executor
 }
 
@@ -59,7 +70,7 @@ func agentProviderEnvKeysForChild(req *ExecutorCreateRequest) []string {
 	if req == nil {
 		return nil
 	}
-	return agentProviderEnvKeysForAgent(req.AgentConfig, executorAgentAuthMode(req), req.AgentProviderEnvKeys)
+	return agentProviderEnvKeysForAgent(req.AgentConfig, effectiveAgentAuthMode(executorAgentAuthMode(req), req.LLMProxy), req.AgentProviderEnvKeys)
 }
 
 func agentProviderEnvKeysForAgent(agentConfig agents.Agent, mode authmode.Mode, base []string) []string {
@@ -80,7 +91,7 @@ func agentProviderEnvKeyPrefixesForChild(req *ExecutorCreateRequest) []string {
 	if req == nil {
 		return nil
 	}
-	return providerEnvKeyPrefixesForAgent(req.AgentConfig, executorAgentAuthMode(req))
+	return providerEnvKeyPrefixesForAgent(req.AgentConfig, effectiveAgentAuthMode(executorAgentAuthMode(req), req.LLMProxy))
 }
 
 func providerEnvKeyPrefixesForAgent(agentConfig agents.Agent, mode authmode.Mode) []string {
@@ -97,8 +108,9 @@ func applyAgentAuthPolicyToCreateRequest(target *agentctl.CreateInstanceRequest,
 	if target == nil || source == nil {
 		return
 	}
-	target.AgentAuthMode = string(executorAgentAuthMode(source))
+	target.AgentAuthMode = string(effectiveAgentAuthMode(executorAgentAuthMode(source), source.LLMProxy))
 	target.AgentAuthModeExplicit = executorAgentAuthModeExplicit(source)
 	target.AgentProviderEnvKeys = agentProviderEnvKeysForChild(source)
 	target.AgentProviderEnvKeyPrefixes = agentProviderEnvKeyPrefixesForChild(source)
+	target.LLMProxy = source.LLMProxy
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agent/runtime/envmetrics"
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -41,7 +42,7 @@ func (m *Manager) resolveStrictEnvironment(
 	}
 	appendMapDefinitions(&definitions, requestEnv, runtimeenv.OriginManagedRuntime)
 	appendAgentProfileDefinitions(&definitions, profileInfo)
-	if models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+	if req.LLMProxy == nil && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
 		selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
 		if err != nil {
 			return nil, err
@@ -51,10 +52,10 @@ func (m *Manager) resolveStrictEnvironment(
 
 	appendStandardDefinitions(&definitions, executionID, req)
 	appendAgentRuntimeDefaults(&definitions, agentConfig)
-	if req.AgentAuthMode != authmode.Executor {
+	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil {
 		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	}
-	if req.AgentAuthMode == authmode.Executor {
+	if req.AgentAuthMode == authmode.Executor || req.LLMProxy != nil {
 		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
 	} else if req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
 		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
@@ -85,6 +86,10 @@ func (m *Manager) resolveStrictEnvironment(
 			err = fmt.Errorf("agent profile %q: %w", profileInfo.ProfileName, err)
 		}
 		return nil, fmt.Errorf("resolve task environment: %w", err)
+	}
+	if req.LLMProxy != nil {
+		filterProviderEnvByKeys(resolved, remoteauth.ProviderEnvKeys(agentConfig),
+			providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor))
 	}
 	m.logEnvironmentOverrides(req, records)
 	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)

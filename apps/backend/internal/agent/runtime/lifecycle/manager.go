@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/registry"
@@ -88,6 +89,7 @@ type Manager struct {
 
 	// Refactored components for separation of concerns
 	executionStore *ExecutionStore        // Thread-safe execution tracking
+	llmProxyBroker *brokerllm.Broker      // Optional Mechanism A credential broker
 	commandBuilder *CommandBuilder        // Builds agent commands from registry config
 	sessionManager *SessionManager        // Handles ACP session initialization
 	streamManager  *StreamManager         // Manages WebSocket streams

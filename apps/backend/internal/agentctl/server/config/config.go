@@ -26,6 +26,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -399,6 +400,9 @@ type InstanceConfig struct {
 	// OpenCodePluginRuntime is the resolved OpenCode family/source/version for
 	// this launch. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
+	// LLMProxy is the trusted Mechanism A launch intent. Nil disables the
+	// per-process loopback proxy injection.
+	LLMProxy *llmproxytypes.Intent `json:"-"`
 
 	// SessionID is the session ID for this agent instance (used in MCP tool calls)
 	SessionID string
@@ -926,6 +930,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.AuthPolicy != nil {
 		cfg.AuthPolicy = overrides.AuthPolicy
 	}
+	if overrides.LLMProxy != nil {
+		cfg.LLMProxy = overrides.LLMProxy
+	}
 	if len(overrides.BaseBranches) > 0 {
 		cfg.BaseBranches = overrides.BaseBranches
 	}
@@ -1030,6 +1037,7 @@ type InstanceOverrides struct {
 	DeliveryHarnessGeneration    uint64
 	OpenCodePluginRuntime        *agentctltypes.OpenCodePluginRuntime
 	ManagedRuntimeInstallContext *agentctltypes.ManagedRuntimeInstallContext
+	LLMProxy                     *llmproxytypes.Intent
 }
 
 func cloneComparisonTargets(values map[string]models.ComparisonTarget) map[string]models.ComparisonTarget {

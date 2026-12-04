@@ -1,0 +1,58 @@
+package backendapp
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/logger"
+)
+
+func TestLLMProxyMetricsHandler(t *testing.T) {
+	broker := brokerllm.NewBroker(brokerllm.BrokerConfig{})
+	broker.Metrics().Request(llmproxy.ProviderOpenAI, llmproxy.ModeA1, "ok")
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.GET("/debug/llm-proxy/metrics", routeParams{llmProxyBroker: broker}.handleLLMProxyMetrics)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/debug/llm-proxy/metrics", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+	body := recorder.Body.String()
+	for _, expected := range []string{
+		"agent_auth_broker_requests_total",
+		`provider="openai"`,
+		`delivery="a1"`,
+		`outcome="ok"`,
+		"agent_proxy_active_streams",
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("metrics missing %q:\n%s", expected, body)
+		}
+	}
+}
+
+func TestRegisterLLMProxyGateways(t *testing.T) {
+	registry := brokerllm.NewBuiltinRegistry(nil)
+	registerLLMProxyGateways(registry, config.LLMProxyConfig{
+		Gateways: []config.LLMProxyGatewayConfig{{
+			ID:               "/gateway/acme",
+			UpstreamURL:      "https://gateway.example/base",
+			AllowedAuthKinds: []string{"authorization_bearer"},
+			DefaultAuthKind:  "authorization_bearer",
+		}},
+	}, logger.Default())
+	route, kind, err := registry.Lookup("/gateway/acme", "")
+	if err != nil {
+		t.Fatalf("lookup: %v", err)
+	}
+	if route.Entry.UpstreamURL != "https://gateway.example/base" || kind != llmproxy.AuthBearer {
+		t.Fatalf("route = %+v kind=%s", route.Entry, kind)
+	}
+}
