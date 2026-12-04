@@ -1,0 +1,98 @@
+---
+status: current
+system: tasks
+created: 2026-12-04
+requirements:
+  - REQ-TASKS-WORKSPACE-OVERVIEW-COUNTS-001
+---
+
+# Workspace Overview Counts System Design
+
+## Purpose and boundaries
+
+The task system owns the read because it projects recorded task and session state.
+Core workspace authorization supplies the set of workspaces. Office supplies its
+own optional aggregate. The existing Workspace overview design owns the picker.
+This read supplies waiting-input counts for the picker in #5682.
+[Integrated Control design](../../ui/system-design/integrated-control-navigation.md)
+
+## Requirement mapping
+
+| Acceptance criteria | Design section |
+| --- | --- |
+| `.1`, `.6` | [Entry points](#entry-points) |
+| `.2` | [Workspace access](#workspace-access) |
+| `.3`, `.4` | [Count query](#count-query) |
+| `.4`, `.5` | [Result and recovery](#result-and-recovery) |
+
+## Entry points
+
+Register `GET /api/v1/workspaces/overview/counts` alongside the ordinary workspace
+routes in `internal/task/handlers`. The `backendapp` route assembly registers it
+when `features.integratedControl` is enabled. Both values of `features.office`
+use the same handler. When Integrated Control is disabled, the route returns 404.
+The handler uses the normal workspace HTTP authentication. When authentication
+is enabled, it requires a browser session cookie. It refuses requests with an
+`Authorization` header in both modes. Auth-disabled local installs use the
+synthetic identity supplied by the normal HTTP middleware. Count responses use
+`Cache-Control: no-store`.
+
+The handler delegates to the task service. The service owns workspace selection,
+the count read, and partial results. The task repository executes the grouped
+read through its read pool. The route has no WebSocket or agent entry point.
+
+## Workspace access
+
+Use the workspace reach resolver behind `ListWorkspaces` and pass the current
+request identity. Resolve supplied organization, membership, and inherited roles
+through the same policy as ordinary workspace reads. Reuse the set returned by
+that resolver for both the display rows and the query. The endpoint accepts no
+workspace IDs or organization selector from the client.
+
+The new read requires a complete workspace access result. Expose errors from the
+shared resolver to this caller. The ordinary workspace list keeps its existing
+fail-closed behavior. Return HTTP 503 with a generic reason on resolution error.
+An empty successful access result produces an empty `workspaces` array.
+
+## Count query
+
+Count eligible tasks once through their recorded primary session. Select the
+latest primary by start time and use descending session ID to break ties.
+Use the existing task visibility predicate for automation-run tasks. Exclude
+archived, ephemeral, and terminal tasks. Terminal states are `COMPLETED`,
+`FAILED`, and `CANCELLED`.
+
+The service sends disjoint batches of up to 400 workspace IDs to the repository.
+Each batch uses one grouped query. The service executes one batch at a time.
+Bind each ID through the task repository's SQL adapter. The whole read shares
+a 10-second deadline and the HTTP request's cancellation signal. The read uses
+the existing schema and does not create stored counters.
+
+## Result and recovery
+
+Successful HTTP responses contain `workspaces`, sorted by display name and ID,
+and a Boolean `partial`. Each workspace row contains `workspace_id`, `name`, and
+`status`. Status is `ready` or `unavailable`. A ready row includes the integer
+`waiting_input_tasks`, including zero. An unavailable row omits that value.
+
+If the count query for a batch fails, mark that batch unavailable and keep valid
+results from other batches. If the read deadline expires, mark any unresolved
+rows unavailable. The service marks the response `partial` when any row is
+unavailable. Cancellation of the HTTP request stops the read.
+
+The Workspace overview picker in #5682 consumes this response with one request
+per refresh. It totals ready rows. If no row is ready, it shows Unknown. It shows
+Partial for an incomplete overview. If access resolution fails, it shows Partial
+and Unknown without workspace rows. The account scope and request revision guard
+publication so that older responses cannot replace a newer visible set.
+
+The existing picker entry stays the same on desktop and phone. On phone, the
+overview uses the shared navigation sheet and a single vertical scroll region.
+Task links and recorded reasons come from the separate #5636 read. That read must
+share the ordinary task boundary and use batching or a fixed concurrency limit
+before it feeds Workspace overview.
+
+## Related decisions
+
+- [Task-owned Workspace overview counts](../../../decisions/2026-12-04-task-owned-workspace-overview-counts.md)
+- [Office workspace overview](../../office/system-design/workspace-overview.md)
