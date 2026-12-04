@@ -1027,12 +1027,10 @@ func (a *Adapter) convertMessageChunkWithProtocolID(
 			}
 		}
 		event.Text = text
-		classified := routingerr.Classify(routingerr.Input{Phase: routingerr.PhasePromptSend, ProviderID: a.agentID, Stderr: text})
 		// Relative notices require the full turn's output. Legacy diagnostic
 		// candidates still correlate with a separate terminal provider error.
 		event.ProviderDiagnosticCandidate = role == acpAssistantRole &&
-			classified.Confidence == routingerr.ConfHigh && classified.FallbackAllowed &&
-			classified.ClassifierRule != routingerr.RuleRelativeQuotaNotice &&
+			routingerr.IsStreamDiagnosticCandidate(a.agentID, text) &&
 			!routingerr.ContainsRelativeQuotaNotice(text)
 		return event
 	}
