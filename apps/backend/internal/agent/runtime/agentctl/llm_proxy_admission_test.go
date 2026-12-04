@@ -79,8 +79,8 @@ func TestLLMProxyAdmission(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer authRequired.Close()
-	if _, err := clientForServer(t, authRequired.URL).ProbeLLMProxyBinding(context.Background(), owner); err == nil {
-		t.Fatal("expected authentication error")
+	if _, err := clientForServer(t, authRequired.URL).ProbeLLMProxyBinding(context.Background(), owner); !errors.Is(err, ErrLLMProxyControlAuthRequired) {
+		t.Fatalf("plain 401 error = %v, want control auth", err)
 	}
 
 	bindingAuth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

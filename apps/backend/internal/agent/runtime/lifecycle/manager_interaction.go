@@ -1533,9 +1533,6 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	}
 	execution.cancelStartupRecovery()
 	stopCtx := ctx
-	if reason != StopReasonBackendShutdown {
-		m.revokeLLMProxyBinding(stopCtx, execution)
-	}
 	preserveRuntime := shouldPreserveRecoverableRuntime(execution, reason)
 	preserveAdoptedPeer := adoptionPreservesPeer(nil, execution) && !execution.isSessionInitialized() &&
 		(reason == StopReasonRecoverableAgentFailure || reason == StopReasonAgentBootstrapFailed)
@@ -1554,6 +1551,9 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	}
 	if pendingRecovery != nil && pendingRecovery.record.SessionID != execution.SessionID {
 		return fmt.Errorf("execution %q no longer owns the pending remote recovery", executionID)
+	}
+	if reason != StopReasonBackendShutdown && !preserveRuntime && !preserveAdoptedPeer {
+		m.revokeLLMProxyBinding(stopCtx, execution)
 	}
 	if m.streamManager != nil {
 		m.streamManager.cancelDeliveryReconciliation(executionID)

@@ -295,3 +295,44 @@ func contains(values []string, want string) bool {
 	}
 	return false
 }
+
+func TestLLMProxyCreateInstanceAdmission(t *testing.T) {
+	owner := llmproxytypes.Owner{SessionID: "session-1", ExecutionID: "exec-1", HarnessGeneration: 2}
+	intent := llmproxytypes.Intent{
+		Mode:   llmproxytypes.ModeA1Static,
+		Owner:  owner,
+		Routes: []llmproxytypes.Route{{ID: "/openai", Provider: llmproxytypes.ProviderOpenAI}},
+	}
+	body, _ := json.Marshal(map[string]any{
+		"workspace_path": t.TempDir(),
+		"llm_proxy":      intent,
+	})
+
+	for _, tc := range []struct {
+		name  string
+		token string
+		want  int
+	}{
+		{name: "tokenless", token: "", want: http.StatusForbidden},
+		{name: "invalid intent", token: "control", want: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			control := NewControlServer(&config.Config{AuthToken: tc.token}, nil, logger.Default())
+			server := httptest.NewServer(control.Router())
+			defer server.Close()
+			req, _ := http.NewRequest(http.MethodPost, server.URL+"/api/v1/instances", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != tc.want {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.want)
+			}
+		})
+	}
+}

@@ -93,6 +93,9 @@ func (l TunnelLimits) normalized() TunnelLimits {
 type brokerTunnel struct {
 	owner          llmproxy.Owner
 	generation     uint64
+	dialer         TunnelDialer
+	evidence       PeerEvidence
+	stopRequested  atomic.Bool
 	instanceID     string
 	actorUserID    string
 	actorRole      string
@@ -218,8 +221,11 @@ func (b *Broker) StartTunnel(
 		cancel:         cancel,
 	}
 
+	tunnel.dialer = dialer
+	tunnel.evidence = evidence
 	b.tunnelsMu.Lock()
 	if previous := b.tunnels[evidence.Owner]; previous != nil {
+		previous.stopRequested.Store(true)
 		previous.close()
 	}
 	b.tunnels[evidence.Owner] = tunnel
@@ -256,6 +262,29 @@ func (b *Broker) acceptTunnelStreams(ctx context.Context, tunnel *brokerTunnel) 
 		delete(b.tunnels, tunnel.owner)
 	}
 	b.tunnelsMu.Unlock()
+	if !tunnel.stopRequested.Load() {
+		go b.reconnectTunnel(tunnel)
+	}
+}
+
+func (b *Broker) reconnectTunnel(tunnel *brokerTunnel) {
+	backoff := time.Second
+	for attempt := 0; attempt < 6; attempt++ {
+		if tunnel.stopRequested.Load() {
+			return
+		}
+		time.Sleep(backoff)
+		err := b.StartTunnel(context.Background(), tunnel.evidence, tunnel.dialer)
+		if err == nil {
+			return
+		}
+		if errors.Is(err, ErrAuthRequired) || errors.Is(err, ErrDenied) {
+			return
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+		}
+	}
 }
 
 // StopTunnel closes the current Mode A2 transport for an exact owner. A
@@ -270,6 +299,7 @@ func (b *Broker) closeTunnel(owner llmproxy.Owner) {
 	delete(b.tunnels, owner)
 	b.tunnelsMu.Unlock()
 	if tunnel != nil {
+		tunnel.stopRequested.Store(true)
 		tunnel.close()
 	}
 }
@@ -405,6 +435,10 @@ func (b *Broker) proxyTunnelRequest(
 	requestCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	context.AfterFunc(requestCtx, func() { _ = stream.Close() })
+	activity := &atomic.Int64{}
+	activity.Store(b.now().UnixNano())
+	stopWatchdog := watchTunnelActivity(requestCtx, cancel, activity, tunnel.limits.InactivityTimeout, b.now)
+	defer stopWatchdog()
 	request = request.WithContext(requestCtx)
 	request.RequestURI = ""
 	request.URL = target
@@ -414,21 +448,26 @@ func (b *Broker) proxyTunnelRequest(
 	b.metrics.StreamOpened(resolved.Route.Entry.Provider)
 	defer b.metrics.StreamClosed(resolved.Route.Entry.Provider)
 	if request.Body != nil {
-		request.Body = &meteredReadCloser{ReadCloser: request.Body, metrics: b.metrics, provider: resolved.Route.Entry.Provider, direction: DirectionRequest}
+		request.Body = &meteredReadCloser{
+			ReadCloser: request.Body, metrics: b.metrics, provider: resolved.Route.Entry.Provider,
+			direction: DirectionRequest, activity: activity, now: b.now,
+		}
 	}
 	transport := b.egressTransport(target, resolved.Route.Entry.AllowPrivateDestination, resolved.Route.Entry.PinnedAddresses)
 	defer transport.CloseIdleConnections()
 	response, err := transport.RoundTrip(request)
 	if err != nil {
+		b.metrics.Request(resolved.Route.Entry.Provider, llmproxy.ModeA2, "upstream_error")
 		b.writeTunnelRoundTripError(ctx, stream, err)
 		return
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode >= 300 && response.StatusCode < 400 && response.Header.Get("Location") != "" {
+		b.metrics.Request(resolved.Route.Entry.Provider, llmproxy.ModeA2, "upstream_error")
 		writeTunnelError(stream, http.StatusBadGateway, "upstream_error")
 		return
 	}
-	b.writeTunnelResponse(stream, request, response, resolved.Route.Entry.Provider)
+	b.writeTunnelResponse(stream, request, response, resolved.Route.Entry.Provider, activity)
 }
 
 func (b *Broker) writeTunnelRoundTripError(ctx context.Context, stream net.Conn, err error) {
@@ -464,10 +503,14 @@ func (b *Broker) writeTunnelResponse(
 	request *http.Request,
 	response *http.Response,
 	provider llmproxy.Provider,
+	activity *atomic.Int64,
 ) {
 	response.Header.Del("Location")
 	if response.StatusCode != http.StatusSwitchingProtocols {
-		response.Body = &meteredReadCloser{ReadCloser: response.Body, metrics: b.metrics, provider: provider, direction: DirectionResponse}
+		response.Body = &meteredReadCloser{
+			ReadCloser: response.Body, metrics: b.metrics, provider: provider,
+			direction: DirectionResponse, activity: activity, now: b.now,
+		}
 		if err := response.Write(stream); err != nil {
 			b.log.Debug("llm proxy response write failed", zap.Error(err))
 		}
@@ -490,7 +533,7 @@ func (b *Broker) writeTunnelResponse(
 	if !ok {
 		return
 	}
-	pipeTunnelUpgrade(stream, upstream, b.metrics, provider)
+	pipeTunnelUpgrade(stream, upstream, b.metrics, provider, activity, b.now)
 }
 
 func (b *Broker) egressTransport(target *url.URL, allowPrivate bool, pinned []string) *http.Transport {
@@ -513,13 +556,14 @@ func (b *Broker) egressTransport(target *url.URL, allowPrivate bool, pinned []st
 }
 
 func safeDialContext(dialer *net.Dialer, allowPrivate bool, pinned []string) func(context.Context, string, string) (net.Conn, error) {
-	allowed := make(map[string]struct{}, len(pinned))
-	for _, address := range pinned {
-		if ip := net.ParseIP(address); ip != nil {
-			allowed[ip.String()] = struct{}{}
-		}
-	}
+	pinnedAddresses := append([]string(nil), pinned...)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		allowed := make(map[string]struct{}, len(pinnedAddresses))
+		for _, pinnedAddress := range pinnedAddresses {
+			if ip := net.ParseIP(pinnedAddress); ip != nil {
+				allowed[ip.String()] = struct{}{}
+			}
+		}
 		host, port, err := net.SplitHostPort(address)
 		if err != nil {
 			return nil, err
@@ -599,17 +643,24 @@ func writeTunnelError(stream net.Conn, status int, code string) {
 	)
 }
 
-func pipeTunnelUpgrade(stream net.Conn, upstream io.ReadWriteCloser, metrics *Metrics, provider llmproxy.Provider) {
+func pipeTunnelUpgrade(
+	stream net.Conn,
+	upstream io.ReadWriteCloser,
+	metrics *Metrics,
+	provider llmproxy.Provider,
+	activity *atomic.Int64,
+	now func() time.Time,
+) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_, _ = io.Copy(&metricWriter{Writer: upstream, metrics: metrics, provider: provider, direction: DirectionRequest}, stream)
+		_, _ = io.Copy(&metricWriter{Writer: upstream, metrics: metrics, provider: provider, direction: DirectionRequest, activity: activity, now: now}, stream)
 		_ = upstream.Close()
 	}()
 	go func() {
 		defer wg.Done()
-		_, _ = io.Copy(&metricWriter{Writer: stream, metrics: metrics, provider: provider, direction: DirectionResponse}, upstream)
+		_, _ = io.Copy(&metricWriter{Writer: stream, metrics: metrics, provider: provider, direction: DirectionResponse, activity: activity, now: now}, upstream)
 		_ = stream.Close()
 	}()
 	wg.Wait()
@@ -620,12 +671,19 @@ type metricWriter struct {
 	metrics   *Metrics
 	provider  llmproxy.Provider
 	direction Direction
+	activity  *atomic.Int64
+	now       func() time.Time
 }
 
 func (w *metricWriter) Write(data []byte) (int, error) {
 	n, err := w.Writer.Write(data)
-	if n > 0 && w.metrics != nil {
-		w.metrics.AddBytes(w.provider, w.direction, n)
+	if n > 0 {
+		if w.activity != nil && w.now != nil {
+			w.activity.Store(w.now().UnixNano())
+		}
+		if w.metrics != nil {
+			w.metrics.AddBytes(w.provider, w.direction, n)
+		}
 	}
 	return n, err
 }
@@ -635,14 +693,53 @@ type meteredReadCloser struct {
 	metrics   *Metrics
 	provider  llmproxy.Provider
 	direction Direction
+	activity  *atomic.Int64
+	now       func() time.Time
 }
 
 func (r *meteredReadCloser) Read(data []byte) (int, error) {
 	n, err := r.ReadCloser.Read(data)
-	if n > 0 && r.metrics != nil {
-		r.metrics.AddBytes(r.provider, r.direction, n)
+	if n > 0 {
+		if r.activity != nil && r.now != nil {
+			r.activity.Store(r.now().UnixNano())
+		}
+		if r.metrics != nil {
+			r.metrics.AddBytes(r.provider, r.direction, n)
+		}
 	}
 	return n, err
+}
+
+func watchTunnelActivity(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	activity *atomic.Int64,
+	timeout time.Duration,
+	now func() time.Time,
+) func() {
+	interval := timeout / 4
+	if interval < 50*time.Millisecond {
+		interval = 50 * time.Millisecond
+	}
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-done:
+				return
+			case <-ticker.C:
+				if now().Sub(time.Unix(0, activity.Load())) >= timeout {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return func() { close(done) }
 }
 
 var errBodyTooLarge = errors.New("llm proxy request body too large")

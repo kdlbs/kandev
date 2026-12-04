@@ -181,9 +181,9 @@ normal protocol entry points.
 | `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.1` | `llm_proxy_admission_test.go`, `TestLLMProxyLaunchGate` and `TestLLMProxyControlAdmission`. A legacy, tokenless, or wrong instance cannot receive a binding or fall through to legacy credential delivery. |
 | `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.2` | `loopback_test.go`, `TestLLMProxyProcessNonce` and `TestLLMProxyHeaderContainment`. `broker_test.go`, `TestLLMProxyBrokerAuthorization` tests the authenticated tuple. |
 | `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.3` | `llm_proxy_restart_integration_test.go`, `TestLLMProxyOfflineRestart` covers both direct modes, token expiry, rotation on reconnect, and journal replay. |
-| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.4` | `llm_proxy_hairpin_integration_test.go`, `TestLLMProxyHairpinRestart`. Cover lost control before headers, during SSE, and after WS upgrade. |
-| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.5` | `routes_test.go`, `TestLLMProxyRouteSecurity`. `stream_test.go`, `TestLLMProxyDirectStreaming` and `TestLLMProxyLimits`. `llm_proxy_hairpin_integration_test.go`, `TestLLMProxyHairpinStreaming` and `TestLLMProxyHairpinExecTransport`. `metrics_test.go`, `TestLLMProxyMetrics`. |
-| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.6` | `broker_test.go`, `TestLLMProxyBrokerAuthorization`, `TestLLMProxyCredentialFence`, and `TestLLMProxyBrokerRevoke`. `llm_proxy_resume_test.go`, `TestLLMProxyResumeAdmission` and `TestLLMProxyAuthRecovery`. |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.4` | `hairpin_test.go`, `TestLLMProxyHairpinRestart`. Cover lost control before headers, during SSE, and after WS upgrade. |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.5` | `broker_test.go`, `TestLLMProxyBrokerRouteSecurity`. `loopback_test.go`, `TestLLMProxyRouteContainment`. `stream_test.go`, `TestLLMProxyDirectStreaming` and `TestLLMProxyLimits`. `hairpin_test.go`, `TestLLMProxyHairpinStreaming`, `TestLLMProxyHairpinRestart`, and `TestLLMProxyHairpinChunkedAndDisconnect`. `metrics_test.go`, `TestLLMProxyMetrics`. |
+| `AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-003.6` | `broker_test.go`, `TestLLMProxyBrokerAuthorization`, `TestLLMProxyCredentialFence`, and `TestLLMProxyBrokerRevoke`. `broker_test.go`, `TestLLMProxyResumeAdmission` and `TestLLMProxyAuthRecovery`. |
 
 ## Final implementation verification
 

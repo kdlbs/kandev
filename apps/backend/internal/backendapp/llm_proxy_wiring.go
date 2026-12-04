@@ -27,7 +27,11 @@ func wireLLMProxyBroker(
 	proxyConfig config.LLMProxyConfig,
 	log *logger.Logger,
 ) *brokerllm.Broker {
-	routes := brokerllm.NewBuiltinRegistry(nil)
+	routes, err := brokerllm.NewBuiltinRegistry(nil)
+	if err != nil {
+		log.Error("llm proxy built-in routes are invalid", zap.Error(err))
+		return nil
+	}
 	registerLLMProxyGateways(routes, proxyConfig, log)
 	broker := brokerllm.NewBroker(brokerllm.BrokerConfig{
 		Store:  store,

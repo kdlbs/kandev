@@ -392,10 +392,13 @@ func TestLLMProxyHairpinChunkedAndDisconnect(t *testing.T) {
 }
 
 func TestLLMProxyHairpinGatewayPathAndAuth(t *testing.T) {
-	var gotPath, gotAuth string
+	type capturedRequest struct {
+		path string
+		auth string
+	}
+	captured := make(chan capturedRequest, 1)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		gotAuth = r.Header.Get("Authorization")
+		captured <- capturedRequest{path: r.URL.Path, auth: r.Header.Get("Authorization")}
 		_, _ = io.WriteString(w, "ok")
 	}))
 	defer upstream.Close()
@@ -444,10 +447,11 @@ func TestLLMProxyHairpinGatewayPathAndAuth(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if gotPath != "/base/models" {
-		t.Fatalf("upstream path = %q", gotPath)
+	got := <-captured
+	if got.path != "/base/models" {
+		t.Fatalf("upstream path = %q", got.path)
 	}
-	if gotAuth != "Bearer secret-/gateway/acme" {
-		t.Fatalf("upstream auth = %q", gotAuth)
+	if got.auth != "Bearer secret-/gateway/acme" {
+		t.Fatalf("upstream auth = %q", got.auth)
 	}
 }

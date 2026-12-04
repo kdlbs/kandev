@@ -3,6 +3,7 @@ package llmproxy
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -130,8 +131,8 @@ func TestLLMProxyOfflineRestart(t *testing.T) {
 				Credential: llmproxy.Credential{Value: "replayed"},
 			}},
 		},
-	}); err == nil {
-		t.Fatal("revoked revision was reinstalled")
+	}); !errors.Is(err, ErrBindingConflict) {
+		t.Fatalf("revoked revision reinstall error = %v, want binding conflict", err)
 	}
 	if status := request(); status != http.StatusUnauthorized {
 		t.Fatalf("revoked status = %d, want 401", status)

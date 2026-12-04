@@ -514,9 +514,13 @@ func (m *Manager) trackRecoveredRemoteExecution(
 	if err := m.registerRecoveredRemoteExecution(entry, execution); err != nil {
 		return err
 	}
-	if execution.LLMProxy != nil && execution.agentctl != nil {
-		if err := m.reconcileLLMProxyBinding(ctx, execution, execution.agentctl); err != nil {
-			return err
+	if execution.LLMProxy != nil {
+		client, releaseClient := execution.AcquireAgentCtlClient()
+		reconcileErr := m.reconcileLLMProxyBinding(ctx, execution, client)
+		releaseClient()
+		if reconcileErr != nil {
+			m.removeFailedRemoteReplay(entry, execution)
+			return reconcileErr
 		}
 	}
 	endInitSpan := m.initializeTrackedRemoteExecution(execution)

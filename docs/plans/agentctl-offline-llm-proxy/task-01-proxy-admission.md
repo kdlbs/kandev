@@ -87,7 +87,7 @@ Cover both a fresh launch and a retained instance reached on resume.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -timeout=5m \
   ./internal/agent/runtime/agentctl ./internal/agent/runtime/lifecycle \
   ./internal/agentctl/server/api ./internal/task/handlers ./internal/task/service \
-  -run '^(TestLLMProxy(Admission|LaunchGate|ControlAdmission)|TestExecutorModeRemoteProvisioning|TestRemoteAuthLaunchEnvironment|TestHTTPExecutorProfileAuthMode|TestExecutorProfileProxyUpstreamLaunch)$')
+  -run '^(TestLLMProxy(Admission|LaunchGate|ControlAdmission|TunnelAdmission)|TestExecutorModeRemoteProvisioning|TestRemoteAuthLaunchEnvironment|TestHTTPExecutorProfileAuthMode|TestExecutorProfileProxyUpstreamLaunch)$')
 ```
 
 ## Files likely touched
@@ -135,9 +135,9 @@ agent credentials, and executor credential uploads through
 
 Verification:
 
-- `go test ./internal/agent/runtime/lifecycle -run TestLLMProxyLaunchGate`
-- `go test ./internal/agentctl/server/api -run 'TestLLMProxy(ControlAdmission|TunnelAdmission)'`
-- `go test ./internal/agent/runtime/agentctl -run TestLLMProxyAdmission`
+- `(cd apps/backend && go test -tags fts5 ./internal/agent/runtime/lifecycle -run TestLLMProxyLaunchGate)`
+- `(cd apps/backend && go test -tags fts5 ./internal/agentctl/server/api -run 'TestLLMProxy(ControlAdmission|TunnelAdmission|CreateInstanceAdmission)')`
+- `(cd apps/backend && go test -tags fts5 ./internal/agent/runtime/agentctl -run TestLLMProxyAdmission)`
 
 All passed. The tests cover missing capability, malformed identity, tokenless
 control, successful authenticated probe, wrong owner, and protected API

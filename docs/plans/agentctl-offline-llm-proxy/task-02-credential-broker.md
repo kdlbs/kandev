@@ -136,7 +136,7 @@ before credential lookup. Verify that only the registry supplies the origin.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -timeout=6m \
   ./internal/agent/llmproxy ./internal/agent/runtime/lifecycle \
   ./internal/orchestrator/executor ./internal/orchestrator \
-  -run '^(TestLLMProxy(BrokerAuthorization|CredentialFence|BrokerRevoke|RouteSecurity|ResumeAdmission|AuthRecovery)|TestResumeSession_PersistsStartingBeforeCredentialLease|TestResumeSession_RollsBackStartingWhenCredentialLeaseFails)$')
+  -run '^(TestLLMProxy(BrokerAuthorization|CredentialFence|BrokerRevoke|BrokerRouteSecurity|ResumeAdmission|AuthRecovery)|TestResumeSession_PersistsStartingBeforeCredentialLease|TestResumeSession_RollsBackStartingWhenCredentialLeaseFails)$')
 (cd apps/backend && go test -trimpath -tags fts5 -race -p=2 -count=1 -timeout=6m \
   ./internal/agent/llmproxy ./internal/orchestrator/executor \
   -run '^TestLLMProxy(BrokerAuthorization|CredentialFence|BrokerRevoke|ResumeAdmission)$')
@@ -144,14 +144,12 @@ before credential lookup. Verify that only the registry supplies the origin.
 
 ## Files likely touched
 
-- `apps/backend/internal/agent/llmproxy/{broker,routes}.go` with `broker_test.go` and `routes_test.go`.
+- `apps/backend/internal/agent/llmproxy/{broker,routes,metadata,tunnel}.go` with `broker_test.go` and `hairpin_test.go`.
 - `apps/backend/internal/agentctl/types/llmproxy/` for bounded binding updates and results shared with agentctl.
-- `apps/backend/internal/agent/runtime/lifecycle/` for broker wiring, exact-owner stop,
-  and typed bootstrap classification in `bootstrap_failure.go`.
-- `apps/backend/internal/orchestrator/executor/` for the resume and rollback
-  seam and `llm_proxy_resume_test.go`.
+- `apps/backend/internal/agent/runtime/lifecycle/` for broker wiring, exact-owner stop, provisioning, reconciliation, and typed bootstrap classification in `bootstrap_failure.go`.
+- `apps/backend/internal/orchestrator/executor/` for the resume and rollback seam and `executor_resume_test.go`.
 - `apps/backend/internal/orchestrator/` for owned recovery evidence if needed.
-- `apps/backend/internal/backendapp/agents.go` for the broker dependencies.
+- `apps/backend/internal/backendapp/llm_proxy_wiring.go` for the broker dependencies.
 
 ## Dependencies
 
@@ -189,9 +187,11 @@ controllable credential resolver.
 
 Verification:
 
-- `go test ./internal/agent/llmproxy` (all broker, route, fence, revoke,
-  resume admission, auth recovery, metrics, and Mode A2 hairpin tests)
-- `go test -race ./internal/agent/llmproxy -run '^TestLLMProxy'`
+- `(cd apps/backend && go test -tags fts5 ./internal/agent/llmproxy)` (all
+  broker, route, fence, revoke, resume admission, auth recovery, metrics, and
+  Mode A2 hairpin tests)
+- `(cd apps/backend && go test -tags fts5 -race ./internal/agent/llmproxy
+  -run '^TestLLMProxy')`
 
 The state table ranges over `models.AllTaskSessionStates`. A delayed resolver
 is held open while a revoke commits; the delayed install is rejected with a

@@ -83,8 +83,25 @@ func (m *Metrics) AddBytes(provider llmproxy.Provider, direction Direction, coun
 // WritePrometheus writes the bounded Prometheus exposition format.
 func (m *Metrics) WritePrometheus(w io.Writer) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	snapshot := &Metrics{
+		active:  make(map[llmproxy.Provider]int, len(m.active)),
+		streams: make(map[llmproxy.Provider]map[Direction]uint64, len(m.streams)),
+	}
+	for provider, value := range m.active {
+		snapshot.active[provider] = value
+	}
+	for provider, series := range m.streams {
+		copySeries := make(map[Direction]uint64, len(series))
+		for direction, value := range series {
+			copySeries[direction] = value
+		}
+		snapshot.streams[provider] = copySeries
+	}
+	m.mu.Unlock()
+	snapshot.writePrometheus(w)
+}
 
+func (m *Metrics) writePrometheus(w io.Writer) {
 	if _, err := io.WriteString(w, "# HELP agent_proxy_active_streams Active proxy streams by provider.\n"); err != nil {
 		return
 	}

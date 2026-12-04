@@ -48,10 +48,8 @@ func TestLLMProxyProcessEnvironment(t *testing.T) {
 
 	manager.bindLLMProxyGeneration(4)
 	manager.endLLMProxyGeneration(4)
-	if manager.llmProxyPendingNonce == "" {
-		// The pending nonce stays until a replacement process mints its own;
-		// EndProcess fences by value, so an old generation cannot clear a new one.
-		t.Log("pending nonce cleared on exit")
+	if manager.llmProxyPendingNonce != "" {
+		t.Fatal("pending nonce was not cleared on generation exit")
 	}
 	if _, ok := manager.llmProxyNonces[4]; ok {
 		t.Fatal("generation nonce was not released")

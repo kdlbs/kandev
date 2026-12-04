@@ -434,6 +434,16 @@ func validateRouteSelections(mode llmproxy.Mode, routes []RouteSelection, refs [
 	if len(refs) != len(routes) {
 		return fmt.Errorf("%w: every route requires one credential reference", ErrDenied)
 	}
+	refRoutes := make(map[string]struct{}, len(refs))
+	for _, ref := range refs {
+		if _, exists := refRoutes[ref.RouteID]; exists {
+			return fmt.Errorf("%w: duplicate credential reference %q", ErrDenied, ref.RouteID)
+		}
+		refRoutes[ref.RouteID] = struct{}{}
+		if _, ok := seen[ref.RouteID]; !ok {
+			return fmt.Errorf("%w: credential reference %q is not a selected route", ErrDenied, ref.RouteID)
+		}
+	}
 	return nil
 }
 
@@ -478,6 +488,22 @@ func (b *Broker) buildBinding(
 		return llmproxy.Binding{}, nil, fmt.Errorf("%w: %v", ErrDenied, err)
 	}
 	return binding, refs, nil
+}
+
+func sameRouteStatuses(saved []llmproxy.RouteStatus, routes []llmproxy.Route) bool {
+	if len(saved) != len(routes) {
+		return false
+	}
+	want := make(map[string]llmproxy.RouteStatus, len(routes))
+	for _, route := range routes {
+		want[route.ID] = llmproxy.RouteStatus{ID: route.ID, Provider: route.Provider, AuthKind: route.AuthKind}
+	}
+	for _, route := range saved {
+		if want[route.ID] != route {
+			return false
+		}
+	}
+	return true
 }
 
 func credentialRefForRoute(refs []CredentialRef, routeID string) (CredentialRef, bool) {
@@ -532,7 +558,8 @@ func (b *Broker) installRecord(
 	refs []CredentialRef,
 ) (Record, bool, error) {
 	if current.Installed && recordMatchesGeneration(current, owner, opts.Generation) {
-		if current.Mode != opts.Mode || !sameCredentialRefs(current.CredentialRefs, refs) {
+		if current.Mode != opts.Mode || !sameCredentialRefs(current.CredentialRefs, refs) ||
+			!sameRouteStatuses(current.Routes, binding.Routes) {
 			return Record{}, false, fmt.Errorf("%w: generation already describes a different binding", ErrConflict)
 		}
 		return current, false, nil
@@ -628,15 +655,16 @@ func (b *Broker) Reconcile(
 	if peer == nil {
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding peer is unavailable", ErrUnavailable)
 	}
-	session, _, record, err := b.loadAuthorizedRecord(ctx, evidence, false)
+	session, _, record, err := b.loadAuthorizedRecord(ctx, evidence, true)
 	if err != nil {
 		return llmproxy.BindingStatus{}, err
 	}
-	if !record.Installed || record.Owner != evidence.Owner || record.InstanceID != evidence.InstanceID {
-		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding is not installed for this peer", ErrAuthRequired)
-	}
-	if record.RevokedThrough >= record.Generation {
+	if !record.Installed || record.RevokedThrough >= record.Generation {
+		deliverRevocation(ctx, peer, evidence, record)
 		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding is revoked", ErrAuthRequired)
+	}
+	if record.Owner != evidence.Owner || record.InstanceID != evidence.InstanceID {
+		return llmproxy.BindingStatus{}, fmt.Errorf("%w: binding is not installed for this peer", ErrAuthRequired)
 	}
 	opts := InstallOptions{
 		Mode:        record.Mode,
@@ -690,7 +718,7 @@ func (b *Broker) RevokeNext(
 		return llmproxy.BindingStatus{}, false, err
 	}
 	if !record.Installed && record.Generation == 0 && record.RevokedThrough == 0 {
-		return llmproxy.BindingStatus{Generation: 0}, true, nil
+		return llmproxy.BindingStatus{Generation: 0}, false, nil
 	}
 	return b.Revoke(ctx, evidence, peer, nextBindingGeneration(record))
 }
@@ -759,6 +787,15 @@ func boundRoute(record Record, routeID string) (*llmproxy.RouteStatus, error) {
 		}
 	}
 	return nil, fmt.Errorf("%w: route %q is not in the binding", ErrDenied, routeID)
+}
+
+func deliverRevocation(ctx context.Context, peer BindingPeer, evidence PeerEvidence, record Record) {
+	if record.InstanceID != evidence.InstanceID || record.RevokedThrough == 0 {
+		return
+	}
+	_, _ = peer.RevokeLLMProxyBinding(ctx, llmproxy.RevokeRequest{
+		Owner: evidence.Owner, Generation: record.RevokedThrough,
+	})
 }
 
 func (b *Broker) reauthorizeResolvedRecord(ctx context.Context, evidence PeerEvidence, sessionID string, record Record) error {

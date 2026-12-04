@@ -51,13 +51,13 @@ func (m *Manager) adoptExistingAgentSession(
 		return err
 	}
 	execution.ACPSessionID = recovered.agentSessionAssociation.NativeSessionID
-	if err := m.attachExistingAgentStreams(ctx, execution, client); err != nil {
-		return err
-	}
 	if execution.LLMProxy == nil {
 		execution.LLMProxy = restoreLLMProxyIntent(execution.MetadataSnapshot())
 	}
 	if err := m.reconcileLLMProxyBinding(ctx, execution, client); err != nil {
+		return err
+	}
+	if err := m.attachExistingAgentStreams(ctx, execution, client); err != nil {
 		return err
 	}
 	execution.setSessionInitialized(true)

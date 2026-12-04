@@ -60,7 +60,7 @@ func (s *Server) ServeTunnelWithInvalidation(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	state := &tunnelState{owner: owner, generation: generation, session: session, conn: conn}
-	if previous := s.replaceTunnel(state); previous != nil {
+	if previous := s.replaceTunnel(state, invalidated); previous != nil {
 		_ = previous.session.Close()
 		_ = previous.conn.Close()
 	}
@@ -96,7 +96,16 @@ func (s *Server) upgradeTunnel(w http.ResponseWriter, r *http.Request) (*websock
 	return conn, true
 }
 
-func (s *Server) replaceTunnel(state *tunnelState) *tunnelState {
+func (s *Server) replaceTunnel(state *tunnelState, invalidated <-chan struct{}) *tunnelState {
+	if invalidated != nil {
+		select {
+		case <-invalidated:
+			_ = state.session.Close()
+			_ = state.conn.Close()
+			return nil
+		default:
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.binding == nil || s.binding.binding.Mode != llmproxy.ModeA2 ||
@@ -191,9 +200,9 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 	stopWatchdog := s.watchActivity(ctx, cancel, lastActivity)
 	defer stopWatchdog()
 
-	response, err := roundTripTunnel(ctx, tunnel, r, s.limits)
+	response, err := roundTripTunnel(ctx, tunnel, r, s.limits, lastActivity, s.now)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, context.Canceled) {
 			return
 		}
 		s.log.Debug("llm proxy hairpin request failed", zap.Error(err))
@@ -202,7 +211,7 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusSwitchingProtocols {
-		s.serveHairpinUpgrade(w, response, route.Provider)
+		s.serveHairpinUpgrade(w, response, route.Provider, lastActivity, s.now)
 		return
 	}
 	response.Body = &countingReadCloser{
@@ -229,6 +238,8 @@ func roundTripTunnel(
 	tunnel *tunnelState,
 	r *http.Request,
 	limits Limits,
+	lastActivity *atomic.Int64,
+	now func() time.Time,
 ) (*http.Response, error) {
 	stream, err := openTunnelStream(tunnel.session, limits.DialTimeout)
 	if err != nil {
@@ -238,6 +249,9 @@ func roundTripTunnel(
 	_ = stream.SetWriteDeadline(time.Now().Add(limits.InactivityTimeout))
 	request := r.Clone(ctx)
 	stripInboundProxyHeaders(request.Header)
+	if request.Body != nil {
+		request.Body = &activityReadCloser{ReadCloser: request.Body, activity: lastActivity, now: now}
+	}
 	request.RequestURI = ""
 	request.URL.Scheme = "http"
 	request.URL.Host = "llm-proxy"
@@ -247,6 +261,7 @@ func roundTripTunnel(
 		_ = stream.Close()
 		return nil, fmt.Errorf("write tunnel request: %w", err)
 	}
+	_ = stream.SetWriteDeadline(time.Time{})
 	reader := bufio.NewReader(stream)
 	response, err := http.ReadResponse(reader, request)
 	if err != nil {
@@ -273,14 +288,36 @@ func openTunnelStream(session *yamux.Session, timeout time.Duration) (net.Conn, 
 	}()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	drain := func() {
+		result := <-resultCh
+		if result.stream != nil {
+			_ = result.stream.Close()
+		}
+	}
 	select {
 	case <-session.CloseChan():
+		go drain()
 		return nil, ErrNoTunnel
 	case result := <-resultCh:
 		return result.stream, result.err
 	case <-timer.C:
+		go drain()
 		return nil, fmt.Errorf("open tunnel stream: %w", context.DeadlineExceeded)
 	}
+}
+
+type activityReadCloser struct {
+	io.ReadCloser
+	activity *atomic.Int64
+	now      func() time.Time
+}
+
+func (r *activityReadCloser) Read(data []byte) (int, error) {
+	n, err := r.ReadCloser.Read(data)
+	if n > 0 && r.activity != nil && r.now != nil {
+		r.activity.Store(r.now().UnixNano())
+	}
+	return n, err
 }
 
 type streamClosingBody struct {
@@ -322,6 +359,7 @@ func (b *tunnelResponseBody) Write(data []byte) (int, error) {
 	if b.stream == nil {
 		return 0, io.ErrClosedPipe
 	}
+	_ = b.stream.SetWriteDeadline(time.Now().Add(2 * time.Minute))
 	return b.stream.Write(data)
 }
 
@@ -364,7 +402,13 @@ func copyResponse(w http.ResponseWriter, response *http.Response, provider llmpr
 	}
 }
 
-func (s *Server) serveHairpinUpgrade(w http.ResponseWriter, response *http.Response, provider llmproxy.Provider) {
+func (s *Server) serveHairpinUpgrade(
+	w http.ResponseWriter,
+	response *http.Response,
+	provider llmproxy.Provider,
+	activity *atomic.Int64,
+	now func() time.Time,
+) {
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {
 		http.Error(w, "upgrade unavailable", http.StatusInternalServerError)
@@ -395,47 +439,57 @@ func (s *Server) serveHairpinUpgrade(w http.ResponseWriter, response *http.Respo
 	if !ok {
 		return
 	}
-	pipeBidirectional(localConn, upstream, s.metrics, provider)
+	pipeBidirectional(localConn, upstream, s.metrics, provider, activity, now)
 }
 
-func pipeBidirectional(local net.Conn, upstream io.ReadWriteCloser, metrics *Metrics, provider llmproxy.Provider) {
+func pipeBidirectional(
+	local net.Conn,
+	upstream io.ReadWriteCloser,
+	metrics *Metrics,
+	provider llmproxy.Provider,
+	activity *atomic.Int64,
+	now func() time.Time,
+) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		buffer := make([]byte, 32<<10)
-		for {
-			n, err := local.Read(buffer)
-			if n > 0 {
-				metrics.AddBytes(provider, DirectionRequest, n)
-				if _, writeErr := upstream.Write(buffer[:n]); writeErr != nil {
-					break
-				}
-			}
-			if err != nil {
-				break
-			}
-		}
+		copyTunnelDirection(upstream, local, metrics, provider, DirectionRequest, activity, now)
 		_ = upstream.Close()
 	}()
 	go func() {
 		defer wg.Done()
-		buffer := make([]byte, 32<<10)
-		for {
-			n, err := upstream.Read(buffer)
-			if n > 0 {
-				metrics.AddBytes(provider, DirectionResponse, n)
-				if _, writeErr := local.Write(buffer[:n]); writeErr != nil {
-					break
-				}
-			}
-			if err != nil {
-				break
-			}
-		}
+		copyTunnelDirection(local, upstream, metrics, provider, DirectionResponse, activity, now)
 		_ = local.Close()
 	}()
 	wg.Wait()
+}
+
+func copyTunnelDirection(
+	dst io.Writer,
+	src io.Reader,
+	metrics *Metrics,
+	provider llmproxy.Provider,
+	direction Direction,
+	activity *atomic.Int64,
+	now func() time.Time,
+) {
+	buffer := make([]byte, 32<<10)
+	for {
+		n, err := src.Read(buffer)
+		if n > 0 {
+			if activity != nil {
+				activity.Store(now().UnixNano())
+			}
+			metrics.AddBytes(provider, direction, n)
+			if _, writeErr := dst.Write(buffer[:n]); writeErr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 func writeRetryableUnavailable(w http.ResponseWriter) {

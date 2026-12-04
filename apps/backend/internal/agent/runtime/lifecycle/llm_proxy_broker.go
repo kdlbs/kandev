@@ -44,6 +44,7 @@ func (m *Manager) revokeLLMProxyBinding(ctx context.Context, execution *AgentExe
 	if execution == nil || execution.LLMProxy == nil || m.llmProxyBroker == nil {
 		return
 	}
+	ctx = context.WithoutCancel(ctx)
 	client, release := execution.AcquireAgentCtlClient()
 	defer release()
 	if client == nil {

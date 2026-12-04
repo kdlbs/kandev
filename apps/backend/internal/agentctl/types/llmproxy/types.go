@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -209,21 +210,72 @@ func (b Binding) Validate() error {
 	if b.Generation == 0 {
 		return errors.New("credential_generation is required")
 	}
-	for _, route := range b.Routes {
-		if err := route.Validate(); err != nil {
-			return err
-		}
+	routeByID, err := validateBindingRoutes(b.Mode, b.Routes)
+	if err != nil {
+		return err
 	}
-	for _, rc := range b.Credentials {
-		if err := validateRouteCredential(b.Mode, rc); err != nil {
-			return err
-		}
+	if err := validateBindingCredentials(b.Mode, b.Credentials, routeByID); err != nil {
+		return err
 	}
 	if b.Mode.Direct() && len(b.Credentials) != len(b.Routes) {
 		return errors.New("every direct route requires one credential")
 	}
 	if b.Mode == ModeA2 && len(b.Credentials) != 0 {
 		return errors.New("mode a2 must not carry credential material")
+	}
+	return nil
+}
+
+func validateBindingRoutes(mode Mode, routes []Route) (map[string]Route, error) {
+	routeByID := make(map[string]Route, len(routes))
+	for _, route := range routes {
+		if err := route.Validate(); err != nil {
+			return nil, err
+		}
+		if _, exists := routeByID[route.ID]; exists {
+			return nil, fmt.Errorf("duplicate route %q", route.ID)
+		}
+		if mode.Direct() {
+			if err := validateUpstreamURL(route.UpstreamURL); err != nil {
+				return nil, err
+			}
+		}
+		routeByID[route.ID] = route
+	}
+	return routeByID, nil
+}
+
+func validateBindingCredentials(mode Mode, credentials []RouteCredential, routes map[string]Route) error {
+	credentialIDs := make(map[string]struct{}, len(credentials))
+	for _, rc := range credentials {
+		if err := validateRouteCredential(mode, rc); err != nil {
+			return err
+		}
+		if _, exists := credentialIDs[rc.Route.ID]; exists {
+			return fmt.Errorf("duplicate credential route %q", rc.Route.ID)
+		}
+		credentialIDs[rc.Route.ID] = struct{}{}
+		route, exists := routes[rc.Route.ID]
+		if !exists || !sameRouteShape(route, rc.Route) {
+			return fmt.Errorf("credential route %q does not match an authorized route", rc.Route.ID)
+		}
+	}
+	return nil
+}
+
+func sameRouteShape(left, right Route) bool {
+	return left.ID == right.ID &&
+		left.Provider == right.Provider &&
+		left.AuthKind == right.AuthKind &&
+		left.UpstreamURL == right.UpstreamURL &&
+		left.AllowPrivateDestination == right.AllowPrivateDestination &&
+		slices.Equal(left.PinnedAddresses, right.PinnedAddresses)
+}
+
+func validateUpstreamURL(raw string) error {
+	upstream, err := url.Parse(raw)
+	if err != nil || upstream.Scheme != "https" || upstream.Host == "" || upstream.User != nil {
+		return errors.New("direct route requires an absolute https upstream url")
 	}
 	return nil
 }
@@ -241,11 +293,7 @@ func validateRouteCredential(mode Mode, rc RouteCredential) error {
 	if !mode.Direct() {
 		return errors.New("credential material is not accepted for mode a2")
 	}
-	upstream, err := url.Parse(rc.Route.UpstreamURL)
-	if err != nil || upstream.Scheme != "https" || upstream.Host == "" || upstream.User != nil {
-		return errors.New("direct route requires an absolute https upstream url")
-	}
-	return nil
+	return validateUpstreamURL(rc.Route.UpstreamURL)
 }
 
 // InstallRequest is a compare-and-swap install of a binding snapshot.
@@ -295,6 +343,13 @@ func (i Intent) Validate() error {
 	}
 	if len(i.Routes) != len(i.Credentials) {
 		return errors.New("every launch route requires one credential reference")
+	}
+	routeIDs := make(map[string]struct{}, len(i.Routes))
+	for _, route := range i.Routes {
+		if _, exists := routeIDs[route.ID]; exists {
+			return fmt.Errorf("duplicate launch route %q", route.ID)
+		}
+		routeIDs[route.ID] = struct{}{}
 	}
 	refs := make(map[string]struct{}, len(i.Credentials))
 	for _, ref := range i.Credentials {

@@ -127,7 +127,8 @@ bidirectional binary and text WS exchange and a bounded chunked request.
 Inject smaller stream and body limits in `TestLLMProxyLimits`. Verify Unix
 socket permissions and the full path byte limit with a deep workspace path.
 
-For `TestLLMProxyOfflineRestart` in `llm_proxy_restart_integration_test.go`,
+For `TestLLMProxyOfflineRestart` in
+`internal/agentctl/llmproxy/restart_integration_test.go`,
 reuse the retained-journal fixture pattern with real control and agent
 handlers. Run the backend lifecycle and broker in a replaceable test process
 with a temporary SQLite store. Keep agentctl and the fixture agent alive.
@@ -148,7 +149,7 @@ workload inputs, environment snapshots, and logs for sentinel credentials.
   ./internal/agent/runtime/agentctl ./cmd/agentctl \
   -run '^(TestLLMProxy(ProcessNonce|HeaderContainment|DirectStreaming|Limits|RAMBinding|ControlAdmission)|TestAgentctlScopedInstanceAuthentication|TestCredentialScopedRequest_ControlConsumption)$')
 (cd apps/backend && go test -trimpath -tags fts5 -v -count=1 -timeout=8m \
-  ./internal/agent/runtime/lifecycle \
+  ./internal/agentctl/llmproxy ./internal/agent/runtime/lifecycle \
   -run '^(TestLLMProxyOfflineRestart|TestStandaloneRetainedJournalRestartRecovery)$')
 (cd apps/backend && go test -trimpath -tags fts5 -race -p=2 -count=1 -timeout=8m \
   ./internal/agentctl/llmproxy ./internal/agentctl/server/api ./internal/agent/runtime/lifecycle \

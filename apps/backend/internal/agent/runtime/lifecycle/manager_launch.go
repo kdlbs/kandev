@@ -2211,6 +2211,9 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 				return nil, err
 			}
 			execution.LLMProxy = req.LLMProxy
+			if req.LLMProxy != nil {
+				execution.setMetadataValue(MetadataKeyLLMProxyIntent, *req.LLMProxy)
+			}
 			if err := m.promoteWorkspaceExecution(ctx, execution, req); err != nil {
 				return nil, err
 			}
@@ -2344,7 +2347,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.AgentProviderEnvKeys = agentProviderEnvKeysForAgent(agentConfig, effectiveMode, remoteauth.ProviderEnvKeys(agentConfig))
 		execution.AgentProviderEnvKeyPrefixes = providerEnvKeyPrefixesForAgent(agentConfig, effectiveMode)
 		execution.setMetadataValue(MetadataKeyAgentAuthMode, string(effectiveMode))
-		if req.AgentAuthModeExplicit {
+		if req.AgentAuthModeExplicit || req.LLMProxy != nil {
 			execution.setMetadataValue(MetadataKeyAgentAuthModeExplicit, true)
 		} else {
 			execution.deleteMetadataValues(MetadataKeyAgentAuthModeExplicit)
@@ -2538,6 +2541,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 				}
 				m.retireStaleLocalExecution(existingExecution)
 			case existingExecution.AgentCommand == "":
+				if req.LLMProxy != nil && existingExecution.LLMProxy == nil {
+					if err := m.cleanupStaleExecution(ctx, existingExecution); err != nil {
+						return nil, err
+					}
+					break
+				}
 				return existingExecution, nil
 			default:
 				return nil, fmt.Errorf("%w: session %q (execution: %s)", ErrAgentAlreadyRunning, req.SessionID, existingExecution.ID)
@@ -2731,7 +2740,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 				err = failure
 			}
 			m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
-			m.revokeLLMProxyBinding(ctx, execution)
+			m.revokeLLMProxyBinding(context.WithoutCancel(ctx), execution)
 			m.rollbackRegisteredLaunch(rt, execInstance, execution, "llm proxy provisioning failed")
 			return nil, err
 		}

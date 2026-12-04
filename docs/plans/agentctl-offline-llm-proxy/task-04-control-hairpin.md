@@ -114,7 +114,7 @@ streams after cleanup.
   ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl \
   ./internal/agent/llmproxy ./internal/agentctl/llmproxy ./internal/agentctl/server/api \
   ./internal/backendapp \
-  -run '^(TestLLMProxy(HairpinStreaming|HairpinRestart|HairpinRevoke|HairpinBackpressure|HairpinExecTransport|Metrics)|TestKubernetesCreateInstanceReachesAgentctlOverExecTransport|TestPluginExecutorTransportMatrix)$')
+  -run '^(TestLLMProxy(HairpinStreaming|HairpinRestart|HairpinRevoke|HairpinChunkedAndDisconnect|HairpinGatewayPathAndAuth|Metrics)|TestKubernetesCreateInstanceReachesAgentctlOverExecTransport|TestPluginExecutorTransportMatrix)$')
 (cd apps/backend && go test -trimpath -tags fts5 -race -p=2 -count=1 -timeout=8m \
   ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl \
   ./internal/agent/llmproxy ./internal/agentctl/llmproxy \
@@ -131,8 +131,8 @@ commands. Record their results before marking the order done.
 - `apps/backend/internal/agentctl/server/api/` for the authenticated tunnel upgrade and instance metrics read.
 - `apps/backend/internal/agent/llmproxy/` and `internal/agentctl/llmproxy/` for
   the broker and helper stream handling, `metrics_test.go`, and capacity tests.
-- `apps/backend/internal/agent/runtime/lifecycle/llm_proxy_hairpin_integration_test.go`
-  and existing exec-transport fixture.
+- `apps/backend/internal/agent/llmproxy/hairpin_test.go` and the existing
+  exec-transport fixture.
 - `apps/backend/internal/backendapp/` for diagnostic route wiring.
 - `apps/backend/go.mod` if it needs to mark the existing `yamux` dependency direct.
 

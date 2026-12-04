@@ -136,7 +136,29 @@ func (m *Metrics) AddBytes(provider llmproxy.Provider, direction Direction, coun
 // WritePrometheus writes the bounded broker exposition format.
 func (m *Metrics) WritePrometheus(w io.Writer) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	snapshot := &Metrics{
+		requests: make(map[metricKey]uint64, len(m.requests)),
+		active:   make(map[llmproxy.Provider]int, len(m.active)),
+		streams:  make(map[llmproxy.Provider]map[Direction]uint64, len(m.streams)),
+	}
+	for key, value := range m.requests {
+		snapshot.requests[key] = value
+	}
+	for provider, value := range m.active {
+		snapshot.active[provider] = value
+	}
+	for provider, series := range m.streams {
+		copySeries := make(map[Direction]uint64, len(series))
+		for direction, value := range series {
+			copySeries[direction] = value
+		}
+		snapshot.streams[provider] = copySeries
+	}
+	m.mu.Unlock()
+	snapshot.writePrometheus(w)
+}
+
+func (m *Metrics) writePrometheus(w io.Writer) {
 	if !m.writeRequests(w) {
 		return
 	}

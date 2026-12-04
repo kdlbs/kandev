@@ -26,10 +26,7 @@ func TestLLMProxyMetricsHandler(t *testing.T) {
 	}
 	body := recorder.Body.String()
 	for _, expected := range []string{
-		"agent_auth_broker_requests_total",
-		`provider="openai"`,
-		`delivery="a1"`,
-		`outcome="ok"`,
+		`agent_auth_broker_requests_total{provider="openai",delivery="a1",outcome="ok"} 1`,
 		"agent_proxy_active_streams",
 	} {
 		if !strings.Contains(body, expected) {
@@ -39,7 +36,10 @@ func TestLLMProxyMetricsHandler(t *testing.T) {
 }
 
 func TestRegisterLLMProxyGateways(t *testing.T) {
-	registry := brokerllm.NewBuiltinRegistry(nil)
+	registry, err := brokerllm.NewBuiltinRegistry(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	registerLLMProxyGateways(registry, config.LLMProxyConfig{
 		Gateways: []config.LLMProxyGatewayConfig{{
 			ID:               "/gateway/acme",

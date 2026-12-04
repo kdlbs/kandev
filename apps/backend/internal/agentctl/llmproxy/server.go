@@ -28,6 +28,7 @@ import (
 )
 
 const (
+	windowsOS = "windows"
 	// EnvBaseURL is the process-local endpoint exposed to the agent. Route
 	// prefixes are appended to this base by later provider adapters.
 	EnvBaseURL = "KANDEV_LLM_PROXY_URL"
@@ -221,7 +222,7 @@ func (s *Server) startLocked() error {
 		}
 	}(s.http, listener)
 
-	if root := strings.TrimSpace(s.cfg.UnixSocketRoot); root != "" && runtime.GOOS != "windows" {
+	if root := strings.TrimSpace(s.cfg.UnixSocketRoot); root != "" && runtime.GOOS != windowsOS {
 		if err := s.startUnixSocketLocked(root); err != nil {
 			fallback := os.TempDir()
 			if fallback == root {
@@ -302,6 +303,7 @@ func (s *Server) BeginProcess() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.cancelStreamsLocked()
 	s.nonce = nonce
 	base := strings.TrimSuffix(s.baseURL, "/")
 	return map[string]string{
@@ -377,6 +379,9 @@ func (s *Server) Install(req llmproxy.InstallRequest) (llmproxy.BindingStatus, e
 		return s.statusLocked(), ErrBindingConflict
 	}
 	if marker := s.revoked[req.Binding.Owner]; req.Binding.Generation <= marker {
+		return s.statusLocked(), ErrBindingConflict
+	}
+	if s.binding != nil && req.Binding.Generation < s.binding.binding.Generation {
 		return s.statusLocked(), ErrBindingConflict
 	}
 	if s.binding != nil && s.binding.binding.Owner != req.Binding.Owner {
@@ -592,8 +597,13 @@ func (s *Server) beginRequest(r *http.Request) (
 		return llmproxy.Binding{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
 	}
 	if s.binding.expiresAt != nil && !s.now().Before(*s.binding.expiresAt) {
-		wipeBinding(s.binding)
-		s.binding = nil
+		expiredOwner := s.binding.binding.Owner
+		expiredGeneration := s.binding.binding.Generation
+		if expiredGeneration > s.revoked[expiredOwner] {
+			s.revoked[expiredOwner] = expiredGeneration
+		}
+		s.clearBindingLocked()
+		s.cancelStreamsLocked()
 		s.mu.Unlock()
 		return llmproxy.Binding{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
 	}

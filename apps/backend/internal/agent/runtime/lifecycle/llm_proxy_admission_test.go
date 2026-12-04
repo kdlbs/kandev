@@ -95,7 +95,7 @@ func TestLLMProxyLaunchGate(t *testing.T) {
 				_, _ = w.Write([]byte(`{"capabilities":["llm_proxy.v1"]}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"installed":true,"owner":{"session_id":"other","execution_id":"exec-1","harness_generation":2},"credential_generation":1}`))
+			_, _ = w.Write([]byte(`{"installed":true,"mode":"a1_static","owner":{"session_id":"other","execution_id":"exec-1","harness_generation":2},"credential_generation":1}`))
 		}))
 		defer server.Close()
 		if err := (&Manager{}).admitLLMProxyLaunch(context.Background(), newClient(t, server), intent); err == nil {

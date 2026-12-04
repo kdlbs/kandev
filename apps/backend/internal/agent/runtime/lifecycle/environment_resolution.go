@@ -11,7 +11,6 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
-	"github.com/kandev/kandev/internal/agent/remoteauth"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agent/runtime/envmetrics"
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -86,10 +85,6 @@ func (m *Manager) resolveStrictEnvironment(
 			err = fmt.Errorf("agent profile %q: %w", profileInfo.ProfileName, err)
 		}
 		return nil, fmt.Errorf("resolve task environment: %w", err)
-	}
-	if req.LLMProxy != nil {
-		filterProviderEnvByKeys(resolved, remoteauth.ProviderEnvKeys(agentConfig),
-			providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor))
 	}
 	m.logEnvironmentOverrides(req, records)
 	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)

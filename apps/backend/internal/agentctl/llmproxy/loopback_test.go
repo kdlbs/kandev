@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -46,10 +47,11 @@ func testProxy(t *testing.T, upstream *httptest.Server, limits Limits) (*Server,
 		}},
 		Credentials: []llmproxy.RouteCredential{{
 			Route: llmproxy.Route{
-				ID:          "/openai",
-				Provider:    llmproxy.ProviderOpenAI,
-				AuthKind:    llmproxy.AuthBearer,
-				UpstreamURL: upstream.URL,
+				ID:                      "/openai",
+				Provider:                llmproxy.ProviderOpenAI,
+				AuthKind:                llmproxy.AuthBearer,
+				UpstreamURL:             upstream.URL,
+				AllowPrivateDestination: true,
 			},
 			Credential: llmproxy.Credential{Value: "upstream-secret"},
 		}},
@@ -238,7 +240,10 @@ func TestLLMProxyUnixSocketPermissions(t *testing.T) {
 	}
 	path := proxy.UnixSocketPath()
 	if path == "" {
-		t.Skip("unix sockets are not supported on this platform")
+		if runtime.GOOS == "windows" {
+			t.Skip("unix sockets are not supported on this platform")
+		}
+		t.Fatal("unix socket was required but not created")
 	}
 	if len(path) >= 100 {
 		t.Fatalf("unix socket path length = %d, want < 100", len(path))
@@ -260,6 +265,7 @@ func TestLLMProxyUnixSocketPermissions(t *testing.T) {
 }
 
 func TestLLMProxyUnixSocketFallback(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
 	blocked := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(blocked, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -274,7 +280,10 @@ func TestLLMProxyUnixSocketFallback(t *testing.T) {
 		t.Fatalf("begin process: %v", err)
 	}
 	if path := proxy.UnixSocketPath(); path == "" {
-		t.Skip("unix sockets are not supported on this platform")
+		if runtime.GOOS == "windows" {
+			t.Skip("unix sockets are not supported on this platform")
+		}
+		t.Fatal("fallback unix socket was not created")
 	}
 	info, err := os.Stat(proxy.UnixSocketPath())
 	if err != nil || info.Mode().Perm() != 0o600 {

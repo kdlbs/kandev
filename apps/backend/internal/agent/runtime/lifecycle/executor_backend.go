@@ -399,6 +399,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeySSHIdentityGeneration:        true,
 	MetadataKeySSHBastionIdentityGeneration: true,
 	MetadataKeyResourceCircuitIdentity:      true,
+	MetadataKeyLLMProxyIntent:               true,
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
 	MetadataKeySpriteName:      true,
@@ -542,6 +543,7 @@ var persistentMetadataPrefixes = []string{
 // process and end up sharing its ACP session and instance port.
 var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyResourceCircuitIdentity:   true,
+	MetadataKeyLLMProxyIntent:            true,
 	"kandev.builtin_mcp_binding":         true,
 	idleActivityMetadataKey:              true,
 	metadataKeySSHPassthroughState:       true,

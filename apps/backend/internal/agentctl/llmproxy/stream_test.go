@@ -375,7 +375,9 @@ func TestLLMProxyStalledHeaderTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, _ = io.ReadAll(conn)
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("stalled header connection was not closed by the proxy timeout")
+	}
 }
 
 func TestLLMProxyChunkedBodyCap(t *testing.T) {

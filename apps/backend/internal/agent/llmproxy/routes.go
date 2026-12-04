@@ -76,7 +76,7 @@ func NewRegistry(entries []RegistryEntry, builtinOverrides map[string]string) (*
 
 // NewBuiltinRegistry builds the four built-in route families. Gateway routes
 // must be added through RegisterGateway from the trusted server registry.
-func NewBuiltinRegistry(builtinOverrides map[string]string) *Registry {
+func NewBuiltinRegistry(builtinOverrides map[string]string) (*Registry, error) {
 	entries := []RegistryEntry{
 		{
 			ID:               "/openai",
@@ -102,11 +102,9 @@ func NewBuiltinRegistry(builtinOverrides map[string]string) *Registry {
 	}
 	registry, err := NewRegistry(entries, builtinOverrides)
 	if err != nil {
-		// Built-in entries are static and valid; a failure is a programming
-		// error, so return an empty registry that fails closed.
-		return &Registry{routes: map[string]Route{}}
+		return &Registry{routes: map[string]Route{}}, err
 	}
-	return registry
+	return registry, nil
 }
 
 // RegisterGateway adds one operator-owned gateway entry.

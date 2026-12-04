@@ -86,7 +86,7 @@ func (s *Server) serveDirect(
 		writeAuthRequired(w)
 		return
 	}
-	if s.credentialExpired(credential, binding.Generation) {
+	if s.credentialExpired(credential, binding.Owner, binding.Generation) {
 		writeAuthRequired(w)
 		return
 	}
@@ -139,13 +139,13 @@ func (s *Server) serveDirect(
 	proxy.ServeHTTP(tracker, r.WithContext(ctx))
 }
 
-func (s *Server) credentialExpired(credential llmproxy.RouteCredential, generation uint64) bool {
+func (s *Server) credentialExpired(credential llmproxy.RouteCredential, owner llmproxy.Owner, generation uint64) bool {
 	if credential.Credential.ExpiresAt == nil || s.now().Before(*credential.Credential.ExpiresAt) {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.binding != nil && s.binding.binding.Generation == generation {
+	if s.binding != nil && s.binding.binding.Generation == generation && s.binding.binding.Owner == owner {
 		wipeBinding(s.binding)
 		s.binding = nil
 	}
@@ -192,12 +192,18 @@ func (s *Server) buildDirectProxy(
 			return nil
 		},
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
-			if errors.Is(proxyErr, context.Canceled) || errors.Is(proxyErr, context.DeadlineExceeded) {
+			if errors.Is(proxyErr, context.Canceled) {
 				return
 			}
 			s.log.Debug("llm proxy upstream request failed", zap.Error(proxyErr))
 			if tracker.started {
 				panic(http.ErrAbortHandler)
+			}
+			if errors.Is(proxyErr, context.DeadlineExceeded) {
+				rw.Header().Set("Content-Type", "application/json")
+				rw.WriteHeader(http.StatusGatewayTimeout)
+				_, _ = io.WriteString(rw, `{"code":"upstream_timeout"}`)
+				return
 			}
 			var maxBytesErr *http.MaxBytesError
 			if errors.As(proxyErr, &maxBytesErr) {
@@ -252,13 +258,14 @@ func safeDirectDialContext(
 	pinned []string,
 	dial func(context.Context, string, string) (net.Conn, error),
 ) func(context.Context, string, string) (net.Conn, error) {
-	allowed := make(map[string]struct{}, len(pinned))
-	for _, address := range pinned {
-		if ip := net.ParseIP(address); ip != nil {
-			allowed[ip.String()] = struct{}{}
-		}
-	}
+	pinnedAddresses := append([]string(nil), pinned...)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		allowed := make(map[string]struct{}, len(pinnedAddresses))
+		for _, pinnedAddress := range pinnedAddresses {
+			if ip := net.ParseIP(pinnedAddress); ip != nil {
+				allowed[ip.String()] = struct{}{}
+			}
+		}
 		host, port, err := net.SplitHostPort(address)
 		if err != nil {
 			return nil, err

@@ -23,14 +23,10 @@ func ValidateRouteSuffix(suffix string) error {
 	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
 		return errors.New("route suffix contains an encoded path separator")
 	}
-	decoded, err := url.PathUnescape(suffix)
-	if err != nil {
-		return fmt.Errorf("route suffix is not valid escaping: %w", err)
-	}
-	if strings.ContainsAny(decoded, "\\\x00\r\n") || strings.Contains(decoded, "//") {
+	if strings.ContainsAny(suffix, "\\\x00\r\n") || strings.Contains(suffix, "//") {
 		return errors.New("route suffix is not canonical")
 	}
-	for _, segment := range strings.Split(decoded, "/") {
+	for _, segment := range strings.Split(suffix, "/") {
 		if segment == "." || segment == ".." {
 			return errors.New("route suffix contains a relative segment")
 		}

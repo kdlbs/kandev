@@ -588,12 +588,13 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		}
 	}
 
-	selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
-	if err != nil {
-		return nil, err
-	}
-	if req.LLMProxy != nil {
-		selectedDefinitions = nil
+	var selectedDefinitions []runtimeenv.Definition
+	var selectedDefinitionsErr error
+	if req.LLMProxy == nil {
+		selectedDefinitions, selectedDefinitionsErr = m.selectedProviderDefinitions(ctx, req, agentConfig)
+		if selectedDefinitionsErr != nil {
+			return nil, selectedDefinitionsErr
+		}
 	}
 	if len(selectedDefinitions) > 0 {
 		use := secrets.WorkspaceSecretUse{
