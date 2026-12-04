@@ -13,8 +13,10 @@ spec: "../../specs/agents/requirements/runtime-updates.md"
 Add one race-safe online retry to host-local managed runtime startup.
 
 - **Acceptance:** A strict npm version-resolution failure during ACP
-  initialization stops the first child, invalidates the exact execution key,
-  and retries the same trusted runtime once with current npm metadata.
+  initialization stops the first child and retries the same trusted runtime
+  once with current npm metadata. An exact dependency failure also qualifies
+  with complete generation-matched startup evidence from a cache-preferred
+  launch. Preserve the execution tree.
 - **Acceptance:** The retry preserves the active exact version, command prefix,
   model, permissions, session identity, and ACP arguments.
 - **Acceptance:** A startup attempt generation prevents delayed completion and

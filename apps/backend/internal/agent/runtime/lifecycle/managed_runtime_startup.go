@@ -5,11 +5,13 @@ import (
 	"errors"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"math/rand"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
@@ -75,6 +77,7 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 	execution *AgentExecution,
 	initErr error,
 	packageSpec string,
+	allowDependencyResolution bool,
 ) *routingerr.Error {
 	if execution == nil || initErr == nil || client == nil {
 		return nil
@@ -89,6 +92,13 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 	combined := strings.TrimSpace(evidence + "\n" + initErr.Error())
 	if !routingerr.ManagedRuntimeNpmResolutionMatchesPackage(combined, packageSpec) &&
 		!routingerr.ManagedRuntimeNpmReleaseAgePolicyMatchesPackage(combined, packageSpec) {
+		if allowDependencyResolution && hasManagedNpmDependencyNotarget(lines) {
+			return &routingerr.Error{
+				Code:       routingerr.CodeManagedRuntimeNpmResolution,
+				Confidence: routingerr.ConfHigh,
+				RawExcerpt: "npm could not resolve an exact dependency version for the selected managed runtime",
+			}
+		}
 		return nil
 	}
 	return routingerr.Classify(routingerr.Input{
@@ -97,6 +107,26 @@ func (m *Manager) managedRuntimeNpmStartupFailure(
 		Stderr:                    combined,
 		ManagedRuntimePackageSpec: packageSpec,
 	})
+}
+
+// hasManagedNpmDependencyNotarget reads the canonical stderr projection of
+// the failed managed npx process. Stderr never supplies launch arguments.
+func hasManagedNpmDependencyNotarget(lines []string) bool {
+	const prefix = "npm error notarget No matching version found for "
+	found := false
+	for _, line := range lines {
+		spec, ok := strings.CutPrefix(line, prefix)
+		if !ok {
+			continue
+		}
+		if strings.Contains(spec, " with a date before ") {
+			return false
+		}
+		if managedruntime.ValidateExactPackageSpec(strings.TrimSuffix(spec, ".")) == nil {
+			found = true
+		}
+	}
+	return found
 }
 
 func managedRuntimeRecoveryAborted(ctx context.Context, m *Manager) error {
@@ -340,6 +370,7 @@ func (m *Manager) prepareManagedRuntimeStartupRetry(
 	}
 	defer release()
 	var initializeErr *agentctl.InitializeError
+	allowDependencyResolution := false
 	if errors.As(initErr, &initializeErr) && initializeErr.StartupEvidence != nil {
 		evidence := initializeErr.StartupEvidence
 		if evidence.ProcessGeneration == 0 || evidence.ProcessGeneration != client.ProcessGeneration() ||
@@ -356,8 +387,10 @@ func (m *Manager) prepareManagedRuntimeStartupRetry(
 				terminal:        true,
 			}, true
 		}
+		allowDependencyResolution = evidence.NPMCode == "ETARGET" &&
+			managedStartupEvidenceAllowsClassification(evidence) && !slices.Equal(execution.AgentArgs, preferOnlineArgs)
 	}
-	classification := m.managedRuntimeNpmStartupFailure(ctx, client, execution, initErr, packageSpec)
+	classification := m.managedRuntimeNpmStartupFailure(ctx, client, execution, initErr, packageSpec, allowDependencyResolution)
 	if classification != nil && classification.Code == routingerr.CodeManagedRuntimeNpmPolicy {
 		return &managedRuntimeStartupRetry{
 			failureCode:     classification.Code,

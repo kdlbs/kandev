@@ -11,7 +11,8 @@ status: implemented
 Managed npm runtimes normally start with `npx --prefer-offline`. A stale npm
 packument can then hide a dependency version that the configured registry
 contains. The managed process exits, and ACP reports only that its peer
-disconnected. This plan detects the strict npm `ETARGET` signature in captured
+disconnected. Dependency resolution can fail the same way when a managed
+package introduces a recently published dependency version. This plan detects the strict npm `ETARGET` signature in captured
 stderr, invalidates only the trusted runtime's deterministic `_npx` tree, and
 retries the same package and version once with `--prefer-online`. If recovery
 fails, Kanban and Office show an npm-specific inline card with one runtime retry
