@@ -6,6 +6,7 @@ import {
 } from "./control-refresh-scheduler";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import { ApiError } from "@/lib/api/client";
 import {
   getWorkspaceAggregate,
   type WorkspaceAggregateEntry,
@@ -40,7 +41,7 @@ export function useControlAggregate(enabled: boolean): ControlAggregateRead {
   const identity = useAppStore(stateReadScopeIdentity);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorIdentity, setErrorIdentity] = useState<string | null>(null);
   const scheduler = useRef<ControlRefreshScheduler | null>(null);
   const activeRead = useRef<AbortSignal | null>(null);
 
@@ -60,10 +61,17 @@ export function useControlAggregate(enabled: boolean): ControlAggregateRead {
             recentActivity: (wire.recent_activity ?? []).map(normalizeActivityEntry),
           },
         });
-        setError(false);
+        setErrorIdentity(null);
         return "ok";
-      } catch {
-        if (current()) setError(true);
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          if (current()) {
+            setSnapshot(undefined);
+            setErrorIdentity(identity);
+          }
+          return "ok";
+        }
+        if (current()) setErrorIdentity(identity);
         return "retry";
       } finally {
         if (activeRead.current === signal && sameIdentity()) {
@@ -82,7 +90,7 @@ export function useControlAggregate(enabled: boolean): ControlAggregateRead {
       isVisible: () => document.visibilityState === "visible",
       onReadTimeout: () => {
         setLoading(false);
-        setError(true);
+        setErrorIdentity(identity);
       },
     });
     scheduler.current = next;
@@ -92,10 +100,10 @@ export function useControlAggregate(enabled: boolean): ControlAggregateRead {
       if (activeRead.current) activeRead.current = null;
       if (scheduler.current === next) scheduler.current = null;
     };
-  }, [enabled, read]);
+  }, [enabled, read, identity]);
   const refresh = useCallback(() => scheduler.current?.request() ?? Promise.resolve(), []);
   useForegroundRefresh(refresh, enabled, identity);
 
   const data = enabled && snapshot?.identity === identity ? snapshot.data : undefined;
-  return { data, loading, error: enabled && error, refresh };
+  return { data, loading, error: enabled && errorIdentity === identity, refresh };
 }

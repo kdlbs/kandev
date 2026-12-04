@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
 import Link from "@/components/routing/app-link";
+import { formatDateTime, formatNumber } from "@/lib/i18n/formats";
 import { useRouter } from "@/lib/routing/client-router";
 import { controlHref } from "@/lib/navigation/integrated-control";
 import type { NativeDashboard } from "@/lib/types/control-native";
@@ -44,27 +45,32 @@ const TASK_FIGURES = [
   { field: "transitions_24h", label: "sidebar:controlSummary.compare.moves" },
 ] as const;
 
+function formatOptionalCount(value: number | undefined, fallback: string): string {
+  return value !== undefined ? formatNumber(value) : fallback;
+}
+
 function StageFigure({ data, stage }: { data?: NativeDashboard; stage: TaskStage }) {
   const { t } = useTranslation();
   const unknown = t(UNKNOWN_KEY);
-  const value = data ? dashboardStageCounts(data)[stage] : unknown;
+  const rawCount = data ? dashboardStageCounts(data)[stage] : undefined;
+  const displayValue = formatOptionalCount(rawCount, unknown);
   const steps = workflowStepCounts(data, stage);
-  if (steps.length === 0) return <span>{value}</span>;
+  if (steps.length === 0) return <span>{displayValue}</span>;
   return (
     <details onClick={(event) => event.stopPropagation()}>
       <summary
         className="inline-flex min-h-7 cursor-pointer items-center underline decoration-dotted underline-offset-4 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 [&::-webkit-details-marker]:hidden"
         aria-label={t("sidebar:controlSummary.compare.stageDetails", {
           stage: t(STAGE_LABELS[stage]),
-          count: value,
+          count: rawCount ?? 0,
         })}
       >
-        {value}
+        {displayValue}
       </summary>
       <ul className="mt-2 space-y-1 whitespace-normal text-xs font-normal text-muted-foreground">
         {steps.map((step) => (
           <li key={step.id}>
-            {step.name || unknown}: {step.count}
+            {step.name || unknown}: {formatNumber(step.count)}
           </li>
         ))}
       </ul>
@@ -82,7 +88,7 @@ function ReadState({ row }: { row: NativeRow }) {
     >
       {row.workspace.name}:{" "}
       {row.stale && row.receivedAt
-        ? t("sidebar:controlRefresh.retainedAt", { time: row.receivedAt })
+        ? t("sidebar:controlRefresh.retainedAt", { time: formatDateTime(row.receivedAt) })
         : t(READ_LABELS[row.status])}
     </p>
   );
@@ -123,7 +129,8 @@ function useNativeColumns(kind: CompareKind) {
             size: 96,
             header: t(figure.label),
             accessorFn: (row) => row.data?.[figure.field],
-            cell: ({ getValue }) => getValue<number | undefined>() ?? t(UNKNOWN_KEY),
+            cell: ({ getValue }) =>
+              formatOptionalCount(getValue<number | undefined>(), t(UNKNOWN_KEY)),
           }),
         ),
       ];
@@ -139,7 +146,8 @@ function useNativeColumns(kind: CompareKind) {
               : "sidebar:controlSummary.compare.failed",
           ),
           accessorFn: (row) => (row.data ? (row.data.sessions[state] ?? 0) : undefined),
-          cell: ({ getValue }) => getValue<number | undefined>() ?? t(UNKNOWN_KEY),
+          cell: ({ getValue }) =>
+            formatOptionalCount(getValue<number | undefined>(), t(UNKNOWN_KEY)),
         }),
       ),
       {
@@ -147,7 +155,7 @@ function useNativeColumns(kind: CompareKind) {
         size: 112,
         header: t("sidebar:controlSummary.compare.queued"),
         accessorFn: (row) => row.data?.queued_messages,
-        cell: ({ getValue }) => getValue<number | undefined>() ?? t(UNKNOWN_KEY),
+        cell: ({ getValue }) => formatOptionalCount(getValue<number | undefined>(), t(UNKNOWN_KEY)),
       },
     ];
   }, [kind, t]);

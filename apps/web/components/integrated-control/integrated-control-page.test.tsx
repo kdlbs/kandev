@@ -39,11 +39,41 @@ const nativeDashboard = {
   task_stages: [],
 };
 
+const aggregateRow = (id: string, name: string, inProgress: number) => ({
+  workspace_id: id,
+  name,
+  task_count: inProgress,
+  open_tasks: 0,
+  in_progress_tasks: inProgress,
+  blocked_tasks: 0,
+  done_tasks: 0,
+  pending_approvals: 0,
+  agent_count: 1,
+  running_agents: 0,
+});
+const aggregateActivity = (id: string, workspaceId: string) => ({
+  id,
+  workspace_id: workspaceId,
+  actor_type: "user",
+  actor_id: "user-1",
+  action: "task.created",
+  target_type: "task",
+  target_id: `task-${workspaceId}`,
+  details: "{}",
+  created_at: "2026-10-20T00:00:00Z",
+});
+
 beforeEach(() => {
   window.history.replaceState({}, "", "/control/overview?workspace=alpha");
   api.workspaces.mockReset().mockResolvedValue({ workspaces: [workspace, secondWorkspace] });
   api.coordinators.mockReset().mockResolvedValue({ coordinators: [] });
-  api.aggregate.mockReset().mockResolvedValue({ workspaces: [], recent_activity: [] });
+  api.aggregate.mockReset().mockResolvedValue({
+    workspaces: [aggregateRow("alpha", "Alpha", 2), aggregateRow("beta", "Beta", 3)],
+    recent_activity: [
+      aggregateActivity("act-alpha", "alpha"),
+      aggregateActivity("act-beta", "beta"),
+    ],
+  });
   api.native.mockReset().mockImplementation(async (workspaceId: string) => ({
     ...nativeDashboard,
     workspace_id: workspaceId,
@@ -85,6 +115,21 @@ it("opens the selected workspace dashboard when a workspace has no coordinator",
   expect(
     screen.queryByText("This conversation is unavailable or no longer accessible."),
   ).toBeNull();
+  const compareTasks = screen.getByTestId("control-compare-tasks");
+  expect(within(compareTasks).getAllByTestId("control-compare-row")).toHaveLength(1);
+  expect(within(compareTasks).getByRole("link", { name: /^Alpha$/ })).toBeTruthy();
+  expect(within(compareTasks).queryByRole("link", { name: /^Beta$/ })).toBeNull();
+});
+
+it("filters Office aggregate history to the selected workspace", async () => {
+  window.history.replaceState({}, "", "/control/history?workspace=alpha");
+  renderPage();
+
+  const history = await screen.findByTestId("control-grouped-history");
+  const groups = await within(history).findAllByTestId("control-history-group");
+  expect(groups).toHaveLength(1);
+  expect(history.textContent).toContain("Alpha");
+  expect(history.textContent).not.toContain("Beta");
 });
 
 it("keeps an unknown workspace selection unavailable", async () => {

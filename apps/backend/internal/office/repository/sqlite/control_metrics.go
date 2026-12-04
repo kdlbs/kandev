@@ -26,18 +26,18 @@ type ControlTaskStage struct {
 // ControlMetrics reports recorded state. Sessions counts every session per state;
 // WaitingInputTasks counts unfinished tasks whose primary session waits for input.
 type ControlMetrics struct {
-	WorkspaceID       string             `json:"workspace_id"`
-	GeneratedAt       time.Time          `json:"generated_at"`
-	Since             time.Time          `json:"since"`
-	Basis             string             `json:"basis"`
-	InferenceState    string             `json:"inference_state"`
-	Tasks             map[string]int     `json:"tasks"`
-	TaskStages        []ControlTaskStage `json:"task_stages,omitempty"`
-	Sessions          map[string]int     `json:"sessions"`
-	WaitingInputTasks int                `json:"waiting_input_tasks"`
-	QueuedMessages    int                `json:"queued_messages"`
-	Transitions24h    int                `json:"transitions_24h"`
-	CompletedTasks24h int                `json:"completed_tasks_24h"`
+	WorkspaceID       string              `json:"workspace_id"`
+	GeneratedAt       time.Time           `json:"generated_at"`
+	Since             time.Time           `json:"since"`
+	Basis             string              `json:"basis"`
+	InferenceState    string              `json:"inference_state"`
+	Tasks             map[string]int      `json:"tasks"`
+	TaskStages        *[]ControlTaskStage `json:"task_stages,omitempty"`
+	Sessions          map[string]int      `json:"sessions"`
+	WaitingInputTasks int                 `json:"waiting_input_tasks"`
+	QueuedMessages    int                 `json:"queued_messages"`
+	Transitions24h    int                 `json:"transitions_24h"`
+	CompletedTasks24h int                 `json:"completed_tasks_24h"`
 }
 
 func (r *Repository) ReadControlMetrics(ctx context.Context, wsID string, now time.Time) (*ControlMetrics, error) {
@@ -53,7 +53,7 @@ func (r *Repository) ReadControlMetrics(ctx context.Context, wsID string, now ti
 		controlTaskFrom + `WHERE ` + controlTaskScope + ` AND t.archived_at IS NULL
 	 GROUP BY t.state,w.id,w.name,w.stage_type ORDER BY w.id,t.state`
 	if stageErr := r.ro.SelectContext(ctx, &stages, r.ro.Rebind(stageQuery), wsID); stageErr == nil {
-		out.TaskStages = stages
+		out.TaskStages = &stages
 	} else if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

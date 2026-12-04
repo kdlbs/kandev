@@ -4,6 +4,7 @@ import Link from "@/components/routing/app-link";
 import { controlHref, type ControlView } from "@/lib/navigation/integrated-control";
 import { hasScope, SCOPE } from "@/lib/types/team-access";
 import { useIntegratedControl } from "./integrated-control-provider";
+import type { ControlAggregateRead } from "@/hooks/domains/coordinator/use-control-aggregate";
 import { ControlAggregateOverview } from "./control-aggregate-overview";
 import { ControlGroupedHistory } from "./control-grouped-history";
 import { ControlNativeComparison } from "./control-native-comparison";
@@ -11,6 +12,22 @@ import { ControlProviderCircuits } from "./control-provider-circuits";
 
 function selectWorkspaces<T extends { id: string }>(workspaces: T[], workspaceId?: string) {
   return workspaceId ? workspaces.filter((workspace) => workspace.id === workspaceId) : workspaces;
+}
+
+function scopeAggregate(
+  aggregate: ControlAggregateRead,
+  workspaceId?: string,
+): ControlAggregateRead {
+  if (!workspaceId || !aggregate.data) return aggregate;
+  return {
+    ...aggregate,
+    data: {
+      workspaces: aggregate.data.workspaces.filter((entry) => entry.workspace_id === workspaceId),
+      recentActivity: aggregate.data.recentActivity.filter(
+        (entry) => entry.workspaceId === workspaceId,
+      ),
+    },
+  };
 }
 
 export function IntegratedControlDashboard({
@@ -24,6 +41,7 @@ export function IntegratedControlDashboard({
   const control = useIntegratedControl();
   if (!control?.data) return null;
   const workspaces = selectWorkspaces(control.data.workspaces, workspaceId);
+  const scopedAggregate = scopeAggregate(control.aggregate, workspaceId);
   const { byWorkspace } = control.data;
   const rows = workspaces.flatMap((workspace) =>
     (byWorkspace[workspace.id]?.items ?? []).map((coordinator) => ({ workspace, coordinator })),
@@ -56,14 +74,14 @@ export function IntegratedControlDashboard({
       {view === "overview" && control.officeEnabled && (
         <>
           <ControlAggregateOverview
-            aggregate={control.aggregate}
+            aggregate={scopedAggregate}
             controlWorkspaceIds={workspaces.map((workspace) => workspace.id)}
           />
           <ControlNativeComparison workspaces={workspaces} revision={control.data} />
         </>
       )}
       {view === "history" && control.officeEnabled && (
-        <ControlGroupedHistory aggregate={control.aggregate} />
+        <ControlGroupedHistory aggregate={scopedAggregate} />
       )}
       <WorkspaceOrCoordinatorFacts
         view={view}

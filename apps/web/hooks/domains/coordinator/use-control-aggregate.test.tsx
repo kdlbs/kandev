@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StateProvider } from "@/components/state-provider";
+import { StateProvider, useAppStoreApi } from "@/components/state-provider";
+import { ApiError } from "@/lib/api/client";
 import { useControlAggregate } from "./use-control-aggregate";
 
 const api = vi.hoisted(() => ({ aggregate: vi.fn() }));
@@ -130,5 +131,53 @@ describe("useControlAggregate", () => {
     const { result } = renderHook(() => useControlAggregate(true), { wrapper });
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data).toEqual({ workspaces: [], recentActivity: [] });
+  });
+});
+
+describe("useControlAggregate denial and identity scope", () => {
+  it("clears the snapshot without early backoff retry when access is denied", async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useControlAggregate(true), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.data?.workspaces).toHaveLength(1);
+
+    api.aggregate.mockRejectedValueOnce(new ApiError("denied", 403, {}));
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.error).toBe(true);
+    expect(result.current.data).toBeUndefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(api.aggregate).toHaveBeenCalledTimes(2);
+  });
+
+  it("scopes error state to the current read identity", async () => {
+    api.aggregate.mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderHook(
+      () => ({
+        aggregate: useControlAggregate(true),
+        store: useAppStoreApi(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.aggregate.error).toBe(true));
+
+    const pending = Promise.withResolvers<typeof wire>();
+    api.aggregate.mockReturnValueOnce(pending.promise);
+    act(() =>
+      result.current.store.setState((state) => ({
+        workspaceContextGeneration: state.workspaceContextGeneration + 1,
+      })),
+    );
+    expect(result.current.aggregate.error).toBe(false);
+    await act(async () => {
+      pending.resolve(wire);
+      await Promise.resolve();
+    });
   });
 });

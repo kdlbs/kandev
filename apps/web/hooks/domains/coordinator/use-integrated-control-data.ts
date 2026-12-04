@@ -70,6 +70,23 @@ export type ControlRefreshFailure = {
   retryAt?: string;
 };
 
+type ScopedFailure = ControlRefreshFailure & { identity: string; owner: object };
+
+function nextScopedFailure(
+  previous: ScopedFailure | null,
+  kind: ControlFailureKind,
+  identity: string,
+  owner: object,
+): ScopedFailure {
+  const sameScope = previous?.identity === identity && previous.owner === owner;
+  return {
+    ...(sameScope && previous.retryAt ? { retryAt: previous.retryAt } : {}),
+    kind,
+    identity,
+    owner,
+  };
+}
+
 const CONTROL_REFRESH_EVENTS = [
   "coordinator.updated",
   "workspace.updated",
@@ -89,7 +106,7 @@ export function useIntegratedControlData(enabled: boolean, coordinatorEnabled: b
   const ws = useWebSocketClient();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [loading, setLoading] = useState(false);
-  const [failure, setFailure] = useState<ControlRefreshFailure | null>(null);
+  const [failure, setFailure] = useState<ScopedFailure | null>(null);
   const scheduler = useRef<ControlRefreshScheduler | null>(null);
   const activeRead = useRef<AbortSignal | null>(null);
   const read = useCallback(
@@ -121,7 +138,7 @@ export function useIntegratedControlData(enabled: boolean, coordinatorEnabled: b
         if (!current()) return "ok";
         const kind = controlFailureKind(error);
         if (kind === "denied") setSnapshot(undefined);
-        setFailure((previous) => ({ ...previous, kind }));
+        setFailure((previous) => nextScopedFailure(previous, kind, identity, owner));
         return kind === "denied" ? "ok" : "retry";
       } finally {
         if (activeRead.current === signal && sameIdentity()) {
@@ -140,11 +157,13 @@ export function useIntegratedControlData(enabled: boolean, coordinatorEnabled: b
       isVisible: () => document.visibilityState === "visible",
       onRetryScheduled: (at) =>
         setFailure((previous) =>
-          previous ? { ...previous, retryAt: at ? new Date(at).toISOString() : undefined } : null,
+          previous && previous.identity === identity && previous.owner === owner
+            ? { ...previous, retryAt: at ? new Date(at).toISOString() : undefined }
+            : previous,
         ),
       onReadTimeout: () => {
         setLoading(false);
-        setFailure((previous) => ({ ...previous, kind: "error" }));
+        setFailure((previous) => nextScopedFailure(previous, "error", identity, owner));
       },
     });
     scheduler.current = next;
@@ -154,7 +173,7 @@ export function useIntegratedControlData(enabled: boolean, coordinatorEnabled: b
       if (activeRead.current) activeRead.current = null;
       if (scheduler.current === next) scheduler.current = null;
     };
-  }, [enabled, read]);
+  }, [enabled, read, identity, owner]);
   const refresh = useCallback(() => scheduler.current?.request() ?? Promise.resolve(), []);
   useForegroundRefresh(refresh, enabled, identity);
   useEffect(() => {
@@ -166,6 +185,7 @@ export function useIntegratedControlData(enabled: boolean, coordinatorEnabled: b
 
   const data =
     enabled && snapshot?.identity === identity && snapshot.owner === owner ? snapshot : undefined;
-  const visibleFailure = enabled ? failure : null;
+  const visibleFailure =
+    enabled && failure?.identity === identity && failure.owner === owner ? failure : null;
   return { data, loading, error: Boolean(visibleFailure), failure: visibleFailure, refresh };
 }

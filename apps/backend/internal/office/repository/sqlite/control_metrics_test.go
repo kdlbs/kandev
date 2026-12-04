@@ -2,12 +2,15 @@ package sqlite_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 	officemodels "github.com/kandev/kandev/internal/office/models"
+	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
@@ -83,8 +86,36 @@ func TestReadControlMetricsScopesCountsAndAnchorsTheHistoryWindow(t *testing.T) 
 	if got.Sessions["WAITING_FOR_INPUT"] != 3 || got.Sessions["RUNNING"] != 2 || got.Sessions["FAILED"] != 1 {
 		t.Errorf("session counts = %#v", got.Sessions)
 	}
-	if len(got.TaskStages) != 3 {
+	if got.TaskStages == nil || len(*got.TaskStages) != 3 {
 		t.Errorf("task stage groups = %#v, want one group for each current task", got.TaskStages)
+	}
+}
+
+func TestReadControlMetricsSerializesEmptyTaskStagesAndOmitsUnavailableStages(t *testing.T) {
+	repo := newTestRepo(t)
+	db := repo.ReaderDB()
+	createControlMetricsTables(t, db)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+
+	empty, err := repo.ReadControlMetrics(ctx, "workspace-empty", now)
+	if err != nil {
+		t.Fatalf("ReadControlMetrics empty workspace: %v", err)
+	}
+	emptyJSON, err := json.Marshal(empty)
+	if err != nil {
+		t.Fatalf("marshal empty workspace metrics: %v", err)
+	}
+	if !strings.Contains(string(emptyJSON), `"task_stages":[]`) {
+		t.Fatalf("empty workspace JSON = %s, want \"task_stages\":[]", emptyJSON)
+	}
+
+	unavailableJSON, err := json.Marshal(&officesqlite.ControlMetrics{WorkspaceID: "workspace-empty"})
+	if err != nil {
+		t.Fatalf("marshal unavailable stage metrics: %v", err)
+	}
+	if strings.Contains(string(unavailableJSON), `"task_stages"`) {
+		t.Fatalf("unavailable stage JSON = %s, want task_stages omitted", unavailableJSON)
 	}
 }
 

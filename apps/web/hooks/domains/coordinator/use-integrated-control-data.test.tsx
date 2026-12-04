@@ -226,3 +226,25 @@ describe("Integrated control refresh pacing and failures", () => {
     expect(result.current.data).toBeDefined();
   });
 });
+
+describe("Integrated control identity-scoped failure", () => {
+  it("scopes failure state to the current read identity", async () => {
+    api.workspaces.mockRejectedValueOnce(new Error("offline"));
+    const { result } = mount();
+    await waitFor(() => expect(result.current.failure?.kind).toBe("error"));
+
+    const pending = Promise.withResolvers<{ workspaces: (typeof beta)[] }>();
+    api.workspaces.mockReturnValueOnce(pending.promise);
+    act(() =>
+      result.current.store.setState((state) => ({
+        workspaceContextGeneration: state.workspaceContextGeneration + 1,
+      })),
+    );
+    expect(result.current.failure).toBeNull();
+    expect(result.current.error).toBe(false);
+    await act(async () => {
+      pending.resolve({ workspaces: [beta] });
+      await Promise.resolve();
+    });
+  });
+});
