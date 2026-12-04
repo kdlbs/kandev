@@ -28,7 +28,8 @@ func TestLLMProxyAdmission(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/identity" {
-					t.Fatalf("path = %s", r.URL.Path)
+					t.Errorf("path = %s", r.URL.Path)
+					return
 				}
 				w.WriteHeader(tc.status)
 				_, _ = w.Write([]byte(tc.body))
@@ -44,16 +45,20 @@ func TestLLMProxyAdmission(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/llm-proxy/binding" {
-			t.Fatalf("path = %s", r.URL.Path)
+			t.Errorf("path = %s", r.URL.Path)
+			return
 		}
 		if got := r.Header.Get(llmproxytypes.HeaderSessionID); got != owner.SessionID {
-			t.Fatalf("session header = %q", got)
+			t.Errorf("session header = %q", got)
+			return
 		}
 		if got := r.Header.Get(llmproxytypes.HeaderExecutionID); got != owner.ExecutionID {
-			t.Fatalf("execution header = %q", got)
+			t.Errorf("execution header = %q", got)
+			return
 		}
 		if got := r.Header.Get(llmproxytypes.HeaderHarnessGeneration); got != strconv.FormatUint(owner.HarnessGeneration, 10) {
-			t.Fatalf("harness header = %q", got)
+			t.Errorf("harness header = %q", got)
+			return
 		}
 		w.WriteHeader(http.StatusOK)
 		_ = json.NewEncoder(w).Encode(llmproxytypes.BindingStatus{Installed: true, Owner: owner, Generation: 1})
