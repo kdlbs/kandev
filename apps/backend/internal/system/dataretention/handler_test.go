@@ -56,10 +56,27 @@ func (s *dataRetentionHandlerFake) CancelPreparation(context.Context, int64) (St
 }
 
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
-	return dataRetentionRouterWithLogger(service, role, nil)
+	return dataRetentionRouterWithHTTPLogger(service, role, func(_ context.Context, _ string, err error) {
+		if fake, ok := service.(*dataRetentionHandlerFake); ok {
+			fake.logged = append(fake.logged, err)
+		}
+	})
 }
 
 func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *logger.Logger) *gin.Engine {
+	var requestLogger HTTPLogger
+	if log != nil {
+		requestLogger = func(ctx context.Context, message string, err error) {
+			log.WithContext(ctx).WithError(err).Error(message)
+			if fake, ok := service.(*dataRetentionHandlerFake); ok {
+				fake.logged = append(fake.logged, err)
+			}
+		}
+	}
+	return dataRetentionRouterWithHTTPLogger(service, role, requestLogger)
+}
+
+func dataRetentionRouterWithHTTPLogger(service HTTPService, role authn.Role, log HTTPLogger) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -68,14 +85,7 @@ func dataRetentionRouterWithLogger(service HTTPService, role authn.Role, log *lo
 	})
 	read := router.Group("/api/v1/system")
 	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
-	RegisterRoutes(read, admin, service, func(ctx context.Context, message string, err error) {
-		if log != nil {
-			log.WithContext(ctx).WithError(err).Error(message)
-		}
-		if fake, ok := service.(*dataRetentionHandlerFake); ok {
-			fake.logged = append(fake.logged, err)
-		}
-	})
+	RegisterRoutes(read, admin, service, log)
 	return router
 }
 
@@ -223,7 +233,6 @@ func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
 		}
 	}
 }
-
 func TestHandlerDispatchesOperationRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body, call string
