@@ -741,7 +741,7 @@ before submitting the request.
 | Surface                         | Location and input                                                                                                                                                                                                                                                                                     | Manifest requirement                                                   | Cleanup/lifecycle                                                                                                                                                                                               | Small example                                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | registerRoute                   | registry.registerRoute(path, Component, options?); exact SPA path; options.topbar defaults to host chrome or false for full-bleed                                                                                                                                                                      | Active ui.bundle                                                       | Route is removed on disable/uninstall; use destroy for subscriptions                                                                                                                                            | registry.registerRoute("/acme", Page, { topbar: { title: "Acme" } })                                                |
-| registerNavItem                 | { id, label, path, icon?, section? }; section is main, integrations, sidebar-footer (desktop footer utilities menu and phone menu Utilities group, both uncapped), or accepted-but-not-rendered settings                    | Active ui.bundle                                                       | Nav item is revoked and removed from desktop/phone navigation                                                                                                                                                   | registry.registerNavItem({ id: "home", label: "Acme", path: "/acme", icon: "chart" })                               |
+| registerNavItem                 | { id, label, path, icon?, section?, integrationId? }; section is main, integrations, sidebar-footer (desktop footer utilities menu and phone menu Utilities group, both uncapped), or accepted-but-not-rendered settings; integrationId optionally links an integrations item to a plugin-owned registration for hide-disabled navigation | Active ui.bundle                                                       | Nav item is revoked and removed from desktop/phone navigation                                                                                                                                                   | registry.registerNavItem({ id: "home", label: "Acme", path: "/acme", icon: "chart" })                               |
 | registerSettingsRoute           | registerSettingsRoute(fullPath, Component) with an exact path under /settings/plugins/<id>/...; settings shell supplies chrome                                                                                                                                                                         | Active ui.bundle                                                       | Route is removed on disable/uninstall                                                                                                                                                                           | registry.registerSettingsRoute("/settings/plugins/acme/health", HealthPage)                                         |
 | registerComponent               | registerComponent(slot, Component); component receives { slotProps?: unknown }                                                                                                                                                                                                                         | Active ui.bundle                                                       | Every registration is owner-tracked, error-isolated, and bulk-revoked                                                                                                                                           | registry.registerComponent("task-sidebar", Panel)                                                                   |
 | registerWsHandler               | registerWsHandler(action, handler(payload)); receives actions bridged from lib/ws                                                                                                                                                                                                                      | Active ui.bundle                                                       | Handler is removed on disable/uninstall; tolerate duplicate/replayed actions                                                                                                                                    | registry.registerWsHandler("acme.updated", renderUpdate)                                                            |
@@ -3224,12 +3224,17 @@ interface NavItem {
   icon?: PluginIcon;
   // "main" (default): top-level sidebar entry. "integrations": renders inside
   // the sidebar's Integrations section alongside first-party integration links.
-  // Both also render in the phone menu sheet, so plugin pages stay reachable
-  // when the desktop sidebar is hidden.
+  // "sidebar-footer": renders in the desktop footer utilities menu and the
+  // phone menu's Utilities group. All also render in the phone menu sheet, so
+  // plugin pages stay reachable when the desktop sidebar is hidden.
   // "settings" is accepted by the type but not rendered by any sidebar section.
   // Use registerSettingsRoute for plugin administration, or
   // registerIntegrationSettings for service configuration in native Integrations.
-  section?: "main" | "settings" | "integrations";
+  section?: "main" | "settings" | "integrations" | "sidebar-footer";
+  // Optional integration registration id owned by this plugin. Applies only to
+  // an "integrations" item and follows that registration's per-workspace
+  // enabled state when the user hides disabled integrations from navigation.
+  integrationId?: string;
 }
 
 interface IntegrationSettingsRegistration {
@@ -3616,6 +3621,29 @@ function publishEnabled(host, integrationId, enabledByWorkspace) {
 
 const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
   // Refresh durable values for new or removed workspace ids.
+});
+```
+
+To make that publication control a navigation link, register the item with the
+same `integrationId`. The link applies only to an item in the `integrations`
+section, and only when the registration belongs to your plugin. With **Hide
+disabled integrations from left panel navigation** on, Kandev removes the
+linked item while your plugin reports `false` for the active workspace.
+Unlinked items, unknown publications, and items in other sections stay eligible.
+
+```js
+registry.registerIntegrationSettings({
+  id: "acme",
+  label: "Acme",
+  description: "Configure Acme.",
+  Component: AcmeSettings,
+});
+registry.registerNavItem({
+  id: "acme",
+  label: "Acme",
+  path: "/plugins/acme",
+  section: "integrations",
+  integrationId: "acme",
 });
 ```
 

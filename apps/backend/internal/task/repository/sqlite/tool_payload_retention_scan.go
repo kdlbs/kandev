@@ -39,10 +39,17 @@ func PayloadTaskEligible(ctx context.Context, q sqlx.QueryerContext, taskID stri
 	return eligible, nil
 }
 
-var payloadTaskEligibilitySQL = buildPayloadTaskEligibilitySQL()
+var payloadTaskEligibilitySQL = buildPayloadTaskEligibilitySQL(
+	`t.state IN ('TODO','CREATED','REVIEW','BLOCKED','COMPLETED','FAILED','CANCELLED')`,
+	`EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id)`,
+)
 
-func buildPayloadTaskEligibilitySQL() string {
+var payloadTaskActivitySQL = buildPayloadTaskEligibilitySQL("1=1", "1=1")
+
+func buildPayloadTaskEligibilitySQL(taskState, hasSession string) string {
 	query := payloadTaskEligibilityTemplate
+	query = strings.ReplaceAll(query, "{{task_state}}", taskState)
+	query = strings.ReplaceAll(query, "{{has_session}}", hasSession)
 	for _, column := range []string{"t.created_at", "t.updated_at", "s.started_at", "s.completed_at", "s.updated_at", "m.created_at", "m.updated_at", "tr.started_at", "tr.created_at", "tr.completed_at", "tr.updated_at"} {
 		query = strings.ReplaceAll(query, "{{"+column+"}}", payloadTimestampBeforeCutoff(column))
 	}
@@ -75,10 +82,10 @@ func sqliteRetentionTimestampCutoff(column, cutoff, comparison string) string {
 
 const payloadTaskEligibilityTemplate = `WITH candidate AS (SELECT *, julianday(?) AS cutoff FROM tasks WHERE id = ?)
 SELECT EXISTS(SELECT 1 FROM candidate t
- WHERE t.state IN ('TODO','CREATED','REVIEW','BLOCKED','COMPLETED','FAILED','CANCELLED')
+ WHERE {{task_state}}
  AND COALESCE(t.queued_for_step_id,'')='' AND t.queued_at IS NULL
  AND {{t.created_at}} AND {{t.updated_at}}
- AND EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id)
+ AND {{has_session}}
  AND NOT EXISTS(SELECT 1 FROM task_sessions s WHERE s.task_id=t.id AND (
    s.state NOT IN ('COMPLETED','FAILED','CANCELLED') OR s.state IS NULL
    OR NOT {{s.started_at}} OR NOT {{s.completed_at}} OR NOT {{s.updated_at}}
