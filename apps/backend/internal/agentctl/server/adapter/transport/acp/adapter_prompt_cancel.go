@@ -26,13 +26,15 @@ func newPromptTurnState(
 ) (context.Context, *promptTurnState) {
 	promptCtx, endTurn := context.WithCancelCause(parent)
 	turn := &promptTurnState{
-		endTurn:          endTurn,
-		rpcDone:          make(chan struct{}),
-		abortCh:          make(chan struct{}),
-		handoffCh:        make(chan struct{}),
-		providerErrorCh:  make(chan openCodeStderrDiagnostic, 1),
-		promptGeneration: promptGeneration,
-		allowHandoff:     allowHandoff,
+		endTurn:            endTurn,
+		rpcDone:            make(chan struct{}),
+		abortCh:            make(chan struct{}),
+		handoffCh:          make(chan struct{}),
+		providerErrorCh:    make(chan openCodeStderrDiagnostic, 1),
+		nativeRetryChanged: make(chan struct{}, 1),
+		nativeRetryWait:    newNativeRetryWait(),
+		promptGeneration:   promptGeneration,
+		allowHandoff:       allowHandoff,
 	}
 	return promptCtx, turn
 }
@@ -286,42 +288,79 @@ func (a *Adapter) waitForPromptRPCAfterCancel(turn *promptTurnState) error {
 // finishes or a correlated OpenCode provider diagnostic settles it. If the user
 // cancels while this RPC is running, it waits briefly for the agent to stop;
 // otherwise it abandons the RPC so the prompt gate is released.
-func (a *Adapter) waitForPromptRPCAfterUserCancel(turn *promptTurnState, sessionID string) error {
+func (a *Adapter) waitForPromptRPCAfterUserCancel(turn *promptTurnState, sessionID string, onRetryTimeout ...func(nativeRetryNotice) error) error {
 	if turn == nil {
 		return nil
 	}
+	var timer *time.Timer
+	defer func() { stopNativeRetryTimer(timer) }()
+	var timerC <-chan time.Time
+	var retryUpdate <-chan struct{}
+	if len(onRetryTimeout) > 0 {
+		retryUpdate = turn.nativeRetryChanged
+	}
 	for {
 		select {
+		case <-retryUpdate:
+			timer, timerC = rescheduleNativeRetryTimer(timer, turn.retrySnapshot().deadline)
+		case <-timerC:
+			timerC = nil
+			retry := turn.retrySnapshot()
+			if !retry.deadline.IsZero() && !time.Now().Before(retry.deadline) {
+				return onRetryTimeout[0](retry.latest)
+			}
 		case <-turn.rpcDone:
 			return nil
 		case diagnostic := <-turn.providerErrorCh:
 			if sessionID == "" || diagnostic.SessionID != sessionID {
 				continue
 			}
-			providerErr := &providerPromptError{ProviderError: diagnostic.ProviderError}
-			if turn.endTurn != nil {
-				turn.endTurn(providerErr)
-			}
-			select {
-			case <-turn.rpcDone:
-				return providerErr
-			case <-time.After(a.promptCancelTimeout()):
-				a.markQuotaNoticeSessionAmbiguous(sessionID)
-				return providerErr
-			}
+			return a.settlePromptProviderDiagnostic(turn, sessionID, diagnostic)
 		case <-turn.abortCh:
-			select {
-			case <-turn.rpcDone:
-				return nil
-			case <-time.After(a.promptCancelTimeout()):
-				a.markQuotaNoticeSessionAmbiguous(sessionID)
-				if turn.endTurn != nil {
-					turn.endTurn(ErrTurnCancelNotAcknowledged)
-				}
-				a.logger.Warn("in-flight session/prompt did not end after cancel; releasing prompt gate",
-					zap.Duration("timeout", a.promptCancelTimeout()))
-				return errPromptAbandonedAfterCancel
-			}
+			return a.settleUserCancelledPrompt(turn, sessionID)
 		}
 	}
+}
+
+func (a *Adapter) settlePromptProviderDiagnostic(turn *promptTurnState, sessionID string, diagnostic openCodeStderrDiagnostic) error {
+	providerErr := &providerPromptError{ProviderError: diagnostic.ProviderError}
+	if turn.endTurn != nil {
+		turn.endTurn(providerErr)
+	}
+	select {
+	case <-turn.rpcDone:
+	case <-time.After(a.promptCancelTimeout()):
+		a.markQuotaNoticeSessionAmbiguous(sessionID)
+	}
+	return providerErr
+}
+
+func (a *Adapter) settleUserCancelledPrompt(turn *promptTurnState, sessionID string) error {
+	select {
+	case <-turn.rpcDone:
+		return nil
+	case <-time.After(a.promptCancelTimeout()):
+		a.markQuotaNoticeSessionAmbiguous(sessionID)
+		if turn.endTurn != nil {
+			turn.endTurn(ErrTurnCancelNotAcknowledged)
+		}
+		a.logger.Warn("in-flight session/prompt did not end after cancel; releasing prompt gate",
+			zap.Duration("timeout", a.promptCancelTimeout()))
+		return errPromptAbandonedAfterCancel
+	}
+}
+
+func stopNativeRetryTimer(timer *time.Timer) {
+	if timer != nil {
+		timer.Stop()
+	}
+}
+
+func rescheduleNativeRetryTimer(timer *time.Timer, deadline time.Time) (*time.Timer, <-chan time.Time) {
+	stopNativeRetryTimer(timer)
+	if deadline.IsZero() {
+		return nil, nil
+	}
+	timer = time.NewTimer(time.Until(deadline))
+	return timer, timer.C
 }

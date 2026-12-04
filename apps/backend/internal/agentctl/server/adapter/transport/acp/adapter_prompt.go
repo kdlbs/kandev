@@ -215,7 +215,17 @@ func (a *Adapter) sendPrompt(
 		})
 	}()
 
-	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID); waitErr != nil {
+	var nativeRetryTimeout *nativeRetryNotice
+	onRetryTimeout := func(n nativeRetryNotice) error {
+		var waitErr error
+		nativeRetryTimeout, waitErr = a.settleNativeRetry(traceCtx, conn, sessionID, turn, n)
+		return waitErr
+	}
+	if waitErr := a.waitForPromptRPCAfterUserCancel(turn, sessionID, onRetryTimeout); waitErr != nil {
+		if errors.Is(waitErr, ErrTurnCancelNotAcknowledged) {
+			a.markQuotaNoticeSessionAmbiguous(sessionID)
+			turn.endTurn(waitErr)
+		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -240,6 +250,11 @@ func (a *Adapter) sendPrompt(
 			zap.String("session_id", sessionID),
 			zap.Uint64("prompt_generation", promptGeneration),
 			zap.Error(a.promptErrorForTrace(err)))
+		return nil
+	}
+	if nativeRetryTimeout != nil && nativeRetryCancellationAcknowledged(err, stopReason) &&
+		!turn.quotaNoticeCancelled.Load() {
+		a.emitNativeRetryFailure(sessionID, turn, *nativeRetryTimeout)
 		return nil
 	}
 	if err != nil {

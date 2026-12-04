@@ -493,6 +493,9 @@ type Adapter struct {
 
 // promptTurnState holds synchronization for one in-flight session/prompt RPC.
 type promptTurnState struct {
+	nativeRetry                  nativeRetryState
+	nativeRetryChanged           chan struct{}
+	nativeRetryWait              time.Duration
 	endTurn                      context.CancelCauseFunc
 	rpcDone                      chan struct{}
 	abortCh                      chan struct{}

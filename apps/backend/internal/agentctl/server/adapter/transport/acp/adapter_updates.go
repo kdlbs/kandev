@@ -424,6 +424,7 @@ func (a *Adapter) handleACPUpdate(
 		if event != nil && event.Type == streams.EventTypeSessionModels && n.Update.ConfigOptionUpdate != nil {
 			leadingEvent = a.modeEventForConfigSnapshot(*event)
 		}
+		a.observeNativeRetry(event, promptGeneration, liveSessionOwned)
 		if event != nil && (a.observeCodexProviderEvidence(promptGeneration, event) ||
 			a.observeCursorRetriableEvidence(promptGeneration, event)) {
 			// Suppress provider control/evidence chunks. The adapter emits one
