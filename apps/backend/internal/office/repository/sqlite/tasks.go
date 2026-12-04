@@ -22,13 +22,11 @@ import (
 // "lookup failed" should check with errors.Is.
 var ErrTaskNotFound = errors.New("task not found")
 
-// Automation runs never appear in a task list: they are hidden by their
-// provenance, not by ephemerality (docs/specs/office/requirements/automations-settings.md).
-// is_ephemeral keeps its original quick-chat meaning, so every list read here
-// pairs the two.
+// Automation runs and Office chat tasks live outside the delivery board.
+// Their origin is independent of the quick-chat is_ephemeral flag.
 const (
-	notAutomationOriginT    = `COALESCE(t.origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
+	notAutomationOriginT    = `COALESCE(t.origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
 	andNotAutomationOriginT = " AND " + notAutomationOriginT
 )
 

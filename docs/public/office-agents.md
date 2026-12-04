@@ -24,6 +24,16 @@ Open the new agent's **Configuration** page to review the saved identity, report
 
 CEO agents are top-level and cannot report to another agent. Other reporting relationships must stay in the workspace and cannot point to the agent itself or form a cycle. Select **Agent topology** beside **Agents** in the sidebar to open the **Org** view and inspect the resulting team structure.
 
+## Chat with an agent
+
+Select the chat bubble beside an agent in the **Agents** sidebar, or open the agent profile and select **Chat**. Workspace managers share one conversation per agent. Opening it shows the history. Sending a message asks Office to run that agent with its configured permissions, provider routing, and budget.
+
+Choose a project in the chat to work with its board. The chat uses the employee's configured permissions. Its task scope includes up to 500 of the employee's most recently updated unfinished assignments in the selected project. Cards in review and blocked cards stay in scope. An employee who can delegate in Office can also request another employee's help from chat. The recipient runs with their own permissions.
+
+A workspace manager can enable **Project access in chat** for an employee and project by selecting the project in the employee's Permissions tab and clicking **Save permissions**. An employee can read evidence on their own assignments in the selected project. With project access, they can also read other project cards' documents and comments, including completed work. If the employee can assign tasks, they can delegate existing work to the card's current runner. The recipient uses their own Office permissions and normal scheduler admission. When you delegate to another card’s current runner with a task message, the chat agent can end its turn. After the worker run finishes, Office wakes the agent once to review the report and reply in the same conversation. The delivery card can remain open.
+
+The chat bubble turns amber while the latest message is queued or awaiting a retry, cyan while the agent is working on it, and red if delivery fails. A blue dot marks a new reply until you view the chat in this browser. Hover over the bubble for its status. Open the chat to see the next retry time when Office has scheduled one. If Office saved a message but could not queue it, select **Retry** after the blocking condition clears. Existing task discussions stay on their original cards.
+
 ## Choose how the agent executes
 
 In **Configuration**, select the desired tier and provider ordering where available. The workspace route supplies execution profiles; agent overrides can narrow the provider choices. Follow [Provider routing](office-provider-routing.md) to configure the routes themselves.

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useChatProjectAccess } from "@/hooks/domains/office/use-chat-project-access";
+import { ChatProjectAccess } from "./chat-project-access";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Switch } from "@kandev/ui/switch";
 import { Label } from "@kandev/ui/label";
@@ -29,6 +31,7 @@ export function AgentPermissionsTab({ agent }: AgentPermissionsTabProps) {
   const [perms, setPerms] = useState<Record<string, unknown>>(
     () => (agent.permissions as Record<string, unknown>) ?? {},
   );
+  const projectAccess = useChatProjectAccess(agent);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
 
@@ -41,21 +44,24 @@ export function AgentPermissionsTab({ agent }: AgentPermissionsTabProps) {
     setDirty(true);
   }, []);
 
-  const handleSave = useCallback(async () => {
+  async function handleSave() {
     setSaving(true);
     try {
-      await updateAgentProfile(agent.id, {
-        permissions: perms,
-      } as Partial<AgentProfile>);
-      updateStore(agent.workspaceId, agent.id, { permissions: perms });
-      setDirty(false);
+      if (dirty) {
+        await updateAgentProfile(agent.id, {
+          permissions: perms,
+        } as Partial<AgentProfile>);
+        updateStore(agent.workspaceId, agent.id, { permissions: perms });
+        setDirty(false);
+      }
+      await projectAccess.save();
       toast.success(t("office:permissionsUpdated"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("office:failedToSave"));
     } finally {
       setSaving(false);
     }
-  }, [agent.id, agent.workspaceId, perms, updateStore]);
+  }
 
   const isDefault = (key: string) => {
     const current = perms[key];
@@ -73,26 +79,33 @@ export function AgentPermissionsTab({ agent }: AgentPermissionsTabProps) {
             {t("office:controlWhatThisAgentIsAllowed")}
           </p>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {permDefs.map((def) => (
-            <PermissionRow
-              key={def.key}
-              permKey={def.key}
-              label={def.type === "task_update" ? t("office:taskUpdateLabel") : def.label}
-              description={
-                def.type === "task_update" ? t("office:taskUpdateDescription") : def.description
-              }
-              type={def.type}
-              value={perms[def.key] ?? roleDefaults[def.key]}
-              isDefault={isDefault(def.key)}
-              onChange={(v) => updatePerm(def.key, v)}
-            />
-          ))}
+        <CardContent>
+          <fieldset disabled={saving} className="space-y-4">
+            {permDefs.map((def) => (
+              <PermissionRow
+                key={def.key}
+                permKey={def.key}
+                label={def.type === "task_update" ? t("office:taskUpdateLabel") : def.label}
+                description={
+                  def.type === "task_update" ? t("office:taskUpdateDescription") : def.description
+                }
+                type={def.type}
+                value={perms[def.key] ?? roleDefaults[def.key]}
+                isDefault={isDefault(def.key)}
+                onChange={(v) => updatePerm(def.key, v)}
+              />
+            ))}
+          </fieldset>
         </CardContent>
       </Card>
-      {dirty && (
+      <ChatProjectAccess access={projectAccess} saving={saving} />
+      {(dirty || projectAccess.dirty) && (
         <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={saving} className="cursor-pointer">
+          <Button
+            onClick={handleSave}
+            disabled={saving}
+            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          >
             {saving ? t("office:saving") : t("office:savePermissions")}
           </Button>
         </div>

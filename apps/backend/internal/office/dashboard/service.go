@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -64,7 +65,7 @@ type Repository interface {
 	ListActivityEntriesByAction(ctx context.Context, workspaceID, action string, limit int) ([]*models.ActivityEntry, error)
 	ListActivityEntriesByTarget(ctx context.Context, workspaceID, targetID string, limit int) ([]*models.ActivityEntry, error)
 	ListPendingApprovals(ctx context.Context, workspaceID string) ([]*models.Approval, error)
-	ListRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
+	ListSharedRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
 	SearchTasks(ctx context.Context, workspaceID, query string, limit int) ([]*sqlite.TaskSearchResult, error)
 	ListActivityEntriesByType(ctx context.Context, workspaceID, filterType string, limit int) ([]*models.ActivityEntry, error)
 	ListTasksByWorkspace(ctx context.Context, workspaceID string, includeSystem bool) ([]*sqlite.TaskRow, error)
@@ -74,6 +75,7 @@ type Repository interface {
 	ListChildTasks(ctx context.Context, parentID string) ([]*sqlite.TaskRow, error)
 	ListBlockersForTasks(ctx context.Context, taskIDs []string) (map[string][]string, error)
 	ListTaskComments(ctx context.Context, taskID string) ([]*models.TaskComment, error)
+	AgentChatRecipient(context.Context, string) (string, error)
 	CreateTaskComment(ctx context.Context, comment *models.TaskComment) error
 	GetRunsByCommentIDs(ctx context.Context, commentIDs []string) (map[string]sqlite.CommentRunStatus, error)
 	GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error)
@@ -865,7 +867,7 @@ func (s *DashboardService) ListActivityForTarget(ctx context.Context, wsID, targ
 
 // ListRuns returns run requests for a workspace.
 func (s *DashboardService) ListRuns(ctx context.Context, wsID string) ([]*runsmodels.Run, error) {
-	return s.repo.ListRuns(ctx, wsID)
+	return s.repo.ListSharedRuns(ctx, wsID)
 }
 
 // SearchTasks searches for tasks matching the query string in a workspace.
@@ -921,9 +923,21 @@ func (s *DashboardService) GetRunsByCommentIDs(
 	return s.repo.GetRunsByCommentIDs(ctx, commentIDs)
 }
 
+var errChatCommentForbidden = errors.New("use the agent chat endpoint for conversation messages")
+
 // CreateComment creates a new comment on a task and runs the reactivity
 // pipeline so the assignee (and any @-mentioned agents) wake up.
 func (s *DashboardService) CreateComment(ctx context.Context, comment *models.TaskComment) error {
+	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	if err != nil {
+		return err
+	}
+	if recipient != "" {
+		if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
+			return errChatCommentForbidden
+		}
+		return s.repo.CreateTaskComment(ctx, comment)
+	}
 	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
 		return err
 	}

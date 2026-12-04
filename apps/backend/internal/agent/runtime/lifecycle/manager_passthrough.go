@@ -1982,27 +1982,52 @@ func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, executio
 	defer clearPassthroughInitialPrompt(execution, processID)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if err := m.writePassthroughPrompt(ctx, runner, execution, pt, processID, description); err != nil {
+		m.logger.Warn("failed to deliver initial passthrough prompt", zap.String("process_id", processID), zap.Error(err))
+	}
+}
+
+// A native resume command restores history. The new Office prompt must reach
+// the resumed terminal through stdin, even for agents with a fresh-launch prompt flag.
+func (m *Manager) dispatchPassthroughOfficeWake(ctx context.Context, execution *AgentExecution, wake *string) error {
+	resolved, err := m.resolvePassthroughAgent(ctx, execution)
+	if err != nil {
+		return err
+	}
+	prompt, err := m.preparePassthroughCommentPrompt(ctx, execution, *wake)
+	if err != nil {
+		return err
+	}
+	runner := m.passthroughRunnerForExecution(execution)
+	if runner == nil {
+		return errors.New("interactive runner not available")
+	}
+	execution.passthroughLifecycleMu.Lock()
+	processID := execution.PassthroughProcessID
+	execution.passthroughLifecycleMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	if err := m.writePassthroughPrompt(ctx, runner, execution, resolved.pt, processID, prompt); err != nil {
+		return err
+	}
+	execution.officeWakePrompt.CompareAndSwap(wake, nil)
+	return nil
+}
+
+func (m *Manager) writePassthroughPrompt(ctx context.Context, runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID, description string) error {
 	if err := runner.WaitForFirstIdle(ctx, processID); err != nil {
-		m.logger.Warn("autoInjectInitialPrompt timed out waiting for idle",
-			zap.String("execution_id", execution.ID),
-			zap.String("process_id", processID),
-			zap.Error(err))
-		return
+		return fmt.Errorf("wait for passthrough input: %w", err)
 	}
 	if !m.passthroughProcessMatches(execution, processID) {
-		return
+		return errPassthroughProcessReplaced
 	}
-	// WaitForFirstIdle also unblocks when the process exits — skip the write
-	// during shutdown so we don't race the lifecycle manager's teardown. If the
-	// process is already gone, WriteStdin returns "process not found" and the
-	// existing error branch logs it.
 	if m.IsShuttingDown() {
-		return
+		return context.Canceled
 	}
 	// Mark RUNNING before the chunk loop so a composer/message.add fired during
 	// the inter-chunk SubmitDelay window (150ms for Claude) is blocked by
 	// checkSessionPromptable instead of racing into the same PTY mid-submit.
-	if err := m.MarkPassthroughRunning(execution.SessionID); err != nil {
+	if err := m.MarkPassthroughRunningWithContext(ctx, execution.SessionID); err != nil {
 		m.logger.Warn("failed to mark passthrough as running before auto-inject",
 			zap.String("execution_id", execution.ID),
 			zap.String("session_id", execution.SessionID),
@@ -2010,24 +2035,17 @@ func (m *Manager) autoInjectInitialPromptWith(runner passthroughRunner, executio
 	}
 	for _, chunk := range agents.PlanPassthroughStdinChunks(description, pt) {
 		if err := waitPassthroughChunkDelay(ctx, chunk.DelayBefore); err != nil {
-			m.logger.Warn("autoInjectInitialPrompt delay interrupted",
-				zap.String("execution_id", execution.ID),
-				zap.String("process_id", processID),
-				zap.Error(err))
-			return
+			return err
 		}
 		if err := runner.WriteStdin(processID, chunk.Data); err != nil {
-			m.logger.Warn("autoInjectInitialPrompt write failed",
-				zap.String("execution_id", execution.ID),
-				zap.String("process_id", processID),
-				zap.Error(err))
-			return
+			return fmt.Errorf("write passthrough prompt: %w", err)
 		}
 	}
 	m.logger.Info("autoInjectInitialPrompt wrote task description to PTY",
 		zap.String("execution_id", execution.ID),
 		zap.String("process_id", processID),
 		zap.Int("description_len", len(description)))
+	return nil
 }
 
 func waitPassthroughChunkDelay(ctx context.Context, delay time.Duration) error {
