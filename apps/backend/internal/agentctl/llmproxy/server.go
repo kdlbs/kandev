@@ -602,11 +602,6 @@ func (s *Server) beginRequest(r *http.Request) (
 		return llmproxy.Binding{}, time.Time{}, llmproxy.Route{}, "", nil, nil, http.StatusUnauthorized
 	}
 	if s.binding.expiresAt != nil && !s.now().Before(*s.binding.expiresAt) {
-		expiredOwner := s.binding.binding.Owner
-		expiredGeneration := s.binding.binding.Generation
-		if expiredGeneration > s.revoked[expiredOwner] {
-			s.revoked[expiredOwner] = expiredGeneration
-		}
 		s.clearBindingLocked()
 		s.cancelStreamsLocked()
 		s.mu.Unlock()

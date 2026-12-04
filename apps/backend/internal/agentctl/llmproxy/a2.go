@@ -203,6 +203,9 @@ func (s *Server) serveHairpin(w http.ResponseWriter, r *http.Request, route llmp
 	response, err := roundTripTunnel(ctx, tunnel, r, s.limits, lastActivity, s.now)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
+			if r.Context().Err() == nil {
+				writeAuthRequired(w)
+			}
 			return
 		}
 		s.log.Debug("llm proxy hairpin request failed", zap.Error(err))

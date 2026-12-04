@@ -21,6 +21,8 @@ import (
 func TestLLMProxyDirectStreaming(t *testing.T) {
 	firstChunk := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseStream := func() { releaseOnce.Do(func() { close(release) }) }
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("sse") == "1" {
 			w.Header().Set("Content-Type", "text/event-stream")
@@ -58,7 +60,8 @@ func TestLLMProxyDirectStreaming(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, "ok")
 	}))
-	defer upstream.Close()
+	t.Cleanup(upstream.Close)
+	t.Cleanup(releaseStream)
 
 	proxy, nonce, _ := testProxy(t, upstream, Limits{})
 	base := proxy.Endpoint()
@@ -93,7 +96,7 @@ func TestLLMProxyDirectStreaming(t *testing.T) {
 		default:
 			t.Fatal("upstream did not send the first chunk")
 		}
-		close(release)
+		releaseStream()
 		rest, _ := io.ReadAll(reader)
 		if !strings.Contains(string(rest), "data: two") {
 			t.Fatalf("rest = %q", rest)
@@ -149,13 +152,13 @@ func TestLLMProxyLimits(t *testing.T) {
 	var startedOnce sync.Once
 	var releaseOnce sync.Once
 	releaseStreams := func() { releaseOnce.Do(func() { close(release) }) }
-	t.Cleanup(releaseStreams)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		startedOnce.Do(func() { close(firstStarted) })
 		<-release
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	defer upstream.Close()
+	t.Cleanup(upstream.Close)
+	t.Cleanup(releaseStreams)
 
 	proxy, nonce, _ := testProxy(t, upstream, Limits{
 		MaxStreams:     1,
@@ -182,7 +185,8 @@ func TestLLMProxyLimits(t *testing.T) {
 
 	req, _ := http.NewRequest(http.MethodGet, base+"/openai/slow", nil)
 	req.Header.Set("Authorization", "Bearer "+nonce)
-	resp, err := http.DefaultClient.Do(req)
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("second request: %v", err)
 	}
@@ -342,6 +346,30 @@ func TestLLMProxyA1ExpiryEndsOpenStream(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("expired stream stayed open")
+	}
+
+	// A same-generation refresh after expiry is allowed once the old binding
+	// is cleared; Reconcile relies on this for short-lived A1 tokens.
+	fresh := time.Now().Add(time.Minute)
+	refreshRoute := route
+	if _, err := proxy.Install(llmproxy.InstallRequest{ExpectedGeneration: 0, Binding: llmproxy.Binding{
+		Mode: llmproxy.ModeA1, Owner: owner, Generation: 1,
+		Routes: []llmproxy.Route{refreshRoute},
+		Credentials: []llmproxy.RouteCredential{{
+			Route: refreshRoute, Credential: llmproxy.Credential{Value: "fresh", ExpiresAt: &fresh},
+		}},
+	}}); err != nil {
+		t.Fatalf("refresh expired A1 binding: %v", err)
+	}
+	req, _ = http.NewRequest(http.MethodGet, proxy.Endpoint()+"/openai/models", nil)
+	req.Header.Set("Authorization", "Bearer "+env[EnvToken])
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("refreshed status = %d", resp.StatusCode)
 	}
 }
 

@@ -113,7 +113,7 @@ func (s *Server) serveDirect(
 	transport := s.directTransport(lastActivity, route.Provider, upgrade, route.AllowPrivateDestination, route.PinnedAddresses)
 	defer transport.CloseIdleConnections()
 	tracker := &responseTracker{ResponseWriter: w}
-	proxy := s.buildDirectProxy(tracker, target, route, authKind, credential, lastActivity, transport, upgrade)
+	proxy := s.buildDirectProxy(tracker, target, route, authKind, credential, lastActivity, transport, upgrade, r.Context())
 	if r.Body != nil && !upgrade {
 		r.Body = &countingReadCloser{
 			ReadCloser: r.Body,
@@ -129,15 +129,29 @@ func (s *Server) serveDirect(
 	if credential.Credential.ExpiresAt != nil {
 		delay := time.Until(*credential.Credential.ExpiresAt)
 		if delay <= 0 {
+			s.expireBindingSnapshot(binding.Owner, binding.Generation, installedAt)
 			cancel()
 		} else {
-			timer := time.AfterFunc(delay, cancel)
+			timer := time.AfterFunc(delay, func() {
+				s.expireBindingSnapshot(binding.Owner, binding.Generation, installedAt)
+				cancel()
+			})
 			defer timer.Stop()
 		}
 	}
 	stopWatchdog := s.watchActivity(ctx, cancel, lastActivity)
 	defer stopWatchdog()
 	proxy.ServeHTTP(tracker, r.WithContext(ctx))
+}
+
+func (s *Server) expireBindingSnapshot(owner llmproxy.Owner, generation uint64, installedAt time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.binding != nil && s.binding.binding.Generation == generation &&
+		s.binding.binding.Owner == owner && s.binding.installedAt.Equal(installedAt) {
+		wipeBinding(s.binding)
+		s.binding = nil
+	}
 }
 
 func (s *Server) credentialExpired(
@@ -168,6 +182,7 @@ func (s *Server) buildDirectProxy(
 	lastActivity *atomic.Int64,
 	transport *http.Transport,
 	upgrade bool,
+	clientCtx context.Context,
 ) *httputil.ReverseProxy {
 	secret := credential.Credential.Value
 	return &httputil.ReverseProxy{
@@ -200,6 +215,9 @@ func (s *Server) buildDirectProxy(
 		},
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
 			if errors.Is(proxyErr, context.Canceled) {
+				if clientCtx.Err() == nil && !tracker.started {
+					writeAuthRequired(rw)
+				}
 				return
 			}
 			s.log.Debug("llm proxy upstream request failed", zap.Error(proxyErr))
