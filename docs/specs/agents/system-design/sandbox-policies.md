@@ -86,3 +86,14 @@ An operator can select exact eligible denials and review a proposed policy
 diff. Publication rechecks the selected source, revision, full grant shape,
 and executor ceiling. It records provenance in a new revision. Selections
 and already running attempts retain their captured policy.
+
+## Audit artifacts and trust
+
+Freeze bounded final audit bytes in private owned storage. Bind the artifact
+set to the captured attempt and use digests to detect changes before
+verification. Keep append-only event history separate from final metadata.
+
+Operators can choose an existing trust key revision and request a bounded
+verification job. Persist the requested artifact and trust revision and the
+final result. Revocation changes current trust without rewriting the history.
+Audit verification does not establish current process confinement.

@@ -29,6 +29,7 @@ The Nono provider remains in its dedicated repository.
 - [x] [Persist immutable sandbox attempts](task-05-attempt-state.md)
 - [x] [Authenticate filesystem approval decisions](task-06-approvals.md)
 - [x] [Persist denial reports and explicit policy learning](task-07-reports.md)
+- [x] [Bind audit verification to stored artifacts and trust](task-08-audit.md)
 
 The next layers cover managed runtime
 and user-facing execution evidence, scoped connectivity, filesystem approvals,
