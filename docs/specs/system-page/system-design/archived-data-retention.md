@@ -5,6 +5,7 @@ requirements:
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-001
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-002
   - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-003
+  - REQ-SYSTEM-PAGE-ARCHIVED-DATA-RETENTION-004
 ---
 
 # Archived Data Retention System Design
@@ -56,9 +57,10 @@ this as `active`.
 `validatePolicyUpdate` requires a backup choice when the draft enables any target
 and either the stored policy is not armed, or `widens(stored, draft)` is true (a
 target newly enabled or an enabled target's cutoff moved later). This is the
-tool payload rule applied per target. Because "not armed" always requires a
-choice, a failed or cancelled preparation cannot be re-armed by saving the same
-draft again.
+tool payload rule applied per target. A failed or cancelled preparation leaves
+the saved switches unchanged and the policy unarmed. Saving the same draft
+without a new choice cannot arm it; saving it with a new backup or skip choice
+can retry preparation.
 
 ## Operations
 
@@ -138,6 +140,11 @@ Routes under `/api/v1/system/database/archived-data-retention`:
 | POST | `/analyze` | administrator |
 | POST | `/run` | administrator |
 | POST | `/cancel` | administrator |
+| POST | `/cancel-preparation` | administrator |
+
+`/cancel-preparation` requires the current policy revision. It cancels a pending
+or running backup preparation, keeps the saved target switches, and leaves the
+policy unarmed.
 
 Bodies are decoded strictly (unknown fields rejected, one JSON value, 1 MiB).
 Errors map to `invalid_age`, `invalid_backup_choice`, `backup_choice_required`
@@ -166,3 +173,23 @@ wired to the same `ToolPayloadChanged` notification as tool payload retention.
 
 Steps that skip a task or open a session charge no row, so the message loop is
 also bounded by 100 steps and the batch time budget.
+
+## Settings card
+
+`ArchivedDataRetentionCard` sits in Data & Logs > Database after the history
+compaction card (discovery target `setting-system-archived-data-retention`).
+
+The status and mutation lifecycle lives in `hooks/domains/system/use-retention-policy.ts`
+and is shared with history compaction: `useToolPayloadRetention` and
+`useArchivedDataRetention` each pass a stable endpoint object to
+`useRetentionPolicy`. Backup correlation (`observeBackupPreparation`) reads only
+the preparation and revision, so both policies refresh the backup list once a
+prepared backup settles. Skip-reason rendering and dates come from
+`retention-shared.tsx`.
+
+`useArchivedDataRetentionDraft` holds a draft of every target.
+`needsArchivedBackupReview` mirrors the server review rule using the status
+`active` flag. A draft whose targets are enabled but not armed can be saved
+unchanged with a new choice. Results render one block per target in
+`ARCHIVED_DATA_TARGETS` order; a target absent from `operation.targets` is shown
+as not part of that run.
