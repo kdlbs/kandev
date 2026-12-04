@@ -239,6 +239,16 @@ func (s *Service) removeDynamicPolicyRecoveryTimer(sessionID string, generation 
 	s.dynamicRecoveryMu.Unlock()
 }
 
+// cancelDynamicRecoveryTimer stops only the generation acknowledged by Stop.
+func (s *Service) cancelDynamicRecoveryTimer(sessionID string, generation int64) {
+	s.dynamicRecoveryMu.Lock()
+	defer s.dynamicRecoveryMu.Unlock()
+	if current := s.dynamicRecoveryTimers[sessionID]; current != nil && current.generation == generation {
+		current.timer.Stop()
+		delete(s.dynamicRecoveryTimers, sessionID)
+	}
+}
+
 // dynamicPolicyRecoverySessionCurrent reports whether the session still owns
 // the due route: it is not terminal, it still uses the route's logical
 // profile, and its projected route generation is the timer's generation. A

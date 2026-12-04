@@ -74,10 +74,12 @@ replays a prompt or a tool call.
   policy state (`failed_route_retry.pending`: generation, due time, and the
   failed candidate and code). The limit is read through the profile execution
   resolver from the same profile; a deleted, disabled, or unreadable profile
-  reads as off. The due time is the later of one minute and the
-  earliest expiry of an open circuit of a candidate the retry could use: the
-  route's own candidate for `action_required`, every enabled candidate for
-  `waiting`. A route whose usable candidates are all held is not scheduled. The
+  reads as off. The due time is at least one minute away and no earlier
+  than the earliest availability of a usable candidate. Each candidate must
+  wait for all its applicable binding, keyword model, path/model and account
+  circuits. Use the route's own candidate for `action_required` and all enabled
+  candidates for `waiting`. A route whose usable candidates are all held is
+  not scheduled. The
   write is fenced on the observed status and policy snapshot, and a pending
   retry for the same generation is reused, so a redelivered failure schedules
   once. The shared dynamic recovery timer, which also runs policy waits, fires
@@ -94,8 +96,14 @@ replays a prompt or a tool call.
   and retried failures are carried to every later generation, so the profile
   limit (1 to 3, `failed_route_auto_retry_max`) and the repeated
   same-candidate, same-code stop survive the retry's own claims and a restart;
-  a successful turn clears the chain. A moved generation, a busy or settled
-  session, or the setting turned off makes the run do nothing. When mid-turn
+  a successful turn clears the chain. A manual Stop clears the durable pending
+  retry and its timer, and rejects redelivery of that generation's failure.
+  Before counting an attempt, the run rechecks the configured cap and the
+  candidate circuits. A newer circuit deadline defers without consuming the
+  attempt. An open recovery block prevents a context-flagged automatic route
+  action from launching a successor, just as it does for a manual route action.
+  A moved generation, a busy or settled session, or the setting turned off
+  makes the run do nothing. When mid-turn
   failover is also enabled, its automatic Try next runs first; only when that
   handoff ends in `waiting` does the retry schedule. A person's Retry on a
   `waiting` route reselects the same way, instead of reporting a pending

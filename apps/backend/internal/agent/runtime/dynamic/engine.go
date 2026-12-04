@@ -1171,12 +1171,13 @@ func (e *Engine) CancelPending(
 		}
 	}
 	policyState.PendingOutcome = routingpolicy.OutcomeStop
-	expectedStatus := state.Status
+	expectedStatus, expectedPolicy := state.Status, state.PolicyStateJSON
 	policyState.Unclassified = nil
+	policyState.stopFailedRouteRetry()
 	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusActionRequired
 	state.UpdatedAt = e.now()
-	if err := e.persistSameGeneration(ctx, expectedGeneration, expectedStatus, state); err != nil {
+	if err := e.persistSnapshot(ctx, expectedStatus, expectedPolicy, state); err != nil {
 		return RouteDecision{}, err
 	}
 	e.states[sessionID] = state

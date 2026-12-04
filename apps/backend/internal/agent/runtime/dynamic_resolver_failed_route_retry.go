@@ -38,13 +38,18 @@ func (r *ProfileExecutionResolver) ScheduleFailedRouteRetry(
 // the retry route action is submitted.
 func (r *ProfileExecutionResolver) ClaimFailedRouteRetry(
 	ctx context.Context,
-	sessionID string,
+	sessionID, logicalProfileID string,
 	expectedGeneration int64,
+	maxAttempts int,
 ) (dynamic.PendingFailedRouteRetry, error) {
-	if r.engine == nil {
+	if r.engine == nil || r.profiles == nil {
 		return dynamic.PendingFailedRouteRetry{}, errFailedRouteRetryNotConfigured
 	}
-	return r.engine.ClaimFailedRouteRetry(ctx, sessionID, expectedGeneration)
+	profile, err := r.loadDynamicProfile(ctx, logicalProfileID, sessionID)
+	if err != nil {
+		return dynamic.PendingFailedRouteRetry{}, err
+	}
+	return r.engine.ClaimFailedRouteRetry(ctx, sessionID, profile, expectedGeneration, maxAttempts)
 }
 
 // ClearFailedRouteRetry ends a session's automatic retry chain after a

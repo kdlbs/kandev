@@ -220,7 +220,8 @@ func (s *Service) claimFailedRouteAutoRetry(ctx context.Context, sessionID strin
 		s.deferFailedRouteAutoRetryLogged(ctx, sessionID, generation)
 		return false
 	}
-	pending, err := s.profileExecutionResolver.ClaimFailedRouteRetry(ctx, sessionID, generation)
+	limit := s.profileFailedRouteAutoRetryLimit(ctx, session)
+	pending, err := s.profileExecutionResolver.ClaimFailedRouteRetry(ctx, sessionID, session.AgentProfileID, generation, limit)
 	if errors.Is(err, dynamicruntime.ErrRecoveryNotDue) {
 		s.armFailedRouteAutoRetry(sessionID, pending)
 		return false

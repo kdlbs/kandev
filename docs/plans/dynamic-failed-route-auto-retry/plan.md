@@ -56,6 +56,10 @@ which maps to the resolver's `auto_retry` action and its
 `auto_failed_route_retry` reason. Scheduling and the run read the limit through
 `ProfileExecutionResolver.FailedRouteAutoRetryLimit` from the session's dynamic
 profile, so turning the setting off or deleting the profile stops the retry.
+Under the route-action lock, a lowered cap is checked before consuming a
+pending attempt, and a new candidate circuit deadline defers without consuming
+it. Successful Stop clears the timer and records a same-generation durable
+stop, keeping a delayed failure from re-arming the retry.
 
 ## Work orders
 

@@ -109,14 +109,14 @@ func TestClaimFailedRouteRetryConsumesOnceWhenDue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("schedule: %v", err)
 	}
-	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", generation); !errors.Is(err, ErrRecoveryNotDue) {
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 2); !errors.Is(err, ErrRecoveryNotDue) {
 		t.Fatalf("early claim error = %v, want not due", err)
 	}
 	f.now = pending.Due
-	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", generation); err != nil {
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 2); err != nil {
 		t.Fatalf("due claim: %v", err)
 	}
-	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", generation); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 2); !errors.Is(err, ErrFailedRouteRetryDeclined) {
 		t.Fatalf("second claim error = %v, want declined", err)
 	}
 	chain, err := f.engine.FailedRouteRetryChainFor(f.ctx, "session")
@@ -130,7 +130,7 @@ func TestFailedRouteRetryChainSurvivesNewGenerationAndCapsAttempts(t *testing.T)
 	generation := f.exhaust(f.now.Add(time.Minute), f.now.Add(time.Minute))
 	pending, _, _ := f.schedule(generation, rateLimitedOnA, 2)
 	f.now = pending.Due
-	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", generation); err != nil {
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 2); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 	// The retry reselects a (its circuit expired and admits a probe), a fails
@@ -158,8 +158,17 @@ func TestFailedRouteRetryChainSurvivesNewGenerationAndCapsAttempts(t *testing.T)
 	if _, _, err := f.schedule(noCandidate.Generation, onB, 1); !errors.Is(err, ErrFailedRouteRetryDeclined) {
 		t.Fatalf("limit reached: err = %v, want declined", err)
 	}
-	if _, scheduled, err := f.schedule(noCandidate.Generation, onB, 2); err != nil || !scheduled {
+	second, scheduled, err := f.schedule(noCandidate.Generation, onB, 2)
+	if err != nil || !scheduled {
 		t.Fatalf("second attempt within limit: scheduled=%v err=%v", scheduled, err)
+	}
+	f.now = second.Due
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, noCandidate.Generation, 1); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+		t.Fatalf("claim after lowering limit: %v; want declined", err)
+	}
+	chain, err = f.engine.FailedRouteRetryChainFor(f.ctx, "session")
+	if err != nil || chain.Attempts != 1 || chain.Pending != nil {
+		t.Fatalf("chain after lowering limit = %#v, %v; want no new attempt or schedule", chain, err)
 	}
 }
 
@@ -200,5 +209,69 @@ func TestScheduleFailedRouteRetryDeclinesUnrecoverableRoutes(t *testing.T) {
 	}
 	if _, _, err := f.schedule(decision.Generation-1, rateLimitedOnA, 1); !errors.Is(err, ErrStaleGeneration) {
 		t.Fatalf("stale generation: err = %v, want stale", err)
+	}
+}
+
+func TestCancelPendingStopsFailedRouteRetry(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	decision, err := f.engine.Select("session", f.profile, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.engine.MarkActionRequired(f.ctx, "session", decision.Generation, "rate_limited"); err != nil {
+		t.Fatal(err)
+	}
+	pending, _, err := f.schedule(decision.Generation, rateLimitedOnA, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.engine.CancelPending(f.ctx, "session", decision.Generation, "manual_stop"); err != nil {
+		t.Fatal(err)
+	}
+	f.now = pending.Due
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, decision.Generation, 1); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+		t.Errorf("retry after Stop: %v; want declined", err)
+	}
+	if _, _, err := f.schedule(decision.Generation, rateLimitedOnA, 1); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+		t.Errorf("redelivered failure after Stop: %v; want declined", err)
+	}
+}
+
+func TestFailedRouteRetryWaitsForAllCandidateCircuitsAndRechecksAtClaim(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	a := &f.profile.Candidates[0]
+	a.KeywordContextEnabled, a.ModelID, a.KeywordAccountID = true, "model-a", "account-a"
+	selected, err := f.engine.Select("session", f.profile, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.engine.MarkActionRequired(f.ctx, "session", selected.Generation, "rate_limited"); err != nil {
+		t.Fatal(err)
+	}
+	keys := candidateCircuitKeys(*a)
+	if len(keys) != 4 {
+		t.Fatalf("got %d circuit keys, want binding, model, path-model and account", len(keys))
+	}
+	for i, key := range keys {
+		f.engine.Circuits().Open(key, f.now.Add(time.Duration(i+2)*time.Minute), routingerr.CodeRateLimited)
+	}
+	pending, _, err := f.schedule(selected.Generation, rateLimitedOnA, 1)
+	if err != nil || !pending.Due.Equal(f.now.Add(5*time.Minute)) {
+		t.Fatalf("scheduled %#v, err %v; want the latest candidate circuit expiry", pending, err)
+	}
+	late := f.now.Add(7 * time.Minute)
+	f.engine.Circuits().Open(keys[2], late, routingerr.CodeRateLimited)
+	f.now = pending.Due
+	pending, err = f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, selected.Generation, 1)
+	if !errors.Is(err, ErrRecoveryNotDue) || !pending.Due.Equal(late) {
+		t.Fatalf("claim = %#v, %v; want deferral until new expiry", pending, err)
+	}
+	chain, err := f.engine.FailedRouteRetryChainFor(f.ctx, "session")
+	if err != nil || chain.Attempts != 0 {
+		t.Fatalf("chain = %#v, %v; deferral must not consume the attempt", chain, err)
+	}
+	f.now = late
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, selected.Generation, 1); err != nil {
+		t.Fatalf("claim after expiry: %v", err)
 	}
 }

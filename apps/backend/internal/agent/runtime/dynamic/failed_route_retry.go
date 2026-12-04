@@ -47,10 +47,21 @@ type FailedRouteRetryChain struct {
 	Attempts int                      `json:"attempts"`
 	Failures []FailedRouteFailure     `json:"failures,omitempty"`
 	Pending  *PendingFailedRouteRetry `json:"pending,omitempty"`
+	Stopped  bool                     `json:"stopped,omitempty"`
 }
 
 func (c *FailedRouteRetryChain) empty() bool {
-	return c == nil || (c.Attempts == 0 && len(c.Failures) == 0 && c.Pending == nil)
+	return c == nil || (c.Attempts == 0 && len(c.Failures) == 0 && c.Pending == nil && !c.Stopped)
+}
+
+// stopFailedRouteRetry cancels the schedule and rejects re-delivered failure
+// observations for this generation. The next claim carries only attempt history.
+func (p *PolicyState) stopFailedRouteRetry() {
+	chain := FailedRouteRetryChain{Stopped: true}
+	if old := p.FailedRouteRetry; old != nil {
+		chain.Attempts, chain.Failures = old.Attempts, old.Failures
+	}
+	p.FailedRouteRetry = &chain
 }
 
 // failedRouteRetryStatus reports whether a durable route status is a manual
@@ -67,7 +78,7 @@ func FailedRouteRetryPending(state RouteState) (PendingFailedRouteRetry, bool) {
 		return PendingFailedRouteRetry{}, false
 	}
 	chain := decodePolicyState(state.PolicyStateJSON).FailedRouteRetry
-	if chain == nil || chain.Pending == nil || chain.Pending.Generation != state.Generation {
+	if chain == nil || chain.Stopped || chain.Pending == nil || chain.Pending.Generation != state.Generation {
 		return PendingFailedRouteRetry{}, false
 	}
 	return *chain.Pending, true
@@ -127,7 +138,7 @@ func (e *Engine) ScheduleFailedRouteRetry(
 	if chain.Pending != nil && chain.Pending.Generation == state.Generation {
 		return *chain.Pending, false, nil
 	}
-	if chain.Attempts >= maxAttempts || slices.Contains(chain.Failures, failure) {
+	if chain.Stopped || chain.Attempts >= maxAttempts || slices.Contains(chain.Failures, failure) {
 		return PendingFailedRouteRetry{}, false, ErrFailedRouteRetryDeclined
 	}
 	now := e.now()
@@ -156,34 +167,35 @@ func (e *Engine) ScheduleFailedRouteRetry(
 // route whose usable candidates are all held is not recoverable.
 func (e *Engine) failedRouteRetryDueLocked(profile Profile, state RouteState, notBefore time.Time) (time.Time, bool) {
 	var earliest time.Time
-	usable := false
 	for _, candidate := range profile.Candidates {
-		if !candidate.Enabled || e.circuits.IsHeld(accountBlockKey(candidate.ID)) {
+		if !candidate.Enabled || (state.Status == routeStatusActionRequired && candidate.ID != state.ExecutionProfileID) {
 			continue
 		}
-		if state.Status == routeStatusActionRequired && candidate.ID != state.ExecutionProfileID {
-			continue
-		}
-		if candidate.BindingKey != "" && e.circuits.IsHeld(candidate.BindingKey) {
-			continue
-		}
-		until, open := e.circuits.OpenUntil(candidate.BindingKey)
-		if !open {
-			// A closed candidate is usable now; the minimum delay decides.
-			return notBefore, true
-		}
-		usable = true
-		if earliest.IsZero() || until.Before(earliest) {
-			earliest = until
+		due, recoverable := e.failedRouteRetryCandidateDue(candidate, notBefore)
+		if recoverable && (earliest.IsZero() || due.Before(earliest)) {
+			earliest = due
 		}
 	}
-	if !usable {
+	return earliest, !earliest.IsZero()
+}
+
+func (e *Engine) failedRouteRetryCandidateDue(candidate Candidate, notBefore time.Time) (time.Time, bool) {
+	if e.circuits.IsHeld(accountBlockKey(candidate.ID)) {
 		return time.Time{}, false
 	}
-	if earliest.After(notBefore) {
-		return earliest, true
+	due := notBefore
+	for _, key := range candidateCircuitKeys(candidate) {
+		if key == "" {
+			continue
+		}
+		if e.circuits.IsHeld(key) {
+			return time.Time{}, false
+		}
+		if until, open := e.circuits.OpenUntil(key); open && until.After(due) {
+			due = until
+		}
 	}
-	return notBefore, true
+	return due, true
 }
 
 // ClaimFailedRouteRetry consumes the schedule recorded for expectedGeneration
@@ -194,7 +206,9 @@ func (e *Engine) failedRouteRetryDueLocked(profile Profile, state RouteState, no
 func (e *Engine) ClaimFailedRouteRetry(
 	ctx context.Context,
 	sessionID string,
+	profile Profile,
 	expectedGeneration int64,
+	maxAttempts int,
 ) (PendingFailedRouteRetry, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -212,24 +226,40 @@ func (e *Engine) ClaimFailedRouteRetry(
 	if !ok {
 		return PendingFailedRouteRetry{}, ErrFailedRouteRetryDeclined
 	}
-	now := e.now()
-	if now.Before(pending.Due) {
-		return pending, ErrRecoveryNotDue
-	}
 	policyState := decodePolicyState(state.PolicyStateJSON)
 	chain := *policyState.FailedRouteRetry
+	due, recoverable := e.failedRouteRetryDueLocked(profile, state, pending.Due)
+	if chain.Attempts >= maxAttempts || !recoverable {
+		return PendingFailedRouteRetry{}, e.declineFailedRouteRetryLocked(ctx, state, policyState, chain)
+	}
+	pending.Due = due
+	if e.now().Before(due) {
+		return pending, ErrRecoveryNotDue
+	}
 	chain.Attempts++
 	chain.Failures = append(slices.Clone(chain.Failures), pending.Failure)
+	return pending, e.persistConsumedFailedRouteRetryLocked(ctx, state, policyState, chain)
+}
+
+func (e *Engine) declineFailedRouteRetryLocked(ctx context.Context, state RouteState, policyState PolicyState, chain FailedRouteRetryChain) error {
+	chain.Stopped = true
+	if err := e.persistConsumedFailedRouteRetryLocked(ctx, state, policyState, chain); err != nil {
+		return err
+	}
+	return ErrFailedRouteRetryDeclined
+}
+
+func (e *Engine) persistConsumedFailedRouteRetryLocked(ctx context.Context, state RouteState, policyState PolicyState, chain FailedRouteRetryChain) error {
 	chain.Pending = nil
 	policyState.FailedRouteRetry = &chain
 	next := state
 	next.PolicyStateJSON = string(mustJSON(policyState))
-	next.UpdatedAt = now
+	next.UpdatedAt = e.now()
 	if err := e.persistSnapshot(ctx, state.Status, state.PolicyStateJSON, next); err != nil {
-		return PendingFailedRouteRetry{}, err
+		return err
 	}
-	e.states[sessionID] = next
-	return pending, nil
+	e.states[state.SessionID] = next
+	return nil
 }
 
 // ClearFailedRouteRetry ends a session's automatic retry chain after a

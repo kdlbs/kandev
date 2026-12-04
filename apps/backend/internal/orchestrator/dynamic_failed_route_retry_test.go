@@ -385,3 +385,38 @@ func TestFailedRouteAutoRetry_DefersWhileSessionNotSettled(t *testing.T) {
 		t.Fatalf("route actions = %d, want the deferred automatic retry after settlement", got)
 	}
 }
+
+func TestFailedRouteAutoRetry_StopCancelsDurableScheduleAndTimer(t *testing.T) {
+	f := newFailedRouteFixture(t, "fr-user-stop", failedRouteSettings{autoRetry: true, max: 1})
+	session := f.currentSession()
+	state := f.routeState()
+	state.Status = dynamicRouteStatusActionRequired
+	if err := f.repo.SaveRouteState(f.ctx, *state); err != nil {
+		t.Fatal(err)
+	}
+	f.updateSession(func(session *models.TaskSession) { session.RouteState = dynamicRouteStatusActionRequired })
+	f.svc.stopDynamicPolicyRecovery()
+	f.svc = f.newService()
+	if !f.svc.scheduleFailedRouteAutoRetry(f.ctx, f.session, dynamicruntime.FailedRouteFailure{
+		ExecutionProfileID: session.ExecutionProfileID, Code: routingerr.CodeRateLimited,
+	}) {
+		t.Fatal("failed to schedule a retry for the manual recovery route")
+	}
+	pending, scheduled := f.pending()
+	if !scheduled || !f.armed() {
+		t.Fatalf("pending = %v, timer armed = %v; want both before Stop", scheduled, f.armed())
+	}
+	if _, err := f.svc.ApplyRouteAction(f.ctx, RouteActionRequest{
+		SessionID: f.session, Action: RouteActionStop, ExpectedGeneration: pending.Generation,
+	}); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if _, scheduled := f.pending(); scheduled || f.armed() {
+		t.Fatalf("pending = %v, timer armed = %v; want neither after Stop", scheduled, f.armed())
+	}
+	f.advance(pending.Due)
+	f.fire(pending.Generation)
+	if got := f.requestCount(); got != 1 {
+		t.Fatalf("route actions = %d; want only the user's Stop", got)
+	}
+}
