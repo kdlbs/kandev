@@ -79,6 +79,14 @@ workflow run.
 - The existing OpenCode and preview event sets remain unchanged except for the
   approval label expression.
 
+### PR workflow event admission
+
+GitHub checks the Actions event policy before it evaluates job eligibility.
+The repository policy includes the existing `pull_request_target` workflows by
+exact path. It allows each event those files declare, including `pull_request`,
+`merge_group`, and `workflow_dispatch`. Job-level gates still authorize each
+event. See the [administrator setting](../../../../GITHUB-OPERATIONS.md#pr-workflow-event-policy).
+
 ### Eligibility-aware concurrency
 
 GitHub applies workflow-level concurrency before it evaluates a job-level

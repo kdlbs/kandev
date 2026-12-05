@@ -6,14 +6,11 @@ import {
   RepositoryOptionsSummary,
 } from "./task-create-dialog-repository-options";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
-import Link from "@/components/routing/app-link";
-import { IconCheck, IconGitBranch, IconLink, IconX } from "@tabler/icons-react";
+import { IconGitBranch, IconLink, IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import type { Branch } from "@/lib/types/http";
-import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
-import { Spinner } from "@kandev/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { Pill } from "@/components/task-create-dialog-pill";
 import {
@@ -30,10 +27,11 @@ import type {
 import { parseGitHubAnyUrl, type PRInfo } from "@/hooks/domains/github/use-pr-info-by-url";
 import type { TaskRemoteRepoRow } from "@/components/task-create-dialog-types";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
+import { RemoteRepositoryProviderIcon } from "@/components/task-create-dialog-remote-repo-provider-tabs";
 import {
-  RemoteRepositoryProviderIcon,
-  RemoteRepoProviderTabs,
-} from "@/components/task-create-dialog-remote-repo-provider-tabs";
+  RemoteRepositoryPickerPanel,
+  type RemoteRepositoryTextSubmitResult,
+} from "@/components/remote-repository-picker";
 import { remoteRepositoryMatchesSelection } from "./task-create-dialog-remote-repo-identity";
 
 export { selectedRemoteRepositoryIdentity } from "./task-create-dialog-remote-repo-identity";
@@ -41,10 +39,24 @@ import {
   looksLikeURL,
   looksLikeSupportedRemoteURL,
 } from "@/components/workspace-source-picker/remote-url";
+import { matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
+import { hasRegisteredRepositoryProviderCandidate } from "@/lib/plugins/repository-provider-url-resolution";
 import { Trans, useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 
 const TRUNCATE_THRESHOLD = 30;
+
+export type RemoteRepositoryURLMetadata = {
+  provider: RemoteRepositoryProvider;
+  fullName: string;
+  defaultBranch: string;
+  remoteUrl?: string;
+  providerHost?: string;
+  providerScope?: string;
+  providerRepoId?: string;
+  providerOwner?: string;
+  providerName?: string;
+};
 
 export type RemoteRepoChipProps = {
   workspaceId?: string | null;
@@ -61,17 +73,7 @@ export type RemoteRepoChipProps = {
   onURLChange: (
     url: string,
     source: "picker" | "paste",
-    metadata?: {
-      provider: RemoteRepositoryProvider;
-      fullName: string;
-      defaultBranch: string;
-      remoteUrl?: string;
-      providerHost?: string;
-      providerScope?: string;
-      providerRepoId?: string;
-      providerOwner?: string;
-      providerName?: string;
-    },
+    metadata?: RemoteRepositoryURLMetadata,
   ) => void;
   onBranchChange: (branch: string) => void;
   onRetry?: () => void;
@@ -296,8 +298,9 @@ function RemoteRepoPill({
             });
             setOpen(false);
           }}
-          onPaste={(value) => {
-            onURLChange(value, "paste");
+          onPaste={(value, metadata) => {
+            if (metadata) onURLChange(value, "paste", metadata);
+            else onURLChange(value, "paste");
             setOpen(false);
           }}
         />
@@ -350,230 +353,81 @@ function RemoteRepoPopoverContent({
   accessible: UseRemoteRepositoriesResult;
   selectedRepositoryIdentities: string[];
   onPick: (repo: RemoteRepository) => void;
-  onPaste: (value: string) => void;
+  onPaste: (value: string, metadata?: RemoteRepositoryURLMetadata) => void;
 }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState("");
-  const [urlError, setUrlError] = useState<string | null>(null);
-  const [activeProvider, setActiveProvider] = useState<RemoteRepositoryProvider | null>(null);
-  const { search: triggerSearch } = accessible;
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
-  useEffect(() => {
-    triggerSearch(value);
-  }, [value, triggerSearch]);
-  const commitURL = (candidate: string) => {
-    const trimmed = candidate.trim();
-    if (!isSupportedRemoteURL(trimmed, matchesURL)) {
-      if (looksLikeURL(trimmed)) {
-        setUrlError(t("task:enterRepositoryUrl"));
-      }
-      return false;
-    }
-    setUrlError(null);
-    onPaste(trimmed);
-    return true;
-  };
-  const visibleUrlError = accessible.unavailable ? null : urlError;
-  const hasStagedURL = isSupportedRemoteURL(value.trim(), matchesURL);
-  const { showProviderTabs, selectedProvider, visibleRepos } = visibleProviderRepositories(
-    accessible,
-    activeProvider,
-  );
+  const isSubmittable = (value: string) =>
+    isSupportedRemoteURL(value.trim(), matchesURL) ||
+    Boolean(matchGitLabProjectURL(value.trim(), accessible.gitlabHost));
   return (
-    <div className="flex flex-col">
-      <input
-        autoFocus
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-          setUrlError(null);
-        }}
-        onPaste={(event) => {
-          const pasted = event.clipboardData.getData("text");
-          event.preventDefault();
-          setValue(pasted);
-        }}
-        onKeyDown={(event) => {
-          if (
-            event.key !== "Enter" ||
-            event.defaultPrevented ||
-            event.repeat ||
-            event.altKey ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.shiftKey ||
-            event.nativeEvent.isComposing ||
-            event.keyCode === 229
-          )
-            return;
-          const isURL = looksLikeURL(value.trim());
-          if (commitURL(value) || isURL) event.preventDefault();
-        }}
-        placeholder={t("task:searchRepositoriesOrPasteARemote")}
-        aria-label={t("task:searchRepositoriesOrPasteARemote")}
-        aria-invalid={visibleUrlError ? true : undefined}
-        data-testid="remote-repo-input"
-        data-legacy-testid="remote-paste-url-input"
-        className={cn(
-          "h-11 sm:h-9 mx-2 mt-2 rounded-md px-2 text-xs bg-muted/30 border border-border/60",
-          "outline-none focus:bg-muted focus:border-border placeholder:text-muted-foreground",
-          visibleUrlError && "border-destructive focus:border-destructive",
-        )}
-      />
-      {hasStagedURL ? <StagedRemoteUrlHint /> : null}
-      <PickerList
-        accessible={{ ...accessible, repos: visibleRepos }}
-        selectedRepositoryIdentities={selectedRepositoryIdentities}
-        onPick={onPick}
-        urlError={visibleUrlError}
-      />
-      {showProviderTabs && selectedProvider ? (
-        <RemoteRepoProviderTabs
-          providers={accessible.availableProviders}
-          value={selectedProvider}
-          onChange={setActiveProvider}
-        />
-      ) : null}
-    </div>
+    <RemoteRepositoryPickerPanel
+      accessible={accessible}
+      onPick={onPick}
+      isRepoSelected={(repo) =>
+        selectedRepositoryIdentities.some((identity) =>
+          remoteRepositoryMatchesSelection(repo, identity),
+        )
+      }
+      isTextSubmittable={isSubmittable}
+      onSubmitText={(value): RemoteRepositoryTextSubmitResult => {
+        const trimmed = value.trim();
+        if (isSubmittable(trimmed)) {
+          onPaste(trimmed, gitLabPasteMetadata(trimmed, accessible));
+          return { status: "accepted" };
+        }
+        if (looksLikeURL(trimmed)) {
+          return { status: "rejected", message: t("task:enterRepositoryUrl") };
+        }
+        return { status: "ignored" };
+      }}
+      stagedHint={<StagedRemoteUrlHint />}
+      placeholder={t("task:searchRepositoriesOrPasteARemote")}
+      hideSubmitErrorWhenUnavailable
+    />
   );
 }
 
-function visibleProviderRepositories(
-  accessible: UseRemoteRepositoriesResult,
-  activeProvider: RemoteRepositoryProvider | null,
-) {
-  const showProviderTabs = accessible.availableProviders.length > 1;
-  const selectedProvider =
-    activeProvider && accessible.availableProviders.includes(activeProvider)
-      ? activeProvider
-      : accessible.availableProviders[0];
-  const visibleRepos = showProviderTabs
-    ? accessible.repos.filter((repo) => repo.provider === selectedProvider)
-    : accessible.repos;
-  return { showProviderTabs, selectedProvider, visibleRepos };
-}
 function isSupportedRemoteURL(value: string, matchesURL: (url: string) => boolean): boolean {
   return !!parseGitHubAnyUrl(value) || matchesURL(value);
 }
-function PickerList({
-  accessible,
-  selectedRepositoryIdentities,
-  onPick,
-  urlError,
-}: {
-  accessible: UseRemoteRepositoriesResult;
-  selectedRepositoryIdentities: string[];
-  onPick: (repo: RemoteRepository) => void;
-  urlError: string | null;
-}) {
-  const { t } = useTranslation();
-  const { repos, loading, error } = accessible;
-  return (
-    <div className="h-56 max-h-[calc(100vh-16rem)] overflow-y-auto p-1">
-      {urlError ? (
-        <div role="alert" className="px-2 py-3 text-xs text-destructive">
-          {urlError}
-        </div>
-      ) : null}
-      {accessible.unavailable ? <ConnectProvidersBanner /> : null}
-      {!accessible.unavailable && loading && repos.length === 0 ? (
-        <div
-          className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
-          data-testid="remote-repo-picker-loading"
-        >
-          <Spinner className="size-3" />
-          <span>{t("task:loadingRepositories")}</span>
-        </div>
-      ) : null}
-      {!accessible.unavailable && !loading && repos.length === 0 && !error ? (
-        <div className="px-2 py-3 text-xs text-muted-foreground">
-          {t("task:noRepositoriesFound")}
-        </div>
-      ) : null}
-      {error ? (
-        <div className="px-2 py-3 text-xs text-destructive">
-          {t("task:couldNotLoadRepositories", { message: error.message })}
-        </div>
-      ) : null}
-      {repos.map((repo) => (
-        <RepoOption
-          key={`${repo.provider}:${repo.id}`}
-          repo={repo}
-          alreadyAdded={selectedRepositoryIdentities.some((identity) =>
-            remoteRepositoryMatchesSelection(repo, identity),
-          )}
-          onPick={onPick}
-        />
-      ))}
-    </div>
-  );
+
+/**
+ * A configured self-managed GitLab project needs a provider hint because the
+ * locator host is not one of the public built-in hosts. GitHub and registered
+ * plugin candidates keep their existing inspection routes.
+ */
+function gitLabPasteMetadata(
+  value: string,
+  accessible: UseRemoteRepositoriesResult,
+): RemoteRepositoryURLMetadata | undefined {
+  if (parseGitHubAnyUrl(value, accessible.githubHost)) return undefined;
+  if (hasRegisteredRepositoryProviderCandidate(value)) return undefined;
+  return configuredGitLabRepositoryMetadata(value, accessible.gitlabHost);
 }
 
-function RepoOption({
-  repo,
-  alreadyAdded,
-  onPick,
-}: {
-  repo: RemoteRepository;
-  alreadyAdded: boolean;
-  onPick: (repo: RemoteRepository) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={() => onPick(repo)}
-      data-testid="remote-repo-option"
-      className={cn(
-        "flex min-h-11 sm:min-h-8 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-xs",
-        "hover:bg-muted cursor-pointer text-left",
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        <RemoteRepositoryProviderIcon provider={repo.provider} />
-        <span className="truncate">{repo.fullName}</span>
-      </span>
-      <span className="flex shrink-0 items-center gap-1">
-        {alreadyAdded ? <AlreadyAddedMarker /> : null}
-        {repo.private ? (
-          <Badge variant="outline" className="text-[10px] text-muted-foreground">
-            {t("task:private")}
-          </Badge>
-        ) : null}
-      </span>
-    </button>
-  );
-}
-
-function AlreadyAddedMarker() {
-  const { t } = useTranslation();
-  return (
-    <span
-      role="img"
-      aria-label={t("task:alreadyAdded")}
-      data-testid="already-added-repository-marker"
-      className="text-primary"
-    >
-      <IconCheck aria-hidden="true" className="h-4 w-4" />
-    </span>
-  );
-}
-
-function ConnectProvidersBanner() {
-  return (
-    <div className="px-3 py-3 text-xs text-muted-foreground">
-      <Trans i18nKey="task:connectProviderBanner">
-        Connect a source control provider in{" "}
-        <Link
-          href="/settings/integrations"
-          className="text-foreground underline underline-offset-2 cursor-pointer"
-        >
-          Settings
-        </Link>{" "}
-        to pick from your repositories.
-      </Trans>
-    </div>
-  );
+/**
+ * Builds the provider hint for a locator on the configured self-managed GitLab
+ * origin. Callers that have already ruled out a plugin match use this after
+ * inspection settles; the paste handler additionally keeps GitHub and plugin
+ * candidates on their existing routes.
+ */
+export function configuredGitLabRepositoryMetadata(
+  value: string,
+  gitlabHost: string | undefined,
+): RemoteRepositoryURLMetadata | undefined {
+  const match = matchGitLabProjectURL(value, gitlabHost);
+  if (!match) return undefined;
+  const separator = match.projectPath.lastIndexOf("/");
+  if (separator <= 0) return undefined;
+  return {
+    provider: "gitlab",
+    fullName: match.projectPath,
+    defaultBranch: "",
+    providerHost: match.origin,
+    providerOwner: match.projectPath.slice(0, separator),
+    providerName: match.projectPath.slice(separator + 1),
+  };
 }
 
 // --- Branch pill -------------------------------------------------------------

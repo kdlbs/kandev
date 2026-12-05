@@ -340,29 +340,29 @@ fixup and recapture and re-publish every affected viewport after the final
 commit. Never leave pre-fixup screenshots in the PR.
 Anchor each recapture on the promised user-visible notice or download affordance
 and assert that affordance is visible before capture; a preview container alone
-is not evidence of the behavior. If the UI changes after publication, upload
-the fresh assets with `gh pr comment --body-file <screenshots-file> --attach
-<path>` (repeat `--attach` for each asset) using `/pr` step 7. After uploading,
-replace only the owned screenshot section through its live-body
-fetch/merge/check procedure, without attachments on the body edit, and
-verify the uploaded embeds by reading the PR body back. Do not create or
-rewrite media refs; preserve legacy refs used by historical PR embeds.
+is not evidence of the behavior. If the UI changes after publication, publish
+the fresh assets using `/pr` step 7, including its public-fork fallback when
+native upload is unavailable. Replace only the owned screenshot section through
+its live-body fetch/merge/check procedure and verify the new embeds by reading
+the PR body back. Do not rewrite media refs used by historical PR embeds.
 
 Immediately before a remediation commit or push—and again after long-running
 remediation—refresh PR state. Require the PR to remain open and its head ref to
-match the local branch. Before a push, compare the remote head OID with the
-local upstream tip; after the push, require the PR head OID to equal local
-`HEAD`. If the PR merged or closed, do not recreate its deleted branch with a
-stale push: preserve the local fix and ask before creating a clean follow-up.
+match the local branch. Use [remote-head-verification.md](references/remote-head-verification.md)
+for live ref checks, head-repository resolution, and rewrite-safe push leases.
+If the PR merged or closed, do not recreate its deleted branch with a stale
+push: preserve the local fix and ask before creating a clean follow-up.
 
 Immediately before final verification or a push, fetch the authoritative base ref
 again and compare its current tip with the rebase base. If it advanced, reconcile
 the branch, rerun affected checks, and wait for fresh CI/review evidence. After any
-rebase or force-push, compare local `HEAD`, the upstream tip, and `pr.head_ref_oid`; rerun affected checks.
+rebase or force-push, use the live-ref and explicit-lease procedure in
+[remote-head-verification.md](references/remote-head-verification.md); rerun
+affected checks.
 A merge-commit head requires `--rebase-merges` or a verified merge-only delta;
 after long hooks/tests, compare the latest authoritative base with the rebase
 base and reconcile if changed; otherwise a rebase invalidates prior evidence:
-rerun affected checks, `scripts/pr-resolve list <PR>`, and `scripts/pr-state --summary <PR>`; use `--force-with-lease`, never an unconditional force-push.
+rerun affected checks, `scripts/pr-resolve list <PR>`, and `scripts/pr-state --summary <PR>`; use the explicit PR-ref lease, never an unconditional force-push.
 If the rebase or conflict resolution touched `AGENTS.md`, `CLAUDE.md`, or a
 skill/reference file, run the shared harness validation in
 `.agents/skills/harness-improvement/references/validation.md` before pushing.
@@ -447,18 +447,18 @@ exact-head verification/queue work externally pending, not complete, until pendi
 checks are empty. Mark prior current-head claims historical/superseded when a new
 head replaces them; report only the latest head's SHA, CI/review counts, and mergeability; do not leave planned verification marked unstarted after it has run.
 
-Before declaring fixup complete, verify `git status --short` is clean,
-`git rev-parse HEAD` equals `git rev-parse @{upstream}`, the PR head equals
-local `HEAD`, and the fresh mergeability state is not conflicting. Do not call
-the PR clean from CI/review counts alone when the worktree or remote tip still
-differs.
+Before fixup completion, verify a clean `git status --short`, non-conflicting
+mergeability, and follow the final live-ref checks in
+[remote-head-verification.md](references/remote-head-verification.md). Do not
+call the PR clean if any OID comparison differs.
 
 The phrase "ready to merge" is reserved for a fresh current-head snapshot
 with every required check successful or explicitly skipped, no pending or
 failed leaf or aggregate check, no unresolved review thread, no merge conflict,
-and the local, upstream, and PR head OIDs aligned. A clean local reproduction
-does not waive a failed remote check; push the remediation and re-check the
-new head first.
+and the local, remote, and PR head OIDs aligned as defined in
+[remote-head-verification.md](references/remote-head-verification.md). A clean
+local reproduction does not waive a failed remote check; push the remediation
+and re-check the new head first.
 
 ## 6. User-Requested Merge
 

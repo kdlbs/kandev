@@ -183,8 +183,6 @@ export function WorkspacesPageClient() {
 
       <Separator />
 
-      <Separator />
-
       <div className="space-y-4">
         <div className="grid gap-3">
           {isAdding && (

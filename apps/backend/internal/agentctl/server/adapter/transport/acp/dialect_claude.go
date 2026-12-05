@@ -5,9 +5,10 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 )
 
-const claudePermissionOtherActionType = "other"
+const claudePermissionOtherActionType = acpToolCallKindOther
 
 // newClaudeACPDialect enables only the compatibility translations verified
 // against Claude ACP frames. Other providers retain their normal identity path.
@@ -59,7 +60,7 @@ func normalizeClaudePermissionToolName(
 	}
 	candidate := strings.TrimSpace(title)
 	server, _, ok := types.ParseQualifiedMCPToolName(candidate)
-	if !ok || server != kandevMCPServerName {
+	if !ok || mcpprofile.BuiltinPackageForRuntimeName(server) == "" {
 		return nil
 	}
 	return &candidate

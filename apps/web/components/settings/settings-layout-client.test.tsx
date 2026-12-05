@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultAuthState } from "@/lib/state/slices/auth/auth-slice";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 
 let pathname = "/settings/integrations/github";
 const COPY_CONFIG_TEST_ID = "mock-copy-config";
@@ -11,6 +13,8 @@ const WORKSPACES_HREF = "/settings/workspaces";
 const WS_HREF = `${WORKSPACES_HREF}/ws-1`;
 
 const state = {
+  auth: defaultAuthState.auth,
+  features: defaultFeatureFlags,
   configChat: { isOpen: false },
   userSettings: { startupPage: "task_overview" },
   workspaces: {

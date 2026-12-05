@@ -186,6 +186,27 @@ test.describe("Workflow settings on mobile", () => {
     await expect(card).toBeVisible();
     await page.stepNodeByName(card, "Waiting").click();
 
+    const childrenCompletedHelp = card.getByTestId(`${waitStep.id}-children-completed-help`);
+    await expect(childrenCompletedHelp).toBeVisible();
+    await childrenCompletedHelp.tap();
+    const childrenCompletedDrawer = testPage.getByRole("dialog", {
+      name: "How child task completion transitions work",
+    });
+    await expect(childrenCompletedDrawer).toContainText(
+      "Runs after every active direct child succeeds.",
+    );
+    await expect(childrenCompletedDrawer).toContainText(
+      "At least one counted active direct child is required.",
+    );
+    await expect(childrenCompletedDrawer).toContainText(
+      "Archived, ephemeral, and automation-run children are ignored; grandchildren do not count.",
+    );
+    await expect(childrenCompletedDrawer).toContainText(
+      "Failed or cancelled children keep the parent waiting.",
+    );
+    await testPage.keyboard.press("Escape");
+    await expect(childrenCompletedDrawer).toHaveCount(0);
+
     const childCompletionSelect = card.getByTestId(
       `${waitStep.id}-children-completed-transition-select`,
     );
@@ -360,5 +381,42 @@ test.describe("Workflow settings on mobile", () => {
     await prCapture.screenshot("mobile-wip-guidance-drawer", {
       caption: "WIP feeder guidance stays open in a readable touch drawer.",
     });
+  });
+
+  test("saves fork CI approval with a touch-sized control", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const workflow = await apiClient.createWorkflow(
+      seedData.workspaceId,
+      "Mobile Fork CI Approval",
+    );
+
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Mobile Fork CI Approval", { waitForName: true });
+    await expect(card).toBeVisible();
+    await card.getByTestId("workflow-advanced-settings-trigger").tap();
+    const toggle = card.getByTestId("workflow-auto-approve-fork-ci");
+    const target = card.getByTestId("workflow-auto-approve-fork-ci-target");
+    const box = await target.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    await target.tap();
+    await expect(toggle).toBeChecked();
+    await prCapture.screenshot("fork-ci-approval-mobile", {
+      caption: "Auto-approve CI with a touch-sized switch on a phone.",
+    });
+
+    await page.saveChanges(true);
+    const saved = (await apiClient.listWorkflows(seedData.workspaceId)) as {
+      workflows: Array<{ id: string; auto_approve_fork_ci?: boolean }>;
+    };
+    expect(saved.workflows.find((item) => item.id === workflow.id)?.auto_approve_fork_ci).toBe(
+      true,
+    );
   });
 });

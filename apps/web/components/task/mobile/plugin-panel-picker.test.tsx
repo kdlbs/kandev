@@ -10,13 +10,22 @@ vi.mock("@/components/state-provider", () => ({
           "session-1": { id: "session-1", is_passthrough: false },
         },
       },
+      features: { agentBackgroundWork: false },
     }),
 }));
 import { pluginRegistry } from "@/lib/plugins/registry";
+import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { PluginPanelPicker } from "./plugin-panel-picker";
 
 const PLUGIN_A = "picker-plugin-a";
 const PLUGIN_B = "picker-plugin-b";
+const CONTEXT: PluginTaskPanelContext = {
+  taskId: "task-1",
+  workspaceId: "workspace-1",
+  sessionId: "session-1",
+  sessionKind: "managed",
+  presentation: "mobile",
+};
 
 afterEach(() => {
   cleanup();
@@ -36,7 +45,15 @@ describe("PluginPanelPicker", () => {
       .forPlugin(PLUGIN_B)
       .registerTaskPanel({ id: "notes", title: "Notes", Component: Notes, mobileEnabled: true });
 
-    render(<PluginPanelPicker taskId="task-1" open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
+    render(
+      <PluginPanelPicker
+        taskId="task-1"
+        pluginContext={CONTEXT}
+        open
+        onOpenChange={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
 
     const options = screen.getAllByTestId(/^mobile-plugin-panel-option-/);
     expect(options).toHaveLength(2);
@@ -56,7 +73,13 @@ describe("PluginPanelPicker", () => {
     const onSelect = vi.fn();
 
     render(
-      <PluginPanelPicker taskId="task-1" open onOpenChange={onOpenChange} onSelect={onSelect} />,
+      <PluginPanelPicker
+        taskId="task-1"
+        pluginContext={CONTEXT}
+        open
+        onOpenChange={onOpenChange}
+        onSelect={onSelect}
+      />,
     );
 
     fireEvent.click(screen.getByTestId("mobile-plugin-panel-option-picker-plugin-b-notes"));
@@ -64,7 +87,9 @@ describe("PluginPanelPicker", () => {
     expect(onSelect).toHaveBeenCalledWith("plugin:picker-plugin-b:notes");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+});
 
+describe("PluginPanelPicker filtering", () => {
   it("omits registrations whose visibility predicate rejects the active mobile context", () => {
     function Notes() {
       return null;
@@ -77,9 +102,46 @@ describe("PluginPanelPicker", () => {
       visible: (context) => context.presentation === "desktop",
     });
 
-    render(<PluginPanelPicker taskId="task-1" open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
+    render(
+      <PluginPanelPicker
+        taskId="task-1"
+        pluginContext={CONTEXT}
+        open
+        onOpenChange={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
 
     expect(screen.queryByTestId(`mobile-plugin-panel-option-${PLUGIN_A}-notes`)).toBeNull();
+  });
+
+  it("filters registrations with the resolved task workspace", () => {
+    function Notes() {
+      return null;
+    }
+    const visible = vi.fn(
+      (context: PluginTaskPanelContext) => context.workspaceId === "workspace-1",
+    );
+    pluginRegistry.forPlugin(PLUGIN_A).registerTaskPanel({
+      id: "notes",
+      title: "Notes",
+      Component: Notes,
+      mobileEnabled: true,
+      visible,
+    });
+
+    render(
+      <PluginPanelPicker
+        taskId="task-1"
+        pluginContext={CONTEXT}
+        open
+        onOpenChange={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(visible).toHaveBeenCalledWith(CONTEXT);
+    expect(screen.getByTestId(`mobile-plugin-panel-option-${PLUGIN_A}-notes`)).toBeTruthy();
   });
 
   it("does not invoke plugin visibility without a task context", () => {
@@ -99,5 +161,35 @@ describe("PluginPanelPicker", () => {
 
     expect(visible).not.toHaveBeenCalled();
     expect(screen.queryByTestId(`mobile-plugin-panel-option-${PLUGIN_A}-notes`)).toBeNull();
+  });
+});
+
+describe("PluginPanelPicker built-ins", () => {
+  it("offers the built-in Background Work entry without any plugins", () => {
+    const onSelect = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <PluginPanelPicker
+        taskId="task-1"
+        pluginContext={CONTEXT}
+        open
+        backgroundWorkAvailable
+        onOpenChange={onOpenChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    const option = screen.getByTestId("mobile-background-work-open");
+    expect(option.className).toContain("min-h-11");
+    expect(option.textContent).toContain("Background Work");
+
+    fireEvent.click(option);
+    expect(onSelect).toHaveBeenCalledWith("background-work");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the built-in Background Work entry when unavailable", () => {
+    render(<PluginPanelPicker open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
+    expect(screen.queryByTestId("mobile-background-work-open")).toBeNull();
   });
 });

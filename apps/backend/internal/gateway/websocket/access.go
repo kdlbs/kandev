@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 )
@@ -36,14 +37,18 @@ type WorkspaceReadersResolver func(ctx context.Context, workspaceID string) ([]s
 
 // AuthPolicy groups the gateway's auth hooks.
 type AuthPolicy struct {
+	// OfficeChatWorkspace resolves private conversation records for event fanout.
+	OfficeChatWorkspace func(context.Context, string, bool) (string, error)
 	// ExecutorConfiguration authorizes a current executor/profile projection.
 	ExecutorConfiguration func(ctx context.Context, executorID, profileID string) error
 	// Enforced reports whether authentication is currently required
 	// (auth mode != disabled). Consulted per connection attempt.
 	Enforced func() bool
 	// ResolveToken authenticates a ?token=<PAT> query credential for
-	// programmatic WS clients that cannot send cookies or headers.
-	ResolveToken func(ctx context.Context, token string) (authn.Identity, bool)
+	// programmatic WS clients that cannot send cookies or headers. A nil error
+	// with ok=false is a definitive rejection; a non-nil error means the
+	// credential could not be verified and the connection must not proceed.
+	ResolveToken func(ctx context.Context, token string) (authn.Identity, bool, error)
 	// ActiveUser reports whether a user account is still active. It is
 	// consulted after capability authentication: the subtree capability
 	// restores the signed identity without a live credential, so without this
@@ -103,7 +108,12 @@ func (g *Gateway) requireConnectionAuth() gin.HandlerFunc {
 			// forwarded query (never reach agentctl or the app), while a
 			// cookie-authenticated app's own token parameter is preserved.
 			if token := c.Query("token"); token != "" && policy.ResolveToken != nil {
-				if _, ok := policy.ResolveToken(c.Request.Context(), token); ok {
+				_, ok, err := policy.ResolveToken(c.Request.Context(), token)
+				if err != nil {
+					authn.AbortAuthenticationUnavailable(c)
+					return
+				}
+				if ok {
 					c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), proxyTokenConsumedKey{}, true))
 				}
 			}
@@ -111,7 +121,12 @@ func (g *Gateway) requireConnectionAuth() gin.HandlerFunc {
 			return
 		}
 		if token := c.Query("token"); token != "" && policy.ResolveToken != nil {
-			if identity, ok := policy.ResolveToken(c.Request.Context(), token); ok {
+			identity, ok, err := policy.ResolveToken(c.Request.Context(), token)
+			if err != nil {
+				authn.AbortAuthenticationUnavailable(c)
+				return
+			}
+			if ok {
 				authn.SetOnGin(c, identity)
 				// Remember that the gateway consumed ?token= so the port proxy
 				// can strip it from the forwarded query; a cookie-authenticated
@@ -196,4 +211,26 @@ func clientMayReceiveAny(client *Client, allowed map[string]struct{}) bool {
 	}
 	_, ok := allowed[client.identity.UserID]
 	return ok
+}
+
+// Chat history is read from the manager-scoped endpoint. Its task and run
+// events must never take the ordinary workspace-wide broadcast path.
+func (h *Hub) officeChatEvent(ctx context.Context, data interface{}) bool {
+	if !h.workspaceScopeEnforced() || h.authPolicy.OfficeChatWorkspace == nil {
+		return false
+	}
+	return h.privateChatResource(ctx, extractTaskID(data), false) ||
+		h.privateChatResource(ctx, extractStringField(data, "run_id"), true)
+}
+
+func (h *Hub) privateChatResource(ctx context.Context, id string, run bool) bool {
+	if id == "" {
+		return false
+	}
+	workspace, err := h.authPolicy.OfficeChatWorkspace(ctx, id, run)
+	if err != nil {
+		h.logger.Warn("dropping event with unknown Office chat visibility", zap.String("resource_id", id), zap.Bool("run", run), zap.Error(err))
+		return true
+	}
+	return workspace != ""
 }

@@ -4,7 +4,7 @@ system: agents
 requirements:
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-08-13
-updated: 2026-10-20
+updated: 2026-11-29
 owners:
   - cfl
 ---
@@ -136,6 +136,16 @@ its work through complete existing agent profiles.
 - A dynamic profile references existing concrete agent profiles. It never
   copies or merges their credentials, environment, model, ACP options, flags,
   permissions, passthrough behavior, or MCP configuration.
+- A candidate switch clears the prior provider's `runtime_config` and
+  `session_mode` in a locked, revision-guarded route write. It preserves
+  `runtime_config_overrides` except a mode set for
+  a different or unreadable agent, then restores the workflow's
+  `set_session_mode`. Same-candidate retries keep their settings. Mode/model
+  events from another concrete profile are stale; revision conflicts reject
+  the switch.
+- Mode, model, and config handlers snapshot `(execution_profile_id,
+  route_generation)` before provider I/O. Their metadata update checks both
+  values and `updated_at`; mode and override are one write.
 - A dynamic profile's candidate list can reference only concrete, launchable
   profiles. It cannot reference itself, another dynamic profile, or a rich
   Office identity in the first version. An Office identity's separate
@@ -259,6 +269,12 @@ its work through complete existing agent profiles.
   mappings.
 - Office run, dashboard, and inbox surfaces can show route status and recovery
   actions, but they do not edit routing policy.
+- Before removing workspace provider routing, carry the
+  [Office author-provider exclusion](../../office/requirements/review-author-provider-exclusion.md)
+  into the shared resolver. Preserve its run events and route attempt records.
+  Move **Review on a different provider** to the replacement settings surface.
+  Retire the `agent_bound_profile` warning once the shared resolver enforces
+  the rule for profile-bound agents.
 
 ### Route selection
 

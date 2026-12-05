@@ -145,3 +145,49 @@ describe("useKandevRestart", () => {
     expect(mocks.requestRestart).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("restart after restore", () => {
+  it("starts a restore restart without asking the closed backend for its boot ID", async () => {
+    mocks.fetchSystemInfo.mockResolvedValue({ boot_id: "boot-2" });
+    const restart = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useKandevRestart({ recovery: { bootID: "boot-1", restart } }),
+    );
+
+    await act(async () => result.current.start());
+
+    expect(restart).toHaveBeenCalledOnce();
+    expect(mocks.requestRestart).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.phase).toBe("done"));
+  });
+
+  it("recognizes the new boot when the restore restart reply is lost", async () => {
+    mocks.fetchSystemInfo.mockResolvedValue({ boot_id: "boot-2" });
+    const restart = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const { result } = renderHook(() =>
+      useKandevRestart({ recovery: { bootID: "boot-1", restart } }),
+    );
+
+    await act(async () => result.current.start());
+
+    await waitFor(() => expect(result.current.phase).toBe("done"));
+    expect(result.current.errorMessage).toBeNull();
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it("reports an unconfirmed restart if it never observes a new backend", async () => {
+    vi.useFakeTimers();
+    mocks.fetchSystemInfo.mockRejectedValue(new Error("Backend unavailable"));
+    const restart = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const { result } = renderHook(() =>
+      useKandevRestart({ recovery: { bootID: "boot-1", restart } }),
+    );
+
+    await act(async () => result.current.start());
+    expect(result.current.phase).toBe("restarting");
+    await act(async () => vi.advanceTimersByTimeAsync(180_001));
+
+    expect(result.current.phase).toBe("error");
+    expect(mocks.releaseBackendReloadOwner).toHaveBeenCalledOnce();
+  });
+});

@@ -38,6 +38,24 @@ func nativeResumeJournalPeer(t *testing.T, store *journal.Journal, rejectRetirem
 				return
 			}
 			_ = json.NewEncoder(w).Encode(status)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/agent/delivery/successors":
+			streams, err := store.ListSuccessorStreams(r.Context(), "session", "incarnation", 2)
+			if err != nil {
+				http.Error(w, "successor stream inventory unavailable", http.StatusConflict)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(streams)
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/agent/delivery/stream/abandon":
+			var stream journal.Stream
+			if err := json.NewDecoder(r.Body).Decode(&stream); err != nil {
+				http.Error(w, "invalid stream", http.StatusBadRequest)
+				return
+			}
+			if err := store.AbandonStream(r.Context(), stream); err != nil {
+				http.Error(w, "stream abandonment rejected", http.StatusConflict)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/agent/submissions":
 			submissions, err := store.ListSubmissions(r.Context(), "session")
 			if err != nil {
@@ -45,12 +63,38 @@ func nativeResumeJournalPeer(t *testing.T, store *journal.Journal, rejectRetirem
 				return
 			}
 			_ = json.NewEncoder(w).Encode(submissions)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/agent/submissions/"):
+			id := strings.TrimPrefix(r.URL.Path, "/api/v1/agent/submissions/")
+			submission, err := store.GetSubmission(r.Context(), id)
+			if err != nil {
+				http.Error(w, "submission not found", http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(submission)
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/agent/submissions/") && strings.HasSuffix(r.URL.Path, "/retire"):
 			if rejectRetirement {
 				http.Error(w, "retirement rejected", http.StatusConflict)
 				return
 			}
-			if _, err := store.RetireSubmission(r.Context(), strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/agent/submissions/"), "/retire"), 2); err != nil {
+			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/agent/submissions/"), "/retire")
+			var missingPeer struct {
+				SessionID         string `json:"session_id"`
+				IncarnationID     string `json:"incarnation_id"`
+				HarnessGeneration uint64 `json:"harness_generation"`
+				StreamID          string `json:"stream_id"`
+				Hash              string `json:"hash"`
+			}
+			var retirementErr error
+			if err := json.NewDecoder(r.Body).Decode(&missingPeer); err == nil && missingPeer.Hash != "" {
+				_, retirementErr = store.PutSubmission(r.Context(), journal.Submission{
+					ID: id, SessionID: missingPeer.SessionID, IncarnationID: missingPeer.IncarnationID,
+					HarnessGeneration: missingPeer.HarnessGeneration, StreamID: missingPeer.StreamID,
+					Hash: missingPeer.Hash, State: journal.SubmissionInterruptedUnknown, Retired: true,
+				})
+			} else {
+				_, retirementErr = store.RetireStaleSubmission(r.Context(), id, 2)
+			}
+			if retirementErr != nil {
 				http.Error(w, "retirement rejected", http.StatusConflict)
 				return
 			}
@@ -105,24 +149,40 @@ func TestNativeResumeAcknowledgesRealJournalBeforeNewWork(t *testing.T) {
 			resumer, ok := any(mgr).(nativeDeliveryResumer)
 			require.True(t, ok, "explicit native resume must reconcile the retained journal")
 			err = resumer.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID)
-			if condition == "interrupted" || condition == "earlier generation" || condition == "legacy failure" {
+			retires := condition == "interrupted" || condition == "earlier generation" ||
+				condition == "legacy failure" || condition == "live work"
+			if retires {
 				require.NoError(t, err)
 			} else {
 				require.Error(t, err)
 			}
 			stored, err := store.GetSubmission(ctx, original.ID)
 			require.NoError(t, err)
-			require.Equal(t, condition == "interrupted" || condition == "earlier generation" || condition == "legacy failure", stored.Retired)
-			require.Equal(t, original.State, stored.State)
+			require.Equal(t, retires, stored.Retired)
+			expectedState := original.State
+			if condition == "live work" {
+				expectedState = journal.SubmissionInterruptedUnknown
+			}
+			require.Equal(t, expectedState, stored.State)
 			require.Equal(t, original.Payload, stored.Payload)
+			if condition == "live work" {
+				liveStored, liveErr := store.GetSubmission(ctx, "live")
+				require.NoError(t, liveErr)
+				require.True(t, liveStored.Retired)
+				require.Equal(t, journal.SubmissionInterruptedUnknown, liveStored.State)
+				require.Equal(t, []byte("original prompt"), liveStored.Payload)
+				require.Equal(t, "hash", liveStored.Hash)
+			}
 			require.Equal(t, "native-conversation", execution.ACPSessionID)
 			if stored.Retired {
 				proof, err := mgr.GetNativeResumeDeliveryEvidence(ctx, execution.SessionID)
 				require.NoError(t, err)
 				require.Equal(t, execution.ACPSessionID, proof.NativeSessionID)
 				require.Equal(t, execution.DeliveryStreamID, proof.StreamID)
-				require.Len(t, proof.Submissions, 1)
-				require.Equal(t, original.Hash, proof.Submissions[0].PayloadHash)
+				if !proof.ACPFirst {
+					require.Len(t, proof.Submissions, 1)
+					require.Equal(t, original.Hash, proof.Submissions[0].PayloadHash)
+				}
 				require.NoError(t, mgr.AcknowledgeNativeResumeDelivery(ctx, execution.SessionID), "repeated recovery must use retained evidence")
 				status, err := execution.agentctl.GetDeliveryStatus(ctx, execution.DeliveryStreamID)
 				require.NoError(t, err)

@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -31,6 +32,18 @@ func RegisterWorkspaceRoutes(router *gin.Engine, dispatcher *ws.Dispatcher, svc 
 	handlers := NewWorkspaceHandlers(svc, log)
 	handlers.registerHTTP(router)
 	handlers.registerWS(dispatcher)
+}
+
+func RegisterWorkspaceOverviewRoutes(
+	router *gin.Engine,
+	svc *service.Service,
+	log *logger.Logger,
+	authorize gin.HandlerFunc,
+) {
+	handlers := NewWorkspaceHandlers(svc, log)
+	api := router.Group("/api/v1")
+	api.GET("/workspaces/overview/counts", authorize, handlers.httpWorkspaceOverviewCounts)
+	api.GET("/workspaces/:id/overview/tasks", authorize, handlers.httpWorkspaceOverviewTasks)
 }
 
 func (h *WorkspaceHandlers) registerHTTP(router *gin.Engine) {
@@ -71,6 +84,17 @@ func (h *WorkspaceHandlers) httpListWorkspaces(c *gin.Context) {
 	if err != nil {
 		h.logger.Error("failed to list workspaces", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list workspaces"})
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *WorkspaceHandlers) httpWorkspaceOverviewCounts(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	resp, err := h.service.GetWorkspaceOverviewCounts(c.Request.Context())
+	if err != nil {
+		h.logger.Warn("failed to read workspace overview counts", zap.Error(err))
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "workspace overview counts unavailable"})
 		return
 	}
 	c.JSON(http.StatusOK, resp)
@@ -188,8 +212,10 @@ func (h *WorkspaceHandlers) handleHTTPDeleteWorkspaceError(c *gin.Context, err e
 	switch {
 	case errors.Is(err, service.ErrWorkspaceConfirmNameMismatch):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case isNotFound(err):
+	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+	case service.IsForbidden(err):
+		c.JSON(http.StatusForbidden, gin.H{"error": service.ErrForbidden.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "workspace not deleted"})
 	}
@@ -328,8 +354,10 @@ func (h *WorkspaceHandlers) wsDeleteWorkspaceError(msg *ws.Message, err error) (
 	switch {
 	case errors.Is(err, service.ErrWorkspaceConfirmNameMismatch):
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
-	case isNotFound(err):
+	case errors.Is(err, repoerrors.ErrWorkspaceNotFound):
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Workspace not found", nil)
+	case service.IsForbidden(err):
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, service.ErrForbidden.Error(), nil)
 	default:
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to delete workspace", nil)
 	}

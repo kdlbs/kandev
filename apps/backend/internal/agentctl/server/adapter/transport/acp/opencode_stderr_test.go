@@ -66,6 +66,28 @@ func TestProviderErrorFromErrorPreservesUnchangedDailyIdentity(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-PROVIDER-ERROR-SIGNATURES-001.12
+func TestProviderErrorFromErrorPreservesPrefixedFreeUsageLineBoundary(t *testing.T) {
+	secret := strings.Repeat("z", 48)
+	rawMessage := "Gateway token: " + secret + "\nError: free usage limit reached"
+	projected := ProviderErrorFromError(&sdk.RequestError{Code: -32603, Message: rawMessage}, "opencode-acp", "model")
+	if projected == nil {
+		t.Fatal("missing ACP provider diagnostic")
+	}
+	if strings.Contains(projected.Message, secret) {
+		t.Fatal("sanitized provider diagnostic exposed a credential")
+	}
+	if !strings.Contains(projected.Message, "\nError: free usage limit reached") {
+		t.Fatalf("sanitized provider diagnostic lost its line boundary: %q", projected.Message)
+	}
+	classified := routingerr.Classify(routingerr.Input{
+		Phase: routingerr.PhaseStreaming, ProviderID: projected.ProviderID, Stderr: projected.Message,
+	})
+	if classified.Code != routingerr.CodeQuotaLimited || classified.ClassifierRule != "opencode.stderr.free_usage_prefixed.v1" {
+		t.Fatalf("projected classification = %+v, want prefixed OpenCode quota", classified)
+	}
+}
+
 // @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.1, AC-AGENTS-CLAUDE-SESSION-LIMIT-001.2
 func TestProviderErrorFromErrorClaudeSessionLimit(t *testing.T) {
 	const notice = "Internal error: You've hit your session limit · resets 11:10am (Europe/Helsinki)"
@@ -632,5 +654,28 @@ func TestSanitizeOpenCodeStderrLineProjectsOnlySafeProviderMessage(t *testing.T)
 
 	if safe, keep := a.SanitizeStderrLine("level=ERROR message=title"); keep || safe != "" {
 		t.Fatalf("unrecognized line = %q, keep = %t", safe, keep)
+	}
+}
+
+// A relative reset may join its units with commas and "and", or state seconds.
+func TestOpenCodeResetAtAcceptsSecondsAndJoinedUnits(t *testing.T) {
+	occurredAt := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		message string
+		want    time.Duration
+	}{
+		{"Free usage limit reached. Resets in 45 seconds.", 45 * time.Second},
+		{"5-hour usage limit reached. Resets in 4 hours and 19 minutes.", 4*time.Hour + 19*time.Minute},
+		{"Weekly usage limit reached. Resets in 3 days, 4 hours and 19 min.", 76*time.Hour + 19*time.Minute},
+		{"5-hour usage limit reached. Resets in 4hr 19min 30s.", 4*time.Hour + 19*time.Minute + 30*time.Second},
+		{"5-hour usage limit reached. Resets in 4hr 19min.", 4*time.Hour + 19*time.Minute},
+	} {
+		got := openCodeResetAt(tc.message, occurredAt)
+		if got == nil || got.Sub(occurredAt) != tc.want {
+			t.Fatalf("openCodeResetAt(%q) = %v, want %s after the observation", tc.message, got, tc.want)
+		}
+	}
+	if got := openCodeResetAt("Weekly usage limit reached. Resets in 0 seconds.", occurredAt); got != nil {
+		t.Fatalf("zero duration produced reset %v", got)
 	}
 }

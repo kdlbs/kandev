@@ -22,13 +22,11 @@ import (
 // "lookup failed" should check with errors.Is.
 var ErrTaskNotFound = errors.New("task not found")
 
-// Automation runs never appear in a task list: they are hidden by their
-// provenance, not by ephemerality (docs/specs/office/requirements/automations-settings.md).
-// is_ephemeral keeps its original quick-chat meaning, so every list read here
-// pairs the two.
+// Automation runs and Office chat tasks live outside the delivery board.
+// Their origin is independent of the quick-chat is_ephemeral flag.
 const (
-	notAutomationOriginT    = `COALESCE(t.origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
+	notAutomationOriginT    = `COALESCE(t.origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
 	andNotAutomationOriginT = " AND " + notAutomationOriginT
 )
 
@@ -580,6 +578,23 @@ func cursorValueForTask(t *TaskRow, sortField TaskListSortField) string {
 	default:
 		return t.UpdatedAt
 	}
+}
+
+// GetTaskIDByIdentifier returns the id of the task carrying the given
+// human-readable identifier (e.g. "KAN-11") in a workspace. Identifiers are
+// only unique per workspace. Returns "", nil when no task matches.
+func (r *Repository) GetTaskIDByIdentifier(ctx context.Context, workspaceID, identifier string) (string, error) {
+	var id string
+	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(
+		`SELECT id FROM tasks WHERE workspace_id = ? AND identifier = ? ORDER BY created_at, id LIMIT 1`,
+	), workspaceID, identifier).Scan(&id)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get task by identifier %s: %w", identifier, err)
+	}
+	return id, nil
 }
 
 // GetTaskByID returns a single task as a TaskRow.

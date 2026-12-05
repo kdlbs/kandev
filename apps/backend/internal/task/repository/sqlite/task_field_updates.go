@@ -5,25 +5,44 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/completion"
 	"github.com/kandev/kandev/internal/task/repository/hierarchy"
 )
 
 type taskFieldMetadataOmittedKey struct{}
+type taskFieldExecutionGradeSuppliedKey struct{}
 
 // UpdateTaskFieldsWithParentAdmission applies only supplied fields to the
 // current row after workspace, step and task-row serialization.
 func (r *Repository) UpdateTaskFieldsWithParentAdmission(ctx context.Context, id string, update models.TaskFieldUpdate, validate hierarchy.TaskParentValidator) (*models.TaskFieldUpdateResult, error) {
-	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
+	return r.updateTaskFieldsWithParentAdmission(ctx, id, update, validate, nil)
+}
+
+func (r *Repository) UpdateTaskFieldsWithParentAdmissionAndCompletionAdmission(ctx context.Context, id string, update models.TaskFieldUpdate, validate hierarchy.TaskParentValidator, admission *completion.Admission) (*models.TaskFieldUpdateResult, error) {
+	return r.updateTaskFieldsWithParentAdmission(ctx, id, update, validate, admission)
+}
+
+func (r *Repository) updateTaskFieldsWithParentAdmission(ctx context.Context, id string, update models.TaskFieldUpdate, validate hierarchy.TaskParentValidator, admission *completion.Admission) (*models.TaskFieldUpdateResult, error) {
+	fieldTx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return nil, err
 	}
+	tx := fieldTx.Tx
 	defer func() { _ = tx.Rollback() }()
 	task, err := r.lockTaskFieldUpdate(ctx, tx, id, update)
 	if err != nil {
 		return nil, err
+	}
+	detached := false
+	if update.OfficeEditScope != nil {
+		task, detached, err = r.prepareOfficeTaskEdit(ctx, fieldTx, task, update)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if update.ParentID != nil {
 		if err := validate(ctx, taskHierarchyReader{r, tx}, task, *update.ParentID); err != nil {
@@ -45,15 +64,23 @@ func (r *Repository) UpdateTaskFieldsWithParentAdmission(ctx context.Context, id
 	}
 	updateCtx := context.WithValue(ctx, admittedTaskParentKey{}, task.ParentID)
 	updateCtx = context.WithValue(updateCtx, taskFieldMetadataOmittedKey{}, update.Metadata == nil)
+	updateCtx = context.WithValue(updateCtx, taskFieldExecutionGradeSuppliedKey{}, update.ExecutionGrade != nil)
 	preservePosition := update.Position == nil
-	entry, marker, err := r.updateTaskTx(updateCtx, tx, task, "", preservePosition, preservePosition, nil)
+	entry, marker, err := r.updateTaskTx(updateCtx, tx, task, "", preservePosition, preservePosition, nil, admission)
 	if err != nil {
 		return nil, err
+	}
+	if update.FlagNote != nil {
+		task.FlagNote = strings.TrimSpace(*update.FlagNote)
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE tasks SET flag_note = ? WHERE id = ?`), task.FlagNote, id); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, entry, marker)
+	result.ParentChanged = result.ParentChanged || detached
 	return result, nil
 }
 
@@ -65,6 +92,11 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 	if err := r.lockTaskHierarchy(ctx, tx, nil, ids); err != nil {
 		return nil, err
 	}
+	if scope, ok := models.ChatTaskWriteScopeFromContext(ctx); ok {
+		if err := r.checkChatTaskWrites(ctx, tx, scope, ids); err != nil {
+			return nil, err
+		}
+	}
 	destination := &models.Task{ID: id}
 	if update.WorkflowStepID != nil {
 		destination.WorkflowStepID = *update.WorkflowStepID
@@ -72,6 +104,10 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 	if err := r.lockTaskUpdateSteps(ctx, tx, destination); err != nil {
 		return nil, err
 	}
+	return r.readLockedTaskForUpdate(ctx, tx, id)
+}
+
+func (r *Repository) readLockedTaskForUpdate(ctx context.Context, tx *sql.Tx, id string) (*models.Task, error) {
 	query := `SELECT ` + taskSelectColumns("t") + ` FROM tasks t WHERE t.id = ?`
 	if dialect.IsPostgres(r.db.DriverName()) {
 		query += forUpdateClause
@@ -84,6 +120,9 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 }
 
 func applyTaskFieldUpdate(task *models.Task, update models.TaskFieldUpdate) {
+	if update.ExecutionGrade != nil {
+		task.ExecutionGrade = *update.ExecutionGrade
+	}
 	if update.Description != nil {
 		task.Description = *update.Description
 	}

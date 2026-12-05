@@ -190,6 +190,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const scrollOwners = await drawer.locator("*").evaluateAll(
     (elements) =>
       elements.filter((element) => {
+        if (element.closest('[data-slot="modal-toast-outlet"]')) return false;
         const overflowY = getComputedStyle(element).overflowY;
         return overflowY === "auto" || overflowY === "scroll";
       }).length,
@@ -242,13 +243,15 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const createRepository = testPage.getByTestId("create-local-repository-button");
   await expect(refreshRepositories).toBeVisible();
   await expect(createRepository).toBeVisible();
-  const [refreshBox, createBox] = await Promise.all([
-    refreshRepositories.boundingBox(),
-    createRepository.boundingBox(),
-  ]);
-  expect(refreshBox?.height).toBeGreaterThanOrEqual(44);
-  expect(createBox?.height).toBeGreaterThanOrEqual(44);
-  await testPage.keyboard.press("Escape");
+  await expect
+    .poll(async () => (await refreshRepositories.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(async () => (await createRepository.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await drawer.getByRole("heading", { name: "Add to workspace", exact: true }).tap();
+  await expect(createRepository).not.toBeVisible();
+  await expect(drawer).toBeVisible();
   await savedRepositoryRow.getByRole("button", { name: "Remove source" }).tap();
   await addRepository.tap();
   await testPage.getByRole("menuitem", { name: "Local Git repository" }).tap();
@@ -351,7 +354,9 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   const viewer = testPage.getByTestId("mobile-file-viewer-panel");
   await expect(viewer).toBeVisible({ timeout: 15_000 });
   await expect(
-    viewer.locator(".cm-line").filter({ hasText: "active mobile worktree source" }),
+    viewer
+      .locator(".cm-line, .monaco-editor .view-line")
+      .filter({ hasText: "active mobile worktree source" }),
   ).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Close" })).toBeVisible();
   await expect(

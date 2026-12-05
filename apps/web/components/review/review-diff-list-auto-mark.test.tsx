@@ -51,7 +51,10 @@ vi.mock("@/hooks/domains/session/use-base-branch-by-repo", () => ({
 vi.mock("@/hooks/domains/github/use-task-pr", () => ({
   useActiveTaskPR: () => null,
 }));
-vi.mock("@/components/state-provider", () => ({ useAppStore: () => null }));
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: () => null,
+  useOptionalAppStore: () => null,
+}));
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
@@ -75,6 +78,7 @@ function installIntersectionObserver() {
     readonly root: Element | Document | null = null;
     readonly rootMargin = "0px";
     readonly thresholds: readonly number[] = [];
+    readonly scrollMargin = "0px";
     private readonly record: ObserverRecord;
 
     constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {

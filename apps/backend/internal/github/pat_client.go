@@ -198,12 +198,15 @@ func (c *PATClient) CreateFork(ctx context.Context, owner, repo string) (*GitHub
 }
 
 func (c *PATClient) GetPR(ctx context.Context, owner, repo string, number int) (*PR, error) {
+	observedAt := time.Now().UTC()
 	var raw patPR
 	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, repo, number)
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("get PR #%d: %w", number, err)
 	}
-	return convertPatPR(&raw, owner, repo), nil
+	pr := convertPatPR(&raw, owner, repo)
+	pr.ObservedAt = observedAt
+	return pr, nil
 }
 
 func (c *PATClient) GetIssue(ctx context.Context, owner, repo string, number int) (*Issue, error) {
@@ -247,13 +250,43 @@ func (c *PATClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, he
 	return nil, nil
 }
 
+// ListPRsByHeadAllStates returns every pull request in owner/repo whose head
+// is the requested fork branch, including closed and merged pull requests.
+// A partial listing returns complete=false so callers fail closed.
+func (c *PATClient) ListPRsByHeadAllStates(
+	ctx context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	head := url.QueryEscape(headOwner + ":" + branch)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=all&head=%s&per_page=100", owner, repo, head)
+	prs := make([]*PR, 0)
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if len(prs) > 0 {
+				return prs, false, nil
+			}
+			return nil, false, fmt.Errorf("list pull requests by fork head: %w", err)
+		}
+		for i := range page {
+			pr := convertPatPR(&page[i], owner, repo)
+			if sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) &&
+				strings.EqualFold(pr.HeadBranch, branch) {
+				prs = append(prs, pr)
+			}
+		}
+		endpoint = next
+	}
+	return prs, true, nil
+}
+
 func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]*PR, error) {
 	user, err := c.GetAuthenticatedUser(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var raw []patPR
-	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", owner, repo)
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		return nil, fmt.Errorf("list PRs: %w", err)
 	}
@@ -264,6 +297,26 @@ func (c *PATClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]
 		}
 	}
 	return result, nil
+}
+
+func (c *PATClient) ListOpenPRs(ctx context.Context, owner, repo string) ([]*PR, bool, error) {
+	var result []*PR
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", url.PathEscape(owner), url.PathEscape(repo))
+	for endpoint != "" {
+		var page []patPR
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			if result == nil {
+				return nil, false, fmt.Errorf("list open PRs: %w", err)
+			}
+			return result, false, nil
+		}
+		for i := range page {
+			result = append(result, convertPatPR(&page[i], owner, repo))
+		}
+		endpoint = next
+	}
+	return result, true, nil
 }
 
 func (c *PATClient) ListReviewRequestedPRs(ctx context.Context, scope, filter, customQuery string) ([]*PR, error) {
@@ -652,6 +705,42 @@ func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string,
 	return jobs, nil
 }
 
+// ApproveForkWorkflowRun allows one held Actions run for a public fork pull
+// request to start. GitHub binds the mutation to the run ID and enforces the
+// caller's write access on the base repository.
+func (c *PATClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	endpoint := fmt.Sprintf("/repos/%s/%s/actions/runs/%d/approve", owner, repo, runID)
+	release, err := c.admit(ctx, endpoint)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	defer release()
+	u, err := c.restURL(endpoint)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, nil)
+	if err != nil {
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	c.setGitHubHeaders(req)
+	resp, err := doGitHubRequest(c.httpClient, req)
+	if err != nil {
+		if errors.Is(err, ErrGitHubOperationFence) {
+			return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+		}
+		return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	c.recordRateHeaders(resp, endpoint)
+	if resp.StatusCode >= 400 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return c.apiError(resp, endpoint, respBody)
+	}
+	c.observeSuccess(endpoint)
+	return nil
+}
+
 func (c *PATClient) GetPRFeedback(ctx context.Context, owner, repo string, number int) (*PRFeedback, error) {
 	return getPRFeedback(ctx, c, owner, repo, number)
 }
@@ -843,6 +932,23 @@ func (c *PATClient) DeleteGist(ctx context.Context, gistID string) error {
 	return c.delete(ctx, "/gists/"+gistID)
 }
 
+// ResolveRepoRefSHA returns the latest commit SHA for a repository branch,
+// tag, or commit ref.
+func (c *PATClient) ResolveRepoRefSHA(ctx context.Context, owner, repo, ref string) (string, error) {
+	if strings.TrimSpace(ref) == "" {
+		return "", errors.New("resolve repository ref: empty ref")
+	}
+	endpoint := fmt.Sprintf("/repos/%s/%s/commits?sha=%s&per_page=1", owner, repo, url.QueryEscape(ref))
+	var commits []repoCommitSHA
+	if err := c.get(ctx, endpoint, &commits); err != nil {
+		return "", fmt.Errorf("resolve repository ref: %w", err)
+	}
+	if len(commits) == 0 || commits[0].SHA == "" {
+		return "", errors.New("resolve repository ref: no commit found")
+	}
+	return commits[0].SHA, nil
+}
+
 // ListRepoDirectory lists the entries of a directory in a repository at the
 // given ref via the REST contents API. A 404 (missing directory) surfaces as
 // a *GitHubAPIError via the shared get() helper.
@@ -873,7 +979,7 @@ func (c *PATClient) GetRepoFileContent(ctx context.Context, owner, repo, path, r
 		return nil, fmt.Errorf("get repo file content: %w", err)
 	}
 	if raw.Encoding != "base64" {
-		return nil, fmt.Errorf("get repo file content: unsupported encoding %q", raw.Encoding)
+		return nil, unsupportedRepoFileEncoding(raw.Encoding)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(stripBase64Whitespace(raw.Content))
 	if err != nil {
@@ -1144,11 +1250,13 @@ func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, bran
 
 // patPR is the JSON shape from the GitHub REST API for PRs.
 type patPR struct {
-	Number  int    `json:"number"`
-	Title   string `json:"title"`
-	HTMLURL string `json:"html_url"`
-	Body    string `json:"body"`
-	State   string `json:"state"`
+	autoMergeObserved        bool
+	requestedReviewsObserved bool
+	Number                   int    `json:"number"`
+	Title                    string `json:"title"`
+	HTMLURL                  string `json:"html_url"`
+	Body                     string `json:"body"`
+	State                    string `json:"state"`
 	// Draft is a pointer: AC-12a requires distinguishing an omitted or null
 	// draft from a genuine false, which a plain bool can't after decode.
 	Draft          *bool  `json:"draft"`
@@ -1179,6 +1287,9 @@ type patPR struct {
 		Slug string `json:"slug"`
 		Name string `json:"name"`
 	} `json:"requested_teams"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
@@ -1213,6 +1324,14 @@ func (p *patPR) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*p = patPR(decoded)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	_, p.autoMergeObserved = fields["auto_merge"]
+	_, reviewersObserved := fields["requested_reviewers"]
+	_, teamsObserved := fields["requested_teams"]
+	p.requestedReviewsObserved = reviewersObserved && teamsObserved
 	var nested struct {
 		Head struct {
 			Repo *patRepository `json:"repo"`
@@ -1288,7 +1407,11 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 	if raw.ChangedFiles != nil {
 		changedFiles = *raw.ChangedFiles
 	}
+	requestedCount := len(raw.RequestedReviewers) + len(raw.RequestedTeams)
 	pr := &PR{
+		ObservedAt:           time.Now().UTC(),
+		RequestedReviewCount: observedRequestedReviewCount(requestedCount, raw.requestedReviewsObserved),
+		AutoMergeObserved:    raw.autoMergeObserved,
 		Number:               raw.Number,
 		Title:                raw.Title,
 		HTMLURL:              raw.HTMLURL,
@@ -1313,6 +1436,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		MergedByLogin:        mergedByLogin,
 		AutoMergeEnabled:     raw.AutoMerge != nil,
 		RequestedReviewers:   convertPatRequestedReviewers(raw),
+		Labels:               convertPatLabels(raw),
 		CreatedAt:            raw.CreatedAt,
 		UpdatedAt:            raw.UpdatedAt,
 	}
@@ -1391,6 +1515,19 @@ func convertPatIssue(raw *patIssue, owner, repo string) *Issue {
 		issue.ClosedAt = parseTimePtr(*raw.ClosedAt)
 	}
 	return issue
+}
+
+func convertPatLabels(raw *patPR) []string {
+	if len(raw.Labels) == 0 {
+		return nil
+	}
+	labels := make([]string, 0, len(raw.Labels))
+	for _, label := range raw.Labels {
+		if label.Name != "" {
+			labels = append(labels, label.Name)
+		}
+	}
+	return labels
 }
 
 func convertPatRequestedReviewers(raw *patPR) []RequestedReviewer {

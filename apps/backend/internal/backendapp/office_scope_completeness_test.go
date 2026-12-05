@@ -275,6 +275,7 @@ var officeScopeFixtureIDs = map[string]string{
 	"routine-triggers/:triggerId": "trigger",
 	"routine-triggers/:publicId":  "public",
 	"projects/:id":                "project",
+	"project-access/:projectId":   "project",
 	"skills/:id":                  "skill",
 	"budgets/:id":                 "budget",
 	"approvals/:id":               "approval",

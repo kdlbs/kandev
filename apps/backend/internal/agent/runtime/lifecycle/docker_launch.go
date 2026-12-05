@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/docker/go-units"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
 	"github.com/kandev/kandev/internal/agentctl/journal"
@@ -54,6 +55,12 @@ func launchDockerContainer(
 	if err != nil {
 		return nil, fmt.Errorf("build container launch config: %w", err)
 	}
+	if containerCfg.StateVolume != "" {
+		if _, err := target.dockerClient.EnsureVolume(ctx, containerCfg.StateVolume, dockerStateVolumeLabels(req)); err != nil {
+			return nil, fmt.Errorf("prepare durable session state volume: %w", err)
+		}
+		req.Metadata[MetadataKeyDockerStateVolume] = containerCfg.StateVolume
+	}
 
 	result, err := target.containerMgr.LaunchContainer(ctx, containerCfg)
 	if err != nil {
@@ -67,6 +74,15 @@ func launchDockerContainer(
 		zap.String("executor_type", target.executorType))
 
 	metadata := map[string]interface{}{MetadataKeyIsRemote: true}
+	if volume := getMetadataString(req.Metadata, MetadataKeyDockerStateVolume); volume != "" {
+		metadata[MetadataKeyDockerStateVolume] = volume
+	}
+	if layout := getMetadataString(req.Metadata, MetadataKeyAgentStateLayout); layout != "" {
+		metadata[MetadataKeyAgentStateLayout] = layout
+	}
+	if dir := getMetadataString(req.Metadata, MetadataKeyAgentStateDir); dir != "" {
+		metadata[MetadataKeyAgentStateDir] = dir
+	}
 	if worktreeID := getMetadataString(req.Metadata, MetadataKeyWorktreeID); worktreeID != "" {
 		metadata["worktree_id"] = worktreeID
 		metadata["worktree_path"] = dockerWorkspacePath
@@ -92,9 +108,17 @@ func launchDockerContainer(
 // Docker runtime. The executor type selects the default prepare script, which
 // both Docker types share.
 func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string) (ContainerConfig, error) {
+	storage, err := resolveDockerStorageLimits(req.Metadata)
+	if err != nil {
+		return ContainerConfig{}, err
+	}
 	prepareScript, err := resolveDockerPrepareScript(req, executorType)
 	if err != nil {
 		return ContainerConfig{}, err
+	}
+	statePrepareScript := ""
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		statePrepareScript = dockerStatePrepareScript(req)
 	}
 	containerNet, err := resolveContainerNetwork(req.Metadata)
 	if err != nil {
@@ -124,8 +148,20 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 			return ContainerConfig{}, fmt.Errorf("unsupported Docker executor type for durable journal: %s", executorType)
 		}
 	}
+	stateVolume := ""
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		stateVolume = dockerStateVolumeName(req)
+	}
 	return ContainerConfig{
 		AgentConfig:                    req.AgentConfig,
+		StateLayout:                    req.StateLayout,
+		StateVolume:                    stateVolume,
+		DurableStateKeepHashes:         append([]string(nil), req.DurableStateKeepHashes...),
+		DurableStateKeepHashesFn:       req.DurableStateKeepHashesFn,
+		AgentAuthMode:                  executorAgentAuthMode(req),
+		AgentAuthModeExplicit:          executorAgentAuthModeExplicit(req),
+		AgentProviderEnvKeys:           agentProviderEnvKeysForChild(req),
+		AgentProviderEnvKeyPrefixes:    agentProviderEnvKeyPrefixesForChild(req),
 		WorkspacePath:                  "", // Empty = no workspace mount; the clone happens inside the container.
 		TaskID:                         req.TaskID,
 		TaskTitle:                      req.TaskTitle,
@@ -140,7 +176,10 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		McpProviders:                   req.McpProviders,
 		McpProfile:                     req.McpProfile,
 		PromptSuggestions:              req.PromptSuggestions,
+		CopilotNativeSessionEvents:     req.CopilotNativeSessionEvents,
 		PrepareScript:                  prepareScript,
+		StatePrepareScript:             statePrepareScript,
+		StateRequireExisting:           req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) && dockerHasPreviousLaunch(req),
 		ImageTagOverride:               getMetadataString(req.Metadata, MetadataKeyImageTagOverride),
 		AllowUserNamespaces:            getMetadataString(req.Metadata, MetadataKeyAllowUserNamespaces) == boolStringTrue,
 		LocalClonePath:                 localCloneMountPathFor(req.Metadata, executorType),
@@ -153,6 +192,9 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		Metadata:                       req.Metadata,
 		OnProgress:                     req.OnProgress,
 		Network:                        containerNet,
+		DockerTmpSizeBytes:             storage.tmpSizeBytes,
+		DockerLogMaxSize:               storage.logMaxSize,
+		DockerLogMaxFiles:              storage.logMaxFiles,
 		DurableJournalHostPath:         journalHostPath,
 		DurableJournalContainerPath:    journalContainerPath,
 		DeliveryStreamID:               req.DeliveryStreamID,
@@ -160,6 +202,29 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		DeliveryHarnessGeneration:      req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:          req.OpenCodePluginRuntime,
 	}, nil
+}
+
+type dockerStorageLimits struct {
+	tmpSizeBytes int64
+	logMaxSize   string
+	logMaxFiles  string
+}
+
+func resolveDockerStorageLimits(metadata map[string]interface{}) (dockerStorageLimits, error) {
+	tmpSize := strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerTmpSize))
+	limits := dockerStorageLimits{
+		logMaxSize:  strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerLogMaxSize)),
+		logMaxFiles: strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerLogMaxFiles)),
+	}
+	if tmpSize == "" {
+		return limits, nil
+	}
+	tmpSizeBytes, err := units.RAMInBytes(tmpSize)
+	if err != nil || tmpSizeBytes <= 0 {
+		return dockerStorageLimits{}, fmt.Errorf("%s must be a positive byte size: %q", MetadataKeyDockerTmpSize, tmpSize)
+	}
+	limits.tmpSizeBytes = tmpSizeBytes
+	return limits, nil
 }
 
 // localCloneMountPathFor resolves the local-repository mount source, which
@@ -275,14 +340,14 @@ func stopDockerContainer(
 		if removeErr := dockerClient.RemoveContainer(cleanupCtx, instance.ContainerID, true); removeErr != nil {
 			return fmt.Errorf("failed to remove container after kill: %w", removeErr)
 		}
-		return nil
+		return cleanupDurableStateVolume(cleanupCtx, dockerClient, instance, log)
 	}
 
 	if shouldRunExecutorCleanup(instance.StopReason) {
 		if err := containerMgr.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout); err != nil {
 			return fmt.Errorf("failed to stop and remove container: %w", err)
 		}
-		return nil
+		return cleanupDurableStateVolume(cleanupCtx, dockerClient, instance, log)
 	}
 
 	if err := dockerClient.StopContainer(cleanupCtx, instance.ContainerID, dockerStopContainerTimeout); err != nil {

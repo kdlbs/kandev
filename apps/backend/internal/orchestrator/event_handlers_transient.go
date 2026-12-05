@@ -10,6 +10,7 @@ import (
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -197,6 +198,9 @@ func (s *Service) rememberTurnPromptWithAccepted(
 // handleRecoverableFailure); false for non-transient errors, office tasks,
 // or an exhausted retry budget.
 func (s *Service) handleTransientFailure(ctx context.Context, data watcher.AgentEventData) bool {
+	if data.ProviderError != nil && data.ProviderError.Source == streams.ProviderErrorSourceNativeRetryExhausted {
+		return false
+	}
 	// Dynamic profiles own both error classes and their retry/reset policy. The
 	// legacy Kanban retry ladder must not consume a configured dynamic retry
 	// budget before the shared evaluator sees the failure.
@@ -247,7 +251,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 			zap.Uint64("prompt_generation", data.PromptGeneration))
 		return false
 	}
-	classified := classifyKanbanFailure(data)
+	classified := s.classifyKanbanFailure(data)
 	if routingerr.Decide(routingerr.ContextKanban, classified, time.Now().UTC()) != routingerr.DecisionShortRetry {
 		noticeState.mu.Unlock()
 		releaseNoticeState()
@@ -321,7 +325,7 @@ func (s *Service) handleTransientFailure(ctx context.Context, data watcher.Agent
 	if mode == recoveryModeContinue {
 		if err := s.settleContinuationInterruption(ctx, data); err != nil {
 			if entry != nil {
-				cleanup := s.settleContinuationFailureLocked(ctx, data, entry)
+				cleanup, _ := s.settleContinuationFailureLocked(ctx, data, entry)
 				go cleanup(context.WithoutCancel(ctx))
 			}
 			return true
@@ -580,6 +584,7 @@ func (s *Service) retryTransientPrompt(ctx context.Context, taskID, sessionID, e
 	}
 
 	if _, err := s.promptTask(ctx, taskID, sessionID, cp.text, cp.model, cp.planMode, cp.attachments, false, launchOriginAutomatic, promptTaskOptions{
+		capacityIntent:                 turnCapacityOverride,
 		onAccepted:                     cp.onAccepted,
 		initialCreatePromptPassthrough: initialCreatePromptPassthrough,
 	}); err != nil {

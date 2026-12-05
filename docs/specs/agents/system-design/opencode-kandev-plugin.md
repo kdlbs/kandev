@@ -65,9 +65,11 @@ The source baseline is OpenCode 2.2.0, commit
 - [Configuration loading](https://github.com/anomalyco/opencode/blob/1097e2668b1e08ad63bdf0b1c4860b9bc01e420c/packages/core/src/config.ts)
   accepts `OPENCODE_CONFIG_CONTENT` as a virtual configuration layer.
 
-These are source observations, not packaged conformance results. Work order 01
-must prove loading, readiness, configuration composition, cleanup, and native
-events against the exact installed CLI. A mock producer cannot satisfy that gate.
+The original packaged conformance test proved the 2.2.0 baseline. On December 1,
+2026, the same embedded artifact also loaded on 2.4.2 and delivered an owned
+shell outcome to the isolated conformance receiver. The compatibility update
+tests both the minimum and the current managed default through agentctl.
+[Conformance evidence](../../../plans/opencode-plugin-compatibility/plan.md#design-evidence)
 
 ## Components and responsibilities
 
@@ -185,17 +187,27 @@ session merely by supplying its ID.
 
 ## Versioned protocol
 
-Protocol version 1 has three operations:
+Protocol version 1 has four operations:
 
 1. `hello`: negotiate the artifact, compatible runtime, and enabled behavior
-   versions. The plugin returns readiness only after a real native subscription
-   barrier. Use the pinned SDK's connection signal, not a fixed sleep.
-2. `config`: a revisioned long poll returns a complete configuration for the
-   negotiated modules. The initial shell module receives exact owned claims.
-   Polls wait at most 15 seconds. This is integration configuration, not a
-   process-status poll or a prompt to the model.
-3. `events`: send bounded typed observations with lease, native generation,
-   behavior ID/version, producer ID, sequence, and stable event ID.
+   versions. Start the plugin's native event iterator before `hello`. If
+   subscription setup throws or the first read fails or closes during startup,
+   stop the plugin startup. Leave the host unavailable for that behavior. A
+   `hello` with no negotiated behavior fails closed. In-process subscriptions
+   do not provide an SDK `server.connected` event.
+   [OpenCode server plugin events](https://opencode.ai/docs/build/plugins/server/#events)
+2. `activate`: confirm startup after the plugin started its behaviors. The host
+   becomes ready only for this operation. A process that loses its subscription
+   or aborts startup before activation never satisfies the readiness check.
+   The lease retains the negotiated behavior set.
+3. `config`: a revisioned long poll returns a complete configuration for the
+   negotiated modules. Behaviors that `hello` did not negotiate are omitted.
+   The initial shell module receives exact owned claims. Polls wait at most
+   15 seconds. This is integration configuration, not a process-status poll or
+   a prompt to the model.
+4. `events`: send bounded typed observations with lease, native generation,
+   behavior ID/version, producer ID, sequence, and stable event ID. The host
+   accepts only behaviors negotiated for that lease.
 
 The initial payload is `shell.terminal`: native session ID, shell ID, actual
 native terminal status, optional exit code, and an optional native completion
@@ -364,11 +376,31 @@ requires `features.agentBackgroundWork`. With that shared feature off, no shell
 subscription, claim, or workload observation starts. The module list is a
 capability selection, not another feature registry.
 
-Initial positive compatibility is the reviewed OpenCode 2.2.0 artifact.
-Additional v2 versions require recorded conformance before joining the manifest.
-Supported managed and native sources use the same evidence and handshake.
-V1, unknown native versions, unsupported v2 versions, future majors, custom
-unverified wrappers, and older agentctl peers preserve existing ACP behavior.
+The backend lifecycle and agentctl launch checks use one version predicate in
+`internal/common/opencodeplugin`. For an already resolved managed or native v2
+runtime, the predicate accepts a stable SemVer at least `2.2.0`. Runtime
+selection still owns the provider family and actual version evidence.
+Versions below the minimum, missing version evidence, and unsupported runtime
+families use ordinary ACP before plugin preparation.
+
+Managed launches use the selected package version. Native launches use the
+detected executable version. A missing native version leaves the plugin off
+even when the settings contain a managed version. A tolerated native `--version`
+probe failure may keep the ACP command buildable with the selected version, but
+that fallback is not observed evidence and does not enable the plugin.
+
+Keep the resolved version in `OpenCodePluginRuntime`. The host `hello` compares
+the version reported by the running plugin to the actual version selected for
+that launch. This binds readiness to the selected process even if a native
+binary changes between resolution and startup. The existing lease, artifact
+hash, and behavior version checks also apply. Readiness requires the later
+`activate` operation after behavior setup. When no behavior negotiates or the
+readiness budget expires, ordinary ACP and unknown-job inspection continue.
+
+The `@opencode/plugin` development dependency and embedded artifact retain their
+own build pins. Packaged release tests sample the minimum and the v2 default
+from `internal/agent/agents/managed_npm_runtime_versions.json`. These tests check
+the contract as the default changes. Runtime eligibility uses the shared minimum.
 
 Choose one observation authority per module. A future proven equivalent ACP
 capability disables the matching plugin module. The generic plugin remains
@@ -388,12 +420,21 @@ lease, shell, session, and execution IDs in logs only. Reuse existing durable
 delivery metrics. Any new counters have fixed behavior/result labels and no
 identity, path, URL, credential, or command labels.
 
+For enabled launches, log a fixed reason for a below-minimum version or missing
+version evidence. Log the resolved version only when it parses successfully.
+Use the existing host diagnostics for preparation, handshake rejection, and
+timeout. Settings refer to eligible OpenCode v2 launches. Public help gives the
+version minimum and describes the ACP fallback.
+
 ## Delivery and validation
 
 [Implementation package](../../../plans/opencode-kandev-plugin/plan.md) owns
 sequential work orders, precise tests, and desktop/phone previews. Package
 conformance, deterministic receiver tests, real adapter integration, browser
 checks, and remote-executor proof remain distinct evidence categories.
+
+The [version compatibility update](../../../plans/opencode-plugin-compatibility/plan.md)
+owns the shared floor, startup failure tests, and agentctl version matrix.
 
 The related [full-continuity package](../../../plans/opencode-background-continuity/plan.md)
 keeps its upstream tasks blocked. This package does not satisfy those tasks or

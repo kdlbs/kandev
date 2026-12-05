@@ -1,5 +1,7 @@
 "use client";
 
+import { isEditableKeydownTarget } from "@/lib/keyboard/utils";
+import { managedConversationBlocksQueueDelivery } from "@/lib/plugins/retained-managed-conversation";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useCallback, useState } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
@@ -18,6 +20,7 @@ import {
 import { QueueAffordance } from "@/components/task/chat/queued-ghost-list";
 import { ComposerStatusNotices } from "./composer-status-notices";
 import {
+  commentAttachmentsForDelivery,
   formatReviewCommentsAsMarkdown,
   formatPRFeedbackAsMarkdown,
   formatWalkthroughCommentsAsMarkdown,
@@ -262,9 +265,17 @@ async function submitChatPayload({
   });
   const planCommentRefs = toTaskPlanCommentRefs(planComments);
   const previewFeedbackRefs = toTaskPreviewFeedbackRefs(previewFeedback ?? []);
+  const commentAttachments = commentAttachmentsForDelivery([
+    ...(payload.reviewComments ?? []),
+    ...walkthroughComments,
+    ...messageComments,
+  ]);
   const outbound = {
     ...payload,
     message: finalMessage,
+    ...(commentAttachments.length > 0 && {
+      attachments: [...(payload.attachments ?? []), ...commentAttachments],
+    }),
     ...(planCommentRefs.length > 0 ? { planCommentRefs } : {}),
     ...(previewFeedbackRefs.length > 0 ? { previewFeedbackRefs } : {}),
   };
@@ -372,12 +383,7 @@ export function useChatPanelHandlers(
     getShortcut("FOCUS_INPUT", keyboardShortcuts),
     useCallback(
       (event: KeyboardEvent) => {
-        const el = document.activeElement;
-        const isTyping =
-          el instanceof HTMLInputElement ||
-          el instanceof HTMLTextAreaElement ||
-          (el instanceof HTMLElement && el.isContentEditable);
-        if (isTyping) return;
+        if (isEditableKeydownTarget(event)) return;
         const inputHandle = chatInputRef.current;
         if (inputHandle) {
           event.preventDefault();
@@ -550,6 +556,23 @@ function PreviewFeedbackFallbackSurface({
   );
 }
 
+function blocksQueueAutoDelivery(
+  panelState: ChatPanelState,
+  { planActions, executor, composerProps }: ReturnType<typeof useChatInputDerived>,
+): boolean {
+  return (
+    panelState.hasPendingClarification ||
+    managedConversationBlocksQueueDelivery(panelState.task) ||
+    Boolean(panelState.task?.queuedForStepId) ||
+    panelState.session?.route_state === "action_required" ||
+    composerProps.needsRecovery ||
+    composerProps.uncertainDelivery ||
+    executor.unavailable ||
+    planActions.isMoving ||
+    composerProps.isRestarting
+  );
+}
+
 /**
  * The chat composer: input box, submit/cancel handling, plan-mode toggle,
  * clarification banner, and the {@link ChatStatusBar} above it.
@@ -572,7 +595,8 @@ export function ChatInputArea(props: ChatInputAreaProps) {
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
   const disclosure = useComposerDisclosureContext();
-  const { planActions, executor, composerProps } = useChatInputDerived(props);
+  const derived = useChatInputDerived(props);
+  const { planActions, executor, composerProps } = derived;
   const { proceedStepName, proceed, isMoving } = planActions;
   return (
     <div
@@ -601,6 +625,7 @@ export function ChatInputArea(props: ChatInputAreaProps) {
         <QueueAffordance
           sessionId={resolvedSessionId}
           detailActive={panelState.detailActive}
+          autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
               todoItems={panelState.todoItems}
@@ -622,6 +647,7 @@ export function ChatInputArea(props: ChatInputAreaProps) {
               lastPromptScrollDirection={lastPromptScrollDirection}
               showScrollToStart={showScrollToStart}
               onScrollToStart={onScrollToStart}
+              onFocusComposer={() => chatInputRef.current?.focusInput()}
             />
           )}
         >

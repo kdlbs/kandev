@@ -38,7 +38,9 @@ test.describe("Task sidebar send to workflow", () => {
       targetStep.id,
     );
 
-    await expect(testPage.getByText("Workflow changed.")).toBeVisible({ timeout: 10_000 });
+    await expect(testPage.getByTestId("toast-message").getByText("Workflow changed.")).toBeVisible({
+      timeout: 10_000,
+    });
     expect(testPage.url()).toBe(beforeUrl);
 
     const kanban = new KanbanPage(testPage);

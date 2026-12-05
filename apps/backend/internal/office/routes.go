@@ -3,6 +3,7 @@ package office
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/office/agentchat"
 	"github.com/kandev/kandev/internal/office/agents"
 	"github.com/kandev/kandev/internal/office/approvals"
 	"github.com/kandev/kandev/internal/office/channels"
@@ -37,12 +38,24 @@ func RegisterAllRoutes(
 	log *logger.Logger,
 ) {
 	agents.RegisterRoutes(router, svcs.Agents, log)
+	agentchat.RegisterRoutes(router, svcs.Repo, svcs.Scheduler)
+	// A typed-nil *HandoffService must not reach the TaskReadRelation
+	// interface: the runtime's nil check would miss it and dereference it.
+	var taskReads officeruntime.TaskReadRelation
+	if handoff != nil {
+		taskReads = handoff
+	}
 	officeruntime.RegisterRoutes(router, officeruntime.NewHandler(
 		svcs.Agents,
 		officeruntime.NewActions(officeruntime.ActionDependencies{
-			Comments:      svcs.Dashboard,
-			Tasks:         svcs.Workspaces,
-			TaskStatus:    svcs.Dashboard,
+			Comments:   svcs.Dashboard,
+			Tasks:      svcs.Workspaces,
+			TaskStatus: svcs.Dashboard,
+			TaskEditor: runtimeTaskEditor{
+				project: svcs.Repo.EditableTaskProject,
+				writer:  svcs.TaskWriter,
+				publish: svcs.Dashboard.PublishTaskEdit,
+			},
 			Agents:        svcs.Agents,
 			Projects:      svcs.Projects,
 			Approvals:     svcs.Approvals,
@@ -50,6 +63,8 @@ func RegisterAllRoutes(
 			AgentModifier: svcs.Agents,
 			Skills:        svcs.Skills,
 			Handoff:       handoffDeps,
+			TaskReads:     taskReads,
+			ChatProjects:  svcs.Repo,
 		}),
 		svcs.Skills,
 		svcs.Workspaces,

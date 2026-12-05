@@ -58,6 +58,7 @@ type AgentLister interface {
 
 // Handler exposes /api/v1/ssh routes used by the settings UI.
 type Handler struct {
+	managedConnections ManagedConnections
 	repo               ExecutorRunningLister
 	executorFetcher    ExecutorFetcher
 	agents             AgentLister
@@ -99,12 +100,16 @@ func RegisterRoutes(
 	log *logger.Logger,
 	reachabilityRepo ReachabilityLister,
 	reachabilityPoller ReachabilityProber,
+	managed ...ManagedConnections,
 ) {
 	var agentLister AgentLister
 	if registry != nil {
 		agentLister = registry
 	}
 	h := NewHandler(repo, executorFetcher, agentLister, resolver, log, reachabilityRepo, reachabilityPoller)
+	if len(managed) > 0 {
+		h.managedConnections = managed[0]
+	}
 	h.registerHTTP(router)
 	h.registerWS(dispatcher)
 }
@@ -132,14 +137,9 @@ func (h *Handler) registerWS(dispatcher *ws.Dispatcher) {
 
 // TestRequest is the body of POST /api/v1/ssh/test.
 type TestRequest struct {
+	Stamp        string `json:"expected_stamp,omitempty"`
+	ConnectionID string `json:"ssh_connection_id,omitempty"`
 	Name         string `json:"name"`
-	HostAlias    string `json:"host_alias,omitempty"`
-	Host         string `json:"host,omitempty"`
-	Port         int    `json:"port,omitempty"`
-	User         string `json:"user,omitempty"`
-	IdentitySrc  string `json:"identity_source,omitempty"` // "agent" or "file"
-	IdentityFile string `json:"identity_file,omitempty"`
-	ProxyJump    string `json:"proxy_jump,omitempty"`
 }
 
 // TestStep is one entry in the test result step list.
@@ -151,8 +151,7 @@ type TestStep struct {
 	Error      string `json:"error,omitempty"`
 }
 
-// TestResult is the response of POST /api/v1/ssh/test. The UI requires
-// `success` and `fingerprint` before letting the user tick "Trust this host".
+// TestResult describes the executor platform checks on a trusted connection.
 type TestResult struct {
 	Success         bool       `json:"success"`
 	Fingerprint     string     `json:"fingerprint,omitempty"`
@@ -277,15 +276,11 @@ func (h *Handler) httpProbeAgents(c *gin.Context) {
 // probeAgents is the testable core of httpProbeAgents.
 func (h *Handler) probeAgents(ctx context.Context, executorID, shell string) (*AgentReadinessResponse, int, error) {
 	started := time.Now()
-	target, status, err := h.resolveSSHTarget(ctx, executorID)
+	client, target, cleanup, status, err := h.openExecutor(ctx, executorID)
 	if err != nil {
 		return nil, status, err
 	}
-	client, err := lifecycle.DialSSH(ctx, target)
-	if err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("ssh: dial %s: %w", target.Host, err)
-	}
-	defer func() { _ = client.Close() }()
+	defer cleanup()
 
 	platform := h.probeRemotePlatform(ctx, client, "probe-agents")
 	effectiveShell := readinessShellForRequest(shell, platform)
@@ -335,9 +330,19 @@ func probeOneAgent(ctx context.Context, client *ssh.Client, shell string, ag age
 	return row
 }
 
-// candidateShells is the closed set the probe walks. Common Linux shells
-// plus dash; expanding this is cheap (one extra `command -v` per entry).
+// candidateShells is the closed set the probe walks on POSIX SSH hosts.
 var candidateShells = []string{"bash", "zsh", "sh", "fish", "dash"}
+
+// windowsCandidateShells is the closed set for Windows hosts. The executor runs
+// Windows commands only through PowerShell.
+var windowsCandidateShells = []string{"powershell", "pwsh"}
+
+func candidateShellsForPlatform(platform lifecycle.SSHRemotePlatform) ([]string, string) {
+	if platform.GOOS == "windows" {
+		return windowsCandidateShells, "powershell"
+	}
+	return candidateShells, "sh"
+}
 
 // ProbeShellsResponse is the body of POST /api/v1/ssh/executors/:id/probe-shells.
 type ProbeShellsResponse struct {
@@ -372,24 +377,19 @@ func (h *Handler) httpProbeShells(c *gin.Context) {
 
 func (h *Handler) probeShells(ctx context.Context, executorID string) (*ProbeShellsResponse, int, error) {
 	started := time.Now()
-	target, status, err := h.resolveSSHTarget(ctx, executorID)
+	client, target, cleanup, status, err := h.openExecutor(ctx, executorID)
 	if err != nil {
 		return nil, status, err
 	}
-	client, err := lifecycle.DialSSH(ctx, target)
-	if err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("ssh: dial %s: %w", target.Host, err)
-	}
-	defer func() { _ = client.Close() }()
+	defer cleanup()
 
 	platform := h.probeRemotePlatform(ctx, client, "probe-shells")
-	available := make([]string, 0, len(candidateShells))
-	for _, shell := range candidateShells {
-		// Probe without login-shell wrapping — we're checking whether the
-		// shell binary itself exists in PATH, which is independent of the
-		// shell-init files we'd source. /bin/sh -c 'command -v bash' is
-		// fine.
-		resolved, probeErr := lifecycle.ProbeRemoteBinary(ctx, client, "sh", shell)
+	shellsToProbe, probeShell := candidateShellsForPlatform(platform)
+	available := make([]string, 0, len(shellsToProbe))
+	for _, shell := range shellsToProbe {
+		// Probe without user login-shell wrapping on POSIX ("sh"); on Windows
+		// use PowerShell Get-Command to resolve each candidate shell binary.
+		resolved, probeErr := lifecycle.ProbeRemoteBinary(ctx, client, probeShell, shell)
 		if probeErr != nil {
 			h.logger.Warn("probe-shells: SSH probe failed",
 				zap.String("shell", shell), zap.Error(probeErr))
@@ -421,34 +421,7 @@ func (h *Handler) probeRemotePlatform(
 }
 
 func readinessShellForRequest(shell string, platform lifecycle.SSHRemotePlatform) string {
-	if trimmed := strings.TrimSpace(shell); trimmed != "" {
-		return trimmed
-	}
-	return lifecycle.SSHDefaultShellForPlatform(platform)
-}
-
-// resolveSSHTarget looks up the executor by id and projects its config
-// into an SSHTarget. Shared across probe entry points.
-func (h *Handler) resolveSSHTarget(ctx context.Context, executorID string) (*lifecycle.SSHTarget, int, error) {
-	executor, err := h.executorFetcher.GetExecutor(ctx, executorID)
-	if err != nil {
-		// Genuine "row doesn't exist" → 404. Transport-level failures
-		// (storage outage, context cancel, …) keep their server-error
-		// shape so the UI can distinguish "executor was deleted" from
-		// "the lookup itself just broke".
-		if errors.Is(err, models.ErrExecutorNotFound) {
-			return nil, http.StatusNotFound, fmt.Errorf("executor %q not found: %w", executorID, err)
-		}
-		return nil, http.StatusInternalServerError, fmt.Errorf("look up executor %q: %w", executorID, err)
-	}
-	if executor == nil || executor.Type != models.ExecutorTypeSSH {
-		return nil, http.StatusBadRequest, fmt.Errorf("executor %q is not an SSH executor", executorID)
-	}
-	target, err := lifecycle.SSHTargetFromExecutorConfig(executor.Config)
-	if err != nil {
-		return nil, http.StatusBadRequest, err
-	}
-	return target, http.StatusOK, nil
+	return lifecycle.SSHCompatibleShell(shell, platform)
 }
 
 // --- WS handlers ---
@@ -484,10 +457,7 @@ func (h *Handler) wsListSessions(ctx context.Context, msg *ws.Message) (*ws.Mess
 
 // --- Business logic ---
 
-// runTest performs the SSH-test sequence: dial without a pinned fingerprint
-// (so the host key is observed but not yet trusted), probe remote OS/arch,
-// then dry-run the agentctl-upload-or-skip step. The UI gates the "Trust this
-// host" checkbox on result.Success && result.Fingerprint != "".
+// runTest checks the remote platform using the selected connection revision.
 func (h *Handler) runTest(ctx context.Context, req TestRequest) *TestResult {
 	start := time.Now()
 	result := &TestResult{}
@@ -496,16 +466,11 @@ func (h *Handler) runTest(ctx context.Context, req TestRequest) *TestResult {
 		return result
 	}
 
-	target, err := h.testResolveTarget(req, result)
+	client, cleanup, err := h.testOpen(ctx, req, result)
 	if err != nil {
 		return finalize()
 	}
-
-	client, err := h.testHandshake(ctx, target, result)
-	if err != nil {
-		return finalize()
-	}
-	defer func() { _ = client.Close() }()
+	defer cleanup()
 
 	infoCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -518,50 +483,6 @@ func (h *Handler) runTest(ctx context.Context, req TestRequest) *TestResult {
 
 	result.Success = true
 	return finalize()
-}
-
-func (h *Handler) testResolveTarget(req TestRequest, result *TestResult) (*lifecycle.SSHTarget, error) {
-	target, err := lifecycle.ResolveSSHTarget(lifecycle.SSHConnConfig{
-		HostAlias:      req.HostAlias,
-		Host:           req.Host,
-		Port:           req.Port,
-		User:           req.User,
-		IdentitySource: lifecycle.SSHIdentitySource(req.IdentitySrc),
-		IdentityFile:   req.IdentityFile,
-		ProxyJump:      req.ProxyJump,
-		// Deliberately empty PinnedFingerprint — first-connect / test mode.
-	})
-	if err != nil {
-		result.Steps = append(result.Steps, TestStep{Name: "Resolve target", Success: false, Error: err.Error()})
-		result.Error = err.Error()
-		return nil, err
-	}
-	result.Steps = append(result.Steps, TestStep{
-		Name:    "Resolve target",
-		Success: true,
-		Output:  fmt.Sprintf("%s@%s:%d (identity=%s)", target.User, target.Host, target.Port, target.IdentitySource),
-	})
-	return target, nil
-}
-
-func (h *Handler) testHandshake(
-	ctx context.Context, target *lifecycle.SSHTarget, result *TestResult,
-) (*ssh.Client, error) {
-	stepStart := time.Now()
-	client, err := lifecycle.DialSSH(ctx, target)
-	step := TestStep{Name: "SSH handshake", DurationMs: time.Since(stepStart).Milliseconds()}
-	if err != nil {
-		step.Success = false
-		step.Error = err.Error()
-		result.Steps = append(result.Steps, step)
-		result.Error = err.Error()
-		return nil, err
-	}
-	step.Success = true
-	result.Fingerprint = target.ObservedFingerprint
-	step.Output = "fingerprint=" + result.Fingerprint
-	result.Steps = append(result.Steps, step)
-	return client, nil
 }
 
 func (h *Handler) testProbeAndPlatform(ctx context.Context, client *ssh.Client, result *TestResult) (lifecycle.SSHRemotePlatform, error) {
@@ -578,7 +499,7 @@ func (h *Handler) testProbeAndPlatform(ctx context.Context, client *ssh.Client, 
 	result.GitVersion = info.GitVer
 	result.Steps = append(result.Steps, TestStep{Name: "Probe remote", Success: true, Output: info.UnameAll})
 
-	if err := lifecycle.SSHRequireSupportedRemotePlatform(info.Platform); err != nil {
+	if err := lifecycle.SSHRequireSupportedExecutorPlatform(info.Platform); err != nil {
 		result.Steps = append(result.Steps, TestStep{Name: "Verify platform", Success: false, Error: err.Error()})
 		result.Error = err.Error()
 		return lifecycle.SSHRemotePlatform{}, err

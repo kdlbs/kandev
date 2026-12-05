@@ -12,6 +12,7 @@ const ALPHA = "alpha.txt";
 const BETA = "beta.txt";
 const MOVED_ALPHA = "dest/alpha.txt";
 const MOVED_BETA = "dest/beta.txt";
+const NEWER_CHILD = "dest/newer.txt";
 const REFUSAL = "rename refused";
 const TOASTS = "toast-container";
 const SUITE = "file move settlement";
@@ -259,6 +260,40 @@ describe(SUITE, () => {
     expect(browser.row("dest/pack/child.txt")).not.toBeNull();
     expect(browser.row("pack")).toBeNull();
     expect(browser.accepted).toEqual([MOVED_BETA, "dest/pack"]);
+  });
+
+  it("keeps a newer folder-open reply when move hydration resolves later", async () => {
+    const browser = await startScenario(
+      folder("", [folder("pack", [file("pack/child.txt")]), file(BETA), folder("dest")]),
+    );
+    await browser.drag(["pack", BETA]);
+    browser.holdReads();
+    await browser.settle(0, true);
+    await browser.settle(1, false);
+
+    const moveReads = [...browser.reads];
+    expect(moveReads.map(({ path }) => path).sort()).toEqual(["", "dest", "dest/pack"]);
+    browser.replaceServer(
+      folder("", [file(BETA), folder("dest", [folder("dest/pack", [file(NEWER_CHILD)])])]),
+    );
+    await browser.expand("dest/pack");
+    const folderOpenReads = browser.reads.slice(moveReads.length);
+    expect(folderOpenReads.map(({ path }) => path)).toEqual(["dest/pack"]);
+
+    await browser.releaseReads(folderOpenReads);
+    expect(browser.row(NEWER_CHILD)).not.toBeNull();
+    await browser.releaseReads(moveReads);
+
+    expect(browser.row(NEWER_CHILD)).not.toBeNull();
+    expect(browser.row("dest/pack/child.txt")).toBeNull();
+    expect(
+      browser
+        .cachedTree()
+        ?.children?.find((node) => node.path === "dest")
+        ?.children?.find((node) => node.path === "dest/pack")
+        ?.children?.map((node) => node.path),
+    ).toEqual([NEWER_CHILD]);
+    expect(browser.row(BETA)).not.toBeNull();
   });
 
   // @covers AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.3

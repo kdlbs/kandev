@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -128,6 +129,59 @@ func receiveDispatchCompletion(t *testing.T, completions <-chan bool) bool {
 		t.Fatal("completion did not arrive before the prompt acknowledgement")
 		return false
 	}
+}
+
+func TestSendPromptDrainsAutonomousCompletionAfterAdmission(t *testing.T) {
+	fixture := newDispatchCompletionFixture(t, false)
+	require.True(t, fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type:             streams.EventTypeComplete,
+		SessionID:        fixture.execution.SessionID,
+		PromptGeneration: 1,
+	}))
+
+	fixture.mock.handler = func(msg ws.Message) *ws.Message {
+		if msg.Action == "agent.prompt" {
+			prompt, exists := fixture.manager.executionStore.promptLifecycleSnapshot(fixture.execution.ID)
+			if exists {
+				fixture.promptGenerations <- prompt.generation
+				fixture.completionAccepted <- fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+					Type:             streams.EventTypeComplete,
+					SessionID:        fixture.execution.SessionID,
+					PromptGeneration: prompt.generation,
+				})
+			}
+		}
+		return fixture.mock.defaultHandler(msg)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := fixture.manager.sessionManager.sendPrompt(
+		ctx,
+		fixture.execution,
+		"successor prompt",
+		false,
+		nil,
+		false,
+		sendPromptCallbacks{
+			beforeAdmission: func(context.Context, string, []v1.MessageAttachment) error {
+				accepted := fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+					Type:      streams.EventTypeComplete,
+					SessionID: fixture.execution.SessionID,
+					Data: map[string]any{
+						streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+					},
+				})
+				require.True(t, accepted, "autonomous completion before admission remains valid")
+				return nil
+			},
+		},
+		false,
+	)
+	require.NoError(t, err)
+	require.Equal(t, uint64(2), receiveDispatchPromptGeneration(t, fixture.promptGenerations))
+	require.True(t, receiveDispatchCompletion(t, fixture.completionAccepted),
+		"the admitted prompt's numbered completion must reach its waiter")
 }
 
 // @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.1, AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.3

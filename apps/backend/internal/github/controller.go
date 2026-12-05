@@ -78,6 +78,8 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 	gitAPI.POST("/credentials/resolve", c.httpResolveCredentialLease)
 	gitAPI.POST("/credentials/reissue", c.httpReissueCredentialLease)
 
+	api.GET("/inbox-attention", c.httpListInboxAttention)
+	api.POST("/inbox-attention/refresh", c.httpRefreshInboxAttention)
 	api.GET("/task-prs", c.httpListTaskPRs)
 	api.POST("/task-prs", c.httpCreateTaskPR)
 	api.DELETE("/task-prs/:associationId", c.httpDeleteTaskPR)
@@ -125,6 +127,7 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 
 	api.GET("/orgs", c.httpListUserOrgs)
 	api.GET("/repos", c.httpListAccessibleRepos)
+	api.GET("/workspace-settings/repositories", c.httpListScopeEditorRepos)
 	api.GET("/repos/search", c.httpSearchRepos)
 	api.GET("/repos/:owner/:repo/branches", c.httpListRepoBranches)
 	api.GET("/repos/:owner/:repo/merge-methods", c.httpGetRepoMergeMethods)
@@ -1032,6 +1035,7 @@ func (c *Controller) httpListUserOrgs(ctx *gin.Context) {
 // user can access (own repos + each org they belong to). Accepts:
 //   - q: optional GitHub search qualifier appended to the per-source query
 //   - limit: 1..100, defaults to 50 when missing / non-positive
+//   - refresh: "true" bypasses the 60s cache and stores the fresh list
 //
 // Returns 503 with `{"code":"github_not_configured"}` (matches every other
 // GitHub-not-configured 503 in this file) when GitHub is not configured /
@@ -1039,9 +1043,27 @@ func (c *Controller) httpListUserOrgs(ctx *gin.Context) {
 func (c *Controller) httpListAccessibleRepos(ctx *gin.Context) {
 	query := ctx.Query("q")
 	limit, _ := strconv.Atoi(ctx.Query("limit"))
+	refresh := ctx.Query("refresh") == "true"
 	repos, err := c.service.ListAccessibleReposForWorkspace(
-		ctx.Request.Context(), ctx.Query("workspace_id"), currentGitHubUserID(ctx), query, limit,
+		ctx.Request.Context(), ctx.Query("workspace_id"), currentGitHubUserID(ctx), query, limit, refresh,
 	)
+	writeAccessibleReposResponse(ctx, repos, err)
+}
+
+// httpListScopeEditorRepos provides the settings editor with repositories it
+// may add to the saved scope. The service keeps personal and automation
+// visibility checks and omits only the saved-scope filter.
+func (c *Controller) httpListScopeEditorRepos(ctx *gin.Context) {
+	query := ctx.Query("q")
+	limit, _ := strconv.Atoi(ctx.Query("limit"))
+	refresh := ctx.Query("refresh") == "true"
+	repos, err := c.service.ListScopeEditorReposForWorkspace(
+		ctx.Request.Context(), ctx.Query("workspace_id"), currentGitHubUserID(ctx), query, limit, refresh,
+	)
+	writeAccessibleReposResponse(ctx, repos, err)
+}
+
+func writeAccessibleReposResponse(ctx *gin.Context, repos []GitHubRepo, err error) {
 	if err != nil {
 		if isGitHubNotConfiguredError(err) {
 			ctx.JSON(http.StatusServiceUnavailable, gin.H{
@@ -1099,6 +1121,9 @@ func (c *Controller) httpListRepoBranches(ctx *gin.Context) {
 			})
 			return
 		}
+		if writeGitHubOperationalAuthError(ctx, err) {
+			return
+		}
 		status := http.StatusInternalServerError
 		var apiErr *GitHubAPIError
 		if errors.As(err, &apiErr) {
@@ -1129,6 +1154,9 @@ func (c *Controller) httpGetRepoMergeMethods(ctx *gin.Context) {
 				"error": "GitHub is not configured. Install the gh CLI and run 'gh auth login', or add a GITHUB_TOKEN secret.",
 				"code":  "github_not_configured",
 			})
+			return
+		}
+		if writeGitHubOperationalAuthError(ctx, err) {
 			return
 		}
 		status := http.StatusInternalServerError

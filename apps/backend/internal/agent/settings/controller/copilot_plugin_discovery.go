@@ -41,6 +41,11 @@ func (c *Controller) DiscoverCopilotPlugins(
 	agentID string,
 	req dto.CopilotPluginDiscoveryRequest,
 ) (*dto.CopilotPluginDiscoveryResponse, error) {
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	agent, err := c.copilotPluginAgent(ctx, agentID)
 	if err != nil {
 		return nil, err
@@ -59,7 +64,7 @@ func (c *Controller) DiscoverCopilotPlugins(
 		return unsupported, nil
 	}
 	profileContext, err := c.resolveProfileProbeContext(
-		ctx, agent.Name, req.AuthorizationScope, req.ProfileID, req.LaunchSettings,
+		ctx, agent.Name, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, nil,
 	)
 	if err != nil {
 		return nil, err
@@ -110,7 +115,7 @@ func (c *Controller) DiscoverCopilotPlugins(
 		Reason:          string(snapshot.Reason),
 		ContextRevision: revision,
 		RuntimeVersion:  snapshot.RuntimeVersion,
-		MountPermitted:  copilotplugins.MountsPermitted(version),
+		MountPermitted:  snapshot.PluginLoadingSupported,
 		Plugins:         copilotPluginRows(snapshot.Rows),
 	}
 	if !c.publishCopilotPluginDiscovery(revision, generation, response) {
