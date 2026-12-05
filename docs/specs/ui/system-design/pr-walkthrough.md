@@ -33,12 +33,14 @@ generation and the shared description-write protocol used by adjacent writers.
 | `AC-UI-PR-WALKTHROUGH-001.16` | [Model discovery and fallback](#model-discovery-and-fallback), [Runner supervision](#runner-supervision) |
 | `AC-UI-PR-WALKTHROUGH-001.17` | [Model discovery and fallback](#model-discovery-and-fallback), [Runner and hosting configuration](#runner-and-hosting-configuration) |
 | `AC-UI-PR-WALKTHROUGH-001.18` | [Model discovery and fallback](#model-discovery-and-fallback), [Generation diagnostics](#generation-diagnostics) |
+| `AC-UI-PR-WALKTHROUGH-001.19` | [Runner supervision](#runner-supervision), [Model discovery and fallback](#model-discovery-and-fallback) |
 
 ## Components and responsibilities
 
 | Component | Responsibility |
 | --- | --- |
 | `.github/workflows/pr-walkthrough.yml` | Generate the walkthrough, publish the HTML, and link the validated URL. |
+| `.github/scripts/pr-walkthrough-runner.py` | Discover models, supervise their processes, and verify completed output. |
 | `.github/workflows/pr-walkthrough-reconcile.yml` | Reconcile an existing walkthrough callout after a pull request description edit without generating or executing pull request code. |
 | `scripts/pr-walkthrough-pr-body` | Validate the pull request identity and canonical URL, merge the walkthrough marker block, and reject malformed ownership state. |
 | `apps/backend/cmd/preview/github.go` | Update or remove the preview marker block using the same fresh-read, merge, compare, patch, and readback protocol. |
@@ -82,9 +84,17 @@ The new `.github/scripts/pr-walkthrough-runner.py` is a GitHub adapter, outside 
 
 The first observed receipt initiates SIGTERM for that group. After five seconds, remaining owned processes receive SIGKILL. Cleanup has a ten-second bound and treats zombie-only process groups as stopped because their members cannot execute. The adapter reaps its direct child and invokes the verifier before returning success. `Popen` uses `start_new_session=True`, so the child PID is also the owned process-group ID. An expected supervisor-induced exit is distinct from an unexpected non-zero exit.
 
-The adapter uses a 600-second monotonic deadline shared by model discovery and all attempts. An incomplete zero-exit attempt can retry once. A retry removes the receipt, draft, and final outputs before starting. It consumes the remaining budget rather than receiving a fresh deadline.
+The adapter uses one 1,320-second monotonic deadline for discovery and all
+model attempts. Each selected model gets up to 600 seconds from selection,
+limited by the remaining total time. The single retry after an incomplete zero
+exit uses both existing deadlines. A retry that cannot start before the model
+deadline rotates to the next free candidate instead. Each attempt clears the
+previous receipt, draft, and outputs before it starts.
 
-Timeout without verified completion, invalid receipts, unclassified non-zero exits, and external cancellation fail without retry. Cancellation wins over observed completion. A cancelled job never becomes successful merely because files exist.
+Cancellation and the total deadline stop the run. Before applying the model
+deadline, the adapter checks for a receipt or a terminal process outcome.
+A receipt still requires independent verification after cleanup. Invalid
+receipts, unclassified non-zero exits, and cleanup failures end generation.
 
 ## Model discovery and fallback
 
@@ -108,17 +118,19 @@ rate-limit exhaustion, or model unavailability stops and reaps the owned process
 group before the next candidate. A title-generation error or text in a PR patch
 is not evidence that the selected generation model failed. Each attempt receives
 clean draft and output state and retains its own model ID, logs, stop reason,
-and verification result. An unrecognized error, cleanup failure, verification
-failure, cancellation, or deadline remains terminal. The existing incomplete
-zero-exit retry remains bounded across the run.
+and verification result.
 
-After an empty eligible catalog or recoverable failure of every free candidate,
-the supervisor attempts `opencode-go/muse-spark-1.3-contributor` using the
-configured `OPENCODE_API_KEY`, provided time remains. Discovery failure is
-recorded separately from an empty catalog and must not silently select a paid
-model. Validate the pinned CLI's Go credential routing without logging the key;
-missing, expired, or unauthorized credentials leave generation advisory. Do
-not pass a fixed reasoning variant that a selected model does not support.
+When a free model reaches its deadline before rendering completes, the
+supervisor stops and reaps its process group. When cleanup succeeds, the
+supervisor advances to the next eligible free model within the total deadline.
+A model timeout remains recoverable for free rotation even when OpenCode logs
+activity throughout the attempt.
+
+The supervisor can select `opencode-go/muse-spark-1.3-contributor` after
+successful discovery with an empty free list or a recognized provider error
+from every free candidate. The Go attempt requires `OPENCODE_API_KEY` and
+remaining time. A timeout ends the Go attempt. The runner passes a reasoning
+variant only to models that advertise it.
 
 The dynamic free set and explicitly requested Contributor model can change
 data handling: OpenCode lists free models with different retention and training
@@ -128,7 +140,13 @@ such providers. The workflow summary identifies the selected model. The
 [fallback decision](../../../decisions/2026-10-28-pr-walkthrough-model-fallback.md)
 records this change and its alternatives.
 
-The outer generation job uses a 25-minute limit. Preparation steps use two minutes for checkout, four for history fetching, three for context, one for installation, and eleven for the model-backed attempt. Independent verification has a 30-second limit. These budgets reserve time for artifact upload, apart from scheduler overhead. A failed model-backed attempt is advisory, so it reports a warning instead of failing the pull request check. Infrastructure cancellation remains visible as a cancelled job.
+The generation job uses a 37-minute limit. Checkout has two minutes, history
+fetching has four, context preparation has three, and installation has one.
+The OpenCode step has 23 minutes to cover the shared deadline, cleanup,
+verification, and summary writing. Independent verification has a 30-second
+limit. The job allows four more minutes for setup overhead and artifact upload.
+A generation failure reports an advisory warning. GitHub reports infrastructure
+cancellation separately.
 
 ## Git history preparation
 
@@ -142,13 +160,22 @@ The helper validates the fetched head against the exact event `HEAD_SHA`. It req
 
 Each attempt retains stdout, stderr, the draft, output files when present, and a structured outcome record. The record includes the selected model, UTC start/end timestamps, elapsed time, raw exit status, stop reason, provider-error category, and verification result. A cleanup failure has its own stop reason when it replaces a recoverable outcome; otherwise it remains visible as a cleanup-failed verification result in the workflow summary.
 
-Stop reasons distinguish render completion, incomplete zero exit, unexpected exit, cleanup failure, deadline, cancellation, launch failure, and recoverable model quota, rate-limit, or availability failure. Verification results distinguish cleanup failure from verifier failure and cancellation. Logs include timestamps and errors without environment dumps. Diagnostic capture runs in the adapter's cleanup path, including timeout and cancellation.
+Stop reasons distinguish render completion, incomplete zero exit, unexpected
+exit, cleanup failure, model timeout, total deadline, cancellation, launch
+failure, and recoverable provider failures. Verification results distinguish
+cleanup failure, verifier failure, and cancellation. The workflow summary
+includes the timeout reason for each attempt. Logs include timestamps and
+errors without environment dumps. Diagnostic capture runs during cleanup.
 
 The workflow summary reports stage durations and the final generation result. It does not expose a completion marker as proof. Artifact upload retains the existing `always()` path. Staging, upload, and a missing artifact are advisory when generation produced no verified pair, so diagnostics capture cannot fail a skipped check; they stay strict once a verified pair must reach publication. The generation job emits `generated=true` only after the runner returns a verified output pair, and emits `generated=false` with a warning annotation for every other outcome.
 
 ## Runner and hosting configuration
 
-Generation remains independently gated by `PR_WALKTHROUGH_ENABLED`. CI owns same-repository and approved-contributor eligibility. The trusted runner discovers the current free `opencode` models on each run, prefers `opencode/deepseek-v4.1-flash-free` when present, and falls back to `opencode-go/muse-spark-1.3-contributor` after eligible free candidates are absent or exhausted. The runner passes the `high` variant only to models that advertise it. Selected free models can retain the patch or prepared head context, and the Contributor model permits training on submitted prompts and completions. The setup action remains pinned.
+Generation runs when `PR_WALKTHROUGH_ENABLED` and the CI eligibility rules
+permit it. The pinned OpenCode CLI supplies model metadata. The runner
+prefers `opencode/deepseek-v4.1-flash-free` when available and applies the
+[fallback rules](#model-discovery-and-fallback) to the current catalog. It
+passes the `high` variant to models that advertise it.
 
 The artifact retains JSON and HTML. Only HTML is uploaded to the `kandev-pr-walkthroughs` R2 bucket. The canonical object URL remains `https://walkthrough.kandev.ai/pr/<number>/<head-sha[0:12]>.html`. Lifecycle retention remains 180 days from upload.
 

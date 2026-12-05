@@ -56,14 +56,19 @@ const exactTaskRelationRemoveMethod = "RemoveTaskRelationExact"
 const exactTaskMessageMethod = "SendTaskMessageExact"
 const exactEnsureTaskRunMethod = "EnsureTaskRunExact"
 const exactStopTaskRunMethod = "StopTaskRunExact"
+const exactCancelTurnMethod = "CancelTurnExact"
 const exactRecoverSessionMethod = "RecoverSessionExact"
 const exactCancelTaskTransitionMethod = "CancelPendingTaskTransitionExact"
 const exactGetSessionModeMethod = "GetSessionModeContextExact"
 const exactSetSessionModeMethod = "SetSessionModeExact"
+const exactGetStepApprovalMethod = "GetStepApprovalExact"
+const exactApproveStepMethod = "ApproveStepExact"
 const exactRespondPermissionMethod = "RespondPermissionExact"
 const exactAnswerClarificationMethod = "AnswerClarificationExact"
 const exactSourceIssueCommentMethod = "CommentSourceIssueExact"
 const exactSourceIssueTransitionMethod = "TransitionSourceIssueExact"
+const exactSourceIssueLinkMethod = "LinkTaskSourceIssueExact"
+const exactSourceIssueWorklogMethod = "LogSourceIssueWorkExact"
 
 var exactHostMethods = []exactMethod{
 	{method: "GetCapabilityContext", description: "Read supported exact Host methods and their workspace grants"},
@@ -92,16 +97,22 @@ var exactHostMethods = []exactMethod{
 	{method: exactTaskMessageMethod, capability: "host.v2.write:messages", description: "Queue one version-fenced task message"},
 	{method: exactEnsureTaskRunMethod, capability: "host.v2.write:execution", description: "Ensure one task has a live run through native launch admission"},
 	{method: exactStopTaskRunMethod, capability: "host.v2.write:execution", description: "Stop only the observed session execution"},
+	{method: exactCancelTurnMethod, capability: "host.v2.write:execution", description: "Interrupt the observed execution's current turn and keep the session"},
 	{method: exactRecoverSessionMethod, capability: "host.v2.write:execution", description: "Recover one observed interrupted session through native launch"},
 	{method: exactCancelTaskTransitionMethod, capability: "host.v2.write:execution", description: "Cancel one observed pending workflow transition"},
 	{method: exactGetSessionModeMethod, capability: "host.v2.read:sessions", description: "Read provider-advertised modes for one session"},
 	{method: exactSetSessionModeMethod, capability: "host.v2.write:execution", description: "Set one provider-advertised safe mode on the observed execution"},
+	{method: exactGetStepApprovalMethod, capability: "host.v2.read:sessions", description: "Read whether one session's workflow step awaits approval"},
+	{method: exactApproveStepMethod, capability: "host.v2.write:execution", description: "Approve one awaiting workflow step for a linked Kandev user"},
 	{method: exactRespondPermissionMethod, capability: "host.v2.write:interactions", description: "Relay a human-authorized permission response to one pending request"},
 	{method: exactAnswerClarificationMethod, capability: "host.v2.write:interactions", description: "Relay a human-authorized answer to one pending clarification"},
+	{method: requestHumanResponseMethod, capability: humanResponsesCapability, description: "Mint a single-use response receipt for a linked Kandev user with session control"},
 	{method: exactTaskDirectiveIssueMethod, capability: exactTaskDirectiveCapability, description: "Record one short-lived task directive"},
 	{method: exactTaskDirectiveResolveMethod, capability: exactTaskDirectiveCapability, description: "Resolve one pending task directive"},
-	{method: exactSourceIssueCommentMethod, capability: "host.v2.write:source_issues", description: "Comment on the task's existing linked Jira or Linear issue"},
-	{method: exactSourceIssueTransitionMethod, capability: "host.v2.write:source_issues", description: "Transition the task's existing linked Jira or Linear issue"},
+	{method: exactSourceIssueLinkMethod, capability: "host.v2.write:source_issues", description: "Link a task to one issue owned by this plugin's provider"},
+	{method: exactSourceIssueCommentMethod, capability: "host.v2.write:source_issues", description: "Comment on the task's existing linked issue"},
+	{method: exactSourceIssueTransitionMethod, capability: "host.v2.write:source_issues", description: "Transition the task's existing linked issue"},
+	{method: exactSourceIssueWorklogMethod, capability: "host.v2.write:source_issue_worklogs", description: "Record session work on the task's existing linked issue"},
 	{method: "EnsureManagedAgentConversationExact", capability: "host.v2.write:managed_agent_conversations", description: "Ensure or update one installation-owned conversation"},
 	{method: "GetManagedAgentConversationStatusExact", capability: "host.v2.read:managed_agent_conversations", description: "Read one installation-owned conversation"},
 	{method: "ListManagedAgentConversationsExact", capability: "host.v2.read:managed_agent_conversations", description: "List installation-owned conversations in a workspace"},
@@ -292,6 +303,13 @@ func exactExecutionUnavailableReason(method string, commandStoreAvailable, contr
 }
 
 func exactInteractionUnavailableReason(method string, host *pluginHost, commandStoreAvailable, responderAvailable bool) string {
+	if method == requestHumanResponseMethod {
+		if host.service.linkedUserResolverDep() == nil || host.service.humanInteractionResponseAuthorizer == nil ||
+			host.interactionData == nil || !commandStoreAvailable {
+			return "human_response_authorization_unavailable"
+		}
+		return ""
+	}
 	if method != exactRespondPermissionMethod && method != exactAnswerClarificationMethod {
 		return ""
 	}
@@ -314,7 +332,7 @@ func exactTaskWriterUnavailableReason(method string, host *pluginHost, commandSt
 
 func exactExternalMutationUnavailableReason(method string, host *pluginHost, commandStoreAvailable bool) string {
 	switch method {
-	case exactSourceIssueCommentMethod, exactSourceIssueTransitionMethod:
+	case exactSourceIssueLinkMethod, exactSourceIssueCommentMethod, exactSourceIssueTransitionMethod, exactSourceIssueWorklogMethod:
 		if host.sourceIssueController == nil {
 			return "source_issue_controller_unavailable"
 		}
@@ -401,8 +419,9 @@ func isManagedAutomationScheduleMethod(method string) bool {
 
 func isExactExecutionMethod(method string) bool {
 	switch method {
-	case exactEnsureTaskRunMethod, exactStopTaskRunMethod, exactRecoverSessionMethod,
-		exactCancelTaskTransitionMethod, exactGetSessionModeMethod, exactSetSessionModeMethod:
+	case exactEnsureTaskRunMethod, exactStopTaskRunMethod, exactCancelTurnMethod, exactRecoverSessionMethod,
+		exactCancelTaskTransitionMethod, exactGetSessionModeMethod, exactSetSessionModeMethod,
+		exactGetStepApprovalMethod, exactApproveStepMethod:
 		return true
 	default:
 		return false
@@ -410,7 +429,7 @@ func isExactExecutionMethod(method string) bool {
 }
 
 func exactExecutionRequiresCommandStore(method string) bool {
-	return method != exactGetSessionModeMethod
+	return method != exactGetSessionModeMethod && method != exactGetStepApprovalMethod
 }
 
 func exactReadUnavailableReason(method string, host *pluginHost) string {
@@ -467,6 +486,10 @@ func exactReadSpecificUnavailableReason(method string, host *pluginHost) string 
 	case automationHistoryListDefinitionsMethod, automationHistoryListRunsMethod, automationHistoryGetRunMethod:
 		if host.automationHistoryDataDep == nil || host.automationHistoryDataDep() == nil {
 			return "automation_history_data_unavailable"
+		}
+	case sessionTurnsListMethod:
+		if _, ok := host.taskData.(sessionTurnTimingSource); !ok {
+			return "session_turn_timing_data_unavailable"
 		}
 	}
 	return ""
@@ -797,13 +820,17 @@ func exactTaskUpdateErrorStatus(err error) pluginsdk.CommandStatus {
 	switch {
 	case errors.Is(err, repoerrors.ErrTaskVersionConflict),
 		errors.Is(err, repoerrors.ErrTaskOperationConflict),
-		errors.Is(err, repoerrors.ErrTaskManagementClaimConflict):
+		errors.Is(err, repoerrors.ErrTaskManagementClaimConflict),
+		errors.Is(err, repoerrors.ErrProjectMembershipChanged):
 		return pluginsdk.CommandConflict
 	case errors.Is(err, repoerrors.ErrTaskNotFound):
 		return pluginsdk.CommandNotFound
 	default:
-		if status.Code(err) == codes.InvalidArgument {
+		switch status.Code(err) {
+		case codes.InvalidArgument:
 			return pluginsdk.CommandInvalid
+		case codes.Aborted:
+			return pluginsdk.CommandConflict
 		}
 		return pluginsdk.CommandUnavailable
 	}

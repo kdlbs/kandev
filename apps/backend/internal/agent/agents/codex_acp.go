@@ -1,9 +1,13 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
+	"fmt"
 	"time"
+
+	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/kandev/kandev/internal/agent/hostcli"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
@@ -17,7 +21,14 @@ var codexACPLogoLight []byte
 //go:embed logos/codex_dark.svg
 var codexACPLogoDark []byte
 
-const codexACPPackage = "@agentclientprotocol/codex-acp"
+const (
+	codexACPPackage = "@agentclientprotocol/codex-acp"
+	// Durable-state qualification was recorded at this minimum bridge version
+	// and the Codex CLI bundled by that release. Later versions qualify without
+	// a new pin until a qualification regresses.
+	codexACPMinRuntimeVersion = "2.12.1"
+	codexEphemeralAuthStore   = "ephemeral"
+)
 
 var (
 	_ Agent                         = (*CodexACP)(nil)
@@ -25,6 +36,7 @@ var (
 	_ InferenceAgent                = (*CodexACP)(nil)
 	_ ManagedNPMRuntimeAgent        = (*CodexACP)(nil)
 	_ OpenAICompatibleProviderAgent = (*CodexACP)(nil)
+	_ StateSpecAgent                = (*CodexACP)(nil)
 )
 
 // codex-acp >= 1.7 advertises an ACP "gateway" auth method when the client
@@ -172,6 +184,43 @@ func (a *CodexACP) RemoteAuth() *RemoteAuth {
 			},
 		},
 	}
+}
+
+// StateSpec qualifies CODEX_HOME for a durable executor state plane only for
+// API-key and ACP gateway delivery. A copied ~/.codex/auth.json shares the
+// same directory and therefore stays on ephemeral home storage.
+func (a *CodexACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "codex",
+		StateEnvVar:           "CODEX_HOME",
+		CredentialEnvVars:     []string{"OPENAI_API_KEY", "CODEX_API_KEY"},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway},
+		StateConfigRelPath:    "config.toml",
+		StateConfigKey:        "cli_auth_credentials_store",
+		StateConfigValue:      codexEphemeralAuthStore,
+		EphemeralStoreConfig:  mergeCodexEphemeralAuthStore,
+		RuntimePackage:        codexACPPackage,
+		MinRuntimeVersion:     codexACPMinRuntimeVersion,
+		BinaryOverrideEnvVar:  "CODEX_PATH",
+		Qualified:             true,
+	}
+}
+
+// mergeCodexEphemeralAuthStore keeps the CLI from persisting API keys into
+// auth.json while preserving the rest of the portable Codex configuration.
+func mergeCodexEphemeralAuthStore(existing []byte) ([]byte, error) {
+	values := map[string]interface{}{}
+	if len(bytes.TrimSpace(existing)) > 0 {
+		if err := toml.Unmarshal(existing, &values); err != nil {
+			return nil, fmt.Errorf("parse Codex config.toml: %w", err)
+		}
+	}
+	values["cli_auth_credentials_store"] = codexEphemeralAuthStore
+	merged, err := toml.Marshal(values)
+	if err != nil {
+		return nil, fmt.Errorf("encode Codex config.toml: %w", err)
+	}
+	return merged, nil
 }
 
 func (a *CodexACP) PortableConfig() *PortableConfig {

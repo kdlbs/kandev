@@ -39,6 +39,7 @@ var (
 	_ Agent            = (*CursorACP)(nil)
 	_ PassthroughAgent = (*CursorACP)(nil)
 	_ InferenceAgent   = (*CursorACP)(nil)
+	_ StateSpecAgent   = (*CursorACP)(nil)
 )
 
 // CursorACP implements Agent for Cursor's CLI via its native ACP mode.
@@ -117,6 +118,19 @@ func (a *CursorACP) Runtime() *RuntimeConfig {
 			CanRecover:          &canRecover,
 			SessionDirTemplate:  "{home}/.cursor",
 		},
+	}
+}
+
+// StateSpec declares CURSOR_CONFIG_DIR for direct API-key delivery. The
+// cursor-agent binary is installed outside npm; its declaration stays
+// ineligible until a verified native version floor and process-replacement
+// resume evidence are recorded.
+func (a *CursorACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "cursor",
+		StateEnvVar:           "CURSOR_CONFIG_DIR",
+		CredentialEnvVars:     []string{"CURSOR_API_KEY"},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey},
 	}
 }
 

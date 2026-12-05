@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { PRStatusChip } from "@/components/github/pr-status-chip";
 import { MRStatusChip } from "@/components/gitlab/mr-status-chip";
 import { TaskDependencyChip } from "@/components/task/task-dependency-chip";
-import { AzureDevOpsTaskPullRequestChip } from "@/components/azure-devops/azure-devops-task-pull-request-chip";
+import { TaskGraphButton } from "@/components/task-graph/task-graph-button";
 import { RegisteredChangeRequestStatus } from "@/components/integrations/registered-change-request-status";
 import { PRMergedBanner } from "./chat/pr-archive-banners";
 import { type ChatInputContainerHandle } from "./chat/chat-input-container";
@@ -28,27 +28,17 @@ import { useCommentsStore } from "@/lib/state/slices/comments/comments-store";
 import { useFileEditors } from "@/hooks/use-file-editors";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { getShortcut, isUnboundShortcut } from "@/lib/keyboard/shortcut-overrides";
-import { formatShortcut } from "@/lib/keyboard/utils";
+import { formatShortcut, getKeydownElement, isEditableElement } from "@/lib/keyboard/utils";
 import type { KeyboardShortcut } from "@/lib/keyboard/constants";
 import type { ReviewComment } from "@/lib/state/slices/comments";
 import { AgentTerminalInput } from "./mobile/mobile-agent-terminal";
 import { TaskChatPanel } from "./task-chat-panel";
-import { isTerminalSessionState } from "@/lib/ws/handlers/agent-session";
+import { isTerminalSessionState } from "@/lib/ws/handlers/session-selection";
 import { PassthroughComposerPanel, useSendPassthroughMessage } from "./passthrough-chat-composer";
 import { hasPendingClarification, shouldShowProceed } from "./chat/types";
 import { Trans, useTranslation } from "react-i18next";
 import { WorkflowMoveProceedButton } from "@/components/task/workflow-move-proceed-button";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
-
-function isEditableElement(element: Element | null) {
-  if (element instanceof HTMLElement && element.closest(".xterm")) return false;
-  return (
-    element instanceof HTMLInputElement ||
-    element instanceof HTMLTextAreaElement ||
-    element instanceof HTMLSelectElement ||
-    (element instanceof HTMLElement && element.isContentEditable)
-  );
-}
 
 function usePassthroughComposer(focusShortcut: KeyboardShortcut) {
   const [composerOpen, setComposerOpen] = useState(false);
@@ -59,15 +49,14 @@ function usePassthroughComposer(focusShortcut: KeyboardShortcut) {
   }, [composerOpen]);
   useKeyboardShortcut(
     focusShortcut,
-    useCallback(() => {
-      const activeElement = document.activeElement;
-      setComposerOpen((open) => {
-        if (open) return false;
-        if (isEditableElement(activeElement)) return open;
-        return true;
-      });
-    }, [setComposerOpen]),
-    { capture: true, enabled: !isUnboundShortcut(focusShortcut) },
+    (event) => {
+      const element = getKeydownElement(event);
+      const editing = isEditableElement(element) || element?.tagName === "SELECT";
+      if (!composerOpen && editing && !element?.closest(".xterm")) return;
+      event.preventDefault();
+      setComposerOpen(!composerOpen);
+    },
+    { capture: true, enabled: !isUnboundShortcut(focusShortcut), preventDefault: false },
   );
   return { composerOpen, setComposerOpen, chatInputRef };
 }
@@ -107,14 +96,20 @@ function usePassthroughSendHandler(
 export function PassthroughToolbar({
   sessionId,
   taskId,
+  isVisible = true,
+  detailActive = true,
+  panelId,
 }: {
   sessionId: string | null | undefined;
   taskId: string | null;
+  isVisible?: boolean;
+  detailActive?: boolean;
+  panelId?: string;
 }) {
   const ended = useAppStore((state) =>
     isTerminalSessionState(sessionId ? state.taskSessions.items[sessionId]?.state : undefined),
   );
-  const { openFile } = useFileEditors();
+  const { openFile } = useFileEditors(isVisible && detailActive);
   if (ended) {
     return (
       <TaskChatPanel
@@ -124,6 +119,9 @@ export function PassthroughToolbar({
         onOpenFile={openFile}
         onOpenFileAtLine={openFile}
         hideSessionsDropdown
+        isVisible={isVisible}
+        detailActive={detailActive}
+        panelId={panelId}
       />
     );
   }
@@ -604,9 +602,9 @@ function PassthroughStatusRow({
 
       <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 max-md:contents">
         <TaskDependencyChip taskId={taskId} />
+        <TaskGraphButton taskId={taskId} />
         <PRStatusChip taskId={taskId} />
         <MRStatusChip taskId={taskId} />
-        <AzureDevOpsTaskPullRequestChip taskId={taskId} />
         <RegisteredChangeRequestStatus taskId={taskId} sessionId={sessionId} surface="composer" />
         {taskId && <PRMergedBanner key={taskId} taskId={taskId} />}
         {showProceed && nextStepName && (

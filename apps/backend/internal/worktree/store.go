@@ -278,6 +278,9 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 	if err := recoveryclaim.EnsureAvailableTx(ctx, s.db, tx, envID); err != nil {
 		return err
 	}
+	if err := s.checkWorktreePreparationAdmission(ctx, tx, wt); err != nil {
+		return err
+	}
 
 	if err := checkCreateIdentity(ctx, tx, wt); err != nil {
 		return err
@@ -324,6 +327,22 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *SQLiteStore) checkWorktreePreparationAdmission(ctx context.Context, tx *sqlx.Tx, wt *Worktree) error {
+	var permitted bool
+	err := tx.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT retired_at IS NULL AND (worktree_preparation_root IS NULL
+		  OR (status = 'creating' AND COALESCE(materialization_session_id, '') = ?))
+		FROM task_environments WHERE id = ?
+	`), wt.SessionID, wt.TaskEnvironmentID).Scan(&permitted)
+	if err != nil {
+		return err
+	}
+	if !permitted {
+		return fmt.Errorf("%w: %w", models.ErrWorkspaceReuseUnsafe, errWorktreePreparationRetained)
+	}
+	return nil
 }
 
 // CompareAndSwapWorktree atomically retargets the exact environment/repository
@@ -591,7 +610,9 @@ func (s *SQLiteStore) GetWorktreesByTaskID(ctx context.Context, taskID string) (
 		SELECT `+worktreeSelectCols+`
 		FROM task_environment_repos ter
 		INNER JOIN task_environments te ON ter.task_environment_id = te.id
-		LEFT JOIN task_sessions s ON s.task_environment_id = ter.task_environment_id
+		LEFT JOIN task_sessions s
+		  ON s.task_environment_id = ter.task_environment_id
+		 AND s.task_id = te.task_id
 		LEFT JOIN repositories r ON ter.repository_id = r.id
 		WHERE te.task_id = ?
 		  AND ter.deleted_at IS NULL

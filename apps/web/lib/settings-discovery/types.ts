@@ -11,7 +11,14 @@ export type SettingsDiscoveryDefinition = {
   href: string;
   targetId?: string;
   order: number;
-  requires?: "account" | "users" | "workspace" | "organizations" | "office";
+  requires?:
+    | "account"
+    | "users"
+    | "workspace"
+    | "organizations"
+    | "sshConnections"
+    | "office"
+    | "executor-policy";
 };
 
 export type SettingsDiscoveryGroupDefinition = {
@@ -38,8 +45,10 @@ export type SettingsDiscoveryContext = {
   showAccount: boolean;
   showUsers: boolean;
   showOrganizations: boolean;
+  canManageExecutorPolicy?: boolean;
   /** Gates the per-workspace Coordinators entry. Defaults to false (flag off). */
   coordinatorEnabled?: boolean;
+  showSSHConnections?: boolean;
   officeEnabled?: boolean;
   workspaces: Array<{ id: string; name: string }>;
   agents: Array<{

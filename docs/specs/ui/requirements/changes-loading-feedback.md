@@ -46,7 +46,7 @@ Git data and request lifecycles remain with their existing owners.
   The spinner shall remain outside overflow menus and shall not overlap neighboring actions.
   Existing phone actions shall retain touch targets of at least 44px.
 - **AC-UI-CHANGES-LOADING-001.6:** A pending initial refresh shall not show a completed empty state.
-  After complete empty membership arrives, Changes shall show its existing empty state and remove the spinner.
+  After complete empty membership arrives, Changes shall show its existing empty state while pending Git details retain their toolbar loading feedback.
 - **AC-UI-CHANGES-LOADING-001.7:** Hover or keyboard focus on the Review eye button shall show the localized tooltip "Review".
   The tooltip shall remain available when the button has no visible label.
   The button shall retain its accessible name and existing Review action on desktop and phone.

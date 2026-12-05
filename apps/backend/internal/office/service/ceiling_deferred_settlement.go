@@ -12,9 +12,15 @@ import (
 )
 
 // CeilingDeferredLaunchReplayed settles the Office run whose deferred launch
-// the session ceiling just admitted. The ceiling owns the launch; this only
-// binds the resulting session to the run and releases the deferral park so the
-// ordinary lifecycle events can finish it. It never launches or retries.
+// the session ceiling just admitted. A start replay binds its session before
+// dispatch; this notification also handles replay kinds without that boundary.
+// It never launches or retries.
+func (s *Service) CeilingDeferredLaunchSessionPrepared(
+	ctx context.Context, taskID, causingRunID, sessionID string,
+) error {
+	return s.settleCeilingDeferredRun(ctx, taskID, causingRunID, sessionID, "", "")
+}
+
 func (s *Service) CeilingDeferredLaunchReplayed(
 	ctx context.Context, taskID, causingRunID, sessionID, turnID string,
 ) error {

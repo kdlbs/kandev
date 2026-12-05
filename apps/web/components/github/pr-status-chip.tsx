@@ -17,7 +17,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
 import { useTaskPR } from "@/hooks/domains/github/use-task-pr";
 import { useHoverPopover } from "@/hooks/domains/github/use-hover-popover";
 import { usePRFeedbackBackgroundSync } from "@/hooks/domains/github/use-pr-ci-popover";
-import { PR_CI_DESKTOP_POPOVER_SCROLL_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
+import { PR_CI_DESKTOP_POPOVER_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
 import { useTaskCIAutomationOptions } from "@/hooks/domains/github/use-task-ci-options";
 import { MultiPRCIPopover } from "@/components/github/multi-pr-ci-popover";
 import { useTaskWorkspaceId } from "@/components/task/task-workspace-context";
@@ -30,8 +30,12 @@ import {
   isPRQueued,
   isPRWaitingOnBranchProtection,
   pickDefaultPR,
+  hasAnyPRMergeConflict,
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
+import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
+import { aggregatePRCIState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -176,7 +180,8 @@ function useChipPopoverInteractions() {
  */
 export function PRStatusChip({ taskId }: { taskId: string | null }) {
   const workspaceId = useTaskWorkspaceId(taskId);
-  const { prs, refresh, unlink } = useTaskPR(taskId);
+  const { prs, refresh, unlink, loaded } = useTaskPR(taskId);
+  const entryStatus = useTaskPREntryStatus(taskId, prs, loaded);
   const { options: automationOptions } = useTaskCIAutomationOptions(taskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [restoreFocusAfterCollapse, setRestoreFocusAfterCollapse] = useState(false);
@@ -201,7 +206,10 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   // single PR that's just the PR itself); the remaining PRs in a multi-PR
   // task warm when the popover opens.
   usePRFeedbackBackgroundSync(workspaceId, pickDefaultPR(openPRs));
-  if (allPRs.length === 0 || (allPRs.length === 1 && openPRs.length === 0)) return null;
+  if (allPRs.length === 0) {
+    return entryStatus?.showComposerChip ? <PRComposerEntryChip status={entryStatus} /> : null;
+  }
+  if (allPRs.length === 1 && openPRs.length === 0) return null;
   const removePR = async (pr: TaskPR) => {
     const collapsesToSinglePR = allPRs.length === 2;
     if (collapsesToSinglePR) setRestoreFocusAfterCollapse(true);
@@ -279,7 +287,7 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
         <PopoverAnchor asChild>
           <ChangeRequestStatusChip ref={ref} {...chipButtonAttrs(pr, status, automation, t)}>
             <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-            <ChipStatusGlyph status={status} />
+            <ChipStatusGlyph status={status} prs={[pr]} />
             <AutomationFlagBadges automation={automation} />
           </ChangeRequestStatusChip>
         </PopoverAnchor>
@@ -288,10 +296,12 @@ function PRStatusChipHoverCard({ pr, automation, refreshTaskPR, triggerRef }: Si
         side="top"
         align="start"
         sideOffset={8}
-        className={`w-80 p-2.5 ${PR_CI_DESKTOP_POPOVER_SCROLL_CLASS}`}
+        className={`w-80 p-2.5 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
+        onFocus={onContentEnter}
+        onBlur={onContentLeave}
         onPointerDownOutside={onPointerDownOutside}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -343,7 +353,7 @@ function MultiChipGlyph({
   return (
     <>
       <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-      <ChipStatusGlyph status={status} />
+      <ChipStatusGlyph status={status} prs={prs} />
       <span className="text-[9px] font-semibold leading-none tabular-nums">{prs.length}</span>
       <AutomationFlagBadges automation={automation} />
     </>
@@ -376,10 +386,12 @@ function PRStatusChipMultiHoverCard({
         side="top"
         align="start"
         sideOffset={8}
-        className={`w-96 p-2.5 ${PR_CI_DESKTOP_POPOVER_SCROLL_CLASS}`}
+        className={`w-96 p-2.5 ${PR_CI_DESKTOP_POPOVER_CLASS}`}
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
+        onFocus={onContentEnter}
+        onBlur={onContentLeave}
         onPointerDownOutside={onPointerDownOutside}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -418,6 +430,7 @@ function PRStatusChipMultiDrawer({
         </ChangeRequestStatusChip>
       </DrawerTrigger>
       <ChangeRequestStatusDrawerContent
+        fixedContent
         testId="pr-status-chip-drawer"
         closeTestId="pr-status-chip-drawer-close"
         title={t("github:pullRequestCount", { count: prs.length })}
@@ -449,11 +462,12 @@ function PRStatusChipDrawer({ pr, automation, refreshTaskPR, triggerRef }: Singl
           {...chipButtonAttrs(pr, status, automation, t)}
         >
           <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-          <ChipStatusGlyph status={status} />
+          <ChipStatusGlyph status={status} prs={[pr]} />
           <AutomationFlagBadges automation={automation} />
         </ChangeRequestStatusChip>
       </DrawerTrigger>
       <ChangeRequestStatusDrawerContent
+        fixedContent
         testId="pr-status-chip-drawer"
         closeTestId="pr-status-chip-drawer-close"
         title={`${t("github:pr")}${pr.pr_number}`}
@@ -466,7 +480,16 @@ function PRStatusChipDrawer({ pr, automation, refreshTaskPR, triggerRef }: Singl
   );
 }
 
-function ChipStatusGlyph({ status }: { status: ChipStatus }) {
+function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] }) {
+  if (status === "draft") {
+    return (
+      <PRStatusGlyph
+        colorClassName="text-muted-foreground"
+        ciState={aggregatePRCIState(prs).state}
+        hasMergeConflicts={hasAnyPRMergeConflict(prs)}
+      />
+    );
+  }
   switch (status) {
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
@@ -484,8 +507,6 @@ function ChipStatusGlyph({ status }: { status: ChipStatus }) {
           aria-hidden="true"
         />
       );
-    case "draft":
-      return <IconPointFilled className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
     case "blocked":
       return (
         <IconShield

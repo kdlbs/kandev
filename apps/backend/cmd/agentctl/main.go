@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/api"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
@@ -29,6 +30,8 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kandev/kandev/internal/common/tcpstdio"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpserver "github.com/kandev/kandev/internal/mcp/server"
@@ -50,8 +53,33 @@ func main() {
 }
 
 func runMain() int {
+	// Take the launcher's job name before anything can start a process, so no
+	// descendant inherits it and records the outer job as its own. Startup fails
+	// closed when the variable cannot be removed.
+	if err := processidentity.TakeWindowsJobNameFromEnv(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+
+	if acpcompat.IsAntigravityNoopBrowserInvocation(os.Args) {
+		// The Antigravity vendor server may invoke BROWSER while a background
+		// operation needs consent. This helper intentionally opens nothing.
+		return 0
+	}
 	if code, handled := runGitHubUtilityCommand(); handled {
 		return code
+	}
+
+	// The directory-loss reconciliation helper is a one-shot utility: it reads
+	// its request from stdin and exits without ever starting the HTTP server.
+	if len(os.Args) > 1 && os.Args[1] == "ssh-reconcile" {
+		return runSSHReconcile(context.Background(), os.Stdin, os.Stdout)
+	}
+
+	// The Kubernetes exec transport runs one stdio bridge per forwarded
+	// connection; it dials only Pod loopback and never starts the server.
+	if len(os.Args) > 1 && os.Args[1] == tcpstdio.Subcommand {
+		return tcpstdio.Run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 	}
 
 	// Dispatch kandev CLI subcommands before flag parsing or server startup.
@@ -218,23 +246,37 @@ func run(cfg *config.Config, log *logger.Logger) {
 		// Create MCP backend client for bidirectional communication through agent stream
 		// MCP requests from agents are sent through the agent stream WebSocket to the backend
 		mcpBackendClient := mcpserver.NewChannelBackendClient(instLog)
+		mcpBackendClient.SetAttachmentSnapshotter(func() mcpserver.AttachmentSnapshot {
+			snap := procMgr.AttachmentSnapshot()
+			return mcpserver.AttachmentSnapshot{
+				Attached:  snap.Attached,
+				Ready:     snap.Ready,
+				Exhausted: snap.Exhausted,
+				Epoch:     snap.Epoch,
+				ChangeCh:  snap.ChangeCh,
+			}
+		})
 
 		// Create MCP server using the channel-based backend client
 		var mcpSrv *mcpserver.Server
 		mcpNamePresentationOption := mcpserver.WithMCPToolNamespacingByServer(instCfg.NamespacesMCPToolsByServer)
-		mcpSSEBaseURLOption := mcpserver.WithSSEBaseURL(config.MCPServerURL(instCfg.MCPHost, instCfg.Port, ""))
+		mcpNativeRouteOption := mcpserver.WithNativeRoutePrefix(instCfg.NativeMCPRoutePrefix)
+		mcpSSEBaseURLOption := mcpserver.WithSSEBaseURL(config.MCPServerBaseURL(instCfg.MCPHost, instCfg.Port))
+		mcpPostedMessageOption := mcpserver.WithPostedMessagePublisher(procMgr)
 		if instCfg.McpProfile != nil {
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, *instCfg.McpProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption, mcpPostedMessageOption)
 		} else {
 			legacyProfile := mcpprofile.Legacy(instCfg.McpMode, instCfg.DisableAskQuestion, instCfg.McpProviders)
-			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption)
+			mcpSrv = mcpserver.NewWithProfile(mcpBackendClient, instCfg.SessionID, instCfg.TaskID, instCfg.Port, instLog, cfg.McpLogFile, instCfg.DisableAskQuestion, legacyProfile, mcpNamePresentationOption, mcpSSEBaseURLOption, mcpNativeRouteOption, mcpPostedMessageOption)
 		}
 		mcpSrv.SetAttachmentReporter(procMgr.PublishMCPAttachment)
 		instLog.Info("MCP server enabled (channel-based)",
 			zap.String("session_id", instCfg.SessionID))
 
 		srv := api.NewServer(instCfg, procMgr, mcpSrv, mcpBackendClient, instLog)
-		if cfg.AuthToken != "" {
+		if instCfg.ScopedInstanceAuth {
+			srv.SetCredentialSource(controlServer.ScopedInstanceCredentialSource(instCfg.InstanceID))
+		} else if cfg.AuthToken != "" {
 			srv.SetCredentialSource(controlServer.CredentialSource())
 		}
 		return srv.Router()
@@ -272,10 +314,10 @@ func run(cfg *config.Config, log *logger.Logger) {
 	}()
 
 	// Monitor parent liveness via inherited pipe (standalone mode only).
-	// Returns a channel that closes when the parent dies.
+	// Returns a channel that closes when the parent-liveness pipe closes.
 	parentDied := monitorParentLiveness(log)
 
-	// Wait for shutdown signal (OS signal, parent death, or an authenticated
+	// Wait for shutdown signal (OS signal, parent-liveness closure, or an authenticated
 	// ownership-shutdown operation from an adopting/owning backend).
 	waitForShutdown(log, parentDied, controlServer.ShutdownRequested(), func(ctx context.Context) {
 		// Flush pending traces before stopping instances
@@ -295,8 +337,8 @@ func run(cfg *config.Config, log *logger.Logger) {
 	})
 }
 
-// waitForShutdown waits for a shutdown trigger (OS signal, parent death, or
-// an ownership-shutdown operation) and runs the cleanup function. parentDied
+// waitForShutdown waits for a shutdown trigger (OS signal, parent-liveness
+// closure, or an ownership-shutdown operation) and runs the cleanup function. parentDied
 // may be nil when no parent monitor is active. ownershipShutdown may be nil
 // in tests that don't exercise a control server.
 func waitForShutdown(log *logger.Logger, parentDied <-chan struct{}, ownershipShutdown <-chan struct{}, cleanup func(ctx context.Context)) {
@@ -310,7 +352,7 @@ func waitForShutdown(log *logger.Logger, parentDied <-chan struct{}, ownershipSh
 	case sig := <-sigCh:
 		log.Info("received signal", zap.String("signal", sig.String()))
 	case <-parentDied:
-		log.Warn("parent process died, initiating shutdown")
+		log.Warn("parent liveness pipe closed, initiating shutdown")
 	case <-ownershipShutdown:
 		log.Warn("ownership-shutdown operation invoked, initiating shutdown")
 	}
@@ -328,8 +370,8 @@ func waitForShutdown(log *logger.Logger, parentDied <-chan struct{}, ownershipSh
 // monitorParentLiveness watches a pipe inherited from the parent process.
 // The parent (kandev backend) passes the read-end of a pipe via ExtraFiles
 // and sets KANDEV_PARENT_PIPE_FD to the FD number. A goroutine blocks on
-// reading the pipe. When the parent dies — even via SIGKILL — the kernel
-// closes the write-end, the read returns, and the returned channel is closed.
+// reading the pipe. When the writer closes, including from an abrupt parent
+// exit, the read returns and the returned channel is closed.
 // Returns nil when the env var is absent (Docker, manual start, remote executors).
 func monitorParentLiveness(log *logger.Logger) <-chan struct{} {
 	fdStr := os.Getenv("KANDEV_PARENT_PIPE_FD")

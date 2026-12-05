@@ -37,7 +37,7 @@ func TestManagedRuntimeNpmStartupFailureDoesNotNestClientLease(t *testing.T) {
 	diagnosticDone := make(chan struct{})
 	go func() {
 		_ = mgr.managedRuntimeNpmStartupFailure(
-			context.Background(), client, execution, errors.New("initialize failed"), "opencode-ai@1.2.3",
+			context.Background(), client, execution, errors.New("initialize failed"), "opencode-ai@1.2.3", false,
 		)
 		close(diagnosticDone)
 	}()
@@ -208,6 +208,18 @@ func TestManagedRuntimeStartupRetryRejectsUnknownOrIncompleteNPMEvidence(t *test
 				CollectionComplete: true, NPMDiagnosticComplete: false,
 			},
 			stderr: []string{"configuration file is invalid"},
+		},
+		{
+			name: "dependency release policy does not trigger online recovery",
+			evidence: &agentctltypes.ManagedStartupEvidence{
+				CollectionComplete: true, NPMDiagnosticComplete: true,
+				NPMDiagnosticPresent: true, NPMCode: "ETARGET",
+			},
+			stderr: []string{
+				"npm error code ETARGET",
+				"npm error notarget No matching version found for @openai/codex@0.172.0 with a date before <release-date>",
+				"npm error notarget No matching version found for @anthropic-ai/claude-agent-sdk@0.3.328",
+			},
 		},
 		{
 			name: "genuinely empty stderr remains eligible",

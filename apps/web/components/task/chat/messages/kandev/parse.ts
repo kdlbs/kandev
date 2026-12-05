@@ -15,13 +15,22 @@
 // JSON-encoded string; we parse that inner JSON so the renderers see plain JS.
 
 const NAMESPACE_SEP = /\/|__|\./;
-const KANDEV_NAMESPACES = [
-  "mcp__kandev__",
-  "mcp.kandev.",
-  "kandev/",
-  "kandev: ",
-  "kandev-",
+// Exact runtime names from internal/mcp/profile/builtin_descriptors.go.
+// Package prefixes precede the shorter historic `kandev-` prefix.
+const KANDEV_SERVER_NAMES = [
+  "kandev-configuration",
+  "kandev-rich-output",
+  "kandev-walkthroughs",
+  "kandev-diagnostics",
+  "kandev",
 ] as const;
+const KANDEV_NAMESPACES = KANDEV_SERVER_NAMES.flatMap((server) => [
+  `mcp__${server}__`,
+  `mcp.${server}.`,
+  `${server}/`,
+  `${server}: `,
+  `${server}-`,
+]);
 const KANDEV_SUFFIX = "_kandev";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -78,6 +87,46 @@ function unwrapContentBlocks(blocks: unknown[]): unknown {
 
 function hasValue(value: unknown): boolean {
   return value !== undefined && value !== null;
+}
+
+// MCP transports can report a failed call with ACP status "completed" and put
+// the failure in the raw envelope. Detect those markers before extractMcpResult
+// unwraps the content block that carries them.
+export function hasExplicitMcpError(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return parsedStringHasExplicitError(value);
+  if (Array.isArray(value)) return contentHasExplicitError(value);
+  if (typeof value !== "object") return false;
+  return recordHasExplicitError(value as Record<string, unknown>);
+}
+
+function parsedStringHasExplicitError(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const parsed = tryParseJson(trimmed);
+  return parsed !== value && hasExplicitMcpError(parsed);
+}
+
+function contentHasExplicitError(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  const unwrapped = unwrapContentBlocks(value);
+  return unwrapped !== value && hasExplicitMcpError(unwrapped);
+}
+
+function recordHasExplicitError(obj: Record<string, unknown>): boolean {
+  if (obj.isError === true || obj.is_error === true) return true;
+  if (hasErrorMarker(obj.error)) return true;
+  if (hasValue(obj.structuredContent)) return hasExplicitMcpError(obj.structuredContent);
+  if (hasValue(obj.structured_content)) return hasExplicitMcpError(obj.structured_content);
+  if (typeof obj.output === "string" && hasExplicitMcpError(obj.output)) return true;
+  if (obj.result !== undefined && hasExplicitMcpError(obj.result)) return true;
+  return contentHasExplicitError(obj.content);
+}
+
+function hasErrorMarker(value: unknown): boolean {
+  if (value === null || value === undefined || value === false) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  return true;
 }
 
 // extractMcpResult walks the various shapes the ACP/MCP transport can emit and

@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  shouldOpenFilePreview,
+  previewFileState,
+  canFindViewerForFileType,
+} from "@/lib/plugins/file-viewer-selection";
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   isFileRenameRetargeting,
@@ -151,6 +157,10 @@ async function loadRestoredTab(
   const { activeSessionId, activeSessionIdRef, setFileState } = params;
   try {
     const itemId = buildRepoScopedItemId(savedTab.path, savedTab.repo);
+    if (shouldOpenFilePreview(savedTab.path)) {
+      setFileState(itemId, previewFileState(savedTab.path, savedTab.repo));
+      return true;
+    }
     const response = await requestFileContent(
       client,
       activeSessionId,
@@ -176,7 +186,15 @@ async function loadRestoredTab(
           : undefined,
     });
   } catch {
-    /* useFileLoader will retry when executor is ready */
+    if (!isRestoreWriteCurrent(_restoredSessionId, activeSessionId, activeSessionIdRef))
+      return false;
+    if (canFindViewerForFileType(savedTab.path)) {
+      setFileState(
+        buildRepoScopedItemId(savedTab.path, savedTab.repo),
+        previewFileState(savedTab.path, savedTab.repo),
+      );
+    }
+    // Other files retain the existing loader retry behavior.
   }
   return true;
 }
@@ -259,8 +277,11 @@ async function loadAndRestoreTabs(params: RestoreTabsParams, retryCount = 0): Pr
         getFilePreviewKind(savedTab.path) === "markdown" ? savedTab.renderedPreview : undefined,
     });
   }
-  for (const savedTab of savedTabs) {
-    if (!(await loadRestoredTab(savedTab, params, client))) {
+  for (let offset = 0; offset < savedTabs.length; offset += 4) {
+    const current = await Promise.all(
+      savedTabs.slice(offset, offset + 4).map((tab) => loadRestoredTab(tab, params, client)),
+    );
+    if (current.includes(false)) {
       if (_restoredSessionId === activeSessionId) _restorationInProgress = false;
       return;
     }

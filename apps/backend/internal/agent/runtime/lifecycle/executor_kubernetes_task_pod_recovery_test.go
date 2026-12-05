@@ -166,7 +166,7 @@ func TestKubernetesTaskPodStaleSessionCannotOverwriteRotatedToken(t *testing.T) 
 			if layer == "lifecycle" {
 				record, err := f.repo.GetKubernetesEnvironment(ctx, "environment-1")
 				require.NoError(t, err)
-				require.NoError(t, f.runtime.persistKubernetesEnvironmentSecrets(ctx, record, instance))
+				require.NoError(t, f.runtime.persistTaskKubernetesAttachment(ctx, record, instance))
 			} else {
 				execution := &AgentExecution{ID: instance.InstanceID, metadata: cloneKubernetesMetadata(instance.Metadata)}
 				_, err := f.manager.persistRequiredKubernetesRuntimeSecrets(ctx, instance, execution)

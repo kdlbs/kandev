@@ -60,16 +60,19 @@ import {
   deriveSpritesSecretId,
   getGitIdentityBaseline,
   parseAgentConfigBundles,
+  parseAuthModeDraft,
   parseNetworkPolicyRules,
   parseRemoteAuthSecrets,
   parseRemoteCredentials,
 } from "@/components/settings/profile-edit/executor-profile-baselines";
+import { useSettingsDraft } from "@/components/settings/use-settings-draft";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import { executorProfileDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { buildSaveConfig } from "@/components/settings/profile-edit/serialize-executor-config";
 import { useUserNamespacesFormState } from "@/components/settings/profile-edit/use-user-namespaces-form-state";
 import { useDockerNetworksFormState } from "@/components/settings/profile-edit/use-docker-networks-form-state";
+import { useDockerStorageFormState } from "@/components/settings/profile-edit/use-docker-storage-form-state";
 import { useProfileRuntimeFormState } from "@/components/settings/profile-edit/use-profile-runtime-form-state";
 import { useGitIdentityState } from "@/components/settings/profile-edit/use-git-identity-state";
 import { KubernetesProfileSections } from "@/components/settings/kubernetes-profile-sections";
@@ -90,6 +93,7 @@ import {
 const EXECUTORS_ROUTE = "/settings/executors";
 
 function useRemoteAuthState(profile: ExecutorProfile) {
+  const authModeDraft = useSettingsDraft(parseAuthModeDraft(profile.config));
   const [networkPolicyRules, setNetworkPolicyRules] = useState<NetworkPolicyRule[]>(() =>
     parseNetworkPolicyRules(profile.config),
   );
@@ -108,13 +112,20 @@ function useRemoteAuthState(profile: ExecutorProfile) {
   }, []);
 
   const reset = useCallback(() => {
+    authModeDraft.setDraft(authModeDraft.saved);
     setNetworkPolicyRules(parseNetworkPolicyRules(profile.config));
     setRemoteCredentials(parseRemoteCredentials(profile.config));
     setConfigBundleIds(parseAgentConfigBundles(profile.config));
     setAgentEnvVars(parseRemoteAuthSecrets(profile.config));
-  }, [profile.config]);
+  }, [authModeDraft, profile.config]);
 
+  const invalidAuthMode = authModeDraft.draft === "invalid";
+  const normalizeMode = (value: typeof authModeDraft.draft) => (value === "invalid" ? null : value);
   return {
+    authMode: normalizeMode(authModeDraft.draft),
+    authModeInvalid: invalidAuthMode,
+    baselineAuthMode: normalizeMode(authModeDraft.saved),
+    setAuthMode: authModeDraft.setDraft,
     networkPolicyRules,
     setNetworkPolicyRules,
     remoteCredentials,
@@ -232,6 +243,16 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
   return { saveStatus, error, deleting, deleteDialogOpen, setDeleteDialogOpen, save, remove };
 }
 
+function useScriptPlaceholders() {
+  const [placeholders, setPlaceholders] = useState<ScriptPlaceholder[]>([]);
+  useEffect(() => {
+    listScriptPlaceholders()
+      .then((res) => setPlaceholders(res.placeholders ?? []))
+      .catch(() => {});
+  }, []);
+  return placeholders;
+}
+
 export function useProfileFormState(executor: Executor, profile: ExecutorProfile) {
   const { t } = useTranslation();
   const [name, setName] = useState(profile.name);
@@ -241,22 +262,17 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
   const runtime = useProfileRuntimeFormState(executor, profile);
   const userNamespaces = useUserNamespacesFormState(profile.config);
   const dockerNetworks = useDockerNetworksFormState(profile.config);
+  const dockerStorage = useDockerStorageFormState(profile.config);
   const { envVarRows, addEnvVar, removeEnvVar, updateEnvVar, resetEnvVars } = useEnvVarRows(
     profile.env_vars,
   );
-  const [placeholders, setPlaceholders] = useState<ScriptPlaceholder[]>([]);
+  const placeholders = useScriptPlaceholders();
   const [spritesSecretId, setSpritesSecretId] = useState<string | null>(() =>
     deriveSpritesSecretId(profile.env_vars),
   );
   const remoteAuth = useRemoteAuthState(profile);
   const gitIdentity = useGitIdentityState(runtime.isRemote, profile);
   const mcpPolicyErrorKey = useMemo(() => validateMcpPolicy(mcpPolicy), [mcpPolicy]);
-
-  useEffect(() => {
-    listScriptPlaceholders()
-      .then((res) => setPlaceholders(res.placeholders ?? []))
-      .catch(() => {});
-  }, []);
 
   const buildEnvVars = useCallback(
     () => buildProfileEnvVars(envVarRows, runtime.isSprites, spritesSecretId),
@@ -279,7 +295,17 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     remoteAuth.reset();
     gitIdentity.reset();
     dockerNetworks.resetDockerNetworks();
-  }, [dockerNetworks, gitIdentity, profile, remoteAuth, resetEnvVars, runtime, userNamespaces]);
+    dockerStorage.resetDockerStorage();
+  }, [
+    dockerNetworks,
+    dockerStorage,
+    gitIdentity,
+    profile,
+    remoteAuth,
+    resetEnvVars,
+    runtime,
+    userNamespaces,
+  ]);
 
   return {
     ...runtime,
@@ -295,6 +321,7 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     setAllowUserNamespaces: userNamespaces.setAllowUserNamespaces,
     resetUserNamespaces: userNamespaces.resetUserNamespaces,
     ...dockerNetworks,
+    ...dockerStorage,
     isLocalDocker: executor.type === "local_docker",
     envVarRows,
     addEnvVar,
@@ -303,6 +330,10 @@ export function useProfileFormState(executor: Executor, profile: ExecutorProfile
     placeholders,
     spritesSecretId,
     setSpritesSecretId,
+    authMode: remoteAuth.authMode,
+    authModeInvalid: remoteAuth.authModeInvalid,
+    baselineAuthMode: remoteAuth.baselineAuthMode,
+    setAuthMode: remoteAuth.setAuthMode,
     networkPolicyRules: remoteAuth.networkPolicyRules,
     setNetworkPolicyRules: remoteAuth.setNetworkPolicyRules,
     remoteCredentials: remoteAuth.remoteCredentials,
@@ -375,6 +406,7 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           allowUserNamespaces={form.allowUserNamespaces}
           onAllowUserNamespacesChange={form.setAllowUserNamespaces}
           networks={form}
+          storage={form}
         />
       )}
       {form.isKubernetes && (
@@ -389,6 +421,11 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
         <SpritesSections
           isRemote={form.isRemote}
           isSprites={form.isSprites}
+          executorType={executor.type}
+          authMode={form.authMode}
+          authModeInvalid={form.authModeInvalid}
+          baselineAuthMode={form.baselineAuthMode}
+          onAuthModeChange={form.setAuthMode}
           secretId={form.spritesSecretId}
           networkRules={form.networkPolicyRules}
           baselineNetworkRules={parseNetworkPolicyRules(profile.config)}
@@ -470,6 +507,26 @@ function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSe
   );
 }
 
+function buildProfileSavePayload(
+  form: ReturnType<typeof useProfileFormState>,
+  profile: ExecutorProfile,
+): ExecutorProfileSavePayload {
+  const sharedConfig = buildSaveConfig(form, profile.config, {
+    baseline: form.baselineAuthMode,
+    draft: form.authMode,
+  });
+  return {
+    name: form.name.trim(),
+    mcp_policy: form.mcpPolicy || undefined,
+    config: form.isKubernetes
+      ? replaceKubernetesProfileConfig(sharedConfig, form.kubernetesProfile)
+      : sharedConfig,
+    prepare_script: form.prepareScript,
+    cleanup_script: form.cleanupScript,
+    env_vars: form.buildEnvVars(),
+  };
+}
+
 function ProfileEditForm({ executor, profile }: { executor: Executor; profile: ExecutorProfile }) {
   const { t } = useTranslation();
   const { items: secrets } = useSecrets();
@@ -482,17 +539,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
   const relatedContainers = useDockerProfileContainers(profile.id, form.isDocker);
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
   const memberReadOnly = form.isKubernetes && !canManageKubernetes;
-  const sharedConfig = buildSaveConfig(form, profile.config);
-  const savePayload = {
-    name: form.name.trim(),
-    mcp_policy: form.mcpPolicy || undefined,
-    config: form.isKubernetes
-      ? replaceKubernetesProfileConfig(sharedConfig, form.kubernetesProfile)
-      : sharedConfig,
-    prepare_script: form.prepareScript,
-    cleanup_script: form.cleanupScript,
-    env_vars: form.buildEnvVars(),
-  };
+  const savePayload = buildProfileSavePayload(form, profile);
   const profileInvalidReason = profileSaveInvalidReason(form, canManageKubernetes, t);
   const connectionInvalidReason = form.isKubernetes
     ? kubernetesExecutorInvalidReason(connection.form, canManageKubernetes, t)
@@ -502,6 +549,7 @@ function ProfileEditForm({ executor, profile }: { executor: Executor; profile: E
     executorId: executor.id,
     profileId: profile.id,
     payload: savePayload,
+    authMode: { draft: form.authMode, baseline: form.baselineAuthMode },
     isKubernetes: form.isKubernetes,
     isRemote: form.isRemote,
     gitIdentityLoaded: form.gitIdentityLoaded,

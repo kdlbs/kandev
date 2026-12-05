@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	internalSSHIdentitySecretPrefix       = "ssh-identity:"
 	internalGitHubSecretPrefix            = "github:"
 	internalRuntimeSecretPrefix           = "kandev-runtime:"
 	internalAutomationWebhookSecretPrefix = "automation-webhook:"
@@ -18,7 +19,8 @@ const (
 // and must never be listed, revealed, or selected as an agent credential.
 func IsInternalID(id string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(id))
-	return strings.HasPrefix(normalized, internalGitHubSecretPrefix) ||
+	return strings.HasPrefix(normalized, internalSSHIdentitySecretPrefix) ||
+		strings.HasPrefix(normalized, internalGitHubSecretPrefix) ||
 		strings.HasPrefix(normalized, internalRuntimeSecretPrefix) ||
 		strings.HasPrefix(normalized, internalAutomationWebhookSecretPrefix)
 }
@@ -172,6 +174,22 @@ func (s *UserVisibleStore) GetForWorkspace(ctx context.Context, id, workspaceID 
 	return s.scoped.GetForWorkspace(ctx, id, workspaceID)
 }
 
+// GetBindableForWorkspace returns a personal or Shared Workspace secret for
+// repository binding validation.
+func (s *UserVisibleStore) GetBindableForWorkspace(ctx context.Context, id, workspaceID string) (*Secret, error) {
+	if IsInternalID(id) {
+		return nil, internalSecretNotFound(id)
+	}
+	bindable, ok := s.store.(WorkspaceSecretBindingStore)
+	if !ok {
+		if s.scoped == nil {
+			return nil, fmt.Errorf("workspace-scoped secret storage is unavailable")
+		}
+		return s.scoped.GetForWorkspace(ctx, id, workspaceID)
+	}
+	return bindable.GetBindableForWorkspace(ctx, id, workspaceID)
+}
+
 // RevealGlobal returns the plaintext value of the global user-visible secret with the given id.
 func (s *UserVisibleStore) RevealGlobal(ctx context.Context, id string) (string, error) {
 	if IsInternalID(id) {
@@ -237,6 +255,127 @@ func (s *UserVisibleStore) DeleteWorkspaceSecretsTx(ctx context.Context, tx *sql
 		return fmt.Errorf("transactional workspace-scoped secret storage is unavailable")
 	}
 	return transactional.DeleteWorkspaceSecretsTx(ctx, tx, workspaceID)
+}
+
+// SharedSecretStore forwarding. The service authorizes every call before it
+// reaches this wrapper; internal ids stay invisible.
+
+func (s *UserVisibleStore) CreateShared(ctx context.Context, secret *SecretWithValue) error {
+	if secret != nil && IsInternalID(secret.ID) {
+		return internalSecretNotFound(secret.ID)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.CreateShared(ctx, secret)
+}
+
+func (s *UserVisibleStore) GetShared(ctx context.Context, id, workspaceID string) (*Secret, error) {
+	if IsInternalID(id) {
+		return nil, internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.GetShared(ctx, id, workspaceID)
+}
+
+func (s *UserVisibleStore) RevealShared(ctx context.Context, id, workspaceID string) (string, error) {
+	if IsInternalID(id) {
+		return "", internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return "", fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.RevealShared(ctx, id, workspaceID)
+}
+
+func (s *UserVisibleStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error) {
+	if IsInternalID(id) {
+		return nil, "", internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, "", fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.RevealSharedSnapshot(ctx, id, workspaceID)
+}
+
+func (s *UserVisibleStore) UpdateShared(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) error {
+	if IsInternalID(id) {
+		return internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.UpdateShared(ctx, id, workspaceID, req)
+}
+
+func (s *UserVisibleStore) DeleteShared(ctx context.Context, id, workspaceID string) error {
+	if IsInternalID(id) {
+		return internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.DeleteShared(ctx, id, workspaceID)
+}
+
+func (s *UserVisibleStore) ListShared(ctx context.Context, workspaceID string) ([]*SecretListItem, error) {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, fmt.Errorf("shared secret storage is unavailable")
+	}
+	items, err := shared.ListShared(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return filterInternalSecretItems(items), nil
+}
+
+func (s *UserVisibleStore) InsertSharedSecretUse(ctx context.Context, use *SharedSecretUse) error {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.InsertSharedSecretUse(ctx, use)
+}
+
+func (s *UserVisibleStore) ListSharedSecretUses(ctx context.Context, secretID, workspaceID string, limit int) ([]*SharedSecretUse, error) {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.ListSharedSecretUses(ctx, secretID, workspaceID, limit)
+}
+
+func (s *UserVisibleStore) SharedSecretIDsForTask(ctx context.Context, taskID string) ([]string, error) {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.SharedSecretIDsForTask(ctx, taskID)
+}
+
+func (s *UserVisibleStore) SharedSecretUsesForTask(ctx context.Context, taskID string) ([]*SharedSecretUse, error) {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return nil, fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.SharedSecretUsesForTask(ctx, taskID)
+}
+
+func (s *UserVisibleStore) SharedSecretWorkspaceIDForTaskSecret(ctx context.Context, secretID string) (string, error) {
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return "", fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.SharedSecretWorkspaceIDForTaskSecret(ctx, secretID)
 }
 
 // The wrapped store is owned and closed by the repository container.

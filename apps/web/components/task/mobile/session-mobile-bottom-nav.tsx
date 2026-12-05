@@ -19,10 +19,13 @@ import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import type { ConnectionIssueSeverity } from "@/lib/types/connection";
 import { useConnectionIssueCopy } from "@/components/app-status-bar/connection-status-item";
 import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
+import type { PluginTaskPanelContext } from "@/lib/plugins/types";
 import { parsePluginPanelId } from "@/lib/state/layout-manager/plugin-panels";
 import { PluginPanelPicker } from "./plugin-panel-picker";
 import { registrationIsVisible } from "../plugin-task-panel";
+import { useTaskPanelContext } from "../task-panel-context";
 import { useOptionalPortForwardingVisibility } from "../port-forwarding-visibility-provider";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 
 type SessionMobileBottomNavProps = {
   activePanel: MobileSessionPanel;
@@ -49,22 +52,13 @@ type NavItem = {
   connectionIssueSeverity?: Exclude<ConnectionIssueSeverity, "none">;
 } & ({ panel: MobileSessionPanel; onClick?: never } | { panel?: never; onClick: () => void });
 
-function hasMobilePluginPanels(
-  taskId: string | null,
-  sessionId: string | null,
-  sessionKind: "managed" | "passthrough" | null,
-): boolean {
-  if (!taskId) return false;
-  return pluginRegistry.getTaskPanels().some(
-    (registration) =>
-      registration.mobileEnabled &&
-      registrationIsVisible(registration, {
-        taskId,
-        sessionId,
-        sessionKind,
-        presentation: "mobile",
-      }),
-  );
+function hasMobilePluginPanels(context: PluginTaskPanelContext | null): boolean {
+  if (!context) return false;
+  return pluginRegistry
+    .getTaskPanels()
+    .some(
+      (registration) => registration.mobileEnabled && registrationIsVisible(registration, context),
+    );
 }
 
 function buildMobileNavItems({
@@ -77,6 +71,7 @@ function buildMobileNavItems({
   onOpenPluginPicker,
   hasTaskCanvases,
   hasPortForwarding,
+  hasBackgroundWork,
   mobilePluginPanelsAvailable,
   connectionIssueSeverity,
   t,
@@ -90,6 +85,7 @@ function buildMobileNavItems({
   onOpenPluginPicker: () => void;
   hasTaskCanvases: boolean;
   hasPortForwarding: boolean;
+  hasBackgroundWork: boolean;
   connectionIssueSeverity: ConnectionIssueSeverity;
   t: (key: string) => string;
   mobilePluginPanelsAvailable: boolean;
@@ -141,13 +137,14 @@ function buildMobileNavItems({
       label: t("task:terminal"),
       icon: <IconTerminal2 className="h-5 w-5" />,
     },
-    ...(hasTaskCanvases || mobilePluginPanelsAvailable || hasPortForwarding
+    ...(hasTaskCanvases || mobilePluginPanelsAvailable || hasPortForwarding || hasBackgroundWork
       ? [
           {
             label: t("common:panels"),
             testId: "mobile-session-nav-panels",
             icon: <IconLayoutGrid className="h-5 w-5" />,
-            active: parsePluginPanelId(activePanel) !== undefined,
+            active:
+              parsePluginPanelId(activePanel) !== undefined || activePanel === "background-work",
             onClick: onOpenPluginPicker,
           },
         ]
@@ -183,10 +180,15 @@ export function SessionMobileBottomNav({
   const { t } = useTranslation();
   const portForwarding = useOptionalPortForwardingVisibility();
   const hasPortForwarding = Boolean(taskId && portForwarding);
+  const backgroundWorkEnabled = useFeature("agentBackgroundWork");
+  const hasBackgroundWork = Boolean(
+    taskId && sessionId && sessionKind === "managed" && backgroundWorkEnabled,
+  );
   usePluginRegistry();
   const registryVersion = pluginRegistry.getVersion();
   const [pluginPickerOpen, setPluginPickerOpen] = useState(false);
-  const mobilePluginPanelsAvailable = hasMobilePluginPanels(taskId, sessionId, sessionKind);
+  const pluginContext = useTaskPanelContext(taskId, sessionId, sessionKind, "mobile");
+  const mobilePluginPanelsAvailable = hasMobilePluginPanels(pluginContext);
   const items: NavItem[] = useMemo(
     () =>
       buildMobileNavItems({
@@ -199,6 +201,7 @@ export function SessionMobileBottomNav({
         onOpenPluginPicker: () => setPluginPickerOpen(true),
         hasTaskCanvases: taskCanvases.length > 0,
         hasPortForwarding,
+        hasBackgroundWork,
         mobilePluginPanelsAvailable,
         connectionIssueSeverity,
         t,
@@ -215,6 +218,7 @@ export function SessionMobileBottomNav({
       taskCanvases.length,
       mobilePluginPanelsAvailable,
       hasPortForwarding,
+      hasBackgroundWork,
       t,
     ],
   );
@@ -240,8 +244,8 @@ export function SessionMobileBottomNav({
         taskCanvases={taskCanvases}
         onOpenCanvas={onOpenCanvas}
         taskId={taskId}
-        sessionId={sessionId}
-        sessionKind={sessionKind}
+        pluginContext={pluginContext}
+        backgroundWorkAvailable={hasBackgroundWork}
       />
     </nav>
   );

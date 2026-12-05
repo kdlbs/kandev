@@ -161,6 +161,7 @@ interface UseSessionMessagesReturn {
   isLoading: boolean;
   isInitialMessagesLoading: boolean;
   historyRefreshPending: boolean;
+  cachedHistoryRefreshPending: boolean;
   messages: Message[];
   historyInitialized: boolean;
   hasMore: boolean;
@@ -890,7 +891,10 @@ function useSessionEntryMessageFetch(params: SessionEntryFetchParams): void {
     refs: fetchRefs,
   } = fetchState;
   useEffect(() => {
-    if (!detailActive) return;
+    if (!detailActive) {
+      prevSessionIdRef.current = null;
+      return;
+    }
     const generation = sessionFetchGenerationRef.current;
     const isCurrentGeneration = () => sessionFetchGenerationRef.current === generation;
     if (!taskSessionId || connectionStatus !== "connected") return;
@@ -908,10 +912,12 @@ function useSessionEntryMessageFetch(params: SessionEntryFetchParams): void {
       setIsWaitingForInitialMessages(false);
       return;
     }
-    if (isFreshMount && messagesLength > 0) {
+    if ((isFreshMount || sessionChanged) && messagesLength > 0) {
       lastFetchedSessionIdRef.current = taskSessionId;
       setIsWaitingForInitialMessages(false);
       setIsCachedHistoryRefreshPending(true);
+      fetchRefs.setHistoryStatus("loading");
+      fetchRefs.setHistoryError(null);
       const refreshGeneration = ++cachedRefreshGenerationRef.current;
       void doFetchMessages({
         taskSessionId,
@@ -1010,6 +1016,10 @@ function useSessionHistoryRecoveryGeneration({
     previousConnectionStatusRef.current = connectionStatus;
     if (sessionChanged || connectionChanged) cancelRetry();
     if (sessionChanged || connectionChanged) fetchRefs.setIsLoading(false);
+    // A connection change invalidates any in-flight cached refresh. Release
+    // its provisional placement instead of waiting on a request whose
+    // generation can no longer commit.
+    if (connectionChanged) setIsCachedHistoryRefreshPending(false);
     if (!detailActive) {
       fetchRefs.setIsLoading(false);
       setIsCachedHistoryRefreshPending(false);
@@ -1344,11 +1354,13 @@ export function useSessionMessages(
     isWaitingForInitialMessages ||
     messagesMeta.isLoading ||
     historyRecovery.isCoreRecoveryRetrying;
+  const cachedHistoryRefreshPending =
+    detailActive && (isCachedHistoryRefreshPending || isSessionEntryRefreshPending);
   return {
     isLoading: isHistoryLoading,
     isInitialMessagesLoading: isWaitingForInitialMessages,
-    historyRefreshPending:
-      isHistoryLoading || isCachedHistoryRefreshPending || isSessionEntryRefreshPending,
+    historyRefreshPending: isHistoryLoading || cachedHistoryRefreshPending,
+    cachedHistoryRefreshPending,
     messages,
     historyInitialized: messagesMeta.historyInitialized,
     hasMore: messagesMeta.hasMore,

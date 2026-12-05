@@ -58,6 +58,14 @@ func newMockStepGetter() *mockStepGetter {
 	}
 }
 
+func newQueueTestStepGetter(stepIDs ...string) *mockStepGetter {
+	getter := newMockStepGetter()
+	for _, id := range stepIDs {
+		getter.steps[id] = &wfmodels.WorkflowStep{ID: id, WorkflowID: "wf1"}
+	}
+	return getter
+}
+
 func (m *mockStepGetter) GetStep(ctx context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
 	m.getStepMu.Lock()
 	m.getStepCalls++
@@ -300,6 +308,7 @@ type mockAgentManager struct {
 	promptErr                       error
 	promptResult                    *executor.PromptResult
 	promptAcceptedOnError           bool
+	promptAcceptedBeforeResult      bool // acceptance precedes the result, as for a full-turn prompt
 	promptAgentFunc                 func(context.Context, string, string, []v1.MessageAttachment, bool) (*executor.PromptResult, error)
 	launchAgentFunc                 func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error)
 	initialPromptDispatchCallback   func()
@@ -358,7 +367,9 @@ type mockAgentManager struct {
 	// Optional override for GetExecutionIDForSession. When unset, the default
 	// implementation reads from repoForExecutionLookup if provided so tests that
 	// seed an executors_running row don't also have to mock this function.
-	getExecutionIDForSessionFunc func(context.Context, string) (string, error)
+	getExecutionIDForSessionFunc           func(context.Context, string) (string, error)
+	ensureWorkspaceExecutionForSessionFunc func(context.Context, string, string) error
+	waitForAgentctlReadyFunc               func(context.Context, string) error
 	// Optional repo used as a fallback by GetExecutionIDForSession when no
 	// override is provided — keeps tests that seed executors_running automatically
 	// resolvable without per-test boilerplate.
@@ -461,6 +472,14 @@ type passthroughStdinCall struct {
 	Data      string
 }
 
+func (m *mockAgentManager) RequiresCloneURL(string) bool          { return false }
+func (m *mockAgentManager) ShouldApplyPreferredShell(string) bool { return false }
+func (m *mockAgentManager) ValidateExecutorRuntime(string) error  { return nil }
+
+func (m *mockAgentManager) ValidateExecutionRuntime(context.Context, string, string, string) error {
+	return nil
+}
+
 func (m *mockAgentManager) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 	if m.launchAgentFunc != nil {
 		return m.launchAgentFunc(ctx, req)
@@ -549,6 +568,10 @@ func (m *mockAgentManager) PromptAgent(ctx context.Context, executionID string, 
 }
 
 func (m *mockAgentManager) PromptAgentWithDispatchCallback(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*executor.PromptResult, error) {
+	if m.promptAcceptedBeforeResult && onDispatched != nil {
+		onDispatched()
+		onDispatched = nil
+	}
 	result, err := m.PromptAgent(ctx, executionID, prompt, attachments, dispatchOnly)
 	if (err == nil || m.promptAcceptedOnError) && onDispatched != nil {
 		onDispatched()
@@ -873,7 +896,10 @@ func (m *mockAgentManager) CleanupStaleExecutionBySessionIDIfCurrent(
 ) error {
 	return m.CleanupStaleExecutionBySessionID(ctx, sessionID)
 }
-func (m *mockAgentManager) EnsureWorkspaceExecutionForSession(_ context.Context, _, _ string) error {
+func (m *mockAgentManager) EnsureWorkspaceExecutionForSession(ctx context.Context, taskID, sessionID string) error {
+	if m.ensureWorkspaceExecutionForSessionFunc != nil {
+		return m.ensureWorkspaceExecutionForSessionFunc(ctx, taskID, sessionID)
+	}
 	return nil
 }
 func (m *mockAgentManager) GetExecutionIDForSession(ctx context.Context, sessionID string) (string, error) {
@@ -934,7 +960,10 @@ func (m *mockAgentManager) GetGitStatusFresh(ctx context.Context, sessionID stri
 	}
 	return nil, nil
 }
-func (m *mockAgentManager) WaitForAgentctlReady(_ context.Context, _ string) error {
+func (m *mockAgentManager) WaitForAgentctlReady(ctx context.Context, sessionID string) error {
+	if m.waitForAgentctlReadyFunc != nil {
+		return m.waitForAgentctlReadyFunc(ctx, sessionID)
+	}
 	return nil
 }
 
@@ -949,7 +978,7 @@ func testLogger() *logger.Logger {
 }
 
 func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.Repository {
-	return messagequeue.NewMemoryRepositoryWithAuthority(
+	return messagequeue.NewMemoryRepositoryWithSessionStateAuthority(
 		func(ctx context.Context, taskID, sessionID string) (messagequeue.QueueSessionIdentity, error) {
 			session, err := repo.GetTaskSession(ctx, sessionID)
 			if err != nil {
@@ -963,6 +992,16 @@ func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.
 				SessionID:            sessionID,
 				SessionIncarnationID: session.QueueIncarnationID,
 			}, nil
+		},
+		func(ctx context.Context, taskID, sessionID string) (string, error) {
+			session, err := repo.GetTaskSession(ctx, sessionID)
+			if err != nil {
+				return "", err
+			}
+			if session.TaskID != taskID {
+				return "", messagequeue.ErrSessionIdentityMismatch
+			}
+			return string(session.State), nil
 		},
 	)
 }
@@ -987,6 +1026,25 @@ func setupTestRepo(t *testing.T) *sqliterepo.Repository {
 	t.Helper()
 	database, _ := orchestratorTestSQLiteTemplate.Open(t)
 	return sqliterepo.NewWithInitializedDB(database, database, nil)
+}
+
+// seedExecutorRow registers a built-in executor row so a session that selects
+// it resolves a concrete executor type during launch admission. Required
+// runtime selection refuses an executor ID whose lookup has no type.
+func seedExecutorRow(t *testing.T, repo *sqliterepo.Repository, id string, executorType models.ExecutorType) {
+	t.Helper()
+	ctx := context.Background()
+	if existing, err := repo.GetExecutor(ctx, id); err == nil && existing != nil {
+		return
+	}
+	now := time.Now().UTC()
+	if err := repo.CreateExecutor(ctx, &models.Executor{
+		ID: id, Name: id, Type: executorType,
+		Status: models.ExecutorStatusActive, IsSystem: true, Resumable: true,
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("seed executor %q: %v", id, err)
+	}
 }
 
 // seedSession creates a task, workspace, workflow and session in the repo for testing.
@@ -1298,7 +1356,7 @@ func TestHandleAgentReadyGuards(t *testing.T) {
 		}
 		agentMgr := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo, promptDone: make(chan struct{})}
 		svc := createTestServiceWithAgent(repo, stepGetter, newMockTaskRepo(), agentMgr)
-		svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+		svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 		seedExecutorRunning(t, repo, "s1", "t1", "exec-1")
 
 		if _, err := svc.messageQueue.QueueMessage(ctx, "s1", "t1", "queued", "", messagequeue.QueuedByUser, false, nil); err != nil {
@@ -1718,8 +1776,8 @@ func TestExecuteQueuedMessage_RequeuesTransientPromptFailure(t *testing.T) {
 		isAgentRunning: true,
 		promptErr:      errors.New("agent stream disconnected: read tcp [::1]:56463->[::1]:10002: use of closed network connection"),
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages
 
@@ -1786,7 +1844,7 @@ func TestExecuteQueuedMessage_RequeuesCoalescedMessageWithOriginalSender(t *test
 		promptErr:      errors.New("agent stream disconnected: read tcp [::1]:56463->[::1]:10002: use of closed network connection"),
 	}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
-	svc.executor = executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 
 	queuedMsg := &messagequeue.QueuedMessage{
 		ID:        "q1",
@@ -1862,7 +1920,7 @@ func TestExecuteQueuedMessage_FiresOnTurnStart(t *testing.T) {
 		messageQueue: newAuthoritativeMemoryQueue(repo, log),
 	}
 	svc.SetWorkflowStepGetter(stepGetter)
-	svc.executor = executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))
 
 	queuedMsg := &messagequeue.QueuedMessage{
 		ID:        "q1",
@@ -1917,7 +1975,7 @@ func TestExecuteQueuedMessage_NoOnTurnStart_StepUnchanged(t *testing.T) {
 		messageQueue: newAuthoritativeMemoryQueue(repo, log),
 	}
 	svc.SetWorkflowStepGetter(stepGetter)
-	svc.executor = executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{})
+	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))
 
 	queuedMsg := &messagequeue.QueuedMessage{
 		ID:        "q1",
@@ -1941,7 +1999,7 @@ func TestExecuteQueuedMessage_NoOnTurnStart_StepUnchanged(t *testing.T) {
 
 func createTestServiceWithScheduler(repo *sqliterepo.Repository, stepGetter *mockStepGetter, taskRepo *mockTaskRepo, agentMgr executor.AgentManagerClient) *Service {
 	log := testLogger()
-	exec := executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{})
+	exec := withTestExecutorActor(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))
 	sched := scheduler.NewScheduler(queue.NewTaskQueue(100), exec, taskRepo, log, scheduler.SchedulerConfig{})
 	svc := &Service{
 		logger:             log,

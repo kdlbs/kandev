@@ -17,7 +17,7 @@ Stable is the default release channel. A verified Kandev-managed npm/npx user se
 the npm Nightly channel from **Settings → System → Updates**. Desktop, Homebrew, and system services
 remain Stable-only.
 
-> **Network security:** the backend listens on `0.0.0.0` by default and ships with authentication **disabled**. For one trusted user, use the narrow private-network boundary in [Mobile Remote Access](mobile-remote-access.md). For shared access, enable [opt-in authentication](authentication.md) and terminate TLS in a protected proxy. Authentication does not replace HTTPS. A non-loopback server without authentication logs a startup warning. See [server configuration](configuration.md#root-and-server).
+> **Network security:** Kandev-managed services listen on `0.0.0.0` by default and ship with authentication **disabled**. Set `server.host: "127.0.0.1"` in the selected configuration for a local-only service. For one trusted user, use the narrow private-network boundary in [Mobile Remote Access](mobile-remote-access.md). For shared access, enable [opt-in authentication](authentication.md) and terminate TLS in a protected proxy. Authentication does not replace HTTPS. A non-loopback server without authentication logs a startup warning. See [server configuration](configuration.md#root-and-server).
 
 ## Quick path
 
@@ -413,6 +413,12 @@ On macOS, a LaunchAgent belongs to the user's login domain; choose system mode w
 ### Service still runs the previous version
 
 Reinstall using the upgraded `kandev` binary, preserve the original `--system` and `--home-dir` choices, and then run an explicit restart. Inspect `systemctl cat kandev.service` or the launchd plist if the recorded executable still points at an old package-manager path.
+
+### GitHub CLI credentials are unavailable to the service
+
+Kandev resolves some host-side GitHub credentials by running `gh` as the service account. Check that the service account's `HOME` and `GH_CONFIG_DIR` point to a `gh` configuration with the intended host and account.
+
+File-stored `gh` credentials can work without a Linux user session. Do not enable lingering only for those credentials. An account stored only in a keyring still requires the service to reach that account's keyring through its user bus.
 
 ### Service starts but agents fail
 

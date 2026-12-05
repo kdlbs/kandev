@@ -1,7 +1,7 @@
 ---
 status: current
 system: platform
-updated: 2026-10-29
+updated: 2026-11-25
 requirements:
   - REQ-PLATFORM-INTERACTIVE-READS-001
   - REQ-PLATFORM-INTERACTIVE-READS-002
@@ -9,6 +9,7 @@ requirements:
   - REQ-PLATFORM-INTERACTIVE-READS-004
   - REQ-PLATFORM-INTERACTIVE-READS-005
   - REQ-PLATFORM-INTERACTIVE-READS-007
+  - REQ-PLATFORM-INTERACTIVE-READS-008
 ---
 
 # Interactive Read Availability System Design
@@ -32,6 +33,7 @@ remain authoritative. This design adds workload control, not a health bypass.
 | REQ-PLATFORM-INTERACTIVE-READS-004 | Clarification workload control |
 | REQ-PLATFORM-INTERACTIVE-READS-005 | Task navigation recovery |
 | REQ-PLATFORM-INTERACTIVE-READS-007 | Quiet task refresh recovery |
+| REQ-PLATFORM-INTERACTIVE-READS-008 | Delivery environment lookup |
 
 ## Query shape and metric compatibility
 
@@ -351,8 +353,17 @@ Multiple desktop and phone mounts join the same cycle.
 Final release aborts pending attempts, disposes the clock, and removes the recovery record.
 Retain existing StrictMode restart behavior and bounded page/entity ownership.
 
-The runner uses the task-navigation schedule: five attempts, with delays of 2, 5, 10, and 10 seconds.
-Reuse `TaskNavigationRecoveryClock` for the thirty-second visible-time budget and hidden-tab accounting.
+The runner selects a schedule when a cycle starts and keeps it for that cycle.
+Without eligible retained rows, it uses the task-navigation schedule: five attempts,
+with delays of 2, 5, 10, and 10 seconds, inside thirty seconds of visible time.
+With eligible retained rows, it uses the sustained schedule: nine attempts, with delays of
+2, 5, 10, 10, 20, 30, 30, and 30 seconds, inside one hundred fifty seconds of visible time.
+`SidebarTaskPageCache.request` receives a `hasRetainedRows` option from the hook.
+A matching displayed response or first page loaded from cache sets this option when a cycle starts.
+A shared record uses the sustained schedule when any consumer that starts the cycle has retained rows.
+Consumers that join an active cycle do not change its schedule or budget.
+Reuse `TaskNavigationRecoveryClock` for each budget and for hidden-tab accounting.
+Pass its existing `budgetMs` option; task navigation keeps the thirty-second default.
 Each HTTP attempt has a ten-second wall-time deadline and its own abort signal.
 Cycle expiry and cancellation abort that attempt even when a mocked transport ignores cancellation.
 Cleanup closes its deadline timer and child signal listeners.
@@ -373,8 +384,14 @@ Repeated foreground triggers join pending work and reuse an already handled epis
 Live invalidations mark membership dirty without resetting the active budget or backoff.
 Preserve provisional response reconciliation and the single trailing refresh after accepted success.
 `useProvisionalSidebarRefresh` must not restart a failed cycle when pending returns to null.
-An exhausted cycle rejects ordinary background refresh admission until explicit Retry or a later foreground episode.
-Queued invalidations cannot bypass that latch. They remain available for the next admitted read.
+An exhausted record stores the wall-clock time at which its cycle ended.
+Explicit Retry and a later foreground episode start a new cycle immediately.
+An ordinary background admission starts a new cycle only sixty seconds or more after that time.
+Earlier background admissions reject with the stored error and send no request.
+Disclosure-sync exhaustion keeps its existing latch; only explicit Retry restarts it.
+Queued invalidations cannot bypass the cooldown. They remain available for the next admitted read.
+The cooldown uses the shared record, not a consumer timer. A background event still has to arrive;
+the record schedules no request by itself.
 No retry record makes a provisional page reusable or establishes complete local coverage.
 
 ### Warning visibility
@@ -416,11 +433,66 @@ Component tests prove that active automatic recovery reserves no visible error-s
 Desktop and phone E2E cover a thirteen-second outage, exhausted recovery, manual recovery, and retained task content.
 Use existing causal waits and request counters. Keep the current permanent-error scenarios.
 
+## Delivery environment lookup
+
+`internal/delivery/sweep.go:mostRecentGitSnapshotObservationQuery` and
+`internal/delivery/observe.go:SnapshotsForPair` resolve snapshots through their
+environment owner or an existing task/session binding.
+The binding predicate uses both `task_environment_id` and `task_id`.
+The task repository owns this access path because delivery reads its tables
+after task schema initialization.
+
+Create the portable, non-unique covering index
+`idx_task_sessions_environment_task` on
+`task_sessions(task_environment_id, task_id)`.
+The environment key leads because the inner lookup receives an environment
+from each outer snapshot. No partial predicate excludes legacy empty values.
+Both SQLite and PostgreSQL use the same DDL.
+
+`internal/task/repository/sqlite/base_migrations.go:runMigrations` installs the
+index with `CREATE INDEX IF NOT EXISTS` after every session-table rebuild.
+Place the checked statement after `migrateTurnChangeHistorySchema` and before
+the final `r.migrate.Err()` check. Use the migration context and return errors.
+This position follows the environment-column addition and the legacy workflow
+step and execution-column removals. It serves fresh databases and upgrades.
+
+Do not reference the environment column from the pre-migration `initSessionSchema`
+index block. An older table can lack that column at this stage.
+Replay must also accept the identical index that an operator already created.
+
+Preserve both query predicates and their result ordering.
+The environment owner qualifies independently of capture provenance.
+For inherited environments, at least one matching session binding qualifies.
+Unrelated sibling bindings do not disqualify that environment.
+Capture provenance can be null. Deleted environment/repository bindings remain
+excluded, and repository-name and root-repository fallback rules remain intact.
+The [environment-owned Git design](../../tasks/system-design/environment-owned-git-status.md)
+continues to own those identity rules.
+
+Use a real task-schema bootstrap and the production query for SQLite plan
+coverage. Seed thousands of bindings with low task selectivity and run `ANALYZE`.
+The binding subquery must use a covering search on both keys, without a binding
+table scan. Assert plan properties rather than an exact complete plan string.
+Measure latency separately from CI assertions.
+
+Schema tests cover fresh creation, existing databases without the index,
+pre-column databases, legacy rebuilds, repeated startup, and unchanged sentinel
+rows. PostgreSQL uses an isolated schema for equivalent lifecycle and result
+coverage. Its planner can choose other efficient paths on small fixtures.
+Do not force planner settings in production.
+
+This repair adds no read pool, health timeout, retry, or scheduler policy.
+Required-store failure and recovery retain their existing contracts.
+Query-plan evidence establishes removal of this scan, not a guarantee against
+all causes of persistence overload.
+
 ## Implementation plans
 
 - [Task navigation availability repair](../../../plans/task-navigation-availability/plan.md) covers REQ-PLATFORM-INTERACTIVE-READS-004 and -005.
 - [Task read resilience](../../../plans/task-read-resilience/plan.md) revises recovery timing and preserves current task content for REQ-PLATFORM-INTERACTIVE-READS-005.
 - [Quiet task refresh recovery](../../../plans/quiet-task-refresh-recovery/plan.md) adds bounded sidebar recovery and defers warnings until exhaustion.
+- [Delivery environment lookup index](../../../plans/delivery-sweep-environment-index/plan.md) covers REQ-PLATFORM-INTERACTIVE-READS-008.
+- [Sustained sidebar recovery](../../../plans/sustained-sidebar-recovery/plan.md) adds the sustained retained-row schedule and the background cooldown.
 
 ## Journey loading extension
 

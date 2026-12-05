@@ -77,6 +77,14 @@ func (m *Manager) persistWorktree(ctx context.Context, wt *Worktree, req CreateR
 			zap.String("worktree_id", wt.ID))
 		return nil
 	}
+	handle, err := m.validateWorktreePathSafe(worktreePath)
+	if handle != nil {
+		defer func() { _ = handle.Close() }()
+	}
+	var head string
+	if err == nil && handle != nil && handle.IsValidWorktree() {
+		head, _ = m.runBoundedGitInspect(ctx, worktreePath, "rev-parse", "--verify", "HEAD")
+	}
 	if err := m.store.CreateWorktree(ctx, wt); err != nil {
 		if errors.Is(err, ErrEnvironmentNotResolved) {
 			m.logger.Debug("skipping worktree persistence: session has no task environment yet",
@@ -85,11 +93,15 @@ func (m *Manager) persistWorktree(ctx context.Context, wt *Worktree, req CreateR
 				zap.String("worktree_id", wt.ID))
 			return nil
 		}
-		// Cleanup git worktree on store failure
-		if cleanupErr := m.removeWorktreeDir(ctx, worktreePath, req.RepositoryPath); cleanupErr != nil {
-			m.logger.Warn("failed to cleanup worktree after persist failure", zap.Error(cleanupErr))
+		persistErr := fmt.Errorf("failed to persist worktree: %w", err)
+		if errors.Is(err, errWorktreePreparationRetained) {
+			return persistErr
 		}
-		return fmt.Errorf("failed to persist worktree: %w", err)
+		if cleanupErr := m.compensateWorktreeRegistration(ctx, wt, req, handle, strings.TrimSpace(head)); cleanupErr != nil {
+			m.logger.Warn("failed to compensate worktree registration", zap.Error(cleanupErr))
+			return errors.Join(persistErr, cleanupErr)
+		}
+		return persistErr
 	}
 	return nil
 }
@@ -242,7 +254,7 @@ func (m *Manager) GetByID(ctx context.Context, worktreeID string) (*Worktree, er
 	if err != nil {
 		return nil, err
 	}
-	if wt == nil {
+	if wt == nil || wt.ID == "" {
 		return nil, ErrWorktreeNotFound
 	}
 	return wt, nil

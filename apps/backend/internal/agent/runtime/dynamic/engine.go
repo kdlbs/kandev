@@ -21,6 +21,7 @@ const (
 	routeStatusActive         = "active"
 	routeStatusActionRequired = "action_required"
 	routeStatusRetrying       = "retrying"
+	routeStatusWaiting        = "waiting"
 )
 
 func WithClock(now func() time.Time) EngineOption {
@@ -65,13 +66,14 @@ type Engine struct {
 	states      map[string]RouteState
 	persistence Persistence
 	loader      StateLoader
-	probes      map[string]ProbeLease
+	probes      map[string][]ProbeLease
 	logger      *zap.Logger
 	// retryClaims identifies retry launches owned by this process. A durable
 	// "retrying" state can survive a restart without its in-memory owner, so
 	// manual recovery may reclaim it only when this map does not contain the
 	// same generation.
-	retryClaims map[string]int64
+	retryClaims  map[string]int64
+	orderedTiers bool
 }
 
 func NewEngine(options ...EngineOption) *Engine {
@@ -79,7 +81,7 @@ func NewEngine(options ...EngineOption) *Engine {
 		now:         time.Now,
 		circuits:    NewCircuitRegistry(),
 		states:      make(map[string]RouteState),
-		probes:      make(map[string]ProbeLease),
+		probes:      make(map[string][]ProbeLease),
 		logger:      zap.NewNop(),
 		retryClaims: make(map[string]int64),
 	}
@@ -178,13 +180,21 @@ func (e *Engine) selectContext(
 	}
 	generation := currentGeneration + 1
 	now := e.now()
-	for _, candidate := range profile.Candidates {
-		if !e.candidateSelectable(candidate, sessionID, generation, excludeProfileID, preferredProfileID, now) {
+	plan, err := e.prepareOrderedPlan(ctx, state, profile, generation, excludeProfileID, preferredProfileID, reason)
+	if err != nil {
+		return RouteDecision{}, err
+	}
+	for candidate, err := range plan.rows {
+		if err != nil {
+			return RouteDecision{}, err
+		}
+		if !e.candidateSelectable(candidate, sessionID, generation, excludeProfileID, preferredProfileID, plan.paceCandidates[candidate.ID], now) {
 			continue
 		}
 		decision := RouteDecision{
 			SessionID:          sessionID,
 			LogicalProfileID:   profile.ID,
+			HistoryProfileID:   profile.historyProfileID(),
 			ExecutionProfileID: candidate.ID,
 			Generation:         generation,
 			ProfileVersion:     profile.Version,
@@ -205,11 +215,13 @@ func (e *Engine) selectContext(
 			state.ProfileVersion == profile.Version {
 			nextState.PolicyStateJSON = carryUnclassifiedStreak(state.PolicyStateJSON, profile.ID, candidate.ID, profile.Version, candidate.Policies.Unclassified)
 		}
+		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(candidate.ID))
 		if err := e.claimAndPersist(ctx, expectedGeneration, decision, nextState); err != nil {
 			delete(e.states, sessionID)
 			return RouteDecision{}, err
 		}
 		e.states[sessionID] = nextState
+		e.logTierSelection(profile, sessionID, generation, reason, candidate.ID, plan.observe, now)
 		return decision, nil
 	}
 	nextState := RouteState{
@@ -217,16 +229,22 @@ func (e *Engine) selectContext(
 		LogicalProfileID: profile.ID,
 		Generation:       generation,
 		ProfileVersion:   profile.Version,
-		Status:           "waiting",
+		Status:           routeStatusWaiting,
+		PolicyStateJSON:  e.orderedPolicyState("", plan.chain),
 		UpdatedAt:        now,
 	}
+	e.logTierSelection(profile, sessionID, generation, reason, "", plan.observe, now)
+	return e.persistNoEligibleDecision(ctx, expectedGeneration, nextState)
+}
+
+func (e *Engine) persistNoEligibleDecision(ctx context.Context, expectedGeneration int64, nextState RouteState) (RouteDecision, error) {
 	if err := e.persistNoEligible(ctx, expectedGeneration, nextState); err != nil {
-		delete(e.states, sessionID)
+		delete(e.states, nextState.SessionID)
 		return RouteDecision{}, err
 	}
-	e.states[sessionID] = nextState
+	e.states[nextState.SessionID] = nextState
 	return RouteDecision{}, &NoEligibleCandidateError{
-		SessionID: sessionID, LogicalProfile: profile.ID, Generation: generation,
+		SessionID: nextState.SessionID, LogicalProfile: nextState.LogicalProfileID, Generation: nextState.Generation,
 	}
 }
 
@@ -248,8 +266,11 @@ func (e *Engine) loadStateLocked(ctx context.Context, sessionID string) (RouteSt
 
 const probeLeaseDuration = 30 * time.Second
 
-func (e *Engine) candidateSelectable(candidate Candidate, sessionID string, generation int64, excludeProfileID, preferredProfileID string, now time.Time) bool {
+func (e *Engine) candidateSelectable(candidate Candidate, sessionID string, generation int64, excludeProfileID, preferredProfileID string, paceTier bool, now time.Time) bool {
 	if !candidate.Enabled || candidate.ID == excludeProfileID {
+		return false
+	}
+	if e.orderedTiers && paceTier && normalizedCandidateUsage(candidate.Usage, now).Limited {
 		return false
 	}
 	if preferredProfileID != "" && candidate.ID != preferredProfileID {
@@ -258,17 +279,7 @@ func (e *Engine) candidateSelectable(candidate Candidate, sessionID string, gene
 	if e.circuits.IsHeld(accountBlockKey(candidate.ID)) {
 		return false
 	}
-	if candidate.BindingKey == "" || !e.circuits.IsOpen(candidate.BindingKey, now) {
-		return true
-	}
-	lease, ok := e.circuits.AcquireProbe(candidate.BindingKey, probeLeaseDuration)
-	if !ok {
-		return false
-	}
-	// The caller owns the generation fencing. The conductor releases this
-	// lease after the concrete launch result is known.
-	e.probes[probeKey(sessionID, generation, candidate.ID)] = lease
-	return true
+	return e.acquireCandidateProbes(candidate, sessionID, generation, now)
 }
 
 func probeKey(sessionID string, generation int64, candidateID string) string {
@@ -303,6 +314,7 @@ func (e *Engine) persist(ctx context.Context, decision RouteDecision, state Rout
 	return e.persistence.AppendRouteAttempt(ctx, RouteAttempt{
 		SessionID:          decision.SessionID,
 		LogicalProfileID:   decision.LogicalProfileID,
+		HistoryProfileID:   decision.HistoryProfileID,
 		ExecutionProfileID: decision.ExecutionProfileID,
 		Generation:         decision.Generation,
 		ProfileVersion:     decision.ProfileVersion,
@@ -328,6 +340,7 @@ func (e *Engine) claimAndPersist(ctx context.Context, expectedGeneration int64, 
 		}
 		return e.persistence.AppendRouteAttempt(ctx, RouteAttempt{
 			SessionID: decision.SessionID, LogicalProfileID: decision.LogicalProfileID,
+			HistoryProfileID:   decision.HistoryProfileID,
 			ExecutionProfileID: decision.ExecutionProfileID, Generation: decision.Generation,
 			ProfileVersion: decision.ProfileVersion, Reason: decision.Reason,
 			CreatedAt: state.UpdatedAt,
@@ -371,6 +384,19 @@ func (e *Engine) ActionFor(profile Profile, candidateID string, code routingerr.
 		return actionForCandidate(candidate, code)
 	}
 	return ActionStop
+}
+
+// ActionForFailure resolves the saved action and any admitted keyword default
+// through one path so callers cannot disagree about whether to advance.
+func (e *Engine) ActionForFailure(profile Profile, candidateID string, failure *routingerr.Error) Action {
+	if failure == nil {
+		return ActionStop
+	}
+	action := e.ActionFor(profile, candidateID, failure.Code)
+	if candidate, ok := candidateByID(profile, candidateID); ok {
+		return keywordDefaultAction(candidate, failure, action)
+	}
+	return action
 }
 
 func actionForCandidate(candidate Candidate, code routingerr.Code) Action {
@@ -429,7 +455,7 @@ func (e *Engine) ApplyFailureContext(
 	if candidate, ok := candidateByID(profile, currentCandidateID); ok && candidate.Policies.Version != 0 {
 		return e.applyPolicyFailure(ctx, sessionID, profile, expectedGeneration, currentCandidateID, candidate, failure)
 	}
-	action := e.ActionFor(profile, currentCandidateID, failure.Code)
+	action := e.ActionForFailure(profile, currentCandidateID, failure)
 	switch action {
 	case ActionRetrySame:
 		return e.selectContext(ctx, sessionID, profile, expectedGeneration, "", currentCandidateID, "retry")
@@ -612,11 +638,33 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	evidence UnclassifiedFailureEvidence,
 	policyState PolicyState,
 ) (RouteDecision, error) {
-	successor, found := e.firstSelectableUnclassifiedSuccessor(profile, currentCandidateID, state.SessionID, expectedGeneration)
+	var plan orderedPlan
+	var successor Candidate
+	var found bool
+	if e.orderedTiers {
+		var err error
+		plan, err = e.prepareOrderedPlan(ctx, state, profile, expectedGeneration+1, currentCandidateID, "", "policy_skip")
+		if err != nil {
+			return RouteDecision{}, err
+		}
+		successor, found, err = e.firstSelectableOrderedSuccessor(plan, currentCandidateID, state.SessionID, expectedGeneration)
+		if err != nil {
+			return RouteDecision{}, err
+		}
+	} else {
+		successor, found = e.firstSelectableUnclassifiedSuccessor(profile, currentCandidateID, state.SessionID, expectedGeneration)
+	}
 	if !found {
+		if e.orderedTiers {
+			e.logTierSelection(profile, state.SessionID, expectedGeneration+1, "policy_skip", "", plan.observe, e.now())
+		}
 		return e.persistUnclassifiedManual(ctx, state, state.PolicyStateJSON, policyState, failure, "unclassified_candidates_exhausted")
 	}
-	decision, nextState := unclassifiedSuccessorRoute(state, profile, successor, expectedGeneration, failure, e.now())
+	now := e.now()
+	decision, nextState := unclassifiedSuccessorRoute(state, profile, successor, expectedGeneration, failure, now)
+	if e.orderedTiers {
+		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(successor.ID))
+	}
 	if persistedDecision, err := e.recordUnclassifiedSuccessor(
 		ctx, expectedGeneration, decision, nextState, evidence, &policyState, state, failure,
 	); err != nil {
@@ -624,7 +672,26 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	}
 	e.states[state.SessionID] = nextState
 	delete(e.retryClaims, state.SessionID)
+	if e.orderedTiers {
+		e.logTierSelection(profile, state.SessionID, decision.Generation, decision.Reason, successor.ID, plan.observe, now)
+	}
 	return decision, nil
+}
+
+func (e *Engine) firstSelectableOrderedSuccessor(
+	plan orderedPlan,
+	currentCandidateID, sessionID string,
+	generation int64,
+) (Candidate, bool, error) {
+	for candidate, err := range plan.rows {
+		if err != nil {
+			return Candidate{}, false, err
+		}
+		if e.candidateSelectable(candidate, sessionID, generation+1, currentCandidateID, "", plan.paceCandidates[candidate.ID], e.now()) {
+			return candidate, true, nil
+		}
+	}
+	return Candidate{}, false, nil
 }
 
 func (e *Engine) firstSelectableUnclassifiedSuccessor(
@@ -637,7 +704,7 @@ func (e *Engine) firstSelectableUnclassifiedSuccessor(
 			continue
 		}
 		for _, candidate := range profile.Candidates[index+1:] {
-			if e.candidateSelectable(candidate, sessionID, generation+1, "", "", e.now()) {
+			if e.candidateSelectable(candidate, sessionID, generation+1, "", "", false, e.now()) {
 				return candidate, true
 			}
 		}
@@ -657,6 +724,7 @@ func unclassifiedSuccessorRoute(
 	generation := expectedGeneration + 1
 	decision := RouteDecision{
 		SessionID: state.SessionID, LogicalProfileID: profile.ID,
+		HistoryProfileID:   profile.historyProfileID(),
 		ExecutionProfileID: successor.ID, Generation: generation,
 		ProfileVersion: profile.Version, Reason: "policy_skip",
 		Status: routeStatusStarting, ErrorCode: failure.Code,
@@ -826,15 +894,37 @@ func (e *Engine) applyPolicyFailure(
 	candidate Candidate,
 	failure *routingerr.Error,
 ) (RouteDecision, error) {
-	state, exists, policyState, evaluation, now, err := e.preparePolicyFailure(
+	decision, skip, err := e.recordPolicyFailure(ctx, sessionID, profile, expectedGeneration, currentCandidateID, candidate, failure)
+	if skip {
+		return e.selectContext(ctx, sessionID, profile, expectedGeneration, currentCandidateID, "", "policy_skip")
+	}
+	return decision, err
+}
+
+// recordPolicyFailure holds e.mu across the route read, its durable write, and
+// the cache update, so a continuation save cannot land between them and be
+// overwritten by the stale snapshot. skip reports a policy skip, which the
+// caller routes through selectContext after the lock is released.
+func (e *Engine) recordPolicyFailure(
+	ctx context.Context,
+	sessionID string,
+	profile Profile,
+	expectedGeneration int64,
+	currentCandidateID string,
+	candidate Candidate,
+	failure *routingerr.Error,
+) (RouteDecision, bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	state, exists, policyState, evaluation, now, err := e.preparePolicyFailureLocked(
 		ctx, sessionID, expectedGeneration, candidate, failure,
 	)
 	if err != nil {
-		return RouteDecision{}, err
+		return RouteDecision{}, false, err
 	}
 
 	if evaluation.Kind == routingpolicy.DecisionSkip {
-		return e.selectContext(ctx, sessionID, profile, expectedGeneration, currentCandidateID, "", "policy_skip")
+		return RouteDecision{}, true, nil
 	}
 	nextState := state
 	if !exists {
@@ -853,11 +943,9 @@ func (e *Engine) applyPolicyFailure(
 		nextState.Status = routeStatusActionRequired
 	}
 	if err := e.persistSameGeneration(ctx, expectedGeneration, state.Status, nextState); err != nil {
-		return RouteDecision{}, err
+		return RouteDecision{}, false, err
 	}
-	e.mu.Lock()
 	e.states[sessionID] = nextState
-	e.mu.Unlock()
 	var deadline *time.Time
 	if !evaluation.Deadline.IsZero() {
 		value := evaluation.Deadline
@@ -873,19 +961,20 @@ func (e *Engine) applyPolicyFailure(
 		RetryOrdinal:     evaluation.RetryOrdinal, PendingOutcome: evaluation.PendingOutcome,
 	}
 	if evaluation.Kind == routingpolicy.DecisionStop {
-		return decision, ErrNoEligibleCandidate
+		return decision, false, ErrNoEligibleCandidate
 	}
-	return decision, fmt.Errorf("%w: %s", ErrRecoveryPending, evaluation.Kind)
+	return decision, false, fmt.Errorf("%w: %s", ErrRecoveryPending, evaluation.Kind)
 }
 
-func (e *Engine) preparePolicyFailure(
+// preparePolicyFailureLocked must be called with e.mu held.
+func (e *Engine) preparePolicyFailureLocked(
 	ctx context.Context,
 	sessionID string,
 	expectedGeneration int64,
 	candidate Candidate,
 	failure *routingerr.Error,
 ) (RouteState, bool, PolicyState, routingpolicy.Evaluation, time.Time, error) {
-	state, exists, err := e.stateForFailure(ctx, sessionID)
+	state, exists, err := e.loadStateLocked(ctx, sessionID)
 	if err != nil {
 		return RouteState{}, false, PolicyState{}, routingpolicy.Evaluation{}, time.Time{}, err
 	}
@@ -1054,7 +1143,11 @@ func (e *Engine) CancelPending(
 	expectedGeneration int64,
 	reason string,
 ) (RouteDecision, error) {
-	state, exists, err := e.stateForFailure(ctx, sessionID)
+	// Hold e.mu across the read, the durable write, and the cache update so a
+	// continuation save cannot be overwritten by this stale snapshot.
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	state, exists, err := e.loadStateLocked(ctx, sessionID)
 	if err != nil {
 		return RouteDecision{}, err
 	}
@@ -1084,9 +1177,7 @@ func (e *Engine) CancelPending(
 	if err := e.persistSameGeneration(ctx, expectedGeneration, expectedStatus, state); err != nil {
 		return RouteDecision{}, err
 	}
-	e.mu.Lock()
 	e.states[sessionID] = state
-	e.mu.Unlock()
 	return RouteDecision{
 		SessionID: sessionID, LogicalProfileID: state.LogicalProfileID,
 		ExecutionProfileID: state.ExecutionProfileID, Generation: state.Generation,
@@ -1357,13 +1448,15 @@ func (e *Engine) ReleaseProbe(decision RouteDecision, success bool) {
 	}
 	e.mu.Lock()
 	key := probeKey(decision.SessionID, decision.Generation, decision.ExecutionProfileID)
-	lease, ok := e.probes[key]
+	leases, ok := e.probes[key]
 	if ok {
 		delete(e.probes, key)
 	}
 	e.mu.Unlock()
 	if ok {
-		e.circuits.ReleaseProbe(lease, success, circuitBackoff)
+		for _, lease := range leases {
+			e.circuits.ReleaseProbe(lease, success, circuitBackoff)
+		}
 	}
 }
 
@@ -1390,10 +1483,19 @@ func (e *Engine) openCircuitForFailure(profile Profile, candidateID string, fail
 		if candidate.ID != candidateID || candidate.BindingKey == "" {
 			continue
 		}
-		e.circuits.OpenFailure(candidate.BindingKey, FailureOpen{
-			Code: failure.Code, Now: e.now(),
-			ResetHint: failure.ResetHint, ResetHintInferred: failure.ResetHintInferred,
-		})
+		failure = keywordFailureForCandidate(candidate, failure)
+		if failure.Keyword == nil {
+			e.circuits.OpenFailure(candidate.BindingKey, FailureOpen{
+				Code: failure.Code, Now: e.now(),
+				ResetHint: failure.ResetHint, ResetHintInferred: failure.ResetHintInferred,
+			})
+			return
+		}
+		if failure.Keyword.Action == "retry_same" && candidate.Policies.Version == 0 && len(candidate.Rules) == 0 {
+			return
+		}
+		until := keywordCircuitUntil(candidate, failure, e.now())
+		e.circuits.OpenPreservingDeadline(keywordCircuitKey(candidate, failure), until, failure.Code)
 		return
 	}
 }

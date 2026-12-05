@@ -1,12 +1,15 @@
 package lifecycle
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -55,6 +58,103 @@ func TestNativeAsyncCompletionDoesNotPublishCompletedPromptOwner(t *testing.T) {
 	}
 	require.True(t, ready)
 	require.True(t, complete)
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestNativeAsyncCompletionCannotSettleAdmittedBlockingPrompt(t *testing.T) {
+	manager, bus := createTestManagerWithTracking()
+	execution := createTestExecution("execution", "task", "session")
+	execution.setPromptTurnID("pending-turn")
+	require.NoError(t, manager.executionStore.Add(execution))
+	generation, err := manager.executionStore.BeginPrompt(execution.ID)
+	require.NoError(t, err)
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "complete", SessionID: "session",
+		Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	})
+	require.Equal(t, v1.AgentStatusRunning, execution.Status)
+	select {
+	case signal := <-execution.promptDoneCh:
+		t.Fatalf("unowned completion released foreground prompt: %+v", signal)
+	default:
+	}
+	for _, recorded := range bus.PublishedEvents {
+		require.NotEqual(t, events.AgentReady, recorded.Subject)
+	}
+
+	manager.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "complete", SessionID: "session", PromptGeneration: generation,
+	})
+	require.Equal(t, v1.AgentStatusReady, execution.Status)
+	select {
+	case signal := <-execution.promptDoneCh:
+		require.Equal(t, generation, signal.PromptGeneration)
+	default:
+		t.Fatal("owned prompt completion did not signal")
+	}
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestNativeAsyncCompletionCannotSettleInitialPromptBeforeAdmission(t *testing.T) {
+	fixture := setupDispatchCompletionFixture(t, nil, nil)
+	config, ok := newTestRegistry().Get("claude-acp")
+	require.True(t, ok)
+	admissionStarted := make(chan struct{})
+	releaseAdmission := make(chan struct{})
+	fixture.execution.setInitialPromptDispatchCallbacks(
+		func(context.Context, string, []v1.MessageAttachment) error {
+			close(admissionStarted)
+			<-releaseAdmission
+			return nil
+		}, nil, nil,
+	)
+	fixture.manager.sessionManager.dispatchInitialPrompt(
+		context.Background(), fixture.execution, config, "initial prompt", nil, func(string) error {
+			t.Error("initial prompt must not be marked ready before completion")
+			return nil
+		},
+	)
+	select {
+	case <-admissionStarted:
+	case <-time.After(5 * time.Second):
+		close(releaseAdmission)
+		t.Fatal("prompt did not reach admission")
+	}
+	accepted := fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type: "complete", Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+	})
+	close(releaseAdmission)
+	if accepted {
+		t.Fatal("unowned completion settled the pending initial prompt")
+	}
+	generation := receiveDispatchPromptGeneration(t, fixture.promptGenerations)
+	require.True(t, fixture.manager.handleCompleteEvent(fixture.execution, &agentctl.AgentEvent{
+		Type: "complete", PromptGeneration: generation,
+	}))
+}
+
+// @covers AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.4
+func TestBlockingPromptWaiterIgnoresUnownedCompletion(t *testing.T) {
+	sm := NewSessionManager(newTestLogger(), make(chan struct{}))
+	execution := &AgentExecution{ID: "execution", promptDoneCh: make(chan PromptCompletionSignal, 2)}
+	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "autonomous"}
+	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "end_turn", PromptGeneration: 1}
+	result, err := sm.waitForPromptDone(context.Background(), execution, 1)
+	require.NoError(t, err)
+	require.Equal(t, "end_turn", result.StopReason)
+}
+
+func TestInitialPromptReservationSurvivesOlderRelease(t *testing.T) {
+	manager, _ := createTestManagerWithTracking()
+	execution := createTestExecution("execution", "task", "session")
+	require.NoError(t, manager.executionStore.Add(execution))
+	old := execution.reserveInitialPrompt()
+	current := execution.reserveInitialPrompt()
+	execution.releaseInitialPrompt(old)
+	require.False(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{Type: "complete"}))
+	execution.releaseInitialPrompt(current)
+	require.True(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{Type: "complete"}))
 }
 
 func TestRecoveredLiveCompletionKeepsRestoredTurnOwnership(t *testing.T) {
@@ -217,6 +317,42 @@ func TestNativeMessageWithoutAnyGroupingIdentityUsesReplaySequence(t *testing.T)
 	second.DeliverySequence = 2
 	require.NotEqual(t, canonicalAgentMessageID(execution, first), canonicalAgentMessageID(execution, second))
 	require.Equal(t, canonicalAgentMessageID(execution, first), canonicalAgentMessageID(nil, first))
+}
+
+func TestCopilotInterruptionNoticeUsesDistinctCanonicalMessageID(t *testing.T) {
+	execution := &AgentExecution{SessionID: "session", DeliveryStreamID: "stream"}
+	status := agentctl.AgentEvent{
+		Type: streams.EventTypeMessageChunk, Text: "warning", PromptGeneration: 17, TurnID: "owned-turn",
+		Data: map[string]any{streams.AgentEventDataCopilotInterruptionNotice: streams.CopilotInterruptionTool},
+	}
+	reply := status
+	reply.Text = "assistant reply"
+	reply.Data = nil
+	require.NotEqual(t, canonicalAgentMessageID(execution, status), canonicalAgentMessageID(execution, reply),
+		"the warning and reply have no provider message ID but must persist as separate rows")
+
+	status.CanonicalMessageBaseID = "shared-provider-base"
+	status.CanonicalMessageID = "shared-provider-base"
+	reply.CanonicalMessageBaseID = "shared-provider-base"
+	reply.CanonicalMessageID = "shared-provider-base"
+	require.NotEqual(t, canonicalAgentMessageID(execution, status), canonicalAgentMessageID(execution, reply),
+		"classification must also separate an inherited canonical message identity")
+}
+
+func TestUnownedCopilotInterruptionDoesNotInheritPendingSuccessorTurn(t *testing.T) {
+	execution := &AgentExecution{
+		SessionID: "session", DeliveryStreamID: "stream", promptTurnID: "successor-turn",
+	}
+	execution.dispatchedPromptPending.Store(true)
+	event := agentctl.AgentEvent{
+		Type: streams.EventTypeMessageChunk,
+		Data: map[string]any{streams.AgentEventDataCopilotInterruptionNotice: streams.CopilotInterruptionTool},
+	}
+	durable := durableAgentEvent(execution, event)
+	var projected agentctl.AgentEvent
+	require.NoError(t, json.Unmarshal(durable.Payload, &projected))
+	require.Empty(t, projected.TurnID, "a warning without prompt generation must not acquire the pending turn")
+	require.Equal(t, "message", canonicalMessageType(projected), "unowned warnings remain ordinary text")
 }
 
 func TestCanonicalAgentMessageIDPreservesNativeAndReasoningIdentity(t *testing.T) {

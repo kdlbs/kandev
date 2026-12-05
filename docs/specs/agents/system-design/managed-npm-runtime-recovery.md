@@ -1,13 +1,14 @@
 ---
 status: draft
 system: agents
-updated: 2026-10-19
+updated: 2026-11-09
 requirements:
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-001
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-002
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-003
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-004
   - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-005
+  - REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-006
 ---
 
 # Managed npm runtime recovery system design
@@ -31,6 +32,7 @@ Kandev backend.
 | `REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-002` | [Executor-local cache contract](#executor-local-cache-contract) |
 | `REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-004` | [Bounded setup retry](#bounded-setup-retry) |
 | `REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-005` | [Missing bundled Codex dependency](#missing-bundled-codex-dependency) |
+| `REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-006` | [Incomplete execution trees](managed-npm-cache-recovery.md) |
 | `REQ-AGENTS-MANAGED-RUNTIME-RECOVERY-003` | [Project-independent npm configuration](#project-independent-npm-configuration); [Release-date policy failure](#release-date-policy-failure) |
 
 ## Components and responsibilities
@@ -76,9 +78,11 @@ same prefix and effective environment as that launch; otherwise a repository
 `.npmrc` can direct repair to a different cache. A prefix preparation failure
 stops startup with a sanitized runtime error before launching npm.
 
-Keep exact-command recognition in lifecycle recovery, host utility recovery,
-and agentctl probe classification aligned with the new argument shape. Their
-trusted package and version checks continue to reject arbitrary commands.
+Keep lifecycle, hostutility, and agentctl recognition aligned with the
+[registered launcher and agent argument boundary](managed-npm-cache-recovery.md#registered-launcher-and-agent-argument-boundary).
+Validate the trusted npm prefix, package/version, and required runtime arguments.
+Preserve authorized profile arguments while rejecting arbitrary launchers.
+The [review-fix package](../../../plans/managed-npm-review-fixes/plan.md) owns this correction.
 
 ## Probe failure contract
 
@@ -112,6 +116,14 @@ The repair operation uses `managedruntime.RemoveNpxExecutionTree`. This helper
 derives the `_npx` key from the trusted package specification. Its descriptor
 walk rejects symbolic links and path replacement races.
 
+On Windows the cache root, the execution-tree inventory, and the repair lock's
+configuration file are opened through `winpath.OpenDirectoryPath`
+(`AC-AGENTS-MANAGED-RUNTIME-RECOVERY-002.6`). It resolves the object-manager
+drive-letter link once at the volume root and opens every component below it
+relative to its parent without following links, rejecting any reparse point. The
+[worktree recovery design](../../tasks/system-design/worktree-metadata-recovery.md#windows-no-follow-directory-walk)
+describes the shared walk.
+
 The endpoint requires the existing agentctl bearer token and instance identity.
 It accepts one exact stable package specification. It returns no host path or
 raw npm output.
@@ -143,8 +155,10 @@ For a host capability probe, the equivalent flow is:
 5. A successful retry becomes the live capability or model-configuration catalogue. Retry-preparation or final probe failure becomes the published failed status.
 
 The proposed missing-dependency extension below adds a narrow eligible
-classification to task and probe recovery. Other host probe failures retain
-the ETARGET-only rule.
+classification to task and probe recovery. The proposed
+[incomplete execution-tree extension](managed-npm-cache-recovery.md) adds
+verified cache metadata failures. Other host probe failures retain the
+ETARGET-only rule.
 
 Retain current host utility admission ordering while removing automatic cache deletion.
 No backend-wide launch mutex or cache lease is introduced.
@@ -213,6 +227,10 @@ dialog, or storage table is needed.
 
 ## Observability
 
+The [reusable repair design](managed-npm-repair-reuse.md) owns publication
+and later selection after verified incomplete-cache recovery. It leaves this
+document's eligibility, exact-version, deadline, and shared-tree rules intact.
+
 Structured recovery logs include the recovery scope, agent ID, attempt, outcome,
 and, for task sessions, the execution ID, runtime type, and startup generation.
 They do not include cache paths, registry URLs, or raw stderr.
@@ -273,8 +291,15 @@ classify arbitrary prose or another operation's stderr as npm setup evidence.
 Known permanent conditions take priority over transient or early-exit fallback:
 EACCES, EPERM, ENOSPC, EROFS, E401, E403, E404, EAUTH, ENEEDAUTH, EBADENGINE,
 release-age policy, invalid command/configuration, and structured auth refusal.
-Retain exact top-level-package matching for ETARGET; a transitive ETARGET must
-not fall through to generic early-exit retry.
+Retain exact top-level package matching for legacy evidence and capability
+probes. At startup, complete generation-matched npm evidence can also qualify
+a stable exact dependency version failure when the original managed `npx`
+command preferred cached metadata. Prerelease versions and version ranges do
+not qualify. Match an ordinary version-resolution line in the agentctl stderr
+projection and exclude date-qualified policy failures. Use the original runtime
+command with online-preferred metadata and consume the same retry budget. An
+already online command reports the dependency failure without another retry.
+A dependency name from stderr never becomes a command argument or cache target.
 
 Without npm evidence, allow one retry only for an observed non-intentional
 ordinary process exit during the typed initialize phase when stderr collection
@@ -383,6 +408,10 @@ evidence do not authorize repair. Permanent failures and cancellation continue
 to take priority.
 
 ### Private preparation primitive
+
+The [incomplete-cache design](managed-npm-cache-recovery.md#private-preparation)
+owns the common preparation primitive. This section adds the Codex dependency
+validator and optional-package inclusion policy to that primitive.
 
 Add a narrow executor-local prepared-runtime owner under `agent/managedruntime`,
 shared by agentctl task and utility subprocess paths. It owns a private project

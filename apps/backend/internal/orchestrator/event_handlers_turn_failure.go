@@ -29,7 +29,9 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 		// owner, which preserves continuation evidence and manual replay
 		// policy. Capacity episodes keep retained-turn settlement so their
 		// retry budget and capacity projection stay intact.
-		s.handleAgentFailed(ctx, data)
+		if s.handleAgentFailed(ctx, data) {
+			s.acknowledgeRetainedTurnFailure(data)
+		}
 		return
 	}
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
@@ -61,15 +63,25 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 	}
 	if task.IsFromOffice {
 		releaseGuard()
-		s.handleAgentFailed(ctx, data)
+		if s.handleAgentFailed(ctx, data) {
+			s.acknowledgeRetainedTurnFailure(data)
+		}
 		return
 	}
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
 		return
 	}
 	if s.settleRetainedTurnFailure(ctx, data, session) {
-		s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
-		s.acknowledgeRetainedTurnFailure(data)
+		settleCtx := withSettledDeliverySessionStateGuardHeld(context.WithoutCancel(ctx))
+		settleErr := s.settleFailedDeliveryWorkflowOutcome(settleCtx, data)
+		releaseGuard()
+		if settleErr != nil {
+			s.logger.Warn("retained turn failure workflow settlement did not complete; successor admission remains fenced",
+				zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
+				zap.Uint64("prompt_generation", data.PromptGeneration), zap.Error(settleErr))
+		} else {
+			s.acknowledgeRetainedTurnFailure(data)
+		}
 	} else {
 		s.logger.Warn("retained turn failure settlement did not complete; successor admission remains fenced",
 			zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
@@ -147,9 +159,16 @@ func (s *Service) handleAutomationOwnedTurnFailure(
 	// Automation owns terminal turn handling and concurrency-slot release.
 	// Reuse that owner under the identity guard instead of parking the
 	// failure in interactive Chat state.
-	dispatch := s.handleAgentFailedLocked(ctx, data)
+	dispatch, settled := s.handleAgentFailedLocked(ctx, data)
 	releaseGuard()
-	s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
+	settleErr := s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
+	if settled && settleErr == nil {
+		s.acknowledgeRetainedTurnFailure(data)
+	} else {
+		s.logger.Warn("automation retained failure settlement did not complete; successor admission remains fenced",
+			zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
+			zap.Uint64("prompt_generation", data.PromptGeneration), zap.Error(settleErr))
+	}
 	if dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
@@ -161,7 +180,7 @@ func (s *Service) settleRetainedTurnFailure(
 	data watcher.AgentEventData,
 	session *models.TaskSession,
 ) bool {
-	priorRetry, priorAttempt, priorStarted, priorStop := s.retainedRetryProgress(data.SessionID, classifyKanbanFailure(data).Code)
+	priorRetry, priorAttempt, priorStarted, priorStop := s.retainedRetryProgress(data.SessionID, s.classifyKanbanFailure(data).Code)
 	if s.handleTransientFailure(ctx, data) {
 		// handleTransientFailure has already accepted durable ownership of this
 		// generation. Its timer can finish and retire the entry before this call
@@ -180,7 +199,7 @@ func (s *Service) settleRetainedTurnFailure(
 		}
 	} else if routingerr.Decide(
 		routingerr.ContextKanban,
-		classifyKanbanFailure(data),
+		s.classifyKanbanFailure(data),
 		time.Now().UTC(),
 	) == routingerr.DecisionShortRetry {
 		data.RecoveryDisposition = recoveryDispositionRefused
@@ -326,9 +345,7 @@ func (s *Service) persistRetainedTurnFailureMessage(
 		return "", fmt.Errorf("turn failure message creator is unavailable")
 	}
 	message := retainedTurnFailureMessage(data)
-	classified := routingerr.Classify(routingerr.Input{
-		Phase: routingerr.PhasePromptSend, ProviderID: data.AgentID, Stderr: message,
-	})
+	classified := routingerr.Classify(data.ProviderError.RoutingInput(routingerr.PhasePromptSend, data.AgentID, message))
 	metadata := map[string]interface{}{
 		"variant":           "error",
 		"scope":             "turn",

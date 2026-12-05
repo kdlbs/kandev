@@ -1,7 +1,6 @@
 "use client";
 
-import { IconAlertCircle, IconLoader2 } from "@tabler/icons-react";
-import { CompositorSpin } from "@kandev/ui/compositor-spin";
+import { IconAlertCircle } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import type { TaskRunStatus } from "@/app/office/tasks/[id]/types";
 import { useTranslation } from "react-i18next";
@@ -17,7 +16,7 @@ const BASE_PILL = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-
  * Renders the lifecycle of the wakeup queued by a user comment.
  *
  *  - queued    → muted "Queued" pill with a small dot.
- *  - claimed   → primary-tint "Working…" pill with a spinner.
+ *  - claimed   → neutral waiting label if no linked activity is available.
  *  - finished  → null (the agent reply lands moments later via the
  *                existing comment WS path; the badge naturally hides).
  *  - failed    → red "Failed" pill; the optional `errorMessage` is
@@ -50,14 +49,11 @@ export function UserCommentRunBadge({ status, errorMessage }: UserCommentRunBadg
   if (status === "claimed") {
     return (
       <span
-        className={`${BASE_PILL} bg-primary/10 text-primary border border-primary/20`}
+        className={`${BASE_PILL} bg-muted text-muted-foreground`}
         data-testid="user-comment-run-badge"
         data-status={status}
       >
-        <CompositorSpin className="h-3 w-3" aria-hidden>
-          <IconLoader2 className="size-full" />
-        </CompositorSpin>
-        {t("task:working4")}
+        {t("task:commentRunClaimed")}
       </span>
     );
   }

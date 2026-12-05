@@ -12,11 +12,15 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/common/appctx"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -36,7 +40,13 @@ func (m *Manager) startPassthroughExecution(ctx context.Context, execution *Agen
 	if execution.isResumedSession {
 		// Startup retains its observed execution; terminal reconnects separately
 		// resolve whichever execution currently owns the session.
-		return m.resumePassthroughExecution(ctx, execution, "")
+		if err := m.resumePassthroughExecution(ctx, execution, ""); err != nil {
+			return err
+		}
+		if prompt := execution.officeWakePrompt.Load(); prompt != nil {
+			return m.dispatchPassthroughOfficeWake(ctx, execution, prompt)
+		}
+		return nil
 	}
 	if profileInfo == nil {
 		// Snapshot-driven routing leaves profileInfo nil so we resolve fresh
@@ -94,6 +104,14 @@ func (m *Manager) StartAgentProcess(ctx context.Context, executionID string) err
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
 	}
+	// New authenticated process effects require the retained execution to
+	// satisfy its selected runtime.
+	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
+		return err
+	}
+	if err := execution.validateBuiltinIntent(ctx); err != nil {
+		return err
+	}
 	if m.executorAdmission != nil {
 		var err error
 		ctx, err = m.executorAdmission(ctx, execution.SessionID, getMetadataString(execution.MetadataSnapshot(), "executor_id"), getMetadataString(execution.MetadataSnapshot(), MetadataKeyExecutorProfileID))
@@ -119,6 +137,11 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	if !exists {
 		return fmt.Errorf("execution %q not found", executionID)
 	}
+	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
+	if err != nil {
+		return err
+	}
+	defer releaseAdmission()
 	startupDisposition := execution.startupDispositionSnapshot()
 	defer func() {
 		if retErr != nil {
@@ -137,6 +160,9 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 		}
 		retErr = wrapBootstrapFailure(execution, retErr)
 	}()
+	if err := m.verifyBuiltinExecution(ctx, execution); err != nil {
+		return err
+	}
 	if err := execution.contextResetAdmissionError(); err != nil {
 		return err
 	}
@@ -224,7 +250,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 			m.updateExecutionError(executionID, "contribution push preflight failed: "+err.Error())
 			return err
 		}
-		taskDescription = getTaskDescriptionFromMetadata(execution)
+		taskDescription = execution.acpStartupPrompt()
 		agentDisplayName = m.resolveAgentDisplayName(operationCtx, execution)
 	}
 
@@ -544,13 +570,42 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	// var (with a warn log) rather than blanking the agent's whole environment
 	// at session launch (AC-004.1). Required keys (the OpenAI-compatible
 	// provider key) are checked fail-closed upstream in resolveProviderGatewayAuth.
-	if profileInfo != nil {
-		if err := m.mergeAgentProfileEnvFromInfoWithPartial(ctx, profileInfo, env, true); err != nil {
+	mergeProfileInfo := profileInfo
+	if req.AgentAuthMode == authmode.Executor {
+		mergeProfileInfo = executorModeProfileInfo(profileInfo, agentConfig)
+	}
+	if mergeProfileInfo != nil {
+		if err := m.mergeAgentProfileEnvFromInfoWithPartial(ctx, mergeProfileInfo, env, true); err != nil {
 			return nil, fmt.Errorf("resolve agent profile environment: %w", err)
 		}
 	} else {
 		if err := m.mergeAgentProfileEnvWithPartial(ctx, executionProfileID(req), env, true); err != nil {
 			return nil, fmt.Errorf("resolve agent profile environment: %w", err)
+		}
+	}
+
+	selectedDefinitions, err := m.selectedProviderDefinitions(ctx, req, agentConfig)
+	if err != nil {
+		return nil, err
+	}
+	if len(selectedDefinitions) > 0 {
+		use := secrets.WorkspaceSecretUse{
+			TaskID:      req.TaskID,
+			SessionID:   req.SessionID,
+			ActorUserID: launchActorUserID(ctx),
+		}
+		selectedValues, _, resolveErr := runtimeenv.Resolve(ctx, selectedDefinitions,
+			func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+				return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
+			})
+		if resolveErr != nil {
+			return nil, fmt.Errorf("resolve selected authentication bindings: %w", resolveErr)
+		}
+		for key, value := range selectedValues {
+			if existing, ok := env[key]; ok && existing != value {
+				return nil, fmt.Errorf("environment key %q has conflicting selected and profile values", key)
+			}
+			env[key] = value
 		}
 	}
 
@@ -573,12 +628,15 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 	}
 
 	// Add required credentials from agent config
-	if m.credsMgr != nil && agentConfig != nil {
+	if req.AgentAuthMode != authmode.Executor && m.credsMgr != nil && agentConfig != nil {
 		for _, credKey := range agentConfig.Runtime().RequiredEnv {
 			if value, err := m.credsMgr.GetCredentialValue(ctx, credKey); err == nil && value != "" {
 				env[credKey] = value
 			}
 		}
+	}
+	if req.AgentAuthMode == authmode.Executor {
+		filterProviderEnvByKeys(env, remoteauth.ProviderEnvKeys(agentConfig), providerEnvKeyPrefixesForAgent(agentConfig, req.AgentAuthMode))
 	}
 	if req.managedGoCachePath != "" {
 		env["GOCACHE"] = req.managedGoCachePath

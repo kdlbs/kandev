@@ -5,15 +5,18 @@ import type { SecretListItem } from "@/lib/types/http-secrets";
 import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import {
   RemoteCredentialsCard,
+  type AgentAuthMode,
   type GitIdentityMode,
   type GitIdentityState,
 } from "@/components/settings/profile-edit/remote-credentials-card";
+import type { ExecutorType } from "@/lib/types/http";
 import {
   DockerfileBuildCard,
   DockerContainersCard,
   UserNamespacesCard,
 } from "@/components/settings/profile-edit/docker-sections";
 import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-network-card";
+import { DockerStorageLimitsCard } from "@/components/settings/profile-edit/docker-storage-limits-card";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { NetworkPoliciesCard } from "@/components/settings/profile-edit/sprites-sections";
 import { SpritesInstancesCard } from "@/components/settings/sprites-settings";
@@ -30,6 +33,7 @@ type DockerSectionsProps = {
   allowUserNamespaces: boolean;
   onAllowUserNamespacesChange: (v: boolean) => void;
   networks: DockerNetworksFormSlice;
+  storage: DockerStorageFormSlice;
 };
 
 /** The network form slice the card needs, as the profile form exposes it. */
@@ -47,6 +51,18 @@ type DockerNetworksFormSlice = {
   baselineAdditionalNetworks: AdditionalNetworkRow[];
 };
 
+type DockerStorageFormSlice = {
+  dockerTmpSize: string;
+  setDockerTmpSize: (value: string) => void;
+  baselineDockerTmpSize: string;
+  dockerLogMaxSize: string;
+  setDockerLogMaxSize: (value: string) => void;
+  baselineDockerLogMaxSize: string;
+  dockerLogMaxFiles: string;
+  setDockerLogMaxFiles: (value: string) => void;
+  baselineDockerLogMaxFiles: string;
+};
+
 export function DockerSections({
   profile,
   dockerfile,
@@ -58,6 +74,7 @@ export function DockerSections({
   onAllowUserNamespacesChange,
   remoteExecutorId,
   networks,
+  storage,
 }: DockerSectionsProps) {
   return (
     <>
@@ -83,6 +100,7 @@ export function DockerSections({
         baselinePrimaryGwPriority={networks.baselinePrimaryGwPriority}
         baselineAdditionalNetworks={networks.baselineAdditionalNetworks}
       />
+      <DockerStorageLimitsCard {...storage} />
       {allowsUserNamespaces && (
         <UserNamespacesCard
           enabled={allowUserNamespaces}
@@ -98,6 +116,11 @@ export function DockerSections({
 type SpritesSectionsProps = {
   isRemote: boolean;
   isSprites: boolean;
+  executorType: ExecutorType;
+  authMode: AgentAuthMode | null;
+  authModeInvalid: boolean;
+  baselineAuthMode: AgentAuthMode | null;
+  onAuthModeChange: (mode: AgentAuthMode) => void;
   secretId: string | null;
   networkRules: NetworkPolicyRule[];
   baselineNetworkRules?: NetworkPolicyRule[];
@@ -128,6 +151,11 @@ type SpritesSectionsProps = {
 export function SpritesSections({
   isRemote,
   isSprites,
+  executorType,
+  authMode,
+  authModeInvalid,
+  baselineAuthMode,
+  onAuthModeChange,
   secretId,
   networkRules,
   baselineNetworkRules,
@@ -159,6 +187,11 @@ export function SpritesSections({
       {isSprites && secretId && <SpritesInstancesCard secretId={secretId} />}
       <RemoteCredentialsCard
         isRemote={isRemote}
+        executorType={executorType}
+        authMode={authMode}
+        authModeInvalid={authModeInvalid}
+        baselineAuthMode={baselineAuthMode}
+        onAuthModeChange={onAuthModeChange}
         selectedIds={remoteCredentials}
         baselineSelectedIds={baselineRemoteCredentials}
         onChange={onRemoteCredentialsChange}
