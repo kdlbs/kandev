@@ -114,7 +114,11 @@ func (h *TaskHandlers) ListTasks(c *gin.Context, workspaceID string, params apiv
 		writeExternalServiceError(c, err)
 		return
 	}
-	primary := h.primarySessionIDs(c, taskIDsOf(tasks))
+	primary, err := h.primarySessionIDs(c, taskIDsOf(tasks))
+	if err != nil {
+		writeExternalServiceError(c, err)
+		return
+	}
 	summaries := make([]apiv1.Task, 0, len(tasks))
 	for _, task := range tasks {
 		if task == nil {
@@ -143,7 +147,11 @@ func (h *TaskHandlers) GetTask(c *gin.Context, workspaceID, taskID string) {
 		writeExternalError(c, http.StatusNotFound, "task not found")
 		return
 	}
-	primary := h.primarySessionIDs(c, []string{task.ID})
+	primary, err := h.primarySessionIDs(c, []string{task.ID})
+	if err != nil {
+		writeExternalServiceError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, externalTask(task, primary[task.ID]))
 }
 
@@ -194,14 +202,14 @@ func (h *TaskHandlers) externalHoldsScope(c *gin.Context, workspaceID string, sc
 	return h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, scope) == nil
 }
 
-func (h *TaskHandlers) primarySessionIDs(c *gin.Context, taskIDs []string) map[string]*string {
+func (h *TaskHandlers) primarySessionIDs(c *gin.Context, taskIDs []string) (map[string]*string, error) {
 	result := map[string]*string{}
 	if len(taskIDs) == 0 {
-		return result
+		return result, nil
 	}
 	observations, err := h.service.BatchGetTaskSessionSummaryObservations(c.Request.Context(), taskIDs)
 	if err != nil {
-		return result
+		return nil, err
 	}
 	for taskID, taskObservations := range observations {
 		for _, observation := range taskObservations {
@@ -212,7 +220,7 @@ func (h *TaskHandlers) primarySessionIDs(c *gin.Context, taskIDs []string) map[s
 			}
 		}
 	}
-	return result
+	return result, nil
 }
 
 func externalPagination(c *gin.Context, params apiv1.ListTasksParams) (int, int, bool) {

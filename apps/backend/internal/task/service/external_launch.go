@@ -25,26 +25,33 @@ func (s *Service) SetAgentProfileValidation(reader AgentProfileReader, validator
 	s.agentProfileExecutorValidator = validator
 }
 
-// ValidateExternalLaunchProfile checks an explicit external-agent Kanban
-// launch before task creation. It verifies the profile is live and enabled, is
-// usable in the workspace, and is compatible with the workspace's effective
-// executor. It deliberately performs no allocation.
-func (s *Service) ValidateExternalLaunchProfile(ctx context.Context, workspaceID, profileID string) error {
+// ResolveExternalLaunchAdmission checks an explicit external-agent Kanban
+// launch before task creation and returns the effective executor selection.
+// The handler must pass the same selection into creation so admission and the
+// launch use identical executor and profile settings. It performs no
+// allocation.
+func (s *Service) ResolveExternalLaunchAdmission(ctx context.Context, workspaceID, profileID string) (string, string, error) {
 	profile, err := s.externalLaunchProfile(ctx, workspaceID, profileID)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if s.workspaces == nil || s.executors == nil || s.agentProfileExecutorValidator == nil {
-		return nil
+		return "", "", nil
 	}
 	executor, executorProfile, err := s.externalLaunchExecutor(ctx, workspaceID)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if err := s.agentProfileExecutorValidator.ValidateAgentProfileForExecutor(ctx, profile, executor, executorProfile); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidExternalLaunchProfile, err)
+		return "", "", fmt.Errorf("%w: %v", ErrInvalidExternalLaunchProfile, err)
 	}
-	return nil
+	if executor == nil {
+		return "", "", nil
+	}
+	if executorProfile == nil {
+		return executor.ID, "", nil
+	}
+	return executor.ID, executorProfile.ID, nil
 }
 
 func (s *Service) externalLaunchProfile(

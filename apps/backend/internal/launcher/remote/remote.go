@@ -40,7 +40,10 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return 0
 	}
 	if args[0] == "openapi" {
-		_, _ = stdout.Write(apiv1.OpenAPISpec())
+		if _, err := stdout.Write(apiv1.OpenAPISpec()); err != nil {
+			_, _ = fmt.Fprintf(stderr, "[kandev] failed to write OpenAPI output: %s\n", boundedError(err.Error()))
+			return 1
+		}
 		return 0
 	}
 	command, rest := args[0], args[1:]
@@ -480,7 +483,10 @@ func (c *commandContext) writeJSON(body []byte) int {
 		return 1
 	}
 	if len(body) == 0 || body[len(body)-1] != '\n' {
-		_, _ = io.WriteString(c.stdout, "\n")
+		if _, err := io.WriteString(c.stdout, "\n"); err != nil {
+			_, _ = fmt.Fprintln(c.stderr, "[kandev] could not write output")
+			return 1
+		}
 	}
 	return 0
 }

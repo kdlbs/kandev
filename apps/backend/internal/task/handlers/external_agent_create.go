@@ -59,7 +59,9 @@ func (h *TaskHandlers) SubmitTask(c *gin.Context, workspaceID string) {
 		return
 	}
 	if found {
-		h.writeExternalFoundTask(c, existing, externalID)
+		if err := h.writeExternalFoundTask(c, existing, externalID); err != nil {
+			writeExternalServiceError(c, err)
+		}
 		return
 	}
 	request, ok := decodeExternalCreate(c, raw)
@@ -105,8 +107,11 @@ func (h *TaskHandlers) existingExternalTask(
 	return existing, found, true
 }
 
-func (h *TaskHandlers) writeExternalFoundTask(c *gin.Context, existing *taskmodels.Task, externalID string) {
-	primary := h.primarySessionIDs(c, []string{existing.ID})
+func (h *TaskHandlers) writeExternalFoundTask(c *gin.Context, existing *taskmodels.Task, externalID string) error {
+	primary, err := h.primarySessionIDs(c, []string{existing.ID})
+	if err != nil {
+		return err
+	}
 	response := apiv1.CreateTaskResponse{
 		Task:             externalTask(existing, primary[existing.ID]),
 		Deduplicated:     true,
@@ -114,6 +119,7 @@ func (h *TaskHandlers) writeExternalFoundTask(c *gin.Context, existing *taskmode
 	}
 	response.ExternalId = &externalID
 	c.JSON(http.StatusOK, response)
+	return nil
 }
 
 func (h *TaskHandlers) writeExternalCreatedTask(
@@ -204,8 +210,13 @@ func (h *TaskHandlers) externalCreateBody(
 		writeExternalError(c, http.StatusBadRequest, message)
 		return httpCreateTaskRequest{}, false
 	}
-	if fields.startAgent && !h.validateExternalLaunch(c, workspaceID, fields, binding) {
-		return httpCreateTaskRequest{}, false
+	executorID, executorProfileID := "", ""
+	if fields.startAgent {
+		var ok bool
+		executorID, executorProfileID, ok = h.validateExternalLaunch(c, workspaceID, fields, binding)
+		if !ok {
+			return httpCreateTaskRequest{}, false
+		}
 	}
 	body := httpCreateTaskRequest{
 		WorkspaceID:                       workspaceID,
@@ -218,6 +229,8 @@ func (h *TaskHandlers) externalCreateBody(
 		RequireProjectWorkspaceValidation: fields.projectID != "",
 		StartAgent:                        fields.startAgent,
 		AgentProfileID:                    fields.profileID,
+		ExecutorID:                        executorID,
+		ExecutorProfileID:                 executorProfileID,
 		ExternalID:                        externalID,
 	}
 	if request.RepositoryIds != nil {
@@ -252,28 +265,31 @@ func (f externalCreateFields) destinationError(hasRepositories bool) string {
 
 func (h *TaskHandlers) validateExternalLaunch(
 	c *gin.Context, workspaceID string, fields externalCreateFields, binding authnBinding,
-) bool {
+) (string, string, bool) {
 	if !binding.CanStart() {
 		writeExternalError(c, http.StatusForbidden, "explicit launch requires create-and-start access")
-		return false
+		return "", "", false
 	}
 	if err := h.service.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, authz.ScopeSessionPrompt); err != nil {
 		writeExternalServiceError(c, err)
-		return false
+		return "", "", false
 	}
 	if fields.profileID == "" {
 		writeExternalError(c, http.StatusBadRequest, "agent_profile_id is required to start the agent")
-		return false
+		return "", "", false
 	}
 	if fields.description == "" {
 		writeExternalError(c, http.StatusBadRequest, "description is required as the initial prompt when start_agent is true")
-		return false
+		return "", "", false
 	}
-	if err := h.service.ValidateExternalLaunchProfile(c.Request.Context(), workspaceID, fields.profileID); err != nil {
+	executorID, executorProfileID, err := h.service.ResolveExternalLaunchAdmission(
+		c.Request.Context(), workspaceID, fields.profileID,
+	)
+	if err != nil {
 		writeExternalServiceError(c, err)
-		return false
+		return "", "", false
 	}
-	return true
+	return executorID, executorProfileID, true
 }
 
 // authnBinding is the subset of the token binding this file needs.

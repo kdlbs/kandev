@@ -3,6 +3,7 @@ package remote
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,6 +29,18 @@ func TestRemoteCLIOpenAPIWorksOffline(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("stderr = %s", stderr.String())
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+func TestRemoteCLIOpenAPIReportsWriteFailure(t *testing.T) {
+	var stderr bytes.Buffer
+	code := Run([]string{"openapi"}, failingWriter{}, &stderr, env(nil))
+	if code != 1 || !strings.Contains(stderr.String(), "failed to write") {
+		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
 	}
 }
 

@@ -470,6 +470,12 @@ func TestSanitizeCredentials_RedactsCredentialPatterns(t *testing.T) {
 			mustHave:    []string{"kandev_agent_***"},
 		},
 		{
+			name:        "token with base64url hyphen",
+			in:          "auth via kandev_agent_ab-cd_ef-GH succeeded",
+			mustNotHave: []string{"kandev_agent_ab-cd_ef-GH", "ef-GH"},
+			mustHave:    []string{"kandev_agent_***"},
+		},
+		{
 			name:        "bearer token",
 			in:          "header: Bearer abcdefghij1234567890XYZ",
 			mustNotHave: []string{"abcdefghij1234567890XYZ"},
