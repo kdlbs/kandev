@@ -34,4 +34,11 @@ test("first open offers Save defaults without a draft", async ({ testPage }) => 
 
   await expect(detail.getByTestId("plugin-save-defaults")).toHaveCount(0);
   await expect(testPage.getByTestId("settings-floating-save")).toHaveCount(0);
+
+  await testPage.reload();
+  await expect(
+    detail.getByTestId("plugin-config-field-numbers_format").getByRole("combobox"),
+  ).toHaveText("inline");
+  await expect(detail.getByTestId("plugin-save-defaults")).toHaveCount(0);
+  await expect(testPage.getByTestId("settings-floating-save")).toHaveCount(0);
 });

@@ -77,6 +77,9 @@ test.describe.serial("personal plugin settings", () => {
         })
         .toBe(true);
 
+      await memberPage.reload();
+      await expect(memberDetail.getByTestId("fixture-personal-enabled")).toBeChecked();
+
       // A disable removes the personal contribution but leaves the caveat
       // shortcut editor on the host detail page.
       const disable = await adminContext.request.post(

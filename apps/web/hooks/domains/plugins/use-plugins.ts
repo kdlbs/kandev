@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { listPlugins } from "@/lib/api/domains/plugins-api";
 import { t } from "@/lib/i18n";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -17,9 +17,9 @@ const loadGenerations = new WeakMap<StoreApi<AppState>, number>();
  */
 function ensurePluginsLoaded(store: StoreApi<AppState>): Promise<void> {
   const state = store.getState();
-  if (state.plugins.loaded || state.plugins.loading) return Promise.resolve();
   const existing = inFlightLoads.get(store);
   if (existing) return existing;
+  if (state.plugins.loading) return Promise.resolve();
 
   const generation = (loadGenerations.get(store) ?? 0) + 1;
   loadGenerations.set(store, generation);
@@ -54,14 +54,16 @@ function ensurePluginsLoaded(store: StoreApi<AppState>): Promise<void> {
  */
 export function usePlugins() {
   const store = useAppStoreApi();
+  const storeRef = useRef(store);
+  storeRef.current = store;
   const items = useAppStore((state) => state.plugins.items);
   const loaded = useAppStore((state) => state.plugins.loaded);
   const loading = useAppStore((state) => state.plugins.loading);
   const error = useAppStore((state) => state.plugins.error);
 
   useEffect(() => {
-    void ensurePluginsLoaded(store);
-  }, [store]);
+    void ensurePluginsLoaded(storeRef.current);
+  }, []);
 
   return { items, loaded, loading, error };
 }
