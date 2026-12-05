@@ -154,7 +154,7 @@ function emptyChecksLabel({
   t: TFunction;
 }): string {
   if (loadedAllSkipped) return t("github:allChecksSkipped");
-  if (hasDisplayObservation) {
+  if (!checks && hasDisplayObservation) {
     switch (displayState) {
       case "failure":
         return t("github:checksFailed");
