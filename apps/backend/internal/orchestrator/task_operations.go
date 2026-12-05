@@ -1418,6 +1418,12 @@ func (s *Service) handleSessionLaunchFailureWithRetry(
 			zap.String("session_id", sessionID))
 		return routingerr.SanitizeError(launchErr)
 	}
+	// A retryable recovery-guard refusal is a temporary deferral, not a
+	// terminal launch failure. Preserve the session, task, open turns, and
+	// queue so the same attempt can be retried once reconciliation finishes.
+	if isRetryableSessionRecoveryGuardError(launchErr) {
+		return routingerr.SanitizeError(launchErr)
+	}
 	if recordErr := s.recordSessionRecoveryBlock(failureCtx, sessionID, "interactive", launchErr); recordErr != nil {
 		s.logger.Warn("failed to persist session recovery block",
 			zap.String("task_id", taskID),
@@ -3872,6 +3878,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			releaseCeilingDispatch()
 		}
 	}()
+	options.AfterRuntimeAdmitted = func(admittedCtx context.Context) {
+		s.abandonOpenTurnsForResume(admittedCtx, sessionID)
+	}
 	execution, err := s.executor.ResumeSessionWithOptions(dispatchCtx, session, true, options)
 	if options.BeforeInitialPromptDispatch == nil || err != nil || execution == nil {
 		releaseCeilingDispatch()
@@ -4008,6 +4017,21 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	return execution, nil
 }
 
+// abandonOpenTurnsForResume clears predecessor turns after the lifecycle
+// admits a resume and before startup can publish readiness. A retryable
+// recovery-guard refusal never reaches this point, so its open turns survive.
+func (s *Service) abandonOpenTurnsForResume(ctx context.Context, sessionID string) {
+	if s.turnService == nil {
+		return
+	}
+	s.activeTurns.Delete(sessionID)
+	if err := s.turnService.AbandonOpenTurns(ctx, sessionID); err != nil {
+		s.logger.Warn("failed to abandon orphan turns on resume; continuing",
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+	}
+}
+
 func (s *Service) admitResumeSessionLaunch(
 	ctx, resumeCtx context.Context,
 	taskID, sessionID string,
@@ -4069,15 +4093,6 @@ func (s *Service) prepareResumeDispatch(
 			return nil, nil, attemptErr
 		}
 		return nil, nil, decorateFailure(err)
-	}
-	// Abandon previous turns after dynamic launch resolution and before dispatch.
-	if s.turnService != nil {
-		s.activeTurns.Delete(sessionID)
-		if err := s.turnService.AbandonOpenTurns(resumeCtx, sessionID); err != nil {
-			s.logger.Warn("failed to abandon orphan turns on resume; continuing",
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-		}
 	}
 	if err := s.validateClaimedCeilingBinding(resumeCtx, taskID, entryBinding); err != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
