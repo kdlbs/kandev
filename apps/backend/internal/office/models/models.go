@@ -139,6 +139,13 @@ type RunSession struct {
 	Version            int64           `json:"version" db:"version"`
 }
 
+// RunSessionCapacity is the minimal identity needed to count an active Office
+// execution against shared session capacity.
+type RunSessionCapacity struct {
+	ID             string `db:"id"`
+	AgentProfileID string `db:"agent_profile_id"`
+}
+
 // ProjectStatus represents the status of a project.
 type ProjectStatus string
 

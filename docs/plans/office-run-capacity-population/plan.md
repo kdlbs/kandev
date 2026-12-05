@@ -12,15 +12,16 @@ legacy_specs: []
 
 ## Overview
 
-The session ceiling counts task sessions in `STARTING` or `RUNNING` state.
-Taskless Office runs start an agent process through the Office run-session
-launcher and are tracked in `office_run_sessions`, not `task_sessions`. The
-ceiling therefore could not see them: with every slot held by Office runs, a
-new task launch was still admitted, and under the all-execution policy their
-grades were missing from the grade counts.
+The session ceiling counts task sessions in `STARTING` or `RUNNING` state and
+Office run attempts in `preparing` or `running` state. Office stores these
+attempts in `office_run_sessions`, not `task_sessions`. Without this source,
+the ceiling could admit a task launch when Office runs already filled its limit.
+The all-execution policy also missed their grades.
 
-This plan adds one population source for live Office run sessions. It keeps
-the existing admission owner, lock, reservations and replay unchanged.
+This plan adds one source for live Office attempts. It keeps the existing
+admission owner, lock, reservations and replay. It also preserves known task
+ownership when the Office source is unreadable and keeps failed attempts counted
+until runtime cleanup and row settlement are confirmed.
 
 ## Delivery order and dependencies
 
@@ -30,8 +31,9 @@ One PR slice with no dependent PR.
 
 ## Scope and risks
 
-In scope: counting preparing and running Office run sessions in the total and
-grade population, under both capacity policies.
+In scope: counting live Office run sessions in total population under both
+policies, loading grades only under the all-execution policy, preserving known
+task ownership on optional-source errors, and retaining unsettled attempts.
 
 Out of scope: admitting or deferring the Office launch itself against the
 ceiling, native review or utility inference capacity, and queue ordering
@@ -44,5 +46,6 @@ sessions without a grade.
 
 ## Verification strategy
 
-Focused orchestrator and backendapp tests for the new source, plus the
-existing ceiling and grade capacity tests in the touched packages.
+Focused orchestrator, backendapp, Office scheduler and Office service tests
+cover source errors, attempt cleanup, fallback prevention and existing capacity
+behavior. Specification validation covers the updated requirements and designs.

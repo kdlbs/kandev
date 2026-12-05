@@ -12,8 +12,8 @@ import (
 // session IDs in the shared ceiling population.
 const officeRunCapacityIDPrefix = "office-run-session:"
 
-type unfinishedRunSessionLister interface {
-	ListUnfinishedRunSessions(ctx context.Context) ([]officemodels.RunSession, error)
+type admittedRunSessionLister interface {
+	ListAdmittedRunSessions(ctx context.Context) ([]officemodels.RunSessionCapacity, error)
 }
 
 type logicalGradeReader interface {
@@ -24,17 +24,18 @@ type logicalGradeReader interface {
 // preparing or running. They own an agent process but have no task_sessions
 // row, so without this source the session ceiling could not see them.
 type officeRunCapacitySource struct {
-	runs   unfinishedRunSessionLister
+	runs   admittedRunSessionLister
 	grades logicalGradeReader
 }
 
 var _ orchestrator.AdmittedExecutionSource = (*officeRunCapacitySource)(nil)
 
-// ListAdmittedExecutions reports each live run session once. The grade is the
-// Office agent's explicit logical grade; a read failure leaves it unknown so
-// the all-execution policy refuses instead of guessing.
-func (s *officeRunCapacitySource) ListAdmittedExecutions(ctx context.Context) ([]models.AdmittedExecution, error) {
-	sessions, err := s.runs.ListUnfinishedRunSessions(ctx)
+// ListAdmittedExecutions reports each live run session once. Grades are read
+// only when the all-execution policy needs them; a failed read stays unknown.
+func (s *officeRunCapacitySource) ListAdmittedExecutions(
+	ctx context.Context, includeGrades bool,
+) ([]models.AdmittedExecution, error) {
+	sessions, err := s.runs.ListAdmittedRunSessions(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +47,7 @@ func (s *officeRunCapacitySource) ListAdmittedExecutions(ctx context.Context) ([
 	rows := make([]models.AdmittedExecution, 0, len(sessions))
 	for _, session := range sessions {
 		result, seen := byProfile[session.AgentProfileID]
-		if !seen && s.grades != nil {
+		if includeGrades && !seen && s.grades != nil {
 			grade, gradeErr := s.grades.LogicalExecutionGrade(ctx, session.AgentProfileID)
 			result = gradeResult{grade: grade, known: gradeErr == nil}
 			byProfile[session.AgentProfileID] = result

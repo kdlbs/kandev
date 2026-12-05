@@ -539,6 +539,7 @@ func (r *Repository) createRunTables() error {
 	);
 	CREATE INDEX IF NOT EXISTS idx_office_run_sessions_run ON office_run_sessions(run_id, attempt);
 	CREATE INDEX IF NOT EXISTS idx_office_run_sessions_live ON office_run_sessions(workspace_id, state);
+	CREATE INDEX IF NOT EXISTS idx_office_run_sessions_capacity ON office_run_sessions(state, agent_profile_id, id);
 	`)
 	if err != nil {
 		return err

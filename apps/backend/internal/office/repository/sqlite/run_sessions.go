@@ -218,6 +218,22 @@ func (r *Repository) ListUnfinishedRunSessions(ctx context.Context) ([]models.Ru
 	return sessions, nil
 }
 
+// ListAdmittedRunSessions returns only the fields needed for capacity counts.
+func (r *Repository) ListAdmittedRunSessions(ctx context.Context) ([]models.RunSessionCapacity, error) {
+	var sessions []models.RunSessionCapacity
+	err := r.ro.SelectContext(ctx, &sessions, r.ro.Rebind(`
+		SELECT id, agent_profile_id FROM office_run_sessions
+		WHERE state IN (?, ?)
+	`), models.RunSessionStatePreparing, models.RunSessionStateRunning)
+	if err != nil {
+		return nil, fmt.Errorf("list admitted run sessions: %w", err)
+	}
+	if sessions == nil {
+		sessions = []models.RunSessionCapacity{}
+	}
+	return sessions, nil
+}
+
 // RequestRunSessionCancellation persists cancellation intent before a pause
 // asks the runtime to stop the process. The registration admission gate
 // rejects a preparing attempt after this CAS wins.

@@ -54,11 +54,10 @@ func (c *sessionCeilingController) readGradedPopulationLocked(ctx context.Contex
 	if err != nil {
 		return population, err
 	}
-	external, err := c.externalExecutionsLocked(ctx)
-	if err != nil {
-		return population, err
+	external, externalErr := c.externalExecutionsLocked(ctx)
+	if externalErr == nil {
+		rows = append(rows, external...)
 	}
-	rows = append(rows, external...)
 	seenGradeSessions := make(map[string]struct{}, len(rows)+len(c.reservations))
 	for _, row := range rows {
 		population.counted[row.ID] = struct{}{}
@@ -86,7 +85,7 @@ func (c *sessionCeilingController) readGradedPopulationLocked(ctx context.Contex
 		}
 		c.observeGradeLocked(&population, turn.grade, turn.gradeKnown, grade)
 	}
-	return population, nil
+	return population, externalErr
 }
 
 func (c *sessionCeilingController) observeGradeLocked(population *gradedPopulation, value string, known bool, requested string) {

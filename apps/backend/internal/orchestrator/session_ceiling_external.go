@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 
+	"github.com/kandev/kandev/internal/system/sessioncapacity"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -11,7 +12,7 @@ import (
 // run sessions are the production source. Each row ID must be unique across
 // every source, because the population unions sources by ID.
 type AdmittedExecutionSource interface {
-	ListAdmittedExecutions(ctx context.Context) ([]models.AdmittedExecution, error)
+	ListAdmittedExecutions(ctx context.Context, includeGrades bool) ([]models.AdmittedExecution, error)
 }
 
 // SetAdmittedExecutionSource adds live non-task executions to the session
@@ -33,5 +34,5 @@ func (c *sessionCeilingController) externalExecutionsLocked(ctx context.Context)
 	if c.external == nil {
 		return nil, nil
 	}
-	return c.external.ListAdmittedExecutions(ctx)
+	return c.external.ListAdmittedExecutions(ctx, c.policy == sessioncapacity.PolicyAll)
 }
