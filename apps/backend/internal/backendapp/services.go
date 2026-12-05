@@ -126,7 +126,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		validateProfile: taskSvc.ValidateWorkspaceCloneProfile,
 	})
 	integrations, err := initIntegrationWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, providers.github, providers.gitlab, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, nil, err
@@ -469,11 +469,12 @@ func initIntegrationWiring(
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
 	gitlabSvc *gitlab.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*integrationWiring, error) {
 	pluginsSvc, pluginsCleanup, agentConversationsSvc, err := initPluginsWiring(
-		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, version, log,
+		ctx, cfg, dbPool, eventBus, repos, storeTracker, taskSvc, workflowSvc, agentSettingsController, githubSvc, agentRegistry, version, log,
 	)
 	if err != nil {
 		return nil, err
@@ -694,6 +695,7 @@ func initPluginsWiring(
 	workflowSvc *workflowservice.Service,
 	agentSettingsController *agentsettingscontroller.Controller,
 	githubSvc *github.Service,
+	agentRegistry *registry.Registry,
 	version string,
 	log *logger.Logger,
 ) (*plugins.Service, func() error, *taskservice.AgentConversationService, error) {
@@ -720,7 +722,7 @@ func initPluginsWiring(
 		// plugin state store are all available at this point. Its runtime
 		// dispatcher is wired later, once the orchestrator exists — see
 		// SetAgentConversationsDispatcher in main.go.
-		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, pluginsSvc.StateStore(), eventBus)
+		agentConversationsSvc = NewAgentConversationService(repos.Task, repos.AgentSettings, agentRegistry, pluginsSvc.StateStore(), eventBus)
 		agentConversationsSvc.SetTaskDeleter(taskSvc)
 		pluginsSvc.SetAgentConversations(agentConversationsSvc)
 		pluginsSvc.SetManagedAgentConversations(agentConversationsSvc)
