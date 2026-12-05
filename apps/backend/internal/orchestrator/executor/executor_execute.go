@@ -290,6 +290,9 @@ func (e *Executor) withTaskCapabilities(profile mcpprofile.Context) mcpprofile.C
 	if e.canvasesEnabled && profile.Surface == mcpprofile.SurfaceKanbanTask {
 		profile = profile.WithCapability(mcpprofile.CapabilityCanvas)
 	}
+	if e.reviewToolsEnabled && profile.Surface == mcpprofile.SurfaceKanbanTask {
+		profile = profile.WithCapability(mcpprofile.CapabilityTaskReview)
+	}
 	if e.workspaceCollaborationEnabled &&
 		(profile.Surface == mcpprofile.SurfaceKanbanTask || profile.Surface == mcpprofile.SurfaceAutomation) {
 		profile = profile.WithCapability(mcpprofile.CapabilityWorkspaceCollaborationReport)

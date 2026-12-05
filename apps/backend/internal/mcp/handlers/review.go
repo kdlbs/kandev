@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/kandev/kandev/internal/authz"
+	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
+	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
 	"github.com/kandev/kandev/internal/review"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
@@ -33,6 +36,13 @@ func (h *Handlers) SetReviewRunner(runner ReviewRunner) {
 	h.reviewRunner = runner
 }
 
+// SetReviewSourcesEnabled applies features.reviewMcpTools: it registers
+// task.review.source.set and accepts explicit local Git sources on
+// task.review.run. Call it before the handlers are registered.
+func (h *Handlers) SetReviewSourcesEnabled(enabled bool) {
+	h.reviewSourcesEnabled = enabled
+}
+
 // registerReviewHandlers registers the native code-review actions. Both the
 // agent-facing MCP publish action and the plain UI actions are gated on the
 // review service being wired.
@@ -46,6 +56,10 @@ func (h *Handlers) registerReviewHandlers(d mcpActionRegistrar) int {
 	d.RegisterFunc(ws.ActionTaskReviewClear, h.handleClearTaskReview)
 	d.RegisterFunc(ws.ActionTaskReviewCancel, h.handleCancelTaskReview)
 	registered := 5
+	if h.reviewSourcesEnabled && h.taskSvc != nil {
+		d.RegisterFunc(ws.ActionTaskReviewSourceSet, h.handleSetReviewSource)
+		registered++
+	}
 	if h.reviewRunner != nil {
 		d.RegisterFunc(ws.ActionTaskReviewRun, h.handleRunTaskReview)
 		registered++
@@ -148,6 +162,9 @@ func (h *Handlers) handleRunTaskReview(ctx context.Context, msg *ws.Message) (*w
 		SessionID      string `json:"session_id"`
 		RepositoryID   string `json:"repository_id"`
 		AgentProfileID string `json:"agent_profile_id"`
+		WorktreePath   string `json:"worktree_path"`
+		BaseRef        string `json:"base_ref"`
+		HeadRef        string `json:"head_ref"`
 	}
 	if err := json.Unmarshal(msg.Payload, &req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
@@ -155,14 +172,49 @@ func (h *Handlers) handleRunTaskReview(ctx context.Context, msg *ws.Message) (*w
 	if req.TaskID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "task_id is required", nil)
 	}
+	explicitSource := req.WorktreePath != "" || req.BaseRef != "" || req.HeadRef != ""
+	if explicitSource && !h.reviewSourcesEnabled {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "explicit review sources are disabled", nil)
+	}
 
-	run, err := h.reviewRunner.Launch(ctx, review.RunRequest{
+	launch := review.RunRequest{
 		TaskID:         req.TaskID,
 		SessionID:      req.SessionID,
 		RepositoryID:   req.RepositoryID,
 		AgentProfileID: req.AgentProfileID,
 		Trigger:        models.ReviewTriggerManual,
-	})
+		WorktreePath:   req.WorktreePath,
+		BaseRef:        req.BaseRef,
+		HeadRef:        req.HeadRef,
+	}
+	principal, inSession := mcpscope.PrincipalFromContext(ctx)
+	external := mcporigin.IsTrustedExternalTransport(ctx)
+	// An MCP caller or an explicit local source starts inference on the task
+	// and may read a backend checkout, so the caller must be able to write it.
+	if inSession || external || explicitSource {
+		if h.taskSvc == nil || h.taskSvc.AuthorizeTaskScope(ctx, req.TaskID, authz.ScopeTaskWrite) != nil {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "task is not writable", nil)
+		}
+	}
+	if explicitSource {
+		if denied := h.admitAgentReviewSource(ctx, msg, req.TaskID, req.WorktreePath); denied != nil {
+			return denied, nil
+		}
+	}
+	switch {
+	case inSession:
+		// Payload session and writer fields are never trusted from an agent.
+		launch.SessionID = ""
+		if req.TaskID == principal.CallerTaskID {
+			launch.SessionID = principal.CallerSessionID
+		}
+		launch.OriginRequired = true
+		launch.Origin = h.mcpReviewOrigin(ctx, req.TaskID, principal)
+	case external:
+		launch.SessionID = ""
+		launch.Origin, launch.OriginRequired = h.manualReviewOrigin(ctx, req.TaskID, "")
+	}
+	run, err := h.reviewRunner.Launch(ctx, launch)
 	if err != nil {
 		return reviewLaunchError(msg, err)
 	}

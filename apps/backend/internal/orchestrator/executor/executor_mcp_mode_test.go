@@ -158,16 +158,21 @@ func TestResolveTaskSessionMCPProfile_CanvasCapabilityFollowsFeatureAndSurface(t
 			repo.sessions[session.ID] = session
 			exec := newTestExecutor(t, &mockAgentManager{}, repo)
 			exec.SetCanvasesEnabled(true)
+			exec.SetReviewToolsEnabled(true)
 
 			profile, err := exec.ResolveTaskSessionMCPProfile(context.Background(), tt.task.ID, session, true)
 			require.NoError(t, err)
 			require.Equal(t, tt.expectSurface, profile.Surface)
 			require.Equal(t, tt.expectCanvas, profile.HasCapability(mcpprofile.CapabilityCanvas))
+			// The review tools follow the same Kanban-only rule as canvases.
+			require.Equal(t, tt.expectCanvas, profile.HasCapability(mcpprofile.CapabilityTaskReview))
 
 			exec.SetCanvasesEnabled(false)
+			exec.SetReviewToolsEnabled(false)
 			profile, err = exec.ResolveTaskSessionMCPProfile(context.Background(), tt.task.ID, session, true)
 			require.NoError(t, err)
 			require.False(t, profile.HasCapability(mcpprofile.CapabilityCanvas))
+			require.False(t, profile.HasCapability(mcpprofile.CapabilityTaskReview))
 		})
 	}
 }
