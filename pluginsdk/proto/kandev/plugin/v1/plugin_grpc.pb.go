@@ -921,6 +921,7 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
+	Host_ReportProviderUsage_FullMethodName                        = "/kandev.plugin.v1.Host/ReportProviderUsage"
 	Host_GetCapabilityContext_FullMethodName                       = "/kandev.plugin.v1.Host/GetCapabilityContext"
 	Host_UpdateTaskExact_FullMethodName                            = "/kandev.plugin.v1.Host/UpdateTaskExact"
 	Host_CreateTaskExact_FullMethodName                            = "/kandev.plugin.v1.Host/CreateTaskExact"
@@ -1063,6 +1064,7 @@ const (
 // the relevant service (never a repository directly); write handlers call
 // service methods that publish task.* events (never repository.TaskRepository).
 type HostClient interface {
+	ReportProviderUsage(ctx context.Context, in *ProviderUsageSnapshot, opts ...grpc.CallOption) (*ReportProviderUsageResponse, error)
 	GetCapabilityContext(ctx context.Context, in *GetCapabilityContextRequest, opts ...grpc.CallOption) (*GetCapabilityContextResponse, error)
 	UpdateTaskExact(ctx context.Context, in *UpdateTaskExactRequest, opts ...grpc.CallOption) (*UpdateTaskExactResponse, error)
 	CreateTaskExact(ctx context.Context, in *CreateTaskExactRequest, opts ...grpc.CallOption) (*CreateTaskExactResponse, error)
@@ -1273,6 +1275,16 @@ type hostClient struct {
 
 func NewHostClient(cc grpc.ClientConnInterface) HostClient {
 	return &hostClient{cc}
+}
+
+func (c *hostClient) ReportProviderUsage(ctx context.Context, in *ProviderUsageSnapshot, opts ...grpc.CallOption) (*ReportProviderUsageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportProviderUsageResponse)
+	err := c.cc.Invoke(ctx, Host_ReportProviderUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *hostClient) GetCapabilityContext(ctx context.Context, in *GetCapabilityContextRequest, opts ...grpc.CallOption) (*GetCapabilityContextResponse, error) {
@@ -2450,6 +2462,7 @@ func (c *hostClient) CancelClarification(ctx context.Context, in *CancelClarific
 // the relevant service (never a repository directly); write handlers call
 // service methods that publish task.* events (never repository.TaskRepository).
 type HostServer interface {
+	ReportProviderUsage(context.Context, *ProviderUsageSnapshot) (*ReportProviderUsageResponse, error)
 	GetCapabilityContext(context.Context, *GetCapabilityContextRequest) (*GetCapabilityContextResponse, error)
 	UpdateTaskExact(context.Context, *UpdateTaskExactRequest) (*UpdateTaskExactResponse, error)
 	CreateTaskExact(context.Context, *CreateTaskExactRequest) (*CreateTaskExactResponse, error)
@@ -2662,6 +2675,9 @@ type HostServer interface {
 // pointer dereference when methods are called.
 type UnimplementedHostServer struct{}
 
+func (UnimplementedHostServer) ReportProviderUsage(context.Context, *ProviderUsageSnapshot) (*ReportProviderUsageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportProviderUsage not implemented")
+}
 func (UnimplementedHostServer) GetCapabilityContext(context.Context, *GetCapabilityContextRequest) (*GetCapabilityContextResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetCapabilityContext not implemented")
 }
@@ -3023,6 +3039,24 @@ func RegisterHostServer(s grpc.ServiceRegistrar, srv HostServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&Host_ServiceDesc, srv)
+}
+
+func _Host_ReportProviderUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ProviderUsageSnapshot)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ReportProviderUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ReportProviderUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ReportProviderUsage(ctx, req.(*ProviderUsageSnapshot))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _Host_GetCapabilityContext_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -5077,6 +5111,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "kandev.plugin.v1.Host",
 	HandlerType: (*HostServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ReportProviderUsage",
+			Handler:    _Host_ReportProviderUsage_Handler,
+		},
 		{
 			MethodName: "GetCapabilityContext",
 			Handler:    _Host_GetCapabilityContext_Handler,

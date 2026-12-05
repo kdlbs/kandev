@@ -28,7 +28,10 @@ func TestManifestCloneDoesNotAliasNestedValues(t *testing.T) {
 		Runtime: Runtime{Executables: map[string]string{"linux-amd64": "server/plugin"}},
 	}
 
+	manifest.ProviderUsage = &ProviderUsage{Providers: []string{"codex"}}
 	clone := manifest.Clone()
+	clone.ProviderUsage.Providers[0] = "changed"
+	require.Equal(t, "codex", manifest.ProviderUsage.Providers[0])
 	clone.Categories[0] = "changed"
 	clone.ExecutorProviders[0].SupportedStateVersions[0] = 2
 	clone.ExecutorProviders[0].ProfileSchema["properties"].(map[string]any)["region"].(map[string]any)["type"] = "boolean"

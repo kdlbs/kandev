@@ -25,13 +25,14 @@ const (
 
 // Manifest is the plugin registration manifest.
 type Manifest struct {
-	ID          string   `yaml:"id" json:"id"`
-	APIVersion  int      `yaml:"api_version" json:"api_version"`
-	Version     string   `yaml:"version" json:"version"`
-	DisplayName string   `yaml:"display_name" json:"display_name"`
-	Description string   `yaml:"description" json:"description"`
-	Author      string   `yaml:"author" json:"author"`
-	Categories  []string `yaml:"categories" json:"categories"`
+	ProviderUsage *ProviderUsage `yaml:"provider_usage,omitempty" json:"provider_usage,omitempty"`
+	ID            string         `yaml:"id" json:"id"`
+	APIVersion    int            `yaml:"api_version" json:"api_version"`
+	Version       string         `yaml:"version" json:"version"`
+	DisplayName   string         `yaml:"display_name" json:"display_name"`
+	Description   string         `yaml:"description" json:"description"`
+	Author        string         `yaml:"author" json:"author"`
+	Categories    []string       `yaml:"categories" json:"categories"`
 
 	// Icon is an optional package-relative path (e.g. "icon.svg") to an
 	// image the plugin ships for display in the marketplace and plugin

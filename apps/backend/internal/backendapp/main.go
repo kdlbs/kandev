@@ -933,6 +933,9 @@ func startAgentInfrastructure(
 	))
 	if services.DynamicProfileResolver != nil {
 		services.DynamicProfileResolver.SetKeywordCredentialBindingResolver(keywordCredentialBindingResolver(lifecycleMgr, agentRegistry))
+		if cfg.Features.ProviderUsageLimits && services.Plugins != nil {
+			services.DynamicProfileResolver.SetProviderUsageAdmission(providerUsageAdmission(lifecycleMgr, agentRegistry, services.Plugins, repos.AgentSettings))
+		}
 	}
 	orchestratorSvc.SetProfileExecutionResolver(services.DynamicProfileResolver)
 

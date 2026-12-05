@@ -29,6 +29,14 @@ test.describe("Mobile Feature Toggles restart action", () => {
     );
   });
 
+  test("shows provider usage limits disabled by default", async ({ testPage }) => {
+    const settings = await gotoFeatureToggles(testPage);
+    const card = settings.getByTestId("feature-toggle-features.providerUsageLimits");
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByRole("switch")).toBeVisible();
+    await expect(card.getByRole("switch")).not.toBeChecked();
+  });
+
   test("keeps the supported restart action reachable", async ({ testPage }) => {
     await stubFeatureToggles(testPage, {
       supported: true,
