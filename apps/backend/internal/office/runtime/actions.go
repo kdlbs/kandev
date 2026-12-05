@@ -576,10 +576,7 @@ func (a *Actions) CreateSubtask(
 	if !runCtx.Capabilities.Allows(CapabilityCreateSubtask) {
 		return "", ErrCapabilityDenied
 	}
-	parentTaskID := input.ParentTaskID
-	if parentTaskID == "" {
-		parentTaskID = runCtx.TaskID
-	}
+	parentTaskID := firstNonEmpty(input.ParentTaskID, runCtx.TaskID)
 	if !runCtx.CanMutateTask(parentTaskID) {
 		return "", ErrTaskOutOfScope
 	}

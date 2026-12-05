@@ -232,9 +232,10 @@ func (h *Handler) createSubtask(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
+	parentTaskID := firstNonEmpty(req.ParentTaskID, runCtx.TaskID)
 	taskID, err := h.actions.CreateSubtask(c.Request.Context(), runCtx, req)
 	if err != nil {
-		h.respondRuntimeError(c, runCtx, "create_subtask", "task", runCtx.TaskID, err)
+		h.respondRuntimeError(c, runCtx, "create_subtask", "task", parentTaskID, err)
 		return
 	}
 	h.appendActionRunEvent(c.Request.Context(), runCtx, "create_subtask", "task", taskID)
@@ -563,17 +564,7 @@ func (h *Handler) respondRuntimeError(
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
-	if errors.Is(err, ErrInvalidTaskEdit) || errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
-		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
-		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
-		errors.Is(err, ErrInvalidTaskRelations) || errors.Is(err, taskservice.ErrTaskTitleTooLong) ||
-		errors.Is(err, taskservice.ErrSubtaskDepthExceeded) {
-		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	var decisionValidation *DecisionValidationError
-	if errors.As(err, &decisionValidation) {
+	if isRuntimeValidationError(err) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -615,6 +606,18 @@ func (h *Handler) respondRuntimeError(
 		zap.Error(err),
 	)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": runtimeInternalErrorMessage})
+}
+
+func isRuntimeValidationError(err error) bool {
+	if errors.Is(err, ErrInvalidTaskEdit) || errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
+		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
+		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
+		errors.Is(err, ErrInvalidTaskRelations) || errors.Is(err, taskservice.ErrTaskTitleTooLong) ||
+		errors.Is(err, taskservice.ErrSubtaskDepthExceeded) {
+		return true
+	}
+	var decisionValidation *DecisionValidationError
+	return errors.As(err, &decisionValidation)
 }
 
 func (h *Handler) respondTaskStatusError(c *gin.Context, runCtx RunContext, taskID string, err error) {
