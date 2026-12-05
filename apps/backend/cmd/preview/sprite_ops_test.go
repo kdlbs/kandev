@@ -369,6 +369,12 @@ func TestBuildExtractScript(t *testing.T) {
 	if !strings.Contains(script, "KANDEV_WEB_TITLE_PREFIX=Preview") {
 		t.Errorf("expected preview title prefix in script")
 	}
+	if !strings.Contains(script, `KANDEV_PREVIEW_PUBLIC_ORIGIN="$preview_origin"`) {
+		t.Errorf("expected the preview public origin export in script")
+	}
+	if !strings.Contains(script, `preview_origin="${1:-}"`) {
+		t.Errorf("expected the start script to read the preview origin argument")
+	}
 	if !strings.Contains(script, "ln -sf /app/apps/backend/bin/kandev      /usr/local/bin/kandev") {
 		t.Errorf("expected native kandev symlink in script")
 	}

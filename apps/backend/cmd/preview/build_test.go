@@ -110,6 +110,21 @@ func TestViteIndexHasEntrypoint(t *testing.T) {
 			html: `<!doctype html><html><head><link rel="stylesheet" href="/assets/index.css"></head><body><script type="module">console.log("x")</script></body></html>`,
 			want: false,
 		},
+		{
+			name: "commented module script",
+			html: `<!doctype html><html><head><!-- <script type="module" src="/assets/index-abc123.js"></script> --></head></html>`,
+			want: false,
+		},
+		{
+			name: "templated module script",
+			html: `<!doctype html><html><head><template><script type="module" src="/assets/index-abc123.js"></script></template></head></html>`,
+			want: false,
+		},
+		{
+			name: "data src is not an entry",
+			html: `<!doctype html><html><head><script type="module" data-src="/assets/index-abc123.js"></script></head></html>`,
+			want: false,
+		},
 	}
 
 	for _, tc := range tests {

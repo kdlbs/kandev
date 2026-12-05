@@ -4,9 +4,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/kandev/kandev/internal/common/httpmw"
 	"github.com/kandev/kandev/internal/common/ports"
 	sprites "github.com/superfly/sprites-go"
 )
@@ -200,9 +203,13 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 	if err != nil {
 		return "", fmt.Errorf("enable public URL: %w", err)
 	}
+	previewOrigin, err := previewOriginForSprite(previewURL, spriteName)
+	if err != nil {
+		return "", fmt.Errorf("validate public URL: %w", err)
+	}
 
 	fmt.Fprintln(os.Stderr, "deploying kandev service...")
-	if err := deployService(ctx, sprite, port); err != nil {
+	if err := deployService(ctx, sprite, port, previewOrigin); err != nil {
 		return "", fmt.Errorf("deploy service: %w", err)
 	}
 
@@ -212,6 +219,11 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 	fmt.Fprintln(os.Stderr, "waiting for kandev to be healthy...")
 	if err := waitForKandev(ctx, sprite, port); err != nil {
 		return "", fmt.Errorf("health check: %w", err)
+	}
+
+	fmt.Fprintln(os.Stderr, "checking the public preview route...")
+	if err := checkPublicPreview(ctx, previewURL); err != nil {
+		return "", fmt.Errorf("public readiness check: %w", err)
 	}
 
 	return previewURL, nil
@@ -238,4 +250,38 @@ func enablePublicURL(ctx context.Context, client *sprites.Client, spriteName str
 		return "", fmt.Errorf("sprite %s has no URL assigned yet", spriteName)
 	}
 	return sprite.URL, nil
+}
+
+const previewSpriteDomainSuffix = ".sprites.app"
+
+// previewOriginForSprite validates that the provider URL belongs to the
+// expected Sprite before it becomes the browser origin authority.
+func previewOriginForSprite(previewURL, spriteName string) (string, error) {
+	origin, err := httpmw.NormalizePreviewOrigin(previewURL)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return "", fmt.Errorf("parse preview origin: %w", err)
+	}
+	if parsed.Port() != "" {
+		return "", fmt.Errorf("preview URL %q must not use a custom port", previewURL)
+	}
+	host := strings.ToLower(parsed.Hostname())
+	name := strings.ToLower(strings.TrimSpace(spriteName))
+	if name == "" {
+		return "", fmt.Errorf("sprite name is required to validate the preview URL")
+	}
+	managedHost, ok := strings.CutSuffix(host, previewSpriteDomainSuffix)
+	if !ok || strings.Contains(managedHost, ".") {
+		return "", fmt.Errorf("preview URL host %q is not a .sprites.app provider hostname", host)
+	}
+	if managedHost != name && !strings.HasPrefix(managedHost, name+"-") {
+		return "", fmt.Errorf("preview URL host %q does not belong to sprite %q", host, spriteName)
+	}
+	if managedHost == name+"-" {
+		return "", fmt.Errorf("preview URL host %q has no provider identifier", host)
+	}
+	return origin, nil
 }

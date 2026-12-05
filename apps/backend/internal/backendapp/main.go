@@ -3218,6 +3218,10 @@ func buildOfficeDashboardService(
 // buildHTTPServer creates the HTTP server with all routes registered.
 var newInterimSettingsInterlockToken = httpmw.NewInterimSettingsInterlockToken
 
+// previewPublicOriginEnv supplies the exact browser origin of a deployed PR
+// preview. Empty keeps the request-host policy.
+const previewPublicOriginEnv = "KANDEV_PREVIEW_PUBLIC_ORIGIN"
+
 // resolvedHTTPPort returns the configured HTTP server port, falling back to
 // the default backend port when unset.
 func resolvedHTTPPort(cfg *config.Config) int {
@@ -3259,6 +3263,10 @@ func buildHTTPServer(
 	persistenceHealth ...*requiredstores.Health,
 ) (*http.Server, error) {
 	gin.SetMode(gin.ReleaseMode)
+	originPolicy, err := httpmw.ParseOriginPolicy(os.Getenv(previewPublicOriginEnv))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", previewPublicOriginEnv, err)
+	}
 	router := gin.New()
 	// Trusted-proxy configuration for X-Forwarded-For via KANDEV_TRUSTED_PROXIES
 	// (comma-separated IPs/CIDRs). gin trusts all proxies out of the box,
@@ -3277,6 +3285,7 @@ func buildHTTPServer(
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())
+	router.Use(originPolicyMiddleware(originPolicy))
 	router.Use(corsMiddleware())
 	// Generate the interim-settings interlock token before touching any
 	// service deps, so a failure here aborts early (the test path passes nil

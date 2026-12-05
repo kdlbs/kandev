@@ -9,12 +9,21 @@ import (
 	"github.com/kandev/kandev/internal/common/httpmw"
 )
 
+// originPolicyMiddleware binds the configured browser origin policy to each
+// request before the CORS and WebSocket origin checks run.
+func originPolicyMiddleware(policy httpmw.OriginPolicy) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request = c.Request.WithContext(httpmw.WithOriginPolicy(c.Request.Context(), policy))
+		c.Next()
+	}
+}
+
 // corsMiddleware returns a CORS middleware for HTTP and WebSocket connections.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if origin := c.Request.Header.Get("Origin"); origin != "" {
 			opaqueRuntime := origin == "null" && strings.HasPrefix(c.Request.URL.Path, "/api/v1/plugins/web-apps/runtime/")
-			if !opaqueRuntime && !httpmw.AllowedOrigin(origin, c.Request.Host) {
+			if !opaqueRuntime && !httpmw.AllowedRequestOrigin(origin, c.Request) {
 				// Disallowed cross-origin browser request: reject every method
 				// (including GET/HEAD) with 403. Letting one reach the handler
 				// yields nothing legitimate — a response the browser could read

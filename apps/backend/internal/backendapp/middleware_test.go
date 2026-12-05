@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/kandev/kandev/internal/common/httpmw"
 )
 
 func TestCORSMiddlewareEchoesOriginForCredentialedRequests(t *testing.T) {
@@ -236,5 +238,45 @@ func TestCORSMiddlewareRejectsCredentialedRequestsFromUnrelatedOrigins(t *testin
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
 		t.Fatalf("Access-Control-Allow-Credentials = %q, want no credentialed CORS", got)
+	}
+}
+
+func TestCORSMiddlewareConfiguredPreviewOrigin(t *testing.T) {
+	policy, err := httpmw.ParseOriginPolicy("https://preview.example")
+	if err != nil {
+		t.Fatalf("ParseOriginPolicy: %v", err)
+	}
+
+	tests := []struct {
+		name       string
+		origin     string
+		wantStatus int
+	}{
+		{"assigned preview origin", "https://preview.example", http.StatusOK},
+		{"assigned preview origin default port", "https://preview.example:443", http.StatusOK},
+		{"internal request origin", "http://localhost:38429", http.StatusForbidden},
+		{"different preview origin", "https://other-preview.example", http.StatusForbidden},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			router := gin.New()
+			router.Use(originPolicyMiddleware(policy))
+			router.Use(corsMiddleware())
+			router.GET("/ping", func(c *gin.Context) {
+				c.String(http.StatusOK, "pong")
+			})
+
+			req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+			req.Host = "localhost:38429"
+			req.Header.Set("Origin", tt.origin)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+		})
 	}
 }
