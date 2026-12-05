@@ -326,6 +326,23 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:         "features.reviewWriterExclusion",
+			EnvVar:      "KANDEV_FEATURES_REVIEW_WRITER_EXCLUSION",
+			Kind:        KindFeature,
+			Label:       "Workflow review writer exclusion",
+			Description: "Makes a workflow-step code review skip a reviewer whose profile, or agent and model, wrote the changes.",
+			Stability:   StabilityExperimental,
+			RiskLevel:   RiskLow,
+			RiskDescription: "A workflow review whose writer cannot be read, or whose configured reviewers all match the writer, does not start. " +
+				"The task still enters the step. Manual and agent reviews are unchanged.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.ReviewWriterExclusion },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.ReviewWriterExclusion = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.claudeBackgroundPromptHandoff",
 			EnvVar:      "KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF",
 			Kind:        KindFeature,
