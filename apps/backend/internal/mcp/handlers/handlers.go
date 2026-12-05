@@ -5276,33 +5276,28 @@ func (h *Handlers) recordProvisionalUserMessage(
 }
 
 // discardProvisionalTaskMessage removes only the message and exact unused turn
-// started for a refused prompt. A turn now owned by another writer is left
-// untouched.
+// started for a refused prompt. RollbackReservedTurn deletes the turn atomically
+// while it has no message references and publishes turn.removed rather than a
+// normal empty completion.
 func (h *Handlers) discardProvisionalTaskMessage(ctx context.Context, message *models.Message, turnID string) {
 	h.deleteRecordedUserMessageWithoutTurnRollback(ctx, message)
 	if h.taskSvc == nil || message == nil || turnID == "" {
 		return
 	}
-	active, err := h.taskSvc.GetActiveTurn(ctx, message.TaskSessionID)
-	if err != nil || active == nil || active.ID != turnID {
-		return
-	}
-	messages, err := h.taskSvc.ListMessages(ctx, message.TaskSessionID)
+	removed, err := h.taskSvc.RollbackReservedTurn(ctx, message.TaskSessionID, turnID)
 	if err != nil {
-		return
-	}
-	for _, other := range messages {
-		if other.TurnID == turnID {
-			return
-		}
-	}
-	if err := h.taskSvc.CompleteTurn(ctx, turnID); err != nil {
-		h.logger.Warn("failed to close unused provisional turn for message_task",
+		h.logger.Warn("failed to roll back unused provisional turn for message_task",
 			zap.String("message_id", message.ID),
 			zap.String("task_id", message.TaskID),
 			zap.String("session_id", message.TaskSessionID),
 			zap.String("turn_id", turnID),
 			zap.Error(err))
+		return
+	}
+	if !removed {
+		h.logger.Debug("provisional turn was referenced by another writer; leaving it intact",
+			zap.String("session_id", message.TaskSessionID),
+			zap.String("turn_id", turnID))
 	}
 }
 

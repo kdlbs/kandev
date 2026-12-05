@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
@@ -220,11 +223,23 @@ func TestPeerMessage_RecoveryGuardRefusalRemovesProvisionalTurn(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
-			taskSvc, repo := newTestTaskService(t)
+			taskSvc, repo, eventBus := newTestTaskServiceWithEventBus(t)
 			sender, target, session := seedTaskWithSession(t, taskSvc, repo, test.state)
 			h, orch := newMessageTaskHandler(t, taskSvc, repo)
 			require.NoError(t, orch.queue.SetAutoRun(ctx, session.ID, false))
 			test.arrange(t, orch)
+
+			var completed, removed atomic.Int32
+			subscribe := func(eventType string, counter *atomic.Int32) {
+				sub, err := eventBus.Subscribe(eventType, func(context.Context, *bus.Event) error {
+					counter.Add(1)
+					return nil
+				})
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = sub.Unsubscribe() })
+			}
+			subscribe(events.TurnCompleted, &completed)
+			subscribe(events.TurnRemoved, &removed)
 
 			before, err := taskSvc.GetActiveTurn(ctx, session.ID)
 			require.NoError(t, err)
@@ -246,6 +261,8 @@ func TestPeerMessage_RecoveryGuardRefusalRemovesProvisionalTurn(t *testing.T) {
 			require.NoError(t, err)
 			require.Empty(t, messages)
 			require.Len(t, orch.queue.GetStatus(ctx, session.ID).Entries, 1)
+			require.Zero(t, completed.Load(), "cleanup must not publish a normal empty turn completion")
+			require.EqualValues(t, 1, removed.Load(), "cleanup must publish the removed provisional turn")
 		})
 	}
 }
