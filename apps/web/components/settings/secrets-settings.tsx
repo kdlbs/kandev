@@ -241,8 +241,8 @@ function SecretsSettingsContent({
     <SettingsPageTemplate
       title={secretScopeTitle(t, scope)}
       description={secretScopeDescription(t, scope)}
-      showPageChrome={scope !== "workspace"}
-      contentFrame={scope === "workspace" ? "none" : "card"}
+      showPageChrome={false}
+      contentFrame="none"
       isDirty={isDirty}
       saveStatus="idle"
       saveId={`secrets-${scope}-item-draft`}

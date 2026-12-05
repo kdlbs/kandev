@@ -34,7 +34,7 @@ test("mobile plugin row: whole card opens settings, controls still act", async (
     await expect(pluginRow).toHaveCSS("padding-inline-end", "12px");
     expect(await pluginRow.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
 
-    // The fixture declares a required api_token nobody has filled in, so the row
+    // The fixture declares a required default nobody has saved, so the row
     // advertises the page it wants opened. It has to survive the phone's badge
     // wrapping, not just fit on a desktop title row.
     await expect(pluginRow.getByTestId(`plugin-setup-required-${PLUGIN_ID}`)).toBeVisible({

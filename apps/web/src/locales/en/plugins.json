@@ -317,5 +317,12 @@
   "allowInsecureHTTPDescription": "Accept http:// clone URLs from this plugin for internal networks. Other plugins require their own opt-in.",
   "insecureHTTPWarning": "Security warning: Git credentials and access tokens are sent in cleartext over HTTP. Use a TLS reverse proxy for production.",
   "insecureHTTPEnabledWarning": "Insecure HTTP is enabled: Git credentials and access tokens for this plugin's HTTP repositories will be sent in cleartext. Use a TLS reverse proxy for production. Disabling this setting immediately revokes this plugin's active HTTP credential leases.",
-  "insecureHTTPUpdateFailed": "Failed to update HTTP transport setting."
+  "insecureHTTPUpdateFailed": "Failed to update HTTP transport setting.",
+  "details": "Details",
+  "installationSettings": "Installation settings",
+  "installationSettingsDescription": "Manage this plugin installation. Applies to everyone on this Kandev instance.",
+  "saveDefaults": "Save defaults",
+  "saveDefaultsDescription": "Save the displayed defaults to finish setup.",
+  "saving": "Saving…",
+  "installationStatus": "Installation"
 }

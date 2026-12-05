@@ -323,13 +323,19 @@ ui:
 
 config_schema:
   type: object
-  required: ["api_token"]
+  required: ["numbers_format"]
   properties:
     api_token:
       type: string
       title: "API token"
       description: "Secret token; masked on the operator API, delivered to the plugin via the Host GetConfig RPC."
       secret: true
+    numbers_format:
+      type: string
+      title: "Numbers format"
+      description: "First-time default used by the Save defaults flow."
+      enum: ["inline", "compact"]
+      default: "inline"
     greeting:
       type: string
       title: "Greeting"

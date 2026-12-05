@@ -1985,6 +1985,59 @@
           };
         },
       });
+      function FixturePersonalSettings() {
+        const React = host.React;
+        const h = host.jsx;
+        const [enabled, setEnabled] = React.useState(false);
+        React.useEffect(function () {
+          let cancelled = false;
+          host.storage
+            .get("instance", "global", "fixture-personal")
+            .then(function (entry) {
+              if (!cancelled) setEnabled(Boolean(entry && entry.value && entry.value.enabled));
+            })
+            .catch(function () {});
+          return function () {
+            cancelled = true;
+          };
+        }, []);
+        const toggle = function (next) {
+          setEnabled(next);
+          host.storage
+            .set("instance", "global", "fixture-personal", { enabled: next })
+            .catch(function () {});
+        };
+        return h(
+          "div",
+          { "data-testid": "fixture-personal-settings", className: "space-y-3" },
+          h("p", { className: "text-sm text-muted-foreground" }, "Personal fixture preferences"),
+          h(host.ui.SettingsRow, {
+            label: "Personal fixture switch",
+            description: "Stored for the signed-in user only.",
+            controlId: "fixture-personal-enabled",
+            touchTarget: "switch",
+            control: h(host.ui.Switch, {
+              id: "fixture-personal-enabled",
+              "data-testid": "fixture-personal-enabled",
+              checked: enabled,
+              onCheckedChange: toggle,
+            }),
+          }),
+        );
+      }
+
+      function FixtureAdminSettings() {
+        const h = host.jsx;
+        return h(
+          "div",
+          { "data-testid": "fixture-admin-settings", className: "space-y-2" },
+          h("h3", { className: "text-base font-semibold" }, "Administrator fixture settings"),
+          h("p", { className: "text-sm text-muted-foreground" }, "Visible only to administrators."),
+        );
+      }
+
+      registry.registerComponent("plugin-personal-settings", FixturePersonalSettings);
+      registry.registerComponent("plugin-settings", FixtureAdminSettings);
       registry.registerComponent("chat-input-actions", ComposerAction);
       registry.registerComponent("task-create-input-actions", ComposerAction);
       registry.registerComponent("new-session-input-actions", ComposerAction);
