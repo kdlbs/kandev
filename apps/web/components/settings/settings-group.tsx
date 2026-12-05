@@ -35,6 +35,8 @@ type SettingsGroupProps = Omit<ComponentProps<"section">, "title"> & {
   summary?: ReactNode;
   revealOn?: boolean | string;
   frame?: "card" | "none";
+  /** Hides the heading when an owning page header already names this group. */
+  showHeader?: boolean;
   contentClassName?: string;
   titleTestId?: string;
 };
@@ -149,6 +151,7 @@ export function SettingsGroup({
   summary,
   revealOn = false,
   frame = "card",
+  showHeader = true,
   className,
   contentClassName,
   titleTestId,
@@ -217,7 +220,7 @@ export function SettingsGroup({
               </details>
             ) : (
               <>
-                {(title || description || action || titleAccessory) && (
+                {showHeader && (title || description || action || titleAccessory) && (
                   <SettingsGroupHeader
                     title={title}
                     description={description}

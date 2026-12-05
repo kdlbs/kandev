@@ -10,6 +10,8 @@ For plugin UI work, begin with the [canonical plugin authoring guide](../../docs
 
 Before UI work, read [Layout in DESIGN.md](../../DESIGN.md#layout) for workbench and settings composition. For UI components, responsive behavior, and touch interactions, also read [UI component guidance](UI-COMPONENTS.md) and use `/mobile-parity`.
 
+Settings pages use `SettingsGroup`/`SettingsSection` for one heading and one framed group, and `SettingsRow` for label, help, control, and touch-target geometry. Do not repeat an owning page's title inside its child group. Plugin-owned settings compose the same `SettingsSection` and `SettingsRow` through `host.ui` so layout survives a blocked plugin stylesheet.
+
 ## Data Flow Pattern (Critical)
 
 ```text

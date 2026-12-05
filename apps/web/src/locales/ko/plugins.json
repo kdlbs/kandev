@@ -317,5 +317,12 @@
   "allowInsecureHTTPDescription": "내부 네트워크용으로 이 플러그인의 http:// 클론 URL을 허용합니다. 다른 플러그인은 각자 활성화해야 합니다.",
   "insecureHTTPWarning": "보안 경고: Git 자격 증명과 액세스 토큰이 HTTP를 통해 평문으로 전송됩니다. 프로덕션에서는 TLS 리버스 프록시를 사용하세요.",
   "insecureHTTPEnabledWarning": "안전하지 않은 HTTP가 활성화되었습니다: 이 플러그인의 HTTP 리포지토리에 대한 Git 자격 증명과 액세스 토큰이 평문으로 전송됩니다. 프로덕션에서는 TLS 리버스 프록시를 사용하세요. 이 설정을 비활성화하면 이 플러그인의 활성 HTTP 자격 증명 임대가 즉시 취소됩니다.",
-  "insecureHTTPUpdateFailed": "HTTP 전송 설정을 업데이트하지 못했습니다."
+  "insecureHTTPUpdateFailed": "HTTP 전송 설정을 업데이트하지 못했습니다.",
+  "details": "세부 정보",
+  "installationSettings": "설치 설정",
+  "installationSettingsDescription": "이 플러그인 설치를 관리합니다. 이 Kandev 인스턴스의 모든 사용자에게 적용됩니다.",
+  "saveDefaults": "기본값 저장",
+  "saveDefaultsDescription": "표시된 기본값을 저장하여 설정을 완료합니다.",
+  "saving": "저장 중…",
+  "installationStatus": "설치"
 }
