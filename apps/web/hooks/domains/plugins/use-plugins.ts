@@ -3,7 +3,48 @@
 import { useEffect } from "react";
 import { listPlugins } from "@/lib/api/domains/plugins-api";
 import { t } from "@/lib/i18n";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import type { StoreApi } from "zustand";
+import type { AppState } from "@/lib/state/store";
+
+const inFlightLoads = new WeakMap<StoreApi<AppState>, Promise<void>>();
+const loadGenerations = new WeakMap<StoreApi<AppState>, number>();
+
+/**
+ * One shared plugin-list load per store. Settings search and the Settings menu
+ * counts both mount `usePlugins`; deduping here prevents duplicate GETs and
+ * keeps a slow response from overwriting a newer list.
+ */
+function ensurePluginsLoaded(store: StoreApi<AppState>): Promise<void> {
+  const state = store.getState();
+  if (state.plugins.loaded || state.plugins.loading) return Promise.resolve();
+  const existing = inFlightLoads.get(store);
+  if (existing) return existing;
+
+  const generation = (loadGenerations.get(store) ?? 0) + 1;
+  loadGenerations.set(store, generation);
+  state.setPluginsLoading(true);
+
+  const request = listPlugins({ cache: "no-store" })
+    .then((response) => {
+      if (loadGenerations.get(store) !== generation) return;
+      store.getState().setPlugins(response);
+    })
+    .catch((err) => {
+      if (loadGenerations.get(store) !== generation) return;
+      store
+        .getState()
+        .setPluginsError(err instanceof Error ? err.message : t("plugins:failedToLoadPlugins"));
+    })
+    .finally(() => {
+      if (loadGenerations.get(store) !== generation) return;
+      inFlightLoads.delete(store);
+      store.getState().setPluginsLoading(false);
+    });
+
+  inFlightLoads.set(store, request);
+  return request;
+}
 
 /**
  * Loads the plugin registry into the store on mount. Mirrors
@@ -12,29 +53,15 @@ import { useAppStore } from "@/components/state-provider";
  * here, per the "Never fetch data directly in components" data-flow rule.
  */
 export function usePlugins() {
+  const store = useAppStoreApi();
   const items = useAppStore((state) => state.plugins.items);
   const loaded = useAppStore((state) => state.plugins.loaded);
   const loading = useAppStore((state) => state.plugins.loading);
   const error = useAppStore((state) => state.plugins.error);
-  const setPlugins = useAppStore((state) => state.setPlugins);
-  const setPluginsLoading = useAppStore((state) => state.setPluginsLoading);
-  const setPluginsError = useAppStore((state) => state.setPluginsError);
 
   useEffect(() => {
-    if (loading) return;
-    setPluginsLoading(true);
-    listPlugins({ cache: "no-store" })
-      .then((response) => {
-        setPlugins(response);
-      })
-      .catch((err) => {
-        setPluginsError(err instanceof Error ? err.message : t("plugins:failedToLoadPlugins"));
-      })
-      .finally(() => {
-        setPluginsLoading(false);
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void ensurePluginsLoaded(store);
+  }, [store]);
 
   return { items, loaded, loading, error };
 }

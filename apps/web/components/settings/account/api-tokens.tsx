@@ -14,14 +14,13 @@ import {
 import { Input } from "@kandev/ui/input";
 import { Spinner } from "@kandev/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
-import { IconCheck, IconCopy, IconKey } from "@tabler/icons-react";
+import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { ApiError } from "@/lib/api/client";
 import { listTokens, mintToken, revokeToken, type ApiToken } from "@/lib/api/domains/auth-api";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { SettingsGroup } from "@/components/settings/settings-group";
 
 function useTokensList() {
   const { t } = useTranslation();
@@ -222,14 +221,8 @@ export function ApiTokens() {
   };
 
   return (
-    <SettingsGroup
-      title={
-        <span className="flex items-center gap-2">
-          <IconKey className="h-4 w-4" /> {t("account:apiTokens")}
-        </span>
-      }
-      description={t("account:apiTokensBlurb")}
-      action={
+    <div className="min-w-0 space-y-3" data-testid="api-tokens-card">
+      <div className="flex w-full justify-end">
         <Button
           size="sm"
           className={settingsActionClassName("cursor-pointer")}
@@ -238,10 +231,7 @@ export function ApiTokens() {
         >
           {t("account:newToken")}
         </Button>
-      }
-      data-testid="api-tokens-card"
-      contentClassName="space-y-3 divide-y-0"
-    >
+      </div>
       <div className="space-y-3">
         {error && <SettingsErrorText data-testid="api-tokens-error">{error}</SettingsErrorText>}
         {!loaded && !error && (
@@ -290,6 +280,6 @@ export function ApiTokens() {
         )}
       </div>
       <MintTokenDialog open={mintOpen} onOpenChange={setMintOpen} onCreated={() => void reload()} />
-    </SettingsGroup>
+    </div>
   );
 }
