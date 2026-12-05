@@ -31,7 +31,7 @@ admission checks remain required before a restore-only operation.
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-003 | Abandoned dispatch classification; no redispatch |
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-005 | Compare-and-set settlement and projection |
 | REQ-PLATFORM-DURABLE-AGENT-DELIVERY-006 | Existing restore-only checkpoints and explicit Resume |
-| REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001 | Automatic inconsistency repair and coherent recovery state |
+| REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001 | Automatic inconsistency repair, coherent recovery state, and admission during remote recovery |
 | REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002 | Retained cancellation before native resume |
 
 ## Mapping-safe capacity accounting
@@ -106,6 +106,31 @@ crash after repair, changed owners, and concurrent Stop. A mixed inventory
 contains an absent owner and an independently live or unknown owner.
 The [remote absence fix package](../../../plans/remote-recovery-absence/plan.md)
 owns this correction. Older recovery results do not verify it.
+
+### Admission during remote recovery
+
+The lifecycle adapter exposes a typed startup guard refusal. The executor and
+orchestrator return the retryable result before recording launch failure.
+Resume uses the existing attempt rollback to restore temporary launch state.
+After runtime admission and before readiness is published, Resume settles the
+predecessor turns under its own attempt. A turn started by queued work after
+readiness remains open. The WebSocket handler returns the existing recovery
+conflict.
+
+The peer-message handler uses the retained task, session, and queue incarnation
+to enqueue an authorized follow-up after a retryable refusal. If the recipient
+changes during preparation, validate the target before inserting the message.
+Pin the attempted session incarnation through the fallback and reject a same-ID
+replacement. Release launch admission before queue insertion. Remove only
+provisional records that belong to the refused attempt. Retain the current
+owner's turn. A fallback failure keeps the unowned-start disposition so review
+rollback cannot remove queue work written after the attempt snapshot. Report
+the queue receipt and run the existing readiness check after insertion.
+
+The [peer message ownership design](../../tasks/system-design/parent-child-message-interrupt.md)
+governs authorization, queue limits, and rollback. The lifecycle manager owns
+guard release and availability publication. Nonretryable refusals use the
+existing launch failure path.
 
 ### Stopped agent in a retained remote environment
 
