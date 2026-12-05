@@ -64,6 +64,10 @@ const maxStartupTransferReconcileAttempts = 30
 
 // ServiceConfig holds orchestrator service configuration
 type ServiceConfig struct {
+	AutoStartPendingWork    bool
+	AutoContinueFromHistory bool
+	AutoRetryUnsentRequests bool
+
 	ProviderKeywordContext bool
 	RetryClock             RetryClock
 	Scheduler              scheduler.SchedulerConfig
@@ -941,6 +945,7 @@ type Service struct {
 	silentRestoreStopped      bool
 	silentRestoreQueue        *restartRestoreQueue
 	silentRestoreOwnerContext silentRestoreOwnerContextResolver
+	automaticHistoryRetries   automaticHistoryBackoff
 
 	// taskAccessCheck is the task-keyed sibling of sessionAccessCheck, for
 	// entry points that name a task rather than a session (session.launch,
