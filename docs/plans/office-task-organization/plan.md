@@ -11,8 +11,8 @@ system_design:
 
 Implement the [permission and command](task-01-update-office-tasks.md) agreed in [issue #5673](https://github.com/kdlbs/kandev/issues/5673#issuecomment-7375339921). The [requirements](../../specs/office/requirements/task-organization.md) define the three permission levels and the [design](../../specs/office/system-design/task-organization.md) describes the signed write.
 
-[Task 02](task-02-report-title-validation.md) applies the existing title
-validation contract to the shared Office runtime error response.
+[Task 02](task-02-report-title-validation.md) applies task title and subtask
+nesting validation to the shared Office runtime error response.
 
 ## UI preview
 

@@ -586,6 +586,10 @@ func (a *Actions) CreateSubtask(
 	if err := a.authorizeTaskWorkspace(ctx, runCtx, parentTaskID); err != nil {
 		return "", err
 	}
+	input.Title = strings.TrimSpace(input.Title)
+	if input.Title == "" {
+		return "", errTaskTitleRequired
+	}
 	if a.deps.Tasks == nil {
 		return "", fmt.Errorf("%w: tasks", ErrRuntimeDependencyMissing)
 	}
