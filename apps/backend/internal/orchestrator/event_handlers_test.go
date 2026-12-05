@@ -978,7 +978,7 @@ func testLogger() *logger.Logger {
 }
 
 func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.Repository {
-	return messagequeue.NewMemoryRepositoryWithAuthority(
+	return messagequeue.NewMemoryRepositoryWithSessionStateAuthority(
 		func(ctx context.Context, taskID, sessionID string) (messagequeue.QueueSessionIdentity, error) {
 			session, err := repo.GetTaskSession(ctx, sessionID)
 			if err != nil {
@@ -992,6 +992,16 @@ func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.
 				SessionID:            sessionID,
 				SessionIncarnationID: session.QueueIncarnationID,
 			}, nil
+		},
+		func(ctx context.Context, taskID, sessionID string) (string, error) {
+			session, err := repo.GetTaskSession(ctx, sessionID)
+			if err != nil {
+				return "", err
+			}
+			if session.TaskID != taskID {
+				return "", messagequeue.ErrSessionIdentityMismatch
+			}
+			return string(session.State), nil
 		},
 	)
 }

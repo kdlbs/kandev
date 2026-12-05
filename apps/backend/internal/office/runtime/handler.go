@@ -65,6 +65,7 @@ func NewHandler(
 func RegisterRoutes(group *gin.RouterGroup, h *Handler) {
 	group.POST("/runtime/comments", h.postComment)
 	group.POST("/runtime/task/decision", h.recordAgentDecision)
+	group.PATCH("/runtime/tasks/:id", h.editTask)
 	group.POST("/runtime/tasks/:id/status", h.updateTaskStatus)
 	group.POST("/runtime/tasks/:id/subtasks", h.createSubtask)
 	group.GET("/runtime/tasks", h.listTasks)
@@ -475,14 +476,14 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 		return RunContext{}, nil, false
 	}
 	caps := FromAgent(agent)
-	liveHandoffCap := caps.CanHandoffTasks
+	live := caps
 	if claims.Capabilities != "" {
 		_ = json.Unmarshal([]byte(claims.Capabilities), &caps)
 	}
-	// AC-9/F41: handoff_task is re-derived from the agent's live permissions on
-	// every call rather than trusting the signed snapshot, so a permission
-	// granted after the run token was minted is honoured immediately.
-	caps.CanHandoffTasks = liveHandoffCap
+	// Handoffs and task updates follow current permissions within the signed task scope.
+	caps.CanHandoffTasks = live.CanHandoffTasks
+	caps.CanUpdateTasks = live.CanUpdateTasks && agent.WorkspaceID == claims.WorkspaceID
+	caps.CanUpdateTaskStatus = live.CanUpdateTaskStatus && agent.WorkspaceID == claims.WorkspaceID && (caps.CanUpdateTaskStatus || caps.StatusDeniedBySetting)
 	runCtx := RunContext{
 		WorkspaceID:  claims.WorkspaceID,
 		AgentID:      claims.AgentProfileID,
@@ -536,7 +537,11 @@ func (h *Handler) respondRuntimeError(
 	targetID string,
 	err error,
 ) {
-	if errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
+	if errors.Is(err, shared.ErrAgentPermissionsChanged) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, ErrInvalidTaskEdit) || errors.Is(err, errTaskTitleRequired) || errors.Is(err, ErrProjectRequired) ||
 		errors.Is(err, ErrInvalidWakeReason) || errors.Is(err, ErrReasonTooLong) ||
 		errors.Is(err, ErrInvalidListParams) || errors.Is(err, ErrCommentBodyRequired) ||
 		errors.Is(err, ErrInvalidTaskRelations) {

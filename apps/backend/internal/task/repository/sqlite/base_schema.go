@@ -1468,6 +1468,7 @@ const sessionWorktreeSchemaDDL = `
 		control_port INTEGER DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'creating',
 		materialization_session_id TEXT DEFAULT '',
+		worktree_preparation_root TEXT,
 		workspace_path TEXT DEFAULT '',
 		workspace_layout TEXT NOT NULL DEFAULT '',
 		container_id TEXT DEFAULT '',

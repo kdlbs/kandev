@@ -3231,16 +3231,23 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	changed, err := r.detachTaskTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
+	return changed, tx.Commit()
+}
+
+func (r *Repository) detachTaskTx(ctx context.Context, tx *sqlx.Tx, taskID string) (bool, error) {
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{taskID}); err != nil {
 		return false, err
 	}
-
 	parentID, groupID, err := r.loadDetachmentState(ctx, tx, taskID)
 	if err != nil {
 		return false, err
 	}
 	if parentID == "" {
-		return false, tx.Commit()
+		return false, nil
 	}
 	lockedTaskIDs := []string{parentID, taskID}
 	sort.Strings(lockedTaskIDs)
@@ -3271,14 +3278,14 @@ func (r *Repository) DetachTask(ctx context.Context, taskID string) (bool, error
 	if rows != 1 {
 		return false, fmt.Errorf("detach task %s: hierarchy changed concurrently", taskID)
 	}
-	if groupID != "" {
-		if err := r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID); err != nil {
-			if !errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
-				return false, err
-			}
-		}
+	if groupID == "" {
+		return true, nil
 	}
-	return true, tx.Commit()
+	err = r.transferDetachedWorkspaceStewardship(ctx, tx, groupID, taskID)
+	if errors.Is(err, errDetachedWorkspaceTransferNotApplicable) {
+		err = nil
+	}
+	return err == nil, err
 }
 
 func (r *Repository) loadDetachmentState(ctx context.Context, tx *sqlx.Tx, taskID string) (string, string, error) {
@@ -5608,6 +5615,13 @@ func (r *Repository) purgeTaskQueueInTx(
 	sessions []string,
 	deleteTask bool,
 ) error {
+	if deleteTask {
+		for _, sessionID := range sessions {
+			if err := r.releaseRuntimeReferenceIn(ctx, tx, sessionID); err != nil {
+				return err
+			}
+		}
+	}
 	r.notifyTaskQueuePurging(ctx, taskID)
 	if dialect.IsPostgres(r.db.DriverName()) {
 		return r.purgeTaskQueuePostgres(ctx, tx, taskID, sessions, deleteTask)

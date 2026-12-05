@@ -11,4 +11,5 @@ type WorkflowFieldUpdate struct {
 	Hidden                      *bool
 	Source                      *string
 	SourcePath                  *string
+	AutoApproveForkCI           *bool
 }

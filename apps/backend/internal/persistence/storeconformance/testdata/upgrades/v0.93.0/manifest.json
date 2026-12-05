@@ -1,7 +1,7 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"]},
+  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"]},
   "fixtures": [
     {
       "engine": "sqlite3",
@@ -491,7 +491,8 @@
     "prompt-sync",
     "office-config-sync",
     "automation",
-    "coordinator"
+    "coordinator",
+    "ssh-connections"
   ],
   "known_missing_required_tables": {
     "workflow": ["prompt_source_instances", "prompt_source_templates"],

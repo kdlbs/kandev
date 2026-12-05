@@ -46,9 +46,14 @@ func RegisterAllRoutes(
 	officeruntime.RegisterRoutes(router, officeruntime.NewHandler(
 		svcs.Agents,
 		officeruntime.NewActions(officeruntime.ActionDependencies{
-			Comments:      svcs.Dashboard,
-			Tasks:         svcs.Workspaces,
-			TaskStatus:    svcs.Dashboard,
+			Comments:   svcs.Dashboard,
+			Tasks:      svcs.Workspaces,
+			TaskStatus: svcs.Dashboard,
+			TaskEditor: runtimeTaskEditor{
+				project: svcs.Repo.EditableTaskProject,
+				writer:  svcs.TaskWriter,
+				publish: svcs.Dashboard.PublishTaskEdit,
+			},
 			Agents:        svcs.Agents,
 			Projects:      svcs.Projects,
 			Approvals:     svcs.Approvals,

@@ -49,6 +49,10 @@ func (r *Repository) UpdateWorkflowFields(ctx context.Context, id string, update
 		appendString("source", &source)
 	}
 	appendString("source_path", update.SourcePath)
+	if update.AutoApproveForkCI != nil {
+		assignments = append(assignments, "auto_approve_fork_ci = ?")
+		args = append(args, *update.AutoApproveForkCI)
+	}
 	args = append(args, id)
 	query := "UPDATE workflows SET " + strings.Join(assignments, ", ") + " WHERE id = ? RETURNING " + workflowSelectColumns
 	workflow, err := scanWorkflowRow(tx.QueryRowContext(ctx, tx.Rebind(query), args...))

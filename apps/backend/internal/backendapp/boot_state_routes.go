@@ -794,15 +794,16 @@ func mapWorkspaceItemState(workspace taskdto.WorkspaceDTO) map[string]any {
 // mapWorkflowItem in apps/web/lib/routing/route-bootstrap.ts.
 func mapWorkflowItemState(workflow taskdto.WorkflowDTO) map[string]any {
 	return map[string]any{
-		"id":               workflow.ID,
-		"workspaceId":      workflow.WorkspaceID,
-		"name":             workflow.Name,
-		"description":      workflow.Description,
-		"prompt":           stringValue(workflow.Prompt),
-		"sortOrder":        workflow.SortOrder,
-		"agent_profile_id": nullString(workflow.AgentProfileID),
-		"hidden":           workflow.Hidden,
-		"style":            workflow.Style,
+		"id":                   workflow.ID,
+		"workspaceId":          workflow.WorkspaceID,
+		"name":                 workflow.Name,
+		"description":          workflow.Description,
+		"prompt":               stringValue(workflow.Prompt),
+		"sortOrder":            workflow.SortOrder,
+		"agent_profile_id":     nullString(workflow.AgentProfileID),
+		"auto_approve_fork_ci": workflow.AutoApproveForkCI,
+		"hidden":               workflow.Hidden,
+		"style":                workflow.Style,
 	}
 }
 

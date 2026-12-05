@@ -837,6 +837,7 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if err != nil {
 		return nil, err
 	}
+	previousAutoApproveForkCI := workflow.AutoApproveForkCI
 	if err := s.AuthorizeWorkflowExecutorMutation(ctx, id); err != nil {
 		return nil, err
 	}
@@ -862,6 +863,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	if req.RequireExplicitAgentProfile != nil {
 		workflow.RequireExplicitAgentProfile = *req.RequireExplicitAgentProfile
 	}
+	if req.AutoApproveForkCI != nil {
+		workflow.AutoApproveForkCI = *req.AutoApproveForkCI
+	}
 	workflow.UpdatedAt = time.Now().UTC()
 
 	var updateErr error
@@ -874,7 +878,7 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	} else {
 		workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{
 			Name: req.Name, Description: req.Description, Prompt: req.Prompt, AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID),
-			RequireExplicitAgentProfile: req.RequireExplicitAgentProfile,
+			RequireExplicitAgentProfile: req.RequireExplicitAgentProfile, AutoApproveForkCI: req.AutoApproveForkCI,
 		})
 	}
 	if updateErr != nil {
@@ -882,7 +886,9 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 		return nil, updateErr
 	}
 
-	s.publishWorkflowEvent(ctx, events.WorkflowUpdated, workflow)
+	s.publishWorkflowEventWithPreviousPolicy(
+		ctx, events.WorkflowUpdated, workflow, &previousAutoApproveForkCI,
+	)
 	s.logger.Info("workflow updated", zap.String("workflow_id", workflow.ID))
 	return workflow, nil
 }
@@ -2346,6 +2352,9 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
+	if err := validateSSHProfileTransport(executor.Type, req.Config); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypeKubernetes {
 		if err := validateKubernetesProfileConfig(req.Config); err != nil {
 			return nil, err
@@ -2421,6 +2430,9 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.updatePluginExecutorProfile(ctx, profile, executor, req)
+	}
+	if err := validateSSHProfileTransport(executor.Type, req.Config); err != nil {
+		return nil, err
 	}
 	if executor.Type == models.ExecutorTypeKubernetes {
 		config := profile.Config

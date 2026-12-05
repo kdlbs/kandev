@@ -1999,7 +1999,7 @@ func parseRemoteRepositoryURL(raw, providerHint string) (provider, owner, name, 
 	}
 	host := strings.ToLower(parsed.Hostname())
 	originHost := strings.ToLower(parsed.Host)
-	parts := strings.Split(strings.Trim(strings.TrimSuffix(parsed.Path, ".git"), "/"), "/")
+	parts := strings.Split(strings.TrimSuffix(strings.Trim(parsed.Path, "/"), ".git"), "/")
 	switch host {
 	case publicGitHubHostname, legacyGitHubHostname:
 		return parseGitHubRemote(host, parts, sshStyle)
@@ -2366,7 +2366,8 @@ func (s *Service) writeTaskUpdateFields(
 	admission *completion.Admission,
 ) (*models.TaskFieldUpdateResult, error) {
 	update := models.TaskFieldUpdate{
-		Title: req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
+		OfficeEditScope: req.OfficeEditScope,
+		Title:           req.Title, Description: req.Description, Priority: req.Priority, ExecutionGrade: req.ExecutionGrade,
 		State: req.State, WorkflowStepID: req.WorkflowStepID, Position: req.Position,
 		ParentID: req.ParentID, Metadata: req.Metadata, FlagNote: req.FlagNote,
 	}

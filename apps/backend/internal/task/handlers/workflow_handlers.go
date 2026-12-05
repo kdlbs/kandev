@@ -283,6 +283,7 @@ type httpUpdateWorkflowRequest struct {
 	Prompt                      *string `json:"prompt"`
 	AgentProfileID              *string `json:"agent_profile_id"`
 	RequireExplicitAgentProfile *bool   `json:"require_explicit_agent_profile"`
+	AutoApproveForkCI           *bool   `json:"auto_approve_fork_ci"`
 }
 
 func (h *WorkflowHandlers) httpUpdateWorkflow(c *gin.Context) {
@@ -301,6 +302,7 @@ func (h *WorkflowHandlers) httpUpdateWorkflow(c *gin.Context) {
 		Prompt:                      body.Prompt,
 		AgentProfileID:              body.AgentProfileID,
 		RequireExplicitAgentProfile: body.RequireExplicitAgentProfile,
+		AutoApproveForkCI:           body.AutoApproveForkCI,
 	})
 	if err != nil {
 		handleNotFound(c, h.logger, err, "workflow not found")
@@ -522,6 +524,7 @@ type wsUpdateWorkflowRequest struct {
 	Prompt                      *string `json:"prompt,omitempty"`
 	AgentProfileID              *string `json:"agent_profile_id,omitempty"`
 	RequireExplicitAgentProfile *bool   `json:"require_explicit_agent_profile,omitempty"`
+	AutoApproveForkCI           *bool   `json:"auto_approve_fork_ci,omitempty"`
 }
 
 func (h *WorkflowHandlers) wsUpdateWorkflow(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -542,6 +545,7 @@ func (h *WorkflowHandlers) wsUpdateWorkflow(ctx context.Context, msg *ws.Message
 		Prompt:                      req.Prompt,
 		AgentProfileID:              req.AgentProfileID,
 		RequireExplicitAgentProfile: req.RequireExplicitAgentProfile,
+		AutoApproveForkCI:           req.AutoApproveForkCI,
 	})
 	if err != nil {
 		if errors.Is(err, models.ErrWorkspaceDefaultExecutorUnavailable) {

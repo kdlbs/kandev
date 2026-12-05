@@ -222,6 +222,8 @@ type CreateTaskRequest struct {
 
 // UpdateTaskRequest contains the data for updating a task
 type UpdateTaskRequest struct {
+	OfficeEditScope *models.OfficeTaskEditScope `json:"-"`
+
 	ExecutionGrade *string                `json:"execution_grade,omitempty"`
 	Title          *string                `json:"title,omitempty"`
 	Description    *string                `json:"description,omitempty"`
@@ -272,6 +274,9 @@ type UpdateWorkflowRequest struct {
 	// RequireExplicitAgentProfile opts this workflow into rejecting task
 	// creation when the caller supplies no explicit agent profile selection.
 	RequireExplicitAgentProfile *bool `json:"require_explicit_agent_profile,omitempty"`
+	// AutoApproveForkCI grants this workflow's GitHub Actions fork-run
+	// approval authority. Nil preserves the stored value.
+	AutoApproveForkCI *bool `json:"auto_approve_fork_ci,omitempty"`
 }
 
 // CreateWorkspaceRequest contains the data for creating a new workspace

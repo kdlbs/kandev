@@ -153,7 +153,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	backupsSvc.RetentionSources = wiring.HistoryBackup
 	backupsSvc.PersistenceUnavailable = markPersistenceUnavailable
 	retentionSvc := provideToolRetention(pool, backupsSvc, eventBus, log, wiring)
-	dataRetentionSvc := provideDataRetention(pool, backupsSvc, eventBus, log)
+	dataRetentionSvc := provideDataRetention(pool, backupsSvc, eventBus, log, wiring)
 	stopRetention := func() {
 		// Both retention workers share maintenance admission, so a destructive
 		// operation must stop both before it takes the writer.
@@ -255,6 +255,11 @@ func e2eNPMRegistryURL() string {
 		return ""
 	}
 	return strings.TrimSpace(os.Getenv(e2eNPMRegistryURLEnv))
+}
+
+// RegisterRestoreRecoveryRoutes mounts proof-authorized restore operations.
+func (s *Service) RegisterRestoreRecoveryRoutes(router *gin.Engine) {
+	backups.RegisterRecoveryRoutes(router, s.Backups, s.Restart, s.Info.BootID)
 }
 
 // RegisterRoutes mounts every system endpoint under /api/v1/system.
@@ -389,10 +394,11 @@ func provideToolRetention(pool *db.Pool, snapshots *backups.Service, eventBus bu
 // provideDataRetention shares the tool payload retention preparation: the same
 // pre-mutation backup and the same receipt verification, so a verified receipt
 // means the same thing whichever policy holds it.
-func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bus.EventBus, log *logger.Logger) *dataretention.Service {
+func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bus.EventBus, log *logger.Logger, wiring Wiring) *dataretention.Service {
 	return dataretention.New(pool, dataretention.Options{
 		CreateBackup: retentionBackupCreator(snapshots, log),
 		VerifyBackup: retentionBackupVerifier(snapshots, log),
+		Changed:      wiring.ToolPayloadChanged,
 		Report:       func(ctx context.Context, op *dataretention.Operation) { reportDataRetention(ctx, eventBus, log, op) },
 		Log:          retentionLogger(log),
 	})

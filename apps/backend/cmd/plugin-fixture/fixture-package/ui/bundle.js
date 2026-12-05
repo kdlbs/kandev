@@ -78,6 +78,7 @@
 
   var FIXTURE_REPOSITORY_ID = "fixture-repository";
   var FIXTURE_HELLO_PATH = "/plugins/e2e-hello";
+  var FIXTURE_INTEGRATION_ID = "e2e-integration";
   var FIXTURE_MANAGED_CHAT_PATH = "/plugins/e2e-managed-chat";
   var FIXTURE_SIDEBAR_SECTION = "sidebar-footer";
   var PROVIDER_ID = "fixture-source-control";
@@ -243,6 +244,50 @@
           });
         }, []);
         return value;
+      }
+
+      function IntegrationSettingsPage(props) {
+        var workspaceId = props.workspaceId || "";
+        var publishedState = React.useState("unknown");
+        var published = publishedState[0];
+        var setPublished = publishedState[1];
+        function publish(enabled) {
+          host.setIntegrationEnabled(FIXTURE_INTEGRATION_ID, workspaceId, enabled);
+          setPublished(enabled ? "enabled" : "disabled");
+        }
+        return jsx(
+          "div",
+          {
+            "data-testid": "fixture-integration-settings",
+            style: { display: "grid", gap: "8px" },
+          },
+          jsx("p", { "data-testid": "fixture-integration-workspace" }, workspaceId),
+          jsx("p", { "data-testid": "fixture-integration-state" }, published),
+          jsx(
+            "button",
+            {
+              type: "button",
+              "data-testid": "fixture-integration-enable",
+              style: { minHeight: "44px", padding: "8px 12px" },
+              onClick: function () {
+                publish(true);
+              },
+            },
+            "Publish enabled",
+          ),
+          jsx(
+            "button",
+            {
+              type: "button",
+              "data-testid": "fixture-integration-disable",
+              style: { minHeight: "44px", padding: "8px 12px" },
+              onClick: function () {
+                publish(false);
+              },
+            },
+            "Publish disabled",
+          ),
+        );
       }
 
       function PluginPage() {
@@ -1657,11 +1702,18 @@
         path: FIXTURE_HELLO_PATH,
         section: FIXTURE_SIDEBAR_SECTION,
       });
+      registry.registerIntegrationSettings({
+        id: FIXTURE_INTEGRATION_ID,
+        label: "E2E Integration",
+        description: "Fixture integration used by navigation availability tests.",
+        Component: IntegrationSettingsPage,
+      });
       registry.registerNavItem({
         id: "e2e-integration",
         label: "E2E Integration",
         path: FIXTURE_HELLO_PATH,
         section: "integrations",
+        integrationId: FIXTURE_INTEGRATION_ID,
       });
       registry.registerRoute(FIXTURE_HELLO_PATH, PluginPage);
       registry.registerRoute(FIXTURE_MANAGED_CHAT_PATH, ManagedChatPage);
