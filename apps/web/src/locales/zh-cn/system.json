@@ -165,6 +165,7 @@
   "ioLoadHelp": "过去一分钟内正在运行或等待 CPU 的平均任务数。请将该值与主机的 CPU 核心数进行比较。",
   "issuesNeedAttention_one": "{{count}} 个问题需要你关注",
   "issuesNeedAttention_other": "{{count}} 个问题需要你关注",
+  "jobStateCancelled": "已取消",
   "jobStateDone": "完成",
   "jobStateFailed": "失败",
   "jobStateQueued": "已排队",

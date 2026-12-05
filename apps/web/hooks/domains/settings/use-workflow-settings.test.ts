@@ -18,6 +18,7 @@ type StoreWorkflow = {
   style?: "kanban" | "office" | "custom";
   source?: string;
   source_path?: string;
+  auto_approve_fork_ci?: boolean;
 };
 
 type MockState = { workflows: { items: StoreWorkflow[] } };
@@ -475,6 +476,49 @@ describe("useWorkflowSettings — cross-tab field sync (absent-vs-empty normaliz
     expect(result.current.workflowItems[0].description).toBe(NEW_DESCRIPTION);
     expect(result.current.savedWorkflowItems[0].description).toBe(NEW_DESCRIPTION);
     expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(true);
+  });
+});
+
+describe("useWorkflowSettings — fork CI policy drafts", () => {
+  it("syncs a saved-value reversal instead of treating it as a local draft", () => {
+    const initial = [
+      {
+        ...wf("wf-b1", "ws-b", NAME_B1),
+        auto_approve_fork_ci: false,
+        auto_approve_fork_ci_touched: true,
+      },
+    ];
+    const store: StoreWorkflow = { ...STORE_B1, auto_approve_fork_ci: false };
+    const { result, rerender } = renderWithStoreItem(initial, store);
+
+    act(() => {
+      result.current.setWorkflowItems((items) =>
+        items.map((item) => ({
+          ...item,
+          auto_approve_fork_ci: true,
+          auto_approve_fork_ci_touched: true,
+        })),
+      );
+    });
+    act(() => {
+      result.current.setWorkflowItems((items) =>
+        items.map((item) => ({
+          ...item,
+          auto_approve_fork_ci: false,
+          auto_approve_fork_ci_touched: true,
+        })),
+      );
+    });
+    expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(false);
+
+    act(() => {
+      rerender({ storeItems: [{ ...store, auto_approve_fork_ci: true }] });
+    });
+
+    expect(result.current.workflowItems[0].auto_approve_fork_ci).toBe(true);
+    expect(result.current.workflowItems[0].auto_approve_fork_ci_touched).toBe(false);
+    expect(result.current.savedWorkflowItems[0].auto_approve_fork_ci).toBe(true);
+    expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(false);
   });
 });
 

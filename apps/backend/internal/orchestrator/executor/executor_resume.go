@@ -1451,7 +1451,7 @@ func (e *Executor) resumeSession(
 
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
-	resp, err := e.agentManager.LaunchAgent(launchCtx, req)
+	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 	if err != nil && isAgentAlreadyRunningError(err) && options.RequiredNativeConversationID == "" {
 		// A registered execution may be live or stale. Only clean up a live-state
 		// session after checking liveness; terminal sessions already passed cleanup.
@@ -1495,7 +1495,7 @@ func (e *Executor) resumeSession(
 				zap.Error(cleanupErr))
 			err = newResumeCleanupFailure(cleanupErr, nil)
 		} else {
-			resp, err = e.agentManager.LaunchAgent(launchCtx, req)
+			resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 		}
 	}
 	if err != nil && isCancellableResumeContext(launchCtx) && launchCtx.Err() != nil {
@@ -2103,6 +2103,15 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	options ResumeOptions,
 ) (*LaunchAgentRequest, string, executorConfig, *models.TaskEnvironment, *models.ExecutorRunning, error) {
 	req, metadata := newResumeLaunchRequest(task, session, startAgent, options, e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID))
+	req.StateLayout = string(session.StateLayout)
+	req.StateLayoutKnown = session.StateLayoutKnown
+	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
+		return nil, "", executorConfig{}, nil, nil, fmt.Errorf("session %s has invalid state layout %q", session.ID, session.StateLayout)
+	}
+	req.PersistStateLayout = e.persistStateLayoutForSession(session)
+	req.DurableStateKeepHashesFn = func(keepCtx context.Context) ([]string, error) {
+		return e.durableStateKeepHashes(keepCtx, session), nil
+	}
 	if err := e.applyDeliveryIdentity(ctx, req, session); err != nil {
 		return nil, "", executorConfig{}, nil, nil, err
 	}
@@ -2686,6 +2695,13 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		req.PreviousExecutionID = running.AgentExecutionID
 	}
 
+	if running.Runtime == agentruntime.RuntimeSSH {
+		for key := range req.Metadata {
+			if lifecycle.IsSSHRuntimeRouteMetadataKey(key) {
+				delete(req.Metadata, key)
+			}
+		}
+	}
 	// Carry forward only persistent metadata from the previous run.
 	// Keys not in lifecycle.ShouldPersistMetadataKey() are launch-time-only
 	// and are intentionally NOT carried forward (e.g., task_description).

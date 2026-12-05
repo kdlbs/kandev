@@ -15,6 +15,9 @@ vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
 
 import { JobProgressIndicator } from "./job-progress-indicator";
 
+const pinnedJobID = "job-42";
+const indicatorTestID = "system-job-self-update";
+
 function job(overrides: Partial<SystemJob> = {}): SystemJob {
   return {
     id: "job-1",
@@ -36,12 +39,12 @@ describe("JobProgressIndicator", () => {
   });
 
   it("renders a pinned job fetched by id when the websocket list missed it", () => {
-    mocks.useSystemJob.mockReturnValue(job({ id: "job-42" }));
+    mocks.useSystemJob.mockReturnValue(job({ id: pinnedJobID }));
     mocks.useSystemJobs.mockReturnValue([]);
 
-    render(<JobProgressIndicator kind="self-update" jobId="job-42" />);
+    render(<JobProgressIndicator kind="self-update" jobId={pinnedJobID} />);
 
-    const indicator = screen.getByTestId("system-job-self-update");
+    const indicator = screen.getByTestId(indicatorTestID);
     expect(indicator.getAttribute("data-state")).toBe("succeeded");
     expect(indicator.textContent).toContain("Done");
   });
@@ -52,15 +55,29 @@ describe("JobProgressIndicator", () => {
 
     render(<JobProgressIndicator kind="self-update" />);
 
-    expect(screen.getByTestId("system-job-self-update").getAttribute("data-state")).toBe("failed");
+    expect(screen.getByTestId(indicatorTestID).getAttribute("data-state")).toBe("failed");
+  });
+
+  it("renders a cancelled job as a terminal state", () => {
+    mocks.useSystemJob.mockReturnValue(job({ id: pinnedJobID, state: "cancelled" }));
+    mocks.useSystemJobs.mockReturnValue([]);
+
+    render(<JobProgressIndicator kind="self-update" jobId={pinnedJobID} />);
+
+    expect(screen.getByTestId(indicatorTestID).getAttribute("data-state")).toBe("cancelled");
+    expect(screen.getByTestId(indicatorTestID).textContent).toContain("Cancelled");
   });
 
   it("allows a flow-specific success label", () => {
-    mocks.useSystemJob.mockReturnValue(job({ id: "job-42", state: "succeeded" }));
+    mocks.useSystemJob.mockReturnValue(job({ id: pinnedJobID, state: "succeeded" }));
     mocks.useSystemJobs.mockReturnValue([]);
 
     render(
-      <JobProgressIndicator kind="self-update" jobId="job-42" successLabel="Restarting service" />,
+      <JobProgressIndicator
+        kind="self-update"
+        jobId={pinnedJobID}
+        successLabel="Restarting service"
+      />,
     );
 
     expect(screen.getByText("Restarting service")).not.toBeNull();

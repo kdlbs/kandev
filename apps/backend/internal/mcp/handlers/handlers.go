@@ -352,7 +352,8 @@ type Handlers struct {
 	// Cross-task handoff service (optional, set via SetHandoffService).
 	// Wires the list_related_tasks_kandev / *_task_document_kandev
 	// MCP tools introduced in office task handoffs phase 2.
-	handoffSvc *service.HandoffService
+	handoffSvc       *service.HandoffService
+	chatProjectReads ChatProjectReadAuthorizer
 
 	// Optional PR lister (set via SetTaskPRLister) used to enrich
 	// task-listing responses with associated pull requests.

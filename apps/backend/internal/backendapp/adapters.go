@@ -357,6 +357,14 @@ func wrapSessionRecoveryGuardError(err error, sessionID string) error {
 	}
 }
 
+func (a *lifecycleAdapter) WorktreePreparationRoot(taskDirName string) (string, error) {
+	manager := a.mgr.WorktreeManager()
+	if manager == nil {
+		return "", fmt.Errorf("worktree manager is unavailable")
+	}
+	return manager.PreparationRoot(taskDirName)
+}
+
 func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 	// WorkspacePath wins when set (repo-less task with picked folder); otherwise
 	// fall back to RepositoryURL (legacy: this carries a local filesystem path
@@ -488,6 +496,11 @@ func buildLifecycleLaunchRequest(
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
 		Env:                           req.Env,
+		StateLayout:                   req.StateLayout,
+		StateLayoutKnown:              req.StateLayoutKnown,
+		PersistStateLayout:            req.PersistStateLayout,
+		DurableStateKeepHashes:        append([]string(nil), req.DurableStateKeepHashes...),
+		DurableStateKeepHashesFn:      req.DurableStateKeepHashesFn,
 		AdditionalSkillSlugs:          append([]string(nil), req.AdditionalSkillSlugs...),
 		ApprovedSecretEnvKeys:         append([]string(nil), req.ApprovedSecretEnvKeys...),
 		EnvironmentDefinitions:        append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...),
@@ -726,6 +739,16 @@ func (a *lifecycleAdapter) IsAgentCommandConfigured(agentInstanceID string) bool
 }
 
 // StopAgent stops a running agent
+// RemoveSessionDurableState forwards the post-commit session-state removal to
+// the lifecycle manager. The orchestrator asserts this method through a narrow
+// interface; omitting the forwarder silently disables durable cleanup.
+func (a *lifecycleAdapter) RemoveSessionDurableState(
+	ctx context.Context,
+	removal *lifecycle.SessionDurableStateRemoval,
+) error {
+	return a.mgr.RemoveSessionDurableState(ctx, removal)
+}
+
 func (a *lifecycleAdapter) StopAgent(ctx context.Context, agentInstanceID string, force bool) error {
 	return a.mgr.StopAgent(ctx, agentInstanceID, force)
 }

@@ -100,8 +100,12 @@ The reducer reads `resource_snapshot`, which stores the source evidence under
 raw JSON values and writes its removal summary under `snapshot_reduced`.
 The `managed_delete` envelope stores committed deletion evidence consumed by
 `InspectManagedDeletion`, so the reducer also preserves its original JSON bytes.
-Workspace protection remains derived from sibling jobs' `workspace_protection`
-values.
+Before reduction, it checks that each source-manifest entry names the cleanup
+job being reduced and matches its worktree, and that any managed-delete claim
+has the expected version and required identity fields, matches the cleanup job
+ID, and has an owner and valid phase. A malformed
+evidence value leaves the complete snapshot unchanged. Workspace protection
+remains derived from sibling jobs' `workspace_protection` values.
 
 `NextSucceededCleanupJobID` walks succeeded jobs in id order with the window in
 the cursor, so out-of-window jobs cost nothing. For each job the scanner reads
@@ -127,7 +131,9 @@ running when a tick observes it has lost its worker and is failed as
 `backup_interrupted`. Five consecutive failures of one operation end it as failed,
 or partial when it already reduced rows; maintenance deferrals do not count. The
 worker reports that terminal operation after its state commits, so a client can
-finish the job with the same operation ID.
+finish the job with the same operation ID. A cancelled operation is reported as
+a cancelled system job, which is terminal in the settings UI and is not shown as
+a failure.
 
 ## API
 
@@ -207,6 +213,17 @@ administrator did not choose.
 
 The unreadable row stays in place until a write. The worker writes nothing for
 the default record (no target is enabled, so no pass is due). `change()` clears
-the flag before `writeRecord`, so the next save, or an analysis, replaces the row
-with a readable record. The flag is never persisted. Database errors other than
-a missing row are still returned.
+the flag before `writeRecord`, so the next policy save or analysis replaces the
+row with a readable record. The reset uses a stable synthetic revision in the
+JavaScript-safe integer range. The next write increments that revision, so a
+client draft from before the reset cannot reuse an old revision and overwrite
+the replacement. The flag is never persisted. Database errors other than a
+missing row are still returned. When status reports the reset, the shared
+retention hook clears any accepted operation that cannot exist in the reset
+record.
+
+`decodeStoredPolicy` rejects unknown policy keys while still defaulting omitted
+current targets. `decodeRecord` also rejects operation results with nil target
+entries and running passes whose targets, phase, revision, or cutoffs do not
+match the saved policy. These checks keep malformed persisted state on the same
+safe reset path.

@@ -63,7 +63,9 @@ func TestMCPInitialPromptRecordsAcceptedSetup(t *testing.T) {
 	dispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		dispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	operation := prepareMCPResolution(&mcpconfig.EffectiveMCPResolution{DesiredRevision: 0, Setup: &mcpconfig.MCPSetupSnapshot{Version: 1, Servers: []mcpconfig.MCPSetupServer{}}})
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP, SessionConfig: agents.SessionConfig{}}}

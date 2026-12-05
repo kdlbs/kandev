@@ -1014,7 +1014,9 @@ test.describe("Quick Chat", () => {
     ).toBe(true);
 
     const dialog = await openQuickChatWithAgent(tabletTestPage);
-    const actionTrigger = dialog.getByRole("button", { name: /^Actions for / });
+    const actionTrigger = dialog
+      .getByTestId("quick-chat-tab")
+      .getByRole("button", { name: /^Actions for / });
     await expect(actionTrigger).toBeVisible();
     await expect(actionTrigger).toHaveClass(/h-11/);
     await expect(actionTrigger).toHaveClass(/w-11/);

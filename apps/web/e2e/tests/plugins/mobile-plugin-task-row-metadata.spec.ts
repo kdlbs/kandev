@@ -43,7 +43,10 @@ test.describe("Mobile plugin task row metadata", () => {
     const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: task.title });
     await expect(row.getByTestId("e2e-row-metadata")).toHaveAttribute("data-task-id", task.id);
     await row.getByRole("button", { name: "Task actions" }).tap();
-    await testPage.getByRole("menuitem", { name: "Inspect task metadata" }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Inspect task metadata" })
+      .tap();
 
     await expect.poll(() => menuPresentation(apiClient, task.id)).toBe("mobile");
   });

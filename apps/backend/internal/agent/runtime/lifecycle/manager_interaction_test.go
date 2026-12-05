@@ -61,6 +61,7 @@ type restartMockAgentctlServer struct {
 	onStop                            func(context.Context)
 	failSessionNew                    bool
 	initializeError                   string
+	initializeStartupEvidence         *agentctltypes.ManagedStartupEvidence
 	sessionNewError                   string
 	configureError                    string
 	startError                        string
@@ -332,13 +333,20 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 			case "agent.initialize":
 				m.mu.Lock()
 				initializeError := m.initializeError
+				initializeStartupEvidence := m.initializeStartupEvidence
 				supportsSessionLoad := m.supportsSessionLoad
 				m.mu.Unlock()
 				if initializeError != "" {
-					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-						"success": false,
-						"error":   initializeError,
-					})
+					if initializeStartupEvidence != nil {
+						resp, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, initializeError, map[string]interface{}{
+							"startup_evidence": initializeStartupEvidence,
+						})
+					} else {
+						resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+							"success": false,
+							"error":   initializeError,
+						})
+					}
 					break
 				}
 				payload := map[string]interface{}{
@@ -1038,13 +1046,21 @@ func TestPromptAgentWithDispatchCallbackTracksExecutionActivityUntilCompletion(t
 
 	dispatched := make(chan struct{})
 	done := make(chan error, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	go func() {
 		_, err := mgr.PromptAgentWithDispatchCallback(
-			context.Background(), execution.ID, "hello", nil, false, func() { close(dispatched) },
+			ctx, execution.ID, "hello", nil, false, func() { close(dispatched) },
 		)
 		done <- err
 	}()
-	<-dispatched
+	select {
+	case <-dispatched:
+	case err := <-done:
+		t.Fatalf("prompt returned before dispatch: %v", err)
+	case <-ctx.Done():
+		t.Fatal("prompt dispatch did not complete")
+	}
 
 	maintenance, _, err := coordinator.TryAcquireMaintenance(context.Background(), 0)
 	if maintenance != nil {
@@ -1054,7 +1070,9 @@ func TestPromptAgentWithDispatchCallbackTracksExecutionActivityUntilCompletion(t
 		t.Fatalf("maintenance while callback prompt is running: %v, want activity.ErrBusy", err)
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "end_turn"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "end_turn", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	if err := <-done; err != nil {
 		t.Fatalf("PromptAgentWithDispatchCallback: %v", err)
 	}

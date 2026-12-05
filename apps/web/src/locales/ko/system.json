@@ -165,6 +165,7 @@
   "ioLoadHelp": "지난 1분 동안 실행 중이거나 CPU를 기다린 평균 작업 수입니다. 이 값을 호스트의 CPU 코어 수와 비교하세요.",
   "issuesNeedAttention_one": "문제 {{count}}개가 처리를 기다립니다",
   "issuesNeedAttention_other": "문제 {{count}}개가 처리를 기다립니다",
+  "jobStateCancelled": "취소됨",
   "jobStateDone": "완료",
   "jobStateFailed": "실패",
   "jobStateQueued": "대기 중",

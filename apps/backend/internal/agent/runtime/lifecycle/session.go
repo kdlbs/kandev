@@ -94,19 +94,21 @@ type SessionManager struct {
 // InitialPromptFailure captures the immutable prompt identity at the point
 // where initial delivery fails, before a successor can begin.
 type InitialPromptFailure struct {
-	ExecutionID      string
-	SessionID        string
-	PromptGeneration uint64
-	TurnID           string
-	Err              error
+	ExecutionID              string
+	SessionID                string
+	PromptGeneration         uint64
+	InitialPromptReservation uint64
+	TurnID                   string
+	Err                      error
 }
 
 type sendPromptCallbacks struct {
-	beforeAdmission      func(context.Context, string, []v1.MessageAttachment) error
-	onAdmissionRejected  func(InitialPromptFailure)
-	onDispatched         func()
-	onFailure            func(InitialPromptFailure)
-	deliverySubmissionID string
+	beforeAdmission          func(context.Context, string, []v1.MessageAttachment) error
+	onAdmissionRejected      func(InitialPromptFailure)
+	onDispatched             func()
+	onFailure                func(InitialPromptFailure)
+	deliverySubmissionID     string
+	initialPromptReservation uint64
 }
 
 // NewSessionManager creates a new SessionManager
@@ -716,6 +718,9 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		return err
 	}
 	sm.publishSettledConfigOptions(execution, result.SessionID, finalConfigID, providerDefaultConfig)
+	if taskDescription != "" || len(attachments) > 0 {
+		execution.reserveInitialPrompt()
+	}
 	execution.setSessionInitialized(true)
 	sm.publishWorkflowSessionConfigFailures(execution, result.SessionID, runtimeFailures)
 
@@ -1369,6 +1374,22 @@ func convertAttachments(attachments []MessageAttachment) []v1.MessageAttachment 
 	return result
 }
 
+func (e *AgentExecution) reserveInitialPrompt() uint64 {
+	e.promptLifecycleMu.Lock()
+	defer e.promptLifecycleMu.Unlock()
+	e.initialPromptReservation++
+	e.initialPromptPending = true
+	return e.initialPromptReservation
+}
+
+func (e *AgentExecution) releaseInitialPrompt(reservation uint64) {
+	e.promptLifecycleMu.Lock()
+	defer e.promptLifecycleMu.Unlock()
+	if e.initialPromptReservation == reservation {
+		e.initialPromptPending = false
+	}
+}
+
 // dispatchInitialPrompt sends the initial task prompt or marks the execution as ready.
 // For sessions with a task description, sends the prompt asynchronously.
 // For resumed sessions (fork_session pattern), defers context injection to the first user message.
@@ -1376,6 +1397,7 @@ func convertAttachments(attachments []MessageAttachment) []v1.MessageAttachment 
 func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, taskDescription string, attachments []MessageAttachment, markReady func(executionID string) error) {
 	switch {
 	case taskDescription != "" || len(attachments) > 0:
+		reservation := execution.reserveInitialPrompt()
 		// The orchestrator wrapped the prompt with the Kandev system block
 		// before handing it to the runtime; do not re-wrap here.
 		effectivePrompt := sm.getResumeContextPrompt(agentConfig, execution.SessionID, taskDescription)
@@ -1390,6 +1412,15 @@ func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *
 		}
 		acpAttachments := convertAttachments(attachments)
 		beforeAdmission, onDispatched, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
+		if wake := execution.officeWakePrompt.Load(); wake != nil && *wake == taskDescription {
+			afterDispatch := onDispatched
+			onDispatched = func() {
+				execution.officeWakePrompt.CompareAndSwap(wake, nil)
+				if afterDispatch != nil {
+					afterDispatch()
+				}
+			}
+		}
 		initialSubmissionID := initialPromptDeliverySubmissionID(execution)
 		var failureHandler func(InitialPromptFailure)
 		var admissionRejectedHandler func(InitialPromptFailure)
@@ -1408,6 +1439,7 @@ func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *
 			failureHandler = sm.initialPromptFailure
 		}
 		go func() {
+			defer execution.releaseInitialPrompt(reservation)
 			promptCtx, cancel := appctx.Detached(ctx, sm.stopCh, 0)
 			defer cancel()
 			_, err := sm.sendPrompt(
@@ -1418,11 +1450,12 @@ func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *
 				acpAttachments,
 				false,
 				sendPromptCallbacks{
-					beforeAdmission:      beforeAdmission,
-					onAdmissionRejected:  admissionRejectedHandler,
-					onDispatched:         onDispatched,
-					onFailure:            failureHandler,
-					deliverySubmissionID: initialSubmissionID,
+					beforeAdmission:          beforeAdmission,
+					onAdmissionRejected:      admissionRejectedHandler,
+					onDispatched:             onDispatched,
+					onFailure:                failureHandler,
+					deliverySubmissionID:     initialSubmissionID,
+					initialPromptReservation: reservation,
 				},
 				false,
 			)
@@ -1523,9 +1556,8 @@ func (sm *SessionManager) waitForPromptDone(
 					zap.Uint64("active_startup_generation", startupGeneration))
 				continue
 			}
-			if signal.PromptGeneration != 0 &&
-				promptGeneration != 0 &&
-				signal.PromptGeneration != promptGeneration {
+			if promptGeneration != 0 && signal.PromptGeneration != promptGeneration &&
+				(signal.PromptGeneration != 0 || !signal.IsError) {
 				sm.logger.Debug("ignoring completion signal for superseded prompt generation",
 					zap.String("execution_id", execution.ID),
 					zap.Uint64("signal_prompt_generation", signal.PromptGeneration),
@@ -2017,7 +2049,7 @@ func (sm *SessionManager) sendPrompt(
 	releaseClient()
 	if client == nil {
 		err := fmt.Errorf("execution %q has no agentctl client", execution.ID)
-		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 
@@ -2037,15 +2069,6 @@ func (sm *SessionManager) sendPrompt(
 		return nil, err
 	}
 
-	// Drain any stale signal left in the channel by a prior dispatch-only prompt
-	// whose completion arrived after SendPrompt returned. Without this, the next
-	// waitForPromptDone would consume the stale signal and report an immediate
-	// (wrong) completion for the new prompt.
-	select {
-	case <-execution.promptDoneCh:
-	default:
-	}
-
 	// Signal when this prompt completes so CancelAgent can wait for it.
 	// In dispatch-only mode there is no in-flight wait to coordinate with, so the
 	// barrier is unused — skip it to avoid closing the channel before the agent's
@@ -2060,12 +2083,12 @@ func (sm *SessionManager) sendPrompt(
 	}
 	preparedCtx, effectivePrompt, err := sm.preparePrompt(ctx, execution, prompt, validateStatus, attachments)
 	if err != nil {
-		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 	materializedAttachments, err := sm.materializeAttachments(preparedCtx, execution, attachments)
 	if err != nil {
-		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 	flushStreamingStateWithHistory(execution, sm.historyManager, sm.logger)
@@ -2076,13 +2099,13 @@ func (sm *SessionManager) sendPrompt(
 			if errors.As(err, &persistenceFailure) {
 				handler = callbacks.onFailure
 			}
-			sm.reportPromptFailure(execution, 0, err, handler)
+			sm.reportPromptFailure(execution, 0, err, handler, callbacks.initialPromptReservation)
 			return nil, err
 		}
 	}
 	initialDelivery, err := sm.persistInitialDeliveryBeforeDispatch(preparedCtx, execution, effectivePrompt, materializedAttachments, callbacks.deliverySubmissionID)
 	if err != nil {
-		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 	promptGeneration, err := sm.admitPrompt(execution, validateStatus)
@@ -2090,14 +2113,22 @@ func (sm *SessionManager) sendPrompt(
 		err = sm.settleUnsentInitialDelivery(
 			preparedCtx, initialDelivery, &agentctl.RequestNotSentError{Err: err},
 		)
-		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 	if callbacks.deliverySubmissionID != "" {
 		execution.setDeliverySubmissionID(deliverySubmissionIdentityForPrompt(callbacks.deliverySubmissionID, ""))
 	}
+	// Clear signals from an earlier dispatch only after this prompt owns a
+	// generation. An autonomous completion can arrive while admission waits and
+	// occupy the one slot before this point. Once admitted, unnumbered completions
+	// are fenced from this prompt, so the drain cannot steal its terminal signal.
+	select {
+	case <-execution.promptDoneCh:
+	default:
+	}
 	if err := sm.persistDurablePromptTurnBinding(preparedCtx, execution, callbacks.deliverySubmissionID); err != nil {
-		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 	if sm.turnChangeAdmitted != nil {
@@ -2118,7 +2149,7 @@ func (sm *SessionManager) sendPrompt(
 		if sm.turnChangeFailed != nil {
 			sm.turnChangeFailed(preparedCtx, execution, promptGeneration, err)
 		}
-		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
 	if sm.historyManager != nil && execution.historyEnabled && execution.SessionID != "" {
@@ -2137,7 +2168,7 @@ func (sm *SessionManager) sendPrompt(
 		promptGeneration,
 	)
 	if err != nil {
-		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure)
+		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 	}
 	return result, err
 }
@@ -2147,16 +2178,18 @@ func (sm *SessionManager) reportPromptFailure(
 	promptGeneration uint64,
 	err error,
 	handler func(InitialPromptFailure),
+	initialPromptReservation uint64,
 ) {
 	if handler == nil {
 		return
 	}
 	handler(InitialPromptFailure{
-		ExecutionID:      execution.ID,
-		SessionID:        execution.SessionID,
-		PromptGeneration: promptGeneration,
-		TurnID:           execution.promptTurnIDSnapshot(),
-		Err:              err,
+		ExecutionID:              execution.ID,
+		SessionID:                execution.SessionID,
+		PromptGeneration:         promptGeneration,
+		InitialPromptReservation: initialPromptReservation,
+		TurnID:                   execution.promptTurnIDSnapshot(),
+		Err:                      err,
 	})
 }
 

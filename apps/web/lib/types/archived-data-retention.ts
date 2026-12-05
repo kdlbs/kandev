@@ -34,6 +34,7 @@ export type ArchivedDataOperation = {
 export type ArchivedDataRetentionStatus = {
   supported: boolean;
   active: boolean;
+  stored_policy_reset?: boolean;
   policy: ArchivedDataPolicy;
   preparation: {
     state: "none" | "pending" | "running" | "failed" | "ready";

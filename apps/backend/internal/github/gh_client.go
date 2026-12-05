@@ -28,6 +28,8 @@ const ghRateLimitPath = "rate_limit"
 
 const ghMergeableState = "MERGEABLE"
 
+var errGHAdmission = errors.New("GitHub admission unavailable")
+
 // ghAccessibleReposPath is the GET /user/repos endpoint (with affiliation +
 // sort + per_page baked in) that backs ListAccessibleRepos. It returns a flat
 // JSON array on the core REST quota, replacing the per-org search fan-out.
@@ -420,6 +422,34 @@ func (c *GHClient) FindPRByBranch(ctx context.Context, owner, repo, branch strin
 
 func (c *GHClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, headRepo, branch string) (*PR, error) {
 	return c.findPRByHead(ctx, owner, repo, branch, branch, headOwner, headRepo)
+}
+
+// ListPRsByHeadAllStates returns every pull request for one fork branch,
+// including closed and merged pull requests, using the paginated REST pulls
+// endpoint. Empty output is a complete empty listing.
+func (c *GHClient) ListPRsByHeadAllStates(
+	ctx context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	head := url.QueryEscape(headOwner + ":" + branch)
+	out, err := c.run(ctx, "api", "--paginate",
+		fmt.Sprintf("repos/%s/%s/pulls?state=all&head=%s&per_page=100", owner, repo, head),
+		"--jq", ".[]")
+	if err != nil {
+		return nil, false, fmt.Errorf("list pull requests by fork head: %w", err)
+	}
+	raw, err := decodeJSONStream[patPR](out)
+	if err != nil {
+		return nil, false, fmt.Errorf("parse pull requests by fork head: %w", err)
+	}
+	prs := make([]*PR, 0, len(raw))
+	for i := range raw {
+		pr := convertPatPR(&raw[i], owner, repo)
+		if sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) &&
+			strings.EqualFold(pr.HeadBranch, branch) {
+			prs = append(prs, pr)
+		}
+	}
+	return prs, true, nil
 }
 
 func (c *GHClient) findPRByHead(ctx context.Context, owner, repo, head, branchForError, headOwner, headRepo string) (*PR, error) {
@@ -941,6 +971,42 @@ func (c *GHClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, 
 		return nil, fmt.Errorf("parse workflow jobs: %w", err)
 	}
 	return convertRawWorkflowJobs(jobsRaw), nil
+}
+
+// ApproveForkWorkflowRun allows one held Actions run for a public fork pull
+// request to start. The gh CLI request names the exact run ID.
+func (c *GHClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	_, err := c.run(ctx, "api", "-X", "POST",
+		fmt.Sprintf("repos/%s/%s/actions/runs/%d/approve", owner, repo, runID))
+	if err == nil {
+		return nil
+	}
+	var execErr *exec.Error
+	if errors.Is(err, errGHAdmission) || errors.As(err, &execErr) {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	if status := ghForkApprovalStatus(err); status != 0 {
+		return &GitHubAPIError{StatusCode: status, Endpoint: "approve fork workflow run", Body: err.Error()}
+	}
+	return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+}
+
+// ghForkApprovalStatus promotes the rejection statuses the approval endpoint
+// uses so callers can distinguish "no longer approvable" from a transport
+// failure. Authentication statuses are already typed by runGH.
+func ghForkApprovalStatus(err error) int {
+	if isNotFoundErr(err) {
+		return http.StatusNotFound
+	}
+	s := err.Error()
+	if strings.Contains(s, "HTTP 422") || strings.Contains(s, "422 Unprocessable Entity") ||
+		strings.Contains(s, "status: 422") {
+		return http.StatusUnprocessableEntity
+	}
+	return 0
 }
 
 // decodeGHCheckRuns decodes whitespace-separated JSON check-run objects
@@ -1513,7 +1579,7 @@ func (c *GHClient) runGH(ctx context.Context, stdin []byte, args ...string) (str
 	if c.rateAdmission != nil {
 		release, err := c.rateAdmission.acquire(ctx, resourceForGHArgs(args))
 		if err != nil {
-			return "", fmt.Errorf("gh %s admission: %w", firstArg(args), err)
+			return "", fmt.Errorf("%w: gh %s admission: %w", errGHAdmission, firstArg(args), err)
 		}
 		defer release()
 	}

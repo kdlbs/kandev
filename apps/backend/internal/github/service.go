@@ -147,6 +147,7 @@ type Service struct {
 	taskRepositoryUpdater       TaskRepositoryBaseBranchUpdater
 	comparisonTargetObserver    ComparisonTargetObserver
 	taskIssueStore              TaskIssueStore
+	workflowPolicyReader        WorkflowPolicyReader
 	workspaceGroupOwnerResolver WorkspaceGroupOwnerResolver
 	taskActivityProvider        TaskActivityProvider
 	clockMu                     sync.RWMutex
@@ -231,6 +232,10 @@ type Service struct {
 	stopCancel context.CancelFunc
 	bgWG       sync.WaitGroup
 	stopOnce   sync.Once
+	// bgMu fences new background admission against Stop's drain. A callback
+	// that starts after shutdown must not add work the drain cannot see.
+	bgMu      sync.Mutex
+	bgStopped bool
 }
 
 // SetWorkspaceAuthorizer installs the workspace access boundary used before
@@ -328,6 +333,9 @@ func (s *Service) Stop() {
 		return
 	}
 	s.stopOnce.Do(func() {
+		s.bgMu.Lock()
+		s.bgStopped = true
+		s.bgMu.Unlock()
 		s.stopCancel()
 		s.bgWG.Wait()
 		if s.prDiscoveryHealth != nil {

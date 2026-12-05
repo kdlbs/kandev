@@ -165,6 +165,7 @@
   "ioLoadHelp": "直近1分間にCPU実行待ちまたは実行中のタスク平均数。値をホストのCPUコア数と比べる。",
   "issuesNeedAttention_one": "{{count}}件の問題に対応が必要",
   "issuesNeedAttention_other": "{{count}}件の問題に対応が必要",
+  "jobStateCancelled": "キャンセル済み",
   "jobStateDone": "完了",
   "jobStateFailed": "失敗",
   "jobStateQueued": "待機中",

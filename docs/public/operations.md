@@ -938,7 +938,7 @@ The UI flow applies to the configured SQLite path:
 1. Stop or finish active agent sessions and preserve unpushed work.
 2. Open **Settings > System > Backups**, choose **Restore**, type `RESTORE`, and confirm.
 3. Kandev copies the selected snapshot to `<configured-database-path>.new` and checks the staged SQLite file for integrity. If the snapshot is damaged, truncated, or not a SQLite database, the job fails, removes the staged copy, and leaves current data and database-backed work available without requiring a restart. After verification succeeds, Kandev stops scheduling, active executions, and database-backed workers, validates the SQLite checkpoint result, and closes the pool. It then quarantines the configured database and its `-wal`/`-shm` sidecars before installing the staged file. If installation fails, Kandev restores the quarantined files. The restore job remains available long enough to report `restart_required` before process shutdown.
-4. Click **Restart Kandev** in the success dialog. If automatic restart is unavailable, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
+4. Keep the restore dialog open if the connection drops. It can check the result after reconnecting, even while the database is closed. Once the restore succeeds, click **Restart Kandev** if available. Otherwise, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
 5. Check `/ready`, **System > Status**, database schema version, secrets, and representative tasks.
 
 Restore does not roll back worktrees or remote/provider state. A database may therefore refer to files, containers, pull requests, or credentials from a different point in time. Reconcile them before restarting automation.
@@ -1021,6 +1021,19 @@ Before archive, delete, reset, or manual cleanup:
 5. check logs and the remote provider afterward, because timeout, network, or permission failures can leave a container, directory, or sandbox behind.
 
 Never delete a managed task directory merely because its database row looks terminal. A borrowed environment or pending asynchronous cleanup can still own it.
+
+### Retry an interrupted Worktree launch
+
+Worktree launch gives optional submodule initialization up to 90 seconds per
+repository, plus time to stop Git and its child processes. If the step times
+out, Kandev logs a warning and can continue with the rest of the checkout.
+
+If a task-local Worktree launch stops before Kandev publishes its repository
+inventory, retry the launch. After Kandev confirms the first attempt has no
+active owner or consumer, it can preserve the recorded preparation directory
+and launch in a new directory. Files in the preserved directory stay there.
+Earlier checkouts without a recorded preparation directory still need the
+identity evidence described below.
 
 ### Recover a preserved Worktree inventory mismatch
 

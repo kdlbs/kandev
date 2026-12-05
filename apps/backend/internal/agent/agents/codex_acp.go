@@ -193,12 +193,16 @@ func (a *CodexACP) StateSpec() *AgentStateSpec {
 	return &AgentStateSpec{
 		StateSubdir:           "codex",
 		StateEnvVar:           "CODEX_HOME",
+		CredentialEnvVars:     []string{"OPENAI_API_KEY", "CODEX_API_KEY"},
 		DurableSafeDeliveries: []string{StateDeliveryAPIKey, StateDeliveryGateway},
 		StateConfigRelPath:    "config.toml",
+		StateConfigKey:        "cli_auth_credentials_store",
+		StateConfigValue:      codexEphemeralAuthStore,
 		EphemeralStoreConfig:  mergeCodexEphemeralAuthStore,
 		RuntimePackage:        codexACPPackage,
 		MinRuntimeVersion:     codexACPMinRuntimeVersion,
 		BinaryOverrideEnvVar:  "CODEX_PATH",
+		Qualified:             true,
 	}
 }
 
