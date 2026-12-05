@@ -191,14 +191,11 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 		return "", fmt.Errorf("upload bundle: %w", err)
 	}
 
-	fmt.Fprintln(os.Stderr, "extracting and configuring...")
-	if err := extractBundle(ctx, sprite, port); err != nil {
-		return "", fmt.Errorf("extract bundle: %w", err)
-	}
-
-	// Enable the public URL before deploying the service. This sets the auth
+	// Enable the public URL before extracting the bundle. This sets the auth
 	// mode on the sprite (not the service), so it is safe to call before the
-	// service exists. Doing it first avoids a service restart mid-health-check.
+	// service exists. The origin must be known before extraction because the
+	// startup script carries it: service configuration arguments are not
+	// reliably updated for a service that already exists.
 	previewURL, err := enablePublicURL(ctx, client, spriteName)
 	if err != nil {
 		return "", fmt.Errorf("enable public URL: %w", err)
@@ -208,8 +205,13 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 		return "", fmt.Errorf("validate public URL: %w", err)
 	}
 
+	fmt.Fprintln(os.Stderr, "extracting and configuring...")
+	if err := extractBundle(ctx, sprite, port, previewOrigin); err != nil {
+		return "", fmt.Errorf("extract bundle: %w", err)
+	}
+
 	fmt.Fprintln(os.Stderr, "deploying kandev service...")
-	if err := deployService(ctx, sprite, port, previewOrigin); err != nil {
+	if err := deployService(ctx, sprite, port); err != nil {
 		return "", fmt.Errorf("deploy service: %w", err)
 	}
 

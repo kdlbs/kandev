@@ -9,11 +9,8 @@ import (
 	sprites "github.com/superfly/sprites-go"
 )
 
-func TestDeployServicePassesPreviewOriginArgument(t *testing.T) {
-	const (
-		spriteName    = "kandev-pr-2115"
-		previewOrigin = "https://kandev-pr-2115-abc123.sprites.app"
-	)
+func TestDeployServiceRestartsConfiguredService(t *testing.T) {
+	const spriteName = "kandev-pr-2115"
 	requests := make(chan sprites.ServiceRequest, 1)
 
 	mux := http.NewServeMux()
@@ -57,7 +54,7 @@ func TestDeployServicePassesPreviewOriginArgument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSprite() error = %v", err)
 	}
-	if err := deployService(t.Context(), sprite, 38429, previewOrigin); err != nil {
+	if err := deployService(t.Context(), sprite, 38429); err != nil {
 		t.Fatalf("deployService() error = %v", err)
 	}
 
@@ -65,8 +62,8 @@ func TestDeployServicePassesPreviewOriginArgument(t *testing.T) {
 	if request.Cmd != "/app/start-kandev.sh" {
 		t.Fatalf("service command = %q, want start script", request.Cmd)
 	}
-	if len(request.Args) != 1 || request.Args[0] != previewOrigin {
-		t.Fatalf("service args = %v, want [%q]", request.Args, previewOrigin)
+	if len(request.Args) != 0 {
+		t.Fatalf("service args = %v, want none (origin is baked into the script)", request.Args)
 	}
 	if request.HTTPPort == nil || *request.HTTPPort != 38429 {
 		t.Fatalf("service HTTP port = %v, want 38429", request.HTTPPort)

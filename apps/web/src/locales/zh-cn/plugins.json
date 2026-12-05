@@ -317,5 +317,12 @@
   "allowInsecureHTTPDescription": "允许此插件在内部网络中使用 http:// 克隆 URL。其他插件需要分别启用。",
   "insecureHTTPWarning": "安全警告: Git 凭据和访问令牌会通过 HTTP 以明文发送。生产环境请使用 TLS 反向代理。",
   "insecureHTTPEnabledWarning": "不安全 HTTP 已启用: 此插件 HTTP 仓库的 Git 凭据和访问令牌将以明文发送。生产环境请使用 TLS 反向代理。禁用此设置会立即撤销此插件有效的 HTTP 凭据租约。",
-  "insecureHTTPUpdateFailed": "更新 HTTP 传输设置失败。"
+  "insecureHTTPUpdateFailed": "更新 HTTP 传输设置失败。",
+  "details": "详情",
+  "installationSettings": "安装设置",
+  "installationSettingsDescription": "管理此插件的安装。适用于此 Kandev 实例上的所有用户。",
+  "saveDefaults": "保存默认值",
+  "saveDefaultsDescription": "保存显示的默认值以完成设置。",
+  "saving": "正在保存…",
+  "installationStatus": "安装"
 }

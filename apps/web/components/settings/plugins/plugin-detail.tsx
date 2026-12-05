@@ -3,8 +3,8 @@
 import { FilePreviewPolicySetting } from "./file-preview-policy";
 import { PluginRepositoryTransport } from "./plugin-repository-transport";
 
-import { useRef, useState, type RefObject } from "react";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { useMemo, useRef, useState, type RefObject } from "react";
+import { IconArrowLeft, IconChevronRight } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -28,11 +28,60 @@ import { PluginErrorDiagnostic } from "./plugin-error-diagnostic";
 import { PluginUninstallConfirmation } from "./uninstall-plugin-dialog";
 import { usePluginActions } from "./use-plugin-actions";
 import { usePluginConfigForm } from "./use-plugin-config-form";
+import { declaredPluginShortcutHref } from "@/lib/settings-discovery/plugin-targets";
+import { navigateToSettingsDiscovery } from "@/lib/settings-discovery/navigation";
 import type { PluginRecord } from "@/lib/types/plugins";
 import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 
 const PLUGINS_SETTINGS_HREF = "/settings/plugins";
+
+function usePluginPersonalSlotProps(
+  plugin: PluginRecord | null,
+  canManage: boolean,
+  push: (href: string) => void,
+) {
+  return useMemo(
+    () =>
+      plugin
+        ? {
+            pluginId: plugin.id,
+            status: plugin.status,
+            isAdministrator: canManage,
+            shortcutLink: (bindingId: string) => {
+              const href = declaredPluginShortcutHref(plugin, bindingId);
+              if (!href) return null;
+              return {
+                href,
+                onClick: (event: {
+                  button: number;
+                  metaKey: boolean;
+                  altKey: boolean;
+                  ctrlKey: boolean;
+                  shiftKey: boolean;
+                  defaultPrevented: boolean;
+                  preventDefault(): void;
+                }) => {
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.altKey ||
+                    event.ctrlKey ||
+                    event.shiftKey
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  navigateToSettingsDiscovery(href, push);
+                },
+              };
+            },
+          }
+        : null,
+    [canManage, plugin, push],
+  );
+}
 
 /**
  * Per-plugin settings page (Settings > Plugins > <plugin>): manifest
@@ -51,6 +100,7 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
   const uninstallAnchorRef = useRef<HTMLButtonElement>(null);
   const form = usePluginConfigForm(canManage ? plugin : null);
+  const personalSlotProps = usePluginPersonalSlotProps(plugin, canManage, router.push);
   useSettingsSaveContributor({
     id: `plugin-config:${pluginId}`,
     revision: form.revision,
@@ -66,13 +116,21 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
   }
 
   return (
-    <div className="space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
+    <div className="mx-auto w-full max-w-5xl space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
       <PluginDetailHeader plugin={plugin} />
       <Separator />
 
+      {/* Owner-scoped personal contribution. See plugins-authoring.md. */}
+      <PluginSlot
+        name="plugin-personal-settings"
+        ownerPluginId={plugin.id}
+        slotProps={personalSlotProps}
+      />
+      <PluginShortcutsCard plugin={plugin} plugins={items} />
+
       {canManage && (
         <>
-          {/* Owner-scoped inline slot for the plugin's own settings UI, at the top (see PLUGIN-API.md). */}
+          {/* Legacy owner-scoped admin contribution; retained for older plugins. */}
           <PluginSlot
             name="plugin-settings"
             ownerPluginId={plugin.id}
@@ -85,12 +143,11 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
           />
         </>
       )}
-      <PluginShortcutsCard plugin={plugin} plugins={items} />
       <PluginCapabilityApproval pluginId={plugin.id} />
       {pluginSupportsIdentityLinks(plugin) && <PluginIdentityLinks plugin={plugin} />}
       <PluginRepositoryTransportSection plugin={plugin} canManage={canManage} />
       {!!plugin.ui?.file_viewers?.length && <FilePreviewPolicySetting pluginId={plugin.id} />}
-      <PluginManifestCard plugin={plugin} />
+      <PluginDetails plugin={plugin} />
 
       {canManage && (
         <>
@@ -142,44 +199,54 @@ function PluginRepositoryTransportSection({
 function PluginDetailHeader({ plugin }: PluginDetailHeaderProps) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-3">
-      <Link
-        href={PLUGINS_SETTINGS_HREF}
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer"
-      >
-        <IconArrowLeft className="h-4 w-4" />
-        {t("common:plugins")}
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-bold truncate">{plugin.display_name}</h2>
-            <PluginStatusBadge status={plugin.status} />
-            {plugin.signed === false && (
-              <Badge
-                variant="outline"
-                className={
-                  "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 " +
-                  SETTINGS_TYPOGRAPHY.meta
-                }
-              >
-                {t("plugins:unsigned")}
-              </Badge>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="font-mono">
-              {plugin.id} · v{plugin.version}
-            </span>
-            <PluginRepoLink url={plugin.repo_url} />
-          </div>
-          {plugin.description && (
-            <p className="text-sm text-muted-foreground">{plugin.description}</p>
-          )}
-          <PluginErrorDiagnostic plugin={plugin} />
-        </div>
+    <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className={SETTINGS_TYPOGRAPHY.pageTitle + " truncate"}>{plugin.display_name}</h2>
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          {t("plugins:installationStatus")}
+          <PluginStatusBadge status={plugin.status} />
+        </span>
+        {plugin.signed === false && (
+          <Badge
+            variant="outline"
+            className={
+              "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 " +
+              SETTINGS_TYPOGRAPHY.meta
+            }
+          >
+            {t("plugins:unsigned")}
+          </Badge>
+        )}
       </div>
+      {plugin.description && (
+        <p className={SETTINGS_TYPOGRAPHY.pageDescription}>{plugin.description}</p>
+      )}
+      <PluginErrorDiagnostic plugin={plugin} />
     </div>
+  );
+}
+
+function PluginDetails({ plugin }: { plugin: PluginRecord }) {
+  const { t } = useTranslation();
+  return (
+    <details
+      className="group/details rounded-lg border border-border/70 bg-card"
+      data-testid="plugin-details"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <IconChevronRight className="size-4 transition-transform group-open/details:rotate-90" />
+        {t("plugins:details")}
+      </summary>
+      <div className="space-y-4 border-t border-border/70 px-4 py-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span className="font-mono">
+            {plugin.id} · v{plugin.version}
+          </span>
+          <PluginRepoLink url={plugin.repo_url} />
+        </div>
+        <PluginManifestCard plugin={plugin} />
+      </div>
+    </details>
   );
 }
 
@@ -191,12 +258,14 @@ type PluginSettingsCardProps = {
 
 function PluginSettingsCard({ plugin, form, busy }: PluginSettingsCardProps) {
   const { t } = useTranslation();
+  if (form.fields.length === 0) return null;
   return (
     <SettingsGroup
-      title={t("plugins:settings")}
+      title={t("plugins:installationSettings")}
+      description={t("plugins:installationSettingsDescription")}
       isDirty={form.isDirty}
       data-testid="plugin-settings-card"
-      contentClassName="divide-y-0"
+      contentClassName="space-y-4 divide-y-0"
     >
       <PluginSettingsBody plugin={plugin} form={form} busy={busy} />
     </SettingsGroup>
@@ -205,16 +274,6 @@ function PluginSettingsCard({ plugin, form, busy }: PluginSettingsCardProps) {
 
 function PluginSettingsBody({ plugin, form, busy }: PluginSettingsCardProps) {
   const { t } = useTranslation();
-  if (form.fields.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {/* `config_schema` is a manifest key — the contract, not copy. */}
-        <Trans i18nKey="plugins:noDeclaredSettings">
-          This plugin does not declare any settings (no <code>config_schema</code> in its manifest).
-        </Trans>
-      </p>
-    );
-  }
   if (form.configError) {
     return <p className="text-sm text-destructive">{form.configError}</p>;
   }
@@ -230,6 +289,30 @@ function PluginSettingsBody({ plugin, form, busy }: PluginSettingsCardProps) {
         disabled={busy || form.saveStatus === "loading"}
         onChange={form.handleChange}
       />
+      {form.showSaveDefaults && (
+        <div
+          className="flex flex-col gap-3 rounded-md border border-border/70 bg-muted/30 p-3 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="plugin-save-defaults"
+        >
+          <p className="text-sm text-muted-foreground">{t("plugins:saveDefaultsDescription")}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={controlSizingClassName(
+              "compact",
+              "cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11",
+            )}
+            disabled={busy || form.saveStatus === "loading"}
+            onClick={() => void form.handleSave().catch(() => undefined)}
+          >
+            {t("plugins:saveDefaults")}
+          </Button>
+          <span role="status" className="sr-only">
+            {form.saveStatus === "loading" ? t("plugins:saving") : ""}
+          </span>
+        </div>
+      )}
       {plugin.status === "active" && (
         <p className="text-xs text-muted-foreground">{t("plugins:savingRestartsPlugin")}</p>
       )}

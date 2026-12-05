@@ -317,5 +317,12 @@
   "allowInsecureHTTPDescription": "允許此外掛程式在內部網絡中使用 http:// 複製 URL。其他外掛程式需要各自啟用。",
   "insecureHTTPWarning": "安全警告: Git 憑證和存取權杖會透過 HTTP 以明文傳送。生產環境請使用 TLS 反向代理。",
   "insecureHTTPEnabledWarning": "不安全 HTTP 已啟用: 此外掛程式 HTTP 儲存庫的 Git 憑證和存取權杖將以明文傳送。生產環境請使用 TLS 反向代理。停用此設定會立即撤銷此外掛程式有效的 HTTP 憑證租約。",
-  "insecureHTTPUpdateFailed": "更新 HTTP 傳輸設定失敗。"
+  "insecureHTTPUpdateFailed": "更新 HTTP 傳輸設定失敗。",
+  "details": "詳細資料",
+  "installationSettings": "安裝設定",
+  "installationSettingsDescription": "管理此外掛程式的安裝。適用於此 Kandev 執行個體上的所有使用者。",
+  "saveDefaults": "儲存預設值",
+  "saveDefaultsDescription": "儲存顯示的預設值以完成設定。",
+  "saving": "儲存中…",
+  "installationStatus": "安裝"
 }
