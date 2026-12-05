@@ -108,7 +108,7 @@ func (s *Service) reduceCleanupJobSnapshot(
 	if err != nil || !eligible {
 		return err
 	}
-	reduced, err := models.ReduceCleanupSnapshot(snapshot, r.Operation.StartedAt)
+	reduced, err := models.ReduceCleanupSnapshot(snapshot, jobID, r.Operation.StartedAt)
 	if err != nil {
 		return err
 	}
