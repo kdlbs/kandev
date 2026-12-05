@@ -101,17 +101,24 @@ func previewOriginAuthority(parsed *url.URL, raw string) (string, error) {
 		return "", fmt.Errorf("preview origin %q has no hostname", raw)
 	}
 	port := parsed.Port()
-	if port == "" || port == "443" {
-		if strings.Contains(host, ":") {
-			return "[" + host + "]", nil
-		}
-		return host, nil
+	if port == "" {
+		return previewOriginHost(host), nil
 	}
 	value, err := strconv.Atoi(port)
 	if err != nil || value < 1 || value > 65535 {
 		return "", fmt.Errorf("preview origin %q has an invalid port", raw)
 	}
-	return net.JoinHostPort(host, port), nil
+	if value == 443 {
+		return previewOriginHost(host), nil
+	}
+	return net.JoinHostPort(host, strconv.Itoa(value)), nil
+}
+
+func previewOriginHost(host string) string {
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
+	}
+	return host
 }
 
 // Allowed reports whether origin is trusted for a request with requestHost.

@@ -18,6 +18,16 @@ func originPolicyMiddleware(policy httpmw.OriginPolicy) gin.HandlerFunc {
 	}
 }
 
+// browserRequestOriginAllowed applies the request-bound browser origin policy
+// to WebSocket upgraders that accept a predicate.
+func browserRequestOriginAllowed(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	return httpmw.AllowedRequestOrigin(origin, r)
+}
+
 // corsMiddleware returns a CORS middleware for HTTP and WebSocket connections.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {

@@ -40,9 +40,10 @@ origin against the configured scheme, hostname, and effective port. When the
 preview value is empty, the policy uses `AllowedOrigin` with the request host.
 Only deployment metadata supplies the configured value.
 
-The HTTP CORS middleware, gateway WebSocket upgraders, and authenticated
-plugin webhook origin check use the same request origin policy. Proxy trust
-and no-origin handling stay with their existing owners.
+The HTTP CORS middleware, gateway WebSocket upgraders, login and host-shell
+WebSocket upgrader, and authenticated plugin webhook origin check use the same
+request origin policy. Proxy trust and no-origin handling stay with their
+existing owners.
 [Preview origin authority](../../../decisions/2026-12-05-sprite-preview-origin-authority.md).
 
 ## Public readiness

@@ -38,7 +38,8 @@ The CI workflow owns the approval rules and the fork credential boundary.
 1. Pass the validated Sprite origin in `sprites.ServiceRequest.Args`. Add the
    startup script export in `apps/backend/cmd/preview/sprite_ops.go`.
 2. Bind the typed origin when `buildHTTPServer` builds the router. Use the same
-   `httpmw` origin check in CORS, the WebSocket gateway, and plugin webhooks.
+   `httpmw` origin check in CORS, the WebSocket gateway, the login/host-shell
+   WebSocket, and plugin webhooks.
 3. Keep the localhost `/ready` check. Add the public check after it and return
    its failure from `deployPreviewArtifact` before any successful URL output.
 
@@ -52,9 +53,9 @@ The CI workflow owns the approval rules and the fork credential boundary.
 
 | Criteria | Test evidence |
 | --- | --- |
-| `.1`, `.2` | `TestAllowedRequestOrigin`, `TestOriginPolicyAllowed`, `TestAllowedRequestOriginUsesBoundPolicy`, `TestCORSMiddlewareConfiguredPreviewOrigin`, `TestPreviewOriginForSprite`, and the gateway handshake in `TestHandleConnection_AllowsBoundPreviewOriginWithInternalHost` |
+| `.1`, `.2` | `TestAllowedRequestOrigin`, `TestOriginPolicyAllowed`, `TestAllowedRequestOriginUsesBoundPolicy`, `TestCORSMiddlewareConfiguredPreviewOrigin`, `TestBrowserRequestOriginAllowedUsesBoundPreviewPolicy`, `TestPreviewOriginForSprite`, and the gateway handshake in `TestHandleConnection_AllowsBoundPreviewOriginWithInternalHost` |
 | `.2` | `TestWebhookAuthGate_SessionCSRFSignals` and `TestWebhookSameOriginRequestConfiguredPreviewOrigin` cover the session webhook check with the same origin policy |
-| `.3`, `.4` | `TestCheckPublicPreviewFetchesEntryModuleWithPublicOrigin`, `TestCheckPublicPreviewRejectsNonHTMLPage`, `TestCheckPublicPreviewRejectsInertEntryModule`, and the invalid-response, foreign-entry, escaped-path, retry, interrupted-body, and deadline cases in `public_readiness_test.go` |
+| `.3`, `.4` | `TestCheckPublicPreviewFetchesEntryModuleWithPublicOrigin`, `TestCheckPublicPreviewRejectsNonHTMLPage`, `TestCheckPublicPreviewRejectsInertEntryModule`, and the invalid-response, foreign-entry, foreign-base, escaped-path, retry, interrupted-body, and deadline cases in `public_readiness_test.go` |
 | `.4` | `preview-env-workflow-contract_test.py` checks the trusted fork workflow. The deploy jobs emit the URL on command success, and the description jobs depend on that success. |
 
 ## End-to-end evidence

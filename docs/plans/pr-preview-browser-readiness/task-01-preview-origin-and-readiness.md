@@ -26,7 +26,8 @@ Require a valid entry module through the public URL before deployment succeeds.
 ## Scope
 
 - Pass one validated HTTPS origin from the Sprite lookup to service startup.
-- Use that exact origin in the router, gateway, and webhook origin checks.
+- Use that exact origin in the router, gateway, login/host-shell WebSocket, and
+  webhook origin checks.
 - Fetch the production preview entry module from the public route. Keep the
   request inside the assigned origin and bound the read and retry budget.
 - Exercise the preview command for both existing deployment paths. The PR
@@ -51,7 +52,7 @@ Run these commands from the repository root.
 
 ```bash
 (cd apps/backend && go test -trimpath ./cmd/preview ./internal/common/httpmw -count=1)
-(cd apps/backend && go test -trimpath ./internal/backendapp ./internal/gateway/websocket ./internal/plugins -run 'Test(CORSMiddleware|CheckWebSocketOrigin|HandleConnection_(AllowsTrustedOrigins|RejectsForeignOrigin|AllowsBoundPreviewOriginWithInternalHost)|WebhookAuthGate_SessionCSRFSignals|WebhookSameOriginRequestConfiguredPreviewOrigin|BuildHTTPServerRejectsMalformedPreviewOrigin)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/backendapp ./internal/gateway/websocket ./internal/plugins -run 'Test(CORSMiddleware|BrowserRequestOriginAllowed|CheckWebSocketOrigin|HandleConnection_(AllowsTrustedOrigins|RejectsForeignOrigin|AllowsBoundPreviewOriginWithInternalHost)|WebhookAuthGate_SessionCSRFSignals|WebhookSameOriginRequestConfiguredPreviewOrigin|BuildHTTPServerRejectsMalformedPreviewOrigin)' -count=1)
 python3 .github/scripts/preview-env-workflow-contract_test.py
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -97,19 +98,30 @@ Both GitHub deployment paths already call the Go preview command.
   backend, and checks the public HTML and entry module before it returns the
   URL.
 - The backend binds the configured origin once and applies it to CORS,
-  WebSocket upgrades, and plugin webhook session checks. An empty value keeps
-  the request-host policy; a malformed value fails startup.
-- The public check validates the HTML media type, parses active module scripts
-  with `golang.org/x/net/html`, ignores commented, templated, noscript, and
-  data-attribute lookalikes, and keeps the resolved escaped asset path on the
-  assigned origin. Interrupted response bodies retry; response-size and format
-  failures stay terminal.
+  WebSocket upgrades, login/host-shell WebSocket upgrades, and plugin webhook
+  session checks. An empty value keeps the request-host policy; a malformed
+  value fails startup.
+- The public check validates the HTML media type, parses active HTML-namespace
+  module scripts with `golang.org/x/net/html`, ignores commented, templated,
+  noscript, SVG, padded-type, and data-attribute lookalikes, applies same-origin
+  base hrefs, and keeps the resolved escaped asset path on the assigned origin.
+  Interrupted response bodies retry; response-size and format failures stay
+  terminal.
+- Preview origin ports are canonicalized from their integer value, including
+  default and zero-padded forms.
+- Deployment service requests carry the validated origin in
+  `ServiceRequest.Args`, and the public readiness gate withholds the URL on
+  failure.
 - `go test -trimpath ./cmd/preview ./internal/common/httpmw -count=1` passed.
 - The backendapp, gateway, plugin, and configuration package tests passed,
   including `TestCORSMiddlewareConfiguredPreviewOrigin`,
+  `TestBrowserRequestOriginAllowedUsesBoundPreviewPolicy`,
   `TestHandleConnection_AllowsBoundPreviewOriginWithInternalHost`,
   `TestWebhookSameOriginRequestConfiguredPreviewOrigin`, and
   `TestBuildHTTPServerRejectsMalformedPreviewOrigin`.
+- The preview package tests exercise `deployService`,
+  `completePreviewDeployment`, origin binding, port canonicalization, active
+  entry selection, base href handling, and the public readiness failures.
 - The public readiness tests cover the assigned-origin request, non-HTML pages,
   inert entries, `403`, redirects, empty and non-JavaScript modules, foreign
   entry references, escaped paths, transient `5xx` retries, interrupted bodies,

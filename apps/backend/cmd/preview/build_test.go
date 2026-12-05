@@ -111,6 +111,21 @@ func TestViteIndexHasEntrypoint(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "padded module type is not active",
+			html: `<!doctype html><html><head><script type=" module " src="/assets/index-abc123.js"></script></head></html>`,
+			want: false,
+		},
+		{
+			name: "svg module script is inert",
+			html: `<!doctype html><html><head><svg><script type="module" src="/assets/index-abc123.js"></script></svg></head></html>`,
+			want: false,
+		},
+		{
+			name: "html entry after inert svg script",
+			html: `<!doctype html><html><head><svg><script type="module" src="/assets/inert.js"></script></svg><script type="module" src="/assets/index-abc123.js"></script></head></html>`,
+			want: true,
+		},
+		{
 			name: "commented module script",
 			html: `<!doctype html><html><head><!-- <script type="module" src="/assets/index-abc123.js"></script> --></head></html>`,
 			want: false,

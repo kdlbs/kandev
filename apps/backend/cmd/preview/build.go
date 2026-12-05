@@ -256,7 +256,7 @@ func findActiveModuleSrc(node *html.Node) (string, bool) {
 		case "template", "noscript":
 			return "", false
 		case "script":
-			if isModuleScript(node) {
+			if node.Namespace == "" && isModuleScript(node) {
 				if src, ok := htmlAttribute(node, "src"); ok && src != "" {
 					return src, true
 				}
@@ -273,7 +273,37 @@ func findActiveModuleSrc(node *html.Node) (string, bool) {
 
 func isModuleScript(node *html.Node) bool {
 	value, ok := htmlAttribute(node, "type")
-	return ok && strings.EqualFold(strings.TrimSpace(value), "module")
+	return ok && strings.EqualFold(value, "module")
+}
+
+// activeBaseHref returns the first active base href, which changes how the
+// browser resolves the entry module.
+func activeBaseHref(indexHTML string) (string, bool, error) {
+	doc, err := html.Parse(strings.NewReader(indexHTML))
+	if err != nil {
+		return "", false, fmt.Errorf("parse preview HTML: %w", err)
+	}
+	href, ok := findActiveBaseHref(doc)
+	return href, ok, nil
+}
+
+func findActiveBaseHref(node *html.Node) (string, bool) {
+	if node.Type == html.ElementNode {
+		switch strings.ToLower(node.Data) {
+		case "template", "noscript":
+			return "", false
+		case "base":
+			if href, ok := htmlAttribute(node, "href"); ok {
+				return href, true
+			}
+		}
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if href, ok := findActiveBaseHref(child); ok {
+			return href, true
+		}
+	}
+	return "", false
 }
 
 func htmlAttribute(node *html.Node, name string) (string, bool) {

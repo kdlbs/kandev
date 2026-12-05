@@ -222,10 +222,15 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 	}
 
 	fmt.Fprintln(os.Stderr, "checking the public preview route...")
-	if err := checkPublicPreview(ctx, previewURL); err != nil {
+	return completePreviewDeployment(ctx, previewURL, checkPublicPreview)
+}
+
+// completePreviewDeployment publishes the URL only after the public check
+// passes.
+func completePreviewDeployment(ctx context.Context, previewURL string, check func(context.Context, string) error) (string, error) {
+	if err := check(ctx, previewURL); err != nil {
 		return "", fmt.Errorf("public readiness check: %w", err)
 	}
-
 	return previewURL, nil
 }
 

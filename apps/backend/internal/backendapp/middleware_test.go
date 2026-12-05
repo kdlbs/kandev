@@ -280,3 +280,30 @@ func TestCORSMiddlewareConfiguredPreviewOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserRequestOriginAllowedUsesBoundPreviewPolicy(t *testing.T) {
+	policy, err := httpmw.ParseOriginPolicy("https://preview.example")
+	if err != nil {
+		t.Fatalf("ParseOriginPolicy: %v", err)
+	}
+
+	newRequest := func(origin string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "/terminal", nil)
+		req.Host = "internal.example:38429"
+		req = req.WithContext(httpmw.WithOriginPolicy(req.Context(), policy))
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		return req
+	}
+
+	if !browserRequestOriginAllowed(newRequest("")) {
+		t.Fatal("non-browser request without Origin was rejected")
+	}
+	if !browserRequestOriginAllowed(newRequest("https://preview.example")) {
+		t.Fatal("assigned preview origin was rejected")
+	}
+	if browserRequestOriginAllowed(newRequest("https://internal.example:38429")) {
+		t.Fatal("internal origin was accepted under a configured preview policy")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/common/httpmw"
@@ -57,10 +58,7 @@ func checkPublicPreviewWithOptions(ctx context.Context, previewURL string, opts 
 			return nil
 		}
 		if deadlineCtx.Err() != nil {
-			if lastErr == nil {
-				lastErr = err
-			}
-			return fmt.Errorf("public readiness did not pass within %s: %w", opts.timeout, lastErr)
+			return previewReadinessDeadlineError(opts.timeout, err, lastErr)
 		}
 		if !isRetryablePreviewError(err) {
 			return err
@@ -68,10 +66,18 @@ func checkPublicPreviewWithOptions(ctx context.Context, previewURL string, opts 
 		lastErr = err
 		select {
 		case <-deadlineCtx.Done():
-			return fmt.Errorf("public readiness did not pass within %s: %w", opts.timeout, lastErr)
+			return previewReadinessDeadlineError(opts.timeout, lastErr, nil)
 		case <-time.After(opts.retryDelay):
 		}
 	}
+}
+
+func previewReadinessDeadlineError(timeout time.Duration, current, previous error) error {
+	err := fmt.Errorf("public readiness did not pass within %s: %w", timeout, current)
+	if previous != nil && previous.Error() != current.Error() {
+		return fmt.Errorf("%w; previous attempt: %v", err, previous)
+	}
+	return err
 }
 
 func checkPublicPreviewOnce(ctx context.Context, client *http.Client, origin *url.URL) error {
@@ -102,6 +108,10 @@ func checkPublicPreviewOnce(ctx context.Context, client *http.Client, origin *ur
 }
 
 func previewEntryModuleURL(origin *url.URL, indexHTML string) (*url.URL, error) {
+	base, err := previewDocumentBase(origin, indexHTML)
+	if err != nil {
+		return nil, err
+	}
 	src, err := viteEntryModuleSrc(indexHTML)
 	if err != nil {
 		return nil, err
@@ -110,11 +120,30 @@ func previewEntryModuleURL(origin *url.URL, indexHTML string) (*url.URL, error) 
 	if err != nil {
 		return nil, err
 	}
-	resolved := origin.ResolveReference(ref)
+	resolved := base.ResolveReference(ref)
 	if resolved.Scheme != origin.Scheme || resolved.Host != origin.Host {
 		return nil, fmt.Errorf("vite entry %q left the preview origin", src)
 	}
 	return resolved, nil
+}
+
+func previewDocumentBase(origin *url.URL, indexHTML string) (*url.URL, error) {
+	href, ok, err := activeBaseHref(indexHTML)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return origin, nil
+	}
+	ref, err := url.Parse(strings.TrimSpace(href))
+	if err != nil {
+		return nil, fmt.Errorf("parse base href %q: %w", href, err)
+	}
+	base := origin.ResolveReference(ref)
+	if base.Scheme != origin.Scheme || base.Host != origin.Host {
+		return nil, fmt.Errorf("base href %q must stay on the preview origin", href)
+	}
+	return base, nil
 }
 
 type previewResponse struct {

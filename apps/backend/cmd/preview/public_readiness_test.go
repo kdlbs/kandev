@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -235,6 +236,14 @@ func TestCheckPublicPreviewRejectsInertEntryModule(t *testing.T) {
 			name: "data attribute",
 			html: `<script type="module" data-src="/assets/index-abc123.js"></script>`,
 		},
+		{
+			name: "padded module type",
+			html: `<script type=" module " src="/assets/index-abc123.js"></script>`,
+		},
+		{
+			name: "svg module script",
+			html: `<svg><script type="module" src="/assets/index-abc123.js"></script></svg>`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -259,6 +268,60 @@ func TestCheckPublicPreviewRejectsInertEntryModule(t *testing.T) {
 				t.Fatalf("requests = %d, want only the HTML request: %+v", len(requests), requests)
 			}
 		})
+	}
+}
+
+func TestCheckPublicPreviewRejectsForeignBaseHref(t *testing.T) {
+	log := &previewRequestLog{}
+	indexHTML := `<html><head><base href="https://attacker.example/"><script type="module" src="/assets/app.js"></script></head></html>`
+	transport := previewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		log.record(req)
+		if req.URL.Path == "/" {
+			return previewTestResponse(req, http.StatusOK, "text/html; charset=utf-8", indexHTML), nil
+		}
+		return previewTestResponse(req, http.StatusOK, "text/javascript", "console.log('foreign base')"), nil
+	})
+
+	err := checkPublicPreviewWithOptions(t.Context(), previewTestOrigin, previewTestOptions(transport))
+	if err == nil {
+		t.Fatal("checkPublicPreviewWithOptions() error = nil, want foreign base rejection")
+	}
+	if !strings.Contains(err.Error(), "base href") {
+		t.Fatalf("checkPublicPreviewWithOptions() error = %v, want base href", err)
+	}
+	requests := log.snapshot()
+	if len(requests) != 1 || requests[0].url != previewTestOrigin+"/" {
+		t.Fatalf("requests = %+v, want only the assigned page request", requests)
+	}
+}
+
+func TestCheckPublicPreviewAllowsSameOriginBaseHref(t *testing.T) {
+	indexHTML := `<html><head><base href="/deep/"><script type="module" src="/assets/app.js"></script></head></html>`
+	transport := previewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/" {
+			return previewTestResponse(req, http.StatusOK, "text/html; charset=utf-8", indexHTML), nil
+		}
+		if req.URL.Path != "/assets/app.js" {
+			return previewTestStatusResponse(req, http.StatusNotFound), nil
+		}
+		return previewTestResponse(req, http.StatusOK, "text/javascript", "console.log('base')"), nil
+	})
+
+	if err := checkPublicPreviewWithOptions(t.Context(), previewTestOrigin, previewTestOptions(transport)); err != nil {
+		t.Fatalf("checkPublicPreviewWithOptions() error = %v", err)
+	}
+}
+
+func TestPreviewReadinessDeadlineErrorKeepsCurrentAttempt(t *testing.T) {
+	current := errors.New("entry module: request failed: context deadline exceeded")
+	previous := errors.New("public HTML: request failed: status 502")
+
+	err := previewReadinessDeadlineError(45*time.Second, current, previous)
+	if !strings.Contains(err.Error(), "entry module") {
+		t.Fatalf("deadline error = %v, want the current entry-module stage", err)
+	}
+	if !strings.Contains(err.Error(), "status 502") {
+		t.Fatalf("deadline error = %v, want the previous attempt context", err)
 	}
 }
 
