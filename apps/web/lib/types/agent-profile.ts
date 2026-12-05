@@ -85,6 +85,8 @@ export type DynamicAgentCandidate = {
 export type DynamicAgentProfile = {
   version: number;
   candidates: DynamicAgentCandidate[];
+  /** Opt-in automatic Try next after a mid-turn provider-capacity failure. */
+  midTurnFailoverEnabled?: boolean;
 };
 
 export type UtilizationWindow = {
@@ -283,6 +285,7 @@ export type AgentProfilePayload = {
   updated_at: string;
   dynamic?: {
     version: number;
+    midturn_failover_enabled?: boolean;
     candidates: Array<{
       position: number;
       execution_profile_id: string;
