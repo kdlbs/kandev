@@ -123,24 +123,22 @@ func TestReadRecordDefaultsMessageMetadataForLegacyPolicy(t *testing.T) {
 	require.Equal(t, defaultMessageDays, status.Policy.Messages.Age.Days)
 }
 
-func TestReadRecordRejectsNullCleanupSnapshotTarget(t *testing.T) {
+func TestReadRecordResetsNullCleanupSnapshotTarget(t *testing.T) {
 	s, d := testService(t, Options{})
 	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
 		`{"version":1,"policy":{"cleanup_snapshots":null,"revision":0},"preparation":{"state":"none"}}`)
 	require.NoError(t, err)
 
-	_, err = s.Get(context.Background())
-	require.EqualError(t, err, "invalid_stored_policy")
+	requireStoredPolicyReset(t, s)
 }
 
-func TestReadRecordDoesNotDefaultFieldsInsideStoredTarget(t *testing.T) {
+func TestReadRecordResetsPartialStoredTarget(t *testing.T) {
 	s, d := testService(t, Options{})
 	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey,
 		`{"version":1,"policy":{"cleanup_snapshots":{"enabled":false},"revision":0},"preparation":{"state":"none"}}`)
 	require.NoError(t, err)
 
-	_, err = s.Get(context.Background())
-	require.EqualError(t, err, "invalid_stored_policy")
+	requireStoredPolicyReset(t, s)
 }
 
 func TestPreparationReportsTerminalBeforeCleanupOperation(t *testing.T) {
@@ -264,6 +262,23 @@ func TestCancelDuringRunningAnalysis(t *testing.T) {
 	require.Empty(t, status.LastAnalysis.Error)
 }
 
+func TestSavingPolicyCancelsAnalysisWithoutFailureCode(t *testing.T) {
+	ctx := context.Background()
+	s, _ := testService(t, Options{})
+	_, err := s.Save(ctx, enabledSnapshots(7, 0, choiceSkip))
+	require.NoError(t, err)
+	status := runTicks(t, s, lastRunEnded)
+	_, err = s.Analyze(ctx, status.Policy)
+	require.NoError(t, err)
+
+	disabled := DefaultPolicy()
+	disabled.Revision = status.Policy.Revision
+	status, err = s.Save(ctx, Update{Policy: disabled})
+	require.NoError(t, err)
+	require.Equal(t, stateCancelled, status.Operation.State)
+	require.Empty(t, status.Operation.Error)
+}
+
 func TestCleanupPassReducesOnlyEligibleSnapshots(t *testing.T) {
 	s, d := testService(t, Options{})
 	operational := strings.Repeat("x", 4096)
@@ -321,9 +336,8 @@ func TestReduceCleanupJobSkipsRowRemovedBeforeSizeRead(t *testing.T) {
 func TestFailActiveLogsWhenFailureCannotBeSaved(t *testing.T) {
 	var logged []error
 	s, d := testService(t, Options{Log: func(_ context.Context, _ string, err error) { logged = append(logged, err) }})
-	r := defaultRecord()
-	r.Operation = &Operation{ID: "op", Kind: kindAnalysis, State: stateRunning, Results: map[string]*TargetResult{}}
-	r.Progress = progress{Started: true, Phase: TargetCleanupSnapshots}
+	r := validRunningCleanupRecord()
+	r.Operation.ID = "op"
 	encoded, err := json.Marshal(r)
 	require.NoError(t, err)
 	_, err = d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, string(encoded))
@@ -586,9 +600,11 @@ func TestFailActiveFinishesOnlyTheFailedOperation(t *testing.T) {
 		reports = append(reports, *op.clone())
 	}})
 	ctx := context.Background()
-	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
-		r.Operation = &Operation{ID: "new", Kind: kindAnalysis, State: stateRunning, StartedAt: time.Now()}
-		r.Progress.Started = true
+	_, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		if err := s.startOperation(ctx, tx, r, kindAnalysis, r.Policy, r.Policy.allTargets(), time.Now()); err != nil {
+			return err
+		}
+		r.Operation.ID = "new"
 		return nil
 	})
 	require.NoError(t, err)
@@ -615,8 +631,8 @@ func TestFailActiveLogsTerminalWriteErrors(t *testing.T) {
 	}})
 	ctx := context.Background()
 	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
-		r.Operation = &Operation{ID: "cleanup", Kind: kindCleanup, State: stateRunning, StartedAt: time.Now()}
-		r.Progress.Started = true
+		*r = validRunningCleanupRecord()
+		r.Operation.ID = "cleanup"
 		return nil
 	})
 	require.NoError(t, err)
@@ -640,7 +656,7 @@ func TestTickLogsStateReadErrorsWithoutAnOperationIdentity(t *testing.T) {
 	s, d := testService(t, Options{Log: func(_ context.Context, message string, err error) {
 		logMessage, logged = message, err
 	}})
-	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, `not-json`)
+	_, err := d.Exec(`ALTER TABLE settings RENAME TO unavailable_settings`)
 	require.NoError(t, err)
 
 	_, err = s.tick(context.Background())
@@ -655,7 +671,7 @@ func TestLoopLogsStartupReconciliationFailures(t *testing.T) {
 	s, d := testService(t, Options{Log: func(_ context.Context, message string, _ error) {
 		messages <- message
 	}})
-	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, `not-json`)
+	_, err := d.Exec(`ALTER TABLE settings RENAME TO unavailable_settings`)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -747,13 +763,9 @@ func TestFailActiveReportsCommittedTerminalCleanupState(t *testing.T) {
 				reports = append(reports, *op.clone())
 			}})
 			_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
-				r.Operation = &Operation{
-					ID:      "cleanup",
-					Kind:    kindCleanup,
-					State:   stateRunning,
-					Results: map[string]*TargetResult{"cleanup_snapshots": {Reduced: tc.reduced}},
-				}
-				r.Progress.Started = true
+				*r = validRunningCleanupRecord()
+				r.Operation.ID = "cleanup"
+				r.Operation.Results[TargetCleanupSnapshots].Reduced = tc.reduced
 				return nil
 			})
 			require.NoError(t, err)
