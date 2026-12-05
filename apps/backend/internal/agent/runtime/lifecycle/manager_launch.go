@@ -1706,6 +1706,11 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		Protocol:                         string(agentConfig.Runtime().Protocol),
 		CodexAppServerEnabled:            agentConfig.Enabled() && agentConfig.Runtime().Protocol == agent.ProtocolCodexAppServer,
 		Env:                              env,
+		StateLayout:                      reqWithWorktree.StateLayout,
+		StateLayoutKnown:                 reqWithWorktree.StateLayoutKnown,
+		PersistStateLayout:               reqWithWorktree.PersistStateLayout,
+		DurableStateKeepHashes:           reqWithWorktree.DurableStateKeepHashes,
+		DurableStateKeepHashesFn:         reqWithWorktree.DurableStateKeepHashesFn,
 		AutoApprovePermissions:           profileInfo != nil && profileInfo.AutoApprove,
 		AutoApprovePermissionsOverride:   autoApproveOverride,
 		Metadata:                         metadata,
@@ -1749,6 +1754,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	}
 	m.wireKubernetesInventoryPersistence(execReq, reqWithWorktree.ExecutorType)
 	m.wirePluginExecutorInventoryPersistence(execReq, reqWithWorktree.ExecutorType)
+
+	if err := resolveAndPersistStateLayout(ctx, execReq); err != nil {
+		return nil, nil, nil, err
+	}
 
 	launchCtx, launchCancel := withLaunchPhaseTimeout(ctx)
 	defer launchCancel()

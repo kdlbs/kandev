@@ -42,6 +42,20 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	}
 	r.mu.Unlock()
 
+	// Session-only removal keeps the sandbox but still runs the configured
+	// cleanup script so legacy session-scoped artifacts do not leak.
+	if !shouldRunExecutorCleanup(instance.StopReason) && shouldRunSessionScopedCleanup(instance.StopReason) {
+		r.mu.RLock()
+		token := r.tokens[instance.InstanceID]
+		r.mu.RUnlock()
+		if token == "" {
+			token = r.resolveTokenFromMetadata(ctx, instance)
+		}
+		if token != "" {
+			r.runTerminalCleanupScript(ctx, sprites.New(token).Sprite(spriteName), instance)
+		}
+	}
+
 	// Plain "stop the agent" runs (e.g. user clicks Stop, then later wants to
 	// resume) must NOT destroy the cloud sandbox: the user's working tree,
 	// installed deps, and any in-progress files live there. Only destroy the
@@ -89,7 +103,7 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 	if sprite == nil || instance == nil {
 		return
 	}
-	if !shouldRunExecutorCleanup(instance.StopReason) {
+	if !shouldRunSessionScopedCleanup(instance.StopReason) {
 		return
 	}
 	script := strings.TrimSpace(getMetadataString(instance.Metadata, MetadataKeyCleanupScript))
@@ -138,10 +152,13 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 // destructive recovery. Task-tree reasons are emitted by the archive/delete
 // handoff path before its durable cascade cleanup job runs.
 const (
-	StopReasonTaskArchived     = "task archived"
-	StopReasonTaskDeleted      = "task deleted"
-	StopReasonSessionArchived  = "session archived"
-	StopReasonSessionDeleted   = "session deleted"
+	StopReasonTaskArchived    = "task archived"
+	StopReasonTaskDeleted     = "task deleted"
+	StopReasonSessionArchived = "session archived"
+	StopReasonSessionDeleted  = "session deleted"
+	// StopReasonSessionRemoved is used while deleting one session. It retains
+	// shared compute and native state until the database delete commits.
+	StopReasonSessionRemoved   = "session removed"
 	StopReasonCascadeArchive   = "cascade archive"
 	StopReasonCascadeDelete    = "cascade delete"
 	StopReasonTaskTreeArchived = "task tree archived"
@@ -150,6 +167,10 @@ const (
 	// Executors release its inventory only after destructive cleanup succeeds.
 	StopReasonLaunchRollback = "launch rollback"
 )
+
+func shouldRunSessionScopedCleanup(reason string) bool {
+	return shouldRunExecutorCleanup(reason) || strings.EqualFold(strings.TrimSpace(reason), StopReasonSessionRemoved)
+}
 
 func shouldRunExecutorCleanup(reason string) bool {
 	switch strings.ToLower(strings.TrimSpace(reason)) {

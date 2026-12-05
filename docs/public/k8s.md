@@ -174,7 +174,7 @@ Open **Settings > Executors > Kubernetes** and set one connection mode:
 
 > **Trust kubeconfig content like executable code.** `client-go` can run credential helpers declared in `users[].user.exec` and initialize configured auth-provider plugins inside the Kandev backend, with the backend's OS privileges. Use a root-owned, read-only kubeconfig, or one owned by a dedicated Kandev service account and not writable by agents. Accept kubeconfigs only from trusted administrators, and review every exec plugin command and referenced binary.
 
-Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access.
+Set the exact executor namespace and a request timeout from 1 to 300 seconds; the UI defaults to `default` and 30 seconds. Kubeconfig bytes and resolved credentials are never copied into executor JSON or a session Pod. The saved path, context, namespace, auth mode, and timeout are connection configuration, so anyone who can mutate them can redirect the backend's cluster access. This cluster authentication is separate from the agent authentication mode under **Remote Credentials**. See [Remote Credentials](executors.md#remote-credentials) for the `managed` and `executor` agent modes.
 
 ### Choose the stream transport
 
@@ -392,10 +392,14 @@ ephemeral behavior. Kandev installs the portable configuration and
 ephemeral-store overlay before every new Codex process, including a second
 session attached to an existing task Pod, but does not overwrite a running
 instance's remote edits. Codex sessions that copy `~/.codex/auth.json` keep that
-credential file in memory-backed `/run/kandev` and remain ephemeral; they recover
-across Pod replacement through conversation history, not native transcript
-state. All other agents remain ephemeral until a minimum CLI version is
-qualified for them.
+credential file in memory-backed `/run/kandev` and remain ephemeral. Codex
+subscription authentication is not covered by the durable-state qualification:
+it stays in ephemeral storage and, after a Pod replacement, recovers through
+conversation history rather than native transcript state. The qualification
+covers API-key and ACP gateway delivery for the managed bridge version above; an
+external `CODEX_PATH`, passthrough launch, or operator `CODEX_HOME` preserves
+the ephemeral behavior. All other agents remain ephemeral until a minimum CLI
+version is qualified for them.
 
 ### Recovery, snapshots, and cleanup
 

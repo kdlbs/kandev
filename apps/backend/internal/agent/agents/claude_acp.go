@@ -41,7 +41,13 @@ var (
 	_ PassthroughAgent       = (*ClaudeACP)(nil)
 	_ InferenceAgent         = (*ClaudeACP)(nil)
 	_ ManagedNPMRuntimeAgent = (*ClaudeACP)(nil)
+	_ StateSpecAgent         = (*ClaudeACP)(nil)
 )
+
+// claudeACPMinRuntimeVersion is the first reviewed Claude Agent ACP release
+// whose bundled SDK was audited to keep API-key credentials out of
+// CLAUDE_CONFIG_DIR. Later versions qualify until a regression is recorded.
+const claudeACPMinRuntimeVersion = "0.109.0"
 
 // ClaudeACP implements Agent for the agentclientprotocol claude-agent-acp package.
 // It speaks the ACP protocol (JSON-RPC 2.0 over stdin/stdout) and wraps the
@@ -194,6 +200,22 @@ chmod 600 "${HOME}/.claude.json"`,
 				EnvVar: "ANTHROPIC_API_KEY",
 			},
 		},
+	}
+}
+
+// StateSpec qualifies CLAUDE_CONFIG_DIR for durable storage only for direct
+// ANTHROPIC_API_KEY delivery. The OAuth setup script writes provider
+// credentials into the same directory, so that route stays ephemeral.
+func (a *ClaudeACP) StateSpec() *AgentStateSpec {
+	return &AgentStateSpec{
+		StateSubdir:           "claude",
+		StateEnvVar:           "CLAUDE_CONFIG_DIR",
+		CredentialEnvVars:     []string{"ANTHROPIC_API_KEY"},
+		ConflictingEnvVars:    []string{"CLAUDE_CODE_OAUTH_TOKEN"},
+		DurableSafeDeliveries: []string{StateDeliveryAPIKey},
+		RuntimePackage:        claudeACPPackage,
+		MinRuntimeVersion:     claudeACPMinRuntimeVersion,
+		Qualified:             false,
 	}
 }
 

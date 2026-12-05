@@ -511,6 +511,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyDockerLogMaxSize:         true,
 	MetadataKeyDockerLogMaxFiles:        true,
 	MetadataKeyContainerID:              true,
+	MetadataKeyDockerStateVolume:        true,
+	MetadataKeyAgentStateLayout:         true,
 	MetadataKeyWorktreeBranch:           true,
 	metadataCheckoutBranch:              true,
 	metadataCheckoutRef:                 true,
@@ -795,6 +797,16 @@ type ExecutorCreateRequest struct {
 	// Env is the launch request environment. Executors that adopt a retained
 	// process keep the peer's own environment instead (see ExecutorInstance.Env).
 	Env map[string]string
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows. PersistStateLayout records a newly resolved
+	// layout before the executor creates native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is a test-only static snapshot. Production sets
+	// DurableStateKeepHashesFn so the read happens at sweep time.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
 	// RetainedBuiltinBinding is the exact persisted built-in MCP binding of the
 	// previous execution, captured before fresh-helper launch metadata strips it.
 	// Only a retained-peer adoption may restore it; fresh helpers never inherit it.

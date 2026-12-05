@@ -1351,7 +1351,7 @@ func TestDeleteSession_StopsLiveExecutionAndDropsLateFrames(t *testing.T) {
 	manager.mu.Unlock()
 	if len(stopCalls) != 1 || stopCalls[0] != (stopAgentCall{
 		ExecutionID: executionID,
-		Reason:      "session deleted",
+		Reason:      lifecycle.StopReasonSessionRemoved,
 		Force:       true,
 	}) {
 		t.Fatalf("session deletion stop calls = %#v", stopCalls)

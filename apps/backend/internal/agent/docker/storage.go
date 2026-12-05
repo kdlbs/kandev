@@ -29,11 +29,22 @@ type ContainerUsage struct {
 	Labels        map[string]string `json:"labels"`
 }
 
+// VolumeUsage is one daemon volume's accounted bytes. UsageBytes is -1 when
+// the volume driver cannot report size.
+type VolumeUsage struct {
+	Name       string            `json:"name"`
+	UsageBytes int64             `json:"usage_bytes"`
+	RefCount   int64             `json:"ref_count"`
+	Labels     map[string]string `json:"labels"`
+}
+
 type DiskUsage struct {
 	ImageLayerBytes int64            `json:"image_layer_bytes"`
 	BuildCacheBytes int64            `json:"build_cache_bytes"`
+	VolumeBytes     int64            `json:"volume_bytes"`
 	Images          []ImageUsage     `json:"images"`
 	Containers      []ContainerUsage `json:"containers"`
+	Volumes         []VolumeUsage    `json:"volumes"`
 }
 
 type BuildCachePruneOptions struct {
@@ -53,6 +64,7 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 		Containers: true,
 		Images:     true,
 		BuildCache: true,
+		Volumes:    true,
 		Verbose:    true,
 	})
 	if err != nil {
@@ -62,6 +74,7 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 		ImageLayerBytes: usage.Images.TotalSize,
 		Images:          make([]ImageUsage, 0, len(usage.Images.Items)),
 		Containers:      make([]ContainerUsage, 0, len(usage.Containers.Items)),
+		Volumes:         make([]VolumeUsage, 0, len(usage.Volumes.Items)),
 	}
 	for _, cache := range usage.BuildCache.Items {
 		if cache.Size > 0 {
@@ -78,6 +91,17 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 		result.Containers = append(result.Containers, ContainerUsage{
 			ID: item.ID, WritableBytes: item.SizeRw, Labels: item.Labels,
 		})
+	}
+	for _, item := range usage.Volumes.Items {
+		entry := VolumeUsage{Name: item.Name, Labels: item.Labels, UsageBytes: -1, RefCount: -1}
+		if item.UsageData != nil {
+			entry.UsageBytes = item.UsageData.Size
+			entry.RefCount = item.UsageData.RefCount
+		}
+		if entry.UsageBytes > 0 {
+			result.VolumeBytes += entry.UsageBytes
+		}
+		result.Volumes = append(result.Volumes, entry)
 	}
 	return result, nil
 }

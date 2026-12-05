@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard";
@@ -14,7 +14,15 @@ import { KubernetesReadOnlyNotice } from "@/components/settings/kubernetes-read-
 import { KubernetesWorkloadCard } from "@/components/settings/kubernetes-workload-card";
 import { KubernetesWorkspaceCard } from "@/components/settings/kubernetes-workspace-card";
 import { ExecutorOwnerChoice } from "@/components/settings/executor-ownership";
+import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
+import { RemoteCredentialsCard } from "@/components/settings/profile-edit/remote-credentials-card";
+import { buildRemoteProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
+import {
+  remoteCredentialsCardProps,
+  useCreateRemoteCredentials,
+  type CreateRemoteCredentialsState,
+} from "@/components/settings/profile-edit/use-create-remote-credentials";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { serializeSettingsRevision } from "@/components/settings/settings-save-revision";
@@ -41,12 +49,42 @@ import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-ro
 const EXECUTORS_ROUTE = "/settings/executors";
 const KubernetesIcon = getExecutorIcon("k8s");
 
+function buildKubernetesCreatePayload(
+  executor: KubernetesExecutorForm,
+  profile: KubernetesProfileConfigForm,
+  profileName: string,
+  owner: string,
+  remote: CreateRemoteCredentialsState,
+) {
+  return {
+    name: executor.name.trim(),
+    ...(owner ? { owner_user_id: owner } : {}),
+    config: serializeKubernetesExecutorConfig(executor),
+    profileName: profileName.trim(),
+    profileConfig: {
+      ...buildRemoteProfileConfig({
+        authMode: remote.authMode,
+        remoteCredentials: remote.remoteCredentials,
+        configBundleIds: remote.configBundleIds,
+        agentEnvVars: remote.agentEnvVars,
+        gitIdentityMode: remote.gitIdentityMode,
+        localGitIdentity: remote.localGitIdentity,
+        gitUserName: remote.gitUserName,
+        gitUserEmail: remote.gitUserEmail,
+      }),
+      ...serializeKubernetesProfileConfig(profile),
+    },
+  };
+}
+
 export function KubernetesCreatePage() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { items: secrets } = useSecrets();
   const canManage = useKubernetesAdminAccess();
   const resource = useKubernetesExecutorResource();
   const diagnostics = useKubernetesDiagnostics();
+  const remote = useCreateRemoteCredentials("k8s");
   const [executorBaseline] = useState(createDefaultKubernetesExecutorForm);
   const [profileBaseline] = useState(createDefaultKubernetesProfileConfig);
   const [executor, setExecutor] = useState<KubernetesExecutorForm>(executorBaseline);
@@ -55,17 +93,10 @@ export function KubernetesCreatePage() {
   const [profile, setProfile] = useState<KubernetesProfileConfigForm>(profileBaseline);
   const [error, setError] = useState<unknown>(null);
 
-  const payload = useMemo(
-    () => ({
-      name: executor.name.trim(),
-      ...(owner ? { owner_user_id: owner } : {}),
-      config: serializeKubernetesExecutorConfig(executor),
-      profileName: profileName.trim(),
-      profileConfig: serializeKubernetesProfileConfig(profile),
-    }),
-    [executor, profile, profileName, owner],
-  );
-  const invalidReason = createInvalidReason(executor, profileName, profile, canManage, t);
+  const payload = buildKubernetesCreatePayload(executor, profile, profileName, owner, remote);
+  const invalidReason = !remote.gitIdentityLoaded
+    ? t("executors:loadingExecutor")
+    : createInvalidReason(executor, profileName, profile, canManage, t);
   const contributorState = getKubernetesCreateContributorState(canManage, invalidReason);
   const revision = serializeSettingsRevision(payload);
 
@@ -87,9 +118,10 @@ export function KubernetesCreatePage() {
     setProfileName("");
     setOwner("");
     setProfile({ ...profileBaseline, accessModes: [...profileBaseline.accessModes] });
+    remote.reset();
     diagnostics.clear();
     setError(null);
-  }, [diagnostics, executorBaseline, profileBaseline]);
+  }, [diagnostics, executorBaseline, profileBaseline, remote]);
 
   useSettingsSaveContributor({
     id: "kubernetes-executor:create",
@@ -102,8 +134,13 @@ export function KubernetesCreatePage() {
   });
 
   const runTest = () => {
+    // Diagnostic scope excludes the Remote Credentials draft; only connection
+    // and workload settings are validated by the cluster probe.
     void diagnostics
-      .run({ config: payload.config, profile_config: payload.profileConfig })
+      .run({
+        config: payload.config,
+        profile_config: serializeKubernetesProfileConfig(profile),
+      })
       .catch(() => undefined);
   };
   const errorMessage = kubernetesCreateErrorMessage(error, t);
@@ -121,6 +158,7 @@ export function KubernetesCreatePage() {
       />
       <fieldset disabled={!canManage} className="min-w-0 space-y-8">
         <ProfileDetailsCard name={profileName} baselineName="" onNameChange={setProfileName} />
+        <RemoteCredentialsCard {...remoteCredentialsCardProps("k8s", remote)} secrets={secrets} />
         <KubernetesWorkloadCard form={profile} baseline={profileBaseline} onChange={setProfile} />
         <KubernetesWorkspaceCard form={profile} baseline={profileBaseline} onChange={setProfile} />
       </fieldset>

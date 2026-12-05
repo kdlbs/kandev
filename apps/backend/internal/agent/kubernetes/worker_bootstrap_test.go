@@ -12,6 +12,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestWorkerBootstrapAppliesDurableStateUmask(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX umask semantics")
+	}
+	root := t.TempDir()
+	workerDir, authDir := filepath.Join(root, "worker"), filepath.Join(root, "auth")
+	require.NoError(t, os.Mkdir(workerDir, 0o700))
+	require.NoError(t, os.Mkdir(authDir, 0o700))
+	for _, marker := range []string{"start", "prepared"} {
+		require.NoError(t, os.WriteFile(filepath.Join(workerDir, marker), nil, 0o600))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(workerDir, "runtime.env"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(authDir, "auth.env"),
+		[]byte("AGENTCTL_DURABLE_STATE_ROOT=/var/lib/kandev/sessions\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(workerDir, "agentctl"), []byte("#!/bin/sh\numask\n"), 0o700))
+
+	command := strings.NewReplacer("/opt/kandev", workerDir, "/run/kandev", authDir).Replace(WorkerBootstrapCommand())
+	output, err := exec.CommandContext(t.Context(), "sh", "-c", command).CombinedOutput()
+
+	require.NoError(t, err, "%s", output)
+	require.Equal(t, "0077", strings.TrimSpace(string(output)))
+}
+
 func TestSelectedCheckoutSharedWorkerRestartsWithControlNonce(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires Linux shell semantics")
