@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -287,7 +288,9 @@ func TestPipeOutputOversizedRecordDoesNotBlockChild(t *testing.T) {
 			require.NoError(t, err)
 			launcher := &Launcher{logger: parentLog}
 
-			cmd := exec.Command(os.Args[0], "-test.run=^TestPipeOutputSubprocessHelper$")
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			t.Cleanup(cancel)
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPipeOutputSubprocessHelper$")
 			cmd.Env = append(os.Environ(), "KANDEV_PIPE_OUTPUT_HELPER=1", "KANDEV_PIPE_OUTPUT_STREAM="+stream)
 			stdin, err := cmd.StdinPipe()
 			require.NoError(t, err)
@@ -337,7 +340,14 @@ func TestPipeOutputOversizedRecordDoesNotBlockChild(t *testing.T) {
 			_, err = stdin.Write([]byte{1})
 			require.NoError(t, err)
 			require.NoError(t, stdin.Close())
-			waitForPipeOutputTests(t, stdoutDone, stderrDone)
+			// The child keeps both pipes open through coverage and race reporting.
+			for _, done := range []<-chan struct{}{stdoutDone, stderrDone} {
+				select {
+				case <-done:
+				case <-ctx.Done():
+					t.Fatalf("drain child output: %v", ctx.Err())
+				}
+			}
 			waitErr := cmd.Wait()
 			waited = true
 			require.NoError(t, waitErr)
@@ -362,9 +372,6 @@ func TestPipeOutputSubprocessHelper(t *testing.T) {
 	if _, err := io.ReadFull(os.Stdin, ack[:]); err != nil {
 		t.Fatalf("read parent acknowledgement: %v", err)
 	}
-	// Let the readers see EOF before the test process runs its exit hooks.
-	require.NoError(t, os.Stdout.Close())
-	require.NoError(t, os.Stderr.Close())
 }
 
 type repeatingReader struct {
