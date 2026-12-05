@@ -238,6 +238,7 @@
   "ioLoadHelp": "過去一分鐘內正在執行或等待 CPU 的平均任務數。請將該值與主機的 CPU 核心數進行比較。",
   "issuesNeedAttention_one": "{{count}} 個問題需要你關注",
   "issuesNeedAttention_other": "{{count}} 個問題需要你關注",
+  "jobStateCancelled": "已取消",
   "jobStateDone": "完成",
   "jobStateFailed": "失敗",
   "jobStateQueued": "已排隊",

@@ -457,7 +457,10 @@ func reportDataRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 		return
 	}
 	state := jobs.State(op.State)
-	if op.State == "cancelled" || op.State == "partial" {
+	switch op.State {
+	case "cancelled":
+		state = jobs.StateCancelled
+	case "partial":
 		state = jobs.StateFailed
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "archived-data-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
@@ -476,7 +479,7 @@ func reportToolRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 	}
 	state := jobs.State(op.State)
 	if op.State == "cancelled" {
-		state = jobs.StateFailed
+		state = jobs.StateCancelled
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "tool-payload-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
 		Result: map[string]interface{}{"scanned": op.Scanned, "eligible_tasks": op.EligibleTasks, "eligible_messages": op.EligibleMessages, "removed_messages": op.RemovedMessages, "payload_bytes": op.PayloadBytes, "state": op.State}}

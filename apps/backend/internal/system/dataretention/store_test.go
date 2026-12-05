@@ -2,8 +2,10 @@ package dataretention
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
@@ -31,6 +33,39 @@ func storedRaw(t *testing.T, d *sqlx.DB) string {
 	return raw
 }
 
+func validRunningCleanupRecord() record {
+	policy := DefaultPolicy()
+	policy.CleanupSnapshots.Enabled = true
+	policy.Revision = 3
+	startedAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	r := record{
+		Status: Status{
+			Policy:      policy,
+			Supported:   true,
+			Preparation: Preparation{State: stateReady, Choice: choiceSkip},
+		},
+		Version:          recordVersion,
+		ApprovedRevision: policy.Revision,
+		Progress: progress{
+			SchemaVersion: 1,
+			Phase:         TargetCleanupSnapshots,
+			Revision:      policy.Revision,
+			Started:       true,
+		},
+	}
+	r.Operation = &Operation{
+		ID:             "operation-1",
+		Kind:           kindCleanup,
+		State:          stateRunning,
+		Targets:        []string{TargetCleanupSnapshots},
+		Results:        map[string]*TargetResult{TargetCleanupSnapshots: {}},
+		Cutoffs:        policy.cutoffs(startedAt),
+		PolicyRevision: policy.Revision,
+		StartedAt:      startedAt,
+	}
+	return r
+}
+
 // requireStoredPolicyReset checks that an unreadable record reads as the
 // default record, every target off, and says it was reset.
 func requireStoredPolicyReset(t *testing.T, s *Service) Status {
@@ -38,7 +73,9 @@ func requireStoredPolicyReset(t *testing.T, s *Service) Status {
 	status, err := s.Get(context.Background())
 	require.NoError(t, err)
 	require.True(t, status.StoredPolicyReset)
-	require.Equal(t, DefaultPolicy(), status.Policy)
+	expectedPolicy := DefaultPolicy()
+	expectedPolicy.Revision = status.Policy.Revision
+	require.Equal(t, expectedPolicy, status.Policy)
 	require.False(t, status.Active)
 	require.Equal(t, stateNone, status.Preparation.State)
 	require.Nil(t, status.Operation)
@@ -53,6 +90,7 @@ func TestUnreadableStoredRecordResetsToDefaults(t *testing.T) {
 		"unknown version":      `{"version":2,"policy":{"revision":0},"preparation":{"state":"none"}}`,
 		"invalid operation":    `{"version":1,"policy":{"revision":0},"preparation":{"state":"none"},"operation":{"id":"op","kind":"other","state":"running"}}`,
 		"invalid policy value": `{"version":1,"policy":{"cleanup_snapshots":{"enabled":true,"age":{"days":0}},"revision":0},"preparation":{"state":"none"}}`,
+		"unknown policy key":   `{"version":1,"policy":{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"cleanup_jobs":{"enabled":true,"age":{"days":30}},"revision":0},"preparation":{"state":"none"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, d := testService(t, Options{})
@@ -60,6 +98,86 @@ func TestUnreadableStoredRecordResetsToDefaults(t *testing.T) {
 			requireStoredPolicyReset(t, s)
 		})
 	}
+}
+
+func TestUnreadableStoredOperationResetsToDefaults(t *testing.T) {
+	mutations := []struct {
+		name   string
+		mutate func(*record)
+	}{
+		{
+			name: "nil result",
+			mutate: func(r *record) {
+				r.Operation.Results[TargetCleanupSnapshots] = nil
+			},
+		},
+		{
+			name: "missing targets",
+			mutate: func(r *record) {
+				r.Operation.Targets = nil
+			},
+		},
+		{
+			name: "missing phase",
+			mutate: func(r *record) {
+				r.Progress.Phase = ""
+			},
+		},
+		{
+			name: "phase outside targets",
+			mutate: func(r *record) {
+				r.Progress.Phase = TargetMessages
+			},
+		},
+		{
+			name: "operation policy revision mismatch",
+			mutate: func(r *record) {
+				r.Operation.PolicyRevision--
+			},
+		},
+		{
+			name: "progress policy revision mismatch",
+			mutate: func(r *record) {
+				r.Progress.Revision--
+			},
+		},
+		{
+			name: "cutoff mismatch",
+			mutate: func(r *record) {
+				r.Operation.Cutoffs[TargetCleanupSnapshots] = r.Operation.Cutoffs[TargetCleanupSnapshots].Add(time.Hour)
+			},
+		},
+		{
+			name: "disabled target",
+			mutate: func(r *record) {
+				r.Policy.Messages.Enabled = true
+				r.ApprovedRevision = r.Policy.Revision
+			},
+		},
+	}
+	for _, test := range mutations {
+		t.Run(test.name, func(t *testing.T) {
+			s, d := testService(t, Options{})
+			r := validRunningCleanupRecord()
+			test.mutate(&r)
+			encoded, err := json.Marshal(r)
+			require.NoError(t, err)
+			storeRaw(t, d, string(encoded))
+			requireStoredPolicyReset(t, s)
+		})
+	}
+}
+
+func TestUnreadableReadyBackupWithoutReceiptResetsToDefaults(t *testing.T) {
+	r := defaultRecord()
+	r.Policy.CleanupSnapshots.Enabled = true
+	r.Policy.Revision = 3
+	r.Preparation = Preparation{State: stateReady, Choice: choiceBackup}
+	r.ApprovedRevision = r.Policy.Revision
+	encoded, err := json.Marshal(r)
+	require.NoError(t, err)
+	_, err = decodeRecord(string(encoded))
+	require.Error(t, err)
 }
 
 // TestUnreadableStoredRecordKeepsWorkerIdleUntilSaved covers the record of an
@@ -97,16 +215,23 @@ func TestUnreadableStoredRecordKeepsWorkerIdleUntilSaved(t *testing.T) {
 func TestSaveDisabledPolicyReplacesUnreadableRecord(t *testing.T) {
 	ctx := context.Background()
 	s, d := testService(t, Options{})
-	storeRaw(t, d, `not json`)
-	requireStoredPolicyReset(t, s)
+	storeRaw(t, d, olderShapeRecord)
+	status := requireStoredPolicyReset(t, s)
+	secondRead, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.Equal(t, status.Policy.Revision, secondRead.Policy.Revision)
 
-	saved, err := s.Save(ctx, Update{Policy: DefaultPolicy()})
+	saved, err := s.Save(ctx, Update{Policy: status.Policy})
 	require.NoError(t, err)
 	require.False(t, saved.StoredPolicyReset)
-	require.EqualValues(t, 1, saved.Policy.Revision)
+	require.Greater(t, saved.Policy.Revision, int64(1))
+	stale := DefaultPolicy()
+	stale.Revision = 1
+	_, err = s.Save(ctx, Update{Policy: stale})
+	require.EqualError(t, err, "conflict")
 
-	status, err := s.Get(ctx)
+	status, err = s.Get(ctx)
 	require.NoError(t, err)
 	require.False(t, status.StoredPolicyReset)
-	require.EqualValues(t, 1, status.Policy.Revision)
+	require.Equal(t, saved.Policy.Revision, status.Policy.Revision)
 }

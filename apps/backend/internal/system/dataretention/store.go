@@ -3,14 +3,23 @@ package dataretention
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"slices"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 )
 
 const settingsKey = "archived_data_retention"
+
+const (
+	unreadableRevisionBase int64 = 1 << 51
+	unreadableRevisionMask       = unreadableRevisionBase - 1
+)
 
 type queryerContextWithRebind interface {
 	sqlx.QueryerContext
@@ -35,9 +44,18 @@ func readRecord(ctx context.Context, q queryerContextWithRebind) (record, error)
 	r, err := decodeRecord(raw)
 	if err != nil {
 		r = defaultRecord()
+		r.Policy.Revision = unreadablePolicyRevision(raw)
 		r.StoredPolicyReset = true
 	}
 	return r, nil
+}
+
+// unreadablePolicyRevision keeps a stable revision while the unreadable row
+// remains stored. Its high, JavaScript-safe range prevents ordinary pre-reset
+// revisions from matching the first replacement save.
+func unreadablePolicyRevision(raw string) int64 {
+	digest := sha256.Sum256([]byte(raw))
+	return unreadableRevisionBase | int64(binary.BigEndian.Uint64(digest[:8])&uint64(unreadableRevisionMask))
 }
 
 func decodeRecord(raw string) (record, error) {
@@ -71,6 +89,15 @@ func decodeStoredPolicy(raw json.RawMessage) (Policy, error) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
 		return Policy{}, errors.New("invalid_stored_policy")
+	}
+	known := map[string]struct{}{"revision": {}}
+	for _, target := range DefaultPolicy().targets() {
+		known[target.name] = struct{}{}
+	}
+	for key := range fields {
+		if _, ok := known[key]; !ok {
+			return Policy{}, errors.New("invalid_stored_policy")
+		}
 	}
 	for _, target := range DefaultPolicy().targets() {
 		value, exists := fields[target.name]
@@ -115,7 +142,7 @@ func validatePreparation(r record) error {
 	}
 	// A ready preparation approves exactly the saved revision; anything else is a
 	// record no code path writes.
-	if r.Preparation.State == stateReady && (r.ApprovedRevision != r.Policy.Revision || !r.Policy.anyEnabled()) {
+	if r.Preparation.State == stateReady && !approved(&r) {
 		return errors.New("invalid_preparation")
 	}
 	return nil
@@ -139,10 +166,60 @@ func validateOperation(r record) error {
 	default:
 		return errors.New("invalid_operation")
 	}
-	if op.State == stateRunning && op.Kind != choiceBackup && !r.Progress.Started {
+	for _, result := range op.Results {
+		if result == nil {
+			return errors.New("invalid_operation")
+		}
+	}
+	if op.State != stateRunning || op.Kind == choiceBackup {
+		return nil
+	}
+	if !r.Progress.Started || op.StartedAt.IsZero() || len(op.Targets) == 0 || r.Progress.Phase == "" ||
+		!slices.Contains(op.Targets, r.Progress.Phase) || op.PolicyRevision != r.Policy.Revision ||
+		r.Progress.Revision != r.Policy.Revision || !validOperationTargets(op.Targets) {
+		return errors.New("invalid_operation")
+	}
+	if op.Kind == kindCleanup && (!approved(&r) ||
+		!equalStrings(op.Targets, r.Policy.enabledTargets()) ||
+		!equalCutoffs(op.Cutoffs, r.Policy.cutoffs(op.StartedAt))) {
 		return errors.New("invalid_operation")
 	}
 	return nil
+}
+
+func validOperationTargets(targets []string) bool {
+	known := DefaultPolicy().allTargets()
+	for i, target := range targets {
+		if !slices.Contains(known, target) || slices.Contains(targets[:i], target) {
+			return false
+		}
+	}
+	return true
+}
+
+func equalStrings(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i] != right[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalCutoffs(actual, expected map[string]time.Time) bool {
+	if len(actual) != len(expected) {
+		return false
+	}
+	for target, cutoff := range expected {
+		stored, ok := actual[target]
+		if !ok || !stored.Equal(cutoff) {
+			return false
+		}
+	}
+	return true
 }
 
 func writeRecord(ctx context.Context, tx *sqlx.Tx, r record) error {
