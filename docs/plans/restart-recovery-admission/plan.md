@@ -1,6 +1,6 @@
 ---
 created: 2026-12-04
-status: in_progress
+status: done
 requirements:
   - REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-001
 system_design:
@@ -67,4 +67,5 @@ failures on `fe21b80663e3`.
 Implementation is complete. The focused service, handler, executor, and
 repository checks pass, along with the full affected backend packages, the Go
 build, changed-code lint, and the specification and public documentation
-checks. Replacement PR publication and closing #5401 remain pending.
+checks. Replacement PR #5740 is open against `main`, and draft #5401 is closed
+with a link to the replacement.

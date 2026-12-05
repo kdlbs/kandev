@@ -143,4 +143,5 @@ Checks passed:
   `node --test scripts/validate-public-docs.test.mjs`,
   `node scripts/validate-public-docs.mjs`, and `git diff --check`.
 
-Replacement PR publication remains pending.
+Published in [PR #5740](https://github.com/kdlbs/kandev/pull/5740). Draft
+#5401 was closed with a link to the replacement.
