@@ -9,25 +9,13 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-// CountWorkspaceWaitingInput counts tasks whose selected primary session waits for input.
-func (r *Repository) CountWorkspaceWaitingInput(ctx context.Context, workspaceIDs []string) (map[string]int, error) {
-	counts := make(map[string]int)
-	if len(workspaceIDs) == 0 {
-		return counts, nil
-	}
+const overviewTaskVisibility = `t.archived_at IS NULL AND t.is_ephemeral = 0` + andNotAutomationOriginT
+const overviewTerminalStates = "'" + string(v1.TaskStateCompleted) + "','" + string(v1.TaskStateCancelled) + "','" + string(v1.TaskStateFailed) + "'"
+const overviewWIPQueue = `t.queued_for_step_id <> '' AND t.workflow_step_id = t.queued_for_step_id AND t.wip_admitted = 0`
 
-	placeholders, args := buildInPlaceholders(workspaceIDs)
-	args = append(args,
-		string(v1.TaskStateCompleted),
-		string(v1.TaskStateCancelled),
-		string(v1.TaskStateFailed),
-		string(models.TaskSessionStateWaitingForInput),
-	)
-
-	query := fmt.Sprintf(`
-		SELECT t.workspace_id, COUNT(*)
-		FROM tasks t
-		JOIN task_sessions ts ON ts.id = (
+func overviewPrimarySessionJoin(driver string) string {
+	return fmt.Sprintf(`
+		LEFT JOIN task_sessions ts ON ts.id = (
 			SELECT primary_session.id
 			FROM task_sessions primary_session
 			WHERE primary_session.task_id = t.id
@@ -35,13 +23,30 @@ func (r *Repository) CountWorkspaceWaitingInput(ctx context.Context, workspaceID
 			ORDER BY primary_session.started_at DESC, %s DESC
 			LIMIT 1
 		)
+	`, dialect.ByteOrderedText(driver, "primary_session.id"))
+}
+
+// CountWorkspaceWaitingTasks counts input waits and WIP queue entries from recorded task state.
+func (r *Repository) CountWorkspaceWaitingTasks(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
+	counts := make(map[string]models.WorkspaceWaitingCounts)
+	if len(workspaceIDs) == 0 {
+		return counts, nil
+	}
+
+	placeholders, args := buildInPlaceholders(workspaceIDs)
+	args = append([]any{string(models.TaskSessionStateWaitingForInput)}, args...)
+
+	query := fmt.Sprintf(`
+		SELECT t.workspace_id,
+			COUNT(CASE WHEN ts.state = ? THEN 1 END),
+			COUNT(CASE WHEN `+overviewWIPQueue+` AND %s THEN 1 END)
+		FROM tasks t
+		%s
 		WHERE t.workspace_id IN (%s)
-		  AND t.archived_at IS NULL
-		  AND t.is_ephemeral = 0`+andNotAutomationOriginT+`
-		  AND t.state NOT IN (?, ?, ?)
-		  AND ts.state = ?
+		  AND `+overviewTaskVisibility+`
+		  AND t.state NOT IN (`+overviewTerminalStates+`)
 		GROUP BY t.workspace_id
-	`, dialect.ByteOrderedText(r.ro.DriverName(), "primary_session.id"), placeholders)
+	`, excludeConfigModePredicate(r.ro.DriverName(), "t.metadata"), overviewPrimarySessionJoin(r.ro.DriverName()), placeholders)
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(query), args...)
 	if err != nil {
 		return nil, err
@@ -50,8 +55,8 @@ func (r *Repository) CountWorkspaceWaitingInput(ctx context.Context, workspaceID
 
 	for rows.Next() {
 		var workspaceID string
-		var count int
-		if err := rows.Scan(&workspaceID, &count); err != nil {
+		var count models.WorkspaceWaitingCounts
+		if err := rows.Scan(&workspaceID, &count.Input, &count.WIP); err != nil {
 			return nil, err
 		}
 		counts[workspaceID] = count

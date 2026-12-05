@@ -15,8 +15,8 @@ const (
 	workspaceOverviewStatusUnavailable = "unavailable"
 )
 
-type workspaceOverviewWaitingInputCounter interface {
-	CountWorkspaceWaitingInput(ctx context.Context, workspaceIDs []string) (map[string]int, error)
+type workspaceOverviewWaitingCounter interface {
+	CountWorkspaceWaitingTasks(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error)
 }
 
 // WorkspaceOverviewCounts contains task-owned workspace counts for one refresh.
@@ -25,15 +25,16 @@ type WorkspaceOverviewCounts struct {
 	Partial    bool                     `json:"partial"`
 }
 
-// WorkspaceOverviewCount is one workspace's waiting-input count result.
+// WorkspaceOverviewCount is one workspace's recorded waiting counts.
 type WorkspaceOverviewCount struct {
 	WorkspaceID       string `json:"workspace_id"`
 	Name              string `json:"name"`
 	Status            string `json:"status"`
 	WaitingInputTasks *int   `json:"waiting_input_tasks,omitempty"`
+	WIPWaitingTasks   *int   `json:"wip_waiting_tasks,omitempty"`
 }
 
-// GetWorkspaceOverviewCounts returns waiting-input counts for every workspace
+// GetWorkspaceOverviewCounts returns task waiting counts for every workspace
 // visible to the caller. The query is bounded across the complete read and
 // failed groups remain unavailable while other groups keep their results.
 func (s *Service) GetWorkspaceOverviewCounts(ctx context.Context) (WorkspaceOverviewCounts, error) {
@@ -49,7 +50,7 @@ func (s *Service) GetWorkspaceOverviewCounts(ctx context.Context) (WorkspaceOver
 		return overview, nil
 	}
 
-	counter, ok := s.tasks.(workspaceOverviewWaitingInputCounter)
+	counter, ok := s.tasks.(workspaceOverviewWaitingCounter)
 	if !ok {
 		s.logger.Warn("workspace overview task counter is unavailable")
 		overview.Partial = true
@@ -65,7 +66,7 @@ func (s *Service) GetWorkspaceOverviewCounts(ctx context.Context) (WorkspaceOver
 		if end > len(workspaceIDs) {
 			end = len(workspaceIDs)
 		}
-		counts, countErr := counter.CountWorkspaceWaitingInput(readCtx, workspaceIDs[start:end])
+		counts, countErr := counter.CountWorkspaceWaitingTasks(readCtx, workspaceIDs[start:end])
 		if stop, err := workspaceOverviewReadStopped(ctx, readCtx, &overview); stop {
 			return overview, err
 		}
@@ -140,11 +141,12 @@ func fillWorkspaceOverviewBatch(
 	overview *WorkspaceOverviewCounts,
 	workspaceIDs []string,
 	start, end int,
-	counts map[string]int,
+	counts map[string]models.WorkspaceWaitingCounts,
 ) {
 	for i := start; i < end; i++ {
 		count := counts[workspaceIDs[i]]
 		overview.Workspaces[i].Status = workspaceOverviewStatusReady
-		overview.Workspaces[i].WaitingInputTasks = &count
+		overview.Workspaces[i].WaitingInputTasks = &count.Input
+		overview.Workspaces[i].WIPWaitingTasks = &count.WIP
 	}
 }

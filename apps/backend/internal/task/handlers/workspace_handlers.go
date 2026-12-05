@@ -34,7 +34,7 @@ func RegisterWorkspaceRoutes(router *gin.Engine, dispatcher *ws.Dispatcher, svc 
 	handlers.registerWS(dispatcher)
 }
 
-func RegisterWorkspaceOverviewCountsRoute(
+func RegisterWorkspaceOverviewRoutes(
 	router *gin.Engine,
 	svc *service.Service,
 	log *logger.Logger,
@@ -43,6 +43,7 @@ func RegisterWorkspaceOverviewCountsRoute(
 	handlers := NewWorkspaceHandlers(svc, log)
 	api := router.Group("/api/v1")
 	api.GET("/workspaces/overview/counts", authorize, handlers.httpWorkspaceOverviewCounts)
+	api.GET("/workspaces/:id/overview/tasks", authorize, handlers.httpWorkspaceOverviewTasks)
 }
 
 func (h *WorkspaceHandlers) registerHTTP(router *gin.Engine) {

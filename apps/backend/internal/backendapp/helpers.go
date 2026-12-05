@@ -1778,7 +1778,7 @@ func registerTaskRoutes(p routeParams, planService *taskservice.PlanService, han
 	}
 	taskhandlers.RegisterWorkspaceRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	if p.features.IntegratedControl {
-		taskhandlers.RegisterWorkspaceOverviewCountsRoute(
+		taskhandlers.RegisterWorkspaceOverviewRoutes(
 			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
 		)
 	}
