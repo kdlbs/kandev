@@ -169,6 +169,10 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	harness.taskSvc.SetAgentProfileValidation(externalProfileReader{profiles: map[string]*agentsettingsmodels.AgentProfile{
 		profileID: {ID: profileID, AgentID: "agent-1", Name: "External", Enabled: true},
 	}}, &externalProfileValidator{})
+	require.NoError(t, harness.taskRepo.CreateExecutorProfile(ctx, &taskmodels.ExecutorProfile{
+		ID: "external-executor-profile", ExecutorID: taskmodels.ExecutorIDLocal,
+		Name: "External executor profile", Config: map[string]string{},
+	}))
 
 	officeWorkspace := "ws-office-external"
 	officeWorkflow := "wf-office-external"
@@ -398,6 +402,14 @@ func TestExternalAgentAPILaunchAdmission(t *testing.T) {
 		return starts == 1
 	}, time.Second, 10*time.Millisecond, "explicit launch must dispatch once")
 	requireTaskCount(t, f, f.workspace, 1)
+	expectedExecutor, expectedProfile, admissionErr := f.harness.taskSvc.ResolveExternalLaunchAdmission(
+		context.Background(), f.workspace, f.profileID,
+	)
+	require.NoError(t, admissionErr)
+	storedTask, err := f.harness.taskRepo.GetTask(context.Background(), created.Task.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, expectedExecutor)
+	require.Equal(t, expectedProfile, storedTask.Metadata[taskmodels.MetaKeyExecutorProfileID])
 
 	// A missing profile is rejected before allocation and never prepares or
 	// dispatches a session.

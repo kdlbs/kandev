@@ -42,7 +42,8 @@ func (s *Service) ResolveExternalLaunchAdmission(ctx context.Context, workspaceI
 	if err != nil {
 		return "", "", err
 	}
-	if err := s.agentProfileExecutorValidator.ValidateAgentProfileForExecutor(ctx, profile, executor, executorProfile); err != nil {
+	executorCtx := taskmodels.WithExecutorWorkspace(ctx, workspaceID)
+	if err := s.agentProfileExecutorValidator.ValidateAgentProfileForExecutor(executorCtx, profile, executor, executorProfile); err != nil {
 		return "", "", fmt.Errorf("%w: %v", ErrInvalidExternalLaunchProfile, err)
 	}
 	if executor == nil {
