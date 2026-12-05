@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -272,10 +273,11 @@ func (h *WorkflowHandlers) wsRejectReadOnlyWorkspace(ctx context.Context, msg *w
 }
 
 type httpUpdateWorkflowRequest struct {
-	Name           *string `json:"name"`
-	Description    *string `json:"description"`
-	Prompt         *string `json:"prompt"`
-	AgentProfileID *string `json:"agent_profile_id"`
+	Name              *string `json:"name"`
+	Description       *string `json:"description"`
+	Prompt            *string `json:"prompt"`
+	AgentProfileID    *string `json:"agent_profile_id"`
+	AutoApproveForkCI *bool   `json:"auto_approve_fork_ci"`
 }
 
 func (h *WorkflowHandlers) httpUpdateWorkflow(c *gin.Context) {
@@ -289,10 +291,11 @@ func (h *WorkflowHandlers) httpUpdateWorkflow(c *gin.Context) {
 		return
 	}
 	workflow, err := h.service.UpdateWorkflow(c.Request.Context(), id, &service.UpdateWorkflowRequest{
-		Name:           body.Name,
-		Description:    body.Description,
-		Prompt:         body.Prompt,
-		AgentProfileID: body.AgentProfileID,
+		Name:              body.Name,
+		Description:       body.Description,
+		Prompt:            body.Prompt,
+		AgentProfileID:    body.AgentProfileID,
+		AutoApproveForkCI: body.AutoApproveForkCI,
 	})
 	if err != nil {
 		handleNotFound(c, h.logger, err, "workflow not found")
@@ -506,11 +509,12 @@ func (h *WorkflowHandlers) wsGetWorkflow(ctx context.Context, msg *ws.Message) (
 }
 
 type wsUpdateWorkflowRequest struct {
-	ID             string  `json:"id"`
-	Name           *string `json:"name,omitempty"`
-	Description    *string `json:"description,omitempty"`
-	Prompt         *string `json:"prompt,omitempty"`
-	AgentProfileID *string `json:"agent_profile_id,omitempty"`
+	ID                string  `json:"id"`
+	Name              *string `json:"name,omitempty"`
+	Description       *string `json:"description,omitempty"`
+	Prompt            *string `json:"prompt,omitempty"`
+	AgentProfileID    *string `json:"agent_profile_id,omitempty"`
+	AutoApproveForkCI *bool   `json:"auto_approve_fork_ci,omitempty"`
 }
 
 func (h *WorkflowHandlers) wsUpdateWorkflow(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
@@ -526,12 +530,21 @@ func (h *WorkflowHandlers) wsUpdateWorkflow(ctx context.Context, msg *ws.Message
 	}
 
 	workflow, err := h.service.UpdateWorkflow(ctx, req.ID, &service.UpdateWorkflowRequest{
-		Name:           req.Name,
-		Description:    req.Description,
-		Prompt:         req.Prompt,
-		AgentProfileID: req.AgentProfileID,
+		Name:              req.Name,
+		Description:       req.Description,
+		Prompt:            req.Prompt,
+		AgentProfileID:    req.AgentProfileID,
+		AutoApproveForkCI: req.AutoApproveForkCI,
 	})
 	if err != nil {
+		if errors.Is(err, models.ErrWorkspaceDefaultExecutorUnavailable) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, models.ErrWorkspaceDefaultExecutorUnavailable.Error(), map[string]interface{}{
+				errorDetailKeyErrorCode: models.WorkspaceDefaultExecutorUnavailableErrorCode,
+			})
+		}
+		if errors.Is(err, models.ErrExecutorMutationDenied) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, models.ErrExecutorMutationDenied.Error(), nil)
+		}
 		h.logger.Error("failed to update workflow", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to update workflow", nil)
 	}

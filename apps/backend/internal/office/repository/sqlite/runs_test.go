@@ -433,36 +433,6 @@ func TestScheduleRetry_PreservesRunPayloadForResume(t *testing.T) {
 	}
 }
 
-func TestRecoverStale(t *testing.T) {
-	repo := newTestRepo(t)
-	ctx := context.Background()
-
-	req := &runsmodels.Run{
-		AgentProfileID: "a1",
-		Reason:         "task_assigned",
-		Payload:        "{}",
-		Status:         "queued",
-		CoalescedCount: 1,
-	}
-	if err := repo.CreateRun(ctx, req); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	// Claim it.
-	_, err := repo.ClaimRun(ctx, "a1")
-	if err != nil {
-		t.Fatalf("claim: %v", err)
-	}
-
-	// Recover with a future cutoff should reset it.
-	n, err := repo.RecoverStale(ctx, time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatalf("recover: %v", err)
-	}
-	if n != 1 {
-		t.Errorf("recovered %d, want 1", n)
-	}
-}
-
 // TestGetRunsByCommentIDs_MapsLatestRunPerComment pins that the
 // per-comment lookup returns one row per comment, picks the most
 // recently requested row when duplicates exist, and surfaces the
@@ -483,6 +453,9 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	}
 	if err := repo.CreateRun(ctx, runA); err != nil {
 		t.Fatalf("create runA: %v", err)
+	}
+	if _, err := repo.ExecRaw(ctx, `UPDATE runs SET outcome='workspace_paused' WHERE id=?`, runA.ID); err != nil {
+		t.Fatalf("set runA outcome: %v", err)
 	}
 
 	// Comment cm-B: a failed run with an error message. CreateRun
@@ -512,8 +485,8 @@ func TestGetRunsByCommentIDs_MapsLatestRunPerComment(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d entries, want 2 (cm-C should be absent): %+v", len(got), got)
 	}
-	if got["cm-A"].RunID != runA.ID || got["cm-A"].Status != "finished" {
-		t.Errorf("cm-A = %+v, want runA finished", got["cm-A"])
+	if got["cm-A"].RunID != runA.ID || got["cm-A"].Status != "finished" || got["cm-A"].Outcome != "workspace_paused" {
+		t.Errorf("cm-A = %+v, want runA finished with workspace_paused outcome", got["cm-A"])
 	}
 	if got["cm-B"].RunID != runB.ID || got["cm-B"].Status != "failed" || got["cm-B"].ErrorMessage != "boom" {
 		t.Errorf("cm-B = %+v, want runB failed with error", got["cm-B"])

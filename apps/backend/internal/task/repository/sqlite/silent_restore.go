@@ -51,7 +51,16 @@ func (r *Repository) ListSilentRestoreCandidates(
 	if limit < 1 || limit > 200 {
 		return nil, fmt.Errorf("silent restore candidate limit must be between 1 and 200")
 	}
-	sessionID := dialect.ByteOrderedText(r.db.DriverName(), "ts.id")
+	driver := r.db.DriverName()
+	sessionID := dialect.ByteOrderedText(driver, "ts.id")
+	pendingNotice := dialect.JSONTypeIsString(driver, "ts.metadata", models.SessionMetaKeyRecoveryNoticePending) +
+		" AND " + dialect.JSONExtract(driver, "ts.metadata", models.SessionMetaKeyRecoveryNoticePending) + " <> ''"
+	if dialect.IsPostgres(driver) {
+		pendingNotice = "CASE WHEN (" + pendingNotice + ") THEN 1 ELSE 0 END = 1"
+	} else {
+		pendingNotice = "CASE WHEN json_valid(ts.metadata) THEN CASE WHEN (" + pendingNotice +
+			") THEN 1 ELSE 0 END ELSE 0 END = 1"
+	}
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(fmt.Sprintf(`
 		SELECT ts.task_id, ts.id, t.workspace_id, ts.state, ts.metadata
 		FROM task_sessions ts
@@ -65,7 +74,7 @@ func (r *Repository) ListSilentRestoreCandidates(
 			  AND b.incarnation_id = ts.queue_incarnation_id
 			  AND b.state = ?
 			  AND b.consumer_reference = 'agent_delivery'
-		  ) OR EXISTS (
+		  ) OR (%s) OR EXISTS (
 			SELECT 1 FROM agent_delivery_submissions d
 			WHERE d.session_id = ts.id AND d.incarnation_id = ts.queue_incarnation_id
 			  AND d.state IN ('dispatching', 'interrupted_unknown')
@@ -77,7 +86,7 @@ func (r *Repository) ListSilentRestoreCandidates(
 				  AND settled.authorized_action IN ('resume', 'silent_restart_restore'))
 		  ))
 		ORDER BY %s
-		LIMIT ?`, sessionID, sessionID)),
+		LIMIT ?`, sessionID, pendingNotice, sessionID)),
 		afterSessionID,
 		models.TaskSessionStateStarting, models.TaskSessionStateRunning,
 		models.TaskSessionStateWaitingForInput, models.TaskSessionStateFailed,
@@ -400,10 +409,12 @@ func (r *Repository) CommitSilentRestore(ctx context.Context, commit *models.Sil
 	if valid, err := r.validateHistoryGapCursorTx(ctx, tx, commit.Checkpoint.SourceRecovery); err != nil || !valid {
 		return false, err
 	}
-
 	now := commit.CompletedAt
 	if now.IsZero() {
 		now = r.nowUTC()
+	}
+	if err := r.reconcileACPFirstSilentRestoreSubmissionsTx(ctx, tx, commit.Checkpoint, now); err != nil {
+		return false, err
 	}
 	generation := commit.Generation
 	generation.CreatedAt = now
@@ -420,6 +431,13 @@ func (r *Repository) CommitSilentRestore(ctx context.Context, commit *models.Sil
 	if valid, err := completeSilentRestoreAttemptTx(
 		ctx, tx, r.db.Rebind, commit.AttemptID, evidence.attempt, evidence.checkpointJSON, commit.Checkpoint, now,
 	); err != nil || !valid {
+		return false, err
+	}
+	if err := r.restoreFailedNativeSessionStateTx(ctx, tx, &models.NativeResumeDeliveryEvidence{
+		SessionID: commit.Checkpoint.SourceRecovery.SessionID, IncarnationID: commit.Checkpoint.SourceRecovery.IncarnationID,
+		HarnessGeneration: generation.Generation, ExecutionID: commit.Checkpoint.CandidateExecutionID,
+		NativeSessionID: generation.NativeSessionID,
+	}, now); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -600,7 +618,10 @@ func readSilentRestoreSessionTx(
 		return nil, metadataRaw, false, err
 	}
 	if !validSilentRestoreSessionRecovery(recovery, exists, checkpoint) {
-		return nil, metadataRaw, false, nil
+		if exists || !validACPFirstSilentRestoreRecovery(checkpoint.SourceRecovery) {
+			return nil, metadataRaw, false, nil
+		}
+		recovery = checkpoint.SourceRecovery
 	}
 	return &silentRestoreSessionRow{taskID: taskID, state: state, metadata: metadata, current: recovery}, metadataRaw, true, nil
 }
@@ -622,7 +643,16 @@ func validSilentRestoreSessionRecovery(
 	exists bool,
 	checkpoint models.SilentRestoreCheckpoint,
 ) bool {
-	return exists && sameAgentDeliveryRecovery(recovery, checkpoint.SourceRecovery) &&
+	if !exists {
+		return false
+	}
+	return sameAgentDeliveryRecovery(recovery, checkpoint.SourceRecovery) &&
+		(recovery.Phase == models.AgentDeliveryRecoveryUncertain ||
+			recovery.Phase == models.AgentDeliveryRecoveryReconnecting)
+}
+
+func validACPFirstSilentRestoreRecovery(recovery models.AgentDeliveryRecovery) bool {
+	return recovery.SessionID != "" && recovery.IncarnationID != "" && recovery.HarnessGeneration > 0 &&
 		(recovery.Phase == models.AgentDeliveryRecoveryUncertain ||
 			recovery.Phase == models.AgentDeliveryRecoveryReconnecting)
 }
@@ -760,6 +790,10 @@ func validSilentRestoreSubmissionTx(
 	driver string,
 	checkpoint models.SilentRestoreCheckpoint,
 ) (bool, error) {
+	submissionID := checkpoint.SourceRecovery.SubmissionID
+	if submissionID == "" {
+		return true, nil
+	}
 	query := `SELECT state FROM agent_delivery_submissions
 		WHERE id = ? AND session_id = ? AND incarnation_id = ? AND harness_generation = ?`
 	if dialect.IsPostgres(driver) {
@@ -767,12 +801,32 @@ func validSilentRestoreSubmissionTx(
 	}
 	var state models.DeliverySubmissionState
 	err := tx.QueryRowxContext(ctx, tx.Rebind(query),
-		checkpoint.SourceRecovery.SubmissionID, checkpoint.SourceRecovery.SessionID,
+		submissionID, checkpoint.SourceRecovery.SessionID,
 		checkpoint.SourceRecovery.IncarnationID, checkpoint.SourceRecovery.HarnessGeneration).Scan(&state)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		// ACP-first recovery can settle a missing canonical submission.
+		return true, nil
 	}
-	return err == nil && !isTerminalAgentDeliverySubmission(state), err
+	if err != nil {
+		return false, err
+	}
+	return !isTerminalAgentDeliverySubmission(state), nil
+}
+
+// reconcileACPFirstSilentRestoreSubmissionsTx turns stale same-generation work
+// into interrupted_unknown before the restored snapshot is published. It never
+// fabricates completion or cancellation.
+func (r *Repository) reconcileACPFirstSilentRestoreSubmissionsTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	checkpoint models.SilentRestoreCheckpoint,
+	completedAt time.Time,
+) error {
+	proof := &models.NativeResumeDeliveryEvidence{
+		SessionID: checkpoint.SourceRecovery.SessionID, IncarnationID: checkpoint.SourceRecovery.IncarnationID,
+		HarnessGeneration: checkpoint.SourceRecovery.HarnessGeneration,
+	}
+	return r.transitionACPFirstSubmissionsTx(ctx, tx, proof, completedAt)
 }
 
 func writeSilentRestoreRecoveryTx(
@@ -797,6 +851,11 @@ func writeSilentRestoreRecoveryTx(
 	}
 	clearSilentRestoreUncertainError(session.metadata, session.current)
 	session.metadata[models.SessionMetaKeyAgentDeliveryRecovery] = encodedRecovery
+	encodedNoticeIdentity, err := json.Marshal(models.RecoveryNoticeSourceIdentity(recovery))
+	if err != nil {
+		return false, err
+	}
+	session.metadata[models.SessionMetaKeyRecoveryNoticePending] = encodedNoticeIdentity
 	encodedMetadata, err := json.Marshal(session.metadata)
 	if err != nil {
 		return false, err

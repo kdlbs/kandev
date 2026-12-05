@@ -25,6 +25,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 	steps := []func() error{
 		r.initDesktopDiscoverySchema,
 		r.initCoreSchema,
+		r.initBuiltinMCPPreferencesSchema,
 		r.initRepositorySetsSchema,
 		r.initRepositoryBranchPoliciesSchema,
 		r.initPlansSchema,
@@ -33,6 +34,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initSessionSchema,
 		r.initMessageShellOutputSchema,
 		r.initSessionContinuitySchema,
+		r.initSessionCompactionsSchema,
 		r.initAgentDeliverySchema,
 		r.initTurnChangesSchema,
 		r.initDynamicRoutingSchema,
@@ -389,6 +391,8 @@ const taskResourceCleanupSchemaDDL = `
 		ON task_resource_cleanup_jobs(task_id);
 	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_due
 		ON task_resource_cleanup_jobs(state, next_attempt_at, created_at);
+	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_state_id
+		ON task_resource_cleanup_jobs(state, id);
 `
 
 func (r *Repository) initTaskResourceCleanupSchema() error {
@@ -605,6 +609,7 @@ const infraSchemaDDL = `
 		name TEXT NOT NULL,
 		description TEXT DEFAULT '',
 		owner_id TEXT DEFAULT '',
+		ownership_revision BIGINT NOT NULL DEFAULT 1,
 		org_id TEXT NOT NULL DEFAULT '',
 		default_executor_id TEXT DEFAULT '',
 		default_environment_id TEXT DEFAULT '',
@@ -734,6 +739,7 @@ func (r *Repository) initTaskSchema() error {
 		description TEXT DEFAULT '',
 		state TEXT DEFAULT 'TODO',
 		priority INTEGER DEFAULT 0,
+		execution_grade TEXT NOT NULL DEFAULT '',
 		position INTEGER DEFAULT 0,
 		wip_admitted INTEGER NOT NULL DEFAULT 1,
 		queued_for_step_id TEXT NOT NULL DEFAULT '',
@@ -1150,6 +1156,12 @@ func (r *Repository) initAttachmentsSchema() error {
 		ON task_message_attachments(owner_id, state, expires_at);
 	CREATE INDEX IF NOT EXISTS idx_task_message_attachments_scope
 		ON task_message_attachments(workspace_id, task_id, session_id, state);
+	CREATE TABLE IF NOT EXISTS task_plan_comment_attachments (
+		comment_id TEXT NOT NULL REFERENCES task_plan_comments(id) ON DELETE CASCADE,
+		attachment_id TEXT NOT NULL UNIQUE REFERENCES task_message_attachments(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		PRIMARY KEY (comment_id, position)
+	);
 	CREATE TABLE IF NOT EXISTS task_creation_attachments (
 		task_id TEXT NOT NULL,
 		attachment_id TEXT NOT NULL,
@@ -1407,6 +1419,8 @@ const sessionWorktreeSchemaDDL = `
 		container_id TEXT NOT NULL DEFAULT '',
 		agent_profile_id TEXT,
 		execution_profile_id TEXT NOT NULL DEFAULT '',
+		admitted_execution_grade TEXT NOT NULL DEFAULT '',
+		admitted_execution_grade_known INTEGER NOT NULL DEFAULT 0,
 		route_generation INTEGER NOT NULL DEFAULT 0,
 		route_state TEXT NOT NULL DEFAULT '',
 		route_reason TEXT NOT NULL DEFAULT '',
@@ -1429,6 +1443,7 @@ const sessionWorktreeSchemaDDL = `
 		is_primary INTEGER DEFAULT 0,
 		is_passthrough INTEGER DEFAULT 0,
 		review_status TEXT DEFAULT '',
+		copilot_managed_plugins_warning_at TIMESTAMP,
 		base_commit_sha TEXT DEFAULT '',
 		task_environment_id TEXT DEFAULT '',
 		cost_subcents INTEGER NOT NULL DEFAULT 0,
@@ -1452,6 +1467,7 @@ const sessionWorktreeSchemaDDL = `
 		control_port INTEGER DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'creating',
 		materialization_session_id TEXT DEFAULT '',
+		worktree_preparation_root TEXT,
 		workspace_path TEXT DEFAULT '',
 		workspace_layout TEXT NOT NULL DEFAULT '',
 		container_id TEXT DEFAULT '',
@@ -1482,6 +1498,7 @@ const sessionWorktreeSchemaDDL = `
 		worktree_source_clone_path TEXT NOT NULL DEFAULT '',
 		worktree_source_common_dir TEXT NOT NULL DEFAULT '',
 		worktree_branch_compacted_at TIMESTAMP,
+		worktree_origin TEXT NOT NULL DEFAULT 'kandev',
 		position INTEGER DEFAULT 0,
 		error_message TEXT DEFAULT '',
 		status TEXT NOT NULL DEFAULT 'active',
@@ -1495,6 +1512,14 @@ const sessionWorktreeSchemaDDL = `
 
 	CREATE INDEX IF NOT EXISTS idx_task_environment_repos_env_id ON task_environment_repos(task_environment_id);
 	CREATE INDEX IF NOT EXISTS idx_task_environment_repos_repository_id ON task_environment_repos(repository_id);
+
+	CREATE TABLE IF NOT EXISTS task_detached_worktrees (
+		task_id TEXT NOT NULL,
+		worktree_path TEXT NOT NULL,
+		detached_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (task_id, worktree_path),
+		FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+	);
 `
 
 func (r *Repository) initSessionWorktreeSchema() error {

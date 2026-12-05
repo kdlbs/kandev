@@ -10,9 +10,8 @@ requirements:
 
 ## Purpose and boundaries
 
-The replacement baseline and structured evidence extension are implemented.
-The 2026-10-10 evidence package adds Table, StatusList and Callout while
-preserving existing component and historical contracts.
+The implemented evidence extension adds Table, StatusList and Callout and
+preserves existing component and historical contracts.
 
 Replace the fixed rich-output composition engine with json-render and expose
 catalog composition to agents through `show_rich_output_kandev`. Agents owns
@@ -167,7 +166,9 @@ The TypeScript catalog is the source of component names and property contracts.
 The deterministic generator under `apps/web/scripts/` exports property schemas
 from the catalog components and applies the closed Kandev envelope and literal
 restrictions. Its `spec` declares only `root` and `elements`; library exports
-cannot widen that boundary. It writes the embedded backend schema and examples.
+cannot widen that boundary. It writes the embedded backend schema and a
+separate example fixture for backend tests. The schema omits example payloads
+to reduce the catalog size for agents that load full tool definitions.
 Check artifacts for drift in the frontend build/CI path. `--check` does not write.
 
 Do not change the shared portable-schema contract to accommodate this feature.
@@ -282,23 +283,24 @@ legend filtering, formatting helpers, deferred plot mounting, and motion
 preferences. Library tree composition must not insert wrappers inside the
 Recharts plot's discovery boundary.
 
-Within the FilePreview registry adapter, key the native FilePreview component by
-the serialized `(sessionId, repo, path)` tuple. Its element identity separates
-two cards referencing the same target. A tuple change unmounts only that card;
-`useWorkspaceFilePreview` invalidates the old request's settlement. Stable
-identity/target preserves disclosure, success caching, and explicit failed-read
-retry through title changes, unrelated rerenders, and viewport changes.
+Key `FilePreview` by view, session, repository, and path within its registry
+element. Each element owns its preview state. A target change unmounts that
+card and invalidates its read. Rerenders preserve disclosure and preview state.
 
-Do not key the whole presentation or registry by viewport/session/file target.
-That would reset unrelated chart/filter/file state. Native controls keep their
-existing translated accessible names and callbacks; json-render event wiring is
-not needed for these local controls.
+Start one native non-image read before publishing explicit expansion. The idle
+effect loads cards that mount expanded. The generation in
+`useWorkspaceFilePreview` accepts only the latest settlement. Image cards reuse
+successful reads and retry errors on reopening. Plugin cards use the
+permission-aware viewer.
+
+Keep the presentation and registry stable across file targets and viewport
+changes. Native controls use localized names and host callbacks.
 
 ## Provider identity
 
-Preserve existing normalized MCP identity and arguments. Codex uses explicitly
+Codex uses explicitly
 marked MCP envelopes with `{server, tool, arguments}`; Cursor and Grok use
-complete `{providerIdentifier, toolName, args}` envelopes. The generic name
+complete `{providerIdentifier, toolName, args}` envelopes on opening or correlated update frames. Promote the tracked payload before result normalization and preserve accumulated output. The generic name
 retains `<provider>/<tool>`. Historic `kandev: <tool>_kandev` titles and nested
 `raw_input.args`/`arguments` retain their existing compatibility helpers.
 
@@ -513,18 +515,18 @@ information. These components have no controls, external links, callbacks,
 animations, polling, or agent-selected styles. Local interactions in existing
 components retain their authorization and identity semantics.
 
-Schema examples in `lib/rich-output/examples.ts` cover inline and CSV Table,
-StatusList and Callout, including a composed report. Descriptions tell agents:
-use Table for multi-row/structured comparisons, StatusList for reported checks,
-and Callout for a main finding, limitation or recommended investigation. Update
+Guidance requires the [Rich Output binding](builtin-mcp-management.md).
+
+The [authoring guide](../../../public/automation-and-mcp.md#native-rich-output)
+shows inline and CSV tables, status lists and callouts. Test examples in
+`lib/rich-output/examples.ts` include a composed report. Descriptions direct
+agents to Table for structured comparisons, StatusList for reported checks,
+and Callout for a main finding, limitation or recommended investigation. Keep
 the tool description and both task/Office guidance without exceeding their
-650-/750-rune budgets. Generate compact element/property guidance from the
-catalog schema and validated examples with `generate-rich-output-catalog.ts`;
-embed its checked artifact alongside the schema in the backend. Keep routing
-policy separate from generated shape metadata. Put component-local examples
-on the corresponding schema variants so discovery does not rely solely on
-root examples. Generation must fail on drift or budget overflow, rather than
-silently truncating guidance. Remove the handwritten duplicate shape recipe.
+650-/750-rune budgets. Generate compact element and property guidance from
+the catalog schema with `generate-rich-output-catalog.ts`. Embed its checked
+artifact alongside the schema in the backend. Keep routing policy separate
+from generated shape metadata. Generation must report drift or budget overflow.
 Prose and small Markdown tables remain available; do not
 require every answer to become a dashboard. Discovery teaches shape and limits;
 user prompts describe the question, not components or JSON.

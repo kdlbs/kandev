@@ -166,7 +166,14 @@ func newPRStatusWithCheckState(
 	if checksState != nil {
 		derivedChecksState = *checksState
 	}
+	observedNone := total == 0 && derivedChecksState == ""
+	observedAt := pr.ObservedAt
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
 	return &PRStatus{
+		ObservedAt:                            observedAt,
+		ChecksObservedNone:                    &observedNone,
 		PR:                                    pr,
 		WorkflowAttention:                     workflowAttention,
 		ReviewState:                           reviewState,
@@ -190,6 +197,7 @@ func newPRStatusWithCheckState(
 		PendingReviewCount: pendingReviewCount,
 		ChecksTotal:        total,
 		ChecksPassing:      passing,
+		CheckSummary:       summarizeSelectedChecks(pr.HeadSHA, checks),
 		// REST path actually counted check runs + reviews — distinguish
 		// from the batched-GraphQL path that only carries rollup state.
 		ChecksPopulated:       true,

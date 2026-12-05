@@ -258,6 +258,24 @@ function useAgentSetupCapabilities(
   return { discovery, configOptions };
 }
 
+function modelDiscoveryError(
+  modelConfig: AvailableAgent["model_config"],
+  discovery: ReturnType<typeof useAgentSetupCapabilities>["discovery"],
+  status: CapabilityStatus | undefined,
+  t: ReturnType<typeof useTranslation>["t"],
+): string | null {
+  if (status === "auth_required") {
+    const error = modelConfig.supports_dynamic_models
+      ? discovery.capabilities.error
+      : modelConfig.error;
+    return error?.trim() || null;
+  }
+  if (discovery.discoveryState === "failed") {
+    return discovery.capabilities.error || t("agents:failedToFetchCapabilities");
+  }
+  return null;
+}
+
 export function AgentSetupFields({
   agent,
   setting,
@@ -278,15 +296,7 @@ export function AgentSetupFields({
   const discoveryStatus = agent.model_config.supports_dynamic_models
     ? capabilities.status
     : agent.model_config.status;
-  const discoveryError =
-    discovery.discoveryState === "failed"
-      ? capabilities.error ||
-        t(
-          discoveryStatus === "auth_required"
-            ? "agents:capabilityAuthRequired"
-            : "agents:failedToFetchCapabilities",
-        )
-      : null;
+  const discoveryError = modelDiscoveryError(agent.model_config, discovery, discoveryStatus, t);
   useProfileStatusSync(discoveryStatus, discovery.discoveryState, discoveryError, onStatusChange);
 
   const models = agent.model_config.supports_dynamic_models

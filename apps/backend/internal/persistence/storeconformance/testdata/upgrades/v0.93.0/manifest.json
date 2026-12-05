@@ -1,28 +1,43 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
+  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"]},
   "fixtures": [
     {
       "engine": "sqlite3",
       "file": "sqlite.sql",
-      "sha256": "f7ded10548899b0a815d0003242b493b1048e7ee351ab2e735a045a0ec933f24",
+      "sha256": "aadd961874c5bd26e507d41cf56eecc1f22a7ed21cc2af62aa81baf4f71b9535",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-sqlite-sentinel"
       },
       "post_upgrade_owner_rows": [
         {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"route_id": "<nil>", "history_profile_id": "<nil>", "selection_ordinal": "<nil>"}
+        },
+        {
           "owner": "prompts",
           "table": "custom_prompts",
           "key_column": "id",
           "key_value": "fixture-v0930-prompt",
-          "values": {"allow_agent_edits": "0"}
+          "values": {"content": "preserved prompt content"}
         },
         {
           "owner": "agent-settings",
           "table": "agent_profiles",
           "key_column": "id",
           "key_value": "fixture-v0930-agent-profile",
-          "values": {"sort_order": "0"}
+          "values": {"sort_order": "0", "execution_grade": ""}
+        },
+        {
+          "owner": "task",
+          "table": "tasks",
+          "key_column": "id",
+          "key_value": "fixture-v0930-task",
+          "values": {"execution_grade": "", "flag_note": ""}
         },
         {
           "owner": "task",
@@ -40,6 +55,13 @@
         }
       ],
       "owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"logical_profile_id": "fixture-logical", "execution_profile_id": "fixture-candidate", "route_generation": "2"}
+        },
         {
           "owner": "schema-meta",
           "table": "kandev_meta",
@@ -213,24 +235,38 @@
     {
       "engine": "pgx",
       "file": "postgres.sql",
-      "sha256": "0fb18aaa825a0a8f890cea597f4195e27d768059e0c4defe530b1c69ab4fce71",
+      "sha256": "6f0ff0a8dd9679282eaa356ed881992d6ea4d43256b5b9bca45e7457bfba4cbb",
       "sentinels": {
         "fixture.sentinel": "v0.93.0-postgres-sentinel"
       },
       "post_upgrade_owner_rows": [
         {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"route_id": "<nil>", "history_profile_id": "<nil>", "selection_ordinal": "<nil>"}
+        },
+        {
           "owner": "prompts",
           "table": "custom_prompts",
           "key_column": "id",
           "key_value": "fixture-v0930-prompt",
-          "values": {"allow_agent_edits": "0"}
+          "values": {"content": "preserved prompt content"}
         },
         {
           "owner": "agent-settings",
           "table": "agent_profiles",
           "key_column": "id",
           "key_value": "fixture-v0930-agent-profile",
-          "values": {"sort_order": "0"}
+          "values": {"sort_order": "0", "execution_grade": ""}
+        },
+        {
+          "owner": "task",
+          "table": "tasks",
+          "key_column": "id",
+          "key_value": "fixture-v0930-task",
+          "values": {"execution_grade": "", "flag_note": ""}
         },
         {
           "owner": "task",
@@ -248,6 +284,13 @@
         }
       ],
       "owner_rows": [
+        {
+          "owner": "task",
+          "table": "dynamic_route_attempts",
+          "key_column": "id",
+          "key_value": "fixture-v0930-route-attempt",
+          "values": {"logical_profile_id": "fixture-logical", "execution_profile_id": "fixture-candidate", "route_generation": "2"}
+        },
         {
           "owner": "schema-meta",
           "table": "kandev_meta",
@@ -435,6 +478,8 @@
     "plugin-state",
     "plugin-instance-state",
     "plugin-user-state",
+    "plugin-command-receipts",
+    "plugin-source-issue-links",
     "canvas",
     "github",
     "gitlab",
@@ -442,11 +487,12 @@
     "linear",
     "notification",
     "sentry",
-    "azure-devops",
     "workflow-sync",
+    "prompt-sync",
     "office-config-sync",
     "automation",
-    "coordinator"
+    "coordinator",
+    "ssh-connections"
   ],
   "known_missing_required_tables": {
     "task": [
@@ -456,14 +502,17 @@
       "agent_delivery_inbox",
       "agent_delivery_retention_state",
       "agent_delivery_submissions",
+      "harness_native_session_rebinds",
       "harness_session_generations",
       "session_continuation_snapshots",
       "session_recovery_blocks",
       "session_restore_attempts",
+      "task_builtin_mcp_preferences",
       "task_creation_authorizations",
       "task_environment_checkout_adoptions",
       "task_environment_kubernetes",
       "task_workflow_session_bindings",
+      "task_message_send_operations",
       "task_message_shell_output",
       "task_message_shell_output_chunks",
       "turn_change_content_leases",
@@ -473,6 +522,7 @@
       "turn_file_changes",
       "turn_repository_changes",
       "workspace_collaboration_grants"
-    ]
+    ],
+    "secrets": ["shared_secret_uses"]
   }
 }

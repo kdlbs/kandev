@@ -145,6 +145,10 @@ func seedWorkspaceDeletionRows(t *testing.T, repo *sqlite.Repository, workspaceI
 	execRaw(t, repo, `INSERT INTO office_routine_runs (id, routine_id, source, created_at) VALUES (?, ?, 'manual', ?)`, workspaceID+"-routine-run", routineID, now)
 	execRaw(t, repo, `INSERT INTO office_labels (id, workspace_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`, labelID, workspaceID, "Label "+workspaceID, now, now)
 	execRaw(t, repo, `INSERT INTO office_task_labels (task_id, label_id, created_at) VALUES (?, ?, ?)`, taskID, labelID, now)
+	execRaw(t, repo, `INSERT INTO office_agent_chats (workspace_id, agent_profile_id, task_id) VALUES (?, ?, ?)`, workspaceID, agentID, taskID)
+	execRaw(t, repo, `INSERT INTO task_comments (id, task_id, author_type, author_id, body, created_at) VALUES (?, ?, 'user', 'user', 'hello', ?)`, workspaceID+"-comment", taskID, now)
+	execRaw(t, repo, `INSERT INTO office_agent_chat_deliveries (comment_id) VALUES (?)`, workspaceID+"-comment")
+	execRaw(t, repo, `INSERT INTO office_agent_chat_message_projects (comment_id, project_id) VALUES (?, ?)`, workspaceID+"-comment", projectID)
 	execRaw(t, repo, `INSERT INTO office_channels (id, workspace_id, agent_profile_id, platform, created_at, updated_at) VALUES (?, ?, ?, 'slack', ?, ?)`, workspaceID+"-channel", workspaceID, agentID, now, now)
 	execRaw(t, repo, `INSERT INTO office_approvals (id, workspace_id, type, created_at, updated_at) VALUES (?, ?, 'test', ?, ?)`, workspaceID+"-approval", workspaceID, now, now)
 	execRaw(t, repo, `INSERT INTO office_activity_log (id, workspace_id, actor_type, actor_id, action, created_at) VALUES (?, ?, 'agent', ?, 'created', ?)`, workspaceID+"-activity", workspaceID, agentID, now)
@@ -171,6 +175,10 @@ func execRaw(t *testing.T, repo *sqlite.Repository, query string, args ...interf
 func assertWorkspaceOfficeRows(t *testing.T, db *sqlx.DB, workspaceID string, want int) {
 	t.Helper()
 	for _, table := range []string{
+		"office_agent_chats",
+		"office_agent_chat_deliveries",
+		"office_agent_chat_message_projects",
+		"task_comments",
 		"agent_profiles",
 		"office_skills",
 		"office_projects",
@@ -226,7 +234,9 @@ func workspaceDeletionTableSpec(table string) workspaceDeletionCountSpec {
 		return workspaceDeletionCountSpec{column: "run_id", operator: "LIKE", value: likeID}
 	case "office_routine_triggers", "office_routine_runs":
 		return workspaceDeletionCountSpec{column: "routine_id", operator: "LIKE", value: likeID}
-	case "office_task_labels":
+	case "office_agent_chat_deliveries", "office_agent_chat_message_projects":
+		return workspaceDeletionCountSpec{column: "comment_id", operator: "LIKE", value: likeID}
+	case "office_task_labels", "task_comments":
 		return workspaceDeletionCountSpec{column: "task_id", operator: "LIKE", value: likeID}
 	case "task_workspace_group_members":
 		return workspaceDeletionCountSpec{column: "workspace_group_id", operator: "LIKE", value: likeID}

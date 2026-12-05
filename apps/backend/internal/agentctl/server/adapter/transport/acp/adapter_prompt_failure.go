@@ -93,11 +93,10 @@ func (a *Adapter) sendRetainedPromptError(
 	notificationsDrained bool,
 	disposition streams.PromptFailureDisposition,
 	providerError *streams.ProviderError,
+	syntheticReason string,
 ) {
 	var capacityContinuation *streams.CapacityContinuationSnapshot
-	if classified := routingerr.Classify(routingerr.Input{
-		Phase: routingerr.PhasePromptSend, ProviderID: a.agentID, Stderr: providerError.Message,
-	}); classified.Code == routingerr.CodeModelCapacity {
+	if classified := routingerr.Classify(providerError.RoutingInput(routingerr.PhasePromptSend, a.agentID, providerError.Message)); classified.Code == routingerr.CodeModelCapacity {
 		capacityContinuation = a.capacityContinuationSnapshot(turn, notificationsDrained)
 	}
 	a.cancelAsyncTurnComplete(sessionID)
@@ -105,9 +104,21 @@ func (a *Adapter) sendRetainedPromptError(
 		Type:                     streams.EventTypeError,
 		SessionID:                sessionID,
 		PromptGeneration:         promptGeneration,
+		Data:                     promptTerminalEventData(syntheticReason, nil),
 		Error:                    providerError.Message,
 		ProviderError:            providerError,
 		CapacityContinuation:     capacityContinuation,
 		PromptFailureDisposition: disposition,
 	})
+}
+
+func promptTerminalEventData(syntheticReason string, data map[string]any) map[string]any {
+	if syntheticReason == "" {
+		return data
+	}
+	if data == nil {
+		data = make(map[string]any, 1)
+	}
+	data[streams.AgentEventDataSyntheticReason] = syntheticReason
+	return data
 }

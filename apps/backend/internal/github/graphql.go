@@ -199,9 +199,14 @@ type batchedMergeQueueEntry struct {
 
 // batchedPRResult is the decoded shape of one aliased pullRequest block.
 type batchedPRResult struct {
-	State string `json:"state"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	checksObservedNone       *bool
+	requestedReviewsObserved bool
+	reviewDecisionObserved   bool
+	autoMergeObserved        bool
+	ReviewDecision           *string `json:"reviewDecision"`
+	State                    string  `json:"state"`
+	Title                    string  `json:"title"`
+	URL                      string  `json:"url"`
 	// IsDraft is a pointer: AC-12a requires distinguishing an upstream
 	// response that omits or nulls isDraft from one that genuinely reports
 	// false, and a plain bool can't tell the two apart after decode.
@@ -507,7 +512,7 @@ const (
 // query. Kept as a constant to make snapshot assertions stable and to keep
 // the batched and single-PR paths returning the same data.
 func prFieldsBlock() string {
-	return `state title url isDraft mergeable mergeStateStatus ` +
+	return `state title url isDraft mergeable mergeStateStatus reviewDecision ` +
 		`headRefName baseRefName headRefOid baseRefOid headRepository { id name nameWithOwner url } headRepositoryOwner { login } additions deletions changedFiles ` +
 		`author { login } mergedBy { login } autoMergeRequest { enabledAt } ` +
 		graphQLMergeQueueEntryFields +
@@ -550,43 +555,49 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 		changedFiles = *raw.ChangedFiles
 	}
 	pr := &PR{
-		Number:               number,
-		Title:                raw.Title,
-		URL:                  raw.URL,
-		HTMLURL:              raw.URL,
-		State:                state,
-		HeadBranch:           raw.HeadRefName,
-		HeadSHA:              raw.HeadRefOid,
-		BaseBranch:           raw.BaseRefName,
-		BaseSHA:              raw.BaseRefOid,
-		AuthorLogin:          raw.Author.Login,
-		RepoOwner:            owner,
-		RepoName:             repo,
-		BaseRepoOwner:        owner,
-		BaseRepoName:         repo,
-		HeadRepoNodeID:       raw.HeadRepository.ID,
-		HeadRepoOwner:        raw.HeadRepoOwner.Login,
-		HeadRepoName:         raw.HeadRepository.Name,
-		HeadRepoCloneURL:     httpsCloneURLFromRepositoryURL(raw.HeadRepository.URL),
-		Draft:                draft,
-		IsDraftObserved:      raw.IsDraft != nil,
-		Mergeable:            raw.Mergeable == ghMergeableState,
-		MergeableState:       strings.ToLower(raw.MergeStatus),
-		Additions:            raw.Additions,
-		Deletions:            raw.Deletions,
-		ChangedFiles:         changedFiles,
-		ChangedFilesObserved: raw.ChangedFiles != nil,
-		MergedByLogin:        raw.MergedBy.Login,
-		AutoMergeEnabled:     raw.AutoMergeRequest != nil,
-		CreatedAt:            raw.CreatedAt,
-		UpdatedAt:            raw.UpdatedAt,
-		MergedAt:             parseTimePtr(raw.MergedAt),
-		ClosedAt:             parseTimePtr(raw.ClosedAt),
+		ObservedAt:             time.Now().UTC(),
+		ReviewDecision:         raw.ReviewDecision,
+		ReviewDecisionObserved: raw.reviewDecisionObserved,
+		RequestedReviewCount:   observedRequestedReviewCount(raw.ReviewRequests.TotalCount, raw.requestedReviewsObserved),
+		AutoMergeObserved:      raw.autoMergeObserved,
+		Number:                 number,
+		Title:                  raw.Title,
+		URL:                    raw.URL,
+		HTMLURL:                raw.URL,
+		State:                  state,
+		HeadBranch:             raw.HeadRefName,
+		HeadSHA:                raw.HeadRefOid,
+		BaseBranch:             raw.BaseRefName,
+		BaseSHA:                raw.BaseRefOid,
+		AuthorLogin:            raw.Author.Login,
+		RepoOwner:              owner,
+		RepoName:               repo,
+		BaseRepoOwner:          owner,
+		BaseRepoName:           repo,
+		HeadRepoNodeID:         raw.HeadRepository.ID,
+		HeadRepoOwner:          raw.HeadRepoOwner.Login,
+		HeadRepoName:           raw.HeadRepository.Name,
+		HeadRepoCloneURL:       httpsCloneURLFromRepositoryURL(raw.HeadRepository.URL),
+		Draft:                  draft,
+		IsDraftObserved:        raw.IsDraft != nil,
+		Mergeable:              raw.Mergeable == ghMergeableState,
+		MergeableState:         strings.ToLower(raw.MergeStatus),
+		Additions:              raw.Additions,
+		Deletions:              raw.Deletions,
+		ChangedFiles:           changedFiles,
+		ChangedFilesObserved:   raw.ChangedFiles != nil,
+		MergedByLogin:          raw.MergedBy.Login,
+		AutoMergeEnabled:       raw.AutoMergeRequest != nil,
+		CreatedAt:              raw.CreatedAt,
+		UpdatedAt:              raw.UpdatedAt,
+		MergedAt:               parseTimePtr(raw.MergedAt),
+		ClosedAt:               parseTimePtr(raw.ClosedAt),
 	}
 	fillMissingHeadRepositoryIdentity(pr, raw.HeadRepository.NameWithOwner)
 
 	reviewState := summarizeReviewState(raw.Reviews.Nodes)
 	checksState := ""
+	observedNone := raw.checksObservedNone
 	if len(raw.Commits.Nodes) > 0 && raw.Commits.Nodes[0].Commit.StatusCheckRollup != nil {
 		checksState = normalizeGraphQLCheckRollupState(raw.Commits.Nodes[0].Commit.StatusCheckRollup.State)
 	}
@@ -600,6 +611,8 @@ func convertBatchedPRResult(raw *batchedPRResult, owner, repo string, number int
 	mergeQueueState, mergeQueuePosition, mergeQueueEstimate, mergeQueueEntryID, mergeQueueEntryHeadSHA := convertMergeQueueEntry(raw.MergeQueueEntry)
 	removalID, removalAt, removalReason, removalBeforeSHA := convertMergeQueueRemoval(raw.MergeQueueRemovalEvents.Nodes)
 	return &PRStatus{
+		ObservedAt:                            pr.ObservedAt,
+		ChecksObservedNone:                    observedNone,
 		PR:                                    pr,
 		ReviewState:                           reviewState,
 		ChecksState:                           checksState,
@@ -905,6 +918,7 @@ func runBatchedPRQueryWithProgress(
 			Data   map[string]json.RawMessage `json:"data"`
 			Errors []graphQLError             `json:"errors"`
 		}
+		observedAt := time.Now().UTC()
 		if err := exec.ExecuteGraphQL(ctx, query, vars, &resp); err != nil {
 			return nil, err
 		}
@@ -920,6 +934,7 @@ func runBatchedPRQueryWithProgress(
 		if err != nil {
 			return nil, err
 		}
+		stampInboxPRBatch(progress.result, chunk, observedAt)
 		progress.continuations = append(progress.continuations, chunkContinuations...)
 		progress.allMissing = append(progress.allMissing, missing...)
 		progress.allResidual = append(progress.allResidual, residual...)
@@ -1239,6 +1254,7 @@ func runBatchedBranchQueryWithProgress(
 			Data   map[string]json.RawMessage `json:"data"`
 			Errors []graphQLError             `json:"errors"`
 		}
+		observedAt := time.Now().UTC()
 		if err := exec.ExecuteGraphQL(ctx, query, vars, &resp); err != nil {
 			return branchBatchResult{}, err
 		}
@@ -1247,6 +1263,7 @@ func runBatchedBranchQueryWithProgress(
 		if err := decodeBatchedBranchChunk(chunk, resp.Data, &progress.result); err != nil {
 			return branchBatchResult{}, err
 		}
+		stampInboxBranchBatch(progress.result.Statuses, chunk, observedAt)
 		progress.allMissing = append(progress.allMissing, missing...)
 		progress.allResidual = append(progress.allResidual, residual...)
 		progress.completed++
@@ -1309,9 +1326,10 @@ func selectBatchedBranchPRNode(nodes []batchedBranchPRNode) (*batchedBranchPRNod
 }
 
 // graphqlBranchKey is the lookup key used in batched-branch result maps.
+// Repository identity is case-insensitive; branch names remain case-sensitive.
 // Named graphql* to avoid collision with the mock_client.go branchKey type.
 func graphqlBranchKey(owner, repo, branch string) string {
-	return owner + "/" + repo + "/" + branch
+	return strings.ToLower(owner) + "/" + strings.ToLower(repo) + "/" + branch
 }
 
 // Compile-time assertions that the existing CLI/PAT clients satisfy

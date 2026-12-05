@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/office/shared"
 	runssqlite "github.com/kandev/kandev/internal/runs/repository/sqlite"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/statussummary"
 	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 
@@ -63,15 +65,17 @@ type Repository interface {
 	ListActivityEntriesByAction(ctx context.Context, workspaceID, action string, limit int) ([]*models.ActivityEntry, error)
 	ListActivityEntriesByTarget(ctx context.Context, workspaceID, targetID string, limit int) ([]*models.ActivityEntry, error)
 	ListPendingApprovals(ctx context.Context, workspaceID string) ([]*models.Approval, error)
-	ListRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
+	ListSharedRuns(ctx context.Context, workspaceID string) ([]*runsmodels.Run, error)
 	SearchTasks(ctx context.Context, workspaceID, query string, limit int) ([]*sqlite.TaskSearchResult, error)
 	ListActivityEntriesByType(ctx context.Context, workspaceID, filterType string, limit int) ([]*models.ActivityEntry, error)
 	ListTasksByWorkspace(ctx context.Context, workspaceID string, includeSystem bool) ([]*sqlite.TaskRow, error)
 	ListTasksFiltered(ctx context.Context, workspaceID string, opts sqlite.ListTasksOptions) (*sqlite.ListTasksFilteredResult, error)
 	GetTaskByID(ctx context.Context, taskID string) (*sqlite.TaskRow, error)
+	GetTaskIDByIdentifier(ctx context.Context, workspaceID, identifier string) (string, error)
 	ListChildTasks(ctx context.Context, parentID string) ([]*sqlite.TaskRow, error)
 	ListBlockersForTasks(ctx context.Context, taskIDs []string) (map[string][]string, error)
 	ListTaskComments(ctx context.Context, taskID string) ([]*models.TaskComment, error)
+	AgentChatRecipient(context.Context, string) (string, error)
 	CreateTaskComment(ctx context.Context, comment *models.TaskComment) error
 	GetRunsByCommentIDs(ctx context.Context, commentIDs []string) (map[string]sqlite.CommentRunStatus, error)
 	GetTaskExecutionFields(ctx context.Context, taskID string) (*sqlite.TaskExecutionFields, error)
@@ -101,6 +105,7 @@ type Repository interface {
 	DeleteTaskBlocker(ctx context.Context, taskID, blockerTaskID string) error
 	ListTaskBlockers(ctx context.Context, taskID string) ([]*models.TaskBlocker, error)
 	ListTaskParticipants(ctx context.Context, taskID, role string) ([]sqlite.Participant, error)
+	ListTaskParticipantsAtStep(ctx context.Context, taskID, stepID, role string) ([]sqlite.Participant, error)
 	ListAllTaskParticipants(ctx context.Context, taskID string) ([]sqlite.Participant, error)
 	// ListTaskParticipantsAtCurrentStep is the step-scoped seat read
 	// AC-OFFICE-SESSION-TERM-002.3 requires for session-termination
@@ -118,7 +123,7 @@ type Repository interface {
 	CancelDisplacedParticipantRun(
 		ctx context.Context, taskID, stepID, agentProfileID string,
 	) ([]runssqlite.CancelledRun, error)
-	IsTaskWorkflowStepTerminal(ctx context.Context, taskID string) (terminal, hasStep bool, err error)
+	IsTaskOnFinalStep(ctx context.Context, taskID string) (final, hasStep bool, err error)
 }
 
 // DecisionStore is the workflow-domain decisions interface required by
@@ -236,6 +241,10 @@ type TaskDetacher interface {
 type TaskLifecyclePublisher interface {
 	PublishTaskUpdatedByID(ctx context.Context, id string)
 }
+
+// TaskStateChangePublisher publishes the immutable receipt of a committed
+// task-state transition through the canonical task event path.
+type TaskStateChangePublisher = shared.TaskStateChangePublisher
 
 // SessionTerminator flips the (task, agent) office session row to a terminal
 // state. Used when an agent stops being a participant on a task — reassignment,
@@ -382,6 +391,15 @@ type RoutingProvider interface {
 	// to "inherit". Returns the zero blob when the agent has no
 	// overrides recorded; an error only on lookup / parse failures.
 	AgentOverrides(ctx context.Context, agentID string) (routing.AgentOverrides, error)
+	// StoredExclusionSetup predicts problems with the workspace's
+	// exclude_author_provider steps under the current routing setup.
+	StoredExclusionSetup(ctx context.Context, workspaceID string) ([]routing.SetupWarning, error)
+	// SeatSteps lists the workspace's ensure_participant_seat actions with
+	// their exclude_author_provider setting.
+	SeatSteps(ctx context.Context, workspaceID string) ([]routing.SeatStep, error)
+	// ReleaseAuthorExclusionParkedRuns re-queues runs at stepIDs that parked
+	// after skipping the author's provider.
+	ReleaseAuthorExclusionParkedRuns(ctx context.Context, workspaceID string, stepIDs []string) error
 }
 
 // RouteAttemptLister is the narrow read-side seam used by the run-detail
@@ -415,8 +433,13 @@ type WorkspaceSettings struct {
 	RequireApprovalForSkillChanges   bool   `json:"require_approval_for_skill_changes"`
 }
 
+type taskStatusSummaryReader interface {
+	LoadTaskStatusSummaries(context.Context, []string) (map[string]*statussummary.TaskStatusSummary, error)
+}
+
 // DashboardService provides dashboard, inbox, activity, run, and task-search business logic.
 type DashboardService struct {
+	taskStatusSummaries   taskStatusSummaryReader
 	repo                  Repository
 	logger                *logger.Logger
 	activity              shared.ActivityLogger
@@ -442,6 +465,7 @@ type DashboardService struct {
 	markFixed             MarkFixedHandler                // optional; nil disables the dismiss endpoint
 	decisions             DecisionStore                   // workflow-domain decisions store (ADR 0005 Wave E); nil disables decision endpoints
 	routingProvider       RoutingProvider                 // optional; nil disables /routing endpoints (503)
+	seatExclusionWriter   SeatAuthorExclusionWriter       // optional; nil answers 503 on the seat exclusion write
 	attemptLister         RouteAttemptLister              // optional; nil disables attempt embedding on run-detail responses
 	runResolver           RunResolver                     // optional; nil means status-change activity rows have no run_id
 	runEvents             RunEventAppender                // optional; nil means a refused agent comment read is not recorded on its run
@@ -449,6 +473,9 @@ type DashboardService struct {
 	projectBudget         ProjectBudgetEvaluator          // optional; nil means reassignment doesn't re-evaluate the destination project's budget policies
 	workspaceLister       WorkspaceLister                 // optional; nil disables the multi-workspace aggregate endpoint
 	taskStateWriter       shared.TaskStateWriter          // task repository owns transactional state changes and completion guards
+	taskStateChangeEvents TaskStateChangePublisher
+	humanDoneCompleter    TaskHumanDoneCompleter
+	finalStepMover        TaskFinalStepMover // optional; nil keeps the in_review redirect for human Done on a non-final step
 }
 
 // SetRoutingProvider wires the provider-routing seam used by the
@@ -669,10 +696,20 @@ func (s *DashboardService) SetTaskDetacher(d TaskDetacher) {
 	s.taskDetacher = d
 }
 
+// SetTaskStatusSummaryReader supplies the shared task activity projection for Office task lists.
+func (s *DashboardService) SetTaskStatusSummaryReader(reader taskStatusSummaryReader) {
+	s.taskStatusSummaries = reader
+}
+
 // SetTaskStateWriter wires the task repository that owns transactional state
 // changes and completion guards.
 func (s *DashboardService) SetTaskStateWriter(w shared.TaskStateWriter) {
 	s.taskStateWriter = w
+}
+
+// SetTaskStateChangePublisher wires the canonical task-state event publisher.
+func (s *DashboardService) SetTaskStateChangePublisher(p TaskStateChangePublisher) {
+	s.taskStateChangeEvents = p
 }
 
 // SetTaskLifecyclePublisher wires the canonical task.updated publisher used
@@ -842,7 +879,7 @@ func (s *DashboardService) ListActivityForTarget(ctx context.Context, wsID, targ
 
 // ListRuns returns run requests for a workspace.
 func (s *DashboardService) ListRuns(ctx context.Context, wsID string) ([]*runsmodels.Run, error) {
-	return s.repo.ListRuns(ctx, wsID)
+	return s.repo.ListSharedRuns(ctx, wsID)
 }
 
 // SearchTasks searches for tasks matching the query string in a workspace.
@@ -872,6 +909,12 @@ func (s *DashboardService) GetTask(ctx context.Context, taskID string) (*sqlite.
 	return s.repo.GetTaskByID(ctx, taskID)
 }
 
+// ResolveTaskIdentifier returns the task id for a workspace-scoped identifier
+// such as "KAN-11". Returns "", nil when no task matches.
+func (s *DashboardService) ResolveTaskIdentifier(ctx context.Context, workspaceID, identifier string) (string, error) {
+	return s.repo.GetTaskIDByIdentifier(ctx, workspaceID, identifier)
+}
+
 // ListChildTasks returns direct child tasks of a parent task.
 func (s *DashboardService) ListChildTasks(ctx context.Context, parentID string) ([]*sqlite.TaskRow, error) {
 	return s.repo.ListChildTasks(ctx, parentID)
@@ -892,9 +935,21 @@ func (s *DashboardService) GetRunsByCommentIDs(
 	return s.repo.GetRunsByCommentIDs(ctx, commentIDs)
 }
 
+var errChatCommentForbidden = errors.New("use the agent chat endpoint for conversation messages")
+
 // CreateComment creates a new comment on a task and runs the reactivity
 // pipeline so the assignee (and any @-mentioned agents) wake up.
 func (s *DashboardService) CreateComment(ctx context.Context, comment *models.TaskComment) error {
+	recipient, err := s.repo.AgentChatRecipient(ctx, comment.TaskID)
+	if err != nil {
+		return err
+	}
+	if recipient != "" {
+		if comment.AuthorType != activityActorTypeAgent || comment.AuthorID != recipient {
+			return errChatCommentForbidden
+		}
+		return s.repo.CreateTaskComment(ctx, comment)
+	}
 	if err := s.repo.CreateTaskComment(ctx, comment); err != nil {
 		return err
 	}

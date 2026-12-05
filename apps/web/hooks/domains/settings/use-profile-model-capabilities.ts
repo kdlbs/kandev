@@ -41,7 +41,13 @@ export function useProfileModelCapabilities(
   const isStaticContext = options.skipCapabilityProbe || !modelConfig.supports_dynamic_models;
   const launchSettings = useMemo(
     () => canonicalLaunchSettings(profile),
-    [profile.env_vars, profile.cli_flags, profile.command_prefix, profile.copilot_selected_plugins],
+    [
+      profile.mode,
+      profile.env_vars,
+      profile.cli_flags,
+      profile.command_prefix,
+      profile.copilot_selected_plugins,
+    ],
   );
   const currentLaunchKey = profileContextKey(agentName, options.profileId, launchSettings);
   const profileIdentity = `${agentName}:${options.profileId ?? "draft"}`;
@@ -88,6 +94,7 @@ export function useProfileModelCapabilities(
     isConfigResolutionPending: modelOptions.isConfigResolutionPending,
     refreshModelConfig: modelOptions.refreshModelConfig,
     refresh: discovery.refresh,
+    runtimeVariant: capability?.runtime_variant ?? modelConfig.runtime_variant,
     runtimeInfo: discovery.runtimeInfo,
   };
 }
@@ -157,6 +164,7 @@ function buildStaticProfileCapabilities({
     isLoading: discoveryState === "loading" || configIsLoading,
     error,
     refresh,
+    runtimeVariant: modelConfig.runtime_variant,
   };
 }
 
@@ -181,5 +189,6 @@ function buildDynamicProfileCapabilities({
     isLoading: discoveryState === "loading" || configIsLoading,
     error,
     refresh,
+    runtimeVariant: capability?.runtime_variant,
   };
 }

@@ -247,12 +247,12 @@ func (r *Repository) insertNormalized(c *worktreeCutover, tx *sqlx.Tx) error {
 			INSERT INTO task_environments_shadow (
 				id, task_id, ownership_generation, executor_type, executor_id, executor_profile_id,
 				control_port, status, materialization_session_id, workspace_path, workspace_layout, container_id,
-				container_bootstrap_nonce_secret_id, container_control_auth_token_secret_id, sandbox_id, task_dir_name, created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+				container_bootstrap_nonce_secret_id, container_control_auth_token_secret_id, sandbox_id, task_dir_name, created_at, updated_at, retired_at, worktree_preparation_root
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))`),
 			env.id, taskID, int64(1), env.executorType, env.executorID, env.executorProfileID,
 			env.controlPort, env.status, "", env.workspacePath, "", env.containerID,
 			env.containerBootstrapNonceSecretID, env.containerControlAuthTokenSecretID,
-			env.sandboxID, env.taskDirName, env.createdAt, env.updatedAt); err != nil {
+			env.sandboxID, env.taskDirName, env.createdAt, env.updatedAt, env.retiredAt, env.preparationRoot); err != nil {
 			return fmt.Errorf("cutover: insert shadow environment %s: %w", env.id, err)
 		}
 	}
@@ -546,6 +546,7 @@ func (r *Repository) cutoverSwap(c *worktreeCutover, tx *sqlx.Tx) error {
 	for _, stmt := range []string{
 		`CREATE INDEX IF NOT EXISTS idx_task_environments_task_id ON task_environments(task_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_task_environments_status ON task_environments(status)`,
+		worktreePreparationRootUniqueIndexSQL,
 		`CREATE INDEX IF NOT EXISTS idx_task_environment_repos_env_id ON task_environment_repos(task_environment_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_task_environment_repos_repository_id ON task_environment_repos(repository_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_task_environment_repos_archived_branch_candidates ON task_environment_repos(worktree_branch_owner, worktree_branch_compacted_at, status, deleted_at, updated_at, worktree_id, task_environment_id)`,

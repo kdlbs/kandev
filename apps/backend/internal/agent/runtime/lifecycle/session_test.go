@@ -22,6 +22,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
+	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/pkg/agent"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -60,14 +61,18 @@ type mockAgentServer struct {
 	taskSessionID        string
 	nativeSessionID      string
 	deliveryStatus       *agentctl.DeliveryStatus
+	processGeneration    uint64
 	upgrader             websocket.Upgrader
 	handler              func(msg ws.Message) *ws.Message
 	afterResponse        func(msg ws.Message)
+	eventsAfterResponse  func(msg ws.Message) []agentctl.AgentEvent
 	wsConnected          chan struct{} // closed when WS stream connects
 	materialized         []materializedUpload
 	failMaterialize      bool
 	materializedName     string
 	promptAttachments    [][]v1.MessageAttachment
+	builtinBinding       *p.Context
+	builtinRequests      []string
 }
 
 type mockAgentConfigureRequest struct {
@@ -126,9 +131,10 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 	mux.HandleFunc("/api/v1/start", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "start")
+		generation := m.processGeneration
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"success":true,"command":"cursor-agent acp"}`)
+		_, _ = fmt.Fprintf(w, `{"success":true,"command":"cursor-agent acp","process_generation":%d}`, generation)
 	})
 	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
@@ -172,6 +178,18 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(status)
+	})
+	mux.HandleFunc("/api/v1/mcp/builtin-binding", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		binding := m.builtinBinding
+		m.builtinRequests = append(m.builtinRequests, r.Method)
+		m.mu.Unlock()
+		if binding == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(binding)
 	})
 
 	// Agent stream WebSocket endpoint
@@ -227,6 +245,13 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 			}
 			if m.afterResponse != nil {
 				m.afterResponse(msg)
+			}
+			if m.eventsAfterResponse != nil {
+				for _, event := range m.eventsAfterResponse(msg) {
+					if err := conn.WriteJSON(event); err != nil {
+						return
+					}
+				}
 			}
 		}
 	})
@@ -661,7 +686,9 @@ func TestInitializeAndPromptWithLayers_AppliesOnlyWinningModeBeforePrompt(t *tes
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -748,7 +775,9 @@ func TestInitializeAndPromptWithLayers_ReappliesModeAfterResumeBeforePrompt(t *t
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
-		execution.promptDoneCh <- PromptCompletionSignal{StopReason: "test-complete"}
+		execution.promptDoneCh <- PromptCompletionSignal{
+			StopReason: "test-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+		}
 	}, nil)
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
@@ -1402,6 +1431,23 @@ func TestInitializeAndPrompt_StreamBeforeInitialize(t *testing.T) {
 func TestInitializeAndPrompt_AppliesProfileConfigOptions(t *testing.T) {
 	mock := newMockAgentServer(t)
 	defer mock.Close()
+	mock.handler = func(msg ws.Message) *ws.Message {
+		if msg.Action != "agent.session.set_model" {
+			return mock.defaultHandler(msg)
+		}
+		response, _ := ws.NewResponse(msg.ID, msg.Action, streams.ConfigurationResult{
+			ConfigID: "model", Requested: "sonnet", Effective: "sonnet", Confirmed: true,
+			ModelState: &streams.SessionModelState{
+				SessionID: "test-session-123", CurrentModelID: "sonnet",
+				SessionSettingsGeneration: 1, ConfigOptionsComplete: true,
+				ConfigOptions: []streams.ConfigOption{
+					{ID: "model", Category: "model", CurrentValue: "sonnet"},
+					{ID: "effort", CurrentValue: "medium"},
+				},
+			},
+		})
+		return response
+	}
 
 	log := newSessionTestLogger()
 	stopCh := newTestStopCh(t)
@@ -1471,7 +1517,7 @@ func TestInitializeAndPrompt_AppliesProfileConfigOptions(t *testing.T) {
 
 	for _, event := range eventBus.getStreamEvents() {
 		if event.Data != nil && settledConfigEventData(event.Data.Data) {
-			t.Fatal("startup requests without an authoritative config snapshot must not be marked settled")
+			t.Fatal("startup must wait for a provider report after the final option write")
 		}
 	}
 }
@@ -2609,7 +2655,9 @@ func TestSendPromptWithDispatchCallback_NotifiesBeforeCompletion(t *testing.T) {
 	default:
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	select {
 	case err := <-result:
 		if err != nil {
@@ -2778,13 +2826,17 @@ func TestSendPrompt_SerializesCompletionWaitersPerExecution(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "first-complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "first-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 	select {
 	case <-secondPromptSeen:
 	case <-time.After(2 * time.Second):
 		t.Fatal("second prompt did not reach agentctl after first completion")
 	}
-	execution.promptDoneCh <- PromptCompletionSignal{StopReason: "second-complete"}
+	execution.promptDoneCh <- PromptCompletionSignal{
+		StopReason: "second-complete", PromptGeneration: execution.promptGenerationSnapshot(),
+	}
 
 	for range 2 {
 		select {

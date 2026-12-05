@@ -82,12 +82,6 @@ describe("workspace source state provider validation", () => {
         baseBranch: "main",
       },
       {
-        key: "azure-ssh",
-        kind: "repository" as const,
-        remoteUrl: "git@ssh.dev.azure.com:v3/acme/platform/api",
-        baseBranch: "main",
-      },
-      {
         key: "unsupported",
         kind: "repository" as const,
         remoteUrl: "https://bitbucket.org/acme/api.git",
@@ -121,6 +115,33 @@ describe("workspace source state provider validation", () => {
     expect(getWorkspaceSourceValidation(rows)).toEqual({
       two: "This repository and branch are already selected.",
       four: "This folder is already selected.",
+    });
+  });
+});
+
+describe("workspace source state configured GitLab pastes", () => {
+  it("accepts a provider hint from a configured GitLab paste and keeps the chosen branch", () => {
+    const rows = [
+      {
+        key: "gitlab-remote",
+        kind: "repository" as const,
+        sourceType: "remote_repository" as const,
+        remoteUrl: "https://gitlab.example.test:8443/group/subgroup/project",
+        provider: "gitlab",
+        providerOwner: "group/subgroup",
+        providerName: "project",
+        baseBranch: "develop",
+      },
+    ];
+
+    expect(getWorkspaceSourceValidation(rows)).toEqual({});
+    expect(buildWorkspaceSourcesPayload(rows).sources[0]).toEqual({
+      kind: "repository",
+      remote_url: "https://gitlab.example.test:8443/group/subgroup/project",
+      provider: "gitlab",
+      provider_owner: "group/subgroup",
+      provider_name: "project",
+      base_branch: "develop",
     });
   });
 });

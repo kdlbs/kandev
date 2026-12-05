@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,10 +18,12 @@ import (
 	officemodels "github.com/kandev/kandev/internal/office/models"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	officeroutines "github.com/kandev/kandev/internal/office/routines"
+	officeshared "github.com/kandev/kandev/internal/office/shared"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/testutil"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -102,7 +105,7 @@ func TestTaskCreatorAdapterPersistsOriginByCreationPath(t *testing.T) {
 	ctx := context.Background()
 
 	agentTaskID, err := adapter.CreateOfficeTaskAsAgent(
-		ctx, "ws-1", "project-1", "agent-worker", "Agent task", "Created at runtime", nil,
+		ctx, "ws-1", "project-1", "agent-worker", "Agent task", "Created at runtime", nil, officeshared.AgentTaskRelations{},
 	)
 	if err != nil {
 		t.Fatalf("CreateOfficeTaskAsAgent: %v", err)
@@ -382,7 +385,7 @@ func TestTaskCreatorAdapterCreateOfficeSubtaskPassesMetadataThrough(t *testing.T
 	ctx := context.Background()
 
 	parentTaskID, err := adapter.CreateOfficeTaskAsAgent(
-		ctx, "ws-1", "project-1", "agent-worker", "Parent task", "Parent", nil,
+		ctx, "ws-1", "project-1", "agent-worker", "Parent task", "Parent", nil, officeshared.AgentTaskRelations{},
 	)
 	if err != nil {
 		t.Fatalf("create parent task: %v", err)
@@ -406,7 +409,7 @@ func TestTaskCreatorAdapterCreateOfficeSubtaskPassesMetadataThrough(t *testing.T
 	wantMetadata[models.MetaKeyOfficeCarrierCausationDepth] = float64(1)
 
 	childTaskID, err := adapter.CreateOfficeSubtask(
-		ctx, parentTaskID, "agent-assignee", "Child task", "A subtask", carrier,
+		ctx, parentTaskID, "agent-assignee", "Child task", "A subtask", carrier, officeshared.AgentTaskRelations{},
 	)
 	if err != nil {
 		t.Fatalf("CreateOfficeSubtask: %v", err)
@@ -442,6 +445,29 @@ func newOfficeTaskAdapterHarnessWithTaskRepo(t *testing.T) (*taskCreatorAdapter,
 	}
 	database := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = database.Close() })
+	adapter, taskSvc, officeRepo, taskRepo := newOfficeTaskAdapterHarnessWithDB(t, database)
+	return adapter, taskSvc, officeRepo, taskRepo
+}
+
+func newOfficeTaskAdapterHarnessWithTestDB(t *testing.T) (*taskCreatorAdapter, *taskservice.Service, *officesqlite.Repository, *tasksqlite.Repository, *sqlx.DB) {
+	t.Helper()
+	if dsn := os.Getenv("KANDEV_TEST_POSTGRES_DSN"); dsn != "" {
+		database := testutil.OpenIsolatedPostgres(t, dsn)
+		adapter, taskSvc, officeRepo, taskRepo := newOfficeTaskAdapterHarnessWithDB(t, database)
+		return adapter, taskSvc, officeRepo, taskRepo, database
+	}
+	dbConn, err := db.OpenSQLite(filepath.Join(t.TempDir(), "office-adapter-project.db"))
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	database := sqlx.NewDb(dbConn, "sqlite3")
+	t.Cleanup(func() { _ = database.Close() })
+	adapter, taskSvc, officeRepo, taskRepo := newOfficeTaskAdapterHarnessWithDB(t, database)
+	return adapter, taskSvc, officeRepo, taskRepo, database
+}
+
+func newOfficeTaskAdapterHarnessWithDB(t *testing.T, database *sqlx.DB) (*taskCreatorAdapter, *taskservice.Service, *officesqlite.Repository, *tasksqlite.Repository) {
+	t.Helper()
 	repo, cleanup, err := repository.Provide(database, database, nil)
 	if err != nil {
 		t.Fatalf("task repository: %v", err)

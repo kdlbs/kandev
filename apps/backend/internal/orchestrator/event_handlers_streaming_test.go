@@ -325,6 +325,23 @@ func (m *serviceBackedMessageCreator) CreateSessionMessageIdempotent(
 	return err
 }
 
+func (m *serviceBackedMessageCreator) CreateSessionLifecycleMessageIdempotent(
+	ctx context.Context,
+	messageID, taskID, content, sessionID, messageType string,
+	metadata map[string]interface{},
+) error {
+	_, err := m.svc.CreateMessageIdempotent(ctx, messageID, &taskservice.CreateMessageRequest{
+		TaskSessionID: sessionID,
+		TaskID:        taskID,
+		CompletedTurn: true,
+		Content:       content,
+		AuthorType:    "agent",
+		Type:          messageType,
+		Metadata:      metadata,
+	})
+	return err
+}
+
 func (m *serviceBackedMessageCreator) CreateLifecycleSessionMessage(
 	ctx context.Context,
 	taskID, content, sessionID, messageType string,
@@ -1024,7 +1041,10 @@ func TestPersistNativeCodexTurnIDBindsProviderTurnToActiveKandevTurn(t *testing.
 	seedSession(t, repo, "t1", "s1", "step1")
 	session, err := repo.GetTaskSession(ctx, "s1")
 	require.NoError(t, err)
-	session.AgentProfileSnapshot = map[string]interface{}{"agent_id": "codex-app-server"}
+	session.AgentProfileSnapshot = map[string]interface{}{
+		"agent_id":   testCodexNativeAgentID,
+		"agent_name": "codex-app-server",
+	}
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.config.CodexAppServerEnabled = true
@@ -1586,7 +1606,7 @@ func TestCompleteStreamFromCompletedExecutionPublishesTerminalTurn(t *testing.T)
 
 	require.Len(t, eb.events, 1)
 	require.Equal(t, events.AgentTurnMessageSaved, eb.events[0].subject)
-	data, ok := eb.events[0].event.Data.(map[string]string)
+	data, ok := eb.events[0].event.Data.(map[string]interface{})
 	require.True(t, ok)
 	require.Equal(t, firstTurn.ID, data["turn_id"],
 		"late terminal complete publish must identify the completed turn")
@@ -2943,8 +2963,7 @@ func TestSetSessionStartingCanDeferTaskInProgress(t *testing.T) {
 	require.Empty(t, taskRepo.stateWrites)
 }
 
-// recordingTaskUpdatedPublisher captures task.updated publishes so tests can
-// assert the interrupted-marker clear republishes the task.
+// recordingTaskUpdatedPublisher captures task.updated publishes for marker tests.
 type recordingTaskUpdatedPublisher struct {
 	updatedTaskIDs []string
 }
@@ -3016,7 +3035,7 @@ func TestSessionStartKeepsInterruptedMarkerUntilRecovery(t *testing.T) {
 			"the launch attempt must not publish a marker-clearing task.updated")
 	})
 
-	t.Run("confirmed boot recovery clears and republishes", func(t *testing.T) {
+	t.Run("confirmed boot recovery retains the marker until prompt acceptance", func(t *testing.T) {
 		repo := setupTestRepo(t)
 		seedSession(t, repo, "t1", "s1", "step1")
 		seedInterruptedMarker(t, repo, "t1")
@@ -3036,9 +3055,9 @@ func TestSessionStartKeepsInterruptedMarkerUntilRecovery(t *testing.T) {
 		task, err = repo.GetTask(ctx, "t1")
 		require.NoError(t, err)
 		_, marked := task.Metadata[models.MetaKeyInterruptedAt]
-		require.False(t, marked, "successful boot recovery must clear the marker")
-		require.Equal(t, []string{"t1"}, publisher.updatedTaskIDs,
-			"successful boot recovery must publish the marker-clearing task.updated")
+		require.True(t, marked, "successful boot recovery must retain the marker until a prompt is accepted")
+		require.Empty(t, publisher.updatedTaskIDs,
+			"successful boot recovery must not publish a marker-clearing task.updated")
 	})
 
 	t.Run("stale recovery preserves a newer interruption marker", func(t *testing.T) {

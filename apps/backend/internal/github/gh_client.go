@@ -28,6 +28,8 @@ const ghRateLimitPath = "rate_limit"
 
 const ghMergeableState = "MERGEABLE"
 
+var errGHAdmission = errors.New("GitHub admission unavailable")
+
 // ghAccessibleReposPath is the GET /user/repos endpoint (with affiliation +
 // sort + per_page baked in) that backs ListAccessibleRepos. It returns a flat
 // JSON array on the core REST quota, replacing the per-org search fan-out.
@@ -252,14 +254,18 @@ type ghRequestedReviewer struct {
 
 // ghPR is the JSON shape returned by gh pr list/view.
 type ghPR struct {
-	Number      int    `json:"number"`
-	Title       string `json:"title"`
-	URL         string `json:"url"`
-	State       string `json:"state"`
-	Body        string `json:"body"`
-	HeadRefName string `json:"headRefName"`
-	HeadRefOid  string `json:"headRefOid"`
-	BaseRefName string `json:"baseRefName"`
+	ReviewDecision           *string `json:"reviewDecision"`
+	reviewDecisionObserved   bool
+	autoMergeObserved        bool
+	requestedReviewsObserved bool
+	Number                   int    `json:"number"`
+	Title                    string `json:"title"`
+	URL                      string `json:"url"`
+	State                    string `json:"state"`
+	Body                     string `json:"body"`
+	HeadRefName              string `json:"headRefName"`
+	HeadRefOid               string `json:"headRefOid"`
+	BaseRefName              string `json:"baseRefName"`
 	// IsDraft is a pointer: AC-12a requires distinguishing an omitted or
 	// null isDraft from a genuine false, which a plain bool can't after decode.
 	IsDraft          *bool  `json:"isDraft"`
@@ -275,6 +281,7 @@ type ghPR struct {
 	MergedAt            string                `json:"mergedAt"`
 	ClosedAt            string                `json:"closedAt"`
 	ReviewRequests      []ghRequestedReviewer `json:"reviewRequests"`
+	Labels              []ghLabel             `json:"labels"`
 	MaintainerCanModify bool                  `json:"maintainerCanModify"`
 	HeadRepository      ghRepository          `json:"headRepository"`
 	HeadRepositoryOwner ghRepositoryOwner     `json:"headRepositoryOwner"`
@@ -292,6 +299,10 @@ type ghPR struct {
 	AutoMergeRequest *struct {
 		EnabledAt string `json:"enabledAt"`
 	} `json:"autoMergeRequest"`
+}
+
+type ghLabel struct {
+	Name string `json:"name"`
 }
 
 type ghRepository struct {
@@ -342,9 +353,10 @@ type ghPRBase struct {
 }
 
 func (c *GHClient) GetPR(ctx context.Context, owner, repo string, number int) (*PR, error) {
+	observedAt := time.Now().UTC()
 	out, err := c.run(ctx, "pr", "view", fmt.Sprintf("%d", number),
 		"--repo", fmt.Sprintf("%s/%s", owner, repo),
-		"--json", "number,title,url,state,body,headRefName,headRefOid,baseRefName,author,isDraft,mergeable,mergeStateStatus,additions,deletions,changedFiles,mergedBy,autoMergeRequest,createdAt,updatedAt,mergedAt,closedAt,reviewRequests,maintainerCanModify,headRepository,headRepositoryOwner")
+		"--json", "number,title,url,state,body,headRefName,headRefOid,baseRefName,reviewDecision,author,isDraft,mergeable,mergeStateStatus,additions,deletions,changedFiles,mergedBy,autoMergeRequest,createdAt,updatedAt,mergedAt,closedAt,reviewRequests,maintainerCanModify,headRepository,headRepositoryOwner")
 	if err != nil {
 		if isNotFoundErr(err) {
 			return nil, &GitHubAPIError{
@@ -360,6 +372,8 @@ func (c *GHClient) GetPR(ctx context.Context, owner, repo string, number int) (*
 		return nil, fmt.Errorf("parse PR response: %w", err)
 	}
 	pr := convertGHPR(&raw, owner, repo)
+	pr.ObservedAt = observedAt
+	pr.baseEvidenceUnavailable = true
 	baseJSON, err := c.run(ctx, "api", fmt.Sprintf("repos/%s/%s/pulls/%d", owner, repo, number), "--jq",
 		"{sha: .base.sha, ref: .base.ref, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}")
 	if err != nil {
@@ -417,6 +431,34 @@ func (c *GHClient) FindPRByHead(ctx context.Context, owner, repo, headOwner, hea
 	return c.findPRByHead(ctx, owner, repo, branch, branch, headOwner, headRepo)
 }
 
+// ListPRsByHeadAllStates returns every pull request for one fork branch,
+// including closed and merged pull requests, using the paginated REST pulls
+// endpoint. Empty output is a complete empty listing.
+func (c *GHClient) ListPRsByHeadAllStates(
+	ctx context.Context, owner, repo, headOwner, headRepo, branch string,
+) ([]*PR, bool, error) {
+	head := url.QueryEscape(headOwner + ":" + branch)
+	out, err := c.run(ctx, "api", "--paginate",
+		fmt.Sprintf("repos/%s/%s/pulls?state=all&head=%s&per_page=100", owner, repo, head),
+		"--jq", ".[]")
+	if err != nil {
+		return nil, false, fmt.Errorf("list pull requests by fork head: %w", err)
+	}
+	raw, err := decodeJSONStream[patPR](out)
+	if err != nil {
+		return nil, false, fmt.Errorf("parse pull requests by fork head: %w", err)
+	}
+	prs := make([]*PR, 0, len(raw))
+	for i := range raw {
+		pr := convertPatPR(&raw[i], owner, repo)
+		if sameRepositoryIdentity(pr.HeadRepoOwner, pr.HeadRepoName, headOwner, headRepo) &&
+			strings.EqualFold(pr.HeadBranch, branch) {
+			prs = append(prs, pr)
+		}
+	}
+	return prs, true, nil
+}
+
 func (c *GHClient) findPRByHead(ctx context.Context, owner, repo, head, branchForError, headOwner, headRepo string) (*PR, error) {
 	limit := "1"
 	if headOwner != "" {
@@ -457,6 +499,28 @@ func (c *GHClient) ListAuthoredPRs(ctx context.Context, owner, repo string) ([]*
 		return nil, fmt.Errorf("list authored PRs: %w", err)
 	}
 	return c.parsePRList(out, owner, repo)
+}
+
+// ListOpenPRs reads every page of the REST pulls listing, so the result is
+// complete whenever it succeeds. `gh api --paginate` fails the whole call when
+// a page fails, so a partial listing is never returned.
+func (c *GHClient) ListOpenPRs(ctx context.Context, owner, repo string) ([]*PR, bool, error) {
+	out, err := c.run(ctx, "api", fmt.Sprintf("repos/%s/%s/pulls?state=open&per_page=100", owner, repo),
+		"--paginate", "--slurp")
+	if err != nil {
+		return nil, false, fmt.Errorf("list open PRs: %w", err)
+	}
+	var pages [][]patPR
+	if err := json.Unmarshal([]byte(out), &pages); err != nil {
+		return nil, false, fmt.Errorf("decode open PRs for %s/%s: %w", owner, repo, err)
+	}
+	prs := make([]*PR, 0)
+	for _, page := range pages {
+		for i := range page {
+			prs = append(prs, convertPatPR(&page[i], owner, repo))
+		}
+	}
+	return prs, true, nil
 }
 
 func (c *GHClient) ListReviewRequestedPRs(ctx context.Context, scope, filter, customQuery string) ([]*PR, error) {
@@ -914,6 +978,42 @@ func (c *GHClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string, 
 		return nil, fmt.Errorf("parse workflow jobs: %w", err)
 	}
 	return convertRawWorkflowJobs(jobsRaw), nil
+}
+
+// ApproveForkWorkflowRun allows one held Actions run for a public fork pull
+// request to start. The gh CLI request names the exact run ID.
+func (c *GHClient) ApproveForkWorkflowRun(ctx context.Context, owner, repo string, runID int64) error {
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	_, err := c.run(ctx, "api", "-X", "POST",
+		fmt.Sprintf("repos/%s/%s/actions/runs/%d/approve", owner, repo, runID))
+	if err == nil {
+		return nil
+	}
+	var execErr *exec.Error
+	if errors.Is(err, errGHAdmission) || errors.As(err, &execErr) {
+		return fmt.Errorf("%w: %v", ErrForkCIApprovalDeferred, err)
+	}
+	if status := ghForkApprovalStatus(err); status != 0 {
+		return &GitHubAPIError{StatusCode: status, Endpoint: "approve fork workflow run", Body: err.Error()}
+	}
+	return fmt.Errorf("approve fork workflow run %d: %w", runID, err)
+}
+
+// ghForkApprovalStatus promotes the rejection statuses the approval endpoint
+// uses so callers can distinguish "no longer approvable" from a transport
+// failure. Authentication statuses are already typed by runGH.
+func ghForkApprovalStatus(err error) int {
+	if isNotFoundErr(err) {
+		return http.StatusNotFound
+	}
+	s := err.Error()
+	if strings.Contains(s, "HTTP 422") || strings.Contains(s, "422 Unprocessable Entity") ||
+		strings.Contains(s, "status: 422") {
+		return http.StatusUnprocessableEntity
+	}
+	return 0
 }
 
 // decodeGHCheckRuns decodes whitespace-separated JSON check-run objects
@@ -1380,6 +1480,24 @@ func (c *GHClient) ListRepoDirectory(ctx context.Context, owner, repo, dir, ref 
 	return entries, nil
 }
 
+// ResolveRepoRefSHA returns the latest commit SHA for a repository branch,
+// tag, or commit ref.
+func (c *GHClient) ResolveRepoRefSHA(ctx context.Context, owner, repo, ref string) (string, error) {
+	if strings.TrimSpace(ref) == "" {
+		return "", errors.New("resolve repository ref: empty ref")
+	}
+	out, err := c.run(ctx, "api", fmt.Sprintf("repos/%s/%s/commits", owner, repo),
+		"-X", "GET", "-f", "sha="+ref, "-f", "per_page=1")
+	if err != nil {
+		return "", fmt.Errorf("resolve repository ref: %w", err)
+	}
+	sha, err := decodeRepoCommitSHA([]byte(out))
+	if err != nil {
+		return "", fmt.Errorf("resolve repository ref: %w", err)
+	}
+	return sha, nil
+}
+
 // GetRepoFileContent fetches the raw decoded content of a single file via
 // `gh api repos/{owner}/{repo}/contents/{path}`. 404 (missing file), 401,
 // 403, 429, and any 5xx are promoted to a *GitHubAPIError, mirroring
@@ -1399,7 +1517,7 @@ func (c *GHClient) GetRepoFileContent(ctx context.Context, owner, repo, path, re
 		return nil, fmt.Errorf("get repo file content: decode: %w", err)
 	}
 	if raw.Encoding != "base64" {
-		return nil, fmt.Errorf("get repo file content: unsupported encoding %q", raw.Encoding)
+		return nil, unsupportedRepoFileEncoding(raw.Encoding)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(stripBase64Whitespace(raw.Content))
 	if err != nil {
@@ -1468,7 +1586,7 @@ func (c *GHClient) runGH(ctx context.Context, stdin []byte, args ...string) (str
 	if c.rateAdmission != nil {
 		release, err := c.rateAdmission.acquire(ctx, resourceForGHArgs(args))
 		if err != nil {
-			return "", fmt.Errorf("gh %s admission: %w", firstArg(args), err)
+			return "", fmt.Errorf("%w: gh %s admission: %w", errGHAdmission, firstArg(args), err)
 		}
 		defer release()
 	}
@@ -1594,6 +1712,19 @@ func (c *GHClient) parseSearchResults(data string) ([]*PR, error) {
 	return prs, nil
 }
 
+func convertGHLabels(raw []ghLabel) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	labels := make([]string, 0, len(raw))
+	for _, label := range raw {
+		if label.Name != "" {
+			labels = append(labels, label.Name)
+		}
+	}
+	return labels
+}
+
 func convertGHPR(raw *ghPR, owner, repo string) *PR {
 	state := strings.ToLower(raw.State)
 	if raw.MergedAt != "" {
@@ -1606,35 +1737,42 @@ func convertGHPR(raw *ghPR, owner, repo string) *PR {
 	if raw.ChangedFiles != nil {
 		changedFiles = *raw.ChangedFiles
 	}
+	requestedCount := len(raw.ReviewRequests)
 	pr := &PR{
-		Number:               raw.Number,
-		Title:                raw.Title,
-		URL:                  raw.URL,
-		HTMLURL:              raw.URL,
-		State:                state,
-		Body:                 raw.Body,
-		HeadBranch:           raw.HeadRefName,
-		HeadSHA:              raw.HeadRefOid,
-		BaseBranch:           raw.BaseRefName,
-		AuthorLogin:          raw.Author.Login,
-		RepoOwner:            owner,
-		RepoName:             repo,
-		MaintainerCanModify:  raw.MaintainerCanModify,
-		Draft:                draft,
-		IsDraftObserved:      raw.IsDraft != nil,
-		Mergeable:            raw.Mergeable == ghMergeableState,
-		MergeableState:       strings.ToLower(raw.MergeStateStatus),
-		Additions:            raw.Additions,
-		Deletions:            raw.Deletions,
-		ChangedFiles:         changedFiles,
-		ChangedFilesObserved: raw.ChangedFiles != nil,
-		MergedByLogin:        raw.MergedBy.Login,
-		AutoMergeEnabled:     raw.AutoMergeRequest != nil,
-		RequestedReviewers:   convertGHRequestedReviewers(raw.ReviewRequests),
-		CreatedAt:            raw.CreatedAt,
-		UpdatedAt:            raw.UpdatedAt,
-		MergedAt:             parseTimePtr(raw.MergedAt),
-		ClosedAt:             parseTimePtr(raw.ClosedAt),
+		ObservedAt:             time.Now().UTC(),
+		RequestedReviewCount:   observedRequestedReviewCount(requestedCount, raw.requestedReviewsObserved),
+		AutoMergeObserved:      raw.autoMergeObserved,
+		ReviewDecision:         raw.ReviewDecision,
+		ReviewDecisionObserved: raw.reviewDecisionObserved,
+		Number:                 raw.Number,
+		Title:                  raw.Title,
+		URL:                    raw.URL,
+		HTMLURL:                raw.URL,
+		State:                  state,
+		Body:                   raw.Body,
+		HeadBranch:             raw.HeadRefName,
+		HeadSHA:                raw.HeadRefOid,
+		BaseBranch:             raw.BaseRefName,
+		AuthorLogin:            raw.Author.Login,
+		RepoOwner:              owner,
+		RepoName:               repo,
+		MaintainerCanModify:    raw.MaintainerCanModify,
+		Draft:                  draft,
+		IsDraftObserved:        raw.IsDraft != nil,
+		Mergeable:              raw.Mergeable == ghMergeableState,
+		MergeableState:         strings.ToLower(raw.MergeStateStatus),
+		Additions:              raw.Additions,
+		Deletions:              raw.Deletions,
+		ChangedFiles:           changedFiles,
+		ChangedFilesObserved:   raw.ChangedFiles != nil,
+		MergedByLogin:          raw.MergedBy.Login,
+		AutoMergeEnabled:       raw.AutoMergeRequest != nil,
+		RequestedReviewers:     convertGHRequestedReviewers(raw.ReviewRequests),
+		Labels:                 convertGHLabels(raw.Labels),
+		CreatedAt:              raw.CreatedAt,
+		UpdatedAt:              raw.UpdatedAt,
+		MergedAt:               parseTimePtr(raw.MergedAt),
+		ClosedAt:               parseTimePtr(raw.ClosedAt),
 	}
 	pr.HeadRepoNodeID = raw.HeadRepository.ID
 	pr.HeadRepoOwner = raw.HeadRepositoryOwner.Login

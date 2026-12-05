@@ -4,6 +4,7 @@ system: tasks
 requirements:
   - REQ-TASKS-CLARIFICATION-LIFECYCLE-001
   - REQ-TASKS-CLARIFICATION-SCENARIOS-001
+  - REQ-TASKS-CLARIFICATION-UNANSWERED-001
 ---
 
 
@@ -23,13 +24,14 @@ The task system owns clarification bundle authority, turn scoping, response pers
 
 | Requirement | Design source |
 | --- | --- |
-| `REQ-TASKS-CLARIFICATION-LIFECYCLE-001` | Extracted from the legacy design sections below. |
-| `REQ-TASKS-CLARIFICATION-SCENARIOS-001` | Extracted from the legacy design sections below. |
+| `REQ-TASKS-CLARIFICATION-LIFECYCLE-001` | Data model, frontend clarification selection, API surface, and state machine. |
+| `REQ-TASKS-CLARIFICATION-SCENARIOS-001` | Frontend clarification selection, failure modes, and persistence guarantees. |
+| `REQ-TASKS-CLARIFICATION-UNANSWERED-001` | [Unanswered clarifications](#unanswered-clarifications). |
 
 
 ## Data model
 
-No schema change.
+The unanswered list uses the existing clarification message schema.
 
 - Clarification questions remain `task_session_messages` rows with
   `type = "clarification_request"`.
@@ -54,6 +56,49 @@ No schema change.
   the legacy rule that missing status means pending.
 - `TaskSession.pending_action` and `TaskStatusSummary.pending_action` remain bounded derived fields.
   They are reconstructable and never become independent clarification state.
+
+## Frontend clarification selection
+
+`apps/web/lib/utils/pending-clarification.ts` supplies the single-question,
+bundle, and boolean selectors. Chat passes durable conversational-turn authority
+and the session projection through `useProcessedMessages`. Pending-input hooks
+reuse the same selectors.
+
+The selector applies these rules in order:
+
+1. An explicit `pendingAction` other than `clarification`, including null,
+   suppresses active discovery. This signal can account for an attempted
+   successor that visible turn history does not yet contain.
+2. A null `currentTurnId` suppresses active discovery. It represents loaded
+   history without an eligible turn, or a session that cannot accept input.
+3. A string `currentTurnId` limits candidates to that exact turn. Detachment
+   cannot broaden the candidate set, including after newer-turn messages disappear.
+4. With undefined turn authority, an explicit `clarification` projection permits
+   the existing message-based fallback. Other scoped inputs remain inert.
+5. Legacy callers without a scope retain their existing newest-message-turn
+   fallback. Detached metadata cannot cross that inferred boundary either.
+
+Within eligible candidates, missing status retains its legacy pending meaning.
+Bundle selection uses the selected row's exact `pending_id`. Arrival completeness
+counts terminal siblings, but only pending siblings become response controls.
+Resolving one bundle cannot reactivate a superseded bundle. Another pending
+bundle in the same authoritative turn remains eligible when projection permits it.
+
+`agent_disconnected` affects delivery and presentation after ownership is
+established. A current detached bundle with a `clarification` projection remains
+answerable even when its durable turn has completed. Turn completion alone is
+distinct from a terminal session. An explicit clean projection still takes precedence.
+
+Historical questions remain visible through `filterVisibleMessages`. Their
+existing answer-as-new-message action uses ordinary admission, as specified by
+the [late-answer decision](../../../decisions/2026-09-18-late-clarification-messages.md).
+Desktop and phone consume the same selection result within their existing chat
+surfaces. This correction introduces no presentation primitive or localized copy.
+
+Verification covers a detached older bundle beside an answered or rejected
+newer bundle while the newer turn remains open. It also covers empty newer-turn
+message history, clean projection over a visible detached predecessor, hydration
+fallbacks, current detached bundles, and mixed pending/terminal siblings.
 
 ## API surface
 
@@ -296,3 +341,80 @@ session they can already access. Session selection does not broaden task visibil
 - No one-off mutation or backfill of an existing installation database is required. Deploying the
   corrected derivation makes historical older-turn pending rows inert and repairs their summaries on
   normal reads.
+
+## Unanswered clarifications
+
+The unanswered list is a view of `superseded_history`. Only active bundles are eligible for
+`/respond`.
+
+### Rollout
+
+The existing `features.needsYouInbox` toggle controls the feature for the installation.
+When the toggle is on, startup registers the Inbox HTTP routes and supplies the unanswered reader
+to MCP and the duplicate merger to the clarification creator.
+
+### Selection
+
+`clarification_unanswered_query.go` owns one derived table. A bundle qualifies when it has a pending
+row, every row has a resolvable `question_id`, no row is an autopilot parent question, no row carries
+`closed_reason` or `merged_into`, its task is unarchived, and its asking turn differs from the
+session's current turn. The current turn comes from
+`turnAuthorityCurrentTurnIDExpr` alone, as History does, so a superseded bundle stays unanswered after
+its session ends. The lifecycle can expire the terminal session's current-turn bundle.
+
+The selection uses the earliest `created_at` in the bundle and includes it through the 14-day cutoff.
+The list and all unanswered actions use this cutoff. An older bundle stays in history.
+
+### Writes
+
+All writes are one conditional `UPDATE` of the bundle's rows whose filter re-runs the selection, so a
+bundle that stopped qualifying returns zero changed rows. Keys are package constants.
+The query binds values and sets metadata and the row's update time.
+
+| Write | Metadata |
+| --- | --- |
+| Late answer admitted | `closed_reason=answered_late`, `closed_at`, `late_answered_at`, `late_answer_message_id`, `late_answer_session_id` |
+| User close | `closed_reason=closed_by_user`, `closed_at` |
+| Duplicate | `merged_into=<new pending_id>` |
+
+- **Late answer.** The browser sends the late answer through the unchanged ordinary-message path and,
+  once admission returns sent or queued, posts the admitted client message identity to
+  `POST /api/v1/clarification-inbox/unanswered/:pendingId/late-answer`. The server never infers the
+  answered question from message text. A failed close leaves the question listed; the message stays
+  delivered. An identified admission must be bound to that pending ID and follow the latest persisted
+  question in the bundle. If a question total is declared, all declared distinct questions must be
+  present before automatic close; older bundles without a declared total retain their legacy path.
+  Queued admissions use their own durable admission time, not the timestamp of a merged queue row.
+  A user close publishes the closed rows to bundle subscribers.
+  Clients see duplicate merges and questions aging out on the next read.
+- **Send to task.** The late-answer body may name another `session_id` only when the asking session
+  is terminal and the target belongs to the same task. The list offers the task's primary session in
+  `send_to_task_session_id` under the same condition.
+- **Duplicates.** After `CreateClarificationRequestMessages` persists a new bundle, the message
+  creator asks the repository to merge older unanswered bundles of the same task whose every question
+  matches the new bundle by agent-chosen `question_id` or normalized prompt. Positional `q<N>`
+  identifiers are generated per call and are ignored as identity. The merge is best effort and runs
+  after the new bundle is durable, so it cannot block or fail the question.
+
+### API surface
+
+- `GET /api/v1/clarification-inbox/unanswered?workspace_id=` uses the Needs-you read's workspace
+  authorization, cursor, limit, and per-user dismiss and snooze filter.
+  It returns Needs-you rows with `original_session_terminal` and `send_to_task_session_id`.
+- `POST .../unanswered/:pendingId/close` requires task write access; `.../late-answer` requires
+  prompt access to the target task session. An unavailable authorizer fails closed. A bundle that is
+  not unanswered returns `409` with `code=not_unanswered`. Late-answer also requires an existing
+  user-message admission receipt for that task and session; an unknown receipt returns `409` and
+  leaves the question unanswered. This establishes admission, not the identity of the sender: another
+  authorized collaborator can associate a known receipt in the same task and session.
+- `list_pending_questions_kandev` accepts `include_unanswered`.
+  When the caller requests it and the Inbox toggle is on, the handler merges both pages by
+  `(created_at, pending_id)`. It uses one cursor and labels each bundle with its `state`.
+  The automation self-filter applies only to active bundles so agents can see their earlier questions.
+
+### UI
+
+The follow-up web change adds the Unanswered section whenever the Inbox is available.
+The section reloads with the Inbox list. Each row offers the late-answer form, Close, and Open task.
+When the task has an eligible target session, the form offers a choice of session.
+The late-answer hook uses the Inbox toggle to record a close for answers sent from the transcript.

@@ -45,6 +45,7 @@ type Scope struct {
 	TaskID             string
 	SessionID          string
 	RepositoryID       string
+	Scheme             string
 	Host               string
 	Path               string
 	IdentityProviderID string
@@ -60,6 +61,7 @@ type Redemption struct {
 	TaskID             string
 	SessionID          string
 	RepositoryID       string
+	Scheme             string
 	Host               string
 	Path               string
 	IdentityProviderID string
@@ -88,6 +90,7 @@ type ReissueRequest struct {
 	TaskID             string
 	SessionID          string
 	RepositoryID       string
+	Scheme             string
 	Host               string
 	Path               string
 	IdentityProviderID string
@@ -287,8 +290,8 @@ func (b *Broker) Reissue(ctx context.Context, request ReissueRequest) (Lease, er
 	}
 	if !matchesRedemption(scope, Redemption{
 		TaskID: request.TaskID, SessionID: request.SessionID, RepositoryID: request.RepositoryID,
-		Host: request.Host, Path: request.Path, IdentityProviderID: request.IdentityProviderID,
-		ParentProviderID: request.ParentProviderID,
+		Scheme: request.Scheme, Host: request.Host, Path: request.Path,
+		IdentityProviderID: request.IdentityProviderID, ParentProviderID: request.ParentProviderID,
 	}) {
 		return Lease{}, ErrScopeDenied
 	}
@@ -473,6 +476,16 @@ func (b *Broker) RevokeProvider(providerID string) {
 	b.revokeMatching(func(scope Scope) bool { return strings.EqualFold(scope.ProviderID, providerID) })
 }
 
+// RevokeProviderScheme revokes only leases for one provider bound to the exact
+// transport scheme. Turning insecure HTTP off uses this so active HTTPS leases
+// for the same provider stay redeemable.
+func (b *Broker) RevokeProviderScheme(providerID, scheme string) {
+	wantScheme := normalizedScheme(scheme)
+	b.revokeMatching(func(scope Scope) bool {
+		return strings.EqualFold(scope.ProviderID, providerID) && normalizedScheme(scope.Scheme) == wantScheme
+	})
+}
+
 // ActiveLeaseCount returns currently retained, non-expired lease records. It
 // exposes no lease token, scope, or credential material.
 func (b *Broker) ActiveLeaseCount() int {
@@ -522,6 +535,7 @@ func normalizeScope(scope Scope) (Scope, error) {
 	scope.TaskID = strings.TrimSpace(scope.TaskID)
 	scope.SessionID = strings.TrimSpace(scope.SessionID)
 	scope.RepositoryID = strings.TrimSpace(scope.RepositoryID)
+	scope.Scheme = normalizedScheme(scope.Scheme)
 	scope.Host = strings.ToLower(strings.TrimSpace(scope.Host))
 	scope.IdentityProviderID = strings.TrimSpace(scope.IdentityProviderID)
 	scope.ParentProviderID = strings.TrimSpace(scope.ParentProviderID)
@@ -538,6 +552,9 @@ func normalizeScope(scope Scope) (Scope, error) {
 		if value == "" {
 			return Scope{}, fmt.Errorf("%w: %s is required", ErrLeaseInvalid, name)
 		}
+	}
+	if scope.Scheme != "http" && scope.Scheme != "https" {
+		return Scope{}, fmt.Errorf("%w: scheme is invalid", ErrLeaseInvalid)
 	}
 	if strings.ContainsAny(scope.Host, "/@?#") {
 		return Scope{}, fmt.Errorf("%w: host is invalid", ErrLeaseInvalid)
@@ -561,10 +578,21 @@ func matchesRedemption(scope Scope, request Redemption) bool {
 	return scope.TaskID == strings.TrimSpace(request.TaskID) &&
 		scope.SessionID == strings.TrimSpace(request.SessionID) &&
 		scope.RepositoryID == strings.TrimSpace(request.RepositoryID) &&
+		normalizedScheme(scope.Scheme) == normalizedScheme(request.Scheme) &&
 		strings.EqualFold(scope.Host, strings.TrimSpace(request.Host)) &&
 		githubauth.CanonicalCredentialPath(scope.Path) == githubauth.CanonicalCredentialPath(path) &&
 		scope.IdentityProviderID == strings.TrimSpace(request.IdentityProviderID) &&
 		scope.ParentProviderID == strings.TrimSpace(request.ParentProviderID)
+}
+
+// normalizedScheme defaults an omitted scheme to HTTPS so callers and sealed
+// capabilities created before scheme scoping keep working unchanged.
+func normalizedScheme(raw string) string {
+	scheme := strings.ToLower(strings.TrimSpace(raw))
+	if scheme == "" {
+		return "https"
+	}
+	return scheme
 }
 
 func boundedTTL(requested time.Duration) time.Duration {

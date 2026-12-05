@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
 import { createAppStore } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
-import { acquireSessionStateReconciliation } from "./session-state-reconciler";
+import {
+  acquireSessionStateReconciliation,
+  reconcileSessionStateNow,
+} from "./session-state-reconciler";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -179,4 +182,33 @@ it("restarts with an unconditional read when consumers reacquire during a releas
     expect(store.getState().taskSessions.items[session.id].state).toBe("WAITING_FOR_INPUT"),
   );
   releaseSecond();
+});
+
+it("keeps a committed warning from a stale readiness snapshot", async () => {
+  const store = createAppStore();
+  const current = {
+    id: "session",
+    task_id: "task",
+    state: "WAITING_FOR_INPUT",
+    updated_at: "2026-11-30T10:00:10Z",
+  } as TaskSession;
+  store.getState().setTaskSession(current);
+  vi.spyOn(api, "fetchTaskSessionConditional").mockResolvedValue({
+    status: "ok",
+    data: {
+      session: {
+        ...current,
+        updated_at: "2026-11-30T10:00:00Z",
+        state: "RUNNING",
+        copilot_managed_plugins_warning_at: "2026-11-30T10:00:05Z",
+      },
+    },
+    etag: null,
+  });
+
+  await reconcileSessionStateNow(store, current.id);
+
+  const merged = store.getState().taskSessions.items[current.id];
+  expect(merged.copilot_managed_plugins_warning_at).toBe("2026-11-30T10:00:05Z");
+  expect(merged.state).toBe("WAITING_FOR_INPUT");
 });

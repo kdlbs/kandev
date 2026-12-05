@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"time"
@@ -30,31 +31,110 @@ const (
 // real SDK notification (the common case); sync identifies a barrier and may
 // carry afterBarrier state finalization. The worker closes sync after the
 // callback, releasing the waiter once everything queued ahead has completed.
+//
+// weight is the encoded-byte charge held in notifBytes for this item. Barrier,
+// Cursor child, and Copilot native items carry zero weight.
 type notifWork struct {
 	notif            acp.SessionNotification
+	cursorChild      *cursorChildFrame
+	native           *decodedCopilotNativeEvent
 	sync             chan struct{}
 	afterBarrier     func()
 	promptGeneration uint64
+	weight           int64
 }
 
-// enqueueACPUpdate is the SDK-facing notification handler. It pushes the
-// notification onto notifQueue and returns immediately, so the ACP SDK's
-// receive loop is never blocked by our per-item processing (json.Marshal,
-// debug log I/O, monitor capture, downstream sendUpdate). The actual work
-// runs on runUpdateWorker.
+// enqueueACPUpdate is the SDK-facing notification handler. It charges the
+// notification's encoded size, pushes the work onto notifQueue, and returns.
+// The actual conversion and downstream delivery run on runUpdateWorker.
 //
-// The select honours lifetimeCtx so a Close in flight unblocks any sender
-// that would otherwise stall on a full queue. Sending blocks (rather than
-// dropping) when the queue is full: with the handleACPUpdate fast path the
-// worker drains in nanoseconds-to-microseconds, so a full 4096-slot queue
-// means we're in a catastrophic stall and slowing the SDK is preferable to
-// silently losing notifications.
-func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification) {
+// Admission never drops. It blocks while the encoded-byte budget is exhausted
+// or the 4096-slot queue is full, so a slow consumer slows the provider instead
+// of losing transcript content. Either wait ends when Close cancels
+// lifetimeCtx. encodedBytes is the SDK-reported params size, capped at the
+// adapter budget so one oversized notification can still enter alone; the
+// worker releases the charge after handleACPUpdate.
+func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) {
+	weight := a.chargeableNotificationBytes(encodedBytes)
+	if !a.acquireNotificationBytes(weight) {
+		return
+	}
 	select {
 	case <-a.lifetimeCtx.Done():
+		a.releaseNotificationBytes(weight)
 		return
-	case a.notifQueue <- notifWork{notif: n, promptGeneration: a.currentPromptGeneration()}:
+	case a.notifQueue <- notifWork{
+		notif:            n,
+		promptGeneration: a.currentPromptGeneration(),
+		weight:           weight,
+	}:
 	}
+}
+
+// chargeableNotificationBytes caps the charge for one notification at the
+// adapter budget. An empty budget disables the bound for directly built
+// Adapters that did not go through NewAdapter.
+func (a *Adapter) chargeableNotificationBytes(encodedBytes int) int64 {
+	if a.notifBytes == nil || a.notifBudgetBytes <= 0 {
+		return 0
+	}
+	return min(int64(max(encodedBytes, 0)), a.notifBudgetBytes)
+}
+
+// acquireNotificationBytes charges weight before queue admission, waiting for
+// the worker while the budget is exhausted. It reports false when the adapter
+// is shutting down, in which case the caller must not enqueue.
+func (a *Adapter) acquireNotificationBytes(weight int64) bool {
+	if weight <= 0 {
+		return a.lifetimeCtx == nil || a.lifetimeCtx.Err() == nil
+	}
+	if a.notifBytes.TryAcquire(weight) {
+		return true
+	}
+	a.warnNotificationBytePause()
+	if err := a.notifBytes.Acquire(a.lifetimeCtx, weight); err != nil {
+		return false
+	}
+	return true
+}
+
+// releaseNotificationBytes returns a charge taken by acquireNotificationBytes.
+func (a *Adapter) releaseNotificationBytes(weight int64) {
+	if weight <= 0 || a.notifBytes == nil {
+		return
+	}
+	a.notifBytes.Release(weight)
+}
+
+// warnNotificationBytePause reports a paused SDK reader at most once per
+// interval per adapter. The read pause itself is expected backpressure; the
+// warning tells an operator that provider output exceeded what preparation
+// could keep up with.
+func (a *Adapter) warnNotificationBytePause() {
+	if hook := a.onNotificationBytePause; hook != nil {
+		hook()
+	}
+	a.mu.Lock()
+	now := time.Now()
+	if !a.notifPauseWarnAt.IsZero() && now.Sub(a.notifPauseWarnAt) < notificationPauseWarnInterval {
+		a.mu.Unlock()
+		return
+	}
+	a.notifPauseWarnAt = now
+	sessionID := a.sessionID
+	a.mu.Unlock()
+
+	a.logger.Warn("ACP notification byte budget reached; pausing provider read",
+		zap.String("session_id", sessionID),
+		zap.Int64("budget_bytes", a.notifBudgetBytes))
+}
+
+// notificationByteBudget returns the SDK receive budget for this adapter.
+func (a *Adapter) notificationByteBudget() int64 {
+	if a.notifBudgetBytes > 0 {
+		return a.notifBudgetBytes
+	}
+	return acpNotifQueueBytes
 }
 
 // syncNotifQueue blocks until every notifWork enqueued before this call has
@@ -95,6 +175,37 @@ func (a *Adapter) syncNotifQueueThen(afterBarrier func()) bool {
 	}
 }
 
+func (a *Adapter) discardPendingSessionStartupWarnings() {
+	a.mu.Lock()
+	a.sessionCreationPending = false
+	a.pendingSessionStartupWarnings = nil
+	a.mu.Unlock()
+}
+
+// syncNotifQueueThenBounded queues a FIFO barrier and waits only within the
+// caller's deadline and timeout. If the wait expires, the barrier remains
+// queued and afterBarrier still runs when the worker reaches it.
+func (a *Adapter) syncNotifQueueThenBounded(
+	ctx context.Context,
+	timeout time.Duration,
+	afterBarrier func(),
+) bool {
+	done := make(chan struct{})
+	go func() {
+		a.syncNotifQueueThen(afterBarrier)
+		close(done)
+	}()
+
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	select {
+	case <-done:
+		return true
+	case <-waitCtx.Done():
+		return false
+	}
+}
+
 // startUpdateWorker spawns the goroutine that drains notifQueue and calls
 // handleACPUpdate for each notification. Called exactly once from
 // NewAdapter so the queue always has a consumer for the adapter's
@@ -124,17 +235,33 @@ func (a *Adapter) runUpdateWorker() {
 		case <-snapshotTick:
 			a.flushDueShellSnapshot()
 		case item := <-a.notifQueue:
-			if item.sync != nil {
-				a.flushShellSnapshot()
-				if item.afterBarrier != nil && a.lifetimeCtx.Err() == nil {
-					item.afterBarrier()
-				}
-				close(item.sync)
-				continue
-			}
-			a.handleACPUpdate(item.notif, item.promptGeneration)
+			a.processNotifWork(item)
 		}
 	}
+}
+
+// processNotifWork handles one queued item and releases its byte charge.
+// Weighted items must release on every path, including early returns inside
+// handleACPUpdate.
+func (a *Adapter) processNotifWork(item notifWork) {
+	defer a.releaseNotificationBytes(item.weight)
+	if item.sync != nil {
+		a.flushShellSnapshot()
+		if item.afterBarrier != nil && a.lifetimeCtx.Err() == nil {
+			item.afterBarrier()
+		}
+		close(item.sync)
+		return
+	}
+	if item.cursorChild != nil {
+		a.observeCursorChild(*item.cursorChild, item.promptGeneration)
+		return
+	}
+	if item.native != nil {
+		a.handleCopilotNativeWork(*item.native)
+		return
+	}
+	a.handleACPUpdate(item.notif, item.promptGeneration)
 }
 
 // handleACPUpdate converts ACP SessionNotification to protocol-agnostic AgentEvent.
@@ -147,17 +274,59 @@ func (a *Adapter) handleACPUpdate(
 	n acp.SessionNotification,
 	promptGeneration uint64,
 ) {
+	sessionID := string(n.SessionId)
+	if a.agentID == cursorAgentID && a.ignoreCursorChildSession(sessionID) {
+		return
+	}
+	startupWarning, isStartupWarning := codexMCPStartupWarningEvent(a.agentID, sessionID, n.Update.ToolCall)
+	a.mu.Lock()
+	if isStartupWarning && a.sessionCreationPending && !a.closed {
+		a.pendingSessionStartupWarnings = append(a.pendingSessionStartupWarnings, *startupWarning)
+		a.mu.Unlock()
+		return
+	}
+	isLoading := a.isLoadingSession
+	startupWarningOwned := !a.closed &&
+		((isLoading && a.loadingSessionID == sessionID) || (!isLoading && a.sessionID == sessionID))
+	liveSessionOwned := !a.closed && !isLoading && a.sessionID == sessionID
+	a.mu.Unlock()
+	if liveSessionOwned {
+		if warning, ok := copilotManagedPluginsWarningEvent(a.agentID, sessionID, n.Update); ok {
+			rawData, _ := json.Marshal(n)
+			if len(rawData) > 0 {
+				shared.LogRawEvent(shared.ProtocolACP, a.agentID, sessionID, "session_notification", rawData)
+			}
+			shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, warning)
+			shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
+				warning.Type, rawData, warning)
+			a.sendUpdate(*warning)
+			return
+		}
+	}
+	suppressed := a.dialect.suppresses(n)
+	var copilotNotice string
+	if !suppressed {
+		copilotNotice = a.observeCopilotInterruptionUpdate(sessionID, n.Update, promptGeneration)
+	} else if !isLoading && a.agentID == copilotAgentID {
+		a.logger.Debug("suppressed Copilot organization plugin notice",
+			zap.String("session_id", sessionID), zap.String("notice", n.Update.AgentMessageChunk.Content.Text.Text))
+	}
+	if isStartupWarning && !startupWarningOwned {
+		startupWarning = nil
+		if !isLoading {
+			a.logger.Debug("ignoring Codex MCP startup report outside the bound session",
+				zap.String("event_session_id", sessionID))
+			return
+		}
+	}
+
 	// Fast path during session/load: history-replay notifications can arrive as
 	// a burst large enough to overflow the ACP SDK's 1024-deep notification
 	// queue if the per-item handler is slow. Check the loading flag first and
 	// skip json.Marshal + LogRawEvent for replay notifications we'd suppress
 	// anyway. We still capture the Plan + Monitor state needed to reconcile
 	// after replay.
-	a.mu.RLock()
-	isLoading := a.isLoadingSession
-	a.mu.RUnlock()
-
-	if isLoading {
+	if isLoading && startupWarning == nil {
 		u := n.Update
 		// Capture the last Plan from replay so we can re-emit it after load completes.
 		a.mu.Lock()
@@ -185,8 +354,24 @@ func (a *Adapter) handleACPUpdate(
 		}
 	}
 
-	a.observeContinuationSafety(n, promptGeneration)
-	a.observeCapacityContinuation(n, promptGeneration)
+	if !isLoading && a.agentID == cursorAgentID {
+		a.observeCursorBackgroundLaunch(sessionID, n.Update.ToolCallUpdate, promptGeneration)
+	}
+	if startupWarning == nil {
+		a.observeContinuationSafety(n, promptGeneration)
+		a.observeCapacityContinuation(n, promptGeneration)
+	}
+	if startupWarning != nil {
+		rawData, _ := json.Marshal(n)
+		if len(rawData) > 0 {
+			shared.LogRawEvent(shared.ProtocolACP, a.agentID, sessionID, "session_notification", rawData)
+		}
+		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, startupWarning)
+		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
+			startupWarning.Type, rawData, startupWarning)
+		a.sendUpdate(*startupWarning)
+		return
+	}
 
 	// Marshal once for both debug logging and tracing.
 	rawData, _ := json.Marshal(n)
@@ -194,14 +379,40 @@ func (a *Adapter) handleACPUpdate(
 		shared.LogRawEvent(shared.ProtocolACP, a.agentID, string(n.SessionId), "session_notification", rawData)
 	}
 
-	sessionID := string(n.SessionId)
-
-	suppressed := a.dialect.suppresses(n)
+	if n.Update.ConfigOptionUpdate != nil {
+		a.observeConfigurationCommandOptions(
+			sessionID,
+			promptGeneration,
+			convertACPConfigOptions(n.Update.ConfigOptionUpdate.ConfigOptions),
+		)
+	}
+	if n.Update.CurrentModeUpdate != nil {
+		a.observeConfigurationCommandMode(sessionID, promptGeneration, string(n.Update.CurrentModeUpdate.CurrentModeId))
+	}
 	handled := suppressed
+	var cursorWatchEvent *AgentEvent
+	if !suppressed {
+		cursorWatchEvent = a.observeCursorShellWatch(sessionID, n.Update, promptGeneration)
+		handled = handled || cursorWatchEvent != nil
+	}
 	var event, leadingEvent *AgentEvent
 	var claudeResumeUpdate *AgentEvent
 	if !suppressed {
 		event = a.convertNotificationForGeneration(n, promptGeneration)
+		if copilotNotice != "" && event != nil {
+			if event.Data == nil {
+				event.Data = make(map[string]any)
+			}
+			event.Data[streams.AgentEventDataCopilotInterruptionNotice] = copilotNotice
+		}
+		if a.copilotNativeActive.Load() && n.Update.UsageUpdate != nil &&
+			event != nil && event.Type == streams.EventTypeContextWindow {
+			// The native usage_info stream owns the Copilot gauge. The ordinary
+			// mixed stream already updated accounting above; it must not emit a
+			// competing parent/child context reading.
+			event = nil
+			handled = true
+		}
 		claudeResumeUpdate = a.claudeSubagentResumeEvent(n, promptGeneration)
 		if a.observesResponseAttemptReset(promptGeneration, event) {
 			leadingEvent = &AgentEvent{
@@ -211,20 +422,7 @@ func (a *Adapter) handleACPUpdate(
 			}
 		}
 		if event != nil && event.Type == streams.EventTypeSessionModels && n.Update.ConfigOptionUpdate != nil {
-			if _, hasModeOption := modeConfigOption(event.ConfigOptions); hasModeOption {
-				a.mu.RLock()
-				availableModes := append([]streams.SessionModeInfo(nil), a.availableModes...)
-				activeSession := a.sessionID == sessionID && !a.closed
-				a.mu.RUnlock()
-				if activeSession {
-					leadingEvent = &AgentEvent{
-						Type:           streams.EventTypeSessionMode,
-						SessionID:      sessionID,
-						CurrentModeID:  currentModeFromConfig(event.ConfigOptions),
-						AvailableModes: availableModes,
-					}
-				}
-			}
+			leadingEvent = a.modeEventForConfigSnapshot(*event)
 		}
 		if event != nil && (a.observeCodexProviderEvidence(promptGeneration, event) ||
 			a.observeCursorRetriableEvidence(promptGeneration, event)) {
@@ -274,6 +472,12 @@ func (a *Adapter) handleACPUpdate(
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, claudeResumeUpdate)
 		a.sendUpdate(*claudeResumeUpdate)
 	}
+	if cursorWatchEvent != nil {
+		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, cursorWatchEvent)
+		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
+			cursorWatchEvent.Type, rawData, cursorWatchEvent)
+		a.sendUpdate(*cursorWatchEvent)
+	}
 	if leadingEvent != nil {
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, leadingEvent)
 		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
@@ -296,7 +500,7 @@ func (a *Adapter) handleACPUpdate(
 		if shellSnapshotEligible(n, event) {
 			a.sendShellSnapshot(*event, promptGeneration)
 		} else {
-			a.sendUpdate(*event)
+			a.sendUpdateWithQuotaNotice(*event, a.quotaNoticePrompt(*event, liveSessionOwned))
 		}
 		a.maybeScheduleAsyncTurnComplete(*event)
 	} else if !handled {
@@ -317,7 +521,8 @@ func (a *Adapter) handleACPUpdate(
 func (a *Adapter) stampSessionSettingsReports(sessionID string, events ...*AgentEvent) {
 	needsStamp := false
 	for _, event := range events {
-		if event != nil && (event.Type == streams.EventTypeSessionMode || event.Type == streams.EventTypeSessionModels) {
+		if event != nil && event.SessionSettingsGeneration == 0 &&
+			(event.Type == streams.EventTypeSessionMode || event.Type == streams.EventTypeSessionModels) {
 			needsStamp = true
 			break
 		}
@@ -329,7 +534,8 @@ func (a *Adapter) stampSessionSettingsReports(sessionID string, events ...*Agent
 	if a.sessionID == sessionID && !a.closed {
 		a.sessionSettingsGeneration++
 		for _, event := range events {
-			if event == nil || (event.Type != streams.EventTypeSessionMode && event.Type != streams.EventTypeSessionModels) {
+			if event == nil || event.SessionSettingsGeneration != 0 ||
+				(event.Type != streams.EventTypeSessionMode && event.Type != streams.EventTypeSessionModels) {
 				continue
 			}
 			event.SessionSettingsPolicy = providerRestoredPolicy(a.sessionSettingsPolicy)
@@ -562,7 +768,7 @@ func (a *Adapter) convertACPSessionNotification(n acp.SessionNotification) (*Age
 
 	case u.ConfigOptionUpdate != nil:
 		configOptions := convertACPConfigOptions(u.ConfigOptionUpdate.ConfigOptions)
-		if len(configOptions) > 0 {
+		if len(configOptions) > 0 || a.agentID == acpcompat.PiAgentID {
 			// Refresh the cached config options so emitSetModelEvent
 			// (called from SetModel) doesn't reuse the stale snapshot from
 			// session/new. Include the cached available models so the event
@@ -574,21 +780,25 @@ func (a *Adapter) convertACPSessionNotification(n acp.SessionNotification) (*Age
 			}
 			cachedModels := a.availableModels
 			a.availableConfigOptions = configOptions
-			if modes, found := sessionModesFromConfig(configOptions); found {
+			a.clearUnknownThinkingModeLocked(configOptions)
+			if modes, found := a.sessionModesFromConfig(configOptions); found {
 				a.availableModes = modes
 			}
-			a.mu.Unlock()
-			if currentMode := currentModeFromConfig(configOptions); currentMode != "" {
-				a.noteCurrentMode(sessionID, currentMode)
+			a.noteConfigModeSnapshotLocked(sessionID, a.currentModeFromConfig(configOptions), false)
+			a.sessionSettingsGeneration++
+			event := &AgentEvent{
+				Type:                      streams.EventTypeSessionModels,
+				SessionID:                 sessionID,
+				CurrentModelID:            currentModelFromConfig(configOptions),
+				SessionModels:             convertSessionModels(cachedModels),
+				ConfigOptions:             configOptions,
+				SessionSettingsPolicy:     providerRestoredPolicy(a.sessionSettingsPolicy),
+				SessionSettingsGeneration: a.sessionSettingsGeneration,
+				Data:                      map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceProviderUpdate},
 			}
-			return &AgentEvent{
-				Type:           streams.EventTypeSessionModels,
-				SessionID:      sessionID,
-				CurrentModelID: currentModelFromConfig(configOptions),
-				SessionModels:  convertSessionModels(cachedModels),
-				ConfigOptions:  configOptions,
-				Data:           map[string]any{"config_options_source": "provider_update"},
-			}, true
+			a.stampModelCatalogLocked(event, u.ConfigOptionUpdate.ConfigOptions, "")
+			a.mu.Unlock()
+			return event, true
 		}
 		return nil, true
 
@@ -694,6 +904,7 @@ func (a *Adapter) resetContextWindowMaxSize(sessionID string) {
 		tr.maxSize = 0
 	}
 	delete(a.contextSamples, sessionID)
+	delete(a.nativeGaugeMaxSize, sessionID)
 }
 
 // consumeUsageDelta returns nonnegative growth in context occupancy since the
@@ -816,13 +1027,11 @@ func (a *Adapter) convertMessageChunkWithProtocolID(
 			}
 		}
 		event.Text = text
-		classified := routingerr.Classify(routingerr.Input{Phase: routingerr.PhasePromptSend, ProviderID: a.agentID, Stderr: text})
-		// Only an assistant chunk may carry the diagnostic-candidate marker: the
-		// downstream clearing rule only reads an unmarked assistant/thought
-		// chunk, so a marked user chunk would never be cleared by the ordinary-
-		// output path.
+		// Relative notices require the full turn's output. Legacy diagnostic
+		// candidates still correlate with a separate terminal provider error.
 		event.ProviderDiagnosticCandidate = role == acpAssistantRole &&
-			classified.Confidence == routingerr.ConfHigh && classified.FallbackAllowed
+			routingerr.IsStreamDiagnosticCandidate(a.agentID, text) &&
+			!routingerr.ContainsRelativeQuotaNotice(text)
 		return event
 	}
 
@@ -889,6 +1098,14 @@ func (a *Adapter) convertAvailableCommands(sessionID string, update *acp.Session
 		}
 		commands = append(commands, ac)
 	}
+	a.mu.Lock()
+	if !a.closed {
+		if a.availableCommandsBySession == nil {
+			a.availableCommandsBySession = make(map[string][]streams.AvailableCommand)
+		}
+		a.availableCommandsBySession[sessionID] = append([]streams.AvailableCommand(nil), commands...)
+	}
+	a.mu.Unlock()
 	return &AgentEvent{
 		Type:              streams.EventTypeAvailableCommands,
 		SessionID:         sessionID,

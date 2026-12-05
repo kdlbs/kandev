@@ -205,3 +205,43 @@ func TestCommandStoreTaskDirectivesPersistAndResolveOnce(t *testing.T) {
 		t.Fatalf("second resolution error = %v, want conflict", err)
 	}
 }
+
+func TestCommandStoreStartSourceWritebackForTaskFencesVersion(t *testing.T) {
+	conn, err := sqlx.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = conn.Close() })
+	store, err := NewCommandStore(db.NewPool(conn, conn))
+	if err != nil {
+		t.Fatalf("NewCommandStore: %v", err)
+	}
+	if _, err := conn.Exec(`
+		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, updated_at TIMESTAMP NOT NULL);
+		INSERT INTO tasks (id, workspace_id, updated_at) VALUES ('task-1', 'workspace-1', '2026-11-30T10:00:00Z');
+	`); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	input := SourceWritebackIntent{
+		OperationID: "operation-task-fence", InstallationID: "installation-1", WorkspaceID: "workspace-1",
+		TaskID: "task-1", Provider: "jira", SourceID: "PROJ-1", Operation: "comment",
+		ExpectedSourceVersion: "source-version-1", PayloadDigest: "payload-digest-1",
+	}
+	if _, _, err := store.PrepareSourceWriteback(context.Background(), input); err != nil {
+		t.Fatalf("PrepareSourceWriteback: %v", err)
+	}
+	if _, started, err := store.StartSourceWritebackForTask(context.Background(), input.OperationID,
+		input.WorkspaceID, input.TaskID, "2026-11-30T11:00:00Z"); !errors.Is(err, ErrSourceWritebackTaskStale) || started {
+		t.Fatalf("stale task version = started %v err %v, want stale", started, err)
+	}
+	prepared, err := store.GetSourceWriteback(context.Background(), input.OperationID)
+	if err != nil || prepared.State != "prepared" {
+		t.Fatalf("stale reservation changed receipt = %+v err=%v", prepared, err)
+	}
+	started, didStart, err := store.StartSourceWritebackForTask(context.Background(), input.OperationID,
+		input.WorkspaceID, input.TaskID, "2026-11-30T10:00:00Z")
+	if err != nil || !didStart || started.State != "sending" {
+		t.Fatalf("matching task version = receipt %+v started %v err %v", started, didStart, err)
+	}
+}

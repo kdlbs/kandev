@@ -2,15 +2,51 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
+	first := streams.WorkloadOutputChunk{
+		Chunk:  string([]byte{0xff, 'A'}),
+		Offset: 0,
+	}
+	first = jsonRoundTripWorkloadOutput(t, first)
+	output, offset, duplicate := mergeChunkIntoOutput("", 0, first.Chunk, first.Offset)
+	require.False(t, duplicate)
+	require.Equal(t, "\uFFFDA", output)
+	require.Equal(t, int64(len(output)), offset)
+
+	second := jsonRoundTripWorkloadOutput(t, streams.WorkloadOutputChunk{
+		Chunk:  "B",
+		Offset: offset,
+	})
+	output, offset, duplicate = mergeChunkIntoOutput(output, offset, second.Chunk, second.Offset)
+	require.False(t, duplicate)
+	require.Equal(t, "\uFFFDAB", output)
+	require.Equal(t, int64(len(output)), offset)
+}
+
+func jsonRoundTripWorkloadOutput(t *testing.T, chunk streams.WorkloadOutputChunk) streams.WorkloadOutputChunk {
+	t.Helper()
+	encoded, err := json.Marshal(chunk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var delivered streams.WorkloadOutputChunk
+	if err := json.Unmarshal(encoded, &delivered); err != nil {
+		t.Fatal(err)
+	}
+	return delivered
+}
 
 func TestBackgroundWorkOutputBounds(t *testing.T) {
 	svc, _, repo := createTestService(t)
@@ -345,4 +381,46 @@ func TestSettledWorkloadAcceptsLateTerminalOutcome(t *testing.T) {
 	if got.State != string(streams.RunStateCompleted) || got.ExitCode == nil || *got.ExitCode != 0 {
 		t.Fatalf("late completion did not replace the settled state: %#v", got)
 	}
+}
+
+func TestTerminalReplayPreservesSettledFinishedAtAndTitle(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+
+	wsID := uuid.New().String()
+	taskID := uuid.New().String()
+	sessionID := uuid.New().String()
+	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: wsID, Name: "Test WS"})
+	_ = repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: wsID, Title: "Task"})
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID})
+
+	started := time.Now().UTC()
+	finished := started.Add(time.Minute)
+	running := streams.WorkloadRunObservation{
+		WorkID: "subagent", Kind: streams.WorkloadKindSubagent, Title: "Task",
+		State: streams.RunStateRunning, StartedAt: &started, Revision: 1,
+	}
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, running, taskID, sessionID))
+
+	completed := running
+	completed.State = streams.RunStateCompleted
+	completed.FinishedAt = &finished
+	completed.Revision = 2
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, completed, taskID, sessionID))
+
+	replayedAt := finished.Add(time.Minute)
+	replay := completed
+	replay.Title = ""
+	replay.FinishedAt = &replayedAt
+	replay.Revision = 3
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, replay, taskID, sessionID))
+
+	got, err := svc.GetBackgroundWorkload(ctx, sessionID, "subagent")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	require.Equal(t, string(streams.RunStateCompleted), got.State)
+	require.NotNil(t, got.FinishedAt)
+	require.True(t, got.FinishedAt.Equal(finished), "terminal replay moved finished_at")
+	require.Equal(t, "Task", got.Title, "terminal replay erased the launch title")
+	require.Equal(t, int64(3), got.Revision)
 }

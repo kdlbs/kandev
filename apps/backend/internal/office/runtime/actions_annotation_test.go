@@ -30,12 +30,12 @@ func (c *annotationTaskCreator) GetTaskProjectID(context.Context, string) (strin
 	return "", nil
 }
 func (c *annotationTaskCreator) CreateOfficeTaskAsAgent(
-	context.Context, string, string, string, string, string, string, string,
+	context.Context, string, string, string, string, string, string, string, shared.AgentTaskRelations,
 ) (string, error) {
 	return "", nil
 }
 func (c *annotationTaskCreator) CreateOfficeSubtaskAsAgent(
-	context.Context, string, string, string, string, string, string,
+	context.Context, string, string, string, string, string, string, shared.AgentTaskRelations,
 ) (string, error) {
 	return "", nil
 }
@@ -108,6 +108,17 @@ func TestPostComment_TasklessRunFailedLookupReturnsErrorNotRefusal(t *testing.T)
 	}
 	if errors.Is(err, shared.ErrForbidden) {
 		t.Fatalf("a failed lookup must not be reported as a forbidden refusal: %v", err)
+	}
+}
+
+func TestPostComment_ProjectChatSurfacesWorkspaceLookupFailure(t *testing.T) {
+	failure := errors.New("db unavailable")
+	run, actions := tasklessAnnotationRunCtx("ws", &annotationTaskCreator{lookupErr: failure})
+	run.TaskID = "chat"
+	run.Capabilities = run.Capabilities.WithTaskScope("assigned")
+	run.Capabilities.ChatProjectID = "project"
+	if err := actions.PostComment(t.Context(), run, "assigned", "update"); !errors.Is(err, failure) {
+		t.Fatalf("got %v, want workspace lookup failure", err)
 	}
 }
 

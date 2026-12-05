@@ -372,7 +372,7 @@ func (s *Service) CheckReviewWatch(ctx context.Context, watch *ReviewWatch) ([]*
 
 	// Enrich new PRs with provider details because search results can omit
 	// branch information and head repository identity.
-	s.enrichPRDetails(ctx, resolved.Client, newPRs)
+	newPRs = s.enrichPRDetails(ctx, resolved.Client, newPRs)
 
 	s.logger.Debug("review watch check complete",
 		zap.String("watch_id", watch.ID),
@@ -531,10 +531,12 @@ func repoFilterToQualifier(repo RepoFilter) string {
 }
 
 // enrichPRDetails fetches full PR details for search results missing branch
-// information or head repository identity.
-func (s *Service) enrichPRDetails(ctx context.Context, client Client, prs []*PR) {
+// information or head repository identity and returns PRs ready to publish.
+func (s *Service) enrichPRDetails(ctx context.Context, client Client, prs []*PR) []*PR {
+	ready := make([]*PR, 0, len(prs))
 	for _, pr := range prs {
 		if pr.HeadBranch != "" && pr.BaseBranch != "" && pr.HeadRepoOwner != "" && pr.HeadRepoName != "" {
+			ready = append(ready, pr)
 			continue
 		}
 		s.logger.Debug("enriching PR with full details (missing required review metadata)",
@@ -542,11 +544,11 @@ func (s *Service) enrichPRDetails(ctx context.Context, client Client, prs []*PR)
 			zap.Int("pr_number", pr.Number))
 
 		if err := requireGitHubOperationCurrent(ctx); err != nil {
-			return
+			return ready
 		}
 		full, err := client.GetPR(ctx, pr.RepoOwner, pr.RepoName, pr.Number)
 		if err != nil {
-			s.logger.Warn("failed to fetch full PR details, review metadata will remain incomplete",
+			s.logger.Warn("failed to fetch full PR details, deferring review PR until a later poll",
 				zap.String("repo", pr.RepoOwner+"/"+pr.RepoName),
 				zap.Int("pr_number", pr.Number),
 				zap.Error(err))
@@ -573,7 +575,9 @@ func (s *Service) enrichPRDetails(ctx context.Context, client Client, prs []*PR)
 		pr.BaseRepoName = full.BaseRepoName
 		pr.BaseDefaultBranch = full.BaseDefaultBranch
 		pr.MaintainerCanModify = full.MaintainerCanModify
+		ready = append(ready, pr)
 	}
+	return ready
 }
 
 // ListUserOrgs returns the authenticated user's orgs, prepending their own username.
@@ -877,11 +881,26 @@ func (s *Service) SearchUserIssuesForWorkspace(
 	return s.filterPersonalIssuesByAutomation(ctx, workspaceID, filterIssuesByWorkspaceScope(issuesForHost(issues, resolved.host().String()), settings))
 }
 
-// ListAutomationPRs is the background-automation search path. It always uses
-// the workspace automation identity and enforces the configured repo boundary.
-func (s *Service) ListAutomationPRs(
-	ctx context.Context, workspaceID, owner, repo, customQuery string,
-) ([]*PR, error) {
+// ListAutomationOpenPRs lists every open PR in one repository through the
+// workspace automation identity, enforcing the configured repository boundary.
+func (s *Service) ListAutomationOpenPRs(
+	ctx context.Context, workspaceID, owner, repo string,
+) ([]*PR, bool, error) {
+	if err := s.ensureRepositoryInWorkspaceScope(ctx, workspaceID, owner, repo); err != nil {
+		return nil, false, err
+	}
+	resolved, err := s.resolveAutomationClient(ctx, workspaceID, owner, repo)
+	if err != nil {
+		return nil, false, err
+	}
+	return resolved.Client.ListOpenPRs(ctx, owner, repo)
+}
+
+// GetAutomationPR reads one PR through the workspace automation identity,
+// enforcing the configured repository boundary.
+func (s *Service) GetAutomationPR(
+	ctx context.Context, workspaceID, owner, repo string, number int,
+) (*PR, error) {
 	if err := s.ensureRepositoryInWorkspaceScope(ctx, workspaceID, owner, repo); err != nil {
 		return nil, err
 	}
@@ -889,7 +908,7 @@ func (s *Service) ListAutomationPRs(
 	if err != nil {
 		return nil, err
 	}
-	return resolved.Client.ListReviewRequestedPRs(ctx, "", "", customQuery)
+	return resolved.Client.GetPR(ctx, owner, repo, number)
 }
 
 // SearchUserPRsPaged is the paginated variant of SearchUserPRs. Results are

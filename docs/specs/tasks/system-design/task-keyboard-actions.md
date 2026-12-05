@@ -5,6 +5,7 @@ requirements:
   - REQ-TASKS-KEYBOARD-ACTIONS-001
   - REQ-TASKS-KEYBOARD-ACTIONS-002
   - REQ-TASKS-KEYBOARD-ACTIONS-003
+  - REQ-TASKS-KEYBOARD-ACTIONS-004
 ---
 
 # Task keyboard actions system design
@@ -13,13 +14,14 @@ requirements:
 
 The task system owns action semantics. The command registry supplies presentation
 and navigation, using existing task handlers rather than new mutation transports.
-No schema, public SDK, endpoint, or persistence changes are needed.
+Existing user settings persist the Escape cancellation preference; no new endpoint is needed.
 
-| Requirement | Design |
-| --- | --- |
-| REQ-TASKS-KEYBOARD-ACTIONS-001 | Scoped move submission |
+| Requirement                    | Design                              |
+| ------------------------------ | ----------------------------------- |
+| REQ-TASKS-KEYBOARD-ACTIONS-001 | Scoped move submission              |
 | REQ-TASKS-KEYBOARD-ACTIONS-002 | Task commands and nested navigation |
-| REQ-TASKS-KEYBOARD-ACTIONS-003 | Sidebar row keyboard ownership |
+| REQ-TASKS-KEYBOARD-ACTIONS-003 | Sidebar row keyboard ownership      |
+| REQ-TASKS-KEYBOARD-ACTIONS-004 | Chat composer Escape cancellation   |
 
 ## Sidebar row keyboard ownership
 
@@ -83,6 +85,23 @@ in finally. On success retain current close/reset behavior. Move payloads contin
 through `workflowMoveOptionsPayload`, `useTaskMoveOptions`, and existing move
 hooks. Supplemental instructions never change durable workflow prompts.
 
+## Chat composer Escape cancellation
+
+`useChatPanelHandlers` in `components/task/chat/chat-input-area.tsx` owns the
+existing `handleCancelTurn` action and resolves the current session before
+sending `agent.cancel`. Add Escape handling to the focused chat composer using
+the existing handler, guarded by cancellation eligibility and the user preference.
+The account preference defaults to false and is edited in keyboard shortcut settings. Keep the
+shortcut local to the composer: transcript focus, toolbar controls, dialogs,
+menus, and IME composition do not cancel. Consume only an accepted Escape
+keydown and leave unrelated Escape propagation and browser behavior unchanged.
+Do not add a global shortcut, new transport, or cancellation
+confirmation. Tests must cover the running and idle states, composer focus,
+composition, other chat controls, the resolved-session payload, and one request
+per keydown. Desktop and phone browser scenarios focus the composer and press
+Escape; the phone scenario uses the existing chat layout with an attached
+keyboard, without adding a touch control.
+
 ## Task commands and nested navigation
 
 Add sidebar task command composition alongside `SessionCommands` in a task-scoped host,
@@ -132,6 +151,31 @@ archive uses the existing responsive confirmation dialog as the only overlay.
 Color, Priority, Link, and nesting expose equivalent searchable child choices or
 reuse their existing form when input is needed. No parsing of rendered menu DOM.
 
+### Independent task creation
+
+For AC-TASKS-KEYBOARD-ACTIONS-002.6, register `task-create` once from
+`TaskPageCommandSurfaces` in `TaskPageInner`. This shared parent covers Dockview
+and phone task detail. Use the existing localized
+label, search keywords, plus icon, Tasks group, and priority from
+`HomepageCommands`. Keep Kanban's registration with its board-specific
+creation handler. On task detail, use the active workspace's regular task
+creation eligibility. A missing workspace or a special-purpose creation route
+is outside this command's scope.
+
+Selecting the entry uses the palette's normal close path, then calls
+`requestNewTaskCreation` for the same form that the regular workspace's
+sidebar launches. The sidebar retains a listener when the New Task row is
+hidden, and its phone breakpoint hides the rail with CSS. Reuse its active
+workspace and workflow defaults and the creation dialog's focus handling.
+The form receives no parent task or source session. Check the focus handoff in
+the browser, because the palette and creation dialog both manage focus.
+
+On a phone, the navigation menu's **Search tasks** action opens the existing
+palette. The user can select the **Commands** tab and tap the creation row.
+The palette retains its shared internal result scroller and 48px coarse-pointer
+row minimum. The existing full-height phone creation form owns its own scroll
+and safe-area spacing after the palette closes.
+
 ## Responsive composition and focus
 
 Nearest precedents: `CommandPanelDialog`, the mobile task-switcher sheet,
@@ -165,3 +209,4 @@ checks draft retry plus phone geometry. See the exact work-order commands.
 - [Archive confirmation](archive-confirmation.md)
 - [Move overrides](../../workflow-step-move-overrides/spec.md)
 - [Implementation plan](../../../plans/task-keyboard-actions/plan.md)
+- [Chat Escape cancellation plan](../../../plans/chat-escape-cancel/plan.md)

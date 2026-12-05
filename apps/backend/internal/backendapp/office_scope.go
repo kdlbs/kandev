@@ -81,6 +81,7 @@ func officeParamScopeResolvers(repo *officesqlite.Repository) map[string]officeW
 		"routine-triggers/:triggerId": repo.WorkspaceIDForRoutineTrigger,
 		"routine-triggers/:publicId":  repo.WorkspaceIDForRoutineTriggerPublicID,
 		"projects/:id":                repo.WorkspaceIDForProject,
+		"project-access/:projectId":   repo.WorkspaceIDForProject,
 		"skills/:id":                  repo.WorkspaceIDForSkill,
 		"budgets/:id":                 repo.WorkspaceIDForBudget,
 		"approvals/:id":               repo.WorkspaceIDForApproval,
@@ -114,12 +115,13 @@ func officeParamScopeResolvers(repo *officesqlite.Repository) map[string]officeW
 // unresolvable param on an Office route is denied at runtime and fails
 // TestOfficeRouteScopeCompleteness at build time.
 var officeScopedSubResourceParams = map[string]string{
-	"documents/:key":         "a task document, addressed under its task",
-	"revisions/:revId":       "a revision of a task document, addressed under its task",
-	"instructions/:filename": "an instruction file, addressed under its agent",
-	"memory/:entryId":        "a memory entry, addressed under its agent",
-	"blockers/:blockerId":    "a task blocker, addressed under its task",
-	"labels/:labelName":      "a label name, resolved under its task and workspace by the service",
+	"documents/:key":            "a task document, addressed under its task",
+	"revisions/:revId":          "a revision of a task document, addressed under its task",
+	"instructions/:filename":    "an instruction file, addressed under its agent",
+	"memory/:entryId":           "a memory entry, addressed under its agent",
+	"blockers/:blockerId":       "a task blocker, addressed under its task",
+	"labels/:labelName":         "a label name, resolved under its task and workspace by the service",
+	"by-identifier/:identifier": "a task identifier, looked up within the workspace named by `:wsId` on the same route",
 }
 
 // officeWorkspacelessRoutes are the Office routes that legitimately carry no
@@ -200,6 +202,21 @@ func officeWorkspaceScopeMiddleware(
 ) gin.HandlerFunc {
 	resolvers := officeParamScopeResolvers(officeRepo)
 	return func(c *gin.Context) {
+		if officeRepo != nil && (officeagents.CallerFromContext(c) != nil || (authSvc != nil && authSvc.Mode() != auth.ModeDisabled)) {
+			if err := authorizeAgentChatResource(c, taskSvc, officeRepo); err != nil {
+				if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || taskservice.IsForbidden(err) {
+					c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "resource not found"})
+				} else {
+					_ = c.Error(err)
+					c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "could not check chat access"})
+				}
+				return
+			}
+		}
+		if authSvc == nil || authSvc.Mode() == auth.ModeDisabled {
+			c.Next()
+			return
+		}
 		// The comment endpoint has its own task-relation guard for agent
 		// callers. Let that guard decide every target so missing, foreign, and
 		// unrelated tasks all produce the same forbidden response.
@@ -233,24 +250,108 @@ func officeWorkspaceScopeMiddleware(
 				return
 			}
 		}
+		if officeagents.CallerFromContext(c) == nil && !authorizeAgentPermissionMapMutation(c, taskSvc, officeRepo) {
+			return
+		}
 		c.Next()
 	}
 }
 
-// requiresOfficeWorkspaceManage identifies the two workspace-pause mutation
-// routes. Their ordinary Office scope check grants reach with workspace.read;
-// the state-changing operation also needs the canonical workspace.manage
-// permission. Other Office mutations use their own action scopes.
-func requiresOfficeWorkspaceManage(c *gin.Context) bool {
-	if c.Request.Method != http.MethodPost || c.Param("wsId") == "" {
+func authorizeAgentPermissionMapMutation(
+	c *gin.Context, taskSvc *taskservice.Service, officeRepo *officesqlite.Repository,
+) bool {
+	workspaceID, required, err := agentPermissionManageTarget(c, officeRepo)
+	if err != nil {
+		abortAgentPermissionTargetError(c, err)
 		return false
 	}
-	switch c.FullPath() {
-	case officeRoutePrefix + "/workspaces/:wsId/pause", officeRoutePrefix + "/workspaces/:wsId/resume":
+	if !required {
+		return true
+	}
+	if err := taskSvc.AuthorizeWorkspaceScope(c.Request.Context(), workspaceID, authz.ScopeWorkspaceManage); err != nil {
+		abortWorkspaceManageError(c, err)
+		return false
+	}
+	return true
+}
+
+func abortAgentPermissionTargetError(c *gin.Context, err error) {
+	if errors.Is(err, errOfficeScopeBodyTooLarge) {
+		c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request body too large"})
+		return
+	}
+	c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+}
+
+func abortWorkspaceManageError(c *gin.Context, err error) {
+	if taskservice.IsForbidden(err) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+	c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+}
+
+// requiresOfficeWorkspaceManage identifies the workspace-pause mutation routes
+// and the Review on a different provider switches, which edit the workspace's
+// workflow steps. Their ordinary Office scope check grants reach with
+// workspace.read; the state-changing operation also needs the canonical
+// workspace.manage permission. Other Office mutations use their own action
+// scopes.
+func requiresOfficeWorkspaceManage(c *gin.Context) bool {
+	if c.Param("wsId") == "" {
+		return false
+	}
+	switch c.Request.Method + " " + c.FullPath() {
+	case http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/chat-status",
+		http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat",
+		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat",
+		http.MethodGet + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat/project-access",
+		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/agents/:id/chat/project-access/:projectId",
+		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/pause",
+		http.MethodPost + " " + officeRoutePrefix + "/workspaces/:wsId/resume",
+		http.MethodPut + " " + officeRoutePrefix + "/workspaces/:wsId/routing/author-exclusion":
 		return true
 	default:
 		return false
 	}
+}
+
+// agentPermissionManageTarget returns the workspace that owns a human
+// permission-map replacement. The map is a whole-value write, so changing
+// any grant requires workspace.manage. Agent callers keep their runtime
+// capability and no-escalation checks in the handler.
+func agentPermissionManageTarget(
+	c *gin.Context, officeRepo *officesqlite.Repository,
+) (string, bool, error) {
+	route := c.Request.Method + " " + c.FullPath()
+	if route != http.MethodPost+" "+officeRoutePrefix+"/workspaces/:wsId/agents" &&
+		route != http.MethodPatch+" "+officeRoutePrefix+"/agents/:id" {
+		return "", false, nil
+	}
+	body, err := bufferRequestBody(c)
+	if err != nil {
+		return "", false, err
+	}
+	var fields struct {
+		Permissions json.RawMessage `json:"permissions"`
+	}
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return "", false, nil // The route handler returns the request's JSON error.
+	}
+	if fields.Permissions == nil {
+		return "", false, nil
+	}
+	if c.Param("wsId") != "" {
+		return c.Param("wsId"), true, nil
+	}
+	if officeRepo == nil {
+		return "", true, repoerrors.ErrWorkspaceNotFound
+	}
+	workspaceID, err := officeRepo.WorkspaceIDForAgent(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		return "", true, err
+	}
+	return workspaceID, true, nil
 }
 
 func isAgentCommentRead(c *gin.Context) bool {
@@ -610,4 +711,31 @@ func mountOfficeRoutes(
 	api.Use(officeagents.AgentAuthMiddleware(svcs.Agents))
 	api.Use(officeWorkspaceScopeMiddleware(authSvc, taskSvc, officeRepo))
 	office.RegisterAllRoutes(api, svcs, handoffSvc, handoffDeps, log)
+}
+
+// Legacy task and run endpoints can also name a chat's backing records.
+func authorizeAgentChatResource(c *gin.Context, tasks *taskservice.Service, repo *officesqlite.Repository) error {
+	route, _ := officeRelativeRoute(c.FullPath())
+	parts := strings.Split(strings.Trim(route, "/"), "/")
+	for i := 1; i < len(parts); i++ {
+		run := parts[i-1] == "runs"
+		if (!run && parts[i-1] != "tasks") || !strings.HasPrefix(parts[i], ":") {
+			continue
+		}
+		id := c.Param(strings.TrimPrefix(parts[i], ":"))
+		ws, err := repo.AgentChatWorkspace(c.Request.Context(), id, run)
+		if err != nil {
+			return err
+		}
+		if ws == "" {
+			continue
+		}
+		if officeagents.CallerFromContext(c) != nil {
+			return repoerrors.ErrWorkspaceNotFound
+		}
+		if err := tasks.AuthorizeWorkspaceScope(c.Request.Context(), ws, authz.ScopeWorkspaceManage); err != nil {
+			return err
+		}
+	}
+	return nil
 }

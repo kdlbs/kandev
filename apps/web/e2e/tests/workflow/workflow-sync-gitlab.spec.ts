@@ -30,6 +30,15 @@ async function openGitLabSyncTab(testPage: import("@playwright/test").Page) {
   return dialog;
 }
 
+async function syncWorkflowNow(
+  testPage: import("@playwright/test").Page,
+  status: import("@playwright/test").Locator,
+) {
+  const response = waitForHttp(testPage, "POST", /^\/api\/v1\/workflow-sync\/sync$/);
+  await status.getByTestId("workflow-sync-now").click();
+  expect((await response).ok()).toBe(true);
+}
+
 test.describe("GitLab workflow sync", () => {
   test("matches profile options and reports an ambiguous sync", async ({
     testPage,
@@ -90,12 +99,7 @@ workflows:
       const page = new WorkflowSettingsPage(testPage);
       await page.goto(seedData.workspaceId);
       const status = testPage.getByTestId("workflow-sync-status");
-      const sync = async () => {
-        const response = waitForHttp(testPage, "POST", /^\/api\/v1\/workflow-sync\/sync$/);
-        await status.getByTestId("workflow-sync-now").click();
-        expect((await response).ok()).toBe(true);
-      };
-      await sync();
+      await syncWorkflowNow(testPage, status);
       const card = await page.findWorkflowCard("Option-aware sync", { waitForName: true });
       await expect(card).toBeVisible();
       const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
@@ -106,7 +110,7 @@ workflows:
       );
 
       const duplicate = await create("low");
-      await sync();
+      await syncWorkflowNow(testPage, status);
       await expect(status.getByTestId("workflow-sync-warnings")).toContainText(
         "multiple matching profiles",
       );
@@ -114,7 +118,7 @@ workflows:
         low.id,
       );
       await apiClient.updateAgentProfile(duplicate.id, { enabled: false });
-      await sync();
+      await syncWorkflowNow(testPage, status);
       await expect(status.getByTestId("workflow-sync-warnings")).toHaveCount(0);
       await testPage.reload();
       await expect(
@@ -122,6 +126,103 @@ workflows:
       ).toBeVisible();
     } finally {
       for (const id of profileIds) await apiClient.deleteAgentProfile(id, true);
+    }
+  });
+
+  test("binds Dynamic steps by profile name and reports ambiguity without it", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const releaseDynamicRouting = await backend.useEnv({
+      KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING: "true",
+    });
+    const suffix = Date.now();
+    const policy = {
+      enabled: true,
+      unclassifiedEnabled: false,
+      consecutiveFailureThreshold: 0,
+    };
+    const dynamicIds: string[] = [];
+    try {
+      const planning = await apiClient.createDynamicAgentProfile(`Planning Route ${suffix}`, [
+        { executionProfileId: seedData.agentProfileId, ...policy },
+      ]);
+      dynamicIds.push(planning.id);
+      const coding = await apiClient.createDynamicAgentProfile(`Coding Route ${suffix}`, [
+        { executionProfileId: seedData.agentProfileId, ...policy },
+      ]);
+      dynamicIds.push(coding.id);
+      const namedYaml = `version: 1
+type: kandev_workflow
+workflows:
+  - name: Named dynamic sync
+    steps:
+      - name: Plan
+        position: 0
+        color: bg-blue-500
+        agent_profile:
+          agent_name: "Dynamic"
+          profile_name: ${JSON.stringify(planning.name)}
+      - name: Implement
+        position: 1
+        color: bg-green-500
+        agent_profile:
+          agent_name: "Dynamic"
+          profile_name: ${JSON.stringify(coding.name)}`;
+      await apiClient.configureGitLab(seedData.workspaceId);
+      await apiClient.mockGitLabAddRepoFiles(seedData.workspaceId, GITLAB_PROJECT, "main", [
+        { path: ".kandev/workflows/dynamic.yaml", content: namedYaml },
+      ]);
+      const configured = await apiClient.rawRequest(
+        "POST",
+        `/api/v1/workflow-sync/config?workspace_id=${encodeURIComponent(seedData.workspaceId)}`,
+        {
+          provider: "gitlab",
+          project_path: GITLAB_PROJECT,
+          branch: "main",
+          path: ".kandev/workflows",
+          interval_seconds: 300,
+          poll_enabled: false,
+        },
+      );
+      expect(configured.ok).toBe(true);
+      const page = new WorkflowSettingsPage(testPage);
+      await page.goto(seedData.workspaceId);
+      const status = testPage.getByTestId("workflow-sync-status");
+      await syncWorkflowNow(testPage, status);
+      await expect(
+        await page.findWorkflowCard("Named dynamic sync", { waitForName: true }),
+      ).toBeVisible();
+      const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
+      const workflow = workflows.find((item) => item.name === "Named dynamic sync");
+      expect(workflow).toBeDefined();
+      const { steps } = await apiClient.listWorkflowSteps(workflow!.id);
+      expect(steps.find((step) => step.name === "Plan")?.agent_profile_id).toBe(planning.id);
+      expect(steps.find((step) => step.name === "Implement")?.agent_profile_id).toBe(coding.id);
+
+      await apiClient.mockGitLabAddRepoFiles(seedData.workspaceId, GITLAB_PROJECT, "main", [
+        {
+          path: ".kandev/workflows/dynamic.yaml",
+          content: namedYaml.replace(/\n\s+profile_name: .*/g, ""),
+        },
+      ]);
+      await syncWorkflowNow(testPage, status);
+      await expect(status.getByTestId("workflow-sync-warnings")).toContainText(
+        "multiple matching profiles",
+      );
+      const unchanged = await apiClient.listWorkflowSteps(workflow!.id);
+      expect(unchanged.steps.find((step) => step.name === "Plan")?.agent_profile_id).toBe(
+        planning.id,
+      );
+      expect(unchanged.steps.find((step) => step.name === "Implement")?.agent_profile_id).toBe(
+        coding.id,
+      );
+    } finally {
+      for (const id of dynamicIds) await apiClient.deleteAgentProfile(id, true).catch(() => {});
+      await releaseDynamicRouting();
     }
   });
 
@@ -302,5 +403,42 @@ workflows:
     const config = (await response.json()) as { branch: string; path: string };
     expect(config.branch).toBe("features/kegmil-location-adoption");
     expect(config.path).toBe(".kandev/workflows");
+  });
+});
+
+// @covers AC-INTEGRATIONS-PROMPT-SYNC-006.1
+test.describe("GitLab workflow sync prompt references", () => {
+  test("warns about a step prompt that references a missing saved prompt", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const yaml = `version: 1
+type: kandev_workflow
+workflows:
+  - name: Reference check
+    steps:
+      - name: Review
+        position: 0
+        color: bg-blue-500
+        is_start_step: true
+        prompt: "Apply @missing-team-rules before review"`;
+    await apiClient.configureGitLab(seedData.workspaceId);
+    await apiClient.mockGitLabAddRepoFiles(seedData.workspaceId, GITLAB_PROJECT, "main", [
+      { path: ".kandev/workflows/refs.yaml", content: yaml },
+    ]);
+    const configured = await apiClient.rawRequest(
+      "POST",
+      `/api/v1/workflow-sync/config?workspace_id=${encodeURIComponent(seedData.workspaceId)}`,
+      { provider: "gitlab", project_path: GITLAB_PROJECT, poll_enabled: false },
+    );
+    expect(configured.ok).toBe(true);
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const status = testPage.getByTestId("workflow-sync-status");
+    const response = waitForHttp(testPage, "POST", /^\/api\/v1\/workflow-sync\/sync$/);
+    await status.getByTestId("workflow-sync-now").click();
+    expect((await response).ok()).toBe(true);
+    await expect(status.getByTestId("workflow-sync-warnings")).toContainText("@missing-team-rules");
   });
 });

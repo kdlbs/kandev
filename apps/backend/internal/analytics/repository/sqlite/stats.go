@@ -14,13 +14,10 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
-// Automation runs are hidden from human-facing surfaces by their origin rather
-// than by is_ephemeral, so every aggregate here has to say so explicitly. Built
-// from the same constant the task and office repositories build theirs from —
-// spelling the literal out per query is how one of them gets missed.
+// Board analytics exclude hidden automation runs and private Office chat tasks.
 const (
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
-	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') != '` + taskmodels.TaskOriginAutomationRun + `'`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + taskmodels.TaskOriginAutomationRun + `', '` + taskmodels.TaskOriginOfficeAgentChat + `')`
 )
 
 // parseTimeString parses time strings in various SQLite formats

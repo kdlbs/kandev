@@ -551,6 +551,7 @@ func (s *Service) buildTaskCIOptionsResponse(ctx context.Context, opts *TaskCIOp
 		UpdatedAt:               opts.UpdatedAt,
 		PRStates:                prStates,
 		PROptions:               prOptions,
+		ForkCIApproval:          s.forkCIApprovalOptions(ctx, opts.TaskID),
 	}, nil
 }
 
