@@ -28,6 +28,7 @@ const form: FormState = {
   name: "Credential automation",
   description: "",
   workflowId: "workflow-1",
+  parentTaskId: "",
   workflowStepId: "",
   agentProfileId: "agent-1",
   executorProfileId: "executor-1",

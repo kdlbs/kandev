@@ -168,6 +168,7 @@ export type Automation = PRContinuationSettings & {
   description: string;
   workflow_id: string;
   workflow_step_id: string;
+  parent_task_id?: string;
   agent_profile_id: string;
   executor_profile_id: string;
   task_mode?: TaskMode;
@@ -409,6 +410,7 @@ export type CreateAutomationRequest = PRContinuationSettings & {
   enabled?: boolean;
   workflow_id: string;
   workflow_step_id: string;
+  parent_task_id?: string;
   agent_profile_id: string;
   executor_profile_id: string;
   repository_ids?: string[];
@@ -437,6 +439,7 @@ export type UpdateAutomationRequest = PRContinuationSettings & {
   description?: string;
   workflow_id?: string;
   workflow_step_id?: string;
+  parent_task_id?: string;
   agent_profile_id?: string;
   executor_profile_id?: string;
   repository_ids?: string[];
