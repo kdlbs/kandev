@@ -662,6 +662,7 @@ func (h *Handlers) registerTaskMutationHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPStopTask, h.handleStopTask)
 	d.RegisterFunc(ws.ActionMCPSendTaskMessage, h.handleExternalSendTaskMessage)
 	d.RegisterFunc(ws.ActionMCPStopTaskSession, h.handleExternalStopTaskSession)
+	d.RegisterFunc(ws.ActionMCPReorderChildTasks, h.handleReorderChildTasks)
 	d.RegisterFunc(ws.ActionMCPSpawnSession, h.handleSpawnSession)
 }
 
