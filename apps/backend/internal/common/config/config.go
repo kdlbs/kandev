@@ -590,6 +590,11 @@ type FeaturesConfig struct {
 	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
 
+	// ReplacedSessionReclaim stops the execution of a session the user replaced
+	// as primary, once it settles. Off in every shipped profile; replaced
+	// sessions otherwise keep running.
+	ReplacedSessionReclaim bool `mapstructure:"replaced_session_reclaim" json:"replacedSessionReclaim"`
+
 	// AgentSurvival lets a worktree or local-executor agent session survive a
 	// backend restart by adopting its still-running standalone control server
 	// instead of killing it. Off in every embedded profile, and unavailable on
