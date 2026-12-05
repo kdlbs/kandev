@@ -77,6 +77,9 @@ func (r *KubernetesExecutor) prepareSharedKubernetesReconnect(
 	container string,
 	restarted bool,
 ) error {
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, runtime, pod, container)
+	}
 	if restarted {
 		if err := r.restoreKubernetesAuthVolume(ctx, runtime, req, pod, container); err != nil {
 			return err

@@ -122,6 +122,9 @@ func (r *KubernetesExecutor) inspectKubernetesRefresh(
 	}
 	restarts := kubernetesMainContainerRestartCount(pod, recorded.mainContainer)
 	restarted := restarts != current.restartCount
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, freshRuntime, pod, recorded.mainContainer)
+	}
 	inspection := kubernetesRefreshInspection{
 		recorded: recorded, identity: identity, pod: pod, restarts: restarts, restarted: restarted,
 	}

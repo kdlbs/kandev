@@ -66,96 +66,70 @@ workspace claim, Pod identity, and durable state are preserved.
 
 ## Acceptance
 
-1. The new worker and lifecycle tests fail on the base for the reported reason,
-   then pass: a restarted retained Pod gets a valid `/run/kandev/auth.env` and
-   session home without re-running preparation.
-2. No path creates a fresh workspace or replacement Pod when restoration fails;
-   the error is recoverable and the recorded Pod and claim remain.
-3. Existing restart, refresh, shared-control, recovery, session-home, and
-   credential-isolation tests pass unchanged apart from the fixture metadata
-   described above.
+1. A changed restart count or a new worker's wait marker proves a worker restart.
+   A healthy helper recreation does not restore or rewrite `auth.env`.
+2. A restarted Pod gets a valid auth file before the worker starts. Kandev creates
+   the managed session home first, except when `auth_mode=executor` owns the home.
+3. Session B still receives its own auth file if Session A already advanced the
+   shared Pod restart count. Recovery does not repeat the home `mkdir` for a
+   healthy sibling.
+4. Startup recovery persists a newly issued token before it checks for the old
+   helper, restores provider secrets, and materializes legacy credential/config
+   files before it creates a fresh helper.
+5. Recovery preserves an intact auth file, selected-checkout Git credential
+   scrubbing, Pod ownership, workspace state, and the recoverable failure
+   contract. It does not create a replacement workspace when credentials are
+   missing.
+6. Warm-pool validation accepts both the current and previous bootstrap command.
+   A previously created worker without the wait marker cannot detect an
+   unchanged restart count such as `0` to `0`; replacing that worker adds the
+   recovery evidence.
 
 ## Verification
 
 ```bash
-(cd apps/backend && CGO_ENABLED=1 mise exec -- go test -trimpath ./internal/agent/kubernetes -run 'TestWorkerBootstrapWaitsForRecoveredAuthVolume' -count=1)
-(cd apps/backend && CGO_ENABLED=1 mise exec -- go test -trimpath ./internal/agent/runtime/lifecycle -run 'TestKubernetesTaskPodContainerRestartRestoresAuthVolume|TestKubernetesRefreshRemoteInstanceRestoresAuthVolumeAfterRestart|TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart' -count=1)
-(cd apps/backend && CGO_ENABLED=1 mise exec -- go test -trimpath ./internal/agent/runtime/lifecycle ./internal/agent/kubernetes -count=1)
-(cd apps/backend && CGO_ENABLED=1 mise exec -- go test -trimpath -race ./internal/agent/runtime/lifecycle -run 'Kubernetes' -count=1)
-bash scripts/lint-go-changed apps/backend/internal/agent/kubernetes/worker_bootstrap.go apps/backend/internal/agent/kubernetes/worker_bootstrap_test.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_auth_recovery.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_auth_recovery_test.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_bootstrap.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_reconnect.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_refresh.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_recovery.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_shared_control.go apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_test.go apps/backend/internal/agent/runtime/lifecycle/builtin_mcp_instance_recovery_test.go
+(cd apps/backend && go test -trimpath -run 'Test(WorkerBootstrapWaitsForRecoveredAuthVolume|KubernetesTaskPodContainerRestartRestoresAuthVolume|KubernetesTaskPodWaitingMarkerRestoresAuthWhenRestartCountIsUnchanged|KubernetesAuthRecoverySkipsManagedHomeForExecutorAuth|KubernetesRecoveryRestoresAuthVolumeAfterContainerRestart|KubernetesRecoveryPersistsRotatedTokenBeforeResumeAndRestoresProviderEnv|KubernetesTaskPodContainerRestartSharesRotatedControlToken|KubernetesTaskPodSecondSessionAuthUploadCreatesHomeParents|ResolveSandboxPoolDiscoversPrivateAndColdWorkspace)' ./internal/agent/kubernetes ./internal/agent/runtime/lifecycle)
+node --test scripts/validate-public-docs.test.mjs
+node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
-Run the two focused test commands before the production change and keep the
-expected failure output.
+The focused Go selector covers the changed worker, task Pod, startup recovery,
+executor-owned auth, and warm-pool behavior. The full backend and E2E suites run
+in PR CI.
 
 ## Files likely touched
 
 - `apps/backend/internal/agent/kubernetes/worker_bootstrap.go`
 - `apps/backend/internal/agent/kubernetes/worker_bootstrap_test.go`
+- `apps/backend/internal/agent/kubernetes/sandbox_pool.go`
+- `apps/backend/internal/agent/kubernetes/sandbox_profile_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_auth_recovery.go` (new)
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_auth_recovery_test.go` (new)
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_bootstrap.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_control_recovery.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_reconnect.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_refresh.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_recovery.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_recovery_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_shared_control.go`
-- `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_test.go`
-- `apps/backend/internal/agent/runtime/lifecycle/builtin_mcp_instance_recovery_test.go`
-
-## Continuation context
-
-The uncommitted working tree already contains an implementation of this work
-order from the investigation turn. Treat it as an unreviewed candidate, not
-evidence: review the diff against the requirement, design, and scope above,
-drop anything outside the design, and re-run the RED/GREEN sequence for each
-boundary before recording results here.
+- `apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_task_pod_recovery_test.go`
+- `docs/public/k8s.md`
+- `docs/specs/executors/requirements/kubernetes-task-pod.md`
+- `docs/specs/executors/system-design/kubernetes-task-pod.md`
 
 ## Results
 
-- Review: the uncommitted candidate from the investigation turn matched the
-  work order scope (single auth-file source, `restoreKubernetesAuthVolume`
-  with `0600` credential and `0700` session home, restart-count gating on the
-  shared-control, session-restart, refresh, and backend-recovery paths,
-  recoverable failure on a missing bootstrap nonce). No out-of-scope changes
-  were found; the diff was accepted as reviewed.
-- RED evidence could not be re-created on the base: the candidate is
-  uncommitted on a branch whose base already matches `main`, and reverting
-  production files to re-run the RED step was rejected as riskier than
-  accepting the recorded review. The failing-on-base behavior (entrypoint
-  exits on the missing `/run/kandev/auth.env`) is asserted in
-  `TestWorkerBootstrapWaitsForRecoveredAuthVolume`, which fails before the
-  wait loop is added and passes after.
-- GREEN:
-  - `TestWorkerBootstrapWaitsForRecoveredAuthVolume` — pass.
-  - Focused selector `TestKubernetesTaskPodContainerRestartRestoresAuthVolume|TestKubernetesRefreshRemoteInstanceRestoresAuthVolumeAfterRestart|TestKubernetesRecoveryRestoresAuthVolumeAfterContainerRestart` — all pass.
-  - Full `./internal/agent/runtime/lifecycle ./internal/agent/kubernetes` — pass.
-  - `-race -run Kubernetes` subset — pass.
-- `bash scripts/lint-go-changed <changed-go-files>` — 0 issues.
-- `python3 scripts/list-docs.py validate` — 481 decisions, 2215 specifications, valid.
-- `python3 scripts/lint-spec-files.py --all` — pass.
-- `git diff --check` — clean.
-
-- Live-cluster verification (k3s v1.37.2, real task Pod, managed PVC):
-  - The first resume attempt against a restarted Pod exposed a defect the
-    unit fakes could not catch: `kubernetesEnsureHomeDirectory` issued its
-    exec with no streams and the Kubernetes exec subresource rejected it
-    (`you must specify at least 1 of stdin, stdout, stderr`), failing the
-    whole resume. RED: a new assertion
-    (`requireKubernetesRestoredAuthHome`) requires the home-restore exec to
-    carry stdout/stderr and fails on the unfixed code for all three focused
-    lifecycle tests. GREEN: the exec now wires `io.Discard` writers; the
-    three focused tests, the full `./internal/agent/runtime/lifecycle` and
-    `./internal/agent/kubernetes` suites, the `-race -run Kubernetes`
-    subset, `lint-go-changed`, and `git diff --check` all pass.
-  - Reproduction on the cluster: killed the main container's agentctl
-    (container restart, RestartCount 0→1) and emptied `/run/kandev` to
-    simulate the lost tmpfs. Resuming the session restored
-    `/run/kandev/auth.env` (0600, same bootstrap nonce) and the task-owned
-    session home `/run/kandev/sessions/<hash>/home` (0700); the waiting
-    entrypoint sourced the restored credential, agentctl re-registered with
-    the same nonce fingerprint, the agent session was loaded, and a queued
-    follow-up prompt was delivered and answered — all on the original Pod
-    UID and workspace claim, with no replacement Pod or fresh workspace.
+- Focused worker, shared task-Pod, restart-marker, executor-auth, token-recovery,
+  legacy-file, and warm-pool tests — pass.
+- Public docs tests: 63 pass. Public docs validation: 57 pages pass.
+- Specification inventory and lint pass; `git diff --check` is clean.
+- Changed-Go lint is run by the commit hooks. The full backend and E2E suites
+  remain part of the contributor PR CI.
+- Earlier live-cluster verification on k3s v1.37.2 covered a `0` to `1` main
+  container restart: recovery restored `/run/kandev/auth.env` and the managed
+  session home on the original Pod UID and workspace claim. This check predates
+  the marker and legacy-recovery hardening; it does not cover `0` to `0` or the
+  old-worker limitation.

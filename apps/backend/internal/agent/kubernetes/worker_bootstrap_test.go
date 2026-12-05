@@ -46,7 +46,9 @@ func TestWorkerBootstrapWaitsForRecoveredAuthVolume(t *testing.T) {
 		t.Fatalf("entrypoint exited before the auth volume was recovered: %v", err)
 	case <-time.After(300 * time.Millisecond):
 	}
-	_, err := os.Stat(started)
+	_, err := os.Stat(filepath.Join(authDir, ".auth-volume-waiting"))
+	require.NoError(t, err, "waiting worker must publish recovery evidence")
+	_, err = os.Stat(started)
 	require.True(t, os.IsNotExist(err), "agentctl must not start before the auth volume is recovered")
 
 	require.NoError(t, os.WriteFile(filepath.Join(authDir, "auth.env"), []byte("AGENTCTL_BOOTSTRAP_NONCE=recovered-nonce\n"), 0o600))
@@ -59,6 +61,8 @@ func TestWorkerBootstrapWaitsForRecoveredAuthVolume(t *testing.T) {
 	output, err := os.ReadFile(started)
 	require.NoError(t, err)
 	require.Equal(t, "recovered-nonce", string(output))
+	_, err = os.Stat(filepath.Join(authDir, ".auth-volume-waiting"))
+	require.True(t, os.IsNotExist(err), "worker must remove recovery evidence before starting agentctl")
 }
 
 func TestWorkerBootstrapAppliesDurableStateUmask(t *testing.T) {

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -30,11 +32,13 @@ func (r *KubernetesExecutor) restoreKubernetesAuthVolume(
 	if err != nil {
 		return err
 	}
+	if !executorOwnsAgentAuth(req) {
+		if err := kubernetesEnsureHomeDirectory(ctx, runtime.streams, pod, container, kubernetesSessionHome(req)); err != nil {
+			return fmt.Errorf("kubernetes lifecycle: restore auth home: %w", err)
+		}
+	}
 	if err := kubernetesWriteFile(ctx, runtime.streams, pod, container, kubernetesAuthEnvPath, data, 0o600); err != nil {
 		return fmt.Errorf("kubernetes lifecycle: restore auth volume: %w", err)
-	}
-	if err := kubernetesEnsureHomeDirectory(ctx, runtime.streams, pod, container, kubernetesSessionHome(req)); err != nil {
-		return fmt.Errorf("kubernetes lifecycle: restore auth home: %w", err)
 	}
 	return nil
 }
@@ -45,7 +49,35 @@ func kubernetesEnsureHomeDirectory(
 	pod *corev1.Pod,
 	container, home string,
 ) error {
-	command := "set -eu; umask 077; mkdir -p " + shellQuote(home) + "; chmod 0700 " + shellQuote(home)
+	if !kubernetesSafeAbsolutePath(home) {
+		return fmt.Errorf("unsafe Kubernetes home directory %q", home)
+	}
+	for _, component := range strings.Split(strings.TrimPrefix(home, "/"), "/") {
+		if !kubernetesSafeComponent(component) {
+			return fmt.Errorf("unsafe Kubernetes home directory %q", home)
+		}
+	}
+	command := `set -efu
+umask 077
+directory=` + shellQuote(home) + `
+current=
+old_ifs=$IFS
+IFS=/
+set -- $directory
+IFS=$old_ifs
+for component in "$@"; do
+  [ -n "$component" ] || continue
+  current="$current/$component"
+  [ ! -L "$current" ] || exit 73
+  if [ -e "$current" ]; then
+    [ -d "$current" ] || exit 73
+  else
+    mkdir -p "$current"
+  fi
+done
+[ ! -L "$directory" ] || exit 73
+[ -d "$directory" ] || exit 73
+chmod 0700 "$directory"`
 	// The Kubernetes exec subresource rejects requests that carry no stream,
 	// so wire discard writers even though the output is ignored.
 	return streams.Exec(ctx, kubeexecutor.ExecRequest{
@@ -53,4 +85,17 @@ func kubernetesEnsureHomeDirectory(
 		Command: []string{"sh", "-c", command},
 		Stdout:  io.Discard, Stderr: io.Discard,
 	})
+}
+
+func (r *KubernetesExecutor) kubernetesWorkerWaitingForAuthVolume(
+	ctx context.Context,
+	runtime *kubernetesRuntimeClient,
+	pod *corev1.Pod,
+	container string,
+) bool {
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	uploader := kubernetesPodFileUploader{streams: runtime.streams, pod: pod, container: container}
+	_, err := uploader.ReadFile(probeCtx, kubeexecutor.AuthVolumeWaitMarkerPath)
+	return err == nil
 }
