@@ -27,6 +27,7 @@ export async function verifyCachedTaskRefresh(
       authorType: "agent",
     });
     await page.goto(`/t/${target.id}`);
+    await session.waitForLoad();
     const oldMessage = session.activeChat().getByText("Cached transcript ending", { exact: true });
     await expect(oldMessage).toBeInViewport();
 

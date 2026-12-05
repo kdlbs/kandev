@@ -224,3 +224,6 @@ var ErrRepositoryBranchPolicyNameConflict = errors.New("repository branch policy
 
 // ErrTaskHierarchyConflict means a child arrived before final parent deletion.
 var ErrTaskHierarchyConflict = errors.New("task has children at final deletion; retry the task deletion")
+
+// ErrChatTaskWriteScope reports that an Office chat no longer has write scope for a task.
+var ErrChatTaskWriteScope = errors.New("task out of scope")

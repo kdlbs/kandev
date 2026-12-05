@@ -2103,6 +2103,15 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	options ResumeOptions,
 ) (*LaunchAgentRequest, string, executorConfig, *models.TaskEnvironment, *models.ExecutorRunning, error) {
 	req, metadata := newResumeLaunchRequest(task, session, startAgent, options, e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID))
+	req.StateLayout = string(session.StateLayout)
+	req.StateLayoutKnown = session.StateLayoutKnown
+	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
+		return nil, "", executorConfig{}, nil, nil, fmt.Errorf("session %s has invalid state layout %q", session.ID, session.StateLayout)
+	}
+	req.PersistStateLayout = e.persistStateLayoutForSession(session)
+	req.DurableStateKeepHashesFn = func(keepCtx context.Context) ([]string, error) {
+		return e.durableStateKeepHashes(keepCtx, session), nil
+	}
 	if err := e.applyDeliveryIdentity(ctx, req, session); err != nil {
 		return nil, "", executorConfig{}, nil, nil, err
 	}

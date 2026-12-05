@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"path/filepath"
 	"strconv"
+
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"strings"
 	"sync"
 	"time"
@@ -299,6 +301,9 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	}
 	sessionDir, err := r.prepareRemoteSessionDir(launchCtx, client, taskDir, req)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.prepareSSHStateLayout(launchCtx, client, req, platform, req.PreviousExecutionID != ""); err != nil {
 		return nil, err
 	}
 	if err := r.preflightAgentBinary(launchCtx, client, req, platform); err != nil {
@@ -606,6 +611,19 @@ func (r *SSHExecutor) startAndForwardAgentctl(
 		r.report(req.OnProgress, "Creating agent instance", PrepareStepFailed, ierr.Error())
 		return nil, ierr
 	}
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		if err := reconcileRemoteDurableState(ctx, client, controlPort, authToken,
+			func(keepCtx context.Context) ([]string, error) {
+				keep, complete := durableStateKeepSet(keepCtx, req.DurableStateKeepHashesFn, req.DurableStateKeepHashes)
+				if !complete {
+					return nil, fmt.Errorf("durable state keep set is incomplete")
+				}
+				return keep, nil
+			}); err != nil {
+			r.logger.Warn("failed to reconcile SSH durable session state",
+				zap.String("session_id", req.SessionID), zap.Error(err))
+		}
+	}
 	r.report(req.OnProgress, "Creating agent instance", PrepareStepCompleted,
 		fmt.Sprintf("instance_port=%d", createResponse.Port))
 
@@ -678,6 +696,17 @@ func (r *SSHExecutor) startAgentctlAndHandshake(
 		brokerEnv := managedGitCredentialBrokerEnv(sshRemoteContributionEnv(req, agentctlBin))
 		if selectedCheckoutIsPullRequest(req.Metadata) {
 			brokerEnv = nil
+		}
+		if root := getMetadataString(req.Metadata, MetadataKeySSHStateRoot); root != "" {
+			if brokerEnv == nil {
+				brokerEnv = map[string]string{}
+			}
+			owner := req.TaskEnvironmentID
+			if owner == "" {
+				owner = req.TaskID
+			}
+			brokerEnv["AGENTCTL_DURABLE_STATE_ROOT"] = root
+			brokerEnv["AGENTCTL_DURABLE_STATE_OWNER"] = owner
 		}
 		env := sshAgentctlLaunchEnv(brokerEnv, nonce, startup)
 		port, pid, err := startRemoteAgentctl(ctx, client, shell, agentctlBin, taskDir, sessionDir, env, r.logger)
@@ -898,6 +927,14 @@ func (r *SSHExecutor) buildResumedInstance(req *ExecutorCreateRequest, state *ss
 	}
 }
 
+func sshOwnedTaskStateRoot(root, taskID string) bool {
+	taskID = strings.TrimSpace(taskID)
+	if root == "" || taskID == "" {
+		return false
+	}
+	return strings.HasSuffix(filepath.Clean(root), string(filepath.Separator)+taskID)
+}
+
 func copySSHRuntimeAPIMetadata(dst, src map[string]interface{}) {
 	for _, key := range []string{
 		MetadataKeySSHRuntimeAPILocalURL,
@@ -942,7 +979,7 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 
 	// Step 4: this path's own remote commands, skipped entirely when the
 	// reading said the transport is lost or unresponsive.
-	if classification == sshTransportAnswering && shouldRunExecutorCleanup(instance.StopReason) && state.client != nil && r.cleanupScript != nil {
+	if classification == sshTransportAnswering && shouldRunSessionScopedCleanup(instance.StopReason) && state.client != nil && r.cleanupScript != nil {
 		metadata := mergeSSHMetadata(state.metadata, instance.Metadata)
 		if err := r.runWithTransportBackstop(state, sshCleanupTimeout, func() error {
 			return r.cleanupScript(ctx, state.client, state.remoteTaskDir, metadata, state.prepareEnv, state.platform, instance.InstanceID, instance.StopReason)
@@ -992,6 +1029,16 @@ func (r *SSHExecutor) StopInstance(ctx context.Context, instance *ExecutorInstan
 			defer cancel()
 			return stopRemote(cleanupCtx, state.client, state.remoteDir, state.pid)
 		})
+	}
+	if classification == sshTransportAnswering && removesOwnedTaskState(instance.StopReason) && state.client != nil {
+		if root := getMetadataString(mergeSSHMetadata(state.metadata, instance.Metadata), MetadataKeySSHStateRoot); sshOwnedTaskStateRoot(root, instance.TaskID) {
+			cleanupCtx, cancel := sshRemoteCleanupContext(ctx)
+			if err := removeRemoteDir(cleanupCtx, state.client, root); err != nil {
+				r.logger.Warn("failed to remove SSH task durable state",
+					zap.String("instance_id", instance.InstanceID), zap.String("path", root), zap.Error(err))
+			}
+			cancel()
+		}
 	}
 	// Step 5: close the session SSH client, through its once-guard.
 	_ = r.closeClientOnce(state)

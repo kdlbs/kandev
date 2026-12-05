@@ -124,7 +124,7 @@ func SeedAgentSessionDir(
 	if len(selectedIDs) > 0 {
 		selected = selectedIDs[0]
 	}
-	return seedAgentSessionDir(ctx, ag, instanceSessionRoot, log, selected, nil)
+	return seedAgentSessionDir(ctx, ag, instanceSessionRoot, log, selected, false, nil)
 }
 
 func seedAgentSessionDir(
@@ -133,6 +133,7 @@ func seedAgentSessionDir(
 	instanceSessionRoot string,
 	log *logger.Logger,
 	selectedIDs []string,
+	skipAuth bool,
 	onWarnings func([]PortableConfigWarning),
 ) error {
 	if ag == nil || instanceSessionRoot == "" {
@@ -146,7 +147,10 @@ func seedAgentSessionDir(
 		return fmt.Errorf("mkdir %s: %w", instanceSessionRoot, err)
 	}
 
-	authErr := seedAgentAuthFiles(ctx, ag, instanceSessionRoot, log)
+	var authErr error
+	if !skipAuth {
+		authErr = seedAgentAuthFiles(ctx, ag, instanceSessionRoot, log)
+	}
 	if authErr != nil && log != nil {
 		log.Warn("failed to seed agent authentication files; continuing with configuration bundles", zap.Error(authErr))
 	}

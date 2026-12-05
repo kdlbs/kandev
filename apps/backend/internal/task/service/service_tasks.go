@@ -3205,6 +3205,9 @@ func (s *Service) deleteTaskWithReasonAndOptions(
 	if err != nil {
 		return err
 	}
+	if task.Origin == models.TaskOriginOfficeAgentChat {
+		return ErrForbidden
+	}
 	if task.Metadata[models.MetaKeyManagedRetained] == true {
 		request := managed.DeleteRequest{Identity: managedTaskIdentity(task), TaskCreatedAt: task.CreatedAt, ExpectedRevision: managed.Revision(task), OperationID: uuid.NewString(), PayloadDigest: uuid.NewString(), Ordinary: true}
 		return s.deleteManagedConversationTaskWithOptions(operationCtx, request, reason, options)

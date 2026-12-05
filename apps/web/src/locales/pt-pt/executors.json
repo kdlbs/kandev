@@ -552,5 +552,17 @@
   "ownershipMe": "Só eu",
   "ownershipDescription": "Apenas o proprietário e os administradores podem ver ou usar recursos privados. O acesso partilhado mantém as permissões existentes.",
   "ownershipInherited": "O executor é privado. O proprietário e os administradores mantêm o acesso mesmo quando este perfil é partilhado.",
-  "ownershipUnavailable": "Este perfil de executor não está disponível. Escolha um perfil acessível antes de iniciar."
+  "ownershipUnavailable": "Este perfil de executor não está disponível. Escolha um perfil acessível antes de iniciar.",
+  "authenticationMode": "Modo de autenticação",
+  "authModeManaged": "Gerido pelo Kandev",
+  "authModeManagedDescription": "Forneça os métodos de credenciais selecionados.",
+  "authModeExecutor": "Utilizar credenciais do anfitrião remoto",
+  "authModeExecutorDescription": "Utilize o início de sessão existente.",
+  "authModeExecutorNotice": "O Kandev reutiliza inícios de sessão e ficheiros dot de autenticação existentes.",
+  "authModeAutomaticManaged": "Sem modo guardado. O modo predefinido deste perfil é gerido pelo Kandev.",
+  "authModeAutomaticExecutor": "Sem modo guardado. As credenciais do anfitrião remoto aplicam-se exceto se o ambiente do fornecedor do agente selecionado resolver para gerido pelo Kandev.",
+  "authModeAutomaticManagedSelected": "Sem modo guardado. As credenciais geridas selecionadas tornam o modo gerido pelo Kandev efetivo.",
+  "authModeAutomaticAgentNote": "O ambiente do fornecedor do agente selecionado pode alterar o modo efetivo no arranque.",
+  "authModeInvalidPrompt": "O modo de autenticação guardado é inválido. Selecione um modo válido.",
+  "selectAValidAuthMode": "Selecione um modo de autenticação válido."
 }
