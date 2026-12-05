@@ -168,6 +168,13 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Resuming Auto-run after a silent restart restore is opt-in; by default a
+  # restored session's queue stays paused until a person re-enables it.
+  KANDEV_FEATURES_RESUME_QUEUE_AFTER_SILENT_RESTORE:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
   # Workspace coordinators: a per-workspace copilot conversation that
   # proposes ordinary, unstarted tasks for a human to approve. Off in
   # prod/dev until the feature is user-ready; on in e2e so tests exercise it.
