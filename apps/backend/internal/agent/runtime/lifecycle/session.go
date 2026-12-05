@@ -1412,6 +1412,15 @@ func (sm *SessionManager) dispatchInitialPrompt(ctx context.Context, execution *
 		}
 		acpAttachments := convertAttachments(attachments)
 		beforeAdmission, onDispatched, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
+		if wake := execution.officeWakePrompt.Load(); wake != nil && *wake == taskDescription {
+			afterDispatch := onDispatched
+			onDispatched = func() {
+				execution.officeWakePrompt.CompareAndSwap(wake, nil)
+				if afterDispatch != nil {
+					afterDispatch()
+				}
+			}
+		}
 		initialSubmissionID := initialPromptDeliverySubmissionID(execution)
 		var failureHandler func(InitialPromptFailure)
 		var admissionRejectedHandler func(InitialPromptFailure)

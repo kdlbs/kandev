@@ -97,7 +97,13 @@ orchestration branch.
 The decision site is
 `acp/adapter_updates.go` `convertMessageChunkWithProtocolID`, which classifies
 the chunk text and sets the marker when the verdict is high confidence and
-fallback-eligible. Every hop after that reads the field:
+fallback-eligible. For assistant text, the stream predicate first checks for
+required literals derived from the classifier rules. The restricted Hangul/Jamo
+prose alphabet cannot carry those literals or produce redaction placeholders.
+Other supported text is checked both before and after sanitization. Unknown
+Unicode, injected rules, and rules without a safe literal check retain the
+full classifier. Structured and terminal inputs continue through their
+existing paths. Every hop after that reads the field:
 
 | Hop | Carrier |
 | --- | --- |

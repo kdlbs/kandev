@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -94,6 +95,15 @@ func (i CreateTaskInput) unsupportedField() string {
 // is threaded through as the causing run, so the task-boundary causation
 // carrier gets persisted on the new task either way.
 func (a *Actions) CreateTask(ctx context.Context, runCtx RunContext, input CreateTaskInput) (string, error) {
+	if runCtx.Capabilities.ChatProjectID != "" {
+		if input.ProjectID != "" && input.ProjectID != runCtx.Capabilities.ChatProjectID {
+			return "", ErrTaskOutOfScope
+		}
+		input.ProjectID = runCtx.Capabilities.ChatProjectID
+		if input.ParentTaskID == runCtx.TaskID {
+			return "", ErrTaskOutOfScope
+		}
+	}
 	if input.ParentTaskID != "" {
 		if !runCtx.Capabilities.Allows(CapabilityCreateSubtask) {
 			return "", ErrCapabilityDenied
@@ -300,6 +310,7 @@ type SkillManager interface {
 
 // ActionDependencies groups service dependencies for runtime actions.
 type ActionDependencies struct {
+	ChatProjects  ChatProjectReader
 	Comments      CommentWriter
 	Tasks         TaskCreator
 	TaskEditor    TaskEditor
@@ -422,21 +433,32 @@ func (a *Actions) authorizeTaskWorkspace(ctx context.Context, runCtx RunContext,
 	return nil
 }
 
-// canAnnotateTask is the annotation scope predicate: a task-bound run may
-// annotate only its own (already-trimmed) task; a taskless run may annotate
-// any task that resolves to its own workspace claim. The two checks never
-// interact — a task-bound run never consults a workspace lookup, and a
-// taskless run never falls back to its (absent) task id. A cross-workspace
-// target and a nonexistent one refuse with the same sentinel so annotation
-// cannot be used as an existence oracle; a failed lookup is returned as-is
-// so an outage is not read as a refusal. The wildcard sentinel is never a
-// real task id, so it is refused outright before either branch — otherwise
-// a run whose own TaskID is the sentinel would self-match against it.
+// Chat annotations require a current project assignment. Ordinary task runs
+// annotate their own task; taskless runs must resolve the target workspace.
+type chatTaskDelegation interface {
+	AgentChatCanDelegateTask(ctx context.Context, runID, agentID, workspaceID, chatID, targetID, recipientID string) (bool, error)
+}
+
+func (a *Actions) canDelegateChatTask(ctx context.Context, runCtx RunContext, taskID, recipientID string) (bool, error) {
+	if runCtx.Capabilities.ChatProjectID == "" || !runCtx.Capabilities.Allows(CapabilitySpawnAgentRun) {
+		return false, nil
+	}
+	reader, ok := a.deps.ChatProjects.(chatTaskDelegation)
+	if !ok {
+		return false, nil
+	}
+	return reader.AgentChatCanDelegateTask(ctx, runCtx.RunID, runCtx.AgentID, runCtx.WorkspaceID, runCtx.TaskID, taskID, recipientID)
+}
+
 func (a *Actions) canAnnotateTask(ctx context.Context, runCtx RunContext, taskID string) error {
 	if taskID == WildcardTaskScope {
 		return ErrTaskOutOfScope
 	}
-	if strings.TrimSpace(runCtx.TaskID) != "" {
+	if runCtx.Capabilities.ChatProjectID != "" {
+		if !runCtx.CanMutateTask(taskID) {
+			return ErrTaskOutOfScope
+		}
+	} else if strings.TrimSpace(runCtx.TaskID) != "" {
 		if taskID != runCtx.TaskID {
 			return ErrTaskOutOfScope
 		}
@@ -467,20 +489,32 @@ func (a *Actions) PostComment(ctx context.Context, runCtx RunContext, taskID, bo
 		return ErrCommentBodyRequired
 	}
 	taskID = strings.TrimSpace(taskID)
+	var chatSourceRunID string
 	if err := a.canAnnotateTask(ctx, runCtx, taskID); err != nil {
-		return err
+		if !errors.Is(err, ErrTaskOutOfScope) {
+			return err
+		}
+		allowed, accessErr := a.canDelegateChatTask(ctx, runCtx, taskID, "")
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return err
+		}
+		chatSourceRunID = runCtx.RunID
 	}
 	if a.deps.Comments == nil {
 		return fmt.Errorf("%w: comments", ErrRuntimeDependencyMissing)
 	}
 	comment := &models.TaskComment{
-		ID:         uuid.New().String(),
-		TaskID:     taskID,
-		AuthorType: "agent",
-		AuthorID:   runCtx.AgentID,
-		Body:       body,
-		Source:     "agent",
-		CreatedAt:  time.Now().UTC(),
+		ChatSourceRunID: chatSourceRunID,
+		ID:              uuid.New().String(),
+		TaskID:          taskID,
+		AuthorType:      "agent",
+		AuthorID:        runCtx.AgentID,
+		Body:            body,
+		Source:          "agent",
+		CreatedAt:       time.Now().UTC(),
 	}
 	return a.deps.Comments.CreateComment(ctx, comment)
 }
@@ -730,6 +764,22 @@ func (a *Actions) SpawnAgentRun(
 	if payloadMap == nil {
 		payloadMap = map[string]interface{}{}
 	}
+	if err := a.validateChatTaskTarget(ctx, runCtx, payloadMap); err != nil {
+		// Cross-card dispatch uses the existing task's assigned runner and the
+		// normal assignment wake, without arbitrary reason or payload fields.
+		taskID, _ := payloadMap["task_id"].(string)
+		if !errors.Is(err, ErrTaskOutOfScope) || taskID == "" ||
+			input.Reason != shared.RunReasonTaskAssigned || len(payloadMap) != 1 {
+			return err
+		}
+		allowed, accessErr := a.canDelegateChatTask(ctx, runCtx, taskID, target.ID)
+		if accessErr != nil {
+			return accessErr
+		}
+		if !allowed {
+			return err
+		}
+	}
 	payload, err := json.Marshal(payloadMap)
 	if err != nil {
 		return err
@@ -746,6 +796,34 @@ func (a *Actions) SpawnAgentRun(
 	_, err = a.deps.Runs.QueueRunWithActor(ctx, target.ID, input.Reason, string(payload),
 		key, runsmodels.ActorKindAgent, runCtx.AgentID, runCtx.RunID)
 	return err
+}
+
+func (a *Actions) validateChatTaskTarget(ctx context.Context, runCtx RunContext, payload map[string]interface{}) error {
+	projectID := runCtx.Capabilities.ChatProjectID
+	if projectID == "" {
+		return nil
+	}
+	rawTaskID, present := payload["task_id"]
+	if !present {
+		return nil
+	}
+	taskID, ok := rawTaskID.(string)
+	if !ok || taskID == "" || !runCtx.CanMutateTask(taskID) {
+		return ErrTaskOutOfScope
+	}
+	if a.deps.ChatProjects == nil {
+		return fmt.Errorf("%w: chat projects", ErrRuntimeDependencyMissing)
+	}
+	allowed, err := a.deps.ChatProjects.AgentChatProjectCanRunTask(
+		ctx, runCtx.WorkspaceID, projectID, runCtx.AgentID, taskID,
+	)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrTaskOutOfScope
+	}
+	return nil
 }
 
 // ModifyAgentInput contains agent fields an authorized runtime may update.

@@ -94,6 +94,8 @@ func IsCompleteProviderDiagnostic(raw string) bool {
 
 const (
 	ProviderErrorSourceOpenCodeStderr = "opencode_stderr"
+	// ProviderErrorSourceNativeRetryExhausted marks a settled request whose native retry budget ended.
+	ProviderErrorSourceNativeRetryExhausted = "agent_native_retry_exhausted"
 	// ProviderErrorSourceOpenCodeACP marks a provider diagnostic projected
 	// from a structured ACP service-failure response.
 	ProviderErrorSourceOpenCodeACP = "opencode_acp"

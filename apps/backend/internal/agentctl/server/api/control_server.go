@@ -143,6 +143,8 @@ func (m *ControlServer) setupRoutes() {
 	api := m.router.Group("/api/v1")
 	api.POST("/instances", m.handleCreateInstance)
 	api.GET("/instances", m.handleListInstances)
+	api.GET("/durable-state/candidates", m.handleDurableStateCandidates)
+	api.POST("/durable-state/reconcile", m.handleDurableStateReconcile)
 	api.POST("/delivery/retained", m.handleRetainedDelivery)
 	api.POST("/delivery/retained/evidence", m.handleRetainedReconstructionEvidence)
 	api.POST("/delivery/retained/submission", m.handleRetainedReconstructionSubmission)

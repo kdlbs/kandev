@@ -14,8 +14,11 @@ import (
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/office/agents"
 	"github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/office/shared"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
@@ -492,6 +495,25 @@ func (h *Handler) contextFromRequest(c *gin.Context) (RunContext, *models.AgentI
 		SessionID:    claims.SessionID,
 		Capabilities: caps,
 	}
+	if caps.ChatProjectID != "" {
+		// Recheck the project binding and assignments before using a signed chat scope.
+		runCtx.Capabilities = Capabilities{}
+		reader := h.actions.deps.ChatProjects
+		if reader == nil {
+			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, ErrRuntimeDependencyMissing)
+			return RunContext{}, nil, false
+		}
+		err := runCtx.bindChatProject(c.Request.Context(), reader, agent)
+		if errors.Is(err, sqlite.ErrChatProjectDenied) || (err == nil && runCtx.Capabilities.ChatProjectID != caps.ChatProjectID) {
+			err = ErrTaskOutOfScope
+		}
+		if err != nil {
+			h.respondRuntimeError(c, runCtx, "chat_project", "run", claims.RunID, err)
+			return RunContext{}, nil, false
+		}
+		scope := taskmodels.ChatTaskWriteScope{WorkspaceID: runCtx.WorkspaceID, ProjectID: caps.ChatProjectID, AgentID: runCtx.AgentID}
+		c.Request = c.Request.WithContext(taskmodels.WithChatTaskWriteScope(c.Request.Context(), scope))
+	}
 	return runCtx, agent, true
 }
 
@@ -573,6 +595,9 @@ func (h *Handler) respondRuntimeError(
 			"gate":  string(refusal.Gate),
 		})
 		return
+	}
+	if errors.Is(err, repoerrors.ErrChatTaskWriteScope) {
+		err = ErrTaskOutOfScope
 	}
 	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, taskservice.ErrForbidden) {
 		h.appendDeniedRunEvent(c.Request.Context(), runCtx, action, targetType, targetID, err)

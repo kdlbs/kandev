@@ -92,6 +92,11 @@ func (r *Repository) lockTaskFieldUpdate(ctx context.Context, tx *sql.Tx, id str
 	if err := r.lockTaskHierarchy(ctx, tx, nil, ids); err != nil {
 		return nil, err
 	}
+	if scope, ok := models.ChatTaskWriteScopeFromContext(ctx); ok {
+		if err := r.checkChatTaskWrites(ctx, tx, scope, ids); err != nil {
+			return nil, err
+		}
+	}
 	destination := &models.Task{ID: id}
 	if update.WorkflowStepID != nil {
 		destination.WorkflowStepID = *update.WorkflowStepID

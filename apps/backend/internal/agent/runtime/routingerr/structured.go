@@ -2,9 +2,16 @@ package routingerr
 
 import "fmt"
 
+// OpenCodeNativeQuotaErrorKind is normalized by the OpenCode adapter from an
+// allowlisted structured retry notice, not from ordinary assistant text.
+const OpenCodeNativeQuotaErrorKind = "opencode.native_quota_exhausted"
+
 // structuredProviderCode maps only signals whose protocol/provider semantics
 // are known. Generic internal RPC errors and API wrapper names are not auth.
 func structuredProviderCode(in Input) (Code, string) {
+	if in.ProviderID == providerOpenCodeACP && in.HTTPStatus == 429 && in.ErrorKind == OpenCodeNativeQuotaErrorKind {
+		return CodeQuotaLimited, OpenCodeNativeQuotaErrorKind
+	}
 	if in.HTTPStatus >= 400 && in.HTTPStatus <= 599 {
 		code := httpStatusToCode(in.HTTPStatus)
 		if code == "" {

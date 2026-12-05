@@ -5,11 +5,19 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import { formatRelativeTime } from "@/lib/utils";
 import type { TaskRunStatus } from "@/app/office/tasks/[id]/types";
 import { summarizeCommentRunActivity } from "./comment-run-activity";
 import { useCommentRun } from "./use-comment-run";
 import { UserCommentRunBadge } from "./user-comment-run-badge";
+
+function latestActivityTime(runTime?: string, turnTime?: string) {
+  const run = parseStrictRfc3339Timestamp(runTime);
+  const turn = parseStrictRfc3339Timestamp(turnTime);
+  if (turn !== null && (run === null || turn > run)) return turnTime;
+  return run === null ? undefined : runTime;
+}
 
 function ActivityTime({ at }: { at: string }) {
   const { t } = useTranslation();
@@ -27,10 +35,12 @@ export function CommentRunActivityRow({
   agentId,
   runId,
   status,
+  turnActivity,
 }: {
   agentId: string;
   runId: string;
   status: TaskRunStatus;
+  turnActivity?: { at: string; label: string };
 }) {
   const { t, i18n } = useTranslation();
   const { detail, detailFailed, events, retryDetails, disconnected } = useCommentRun(
@@ -38,10 +48,11 @@ export function CommentRunActivityRow({
     runId,
     status,
   );
-  const { milestones, lastActivityAt } = useMemo(
+  const { milestones, lastActivityAt: runActivityAt } = useMemo(
     () => summarizeCommentRunActivity(events),
     [events],
   );
+  const lastActivityAt = latestActivityTime(runActivityAt, turnActivity?.at);
   if (status !== "claimed") {
     return <UserCommentRunBadge status={status} errorMessage={detail?.error_message} />;
   }
@@ -71,7 +82,10 @@ export function CommentRunActivityRow({
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-1 ml-1 border-l border-border pl-3 text-xs text-muted-foreground">
-        {milestones.length === 0 && !detailFailed && <p>{t("task:commentRunNoEvents")}</p>}
+        {milestones.length === 0 && !turnActivity && !detailFailed && (
+          <p>{t("task:commentRunNoEvents")}</p>
+        )}
+        {turnActivity && <p>{turnActivity.label}</p>}
         {milestones.length > 0 && (
           <ul className="space-y-1">
             {milestones.map(({ seq, at, label: eventLabel }) => (
