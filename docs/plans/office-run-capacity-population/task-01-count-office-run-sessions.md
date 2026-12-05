@@ -75,7 +75,6 @@ queue ordering are out of scope.
   `python3 scripts/lint-spec-files.test.py`, and
   `python3 scripts/lint-spec-files.py --all`.
 - Passed `git diff --check`.
-- `bash scripts/lint-go-changed <changed Go files>` timed out twice while
-  other worktrees were compiling and running Go lint. Package loading exceeded
-  the five-minute limit both times. The commit hook will run the repository
-  linter again.
+- `bash scripts/lint-go-changed <changed Go files>` timed out three times
+  during shared package loading. The successful commit hook reran
+  `Go lint (changed packages)` and passed after competing jobs cleared.
