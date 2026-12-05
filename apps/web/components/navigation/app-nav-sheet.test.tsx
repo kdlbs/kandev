@@ -116,14 +116,10 @@ vi.mock("@/lib/plugins/registry", () => ({
 
 vi.mock("@/hooks/use-nav-availability", () => ({
   useNavAvailability: () => ({
-    availability: {
-      github: false,
-      gitlab: false,
-      jira: false,
-      linear: false,
-    },
-    hideDisabled: false,
-    scopedWorkspaceId: null,
+    github: false,
+    gitlab: false,
+    jira: false,
+    linear: false,
   }),
 }));
 

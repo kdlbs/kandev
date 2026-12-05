@@ -1071,10 +1071,11 @@ func (m *Manager) RetireDeliverySubmission(ctx context.Context, id string, recov
 	}
 	sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()
 	if submission.SessionID != sessionID || submission.IncarnationID != incarnationID ||
-		generation != recoveryGeneration || submission.HarnessGeneration > generation {
+		generation != recoveryGeneration || submission.HarnessGeneration > generation ||
+		(submission.HarnessGeneration == generation && !journal.HasUnprovenOutcome(submission)) {
 		return journal.ErrOwnerMismatch
 	}
-	_, err = deliveryJournal.RetireStaleSubmission(ctx, id, recoveryGeneration)
+	_, err = deliveryJournal.RetireSubmission(ctx, id, recoveryGeneration)
 	return err
 }
 

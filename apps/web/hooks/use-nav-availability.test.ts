@@ -173,9 +173,8 @@ describe("useNavAvailability", () => {
   it("falls back to default workspace resolution for a stale active id", () => {
     mocks.state.workspaces.items = [{ id: SURVIVING_WORKSPACE_ID }];
 
-    const { result } = renderHook(() => useNavAvailability());
+    renderHook(() => useNavAvailability());
 
-    expect(result.current.scopedWorkspaceId).toBeNull();
     expect(mocks.jiraAuthed).toHaveBeenCalledWith(null);
     expect(mocks.linearAuthed).toHaveBeenCalledWith(null);
     // The toggles are browser-local, so null would read the unscoped key while
@@ -184,15 +183,6 @@ describe("useNavAvailability", () => {
     for (const key of NAV_GATED_KEYS) {
       expect(ENABLED_MOCK_BY_KEY[key]).toHaveBeenCalledWith(SURVIVING_WORKSPACE_ID);
     }
-  });
-
-  it("exposes the hide-disabled preference and the validated active workspace", () => {
-    mocks.hideDisabled.mockReturnValue(true);
-
-    const { result } = renderHook(() => useNavAvailability());
-
-    expect(result.current.hideDisabled).toBe(true);
-    expect(result.current.scopedWorkspaceId).toBe(mocks.workspaceId);
   });
 
   it("reads the oldest workspace's toggles when the active id is stale", () => {
@@ -214,11 +204,11 @@ describe("useNavAvailability", () => {
       setEnabled(key, true);
       mocks.hideDisabled.mockReturnValue(false);
       const { result: hideDisabledOff } = renderHook(() => useNavAvailability());
-      expect(hideDisabledOff.current.availability[key]).toBe(false);
+      expect(hideDisabledOff.current[key]).toBe(false);
 
       mocks.hideDisabled.mockReturnValue(true);
       const { result: hideDisabledOn } = renderHook(() => useNavAvailability());
-      expect(hideDisabledOn.current.availability[key]).toBe(false);
+      expect(hideDisabledOn.current[key]).toBe(false);
     });
 
     it('with "hide disabled" off (default), a configured-but-disabled integration stays visible', () => {
@@ -228,7 +218,7 @@ describe("useNavAvailability", () => {
 
       const { result } = renderHook(() => useNavAvailability());
 
-      expect(result.current.availability[key]).toBe(true);
+      expect(result.current[key]).toBe(true);
     });
 
     it('with "hide disabled" on, a configured-but-disabled integration is hidden', () => {
@@ -238,7 +228,7 @@ describe("useNavAvailability", () => {
 
       const { result } = renderHook(() => useNavAvailability());
 
-      expect(result.current.availability[key]).toBe(false);
+      expect(result.current[key]).toBe(false);
     });
 
     it('with "hide disabled" on, a configured and enabled integration stays visible', () => {
@@ -248,7 +238,7 @@ describe("useNavAvailability", () => {
 
       const { result } = renderHook(() => useNavAvailability());
 
-      expect(result.current.availability[key]).toBe(true);
+      expect(result.current[key]).toBe(true);
     });
   });
 });

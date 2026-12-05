@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { waitForLatestSessionDone, waitForSessionState } from "../../helpers/session";
+import { waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import {
   cleanupDelayedResumeFixture,
@@ -56,14 +56,6 @@ async function seedTaskWithSession(
   });
 
   if (!task.session_id) throw new Error("createTaskWithAgent did not return a session_id");
-
-  await waitForLatestSessionDone(
-    apiClient,
-    task.id,
-    1,
-    `wait for ${title} initial turn to finish`,
-    60_000,
-  );
 
   await testPage.goto(`/t/${task.id}`);
 
@@ -340,11 +332,8 @@ test.describe("Session recovery", () => {
     const contextIndicators = testPage.getByRole("button", { name: /^Context window:/ });
     await expect(contextRing).toBeVisible();
 
-    const resetContext = session.resetContextButton();
-    const moreActions = session.activeChat().getByRole("button", { name: "More toolbar actions" });
-    await expect(resetContext.or(moreActions)).toBeVisible();
-    if (await moreActions.isVisible()) await moreActions.click();
-    await resetContext.click();
+    // Click reset context button — confirmation dialog should appear
+    await session.resetContextButton().click();
     await expect(session.resetContextConfirm()).toBeVisible();
 
     // Confirm the reset

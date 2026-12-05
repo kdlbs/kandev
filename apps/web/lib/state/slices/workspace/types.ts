@@ -46,8 +46,6 @@ export type RepositoriesState = {
   itemsByWorkspaceId: Record<string, Repository[]>;
   loadingByWorkspaceId: Record<string, boolean>;
   loadedByWorkspaceId: Record<string, boolean>;
-  /** Advances when a saved repository is published ahead of the next complete list. */
-  revisionByWorkspaceId?: Record<string, number>;
 };
 
 /**

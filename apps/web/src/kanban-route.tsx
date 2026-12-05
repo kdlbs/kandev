@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  readJourneyRepositoryInventory,
+  readJourneyRepositories,
   readJourneyWorkspaces,
   readJourneyWorkflows,
   readJourneyUserSettings,
@@ -203,7 +203,7 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
           }),
         ),
         settleKanbanRead(
-          readJourneyRepositoryInventory(store, activeWorkspaceId, {
+          readJourneyRepositories(store, activeWorkspaceId, {
             signal: controller.signal,
             retryTransient: false,
           }),
@@ -268,6 +268,9 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
             activeId: workflowId,
           },
         });
+      }
+      if (repositoriesResult.ok) {
+        store.getState().setRepositories(activeWorkspaceId, repositoriesResult.value.repositories);
       }
     }
 

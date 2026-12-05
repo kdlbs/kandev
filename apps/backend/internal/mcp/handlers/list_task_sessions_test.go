@@ -115,8 +115,6 @@ func TestHandleListTaskSessions_ReturnsEverySessionNewestFirst(t *testing.T) {
 	assert.Equal(t, string(models.TaskSessionStateWaitingForInput), entries[2]["state"])
 	assert.Equal(t, "agent-profile-2", entries[0]["agent_profile_id"])
 	assert.Contains(t, entries[0], "started_at")
-	assert.NotContains(t, entries[0], "session_incarnation_id",
-		"the incarnation projection is external-surface only")
 }
 
 // The caller's own session is marked so an agent listing siblings can tell

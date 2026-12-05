@@ -105,17 +105,7 @@ test.describe("New session Advanced settings", () => {
       task.session_id!,
       definitions[1].id,
     );
-    await expect
-      .poll(
-        async () => {
-          const count = await dialog.count();
-          return (
-            count === 0 || (count === 1 && (await dialog.getAttribute("data-state")) === "closed")
-          );
-        },
-        { message: "New session dialog should close after start" },
-      )
-      .toBe(true);
+    await expect(dialog).not.toBeVisible();
     const messages = (await apiClient.listSessionMessages(created.id)).messages;
     expect(
       messages.find((message) => message.author_type === "user")?.metadata?.attachments,

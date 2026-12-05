@@ -17,7 +17,6 @@ import type {
   PluginSessionKind,
 } from "@/lib/plugins/types";
 import { useDockviewStore } from "@/lib/state/dockview-store";
-import { useTaskPanelContext } from "./task-panel-context";
 
 export interface PluginTaskPanelContainerProps {
   pluginId: string;
@@ -52,9 +51,7 @@ export function registrationIsVisible(
 ): boolean {
   if (!registration.visible) return true;
   try {
-    // Each predicate gets its own copy so a callback cannot rewrite the
-    // context later registrations, props, or the mounted scope observe.
-    return registration.visible({ ...context });
+    return registration.visible(context);
   } catch (error) {
     console.error(
       `[plugins] visibility predicate for "${registration.pluginId}:${registration.id}" threw`,
@@ -103,23 +100,17 @@ export function PluginTaskPanel({
   if (sessionId) {
     sessionKind = session?.is_passthrough ? "passthrough" : "managed";
   }
-  const context = useTaskPanelContext(taskId, sessionId, sessionKind, presentation);
-  const registrationVisible =
-    registration && context ? registrationIsVisible(registration, context) : false;
+  const context: PluginTaskPanelContext = {
+    taskId: taskId ?? "",
+    sessionId,
+    sessionKind,
+    presentation,
+  };
+  const registrationVisible = registration ? registrationIsVisible(registration, context) : false;
 
   const lease = useMemo(
     () => ({ active: true }),
-    [
-      generation,
-      panelId,
-      panelKey,
-      pluginId,
-      presentation,
-      registrationVisible,
-      sessionId,
-      taskId,
-      context?.workspaceId,
-    ],
+    [generation, panelId, panelKey, pluginId, presentation, registrationVisible, sessionId, taskId],
   );
   useEffect(
     () => () => {
@@ -146,7 +137,7 @@ export function PluginTaskPanel({
     [lease, onOpenMessage, presentation, session?.name, sessionId, t],
   );
 
-  if (!registration || !context || !registrationVisible) {
+  if (!registration || !taskId || !registrationVisible) {
     return <PluginTaskPanelUnavailable />;
   }
 
@@ -154,12 +145,19 @@ export function PluginTaskPanel({
     <PluginErrorBoundary context={`task panel "${panelId}"`} fallback={<PluginTaskPanelFailed />}>
       <PluginConversationScopeProvider
         pluginId={pluginId}
-        taskId={context.taskId}
+        taskId={taskId}
         sessionId={sessionId}
         generation={generation}
         presentation={presentation}
       >
-        <registration.Component {...context} panelId={panelId} conversation={conversation} />
+        <registration.Component
+          panelId={panelId}
+          taskId={taskId}
+          sessionId={sessionId}
+          sessionKind={sessionKind}
+          presentation={presentation}
+          conversation={conversation}
+        />
       </PluginConversationScopeProvider>
     </PluginErrorBoundary>
   );

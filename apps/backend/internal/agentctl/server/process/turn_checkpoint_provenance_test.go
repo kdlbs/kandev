@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/turnchanges"
@@ -236,21 +235,9 @@ func captureHistoryEndpoint(
 	boundary turnchanges.CheckpointBoundary,
 ) turnchanges.CheckpointResult {
 	t.Helper()
-	// History tests need real checkpoint fixtures on slow Git runners.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	gitDir, hashAlgorithm, err := operator.turnCheckpointRepository(ctx)
-	if err != nil {
-		t.Fatalf("read checkpoint repository: %v", err)
-	}
-	unlock, err := acquireTurnCheckpointLock(ctx, gitDir)
-	if err != nil {
-		t.Fatalf("lock checkpoint repository: %v", err)
-	}
-	defer unlock()
-	result, err := operator.captureTurnCheckpointLocked(ctx, turnchanges.CheckpointRequest{
+	result, err := operator.CaptureTurnCheckpoint(context.Background(), turnchanges.CheckpointRequest{
 		ChangeSetID: changeSetID, CheckoutID: checkoutID, Boundary: boundary,
-	}, gitDir, hashAlgorithm)
+	})
 	if err != nil {
 		t.Fatalf("capture %s: %v", boundary, err)
 	}

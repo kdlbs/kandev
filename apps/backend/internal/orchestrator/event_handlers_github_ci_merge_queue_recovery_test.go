@@ -117,18 +117,18 @@ func TestCIAutomationMergeQueueRecoveryClassifiesReviewedReasons(t *testing.T) {
 		reason string
 		want   string
 	}{
-		{name: "checks failed enum", reason: "CHECKS_FAILED", want: github.QueueRemovalCauseChecksFailed},
-		{name: "CI checks failed text", reason: "CI checks failed", want: github.QueueRemovalCauseChecksFailed},
-		{name: "checks timed out text", reason: "Checks timed out", want: github.QueueRemovalCauseChecksTimedOut},
-		{name: "merge conflict text", reason: "merge conflict", want: github.QueueRemovalCauseConflict},
-		{name: "manual", reason: "MANUAL", want: github.QueueRemovalCauseManual},
-		{name: "branch protection", reason: "BRANCH_PROTECTION", want: github.QueueRemovalCauseBranchProtection},
-		{name: "unknown", reason: "provider changed this", want: github.QueueRemovalCauseUnknown},
+		{name: "checks failed enum", reason: "CHECKS_FAILED", want: ciAutomationQueueRemovalCauseChecksFailed},
+		{name: "CI checks failed text", reason: "CI checks failed", want: ciAutomationQueueRemovalCauseChecksFailed},
+		{name: "checks timed out text", reason: "Checks timed out", want: ciAutomationQueueRemovalCauseChecksTimedOut},
+		{name: "merge conflict text", reason: "merge conflict", want: ciAutomationQueueRemovalCauseConflict},
+		{name: "manual", reason: "MANUAL", want: ciAutomationQueueRemovalCauseManual},
+		{name: "branch protection", reason: "BRANCH_PROTECTION", want: ciAutomationQueueRemovalCauseBranchProtection},
+		{name: "unknown", reason: "provider changed this", want: ciAutomationQueueRemovalCauseUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := github.QueueRemovalCause(tt.reason, &github.TaskPR{}); got != tt.want {
-				t.Fatalf("github.QueueRemovalCause(%q) = %q, want %q", tt.reason, got, tt.want)
+			if got := ciAutomationQueueRemovalCause(tt.reason, &github.TaskPR{}); got != tt.want {
+				t.Fatalf("ciAutomationQueueRemovalCause(%q) = %q, want %q", tt.reason, got, tt.want)
 			}
 		})
 	}
@@ -208,11 +208,11 @@ func TestCIAutomationMergeQueueRecoveryRejectsRemovalObservedAfterHeadChange(t *
 
 func TestCIAutomationMergeQueueRecoveryUsesConflictEvidenceForUnknownReason(t *testing.T) {
 	pr := &github.TaskPR{MergeableState: "dirty"}
-	if got := github.QueueRemovalCause("provider changed this", pr); got != github.QueueRemovalCauseConflict {
-		t.Fatalf("conflict evidence cause = %q, want %q", got, github.QueueRemovalCauseConflict)
+	if got := ciAutomationQueueRemovalCause("provider changed this", pr); got != ciAutomationQueueRemovalCauseConflict {
+		t.Fatalf("conflict evidence cause = %q, want %q", got, ciAutomationQueueRemovalCauseConflict)
 	}
-	if got := github.QueueRemovalCause("provider changed this", &github.TaskPR{MergeQueueState: "UNMERGEABLE"}); got != github.QueueRemovalCauseConflict {
-		t.Fatalf("unmergeable queue cause = %q, want %q", got, github.QueueRemovalCauseConflict)
+	if got := ciAutomationQueueRemovalCause("provider changed this", &github.TaskPR{MergeQueueState: "UNMERGEABLE"}); got != ciAutomationQueueRemovalCauseConflict {
+		t.Fatalf("unmergeable queue cause = %q, want %q", got, ciAutomationQueueRemovalCauseConflict)
 	}
 }
 

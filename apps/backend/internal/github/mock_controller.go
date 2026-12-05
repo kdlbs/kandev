@@ -393,23 +393,15 @@ func (c *MockController) setUser(ctx *gin.Context) {
 
 func (c *MockController) addPRs(ctx *gin.Context) {
 	var req struct {
-		PRs []struct {
-			PR
-			Draft *bool `json:"draft"`
-		} `json:"prs"`
+		PRs []PR `json:"prs"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
 	for i := range req.PRs {
-		fixture := &req.PRs[i]
-		if fixture.Draft != nil {
-			fixture.PR.Draft = *fixture.Draft
-			fixture.IsDraftObserved = true
-		}
-		normalizeMockPRHeadRepository(&fixture.PR)
-		c.mock.AddPR(&fixture.PR)
+		normalizeMockPRHeadRepository(&req.PRs[i])
+		c.mock.AddPR(&req.PRs[i])
 	}
 	ctx.JSON(http.StatusOK, gin.H{"added": len(req.PRs)})
 }

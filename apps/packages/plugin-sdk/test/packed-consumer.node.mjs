@@ -8,18 +8,10 @@ import { integrityOf, inspectArchive } from "../../../../scripts/pluginsdk/pack-
 import { startRegistry, npmEnvironment } from "../../../../scripts/pluginsdk/npm-consumer.mjs";
 
 const run = promisify(execFile);
-
-/**
- * The historical smoke source. Keep this free of newer SDK fields: Stable
- * release backfills load this helper from the current workflow revision and
- * compile it against older signed candidates.
- */
-const GENERIC_CONSUMER_SOURCE = `import type { PluginHostApi, PluginRegistry, PluginComposerSlotProps } from '@kdlbs/plugin-sdk';\nimport record from '@kdlbs/plugin-sdk/sdk-release.json' with { type: 'json' };\ndeclare const host: PluginHostApi;\ndeclare const registry: PluginRegistry;\ndeclare const slot: PluginComposerSlotProps;\nvoid host.React; void registry; void slot; const version: string = record.sdk_version; void version;\n`;
-
 export async function checkPackedConsumer(
   candidate,
   inspectConsumer,
-  { mode = "local", config, additionalConsumers = [] } = {},
+  { mode = "local", config } = {},
 ) {
   if ((await integrityOf(candidate.archive)) !== candidate.integrity)
     throw new Error("candidate integrity mismatch before installation");
@@ -54,35 +46,32 @@ export async function checkPackedConsumer(
       !installed.resolved.startsWith(registryURL + "/")
     )
       throw new Error("consumer did not install the candidate from the selected registry");
-    const consumers = [
-      { fileName: "consumer.ts", source: GENERIC_CONSUMER_SOURCE },
-      ...additionalConsumers,
-    ];
+    await writeFile(
+      join(cwd, "consumer.ts"),
+      `import type { PluginHostApi, PluginRegistry, PluginComposerSlotProps } from '@kdlbs/plugin-sdk';\nimport record from '@kdlbs/plugin-sdk/sdk-release.json' with { type: 'json' };\ndeclare const host: PluginHostApi;\ndeclare const registry: PluginRegistry;\ndeclare const slot: PluginComposerSlotProps;\nvoid host.React; void registry; void slot; const version: string = record.sdk_version; void version;\n`,
+    );
     const modes = ["NodeNext", "Bundler"];
-    for (const consumer of consumers) {
-      await writeFile(join(cwd, consumer.fileName), consumer.source);
-      for (const mode of modes) {
-        await writeFile(
-          join(cwd, "tsconfig.json"),
-          JSON.stringify({
-            compilerOptions: {
-              target: "ES2022",
-              module: mode === "Bundler" ? "ESNext" : "NodeNext",
-              moduleResolution: mode,
-              strict: true,
-              noEmit: true,
-              resolveJsonModule: true,
-              skipLibCheck: false,
-            },
-            include: [consumer.fileName],
-          }),
-        );
-        await run(
-          process.execPath,
-          [join(cwd, "node_modules/typescript/bin/tsc"), "--project", "tsconfig.json"],
-          { cwd, env },
-        );
-      }
+    for (const mode of modes) {
+      await writeFile(
+        join(cwd, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: {
+            target: "ES2022",
+            module: mode === "Bundler" ? "ESNext" : "NodeNext",
+            moduleResolution: mode,
+            strict: true,
+            noEmit: true,
+            resolveJsonModule: true,
+            skipLibCheck: false,
+          },
+          include: ["consumer.ts"],
+        }),
+      );
+      await run(
+        process.execPath,
+        [join(cwd, "node_modules/typescript/bin/tsc"), "--project", "tsconfig.json"],
+        { cwd, env },
+      );
     }
     if (mode === "public")
       await run("npm", ["audit", "signatures", "--registry", registryURL], {
@@ -93,12 +82,7 @@ export async function checkPackedConsumer(
     await inspectConsumer?.({ cwd, env, root });
     if ((await integrityOf(candidate.archive)) !== candidate.integrity)
       throw new Error("candidate integrity mismatch after installation");
-    return {
-      modes,
-      consumerFiles: consumers.map((consumer) => consumer.fileName),
-      integrity: candidate.integrity,
-      version: installed.version,
-    };
+    return { modes, integrity: candidate.integrity, version: installed.version };
   } finally {
     await registry?.close();
     await rm(root, { recursive: true, force: true });

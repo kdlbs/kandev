@@ -109,38 +109,6 @@ func TestNativeResumeMissingUnknownRetirementUsesIdleCurrentOwner(t *testing.T) 
 	}
 }
 
-func TestNativeResumeRetirementSealsIdleStaleWork(t *testing.T) {
-	for _, state := range []journal.SubmissionState{
-		journal.SubmissionPrepared, journal.SubmissionAccepted, journal.SubmissionDispatching,
-	} {
-		t.Run(string(state), func(t *testing.T) {
-			ctx := context.Background()
-			journalPath := filepath.Join(t.TempDir(), "delivery.bbolt")
-			store, err := journal.Open(journal.Config{Path: journalPath})
-			require.NoError(t, err)
-			manager := &Manager{cfg: &config.InstanceConfig{DurableJournalPath: journalPath, SessionID: "session", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 1, DeliveryStreamID: "stream"}, logger: newTestLogger(t), deliveryJournal: store}
-			t.Cleanup(func() { _ = manager.closeDeliveryJournal() })
-			submission := journal.Submission{ID: "stale", SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 1, StreamID: "stream", Hash: "hash", Payload: []byte("prompt"), State: state}
-			_, err = store.PutSubmission(ctx, submission)
-			require.NoError(t, err)
-
-			manager.deliverySubmissionMu.Lock()
-			require.ErrorIs(t, manager.RetireDeliverySubmission(ctx, submission.ID, 1), journal.ErrSubmissionState)
-			manager.deliverySubmissionMu.Unlock()
-
-			require.NoError(t, manager.RetireDeliverySubmission(ctx, submission.ID, 1))
-			stored, err := store.GetSubmission(ctx, submission.ID)
-			require.NoError(t, err)
-			require.True(t, stored.Retired)
-			require.Equal(t, journal.SubmissionInterruptedUnknown, stored.State)
-			calls := 0
-			_, err = manager.DispatchDeliverySubmission(ctx, submission.ID, func(context.Context) error { calls++; return nil })
-			require.Error(t, err)
-			require.Zero(t, calls, "retirement must never dispatch stale work")
-		})
-	}
-}
-
 func TestNativeResumeRetirementRequiresIdleCurrentOwner(t *testing.T) {
 	for _, condition := range []string{"idle", "busy", "foreign incarnation", "foreign session"} {
 		t.Run(condition, func(t *testing.T) {

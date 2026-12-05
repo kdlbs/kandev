@@ -597,9 +597,6 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 	}
 	req.ClientQueueID = strings.TrimSpace(req.ClientQueueID)
 	req.ObservedTurnErrorStamp = strings.TrimSpace(req.ObservedTurnErrorStamp)
-	if strings.HasPrefix(req.ClientQueueID, messagequeue.ExternalQueueAdmissionIDPrefix) {
-		return ws.NewError(msg.ID, msg.Action, "queue_id_conflict", "client_queue_id is reserved", nil)
-	}
 
 	if req.SessionID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)

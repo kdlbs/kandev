@@ -11,8 +11,6 @@ art) is in [`needs-you-inbox-02.md`](needs-you-inbox-02.md); Part 3 (design
 source, fidelity decisions) is in
 [`needs-you-inbox-03.md`](needs-you-inbox-03.md).
 
-[PR attention](../../integrations/system-design/inbox-pr-attention.md) adds independent state and reads. Bundle-only membership, counts, and errors below govern Questions. Shared navigation combines known contributions and discloses incompleteness.
-
 ## Purpose and boundaries
 
 UI owns the destination, the count, the row presentation, and the per-user
@@ -26,7 +24,8 @@ dismiss and snooze sidecar. It consumes, and does not own:
 - Clarification resolution semantics: first-write-wins, idempotent replay, and
   task resume.
 
-The Questions row set is defined by the bundle read path alone, never derived from session state. Pull request attention is an independent contribution described in the integration design.
+The single most important boundary: the row set is defined by the bundle read
+path alone, never derived from session state.
 
 ## Requirement mapping
 

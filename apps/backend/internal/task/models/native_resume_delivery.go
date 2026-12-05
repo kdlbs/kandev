@@ -11,9 +11,6 @@ type NativeResumeDeliveryEvidence struct {
 	StreamID          string
 	Cursor            *AgentDeliveryCursor
 	Submissions       []NativeResumeSubmissionEvidence
-	// ACPFirst marks a settlement that trusts the loaded native conversation and
-	// an idle runtime instead of a complete journal/SQL inventory.
-	ACPFirst bool
 }
 
 type NativeResumeSubmissionEvidence struct {

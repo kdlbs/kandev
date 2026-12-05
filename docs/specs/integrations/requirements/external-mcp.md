@@ -1,5 +1,5 @@
 ---
-status: active
+status: draft
 system: integrations
 created: 2026-04-28
 owners:
@@ -23,7 +23,7 @@ Users want to operate on Kandev workspaces, workflows, agents, and tasks from co
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.2:** Users register Kandev as an MCP server in their external coding agent using one of:
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.3:** Streamable HTTP: `http://localhost:38429/mcp`
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.4:** SSE: `http://localhost:38429/mcp/sse`
-- **AC-INTEGRATIONS-EXTERNAL-MCP-001.5:** The external endpoint shall expose the configuration tools, `create_task_kandev`, `update_task_kandev`, the external question-answering tools, and the external follow-up and turn-control tools. It shall not expose session-bound plan tools or `ask_user_question_kandev`. Priority writes follow the [task priority contract](../../tasks/requirements/mcp-task-priority.md).
+- **AC-INTEGRATIONS-EXTERNAL-MCP-001.5:** The external endpoint exposes the **config-mode tool surface** plus `create_task_kandev` and `update_task_kandev` (no plan tools, no `ask_user_question_kandev`). The [task-owned priority contract](../../tasks/requirements/mcp-task-priority.md) defines priority writes.
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.6:** The endpoint requires a personal access token when Kandev authentication is enabled. It remains open when authentication is disabled.
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.7:** The Settings UI shows the URL and ready-to-paste config snippets for popular agents.
 - **AC-INTEGRATIONS-EXTERNAL-MCP-001.8:** The existing per-`agentctl` MCP behavior is unchanged — the same tool definitions back both endpoints.
@@ -56,76 +56,6 @@ without operator copy and paste.
 - **AC-INTEGRATIONS-EXTERNAL-MCP-002.8:** Saved prompt reads shall not change
   prompt content or the current `@name` expansion behavior.
 
-### REQ-INTEGRATIONS-EXTERNAL-MCP-003: External user follow-ups
-
-**Intent:** A user can continue an existing task conversation through an external
-client and recover the outcome of a send after losing the response.
-
-#### Acceptance criteria
-
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.1:** External MCP shall expose
-  `send_task_message_kandev` and `get_task_message_status_kandev`. These tools
-  require the task ID, session ID, and session incarnation returned by session
-  discovery. This applies to tasks created in Kandev or through MCP.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.2:** A delivered follow-up shall appear as a
-  user message in the specified session. An idle, promptable session with an
-  empty queue shall accept a follow-up for immediate dispatch. A busy session
-  shall accept the follow-up through its user queue, subject to existing
-  capacity and admission rules. Deferred work follows the normal queue policy.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.3:** Changing the primary session shall
-  leave the requested session as the target. An ended, inaccessible, mismatched,
-  or replaced session shall reject new sends. Existing clarification, provider
-  permission, recovery, and workflow admission rules apply.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.4:** An exact retry with the same client
-  message ID shall return the original admission. This applies during concurrent
-  calls and after dispatch, queue editing, or a backend restart. Changing the
-  content, delivery mode, or expected turn within that identity shall return a
-  conflict without a new admission or delivery attempt.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.5:** Status shall report whether the
-  caller's message was accepted, without sending it or returning its content.
-  Acceptance confirms admission. Clients use `get_task_conversation_kandev`
-  and its cursor to observe the transcript and any reply.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.6:** Send and status shall require the
-  requesting user's prompt access to the named task and session. A caller
-  without task visibility shall receive the same result as for an unknown
-  target. Status shall be scoped to the caller's own message identities.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-003.7:** `message_task_kandev` and
-  `stop_task_kandev` shall remain available only to the session-bound peer tool
-  surface. The external follow-up tools shall be exclusive to External MCP.
-
-### REQ-INTEGRATIONS-EXTERNAL-MCP-004: External turn control
-
-**Intent:** A user can stop a specific turn or interrupt it with a follow-up
-from an external client, even while the task is open in another client.
-
-#### Acceptance criteria
-
-- **AC-INTEGRATIONS-EXTERNAL-MCP-004.1:** The external transcript reader shall
-  return the observed active turn ID on request. The turn ID shall be absent
-  when the specified session has no active turn.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-004.2:** `stop_task_session_kandev` shall require
-  session control permission and an expected active turn ID for the exact
-  task, session, and incarnation. A successful stop shall end that turn and
-  leave the session available according to its normal lifecycle.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-004.3:** A stop with a stale turn ID or an
-  overlapping cancellation shall return a conflict. The successor turn and
-  sibling sessions shall retain their existing state.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-004.4:** A follow-up with
-  `delivery_mode: "interrupt"` shall require both prompt and control access and
-  the expected active turn ID. It shall accept the user's text before attempting
-  cancellation and dispatch only that follow-up as the replacement. If the
-  turn changes or dispatch must wait, the accepted follow-up remains subject
-  to normal queue policy. A retry shall never attempt another cancellation.
-- **AC-INTEGRATIONS-EXTERNAL-MCP-004.5:** A stop shall submit no message, cancel
-  no sibling session, and issue no workflow completion signal. The stop tool
-  shall be exclusive to External MCP.
-
-## Task conversation design
-
-The delivery scope is plain text and existing sessions. Attachments, a
-task-wide stop, client labels, and a push transcript stream are outside this
-scope. [External MCP task conversations](../system-design/external-mcp-task-conversation.md)
-
 ## Migrated source detail
 
 ## Why
@@ -138,7 +68,7 @@ Users want to operate on Kandev workspaces, workflows, agents, and tasks from co
 - Users register Kandev as an MCP server in their external coding agent using one of:
   - Streamable HTTP: `http://localhost:38429/mcp`
   - SSE: `http://localhost:38429/mcp/sse`
-- The external endpoint's catalog follows the requirements above.
+- The external endpoint exposes the **config-mode tool surface** plus `create_task_kandev` and `update_task_kandev` (no plan tools, no `ask_user_question_kandev`).
 - The endpoint requires a personal access token when Kandev authentication is enabled. It remains open when authentication is disabled.
 - The Settings UI shows the URL and ready-to-paste config snippets for popular agents.
 - The existing per-`agentctl` MCP behavior is unchanged — the same tool definitions back both endpoints.

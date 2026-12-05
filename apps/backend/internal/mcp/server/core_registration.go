@@ -31,7 +31,6 @@ func (s *Server) registerCoreTools() {
 		{external, (*Server).registerUpdateTaskTool},
 		{external, (*Server).registerQuestionAnsweringTools},
 		{external, (*Server).registerAgentPermissionTools},
-		{external, (*Server).registerExternalTaskMessageTools},
 		{[]mcpprofile.Surface{mcpprofile.SurfaceKanbanTask, mcpprofile.SurfaceExternal}, (*Server).registerTaskDependencyTools},
 		{kanban, (*Server).registerTaskExecutionTools},
 		{kanban, (*Server).registerGetTaskMessageOperationTool},

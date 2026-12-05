@@ -926,7 +926,7 @@ func TestSendQueuedNowCancelsLiveFIFOTurn(t *testing.T) {
 				mockAgentManager: baseAgentMgr,
 				promptEntries:    []<-chan struct{}{firstPromptEntered, secondPromptEntered},
 			}
-			svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentMgr)
+			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 			svc.messageQueue.SetAutoMergeEnabled(false)
 			svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 			svc.messageCreator = &mockMessageCreator{}
@@ -1094,7 +1094,7 @@ func TestSendQueuedNowConflictsAfterFIFOHandoffAccepted(t *testing.T) {
 			return "exec-1", nil
 		},
 	}
-	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 	svc.messageQueue.SetAutoMergeEnabled(false)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	svc.messageCreator = &mockMessageCreator{}

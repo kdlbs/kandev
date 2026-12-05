@@ -31,34 +31,8 @@ func (r *memoryRepository) LookupQueueAdmission(
 	return r.replayAdmissionLocked(key, fingerprint)
 }
 
-func (r *memoryRepository) LookupQueueAdmissionReceipt(
-	_ context.Context,
-	identity QueueSessionIdentity,
-	clientQueueID string,
-) (*QueueAdmissionReceipt, error) {
-	if err := validateQueueAdmissionReceiptInput(identity, clientQueueID); err != nil {
-		return nil, err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	// Receipt polling must not bind a session identity. A missing receipt is a
-	// read observation, not an admission that can influence a later send.
-	if existing, ok := r.identities[identity.SessionID]; ok && existing != identity {
-		return nil, ErrSessionIdentityMismatch
-	}
-	key := queueAdmissionKey{
-		TaskID: identity.TaskID, SessionID: identity.SessionID,
-		SessionIncarnationID: identity.SessionIncarnationID, ClientQueueID: clientQueueID,
-	}
-	receipt, ok := r.admissionReceipts[key]
-	if !ok {
-		return nil, nil
-	}
-	return queueAdmissionReceiptProjection(identity, clientQueueID, &receipt), nil
-}
-
 func (r *memoryRepository) AdmitQueueMessage(
-	ctx context.Context,
+	_ context.Context,
 	identity QueueSessionIdentity,
 	clientQueueID string,
 	candidate *QueuedMessage,
@@ -66,7 +40,6 @@ func (r *memoryRepository) AdmitQueueMessage(
 	maxPerSession int,
 	policy *AdmissionPolicy,
 	workflowEntry *WorkflowEntryIdentity,
-	allowedSessionStates []string,
 ) (*QueuedMessage, bool, error) {
 	if workflowEntry != nil {
 		return nil, false, ErrQueueAdmissionUnavailable
@@ -90,9 +63,6 @@ func (r *memoryRepository) AdmitQueueMessage(
 	if replay, found, err := r.replayAdmissionLocked(key, fingerprint); found {
 		return replay, true, err
 	}
-	if err := r.validateRequiredSessionStateLocked(ctx, identity, allowedSessionStates); err != nil {
-		return nil, false, err
-	}
 	if r.queueIDExistsLocked(clientQueueID) {
 		return nil, false, ErrQueueIDConflict
 	}
@@ -101,29 +71,6 @@ func (r *memoryRepository) AdmitQueueMessage(
 	return r.admitNewAdmissionLocked(
 		identity, key, fingerprint, message, claim, maxPerSession, policy,
 	)
-}
-
-func (r *memoryRepository) validateRequiredSessionStateLocked(
-	ctx context.Context,
-	identity QueueSessionIdentity,
-	allowedSessionStates []string,
-) error {
-	if len(allowedSessionStates) == 0 {
-		return nil
-	}
-	if r.sessionState == nil {
-		return ErrQueueAdmissionUnavailable
-	}
-	state, err := r.sessionState(ctx, identity.TaskID, identity.SessionID)
-	if err != nil {
-		return err
-	}
-	for _, allowed := range allowedSessionStates {
-		if state == allowed {
-			return nil
-		}
-	}
-	return ErrSessionStateNotAdmissible
 }
 
 func (r *memoryRepository) replayAdmissionLocked(

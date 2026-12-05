@@ -22,11 +22,9 @@ import { ShortcutSection } from "@/components/app-sidebar/shortcut-section";
 import type { ShortcutActivation } from "@/components/app-sidebar/shortcut-section-actions";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import {
-  formatAttentionCountLabel,
-  selectAttentionCount,
-  selectAttentionIncomplete,
-  selectAttentionTruncated,
-} from "@/lib/needs-you-inbox/attention-count";
+  selectNeedsYouInboxCount,
+  selectNeedsYouInboxHasMore,
+} from "@/lib/state/slices/needs-you-inbox/selectors";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
 import { MobileSidebarCustomization } from "./mobile-sidebar-customization";
@@ -187,32 +185,25 @@ function MobileInboxRow({
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
   const mode = useOfficeModeState();
   const enabled = useFeature("needsYouInbox");
-  const count = useAppStore(selectAttentionCount);
-  const attentionIncomplete = useAppStore(selectAttentionIncomplete);
-  const attentionTruncated = useAppStore(selectAttentionTruncated);
+  const count = useAppStore(selectNeedsYouInboxCount);
+  const hasMore = useAppStore(selectNeedsYouInboxHasMore);
   const officeCount = useAppStore(selectOfficeInboxCount);
   const office = kind === "office";
   if (office && mode !== "office") return null;
   if (!office && (!enabled || !workspaceId)) return null;
   const label = !office && mode === "office" ? t("sidebar:needsYouInbox") : t("sidebar:inbox");
   const badge = office ? officeCount : count;
-  const incomplete = !office && attentionIncomplete;
-  const truncated = !office && attentionTruncated;
-  const badgeLabel = formatAttentionCountLabel(badge, incomplete, truncated);
+  const suffix = !office && hasMore ? "+" : "";
   return (
     <Button
       asChild
       variant="outline"
       className="h-11 w-full cursor-pointer justify-start gap-3 px-3"
     >
-      <Link
-        href={office ? "/office/inbox" : NEEDS_YOU_INBOX_HREF}
-        onClick={onNavigate}
-        aria-description={incomplete ? t("needsYouInbox:pr.statusUnavailable") : undefined}
-      >
+      <Link href={office ? "/office/inbox" : NEEDS_YOU_INBOX_HREF} onClick={onNavigate}>
         <IconInbox className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left">{label}</span>
-        {badgeLabel && <Badge>{badgeLabel}</Badge>}
+        {badge > 0 && <Badge>{`${badge}${suffix}`}</Badge>}
       </Link>
     </Button>
   );

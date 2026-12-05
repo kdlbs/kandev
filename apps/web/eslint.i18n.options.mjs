@@ -226,10 +226,6 @@ export const noLiteralStringOptions = {
  * the completeness check. See docs/i18n.md.
  */
 export const i18nGuardFiles = [
-  "app/needs-you-inbox/needs-you-inbox-page-client.tsx",
-  "components/needs-you-inbox/pr-attention-row.tsx",
-  "components/needs-you-inbox/pr-attention-section.tsx",
-  "components/needs-you-inbox/pr-attention-status-notice.tsx",
   // Dev-server preview control (added with the feature, per the same-PR rule).
   "components/task/dev-server-preview-button.tsx",
   // Task dependencies (added with the feature, per the same-PR rule).

@@ -71,8 +71,6 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
         repositories[existingIndex] = repository;
       }
       draft.repositories.itemsByWorkspaceId[workspaceId] = repositories;
-      const revisions = (draft.repositories.revisionByWorkspaceId ??= {});
-      revisions[workspaceId] = (revisions[workspaceId] ?? 0) + 1;
       if (loaded !== undefined) {
         draft.repositories.loadedByWorkspaceId[workspaceId] = loaded;
       }

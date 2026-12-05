@@ -29,8 +29,4 @@ func SessionMembersRemain(Identity) (bool, error) { return false, ErrUnverifiabl
 // OwnedSessionTerminated fails closed when descendant ownership cannot be inspected.
 func OwnedSessionTerminated(Identity) (bool, error) { return false, ErrUnverifiableIdentity }
 
-// originalOwnerDescendantsAlive cannot inspect descendants where no process
-// containment evidence exists, so it never confirms a live owner.
-func originalOwnerDescendantsAlive(Identity) (bool, error) { return false, nil }
-
 func OwnedGroupTerminated(Identity) (bool, error) { return false, ErrUnverifiableIdentity }

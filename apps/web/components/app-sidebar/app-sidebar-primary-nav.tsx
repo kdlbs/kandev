@@ -6,10 +6,9 @@ import { usePathname } from "@/lib/routing/client-router";
 import { useAppStore } from "@/components/state-provider";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
 import {
-  selectAttentionCount,
-  selectAttentionIncomplete,
-  selectAttentionTruncated,
-} from "@/lib/needs-you-inbox/attention-count";
+  selectNeedsYouInboxCount,
+  selectNeedsYouInboxHasMore,
+} from "@/lib/state/slices/needs-you-inbox/selectors";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
@@ -65,20 +64,12 @@ export function AppSidebarFixedNav({
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const inboxCount = useAppStore(selectOfficeInboxCount);
   const needsYouInboxEnabled = useFeature("needsYouInbox");
-  const needsYouInboxCount = useAppStore(selectAttentionCount);
-  const needsYouInboxIncomplete = useAppStore(selectAttentionIncomplete);
-  const needsYouInboxTruncated = useAppStore(selectAttentionTruncated);
+  const needsYouInboxCount = useAppStore(selectNeedsYouInboxCount);
+  const needsYouInboxHasMore = useAppStore(selectNeedsYouInboxHasMore);
   const mode = useOfficeModeState();
   const inOffice = mode === "office";
   const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
   const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
-
-  let needsYouBadgeSuffix: string | undefined;
-  if (needsYouInboxIncomplete) {
-    needsYouBadgeSuffix = " !";
-  } else if (needsYouInboxTruncated) {
-    needsYouBadgeSuffix = "+";
-  }
 
   return (
     <>
@@ -101,10 +92,7 @@ export function AppSidebarFixedNav({
           label={inOffice ? t("sidebar:needsYouInbox") : t("sidebar:inbox")}
           href={NEEDS_YOU_INBOX_HREF}
           badge={needsYouInboxCount}
-          badgeSuffix={needsYouBadgeSuffix}
-          badgeDescription={
-            needsYouInboxIncomplete ? t("needsYouInbox:pr.statusUnavailable") : undefined
-          }
+          badgeSuffix={needsYouInboxHasMore ? "+" : undefined}
           collapsed={collapsed}
           testId="sidebar-needs-you-inbox"
         />

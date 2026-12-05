@@ -59,13 +59,7 @@ type retentionStorageCommitAckRepository struct {
 }
 
 func (r *retentionStorageCommitAckRepository) RunAgentDeliveryRetentionBatch(ctx context.Context, options models.AgentDeliveryRetentionBatchOptions) (models.AgentDeliveryRetentionBatchResult, error) {
-	// This test injects deadline outcomes. Keep the fixture independent of
-	// the production worker's short execution budget.
-	options = normalizeAgentDeliveryRetentionOptions(options)
-	options.WorkTimeout = 5 * time.Second
-	workCtx, cancel := context.WithTimeout(ctx, options.WorkTimeout)
-	defer cancel()
-	result, err := r.runAgentDeliveryRetentionBatch(workCtx, options)
+	result, err := r.Repository.RunAgentDeliveryRetentionBatch(ctx, options)
 	if err == nil && (r.loseAck || r.loseEveryAck) {
 		r.loseAck = false
 		return models.AgentDeliveryRetentionBatchResult{}, fmt.Errorf("commit acknowledgement: %w", context.DeadlineExceeded)

@@ -239,7 +239,6 @@
         "apps/backend/internal/orchestrator/messagequeue/service_policy.go",
         "apps/web/components/task/chat/queue-automation-pills.tsx",
         "apps/backend/internal/mcp/server/post_message.go",
-        "apps/backend/internal/mcp/server/external_task_message.go",
         "apps/backend/internal/agentctl/server/process/posted_message.go"
       ],
       "tests": [
@@ -258,7 +257,6 @@
         "apps/web/e2e/tests/chat/message-queue-auto-sort-merge.spec.ts",
         "apps/web/e2e/tests/chat/mobile-message-queue-auto-sort-merge.spec.ts",
         "apps/backend/internal/mcp/server/post_message_test.go",
-        "apps/backend/internal/mcp/server/external_mcp_task_messages_test.go",
         "apps/backend/internal/agentctl/server/process/posted_message_test.go",
         "apps/web/e2e/tests/chat/clarification-posted-context.spec.ts",
         "apps/web/e2e/tests/chat/mobile-clarification-posted-context.spec.ts"
@@ -269,7 +267,6 @@
         "ask_user_question_kandev",
         "get_task_conversation_kandev",
         "get_task_message_operation_kandev",
-        "get_task_message_status_kandev",
         "get_task_document_kandev",
         "list_related_tasks_kandev",
         "list_pending_agent_permissions_kandev",
@@ -279,9 +276,7 @@
         "message_task_kandev",
         "post_message_kandev",
         "resolve_agent_permission_kandev",
-        "send_task_message_kandev",
         "spawn_session_kandev",
-        "stop_task_session_kandev",
         "write_task_document_kandev"
       ]
     },

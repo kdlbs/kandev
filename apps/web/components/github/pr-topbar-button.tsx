@@ -36,7 +36,6 @@ import {
   isPRReadyToMerge,
 } from "@/components/github/pr-task-icon";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { PRTopbarEntryStatus, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
 import { aggregatePRCIState, getPRCIState } from "@/components/github/pr-ci-state";
 import { prIdentitySlug, prTaskKey } from "@/components/github/pr-utils";
 import { PR_CI_DESKTOP_POPOVER_CLASS, PRCIPopover } from "@/components/github/pr-ci-popover";
@@ -102,22 +101,16 @@ function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorCla
   );
 }
 
-export const PRTopbarButton = memo(function PRTopbarButton({ taskId }: { taskId?: string | null }) {
+export const PRTopbarButton = memo(function PRTopbarButton() {
   const activeTaskId = useAppStore((s) => s.tasks.activeTaskId);
-  // The rendered task wins; only an omitted prop falls back to the active
-  // task so test harnesses and legacy hosts keep working.
-  const renderedTaskId = taskId === undefined ? activeTaskId : taskId;
   // useTaskPR fetches if not in store and returns the full per-task list so
   // multi-repo tasks can surface every PR (one button for single-repo, a
   // dropdown summary for 2+ so the topbar doesn't blow up horizontally).
-  const { prs, refresh, unlink, loaded } = useTaskPR(renderedTaskId);
-  const entryStatus = useTaskPREntryStatus(renderedTaskId, prs, loaded);
-  const unlinkMenu = useTaskPRUnlink(renderedTaskId);
+  const { prs, refresh, unlink } = useTaskPR(activeTaskId);
+  const unlinkMenu = useTaskPRUnlink(activeTaskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  if (prs.length === 0) {
-    return entryStatus ? <PRTopbarEntryStatus status={entryStatus} /> : null;
-  }
+  if (prs.length === 0) return null;
   if (prs.length === 1)
     return (
       <PRSingleButton

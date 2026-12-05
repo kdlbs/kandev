@@ -69,7 +69,6 @@ type queueAdmissionStore interface {
 		int,
 		*messagequeue.AdmissionPolicy,
 		*messagequeue.WorkflowEntryIdentity,
-		[]string,
 	) (*messagequeue.QueuedMessage, bool, error)
 	LookupQueueAdmission(
 		context.Context,
@@ -1246,7 +1245,7 @@ func messageQueueAction() apiAction {
 			Content: "admitted", Model: "model", QueuedBy: "conformance",
 			Metadata: map[string]interface{}{},
 		}
-		admitted, replay, err := admissions.AdmitQueueMessage(s.Context, identity, admissionID, candidate, nil, 10, nil, nil, nil)
+		admitted, replay, err := admissions.AdmitQueueMessage(s.Context, identity, admissionID, candidate, nil, 10, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("admit identified queue message: %w", err)
 		}

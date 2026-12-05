@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useInOffice } from "@/hooks/use-in-office";
 import { useNavAvailability } from "@/hooks/use-nav-availability";
-import { eligiblePluginNavItems } from "@/lib/navigation/plugin-destinations";
 import { resolveDestinations } from "@/lib/navigation/resolve-destinations";
 import { usePluginRegistry } from "@/lib/plugins/registry";
 import type {
@@ -43,15 +42,8 @@ export function useAppDestinations(
 ): ResolvedDestination[] {
   const { t } = useTranslation();
   const ctx = useNavContext();
-  const { availability, hideDisabled, scopedWorkspaceId } = useNavAvailability();
+  const availability = useNavAvailability();
   const registry = usePluginRegistry();
-  const pluginItems = eligiblePluginNavItems(registry.getNavRegistrations(), {
-    hideDisabled,
-    workspaceId: scopedWorkspaceId,
-    getIntegrationOwner: (integrationId) => registry.getIntegrationSetting(integrationId)?.pluginId,
-    getIntegrationEnabled: (integrationId, workspaceId) =>
-      registry.getIntegrationEnabled(integrationId, workspaceId),
-  });
 
   return resolveDestinations({
     surface,
@@ -59,7 +51,7 @@ export function useAppDestinations(
     ctx,
     availability,
     translate: t,
-    pluginItems,
+    pluginItems: registry.getNavRegistrations(),
   });
 }
 

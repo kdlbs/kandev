@@ -34,7 +34,6 @@ import {
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
 import { aggregatePRCIState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
@@ -180,8 +179,7 @@ function useChipPopoverInteractions() {
  */
 export function PRStatusChip({ taskId }: { taskId: string | null }) {
   const workspaceId = useTaskWorkspaceId(taskId);
-  const { prs, refresh, unlink, loaded } = useTaskPR(taskId);
-  const entryStatus = useTaskPREntryStatus(taskId, prs, loaded);
+  const { prs, refresh, unlink } = useTaskPR(taskId);
   const { options: automationOptions } = useTaskCIAutomationOptions(taskId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [restoreFocusAfterCollapse, setRestoreFocusAfterCollapse] = useState(false);
@@ -206,10 +204,7 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   // single PR that's just the PR itself); the remaining PRs in a multi-PR
   // task warm when the popover opens.
   usePRFeedbackBackgroundSync(workspaceId, pickDefaultPR(openPRs));
-  if (allPRs.length === 0) {
-    return entryStatus?.showComposerChip ? <PRComposerEntryChip status={entryStatus} /> : null;
-  }
-  if (allPRs.length === 1 && openPRs.length === 0) return null;
+  if (allPRs.length === 0 || (allPRs.length === 1 && openPRs.length === 0)) return null;
   const removePR = async (pr: TaskPR) => {
     const collapsesToSinglePR = allPRs.length === 2;
     if (collapsesToSinglePR) setRestoreFocusAfterCollapse(true);

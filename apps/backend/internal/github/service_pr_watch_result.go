@@ -3,7 +3,6 @@ package github
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -16,15 +15,12 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 )
 
-var errInboxObservationSuperseded = errors.New("PR observation superseded")
-
 func (s *Service) applyPRWatchStatusResult(
 	ctx context.Context, watch *PRWatch, status *PRStatus, checkedAt time.Time, publishFeedback bool,
 ) (bool, bool, error) {
 	if watch == nil || status == nil || status.PR == nil || watch.PRNumber == 0 {
 		return false, false, nil
 	}
-	ctx = withInboxEvidenceFingerprint(ctx)
 	unlock := s.lockPRWatchLifecycle(watch.ID)
 	defer unlock()
 	effectiveTaskID := s.resolveEffectiveAssociationTaskIDForSession(
@@ -60,9 +56,6 @@ func (s *Service) applyPRWatchStatusResult(
 			checkedAt, terminal, holdTerminal, publishFeedback, application,
 		)
 	})
-	if errors.Is(applyErr, errInboxObservationSuperseded) {
-		return false, false, nil
-	}
 	if applyErr != nil {
 		return false, false, applyErr
 	}
@@ -73,9 +66,6 @@ func (s *Service) applyPRWatchStatusResult(
 	if application.taskPR != nil {
 		s.propagateTaskRepositoryBaseBranch(ctx, application.taskPR, application.baseBranchChanged)
 		s.reconcileComparisonTargetFromSync(ctx, effectiveTaskID, status.PR)
-	}
-	if err := s.syncInboxWatchConsumers(ctx, watch, effectiveTaskID, &preparedStatus); err != nil {
-		return true, application.changed, err
 	}
 	return true, application.changed, nil
 }
@@ -105,21 +95,14 @@ func (s *Service) applyPRWatchStatusResultTx(
 	if err != nil || retiredBranch {
 		return err
 	}
-	if err := s.reconcilePRWatchResultTaskOwnershipTx(ctx, tx, current, effectiveTaskID, current.PRNumber); err != nil {
-		return err
-	}
-	existing, err := getTaskPRByRepoAndNumberTx(ctx, tx, effectiveTaskID, current.RepositoryID, current.PRNumber)
-	if err != nil {
-		return err
-	}
-	if inboxEvidenceRejectsStatus(existing, status) {
-		return errInboxObservationSuperseded
-	}
 	feedbackChanged := prWatchFeedbackUpdatedSinceWatch(current, status)
 	if err := updatePRWatchTimestampsTx(
 		ctx, tx, current.ID, checkedAt, prWatchFeedbackWatermark(current, status),
 		status.ChecksState, status.ReviewState,
 	); err != nil {
+		return err
+	}
+	if err := s.reconcilePRWatchResultTaskOwnershipTx(ctx, tx, current, effectiveTaskID, current.PRNumber); err != nil {
 		return err
 	}
 	row, created, err := s.ensureTaskPRForWatchResultTx(
@@ -507,9 +490,6 @@ func cloneTaskPRSnapshot(row *TaskPR) *TaskPR {
 		return nil
 	}
 	snapshot := *row
-	if row.InboxEvidence != nil {
-		snapshot.InboxEvidence = cloneInboxEvidence(row.InboxEvidence)
-	}
 	snapshot.HasMergeConflicts = clonePointer(row.HasMergeConflicts)
 	snapshot.MergeQueuePosition = clonePointer(row.MergeQueuePosition)
 	snapshot.MergeQueueEstimatedTimeToMergeSeconds = clonePointer(row.MergeQueueEstimatedTimeToMergeSeconds)

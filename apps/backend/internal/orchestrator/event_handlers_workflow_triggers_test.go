@@ -433,7 +433,7 @@ func TestProcessOnEnter(t *testing.T) {
 		_ = repo.UpdateTaskSession(ctx, session)
 
 		agentMgr := &mockAgentManager{isAgentRunning: true, promptDone: make(chan struct{})}
-		svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), agentMgr)
+		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 		svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 
 		if _, err := svc.messageQueue.QueueMessage(ctx, "s1", "t1", "user queued msg", "", "user", false, nil); err != nil {
@@ -480,7 +480,7 @@ func TestProcessOnEnter(t *testing.T) {
 		_ = repo.UpdateTaskSession(ctx, session)
 
 		agentMgr := &mockAgentManager{isAgentRunning: true, promptDone: make(chan struct{})}
-		svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), newMockTaskRepo(), agentMgr)
+		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 		svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 
 		step := workflowmove.OverlayStep(&wfmodels.WorkflowStep{

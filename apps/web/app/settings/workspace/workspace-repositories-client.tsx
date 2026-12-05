@@ -18,8 +18,7 @@ import {
   type RepositoryScript,
   type Workspace,
 } from "@/lib/types/http";
-import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { storeReadScopeIdentity } from "@/lib/state/shared-resource-reads";
+import { useAppStore } from "@/components/state-provider";
 import type { ManualValidation } from "@/app/settings/workspace/workspace-repositories-dialog";
 import { WorkspaceNotFoundCard } from "@/app/settings/workspace/workspace-not-found-card";
 import {
@@ -97,7 +96,6 @@ function useRepositorySaveHandlers({
   savedRepositoriesById,
   clearRepositoryScripts,
 }: RepoHandlerArgs) {
-  const store = useAppStoreApi();
   const pendingSaves = useRef(new Map<string, Promise<void>>());
   const handleSaveRepository = (repoId: string): Promise<void> => {
     const pending = pendingSaves.current.get(repoId);
@@ -105,7 +103,6 @@ function useRepositorySaveHandlers({
     const repo = repositoryItems.find((item) => item.id === repoId);
     if (!repo) return Promise.resolve();
     const submitted = cloneRepository(repo);
-    const scope = storeReadScopeIdentity(store);
     const save = Promise.resolve()
       .then(() =>
         saveRepositoryDraft(
@@ -123,10 +120,6 @@ function useRepositorySaveHandlers({
               cloneRepository(baseline),
             ]);
             clearRepositoryScripts(baseline.id);
-            if (baseline.source_type === "local" && scope === storeReadScopeIdentity(store)) {
-              const { scripts: _scripts, ...repository } = baseline;
-              store.getState().upsertRepository(repository.workspace_id, repository);
-            }
           },
         ),
       )

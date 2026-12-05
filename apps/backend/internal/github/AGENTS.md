@@ -21,12 +21,9 @@ Keep the orphan sweep in `service_pr_unwatched.go`.
 It reconciles unwatched `github_task_prs` rows and writes lifecycle fields,
 the current `head_sha`, and stored `workflow_attention` when already present.
 Exclude terminal and detached rows to bound the sweep.
-Actions workflow reads belong to watched sync and feedback paths; the cheap
-lifecycle sweep does not collect new workflow evidence. The bounded Inbox
-URL-only pass in the same file uses the full status refresh owner for unwatched
-targets. Watched observations fan out to all admitted associations for their
-workspace/host/repository/PR target. Check and review aggregates belong
-to the full status path that fetches their evidence.
+Actions workflow reads belong to watched sync and feedback paths; the orphan
+sweep does not collect new workflow evidence. Check and review aggregates belong
+to the watch-driven path that fetches their evidence.
 The REST PR response alone cannot supply those aggregates.
 
 The backend is the only writer of `github_task_prs`.

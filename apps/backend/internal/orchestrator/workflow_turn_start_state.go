@@ -8,35 +8,6 @@ import (
 	"go.uber.org/zap"
 )
 
-type workflowTurnStartCaptureKey struct{}
-
-type workflowTurnStartCapture struct {
-	applied            bool
-	recipientSessionID string
-}
-
-func withWorkflowTurnStartCapture(ctx context.Context, capture *workflowTurnStartCapture) context.Context {
-	return context.WithValue(ctx, workflowTurnStartCaptureKey{}, capture)
-}
-
-func markWorkflowTurnStartApplied(ctx context.Context, sourceSessionID string) {
-	capture, _ := ctx.Value(workflowTurnStartCaptureKey{}).(*workflowTurnStartCapture)
-	if capture == nil {
-		return
-	}
-	capture.applied = true
-	if capture.recipientSessionID == "" {
-		capture.recipientSessionID = sourceSessionID
-	}
-}
-
-func markWorkflowTurnStartRecipient(ctx context.Context, recipientSessionID string) {
-	capture, _ := ctx.Value(workflowTurnStartCaptureKey{}).(*workflowTurnStartCapture)
-	if capture != nil && recipientSessionID != "" {
-		capture.recipientSessionID = recipientSessionID
-	}
-}
-
 func (s *Service) prepareWorkflowTurnStartSessionState(
 	ctx context.Context,
 	taskID, sessionID string,

@@ -100,7 +100,6 @@ it.each(["missing profile", "non-retryable guard", "workspace relocation", "insp
 
     if (restriction === "missing profile") {
       expect(screen.getByTestId(CONTINUATION_BUTTON_ID)).toHaveProperty("disabled", true);
-      expect(screen.getByTestId("recovery-resume-button")).toHaveProperty("disabled", true);
     } else {
       expect(screen.queryByTestId(CONTINUATION_BUTTON_ID)).toBeNull();
     }

@@ -10,16 +10,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The table describes native Resume settlement. ACP-first retirement (R)
-// seals non-terminal or interrupted-unknown journal work while leaving SQL
-// states for the atomic settlement transaction.
+// The table describes admission after native restoration with no retained
+// terminal. R retires unknown history, K preserves settled history, B blocks.
+// A dispatch label alone is never evidence that an external call did not occur.
 func TestNativeResumeCrossStoreStateDisposition(t *testing.T) {
-	states := []string{"prepared", "accepted", "dispatching", "interrupted_unknown"}
+	states := []string{"prepared", "accepted", "dispatching", "interrupted_unknown", "completed", "failed", "cancelled"}
 	model := []string{
-		"RRRR", // SQL prepared
-		"RRRR", // SQL accepted
-		"RRRR", // SQL dispatching
-		"RRRR", // SQL interrupted_unknown
+		"BBBBBBB", // SQL prepared
+		"BBBBBBB", // SQL accepted
+		"BBBRRRR", // SQL dispatching: matching unproven history becomes unknown
+		"BBBRRRR", // SQL unknown: retain historical labels while retiring
+		"BBBBBKK", // SQL completed: no terminal journal evidence may be invented
+		"BBBBBKK", // SQL failed
+		"BBBBBKK", // SQL cancelled
 	}
 	for sqlIndex, sqlState := range states {
 		for peerIndex, peerState := range states {
@@ -46,28 +49,31 @@ func TestNativeResumeCrossStoreStateDisposition(t *testing.T) {
 				require.NoError(t, manager.executionStore.Add(execution))
 				err = manager.AcknowledgeNativeResumeDelivery(ctx, "session")
 				disposition := model[sqlIndex][peerIndex]
-				require.NoError(t, err)
+				if disposition == 'B' {
+					require.Error(t, err)
+				} else {
+					require.NoError(t, err)
+				}
 				stored, err := store.GetSubmission(ctx, peer.ID)
 				require.NoError(t, err)
 				require.Equal(t, disposition == 'R', stored.Retired)
-				expectedPeerState := journal.SubmissionState(peerState)
-				if disposition == 'R' {
-					expectedPeerState = journal.SubmissionInterruptedUnknown
-				}
-				require.Equal(t, expectedPeerState, stored.State)
+				require.Equal(t, peer.State, stored.State)
 				require.Equal(t, peer.Payload, stored.Payload)
 				require.Equal(t, peer.Hash, stored.Hash)
 				require.Zero(t, stored.TerminalSequence)
 				row, err := repo.GetAgentDeliverySubmission(ctx, peer.ID)
 				require.NoError(t, err)
-				expectedSQLState := models.DeliverySubmissionState(sqlState)
-				if disposition == 'R' && sqlState == "dispatching" && peerState == "interrupted_unknown" {
-					expectedSQLState = models.DeliverySubmissionInterruptedUnknown
+				if disposition == 'R' {
+					require.Equal(t, models.DeliverySubmissionInterruptedUnknown, row.State)
+				} else {
+					require.Equal(t, models.DeliverySubmissionState(sqlState), row.State)
 				}
-				require.Equal(t, expectedSQLState, row.State)
 				require.Zero(t, row.TerminalSequence)
 				if disposition == 'R' {
 					require.NoError(t, manager.AcknowledgeNativeResumeDelivery(ctx, "session"), "repeated recovery must converge")
+					status, err := execution.agentctl.GetDeliveryStatus(ctx, "stream")
+					require.NoError(t, err)
+					require.NoError(t, newAdoptionManager(repo).restoreRecoveredSubmission(ctx, execution, status, repo, execution.agentctl))
 					require.Empty(t, execution.deliverySubmissionIDSnapshot(), "old queue instruction cannot become current work")
 				}
 			})

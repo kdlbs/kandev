@@ -15,45 +15,8 @@ const taskPRsByTaskId = vi.hoisted(() => ({
   } as Record<string, Array<{ pr_number: number; state: string }>>,
 }));
 
-const taskPRHook = vi.hoisted(() => ({ loaded: true }));
-
-vi.mock("@/hooks/domains/github/use-task-pr", () => ({
-  useTaskPR: (taskId: string | null) => ({
-    prs: taskId ? (taskPRsByTaskId.value[taskId] ?? []) : [],
-    loaded: taskPRHook.loaded,
-    pr: null,
-    refresh: () => Promise.resolve(),
-    unlink: () => Promise.resolve(),
-  }),
-}));
-
-type MockStatusSummary = {
-  revision: number;
-  updated_at: string;
-  pull_request?: {
-    number?: number;
-    state?: string;
-    count?: number;
-    open_count?: number;
-    aggregate_state?: string;
-  };
-};
-
 const mockState = {
-  workspaces: { activeId: "workspace-1" },
-  workspaceContextGeneration: 0,
-  userSettings: { confirmTaskArchive: true },
-  taskOverview: {
-    byId: {} as Record<
-      string,
-      { id: string; workspaceId: string; statusSummary: MockStatusSummary }
-    >,
-    statusSummariesById: {} as Record<string, MockStatusSummary>,
-  },
   taskPRs: {
-    workspaceId: "workspace-1",
-    workspaceContextGeneration: 0,
-    deletedAssociationIdsByTaskId: {},
     get byTaskId() {
       return taskPRsByTaskId.value;
     },
@@ -63,23 +26,6 @@ const mockState = {
   },
   kanbanMulti: { snapshots: {} },
 };
-
-function setPendingTerminalSummary(taskId: string, state: "merged" | "closed", number = 42) {
-  mockState.taskOverview.byId[taskId] = {
-    id: taskId,
-    workspaceId: "workspace-1",
-    statusSummary: {
-      revision: 1,
-      updated_at: "2026-12-03T10:00:00Z",
-      pull_request: {
-        number,
-        state,
-        count: 1,
-        aggregate_state: state,
-      },
-    },
-  };
-}
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: typeof mockState) => unknown) => selector(mockState),
@@ -112,7 +58,6 @@ const MERGED_BANNER = "pr-merged-banner";
 const CLOSED_BANNER = "pr-closed-banner";
 const MERGED_ARCHIVE_BUTTON = "pr-merged-archive-button";
 const MERGED_ARCHIVE_CONFIRM = "pr-merged-archive-confirm";
-const TERMINAL_READONLY = "data-terminal-notice-readonly";
 
 async function findEnabledConfirm(testId: string) {
   await screen.findByTestId<HTMLButtonElement>(testId);
@@ -124,9 +69,6 @@ beforeEach(() => {
   viewport.isMobile = false;
   archiveAndSwitchMock.mockResolvedValue(undefined);
   mockGetSubtaskCount.mockResolvedValue({ count: 0 });
-  mockState.userSettings.confirmTaskArchive = true;
-  mockState.taskOverview.byId = {};
-  taskPRHook.loaded = true;
   taskPRsByTaskId.value = {
     "task-1": [{ pr_number: 42, state: "merged" }],
   };
@@ -321,71 +263,5 @@ describe("terminal notice eligibility", () => {
     );
     expect(screen.queryByTestId(MERGED_BANNER)).toBeNull();
     expect(screen.queryByTestId(CLOSED_BANNER)).toBeNull();
-  });
-});
-
-describe("pending terminal notice", () => {
-  it("stays read-only when an old merged summary resolves to an open PR", () => {
-    mockState.userSettings.confirmTaskArchive = false;
-    setPendingTerminalSummary("task-1", "merged");
-    taskPRsByTaskId.value = {};
-    taskPRHook.loaded = false;
-
-    const view = render(<PRMergedBanner taskId="task-1" />);
-    const banner = screen.getByTestId(MERGED_BANNER);
-    expect(banner.getAttribute(TERMINAL_READONLY)).toBe("true");
-    expect(banner.textContent).toContain("PR #42 has been merged");
-    expect(screen.queryByTestId(MERGED_ARCHIVE_BUTTON)).toBeNull();
-    expect(screen.queryByTestId("pr-merged-dismiss-button")).toBeNull();
-
-    taskPRsByTaskId.value = { "task-1": [{ pr_number: 42, state: "open" }] };
-    taskPRHook.loaded = true;
-    view.rerender(<PRMergedBanner taskId="task-1" />);
-
-    expect(screen.queryByTestId(MERGED_BANNER)).toBeNull();
-    expect(archiveAndSwitchMock).not.toHaveBeenCalled();
-  });
-
-  it("stays read-only when an old closed summary resolves to a mixed result", () => {
-    mockState.userSettings.confirmTaskArchive = false;
-    setPendingTerminalSummary("task-1", "closed");
-    taskPRsByTaskId.value = {};
-    taskPRHook.loaded = false;
-
-    const view = render(<PRClosedBanner taskId="task-1" />);
-    const banner = screen.getByTestId(CLOSED_BANNER);
-    expect(banner.getAttribute(TERMINAL_READONLY)).toBe("true");
-    expect(banner.textContent).toContain("PR #42 was closed without merging");
-    expect(screen.queryByTestId("pr-closed-archive-button")).toBeNull();
-    expect(screen.queryByTestId("pr-closed-dismiss-button")).toBeNull();
-
-    taskPRsByTaskId.value = {
-      "task-1": [
-        { pr_number: 42, state: "merged" },
-        { pr_number: 43, state: "open" },
-      ],
-    };
-    taskPRHook.loaded = true;
-    view.rerender(<PRClosedBanner taskId="task-1" />);
-
-    expect(screen.queryByTestId(CLOSED_BANNER)).toBeNull();
-    expect(archiveAndSwitchMock).not.toHaveBeenCalled();
-  });
-
-  it("enables archive only after the full list qualifies", () => {
-    setPendingTerminalSummary("task-1", "merged");
-    taskPRsByTaskId.value = {};
-    taskPRHook.loaded = false;
-
-    const view = render(<PRMergedBanner taskId="task-1" />);
-    expect(screen.getByTestId(MERGED_BANNER).getAttribute(TERMINAL_READONLY)).toBe("true");
-    expect(screen.queryByTestId(MERGED_ARCHIVE_BUTTON)).toBeNull();
-
-    taskPRsByTaskId.value = { "task-1": [{ pr_number: 42, state: "merged" }] };
-    taskPRHook.loaded = true;
-    view.rerender(<PRMergedBanner taskId="task-1" />);
-
-    expect(screen.getByTestId(MERGED_BANNER).getAttribute(TERMINAL_READONLY)).toBeNull();
-    expect(screen.getByTestId(MERGED_ARCHIVE_BUTTON)).not.toBeNull();
   });
 });

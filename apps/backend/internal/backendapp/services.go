@@ -956,15 +956,8 @@ func reserveBuiltinMentionIdentities(
 	pluginService.SetReservedReferenceIdentities(identities)
 }
 
-type githubContributionDestinationResolver interface {
-	DescribeTaskGitCredentialPolicy(context.Context, string) (github.TaskGitCredentialPolicy, error)
-	ResolveContributionForkForWorkspace(
-		context.Context, string, string, string, bool,
-	) (github.ContributionForkResolution, error)
-}
-
 type githubContributionDestinationPreparer struct {
-	service githubContributionDestinationResolver
+	service *github.Service
 	taskSvc *taskservice.Service
 }
 
@@ -1011,20 +1004,12 @@ func (p *githubContributionDestinationPreparer) prepareRepository(
 		return fmt.Errorf("prepare Improve Kandev contribution destination: %w", err)
 	}
 	if resolution.Repository == nil || resolution.Repository.ID <= 0 {
-		return fmt.Errorf("prepare Improve Kandev contribution destination: verified repository provider ID is missing")
-	}
-	destination := resolution.Destination
-	if resolution.Status == github.ContributionForkStatusReady && destination == nil {
-		return fmt.Errorf("prepare Improve Kandev contribution destination: ready fork identity is missing")
+		return fmt.Errorf("prepare Improve Kandev contribution destination: canonical provider ID is missing")
 	}
 	providerRepoID := strconv.FormatInt(resolution.Repository.ID, 10)
-	if destination != nil {
-		if resolution.Status != github.ContributionForkStatusReady ||
-			!isCanonicalKandevContributionDestination(destination) ||
-			!strings.EqualFold(destination.TargetRepository.ProviderID, providerRepoID) {
-			return fmt.Errorf("prepare Improve Kandev contribution destination: verified repository identity is inconsistent")
-		}
-		providerRepoID = strings.TrimSpace(destination.SourceRepository.ProviderID)
+	destination := resolution.Destination
+	if destination != nil && strings.TrimSpace(destination.SourceRepository.ProviderID) != providerRepoID {
+		return fmt.Errorf("prepare Improve Kandev contribution destination: canonical provider ID is inconsistent")
 	}
 	if err := p.reconcileProviderRepoID(ctx, repositoryAt(repositories, index), providerRepoID); err != nil {
 		return err
@@ -1073,19 +1058,6 @@ func isCanonicalKandevRepositoryInput(
 	return input != nil && input.Provider == gitCredentialGitHubProviderID &&
 		isPublicGitHubProviderHost(input.ProviderHost) &&
 		input.ProviderOwner == canonicalKandevOwner && input.ProviderName == canonicalKandevName
-}
-
-func isCanonicalKandevContributionDestination(destination *taskmodels.ContributionDestination) bool {
-	if destination == nil || destination.Validate() != nil ||
-		!strings.EqualFold(destination.SourceRepository.Path, canonicalKandevOwner+"/"+canonicalKandevName) {
-		return false
-	}
-	sourceHost, err := githubhost.Parse(destination.SourceRepository.Host)
-	if err != nil || !sourceHost.IsPublic() {
-		return false
-	}
-	targetHost, err := githubhost.Parse(destination.TargetRepository.Host)
-	return err == nil && targetHost.IsPublic() && sourceHost == targetHost
 }
 
 func isPublicGitHubProviderHost(raw string) bool {

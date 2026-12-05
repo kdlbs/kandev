@@ -638,7 +638,7 @@ func TestTickLogsStateReadErrorsWithoutAnOperationIdentity(t *testing.T) {
 	s, d := testService(t, Options{Log: func(_ context.Context, message string, err error) {
 		logMessage, logged = message, err
 	}})
-	_, err := d.Exec(`ALTER TABLE settings RENAME TO unavailable_settings`)
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, `not-json`)
 	require.NoError(t, err)
 
 	_, err = s.tick(context.Background())
@@ -653,7 +653,7 @@ func TestLoopLogsStartupReconciliationFailures(t *testing.T) {
 	s, d := testService(t, Options{Log: func(_ context.Context, message string, _ error) {
 		messages <- message
 	}})
-	_, err := d.Exec(`ALTER TABLE settings RENAME TO unavailable_settings`)
+	_, err := d.Exec(`INSERT INTO settings(key,value) VALUES(?,?)`, settingsKey, `not-json`)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

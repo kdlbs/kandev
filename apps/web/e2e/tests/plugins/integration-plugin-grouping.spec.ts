@@ -3,23 +3,9 @@ import { installFixturePlugin, uninstallFixturePlugin } from "../../helpers/plug
 import {
   INTEGRATION_LINK,
   INTEGRATION_NODE,
-  addShortcutCatalogGroup,
-  navigateInApp,
-  openIntegrationShortcutPicker,
   pinIntegration,
-  publishIntegrationState,
-  setHideDisabledIntegrationPreference,
   setIntegrationVisibility,
 } from "../../helpers/integration-plugin-layout";
-
-async function expandIntegrations(page: import("@playwright/test").Page) {
-  const sidebar = page.getByTestId("app-sidebar");
-  const toggle = sidebar.getByRole("button", { name: "Integrations", exact: true });
-  await expect(toggle).toHaveCount(1, { timeout: 10_000 });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  return sidebar;
-}
 
 test.afterEach(async ({ apiClient }) => {
   await uninstallFixturePlugin(apiClient);
@@ -165,102 +151,6 @@ test("groups integration plugin navigation and preserves saved visibility", asyn
   await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   await sidebar.getByRole("button", { name: "Integrations", exact: true }).click();
   await expect(page.getByTestId(INTEGRATION_LINK)).toBeVisible();
-});
-
-// @covers AC-PLUGINS-INTEGRATION-NAVIGATION-001.2 AC-PLUGINS-INTEGRATION-NAVIGATION-001.3 AC-PLUGINS-INTEGRATION-NAVIGATION-001.4 AC-PLUGINS-INTEGRATION-NAVIGATION-001.5
-test("follows workspace integration state in sidebar navigation and shortcut targets", async ({
-  testPage: page,
-  apiClient,
-  seedData,
-  prCapture,
-}) => {
-  test.setTimeout(180_000);
-  const workspaceB = await apiClient.createWorkspace("Integration nav scope B");
-
-  await setIntegrationVisibility(apiClient, seedData.workspaceId, true);
-  await addShortcutCatalogGroup(apiClient, seedData.workspaceId);
-  await setIntegrationVisibility(apiClient, workspaceB.id, true);
-  await pinIntegration(apiClient, workspaceB.id);
-  await addShortcutCatalogGroup(apiClient, workspaceB.id);
-
-  await installFixturePlugin(page);
-  await publishIntegrationState(page, seedData.workspaceId, true);
-  await setHideDisabledIntegrationPreference(page, false);
-  await setHideDisabledIntegrationPreference(page, true);
-
-  await navigateInApp(page, "/tasks");
-  const sidebar = await expandIntegrations(page);
-  const link = sidebar.getByTestId(INTEGRATION_LINK);
-  await expect(link).toBeVisible();
-  await prCapture.screenshot("desktop-integration-workspace-enabled", {
-    caption: "Workspace A keeps an enabled integration link in the sidebar",
-  });
-
-  const pickerA = await openIntegrationShortcutPicker(page, "E2E Integration");
-  await expect(pickerA.getByRole("button", { name: "E2E Integration", exact: true })).toBeVisible();
-  await pickerA.getByRole("button", { name: "Close", exact: true }).click();
-
-  const before = (await apiClient.getUserSettings()).settings.sidebar_layouts_by_workspace![
-    workspaceB.id
-  ];
-  const beforeIds = before.nodes.map((node) => node.id);
-
-  await navigateInApp(page, "/tasks");
-  await page.getByTestId("sidebar-workspace-trigger").click();
-  await page.getByTestId(`sidebar-workspace-item-${workspaceB.id}`).click();
-  await expect(page).toHaveURL(new RegExp(`workspace(?:Id)?=${workspaceB.id}`));
-  await expandIntegrations(page);
-  await expect(link).toBeVisible();
-  const pinned = sidebar.getByTestId("sidebar-node-pinned-integrations");
-  await expect(pinned.getByRole("link", { name: "E2E Integration", exact: true })).toBeVisible();
-
-  await publishIntegrationState(page, workspaceB.id, false);
-  await navigateInApp(page, "/tasks");
-  await expandIntegrations(page);
-  await expect(sidebar.getByTestId(INTEGRATION_LINK)).toHaveCount(0);
-  await expect(pinned.getByTestId("sidebar-shortcut-pinned-link")).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
-  await expect(pinned.getByRole("link", { name: "E2E Integration", exact: true })).toHaveCount(0);
-  await pinned.scrollIntoViewIfNeeded();
-  await prCapture.screenshot("desktop-integration-workspace-disabled", {
-    caption: "Workspace B hides the disabled integration and keeps settings reachable",
-  });
-
-  const pickerB = await openIntegrationShortcutPicker(page, "E2E Integration");
-  await expect(pickerB.getByRole("button", { name: "E2E Integration", exact: true })).toHaveCount(
-    0,
-  );
-  await expect(pickerB.getByText("No matching shortcuts", { exact: true })).toBeVisible();
-  await pickerB.getByRole("button", { name: "Close", exact: true }).click();
-
-  const hidden = (await apiClient.getUserSettings()).settings.sidebar_layouts_by_workspace![
-    workspaceB.id
-  ];
-  expect(hidden.nodes.map((node) => node.id)).toEqual(beforeIds);
-  expect(hidden.revision).toBe(before.revision);
-
-  await navigateInApp(page, "/tasks");
-  await page.getByTestId("sidebar-workspace-trigger").click();
-  await page.getByTestId(`sidebar-workspace-item-${seedData.workspaceId}`).click();
-  await expandIntegrations(page);
-  await expect(sidebar.getByTestId(INTEGRATION_LINK)).toBeVisible();
-  await page.getByTestId("sidebar-workspace-trigger").click();
-  await page.getByTestId(`sidebar-workspace-item-${workspaceB.id}`).click();
-  await expandIntegrations(page);
-  await expect(sidebar.getByTestId(INTEGRATION_LINK)).toHaveCount(0);
-
-  await publishIntegrationState(page, workspaceB.id, true);
-  await navigateInApp(page, "/tasks");
-  await expandIntegrations(page);
-  await expect(sidebar.getByTestId(INTEGRATION_LINK)).toBeVisible();
-  await expect(pinned.getByRole("link", { name: "E2E Integration", exact: true })).toBeVisible();
-  const restored = (await apiClient.getUserSettings()).settings.sidebar_layouts_by_workspace![
-    workspaceB.id
-  ];
-  expect(restored.nodes.map((node) => node.id)).toEqual(beforeIds);
-  expect(restored.revision).toBe(before.revision);
 });
 
 // @covers AC-UI-SIDEBAR-CUSTOMIZATION-001.10

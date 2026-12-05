@@ -1,7 +1,6 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"github_task_prs": ["inbox_evidence"]},
   "fixtures": [
     {
       "engine": "sqlite3",

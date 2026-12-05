@@ -41,13 +41,7 @@ func TestNativeResumeReconcilesJournalUnknownSQLDispatch(t *testing.T) {
 			if scenario == "completed with retained terminal" {
 				peer.TerminalEventRetained = true
 			}
-			strictRetire := scenario == "abandoned" || scenario == "queue origin" || scenario == "completed without terminal" || scenario == "failed without terminal" || scenario == "cancelled without terminal"
-			acpFirstRetire := scenario == "hash conflict" || scenario == "completed hash conflict" ||
-				scenario == "independent work" || scenario == "unknown peer hash conflict" ||
-				scenario == "peer still dispatching" ||
-				scenario == "unknown missing peer" || scenario == "dispatching missing peer" ||
-				scenario == "prepared missing peer" || scenario == "accepted missing peer"
-			canRetire := strictRetire || acpFirstRetire
+			canRetire := scenario == "abandoned" || scenario == "queue origin" || scenario == "completed without terminal" || scenario == "failed without terminal" || scenario == "cancelled without terminal" || scenario == "unknown missing peer"
 			missingPeer := scenario == "unknown missing peer" || scenario == "dispatching missing peer" || scenario == "prepared missing peer" || scenario == "accepted missing peer" || scenario == "unknown newer generation missing peer"
 			if !missingPeer {
 				_, err = store.PutSubmission(ctx, peer)
@@ -90,15 +84,25 @@ func TestNativeResumeReconcilesJournalUnknownSQLDispatch(t *testing.T) {
 			} else {
 				require.Error(t, err)
 			}
+			if scenario == "unknown peer hash conflict" {
+				var reasoner interface{ DeliveryRecoveryRefusalReason() string }
+				require.ErrorAs(t, err, &reasoner)
+				require.Equal(t, DeliveryRecoveryRefusalPeerRecordMismatch, reasoner.DeliveryRecoveryRefusalReason())
+			}
 			if scenario == "unknown newer generation missing peer" {
 				var reasoner interface{ DeliveryRecoveryRefusalReason() string }
 				require.ErrorAs(t, err, &reasoner)
 				require.Equal(t, DeliveryRecoveryRefusalGenerationSuperseded, reasoner.DeliveryRecoveryRefusalReason())
 			}
+			if scenario == "dispatching missing peer" || scenario == "prepared missing peer" || scenario == "accepted missing peer" {
+				var reasoner interface{ DeliveryRecoveryRefusalReason() string }
+				require.ErrorAs(t, err, &reasoner)
+				require.Equal(t, DeliveryRecoveryRefusalPeerRecordMissing, reasoner.DeliveryRecoveryRefusalReason())
+			}
 			submission, err := repo.GetAgentDeliverySubmission(ctx, peer.ID)
 			require.NoError(t, err)
 			expected := backendState
-			if strictRetire {
+			if canRetire {
 				expected = models.DeliverySubmissionInterruptedUnknown
 				if backendState == models.DeliverySubmissionDispatching {
 					require.Equal(t, "unknown", submission.Outcome)
@@ -108,22 +112,36 @@ func TestNativeResumeReconcilesJournalUnknownSQLDispatch(t *testing.T) {
 			require.Zero(t, submission.TerminalSequence)
 			require.Equal(t, peer.Payload, submission.Payload)
 			stored, err := store.GetSubmission(ctx, peer.ID)
-			if missingPeer && scenario != "unknown peer hash conflict" && scenario != "unknown missing peer" {
-				require.ErrorIs(t, err, journal.ErrSubmissionNotFound,
-					"ACP-first settlement does not fabricate a missing journal record")
+			if missingPeer && !canRetire {
+				require.ErrorIs(t, err, journal.ErrSubmissionNotFound)
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, canRetire, stored.Retired)
 			}
-			if !missingPeer || scenario == "unknown missing peer" {
-				expectedPeerState := peer.State
-				if stored.Retired {
-					switch peer.State {
-					case journal.SubmissionPrepared, journal.SubmissionAccepted, journal.SubmissionDispatching:
-						expectedPeerState = journal.SubmissionInterruptedUnknown
-					}
-				}
-				require.Equal(t, expectedPeerState, stored.State)
+			if scenario == "unknown missing peer" {
+				require.Equal(t, journal.SubmissionInterruptedUnknown, stored.State)
+				require.Equal(t, peer.Hash, stored.Hash)
+				require.Empty(t, stored.Payload, "the synthetic retirement record must not copy prompt content")
+				require.NoError(t, store.Close())
+				store, err = journal.Open(journal.Config{Path: journalPath})
+				require.NoError(t, err)
+				execution.agentctl = nativeResumeJournalPeer(t, store, false)
+				reopened, err := store.GetSubmission(ctx, peer.ID)
+				require.NoError(t, err)
+				require.True(t, reopened.Retired)
+				require.Equal(t, journal.SubmissionInterruptedUnknown, reopened.State)
+				status := &agentctl.DeliveryStatus{SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 2, StreamID: "stream"}
+				active, err := acknowledgedNativeResumeHistory(ctx, execution, status, execution.agentctl, []*models.AgentDeliverySubmission{submission}, repo)
+				require.NoError(t, err)
+				require.Empty(t, active, "retired unknown history must not remain active work after journal reopen")
+				_, err = store.PutSubmission(ctx, journal.Submission{
+					ID: peer.ID, SessionID: peer.SessionID, IncarnationID: peer.IncarnationID,
+					HarnessGeneration: peer.HarnessGeneration, StreamID: peer.StreamID,
+					Hash: peer.Hash, State: journal.SubmissionPrepared,
+				})
+				require.ErrorIs(t, err, journal.ErrSubmissionState, "the retired ID must not be replayable")
+			} else if !missingPeer {
+				require.Equal(t, peer.State, stored.State)
 			}
 			if !missingPeer {
 				require.Equal(t, peer.TerminalSequence, stored.TerminalSequence)

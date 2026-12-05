@@ -18,9 +18,6 @@ vi.mock("@/components/state-provider", () => ({
   }),
 }));
 vi.mock("@/hooks/use-app-destinations", () => ({ useNavContext: () => mocks.context }));
-vi.mock("@/hooks/use-nav-availability", () => ({
-  useNavIntegrationPolicy: () => ({ hideDisabled: false, scopedWorkspaceId: "workspace-1" }),
-}));
 vi.mock("@/hooks/domains/plugins/use-plugins", () => ({ usePlugins: () => ({ items: [] }) }));
 vi.mock("@/lib/routing/client-router", () => ({ useRouter: () => ({ push: mocks.push }) }));
 

@@ -24,8 +24,6 @@ let needsYouState: {
   lastAppliedOk?: boolean;
 };
 let workspacesActiveId: string | null;
-let prIncomplete: boolean;
-let prHealthState: "ready" | "not_configured" | "auth_required" | "degraded" | "unknown";
 
 let failedState: {
   rows: FailedInboxRowData[];
@@ -48,19 +46,6 @@ vi.mock("@/components/state-provider", () => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   useAppStore: (selector: (s: any) => unknown) =>
     selector({
-      auth: { mode: "none", user: null },
-      prAttention: {
-        byWorkspaceId: {
-          w1: {
-            tasks: [],
-            count: 0,
-            complete: !prIncomplete,
-            hasMore: false,
-            status: "ready",
-            health: { state: prHealthState },
-          },
-        },
-      },
       needsYouInbox: { byWorkspaceId: { w1: needsYouState } },
       failedInbox: { byWorkspaceId: { w1: failedState } },
       inboxHistory: { byWorkspaceId: { w1: historyState } },
@@ -186,8 +171,6 @@ beforeEach(() => {
   failedState = { rows: [], count: 0, truncated: false, status: "idle" };
   historyState = { status: "idle", bundles: [], total: 0, hasMore: false };
   workspacesActiveId = "w1";
-  prIncomplete = false;
-  prHealthState = "ready";
   setLocation("/needs-you-inbox");
 });
 
@@ -197,12 +180,6 @@ afterEach(() => {
 });
 
 describe("NeedsYouInboxPageClient", () => {
-  it("keeps hidden Questions restore available while PR status is incomplete", () => {
-    prIncomplete = true;
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 2, hasMore: false };
-    render(<NeedsYouInboxPageClient />);
-    expect(screen.getByTestId("stub-hidden-panel").textContent).toBe("2");
-  });
   it("titles the route Inbox, which the app top bar owns (design-03#D4)", () => {
     render(<NeedsYouInboxPageClient />);
 
@@ -219,28 +196,6 @@ describe("NeedsYouInboxPageClient", () => {
     render(<NeedsYouInboxPageClient />);
 
     expect(screen.getAllByTestId("stub-row")).toHaveLength(2);
-  });
-
-  it("renders the empty state and stays quiet when GitHub is not_configured with no open PRs", () => {
-    prHealthState = "not_configured";
-    prIncomplete = false;
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
-    failedState = { rows: [failedRow("t1")], count: 1, truncated: false, status: "ready" };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId(EMPTY_TESTID)).not.toBeNull();
-    expect(screen.getByText(/also failed/)).not.toBeNull();
-    expect(screen.queryByTestId("pr-attention-status")).toBeNull();
-  });
-
-  it("shows the connection notice and suppresses empty state when not_configured has open PRs", () => {
-    prHealthState = "not_configured";
-    prIncomplete = true;
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-    expect(screen.getByTestId("pr-attention-status")).not.toBeNull();
   });
 
   it("renders the empty state when the read succeeded with no rows and no truncation", () => {

@@ -361,36 +361,16 @@ func selectSendNowEntries(status *messagequeue.QueueStatus, scope, entryID strin
 }
 
 func (s *Service) claimAndDispatchSendNow(ctx context.Context, identity *messagequeue.QueueSessionIdentity, sessionID, scope string, entries []messagequeue.QueuedMessage) (bool, error) {
-	return s.claimAndDispatchSendNowWithPolicy(ctx, identity, sessionID, scope, entries, false, false, nil)
-}
-
-func (s *Service) claimAndDispatchSendNowWithPolicy(
-	ctx context.Context,
-	identity *messagequeue.QueueSessionIdentity,
-	sessionID, scope string,
-	entries []messagequeue.QueuedMessage,
-	capacityBounded, preserveAutoRun bool,
-	requiredSessionStates []string,
-) (bool, error) {
 	var claim *messagequeue.SendNowClaim
 	var err error
 	if identity != nil {
-		if preserveAutoRun {
-			claim, err = s.messageQueue.ClaimSendNowForSessionPreservingAutoRun(ctx, *identity, entries)
-		} else {
-			claim, err = s.messageQueue.ClaimSendNowForSession(ctx, *identity, entries)
-		}
+		claim, err = s.messageQueue.ClaimSendNowForSession(ctx, *identity, entries)
 	} else {
 		claim, err = s.messageQueue.ClaimSendNow(ctx, sessionID, entries)
 	}
 	if err != nil {
 		return false, mapSendNowClaimError(scope, err)
 	}
-	if claim == nil {
-		return false, ErrSendNowQueueChanged
-	}
-	claim.CapacityBounded = capacityBounded
-	claim.RequiredSessionStates = requiredSessionStates
 	s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
 	var reservation *queuedDispatchReservation
 	if claim.Identity.SessionIncarnationID != "" {
@@ -711,8 +691,6 @@ func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.Se
 
 	if session, err := s.repo.GetTaskSession(ctx, sessionID); err != nil {
 		return false, fmt.Errorf("load session before send now launch: %w", err)
-	} else if session != nil && !sessionStateAllowed(session.State, claim.RequiredSessionStates) {
-		return false, fmt.Errorf("%w: session is in %s state", ErrSessionNotPromptable, session.State)
 	} else if session != nil && session.State == models.TaskSessionStateCreated {
 		startOptions := startCreatedSessionOptions{
 			deliveryProtocol:     deliveryProtocol,
@@ -809,7 +787,7 @@ func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.Se
 
 	_, err = s.promptTask(ctx, claim.Dispatch.TaskID, sessionID, promptContent, claim.Dispatch.Model,
 		claim.Dispatch.PlanMode, attachments, false, launchOriginManual, promptTaskOptions{
-			capacityIntent:         sendNowCapacityIntent(claim),
+			capacityIntent:         turnCapacityOverride,
 			claimEntryID:           claim.Dispatch.ID,
 			afterClaim:             s.sendNowAfterClaim(ctx, claim, attachments, durablePlanComments),
 			afterDispatchAdmission: s.sendNowDeliveryBoundary(ctx, claim, durablePlanComments, &deliveryAttempted),

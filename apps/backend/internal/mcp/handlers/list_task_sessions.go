@@ -18,23 +18,19 @@ import (
 // needs identity, role and state — not container IDs, worktree paths, or
 // profile snapshots.
 type taskSessionListEntry struct {
-	SessionID            string                  `json:"session_id"`
-	SessionIncarnationID string                  `json:"session_incarnation_id,omitempty"`
-	Name                 string                  `json:"name,omitempty"`
-	State                models.TaskSessionState `json:"state"`
-	IsPrimary            bool                    `json:"is_primary"`
-	IsCurrent            bool                    `json:"is_current"`
-	AgentProfileID       string                  `json:"agent_profile_id,omitempty"`
-	StartedAt            time.Time               `json:"started_at"`
-	CompletedAt          *time.Time              `json:"completed_at,omitempty"`
-	UpdatedAt            time.Time               `json:"updated_at"`
+	SessionID      string                  `json:"session_id"`
+	Name           string                  `json:"name,omitempty"`
+	State          models.TaskSessionState `json:"state"`
+	IsPrimary      bool                    `json:"is_primary"`
+	IsCurrent      bool                    `json:"is_current"`
+	AgentProfileID string                  `json:"agent_profile_id,omitempty"`
+	StartedAt      time.Time               `json:"started_at"`
+	CompletedAt    *time.Time              `json:"completed_at,omitempty"`
+	UpdatedAt      time.Time               `json:"updated_at"`
 }
 
 type listTaskSessionsRequest struct {
 	TaskID string `json:"task_id"`
-	// IncludeSessionIncarnation is an internal projection switch set by the
-	// external MCP server. It is not part of any tool's public schema.
-	IncludeSessionIncarnation bool `json:"include_session_incarnation"`
 	// CurrentSessionID is filled in by the MCP server from the session the tool
 	// call arrived on; it is not part of the tool's advertised schema, so an
 	// agent going through MCP cannot set it. A direct WS caller can, which only
@@ -83,21 +79,16 @@ func (h *Handlers) handleListTaskSessions(ctx context.Context, msg *ws.Message) 
 
 	entries := make([]taskSessionListEntry, 0, len(sessions))
 	for _, session := range sessions {
-		incarnationID := ""
-		if req.IncludeSessionIncarnation {
-			incarnationID = session.QueueIncarnationID
-		}
 		entries = append(entries, taskSessionListEntry{
-			SessionID:            session.ID,
-			SessionIncarnationID: incarnationID,
-			Name:                 session.Name,
-			State:                session.State,
-			IsPrimary:            session.IsPrimary,
-			IsCurrent:            req.CurrentSessionID != "" && session.ID == req.CurrentSessionID,
-			AgentProfileID:       session.AgentProfileID,
-			StartedAt:            session.StartedAt,
-			CompletedAt:          session.CompletedAt,
-			UpdatedAt:            session.UpdatedAt,
+			SessionID:      session.ID,
+			Name:           session.Name,
+			State:          session.State,
+			IsPrimary:      session.IsPrimary,
+			IsCurrent:      req.CurrentSessionID != "" && session.ID == req.CurrentSessionID,
+			AgentProfileID: session.AgentProfileID,
+			StartedAt:      session.StartedAt,
+			CompletedAt:    session.CompletedAt,
+			UpdatedAt:      session.UpdatedAt,
 		})
 	}
 

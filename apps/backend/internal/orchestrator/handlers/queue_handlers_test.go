@@ -471,21 +471,6 @@ func TestWsQueueMessage(t *testing.T) {
 	})
 }
 
-func TestWsQueueMessageRejectsExternalAdmissionIdentity(t *testing.T) {
-	handlers, svc := setupQueueHandlers(t)
-	ctx := context.Background()
-	response, err := handlers.wsQueueMessage(ctx, createTestMessage(t, ws.ActionMessageQueueAdd, map[string]interface{}{
-		"session_id":      "guarded-session",
-		"task_id":         "guarded-task",
-		"content":         "browser submission",
-		"client_queue_id": messagequeue.ExternalQueueAdmissionIDPrefix + "forged",
-	}))
-	require.NoError(t, err)
-	require.Equal(t, ws.MessageTypeError, response.Type)
-	assert.Equal(t, "queue_id_conflict", parseError(t, response).Code)
-	assert.Zero(t, svc.GetStatus(ctx, "guarded-session").Count)
-}
-
 func TestFirstInvalidDeliveryMode(t *testing.T) {
 	tests := []struct {
 		name        string

@@ -161,7 +161,7 @@ func TestSendQueuedNowSerializesFIFOPredispatchAdmission(t *testing.T) {
 		allowSecondReturn:    make(chan struct{}),
 		secondReturned:       make(chan struct{}),
 	}
-	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), agentMgr)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 	svc.messageQueue.SetAutoMergeEnabled(false)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	svc.messageCreator = &mockMessageCreator{}

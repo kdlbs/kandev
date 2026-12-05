@@ -142,9 +142,6 @@ func TestPATClient_GetPR_DecodesEveryField(t *testing.T) {
 	}
 	assertPRScalars(t, pr)
 	assertPRRepositories(t, pr)
-	if pr.AutoMergeObserved || pr.RequestedReviewCount == nil || *pr.RequestedReviewCount != 2 {
-		t.Fatalf("absent auto-merge and explicit reviewer presence mismatch: %#v", pr)
-	}
 	if len(pr.RequestedReviewers) != 2 {
 		t.Fatalf("requested reviewers = %#v, want user + team", pr.RequestedReviewers)
 	}
@@ -220,7 +217,7 @@ func TestPATClient_GetPR_DecodesOutcomeFields(t *testing.T) {
 	c, _ := newRecordingPATServer(t, map[string]string{
 		"/repos/kdlbs/kandev/pulls/2554": `{
 			"number":2554,"state":"closed","merged_at":"2026-08-12T00:00:00Z",
-			"requested_reviewers":[{"login":"reviewer"}],"requested_teams":[{"slug":"team"}],"changed_files":8,"merged_by":{"login":"carlosflorencio"},
+			"changed_files":8,"merged_by":{"login":"carlosflorencio"},
 			"auto_merge":{"enabled_by":{"login":"carlosflorencio"},"merge_method":"squash"},
 			"user":{"login":"carlosflorencio"},"head":{"ref":"f"},"base":{"ref":"main"}
 		}`,
@@ -235,9 +232,6 @@ func TestPATClient_GetPR_DecodesOutcomeFields(t *testing.T) {
 	}
 	if pr.MergedByLogin != "carlosflorencio" {
 		t.Errorf("MergedByLogin = %q, want carlosflorencio", pr.MergedByLogin)
-	}
-	if !pr.AutoMergeObserved || pr.RequestedReviewCount == nil || *pr.RequestedReviewCount != 2 {
-		t.Fatalf("lost explicit auto-merge/reviewer observations: %#v", pr)
 	}
 	if !pr.AutoMergeEnabled {
 		t.Error("AutoMergeEnabled = false, want true (non-null auto_merge)")
@@ -264,35 +258,11 @@ func TestPATClient_GetPR_NullMergedByAndAutoMergeDecodeToZeroValues(t *testing.T
 	if pr.MergedByLogin != "" {
 		t.Errorf("MergedByLogin = %q, want empty", pr.MergedByLogin)
 	}
-	if !pr.AutoMergeObserved || pr.RequestedReviewCount != nil {
-		t.Fatalf("null auto-merge is observed; absent requested reviewers are unknown: %#v", pr)
-	}
 	if pr.AutoMergeEnabled {
 		t.Error("AutoMergeEnabled = true, want false (null auto_merge)")
 	}
 	if pr.ChangedFiles != 114 {
 		t.Errorf("ChangedFiles = %d, want 114", pr.ChangedFiles)
-	}
-}
-
-func TestPATClient_GetPR_PartialReviewerFieldsLeaveCountUnknown(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		body string
-	}{
-		{"reviewers only", `{"number":42,"requested_reviewers":[{"login":"alice"}]}`},
-		{"teams only", `{"number":42,"requested_teams":[{"slug":"platform"}]}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c, _ := newRecordingPATServer(t, map[string]string{"/repos/acme/widget/pulls/42": tc.body})
-			pr, err := c.GetPR(t.Context(), "acme", "widget", 42)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if pr.RequestedReviewCount != nil {
-				t.Fatalf("partial reviewer fields produced a known count: %d", *pr.RequestedReviewCount)
-			}
-		})
 	}
 }
 

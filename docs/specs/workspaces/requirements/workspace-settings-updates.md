@@ -199,25 +199,20 @@ and their custom scripts, using the existing route-local manual-save contract.
   A completed retry shall persist exactly the intended repository and scripts
   after reload. Complete-success and definite-failure paths shall remain usable.
 
-- **AC-WORKSPACES-REPOSITORY-SAVE-001.5:** After a local repository save succeeds,
-  New Task shall offer the saved repository once in the same workspace and
-  client on desktop and phone without a reload or manual refresh. Unsaved
-  cards and failed metadata writes shall not appear in the picker.
-
-The mounted page reconciles acknowledgements and publishes accepted local
-repository metadata to the owning workspace. The guarantee excludes ambiguous
-transport failures and unfinished drafts across reload. Existing API, schema,
-authorization, and cache ownership apply.
+This is acknowledgement reconciliation in the mounted page. It does not promise
+exactly-once creation after an ambiguous transport failure, persist unfinished
+drafts across reload, or change backend API, schema, authorization, or cache ownership.
 
 ## Out of scope
 
-Repository Save covers acknowledgement reconciliation and same-client publication. The following exclusions continue to apply to workspace catalogue
+The repository Save refinement above changes only route-local acknowledgement
+reconciliation. The following exclusions continue to apply to workspace catalogue
 and backend updates.
 
 - New fields, transport capabilities, revision tokens, schema changes, settings
-  controls, or hierarchy/runtime behavior. Client-store changes are limited to
-  the settings, Add Workspace, and repository-save acknowledgements specified
-  above.
+  controls, or hierarchy/runtime behavior. Client-store changes beyond the
+  settings and Add Workspace acknowledgement publication in requirements 002
+  and 003 are excluded.
 - Changes to reach policy, authentication, legacy visibility, or task numbering.
 - Universal serialization with unrelated workspace writers.
 - Global event order, target-settings revision arbitration, guaranteed response

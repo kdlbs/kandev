@@ -166,14 +166,7 @@ func newPRStatusWithCheckState(
 	if checksState != nil {
 		derivedChecksState = *checksState
 	}
-	observedNone := total == 0 && derivedChecksState == ""
-	observedAt := pr.ObservedAt
-	if observedAt.IsZero() {
-		observedAt = time.Now().UTC()
-	}
 	return &PRStatus{
-		ObservedAt:                            observedAt,
-		ChecksObservedNone:                    &observedNone,
 		PR:                                    pr,
 		WorkflowAttention:                     workflowAttention,
 		ReviewState:                           reviewState,

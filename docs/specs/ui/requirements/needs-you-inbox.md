@@ -28,8 +28,6 @@ visibility rules remain owned by the integrations system. Because the
 population is small on a healthy board, the empty state is the primary screen
 rather than an edge case, and must always name what it is not counting.
 
-For PRs, see [PR attention](../../integrations/requirements/inbox-pr-attention.md).
-
 ## Terminology
 
 - **Bundle:** Every question an agent asked in one `ask_user_question_kandev`

@@ -49,7 +49,7 @@ func newSendNowRestoreDrainFixture(
 			return prompt(fixture.prompts.Add(1))
 		},
 	}
-	fixture.svc = createTestServiceWithAgent(repo, newQueueTestStepGetter("step-1"), newMockTaskRepo(), fixture.agentMgr)
+	fixture.svc = createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), fixture.agentMgr)
 	fixture.svc.executor = withTestCapabilities(executor.NewExecutor(fixture.agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	fixture.svc.onQueuedMessageExecutionComplete = func() { close(fixture.workerDone) }
 	queueRepo := newAuthoritativeMemoryRepository(repo)

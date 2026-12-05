@@ -81,19 +81,6 @@ func Inspect(identity Identity) (State, error) {
 	return StateAlive, nil
 }
 
-// originalOwnerDescendantsAlive reports whether work owned by an exited or
-// reused root process still runs in its recorded session.
-func originalOwnerDescendantsAlive(identity Identity) (bool, error) {
-	if identity.SessionID != identity.PID || identity.SessionID <= 0 {
-		return false, nil
-	}
-	groups, err := processGroupsInSession(identity.SessionID, identity.BirthToken)
-	if err != nil {
-		return false, err
-	}
-	return len(groups) > 0, nil
-}
-
 // TerminateOwnedSession never signals orphaned Darwin session members: a numeric
 // session ID cannot bind them to a dead leader's birth identity after ID reuse.
 func TerminateOwnedSession(ctx context.Context, identity Identity, _ time.Duration) error {
@@ -208,37 +195,6 @@ func OwnedSessionTerminated(identity Identity) (bool, error) {
 	return len(groups) == 0, err
 }
 
-// OwnedGroupTerminated verifies group absence after the recorded leader is no
-// longer the same live process. The leader identity uses the birth token's
-// start time and process group, not the Darwin session ID, so an isolated
-// agent group can be proven without a session leader check.
-func OwnedGroupTerminated(identity Identity) (bool, error) {
-	if identity.Validate() != nil || identity.PID <= 1 || identity.GroupID != identity.PID {
-		return false, ErrUnverifiableIdentity
-	}
-	startSec, startUsec, err := parseDarwinBirthToken(identity.BirthToken)
-	if err != nil {
-		return false, err
-	}
-	proc, err := unix.SysctlKinfoProc("kern.proc.pid", identity.PID)
-	if errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.ENOENT) ||
-		(errors.Is(err, syscall.EIO) && errors.Is(syscall.Kill(identity.PID, 0), syscall.ESRCH)) {
-		return true, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	start := proc.Proc.P_starttime
-	if start.Sec != startSec || start.Usec != startUsec || int(proc.Eproc.Pgid) != identity.GroupID {
-		// The PID now belongs to a replacement process or another group.
-		return true, nil
-	}
-	err = syscall.Kill(-identity.GroupID, 0)
-	if errors.Is(err, syscall.ESRCH) {
-		return true, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return false, nil
-}
+// OwnedGroupTerminated is not verified on Darwin yet; recovery keeps the
+// runtime-session proof there.
+func OwnedGroupTerminated(Identity) (bool, error) { return false, ErrUnverifiableIdentity }

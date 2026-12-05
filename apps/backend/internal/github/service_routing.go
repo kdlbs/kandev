@@ -18,7 +18,6 @@ type resolvedServiceClient struct {
 	Capabilities map[GitHubAppCapability]bool
 	RateTracker  *RateTracker
 	credential   *ResolvedCredential
-	purpose      CredentialPurpose
 }
 
 // repositoryAccessChecker performs a read-only repository-root probe. It is
@@ -84,7 +83,6 @@ func (s *Service) resolveServiceClient(
 		Capabilities: resolved.Capabilities,
 		RateTracker:  resolved.RateTracker,
 		credential:   resolved,
-		purpose:      purpose,
 	}
 	if err := requireExpectedGitHubHost(ctx, client.host()); err != nil {
 		return nil, err

@@ -18,39 +18,6 @@ This design preserves the technical source detail for `REQ-PLUGINS-PLUGINS-001` 
 | Requirement | Design section |
 | --- | --- |
 | `REQ-PLUGINS-PLUGINS-001` | [Migrated source detail](#migrated-source-detail) |
-| `AC-PLUGINS-PLUGINS-001.23`–`.25` | [Task panel workspace context](#task-panel-workspace-context) |
-
-## Task panel workspace context
-
-The public SDK declares `workspaceId: string` on `PluginTaskPanelContext`.
-`PluginTaskPanelProps` extends that type. The host aliases both SDK types.
-
-The host resolves the workspace by the ID of the task on the panel surface.
-When the layout identifies the displayed task, the host defers context for
-any other task ID.
-It subscribes to the task's entry in `taskOverview.byId` for accepted live
-placement. If that entry has no workspace, the host uses the workspace from
-`TaskLayout` when its task ID matches the panel task ID. The layout receives
-that pair from the resolved task detail. The active workspace serves global
-navigation and supplies no task panel context.
-
-The desktop add-panel menu, phone Panels navigation and picker, and
-`PluginTaskPanel` use the same context resolution. The phone navigation and
-picker share a single context. When the task or its workspace is unknown, the
-host omits plugin entries and uses the existing unavailable state for a mounted
-panel. The desktop layout editor continues to use registration metadata for
-its placeholders.
-
-An accepted [task transfer](../../tasks/system-design/cross-workspace-task-transfer.md#client-reconciliation)
-updates the live placement. The workspace subscription supplies the new ID to
-the predicate and to any component that still qualifies. If the predicate
-returns false, the host uses its existing visibility behavior. Panel IDs and
-the plugin lifecycle still control saved layouts and revocation. Workspace
-context carries identity and grants no permissions.
-
-The [task panel ADR](../../../decisions/2026-08-01-plugin-task-panel-contributions.md)
-owns panel identity. The [contribution lifecycle ADR](../../../decisions/2026-08-04-plugin-contribution-lifecycle-authority.md)
-owns removal and the phone navigation pattern.
 
 ## Migrated source detail
 
@@ -156,12 +123,11 @@ Mattermost-webapp model), not iframes. The full contract lives in
   `ReviewPanel` rendered in native desktop/mobile review surfaces. All are
   manifest-owned, lifecycle-revocable registrations; duplicate active provider
   ownership is rejected.
-- **Task panels:** `registerTaskPanel({ id, title, icon?, Component, mobileEnabled?, visible? })`
-  adds a row to the task workspace's "+" (add panel) menu. Selecting it opens
-  a dockview panel with `Component` and `PluginTaskPanelProps`. The
-  [task panel workspace context](#task-panel-workspace-context) applies to both
-  discovery and rendering. Every plugin panel shares one generic
-  `"plugin-panel"` dockview component (identity in `params.pluginId`/`params.panelKey`), so a saved layout
+- **Task panels:** `registerTaskPanel({ id, title, icon?, Component, mobileEnabled? })`
+  adds a row to the task workspace's "+" (add panel) menu; selecting it opens a
+  dockview panel rendering `Component` with `{ panelId, taskId, sessionId,
+presentation }`. Every plugin panel shares one generic `"plugin-panel"` dockview
+  component (identity in `params.pluginId`/`params.panelKey`), so a saved layout
   round-trips even when the owning plugin is later uninstalled — the layout manager
   drops an unresolvable reference instead of throwing, and `Settings > Layouts`
   renders a placeholder box for it. On phones, one bounded **Panels**

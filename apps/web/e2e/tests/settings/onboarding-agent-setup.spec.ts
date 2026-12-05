@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import type { ListAvailableAgentsResponse } from "@/lib/types/http";
 import { injectLatency } from "../../helpers/causal-waits";
 import { test, expect } from "../../fixtures/test-base";
@@ -38,86 +38,7 @@ async function openOnboardingWithAuthRequired(page: Page, error?: string) {
   return row;
 }
 
-async function readOnboardingMotion(dialog: Locator) {
-  return dialog.evaluate((node) => {
-    // The responsive close unmounts immediately. Probe the compiled closed
-    // styles without waiting for animation events.
-    const closed = node.cloneNode(false) as HTMLElement;
-    closed.removeAttribute("id");
-    closed.setAttribute("aria-hidden", "true");
-    closed.dataset.state = "closed";
-    closed.style.visibility = "hidden";
-    node.after(closed);
-    try {
-      const enter = getComputedStyle(node);
-      const exit = getComputedStyle(closed);
-      return {
-        enterAnimation: enter.animationName,
-        enterOpacity: enter.getPropertyValue("--tw-enter-opacity").trim(),
-        enterScale: Number(enter.getPropertyValue("--tw-enter-scale")),
-        exitAnimation: exit.animationName,
-        exitOpacity: exit.getPropertyValue("--tw-exit-opacity").trim(),
-        exitScale: Number(exit.getPropertyValue("--tw-exit-scale")),
-      };
-    } finally {
-      closed.remove();
-    }
-  });
-}
-
 test.describe("Onboarding agent setup", () => {
-  for (const reducedMotion of ["no-preference", "reduce"] as const) {
-    // @covers AC-UI-FIRST-RUN-DIALOG-002.1, AC-UI-FIRST-RUN-DIALOG-002.2
-    test(`respects motion preferences in the first-run tour (${reducedMotion})`, async ({
-      testPage,
-      prCapture,
-    }) => {
-      await testPage.emulateMedia({ reducedMotion });
-      const viewport = { width: 1280, height: 900 };
-      await testPage.setViewportSize(viewport);
-      await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
-      await testPage.goto("/");
-
-      const dialog = testPage.getByRole("dialog", { name: "AI Agents" });
-      await expect(dialog).toBeVisible();
-      const scale = reducedMotion === "reduce" ? 1 : 0.95;
-      expect(await readOnboardingMotion(dialog)).toEqual({
-        enterAnimation: "enter",
-        enterOpacity: "0",
-        enterScale: scale,
-        exitAnimation: "exit",
-        exitOpacity: "0",
-        exitScale: scale,
-      });
-
-      const stepDot = dialog.getByTestId("onboarding-step-dot").first();
-      const agent = dialog.getByRole("button", { name: /^Mock / });
-      const chevron = agent.getByTestId("onboarding-agent-chevron");
-      if (reducedMotion === "reduce") {
-        await expect(stepDot).toHaveCSS("transition-duration", "0s");
-        await expect(chevron).toHaveCSS("transition-duration", "0s");
-        await prCapture.screenshot("first-run-reduced-motion-desktop");
-      } else {
-        await expect(stepDot).toHaveCSS("transition-property", "width, background-color");
-        await expect(chevron).toHaveCSS("transition-property", /\brotate\b/);
-      }
-
-      await agent.click();
-      await expect(agent).toHaveAttribute("aria-expanded", "true");
-      await dialog.getByRole("button", { name: "Next", exact: true }).click();
-      await expect(testPage.getByRole("dialog", { name: "Executors" })).toBeVisible();
-      await testPage.getByRole("button", { name: "Back", exact: true }).click();
-      await expect(dialog).toBeVisible();
-      await testPage.setViewportSize({ ...viewport, width: 767 });
-      await expect(dialog).toHaveCount(0);
-      await expect(testPage.getByTestId("mobile-kanban-layout")).toBeVisible();
-
-      await testPage.setViewportSize(viewport);
-      await dialog.getByRole("button", { name: "Skip", exact: true }).click();
-      await expect(dialog).toHaveCount(0);
-    });
-  }
-
   test("opens the install catalog from a first run with no installed agents", async ({
     testPage,
     prCapture,

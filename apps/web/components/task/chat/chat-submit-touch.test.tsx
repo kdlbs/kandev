@@ -12,22 +12,18 @@ vi.mock("./composer-disclosure", () => ({ useComposerActivity: () => {} }));
 vi.mock("./chat-submit-plugin-decoration", () => ({ ChatSubmitPluginDecoration: () => null }));
 afterEach(cleanup);
 
-const SUBMIT_MESSAGE_BUTTON = "submit-message-button";
-
-function mobileSubmitButton(
-  onSubmit: () => void,
-  { isDisabled = false, isAgentBusy = false, planModeEnabled = false } = {},
-) {
-  return (
+it("keeps the mobile submit target mounted through readiness changes", () => {
+  const onSubmit = vi.fn();
+  const button = (disabled: boolean) => (
     <TooltipProvider>
       <SubmitButton
-        isAgentBusy={isAgentBusy}
+        isAgentBusy={false}
         sessionId={null}
         taskId={null}
         hasContent
-        isDisabled={isDisabled}
+        isDisabled={disabled}
         isSending={false}
-        planModeEnabled={planModeEnabled}
+        planModeEnabled={false}
         onCancel={() => {}}
         onSubmit={onSubmit}
         submitShortcut={SHORTCUTS.SUBMIT}
@@ -35,31 +31,13 @@ function mobileSubmitButton(
       />
     </TooltipProvider>
   );
-}
-
-it("keeps the mobile submit target mounted through readiness changes", () => {
-  const onSubmit = vi.fn();
-  const view = render(mobileSubmitButton(onSubmit));
-  const target = screen.getByTestId(SUBMIT_MESSAGE_BUTTON);
-  view.rerender(mobileSubmitButton(onSubmit, { isDisabled: true }));
-  expect(screen.getByTestId(SUBMIT_MESSAGE_BUTTON)).toBe(target);
+  const view = render(button(false));
+  const target = screen.getByTestId("submit-message-button");
+  view.rerender(button(true));
+  expect(screen.getByTestId("submit-message-button")).toBe(target);
   expect((target as HTMLButtonElement).disabled).toBe(true);
-  view.rerender(mobileSubmitButton(onSubmit));
-  expect(screen.getByTestId(SUBMIT_MESSAGE_BUTTON)).toBe(target);
+  view.rerender(button(false));
+  expect(screen.getByTestId("submit-message-button")).toBe(target);
   fireEvent.click(target);
   expect(onSubmit).toHaveBeenCalledTimes(1);
-});
-
-// @covers AC-UI-COMPOSER-SEND-A11Y-001.1
-it.each([
-  { name: "Send", isAgentBusy: false, planModeEnabled: false },
-  { name: "Queue message", isAgentBusy: true, planModeEnabled: false },
-  { name: "Request plan changes", isAgentBusy: false, planModeEnabled: true },
-  { name: "Queue message", isAgentBusy: true, planModeEnabled: true },
-])("names the mobile submit button $name (busy=$isAgentBusy, plan=$planModeEnabled)", (action) => {
-  render(mobileSubmitButton(vi.fn(), action));
-
-  expect(screen.getByRole("button", { name: action.name })).toBe(
-    screen.getByTestId(SUBMIT_MESSAGE_BUTTON),
-  );
 });

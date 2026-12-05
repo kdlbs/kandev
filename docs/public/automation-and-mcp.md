@@ -1397,7 +1397,7 @@ External MCP exposes tools in these groups:
 - executors: list executors and profiles; create, update, or delete executor profiles;
 - saved prompts: list prompt summaries without content or read one prompt by its exact, case-sensitive name; create new prompts or update custom prompts that allow agent edits;
 - agent-accessible settings: search setting definitions, describe a field, list authorized resource targets, read saved values, and update declared values through one compact contract;
-- tasks: list, create, move, delete, archive, update task fields and state, and change task priority; list a task's sessions; read task conversation; send a user follow-up to an exact session, confirm its acceptance, and stop one observed turn; discover or answer pending clarification questions; and discover or resolve live agent permission requests.
+- tasks: list, create, move, delete, archive, update task fields and state, and change task priority; list a task's sessions; read task conversation; discover or answer pending clarification questions; and discover or resolve live agent permission requests.
 
 ### Set task priority through MCP
 
@@ -1662,36 +1662,7 @@ In external mode, `create_task_kandev` has no current task and does not accept t
 
 `create_task_kandev` accepts task titles up to 60 characters. Use a concise, few-word title and put the implementation context in `description`; longer titles are rejected as validation errors.
 
-External mode has no live Kandev session, so it does not expose session-bound peer messaging (`message_task_kandev`), task-wide stop (`stop_task_kandev`), task-scoped questions, plans, walkthroughs, sibling-session spawning, branch operations, or step-completion signals. The external `send_task_message_kandev`, `get_task_message_status_kandev`, and `stop_task_session_kandev` tools act as the authenticated user instead. Some external tools can delete or materially reconfigure data; review the client's tool approvals.
-
-### Continue a task from an external client
-
-Both `/mcp` and the legacy `/mcp/sse` transport expose the same conversation tools.
-
-1. Call `list_task_sessions_kandev` with `task_id`. Each session includes `session_id` and `session_incarnation_id`. Keep both; they identify one session row even if its text ID is later reused.
-2. Optionally call `get_task_conversation_kandev` with `task_id`, `session_id`, and `include_active_turn: true`. The response includes `active_turn_id` only while that session has an active turn. Keep the `cursor` value for polling.
-3. Call `send_task_message_kandev` with `task_id`, `session_id`, `session_incarnation_id`, `content`, and a caller-generated UUID `client_message_id`.
-
-```json
-{
-  "task_id": "task-uuid",
-  "session_id": "session-uuid",
-  "session_incarnation_id": "incarnation-uuid",
-  "content": "Also add a regression test.",
-  "client_message_id": "11111111-2222-4333-8444-555555555555",
-  "delivery_mode": "queued"
-}
-```
-
-`delivery_mode` defaults to `queued`. A busy session keeps the message in its user queue and follows the session's normal Auto-run and capacity policy. An idle, promptable session with an empty queue may dispatch it immediately. To replace an observed turn, pass `delivery_mode: "interrupt"` and the `active_turn_id` as `expected_turn_id`; the follow-up is admitted first and remains queued if the turn changed or dispatch must wait.
-
-4. Poll `get_task_conversation_kandev` with `after` set to the previous `cursor` value to read the delivered user message and the reply.
-
-If a send response is lost, call `get_task_message_status_kandev` with the same task, session, incarnation, and `client_message_id`. `status: "accepted"` with a `queue_entry_id` confirms admission. `status: "not_found"` means this caller has no receipt for that identity. A receipt confirms acceptance, not provider delivery or a reply; only the transcript shows those. Retrying with the same `client_message_id` returns the original admission. Changing `content`, `delivery_mode`, or `expected_turn_id` under that ID returns `CONFLICT`.
-
-5. To stop one observed turn without sending a message, call `stop_task_session_kandev` with the same task, session, incarnation, and `expected_turn_id`. A stale turn or an overlapping cancellation returns `CONFLICT` and leaves a successor turn alone. A successful stop ends only that turn; the session stays available under its normal lifecycle.
-
-A client must rediscover the session and active turn after replacement. Use `list_task_sessions_kandev` and `get_task_conversation_kandev` before targeting a new incarnation or turn.
+External mode has no live Kandev session, so it does not expose `stop_task_kandev` or other task-scoped questions, plans, walkthroughs, sibling-session spawning, targeted session messages, branch operations, or step-completion signals. Some external tools can delete or materially reconfigure data; review the client's tool approvals.
 
 </details>
 

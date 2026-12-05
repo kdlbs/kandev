@@ -27,18 +27,6 @@ The first-run tour introduces desktop workflows. A phone visit must not show the
 - **AC-UI-FIRST-RUN-DIALOG-001.5:** On larger viewports, Back, Next, Skip, Get Started, and dirty agent-profile saves shall retain their existing behavior. Skip and completion shall continue to write the current browser-local marker.
 - **AC-UI-FIRST-RUN-DIALOG-001.6:** When Home has an explicit task to focus in the board Graph view, the graph shall be available immediately. This visit shall preserve the completion marker and saved agent settings. Returning to ordinary Home shall restore normal tour eligibility.
 
-### REQ-UI-FIRST-RUN-DIALOG-002: Respect reduced motion in the first-run tour
-
-**Intent:** Users who request reduced motion can complete the tour without spatial animation.
-
-#### Acceptance criteria
-
-- **AC-UI-FIRST-RUN-DIALOG-002.1:** When the browser requests reduced motion, the
-  tour shall open and close without scaling. Opacity fades may remain.
-- **AC-UI-FIRST-RUN-DIALOG-002.2:** When the browser requests reduced motion,
-  progress indicators and agent disclosures shall change directly to their new
-  shapes and orientations. Current step and expansion state shall remain visible.
-
 ## Related requirements
 
 The [executor discovery requirement](../../executors/requirements/first-run-discovery.md) defines content inside the tour. Future contextual feature guides may use the same phone exclusion, but their once-per-user persistence is a separate contract.

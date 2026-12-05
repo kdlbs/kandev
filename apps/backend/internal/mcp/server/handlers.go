@@ -706,9 +706,8 @@ func (s *Server) listTaskSessionsHandler() server.ToolHandlerFunc {
 		// current_session_id comes from the session this MCP server is bound
 		// to, never from the caller, so "is_current" cannot be spoofed.
 		payload := map[string]interface{}{
-			mcpKeyTaskID:                  taskID,
-			"current_session_id":          s.sessionID,
-			"include_session_incarnation": s.mode == ModeExternal,
+			mcpKeyTaskID:         taskID,
+			"current_session_id": s.sessionID,
 		}
 
 		var result map[string]interface{}
@@ -764,9 +763,6 @@ func buildTaskConversationPayload(req mcp.CallToolRequest, taskID string) map[st
 	copyOptionalStringArg(payload, req, "sort")
 	copyOptionalLimitArg(payload, req)
 	copyOptionalMessageTypesArg(payload, req)
-	if req.GetBool("include_active_turn", false) {
-		payload["include_active_turn"] = true
-	}
 	return payload
 }
 

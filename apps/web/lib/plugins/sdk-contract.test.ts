@@ -46,7 +46,6 @@ import type {
   PluginActionProps,
   PluginNavSection,
   PluginRegistry,
-  NavItem,
   PluginSessionMessagesQuery,
   PluginSessionMessagesState,
   PluginSessionTurnsState,
@@ -74,12 +73,6 @@ type HasUseLayoutEffect = "useLayoutEffect" extends keyof PublicHostReact ? true
 type HasPromptMentionText = "PromptMentionText" extends keyof PublicPluginUIApi ? true : false;
 type HasConversationApi = "conversation" extends keyof PublicPluginHostApi ? true : false;
 type HasTaskMenuItems = "items" extends keyof PublicTaskMenuActionRegistration ? true : false;
-type HasTaskPanelWorkspaceId = "workspaceId" extends keyof PublicPluginTaskPanelContext
-  ? true
-  : false;
-type TaskPanelWorkspaceIdIsString = PublicPluginTaskPanelProps["workspaceId"] extends string
-  ? true
-  : false;
 type HasActionClassName = "className" extends keyof PublicPluginActionProps ? true : false;
 type ActionIsCallable = PublicPluginUIApi["Action"] extends (
   props: PublicPluginActionProps,
@@ -154,17 +147,6 @@ const legacyTaskPanelRegistration: PublicTaskPanelRegistration = {
   Component: () => null,
 };
 
-const legacyNavItem: Parameters<PublicPluginRegistry["registerNavItem"]>[0] = {
-  id: "legacy",
-  label: "Legacy",
-  path: "/legacy",
-};
-const linkedNavItem: Parameters<PublicPluginRegistry["registerNavItem"]>[0] = {
-  ...legacyNavItem,
-  section: "integrations",
-  integrationId: "legacy-integration",
-};
-
 function publicHostContract(value: PluginHostApi): PublicPluginHostApi {
   return value;
 }
@@ -236,8 +218,6 @@ describe("public plugin SDK", () => {
       TaskPanelRegistration,
       PublicTaskPanelRegistration
     > = true;
-    const publicTaskPanelHasWorkspaceId: HasTaskPanelWorkspaceId = true;
-    const taskPanelWorkspaceIdIsString: TaskPanelWorkspaceIdIsString = true;
     const publicReactHasLayoutEffect: HasUseLayoutEffect = true;
     const publicUiHasPromptMentionText: HasPromptMentionText = true;
     const publicHostHasConversation: HasConversationApi = true;
@@ -263,27 +243,12 @@ describe("public plugin SDK", () => {
     expect(taskPanelContextIsCanonical).toBe(true);
     expect(taskPanelPropsAreCanonical).toBe(true);
     expect(taskPanelRegistrationIsCanonical).toBe(true);
-    expect(publicTaskPanelHasWorkspaceId).toBe(true);
-    expect(taskPanelWorkspaceIdIsString).toBe(true);
     expect(publicReactHasLayoutEffect).toBe(true);
     expect(publicUiHasPromptMentionText).toBe(true);
     expect(publicHostHasConversation).toBe(true);
     expect(legacyTaskPanelRegistration.title).toBe("Legacy");
     expect(publicHostContract).toBeTypeOf("function");
     expect(publicRegistryContract).toBeTypeOf("function");
-  });
-});
-
-describe("plugin nav item SDK contract", () => {
-  it("accepts an optional integration link on a nav item", () => {
-    const navItemIsCanonical: SameType<
-      NavItem,
-      Parameters<PublicPluginRegistry["registerNavItem"]>[0]
-    > = true;
-    const linkedNavItemIsHostNavItem: NavItem = linkedNavItem;
-    expect(navItemIsCanonical).toBe(true);
-    expect(linkedNavItemIsHostNavItem.integrationId).toBe("legacy-integration");
-    expect(legacyNavItem.integrationId).toBeUndefined();
   });
 });
 

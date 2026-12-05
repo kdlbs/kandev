@@ -48,9 +48,7 @@ func TestPRWatchCommentOnlyUpdatesPublishFeedbackOnce(t *testing.T) {
 				t.Helper()
 				switch path {
 				case "REST":
-					applied, err := poller.applyPRStatusForWatch(ctx, watch, observation)
-					require.NoError(t, err)
-					require.True(t, applied)
+					require.NoError(t, poller.applyPRStatusForWatch(ctx, watch, observation))
 				case "GraphQL":
 					key := prStatusCacheKey(watch.Owner, watch.Repo, watch.PRNumber)
 					result := service.applyBatchedNumberedWatch(

@@ -161,7 +161,7 @@ func TestLateAnswerMergedQueueChecksEachAdmissionTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	queue, ok := baseQueue.(interface {
-		AdmitQueueMessage(context.Context, messagequeue.QueueSessionIdentity, string, *messagequeue.QueuedMessage, *messagequeue.QueueAttachmentClaim, int, *messagequeue.AdmissionPolicy, *messagequeue.WorkflowEntryIdentity, []string) (*messagequeue.QueuedMessage, bool, error)
+		AdmitQueueMessage(context.Context, messagequeue.QueueSessionIdentity, string, *messagequeue.QueuedMessage, *messagequeue.QueueAttachmentClaim, int, *messagequeue.AdmissionPolicy, *messagequeue.WorkflowEntryIdentity) (*messagequeue.QueuedMessage, bool, error)
 		AutoMergeIntoAbove(context.Context, string, string) (*messagequeue.QueuedMessage, bool, error)
 	})
 	if !ok {
@@ -173,10 +173,10 @@ func TestLateAnswerMergedQueueChecksEachAdmissionTime(t *testing.T) {
 			TaskID: "receipt-task", SessionID: "receipt-session", Content: id,
 			QueuedBy: messagequeue.QueuedByUser, Metadata: map[string]interface{}{messagequeue.MetadataQueueAdmissionIDs: []string{id}},
 		}
-		if _, replay, err := queue.AdmitQueueMessage(ctx, identity, id, message, nil, 0, nil, nil, nil); err != nil || replay {
+		if _, replay, err := queue.AdmitQueueMessage(ctx, identity, id, message, nil, 0, nil, nil); err != nil || replay {
 			t.Fatalf("first admission: replay=%v err=%v", replay, err)
 		}
-		if _, replay, err := queue.AdmitQueueMessage(ctx, identity, id, message, nil, 0, nil, nil, nil); err != nil || !replay {
+		if _, replay, err := queue.AdmitQueueMessage(ctx, identity, id, message, nil, 0, nil, nil); err != nil || !replay {
 			t.Fatalf("retry: replay=%v err=%v", replay, err)
 		}
 	}

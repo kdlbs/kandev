@@ -15,11 +15,9 @@ import { expect, test } from "../../fixtures/test-base";
 import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
 import { SessionPage } from "../../pages/session-page";
 import { KanbanPage } from "../../pages/kanban-page";
-import { seedWorkspaceMove, transferBody } from "../../helpers/workspace-move";
 import type { ApiClient } from "../../helpers/api-client";
 
 const PANEL_ID = "notes";
-const WORKSPACE_PANEL_ID = "workspace-scope";
 
 async function uninstallViaApi(apiClient: ApiClient): Promise<void> {
   await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`).catch(() => undefined);
@@ -98,81 +96,6 @@ test.describe("Plugins — task panel / kanban Edit submenu / card indicator", (
     await expect(testPage.getByTestId("e2e-notes-panel")).toHaveValue("hello from e2e", {
       timeout: 10_000,
     });
-  });
-
-  test("task panel receives the displayed task workspace and follows a transfer (AC23, AC24)", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
-    test.setTimeout(120_000);
-
-    await installFixturePlugin(testPage);
-    const fixture = await seedWorkspaceMove(apiClient, seedData, "Plugin panel workspace move");
-    const task = await apiClient.createTaskWithAgent(
-      seedData.workspaceId,
-      "Plugin panel workspace task",
-      seedData.agentProfileId,
-      {
-        workflow_id: fixture.sourceWorkflow.id,
-        workflow_step_id: fixture.sourceStep.id,
-        repository_ids: [seedData.repositoryId],
-      },
-    );
-
-    // The fixture panel is visible only in the source workspace. A transfer
-    // must re-evaluate that predicate for the destination workspace.
-    await testPage.addInitScript((workspaceId) => {
-      (window as unknown as { __e2eTaskPanelWorkspaces: string[] }).__e2eTaskPanelWorkspaces = [
-        workspaceId,
-      ];
-    }, seedData.workspaceId);
-
-    await testPage.goto(`/t/${task.id}`);
-    const session = new SessionPage(testPage);
-    await session.waitForLoad();
-
-    await session.addPanelButton().click();
-    const scopedRow = session.addPanelPluginItem(PLUGIN_ID, WORKSPACE_PANEL_ID);
-    await expect(scopedRow).toBeVisible();
-    await expect(scopedRow).toHaveText(/Workspace Notes/);
-    await scopedRow.click();
-
-    const scopedPanel = testPage.getByTestId("e2e-workspace-scope-panel");
-    await expect(scopedPanel).toBeVisible({ timeout: 10_000 });
-    await expect(scopedPanel).toHaveAttribute("data-workspace-id", seedData.workspaceId);
-    await expect(scopedPanel).toHaveText(seedData.workspaceId);
-
-    const departureRead = testPage.waitForResponse(
-      (response) =>
-        response.request().method() === "GET" &&
-        new URL(response.url()).pathname === `/api/v1/tasks/${task.id}`,
-    );
-    await apiClient.transferTask(
-      task.id,
-      await transferBody(
-        apiClient,
-        task.id,
-        {
-          workspaceId: fixture.destination.id,
-          workflowId: fixture.destinationWorkflow.id,
-          stepId: fixture.destinationStep.id,
-        },
-        `plugin-panel-${task.id}`,
-      ),
-    );
-    const departure = await departureRead;
-    expect((await departure.json()).workspace_id).toBe(fixture.destination.id);
-
-    // The open route keeps the task, but the exported workspace no longer
-    // qualifies, so the old panel content and add-panel row disappear.
-    await expect
-      .poll(() => testPage.evaluate(() => window.location.pathname))
-      .toBe(`/t/${task.id}`);
-    await expect(scopedPanel).toHaveCount(0, { timeout: 15_000 });
-    await expect(session.addPanelButton()).toBeVisible();
-    await session.addPanelButton().click();
-    await expect(session.addPanelPluginItem(PLUGIN_ID, WORKSPACE_PANEL_ID)).toHaveCount(0);
   });
 
   test("disabling the plugin closes its open panel and removes the + menu row (AC4)", async ({

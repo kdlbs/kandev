@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/kandev/kandev/internal/task/plancomments"
 )
@@ -15,31 +14,9 @@ import (
 // queue admission receipt.
 const MaxQueueAdmissionIDLength = 128
 
-// ExternalQueueAdmissionIDPrefix reserves the receipt namespace used by the
-// external MCP conversation tools. Browser queue submissions must not mint
-// these identities, so an external receipt can never be replayed through the
-// ordinary user queue action.
-const ExternalQueueAdmissionIDPrefix = "mcp-ext:"
-
 // ErrQueueAdmissionUnavailable means the repository cannot provide durable
 // replay protection for an identified queue admission.
 var ErrQueueAdmissionUnavailable = errors.New("durable queue admission is unavailable")
-
-// ErrSessionStateNotAdmissible means a fresh identified admission named a
-// session state that cannot accept a new user message.
-var ErrSessionStateNotAdmissible = errors.New("session state does not accept new messages")
-
-// QueueAdmissionReceipt is the narrow read-only projection of one accepted
-// queue admission. It intentionally omits the message content so status reads
-// cannot echo what was sent.
-type QueueAdmissionReceipt struct {
-	TaskID               string    `json:"task_id"`
-	SessionID            string    `json:"session_id"`
-	SessionIncarnationID string    `json:"session_incarnation_id"`
-	ClientQueueID        string    `json:"client_queue_id"`
-	AcceptedQueueID      string    `json:"accepted_queue_id"`
-	AdmittedAt           time.Time `json:"admitted_at"`
-}
 
 type queueAdmissionRepository interface {
 	LookupQueueAdmission(
@@ -48,11 +25,6 @@ type queueAdmissionRepository interface {
 		string,
 		*QueuedMessage,
 	) (*QueuedMessage, bool, error)
-	LookupQueueAdmissionReceipt(
-		context.Context,
-		QueueSessionIdentity,
-		string,
-	) (*QueueAdmissionReceipt, error)
 	AdmitQueueMessage(
 		context.Context,
 		QueueSessionIdentity,
@@ -62,7 +34,6 @@ type queueAdmissionRepository interface {
 		int,
 		*AdmissionPolicy,
 		*WorkflowEntryIdentity,
-		[]string,
 	) (*QueuedMessage, bool, error)
 }
 

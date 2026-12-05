@@ -81,7 +81,7 @@ func newLifecycleDeliveryFixture(t *testing.T, durable bool) *lifecycleDeliveryF
 	}
 	taskRepo := newMockTaskRepo()
 	seedMockTaskState(taskRepo, "t1", v1.TaskStateInProgress)
-	f.service = createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, f.manager)
+	f.service = createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, f.manager)
 	f.service.messageQueue = messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
 	taskSvc := taskservice.NewService(taskservice.Repos{
 		Tasks: repo, TaskRepos: repo, Workspaces: repo, Workflows: repo,
