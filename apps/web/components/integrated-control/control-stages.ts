@@ -59,19 +59,3 @@ export function workflowStepCounts(data: NativeDashboard | undefined, stage: Tas
   }
   return [...steps.values()];
 }
-
-/** Counts only the loaded rows; the task board states its own sample boundary. */
-export function stageCounts(
-  tasks: ReadonlyArray<{ state: string; stage_type: string }>,
-): TaskStageCounts {
-  const counts = emptyStageCounts();
-  for (const task of tasks) {
-    const stage = taskStage(task);
-    if (stage) counts[stage] += 1;
-  }
-  return counts;
-}
-
-export function taskStageTotal(counts: TaskStageCounts): number {
-  return TASK_STAGES.reduce((sum, stage) => sum + counts[stage], 0);
-}

@@ -150,10 +150,14 @@ async function originalConversation(context: Context, mobile: boolean) {
   try {
     await page.goto(`/kanban?workspace=${context.seedData.workspaceId}`);
     await openPicker(page, mobile);
-    const before = await storeSelection(page);
+    const beforeOverview = await storeSelection(page);
     observation.begin();
     await page.getByTestId("workspace-picker-integrated-control").click();
+    await expect(page.getByRole("heading", { name: "Workspace overview" })).toBeVisible();
+    expect(await storeSelection(page)).toEqual(beforeOverview);
+    await page.goto("/control/overview");
     await expect(page.getByTestId("control-dashboard-overview")).toBeVisible();
+    const before = await storeSelection(page);
     for (const view of VIEWS) {
       const nav = await navigation(page, mobile);
       const link = nav.getByTestId(`control-nav-${view}`);
@@ -217,6 +221,8 @@ async function unavailableCollections(context: Context, mobile: boolean) {
     await openPicker(page, mobile);
     observation.begin();
     await page.getByTestId("workspace-picker-integrated-control").click();
+    await expect(page.getByRole("heading", { name: "Workspace overview" })).toBeVisible();
+    await page.goto("/control/overview");
     await expect(page.getByTestId("control-dashboard-overview")).toBeVisible();
     const errorNav = await navigation(page, mobile);
     await errorNav.getByTestId("control-nav-workspaces").click();

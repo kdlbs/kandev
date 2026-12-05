@@ -6,7 +6,10 @@ import {
   type ControlAggregateRead,
 } from "@/hooks/domains/coordinator/use-control-aggregate";
 import { useAppStore } from "@/components/state-provider";
-import { isIntegratedControlPath } from "@/lib/navigation/integrated-control";
+import {
+  INTEGRATED_CONTROL_HREF,
+  isIntegratedControlPath,
+} from "@/lib/navigation/integrated-control";
 import { usePathname } from "@/lib/routing/client-router";
 
 type ControlContext = ReturnType<typeof useIntegratedControlData> & {
@@ -28,7 +31,11 @@ export function IntegratedControlProvider({ children }: { children: ReactNode })
   const authenticated = useAppStore(
     (state) => state.auth.mode === "disabled" || state.auth.authenticated,
   );
-  const active = enabled && authenticated && isIntegratedControlPath(pathname);
+  const active =
+    enabled &&
+    authenticated &&
+    isIntegratedControlPath(pathname) &&
+    pathname.replace(/\/$/, "") !== INTEGRATED_CONTROL_HREF;
   const reads = useIntegratedControlData(active, coordinatorEnabled);
   const aggregate = useControlAggregate(active && officeEnabled);
   const [selectedSessions, setSelectedSessions] = useState<Record<string, string>>({});

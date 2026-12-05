@@ -1,45 +1,57 @@
 import { fetchJson, type ApiRequestOptions } from "../client";
-import { nativeDashboard, nativeHistory, nativeTasks } from "@/lib/control-ui/native-control";
-import type { NativeDashboard, NativeHistory, NativeTaskList } from "@/lib/types/control-native";
+import { nativeDashboard } from "@/lib/control-ui/native-control";
+import type { NativeDashboard } from "@/lib/types/control-native";
 
 export class NativeControlContractError extends Error {}
 
-function checked<T>(value: unknown, check: (value: unknown) => value is T): T {
-  if (!check(value)) {
+export async function readNativeDashboard(id: string, options?: ApiRequestOptions) {
+  const value = await fetchJson<unknown>(
+    `/api/v1/office/workspaces/${encodeURIComponent(id)}/dashboard?view=control`,
+    options,
+  );
+  if (!nativeDashboard(value, id)) {
     // i18n-exempt: transport diagnostic; rendered copy is localized.
     throw new NativeControlContractError("Unsupported native control projection");
   }
-  return value;
+  return value as NativeDashboard;
 }
 
-const root = (id: string) => `/api/v1/office/workspaces/${encodeURIComponent(id)}`;
+const waitingReasons = [
+  "failed",
+  "hold",
+  "approval",
+  "blocked",
+  "wip_queue",
+  "waiting_input",
+  "queued_messages",
+] as const;
+type WaitingReason = (typeof waitingReasons)[number];
+type WaitingTask = { task_id: string; title: string; wait_reason: WaitingReason };
 
-export async function readNativeDashboard(id: string, options?: ApiRequestOptions) {
-  return checked(
-    await fetchJson<unknown>(`${root(id)}/dashboard?view=control`, options),
-    (v): v is NativeDashboard => nativeDashboard(v, id),
+function waitingTask(value: unknown): value is WaitingTask {
+  if (typeof value !== "object" || !value) return false;
+  const row = value as Partial<WaitingTask>;
+  return (
+    typeof row.task_id === "string" &&
+    row.task_id.length > 0 &&
+    typeof row.title === "string" &&
+    waitingReasons.some((reason) => reason === row.wait_reason)
   );
 }
 
-/** One workspace's recorded events of the trailing 24 hours. */
-export async function readNativeHistory(id: string, options?: ApiRequestOptions) {
-  return checked(
-    await fetchJson<unknown>(`${root(id)}/activity?view=control&window_hours=24`, options),
-    (v): v is NativeHistory => nativeHistory(v, id),
+export async function readNativeWaitingTasks(id: string, options?: ApiRequestOptions) {
+  const response = await fetchJson<{ kind: string; filter: string; tasks: unknown }>(
+    `/api/v1/office/workspaces/${encodeURIComponent(id)}/tasks?view=control&filter=waiting&limit=5`,
+    options,
   );
-}
-
-/** The server caps one page at this many rows; the list reports `truncated` beyond it. */
-export const NATIVE_TASK_LIMIT = 500;
-
-export async function readNativeTasks(
-  id: string,
-  filter: "all" | "waiting",
-  options?: ApiRequestOptions,
-) {
-  const query = new URLSearchParams({ view: "control", filter, limit: String(NATIVE_TASK_LIMIT) });
-  return checked(
-    await fetchJson<unknown>(`${root(id)}/tasks?${query}`, options),
-    (v): v is NativeTaskList => nativeTasks(v, id, filter),
-  );
+  if (
+    response?.kind !== "tasks" ||
+    response.filter !== "waiting" ||
+    !Array.isArray(response.tasks) ||
+    !response.tasks.every(waitingTask)
+  ) {
+    // i18n-exempt: transport diagnostic; rendered copy is localized.
+    throw new NativeControlContractError("Unsupported native waiting task projection");
+  }
+  return { tasks: response.tasks };
 }
