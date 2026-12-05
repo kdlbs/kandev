@@ -378,6 +378,20 @@ func newWorkflowDynamicProfileResolverWithCandidates(
 	engineOptions ...dynamicruntime.EngineOption,
 ) *agentruntime.ProfileExecutionResolver {
 	t.Helper()
+	resolver, _ := newWorkflowDynamicProfileResolverAndStore(t, dynamicProfileID, candidates, engineOptions...)
+	return resolver
+}
+
+// newWorkflowDynamicProfileResolverAndStore is
+// newWorkflowDynamicProfileResolverWithCandidates that also returns the
+// settings store, so a test can change the dynamic profile document.
+func newWorkflowDynamicProfileResolverAndStore(
+	t *testing.T,
+	dynamicProfileID string,
+	candidates []workflowDynamicCandidate,
+	engineOptions ...dynamicruntime.EngineOption,
+) (*agentruntime.ProfileExecutionResolver, agentsettingsstore.Repository) {
+	t.Helper()
 	db, err := sqlx.Open("sqlite3", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -427,5 +441,5 @@ func newWorkflowDynamicProfileResolverWithCandidates(
 	); err != nil {
 		t.Fatal(err)
 	}
-	return agentruntime.NewProfileExecutionResolver(repo, dynamicruntime.NewEngine(engineOptions...), true)
+	return agentruntime.NewProfileExecutionResolver(repo, dynamicruntime.NewEngine(engineOptions...), true), repo
 }
