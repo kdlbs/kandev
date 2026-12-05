@@ -298,6 +298,129 @@ test.describe("PR CI bubble", () => {
     await expect(ciRow).toContainText("Last detailed observation");
   });
 
+  test("PR check indicator stays stable across same-head refreshes", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const title = "Running CI stability";
+    const { task } = await seedCITest(
+      apiClient,
+      seedData.workspaceId,
+      seedData.agentProfileId,
+      seedData.repositoryId,
+      title,
+    );
+    const pr = basePR(task.id, seedData.workspaceId, seedData.repositoryId, 606);
+    await apiClient.mockGitHubAssociateTaskPR({
+      ...pr,
+      checks_state: "failure",
+      checks_total: 3,
+      checks_passing: 1,
+    });
+    const runningChecks = [
+      {
+        name: "build",
+        source: "check_run",
+        status: "completed",
+        conclusion: "success",
+        html_url: "",
+        output: "",
+      },
+      {
+        name: "integration",
+        source: "check_run",
+        status: "in_progress",
+        conclusion: "",
+        html_url: "",
+        output: "",
+      },
+      {
+        name: "deploy",
+        source: "check_run",
+        status: "completed",
+        conclusion: "cancelled",
+        html_url: "",
+        output: "",
+      },
+    ];
+    await apiClient.mockGitHubSeedPRFeedback({
+      owner: "testorg",
+      repo: "testrepo",
+      pr_number: 606,
+      checks: runningChecks,
+    });
+    const batchRefresh = () =>
+      apiClient.mockGitHubRefreshTaskPRBatch({
+        task_id: task.id,
+        owner: "testorg",
+        repo: "testrepo",
+        pr_number: 606,
+        pr_url: pr.pr_url,
+        pr_title: pr.pr_title,
+        head_branch: pr.head_branch,
+        base_branch: pr.base_branch,
+        head_sha: pr.head_sha,
+        rollup_state: "FAILURE",
+        check_run_counts: [
+          { state: "SUCCESS", count: 1 },
+          { state: "IN_PROGRESS", count: 1 },
+          { state: "CANCELLED", count: 1 },
+        ],
+      });
+
+    // The indicator is amber before the disclosure opens.
+    await batchRefresh();
+    await waitForCIState(apiClient, seedData.workspaceId, task.id, "in_progress");
+    await testPage.goto("/tasks");
+    const icon = sidebarIcon(testPage, task.id, title);
+    await expect(icon).toBeVisible({ timeout: 15_000 });
+    await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
+    await prCapture.screenshot("github-pr-ci-stable-desktop", {
+      caption: "Desktop task row keeps the amber CI indicator before disclosure.",
+    });
+
+    await icon.hover();
+    const tooltip = testPage.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
+    await expect(tooltip.getByTestId(/^pr-task-status-ci/).first()).toContainText("In progress", {
+      timeout: 15_000,
+    });
+    await testPage.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+
+    const before = await apiClient.listTaskPRs(task.id);
+    const beforeObservedAt = before[0]?.check_summary?.display?.observed_at;
+    expect(beforeObservedAt).toBeTruthy();
+    await batchRefresh();
+    await expect
+      .poll(
+        async () => (await apiClient.listTaskPRs(task.id))[0]?.check_summary?.display?.observed_at,
+        {
+          timeout: 30_000,
+          message: "Expected a causally confirmed later batch to advance the display observation",
+        },
+      )
+      .not.toBe(beforeObservedAt);
+    await waitForCIState(apiClient, seedData.workspaceId, task.id, "in_progress");
+    await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
+    await prCapture.screenshot("github-pr-ci-stable-desktop-refreshed", {
+      caption: "Desktop task row retains the amber CI indicator after a later batch.",
+    });
+
+    await icon.hover();
+    const refreshedTooltip = testPage.locator(
+      '[data-slot="tooltip-content"]:not([data-state="closed"])',
+    );
+    await expect(refreshedTooltip.getByTestId(/^pr-task-status-ci/).first()).toContainText(
+      "In progress",
+      { timeout: 15_000 },
+    );
+  });
+
   test("uses the conflict corner badge in the task topbar and retains failed CI", async ({
     testPage,
     apiClient,

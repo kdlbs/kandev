@@ -22,7 +22,11 @@ import { PRCIAutomationControls } from "./pr-ci-automation-controls";
 import { PRMergeButton } from "./pr-merge-button";
 import { PRMergeabilityRow } from "./pr-mergeability-row";
 import { PRWorkflowAttentionNotice } from "./pr-workflow-attention-notice";
-import { isAllSkippedCheckSummary } from "./pr-ci-state";
+import {
+  getDisplayChecksState,
+  hasDisplayChecksObservation,
+  isAllSkippedCheckSummary,
+} from "./pr-ci-state";
 import {
   ChangeRequestCIPopoverFrame,
   ChangeRequestChecksSection,
@@ -57,6 +61,11 @@ export const PR_CI_DESKTOP_POPOVER_CLASS =
   "h-[min(28rem,calc(100dvh-2rem))] max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-1rem)] overflow-hidden motion-reduce:animate-none";
 
 export function deriveAggregateCounts(pr: TaskPR): CountsView {
+  // A display observation without selected detail rows has no job counts.
+  // Do not infer a running or failed job from the state or older totals.
+  if (hasDisplayChecksObservation(pr)) {
+    return { passed: 0, failed: 0, inProgress: 0 };
+  }
   // Pre-load coarse split from aggregate fields; lazy PRFeedback fetch replaces it.
   const total = Math.max(0, pr.checks_total);
   const passing = Math.min(Math.max(0, pr.checks_passing), total);
@@ -82,12 +91,12 @@ export function hasNoChecksAtAll(
   feedback: { checks?: CheckRun[] } | null,
   isFetching: boolean,
 ): boolean {
-  return (
-    !isFetching &&
-    pr.checks_state === "" &&
-    pr.checks_total === 0 &&
-    (!feedback || (feedback.checks?.length ?? 0) === 0)
-  );
+  if (isFetching) return false;
+  const checksState = getDisplayChecksState(pr);
+  if (checksState !== "") return false;
+  const authoritative = hasDisplayChecksObservation(pr);
+  if (!authoritative && pr.checks_total > 0) return false;
+  return !feedback || (feedback.checks?.length ?? 0) === 0;
 }
 
 function PRCIPopoverHeader({
@@ -133,16 +142,32 @@ function emptyChecksLabel({
   loadedAllSkipped,
   persistedAllSkipped,
   checks,
+  displayState,
+  hasDisplayObservation,
   t,
 }: {
   loadedAllSkipped: boolean;
   persistedAllSkipped: boolean;
   checks: CheckRun[] | undefined;
+  displayState: string;
+  hasDisplayObservation: boolean;
   t: TFunction;
 }): string {
   if (loadedAllSkipped || persistedAllSkipped) return t("github:allChecksSkipped");
   if (checks?.some((check) => check.conclusion === "cancelled")) {
     return t("github:checksNotSuccessful");
+  }
+  if (hasDisplayObservation) {
+    switch (displayState) {
+      case "failure":
+        return t("github:checksFailed");
+      case "pending":
+        return t("github:checksRunning");
+      case "success":
+        return t("github:checksPassed");
+      case "unstable":
+        return t("github:checksNotSuccessful");
+    }
   }
   return t("github:noChecksHaveStarted");
 }
@@ -241,6 +266,8 @@ function PRChecksSection({
         loadedAllSkipped,
         persistedAllSkipped,
         checks: feedback?.checks,
+        displayState: getDisplayChecksState(pr),
+        hasDisplayObservation: hasDisplayChecksObservation(pr),
         t,
       })}
       skippedCount={skippedCount}

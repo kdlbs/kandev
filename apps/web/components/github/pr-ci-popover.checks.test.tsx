@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
-import type { PRFeedback, TaskPR } from "@/lib/types/github";
+import type { CheckRun, PRFeedback, TaskPR } from "@/lib/types/github";
 
 const feedbackState = vi.hoisted(() => ({
   value: null as PRFeedback | null,
@@ -41,6 +41,8 @@ vi.mock("@/hooks/domains/github/use-task-ci-options", () => ({
 import { PRCIPopover } from "./pr-ci-popover";
 
 const EMPTY_CHECKS_TEST_ID = "pr-checks-empty";
+const CHECK_RUN = "check_run";
+const NO_CHECKS_STARTED = "No checks have started";
 
 function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
   return {
@@ -99,7 +101,7 @@ describe("PR check disclosure cancellation", () => {
       checks: [
         {
           name: "Preview / deploy-fork",
-          source: "check_run",
+          source: CHECK_RUN,
           status: "completed",
           conclusion: "cancelled",
           html_url: "https://example.test/checks/deploy",
@@ -122,7 +124,7 @@ describe("PR check disclosure cancellation", () => {
     renderPopover();
 
     expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("Checks not successful");
-    expect(screen.queryByText("No checks have started")).toBeNull();
+    expect(screen.queryByText(NO_CHECKS_STARTED)).toBeNull();
     expect(screen.queryByTestId("pr-check-group")).toBeNull();
     expect(screen.queryByTestId("pr-workflow-add-context")).toBeNull();
   });
@@ -161,7 +163,7 @@ describe("PR check disclosure cancellation", () => {
     };
     renderPopover();
 
-    expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("No checks have started");
+    expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe(NO_CHECKS_STARTED);
     expect(screen.queryByTestId("pr-check-group")).toBeNull();
   });
 });
@@ -177,10 +179,10 @@ describe("PR check disclosure skipped checks", () => {
     feedbackState.value = null;
   });
 
-  function skippedCheck(name: string) {
+  function skippedCheck(name: string): CheckRun {
     return {
       name,
-      source: "check_run" as const,
+      source: CHECK_RUN,
       status: "completed",
       conclusion: "skipped",
       html_url: "",
@@ -202,7 +204,7 @@ describe("PR check disclosure skipped checks", () => {
     renderPopover({ checks_state: "", checks_total: 0, checks_passing: 0 });
 
     expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("All checks skipped");
-    expect(screen.queryByText("No checks have started")).toBeNull();
+    expect(screen.queryByText(NO_CHECKS_STARTED)).toBeNull();
   });
 
   it("uses persisted all-skipped metadata when detailed results are unavailable", () => {
@@ -256,5 +258,56 @@ describe("PR check disclosure skipped checks", () => {
 
     expect(screen.getByTestId("pr-checks-skipped-count").textContent).toBe("1 check skipped");
     expect(screen.getByTestId("pr-check-group-count").textContent).toBe("1");
+  });
+});
+
+describe("display-only check states", () => {
+  afterEach(() => {
+    cleanup();
+    feedbackState.value = null;
+  });
+
+  it("shows the unnumbered running label without invented counts", () => {
+    feedbackState.loading = false;
+    feedbackState.authenticated = true;
+    feedbackState.value = null;
+    renderPopover({
+      head_sha: "head-a",
+      checks_state: "failure",
+      checks_total: 0,
+      checks_passing: 0,
+      check_summary: {
+        head_sha: "head-a",
+        observed: 2,
+        skipped: 0,
+        display: { state: "pending", observed_at: "2026-12-04T12:00:00Z" },
+      },
+    });
+
+    expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("Checks running");
+    expect(screen.queryByText(NO_CHECKS_STARTED)).toBeNull();
+    expect(screen.queryByTestId("pr-checks-progress")).toBeNull();
+    expect(screen.queryByTestId("pr-check-group")).toBeNull();
+  });
+
+  it("does not reuse preserved completed counts for a display-only success", () => {
+    feedbackState.loading = false;
+    feedbackState.authenticated = true;
+    feedbackState.value = null;
+    renderPopover({
+      head_sha: "head-a",
+      checks_state: "",
+      checks_total: 4,
+      checks_passing: 3,
+      check_summary: {
+        head_sha: "head-a",
+        observed: 4,
+        skipped: 0,
+        display: { state: "success", observed_at: "2026-12-04T12:00:00Z" },
+      },
+    });
+
+    expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("Checks passed");
+    expect(screen.queryByTestId("pr-checks-progress")).toBeNull();
   });
 });

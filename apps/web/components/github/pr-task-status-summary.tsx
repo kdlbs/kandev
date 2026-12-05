@@ -20,7 +20,7 @@ import {
   isWorkflowApprovalRequired,
   workflowAttentionWorkflowNames,
 } from "./pr-workflow-attention";
-import { isAllSkippedCheckSummary, skippedCheckCount } from "./pr-ci-state";
+import { getDisplayChecksState, isAllSkippedCheckSummary, skippedCheckCount } from "./pr-ci-state";
 
 export type PRTaskSummaryRowKind = ChangeRequestTaskSummaryRowKind;
 export type PRTaskSummaryTone = ChangeRequestTaskSummaryTone;
@@ -113,26 +113,27 @@ function primaryCIRow(
   mixedDetail: PRTaskSummaryRow["detail"] | undefined,
 ): PRTaskSummaryRow | null {
   const historyDetail = allSkippedHistoryDetail(pr);
-  if (pr.checks_state === "failure") {
+  const checksState = getDisplayChecksState(pr);
+  if (checksState === "failure") {
     return withSkippedDetail(
       { kind: "ci", status: "failed", tone: "danger" },
       historyDetail ?? mixedDetail,
     );
   }
-  if (pr.checks_state === "pending") {
+  if (checksState === "pending") {
     return withSkippedDetail(
       { kind: "ci", status: "in_progress", tone: "warning" },
       historyDetail ?? mixedDetail,
     );
   }
-  if (pr.checks_state === "unstable") {
+  if (checksState === "unstable") {
     if (attentionExplainsUnstable) return null;
     return withSkippedDetail(
       { kind: "ci", status: "checks_not_successful", tone: "warning" },
       historyDetail ?? mixedDetail,
     );
   }
-  if (pr.checks_state === "success") {
+  if (checksState === "success") {
     return withSkippedDetail({ kind: "ci", status: "passed", tone: "success" }, mixedDetail);
   }
   if (pr.mergeable_state === "unstable") {
@@ -150,8 +151,8 @@ function primaryCIRow(
       detail: { key: "github:lastDetailedObservation" },
     };
   }
-  if (!pr.checks_state) return null;
-  return withSkippedDetail(rawRow("ci", pr.checks_state), historyDetail);
+  if (!checksState) return null;
+  return withSkippedDetail(rawRow("ci", checksState), historyDetail);
 }
 
 function deriveCIRows(pr: TaskPR): PRTaskSummaryRow[] {

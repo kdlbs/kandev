@@ -176,6 +176,7 @@ func newPRStatusWithCheckState(
 		ChecksObservedNone:                    &observedNone,
 		PR:                                    pr,
 		WorkflowAttention:                     workflowAttention,
+		CheckDisplay:                          &CheckDisplayObservation{State: derivedChecksState, ObservedAt: observedAt},
 		ReviewState:                           reviewState,
 		ChecksState:                           derivedChecksState,
 		MergeableState:                        pr.MergeableState,

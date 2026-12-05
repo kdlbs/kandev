@@ -122,4 +122,146 @@ test.describe("Mobile PR CI bubble", () => {
     await expect(drawer).toBeHidden();
     await expect(icon).toBeFocused();
   });
+
+  test("PR check indicator stays stable across same-head refreshes", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await apiClient.mockGitHubReset();
+    await apiClient.mockGitHubSetUser("test-user");
+    const stepOptions = {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    };
+    const navigationTask = await apiClient.seedTask(
+      seedData.workspaceId,
+      "Mobile CI stability navigation",
+      stepOptions,
+    );
+    const targetTask = await apiClient.seedTask(
+      seedData.workspaceId,
+      "Mobile CI stability target",
+      stepOptions,
+    );
+    await apiClient.mockGitHubAssociateTaskPR({
+      task_id: targetTask.task_id,
+      workspace_id: seedData.workspaceId,
+      repository_id: seedData.repositoryId,
+      owner: OWNER,
+      repo: REPO,
+      pr_number: 612,
+      pr_url: `https://github.com/${OWNER}/${REPO}/pull/612`,
+      pr_title: "Mobile running CI",
+      head_branch: "feat/mobile-running-ci",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+      head_sha: "mobile-running-head",
+      checks_state: "failure",
+      checks_total: 2,
+      checks_passing: 1,
+    });
+    const runningChecks = [
+      {
+        name: "build",
+        source: "check_run",
+        status: "completed",
+        conclusion: "success",
+        html_url: "",
+        output: "",
+      },
+      {
+        name: "integration",
+        source: "check_run",
+        status: "in_progress",
+        conclusion: "",
+        html_url: "",
+        output: "",
+      },
+    ];
+    await apiClient.mockGitHubSeedPRFeedback({
+      owner: OWNER,
+      repo: REPO,
+      pr_number: 612,
+      checks: runningChecks,
+    });
+    const batchRefresh = () =>
+      apiClient.mockGitHubRefreshTaskPRBatch({
+        task_id: targetTask.task_id,
+        owner: OWNER,
+        repo: REPO,
+        pr_number: 612,
+        pr_url: `https://github.com/${OWNER}/${REPO}/pull/612`,
+        pr_title: "Mobile running CI",
+        head_branch: "feat/mobile-running-ci",
+        base_branch: "main",
+        head_sha: "mobile-running-head",
+        rollup_state: "FAILURE",
+        check_run_counts: [
+          { state: "SUCCESS", count: 1 },
+          { state: "IN_PROGRESS", count: 1 },
+        ],
+      });
+
+    await batchRefresh();
+    await expect
+      .poll(async () => {
+        const response = await apiClient.listTasks(seedData.workspaceId);
+        return response.tasks.find((task) => task.id === targetTask.task_id)?.status_summary
+          ?.pull_request?.ci_state;
+      })
+      .toBe("in_progress");
+
+    await testPage.goto(`/t/${targetTask.task_id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    await expect(session.prStatusChip()).toHaveAttribute("data-status", "in_progress", {
+      timeout: 30_000,
+    });
+    await session.tapPRStatusChip();
+    const drawer = session.prStatusChipDrawer();
+    await waitForFiniteAnimations(drawer);
+    await expect(
+      drawer.locator("[data-testid='pr-check-group'][data-kind='in_progress']"),
+    ).toContainText("integration", { timeout: 30_000 });
+    await prCapture.screenshot("github-pr-ci-stable-mobile-drawer", {
+      caption: "Phone PR drawer shows the running check for the same head.",
+    });
+    await session.prStatusChipDrawerClose().tap();
+    await expect(drawer).toBeHidden();
+
+    const before = await apiClient.listTaskPRs(targetTask.task_id);
+    const beforeObservedAt = before[0]?.check_summary?.display?.observed_at;
+    expect(beforeObservedAt).toBeTruthy();
+    await batchRefresh();
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listTaskPRs(targetTask.task_id))[0]?.check_summary?.display?.observed_at,
+        {
+          timeout: 30_000,
+          message: "Expected a causally confirmed later batch to advance the display observation",
+        },
+      )
+      .not.toBe(beforeObservedAt);
+    await expect(session.prStatusChip()).toHaveAttribute("data-status", "in_progress", {
+      timeout: 15_000,
+    });
+
+    await testPage.goto(`/t/${navigationTask.task_id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const sheet = testPage.getByRole("dialog", { name: "Tasks" });
+    await waitForFiniteAnimations(sheet);
+    const row = sheet.locator(`[data-task-row-id="${targetTask.task_id}"]`);
+    const icon = row.getByTestId(`pr-task-icon-${targetTask.task_id}`);
+    await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
+    await prCapture.screenshot("github-pr-ci-stable-mobile", {
+      caption: "Phone task row keeps the amber CI indicator before opening the PR drawer.",
+    });
+  });
 });
