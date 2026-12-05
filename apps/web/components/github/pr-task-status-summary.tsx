@@ -164,7 +164,10 @@ function deriveCIRows(pr: TaskPR): PRTaskSummaryRow[] {
   const attentionRow = workflowAttentionRow(pr);
   const attentionExplainsUnstable =
     attentionRow?.status === "awaiting_approval" || attentionRow?.status === "workflow_attention";
-  const explicitEmpty = hasDisplayChecksObservation(pr) && getDisplayChecksState(pr) === "";
+  const explicitEmpty =
+    hasDisplayChecksObservation(pr) &&
+    getDisplayChecksState(pr) === "" &&
+    !isAllSkippedCheckSummary(pr);
   const row = explicitEmpty
     ? null
     : primaryCIRow(pr, attentionExplainsUnstable, mixedSkippedDetail(pr));

@@ -422,13 +422,35 @@ describe("display check state", () => {
         check_summary: {
           head_sha: "head-a",
           observed: 2,
-          skipped: 2,
+          skipped: 0,
           display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
         },
       }),
       false,
     );
     expect(summary.rows.some((row) => row.kind === "ci")).toBe(false);
+  });
+
+  it("keeps a current-head all-skipped detailed observation visible", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        check_summary: {
+          head_sha: "head-a",
+          observed: 2,
+          skipped: 2,
+          display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
+        },
+      }),
+      false,
+    );
+    expect(summary.rows).toContainEqual({
+      kind: "ci",
+      status: "all_skipped",
+      tone: "muted",
+      detail: { key: "github:lastDetailedObservation" },
+    });
   });
 
   it("ignores a wrong-head display observation", () => {
