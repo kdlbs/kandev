@@ -18,14 +18,14 @@ import (
 
 type workspaceOverviewCountTestRepo struct {
 	repository.TaskRepository
-	count func(context.Context, []string) (map[string]int, error)
+	count func(context.Context, []string) (map[string]models.WorkspaceWaitingCounts, error)
 }
 
 type workspaceOverviewTaskRepoWithoutCounter struct {
 	repository.TaskRepository
 }
 
-func (r *workspaceOverviewCountTestRepo) CountWorkspaceWaitingInput(ctx context.Context, workspaceIDs []string) (map[string]int, error) {
+func (r *workspaceOverviewCountTestRepo) CountWorkspaceWaitingTasks(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 	return r.count(ctx, workspaceIDs)
 }
 
@@ -104,7 +104,7 @@ func TestWorkspaceOverviewCountsSortRowsAndPreserveZero(t *testing.T) {
 
 	var gotBatches [][]string
 	var readDeadline time.Time
-	counter.count = func(ctx context.Context, workspaceIDs []string) (map[string]int, error) {
+	counter.count = func(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		deadline, ok := ctx.Deadline()
 		if !ok {
 			t.Fatal("count query has no whole-read deadline")
@@ -114,7 +114,7 @@ func TestWorkspaceOverviewCountsSortRowsAndPreserveZero(t *testing.T) {
 		}
 		readDeadline = deadline
 		gotBatches = append(gotBatches, append([]string(nil), workspaceIDs...))
-		return map[string]int{"ws-a": 0, "ws-z": 7}, nil
+		return map[string]models.WorkspaceWaitingCounts{"ws-a": {}, "ws-z": {Input: 7, WIP: 4}}, nil
 	}
 
 	got, err := svc.GetWorkspaceOverviewCounts(context.Background())
@@ -135,7 +135,7 @@ func TestWorkspaceOverviewCountsSortRowsAndPreserveZero(t *testing.T) {
 		if row.Status != workspaceOverviewStatusReady {
 			t.Errorf("row %q status = %q, want ready", row.WorkspaceID, row.Status)
 		}
-		if row.WaitingInputTasks == nil {
+		if row.WaitingInputTasks == nil || row.WIPWaitingTasks == nil {
 			t.Fatalf("row %q omitted a successful count", row.WorkspaceID)
 		}
 	}
@@ -147,6 +147,9 @@ func TestWorkspaceOverviewCountsSortRowsAndPreserveZero(t *testing.T) {
 	}
 	if count := *got.Workspaces[2].WaitingInputTasks; count != 7 {
 		t.Errorf("ws-z count = %d, want 7", count)
+	}
+	if count := *got.Workspaces[2].WIPWaitingTasks; count != 4 {
+		t.Errorf("ws-z WIP count = %d, want 4", count)
 	}
 	wantBatches := [][]string{{"ws-a", "ws-b", "ws-z"}}
 	if !reflect.DeepEqual(gotBatches, wantBatches) {
@@ -178,7 +181,7 @@ func TestWorkspaceOverviewCountsBatchesSequentiallyAndKeepsSuccessfulGroups(t *t
 	var firstDeadline time.Time
 	var mu sync.Mutex
 	var gotBatches [][]string
-	counter.count = func(ctx context.Context, workspaceIDs []string) (map[string]int, error) {
+	counter.count = func(ctx context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		if active.Add(1) > 1 {
 			t.Error("count batches overlapped")
 		}
@@ -209,16 +212,16 @@ func TestWorkspaceOverviewCountsBatchesSequentiallyAndKeepsSuccessfulGroups(t *t
 		case 1:
 			close(firstQueryEntered)
 			<-releaseFirstQuery
-			counts := make(map[string]int, len(workspaceIDs))
+			counts := make(map[string]models.WorkspaceWaitingCounts, len(workspaceIDs))
 			for _, workspaceID := range workspaceIDs {
-				counts[workspaceID] = 1
+				counts[workspaceID] = models.WorkspaceWaitingCounts{Input: 1, WIP: 2}
 			}
 			return counts, nil
 		case 2:
 			close(secondQueryEntered)
 			return nil, context.DeadlineExceeded
 		default:
-			return map[string]int{workspaceIDs[0]: 3}, nil
+			return map[string]models.WorkspaceWaitingCounts{workspaceIDs[0]: {Input: 3}}, nil
 		}
 	}
 
@@ -267,7 +270,7 @@ func TestWorkspaceOverviewCountsBatchesSequentiallyAndKeepsSuccessfulGroups(t *t
 	if row := gotResult.overview.Workspaces[0]; row.WorkspaceID != "ws-000" || row.Status != workspaceOverviewStatusReady || row.WaitingInputTasks == nil || *row.WaitingInputTasks != 1 {
 		t.Errorf("first row = %#v, want ws-000 ready with count 1", row)
 	}
-	if row := gotResult.overview.Workspaces[400]; row.WorkspaceID != "ws-400" || row.Status != workspaceOverviewStatusUnavailable || row.WaitingInputTasks != nil {
+	if row := gotResult.overview.Workspaces[400]; row.WorkspaceID != "ws-400" || row.Status != workspaceOverviewStatusUnavailable || row.WaitingInputTasks != nil || row.WIPWaitingTasks != nil {
 		t.Errorf("failed-group row = %#v, want ws-400 unavailable without a count", row)
 	}
 	if row := gotResult.overview.Workspaces[800]; row.WorkspaceID != "ws-800" || row.Status != workspaceOverviewStatusReady || row.WaitingInputTasks == nil || *row.WaitingInputTasks != 3 {
@@ -308,10 +311,10 @@ func TestWorkspaceOverviewCountsStopsOnRequestCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var calls atomic.Int32
-	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]int, error) {
+	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		calls.Add(1)
 		cancel()
-		return map[string]int{workspaceIDs[0]: 9}, nil
+		return map[string]models.WorkspaceWaitingCounts{workspaceIDs[0]: {Input: 9}}, nil
 	}
 	_, err := svc.GetWorkspaceOverviewCounts(ctx)
 	if !errors.Is(err, context.Canceled) {
@@ -339,9 +342,9 @@ func TestWorkspaceOverviewCountsUsesOrdinaryWorkspaceAuthorization(t *testing.T)
 		Role:   authn.RoleMember,
 	})
 	var queriedIDs []string
-	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]int, error) {
+	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		queriedIDs = append(queriedIDs, workspaceIDs...)
-		return map[string]int{"ws-own": 2}, nil
+		return map[string]models.WorkspaceWaitingCounts{"ws-own": {Input: 2}}, nil
 	}
 
 	got, err := svc.GetWorkspaceOverviewCounts(ctx)
@@ -366,9 +369,9 @@ func TestWorkspaceOverviewCountsFailsClosedOnAccessLookupError(t *testing.T) {
 		memberErr:           lookupErr,
 	}
 	calls := 0
-	counter.count = func(context.Context, []string) (map[string]int, error) {
+	counter.count = func(context.Context, []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		calls++
-		return map[string]int{"ws-a": 1}, nil
+		return map[string]models.WorkspaceWaitingCounts{"ws-a": {Input: 1}}, nil
 	}
 
 	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "user-a", Role: authn.RoleMember})
@@ -393,9 +396,9 @@ func TestWorkspaceOverviewCountsUsesCollaborationResolution(t *testing.T) {
 	boundary := &workspaceOverviewCollaborationTestBoundary{denyID: "ws-denied"}
 	svc.SetWorkspaceCollaboration(boundary, nil)
 	var queriedIDs []string
-	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]int, error) {
+	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		queriedIDs = append(queriedIDs, workspaceIDs...)
-		return map[string]int{"ws-allowed": 1}, nil
+		return map[string]models.WorkspaceWaitingCounts{"ws-allowed": {Input: 1}}, nil
 	}
 
 	got, err := svc.GetWorkspaceOverviewCounts(context.Background())
@@ -424,11 +427,11 @@ func TestWorkspaceOverviewCountsUsesCollaborationResolution(t *testing.T) {
 func TestWorkspaceOverviewCountsSkipsNilWorkspaceRows(t *testing.T) {
 	svc, repo, counter := newWorkspaceOverviewCountsTestService(t)
 	setWorkspaceOverviewTestRows(svc, repo, []*models.Workspace{{ID: "ws-a", Name: "A"}, nil})
-	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]int, error) {
+	counter.count = func(_ context.Context, workspaceIDs []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		if !reflect.DeepEqual(workspaceIDs, []string{"ws-a"}) {
 			t.Errorf("queried IDs = %v, want ws-a", workspaceIDs)
 		}
-		return map[string]int{"ws-a": 0}, nil
+		return map[string]models.WorkspaceWaitingCounts{"ws-a": {}}, nil
 	}
 
 	got, err := svc.GetWorkspaceOverviewCounts(context.Background())
@@ -444,7 +447,7 @@ func TestWorkspaceOverviewCountsEmptyAccessSetSkipsCounter(t *testing.T) {
 	svc, repo, counter := newWorkspaceOverviewCountsTestService(t)
 	setWorkspaceOverviewTestRows(svc, repo, []*models.Workspace{})
 	calls := 0
-	counter.count = func(context.Context, []string) (map[string]int, error) {
+	counter.count = func(context.Context, []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		calls++
 		return nil, nil
 	}
@@ -469,7 +472,7 @@ func TestWorkspaceOverviewCountsWorkspaceListErrorIsReturned(t *testing.T) {
 		listErr:             listErr,
 	}
 	countCalls := 0
-	counter.count = func(context.Context, []string) (map[string]int, error) {
+	counter.count = func(context.Context, []string) (map[string]models.WorkspaceWaitingCounts, error) {
 		countCalls++
 		return nil, nil
 	}

@@ -26,6 +26,7 @@ type completionGateBatchReader interface {
 type completionGateBatchQueryCounts struct {
 	queries      atomic.Int64
 	transactions atomic.Int64
+	beforeQuery  func(context.Context, string) error
 }
 
 func (c *completionGateBatchQueryCounts) reset() {
@@ -75,6 +76,11 @@ func (c *completionGateBatchCountingConn) QueryContext(
 	args []driver.NamedValue,
 ) (driver.Rows, error) {
 	c.counts.queries.Add(1)
+	if c.counts.beforeQuery != nil {
+		if err := c.counts.beforeQuery(ctx, query); err != nil {
+			return nil, err
+		}
+	}
 	queryer, ok := c.Conn.(driver.QueryerContext)
 	if !ok {
 		return nil, fmt.Errorf("SQLite driver does not support QueryContext")
