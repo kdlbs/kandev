@@ -43,7 +43,7 @@ export async function mintExternalTokenInUI(
     await expect(page.getByRole("listbox")).toBeVisible();
   };
   const chooseOption = async (name: string) => {
-    await page.getByRole("option", { name }).click();
+    await page.getByRole("option", { name, exact: true }).click();
     await expect(page.getByRole("listbox")).toBeHidden();
   };
   await page.goto("/settings/account/tokens");
