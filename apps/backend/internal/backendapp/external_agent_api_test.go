@@ -92,15 +92,23 @@ func (r externalProfileReader) GetAgentProfile(_ context.Context, id string) (*a
 }
 
 type externalProfileValidator struct {
-	mu    sync.Mutex
-	calls int
+	mu        sync.Mutex
+	calls     int
+	workspace string
 }
 
-func (v *externalProfileValidator) ValidateAgentProfileForExecutor(context.Context, *agentsettingsmodels.AgentProfile, *taskmodels.Executor, *taskmodels.ExecutorProfile) error {
+func (v *externalProfileValidator) ValidateAgentProfileForExecutor(ctx context.Context, _ *agentsettingsmodels.AgentProfile, _ *taskmodels.Executor, _ *taskmodels.ExecutorProfile) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.calls++
+	v.workspace = taskmodels.ExecutorWorkspaceFromContext(ctx)
 	return nil
+}
+
+func (v *externalProfileValidator) lastWorkspace() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.workspace
 }
 
 type failingAgentLister struct{}
@@ -126,21 +134,23 @@ func (r externalProjectReader) ReadProjectRepositorySources(_ context.Context, i
 }
 
 type externalAgentFixture struct {
-	harness         bootStateTestHarness
-	auth            *auth.Service
-	authDB          *sqlx.DB
-	router          *gin.Engine
-	handler         *taskhandlers.TaskHandlers
-	launch          *externalLaunchRecorder
-	profileID       string
-	missingProfile  string
-	workspace       string
-	workflow        string
-	other           string
-	officeWorkspace string
-	officeWorkflow  string
-	officeProject   string
-	otherProject    string
+	harness              bootStateTestHarness
+	auth                 *auth.Service
+	authDB               *sqlx.DB
+	router               *gin.Engine
+	handler              *taskhandlers.TaskHandlers
+	launch               *externalLaunchRecorder
+	validator            *externalProfileValidator
+	profileID            string
+	missingProfile       string
+	workspace            string
+	workflow             string
+	other                string
+	officeWorkspace      string
+	officeWorkflow       string
+	officeKanbanWorkflow string
+	officeProject        string
+	otherProject         string
 }
 
 func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
@@ -166,9 +176,10 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	require.NoError(t, err)
 
 	profileID := "external-profile"
+	validator := &externalProfileValidator{}
 	harness.taskSvc.SetAgentProfileValidation(externalProfileReader{profiles: map[string]*agentsettingsmodels.AgentProfile{
 		profileID: {ID: profileID, AgentID: "agent-1", Name: "External", Enabled: true},
-	}}, &externalProfileValidator{})
+	}}, validator)
 	require.NoError(t, harness.taskRepo.CreateExecutorProfile(ctx, &taskmodels.ExecutorProfile{
 		ID: "external-executor-profile", ExecutorID: taskmodels.ExecutorIDLocal,
 		Name: "External executor profile", Config: map[string]string{},
@@ -176,6 +187,7 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 
 	officeWorkspace := "ws-office-external"
 	officeWorkflow := "wf-office-external"
+	officeKanbanWorkflow := "wf-office-kanban-external"
 	officeProject := "project-office-external"
 	otherProject := "project-other-external"
 	require.NoError(t, harness.taskRepo.CreateWorkspace(ctx, &taskmodels.Workspace{
@@ -186,6 +198,12 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	}))
 	require.NoError(t, harness.workflowSvc.CreateStep(ctx, &wfmodels.WorkflowStep{
 		WorkflowID: officeWorkflow, Name: "Office work", Position: 0, IsStartStep: true,
+	}))
+	require.NoError(t, harness.taskRepo.CreateWorkflow(ctx, &taskmodels.Workflow{
+		ID: officeKanbanWorkflow, WorkspaceID: officeWorkspace, Name: "Sibling Kanban",
+	}))
+	require.NoError(t, harness.workflowSvc.CreateStep(ctx, &wfmodels.WorkflowStep{
+		WorkflowID: officeKanbanWorkflow, Name: "Sibling work", Position: 0, IsStartStep: true,
 	}))
 	// The task repository's insert-time project guard reads this table; the
 	// focused harness does not construct the full Office schema.
@@ -212,10 +230,11 @@ func newExternalAgentFixture(t *testing.T) *externalAgentFixture {
 	registerExternalAgentAPI(routeParams{router: router, authSvc: authSvc, log: log}, handler)
 	return &externalAgentFixture{
 		harness: harness, auth: authSvc, authDB: authDB, router: router, handler: handler, launch: launch,
-		profileID: profileID, missingProfile: "missing-profile",
+		profileID: profileID, missingProfile: "missing-profile", validator: validator,
 		workspace: workspace.ID, workflow: workflow.ID, other: other.ID,
 		officeWorkspace: officeWorkspace, officeWorkflow: officeWorkflow,
-		officeProject: officeProject, otherProject: otherProject,
+		officeKanbanWorkflow: officeKanbanWorkflow,
+		officeProject:        officeProject, otherProject: otherProject,
 	}
 }
 
@@ -402,6 +421,8 @@ func TestExternalAgentAPILaunchAdmission(t *testing.T) {
 		return starts == 1
 	}, time.Second, 10*time.Millisecond, "explicit launch must dispatch once")
 	requireTaskCount(t, f, f.workspace, 1)
+	require.Equal(t, f.workspace, f.validator.lastWorkspace(),
+		"credential admission must receive the executor workspace")
 	expectedExecutor, expectedProfile, admissionErr := f.harness.taskSvc.ResolveExternalLaunchAdmission(
 		context.Background(), f.workspace, f.profileID,
 	)
@@ -445,6 +466,14 @@ func TestExternalAgentAPIErrorResponses(t *testing.T) {
 	require.JSONEq(t, `{"error":"authentication required"}`, rec.Body.String())
 
 	rec = f.do(http.MethodGet, "/api/v1/external/workspaces/"+f.workspace+"/tasks?page_size=101", createToken, "")
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), `"error"`)
+
+	// A page offset that would overflow the downstream (page-1)*pageSize
+	// multiplication is rejected instead of wrapping to a small offset.
+	rec = f.do(http.MethodGet,
+		"/api/v1/external/workspaces/"+f.workspace+"/tasks?page=922337203685477582&page_size=20",
+		createToken, "")
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), `"error"`)
 
@@ -497,6 +526,15 @@ func TestExternalAgentAPIOfficeDestination(t *testing.T) {
 	rec = f.do(http.MethodPost, "/api/v1/external/workspaces/"+f.officeWorkspace+"/tasks",
 		officeToken, `{"external_id":"office-launch","title":"Launch","workflow_id":"`+f.officeWorkflow+
 			`","description":"Do it","start_agent":true,"agent_profile_id":"`+f.profileID+`"}`)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	requireTaskCount(t, f, f.officeWorkspace, 2)
+
+	// A sibling Kanban workflow cannot be launched explicitly in an Office
+	// workspace, matching the task-options start_agent capability.
+	rec = f.do(http.MethodPost, "/api/v1/external/workspaces/"+f.officeWorkspace+"/tasks",
+		officeToken, `{"external_id":"office-sibling-launch","title":"Launch","workflow_id":"`+
+			f.officeKanbanWorkflow+`","description":"Do it","start_agent":true,"agent_profile_id":"`+
+			f.profileID+`"}`)
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	requireTaskCount(t, f, f.officeWorkspace, 2)
 
@@ -573,6 +611,36 @@ func TestExternalAgentAPIUnsettledReplay(t *testing.T) {
 	require.True(t, response.Deduplicated)
 	require.False(t, response.CreationComplete)
 	requireTaskCount(t, f, f.workspace, 1)
+	prepares, starts := f.launch.counts()
+	require.Zero(t, prepares)
+	require.Zero(t, starts)
+}
+
+func TestExternalAgentAPIReplayHidesHiddenTasks(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	f := newExternalAgentFixture(t)
+	token, _ := f.token(t, store.ExternalAgentAccessCreate)
+	ctx := context.Background()
+	for _, task := range []*taskmodels.Task{
+		{
+			WorkspaceID: f.workspace, WorkflowID: f.workflow, Title: "Config",
+			ExternalID: "hidden-config",
+			Metadata:   map[string]interface{}{"config_mode": true},
+		},
+		{
+			WorkspaceID: f.workspace, WorkflowID: f.workflow, Title: "Ephemeral",
+			ExternalID: "hidden-ephemeral", IsEphemeral: true,
+		},
+	} {
+		require.NoError(t, f.harness.taskRepo.CreateTask(ctx, task))
+	}
+	for _, externalID := range []string{"hidden-config", "hidden-ephemeral"} {
+		rec := f.do(http.MethodPost, "/api/v1/external/workspaces/"+f.workspace+"/tasks", token,
+			`{"external_id":"`+externalID+`"}`)
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+		require.Contains(t, rec.Body.String(), "task not found")
+	}
+	requireTaskCount(t, f, f.workspace, 2)
 	prepares, starts := f.launch.counts()
 	require.Zero(t, prepares)
 	require.Zero(t, starts)

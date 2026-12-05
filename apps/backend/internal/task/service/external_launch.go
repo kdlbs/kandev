@@ -93,7 +93,10 @@ func (s *Service) externalLaunchExecutor(
 		executorID = strings.TrimSpace(*workspace.DefaultExecutorID)
 	}
 	executor, err := s.GetExecutor(ctx, executorID)
-	if err != nil || executor == nil || executor.DeletedAt != nil || executor.Status == taskmodels.ExecutorStatusDisabled {
+	if err != nil {
+		return nil, nil, err
+	}
+	if executor == nil || executor.DeletedAt != nil || executor.Status == taskmodels.ExecutorStatusDisabled {
 		return nil, nil, fmt.Errorf("%w: executor %q is unavailable", ErrInvalidExternalLaunchProfile, executorID)
 	}
 	profiles, err := s.executors.ListExecutorProfiles(ctx, executorID)

@@ -36,19 +36,29 @@ export async function mintExternalTokenInUI(
     if (touch) await target.tap();
     else await target.click();
   };
+  const activateSelect = async (testId: string) => {
+    // Radix Select handles mouse activation consistently; tapping the trigger
+    // can leave the touch pointer state open and block the next selection.
+    await page.getByTestId(testId).click();
+    await expect(page.getByRole("listbox")).toBeVisible();
+  };
+  const chooseOption = async (name: string) => {
+    await page.getByRole("option", { name }).click();
+    await expect(page.getByRole("listbox")).toBeHidden();
+  };
   await page.goto("/settings/account/tokens");
   await expect(page.getByTestId("api-tokens-card")).toBeVisible();
   await activate("api-tokens-create");
   if (touch) {
     await expect(page.locator('[data-slot="drawer-content"]')).toBeVisible();
   }
-  await activate("api-tokens-type");
-  await page.getByRole("option", { name: "External agent" }).click();
+  await activateSelect("api-tokens-type");
+  await chooseOption("External agent");
   await page.getByTestId("api-tokens-name").fill("Dot");
-  await activate("api-tokens-workspace");
-  await page.getByRole("option", { name: fixture.workspaceName }).click();
-  await activate("api-tokens-access");
-  await page.getByRole("option", { name: "Submit tasks", exact: true }).click();
+  await activateSelect("api-tokens-workspace");
+  await chooseOption(fixture.workspaceName);
+  await activateSelect("api-tokens-access");
+  await chooseOption("Submit tasks");
   await expect(page.getByTestId("api-tokens-automation-notice")).toBeVisible();
   await activate("api-tokens-mint-submit");
   const tokenField = page.getByTestId("api-tokens-raw-value");

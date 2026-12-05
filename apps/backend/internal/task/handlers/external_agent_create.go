@@ -59,9 +59,7 @@ func (h *TaskHandlers) SubmitTask(c *gin.Context, workspaceID string) {
 		return
 	}
 	if found {
-		if err := h.writeExternalFoundTask(c, existing, externalID); err != nil {
-			writeExternalServiceError(c, err)
-		}
+		h.writeExternalReplay(c, existing, externalID)
 		return
 	}
 	request, ok := decodeExternalCreate(c, raw)
@@ -76,7 +74,53 @@ func (h *TaskHandlers) SubmitTask(c *gin.Context, workspaceID string) {
 	if !ok {
 		return
 	}
-	h.writeExternalCreatedTask(c, identity, binding, workspaceID, created)
+	sessionID, ok := h.externalCreatedSessionID(c, created)
+	if !ok {
+		return
+	}
+	h.writeExternalCreatedTask(c, identity, binding, workspaceID, created, sessionID)
+}
+
+// writeExternalReplay returns an existing task for a repeated external_id,
+// hiding internal tasks exactly as the external read routes do.
+func (h *TaskHandlers) writeExternalReplay(c *gin.Context, existing *taskmodels.Task, externalID string) {
+	if !externalTaskVisible(existing) {
+		writeExternalError(c, http.StatusNotFound, "task not found")
+		return
+	}
+	if err := h.writeExternalFoundTask(c, existing, externalID); err != nil {
+		writeExternalServiceError(c, err)
+	}
+}
+
+// externalCreatedSessionID supplies the primary session for a create response.
+// A deduplicated create lost a race, so its result carries no session; resolve
+// the winner's session rather than omitting primary_session_id.
+func (h *TaskHandlers) externalCreatedSessionID(c *gin.Context, created createTaskResponse) (string, bool) {
+	if !created.Deduplicated {
+		return created.TaskSessionID, true
+	}
+	task, err := h.service.GetTask(c.Request.Context(), created.ID)
+	if err != nil {
+		writeExternalServiceError(c, err)
+		return "", false
+	}
+	if !externalTaskVisible(task) {
+		writeExternalError(c, http.StatusNotFound, "task not found")
+		return "", false
+	}
+	if created.TaskSessionID != "" {
+		return created.TaskSessionID, true
+	}
+	primary, err := h.primarySessionIDs(c, []string{created.ID})
+	if err != nil {
+		writeExternalServiceError(c, err)
+		return "", false
+	}
+	if id := primary[created.ID]; id != nil {
+		return *id, true
+	}
+	return "", true
 }
 
 func externalCreateExternalID(c *gin.Context, raw []byte) (string, bool) {
@@ -128,9 +172,10 @@ func (h *TaskHandlers) writeExternalCreatedTask(
 	binding authn.ExternalAgentBinding,
 	workspaceID string,
 	created createTaskResponse,
+	sessionID string,
 ) {
 	response := apiv1.CreateTaskResponse{
-		Task:             externalTaskFromDTO(created.TaskDTO, created.TaskSessionID),
+		Task:             externalTaskFromDTO(created.TaskDTO, sessionID),
 		Deduplicated:     created.Deduplicated,
 		CreationComplete: created.CreationComplete,
 	}
@@ -204,6 +249,7 @@ func (h *TaskHandlers) externalCreateBody(
 		profileID:   externalString(request.AgentProfileId),
 		startAgent:  request.StartAgent != nil && *request.StartAgent,
 	}
+	fields.officeWorkspace = officeWorkflowID != ""
 	fields.officeDestination = fields.projectID != "" ||
 		(officeWorkflowID != "" && fields.workflowID != "" && fields.workflowID == officeWorkflowID)
 	if message := fields.destinationError(request.RepositoryIds != nil); message != "" {
@@ -241,7 +287,7 @@ func (h *TaskHandlers) externalCreateBody(
 
 type externalCreateFields struct {
 	title, description, workflowID, projectID, profileID string
-	startAgent, officeDestination                        bool
+	startAgent, officeDestination, officeWorkspace       bool
 }
 
 func (f externalCreateFields) destinationError(hasRepositories bool) string {
@@ -256,6 +302,9 @@ func (f externalCreateFields) destinationError(hasRepositories bool) string {
 	}
 	if f.officeDestination && (f.startAgent || hasRepositories) {
 		return "Office destinations do not accept start_agent or repository_ids"
+	}
+	if f.officeWorkspace && f.startAgent {
+		return "explicit launch is not available in an Office workspace"
 	}
 	if !f.startAgent && f.profileID != "" {
 		return "agent_profile_id requires start_agent"

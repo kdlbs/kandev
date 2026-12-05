@@ -202,6 +202,9 @@ func TestPreviousStableUpgrade(t *testing.T) {
 			if err := checkSentinels(database, fixture); err != nil {
 				t.Fatalf("sentinels after initialization: %v", err)
 			}
+			if err := seedExternalTokenUpgrade(database); err != nil {
+				t.Fatalf("seed external token upgrade: %v", err)
+			}
 			if err := assertExternalTokenUpgrade(database); err != nil {
 				t.Fatalf("external token upgrade: %v", err)
 			}
@@ -567,31 +570,31 @@ func validUpgradeIdentifierCharacter(character rune) bool {
 	return character == '_' || character == '-' || character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
 }
 
-// assertExternalTokenUpgrade proves the nullable workspace/access migration
-// preserves a legacy PAT and retains a scoped external token through a
-// same-database schema replay. It runs on every explicit-tag engine.
-func assertExternalTokenUpgrade(engine testconformance.Engine) error {
+// seedExternalTokenUpgrade inserts one scoped token before the schema replay.
+// The post-replay assertion must not recreate it, or a replay that deleted the
+// row would pass unnoticed.
+func seedExternalTokenUpgrade(engine testconformance.Engine) error {
 	ctx := context.Background()
 	now := time.Now().UTC()
+	if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
+		INSERT INTO auth_api_tokens
+			(id, user_id, name, prefix, token_sha256, created_at, expires_at, workspace_id, access)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), "fixture-v0930-scoped-token", "fixture-v0930-user", "Fixture scoped token",
+		"fixture1", "fixture-v0930-scoped-hash", now, now.Add(24*time.Hour),
+		"fixture-v0930-task-workspace", "create"); err != nil {
+		return fmt.Errorf("insert scoped token: %w", err)
+	}
+	return nil
+}
+
+// assertExternalTokenUpgrade proves the nullable workspace/access migration
+// preserves a legacy PAT and retains the scoped token through a same-database
+// schema replay. It runs on every explicit-tag engine and never seeds.
+func assertExternalTokenUpgrade(engine testconformance.Engine) error {
+	ctx := context.Background()
 	workspaceID := "fixture-v0930-task-workspace"
 	access := "create"
-	var scopedCount int
-	if err := engine.DB.QueryRowxContext(ctx, engine.DB.Rebind(`
-		SELECT COUNT(*) FROM auth_api_tokens WHERE id = ?
-	`), "fixture-v0930-scoped-token").Scan(&scopedCount); err != nil {
-		return fmt.Errorf("count scoped token: %w", err)
-	}
-	if scopedCount == 0 {
-		if _, err := engine.DB.ExecContext(ctx, engine.DB.Rebind(`
-			INSERT INTO auth_api_tokens
-				(id, user_id, name, prefix, token_sha256, created_at, expires_at, workspace_id, access)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`), "fixture-v0930-scoped-token", "fixture-v0930-user", "Fixture scoped token",
-			"fixture1", "fixture-v0930-scoped-hash", now, now.Add(24*time.Hour),
-			workspaceID, access); err != nil {
-			return fmt.Errorf("insert scoped token: %w", err)
-		}
-	}
 	for _, tc := range []struct {
 		id                string
 		wantWorkspace     string

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"math"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -143,7 +144,7 @@ func (h *TaskHandlers) GetTask(c *gin.Context, workspaceID, taskID string) {
 		writeExternalServiceError(c, err)
 		return
 	}
-	if task == nil || task.WorkspaceID != workspaceID || task.IsEphemeral || isConfigTask(task) {
+	if task == nil || task.WorkspaceID != workspaceID || !externalTaskVisible(task) {
 		writeExternalError(c, http.StatusNotFound, "task not found")
 		return
 	}
@@ -232,7 +233,8 @@ func externalPagination(c *gin.Context, params apiv1.ListTasksParams) (int, int,
 	if params.PageSize != nil {
 		pageSize = *params.PageSize
 	}
-	if page < 1 || pageSize < 1 || pageSize > externalMaxPageSize {
+	if page < 1 || pageSize < 1 || pageSize > externalMaxPageSize ||
+		page-1 > math.MaxInt/pageSize {
 		writeExternalError(c, http.StatusBadRequest, "page must be at least 1 and page_size must be between 1 and 100")
 		return 0, 0, false
 	}
@@ -304,6 +306,10 @@ func taskIDsOf(tasks []*taskmodels.Task) []string {
 		}
 	}
 	return ids
+}
+
+func externalTaskVisible(task *taskmodels.Task) bool {
+	return task != nil && !task.IsEphemeral && !isConfigTask(task)
 }
 
 func isConfigTask(task *taskmodels.Task) bool {

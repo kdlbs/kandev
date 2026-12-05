@@ -110,6 +110,7 @@ describe("external agent token creation", () => {
     cleanup();
     renderTokens();
     expect(await screen.findByTestId("api-tokens-disabled")).not.toBeNull();
+    expect(screen.queryByTestId("api-tokens-card")).not.toBeNull();
     expect(screen.queryByTestId("api-tokens-create")).toBeNull();
   });
 
