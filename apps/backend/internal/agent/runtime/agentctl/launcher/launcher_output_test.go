@@ -362,6 +362,9 @@ func TestPipeOutputSubprocessHelper(t *testing.T) {
 	if _, err := io.ReadFull(os.Stdin, ack[:]); err != nil {
 		t.Fatalf("read parent acknowledgement: %v", err)
 	}
+	// Let the readers see EOF before the test process runs its exit hooks.
+	require.NoError(t, os.Stdout.Close())
+	require.NoError(t, os.Stderr.Close())
 }
 
 type repeatingReader struct {
