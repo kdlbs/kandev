@@ -16,6 +16,7 @@ import (
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/ctxmutex"
@@ -144,6 +145,8 @@ type AgentExecution struct {
 	DeliveryStreamID          string   // Generation-scoped durable agentctl stream
 	DeliveryIncarnationID     string   // Kandev session incarnation owning the stream
 	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
+	// LLMProxy is the trusted Mechanism A intent bound to this execution.
+	LLMProxy *llmproxy.Intent
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
 	deliveryBootstrap          atomic.Bool
 	deliveryStartup            atomic.Pointer[deliveryStartupAttempt]
@@ -1866,6 +1869,10 @@ type LaunchRequest struct {
 	// over this snapshot.
 	EnvironmentFinalized bool
 	ACPSessionID         string // ACP session ID to resume, if available
+	// LLMProxy is a trusted, opt-in Mechanism A launch intent. Nil preserves
+	// the existing credential-delivery policy.
+	LLMProxy *llmproxy.Intent
+
 	// Durable delivery identity is resolved by the orchestrator from the
 	// persisted session incarnation and harness generation.
 	DeliveryStreamID            string

@@ -55,6 +55,7 @@ type Config struct {
 	Features               FeaturesConfig               `mapstructure:"features"`
 	GitHubCredentialBroker GitHubCredentialBrokerConfig `mapstructure:"githubCredentialBroker"`
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
+	LLMProxy               LLMProxyConfig               `mapstructure:"llmProxy"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
 }
 
@@ -99,6 +100,22 @@ type ExecutorsConfig struct {
 	// the poller, and reachability.ClampInterval owns the rest of the
 	// normalization at construction time.
 	SSHReachabilityIntervalSeconds int `mapstructure:"sshReachabilityIntervalSeconds"`
+}
+
+// LLMProxyConfig owns the server-defined gateway route registry. Built-in
+// provider routes are fixed; gateway entries are operator-owned.
+type LLMProxyConfig struct {
+	Gateways []LLMProxyGatewayConfig `mapstructure:"gateways"`
+}
+
+// LLMProxyGatewayConfig describes one trusted gateway route.
+type LLMProxyGatewayConfig struct {
+	ID                      string   `mapstructure:"id"`
+	UpstreamURL             string   `mapstructure:"upstreamUrl"`
+	AllowedAuthKinds        []string `mapstructure:"allowedAuthKinds"`
+	DefaultAuthKind         string   `mapstructure:"defaultAuthKind"`
+	AllowPrivateDestination bool     `mapstructure:"allowPrivateDestination"`
+	PinnedAddresses         []string `mapstructure:"pinnedAddresses"`
 }
 
 // LimitsConfig contains process and protocol capacity limits.

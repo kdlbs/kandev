@@ -4,6 +4,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/executors/authmode"
 )
 
@@ -47,9 +48,17 @@ func executorAgentAuthModeExplicit(req *ExecutorCreateRequest) bool {
 }
 
 // executorOwnsAgentAuth reports whether the destination owns provider
-// authentication for this request.
+// authentication for this request. LLM proxy sessions keep managed auth so
+// durable state and the managed home remain available.
 func executorOwnsAgentAuth(req *ExecutorCreateRequest) bool {
 	return executorAgentAuthMode(req) == authmode.Executor
+}
+
+// suppressDirectProviderCredentials reports whether controller-delivered
+// provider credentials must not be uploaded or injected. LLM proxy sessions
+// suppress raw provider credentials without changing the agent auth mode.
+func suppressDirectProviderCredentials(req *ExecutorCreateRequest) bool {
+	return req != nil && (req.LLMProxy != nil || executorOwnsAgentAuth(req))
 }
 
 // agentProviderEnvKeysForChild returns the provider env keys governed by the
@@ -80,7 +89,14 @@ func agentProviderEnvKeyPrefixesForChild(req *ExecutorCreateRequest) []string {
 	if req == nil {
 		return nil
 	}
-	return providerEnvKeyPrefixesForAgent(req.AgentConfig, executorAgentAuthMode(req))
+	return providerEnvKeyPrefixesForMode(req.AgentConfig, executorAgentAuthMode(req), req.LLMProxy)
+}
+
+func providerEnvKeyPrefixesForMode(agentConfig agents.Agent, mode authmode.Mode, proxy *llmproxy.Intent) []string {
+	if proxy != nil {
+		mode = authmode.Executor
+	}
+	return providerEnvKeyPrefixesForAgent(agentConfig, mode)
 }
 
 func providerEnvKeyPrefixesForAgent(agentConfig agents.Agent, mode authmode.Mode) []string {
@@ -98,7 +114,8 @@ func applyAgentAuthPolicyToCreateRequest(target *agentctl.CreateInstanceRequest,
 		return
 	}
 	target.AgentAuthMode = string(executorAgentAuthMode(source))
-	target.AgentAuthModeExplicit = executorAgentAuthModeExplicit(source)
+	target.AgentAuthModeExplicit = executorAgentAuthModeExplicit(source) || source.LLMProxy != nil
 	target.AgentProviderEnvKeys = agentProviderEnvKeysForChild(source)
 	target.AgentProviderEnvKeyPrefixes = agentProviderEnvKeyPrefixesForChild(source)
+	target.LLMProxy = source.LLMProxy
 }

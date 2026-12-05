@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/docker"
 	agenthandlers "github.com/kandev/kandev/internal/agent/handlers"
 	"github.com/kandev/kandev/internal/agent/hostutility"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/loginpty"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	mcpregistry "github.com/kandev/kandev/internal/agent/mcpconfig/registry"
@@ -1147,6 +1148,7 @@ type routeParams struct {
 	analyticsRepo                 analyticsrepository.Repository
 	orchestratorSvc               *orchestrator.Service
 	lifecycleMgr                  *lifecycle.Manager
+	llmProxyBroker                *brokerllm.Broker
 	loginMgr                      *loginpty.Manager
 	quickTerminalSvc              *quickterminal.Service
 	hostUtilityMgr                *hostutility.Manager
@@ -2855,6 +2857,9 @@ func registerMCPAndDebugRoutes(
 	p.log.Debug("Registered Debug handlers (HTTP)")
 
 	if p.devMode {
+		if p.llmProxyBroker != nil {
+			p.router.GET("/debug/llm-proxy/metrics", p.handleLLMProxyMetrics)
+		}
 		debughandlers.RegisterPprofRoutes(p.router, p.log)
 		debughandlers.RegisterMemoryRoute(p.router, p.log)
 		if p.dbPool != nil {
