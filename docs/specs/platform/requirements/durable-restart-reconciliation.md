@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-11
-updated: 2026-11-22
+updated: 2026-12-04
 owners:
   - kandev
 ---
@@ -50,6 +50,15 @@ inconsistent delivery records do not strand their saved conversations.
   agent, a missing agentctl instance inside a still-running container, or
   ambiguous container evidence does not provide this proof. Plugin sessions
   still require the authenticated stopped association.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.7:** When the startup recovery
+  guard refuses manual Resume with a retryable result, Kandev shall report the
+  temporary block. Kandev shall preserve the session and task state, open turns,
+  recovery evidence, and pending queue.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.8:** When the retryable startup
+  recovery guard defers an otherwise eligible `message_task` follow-up, Kandev
+  shall add the message to the addressed session's queue. Kandev shall return
+  `queued` after the insert succeeds. The existing queue policy controls when
+  the message can start a turn.
 
 ### REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002: Convergent interrupted-session recovery
 
@@ -73,6 +82,18 @@ owner is safely recoverable, even when recovery bookkeeping is inconsistent.
 - **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-002.10:** After automatic recovery or explicit native Resume of an eligible interrupted session, desktop and phone shall show the normal chat input and one informational chat message about the interruption. This includes ordinary interrupted restarts without an earlier terminal incident. Resume and Retry connection shall not appear as required steps for that recovered incident. Repeated restoration of the same incident and reload shall retain one message. A user can submit a distinct new instruction through normal admission. Recovery shall preserve an unsent draft and shall not resend the interrupted instruction.
 - **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-002.11:** The first startup after an upgrade shall recover existing restart-interrupted sessions through the same automatic path, including sessions already shown as failed. Recovery shall reuse the saved native conversation when the provider can resume it and ownership permits recovery. It shall not require a new interruption, a new instruction, task focus, or a manual recovery action. Obsolete bookkeeping shall not exclude an otherwise eligible session because it predates the upgrade.
 
+### REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-003: ACP-first recovery over incomplete delivery records
+
+**Intent:** Treat the provider's resumable native ACP session as the source of truth for user conversation continuity when Kandev's own delivery or process-identity records are incomplete, legacy, or inconsistent, while never resending interrupted prompts or taking over a confirmed-live owner.
+
+**User story:** As a user, when my agent session still has a resumable ACP conversation after a crash or upgrade, I want Kandev to recover it automatically (or let me click Resume) instead of stranding my session or forcing me to discard my conversation context.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-003.1:** A confirmed-live historical owner (local process `StateAlive`, active Windows Job Object with running processes, active in-process dispatcher or pending prompt, or confirmed-live remote owner) shall continue to block takeover and preserve attachment and Stop controls. A confirmed-exited or reused local process (`StateExited` / `StateReused`, including legacy pre-v0.106.0 Windows identities without a Job Object name) and incomplete or missing local delivery bookkeeping without a confirmed-live owner shall not strand a resumable native conversation. This amends the missing-process-evidence fail-closed restriction of AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.12 and AC-PLATFORM-DURABLE-AGENT-DELIVERY-008.2, the missing ownership or process-termination evidence restriction of AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.3, and the complete authenticated inventory requirement of AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-002.3 when no confirmed-live owner is present.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-003.2:** Startup reconciliation, boot delivery readiness, lazy resume, and new-prompt admission (`message_task` and composer) shall automatically recover an eligible non-archived, non-Office, non-automation session whose native ACP conversation loads into an idle replacement execution whenever no historical owner is confirmed alive. Settlement shall retire unsettled session journal submissions, mark stale non-terminal SQL submissions `interrupted_unknown`, resolve open `agent_delivery` recovery blocks, persist and publish a `restored` recovery snapshot, transition `FAILED` sessions to `WAITING_FOR_INPUT`, and emit one informational interruption notice without resending the interrupted prompt, inventing completion or cancellation, auto-releasing queued prompts, or clearing unrelated non-delivery blocks.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-003.3:** Explicit user `Resume` on an `agent_delivery` recovery block (including `uncertain`, `unknown_prompt_outcome`, `unresolved_durable_work`, and `recovery_identity_incomplete` states) shall attempt native ACP session load and clear broken or incomplete Kandev delivery records through the same no-resend, live-owner-protected settlement path whenever no confirmed-live owner is running. Desktop and phone shall keep `Resume` available on non-reconnecting `agent_delivery` blocks (preserving `Retry connection` and `Stop` where live/reconnecting, phone touch targets >= 44px, and a single chat scroll owner). Recovery shall fall back to `Continue from saved history` only when native ACP `session/load` itself fails (`native_state_missing`, `native_resume_unsupported`, `workspace_incompatible`).
+
 ## Technical design and delivery records
 
 - [System design](../system-design/durable-restart-reconciliation.md).
@@ -85,3 +106,7 @@ owner is safely recoverable, even when recovery bookkeeping is inconsistent.
 - [Convergence implementation](../../../plans/session-recovery-convergence/plan.md).
 - [Foreground handoff recovery fix package](../../../plans/foreground-handoff-durable-recovery/plan.md).
 - [Automatic restart recovery repair](../../../plans/automatic-restart-session-recovery/plan.md).
+- [ADR: ACP-first delivery recovery](../../../decisions/2026-12-02-acp-first-delivery-recovery.md).
+- [ACP-first delivery recovery design](../system-design/acp-first-delivery-recovery.md).
+- [ACP-first delivery recovery fix plan](../../../plans/acp-first-delivery-recovery/plan.md).
+- [Restart recovery admission fix plan](../../../plans/restart-recovery-admission/plan.md).

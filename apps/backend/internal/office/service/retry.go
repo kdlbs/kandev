@@ -36,6 +36,11 @@ var retryDelays = []time.Duration{
 func (s *Service) HandleRunFailure(
 	ctx context.Context, run *runsmodels.Run, runErr error,
 ) error {
+	if errors.Is(runErr, ErrRunSessionSettlementUnconfirmed) {
+		s.logger.Warn("holding taskless run until run-session settlement is confirmed",
+			zap.String("run_id", run.ID), zap.Error(runErr))
+		return nil
+	}
 	pendingInheritance := errors.Is(runErr, taskmodels.ErrInheritedWorkspacePending)
 	if routingerr.IsBuiltCommandValidationError(runErr) ||
 		errors.Is(runErr, taskmodels.ErrWorkspaceReusePermanent) {

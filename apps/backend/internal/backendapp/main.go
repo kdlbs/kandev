@@ -992,6 +992,7 @@ func startAgentInfrastructure(
 	if services.GitHub != nil {
 		orchestratorSvc.SetGitHubService(services.GitHub)
 		services.GitHub.SetTaskActivityProvider(&githubTaskActivityAdapter{repo: repos.Task})
+		services.GitHub.SetInboxTaskReader(&githubTaskActivityAdapter{repo: repos.Task})
 		services.GitHub.SetTaskDeleter(&taskDeleterAdapter{svc: services.Task})
 		taskStoreAdapter := githubTaskIssueStoreAdapter{svc: services.Task}
 		services.GitHub.SetTaskIssueStore(taskStoreAdapter)
@@ -2038,6 +2039,9 @@ func newRunProcessorService(
 		EventBus:           eventBus,
 	})
 	svc.SetRunSessionLauncher(newOfficeRunSessionLauncher(repos.Office, runtimeBackend, services.DynamicProfileResolver, log))
+	if repos.Office != nil {
+		orchestratorSvc.SetAdmittedExecutionSource(&officeRunCapacitySource{runs: repos.Office, grades: services.DynamicProfileResolver})
+	}
 	wireOfficeRunClaimSessionProbe(svc, repos.Task, runtimeBackend)
 	return svc
 }

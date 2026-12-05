@@ -195,6 +195,8 @@ func (r *KubernetesExecutor) materializeKubernetesCredentials(
 			if execErr := runtimeClient.streams.Exec(ctx, kubeexecutor.ExecRequest{
 				Namespace: pod.Namespace, Pod: pod.Name, PodUID: pod.UID, Container: container,
 				Command: []string{"sh", "-c", command},
+				Stdout:  io.Discard,
+				Stderr:  io.Discard,
 			}); execErr != nil {
 				r.logger.Warn("Kubernetes agent auth setup script failed",
 					zap.String("method_id", method.MethodID), zap.Error(execErr))

@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/planinjection"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/gitconfigenv"
@@ -2901,6 +2902,12 @@ func (e *Executor) transitionLaunchFailure(
 	launchErr error,
 	expectedState *models.TaskSessionState,
 ) (bool, string, error) {
+	// A retryable recovery-guard refusal defers the launch; it is not a
+	// terminal failure of the session or task. The guard releases on its own
+	// once reconciliation resolves, so leave all retained state intact.
+	if agentruntime.IsRetryableSessionRecoveryGuardError(launchErr) {
+		return false, "", routingerr.SanitizeError(launchErr)
+	}
 	if launchSession, ok := WorkflowLaunchFailureOwnershipFromContext(failCtx); ok && launchSession.ID == sessionID {
 		expected := launchSession.State
 		expectedState = &expected

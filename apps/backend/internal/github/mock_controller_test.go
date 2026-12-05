@@ -508,3 +508,77 @@ func TestEnsureMockPRForRequestCopiesMergeableAndConflictState(t *testing.T) {
 		t.Fatalf("HasMergeConflicts observation = (%v, %v), want explicit true", pr.HasMergeConflicts, pr.HasMergeConflictsObserved)
 	}
 }
+
+func TestMockControllerRefreshTaskPRBatch(t *testing.T) {
+	_, svc, _, store := setupPollerTest(t)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	RegisterMockRoutes(router, svc, newControllerTestLogger())
+	const taskID = "task-batch-refresh"
+	seedTask(t, store, taskID, false)
+	ctx := context.Background()
+	if err := store.CreateTaskPR(ctx, &TaskPR{
+		TaskID: taskID, WorkspaceID: testWorkspaceID, RepositoryID: "repo-1",
+		GitHubHost: defaultGitHubHost, Owner: "acme", Repo: "widget", PRNumber: 42,
+		PRURL: "https://github.com/acme/widget/pull/42", PRTitle: "Batch refresh",
+		HeadBranch: "feat", BaseBranch: "main", State: "open", HeadSHA: "head-a",
+		CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("seed TaskPR: %v", err)
+	}
+
+	valid := `{"task_id":"task-batch-refresh","owner":"acme","repo":"widget","pr_number":42,` +
+		`"pr_url":"https://github.com/acme/widget/pull/42","pr_title":"Batch refresh",` +
+		`"head_branch":"feat","base_branch":"main","head_sha":"head-a","rollup_state":"FAILURE",` +
+		`"check_run_counts":[{"state":"SUCCESS","count":1},{"state":"IN_PROGRESS","count":1},{"state":"CANCELLED","count":1}]}`
+	response := serveMockJSON(t, router, http.MethodPost, "/api/v1/github/mock/task-prs/batch-refresh", valid)
+	if response.Code != http.StatusOK {
+		t.Fatalf("valid refresh: %d %s", response.Code, response.Body.String())
+	}
+	var body map[string]string
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body["checks_state"] != checkConclusionFail || body["display_state"] != checkStatusPending {
+		t.Fatalf("response = %#v, want failure/pending", body)
+	}
+	stored, err := store.GetTaskPR(ctx, taskID)
+	if err != nil || stored == nil {
+		t.Fatalf("get stored TaskPR: err=%v pr=%v", err, stored)
+	}
+	if stored.CheckSummary == nil || stored.CheckSummary.Display == nil ||
+		stored.CheckSummary.Display.State != checkStatusPending {
+		t.Fatalf("stored display = %#v, want pending", stored.CheckSummary)
+	}
+
+	malformed := serveMockJSON(t, router, http.MethodPost, "/api/v1/github/mock/task-prs/batch-refresh",
+		`{"task_id":"task-batch-refresh"}`)
+	if malformed.Code != http.StatusBadRequest {
+		t.Fatalf("malformed refresh: %d %s, want 400", malformed.Code, malformed.Body.String())
+	}
+	unchanged, err := store.GetTaskPR(ctx, taskID)
+	if err != nil || unchanged == nil {
+		t.Fatalf("get unchanged TaskPR: err=%v pr=%v", err, unchanged)
+	}
+	if unchanged.CheckSummary == nil || unchanged.CheckSummary.Display == nil ||
+		unchanged.CheckSummary.Display.State != checkStatusPending {
+		t.Fatalf("malformed request changed display: %#v", unchanged.CheckSummary)
+	}
+
+	seedTask(t, store, "task-batch-host-mismatch", false)
+	if err := store.CreateTaskPR(ctx, &TaskPR{
+		TaskID: "task-batch-host-mismatch", WorkspaceID: testWorkspaceID, RepositoryID: "repo-1",
+		GitHubHost: "enterprise.example.com", Owner: "acme", Repo: "widget", PRNumber: 43,
+		PRURL: "https://github.com/acme/widget/pull/43", PRTitle: "Host mismatch",
+		HeadBranch: "feat", BaseBranch: "main", State: "open", HeadSHA: "head-a",
+		CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("seed mismatched TaskPR: %v", err)
+	}
+	failed := serveMockJSON(t, router, http.MethodPost, "/api/v1/github/mock/task-prs/batch-refresh",
+		`{"task_id":"task-batch-host-mismatch","owner":"acme","repo":"widget","pr_number":43,`+
+			`"head_sha":"head-a","rollup_state":"SUCCESS","check_run_counts":[{"state":"SUCCESS","count":1}]}`)
+	if failed.Code != http.StatusInternalServerError {
+		t.Fatalf("sync failure: %d %s, want 500", failed.Code, failed.Body.String())
+	}
+}

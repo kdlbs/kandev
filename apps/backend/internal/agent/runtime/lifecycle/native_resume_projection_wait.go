@@ -57,6 +57,23 @@ func (m *Manager) nativeResumeOwnedProof(ctx context.Context, owner nativeResume
 	if !m.ownsNativeResumeProof(owner) {
 		return nil, ErrDurableAdoptionIdentityMismatch
 	}
+	if err == nil {
+		return proof, nil
+	}
+	if !acpFirstFallbackEligible(err) {
+		return proof, err
+	}
+	fallback, fallbackErr := m.acpFirstNativeResumeProof(ctx, owner.execution, client)
+	if fallbackErr == nil {
+		if !m.ownsNativeResumeProof(owner) {
+			return nil, ErrDurableAdoptionIdentityMismatch
+		}
+		return fallback, nil
+	}
+	var reasoner interface{ DeliveryRecoveryRefusalReason() string }
+	if errors.As(fallbackErr, &reasoner) && IsDeliveryRecoveryRefusalReason(reasoner.DeliveryRecoveryRefusalReason()) {
+		return nil, fallbackErr
+	}
 	return proof, err
 }
 

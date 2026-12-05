@@ -18,7 +18,13 @@ vi.mock("@/hooks/use-system-health-indicator", () => ({
     openDialog: vi.fn(),
   }),
 }));
-vi.mock("@/hooks/use-nav-availability", () => ({ useNavAvailability: () => ({}) }));
+vi.mock("@/hooks/use-nav-availability", () => ({
+  useNavAvailability: () => ({
+    availability: {},
+    hideDisabled: false,
+    scopedWorkspaceId: null,
+  }),
+}));
 vi.mock("@/components/theme/app-theme", () => ({
   useTheme: () => ({ resolvedTheme: "light", setTheme: vi.fn() }),
 }));

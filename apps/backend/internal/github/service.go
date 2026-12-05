@@ -150,6 +150,11 @@ type Service struct {
 	workflowPolicyReader        WorkflowPolicyReader
 	workspaceGroupOwnerResolver WorkspaceGroupOwnerResolver
 	taskActivityProvider        TaskActivityProvider
+	inboxTaskReader             InboxTaskReader
+	inboxHealthMu               sync.Mutex
+	inboxHealth                 map[string]InboxAttentionHealth
+	inboxRefreshCursor          map[string]string
+	inboxMonitorCursor          string
 	clockMu                     sync.RWMutex
 	clock                       func() time.Time
 	// cascadeTaskDeleter is the cascade-delete entry point used by the

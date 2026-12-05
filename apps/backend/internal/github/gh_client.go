@@ -254,14 +254,18 @@ type ghRequestedReviewer struct {
 
 // ghPR is the JSON shape returned by gh pr list/view.
 type ghPR struct {
-	Number      int    `json:"number"`
-	Title       string `json:"title"`
-	URL         string `json:"url"`
-	State       string `json:"state"`
-	Body        string `json:"body"`
-	HeadRefName string `json:"headRefName"`
-	HeadRefOid  string `json:"headRefOid"`
-	BaseRefName string `json:"baseRefName"`
+	ReviewDecision           *string `json:"reviewDecision"`
+	reviewDecisionObserved   bool
+	autoMergeObserved        bool
+	requestedReviewsObserved bool
+	Number                   int    `json:"number"`
+	Title                    string `json:"title"`
+	URL                      string `json:"url"`
+	State                    string `json:"state"`
+	Body                     string `json:"body"`
+	HeadRefName              string `json:"headRefName"`
+	HeadRefOid               string `json:"headRefOid"`
+	BaseRefName              string `json:"baseRefName"`
 	// IsDraft is a pointer: AC-12a requires distinguishing an omitted or
 	// null isDraft from a genuine false, which a plain bool can't after decode.
 	IsDraft          *bool  `json:"isDraft"`
@@ -349,9 +353,10 @@ type ghPRBase struct {
 }
 
 func (c *GHClient) GetPR(ctx context.Context, owner, repo string, number int) (*PR, error) {
+	observedAt := time.Now().UTC()
 	out, err := c.run(ctx, "pr", "view", fmt.Sprintf("%d", number),
 		"--repo", fmt.Sprintf("%s/%s", owner, repo),
-		"--json", "number,title,url,state,body,headRefName,headRefOid,baseRefName,author,isDraft,mergeable,mergeStateStatus,additions,deletions,changedFiles,mergedBy,autoMergeRequest,createdAt,updatedAt,mergedAt,closedAt,reviewRequests,maintainerCanModify,headRepository,headRepositoryOwner")
+		"--json", "number,title,url,state,body,headRefName,headRefOid,baseRefName,reviewDecision,author,isDraft,mergeable,mergeStateStatus,additions,deletions,changedFiles,mergedBy,autoMergeRequest,createdAt,updatedAt,mergedAt,closedAt,reviewRequests,maintainerCanModify,headRepository,headRepositoryOwner")
 	if err != nil {
 		if isNotFoundErr(err) {
 			return nil, &GitHubAPIError{
@@ -367,6 +372,8 @@ func (c *GHClient) GetPR(ctx context.Context, owner, repo string, number int) (*
 		return nil, fmt.Errorf("parse PR response: %w", err)
 	}
 	pr := convertGHPR(&raw, owner, repo)
+	pr.ObservedAt = observedAt
+	pr.baseEvidenceUnavailable = true
 	baseJSON, err := c.run(ctx, "api", fmt.Sprintf("repos/%s/%s/pulls/%d", owner, repo, number), "--jq",
 		"{sha: .base.sha, ref: .base.ref, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}")
 	if err != nil {
@@ -1730,36 +1737,42 @@ func convertGHPR(raw *ghPR, owner, repo string) *PR {
 	if raw.ChangedFiles != nil {
 		changedFiles = *raw.ChangedFiles
 	}
+	requestedCount := len(raw.ReviewRequests)
 	pr := &PR{
-		Number:               raw.Number,
-		Title:                raw.Title,
-		URL:                  raw.URL,
-		HTMLURL:              raw.URL,
-		State:                state,
-		Body:                 raw.Body,
-		HeadBranch:           raw.HeadRefName,
-		HeadSHA:              raw.HeadRefOid,
-		BaseBranch:           raw.BaseRefName,
-		AuthorLogin:          raw.Author.Login,
-		RepoOwner:            owner,
-		RepoName:             repo,
-		MaintainerCanModify:  raw.MaintainerCanModify,
-		Draft:                draft,
-		IsDraftObserved:      raw.IsDraft != nil,
-		Mergeable:            raw.Mergeable == ghMergeableState,
-		MergeableState:       strings.ToLower(raw.MergeStateStatus),
-		Additions:            raw.Additions,
-		Deletions:            raw.Deletions,
-		ChangedFiles:         changedFiles,
-		ChangedFilesObserved: raw.ChangedFiles != nil,
-		MergedByLogin:        raw.MergedBy.Login,
-		AutoMergeEnabled:     raw.AutoMergeRequest != nil,
-		RequestedReviewers:   convertGHRequestedReviewers(raw.ReviewRequests),
-		Labels:               convertGHLabels(raw.Labels),
-		CreatedAt:            raw.CreatedAt,
-		UpdatedAt:            raw.UpdatedAt,
-		MergedAt:             parseTimePtr(raw.MergedAt),
-		ClosedAt:             parseTimePtr(raw.ClosedAt),
+		ObservedAt:             time.Now().UTC(),
+		RequestedReviewCount:   observedRequestedReviewCount(requestedCount, raw.requestedReviewsObserved),
+		AutoMergeObserved:      raw.autoMergeObserved,
+		ReviewDecision:         raw.ReviewDecision,
+		ReviewDecisionObserved: raw.reviewDecisionObserved,
+		Number:                 raw.Number,
+		Title:                  raw.Title,
+		URL:                    raw.URL,
+		HTMLURL:                raw.URL,
+		State:                  state,
+		Body:                   raw.Body,
+		HeadBranch:             raw.HeadRefName,
+		HeadSHA:                raw.HeadRefOid,
+		BaseBranch:             raw.BaseRefName,
+		AuthorLogin:            raw.Author.Login,
+		RepoOwner:              owner,
+		RepoName:               repo,
+		MaintainerCanModify:    raw.MaintainerCanModify,
+		Draft:                  draft,
+		IsDraftObserved:        raw.IsDraft != nil,
+		Mergeable:              raw.Mergeable == ghMergeableState,
+		MergeableState:         strings.ToLower(raw.MergeStateStatus),
+		Additions:              raw.Additions,
+		Deletions:              raw.Deletions,
+		ChangedFiles:           changedFiles,
+		ChangedFilesObserved:   raw.ChangedFiles != nil,
+		MergedByLogin:          raw.MergedBy.Login,
+		AutoMergeEnabled:       raw.AutoMergeRequest != nil,
+		RequestedReviewers:     convertGHRequestedReviewers(raw.ReviewRequests),
+		Labels:                 convertGHLabels(raw.Labels),
+		CreatedAt:              raw.CreatedAt,
+		UpdatedAt:              raw.UpdatedAt,
+		MergedAt:               parseTimePtr(raw.MergedAt),
+		ClosedAt:               parseTimePtr(raw.ClosedAt),
 	}
 	pr.HeadRepoNodeID = raw.HeadRepository.ID
 	pr.HeadRepoOwner = raw.HeadRepositoryOwner.Login

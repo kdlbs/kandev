@@ -116,6 +116,15 @@ type MessageTurnWindow struct {
 	Coverage *MessageTurnCoverage
 }
 
+// ActiveTurnID returns the turn observed by the same snapshot as the message
+// page, or "" when the read had no turn coverage.
+func (w MessageTurnWindow) ActiveTurnID() string {
+	if w.Coverage == nil {
+		return ""
+	}
+	return w.Coverage.ActiveTurnID
+}
+
 // SearchMessagesOptions defines options for searching a session's messages.
 type SearchMessagesOptions struct {
 	Query string

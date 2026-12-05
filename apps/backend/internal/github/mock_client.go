@@ -713,7 +713,18 @@ func (m *MockClient) GetPRFeedback(ctx context.Context, owner, repo string, numb
 }
 
 func (m *MockClient) GetPRStatus(ctx context.Context, owner, repo string, number int) (*PRStatus, error) {
-	return getPRStatus(ctx, m, owner, repo, number)
+	observedAt := time.Now().UTC()
+	status, err := getPRStatus(ctx, m, owner, repo, number)
+	if err != nil || status == nil || status.PR == nil {
+		return status, err
+	}
+	observed := *status.PR
+	observed.ObservedAt = observedAt
+	requested := len(observed.RequestedReviewers)
+	observed.RequestedReviewCount = &requested
+	status.PR = &observed
+	status.ObservedAt = observedAt
+	return status, nil
 }
 
 func (m *MockClient) ListPRFiles(_ context.Context, owner, repo string, number int) ([]PRFile, error) {

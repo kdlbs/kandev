@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/clarification"
 	"github.com/kandev/kandev/internal/common/constants"
@@ -328,6 +329,7 @@ type Handlers struct {
 	walkthroughService     *service.WalkthroughService
 	sessionLauncher        SessionLauncher
 	taskStopper            TaskStopper
+	externalSessionControl ExternalSessionControl
 	titleBranchRenamer     TaskTitleBranchRenamer
 	stopTaskGetter         func(context.Context, string) (*models.Task, error)
 	messageQueue           MessageQueuer
@@ -503,6 +505,12 @@ func (h *Handlers) SetTaskStopper(stopper TaskStopper) {
 	h.taskStopper = stopper
 }
 
+// SetExternalSessionControl wires the orchestrator-owned external follow-up,
+// receipt lookup, and scoped turn cancellation boundary.
+func (h *Handlers) SetExternalSessionControl(control ExternalSessionControl) {
+	h.externalSessionControl = control
+}
+
 // SetAgentPermissionService wires the authorized permission domain service.
 func (h *Handlers) SetAgentPermissionService(svc AgentPermissionService) {
 	h.agentPermissionSvc = svc
@@ -616,6 +624,7 @@ func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPUpdateTaskMRAutomation, h.handleUpdateTaskMRAutomation)
 	d.RegisterFunc(ws.ActionMCPGetTaskConversation, h.handleGetTaskConversation)
 	d.RegisterFunc(ws.ActionMCPGetTaskMessageOperation, h.handleGetTaskMessageOperation)
+	d.RegisterFunc(ws.ActionMCPGetTaskMessageStatus, h.handleExternalGetTaskMessageStatus)
 	d.RegisterFunc(ws.ActionMCPListTaskSessions, h.handleListTaskSessions)
 	d.RegisterFunc(ws.ActionMCPListPendingAgentPermissions, h.handleListPendingAgentPermissions)
 	d.RegisterFunc(ws.ActionMCPResolveAgentPermission, h.handleResolveAgentPermission)
@@ -652,6 +661,8 @@ func (h *Handlers) registerTaskMutationHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPStepComplete, h.handleStepComplete)
 	d.RegisterFunc(ws.ActionMCPMessageTask, h.handleMessageTask)
 	d.RegisterFunc(ws.ActionMCPStopTask, h.handleStopTask)
+	d.RegisterFunc(ws.ActionMCPSendTaskMessage, h.handleExternalSendTaskMessage)
+	d.RegisterFunc(ws.ActionMCPStopTaskSession, h.handleExternalStopTaskSession)
 	d.RegisterFunc(ws.ActionMCPSpawnSession, h.handleSpawnSession)
 }
 
@@ -3338,7 +3349,8 @@ func (h *Handlers) handleGetTaskConversation(ctx context.Context, msg *ws.Messag
 		return errResp, nil
 	}
 
-	messages, hasMore, err := h.taskSvc.ListMessagesPaginated(ctx, service.ListMessagesRequest{
+	window, err := h.taskSvc.ListMessagesWithTurnWindow(ctx, service.ListMessagesRequest{
+		TaskID:        req.TaskID,
 		TaskSessionID: session.ID,
 		Limit:         conversationLimit(req.Limit),
 		Before:        req.Before,
@@ -3349,28 +3361,58 @@ func (h *Handlers) handleGetTaskConversation(ctx context.Context, msg *ws.Messag
 		h.logger.Error("failed to list task conversation", zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to list task conversation", nil)
 	}
+	messages := window.Messages
+	hasMore := window.HasMore
 
 	result := filterAndConvertMessages(messages, req.Types)
 	cursor := conversationCursor(messages)
 
-	return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+	response := map[string]interface{}{
 		"task_id":    req.TaskID,
 		"session_id": session.ID,
 		"messages":   result,
 		"total":      len(result),
 		"has_more":   hasMore,
 		"cursor":     cursor,
-	})
+	}
+	if req.IncludeActiveTurn {
+		activeTurnID := window.ActiveTurnID()
+		if activeTurnID == "" && window.Coverage == nil {
+			// Alternates without the turn-window reader keep their existing
+			// behavior; production SQLite always returns coverage.
+			activeTurnID, err = h.activeTurnID(ctx, session.ID)
+			if err != nil {
+				h.logger.Error("failed to read active turn for task conversation", zap.Error(err))
+				return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to read the active turn", nil)
+			}
+		}
+		if activeTurnID != "" {
+			response["active_turn_id"] = activeTurnID
+		}
+	}
+	return ws.NewResponse(msg.ID, msg.Action, response)
+}
+
+func (h *Handlers) activeTurnID(ctx context.Context, sessionID string) (string, error) {
+	turn, err := h.taskSvc.GetActiveTurn(ctx, sessionID)
+	if err != nil {
+		return "", err
+	}
+	if turn == nil {
+		return "", nil
+	}
+	return turn.ID, nil
 }
 
 type taskConversationRequest struct {
-	TaskID    string   `json:"task_id"`
-	SessionID string   `json:"session_id"`
-	Limit     int      `json:"limit"`
-	Before    string   `json:"before"`
-	After     string   `json:"after"`
-	Sort      string   `json:"sort"`
-	Types     []string `json:"message_types"`
+	TaskID            string   `json:"task_id"`
+	SessionID         string   `json:"session_id"`
+	Limit             int      `json:"limit"`
+	Before            string   `json:"before"`
+	After             string   `json:"after"`
+	Sort              string   `json:"sort"`
+	Types             []string `json:"message_types"`
+	IncludeActiveTurn bool     `json:"include_active_turn"`
 }
 
 func parseTaskConversationRequest(msg *ws.Message) (*taskConversationRequest, *ws.Message) {
@@ -3389,6 +3431,9 @@ func parseTaskConversationRequest(msg *ws.Message) (*taskConversationRequest, *w
 	}
 	if req.Limit < 0 {
 		return nil, wsError(msg.ID, msg.Action, ws.ErrorCodeValidation, "limit must be non-negative")
+	}
+	if req.IncludeActiveTurn && req.SessionID == "" {
+		return nil, wsError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required with include_active_turn")
 	}
 	return &req, nil
 }
@@ -4007,9 +4052,14 @@ func (h *Handlers) prepareAndDispatchTaskMessage(
 	if err != nil {
 		return taskMessageDispatchResult{}, err
 	}
+	// Keep the authorized target snapshot so a preparation refusal can still
+	// queue the follow-up for the session the caller addressed.
+	authorizedSession := session
 	session, turnStartResult, err := h.prepareSessionForTaskMessage(ctx, taskID, session, pinnedTarget, admission)
 	if err != nil {
-		return h.handleTaskMessagePreparationError(ctx, taskID, session, prompt, metadata, reviewRollback, admission, interruptIfBusy, err)
+		return h.handleTaskMessagePreparationError(
+			ctx, taskID, authorizedSession, prompt, metadata, reviewRollback, admission, interruptIfBusy, err,
+		)
 	}
 	reviewRollback.captureSelectedSession(session)
 	if err := reviewRollback.captureExpectedSessionStates(ctx, h.sessionRepo); err != nil {
@@ -4073,6 +4123,16 @@ func (h *Handlers) handleTaskMessagePreparationError(
 	interruptIfBusy bool,
 	prepErr error,
 ) (taskMessageDispatchResult, error) {
+	if agentruntime.IsRetryableSessionRecoveryGuardError(prepErr) {
+		identity := peerMessageAdmissionIdentity(admission)
+		if identity.SessionID == "" {
+			identity = taskMessageQueueIdentityForTarget(taskID, session)
+		}
+		releasePeerMessageStartAdmission(admission)
+		return h.queueTaskMessageAfterRetryableRecoveryGuard(
+			ctx, taskID, session, identity, prompt, metadata,
+		)
+	}
 	if errors.Is(prepErr, executor.ErrExecutionAlreadyRunning) && admission != nil {
 		identity := admission.SessionIdentity()
 		releasePeerMessageStartAdmission(admission)
@@ -4245,7 +4305,7 @@ func (h *Handlers) startPreparedPeerTaskMessage(
 			defer reservation.Release()
 		}
 	}
-	recorded := h.recordUserMessage(ctx, taskID, session.ID, prompt, metadata)
+	recorded, ownedTurnID := h.recordProvisionalUserMessage(ctx, taskID, session.ID, prompt, metadata)
 	if admission != nil {
 		_, err = admission.StartCreatedSession(ctx, session.AgentProfileID, prompt, true, false, true, nil, nil)
 	} else {
@@ -4255,7 +4315,15 @@ func (h *Handlers) startPreparedPeerTaskMessage(
 	}
 	if err != nil {
 		// The start admission owns cleanup for any turn it created. The handler
-		// removes only its message so it cannot abandon another launch's turn.
+		// removes its message and the exact provisional turn it started, so it
+		// cannot abandon another launch's or queued work's turn.
+		if agentruntime.IsRetryableSessionRecoveryGuardError(err) {
+			h.discardProvisionalTaskMessage(ctx, recorded, ownedTurnID)
+			releasePeerMessageStartAdmission(admission)
+			return h.queueTaskMessageAfterRetryableRecoveryGuard(
+				ctx, taskID, session, identity, prompt, metadata,
+			)
+		}
 		h.deleteRecordedUserMessageWithoutTurnRollback(ctx, recorded)
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			releasePeerMessageStartAdmission(admission)
@@ -4322,9 +4390,18 @@ func (h *Handlers) promptPreparedTaskMessage(
 	releasePeerMessageStartAdmission(admission)
 	// Record before prompting so the message is tied to the turn PromptTask
 	// dispatches. If dispatch fails, remove the row before REVIEW rollback.
-	recorded := h.recordUserMessage(ctx, taskID, session.ID, prompt, metadata)
+	recorded, ownedTurnID := h.recordProvisionalUserMessage(ctx, taskID, session.ID, prompt, metadata)
 	status, err := h.promptWithAutoResume(ctx, taskID, session.ID, prompt)
 	if err != nil {
+		if agentruntime.IsRetryableSessionRecoveryGuardError(err) {
+			// No turn was admitted for this refusal, so remove only the
+			// provisional message and the exact unused turn it started, while
+			// keeping the target's current turn intact.
+			h.discardProvisionalTaskMessage(ctx, recorded, ownedTurnID)
+			return h.queueTaskMessageAfterRetryableRecoveryGuard(
+				ctx, taskID, session, taskMessageQueueIdentityForTarget(taskID, session), prompt, metadata,
+			)
+		}
 		if orchestrator.IsMessageTurnCapacityRefusal(err) {
 			result, queueErr := h.queueRecordedTaskMessageForCapacity(
 				ctx, taskID, session, prompt, metadata, recorded,
@@ -4439,6 +4516,81 @@ func (h *Handlers) resolveTaskMessageQueueIdentity(
 		return messagequeue.QueueSessionIdentity{}, messagequeue.ErrSessionIdentityMismatch
 	}
 	return identity, nil
+}
+
+// peerMessageAdmissionIdentity returns the launch admission's authorized
+// target, or the zero identity when no admission owns the launch.
+func peerMessageAdmissionIdentity(admission orchestrator.PeerMessageStartAdmission) messagequeue.QueueSessionIdentity {
+	if admission == nil {
+		return messagequeue.QueueSessionIdentity{}
+	}
+	return admission.SessionIdentity()
+}
+
+// taskMessageQueueIdentityForTarget pins the identity of the session snapshot
+// that was actually addressed. The incarnation is never re-derived from a
+// reloaded row, so a same-ID replacement cannot receive a deferred follow-up.
+func taskMessageQueueIdentityForTarget(taskID string, session *models.TaskSession) messagequeue.QueueSessionIdentity {
+	if session == nil {
+		return messagequeue.QueueSessionIdentity{}
+	}
+	return messagequeue.QueueSessionIdentity{
+		TaskID: taskID, SessionID: session.ID, SessionIncarnationID: session.QueueIncarnationID,
+	}
+}
+
+// queueTaskMessageAfterRetryableRecoveryGuard accepts an otherwise eligible
+// peer follow-up for the target authorized before launch preparation. The
+// caller must release the launch admission first. The target is re-read before
+// the insert so a replaced session incarnation or queue refusal keeps its own
+// error instead of being reported as the temporary guard refusal. The entry
+// stays queued for the existing auto-run and readiness policy to dispatch; no
+// interrupt is attempted because the refusal proved no launch is active.
+// Every error is marked unowned so the caller's review rollback cannot delete
+// queue work another writer added after its snapshot.
+func (h *Handlers) queueTaskMessageAfterRetryableRecoveryGuard(
+	ctx context.Context,
+	taskID string,
+	authorized *models.TaskSession,
+	identity messagequeue.QueueSessionIdentity,
+	prompt string,
+	metadata map[string]interface{},
+) (taskMessageDispatchResult, error) {
+	fail := func(err error) (taskMessageDispatchResult, error) {
+		return taskMessageDispatchResult{}, &unownedPeerMessageStartError{cause: err}
+	}
+	if authorized == nil {
+		return fail(messagequeue.ErrSessionIdentityMismatch)
+	}
+	if identity.SessionID == "" {
+		identity = taskMessageQueueIdentityForTarget(taskID, authorized)
+	}
+	if identity.TaskID != taskID || identity.SessionID != authorized.ID {
+		return fail(messagequeue.ErrSessionIdentityMismatch)
+	}
+	if identity.SessionIncarnationID == "" {
+		resolved, err := h.resolveTaskMessageQueueIdentity(ctx, taskID, authorized)
+		if err != nil {
+			return fail(err)
+		}
+		identity = resolved
+	}
+	current, err := h.taskSvc.GetTaskSessionForPrompt(ctx, authorized.ID)
+	if err != nil {
+		return fail(fmt.Errorf("reload deferred peer-message target: %w", err))
+	}
+	if current == nil || current.TaskID != taskID || current.ID != identity.SessionID ||
+		current.QueueIncarnationID != identity.SessionIncarnationID {
+		return fail(messagequeue.ErrSessionIdentityMismatch)
+	}
+	if isTerminalMessageTargetState(current.State) {
+		return fail(terminalSessionDispatchError(current))
+	}
+	result, err := h.queueTaskMessageForIdentity(ctx, taskID, current, identity, prompt, metadata)
+	if err != nil {
+		return fail(err)
+	}
+	return result, nil
 }
 
 func (h *Handlers) queueAfterUnownedPeerStart(
@@ -5095,6 +5247,58 @@ func (h *Handlers) recordUserMessage(ctx context.Context, taskID, sessionID, pro
 		return nil
 	}
 	return message
+}
+
+// recordProvisionalUserMessage records the follow-up and reports the exact
+// turn this call started, if any. An existing active turn is adopted and never
+// reported as owned, so a rejected refusal cannot close another owner's turn.
+func (h *Handlers) recordProvisionalUserMessage(
+	ctx context.Context,
+	taskID, sessionID, prompt string,
+	metadata map[string]interface{},
+) (*models.Message, string) {
+	if h.taskSvc == nil {
+		return nil, ""
+	}
+	before, err := h.taskSvc.GetActiveTurn(ctx, sessionID)
+	if err != nil {
+		h.logger.Warn("failed to inspect active turn before recording message_task",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return h.recordUserMessage(ctx, taskID, sessionID, prompt, metadata), ""
+	}
+	message := h.recordUserMessage(ctx, taskID, sessionID, prompt, metadata)
+	if before != nil || message == nil || message.TurnID == "" {
+		return message, ""
+	}
+	return message, message.TurnID
+}
+
+// discardProvisionalTaskMessage removes only the message and exact unused turn
+// started for a refused prompt. RollbackReservedTurn deletes the turn atomically
+// while it has no message references and publishes turn.removed rather than a
+// normal empty completion.
+func (h *Handlers) discardProvisionalTaskMessage(ctx context.Context, message *models.Message, turnID string) {
+	h.deleteRecordedUserMessageWithoutTurnRollback(ctx, message)
+	if h.taskSvc == nil || message == nil || turnID == "" {
+		return
+	}
+	removed, err := h.taskSvc.RollbackReservedTurn(ctx, message.TaskSessionID, turnID)
+	if err != nil {
+		h.logger.Warn("failed to roll back unused provisional turn for message_task",
+			zap.String("message_id", message.ID),
+			zap.String("task_id", message.TaskID),
+			zap.String("session_id", message.TaskSessionID),
+			zap.String("turn_id", turnID),
+			zap.Error(err))
+		return
+	}
+	if !removed {
+		h.logger.Debug("provisional turn was referenced by another writer; leaving it intact",
+			zap.String("session_id", message.TaskSessionID),
+			zap.String("turn_id", turnID))
+	}
 }
 
 func (h *Handlers) deleteRecordedUserMessage(ctx context.Context, message *models.Message) {

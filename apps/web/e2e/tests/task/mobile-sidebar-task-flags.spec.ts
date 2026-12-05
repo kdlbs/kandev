@@ -35,6 +35,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await picker.tap();
   const flag = row.getByRole("button", { name: /flag/i });
   await expect(flag).toBeVisible();
+  await waitForFiniteAnimations(tasks);
   const bounds = await flag.boundingBox();
   expect(bounds?.width).toBeGreaterThanOrEqual(44);
   expect(bounds?.height).toBeGreaterThanOrEqual(44);
