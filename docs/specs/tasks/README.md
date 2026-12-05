@@ -11,13 +11,12 @@ owners:
 
 ## Ownership
 
-Owns durable tasks, their identity, metadata, relationships, documents, and
-attachments. Also owns task process contracts, workflow steps, task execution,
-queued launches, and [workspace discovery](requirements/workspace-search.md).
+Owns task identity, metadata, relationships, documents, attachments, creation,
+launch queues, execution, workflows, completion, scheduling, process contracts,
+and [workspace discovery](requirements/workspace-search.md).
 
-Turn change sets bind immutable repository intervals to capture policy,
-history, and transcript anchors. Workspaces own checkout identity; runtime owns
-ordered executor access.
+Turn change sets bind repository intervals to policy, history, and transcript
+anchors. Workspaces own checkout identity; runtime owns executor access.
 
 ## Exclusions
 
@@ -180,6 +179,7 @@ ordered executor access.
 - [MCP workspace modes](system-design/mcp-workspace-mode.md)
 - [Remote Contribution Tasks](system-design/remote-contribution-tasks.md)
 - [Rich task title previews](system-design/rich-task-title-previews.md)
+- [Task title length limit](system-design/title-length-limit.md)
 - [Branch history explanations](system-design/branch-history-explanations.md)
 - [Passthrough Queued Prompt Dispatch](system-design/passthrough-queued-prompt-dispatch.md)
 - [Saved Prompt Delivery](system-design/saved-prompt-delivery.md)

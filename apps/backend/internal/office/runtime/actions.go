@@ -576,15 +576,16 @@ func (a *Actions) CreateSubtask(
 	if !runCtx.Capabilities.Allows(CapabilityCreateSubtask) {
 		return "", ErrCapabilityDenied
 	}
-	parentTaskID := input.ParentTaskID
-	if parentTaskID == "" {
-		parentTaskID = runCtx.TaskID
-	}
+	parentTaskID := firstNonEmpty(input.ParentTaskID, runCtx.TaskID)
 	if !runCtx.CanMutateTask(parentTaskID) {
 		return "", ErrTaskOutOfScope
 	}
 	if err := a.authorizeTaskWorkspace(ctx, runCtx, parentTaskID); err != nil {
 		return "", err
+	}
+	input.Title = strings.TrimSpace(input.Title)
+	if input.Title == "" {
+		return "", errTaskTitleRequired
 	}
 	if a.deps.Tasks == nil {
 		return "", fmt.Errorf("%w: tasks", ErrRuntimeDependencyMissing)

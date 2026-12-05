@@ -259,6 +259,7 @@ echo "==========================="
 cat > /app/start-kandev.sh << 'STARTSCRIPT'
 #!/bin/bash
 set -e
+preview_origin="${1:-}"
 mkdir -p /data
 
 # Kill any agentctl orphans from previous runs.
@@ -277,6 +278,9 @@ export KANDEV_MOCK_AGENT=true
 # The preview service runs from /app, so the backend's relative dist probes do
 # not reach the packaged Vite build under /app/apps/web/dist.
 export KANDEV_WEB_DIST_DIR=/app/apps/web/dist
+# Browser origin checks use the public Sprite origin, not the internal host the
+# proxy forwards upstream.
+export KANDEV_PREVIEW_PUBLIC_ORIGIN="$preview_origin"
 
 # Launch through the CLI so the backend runs under the restart supervisor.
 exec kandev start \
@@ -294,7 +298,7 @@ chmod +x /app/start-kandev.sh`, backendPort)
 //   - StopService terminates any running instance (no-op if none exists).
 //   - CreateService is idempotent: creates or updates the service config.
 //   - StartService explicitly starts the process regardless of prior state.
-func deployService(ctx context.Context, sprite *sprites.Sprite, port int) error {
+func deployService(ctx context.Context, sprite *sprites.Sprite, port int, previewOrigin string) error {
 	// Stop any running instance so StartService always spawns a fresh process.
 	// Errors here are best-effort — the service may not exist yet on first deploy.
 	stopCtx, stopCancel := context.WithTimeout(ctx, spriteStepTimeout)
@@ -308,6 +312,7 @@ func deployService(ctx context.Context, sprite *sprites.Sprite, port int) error 
 
 	createStream, err := sprite.CreateService(createCtx, "kandev", &sprites.ServiceRequest{
 		Cmd:      "/app/start-kandev.sh",
+		Args:     []string{previewOrigin},
 		HTTPPort: &port,
 	})
 	if err != nil {

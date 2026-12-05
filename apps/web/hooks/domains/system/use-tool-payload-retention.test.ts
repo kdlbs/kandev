@@ -572,3 +572,32 @@ it("keeps a new command pending while status still shows its previous result", a
     vi.useRealTimers();
   }
 });
+
+it("clears an accepted operation when stored policy resets", async () => {
+  vi.useFakeTimers();
+  try {
+    const { result } = renderRetentionHook();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    vi.mocked(api.analyzeToolPayloadRetention).mockResolvedValue({ operation_id: "old-analysis" });
+    await act(async () => {
+      await result.current.analyze(status.policy.age);
+    });
+    expect(result.current.active).toBe(true);
+
+    vi.mocked(api.fetchToolPayloadRetention).mockResolvedValue({
+      ...status,
+      stored_policy_reset: true,
+    } as ToolPayloadRetentionStatus);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(result.current.acceptedId).toBeNull();
+    expect(result.current.active).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

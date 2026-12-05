@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	llmproxytypes "github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/opencode"
 	p "github.com/kandev/kandev/internal/mcp/profile"
@@ -34,6 +35,7 @@ var SurvivalCapabilities = []string{
 	agentctltypes.ManagedRuntimeRepairReuseCapability,
 	agentctltypes.AgentAuthPolicyCapability,
 	opencode.CredentialCapability,
+	llmproxytypes.Capability,
 }
 
 // handleIdentity reports this launch's opaque identity and capability

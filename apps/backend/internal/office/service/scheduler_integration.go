@@ -36,6 +36,10 @@ import (
 // retrying through provider fallback or restoring a one-shot claim over.
 var ErrLaunchDeferredByCapacity = errors.New("office: launch deferred by capacity, not started")
 
+// ErrRunSessionSettlementUnconfirmed keeps a claimed taskless run from retrying
+// while its prior execution or attempt state is not confirmed settled.
+var ErrRunSessionSettlementUnconfirmed = errors.New("office: run-session settlement is unconfirmed")
+
 // DefaultTickInterval is the default run processing interval.
 const DefaultTickInterval = 5 * time.Second
 

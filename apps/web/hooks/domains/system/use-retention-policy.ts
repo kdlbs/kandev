@@ -16,6 +16,7 @@ import {
 // Each policy owns its record shape and endpoints; reading, polling, mutation
 // fencing, accepted-operation tracking, and backup correlation are one contract.
 export type RetentionStatus = RetentionPreparationStatus & {
+  stored_policy_reset?: boolean;
   operation?: { id: string; state: string };
   last_analysis?: unknown;
   last_run?: unknown;
@@ -67,6 +68,7 @@ type Updates = {
 };
 
 function operationObserved(status: RetentionStatus, accepted: AcceptedOperation) {
+  if (status.stored_policy_reset) return true;
   const latest = accepted.kind === "analysis" ? status.last_analysis : status.last_run;
   const latestId = operationID(latest);
   if (latestId === accepted.id) return true;
