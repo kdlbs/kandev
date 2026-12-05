@@ -11,8 +11,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
-func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context, runtime *kubernetesRuntimeClient, req *ExecutorCreateRequest, pod *corev1.Pod, remoteID string) (_ *agentctl.Client, _ kubeexecutor.PortForwardSession, _ string, _ int, returnedErr error) {
-	if err := r.prepareSharedKubernetesCredentials(ctx, runtime, req, pod, getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)); err != nil {
+func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context, runtime *kubernetesRuntimeClient, req *ExecutorCreateRequest, pod *corev1.Pod, remoteID string, restarted bool) (_ *agentctl.Client, _ kubeexecutor.PortForwardSession, _ string, _ int, returnedErr error) {
+	container := getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer)
+	if err := r.prepareSharedKubernetesReconnect(ctx, runtime, req, pod, container, restarted); err != nil {
 		return nil, nil, "", 0, err
 	}
 	forward, control, err := r.connectHealthyKubernetesControl(ctx, runtime, pod)
@@ -29,9 +30,7 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	secretID := getMetadataString(req.Metadata, MetadataKeyAuthTokenSecret)
 	control.SetAuthToken(token)
 	prepareNewInstance := func() error {
-		return r.prepareSharedKubernetesAgentConfig(
-			ctx, runtime, req, pod, getMetadataString(req.Metadata, MetadataKeyKubernetesMainContainer),
-		)
+		return r.prepareSharedKubernetesAgentConfig(ctx, runtime, req, pod, container)
 	}
 	response, created, err := getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID, prepareNewInstance)
 	defer func() {
@@ -53,6 +52,7 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	if err != nil {
 		return nil, nil, "", 0, err
 	}
+	r.reconcileKubernetesDurableState(ctx, control, req)
 	instanceForward, err := startKubernetesForward(ctx, runtime.streams, pod, uint16(response.Port))
 	if err != nil {
 		return nil, nil, "", 0, err
@@ -64,6 +64,28 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 		return nil, nil, "", 0, err
 	}
 	return client, instanceForward, token, response.Port, nil
+}
+
+// prepareSharedKubernetesReconnect restores the memory-backed control credential
+// when the Pod restarted without losing its disk-backed runtime volume, then
+// refreshes the session credentials derived from the current request.
+func (r *KubernetesExecutor) prepareSharedKubernetesReconnect(
+	ctx context.Context,
+	runtime *kubernetesRuntimeClient,
+	req *ExecutorCreateRequest,
+	pod *corev1.Pod,
+	container string,
+	restarted bool,
+) error {
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, runtime, pod, container)
+	}
+	if restarted {
+		if err := r.restoreKubernetesAuthVolume(ctx, runtime, req, pod, container); err != nil {
+			return err
+		}
+	}
+	return r.prepareSharedKubernetesCredentials(ctx, runtime, req, pod, container)
 }
 
 // getOrCreateSharedKubernetesInstance reattaches to an existing instance

@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
+	"github.com/kandev/kandev/internal/agentctl/llmproxy"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -58,6 +59,10 @@ type Server struct {
 	// running control server alongside it relies on.
 	credentialSource InstanceCredentialSource
 
+	// llmProxy is the per-instance loopback credential proxy. Nil disables
+	// the protected binding routes while still advertising the capability.
+	llmProxy *llmproxy.Server
+
 	upgrader websocket.Upgrader
 }
 
@@ -67,6 +72,12 @@ type Server struct {
 // once, before the server starts accepting requests.
 func (s *Server) SetCredentialSource(src InstanceCredentialSource) {
 	s.credentialSource = src
+}
+
+// SetLLMProxy wires the per-instance loopback credential proxy. Call once,
+// before the server starts accepting requests.
+func (s *Server) SetLLMProxy(proxy *llmproxy.Server) {
+	s.llmProxy = proxy
 }
 
 // NewServer creates a new API server for an agent instance.
@@ -148,6 +159,14 @@ func (s *Server) setupRoutes() {
 		api.POST("/agent/background-work/action", s.handleBackgroundWorkAction)
 		api.POST("/start", s.handleStart)
 		api.POST("/stop", s.handleStop)
+
+		// LLM credential proxy control and Mode A2 tunnel. Every route requires
+		// positive instance control authentication.
+		api.GET("/llm-proxy/binding", s.handleLLMProxyBindingProbe)
+		api.PUT("/llm-proxy/binding", s.handleLLMProxyBindingInstall)
+		api.POST("/llm-proxy/revoke", s.handleLLMProxyRevoke)
+		api.GET("/llm-proxy/tunnel", s.handleLLMProxyTunnel)
+		api.GET("/llm-proxy/metrics", s.handleLLMProxyMetrics)
 
 		// Agent stream: bidirectional WebSocket for agent events, MCP, and agent operations
 		// (initialize, session/new, session/load, prompt, cancel, stderr, permissions/respond)

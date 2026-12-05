@@ -47,6 +47,7 @@ and results.
 - [x] [Task 01: Shared policy and cleanup-snapshot target](task-01-shared-policy-and-cleanup-snapshots.md)
 - [x] [Task 02: Finished-task message metadata target](task-02-message-metadata-target.md)
 - [x] [Task 03: Settings card](task-03-settings-card.md)
+- [x] [Task 04: Unreadable stored record resets to defaults](task-04-unreadable-stored-record.md)
 
 ## Changed-path coverage
 
@@ -67,3 +68,7 @@ specs. These extensions update shared files from Task 01.
 Task 03 owns the web card, hooks, types, API client, locale entries, the shared
 retention lifecycle hook, and the History retention section of
 `docs/public/operations.md`.
+
+Task 04 owns `apps/backend/internal/system/dataretention/store*.go`,
+`apps/backend/internal/system/dataretention/types.go`, and the matching
+archived data retention spec and plan entries.

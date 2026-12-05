@@ -1012,16 +1012,12 @@ func TestSyncTaskPR_GraphQLCoveragePublishesOnceAfterRESTSnapshot(t *testing.T) 
 	raw.Reviews.Nodes = []reviewNode{{State: "APPROVED"}}
 	raw.Reviews.Nodes[0].Author.Login = "alice"
 	raw.Reviews.Nodes[0].SubmittedAt = updatedAt
-	raw.Commits.Nodes = []struct {
-		Commit struct {
-			StatusCheckRollup *struct {
-				State string `json:"state"`
-			} `json:"statusCheckRollup"`
-		} `json:"commit"`
-	}{{}}
-	raw.Commits.Nodes[0].Commit.StatusCheckRollup = &struct {
-		State string `json:"state"`
-	}{State: "SUCCESS"}
+	raw.Commits.Nodes = []batchedPRCommitNode{{
+		Commit: batchedPRCommit{
+			OID:               pr.HeadSHA,
+			StatusCheckRollup: &batchedStatusCheckRollup{State: "SUCCESS"},
+		},
+	}}
 	graphqlStatus := convertBatchedPRResult(raw, "owner", "repo", 1)
 	if graphqlStatus.ChecksState != restStatus.ChecksState {
 		t.Fatalf("GraphQL checks state = %q, REST = %q", graphqlStatus.ChecksState, restStatus.ChecksState)

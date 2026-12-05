@@ -35,7 +35,7 @@ import {
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
-import { aggregatePRCIState } from "@/components/github/pr-ci-state";
+import { aggregatePRCIState, getDisplayChecksState } from "@/components/github/pr-ci-state";
 import {
   ChangeRequestStatusChip,
   ChangeRequestStatusChipHoverArea,
@@ -91,7 +91,9 @@ function chipStatus(pr: TaskPR): ChipStatus {
   // membership is the authoritative non-terminal state, so stale failure,
   // draft, or mergeability fields cannot override the queue indicator.
   if (isPRQueued(pr)) return "queued";
-  if (pr.review_state === "changes_requested" || pr.checks_state === "failure") return "failed";
+  if (pr.review_state === "changes_requested" || getDisplayChecksState(pr) === "failure") {
+    return "failed";
+  }
   if (isPRDraft(pr)) return "draft";
   // Merge conflicts / behind-base block the merge even when CI is green — the
   // chip must never read as a passed check in that case. Mirrors

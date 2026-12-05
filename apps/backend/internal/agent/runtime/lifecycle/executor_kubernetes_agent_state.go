@@ -41,11 +41,19 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 	if req == nil || req.AgentConfig == nil || req.SessionID == "" || req.Env == nil {
 		return kubernetesAgentStatePlan{}, false
 	}
+	// Executor mode keeps the destination login in the pod home. A durable
+	// state root would relocate it away from that login.
+	if executorOwnsAgentAuth(req) {
+		return kubernetesAgentStatePlan{}, false
+	}
 	if getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout) != string(kubeexecutor.StorageLayoutSplitV1) {
 		return kubernetesAgentStatePlan{}, false
 	}
 	spec := agents.StateSpecFor(req.AgentConfig)
 	if spec == nil || spec.StateSubdir == "" || spec.StateEnvVar == "" {
+		return kubernetesAgentStatePlan{}, false
+	}
+	if !spec.Qualified || hasCredentialConflict(req.Env, spec) {
 		return kubernetesAgentStatePlan{}, false
 	}
 	if !kubernetesAgentStateEligible(req, spec) {
@@ -59,7 +67,7 @@ func kubernetesResolveAgentState(req *ExecutorCreateRequest) (kubernetesAgentSta
 	if kubernetesAgentStateEnvOverridden(req, spec, dir) {
 		return kubernetesAgentStatePlan{}, false
 	}
-	delivery, ok := kubernetesAgentCredentialDelivery(req)
+	delivery, ok := kubernetesAgentCredentialDelivery(req, spec)
 	if !ok || !spec.DurableSafe(delivery) {
 		return kubernetesAgentStatePlan{}, false
 	}
@@ -114,6 +122,30 @@ const metadataKubernetesAgentAuthMode = "kubernetes_agent_auth_mode"
 func kubernetesResolveSessionAgentState(
 	req *ExecutorCreateRequest,
 ) (kubernetesAgentStatePlan, bool, error) {
+	if req.StateLayoutKnown && req.StateLayout != "" {
+		switch models.TaskSessionStateLayout(req.StateLayout) {
+		case models.TaskSessionStateLayoutDurableStateV1:
+			plan, ok := kubernetesResolveAgentState(req)
+			if !ok {
+				return kubernetesAgentStatePlan{}, false, errors.New(
+					"kubernetes lifecycle: pinned durable agent state is incompatible with the current credentials or runtime",
+				)
+			}
+			req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(agents.StatePolicyDurableStateRoot)
+			req.Metadata[MetadataKeyKubernetesAgentStateHome] = plan.Dir
+			return plan, true, nil
+		case models.TaskSessionStateLayoutEphemeralHomeOnly,
+			models.TaskSessionStateLayoutLegacyHome,
+			models.TaskSessionStateLayoutLegacyDockerHostDir:
+			req.Metadata[MetadataKeyKubernetesAgentStatePolicy] = string(agents.StatePolicyEphemeralHomeOnly)
+			delete(req.Metadata, MetadataKeyKubernetesAgentStateHome)
+			return kubernetesAgentStatePlan{}, false, nil
+		}
+	}
+	if req.StateLayoutKnown && req.StateLayout == "" {
+		plan, ok := kubernetesResolveAgentState(req)
+		return plan, ok, nil
+	}
 	policy, home, recorded := kubernetesRecordedAgentState(req)
 	if recorded {
 		if err := kubernetesRecordedAuthModeCompatible(req, policy); err != nil {
@@ -182,6 +214,9 @@ func kubernetesRecordedAgentState(req *ExecutorCreateRequest) (policy, home stri
 // environment and overlay materialization. Fresh session selection uses
 // kubernetesResolveSessionAgentState before this is called.
 func kubernetesSessionAgentStatePlan(req *ExecutorCreateRequest) (kubernetesAgentStatePlan, bool) {
+	if executorOwnsAgentAuth(req) {
+		return kubernetesAgentStatePlan{}, false
+	}
 	policy, home, recorded := kubernetesRecordedAgentState(req)
 	if !recorded {
 		return kubernetesResolveAgentState(req)
@@ -201,7 +236,7 @@ func kubernetesSessionAgentStatePlan(req *ExecutorCreateRequest) (kubernetesAgen
 	if path.Clean(home) != expected {
 		return kubernetesAgentStatePlan{}, false
 	}
-	delivery, _ := kubernetesAgentCredentialDelivery(req)
+	delivery, _ := kubernetesAgentCredentialDelivery(req, spec)
 	return kubernetesAgentStatePlan{Spec: spec, Dir: home, Delivery: delivery}, true
 }
 
@@ -209,29 +244,39 @@ func kubernetesAgentStateEligible(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) bool {
-	return kubernetesAgentRunsACP(req) &&
+	return kubernetesAgentRunsSupportedProtocol(req) &&
 		kubernetesAgentStateRuntimeQualified(req, spec) &&
 		!kubernetesAgentHasBinaryOverride(req, spec) &&
 		!kubernetesAgentUsesFileCredential(req)
 }
 
-func kubernetesAgentRunsACP(req *ExecutorCreateRequest) bool {
+func kubernetesAgentRunsSupportedProtocol(req *ExecutorCreateRequest) bool {
 	if req.IsPassthrough {
 		return false
 	}
-	if req.Protocol != "" {
-		return req.Protocol == string(pkgagent.ProtocolACP)
+	protocol := req.Protocol
+	if protocol == "" && req.AgentConfig != nil {
+		if agentRuntime := req.AgentConfig.Runtime(); agentRuntime != nil {
+			protocol = string(agentRuntime.Protocol)
+		}
 	}
-	agentRuntime := req.AgentConfig.Runtime()
-	return agentRuntime != nil && agentRuntime.Protocol == pkgagent.ProtocolACP
+	return protocol == string(pkgagent.ProtocolACP) ||
+		protocol == string(pkgagent.ProtocolCodexAppServer)
 }
 
 func kubernetesAgentStateRuntimeQualified(
 	req *ExecutorCreateRequest,
 	spec *agents.AgentStateSpec,
 ) bool {
-	if spec.RuntimePackage == "" || spec.MinRuntimeVersion == "" {
-		return true
+	if spec.MinRuntimeVersion == "" {
+		return false
+	}
+	minimum, err := semver.NewVersion(spec.MinRuntimeVersion)
+	if err != nil {
+		return false
+	}
+	if spec.RuntimePackage == "" {
+		return nativeRuntimeAtLeast(req.NativeRuntimeVersion, minimum)
 	}
 	managed, ok := req.AgentConfig.(agents.ManagedNPMRuntimeAgent)
 	if !ok {
@@ -239,10 +284,6 @@ func kubernetesAgentStateRuntimeQualified(
 	}
 	runtimeSpec := managed.ManagedNPMRuntime()
 	if runtimeSpec.Package != spec.RuntimePackage {
-		return false
-	}
-	minimum, err := semver.NewVersion(spec.MinRuntimeVersion)
-	if err != nil {
 		return false
 	}
 	command := req.AgentConfig.BuildCommand(agents.CommandOptions{
@@ -254,6 +295,20 @@ func kubernetesAgentStateRuntimeQualified(
 	}
 	version, ok := packageSpecVersion(invocation.PackageSpec)
 	if !ok {
+		return false
+	}
+	effective, err := semver.NewVersion(version)
+	if err != nil {
+		return false
+	}
+	return !effective.LessThan(minimum)
+}
+
+// nativeRuntimeAtLeast applies the inclusive SemVer floor to an observed
+// native binary version. An unknown version never qualifies.
+func nativeRuntimeAtLeast(version string, minimum *semver.Version) bool {
+	version = strings.TrimSpace(version)
+	if version == "" || minimum == nil {
 		return false
 	}
 	effective, err := semver.NewVersion(version)
@@ -391,16 +446,17 @@ func kubernetesSnapshotPodTemplate(
 	return template, profile.MainContainer, true
 }
 
-func kubernetesAgentCredentialDelivery(req *ExecutorCreateRequest) (string, bool) {
+func kubernetesAgentCredentialDelivery(
+	req *ExecutorCreateRequest,
+	spec *agents.AgentStateSpec,
+) (string, bool) {
 	if req.ProviderGatewayAuth != nil {
 		return agents.StateDeliveryGateway, true
 	}
-	for _, key := range []string{"OPENAI_API_KEY", "CODEX_API_KEY"} {
-		if strings.TrimSpace(req.Env[key]) != "" {
-			return agents.StateDeliveryAPIKey, true
-		}
+	if spec == nil {
+		return "", false
 	}
-	return "", false
+	return spec.CredentialDelivery(req.Env, false)
 }
 
 func kubernetesSessionIDHash(sessionID string) string {

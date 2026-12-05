@@ -17,6 +17,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	commonconfig "github.com/kandev/kandev/internal/common/config"
@@ -398,6 +399,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeySSHIdentityGeneration:        true,
 	MetadataKeySSHBastionIdentityGeneration: true,
 	MetadataKeyResourceCircuitIdentity:      true,
+	MetadataKeyLLMProxyIntent:               true,
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
 	MetadataKeySpriteName:      true,
@@ -511,6 +513,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyDockerLogMaxSize:         true,
 	MetadataKeyDockerLogMaxFiles:        true,
 	MetadataKeyContainerID:              true,
+	MetadataKeyDockerStateVolume:        true,
+	MetadataKeyAgentStateLayout:         true,
 	MetadataKeyWorktreeBranch:           true,
 	metadataCheckoutBranch:              true,
 	metadataCheckoutRef:                 true,
@@ -539,6 +543,7 @@ var persistentMetadataPrefixes = []string{
 // process and end up sharing its ACP session and instance port.
 var sessionScopedMetadataKeys = map[string]bool{
 	MetadataKeyResourceCircuitIdentity:   true,
+	MetadataKeyLLMProxyIntent:            true,
 	"kandev.builtin_mcp_binding":         true,
 	idleActivityMetadataKey:              true,
 	metadataKeySSHPassthroughState:       true,
@@ -748,6 +753,9 @@ type ExecutorCreateRequest struct {
 	// AgentProviderEnvKeyPrefixes are provider key prefixes such as
 	// GOOGLE_CLOUD_ that cannot be enumerated as exact names.
 	AgentProviderEnvKeyPrefixes []string
+	// LLMProxy is the trusted Mechanism A launch intent. Nil uses the legacy
+	// credential delivery policy.
+	LLMProxy *llmproxy.Intent
 	// ExecutorProfileConfig is the authorized executor profile config that
 	// selected credential methods and non-auth bundles.
 	ExecutorProfileConfig map[string]string
@@ -795,6 +803,16 @@ type ExecutorCreateRequest struct {
 	// Env is the launch request environment. Executors that adopt a retained
 	// process keep the peer's own environment instead (see ExecutorInstance.Env).
 	Env map[string]string
+	// StateLayout is the session's persisted native state layout. Known is
+	// false for historical rows. PersistStateLayout records a newly resolved
+	// layout before the executor creates native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is a test-only static snapshot. Production sets
+	// DurableStateKeepHashesFn so the read happens at sweep time.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
 	// RetainedBuiltinBinding is the exact persisted built-in MCP binding of the
 	// previous execution, captured before fresh-helper launch metadata strips it.
 	// Only a retained-peer adoption may restore it; fresh helpers never inherit it.
@@ -1128,6 +1146,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,
+		LLMProxy:                         req.LLMProxy,
 		ForceContextContinuation:         req.ForceContextContinuation,
 		ReplacesNativeConversation:       req.ReplacesNativeConversation,
 		ManagedRuntimeInstallerEnvDigest: req.ManagedRuntimeInstallerEnvDigest,

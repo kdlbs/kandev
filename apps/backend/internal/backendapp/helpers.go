@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/docker"
 	agenthandlers "github.com/kandev/kandev/internal/agent/handlers"
 	"github.com/kandev/kandev/internal/agent/hostutility"
+	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	"github.com/kandev/kandev/internal/agent/loginpty"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	mcpregistry "github.com/kandev/kandev/internal/agent/mcpconfig/registry"
@@ -1147,6 +1148,7 @@ type routeParams struct {
 	analyticsRepo                 analyticsrepository.Repository
 	orchestratorSvc               *orchestrator.Service
 	lifecycleMgr                  *lifecycle.Manager
+	llmProxyBroker                *brokerllm.Broker
 	loginMgr                      *loginpty.Manager
 	quickTerminalSvc              *quickterminal.Service
 	hostUtilityMgr                *hostutility.Manager
@@ -1970,7 +1972,7 @@ func registerSecondaryRoutes(
 	// Login PTY: spawns agent login commands under a PTY on the kandev host
 	// (claude auth login, auggie login, ...). The manager is shared with Quick
 	// Terminal so descriptor lifecycle callbacks observe the same sessions.
-	loginHandlers := loginpty.NewHandlers(p.loginMgr, p.agentRegistry, p.log.Zap(), nil)
+	loginHandlers := loginpty.NewHandlers(p.loginMgr, p.agentRegistry, p.log.Zap(), browserRequestOriginAllowed)
 	if p.quickTerminalSvc != nil {
 		// Guard the assignment: passing a nil *quickterminal.Service straight
 		// into the interface would create a typed-nil binder that is non-nil to
@@ -2867,6 +2869,9 @@ func registerMCPAndDebugRoutes(
 	p.log.Debug("Registered Debug handlers (HTTP)")
 
 	if p.devMode {
+		if p.llmProxyBroker != nil {
+			p.router.GET("/debug/llm-proxy/metrics", p.handleLLMProxyMetrics)
+		}
 		debughandlers.RegisterPprofRoutes(p.router, p.log)
 		debughandlers.RegisterMemoryRoute(p.router, p.log)
 		if p.dbPool != nil {

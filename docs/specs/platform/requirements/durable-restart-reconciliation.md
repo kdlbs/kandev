@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-11
-updated: 2026-12-02
+updated: 2026-12-04
 owners:
   - kandev
 ---
@@ -50,6 +50,15 @@ inconsistent delivery records do not strand their saved conversations.
   agent, a missing agentctl instance inside a still-running container, or
   ambiguous container evidence does not provide this proof. Plugin sessions
   still require the authenticated stopped association.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.7:** When the startup recovery
+  guard refuses manual Resume with a retryable result, Kandev shall report the
+  temporary block. Kandev shall preserve the session and task state, open turns,
+  recovery evidence, and pending queue.
+- **AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.8:** When the retryable startup
+  recovery guard defers an otherwise eligible `message_task` follow-up, Kandev
+  shall add the message to the addressed session's queue. Kandev shall return
+  `queued` after the insert succeeds. The existing queue policy controls when
+  the message can start a turn.
 
 ### REQ-PLATFORM-DURABLE-RESTART-RECONCILIATION-002: Convergent interrupted-session recovery
 
@@ -100,3 +109,4 @@ owner is safely recoverable, even when recovery bookkeeping is inconsistent.
 - [ADR: ACP-first delivery recovery](../../../decisions/2026-12-02-acp-first-delivery-recovery.md).
 - [ACP-first delivery recovery design](../system-design/acp-first-delivery-recovery.md).
 - [ACP-first delivery recovery fix plan](../../../plans/acp-first-delivery-recovery/plan.md).
+- [Restart recovery admission fix plan](../../../plans/restart-recovery-admission/plan.md).

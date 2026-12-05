@@ -386,7 +386,7 @@ func TestManagedDeletionAdmissionOwnershipRecovery(t *testing.T) {
 					require.True(t, eligible, "aged succeeded managed deletion should reach retention")
 					var beforeFields map[string]json.RawMessage
 					require.NoError(t, json.Unmarshal([]byte(job.ResourceSnapshot), &beforeFields))
-					reduced, err := models.ReduceCleanupSnapshot(job.ResourceSnapshot, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+					reduced, err := models.ReduceCleanupSnapshot(job.ResourceSnapshot, job.ID, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 					require.NoError(t, err)
 					require.Empty(t, reduced.Reason)
 					var afterFields map[string]json.RawMessage

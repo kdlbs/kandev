@@ -488,6 +488,11 @@ type WorkflowAttention struct {
 	ObservedAt time.Time              `json:"observed_at"`
 	Stale      bool                   `json:"stale"`
 	Runs       []WorkflowAttentionRun `json:"runs"`
+
+	// ambiguousRunIDs marks runs whose provider association was incomplete.
+	// The storage resolver may restore the previously verified reason for the
+	// same run while keeping independently matched runs current.
+	ambiguousRunIDs []int64
 }
 
 // WorkflowRun is the provider-neutral subset of a GitHub Actions run needed
@@ -552,16 +557,17 @@ type PRStatus struct {
 	ChecksObservedNone     *bool          `json:"-"`
 	InboxEvidence          *InboxEvidence `json:"-"`
 	operationFence         *githubOperationFence
-	PR                     *PR                `json:"pr"`
-	WorkflowAttention      *WorkflowAttention `json:"workflow_attention,omitempty"`
-	CheckSummary           *CheckSummary      `json:"check_summary,omitempty"`
-	ReviewState            string             `json:"review_state"`    // "approved", "changes_requested", "pending", ""
-	ChecksState            string             `json:"checks_state"`    // "success", "failure", "pending", ""
-	MergeableState         string             `json:"mergeable_state"` // "clean", "blocked", "behind", "dirty", "has_hooks", "unstable", "draft", "unknown", ""
-	MergeQueueState        string             `json:"merge_queue_state"`
-	MergeQueuePosition     *int               `json:"merge_queue_position,omitempty"`
-	MergeQueueEntryID      string             `json:"merge_queue_entry_id,omitempty"`
-	MergeQueueEntryHeadSHA string             `json:"merge_queue_entry_head_sha,omitempty"`
+	PR                     *PR                      `json:"pr"`
+	WorkflowAttention      *WorkflowAttention       `json:"workflow_attention,omitempty"`
+	CheckSummary           *CheckSummary            `json:"check_summary,omitempty"`
+	CheckDisplay           *CheckDisplayObservation `json:"check_display,omitempty"`
+	ReviewState            string                   `json:"review_state"`    // "approved", "changes_requested", "pending", ""
+	ChecksState            string                   `json:"checks_state"`    // "success", "failure", "pending", ""
+	MergeableState         string                   `json:"mergeable_state"` // "clean", "blocked", "behind", "dirty", "has_hooks", "unstable", "draft", "unknown", ""
+	MergeQueueState        string                   `json:"merge_queue_state"`
+	MergeQueuePosition     *int                     `json:"merge_queue_position,omitempty"`
+	MergeQueueEntryID      string                   `json:"merge_queue_entry_id,omitempty"`
+	MergeQueueEntryHeadSHA string                   `json:"merge_queue_entry_head_sha,omitempty"`
 	// A nil estimate is an observed absence when mergeQueuePopulated is true.
 	MergeQueueEstimatedTimeToMergeSeconds *int       `json:"merge_queue_estimated_time_to_merge_seconds,omitempty"`
 	MergeQueueLastRemovalID               string     `json:"merge_queue_last_removal_id,omitempty"`

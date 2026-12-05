@@ -368,7 +368,7 @@ For reliable Local Docker execution, run the Kandev control plane on the Docker 
 
 Giving Kandev a Docker socket or daemon API grants near-root control of that host. Protect the endpoint, never expose an unauthenticated TCP daemon, and do not give untrusted Kandev users profile-build access.
 
-Remote Docker profiles are not a workaround: that executor runtime is currently unimplemented.
+Remote Docker profiles are supported: they use an SSH connection to a daemon host and deliver agent credentials through the Docker Engine API instead of bind-mounting a controller directory. The controller login, the daemon's SSH login, and the task container's agent login are different identities. Choose **Kandev managed** under [Remote Credentials](executors.md#remote-credentials) to copy selected agent credentials into the container, or **Use remote host credentials** to reuse the container image's existing login. Keep the Docker socket and daemon API restricted; see the [Remote Docker executor](executors.md#remote-docker) for transport and trust details.
 
 ## Health and observability
 

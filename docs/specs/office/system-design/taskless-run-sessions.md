@@ -1,6 +1,7 @@
 ---
 status: current
 system: office
+updated: 2026-12-05
 requirements:
   - REQ-OFFICE-TASKLESS-001
 ---
@@ -14,9 +15,10 @@ runtime owns processes and executor resources. Task services retain strict task
 ownership. Follow [ADR](../../../decisions/2026-09-17-office-taskless-run-sessions.md).
 This design completes the taskless launch and observation behavior in
 scheduler-01/02; it does not replace their queue, continuation or idle-skip
-rules. Operator stop controls and restart reconciliation remain requirements
-under `REQ-OFFICE-TASKLESS-001` and are not implemented by this coverage
-change. The outstanding scope is recorded under
+rules. Startup reconciliation inspects unfinished attempts before the scheduler
+claims work. Operator stop controls and complete crash recovery remain
+requirements under `REQ-OFFICE-TASKLESS-001`. The outstanding scope is recorded
+under
 [Outstanding: stop controls and restart recovery](../requirements/taskless-run-sessions.md#outstanding-stop-controls-and-restart-recovery).
 This document specifies how a taskless run acquires a session, runs and is
 observed, and records the current lifecycle gaps for that follow-up.
@@ -187,18 +189,15 @@ by a terminal session state, because a terminal row with a live execution behind
 it is the forbidden window in its least visible form — every later sweep lists
 only non-terminal rows and so never sees it.
 
-**The launch-failure path does not satisfy that rule today, and nothing in
-scope fixes it.** `StartRunSession` discards the error from `runtime.Stop` and
-writes the attempt terminal regardless, so a stop that fails produces exactly
-the terminal-row-over-live-execution shape named above. Whether the dispatcher
-then falls back to the next candidate is decided by `handleLaunchFailure` in
-`office/scheduler/dispatch_routing.go`, which classifies the launch error by
-string and continues when fallback is allowed. Making the failure path fail
-closed remains pending lifecycle work under `.5` and `.6`; no work order in the
-current coverage change implements it. The rule above is the target
-the code must eventually meet, stated here so the gap is a named exclusion
-rather than a silence. `runs.session_id` points at the most recently launched candidate,
-which is why run history reads the session table rather than that column.
+`StartRunSession` stops a failed execution before it settles the attempt. It
+calls `FinishRunSession` only after `Runtime.Stop` succeeds or reports that the
+execution is absent. If stop or settlement fails, the attempt stays
+non-terminal. The launcher returns a typed error, so routing does not start a
+fallback candidate. `HandleRunFailure` keeps the run claim for recovery. A late
+stop event can therefore reach the claimed run, and startup reconciliation can
+inspect an attempt that did not settle. `runs.session_id` points at the most
+recently launched candidate, which is why run history reads the session table
+rather than that column.
 
 ## Launch flow
 
@@ -269,15 +268,13 @@ names must still be in `preparing`, `running` or `finished`. `finished` belongs
 in that set because the normal path finishes the session before it finishes the
 run.
 
-That filter admits at most one attempt of a run at a time, and what keeps it to
-one is the rule in scheduling and routing above: a failed candidate must reach a
-terminal session state before its successor launches. Where that rule is not
-enforced — the launch-failure gap named there — a superseded attempt can still
-pass the filter. Closing that is pending lifecycle work, and it does not soften
-this criterion: AC .4 is unconditional, and nothing in this document permits an
-event from an older attempt to complete a run that has a live successor. A
-completion arriving from a superseded attempt is a symptom of that gap, not a
-tolerated outcome.
+That filter admits at most one attempt of a run at a time. Scheduling and
+routing keep this rule for failed startup attempts. A successor starts only
+after its predecessor is terminal. If stop or settlement is uncertain, the
+attempt stays non-terminal and the run claim stays in place. A late event can
+still reach the claim. Startup reconciliation can inspect the attempt before it
+releases the run. AC .4 remains unconditional. An event from an older attempt
+cannot complete a run that has a live successor.
 
 Completing the run is idempotent regardless. The run's own terminal
 compare-and-set is the duplicate-suppression guard: the first admitted
@@ -360,21 +357,20 @@ the execution with reason `office_permission_answer_failed`, and the run
 settles through the existing stop path. Otherwise the turn reaches its own
 outcome through the normal AgentReady or failure path.
 
-A turn that hangs for a reason other than a permission request remains a known
-gap, tracked with the outstanding lifecycle work below; the generic stale-claim
-sweep requeues such a run without stopping its execution.
+A taskless turn that hangs for a reason other than a permission request remains
+a known gap, tracked with the outstanding lifecycle work below. Stale-claim
+recovery defers while its attempt is preparing or running. Without a terminal
+event or startup recovery, the run can stay claimed.
 
 ## Outstanding: stop controls and restart recovery
 
-Operator stop controls and restart reconciliation remain required by this
-requirement, but are not implemented by this coverage change. The behavior, the
-open gaps and the analysis a follow-up should start from are recorded in the
+Operator stop controls and complete restart recovery remain required by this
+requirement. Startup reconciliation handles unfinished attempts before the
+scheduler claims work. The remaining gaps and follow-up analysis are recorded in the
 requirement under
 [Outstanding: stop controls and restart recovery](../requirements/taskless-run-sessions.md#outstanding-stop-controls-and-restart-recovery).
-Two consequences are load-bearing here and are stated so they are not mistaken
-for oversights: the launch-failure gap named in scheduling and routing above
-stays open, and a crash between an attempt's terminal write and its run's
-terminal write leaves a run claimed behind a terminal attempt.
+One separate gap remains: a crash between an attempt's terminal write and its
+run's terminal write can leave a run claimed behind a terminal attempt.
 
 **AC .8's replay clause stays in scope and is satisfied structurally.** A
 historical taskless run already recorded as failed must remain history and must
@@ -392,12 +388,12 @@ the follow-up owes it a case.
 Log sanitized run/session/attempt/execution identities and lifecycle
 transitions; never credentials or full raw provider output. Test SQLite and the
 repository's Postgres migration harness, concrete and routed launch, real
-mock-agent prompt completion, and usage dedup. Cancellation, stop inventories
-and restart reconciliation are not listed because they belong to the pending
-follow-up. Routed launch is named separately because it has no coverage at all: a candidate
-that falls back must be shown to reserve its own attempt, carry the Office
-prompt and skills to the launcher, and leave its predecessor terminal. Keep
-existing task-bound tests in the same targeted checks.
+mock-agent prompt completion, and usage dedup. Also test failed bind cleanup,
+late stop events and unconfirmed stop behavior. Cancellation controls remain
+part of the pending follow-up. Routed launch tests also make sure that a
+fallback candidate gets its own attempt, receives the Office prompt and skills,
+and starts only after its predecessor is terminal. Keep existing task-bound
+tests in the same targeted checks.
 
 The same standard governs the plan's traceability table. An entry cites the test
 that asserts the criterion, not a test in the same area or file: a criterion
