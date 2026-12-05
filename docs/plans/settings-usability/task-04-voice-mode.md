@@ -72,7 +72,9 @@ KANDEV_E2E_VOICE_PACKAGE="$voice_package" pnpm --dir apps/web e2e:run --host --s
 
 ## Results
 
-- Voice `typecheck`, 155 unit tests, bundle build, and `smoke-built-bundle.mjs` passed. The smoke checks both legacy and current settings-slot registration.
-- Packaged host build: `kandev-plugin-voice-0.3.0.tar.gz` from commit `5503233` plus the working-tree changes.
+- `ui-install` passed with the Voice repo's pinned pnpm.
+- Voice `typecheck`, 160 unit tests, bundle build, and `smoke-built-bundle.mjs` passed. The smoke checks both legacy and current settings-slot registration.
+- `verify-package-host` passed (`manifest.yaml`, server binary, UI bundle, stylesheet, and Whisper worker).
+- Packaged host build: `kandev-plugin-voice-0.3.0.tar.gz` at `cdad2cf`.
 - `tests/auth/voice-mode-settings-packaged.spec.ts` passed with member preference persistence and shortcut search.
 - `tests/plugins/mobile-voice-mode-settings-packaged.spec.ts` passed with the Dictation/Voice conversations order, touch help, 44px switch target, and Advanced disclosure.

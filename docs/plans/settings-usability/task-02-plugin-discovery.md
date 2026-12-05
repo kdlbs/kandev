@@ -46,6 +46,7 @@ Selecting either the search result or the link within Voice opens the same short
 Extend the resolver and shortcut unit tests. Use the packaged fixture in the existing desktop and mobile settings discovery specs. The real Voice query strings are checked in work order 04.
 
 ```bash
+pnpm --dir apps install --frozen-lockfile
 pnpm --dir apps --filter @kandev/web exec vitest run lib/settings-discovery/catalog.test.ts lib/settings-discovery/search.test.ts lib/settings-discovery/target.test.ts components/settings/plugins/plugin-shortcuts-card.test.tsx lib/plugins/sdk-contract.test.ts
 node --test scripts/settings-contract-ci.test.mjs scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs

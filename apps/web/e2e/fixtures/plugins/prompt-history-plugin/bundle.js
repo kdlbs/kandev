@@ -1989,12 +1989,15 @@
         const React = host.React;
         const h = host.jsx;
         const [enabled, setEnabled] = React.useState(false);
+        const interacted = React.useRef(false);
         React.useEffect(function () {
           let cancelled = false;
           host.storage
             .get("instance", "global", "fixture-personal")
             .then(function (entry) {
-              if (!cancelled) setEnabled(Boolean(entry && entry.value && entry.value.enabled));
+              if (!cancelled && !interacted.current) {
+                setEnabled(Boolean(entry && entry.value && entry.value.enabled));
+              }
             })
             .catch(function () {});
           return function () {
@@ -2002,6 +2005,7 @@
           };
         }, []);
         const toggle = function (next) {
+          interacted.current = true;
           setEnabled(next);
           host.storage
             .set("instance", "global", "fixture-personal", { enabled: next })

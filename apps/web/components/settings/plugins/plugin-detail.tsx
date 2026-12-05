@@ -306,8 +306,11 @@ function PluginSettingsBody({ plugin, form, busy }: PluginSettingsCardProps) {
             disabled={busy || form.saveStatus === "loading"}
             onClick={() => void form.handleSave().catch(() => undefined)}
           >
-            {form.saveStatus === "loading" ? t("plugins:saving") : t("plugins:saveDefaults")}
+            {t("plugins:saveDefaults")}
           </Button>
+          <span role="status" className="sr-only">
+            {form.saveStatus === "loading" ? t("plugins:saving") : ""}
+          </span>
         </div>
       )}
       {plugin.status === "active" && (

@@ -83,7 +83,17 @@ test.describe.serial("packaged Voice Mode settings", () => {
         })
         .toBe(false);
       await enabled.click();
-      await expect(enabled).toBeChecked();
+      await expect
+        .poll(async () => {
+          const response = await memberContext.request.get(
+            `${backend.baseUrl}/api/plugins/${PLUGIN_ID}/user-state/instance/global/voice-mode`,
+          );
+          if (!response.ok()) return null;
+          return ((await response.json()) as { value?: { enabled?: boolean } }).value?.enabled;
+        })
+        .toBe(true);
+      await page.reload();
+      await expect(detail.getByTestId("voice-plugin-enabled")).toBeChecked();
 
       const shortcutLink = personal.getByTestId("voice-plugin-shortcut-link");
       await expect(shortcutLink).toHaveAttribute("href", new RegExp(BINDING_ID));

@@ -57,13 +57,14 @@ Phone content uses the current single scroll pane. Stack header actions beside o
 ## Verification
 
 ```bash
-pnpm --dir apps --filter @kandev/web exec vitest run components/settings/general-settings.test.tsx components/settings/secrets-settings.test.ts components/settings/settings-target-surfaces.test.tsx
+pnpm --dir apps install --frozen-lockfile
+pnpm --dir apps --filter @kandev/web exec vitest run components/settings/general-settings.test.tsx components/settings/secrets-settings.test.ts components/settings/settings-target-surfaces.test.tsx components/settings/system/system-route-copy.test.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/settings-composition.spec.ts tests/settings/settings-discovery.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-settings-composition.spec.ts tests/system/mobile-settings-header-tabs.spec.ts
 ```
 
 ## Results
 
-- Native settings unit suites, lint, and typecheck passed.
+- Native settings unit suites, including `components/settings/system/system-route-copy.test.ts`, lint, and typecheck passed.
 - `tests/settings/settings-composition.spec.ts`, `tests/settings/settings-discovery.spec.ts`, `tests/settings/mobile-settings-composition.spec.ts`, and `tests/system/mobile-settings-header-tabs.spec.ts` passed.
 - The full web unit suite passed except for the stale Data & Logs duplicate-heading assertions; those assertions were updated and the file now passes.

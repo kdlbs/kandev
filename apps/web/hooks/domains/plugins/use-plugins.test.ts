@@ -98,12 +98,13 @@ describe("usePlugins shared load", () => {
     expect(pluginState.items).toEqual([{ id: "voice" }]);
   });
 
-  it("does not fetch again when the store already has a list", async () => {
+  it("refreshes a loaded store on a new mount", async () => {
     pluginState = makePluginState({ items: [{ id: "cached" }], loaded: true });
     store = createStore();
+    listPlugins.mockResolvedValue([{ id: "fresh" }]);
 
     renderHook(() => usePlugins());
-
-    expect(listPlugins).not.toHaveBeenCalled();
+    await waitFor(() => expect(listPlugins).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pluginState.items).toEqual([{ id: "fresh" }]));
   });
 });

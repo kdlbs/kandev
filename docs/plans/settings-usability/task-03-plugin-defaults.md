@@ -43,6 +43,7 @@ The phone stacks the action beneath the explanation. If the user changes a setti
 ## Verification
 
 ```bash
+pnpm --dir apps install --frozen-lockfile
 pnpm --dir apps --filter @kandev/web exec vitest run components/settings/plugins/use-plugin-config-form.test.ts components/settings/plugins/plugin-config-form.test.tsx
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/plugins/plugin-settings-defaults.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/plugins/mobile-plugin-settings-row.spec.ts

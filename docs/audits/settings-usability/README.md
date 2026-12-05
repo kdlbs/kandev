@@ -4,43 +4,43 @@ December 4, 2026 · Kandev `407f0ad88d92` · Chromium desktop and Pixel 5 emulat
 
 Start with Voice Mode and the shared plugin settings page. A signed-in member can open Voice Mode and find its shortcut, but cannot change their voice preferences. Settings search also misses the plugin by name. Fix those paths before shortening the page.
 
-Task Behavior is the best existing example for the visual work. It uses a bounded column, one heading per group, aligned rows, and short help. It keeps technical detail one interaction away. [Task Behavior capture](../../../apps/web/test-results/settings-usability-audit/task-behavior-desktop.png) · [Settings design](../../specs/ui/system-design/settings-composition.md#shared-presentation-and-rollout)
+Task Behavior is the best existing example for the visual work. It uses a bounded column, one heading per group, aligned rows, and short help. It keeps technical detail one interaction away. [Task Behavior capture](assets/task-behavior-desktop.png) · [Settings design](../../specs/ui/system-design/settings-composition.md#shared-presentation-and-rollout)
 
 ## Findings in priority order
 
 ### P1 · Members cannot change their personal Voice Mode preferences
 
-With authentication enabled, both roles reached Voice Mode from **Plugins → Installed**. The admin saw Voice preferences. The member saw the shortcut and manifest, with no switch, language or voice selector. The host puts the plugin's entire settings contribution behind the same admin check as instance credentials. [Plugin detail](../../../apps/web/components/settings/plugins/plugin-detail.tsx) · [Member view](../../../apps/web/test-results/settings-usability-audit/voice-member-desktop.png)
+With authentication enabled, both roles reached Voice Mode from **Plugins → Installed**. The admin saw Voice preferences. The member saw the shortcut and manifest, with no switch, language or voice selector. The host puts the plugin's entire settings contribution behind the same admin check as instance credentials. [Plugin detail](../../../apps/web/components/settings/plugins/plugin-detail.tsx) · [Member view](assets/voice-member-desktop.png)
 
 Give Voice Mode a personal settings section that members can open. Keep API keys, instance defaults, access approvals, and plugin lifecycle controls in the admin section. Require plugin contributions to declare their scope before applying this pattern to additional plugins.
 
 ### P1 · Settings search misses the installed plugin and its shortcut
 
-With Voice Mode active, `Voice Mode`, `dictation`, `microphone`, and `OpenAI` all returned **No matching settings** on desktop and phone. `theme` returned **Color Theme**. The dictation help tells users where to find the shortcut, but supplies no link. [Settings search](../../../apps/web/components/app-sidebar/sections/settings/settings-search.tsx) · [Phone search capture](../../../apps/web/test-results/settings-usability-audit/settings-search-dictation-phone.png)
+With Voice Mode active, `Voice Mode`, `dictation`, `microphone`, and `OpenAI` all returned **No matching settings** on desktop and phone. `theme` returned **Color Theme**. The dictation help tells users where to find the shortcut, but supplies no link. [Settings search](../../../apps/web/components/app-sidebar/sections/settings/settings-search.tsx) · [Phone search capture](assets/settings-search-dictation-phone.png)
 
 Index the installed plugin name, its main preferences, and the shortcut through settings discovery. Respect the viewer's access for each result. Link **Edit dictation shortcut** to the real shortcut row.
 
 ### P2 · Voice Mode loses its layout when plugin CSS fails to load
 
-Blocking only Voice Mode's stylesheet reproduced the screenshot's stacked selects, tight field spacing, and unstyled subsection headings. With the sheet loaded, the same desktop form rendered four columns. Uploading Voice Mode and disabling and re-enabling it applied the stylesheet in the audit instance. The running backend returned the correct CSS and advertised its URL in the boot payload. The cause of the original browser state remains unconfirmed. [Voice Mode release](https://github.com/kdlbs/kandev-plugin-voice/releases/tag/v0.3.0) · [Blocked stylesheet capture](../../../apps/web/test-results/settings-usability-audit/voice-stylesheet-blocked-desktop.png) · [Plugin stylesheet loader](../../../apps/web/lib/plugins/host.ts)
+Blocking only Voice Mode's stylesheet reproduced the screenshot's stacked selects, tight field spacing, and unstyled subsection headings. With the sheet loaded, the same desktop form rendered four columns. Uploading Voice Mode and disabling and re-enabling it applied the stylesheet in the audit instance. The running backend returned the correct CSS and advertised its URL in the boot payload. The cause of the original browser state remains unconfirmed. [Voice Mode release](https://github.com/kdlbs/kandev-plugin-voice/releases/tag/v0.3.0) · [Blocked stylesheet capture](assets/voice-stylesheet-blocked-desktop.png) · [Plugin stylesheet loader](../../../apps/web/lib/plugins/host.ts)
 
 Give plugins settings rows and groups with the same spacing and touch sizing as native settings. The page needs readable spacing while plugin CSS loads and when its request fails. Verify the computed layout on first open, after installation, and after re-enabling the plugin.
 
 ### P2 · Wide forms separate settings from their controls
 
-At a 1600px viewport, Voice preferences occupied 1248px and the enable switch started 1083px after its label ended. The gap grew to 1403px at 1920px. On the Pixel 5, Voice selects measured 44px high. The switch's tappable area measured about 32px high at its center, below Kandev's 44px target. [Desktop capture](../../../apps/web/test-results/settings-usability-audit/voice-desktop.png) · [Phone capture](../../../apps/web/test-results/settings-usability-audit/voice-phone.png) · [Control sizing](../../specs/ui/requirements/control-sizing.md)
+At a 1600px viewport, Voice preferences occupied 1248px and the enable switch started 1083px after its label ended. The gap grew to 1403px at 1920px. On the Pixel 5, Voice selects measured 44px high. The switch's tappable area measured about 32px high at its center, below Kandev's 44px target. [Desktop capture](assets/voice-desktop.png) · [Phone capture](assets/voice-phone.png) · [Control sizing](../../specs/ui/requirements/control-sizing.md)
 
 Reuse the 64rem bound from Task Behavior for forms. Use 24px between groups, one 16px inset, and divided rows with 12px vertical padding. Stack labels and fields on phones when needed. Make switch rows easy to tap and keep separate help buttons out of their hit area. Keep resource tables wide when their columns need the space.
 
 ### P2 · Configuration Chat covers a settings control on phones
 
-At a normal scroll position on Provider Usage, the floating Configuration Chat trigger covered a 37 × 44px portion of **Provider tab labels**. Hit testing found the launcher at the select's right edge. [Phone capture](../../../apps/web/test-results/settings-usability-audit/provider-usage-phone-overlap.png) · [Configuration Chat trigger](../../../apps/web/components/config-chat/config-chat-panel.tsx)
+At a normal scroll position on Provider Usage, the floating Configuration Chat trigger covered a 37 × 44px portion of **Provider tab labels**. Hit testing found the launcher at the select's right edge. [Phone capture](assets/provider-usage-phone-overlap.png) · [Configuration Chat trigger](../../../apps/web/components/config-chat/config-chat-panel.tsx)
 
 Move the launcher into the Settings header on phones. Check that the Settings actions and Save bar leave focused controls visible and tappable.
 
 ### P2 · Page shells and child components both introduce the same section
 
-Appearance and Global Secrets each repeat the page title and description. Data & Logs repeats **Database**, **History compaction**, and **Backups** across headings, cards, and controls. Users and API tokens also repeat the page title above their lists. The Voice Mode page repeats its introduction inside **Voice preferences**, and its body back link duplicates the Plugins breadcrumb. [Appearance capture](../../../apps/web/test-results/settings-usability-audit/appearance-desktop.png) · [Data & Logs capture](../../../apps/web/test-results/settings-usability-audit/system-data-storage-desktop.png)
+Appearance and Global Secrets each repeat the page title and description. Data & Logs repeats **Database**, **History compaction**, and **Backups** across headings, cards, and controls. Users and API tokens also repeat the page title above their lists. The Voice Mode page repeats its introduction inside **Voice preferences**, and its body back link duplicates the Plugins breadcrumb. [Appearance capture](assets/appearance-desktop.png) · [Data & Logs capture](assets/system-data-storage-desktop.png)
 
 Give the page or group one heading and let the child render its rows. Keep a second heading only when it names a distinct task. Use the existing breadcrumb for upstream navigation when it exposes the same destination on desktop and phone.
 
@@ -52,19 +52,19 @@ Lead with the action the user came to take. Name installation status separately 
 
 ### P2 · Setup instructions and fallback options appear before the main action
 
-Slack repeats token and scope instructions before and alongside its credential fields. Browser-session fallback fields share the main form. Provider Usage gives **Refresh usage** primary emphasis even in the **No providers detected** state. [Slack phone capture](../../../apps/web/test-results/settings-usability-audit/slack-phone.png) · [Provider Usage phone capture](../../../apps/web/test-results/settings-usability-audit/plugins-kandev-provider-usage-phone.png)
+Slack repeats token and scope instructions before and alongside its credential fields. Browser-session fallback fields share the main form. Provider Usage gives **Refresh usage** primary emphasis even in the **No providers detected** state. [Slack phone capture](assets/slack-phone.png) · [Provider Usage phone capture](assets/plugins-kandev-provider-usage-phone.png)
 
 Show **Connect Slack** with the required fields, a setup guide link, and a connection test once credentials exist. Put browser-session fields under **Advanced**. For Provider Usage, make **Rescan providers** the primary empty-state action. Show **Refresh usage** once it has data to refresh.
 
 ### P2 · Prompt History reports unsaved changes on first open
 
-On a fresh install of Prompt History 1.4.2, the page showed **Unsaved changes** and **Save changes** as soon as the settings loaded. Clicking Appearance opened the save-before-leaving dialog without any edits. The host counts required defaults that have yet to be stored as changes. [Capture](../../../apps/web/test-results/settings-usability-audit/prompt-history-desktop.png) · [Plugin form draft](../../../apps/web/components/settings/plugins/use-plugin-config-form.ts)
+On a fresh install of Prompt History 1.4.2, the page showed **Unsaved changes** and **Save changes** as soon as the settings loaded. Clicking Appearance opened the save-before-leaving dialog without any edits. The host counts required defaults that have yet to be stored as changes. [Capture](assets/prompt-history-desktop.png) · [Plugin form draft](../../../apps/web/components/settings/plugins/use-plugin-config-form.ts)
 
 Show **Save defaults** as a setup action when the plugin requires those values. Reserve the navigation prompt for changes users make.
 
 ### P3 · Recovery messages should give users a product action
 
-When catalog access failed in the offline audit instance, Plugins showed the raw DNS error above the installed list. In Notifications, the blocked browser state showed separate permission prompts in the desktop and push sections. [Offline Plugins capture](../../../apps/web/test-results/settings-usability-audit/plugins-phone.png) · [Notifications capture](../../../apps/web/test-results/settings-usability-audit/notifications-phone.png)
+When catalog access failed in the offline audit instance, Plugins showed the raw DNS error above the installed list. In Notifications, the blocked browser state showed separate permission prompts in the desktop and push sections. [Offline Plugins capture](assets/plugins-phone.png) · [Notifications capture](assets/notifications-phone.png)
 
 Use **Could not load the marketplace** with **Retry** and optional error details. Explain a browser permission block once beside the notification choices it affects. Keep any distinct push setup requirements beside their control.
 
@@ -125,6 +125,6 @@ This includes Kandev-maintained and community plugins in the official catalog. T
 
 - Browser checks used 1600px and 1920px desktop widths for Voice layout and a 393px Pixel 5 viewport for touch. The captured settings views had no document-level horizontal overflow.
 - Voice Mode's personal switch persisted across reload. The dictation selector opened from the keyboard and returned focus after Escape. The Appearance theme used **Save changes** and persisted across reload.
-- All 21 checked release packages installed and reported **Active**. Marketplace search found Voice Mode on a phone. An automation saved in the disposable workspace opened on the phone with its name intact. [Marketplace capture](../../../apps/web/test-results/settings-usability-audit/marketplace-browse-phone.png) · [Automation capture](../../../apps/web/test-results/settings-usability-audit/automation-edit-phone.png)
+- All 21 checked release packages installed and reported **Active**. Marketplace search found Voice Mode on a phone. An automation saved in the disposable workspace opened on the phone with its name intact. [Marketplace capture](assets/marketplace-browse-phone.png) · [Automation capture](assets/automation-edit-phone.png)
 - The crawl used disposable data, English copy, and disconnected providers. Connected service flows, audio capture, translated copy, and native desktop-shell behavior remain unverified.
 - Existing mobile specs cover plugin row actions, shortcut editing, and native settings composition. Add checks for plugin stylesheet failure, member access, plugin discovery, clean first-open forms, and phone hit areas. [Plugin settings row tests](../../../apps/web/e2e/tests/plugins/mobile-plugin-settings-row.spec.ts) · [Settings composition tests](../../../apps/web/e2e/tests/settings/mobile-settings-composition.spec.ts)
