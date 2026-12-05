@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
+import { CardContent } from "@kandev/ui/card";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
 import {
@@ -21,6 +21,9 @@ import { formatDateTime } from "@/lib/i18n/formats";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { useActionFeedback, type ActionFeedbackState } from "@/hooks/use-action-feedback";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsCard } from "@/components/settings/settings-card";
+import { SettingsCardHeader } from "@/components/settings/settings-card-header";
+import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
 import { ActionButtonContent } from "./action-button-content";
 import { JobProgressIndicator } from "./job-progress-indicator";
 import { FactoryResetDialog } from "./factory-reset-dialog";
@@ -356,12 +359,19 @@ export function DatabaseStatsCard({ stats }: { stats: DatabaseStatsQueryResult }
     });
 
   return (
-    <Card data-testid="system-database-card">
-      <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <IconDatabase className="h-4 w-4" /> {t("system:databaseTitle")}
-        </CardTitle>
-      </CardHeader>
+    <SettingsCard
+      data-testid="system-database-card"
+      discoveryTargetId={SYSTEM_SETTINGS_TARGETS.database}
+      className="min-w-0"
+    >
+      <SettingsCardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <IconDatabase className="h-4 w-4" /> {t("system:databaseTitle")}
+          </span>
+        }
+        description={t("system:databasePageDescription")}
+      />
       <CardContent className="space-y-4">
         {error && (
           <p className="text-xs text-red-500" data-testid="system-database-error">
@@ -394,6 +404,6 @@ export function DatabaseStatsCard({ stats }: { stats: DatabaseStatsQueryResult }
         </div>
         <FactoryResetDialog open={resetOpen} onOpenChange={setResetOpen} />
       </CardContent>
-    </Card>
+    </SettingsCard>
   );
 }

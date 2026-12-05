@@ -22,7 +22,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@kandev/ui/drawer";
-import { IconCheck, IconCopy, IconKey } from "@tabler/icons-react";
+import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { useOptionalAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { ApiError } from "@/lib/api/client";
@@ -37,7 +37,6 @@ import {
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { SettingsGroup } from "@/components/settings/settings-group";
 import { ApiTokensDisabled, TokenRow } from "./api-tokens-rows";
 
 type TokenType = "personal_access" | "external_agent";
@@ -508,7 +507,11 @@ export function ApiTokens() {
   const [mintOpen, setMintOpen] = useState(false);
 
   if (authMode === "disabled") {
-    return <ApiTokensDisabled />;
+    return (
+      <div className="min-w-0 space-y-3" data-testid="api-tokens-card">
+        <ApiTokensDisabled />
+      </div>
+    );
   }
 
   const onRevoke = async (id: string) => {
@@ -517,14 +520,8 @@ export function ApiTokens() {
   };
 
   return (
-    <SettingsGroup
-      title={
-        <span className="flex items-center gap-2">
-          <IconKey className="h-4 w-4" /> {t("account:apiTokens")}
-        </span>
-      }
-      description={t("account:apiTokensBlurb")}
-      action={
+    <div className="min-w-0 space-y-3" data-testid="api-tokens-card">
+      <div className="flex w-full justify-end">
         <Button
           size="sm"
           className={settingsActionClassName("cursor-pointer")}
@@ -533,11 +530,8 @@ export function ApiTokens() {
         >
           {t("account:newToken")}
         </Button>
-      }
-      data-testid="api-tokens-card"
-      contentClassName="space-y-3 divide-y-0"
-    >
-      <div className="space-y-1 divide-y">
+      </div>
+      <div className="space-y-3">
         {error && <SettingsErrorText data-testid="api-tokens-error">{error}</SettingsErrorText>}
         {!loaded && !error && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -558,6 +552,6 @@ export function ApiTokens() {
         onCreated={() => void reload()}
         workspaces={workspaces}
       />
-    </SettingsGroup>
+    </div>
   );
 }

@@ -83,6 +83,7 @@ test.describe("Plugin docs screenshots", () => {
     await testPage.getByTestId(`plugin-row-link-${PLUGIN_ID}`).click();
     await expect(testPage).toHaveURL(new RegExp(`/settings/plugins/${PLUGIN_ID}$`));
     await expect(testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`)).toBeVisible();
+    await testPage.getByTestId("plugin-details").locator("summary").click();
     await expect(testPage.getByTestId("plugin-manifest-card")).toBeVisible();
 
     // Capture the pristine first-open form (schema-driven fields at their

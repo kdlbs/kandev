@@ -226,8 +226,8 @@ func uploadSpriteBundleParts(ctx context.Context, bundle io.Reader, staging stri
 }
 
 // extractBundle extracts the bundle tarball and writes the startup script.
-func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int) error {
-	script := buildExtractScript(port)
+func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int, previewOrigin string) error {
+	script := buildExtractScript(port, previewOrigin)
 	stepCtx, cancel := context.WithTimeout(ctx, spriteStepTimeout)
 	defer cancel()
 
@@ -241,7 +241,7 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int) error 
 	return nil
 }
 
-func buildExtractScript(backendPort int) string {
+func buildExtractScript(backendPort int, previewOrigin string) string {
 	return fmt.Sprintf(`set -e
 tar -xzf /tmp/kandev-preview.tar.gz -C /
 chmod +x /app/apps/backend/bin/kandev \
@@ -259,7 +259,10 @@ echo "==========================="
 cat > /app/start-kandev.sh << 'STARTSCRIPT'
 #!/bin/bash
 set -e
-preview_origin="${1:-}"
+# The origin is baked into the startup script on each deploy. Service
+# configuration arguments are not reliably updated for a service that already
+# exists, so an existing preview would otherwise keep starting without it.
+preview_origin=%s
 mkdir -p /data
 
 # Kill any agentctl orphans from previous runs.
@@ -289,7 +292,7 @@ exec kandev start \
   --headless \
   > /var/log/kandev.log 2>&1
 STARTSCRIPT
-chmod +x /app/start-kandev.sh`, backendPort)
+chmod +x /app/start-kandev.sh`, strconv.Quote(previewOrigin), backendPort)
 }
 
 // deployService stops any running kandev service, registers (or updates) its
@@ -298,7 +301,7 @@ chmod +x /app/start-kandev.sh`, backendPort)
 //   - StopService terminates any running instance (no-op if none exists).
 //   - CreateService is idempotent: creates or updates the service config.
 //   - StartService explicitly starts the process regardless of prior state.
-func deployService(ctx context.Context, sprite *sprites.Sprite, port int, previewOrigin string) error {
+func deployService(ctx context.Context, sprite *sprites.Sprite, port int) error {
 	// Stop any running instance so StartService always spawns a fresh process.
 	// Errors here are best-effort — the service may not exist yet on first deploy.
 	stopCtx, stopCancel := context.WithTimeout(ctx, spriteStepTimeout)
@@ -312,7 +315,6 @@ func deployService(ctx context.Context, sprite *sprites.Sprite, port int, previe
 
 	createStream, err := sprite.CreateService(createCtx, "kandev", &sprites.ServiceRequest{
 		Cmd:      "/app/start-kandev.sh",
-		Args:     []string{previewOrigin},
 		HTTPPort: &port,
 	})
 	if err != nil {
