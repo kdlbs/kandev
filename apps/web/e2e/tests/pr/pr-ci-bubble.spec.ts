@@ -393,17 +393,29 @@ test.describe("PR CI bubble", () => {
 
     const before = await apiClient.listTaskPRs(task.id);
     const beforeObservedAt = before[0]?.check_summary?.display?.observed_at;
-    expect(beforeObservedAt).toBeTruthy();
+    if (!beforeObservedAt) throw new Error("Expected an initial display observation");
     await batchRefresh();
     await expect
       .poll(
-        async () => (await apiClient.listTaskPRs(task.id))[0]?.check_summary?.display?.observed_at,
+        async () => {
+          const refreshed = (await apiClient.listTaskPRs(task.id))[0];
+          const summary = refreshed?.check_summary;
+          const display = summary?.display;
+          if (
+            !refreshed?.head_sha ||
+            summary?.head_sha !== refreshed.head_sha ||
+            !display?.observed_at
+          ) {
+            return false;
+          }
+          return Date.parse(display.observed_at) > Date.parse(beforeObservedAt);
+        },
         {
           timeout: 30_000,
           message: "Expected a causally confirmed later batch to advance the display observation",
         },
       )
-      .not.toBe(beforeObservedAt);
+      .toBe(true);
     await waitForCIState(apiClient, seedData.workspaceId, task.id, "in_progress");
     await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);

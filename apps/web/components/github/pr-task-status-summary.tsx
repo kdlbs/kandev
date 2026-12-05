@@ -20,7 +20,12 @@ import {
   isWorkflowApprovalRequired,
   workflowAttentionWorkflowNames,
 } from "./pr-workflow-attention";
-import { getDisplayChecksState, isAllSkippedCheckSummary, skippedCheckCount } from "./pr-ci-state";
+import {
+  getDisplayChecksState,
+  hasDisplayChecksObservation,
+  isAllSkippedCheckSummary,
+  skippedCheckCount,
+} from "./pr-ci-state";
 
 export type PRTaskSummaryRowKind = ChangeRequestTaskSummaryRowKind;
 export type PRTaskSummaryTone = ChangeRequestTaskSummaryTone;
@@ -159,7 +164,10 @@ function deriveCIRows(pr: TaskPR): PRTaskSummaryRow[] {
   const attentionRow = workflowAttentionRow(pr);
   const attentionExplainsUnstable =
     attentionRow?.status === "awaiting_approval" || attentionRow?.status === "workflow_attention";
-  const row = primaryCIRow(pr, attentionExplainsUnstable, mixedSkippedDetail(pr));
+  const explicitEmpty = hasDisplayChecksObservation(pr) && getDisplayChecksState(pr) === "";
+  const row = explicitEmpty
+    ? null
+    : primaryCIRow(pr, attentionExplainsUnstable, mixedSkippedDetail(pr));
   return [...(row ? [row] : []), ...(attentionRow ? [attentionRow] : [])];
 }
 

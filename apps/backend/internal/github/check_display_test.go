@@ -348,3 +348,37 @@ func TestTaskPRDisplayChecksLegacyRefresh(t *testing.T) {
 		t.Fatalf("checks counts = %d/%d, want 2/1", got.ChecksPassing, got.ChecksTotal)
 	}
 }
+
+func TestUpdateTaskPRPreservesNewerStoredDisplay(t *testing.T) {
+	_, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	taskPR := &TaskPR{
+		TaskID: "task-display-concurrent", Owner: "owner", Repo: "repo", PRNumber: 63,
+		PRURL: "https://example.test/63", PRTitle: "concurrent", State: "open",
+		HeadSHA: "head-a", CreatedAt: base,
+		CheckSummary: &CheckSummary{
+			HeadSHA: "head-a", Observed: 2, Skipped: 0,
+			Display: &CheckDisplayObservation{State: checkStatusSuccess, ObservedAt: base.Add(time.Minute)},
+		},
+	}
+	if err := store.CreateTaskPR(ctx, taskPR); err != nil {
+		t.Fatalf("seed TaskPR: %v", err)
+	}
+	stale := mustGetTaskPR(t, store, ctx, taskPR.ID)
+	stale.PRTitle = "stale writer"
+	stale.CheckSummary.Display = &CheckDisplayObservation{
+		State: checkConclusionFail, ObservedAt: base.Add(-time.Minute),
+	}
+	if err := store.UpdateTaskPR(ctx, stale); err != nil {
+		t.Fatalf("UpdateTaskPR: %v", err)
+	}
+	got := mustGetTaskPR(t, store, ctx, taskPR.ID)
+	if got.CheckSummary == nil || got.CheckSummary.Display == nil ||
+		got.CheckSummary.Display.State != checkStatusSuccess {
+		t.Fatalf("concurrent display = %#v, want newer success retained", got.CheckSummary)
+	}
+	if got.PRTitle != "stale writer" {
+		t.Fatalf("PR title = %q, want the stale writer's other fields applied", got.PRTitle)
+	}
+}

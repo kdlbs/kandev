@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 )
@@ -149,7 +150,15 @@ func TestTaskPRDisplayChecksDelayedBatchCannotReplaceFeedback(t *testing.T) {
 	}
 	statusCh := make(chan map[string]*PRStatus, 1)
 	errCh := make(chan error, 1)
+	done := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(exec.release) }) }
+	t.Cleanup(func() {
+		release()
+		<-done
+	})
 	go func() {
+		defer close(done)
 		statuses, runErr := runBatchedPRQuery(ctx, exec, []graphQLPRRef{{Owner: "acme", Repo: "widget", Number: 42}})
 		if runErr != nil {
 			errCh <- runErr
@@ -171,7 +180,7 @@ func TestTaskPRDisplayChecksDelayedBatchCannotReplaceFeedback(t *testing.T) {
 		t.Fatalf("feedback display = %#v, want success", fresh.CheckSummary)
 	}
 
-	close(exec.release)
+	release()
 	var statuses map[string]*PRStatus
 	select {
 	case statuses = <-statusCh:

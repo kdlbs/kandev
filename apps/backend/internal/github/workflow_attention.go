@@ -796,8 +796,8 @@ func mergeAmbiguousWorkflowAttention(
 		if !workflowAttentionRunAmbiguous(incoming, run.RunID) {
 			continue
 		}
-		if prior, ok := previousByRun[run.RunID]; ok {
-			incoming.Runs[index] = prior
+		if prior, ok := previousByRun[run.RunID]; ok && prior.RunAttempt == run.RunAttempt {
+			incoming.Runs[index].Reason = prior.Reason
 		}
 	}
 	incoming.State = workflowAttentionStateFromRuns(incoming.Runs)

@@ -413,6 +413,24 @@ describe("display check state", () => {
     expect(summary.rows.some((row) => row.kind === "ci")).toBe(false);
   });
 
+  it("lets an explicit empty display state outrank unstable and all-skipped fallbacks", () => {
+    const summary = derivePRTaskStatusSummary(
+      makePR({
+        head_sha: "head-a",
+        checks_state: "failure",
+        mergeable_state: "unstable",
+        check_summary: {
+          head_sha: "head-a",
+          observed: 2,
+          skipped: 2,
+          display: { state: "", observed_at: "2026-12-04T12:00:00Z" },
+        },
+      }),
+      false,
+    );
+    expect(summary.rows.some((row) => row.kind === "ci")).toBe(false);
+  });
+
   it("ignores a wrong-head display observation", () => {
     const summary = derivePRTaskStatusSummary(
       makePR({

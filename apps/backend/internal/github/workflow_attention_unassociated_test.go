@@ -342,3 +342,36 @@ func TestTaskPRWorkflowAttentionMixedFeedbackPersists(t *testing.T) {
 		t.Fatalf("persisted runs = %#v, want the ambiguous run only", got.WorkflowAttention.Runs)
 	}
 }
+
+func TestResolveTaskPRWorkflowAttentionSupersededAttemptKeepsIncoming(t *testing.T) {
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	previous := &TaskPR{
+		HeadSHA: "head-a",
+		WorkflowAttention: &WorkflowAttention{
+			State: WorkflowAttentionApprovalRequired, HeadSHA: "head-a",
+			Runs: []WorkflowAttentionRun{{
+				RunID: 9, RunAttempt: 1, WorkflowID: 77, Name: "Claude Code",
+				URL: "https://example.test/run/9-attempt1", Reason: workflowAttentionApprovalRequiredReason,
+			}},
+		},
+	}
+	run := unassociatedReviewCommentRun(9, base, workflowConclusionActionRequired)
+	run.RunAttempt = 2
+	run.HTMLURL = "https://example.test/run/9-attempt2"
+	incoming := classifyAttentionForTest(t, openAttentionTestPR(), []WorkflowRun{run})
+	resolved := resolveTaskPRWorkflowAttention(previous, &PRStatus{
+		WorkflowAttention:          incoming,
+		WorkflowAttentionPopulated: true,
+	}, "head-a")
+	if resolved == nil || resolved.State != WorkflowAttentionActionRequired {
+		t.Fatalf("resolved attention = %#v, want current action_required", resolved)
+	}
+	if len(resolved.Runs) != 1 {
+		t.Fatalf("resolved runs = %#v, want one current run", resolved.Runs)
+	}
+	got := resolved.Runs[0]
+	if got.RunAttempt != 2 || got.Reason != workflowAttentionActionRequiredReason ||
+		got.URL != "https://example.test/run/9-attempt2" {
+		t.Fatalf("resolved run = %#v, want incoming attempt-2 metadata", got)
+	}
+}

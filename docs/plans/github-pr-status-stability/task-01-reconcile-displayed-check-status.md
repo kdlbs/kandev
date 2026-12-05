@@ -129,3 +129,7 @@ Implemented on 2026-12-05.
 - The desktop and phone `PR check indicator stays stable across same-head
   refreshes` scenarios passed, including amber before disclosure and after a
   causally confirmed later batch.
+- Verification passed:
+  `(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/task/statussummary ./internal/orchestrator -run '^(TestBatchedPRDisplayCheckObservation|TestTaskPRDisplayChecksAcrossRefresh|TestPullRequestDisplayChecksProjection|TestCIAutomationReadyToMerge)$')`;
+  `(cd apps && pnpm --filter @kandev/web exec vitest run components/github/pr-task-icon.test.ts components/github/pr-status-chip.ci-state.test.tsx components/github/pr-task-icon.ci-bubble.test.tsx)`;
+  desktop and phone Playwright same-head refresh scenarios with capture enabled.

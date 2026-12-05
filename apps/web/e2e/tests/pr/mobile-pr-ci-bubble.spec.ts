@@ -235,18 +235,29 @@ test.describe("Mobile PR CI bubble", () => {
 
     const before = await apiClient.listTaskPRs(targetTask.task_id);
     const beforeObservedAt = before[0]?.check_summary?.display?.observed_at;
-    expect(beforeObservedAt).toBeTruthy();
+    if (!beforeObservedAt) throw new Error("Expected an initial display observation");
     await batchRefresh();
     await expect
       .poll(
-        async () =>
-          (await apiClient.listTaskPRs(targetTask.task_id))[0]?.check_summary?.display?.observed_at,
+        async () => {
+          const refreshed = (await apiClient.listTaskPRs(targetTask.task_id))[0];
+          const summary = refreshed?.check_summary;
+          const display = summary?.display;
+          if (
+            !refreshed?.head_sha ||
+            summary?.head_sha !== refreshed.head_sha ||
+            !display?.observed_at
+          ) {
+            return false;
+          }
+          return Date.parse(display.observed_at) > Date.parse(beforeObservedAt);
+        },
         {
           timeout: 30_000,
           message: "Expected a causally confirmed later batch to advance the display observation",
         },
       )
-      .not.toBe(beforeObservedAt);
+      .toBe(true);
     await expect(session.prStatusChip()).toHaveAttribute("data-status", "in_progress", {
       timeout: 15_000,
     });

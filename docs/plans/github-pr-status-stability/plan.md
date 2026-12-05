@@ -133,12 +133,15 @@ the detailed read, and a later same-head update. These cases cover
 
 Implementation completed on 2026-12-05.
 
-- `go test -trimpath -tags fts5 ./internal/github ./internal/task/statussummary ./internal/backendapp ./internal/orchestrator -count=1`: passed.
-- `golangci-lint run ./internal/github ./internal/task/statussummary ./internal/backendapp ./internal/orchestrator`: 0 issues.
-- Affected web Vitest suites: 149 tests passed.
-- `pnpm run typecheck`: passed.
-- Desktop and phone Playwright scenarios for the same-head refresh: passed, including the later batch replay.
-- Specification catalog validation, specification lint, and `git diff --check`: passed.
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/github ./internal/task/statussummary ./internal/backendapp ./internal/orchestrator -count=1)`: passed.
+- `(cd apps/backend && golangci-lint run ./internal/github ./internal/task/statussummary ./internal/backendapp ./internal/orchestrator)`: 0 issues.
+- `(cd apps && pnpm --filter @kandev/web exec vitest run components/github/pr-ci-popover.test.ts components/github/pr-ci-popover.checks.test.tsx components/github/pr-task-icon.display-accessibility.test.ts components/github/pr-task-icon.display.test.ts components/github/pr-task-icon.test.ts components/github/pr-ci-state.test.ts components/github/pr-task-status-summary.test.ts components/github/pr-status-chip.ci-state.test.tsx)`: passed.
+- `(cd apps/web && pnpm run typecheck)`: passed.
+- `(CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/pr/pr-ci-bubble.spec.ts -- --grep 'PR check indicator stays stable' --retries=0)`: passed.
+- `(CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/pr/mobile-pr-ci-bubble.spec.ts -- --grep 'PR check indicator stays stable' --retries=0)`: passed.
+- `(python3 scripts/list-docs.py validate)`: passed.
+- `(python3 scripts/lint-spec-files.py --all)`: passed.
+- `(git diff --check)`: passed.
 
 ## Risks
 

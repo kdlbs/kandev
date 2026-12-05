@@ -40,7 +40,8 @@ verified that PR head.
   clearing. With the fix, the batch and feedback updates keep the verified run
   visible as workflow attention for the same head.
 - A matching successful collection or head change clears the old reason.
-  An unassociated observation without prior evidence yields unknown.
+  An unassociated observation without prior evidence yields generic workflow
+  attention.
 - A run on an unrelated head or branch does not retain the warning. A verified
   approval gate or independent check failure keeps its current classification.
 
@@ -100,3 +101,7 @@ Implemented on 2026-12-05.
   `TestTaskPRWorkflowAttentionMixedFeedbackPersists` cover ambiguity, mixed
   positives, clearance of a different run, the feedback writer, head changes,
   and the no-prior-evidence case.
+- Verification passed:
+  `(cd apps/backend && go test -trimpath -tags fts5 ./internal/github -run '^(TestTaskPRWorkflowAttentionAcrossRefresh|TestTaskPRDisplayChecksAcrossRefresh|TestWorkflowAttention_.*|TestWorkflowPhase_GraphQLRunAssociationCoversNonPullRequestEvents|TestPRStatusAndFeedbackShareOneCachedWorkflowSnapshot)$')`;
+  `(cd apps && pnpm --filter @kandev/web exec vitest run components/github/pr-task-icon.workflow-approval.test.tsx)`;
+  `(cd apps/backend && golangci-lint run ./internal/github)`: 0 issues.

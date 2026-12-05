@@ -310,4 +310,23 @@ describe("display-only check states", () => {
     expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("Checks passed");
     expect(screen.queryByTestId("pr-checks-progress")).toBeNull();
   });
+
+  it("lets a newer display state outrank persisted all-skipped history", () => {
+    feedbackState.loading = false;
+    feedbackState.authenticated = true;
+    feedbackState.value = null;
+    renderPopover({
+      head_sha: "head-a",
+      checks_state: "",
+      check_summary: {
+        head_sha: "head-a",
+        observed: 2,
+        skipped: 2,
+        display: { state: "pending", observed_at: "2026-12-04T12:00:00Z" },
+      },
+    });
+
+    expect(screen.getByTestId(EMPTY_CHECKS_TEST_ID).textContent).toBe("Checks running");
+    expect(screen.queryByText("All checks skipped")).toBeNull();
+  });
 });

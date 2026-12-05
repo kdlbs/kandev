@@ -153,10 +153,7 @@ function emptyChecksLabel({
   hasDisplayObservation: boolean;
   t: TFunction;
 }): string {
-  if (loadedAllSkipped || persistedAllSkipped) return t("github:allChecksSkipped");
-  if (checks?.some((check) => check.conclusion === "cancelled")) {
-    return t("github:checksNotSuccessful");
-  }
+  if (loadedAllSkipped) return t("github:allChecksSkipped");
   if (hasDisplayObservation) {
     switch (displayState) {
       case "failure":
@@ -168,6 +165,10 @@ function emptyChecksLabel({
       case "unstable":
         return t("github:checksNotSuccessful");
     }
+  }
+  if (persistedAllSkipped) return t("github:allChecksSkipped");
+  if (checks?.some((check) => check.conclusion === "cancelled")) {
+    return t("github:checksNotSuccessful");
   }
   return t("github:noChecksHaveStarted");
 }
