@@ -2,13 +2,14 @@ package lifecycle
 
 import (
 	"context"
-	"github.com/kandev/kandev/internal/secrets"
 	"testing"
 	"time"
 
-	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
-	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
+
+	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
+	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestKubernetesTaskPodBackendRestartKeepsSessionInstances(t *testing.T) {
@@ -69,6 +70,7 @@ func TestKubernetesTaskPodContainerRestartSharesRotatedControlToken(t *testing.T
 	f.resources.mu.Lock()
 	f.resources.pod.Status.ContainerStatuses[0].RestartCount = 1
 	f.resources.mu.Unlock()
+	resetKubernetesExecs(f.execs)
 	ctx := context.Background()
 	for _, instance := range []*ExecutorInstance{a, b} {
 		refreshed, err := f.runtime.RefreshRemoteInstance(ctx, kubernetesRefreshInstance(instance, taskPodRequest(1).Metadata))
@@ -80,6 +82,41 @@ func TestKubernetesTaskPodContainerRestartSharesRotatedControlToken(t *testing.T
 	_, active, handshakes := f.control.snapshot()
 	require.Len(t, active, 2)
 	require.Equal(t, 1, handshakes)
+	bReq := taskPodRequest(2)
+	bReq.Metadata = cloneKubernetesMetadata(b.Metadata)
+	requireKubernetesRemoteFileContains(t, f.execs, kubernetesSessionAuthPath(bReq), "SESSION_CREDENTIAL='credential-2'")
+}
+
+func TestKubernetesTaskPodSecondSessionAuthUploadCreatesHomeParents(t *testing.T) {
+	f := newTaskPodFixture(t)
+	a := f.launch(t, 1)
+	b := f.launch(t, 2)
+	f.control.reboot()
+	f.resources.mu.Lock()
+	f.resources.pod.Status.ContainerStatuses[0].RestartCount = 1
+	f.resources.mu.Unlock()
+	resetKubernetesExecs(f.execs)
+
+	refreshed, err := f.runtime.RefreshRemoteInstance(
+		context.Background(), kubernetesRefreshInstance(a, taskPodRequest(1).Metadata),
+	)
+	require.NoError(t, err)
+	require.NotNil(t, refreshed)
+	require.NoError(t, refreshed.Commit(nil))
+
+	bReq := taskPodRequest(2)
+	bReq.Metadata = cloneKubernetesMetadata(b.Metadata)
+	aSession := f.runtime.currentKubernetesSession(a.InstanceID)
+	require.NotNil(t, aSession)
+	err = f.runtime.prepareSharedKubernetesReconnect(
+		context.Background(), aSession.runtime, bReq, f.resources.pod, "kandev-agent", false,
+	)
+	require.NoError(t, err)
+	bHome := kubernetesSessionHome(bReq)
+	bAuthPath := kubernetesSessionAuthPath(bReq)
+	requireKubernetesRemoteFileContains(t, f.execs, bAuthPath, "SESSION_CREDENTIAL='credential-2'")
+	requireKubernetesSessionAuthUploadCreatesHomeParents(t, f.execs, bAuthPath, bHome)
+	requireKubernetesHomeNotRecreated(t, f.execs, bHome)
 }
 
 func TestKubernetesTaskPodRejectsPreparingEnvironment(t *testing.T) {
