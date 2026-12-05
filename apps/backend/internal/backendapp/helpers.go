@@ -1960,7 +1960,7 @@ func registerSecondaryRoutes(
 	// Login PTY: spawns agent login commands under a PTY on the kandev host
 	// (claude auth login, auggie login, ...). The manager is shared with Quick
 	// Terminal so descriptor lifecycle callbacks observe the same sessions.
-	loginHandlers := loginpty.NewHandlers(p.loginMgr, p.agentRegistry, p.log.Zap(), nil)
+	loginHandlers := loginpty.NewHandlers(p.loginMgr, p.agentRegistry, p.log.Zap(), browserRequestOriginAllowed)
 	if p.quickTerminalSvc != nil {
 		// Guard the assignment: passing a nil *quickterminal.Service straight
 		// into the interface would create a typed-nil binder that is non-nil to
